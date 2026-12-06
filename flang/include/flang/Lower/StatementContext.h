@@ -18,6 +18,15 @@
 #include <functional>
 #include <optional>
 
+namespace mlir {
+class Location;
+class Region;
+} // namespace mlir
+
+namespace fir {
+class FirOpBuilder;
+}
+
 namespace Fortran::lower {
 
 /// When lowering a statement, temporaries for intermediate results may be
@@ -83,16 +92,24 @@ public:
     cufs.back().reset();
   }
 
+  /// Pop the stack top list.
+  void pop() { cufs.pop_back(); }
+
   /// Make cleanup calls. Pop the stack top list.
   void finalizeAndPop() {
     finalizeAndKeep();
-    cufs.pop_back();
+    pop();
   }
 
   bool hasCode() const {
     return !cufs.empty() && llvm::any_of(cufs, [](auto &opt) -> bool {
       return opt.has_value();
     });
+  }
+
+  /// Does the stack top list, which finalizeAndPop() would run, have cleanups?
+  bool hasCodeInCurrentScope() const {
+    return !cufs.empty() && cufs.back().has_value();
   }
 
 private:
@@ -104,6 +121,12 @@ private:
   // Stack of cleanup function "lists" (nested cleanup function calls).
   llvm::SmallVector<std::optional<CleanupFunction>> cufs;
 };
+
+/// If the current scope of \p context contains any cleanups, ensure \p region
+/// has a block, and generate the cleanup of that scope inside that block. The
+/// scope is popped only in that case.
+void genCleanUpInRegionIfAny(mlir::Location loc, fir::FirOpBuilder &builder,
+                             mlir::Region &region, StatementContext &context);
 
 } // namespace Fortran::lower
 

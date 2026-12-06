@@ -49,6 +49,17 @@ struct AlignmentAssumptionData {
 RECOVERABLE(alignment_assumption, AlignmentAssumptionData *Data,
             ValueHandle Pointer, ValueHandle Alignment, ValueHandle Offset)
 
+struct ReturnAlignmentAssumptionData {
+  SourceLocation AssumptionLoc;
+  const TypeDescriptor &Type;
+};
+
+/// \brief Handle a runtime alignment assumption check failure on a returned
+/// pointer, caused by a misaligned pointer.
+RECOVERABLE(return_alignment_assumption, ReturnAlignmentAssumptionData *Data,
+            SourceLocation *LocPtr, ValueHandle Pointer, ValueHandle Alignment,
+            ValueHandle Offset)
+
 struct OverflowData {
   SourceLocation Loc;
   const TypeDescriptor &Type;
@@ -89,6 +100,9 @@ struct OutOfBoundsData {
 
 /// \brief Handle an array index out of bounds error.
 RECOVERABLE(out_of_bounds, OutOfBoundsData *Data, ValueHandle Index)
+
+/// \brief Handle an local object access out of bounds error.
+RECOVERABLE(local_out_of_bounds)
 
 struct UnreachableData {
   SourceLocation Loc;
@@ -147,6 +161,7 @@ struct ImplicitConversionData {
   const TypeDescriptor &FromType;
   const TypeDescriptor &ToType;
   /* ImplicitConversionCheckKind */ unsigned char Kind;
+  unsigned int BitfieldBits;
 };
 
 /// \brief Implict conversion that changed the value.
@@ -158,6 +173,9 @@ RECOVERABLE(implicit_conversion, ImplicitConversionData *Data, ValueHandle Src,
 enum BuiltinCheckKind : unsigned char {
   BCK_CTZPassedZero,
   BCK_CLZPassedZero,
+  BCK_AssumePassedFalse,
+  BCK_NonUniformLane,
+  BCK_InactiveLane,
 };
 
 struct InvalidBuiltinData {

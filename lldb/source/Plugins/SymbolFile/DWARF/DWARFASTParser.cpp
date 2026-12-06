@@ -11,15 +11,68 @@
 #include "DWARFDIE.h"
 #include "SymbolFileDWARF.h"
 
-#include "lldb/Core/ValueObject.h"
 #include "lldb/Symbol/SymbolFile.h"
+#include "lldb/Symbol/TypeSystem.h"
 #include "lldb/Target/StackFrame.h"
+#include "lldb/ValueObject/ValueObject.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include <mutex>
 #include <optional>
 
 using namespace lldb;
 using namespace lldb_private;
-using namespace lldb_private::dwarf;
 using namespace lldb_private::plugin::dwarf;
+using namespace llvm::dwarf;
+
+char DWARFASTParser::ID;
+
+namespace {
+/// The create callbacks of the plugins that provide DWARF AST parsers.
+struct ParserPlugins {
+  std::mutex mutex;
+  llvm::SmallVector<DWARFASTParser::CreateInstanceCallback> create_callbacks;
+};
+} // namespace
+
+static ParserPlugins &GetParserPlugins() {
+  static ParserPlugins g_plugins;
+  return g_plugins;
+}
+
+void DWARFASTParser::RegisterPlugin(CreateInstanceCallback create_callback) {
+  ParserPlugins &plugins = GetParserPlugins();
+  std::lock_guard<std::mutex> guard(plugins.mutex);
+  plugins.create_callbacks.push_back(create_callback);
+}
+
+void DWARFASTParser::UnregisterPlugin(CreateInstanceCallback create_callback) {
+  ParserPlugins &plugins = GetParserPlugins();
+  std::lock_guard<std::mutex> guard(plugins.mutex);
+  auto it = llvm::find(plugins.create_callbacks, create_callback);
+  if (it != plugins.create_callbacks.end())
+    plugins.create_callbacks.erase(it);
+}
+
+/// Returns a copy of the create callbacks, so that creating a parser can ask
+/// for the parser of another type system without deadlocking.
+static llvm::SmallVector<DWARFASTParser::CreateInstanceCallback>
+GetCreateCallbacks() {
+  ParserPlugins &plugins = GetParserPlugins();
+  std::lock_guard<std::mutex> guard(plugins.mutex);
+  return plugins.create_callbacks;
+}
+
+DWARFASTParser *DWARFASTParser::GetParser(TypeSystem &type_system) {
+  return type_system.GetOrCreateSymbolFileParser<DWARFASTParser>(
+      [&]() -> std::unique_ptr<DWARFASTParser> {
+        for (CreateInstanceCallback create_callback : GetCreateCallbacks())
+          if (std::unique_ptr<DWARFASTParser> new_parser =
+                  create_callback(type_system))
+            return new_parser;
+        return nullptr;
+      });
+}
 
 std::optional<SymbolFile::ArrayInfo>
 DWARFASTParser::ParseChildArrayInfo(const DWARFDIE &parent_die,
@@ -37,7 +90,7 @@ DWARFASTParser::ParseChildArrayInfo(const DWARFDIE &parent_die,
     if (attributes.Size() == 0)
       continue;
 
-    uint64_t num_elements = 0;
+    std::optional<uint64_t> num_elements;
     uint64_t lower_bound = 0;
     uint64_t upper_bound = 0;
     bool upper_bound_valid = false;
@@ -91,7 +144,7 @@ DWARFASTParser::ParseChildArrayInfo(const DWARFDIE &parent_die,
       }
     }
 
-    if (num_elements == 0) {
+    if (!num_elements || *num_elements == 0) {
       if (upper_bound_valid && upper_bound >= lower_bound)
         num_elements = upper_bound - lower_bound + 1;
     }
@@ -138,4 +191,13 @@ DWARFASTParser::GetAccessTypeFromDWARF(uint32_t dwarf_accessibility) {
     break;
   }
   return eAccessNone;
+}
+
+DWARFDIE DWARFASTParser::GetAnnotation(const DWARFDIE &die,
+                                       llvm::StringRef name) {
+  for (DWARFDIE child : die.children())
+    if (child.Tag() == DW_TAG_LLVM_annotation &&
+        llvm::StringRef(child.GetName()) == name)
+      return child;
+  return {};
 }

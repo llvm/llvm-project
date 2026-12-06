@@ -14,9 +14,12 @@
 #include <__algorithm/max.h>
 #include <__config>
 #include <__iterator/iterator_traits.h>
+#include <__type_traits/enable_if.h>
+#include <__type_traits/is_integral.h>
+#include <__type_traits/is_unsigned.h>
+#include <__vector/vector.h>
 #include <cstdint>
 #include <initializer_list>
-#include <vector>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -27,22 +30,22 @@ _LIBCPP_PUSH_MACROS
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
-class _LIBCPP_TEMPLATE_VIS seed_seq {
+class seed_seq {
 public:
   // types
   typedef uint32_t result_type;
 
   // constructors
-  _LIBCPP_HIDE_FROM_ABI seed_seq() _NOEXCEPT {}
+  seed_seq() _NOEXCEPT {}
 #ifndef _LIBCPP_CXX03_LANG
   template <class _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
-  _LIBCPP_HIDE_FROM_ABI seed_seq(initializer_list<_Tp> __il) {
+  seed_seq(initializer_list<_Tp> __il) {
     __init(__il.begin(), __il.end());
   }
 #endif // _LIBCPP_CXX03_LANG
 
   template <class _InputIterator>
-  _LIBCPP_HIDE_FROM_ABI seed_seq(_InputIterator __first, _InputIterator __last) {
+  seed_seq(_InputIterator __first, _InputIterator __last) {
     static_assert(is_integral<typename iterator_traits<_InputIterator>::value_type>::value,
                   "Mandates: iterator_traits<InputIterator>::value_type is an integer type");
     __init(__first, __last);
@@ -50,23 +53,23 @@ public:
 
   // generating functions
   template <class _RandomAccessIterator>
-  _LIBCPP_HIDE_FROM_ABI void generate(_RandomAccessIterator __first, _RandomAccessIterator __last);
+  void generate(_RandomAccessIterator __first, _RandomAccessIterator __last);
 
   // property functions
-  _LIBCPP_HIDE_FROM_ABI size_t size() const _NOEXCEPT { return __v_.size(); }
+  [[__nodiscard__]] size_t size() const _NOEXCEPT { return __v_.size(); }
   template <class _OutputIterator>
-  _LIBCPP_HIDE_FROM_ABI void param(_OutputIterator __dest) const {
+  void param(_OutputIterator __dest) const {
     std::copy(__v_.begin(), __v_.end(), __dest);
   }
 
   seed_seq(const seed_seq&)       = delete;
   void operator=(const seed_seq&) = delete;
 
-  _LIBCPP_HIDE_FROM_ABI static result_type _Tp(result_type __x) { return __x ^ (__x >> 27); }
+  [[__nodiscard__]] static result_type _Tp(result_type __x) { return __x ^ (__x >> 27); }
 
 private:
   template <class _InputIterator>
-  _LIBCPP_HIDE_FROM_ABI void __init(_InputIterator __first, _InputIterator __last);
+  void __init(_InputIterator __first, _InputIterator __last);
 
   vector<result_type> __v_;
 };
@@ -79,6 +82,11 @@ void seed_seq::__init(_InputIterator __first, _InputIterator __last) {
 
 template <class _RandomAccessIterator>
 void seed_seq::generate(_RandomAccessIterator __first, _RandomAccessIterator __last) {
+  using _ValueType = typename iterator_traits<_RandomAccessIterator>::value_type;
+  static_assert(is_unsigned<_ValueType>::value && sizeof(_ValueType) >= sizeof(uint32_t),
+                "[rand.util.seedseq]/7 requires the value_type of the iterator to be an unsigned "
+                "integer capable of accommodating 32-bit quantities.");
+
   if (__first != __last) {
     std::fill(__first, __last, 0x8b8b8b8b);
     const size_t __n = static_cast<size_t>(__last - __first);

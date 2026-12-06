@@ -9,6 +9,11 @@
 #ifndef __LLVM_LIBC_MACROS_STDBIT_MACROS_H
 #define __LLVM_LIBC_MACROS_STDBIT_MACROS_H
 
+#define __STDC_VERSION_STDBIT_H__ 202311L
+#define __STDC_ENDIAN_LITTLE__ __ORDER_LITTLE_ENDIAN__
+#define __STDC_ENDIAN_BIG__ __ORDER_BIG_ENDIAN__
+#define __STDC_ENDIAN_NATIVE__ __BYTE_ORDER__
+
 // TODO(https://github.com/llvm/llvm-project/issues/80509): support _BitInt().
 #ifdef __cplusplus
 inline unsigned stdc_leading_zeros(unsigned char x) {
@@ -181,91 +186,132 @@ inline unsigned stdc_bit_width(unsigned long x) { return stdc_bit_width_ul(x); }
 inline unsigned stdc_bit_width(unsigned long long x) {
   return stdc_bit_width_ull(x);
 }
+inline unsigned char stdc_bit_floor(unsigned char x) {
+  return stdc_bit_floor_uc(x);
+}
+inline unsigned short stdc_bit_floor(unsigned short x) {
+  return stdc_bit_floor_us(x);
+}
+inline unsigned stdc_bit_floor(unsigned x) { return stdc_bit_floor_ui(x); }
+inline unsigned long stdc_bit_floor(unsigned long x) {
+  return stdc_bit_floor_ul(x);
+}
+inline unsigned long long stdc_bit_floor(unsigned long long x) {
+  return stdc_bit_floor_ull(x);
+}
+inline unsigned char stdc_bit_ceil(unsigned char x) {
+  return stdc_bit_ceil_uc(x);
+}
+inline unsigned short stdc_bit_ceil(unsigned short x) {
+  return stdc_bit_ceil_us(x);
+}
+inline unsigned stdc_bit_ceil(unsigned x) { return stdc_bit_ceil_ui(x); }
+inline unsigned long stdc_bit_ceil(unsigned long x) {
+  return stdc_bit_ceil_ul(x);
+}
+inline unsigned long long stdc_bit_ceil(unsigned long long x) {
+  return stdc_bit_ceil_ull(x);
+}
 #else
-#define stdc_leading_zeros(x)                                                  \
-  _Generic((x),                                                                \
+// Use variadic macros to accept compound literals containing commas.
+#define stdc_leading_zeros(...)                                                \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_leading_zeros_uc,                                    \
       unsigned short: stdc_leading_zeros_us,                                   \
       unsigned: stdc_leading_zeros_ui,                                         \
       unsigned long: stdc_leading_zeros_ul,                                    \
-      unsigned long long: stdc_leading_zeros_ull)(x)
-#define stdc_leading_ones(x)                                                   \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_leading_zeros_ull)(__VA_ARGS__)
+#define stdc_leading_ones(...)                                                 \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_leading_ones_uc,                                     \
       unsigned short: stdc_leading_ones_us,                                    \
       unsigned: stdc_leading_ones_ui,                                          \
       unsigned long: stdc_leading_ones_ul,                                     \
-      unsigned long long: stdc_leading_ones_ull)(x)
-#define stdc_trailing_zeros(x)                                                 \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_leading_ones_ull)(__VA_ARGS__)
+#define stdc_trailing_zeros(...)                                               \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_trailing_zeros_uc,                                   \
       unsigned short: stdc_trailing_zeros_us,                                  \
       unsigned: stdc_trailing_zeros_ui,                                        \
       unsigned long: stdc_trailing_zeros_ul,                                   \
-      unsigned long long: stdc_trailing_zeros_ull)(x)
-#define stdc_trailing_ones(x)                                                  \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_trailing_zeros_ull)(__VA_ARGS__)
+#define stdc_trailing_ones(...)                                                \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_trailing_ones_uc,                                    \
       unsigned short: stdc_trailing_ones_us,                                   \
       unsigned: stdc_trailing_ones_ui,                                         \
       unsigned long: stdc_trailing_ones_ul,                                    \
-      unsigned long long: stdc_trailing_ones_ull)(x)
-#define stdc_first_leading_zero(x)                                             \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_trailing_ones_ull)(__VA_ARGS__)
+#define stdc_first_leading_zero(...)                                           \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_first_leading_zero_uc,                               \
       unsigned short: stdc_first_leading_zero_us,                              \
       unsigned: stdc_first_leading_zero_ui,                                    \
       unsigned long: stdc_first_leading_zero_ul,                               \
-      unsigned long long: stdc_first_leading_zero_ull)(x)
-#define stdc_first_leading_one(x)                                              \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_first_leading_zero_ull)(__VA_ARGS__)
+#define stdc_first_leading_one(...)                                            \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_first_leading_one_uc,                                \
       unsigned short: stdc_first_leading_one_us,                               \
       unsigned: stdc_first_leading_one_ui,                                     \
       unsigned long: stdc_first_leading_one_ul,                                \
-      unsigned long long: stdc_first_leading_one_ull)(x)
-#define stdc_first_trailing_zero(x)                                            \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_first_leading_one_ull)(__VA_ARGS__)
+#define stdc_first_trailing_zero(...)                                          \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_first_trailing_zero_uc,                              \
       unsigned short: stdc_first_trailing_zero_us,                             \
       unsigned: stdc_first_trailing_zero_ui,                                   \
       unsigned long: stdc_first_trailing_zero_ul,                              \
-      unsigned long long: stdc_first_trailing_zero_ull)(x)
-#define stdc_first_trailing_one(x)                                             \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_first_trailing_zero_ull)(__VA_ARGS__)
+#define stdc_first_trailing_one(...)                                           \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_first_trailing_one_uc,                               \
       unsigned short: stdc_first_trailing_one_us,                              \
       unsigned: stdc_first_trailing_one_ui,                                    \
       unsigned long: stdc_first_trailing_one_ul,                               \
-      unsigned long long: stdc_first_trailing_one_ull)(x)
-#define stdc_count_zeros(x)                                                    \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_first_trailing_one_ull)(__VA_ARGS__)
+#define stdc_count_zeros(...)                                                  \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_count_zeros_uc,                                      \
       unsigned short: stdc_count_zeros_us,                                     \
       unsigned: stdc_count_zeros_ui,                                           \
       unsigned long: stdc_count_zeros_ul,                                      \
-      unsigned long long: stdc_count_zeros_ull)(x)
-#define stdc_count_ones(x)                                                     \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_count_zeros_ull)(__VA_ARGS__)
+#define stdc_count_ones(...)                                                   \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_count_ones_uc,                                       \
       unsigned short: stdc_count_ones_us,                                      \
       unsigned: stdc_count_ones_ui,                                            \
       unsigned long: stdc_count_ones_ul,                                       \
-      unsigned long long: stdc_count_ones_ull)(x)
-#define stdc_has_single_bit(x)                                                 \
-  _Generic((x),                                                                \
+      unsigned long long: stdc_count_ones_ull)(__VA_ARGS__)
+#define stdc_has_single_bit(...)                                               \
+  _Generic((__VA_ARGS__),                                                      \
       unsigned char: stdc_has_single_bit_uc,                                   \
       unsigned short: stdc_has_single_bit_us,                                  \
       unsigned: stdc_has_single_bit_ui,                                        \
       unsigned long: stdc_has_single_bit_ul,                                   \
-      unsigned long long: stdc_has_single_bit_ull)(x)
-#define stdc_bit_width(x)                                                      \
-  _Generic((x),                                                                \
-      unsigned char: stdc_bit_width_ui,                                        \
+      unsigned long long: stdc_has_single_bit_ull)(__VA_ARGS__)
+#define stdc_bit_width(...)                                                    \
+  _Generic((__VA_ARGS__),                                                      \
+      unsigned char: stdc_bit_width_uc,                                        \
       unsigned short: stdc_bit_width_us,                                       \
       unsigned: stdc_bit_width_ui,                                             \
       unsigned long: stdc_bit_width_ul,                                        \
-      unsigned long long: stdc_bit_width_ull)(x)
+      unsigned long long: stdc_bit_width_ull)(__VA_ARGS__)
+#define stdc_bit_floor(...)                                                    \
+  _Generic((__VA_ARGS__),                                                      \
+      unsigned char: stdc_bit_floor_uc,                                        \
+      unsigned short: stdc_bit_floor_us,                                       \
+      unsigned: stdc_bit_floor_ui,                                             \
+      unsigned long: stdc_bit_floor_ul,                                        \
+      unsigned long long: stdc_bit_floor_ull)(__VA_ARGS__)
+#define stdc_bit_ceil(...)                                                     \
+  _Generic((__VA_ARGS__),                                                      \
+      unsigned char: stdc_bit_ceil_uc,                                         \
+      unsigned short: stdc_bit_ceil_us,                                        \
+      unsigned: stdc_bit_ceil_ui,                                              \
+      unsigned long: stdc_bit_ceil_ul,                                         \
+      unsigned long long: stdc_bit_ceil_ull)(__VA_ARGS__)
 #endif // __cplusplus
 
 #endif // __LLVM_LIBC_MACROS_STDBIT_MACROS_H

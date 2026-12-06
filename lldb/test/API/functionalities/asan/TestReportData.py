@@ -2,7 +2,6 @@
 Test the AddressSanitizer runtime support for report breakpoint and data extraction.
 """
 
-
 import json
 import lldb
 from lldbsuite.test.decorators import *
@@ -11,12 +10,14 @@ from lldbsuite.test import lldbutil
 
 
 class AsanTestReportDataCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     @skipIfFreeBSD  # llvm.org/pr21136 runtimes not yet available by default
     @expectedFailureNetBSD
     @skipUnlessAddressSanitizer
     @skipIf(archs=["i386"], bugnumber="llvm.org/PR36710")
     def test(self):
-        self.build()
+        self.build(make_targets=["compiler_rt-asan"])
         self.asan_tests()
 
     def setUp(self):
@@ -54,6 +55,11 @@ class AsanTestReportDataCase(TestBase):
             self.dbg.GetSelectedTarget().process.GetSelectedThread().GetStopReason(),
             lldb.eStopReasonInstrumentation,
         )
+
+        if self.platformIsDarwin():
+            # Make sure we're not stopped in the sanitizer library but instead at the
+            # point of failure in the user-code.
+            self.assertEqual(self.frame().GetFunctionName(), "main")
 
         self.expect(
             "bt",

@@ -9,9 +9,7 @@
 #include "mlir/Dialect/PDL/IR/PDL.h"
 #include "mlir/Dialect/PDL/IR/PDLOps.h"
 #include "mlir/Dialect/PDL/IR/PDLTypes.h"
-#include "mlir/IR/BuiltinTypes.h"
 #include "mlir/Interfaces/InferTypeOpInterface.h"
-#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include <optional>
 
@@ -19,18 +17,6 @@ using namespace mlir;
 using namespace mlir::pdl;
 
 #include "mlir/Dialect/PDL/IR/PDLOpsDialect.cpp.inc"
-
-//===----------------------------------------------------------------------===//
-// PDLDialect
-//===----------------------------------------------------------------------===//
-
-void PDLDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/PDL/IR/PDLOps.cpp.inc"
-      >();
-  registerTypes();
-}
 
 //===----------------------------------------------------------------------===//
 // PDL Operations
@@ -65,16 +51,13 @@ static void visit(Operation *op, DenseSet<Operation *> &visited) {
   if (!isa<PatternOp>(op->getParentOp()) || isa<RewriteOp>(op))
     return;
 
-  // Ignore if already visited.
-  if (visited.contains(op))
+  // Ignore if already visited.  Otherwise, mark as visited.
+  if (!visited.insert(op).second)
     return;
-
-  // Mark as visited.
-  visited.insert(op);
 
   // Traverse the operands / parent.
   TypeSwitch<Operation *>(op)
-      .Case<OperationOp>([&visited](auto operation) {
+      .Case([&visited](OperationOp operation) {
         for (Value operand : operation.getOperandValues())
           visit(operand.getDefiningOp(), visited);
       })
@@ -390,8 +373,9 @@ LogicalResult PatternOp::verifyRegions() {
 void PatternOp::build(OpBuilder &builder, OperationState &state,
                       std::optional<uint16_t> benefit,
                       std::optional<StringRef> name) {
-  build(builder, state, builder.getI16IntegerAttr(benefit ? *benefit : 0),
-        name ? builder.getStringAttr(*name) : StringAttr());
+  build(builder, state, builder.getI16IntegerAttr(benefit.value_or(0)),
+        name ? builder.getStringAttr(*name) : StringAttr(),
+        /*sym_visibility=*/nullptr);
   state.regions[0]->emplaceBlock();
 }
 

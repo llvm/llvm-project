@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -mcpu=hexagonv60 -run-pass hexagon-packetizer %s -o - | FileCheck %s
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv60 -run-pass hexagon-packetizer %s -o - | FileCheck %s
 
 # Check that a store can be packetized with a load that happens later
 # if these instructions are not aliased (the load will actually execute
@@ -8,7 +8,6 @@
 
 ---
 name: danny
-tracksRegLiveness: true
 stack:
   - { id: 0, type: default, size: 4, alignment: 4 }
   - { id: 1, type: default, size: 4, alignment: 4 }
@@ -29,7 +28,6 @@ body: |
 
 ---
 name: sammy
-tracksRegLiveness: true
 stack:
   - { id: 0, type: default, size: 4, alignment: 4 }
 body: |

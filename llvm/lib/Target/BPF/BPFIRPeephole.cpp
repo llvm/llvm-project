@@ -15,10 +15,8 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
-#include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Type.h"
-#include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Pass.h"
 
@@ -62,7 +60,7 @@ static bool BPFIRPeepholeImpl(Function &F) {
           continue;
         if (!II->hasOneUser())
           continue;
-        auto *Inst = cast<Instruction>(*II->user_begin());
+        auto *Inst = *II->user_begin();
         LLVM_DEBUG(dbgs() << "Remove:"; I.dump());
         LLVM_DEBUG(dbgs() << "Remove:"; Inst->dump(); dbgs() << '\n');
         Changed = true;

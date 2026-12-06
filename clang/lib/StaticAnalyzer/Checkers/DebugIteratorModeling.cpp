@@ -43,11 +43,11 @@ class DebugIteratorModeling
                                                  CheckerContext &) const;
 
   CallDescriptionMap<FnCheck> Callbacks = {
-      {{{"clang_analyzer_iterator_position"}, 1},
+      {{CDM::SimpleFunc, {"clang_analyzer_iterator_position"}, 1},
        &DebugIteratorModeling::analyzerIteratorPosition},
-      {{{"clang_analyzer_iterator_container"}, 1},
+      {{CDM::SimpleFunc, {"clang_analyzer_iterator_container"}, 1},
        &DebugIteratorModeling::analyzerIteratorContainer},
-      {{{"clang_analyzer_iterator_validity"}, 1},
+      {{CDM::SimpleFunc, {"clang_analyzer_iterator_validity"}, 1},
        &DebugIteratorModeling::analyzerIteratorValidity},
   };
 
@@ -85,9 +85,9 @@ void DebugIteratorModeling::analyzerIteratorDataField(const CallExpr *CE,
   SVal V = C.getSVal(CE->getArg(0));
   const auto *Pos = getIteratorPosition(State, V);
   if (Pos) {
-    State = State->BindExpr(CE, C.getLocationContext(), get(Pos));
+    State = State->BindExpr(CE, C.getStackFrame(), get(Pos));
   } else {
-    State = State->BindExpr(CE, C.getLocationContext(), Default);
+    State = State->BindExpr(CE, C.getStackFrame(), Default);
   }
   C.addTransition(State);
 }

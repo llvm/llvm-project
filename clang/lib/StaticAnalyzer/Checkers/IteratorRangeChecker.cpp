@@ -56,10 +56,15 @@ public:
   using AdvanceFn = void (IteratorRangeChecker::*)(CheckerContext &, SVal,
                                                    SVal) const;
 
+  // FIXME: these three functions are also listed in IteratorModeling.cpp,
+  // perhaps unify their handling?
   CallDescriptionMap<AdvanceFn> AdvanceFunctions = {
-      {{{"std", "advance"}, 2}, &IteratorRangeChecker::verifyAdvance},
-      {{{"std", "prev"}, 2}, &IteratorRangeChecker::verifyPrev},
-      {{{"std", "next"}, 2}, &IteratorRangeChecker::verifyNext},
+      {{CDM::SimpleFunc, {"std", "advance"}, 2},
+       &IteratorRangeChecker::verifyAdvance},
+      {{CDM::SimpleFunc, {"std", "prev"}, 2},
+       &IteratorRangeChecker::verifyPrev},
+      {{CDM::SimpleFunc, {"std", "next"}, 2},
+       &IteratorRangeChecker::verifyNext},
   };
 };
 
@@ -142,7 +147,7 @@ void IteratorRangeChecker::checkPreStmt(const UnaryOperator *UO,
 
   ProgramStateRef State = C.getState();
   UnaryOperatorKind OK = UO->getOpcode();
-  SVal SubVal = State->getSVal(UO->getSubExpr(), C.getLocationContext());
+  SVal SubVal = State->getSVal(UO->getSubExpr(), C.getStackFrame());
 
   if (isDereferenceOperator(OK)) {
     verifyDereference(C, SubVal);
@@ -157,12 +162,12 @@ void IteratorRangeChecker::checkPreStmt(const BinaryOperator *BO,
                                         CheckerContext &C) const {
   ProgramStateRef State = C.getState();
   BinaryOperatorKind OK = BO->getOpcode();
-  SVal LVal = State->getSVal(BO->getLHS(), C.getLocationContext());
+  SVal LVal = State->getSVal(BO->getLHS(), C.getStackFrame());
 
   if (isDereferenceOperator(OK)) {
     verifyDereference(C, LVal);
   } else if (isRandomIncrOrDecrOperator(OK)) {
-    SVal RVal = State->getSVal(BO->getRHS(), C.getLocationContext());
+    SVal RVal = State->getSVal(BO->getRHS(), C.getStackFrame());
     if (!BO->getRHS()->getType()->isIntegralOrEnumerationType())
       return;
     verifyRandomIncrOrDecr(C, BinaryOperator::getOverloadedOperator(OK), LVal,
@@ -173,7 +178,7 @@ void IteratorRangeChecker::checkPreStmt(const BinaryOperator *BO,
 void IteratorRangeChecker::checkPreStmt(const ArraySubscriptExpr *ASE,
                                         CheckerContext &C) const {
   ProgramStateRef State = C.getState();
-  SVal LVal = State->getSVal(ASE->getLHS(), C.getLocationContext());
+  SVal LVal = State->getSVal(ASE->getLHS(), C.getStackFrame());
   verifyDereference(C, LVal);
 }
 
@@ -183,7 +188,7 @@ void IteratorRangeChecker::checkPreStmt(const MemberExpr *ME,
     return;
 
   ProgramStateRef State = C.getState();
-  SVal BaseVal = State->getSVal(ME->getBase(), C.getLocationContext());
+  SVal BaseVal = State->getSVal(ME->getBase(), C.getStackFrame());
   verifyDereference(C, BaseVal);
 }
 
@@ -192,7 +197,7 @@ void IteratorRangeChecker::verifyDereference(CheckerContext &C,
   auto State = C.getState();
   const auto *Pos = getIteratorPosition(State, Val);
   if (Pos && isPastTheEnd(State, *Pos)) {
-    auto *N = C.generateErrorNode(State);
+    auto *N = C.addSink(State);
     if (!N)
       return;
     reportBug("Past-the-end iterator dereferenced.", Val, C, N);
@@ -239,14 +244,14 @@ void IteratorRangeChecker::verifyRandomIncrOrDecr(CheckerContext &C,
   assert(PosAfter &&
          "Iterator should have position after successful advancement");
   if (isAheadOfRange(State, *PosAfter)) {
-    auto *N = C.generateErrorNode(State);
+    auto *N = C.addSink(State);
     if (!N)
       return;
     reportBug("Iterator decremented ahead of its valid range.", LHS,
                         C, N);
   }
   if (isBehindPastTheEnd(State, *PosAfter)) {
-    auto *N = C.generateErrorNode(State);
+    auto *N = C.addSink(State);
     if (!N)
       return;
     reportBug("Iterator incremented behind the past-the-end "

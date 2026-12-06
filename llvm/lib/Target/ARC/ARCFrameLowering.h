@@ -22,7 +22,6 @@ namespace llvm {
 
 class MachineFunction;
 class ARCSubtarget;
-class ARCInstrInfo;
 
 class ARCFrameLowering : public TargetFrameLowering {
 public:
@@ -54,8 +53,6 @@ public:
   void processFunctionBeforeFrameFinalized(MachineFunction &MF,
                                            RegScavenger *RS) const override;
 
-  bool hasFP(const MachineFunction &MF) const override;
-
   MachineBasicBlock::iterator
   eliminateCallFramePseudoInstr(MachineFunction &MF, MachineBasicBlock &MBB,
                                 MachineBasicBlock::iterator I) const override;
@@ -63,6 +60,9 @@ public:
   bool assignCalleeSavedSpillSlots(
       llvm::MachineFunction &, const llvm::TargetRegisterInfo *,
       std::vector<llvm::CalleeSavedInfo> &) const override;
+
+protected:
+  bool hasFPImpl(const MachineFunction &MF) const override;
 
 private:
   void adjustStackToMatchRecords(MachineBasicBlock &MBB,

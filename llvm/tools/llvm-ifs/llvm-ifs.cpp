@@ -19,12 +19,10 @@
 #include "llvm/Option/Option.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/Driver.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/FileOutputBuffer.h"
-#include "llvm/Support/LLVMDriver.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include "llvm/Support/Path.h"
 #include "llvm/Support/VersionTuple.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/YAMLTraits.h"
@@ -34,7 +32,6 @@
 #include "llvm/TextAPI/TextAPIReader.h"
 #include "llvm/TextAPI/TextAPIWriter.h"
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -46,7 +43,7 @@ using namespace llvm::ifs;
 #define DEBUG_TYPE "llvm-ifs"
 
 namespace {
-const VersionTuple IfsVersionCurrent(3, 0);
+const VersionTuple IfsVersionCurrent = IFSVersionCurrent;
 
 enum class FileFormat { IFS, ELF, TBD };
 } // end anonymous namespace
@@ -59,22 +56,12 @@ enum ID {
 #undef OPTION
 };
 
-#define PREFIX(NAME, VALUE)                                                    \
-  static constexpr StringLiteral NAME##_init[] = VALUE;                        \
-  static constexpr ArrayRef<StringLiteral> NAME(NAME##_init,                   \
-                                                std::size(NAME##_init) - 1);
+#define OPTTABLE_CODE
 #include "Opts.inc"
-#undef PREFIX
 
-static constexpr opt::OptTable::Info InfoTable[] = {
-#define OPTION(...) LLVM_CONSTRUCT_OPT_INFO(__VA_ARGS__),
-#include "Opts.inc"
-#undef OPTION
-};
-
-class IFSOptTable : public opt::GenericOptTable {
+class IFSOptTable : public opt::OptTable {
 public:
-  IFSOptTable() : opt::GenericOptTable(InfoTable) {
+  IFSOptTable() : opt::OptTable(optionTables()) {
     setGroupedShortOptions(true);
   }
 };
@@ -258,7 +245,6 @@ static Error writeIFS(StringRef FilePath, IFSStub &Stub, bool WriteIfChanged) {
   Error YAMLErr = writeIFSToOutputStream(OutStr, Stub);
   if (YAMLErr)
     return YAMLErr;
-  OutStr.flush();
 
   if (WriteIfChanged) {
     if (ErrorOr<std::unique_ptr<MemoryBuffer>> BufOrError =
@@ -407,7 +393,8 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
       Stub.NeededLibs = TargetStub->NeededLibs;
     } else {
       if (Stub.IfsVersion != TargetStub->IfsVersion) {
-        if (Stub.IfsVersion.getMajor() != IfsVersionCurrent.getMajor()) {
+        if (Stub.IfsVersion.getMajor() != IfsVersionCurrent.getMajor() ||
+            TargetStub->IfsVersion.getMajor() != IfsVersionCurrent.getMajor()) {
           WithColor::error()
               << "Interface Stub: IfsVersion Mismatch."
               << "\nFilenames: " << PreviousInputFilePath << " "
@@ -441,12 +428,9 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
     }
 
     for (auto Symbol : TargetStub->Symbols) {
-      auto SI = SymbolMap.find(Symbol.Name);
-      if (SI == SymbolMap.end()) {
-        SymbolMap.insert(
-            std::pair<std::string, IFSSymbol>(Symbol.Name, Symbol));
+      auto [SI, Inserted] = SymbolMap.try_emplace(Symbol.Name, Symbol);
+      if (Inserted)
         continue;
-      }
 
       assert(Symbol.Name == SI->second.Name && "Symbol Names Must Match.");
 
@@ -466,6 +450,15 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
                            << Symbol.Size << "\n";
 
         return -1;
+      }
+      if (Symbol.Unique != SI->second.Unique) {
+        // A strong global symbol (!Weak && !Unique) overrides Unique; merging
+        // Weak and Unique vague-linkage symbols preserves Unique.
+        bool HasStrong = (!Symbol.Weak && !Symbol.Unique) ||
+                         (!SI->second.Weak && !SI->second.Unique);
+        SI->second.Weak = false;
+        SI->second.Unique = !HasStrong;
+        continue;
       }
       if (Symbol.Weak != SI->second.Weak) {
         Symbol.Weak = false;

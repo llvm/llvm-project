@@ -75,8 +75,10 @@ public:
 
   llvm::TypeSize getTypeSize(Type type) const;
   llvm::TypeSize getTypeSizeInBits(Type type) const;
+  llvm::TypeSize getTypeAllocSize(Type type) const;
   uint64_t getTypeABIAlignment(Type type) const;
   uint64_t getTypePreferredAlignment(Type type) const;
+  std::optional<uint64_t> getTypeIndexBitwidth(Type type) const;
 };
 ```
 
@@ -267,7 +269,8 @@ module attributes { dlti.dl_spec = #dlti.dl_spec<
 >} {}
 ```
 
-specifies that `index` has 32 bits. All other layout properties of `index` match
+specifies that `index` has 32 bits and index computations should be performed
+using 32-bit precision as well. All other layout properties of `index` match
 those of the integer type with the same bitwidth defined above.
 
 In absence of the corresponding entry, `index` is assumed to be a 64-bit
@@ -287,8 +290,19 @@ The default data layout assumes 8-bit bytes.
 
 ### DLTI Dialect
 
-The [DLTI](Dialects/DLTI.md) dialect provides the attributes implementing
+The [DLTI](../Dialects/DLTIDialect/) dialect provides the attributes implementing
 `DataLayoutSpecInterface` and `DataLayoutEntryInterface`, as well as a dialect
 attribute that can be used to attach the specification to a given operation. The
 verifier of this attribute triggers those of the specification and checks the
 compatibility of nested specifications.
+
+DLTI key-value queries use a separate interface from data layout scope
+calculation. `DLTIQueryOpInterface` does not require a single backing
+attribute: an operation can answer the key `"architecture"` using an inherent
+`architecture = "sm_90"` attribute, without storing a `dlti` attribute or a
+`#dlti.map`. Its default implementation answers keys from an operation's
+inherent `dlti` attribute.
+`func.func` and `gpu.module` implement this interface; `builtin.module`
+acquires it when the DLTI dialect is loaded. A query searches the target
+operation and then its ancestors until one answers the first key. Further keys
+are queried on the returned attribute through `DLTIQueryInterface`.

@@ -127,7 +127,10 @@ template <> struct MappingTraits<IFSSymbol> {
       IO.mapOptional("Size", Symbol.Size);
     }
     IO.mapOptional("Undefined", Symbol.Undefined, false);
+    // Weak and Unique are mutually exclusive optional booleans (both false
+    // represents standard global binding); enforced on read and write.
     IO.mapOptional("Weak", Symbol.Weak, false);
+    IO.mapOptional("Unique", Symbol.Unique, false);
     IO.mapOptional("Warning", Symbol.Warning);
   }
 
@@ -206,18 +209,27 @@ Expected<std::unique_ptr<IFSStub>> ifs::readIFSFromBuffer(StringRef Buf) {
       return createStringError(
           std::make_error_code(std::errc::invalid_argument),
           "IFS symbol type for symbol '" + Item.Name + "' is unsupported");
+    if (Item.Weak && Item.Unique)
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol '" + Item.Name + "' cannot be both Weak and Unique");
   }
   return std::move(Stub);
 }
 
 Error ifs::writeIFSToOutputStream(raw_ostream &OS, const IFSStub &Stub) {
+  for (const IFSSymbol &Item : Stub.Symbols) {
+    if (Item.Weak && Item.Unique)
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol '" + Item.Name + "' cannot be both Weak and Unique");
+  }
   yaml::Output YamlOut(OS, nullptr, /*WrapColumn =*/0);
   std::unique_ptr<IFSStubTriple> CopyStub(new IFSStubTriple(Stub));
   if (Stub.Target.Arch) {
     CopyStub->Target.ArchString =
         std::string(ELF::convertEMachineToArchName(*Stub.Target.Arch));
   }
-  IFSTarget Target = Stub.Target;
 
   if (CopyStub->Target.Triple ||
       (!CopyStub->Target.ArchString && !CopyStub->Target.Endianness &&
@@ -304,19 +316,10 @@ Error ifs::validateIFSTarget(IFSStub &Stub, bool ParseTriple) {
 IFSTarget ifs::parseTriple(StringRef TripleStr) {
   Triple IFSTriple(TripleStr);
   IFSTarget RetTarget;
-  // TODO: Implement a Triple Arch enum to e_machine map.
-  switch (IFSTriple.getArch()) {
-  case Triple::ArchType::aarch64:
-    RetTarget.Arch = (IFSArch)ELF::EM_AARCH64;
-    break;
-  case Triple::ArchType::x86_64:
-    RetTarget.Arch = (IFSArch)ELF::EM_X86_64;
-    break;
-  case Triple::ArchType::riscv64:
-    RetTarget.Arch = (IFSArch)ELF::EM_RISCV;
-    break;
-  default:
-    RetTarget.Arch = (IFSArch)ELF::EM_NONE;
+  IFSArch TripleArch =
+      ELF::convertTripleArchTypeToEMachine(IFSTriple.getArch());
+  if (TripleArch != ELF::EM_NONE) {
+    RetTarget.Arch = TripleArch;
   }
   RetTarget.Endianness = IFSTriple.isLittleEndian() ? IFSEndiannessType::Little
                                                     : IFSEndiannessType::Big;

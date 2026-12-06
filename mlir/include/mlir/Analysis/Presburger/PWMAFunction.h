@@ -67,7 +67,9 @@ public:
   /// Get a matrix with each row representing row^th output expression.
   const IntMatrix &getOutputMatrix() const { return output; }
   /// Get the `i^th` output expression.
-  ArrayRef<MPInt> getOutputExpr(unsigned i) const { return output.getRow(i); }
+  ArrayRef<DynamicAPInt> getOutputExpr(unsigned i) const {
+    return output.getRow(i);
+  }
 
   /// Get the divisions used in this function.
   const DivisionRepr &getDivs() const { return divs; }
@@ -80,9 +82,9 @@ public:
   void mergeDivs(MultiAffineFunction &other);
 
   //// Return the output of the function at the given point.
-  SmallVector<MPInt, 8> valueAt(ArrayRef<MPInt> point) const;
-  SmallVector<MPInt, 8> valueAt(ArrayRef<int64_t> point) const {
-    return valueAt(getMPIntVec(point));
+  SmallVector<DynamicAPInt, 8> valueAt(ArrayRef<DynamicAPInt> point) const;
+  SmallVector<DynamicAPInt, 8> valueAt(ArrayRef<int64_t> point) const {
+    return valueAt(getDynamicAPIntVec(point));
   }
 
   /// Return whether the `this` and `other` are equal when the domain is
@@ -108,7 +110,9 @@ public:
   IntegerRelation getAsRelation() const;
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 private:
   /// Assert that the MAF is consistent.
@@ -191,9 +195,11 @@ public:
   PresburgerSet getDomain() const;
 
   /// Return the output of the function at the given point.
-  std::optional<SmallVector<MPInt, 8>> valueAt(ArrayRef<MPInt> point) const;
-  std::optional<SmallVector<MPInt, 8>> valueAt(ArrayRef<int64_t> point) const {
-    return valueAt(getMPIntVec(point));
+  std::optional<SmallVector<DynamicAPInt, 8>>
+  valueAt(ArrayRef<DynamicAPInt> point) const;
+  std::optional<SmallVector<DynamicAPInt, 8>>
+  valueAt(ArrayRef<int64_t> point) const {
+    return valueAt(getDynamicAPIntVec(point));
   }
 
   /// Return all the pieces of this piece-wise function.
@@ -209,15 +215,13 @@ public:
   /// as that function, and if both are defined, it outputs the lexmax/lexmin of
   /// the two outputs. On points where neither function is defined, the returned
   /// function is not defined either.
-  ///
-  /// Currently this does not support PWMAFunctions which have pieces containing
-  /// divisions.
-  /// TODO: Support division in pieces.
   PWMAFunction unionLexMin(const PWMAFunction &func);
   PWMAFunction unionLexMax(const PWMAFunction &func);
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 private:
   /// Return a function defined on the union of the domains of `this` and

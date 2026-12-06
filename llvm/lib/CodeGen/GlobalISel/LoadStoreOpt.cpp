@@ -21,27 +21,30 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/LowLevelTypeUtils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Register.h"
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
-#include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/AtomicOrdering.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/MathExtras.h"
 #include <algorithm>
 
-#define DEBUG_TYPE "loadstore-opt"
+#define DEBUG_TYPE "load-store-opt"
 
 using namespace llvm;
+using namespace llvm::GISelAddressing;
 using namespace ore;
 using namespace MIPatternMatch;
 
@@ -49,31 +52,117 @@ STATISTIC(NumStoresMerged, "Number of stores merged");
 
 const unsigned MaxStoreSizeToForm = 128;
 
-char LoadStoreOpt::ID = 0;
-INITIALIZE_PASS_BEGIN(LoadStoreOpt, DEBUG_TYPE, "Generic memory optimizations",
-                      false, false)
-INITIALIZE_PASS_END(LoadStoreOpt, DEBUG_TYPE, "Generic memory optimizations",
-                    false, false)
+namespace {
 
-LoadStoreOpt::LoadStoreOpt(std::function<bool(const MachineFunction &)> F)
-    : MachineFunctionPass(ID), DoNotRunPass(F) {}
+class LoadStoreOptImpl {
+  MachineRegisterInfo *MRI = nullptr;
+  const TargetLowering *TLI = nullptr;
+  MachineFunction *MF = nullptr;
+  AliasAnalysis *AA = nullptr;
+  const LegalizerInfo *LI = nullptr;
 
-LoadStoreOpt::LoadStoreOpt()
-    : LoadStoreOpt([](const MachineFunction &) { return false; }) {}
+  MachineIRBuilder Builder;
 
-void LoadStoreOpt::init(MachineFunction &MF) {
+  /// Initialize the field members using \p MF.
+  void init(MachineFunction &MF, function_ref<AliasAnalysis *()> GetAA);
+
+  class StoreMergeCandidate {
+  public:
+    // The base pointer used as the base for all stores in this candidate.
+    Register BasePtr;
+    // Our algorithm is very simple at the moment. We assume that in instruction
+    // order stores are writing to incremeneting consecutive addresses. So when
+    // we walk the block in reverse order, the next eligible store must write to
+    // an offset one store width lower than CurrentLowestOffset.
+    int64_t CurrentLowestOffset;
+    SmallVector<GStore *> Stores;
+    // A vector of MachineInstr/unsigned pairs to denote potential aliases that
+    // need to be checked before the candidate is considered safe to merge. The
+    // unsigned value is an index into the Stores vector. The indexed store is
+    // the highest-indexed store that has already been checked to not have an
+    // alias with the instruction. We record this so we don't have to repeat
+    // alias checks that have been already done, only those with stores added
+    // after the potential alias is recorded.
+    SmallVector<std::pair<MachineInstr *, unsigned>> PotentialAliases;
+
+    void addPotentialAlias(MachineInstr &MI);
+
+    /// Reset this candidate back to an empty one.
+    void reset() {
+      Stores.clear();
+      PotentialAliases.clear();
+      CurrentLowestOffset = 0;
+      BasePtr = Register();
+    }
+  };
+
+  bool isLegalOrBeforeLegalizer(const LegalityQuery &Query,
+                                MachineFunction &MF) const;
+  /// If the given store is valid to be a member of the candidate, add it and
+  /// return true. Otherwise, returns false.
+  bool addStoreToCandidate(GStore &MI, StoreMergeCandidate &C);
+  /// Returns true if the instruction \p MI would potentially alias with any
+  /// stores in the candidate \p C.
+  bool operationAliasesWithCandidate(MachineInstr &MI, StoreMergeCandidate &C);
+  /// Merges the stores in the given vector into a wide store.
+  /// \p returns true if at least some of the stores were merged.
+  /// This may decide not to merge stores if heuristics predict it will not be
+  /// worth it.
+  bool mergeStores(SmallVectorImpl<GStore *> &StoresToMerge);
+  /// Perform a merge of all the stores in \p Stores into a single store.
+  /// Erases the old stores from the block when finished.
+  /// \returns true if merging was done. It may fail to perform a merge if
+  /// there are issues with materializing legal wide values.
+  bool doSingleStoreMerge(SmallVectorImpl<GStore *> &Stores);
+  bool processMergeCandidate(StoreMergeCandidate &C);
+  bool mergeBlockStores(MachineBasicBlock &MBB);
+  bool mergeFunctionStores(MachineFunction &MF);
+
+  bool mergeTruncStore(GStore &StoreMI,
+                       SmallPtrSetImpl<GStore *> &DeletedStores);
+  bool mergeTruncStoresBlock(MachineBasicBlock &MBB);
+
+  /// Initialize some target-specific data structures for the store merging
+  /// optimization. \p AddrSpace indicates which address space to use when
+  /// probing the legalizer info for legal stores.
+  void initializeStoreMergeTargetInfo(unsigned AddrSpace = 0);
+  /// A map between address space numbers and a bitvector of supported stores
+  /// sizes. Each bit in the bitvector represents whether a store size of
+  /// that bit's value is legal. E.g. if bit 64 is set, then 64 bit scalar
+  /// stores are legal.
+  DenseMap<unsigned, BitVector> LegalStoreSizes;
+  bool IsPreLegalizer = false;
+  /// Contains instructions to be erased at the end of a block scan.
+  SmallPtrSet<MachineInstr *, 16> InstsToErase;
+
+public:
+  bool runOnMachineFunction(MachineFunction &MF,
+                            function_ref<AliasAnalysis *()> GetAA);
+};
+
+} // namespace
+
+char LoadStoreOptLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(LoadStoreOptLegacy, DEBUG_TYPE,
+                      "Generic memory optimizations", false, false)
+INITIALIZE_PASS_END(LoadStoreOptLegacy, DEBUG_TYPE,
+                    "Generic memory optimizations", false, false)
+
+LoadStoreOptLegacy::LoadStoreOptLegacy() : MachineFunctionPass(ID) {}
+
+void LoadStoreOptImpl::init(MachineFunction &MF,
+                            function_ref<AliasAnalysis *()> GetAA) {
   this->MF = &MF;
   MRI = &MF.getRegInfo();
-  AA = &getAnalysis<AAResultsWrapperPass>().getAAResults();
+  AA = GetAA();
   TLI = MF.getSubtarget().getTargetLowering();
   LI = MF.getSubtarget().getLegalizerInfo();
   Builder.setMF(MF);
-  IsPreLegalizer = !MF.getProperties().hasProperty(
-      MachineFunctionProperties::Property::Legalized);
+  IsPreLegalizer = !MF.getProperties().hasLegalized();
   InstsToErase.clear();
 }
 
-void LoadStoreOpt::getAnalysisUsage(AnalysisUsage &AU) const {
+void LoadStoreOptLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<AAResultsWrapperPass>();
   AU.setPreservesAll();
   getSelectionDAGFallbackAnalysisUsage(AU);
@@ -84,21 +173,20 @@ BaseIndexOffset GISelAddressing::getPointerInfo(Register Ptr,
                                                 MachineRegisterInfo &MRI) {
   BaseIndexOffset Info;
   Register PtrAddRHS;
-  if (!mi_match(Ptr, MRI, m_GPtrAdd(m_Reg(Info.BaseReg), m_Reg(PtrAddRHS)))) {
-    Info.BaseReg = Ptr;
-    Info.IndexReg = Register();
-    Info.IsIndexSignExt = false;
+  Register BaseReg;
+  if (!mi_match(Ptr, MRI, m_GPtrAdd(m_Reg(BaseReg), m_Reg(PtrAddRHS)))) {
+    Info.setBase(Ptr);
+    Info.setOffset(0);
     return Info;
   }
-
+  Info.setBase(BaseReg);
   auto RHSCst = getIConstantVRegValWithLookThrough(PtrAddRHS, MRI);
   if (RHSCst)
-    Info.Offset = RHSCst->Value.getSExtValue();
+    Info.setOffset(RHSCst->Value.getSExtValue());
 
   // Just recognize a simple case for now. In future we'll need to match
   // indexing patterns for base + index + constant.
-  Info.IndexReg = PtrAddRHS;
-  Info.IsIndexSignExt = false;
+  Info.setIndex(PtrAddRHS);
   return Info;
 }
 
@@ -114,34 +202,33 @@ bool GISelAddressing::aliasIsKnownForLoadStore(const MachineInstr &MI1,
   BaseIndexOffset BasePtr0 = getPointerInfo(LdSt1->getPointerReg(), MRI);
   BaseIndexOffset BasePtr1 = getPointerInfo(LdSt2->getPointerReg(), MRI);
 
-  if (!BasePtr0.BaseReg.isValid() || !BasePtr1.BaseReg.isValid())
+  if (!BasePtr0.getBase().isValid() || !BasePtr1.getBase().isValid())
     return false;
 
-  int64_t Size1 = LdSt1->getMemSize();
-  int64_t Size2 = LdSt2->getMemSize();
+  LocationSize Size1 = LdSt1->getMemSize();
+  LocationSize Size2 = LdSt2->getMemSize();
 
   int64_t PtrDiff;
-  if (BasePtr0.BaseReg == BasePtr1.BaseReg) {
-    PtrDiff = BasePtr1.Offset - BasePtr0.Offset;
+  if (BasePtr0.getBase() == BasePtr1.getBase() && BasePtr0.hasValidOffset() &&
+      BasePtr1.hasValidOffset()) {
+    PtrDiff = BasePtr1.getOffset() - BasePtr0.getOffset();
     // If the size of memory access is unknown, do not use it to do analysis.
     // One example of unknown size memory access is to load/store scalable
     // vector objects on the stack.
     // BasePtr1 is PtrDiff away from BasePtr0. They alias if none of the
     // following situations arise:
-    if (PtrDiff >= 0 &&
-        Size1 != static_cast<int64_t>(MemoryLocation::UnknownSize)) {
+    if (PtrDiff >= 0 && Size1.hasValue() && !Size1.isScalable()) {
       // [----BasePtr0----]
       //                         [---BasePtr1--]
       // ========PtrDiff========>
-      IsAlias = !(Size1 <= PtrDiff);
+      IsAlias = !((int64_t)Size1.getValue() <= PtrDiff);
       return true;
     }
-    if (PtrDiff < 0 &&
-        Size2 != static_cast<int64_t>(MemoryLocation::UnknownSize)) {
+    if (PtrDiff < 0 && Size2.hasValue() && !Size2.isScalable()) {
       //                     [----BasePtr0----]
       // [---BasePtr1--]
       // =====(-PtrDiff)====>
-      IsAlias = !((PtrDiff + Size2) <= 0);
+      IsAlias = !((PtrDiff + (int64_t)Size2.getValue()) <= 0);
       return true;
     }
     return false;
@@ -151,8 +238,8 @@ bool GISelAddressing::aliasIsKnownForLoadStore(const MachineInstr &MI1,
   // able to calculate their relative offset if at least one arises
   // from an alloca. However, these allocas cannot overlap and we
   // can infer there is no alias.
-  auto *Base0Def = getDefIgnoringCopies(BasePtr0.BaseReg, MRI);
-  auto *Base1Def = getDefIgnoringCopies(BasePtr1.BaseReg, MRI);
+  auto *Base0Def = getDefIgnoringCopies(BasePtr0.getBase(), MRI);
+  auto *Base1Def = getDefIgnoringCopies(BasePtr1.getBase(), MRI);
   if (!Base0Def || !Base1Def)
     return false; // Couldn't tell anything.
 
@@ -196,7 +283,7 @@ bool GISelAddressing::instMayAlias(const MachineInstr &MI,
     bool IsAtomic;
     Register BasePtr;
     int64_t Offset;
-    uint64_t NumBytes;
+    LocationSize NumBytes;
     MachineMemOperand *MMO;
   };
 
@@ -212,16 +299,17 @@ bool GISelAddressing::instMayAlias(const MachineInstr &MI,
         Offset = 0;
       }
 
-      uint64_t Size = MemoryLocation::getSizeOrUnknown(
-          LS->getMMO().getMemoryType().getSizeInBytes());
-      return {LS->isVolatile(),       LS->isAtomic(),          BaseReg,
-              Offset /*base offset*/, Size, &LS->getMMO()};
+      LocationSize Size = LS->getMMO().getSize();
+      return {LS->isVolatile(),       LS->isAtomic(), BaseReg,
+              Offset /*base offset*/, Size,           &LS->getMMO()};
     }
     // FIXME: support recognizing lifetime instructions.
     // Default.
     return {false /*isvolatile*/,
-            /*isAtomic*/ false,          Register(),
-            (int64_t)0 /*offset*/,       0 /*size*/,
+            /*isAtomic*/ false,
+            Register(),
+            (int64_t)0 /*offset*/,
+            LocationSize::beforeOrAfterPointer() /*size*/,
             (MachineMemOperand *)nullptr};
   };
   MemUseCharacteristics MUC0 = getCharacteristics(&MI),
@@ -249,10 +337,20 @@ bool GISelAddressing::instMayAlias(const MachineInstr &MI,
       return false;
   }
 
+  // If NumBytes is scalable and offset is not 0, conservatively return may
+  // alias
+  if ((MUC0.NumBytes.isScalable() && MUC0.Offset != 0) ||
+      (MUC1.NumBytes.isScalable() && MUC1.Offset != 0))
+    return true;
+
+  const bool BothNotScalable =
+      !MUC0.NumBytes.isScalable() && !MUC1.NumBytes.isScalable();
+
   // Try to prove that there is aliasing, or that there is no aliasing. Either
   // way, we can return now. If nothing can be proved, proceed with more tests.
   bool IsAlias;
-  if (GISelAddressing::aliasIsKnownForLoadStore(MI, Other, IsAlias, MRI))
+  if (BothNotScalable &&
+      GISelAddressing::aliasIsKnownForLoadStore(MI, Other, IsAlias, MRI))
     return IsAlias;
 
   // The following all rely on MMO0 and MMO1 being valid.
@@ -262,19 +360,24 @@ bool GISelAddressing::instMayAlias(const MachineInstr &MI,
   // FIXME: port the alignment based alias analysis from SDAG's isAlias().
   int64_t SrcValOffset0 = MUC0.MMO->getOffset();
   int64_t SrcValOffset1 = MUC1.MMO->getOffset();
-  uint64_t Size0 = MUC0.NumBytes;
-  uint64_t Size1 = MUC1.NumBytes;
-  if (AA && MUC0.MMO->getValue() && MUC1.MMO->getValue() &&
-      Size0 != MemoryLocation::UnknownSize &&
-      Size1 != MemoryLocation::UnknownSize) {
+  LocationSize Size0 = MUC0.NumBytes;
+  LocationSize Size1 = MUC1.NumBytes;
+  if (AA && MUC0.MMO->getValue() && MUC1.MMO->getValue() && Size0.hasValue() &&
+      Size1.hasValue()) {
     // Use alias analysis information.
     int64_t MinOffset = std::min(SrcValOffset0, SrcValOffset1);
-    int64_t Overlap0 = Size0 + SrcValOffset0 - MinOffset;
-    int64_t Overlap1 = Size1 + SrcValOffset1 - MinOffset;
-    if (AA->isNoAlias(MemoryLocation(MUC0.MMO->getValue(), Overlap0,
-                                     MUC0.MMO->getAAInfo()),
-                      MemoryLocation(MUC1.MMO->getValue(), Overlap1,
-                                     MUC1.MMO->getAAInfo())))
+    int64_t Overlap0 =
+        Size0.getValue().getKnownMinValue() + SrcValOffset0 - MinOffset;
+    int64_t Overlap1 =
+        Size1.getValue().getKnownMinValue() + SrcValOffset1 - MinOffset;
+    LocationSize Loc0 =
+        Size0.isScalable() ? Size0 : LocationSize::precise(Overlap0);
+    LocationSize Loc1 =
+        Size1.isScalable() ? Size1 : LocationSize::precise(Overlap1);
+
+    if (AA->isNoAlias(
+            MemoryLocation(MUC0.MMO->getValue(), Loc0, MUC0.MMO->getAAInfo()),
+            MemoryLocation(MUC1.MMO->getValue(), Loc1, MUC1.MMO->getAAInfo())))
       return false;
   }
 
@@ -288,7 +391,7 @@ static bool isInstHardMergeHazard(MachineInstr &MI) {
   return MI.hasUnmodeledSideEffects() || MI.hasOrderedMemoryRef();
 }
 
-bool LoadStoreOpt::mergeStores(SmallVectorImpl<GStore *> &StoresToMerge) {
+bool LoadStoreOptImpl::mergeStores(SmallVectorImpl<GStore *> &StoresToMerge) {
   // Try to merge all the stores in the vector, splitting into separate segments
   // as necessary.
   assert(StoresToMerge.size() > 1 && "Expected multiple stores to merge");
@@ -299,12 +402,11 @@ bool LoadStoreOpt::mergeStores(SmallVectorImpl<GStore *> &StoresToMerge) {
   initializeStoreMergeTargetInfo(AS);
   const auto &LegalSizes = LegalStoreSizes[AS];
 
-#ifndef NDEBUG
+  // FIXME: Support mismatching types (i16 + f16).
   for (auto *StoreMI : StoresToMerge)
-    assert(MRI->getType(StoreMI->getValueReg()) == OrigTy);
-#endif
+    if (MRI->getType(StoreMI->getValueReg()) != OrigTy)
+      return false;
 
-  const auto &DL = MF->getFunction().getParent()->getDataLayout();
   bool AnyMerged = false;
   do {
     unsigned NumPow2 = llvm::bit_floor(StoresToMerge.size());
@@ -314,7 +416,7 @@ bool LoadStoreOpt::mergeStores(SmallVectorImpl<GStore *> &StoresToMerge) {
     for (MergeSizeBits = MaxSizeBits; MergeSizeBits > 1; MergeSizeBits /= 2) {
       LLT StoreTy = LLT::scalar(MergeSizeBits);
       EVT StoreEVT =
-          getApproximateEVTForLLT(StoreTy, DL, MF->getFunction().getContext());
+          getApproximateEVTForLLT(StoreTy, MF->getFunction().getContext());
       if (LegalSizes.size() > MergeSizeBits && LegalSizes[MergeSizeBits] &&
           TLI->canMergeStoresTo(AS, StoreEVT, *MF) &&
           (TLI->isTypeLegal(StoreEVT)))
@@ -334,8 +436,8 @@ bool LoadStoreOpt::mergeStores(SmallVectorImpl<GStore *> &StoresToMerge) {
   return AnyMerged;
 }
 
-bool LoadStoreOpt::isLegalOrBeforeLegalizer(const LegalityQuery &Query,
-                                            MachineFunction &MF) const {
+bool LoadStoreOptImpl::isLegalOrBeforeLegalizer(const LegalityQuery &Query,
+                                                MachineFunction &MF) const {
   auto Action = LI->getAction(Query).Action;
   // If the instruction is unsupported, it can't be legalized at all.
   if (Action == LegalizeActions::Unsupported)
@@ -343,7 +445,7 @@ bool LoadStoreOpt::isLegalOrBeforeLegalizer(const LegalityQuery &Query,
   return IsPreLegalizer || Action == LegalizeAction::Legal;
 }
 
-bool LoadStoreOpt::doSingleStoreMerge(SmallVectorImpl<GStore *> &Stores) {
+bool LoadStoreOptImpl::doSingleStoreMerge(SmallVectorImpl<GStore *> &Stores) {
   assert(Stores.size() > 1);
   // We know that all the stores are consecutive and there are no aliasing
   // operations in the range. However, the values that are being stored may be
@@ -354,12 +456,12 @@ bool LoadStoreOpt::doSingleStoreMerge(SmallVectorImpl<GStore *> &Stores) {
   const unsigned NumStores = Stores.size();
   LLT SmallTy = MRI->getType(FirstStore->getValueReg());
   LLT WideValueTy =
-      LLT::scalar(NumStores * SmallTy.getSizeInBits().getFixedValue());
+      LLT::integer(NumStores * SmallTy.getSizeInBits().getFixedValue());
 
   // For each store, compute pairwise merged debug locs.
   DebugLoc MergedLoc = Stores.front()->getDebugLoc();
   for (auto *Store : drop_begin(Stores))
-    MergedLoc = DILocation::getMergedLocation(MergedLoc, Store->getDebugLoc());
+    MergedLoc = DebugLoc::getMergedLocation(MergedLoc, Store->getDebugLoc());
 
   Builder.setInstr(*Stores.back());
   Builder.setDebugLoc(MergedLoc);
@@ -419,12 +521,11 @@ bool LoadStoreOpt::doSingleStoreMerge(SmallVectorImpl<GStore *> &Stores) {
     return R;
   });
 
-  for (auto *MI : Stores)
-    InstsToErase.insert(MI);
+  InstsToErase.insert_range(Stores);
   return true;
 }
 
-bool LoadStoreOpt::processMergeCandidate(StoreMergeCandidate &C) {
+bool LoadStoreOptImpl::processMergeCandidate(StoreMergeCandidate &C) {
   if (C.Stores.size() < 2) {
     C.reset();
     return false;
@@ -449,7 +550,7 @@ bool LoadStoreOpt::processMergeCandidate(StoreMergeCandidate &C) {
     for (auto AliasInfo : reverse(C.PotentialAliases)) {
       MachineInstr *PotentialAliasOp = AliasInfo.first;
       unsigned PreCheckedIdx = AliasInfo.second;
-      if (static_cast<unsigned>(Idx) < PreCheckedIdx) {
+      if (Idx < PreCheckedIdx) {
         // Once our store index is lower than the index associated with the
         // potential alias, we know that we've already checked for this alias
         // and all of the earlier potential aliases too.
@@ -466,11 +567,18 @@ bool LoadStoreOpt::processMergeCandidate(StoreMergeCandidate &C) {
     return false;
   };
   // Start from the last store in the group, and check if it aliases with any
-  // of the potential aliasing operations in the list.
+  // of the potential aliasing operations in the list. A store that does has to
+  // stay where it is, so the stores on either side of it are no longer adjacent
+  // and are merged separately.
+  bool AnyMerged = false;
   for (int StoreIdx = C.Stores.size() - 1; StoreIdx >= 0; --StoreIdx) {
     auto *CheckStore = C.Stores[StoreIdx];
-    if (DoesStoreAliasWithPotential(StoreIdx, *CheckStore))
+    if (DoesStoreAliasWithPotential(StoreIdx, *CheckStore)) {
+      if (StoresToMerge.size() > 1)
+        AnyMerged |= mergeStores(StoresToMerge);
+      StoresToMerge.clear();
       continue;
+    }
     StoresToMerge.emplace_back(CheckStore);
   }
 
@@ -479,13 +587,13 @@ bool LoadStoreOpt::processMergeCandidate(StoreMergeCandidate &C) {
 
   // Now we've checked for aliasing hazards, merge any stores left.
   C.reset();
-  if (StoresToMerge.size() < 2)
-    return false;
-  return mergeStores(StoresToMerge);
+  if (StoresToMerge.size() > 1)
+    AnyMerged |= mergeStores(StoresToMerge);
+  return AnyMerged;
 }
 
-bool LoadStoreOpt::operationAliasesWithCandidate(MachineInstr &MI,
-                                                 StoreMergeCandidate &C) {
+bool LoadStoreOptImpl::operationAliasesWithCandidate(MachineInstr &MI,
+                                                     StoreMergeCandidate &C) {
   if (C.Stores.empty())
     return false;
   return llvm::any_of(C.Stores, [&](MachineInstr *OtherMI) {
@@ -493,12 +601,13 @@ bool LoadStoreOpt::operationAliasesWithCandidate(MachineInstr &MI,
   });
 }
 
-void LoadStoreOpt::StoreMergeCandidate::addPotentialAlias(MachineInstr &MI) {
+void LoadStoreOptImpl::StoreMergeCandidate::addPotentialAlias(
+    MachineInstr &MI) {
   PotentialAliases.emplace_back(std::make_pair(&MI, Stores.size() - 1));
 }
 
-bool LoadStoreOpt::addStoreToCandidate(GStore &StoreMI,
-                                       StoreMergeCandidate &C) {
+bool LoadStoreOptImpl::addStoreToCandidate(GStore &StoreMI,
+                                           StoreMergeCandidate &C) {
   // Check if the given store writes to an adjacent address, and other
   // requirements.
   LLT ValueTy = MRI->getType(StoreMI.getValueReg());
@@ -520,16 +629,20 @@ bool LoadStoreOpt::addStoreToCandidate(GStore &StoreMI,
 
   Register StoreAddr = StoreMI.getPointerReg();
   auto BIO = getPointerInfo(StoreAddr, *MRI);
-  Register StoreBase = BIO.BaseReg;
-  uint64_t StoreOffCst = BIO.Offset;
+  Register StoreBase = BIO.getBase();
   if (C.Stores.empty()) {
+    C.BasePtr = StoreBase;
+    if (!BIO.hasValidOffset()) {
+      C.CurrentLowestOffset = 0;
+    } else {
+      C.CurrentLowestOffset = BIO.getOffset();
+    }
     // This is the first store of the candidate.
     // If the offset can't possibly allow for a lower addressed store with the
     // same base, don't bother adding it.
-    if (StoreOffCst < ValueTy.getSizeInBytes())
+    if (BIO.hasValidOffset() &&
+        BIO.getOffset() < static_cast<int64_t>(ValueTy.getSizeInBytes()))
       return false;
-    C.BasePtr = StoreBase;
-    C.CurrentLowestOffset = StoreOffCst;
     C.Stores.emplace_back(&StoreMI);
     LLVM_DEBUG(dbgs() << "Starting a new merge candidate group with: "
                       << StoreMI);
@@ -549,8 +662,12 @@ bool LoadStoreOpt::addStoreToCandidate(GStore &StoreMI,
   // writes to the next lowest adjacent address.
   if (C.BasePtr != StoreBase)
     return false;
-  if ((C.CurrentLowestOffset - ValueTy.getSizeInBytes()) !=
-      static_cast<uint64_t>(StoreOffCst))
+  // If we don't have a valid offset, we can't guarantee to be an adjacent
+  // offset.
+  if (!BIO.hasValidOffset())
+    return false;
+  if ((C.CurrentLowestOffset -
+       static_cast<int64_t>(ValueTy.getSizeInBytes())) != BIO.getOffset())
     return false;
 
   // This writes to an adjacent address. Allow it.
@@ -560,7 +677,7 @@ bool LoadStoreOpt::addStoreToCandidate(GStore &StoreMI,
   return true;
 }
 
-bool LoadStoreOpt::mergeBlockStores(MachineBasicBlock &MBB) {
+bool LoadStoreOptImpl::mergeBlockStores(MachineBasicBlock &MBB) {
   bool Changed = false;
   // Walk through the block bottom-up, looking for merging candidates.
   StoreMergeCandidate Candidate;
@@ -688,8 +805,8 @@ getTruncStoreByteOffset(GStore &Store, Register &SrcVal,
 ///  p[3] = (val >> 0) & 0xFF;
 /// =>
 ///  *((i32)p) = BSWAP(val);
-bool LoadStoreOpt::mergeTruncStore(GStore &StoreMI,
-                                   SmallPtrSetImpl<GStore *> &DeletedStores) {
+bool LoadStoreOptImpl::mergeTruncStore(
+    GStore &StoreMI, SmallPtrSetImpl<GStore *> &DeletedStores) {
   LLT MemTy = StoreMI.getMMO().getMemoryType();
 
   // We only handle merging simple stores of 1-4 bytes.
@@ -802,7 +919,8 @@ bool LoadStoreOpt::mergeTruncStore(GStore &StoreMI,
     // We didn't find enough stores to merge into the size of the original
     // source value, but we may be able to generate a smaller store if we
     // truncate the source value.
-    WideStoreTy = LLT::scalar(FoundStores.size() * MemTy.getScalarSizeInBits());
+    WideStoreTy =
+        LLT::integer(FoundStores.size() * MemTy.getScalarSizeInBits());
   }
 
   unsigned NumStoresFound = FoundStores.size();
@@ -882,7 +1000,7 @@ bool LoadStoreOpt::mergeTruncStore(GStore &StoreMI,
   return true;
 }
 
-bool LoadStoreOpt::mergeTruncStoresBlock(MachineBasicBlock &BB) {
+bool LoadStoreOptImpl::mergeTruncStoresBlock(MachineBasicBlock &BB) {
   bool Changed = false;
   SmallVector<GStore *, 16> Stores;
   SmallPtrSet<GStore *, 8> DeletedStores;
@@ -900,7 +1018,7 @@ bool LoadStoreOpt::mergeTruncStoresBlock(MachineBasicBlock &BB) {
   return Changed;
 }
 
-bool LoadStoreOpt::mergeFunctionStores(MachineFunction &MF) {
+bool LoadStoreOptImpl::mergeFunctionStores(MachineFunction &MF) {
   bool Changed = false;
   for (auto &BB : MF){
     Changed |= mergeBlockStores(BB);
@@ -910,7 +1028,7 @@ bool LoadStoreOpt::mergeFunctionStores(MachineFunction &MF) {
   // Erase all dead instructions left over by the merging.
   if (Changed) {
     for (auto &BB : MF) {
-      for (auto &I : make_early_inc_range(make_range(BB.rbegin(), BB.rend()))) {
+      for (auto &I : make_early_inc_range(reverse(BB))) {
         if (isTriviallyDead(I, *MRI))
           I.eraseFromParent();
       }
@@ -920,7 +1038,7 @@ bool LoadStoreOpt::mergeFunctionStores(MachineFunction &MF) {
   return Changed;
 }
 
-void LoadStoreOpt::initializeStoreMergeTargetInfo(unsigned AddrSpace) {
+void LoadStoreOptImpl::initializeStoreMergeTargetInfo(unsigned AddrSpace) {
   // Query the legalizer info to record what store types are legal.
   // We record this because we don't want to bother trying to merge stores into
   // illegal ones, which would just result in being split again.
@@ -933,7 +1051,7 @@ void LoadStoreOpt::initializeStoreMergeTargetInfo(unsigned AddrSpace) {
   // Need to reserve at least MaxStoreSizeToForm + 1 bits.
   BitVector LegalSizes(MaxStoreSizeToForm * 2);
   const auto &LI = *MF->getSubtarget().getLegalizerInfo();
-  const auto &DL = MF->getFunction().getParent()->getDataLayout();
+  const auto &DL = MF->getFunction().getDataLayout();
   Type *IRPtrTy = PointerType::get(MF->getFunction().getContext(), AddrSpace);
   LLT PtrTy = getLLTForType(*IRPtrTy, DL);
   // We assume that we're not going to be generating any stores wider than
@@ -941,7 +1059,8 @@ void LoadStoreOpt::initializeStoreMergeTargetInfo(unsigned AddrSpace) {
   for (unsigned Size = 2; Size <= MaxStoreSizeToForm; Size *= 2) {
     LLT Ty = LLT::scalar(Size);
     SmallVector<LegalityQuery::MemDesc, 2> MemDescrs(
-        {{Ty, Ty.getSizeInBits(), AtomicOrdering::NotAtomic}});
+        {{Ty, Ty.getSizeInBits(), AtomicOrdering::NotAtomic,
+          AtomicOrdering::NotAtomic}});
     SmallVector<LLT> StoreTys({Ty, PtrTy});
     LegalityQuery Q(TargetOpcode::G_STORE, StoreTys, MemDescrs);
     LegalizeActionStep ActionStep = LI.getAction(Q);
@@ -949,22 +1068,42 @@ void LoadStoreOpt::initializeStoreMergeTargetInfo(unsigned AddrSpace) {
       LegalSizes.set(Size);
   }
   assert(LegalSizes.any() && "Expected some store sizes to be legal!");
-  LegalStoreSizes[AddrSpace] = LegalSizes;
+  LegalStoreSizes[AddrSpace] = std::move(LegalSizes);
 }
 
-bool LoadStoreOpt::runOnMachineFunction(MachineFunction &MF) {
+bool LoadStoreOptImpl::runOnMachineFunction(
+    MachineFunction &MF, function_ref<AliasAnalysis *()> GetAA) {
   // If the ISel pipeline failed, do not bother running that pass.
-  if (MF.getProperties().hasProperty(
-          MachineFunctionProperties::Property::FailedISel))
+  if (MF.getProperties().hasFailedISel())
     return false;
 
   LLVM_DEBUG(dbgs() << "Begin memory optimizations for: " << MF.getName()
                     << '\n');
 
-  init(MF);
+  init(MF, GetAA);
   bool Changed = false;
   Changed |= mergeFunctionStores(MF);
 
   LegalStoreSizes.clear();
   return Changed;
+}
+
+bool LoadStoreOptLegacy::runOnMachineFunction(MachineFunction &MF) {
+  LoadStoreOptImpl Impl;
+  return Impl.runOnMachineFunction(MF, [&]() {
+    return &getAnalysis<AAResultsWrapperPass>().getAAResults();
+  });
+}
+
+PreservedAnalyses LoadStoreOptPass::run(MachineFunction &MF,
+                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier<LoadStoreOptPass> _(*this, MF);
+  LoadStoreOptImpl Impl;
+  Impl.runOnMachineFunction(MF, [&]() {
+    FunctionAnalysisManager &FAM =
+        MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
+            .getManager();
+    return &FAM.getResult<AAManager>(MF.getFunction());
+  });
+  return PreservedAnalyses::all();
 }

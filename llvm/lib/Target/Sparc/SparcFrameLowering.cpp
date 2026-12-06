@@ -14,37 +14,32 @@
 #include "SparcInstrInfo.h"
 #include "SparcMachineFunctionInfo.h"
 #include "SparcSubtarget.h"
+#include "llvm/CodeGen/CFIInstBuilder.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
-#include "llvm/IR/DataLayout.h"
-#include "llvm/IR/Function.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Target/TargetOptions.h"
+#include "llvm/CodeGen/RegisterScavenging.h"
 
 using namespace llvm;
 
-static cl::opt<bool>
-DisableLeafProc("disable-sparc-leaf-proc",
-                cl::init(false),
-                cl::desc("Disable Sparc leaf procedure optimization."),
-                cl::Hidden);
+#define DEBUG_TYPE "sparc-frame-lowering"
 
 SparcFrameLowering::SparcFrameLowering(const SparcSubtarget &ST)
     : TargetFrameLowering(TargetFrameLowering::StackGrowsDown,
                           ST.is64Bit() ? Align(16) : Align(8), 0,
-                          ST.is64Bit() ? Align(16) : Align(8)) {}
+                          ST.is64Bit() ? Align(16) : Align(8),
+                          /*StackRealignable=*/false),
+      STI(ST) {}
 
 void SparcFrameLowering::emitSPAdjustment(MachineFunction &MF,
                                           MachineBasicBlock &MBB,
                                           MachineBasicBlock::iterator MBBI,
-                                          int NumBytes,
+                                          const DebugLoc &dl, int NumBytes,
                                           unsigned ADDrr,
                                           unsigned ADDri) const {
 
-  DebugLoc dl;
   const SparcInstrInfo &TII =
       *static_cast<const SparcInstrInfo *>(MF.getSubtarget().getInstrInfo());
 
@@ -89,20 +84,7 @@ void SparcFrameLowering::emitPrologue(MachineFunction &MF,
   assert(&MF.front() == &MBB && "Shrink-wrapping not yet supported");
   MachineFrameInfo &MFI = MF.getFrameInfo();
   const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
-  const SparcInstrInfo &TII =
-      *static_cast<const SparcInstrInfo *>(Subtarget.getInstrInfo());
-  const SparcRegisterInfo &RegInfo =
-      *static_cast<const SparcRegisterInfo *>(Subtarget.getRegisterInfo());
   MachineBasicBlock::iterator MBBI = MBB.begin();
-  // Debug location must be unknown since the first debug location is used
-  // to determine the end of the prologue.
-  DebugLoc dl;
-  bool NeedsStackRealignment = RegInfo.shouldRealignStack(MF);
-
-  if (NeedsStackRealignment && !RegInfo.canRealignStack(MF))
-    report_fatal_error("Function \"" + Twine(MF.getName()) + "\" required "
-                       "stack re-alignment, but LLVM couldn't handle it "
-                       "(probably because it has a dynamic alloca).");
 
   // Get the number of bytes to allocate from the FrameInfo
   int NumBytes = (int) MFI.getStackSize();
@@ -146,51 +128,16 @@ void SparcFrameLowering::emitPrologue(MachineFunction &MF,
   // Update stack size with corrected value.
   MFI.setStackSize(NumBytes);
 
-  emitSPAdjustment(MF, MBB, MBBI, -NumBytes, SAVErr, SAVEri);
+  emitSPAdjustment(MF, MBB, MBBI, DebugLoc(), -NumBytes, SAVErr, SAVEri);
 
-  unsigned regFP = RegInfo.getDwarfRegNum(SP::I6, true);
-
-  // Emit ".cfi_def_cfa_register 30".
-  unsigned CFIIndex =
-      MF.addFrameInst(MCCFIInstruction::createDefCfaRegister(nullptr, regFP));
-  BuildMI(MBB, MBBI, dl, TII.get(TargetOpcode::CFI_INSTRUCTION))
-      .addCFIIndex(CFIIndex);
-
-  // Emit ".cfi_window_save".
-  CFIIndex = MF.addFrameInst(MCCFIInstruction::createWindowSave(nullptr));
-  BuildMI(MBB, MBBI, dl, TII.get(TargetOpcode::CFI_INSTRUCTION))
-      .addCFIIndex(CFIIndex);
-
-  unsigned regInRA = RegInfo.getDwarfRegNum(SP::I7, true);
-  unsigned regOutRA = RegInfo.getDwarfRegNum(SP::O7, true);
-  // Emit ".cfi_register 15, 31".
-  CFIIndex = MF.addFrameInst(
-      MCCFIInstruction::createRegister(nullptr, regOutRA, regInRA));
-  BuildMI(MBB, MBBI, dl, TII.get(TargetOpcode::CFI_INSTRUCTION))
-      .addCFIIndex(CFIIndex);
-
-  if (NeedsStackRealignment) {
-    int64_t Bias = Subtarget.getStackPointerBias();
-    unsigned regUnbiased;
-    if (Bias) {
-      // This clobbers G1 which we always know is available here.
-      regUnbiased = SP::G1;
-      // add %o6, BIAS, %g1
-      BuildMI(MBB, MBBI, dl, TII.get(SP::ADDri), regUnbiased)
-        .addReg(SP::O6).addImm(Bias);
-    } else
-      regUnbiased = SP::O6;
-
-    // andn %regUnbiased, MaxAlign-1, %regUnbiased
-    Align MaxAlign = MFI.getMaxAlign();
-    BuildMI(MBB, MBBI, dl, TII.get(SP::ANDNri), regUnbiased)
-        .addReg(regUnbiased)
-        .addImm(MaxAlign.value() - 1U);
-
-    if (Bias) {
-      // add %g1, -BIAS, %o6
-      BuildMI(MBB, MBBI, dl, TII.get(SP::ADDri), SP::O6)
-        .addReg(regUnbiased).addImm(-Bias);
+  if (MF.needsFrameMoves()) {
+    CFIInstBuilder CFIBuilder(MBB, MBBI, MachineInstr::NoFlags);
+    if (FuncInfo->isLeafProc()) {
+      CFIBuilder.buildDefCFAOffset(NumBytes + Subtarget.getStackPointerBias());
+    } else {
+      CFIBuilder.buildDefCFARegister(SP::I6);
+      CFIBuilder.buildWindowSave();
+      CFIBuilder.buildRegister(SP::O7, SP::I7);
     }
   }
 }
@@ -205,7 +152,7 @@ eliminateCallFramePseudoInstr(MachineFunction &MF, MachineBasicBlock &MBB,
       Size = -Size;
 
     if (Size)
-      emitSPAdjustment(MF, MBB, I, Size, SP::ADDrr, SP::ADDri);
+      emitSPAdjustment(MF, MBB, I, DebugLoc(), Size, SP::ADDrr, SP::ADDri);
   }
   return MBB.erase(I);
 }
@@ -222,15 +169,17 @@ void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
           MBBI->getOpcode() == SP::TAIL_CALLri) &&
          "Can only put epilog before 'retl' or 'tail_call' instruction!");
   if (!FuncInfo->isLeafProc()) {
-    BuildMI(MBB, MBBI, dl, TII.get(SP::RESTORErr), SP::G0).addReg(SP::G0)
-      .addReg(SP::G0);
+    BuildMI(MBB, MBBI, dl, TII.get(SP::RESTORErr), SP::G0)
+        .addReg(SP::G0)
+        .addReg(SP::G0)
+        .setMIFlag(MachineInstr::FrameDestroy);
     return;
   }
   MachineFrameInfo &MFI = MF.getFrameInfo();
 
   int NumBytes = (int) MFI.getStackSize();
   if (NumBytes != 0)
-    emitSPAdjustment(MF, MBB, MBBI, NumBytes, SP::ADDrr, SP::ADDri);
+    emitSPAdjustment(MF, MBB, MBBI, dl, NumBytes, SP::ADDrr, SP::ADDri);
 
   // Preserve return address in %o7
   if (MBBI->getOpcode() == SP::TAIL_CALL) {
@@ -240,7 +189,8 @@ void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
         .addReg(SP::O7);
     BuildMI(MBB, MBBI, dl, TII.get(SP::ORrr), SP::O7)
         .addReg(SP::G0)
-        .addReg(SP::G1);
+        .addReg(SP::G1)
+        .setMIFlag(MachineInstr::FrameDestroy);
   }
 }
 
@@ -249,15 +199,12 @@ bool SparcFrameLowering::hasReservedCallFrame(const MachineFunction &MF) const {
   return !MF.getFrameInfo().hasVarSizedObjects();
 }
 
-// hasFP - Return true if the specified function should have a dedicated frame
-// pointer register.  This is true if the function has variable sized allocas or
-// if frame pointer elimination is disabled.
-bool SparcFrameLowering::hasFP(const MachineFunction &MF) const {
-  const TargetRegisterInfo *RegInfo = MF.getSubtarget().getRegisterInfo();
-
+// hasFPImpl - Return true if the specified function should have a dedicated
+// frame pointer register.  This is true if the function has variable sized
+// allocas or if frame pointer elimination is disabled.
+bool SparcFrameLowering::hasFPImpl(const MachineFunction &MF) const {
   const MachineFrameInfo &MFI = MF.getFrameInfo();
-  return MF.getTarget().Options.DisableFramePointerElim(MF) ||
-         RegInfo->hasStackRealignment(MF) || MFI.hasVarSizedObjects() ||
+  return MF.disableFramePointerElim() || MFI.hasVarSizedObjects() ||
          MFI.isFrameAddressTaken();
 }
 
@@ -284,11 +231,6 @@ SparcFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
   } else if (isFixed) {
     // Otherwise, argument access should always use %fp.
     UseFP = true;
-  } else if (RegInfo->hasStackRealignment(MF)) {
-    // If there is dynamic stack realignment, all local object
-    // references need to be via %sp, to take account of the
-    // re-alignment.
-    UseFP = false;
   } else {
     // Finally, default to using %fp.
     UseFP = true;
@@ -306,8 +248,7 @@ SparcFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
   }
 }
 
-static bool LLVM_ATTRIBUTE_UNUSED verifyLeafProcRegUse(MachineRegisterInfo *MRI)
-{
+[[maybe_unused]] static bool verifyLeafProcRegUse(MachineRegisterInfo *MRI) {
 
   for (unsigned reg = SP::I0; reg <= SP::I7; ++reg)
     if (MRI->isPhysRegUsed(reg))
@@ -325,22 +266,42 @@ bool SparcFrameLowering::isLeafProc(MachineFunction &MF) const
 
   MachineRegisterInfo &MRI = MF.getRegInfo();
   MachineFrameInfo    &MFI = MF.getFrameInfo();
+  SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
 
-  return !(MFI.hasCalls()               // has calls
-           || MRI.isPhysRegUsed(SP::L0) // Too many registers needed
-           || MRI.isPhysRegUsed(SP::O6) // %sp is used
-           || hasFP(MF)                 // need %fp
-           || MF.hasInlineAsm());       // has inline assembly
+  if (MFI.hasCalls()               // has calls
+      || MRI.isPhysRegUsed(SP::L0) // Too many registers needed
+      || MRI.isPhysRegUsed(SP::O6) // %sp is used
+      || hasFP(MF)                 // need %fp
+      || MF.hasInlineAsm()         // has inline assembly
+      || SMFI->isLargeProc())      // is a large procedure
+    return false;
+
+  // %o registers are normally only allocated once all the %i, %g and %l
+  // registers are used, but IntRegsV8Plus is restricted to %g/%o registers and
+  // can use them earlier. Remapping %i to %o would then merge two different
+  // registers.
+  if (SMFI->usesV8PlusRegs())
+    for (unsigned N = 0; N != 8; ++N)
+      if (MRI.isPhysRegUsed(SP::I0 + N) && MRI.isPhysRegUsed(SP::O0 + N))
+        return false;
+
+  return true;
 }
 
 void SparcFrameLowering::remapRegsForLeafProc(MachineFunction &MF) const {
   MachineRegisterInfo &MRI = MF.getRegInfo();
+  SmallVector<MCRegister, 2> UntrackedLiveIns;
+
   // Remap %i[0-7] to %o[0-7].
   for (unsigned reg = SP::I0; reg <= SP::I7; ++reg) {
     if (!MRI.isPhysRegUsed(reg))
       continue;
 
     unsigned mapped_reg = reg - SP::I0 + SP::O0;
+
+    // Reserved registers are not tracked by liveness
+    if (MRI.isReserved(reg) && !MRI.isReserved(mapped_reg))
+      UntrackedLiveIns.push_back(mapped_reg);
 
     // Replace I register with O register.
     MRI.replaceRegWith(reg, mapped_reg);
@@ -367,7 +328,12 @@ void SparcFrameLowering::remapRegsForLeafProc(MachineFunction &MF) const {
       MBB.removeLiveIn(reg);
       MBB.addLiveIn(reg - SP::I0 + SP::O0);
     }
+    for (MCRegister Reg : UntrackedLiveIns)
+      if (!MBB.isLiveIn(Reg))
+        MBB.addLiveIn(Reg);
   }
+  for (MCRegister Reg : UntrackedLiveIns)
+    MRI.clearKillFlags(Reg);
 
   assert(verifyLeafProcRegUse(&MRI));
 #ifdef EXPENSIVE_CHECKS
@@ -375,15 +341,72 @@ void SparcFrameLowering::remapRegsForLeafProc(MachineFunction &MF) const {
 #endif
 }
 
+static uint64_t estimateFunctionSizeInBytes(const SparcInstrInfo *TII,
+                                            const MachineFunction &MF) {
+  uint64_t FuncSize = 0;
+  for (auto &MBB : MF)
+    for (auto &MI : MBB) {
+      // Be conservative here and count the DS too.
+      uint64_t Multiplier = MI.hasDelaySlot() ? 2 : 1;
+      FuncSize += (TII->getInstSizeInBytes(MI) * Multiplier);
+    }
+  return FuncSize;
+}
+
 void SparcFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
   TargetFrameLowering::determineCalleeSaves(MF, SavedRegs, RS);
-  if (!DisableLeafProc && isLeafProc(MF)) {
-    SparcMachineFunctionInfo *MFI = MF.getInfo<SparcMachineFunctionInfo>();
+  SparcMachineFunctionInfo *MFI = MF.getInfo<SparcMachineFunctionInfo>();
+  const SparcInstrInfo *TII = STI.getInstrInfo();
+  const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
+
+  bool IsLargeFunction = !isInt<23>(estimateFunctionSizeInBytes(TII, MF));
+  MFI->setLargeProc(IsLargeFunction);
+
+  if (!Subtarget.getCLOpts().disable_sparc_leaf_proc && isLeafProc(MF)) {
     MFI->setLeafProc(true);
 
     remapRegsForLeafProc(MF);
   }
+}
 
+void SparcFrameLowering::processFunctionBeforeFrameFinalized(
+    MachineFunction &MF, RegScavenger *RS) const {
+  const SparcRegisterInfo *RI = STI.getRegisterInfo();
+  const TargetRegisterClass &RC =
+      STI.is64Bit() ? SP::I64RegsRegClass : SP::IntRegsRegClass;
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
+
+  // Far branches beyond 23-bit offset require a spill slot for scratch
+  // register.
+  if (SMFI->isLargeProc()) {
+    int FI =
+        MFI.CreateSpillStackObject(RI->getSpillSize(RC), RI->getSpillAlign(RC));
+    RS->addScavengingFrameIndex(FI);
+    if (SMFI->getBranchRelaxationSpillFrameIndex() == -1)
+      SMFI->setBranchRelaxationSpillFrameIndex(FI);
+    LLVM_DEBUG(dbgs() << "Allocated FI(" << FI
+                      << ") as the emergency spill slot.\n");
+  }
+}
+
+void SparcFrameLowering::processFunctionBeforeFrameIndicesReplaced(
+    MachineFunction &MF, RegScavenger *RS) const {
+  if (!MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc())
+    return;
+
+  // PEI takes the entry block's parameter DBG_VALUEs out of the function
+  // while determineCalleeSaves runs, so remapRegsForLeafProc missed them.
+  MachineRegisterInfo &MRI = MF.getRegInfo();
+  auto Remap = [&MRI](unsigned Reg, unsigned MappedReg) {
+    for (MachineOperand &MO : make_early_inc_range(MRI.reg_operands(Reg)))
+      if (MO.isDebug())
+        MO.setReg(MappedReg);
+  };
+  for (unsigned Reg = SP::I0; Reg <= SP::I7; ++Reg)
+    Remap(Reg, Reg - SP::I0 + SP::O0);
+  for (unsigned Reg = SP::I0_I1; Reg <= SP::I6_I7; ++Reg)
+    Remap(Reg, Reg - SP::I0_I1 + SP::O0_O1);
 }

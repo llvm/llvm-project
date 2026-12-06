@@ -13,9 +13,6 @@
 #include "lldb/Core/Mangled.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/Value.h"
-#include "lldb/Core/ValueObjectConstResult.h"
-#include "lldb/Core/ValueObjectMemory.h"
-#include "lldb/Core/ValueObjectVariable.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/Symbol.h"
@@ -25,6 +22,8 @@
 #include "lldb/Symbol/VariableList.h"
 #include "lldb/Target/ABI.h"
 #include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/Language.h"
+#include "lldb/Target/LanguageRuntime.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/StackFrameRecognizer.h"
@@ -33,6 +32,12 @@
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegisterValue.h"
+#include "lldb/ValueObject/DILEval.h"
+#include "lldb/ValueObject/DILLexer.h"
+#include "lldb/ValueObject/DILParser.h"
+#include "lldb/ValueObject/ValueObjectConstResult.h"
+#include "lldb/ValueObject/ValueObjectMemory.h"
+#include "lldb/ValueObject/ValueObjectVariable.h"
 
 #include "lldb/lldb-enumerations.h"
 
@@ -40,6 +45,9 @@
 
 using namespace lldb;
 using namespace lldb_private;
+
+// LLVM RTTI support.
+char StackFrame::ID;
 
 // The first bits in the flags are reserved for the SymbolContext::Scope bits
 // so we know if we have tried to look up information in our internal symbol
@@ -53,13 +61,14 @@ using namespace lldb_private;
 StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
                        user_id_t unwind_frame_index, addr_t cfa,
                        bool cfa_is_valid, addr_t pc, StackFrame::Kind kind,
-                       bool behaves_like_zeroth_frame,
+                       bool artificial, bool behaves_like_zeroth_frame,
                        const SymbolContext *sc_ptr)
     : m_thread_wp(thread_sp), m_frame_index(frame_idx),
       m_concrete_frame_index(unwind_frame_index), m_reg_context_sp(),
-      m_id(pc, cfa, nullptr), m_frame_code_addr(pc), m_sc(), m_flags(),
-      m_frame_base(), m_frame_base_error(), m_cfa_is_valid(cfa_is_valid),
-      m_stack_frame_kind(kind),
+      m_id(pc, cfa, nullptr, thread_sp->GetProcess().get()),
+      m_frame_code_addr(Address(pc)), m_sc(), m_flags(), m_frame_base(),
+      m_frame_base_error(), m_cfa_is_valid(cfa_is_valid),
+      m_stack_frame_kind(kind), m_artificial(artificial),
       m_behaves_like_zeroth_frame(behaves_like_zeroth_frame),
       m_variable_list_sp(), m_variable_list_value_objects(),
       m_recognized_frame_sp(), m_disassembly(), m_mutex() {
@@ -67,7 +76,7 @@ StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
   // recursive functions properly aren't confused with one another on a history
   // stack.
   if (IsHistorical() && !m_cfa_is_valid) {
-    m_id.SetCFA(m_frame_index);
+    m_id.SetCFA(m_frame_index, thread_sp->GetProcess().get());
   }
 
   if (sc_ptr != nullptr) {
@@ -83,10 +92,11 @@ StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
                        const SymbolContext *sc_ptr)
     : m_thread_wp(thread_sp), m_frame_index(frame_idx),
       m_concrete_frame_index(unwind_frame_index),
-      m_reg_context_sp(reg_context_sp), m_id(pc, cfa, nullptr),
-      m_frame_code_addr(pc), m_sc(), m_flags(), m_frame_base(),
+      m_reg_context_sp(reg_context_sp),
+      m_id(pc, cfa, nullptr, thread_sp->GetProcess().get()),
+      m_frame_code_addr(Address(pc)), m_sc(), m_flags(), m_frame_base(),
       m_frame_base_error(), m_cfa_is_valid(true),
-      m_stack_frame_kind(StackFrame::Kind::Regular),
+      m_stack_frame_kind(StackFrame::Kind::Regular), m_artificial(false),
       m_behaves_like_zeroth_frame(behaves_like_zeroth_frame),
       m_variable_list_sp(), m_variable_list_value_objects(),
       m_recognized_frame_sp(), m_disassembly(), m_mutex() {
@@ -111,10 +121,10 @@ StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
       m_concrete_frame_index(unwind_frame_index),
       m_reg_context_sp(reg_context_sp),
       m_id(pc_addr.GetLoadAddress(thread_sp->CalculateTarget().get()), cfa,
-           nullptr),
+           nullptr, thread_sp->GetProcess().get()),
       m_frame_code_addr(pc_addr), m_sc(), m_flags(), m_frame_base(),
       m_frame_base_error(), m_cfa_is_valid(true),
-      m_stack_frame_kind(StackFrame::Kind::Regular),
+      m_stack_frame_kind(StackFrame::Kind::Regular), m_artificial(false),
       m_behaves_like_zeroth_frame(behaves_like_zeroth_frame),
       m_variable_list_sp(), m_variable_list_value_objects(),
       m_recognized_frame_sp(), m_disassembly(), m_mutex() {
@@ -228,7 +238,7 @@ Address StackFrame::GetFrameCodeAddressForSymbolication() {
 
   addr_t offset = lookup_addr.GetOffset();
   if (offset > 0) {
-    lookup_addr.SetOffset(offset - 1);
+    lookup_addr.Slide(-1);
   } else {
     // lookup_addr is the start of a section.  We need do the math on the
     // actual load address and re-compute the section.  We're working with
@@ -260,6 +270,7 @@ bool StackFrame::ChangePC(addr_t pc) {
 
 const char *StackFrame::Disassemble() {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
+
   if (!m_disassembly.Empty())
     return m_disassembly.GetData();
 
@@ -292,6 +303,21 @@ Block *StackFrame::GetFrameBlock() {
   return nullptr;
 }
 
+bool StackFrame::IsAddressInFrameScope(const Address &addr) {
+  Block *frame_block = GetFrameBlock();
+  Block *addr_block = addr.CalculateSymbolContextBlock();
+  if (!frame_block || !addr_block)
+    return false;
+  // Do they represent the same concrete function?
+  if (addr_block->CalculateSymbolContextFunction() !=
+      frame_block->CalculateSymbolContextFunction())
+    return false;
+
+  // Do they represent the same inlined function?
+  return addr_block->GetContainingInlinedBlock() ==
+         frame_block->GetContainingInlinedBlock();
+}
+
 // Get the symbol context if we already haven't done so by resolving the
 // PC address as much as possible. This way when we pass around a
 // StackFrame object, everyone will have as much information as possible and no
@@ -320,6 +346,13 @@ StackFrame::GetSymbolContext(SymbolContextItem resolve_scope) {
     // when doing address lookups since the PC will be on the instruction
     // following the function call instruction...
     Address lookup_addr(GetFrameCodeAddressForSymbolication());
+
+    // For PC-less frames (e.g., scripted frames), skip PC-based symbol
+    // resolution and preserve any already-populated SymbolContext fields.
+    if (!lookup_addr.IsValid()) {
+      m_flags.Set(resolve_scope | resolved);
+      return m_sc;
+    }
 
     if (m_sc.module_sp) {
       // We have something in our stack frame symbol context, lets check if we
@@ -422,7 +455,11 @@ StackFrame::GetSymbolContext(SymbolContextItem resolve_scope) {
 }
 
 VariableList *StackFrame::GetVariableList(bool get_file_globals,
+                                          bool include_synthetic_vars,
                                           Status *error_ptr) {
+  // We don't have 'synthetic variables' in the base stack frame.
+  (void)include_synthetic_vars;
+
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   if (m_flags.IsClear(RESOLVED_VARIABLES)) {
     m_flags.Set(RESOLVED_VARIABLES);
@@ -434,10 +471,10 @@ VariableList *StackFrame::GetVariableList(bool get_file_globals,
       const bool get_child_variables = true;
       const bool can_create = true;
       const bool stop_if_child_block_is_inlined_function = true;
-      frame_block->AppendBlockVariables(can_create, get_child_variables,
-                                        stop_if_child_block_is_inlined_function,
-                                        [](Variable *v) { return true; },
-                                        m_variable_list_sp.get());
+      frame_block->AppendBlockVariables(
+          can_create, get_child_variables,
+          stop_if_child_block_is_inlined_function,
+          [](Variable *v) { return true; }, m_variable_list_sp.get());
     }
   }
 
@@ -473,7 +510,11 @@ VariableList *StackFrame::GetVariableList(bool get_file_globals,
 
 VariableListSP
 StackFrame::GetInScopeVariableList(bool get_file_globals,
+                                   bool include_synthetic_vars,
                                    bool must_have_valid_location) {
+  // We don't have synthetic variables in the base stack frame.
+  (void)include_synthetic_vars;
+
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   // We can't fetch variable information for a history stack frame.
   if (IsHistorical())
@@ -507,581 +548,45 @@ StackFrame::GetInScopeVariableList(bool get_file_globals,
 
 ValueObjectSP StackFrame::GetValueForVariableExpressionPath(
     llvm::StringRef var_expr, DynamicValueType use_dynamic, uint32_t options,
-    VariableSP &var_sp, Status &error) {
-  llvm::StringRef original_var_expr = var_expr;
-  // We can't fetch variable information for a history stack frame.
-  if (IsHistorical())
-    return ValueObjectSP();
-
-  if (var_expr.empty()) {
-    error.SetErrorStringWithFormat("invalid variable path '%s'",
-                                   var_expr.str().c_str());
-    return ValueObjectSP();
-  }
-
-  const bool check_ptr_vs_member =
-      (options & eExpressionPathOptionCheckPtrVsMember) != 0;
-  const bool no_fragile_ivar =
-      (options & eExpressionPathOptionsNoFragileObjcIvar) != 0;
-  const bool no_synth_child =
-      (options & eExpressionPathOptionsNoSyntheticChildren) != 0;
-  // const bool no_synth_array = (options &
-  // eExpressionPathOptionsNoSyntheticArrayRange) != 0;
+    VariableSP &var_sp, Status &error, lldb::DILMode mode) {
   error.Clear();
-  bool deref = false;
-  bool address_of = false;
-  ValueObjectSP valobj_sp;
-  const bool get_file_globals = true;
-  // When looking up a variable for an expression, we need only consider the
-  // variables that are in scope.
-  VariableListSP var_list_sp(GetInScopeVariableList(get_file_globals));
-  VariableList *variable_list = var_list_sp.get();
 
-  if (!variable_list)
-    return ValueObjectSP();
-
-  // If first character is a '*', then show pointer contents
-  std::string var_expr_storage;
-  if (var_expr[0] == '*') {
-    deref = true;
-    var_expr = var_expr.drop_front(); // Skip the '*'
-  } else if (var_expr[0] == '&') {
-    address_of = true;
-    var_expr = var_expr.drop_front(); // Skip the '&'
+  // Lex the expression.
+  auto lex_or_err = dil::DILLexer::Create(var_expr, mode);
+  if (!lex_or_err) {
+    error = Status::FromError(lex_or_err.takeError());
+    return ValueObjectConstResult::Create(nullptr, error.Clone());
   }
 
-  size_t separator_idx = var_expr.find_first_of(".-[=+~|&^%#@!/?,<>{}");
-  StreamString var_expr_path_strm;
-
-  ConstString name_const_string(var_expr.substr(0, separator_idx));
-
-  var_sp = variable_list->FindVariable(name_const_string, false);
-
-  bool synthetically_added_instance_object = false;
-
-  if (var_sp) {
-    var_expr = var_expr.drop_front(name_const_string.GetLength());
+  // Parse the expression.
+  ExecutionContext exe_ctx;
+  CalculateExecutionContext(exe_ctx);
+  auto tree_or_error = dil::DILParser::Parse(
+      exe_ctx, var_expr, std::move(*lex_or_err), use_dynamic, mode);
+  if (!tree_or_error) {
+    error = Status::FromError(tree_or_error.takeError());
+    return ValueObjectConstResult::Create(nullptr, error.Clone());
   }
 
-  if (!var_sp && (options & eExpressionPathOptionsAllowDirectIVarAccess)) {
-    // Check for direct ivars access which helps us with implicit access to
-    // ivars using "this" or "self".
-    GetSymbolContext(eSymbolContextFunction | eSymbolContextBlock);
-    llvm::StringRef instance_var_name = m_sc.GetInstanceVariableName();
-    if (!instance_var_name.empty()) {
-      var_sp = variable_list->FindVariable(ConstString(instance_var_name));
-      if (var_sp) {
-        separator_idx = 0;
-        if (Type *var_type = var_sp->GetType())
-          if (auto compiler_type = var_type->GetForwardCompilerType())
-            if (!compiler_type.IsPointerType())
-              var_expr_storage = ".";
+  // Evaluate the parsed expression.
+  dil::Interpreter interpreter(exe_ctx, var_expr, use_dynamic, options);
 
-        if (var_expr_storage.empty())
-          var_expr_storage = "->";
-        var_expr_storage += var_expr;
-        var_expr = var_expr_storage;
-        synthetically_added_instance_object = true;
-      }
-    }
+  auto valobj_or_error = interpreter.EvaluateTree(*tree_or_error);
+  if (!valobj_or_error) {
+    error = Status::FromError(valobj_or_error.takeError());
+    return ValueObjectConstResult::Create(nullptr, error.Clone());
   }
 
-  if (!var_sp && (options & eExpressionPathOptionsInspectAnonymousUnions)) {
-    // Check if any anonymous unions are there which contain a variable with
-    // the name we need
-    for (const VariableSP &variable_sp : *variable_list) {
-      if (!variable_sp)
-        continue;
-      if (!variable_sp->GetName().IsEmpty())
-        continue;
-
-      Type *var_type = variable_sp->GetType();
-      if (!var_type)
-        continue;
-
-      if (!var_type->GetForwardCompilerType().IsAnonymousType())
-        continue;
-      valobj_sp = GetValueObjectForFrameVariable(variable_sp, use_dynamic);
-      if (!valobj_sp)
-        return valobj_sp;
-      valobj_sp = valobj_sp->GetChildMemberWithName(name_const_string);
-      if (valobj_sp)
-        break;
-    }
-  }
-
-  if (var_sp && !valobj_sp) {
-    valobj_sp = GetValueObjectForFrameVariable(var_sp, use_dynamic);
-    if (!valobj_sp)
-      return valobj_sp;
-  }
-  if (!valobj_sp) {
-    error.SetErrorStringWithFormat("no variable named '%s' found in this frame",
-                                   name_const_string.GetCString());
-    return ValueObjectSP();
-  }
-
-  // We are dumping at least one child
-  while (!var_expr.empty()) {
-    // Calculate the next separator index ahead of time
-    ValueObjectSP child_valobj_sp;
-    const char separator_type = var_expr[0];
-    bool expr_is_ptr = false;
-    switch (separator_type) {
-    case '-':
-      expr_is_ptr = true;
-      if (var_expr.size() >= 2 && var_expr[1] != '>')
-        return ValueObjectSP();
-
-      if (no_fragile_ivar) {
-        // Make sure we aren't trying to deref an objective
-        // C ivar if this is not allowed
-        const uint32_t pointer_type_flags =
-            valobj_sp->GetCompilerType().GetTypeInfo(nullptr);
-        if ((pointer_type_flags & eTypeIsObjC) &&
-            (pointer_type_flags & eTypeIsPointer)) {
-          // This was an objective C object pointer and it was requested we
-          // skip any fragile ivars so return nothing here
-          return ValueObjectSP();
-        }
-      }
-
-      // If we have a non pointer type with a sythetic value then lets check if
-      // we have an sythetic dereference specified.
-      if (!valobj_sp->IsPointerType() && valobj_sp->HasSyntheticValue()) {
-        Status deref_error;
-        if (valobj_sp->GetCompilerType().IsReferenceType()) {
-          valobj_sp = valobj_sp->GetSyntheticValue()->Dereference(deref_error);
-          if (!valobj_sp || deref_error.Fail()) {
-            error.SetErrorStringWithFormatv(
-                "Failed to dereference reference type: %s", deref_error);
-            return ValueObjectSP();
-          }
-        }
-
-        valobj_sp = valobj_sp->Dereference(deref_error);
-        if (!valobj_sp || deref_error.Fail()) {
-          error.SetErrorStringWithFormatv(
-              "Failed to dereference sythetic value: {0}", deref_error);
-          return ValueObjectSP();
-        }
-        // Some synthetic plug-ins fail to set the error in Dereference
-        if (!valobj_sp) {
-          error.SetErrorString("Failed to dereference sythetic value");
-          return ValueObjectSP();
-        }
-        expr_is_ptr = false;
-      }
-
-      var_expr = var_expr.drop_front(); // Remove the '-'
-      [[fallthrough]];
-    case '.': {
-      var_expr = var_expr.drop_front(); // Remove the '.' or '>'
-      separator_idx = var_expr.find_first_of(".-[");
-      ConstString child_name(var_expr.substr(0, var_expr.find_first_of(".-[")));
-
-      if (check_ptr_vs_member) {
-        // We either have a pointer type and need to verify valobj_sp is a
-        // pointer, or we have a member of a class/union/struct being accessed
-        // with the . syntax and need to verify we don't have a pointer.
-        const bool actual_is_ptr = valobj_sp->IsPointerType();
-
-        if (actual_is_ptr != expr_is_ptr) {
-          // Incorrect use of "." with a pointer, or "->" with a
-          // class/union/struct instance or reference.
-          valobj_sp->GetExpressionPath(var_expr_path_strm);
-          if (actual_is_ptr)
-            error.SetErrorStringWithFormat(
-                "\"%s\" is a pointer and . was used to attempt to access "
-                "\"%s\". Did you mean \"%s->%s\"?",
-                var_expr_path_strm.GetData(), child_name.GetCString(),
-                var_expr_path_strm.GetData(), var_expr.str().c_str());
-          else
-            error.SetErrorStringWithFormat(
-                "\"%s\" is not a pointer and -> was used to attempt to "
-                "access \"%s\". Did you mean \"%s.%s\"?",
-                var_expr_path_strm.GetData(), child_name.GetCString(),
-                var_expr_path_strm.GetData(), var_expr.str().c_str());
-          return ValueObjectSP();
-        }
-      }
-      child_valobj_sp = valobj_sp->GetChildMemberWithName(child_name);
-      if (!child_valobj_sp) {
-        if (!no_synth_child) {
-          child_valobj_sp = valobj_sp->GetSyntheticValue();
-          if (child_valobj_sp)
-            child_valobj_sp =
-                child_valobj_sp->GetChildMemberWithName(child_name);
-        }
-
-        if (no_synth_child || !child_valobj_sp) {
-          // No child member with name "child_name"
-          if (synthetically_added_instance_object) {
-            // We added a "this->" or "self->" to the beginning of the
-            // expression and this is the first pointer ivar access, so just
-            // return the normal error
-            error.SetErrorStringWithFormat(
-                "no variable or instance variable named '%s' found in "
-                "this frame",
-                name_const_string.GetCString());
-          } else {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            if (child_name) {
-              error.SetErrorStringWithFormat(
-                  "\"%s\" is not a member of \"(%s) %s\"",
-                  child_name.GetCString(),
-                  valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                  var_expr_path_strm.GetData());
-            } else {
-              error.SetErrorStringWithFormat(
-                  "incomplete expression path after \"%s\" in \"%s\"",
-                  var_expr_path_strm.GetData(),
-                  original_var_expr.str().c_str());
-            }
-          }
-          return ValueObjectSP();
-        }
-      }
-      synthetically_added_instance_object = false;
-      // Remove the child name from the path
-      var_expr = var_expr.drop_front(child_name.GetLength());
-      if (use_dynamic != eNoDynamicValues) {
-        ValueObjectSP dynamic_value_sp(
-            child_valobj_sp->GetDynamicValue(use_dynamic));
-        if (dynamic_value_sp)
-          child_valobj_sp = dynamic_value_sp;
-      }
-    } break;
-
-    case '[': {
-      // Array member access, or treating pointer as an array Need at least two
-      // brackets and a number
-      if (var_expr.size() <= 2) {
-        error.SetErrorStringWithFormat(
-            "invalid square bracket encountered after \"%s\" in \"%s\"",
-            var_expr_path_strm.GetData(), var_expr.str().c_str());
-        return ValueObjectSP();
-      }
-
-      // Drop the open brace.
-      var_expr = var_expr.drop_front();
-      long child_index = 0;
-
-      // If there's no closing brace, this is an invalid expression.
-      size_t end_pos = var_expr.find_first_of(']');
-      if (end_pos == llvm::StringRef::npos) {
-        error.SetErrorStringWithFormat(
-            "missing closing square bracket in expression \"%s\"",
-            var_expr_path_strm.GetData());
-        return ValueObjectSP();
-      }
-      llvm::StringRef index_expr = var_expr.take_front(end_pos);
-      llvm::StringRef original_index_expr = index_expr;
-      // Drop all of "[index_expr]"
-      var_expr = var_expr.drop_front(end_pos + 1);
-
-      if (index_expr.consumeInteger(0, child_index)) {
-        // If there was no integer anywhere in the index expression, this is
-        // erroneous expression.
-        error.SetErrorStringWithFormat("invalid index expression \"%s\"",
-                                       index_expr.str().c_str());
-        return ValueObjectSP();
-      }
-
-      if (index_expr.empty()) {
-        // The entire index expression was a single integer.
-
-        if (valobj_sp->GetCompilerType().IsPointerToScalarType() && deref) {
-          // what we have is *ptr[low]. the most similar C++ syntax is to deref
-          // ptr and extract bit low out of it. reading array item low would be
-          // done by saying ptr[low], without a deref * sign
-          Status deref_error;
-          ValueObjectSP temp(valobj_sp->Dereference(deref_error));
-          if (!temp || deref_error.Fail()) {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            error.SetErrorStringWithFormat(
-                "could not dereference \"(%s) %s\"",
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-            return ValueObjectSP();
-          }
-          valobj_sp = temp;
-          deref = false;
-        } else if (valobj_sp->GetCompilerType().IsArrayOfScalarType() &&
-                   deref) {
-          // what we have is *arr[low]. the most similar C++ syntax is to get
-          // arr[0] (an operation that is equivalent to deref-ing arr) and
-          // extract bit low out of it. reading array item low would be done by
-          // saying arr[low], without a deref * sign
-          ValueObjectSP temp(valobj_sp->GetChildAtIndex(0));
-          if (!temp) {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            error.SetErrorStringWithFormat(
-                "could not get item 0 for \"(%s) %s\"",
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-            return ValueObjectSP();
-          }
-          valobj_sp = temp;
-          deref = false;
-        }
-
-        bool is_incomplete_array = false;
-        if (valobj_sp->IsPointerType()) {
-          bool is_objc_pointer = true;
-
-          if (valobj_sp->GetCompilerType().GetMinimumLanguage() !=
-              eLanguageTypeObjC)
-            is_objc_pointer = false;
-          else if (!valobj_sp->GetCompilerType().IsPointerType())
-            is_objc_pointer = false;
-
-          if (no_synth_child && is_objc_pointer) {
-            error.SetErrorStringWithFormat(
-                "\"(%s) %s\" is an Objective-C pointer, and cannot be "
-                "subscripted",
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-
-            return ValueObjectSP();
-          } else if (is_objc_pointer) {
-            // dereferencing ObjC variables is not valid.. so let's try and
-            // recur to synthetic children
-            ValueObjectSP synthetic = valobj_sp->GetSyntheticValue();
-            if (!synthetic                 /* no synthetic */
-                || synthetic == valobj_sp) /* synthetic is the same as
-                                              the original object */
-            {
-              valobj_sp->GetExpressionPath(var_expr_path_strm);
-              error.SetErrorStringWithFormat(
-                  "\"(%s) %s\" is not an array type",
-                  valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                  var_expr_path_strm.GetData());
-            } else if (
-                static_cast<uint32_t>(child_index) >=
-                synthetic
-                    ->GetNumChildren() /* synthetic does not have that many values */) {
-              valobj_sp->GetExpressionPath(var_expr_path_strm);
-              error.SetErrorStringWithFormat(
-                  "array index %ld is not valid for \"(%s) %s\"", child_index,
-                  valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                  var_expr_path_strm.GetData());
-            } else {
-              child_valobj_sp = synthetic->GetChildAtIndex(child_index);
-              if (!child_valobj_sp) {
-                valobj_sp->GetExpressionPath(var_expr_path_strm);
-                error.SetErrorStringWithFormat(
-                    "array index %ld is not valid for \"(%s) %s\"", child_index,
-                    valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                    var_expr_path_strm.GetData());
-              }
-            }
-          } else {
-            child_valobj_sp =
-                valobj_sp->GetSyntheticArrayMember(child_index, true);
-            if (!child_valobj_sp) {
-              valobj_sp->GetExpressionPath(var_expr_path_strm);
-              error.SetErrorStringWithFormat(
-                  "failed to use pointer as array for index %ld for "
-                  "\"(%s) %s\"",
-                  child_index,
-                  valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                  var_expr_path_strm.GetData());
-            }
-          }
-        } else if (valobj_sp->GetCompilerType().IsArrayType(
-                       nullptr, nullptr, &is_incomplete_array)) {
-          // Pass false to dynamic_value here so we can tell the difference
-          // between no dynamic value and no member of this type...
-          child_valobj_sp = valobj_sp->GetChildAtIndex(child_index);
-          if (!child_valobj_sp && (is_incomplete_array || !no_synth_child))
-            child_valobj_sp =
-                valobj_sp->GetSyntheticArrayMember(child_index, true);
-
-          if (!child_valobj_sp) {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            error.SetErrorStringWithFormat(
-                "array index %ld is not valid for \"(%s) %s\"", child_index,
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-          }
-        } else if (valobj_sp->GetCompilerType().IsScalarType()) {
-          // this is a bitfield asking to display just one bit
-          child_valobj_sp = valobj_sp->GetSyntheticBitFieldChild(
-              child_index, child_index, true);
-          if (!child_valobj_sp) {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            error.SetErrorStringWithFormat(
-                "bitfield range %ld-%ld is not valid for \"(%s) %s\"",
-                child_index, child_index,
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-          }
-        } else {
-          ValueObjectSP synthetic = valobj_sp->GetSyntheticValue();
-          if (no_synth_child /* synthetic is forbidden */ ||
-              !synthetic                 /* no synthetic */
-              || synthetic == valobj_sp) /* synthetic is the same as the
-                                            original object */
-          {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            error.SetErrorStringWithFormat(
-                "\"(%s) %s\" is not an array type",
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-          } else if (
-              static_cast<uint32_t>(child_index) >=
-              synthetic
-                  ->GetNumChildren() /* synthetic does not have that many values */) {
-            valobj_sp->GetExpressionPath(var_expr_path_strm);
-            error.SetErrorStringWithFormat(
-                "array index %ld is not valid for \"(%s) %s\"", child_index,
-                valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                var_expr_path_strm.GetData());
-          } else {
-            child_valobj_sp = synthetic->GetChildAtIndex(child_index);
-            if (!child_valobj_sp) {
-              valobj_sp->GetExpressionPath(var_expr_path_strm);
-              error.SetErrorStringWithFormat(
-                  "array index %ld is not valid for \"(%s) %s\"", child_index,
-                  valobj_sp->GetTypeName().AsCString("<invalid type>"),
-                  var_expr_path_strm.GetData());
-            }
-          }
-        }
-
-        if (!child_valobj_sp) {
-          // Invalid array index...
-          return ValueObjectSP();
-        }
-
-        if (use_dynamic != eNoDynamicValues) {
-          ValueObjectSP dynamic_value_sp(
-              child_valobj_sp->GetDynamicValue(use_dynamic));
-          if (dynamic_value_sp)
-            child_valobj_sp = dynamic_value_sp;
-        }
-        // Break out early from the switch since we were able to find the child
-        // member
-        break;
-      }
-
-      // this is most probably a BitField, let's take a look
-      if (index_expr.front() != '-') {
-        error.SetErrorStringWithFormat("invalid range expression \"'%s'\"",
-                                       original_index_expr.str().c_str());
-        return ValueObjectSP();
-      }
-
-      index_expr = index_expr.drop_front();
-      long final_index = 0;
-      if (index_expr.getAsInteger(0, final_index)) {
-        error.SetErrorStringWithFormat("invalid range expression \"'%s'\"",
-                                       original_index_expr.str().c_str());
-        return ValueObjectSP();
-      }
-
-      // if the format given is [high-low], swap range
-      if (child_index > final_index) {
-        long temp = child_index;
-        child_index = final_index;
-        final_index = temp;
-      }
-
-      if (valobj_sp->GetCompilerType().IsPointerToScalarType() && deref) {
-        // what we have is *ptr[low-high]. the most similar C++ syntax is to
-        // deref ptr and extract bits low thru high out of it. reading array
-        // items low thru high would be done by saying ptr[low-high], without a
-        // deref * sign
-        Status deref_error;
-        ValueObjectSP temp(valobj_sp->Dereference(deref_error));
-        if (!temp || deref_error.Fail()) {
-          valobj_sp->GetExpressionPath(var_expr_path_strm);
-          error.SetErrorStringWithFormat(
-              "could not dereference \"(%s) %s\"",
-              valobj_sp->GetTypeName().AsCString("<invalid type>"),
-              var_expr_path_strm.GetData());
-          return ValueObjectSP();
-        }
-        valobj_sp = temp;
-        deref = false;
-      } else if (valobj_sp->GetCompilerType().IsArrayOfScalarType() && deref) {
-        // what we have is *arr[low-high]. the most similar C++ syntax is to
-        // get arr[0] (an operation that is equivalent to deref-ing arr) and
-        // extract bits low thru high out of it. reading array items low thru
-        // high would be done by saying arr[low-high], without a deref * sign
-        ValueObjectSP temp(valobj_sp->GetChildAtIndex(0));
-        if (!temp) {
-          valobj_sp->GetExpressionPath(var_expr_path_strm);
-          error.SetErrorStringWithFormat(
-              "could not get item 0 for \"(%s) %s\"",
-              valobj_sp->GetTypeName().AsCString("<invalid type>"),
-              var_expr_path_strm.GetData());
-          return ValueObjectSP();
-        }
-        valobj_sp = temp;
-        deref = false;
-      }
-
-      child_valobj_sp =
-          valobj_sp->GetSyntheticBitFieldChild(child_index, final_index, true);
-      if (!child_valobj_sp) {
-        valobj_sp->GetExpressionPath(var_expr_path_strm);
-        error.SetErrorStringWithFormat(
-            "bitfield range %ld-%ld is not valid for \"(%s) %s\"", child_index,
-            final_index, valobj_sp->GetTypeName().AsCString("<invalid type>"),
-            var_expr_path_strm.GetData());
-      }
-
-      if (!child_valobj_sp) {
-        // Invalid bitfield range...
-        return ValueObjectSP();
-      }
-
-      if (use_dynamic != eNoDynamicValues) {
-        ValueObjectSP dynamic_value_sp(
-            child_valobj_sp->GetDynamicValue(use_dynamic));
-        if (dynamic_value_sp)
-          child_valobj_sp = dynamic_value_sp;
-      }
-      // Break out early from the switch since we were able to find the child
-      // member
-      break;
-    }
-    default:
-      // Failure...
-      {
-        valobj_sp->GetExpressionPath(var_expr_path_strm);
-        error.SetErrorStringWithFormat(
-            "unexpected char '%c' encountered after \"%s\" in \"%s\"",
-            separator_type, var_expr_path_strm.GetData(),
-            var_expr.str().c_str());
-
-        return ValueObjectSP();
-      }
-    }
-
-    if (child_valobj_sp)
-      valobj_sp = child_valobj_sp;
-  }
-  if (valobj_sp) {
-    if (deref) {
-      ValueObjectSP deref_valobj_sp(valobj_sp->Dereference(error));
-      valobj_sp = deref_valobj_sp;
-    } else if (address_of) {
-      ValueObjectSP address_of_valobj_sp(valobj_sp->AddressOf(error));
-      valobj_sp = address_of_valobj_sp;
-    }
-  }
-  return valobj_sp;
+  var_sp = (*valobj_or_error)->GetVariable();
+  return *valobj_or_error;
 }
 
-bool StackFrame::GetFrameBaseValue(Scalar &frame_base, Status *error_ptr) {
+llvm::Error StackFrame::GetFrameBaseValue(Scalar &frame_base) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   if (!m_cfa_is_valid) {
-    m_frame_base_error.SetErrorString(
+    m_frame_base_error = Status::FromErrorString(
         "No frame base available for this historical stack frame.");
-    return false;
+    return m_frame_base_error.ToError();
   }
 
   if (m_flags.IsClear(GOT_FRAME_BASE)) {
@@ -1091,41 +596,35 @@ bool StackFrame::GetFrameBaseValue(Scalar &frame_base, Status *error_ptr) {
 
       m_flags.Set(GOT_FRAME_BASE);
       ExecutionContext exe_ctx(shared_from_this());
-      Value expr_value;
       addr_t loclist_base_addr = LLDB_INVALID_ADDRESS;
       if (!m_sc.function->GetFrameBaseExpression().IsAlwaysValidSingleExpr())
         loclist_base_addr =
-            m_sc.function->GetAddressRange().GetBaseAddress().GetLoadAddress(
-                exe_ctx.GetTargetPtr());
+            m_sc.function->GetAddress().GetLoadAddress(exe_ctx.GetTargetPtr());
 
-      if (!m_sc.function->GetFrameBaseExpression().Evaluate(
-              &exe_ctx, nullptr, loclist_base_addr, nullptr, nullptr,
-              expr_value, &m_frame_base_error)) {
-        // We should really have an error if evaluate returns, but in case we
-        // don't, lets set the error to something at least.
-        if (m_frame_base_error.Success())
-          m_frame_base_error.SetErrorString(
-              "Evaluation of the frame base expression failed.");
-      } else {
-        m_frame_base = expr_value.ResolveValue(&exe_ctx);
-      }
+      llvm::Expected<Value> expr_value =
+          m_sc.function->GetFrameBaseExpression().Evaluate(
+              &exe_ctx, nullptr, loclist_base_addr, nullptr, nullptr);
+      if (!expr_value)
+        m_frame_base_error = Status::FromError(expr_value.takeError());
+      else
+        m_frame_base = expr_value->GetScalar();
     } else {
-      m_frame_base_error.SetErrorString("No function in symbol context.");
+      m_frame_base_error =
+          Status::FromErrorString("No function in symbol context.");
     }
   }
 
-  if (m_frame_base_error.Success())
-    frame_base = m_frame_base;
+  if (m_frame_base_error.Fail())
+    return m_frame_base_error.ToError();
 
-  if (error_ptr)
-    *error_ptr = m_frame_base_error;
-  return m_frame_base_error.Success();
+  frame_base = m_frame_base;
+  return llvm::Error::success();
 }
 
 DWARFExpressionList *StackFrame::GetFrameBaseExpression(Status *error_ptr) {
   if (!m_sc.function) {
     if (error_ptr) {
-      error_ptr->SetErrorString("No function in symbol context.");
+      *error_ptr = Status::FromErrorString("No function in symbol context.");
     }
     return nullptr;
   }
@@ -1162,13 +661,16 @@ StackFrame::GetValueObjectForFrameVariable(const VariableSP &variable_sp,
     if (IsHistorical()) {
       return valobj_sp;
     }
-    VariableList *var_list = GetVariableList(true, nullptr);
+    VariableList *var_list = GetVariableList(
+        /*get_file_globals=*/true, /*include_synthetic_vars=*/true, nullptr);
     if (var_list) {
       // Make sure the variable is a frame variable
-      const uint32_t var_idx = var_list->FindIndexForVariable(variable_sp.get());
+      const uint32_t var_idx =
+          var_list->FindIndexForVariable(variable_sp.get());
       const uint32_t num_variables = var_list->GetSize();
       if (var_idx < num_variables) {
-        valobj_sp = m_variable_list_value_objects.GetValueObjectAtIndex(var_idx);
+        valobj_sp =
+            m_variable_list_value_objects.GetValueObjectAtIndex(var_idx);
         if (!valobj_sp) {
           if (m_variable_list_value_objects.GetSize() < num_variables)
             m_variable_list_value_objects.Resize(num_variables);
@@ -1199,30 +701,108 @@ bool StackFrame::IsHistorical() const {
   return m_stack_frame_kind == StackFrame::Kind::History;
 }
 
-bool StackFrame::IsArtificial() const {
-  return m_stack_frame_kind == StackFrame::Kind::Artificial;
+bool StackFrame::IsSynthetic() const {
+  return m_stack_frame_kind == StackFrame::Kind::Synthetic;
 }
 
-lldb::LanguageType StackFrame::GetLanguage() {
+bool StackFrame::IsArtificial() const { return m_artificial; }
+
+bool StackFrame::IsHidden() {
+  if (auto recognized_frame_sp = GetRecognizedFrame())
+    return recognized_frame_sp->ShouldHide();
+  return false;
+}
+
+StructuredData::ObjectSP StackFrame::GetLanguageSpecificData() {
+  auto process_sp = CalculateProcess();
+  SourceLanguage language = GetLanguage();
+  if (!language)
+    return {};
+  if (auto runtime_sp =
+          process_sp->GetLanguageRuntime(language.AsLanguageType()))
+    return runtime_sp->GetLanguageSpecificData(
+        GetSymbolContext(eSymbolContextFunction));
+  return {};
+}
+
+const char *StackFrame::GetFunctionName() {
+  const char *name = nullptr;
+  SymbolContext sc = GetSymbolContext(
+      eSymbolContextFunction | eSymbolContextBlock | eSymbolContextSymbol);
+  if (sc.block) {
+    Block *inlined_block = sc.block->GetContainingInlinedBlock();
+    if (inlined_block) {
+      const InlineFunctionInfo *inlined_info =
+          inlined_block->GetInlinedFunctionInfo();
+      if (inlined_info)
+        name = inlined_info->GetName().AsCString(nullptr);
+    }
+  }
+
+  if (name == nullptr) {
+    if (sc.function)
+      name = sc.function->GetName().GetCString();
+  }
+
+  if (name == nullptr) {
+    if (sc.symbol)
+      name = sc.symbol->GetName().GetCString();
+  }
+
+  return name;
+}
+
+const char *StackFrame::GetDisplayFunctionName() {
+  const char *name = nullptr;
+  SymbolContext sc = GetSymbolContext(
+      eSymbolContextFunction | eSymbolContextBlock | eSymbolContextSymbol);
+  if (sc.block) {
+    Block *inlined_block = sc.block->GetContainingInlinedBlock();
+    if (inlined_block) {
+      const InlineFunctionInfo *inlined_info =
+          inlined_block->GetInlinedFunctionInfo();
+      if (inlined_info)
+        name = inlined_info->GetDisplayName().AsCString(nullptr);
+    }
+  }
+
+  if (name == nullptr) {
+    if (sc.function)
+      name = sc.function->GetDisplayName().GetCString();
+  }
+
+  if (name == nullptr) {
+    if (sc.symbol)
+      name = sc.symbol->GetDisplayName().GetCString();
+  }
+  return name;
+}
+
+SourceLanguage StackFrame::GetLanguage() {
   CompileUnit *cu = GetSymbolContext(eSymbolContextCompUnit).comp_unit;
   if (cu)
-    return cu->GetLanguage();
-  return lldb::eLanguageTypeUnknown;
+    return SourceLanguage{cu->GetLanguage()};
+  return {};
 }
 
-lldb::LanguageType StackFrame::GuessLanguage() {
-  LanguageType lang_type = GetLanguage();
+std::string StackFrame::GetMissingVariableDiagnostic(llvm::StringRef name) {
+  Language *language = Language::FindPlugin(GetLanguage().AsLanguageType());
+  if (!language)
+    return {};
+  return language->GetMissingVariableDiagnostic(
+      name, GetSymbolContext(eSymbolContextModule | eSymbolContextFunction));
+}
 
-  if (lang_type == eLanguageTypeUnknown) {
-    SymbolContext sc = GetSymbolContext(eSymbolContextFunction
-                                        | eSymbolContextSymbol);
-    if (sc.function) {
-      lang_type = sc.function->GetMangled().GuessLanguage();
-    }
+SourceLanguage StackFrame::GuessLanguage() {
+  SourceLanguage lang_type = GetLanguage();
+
+  if (!lang_type) {
+    SymbolContext sc =
+        GetSymbolContext(eSymbolContextFunction | eSymbolContextSymbol);
+    if (sc.function)
+      lang_type = SourceLanguage(sc.function->GetMangled().GuessLanguage());
     else if (sc.symbol)
-    {
-      lang_type = sc.symbol->GetMangled().GuessLanguage();
-    }
+      lang_type = SourceLanguage(sc.symbol->GetMangled().GuessLanguage());
   }
 
   return lang_type;
@@ -1274,7 +854,7 @@ GetBaseExplainingValue(const Instruction::Operand &operand,
   }
   case Instruction::Operand::Type::Register: {
     const RegisterInfo *info =
-        register_context.GetRegisterInfoByName(operand.m_register.AsCString());
+        register_context.GetRegisterInfoByName(operand.m_register);
     if (!info) {
       return std::make_pair(nullptr, 0);
     }
@@ -1302,7 +882,7 @@ GetBaseExplainingDereference(const Instruction::Operand &operand,
   }
   return std::make_pair(nullptr, 0);
 }
-}
+} // namespace
 
 lldb::ValueObjectSP StackFrame::GuessValueForAddress(lldb::addr_t addr) {
   TargetSP target_sp = CalculateTarget();
@@ -1315,11 +895,13 @@ lldb::ValueObjectSP StackFrame::GuessValueForAddress(lldb::addr_t addr) {
 
   const char *plugin_name = nullptr;
   const char *flavor = nullptr;
+  const char *cpu = nullptr;
+  const char *features = nullptr;
   const bool force_live_memory = true;
 
-  DisassemblerSP disassembler_sp =
-      Disassembler::DisassembleRange(target_arch, plugin_name, flavor,
-                                     *target_sp, pc_range, force_live_memory);
+  DisassemblerSP disassembler_sp = Disassembler::DisassembleRange(
+      target_arch, plugin_name, flavor, cpu, features, *target_sp, pc_range,
+      force_live_memory);
 
   if (!disassembler_sp || !disassembler_sp->GetInstructionList().GetSize()) {
     return ValueObjectSP();
@@ -1389,7 +971,9 @@ lldb::ValueObjectSP StackFrame::GuessValueForAddress(lldb::addr_t addr) {
 namespace {
 ValueObjectSP GetValueForOffset(StackFrame &frame, ValueObjectSP &parent,
                                 int64_t offset) {
-  if (offset < 0 || uint64_t(offset) >= parent->GetByteSize()) {
+  if (offset < 0 ||
+      uint64_t(offset) >=
+          llvm::expectedToOptional(parent->GetByteSize()).value_or(0)) {
     return ValueObjectSP();
   }
 
@@ -1397,7 +981,8 @@ ValueObjectSP GetValueForOffset(StackFrame &frame, ValueObjectSP &parent,
     return parent;
   }
 
-  for (int ci = 0, ce = parent->GetNumChildren(); ci != ce; ++ci) {
+  for (int ci = 0, ce = parent->GetNumChildrenIgnoringErrors(); ci != ce;
+       ++ci) {
     ValueObjectSP child_sp = parent->GetChildAtIndex(ci);
 
     if (!child_sp) {
@@ -1405,7 +990,8 @@ ValueObjectSP GetValueForOffset(StackFrame &frame, ValueObjectSP &parent,
     }
 
     int64_t child_offset = child_sp->GetByteOffset();
-    int64_t child_size = child_sp->GetByteSize().value_or(0);
+    int64_t child_size =
+        llvm::expectedToOptional(child_sp->GetByteSize()).value_or(0);
 
     if (offset >= child_offset && offset < (child_offset + child_size)) {
       return GetValueForOffset(frame, child_sp, offset - child_offset);
@@ -1437,9 +1023,13 @@ ValueObjectSP GetValueForDereferincingOffset(StackFrame &frame,
     return ValueObjectSP();
   }
 
-  if (offset >= 0 && uint64_t(offset) >= pointee->GetByteSize()) {
-    int64_t index = offset / pointee->GetByteSize().value_or(1);
-    offset = offset % pointee->GetByteSize().value_or(1);
+  if (offset >= 0 &&
+      uint64_t(offset) >=
+          llvm::expectedToOptional(pointee->GetByteSize()).value_or(0)) {
+    uint64_t size =
+        llvm::expectedToOptional(pointee->GetByteSize()).value_or(1);
+    int64_t index = offset / size;
+    offset = offset % size;
     const bool can_create = true;
     pointee = base->GetSyntheticArrayMember(index, can_create);
   }
@@ -1476,7 +1066,7 @@ ValueObjectSP GetValueForDereferincingOffset(StackFrame &frame,
 ///   A string describing the base for the ExpressionPath.  This could be a
 ///     variable, a register value, an argument, or a function return value.
 ///   The ValueObject if found.  If valid, it has a valid ExpressionPath.
-lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, ConstString reg,
+lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, llvm::StringRef reg,
                                    int64_t offset, Disassembler &disassembler,
                                    VariableList &variables, const Address &pc) {
   // Example of operation for Intel:
@@ -1506,7 +1096,7 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, ConstString reg,
   using namespace OperandMatchers;
 
   const RegisterInfo *reg_info =
-      frame.GetRegisterContext()->GetRegisterInfoByName(reg.AsCString());
+      frame.GetRegisterContext()->GetRegisterInfoByName(reg);
   if (!reg_info) {
     return ValueObjectSP();
   }
@@ -1578,13 +1168,14 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, ConstString reg,
         break;
       case Instruction::Operand::Type::Immediate: {
         SymbolContext sc;
-        Address load_address;
-        if (!frame.CalculateTarget()->ResolveLoadAddress(
-                operands[0].m_immediate, load_address)) {
+        if (!pc.GetModule())
           break;
-        }
+        Address address(operands[0].m_immediate,
+                        pc.GetModule()->GetSectionList());
+        if (!address.IsValid())
+          break;
         frame.CalculateTarget()->GetImages().ResolveSymbolContextForAddress(
-            load_address, eSymbolContextFunction, sc);
+            address, eSymbolContextFunction, sc);
         if (!sc.function) {
           break;
         }
@@ -1623,17 +1214,15 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, ConstString reg,
 
     if (clobbered_reg_matcher(operands[0])) {
       origin_operand = &operands[1];
-    }
-    else if (clobbered_reg_matcher(operands[1])) {
+    } else if (clobbered_reg_matcher(operands[1])) {
       origin_operand = &operands[0];
-    }
-    else {
+    } else {
       continue;
     }
 
     // We have an origin operand.  Can we track its value down?
     ValueObjectSP source_path;
-    ConstString origin_register;
+    std::string origin_register;
     int64_t origin_offset = 0;
 
     if (FetchRegOp(origin_register)(*origin_operand)) {
@@ -1653,8 +1242,7 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, ConstString reg,
       if (!source_path) {
         continue;
       }
-      source_path =
-          GetValueForDereferincingOffset(frame, source_path, offset);
+      source_path = GetValueForDereferincingOffset(frame, source_path, offset);
     }
 
     if (source_path) {
@@ -1664,10 +1252,11 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, ConstString reg,
 
   return ValueObjectSP();
 }
-}
+} // namespace
 
-lldb::ValueObjectSP StackFrame::GuessValueForRegisterAndOffset(ConstString reg,
-                                                               int64_t offset) {
+lldb::ValueObjectSP
+StackFrame::GuessValueForRegisterAndOffset(llvm::StringRef reg,
+                                           int64_t offset) {
   TargetSP target_sp = CalculateTarget();
 
   const ArchSpec &target_arch = target_sp->GetArchitecture();
@@ -1683,29 +1272,32 @@ lldb::ValueObjectSP StackFrame::GuessValueForRegisterAndOffset(ConstString reg,
     return ValueObjectSP();
   }
 
-  AddressRange pc_range = function->GetAddressRange();
-
-  if (GetFrameCodeAddress().GetFileAddress() <
-          pc_range.GetBaseAddress().GetFileAddress() ||
-      GetFrameCodeAddress().GetFileAddress() -
-              pc_range.GetBaseAddress().GetFileAddress() >=
-          pc_range.GetByteSize()) {
+  AddressRange unused_range;
+  if (!function->GetRangeContainingLoadAddress(
+          GetFrameCodeAddress().GetLoadAddress(target_sp.get()), *target_sp,
+          unused_range))
     return ValueObjectSP();
-  }
 
   const char *plugin_name = nullptr;
   const char *flavor = nullptr;
+  const char *cpu = nullptr;
+  const char *features = nullptr;
   const bool force_live_memory = true;
-  DisassemblerSP disassembler_sp =
-      Disassembler::DisassembleRange(target_arch, plugin_name, flavor,
-                                     *target_sp, pc_range, force_live_memory);
+  DisassemblerSP disassembler_sp = Disassembler::DisassembleRange(
+      target_arch, plugin_name, flavor, cpu, features, *target_sp,
+      function->GetAddressRanges(), force_live_memory);
 
   if (!disassembler_sp || !disassembler_sp->GetInstructionList().GetSize()) {
     return ValueObjectSP();
   }
 
   const bool get_file_globals = false;
-  VariableList *variables = GetVariableList(get_file_globals, nullptr);
+  // Keep this as 'false' here because if we're inspecting a register, it's
+  // HIGHLY unlikely that we have an synthetic variable. Indeed, since we're not
+  // in a synthetic frame, it's probably actually impossible here.
+  const bool include_synthetic_vars = false;
+  VariableList *variables =
+      GetVariableList(get_file_globals, include_synthetic_vars, nullptr);
 
   if (!variables) {
     return ValueObjectSP();
@@ -1785,8 +1377,8 @@ bool StackFrame::DumpUsingFormat(Stream &strm,
   StreamString s;
   s.PutCString(frame_marker);
 
-  if (format && FormatEntity::Format(*format, s, &m_sc, &exe_ctx, nullptr,
-                                     nullptr, false, false)) {
+  if (format && FormatEntity::Formatter(&m_sc, &exe_ctx, nullptr, false, false)
+                    .Format(*format, s)) {
     strm.PutCString(s.GetString());
     return true;
   }
@@ -1794,20 +1386,22 @@ bool StackFrame::DumpUsingFormat(Stream &strm,
 }
 
 void StackFrame::DumpUsingSettingsFormat(Stream *strm, bool show_unique,
-                                         const char *frame_marker) {
+                                         const llvm::StringRef frame_marker) {
   if (strm == nullptr)
     return;
 
   ExecutionContext exe_ctx(shared_from_this());
-  StreamString s;
 
   const FormatEntity::Entry *frame_format = nullptr;
+  FormatEntity::Entry format_entry;
   Target *target = exe_ctx.GetTargetPtr();
   if (target) {
     if (show_unique) {
-      frame_format = target->GetDebugger().GetFrameFormatUnique();
+      format_entry = target->GetDebugger().GetFrameFormatUnique();
+      frame_format = &format_entry;
     } else {
-      frame_format = target->GetDebugger().GetFrameFormat();
+      format_entry = target->GetDebugger().GetFrameFormat();
+      frame_format = &format_entry;
     }
   }
   if (!DumpUsingFormat(*strm, frame_format, frame_marker)) {
@@ -1856,7 +1450,9 @@ void StackFrame::UpdatePreviousFrameFromCurrentFrame(StackFrame &curr_frame) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   assert(GetStackID() ==
          curr_frame.GetStackID());     // TODO: remove this after some testing
-  m_id.SetPC(curr_frame.m_id.GetPC()); // Update the Stack ID PC value
+  m_id.SetPC(
+      curr_frame.m_id.GetPC(),
+      curr_frame.CalculateProcess().get()); // Update the Stack ID PC value
   assert(GetThread() == curr_frame.GetThread());
   m_frame_index = curr_frame.m_frame_index;
   m_concrete_frame_index = curr_frame.m_concrete_frame_index;
@@ -1889,7 +1485,8 @@ bool StackFrame::HasCachedData() const {
 }
 
 bool StackFrame::GetStatus(Stream &strm, bool show_frame_info, bool show_source,
-                           bool show_unique, const char *frame_marker) {
+                           bool show_unique,
+                           const llvm::StringRef frame_marker) {
   if (show_frame_info) {
     strm.Indent();
     DumpUsingSettingsFormat(&strm, show_unique, frame_marker);
@@ -1898,8 +1495,7 @@ bool StackFrame::GetStatus(Stream &strm, bool show_frame_info, bool show_source,
   if (show_source) {
     ExecutionContext exe_ctx(shared_from_this());
     bool have_source = false, have_debuginfo = false;
-    Debugger::StopDisassemblyType disasm_display =
-        Debugger::eStopDisassemblyTypeNever;
+    lldb::StopDisassemblyType disasm_display = lldb::eStopDisassemblyTypeNever;
     Target *target = exe_ctx.GetTargetPtr();
     if (target) {
       Debugger &debugger = target->GetDebugger();
@@ -1910,52 +1506,43 @@ bool StackFrame::GetStatus(Stream &strm, bool show_frame_info, bool show_source,
       disasm_display = debugger.GetStopDisassemblyDisplay();
 
       GetSymbolContext(eSymbolContextCompUnit | eSymbolContextLineEntry);
-      if (m_sc.comp_unit && m_sc.line_entry.IsValid()) {
+      if (m_sc.comp_unit || m_sc.line_entry.IsValid()) {
         have_debuginfo = true;
         if (source_lines_before > 0 || source_lines_after > 0) {
+          SupportFileNSP source_file_sp = m_sc.line_entry.file_sp;
           uint32_t start_line = m_sc.line_entry.line;
           if (!start_line && m_sc.function) {
-            FileSpec source_file;
-            m_sc.function->GetStartLineSourceInfo(source_file, start_line);
+            m_sc.function->GetStartLineSourceInfo(source_file_sp, start_line);
           }
 
           size_t num_lines =
               target->GetSourceManager().DisplaySourceLinesWithLineNumbers(
-                  m_sc.line_entry.file, start_line, m_sc.line_entry.column,
-                  source_lines_before, source_lines_after, "->", &strm);
+                  source_file_sp, start_line, m_sc.line_entry.column,
+                  source_lines_before, source_lines_after, "->", &strm,
+                  /*bp_locs=*/nullptr, GetLanguage().AsLanguageType());
           if (num_lines != 0)
             have_source = true;
           // TODO: Give here a one time warning if source file is missing.
-          if (!m_sc.line_entry.line) {
-            ConstString fn_name = m_sc.GetFunctionName();
-
-            if (!fn_name.IsEmpty())
-              strm.Printf(
-                  "Note: this address is compiler-generated code in function "
-                  "%s that has no source code associated with it.",
-                  fn_name.AsCString());
-            else
-              strm.Printf("Note: this address is compiler-generated code that "
-                          "has no source code associated with it.");
-            strm.EOL();
-          }
+          if (!m_sc.line_entry.line)
+            strm << "note: This address is not associated with a specific line "
+                    "of code. This may be due to compiler optimizations.\n";
         }
       }
       switch (disasm_display) {
-      case Debugger::eStopDisassemblyTypeNever:
+      case lldb::eStopDisassemblyTypeNever:
         break;
 
-      case Debugger::eStopDisassemblyTypeNoDebugInfo:
+      case lldb::eStopDisassemblyTypeNoDebugInfo:
         if (have_debuginfo)
           break;
         [[fallthrough]];
 
-      case Debugger::eStopDisassemblyTypeNoSource:
+      case lldb::eStopDisassemblyTypeNoSource:
         if (have_source)
           break;
         [[fallthrough]];
 
-      case Debugger::eStopDisassemblyTypeAlways:
+      case lldb::eStopDisassemblyTypeAlways:
         if (target) {
           const uint32_t disasm_lines = debugger.GetDisassemblyLineCount();
           if (disasm_lines > 0) {
@@ -1965,6 +1552,7 @@ bool StackFrame::GetStatus(Stream &strm, bool show_frame_info, bool show_source,
             const bool mixed_source_and_assembly = false;
             Disassembler::Disassemble(
                 target->GetDebugger(), target_arch, plugin_name, flavor,
+                target->GetDisassemblyCPU(), target->GetDisassemblyFeatures(),
                 exe_ctx, GetFrameCodeAddress(),
                 {Disassembler::Limit::Instructions, disasm_lines},
                 mixed_source_and_assembly, 0,
@@ -1979,12 +1567,16 @@ bool StackFrame::GetStatus(Stream &strm, bool show_frame_info, bool show_source,
 }
 
 RecognizedStackFrameSP StackFrame::GetRecognizedFrame() {
-  if (!m_recognized_frame_sp) {
-    m_recognized_frame_sp = GetThread()
-                                ->GetProcess()
-                                ->GetTarget()
-                                .GetFrameRecognizerManager()
-                                .RecognizeFrame(CalculateStackFrame());
-  }
-  return m_recognized_frame_sp;
+  auto process = GetThread()->GetProcess();
+  if (!process)
+    return {};
+  // If recognizer list has been modified, discard cache.
+  auto &manager = process->GetTarget().GetFrameRecognizerManager();
+  auto new_generation = manager.GetGeneration();
+  if (m_frame_recognizer_generation != new_generation)
+    m_recognized_frame_sp.reset();
+  m_frame_recognizer_generation = new_generation;
+  if (!m_recognized_frame_sp.has_value())
+    m_recognized_frame_sp = manager.RecognizeFrame(CalculateStackFrame());
+  return m_recognized_frame_sp.value();
 }

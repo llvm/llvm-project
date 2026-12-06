@@ -14,7 +14,6 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Expr.h"
-#include "clang/AST/StmtObjC.h"
 #include "clang/Analysis/Analyses/LiveVariables.h"
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Basic/LLVM.h"
@@ -22,9 +21,6 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/Store.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SymExpr.h"
-#include "llvm/ADT/FoldingSet.h"
-#include "llvm/ADT/STLExtras.h"
-#include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -71,7 +67,7 @@ void SymbolCast::dumpToStream(raw_ostream &os) const {
 }
 
 void UnarySymExpr::dumpToStream(raw_ostream &os) const {
-  os << UnaryOperator::getOpcodeStr(Op);
+  os << UnaryOperator::getOpcodeStr(getOpcode());
   bool Binary = isa<BinarySymExpr>(Operand);
   if (Binary)
     os << '(';
@@ -80,10 +76,54 @@ void UnarySymExpr::dumpToStream(raw_ostream &os) const {
     os << ')';
 }
 
+const Stmt *SymbolConjured::getStmt() const {
+  if (!hasValidElem())
+    return nullptr;
+
+  switch (Elem->getKind()) {
+  case CFGElement::Initializer:
+    if (const auto *Init = Elem->castAs<CFGInitializer>().getInitializer()) {
+      return Init->getInit();
+    }
+    return nullptr;
+  case CFGElement::ScopeBegin:
+    return Elem->castAs<CFGScopeBegin>().getTriggerStmt();
+  case CFGElement::ScopeEnd:
+    return Elem->castAs<CFGScopeEnd>().getTriggerStmt();
+  case CFGElement::NewAllocator:
+    return Elem->castAs<CFGNewAllocator>().getAllocatorExpr();
+  case CFGElement::LifetimeEnds:
+    return Elem->castAs<CFGLifetimeEnds>().getTriggerStmt();
+  case CFGElement::LoopExit:
+    return Elem->castAs<CFGLoopExit>().getLoopStmt();
+  case CFGElement::Statement:
+    return Elem->castAs<CFGStmt>().getStmt();
+  case CFGElement::Constructor:
+    return Elem->castAs<CFGConstructor>().getStmt();
+  case CFGElement::CXXRecordTypedCall:
+    return Elem->castAs<CFGCXXRecordTypedCall>().getStmt();
+  case CFGElement::AutomaticObjectDtor:
+    return Elem->castAs<CFGAutomaticObjDtor>().getTriggerStmt();
+  case CFGElement::DeleteDtor:
+    return Elem->castAs<CFGDeleteDtor>().getDeleteExpr();
+  case CFGElement::BaseDtor:
+    return nullptr;
+  case CFGElement::MemberDtor:
+    return nullptr;
+  case CFGElement::TemporaryDtor:
+    return Elem->castAs<CFGTemporaryDtor>().getBindTemporaryExpr();
+  case CFGElement::CleanupFunction:
+    return nullptr;
+  case CFGElement::FullExprCleanup:
+    return nullptr;
+  }
+  return nullptr;
+}
+
 void SymbolConjured::dumpToStream(raw_ostream &os) const {
-  os << getKindStr() << getSymbolID() << '{' << T << ", LC" << LCtx->getID();
-  if (S)
-    os << ", S" << S->getID(LCtx->getDecl()->getASTContext());
+  os << getKindStr() << getSymbolID() << '{' << T << ", LC" << SF->getID();
+  if (auto *S = getStmt())
+    os << ", S" << S->getID(SF->getDecl()->getASTContext());
   else
     os << ", no stmt";
   os << ", #" << Count << '}';
@@ -108,32 +148,7 @@ void SymbolRegionValue::dumpToStream(raw_ostream &os) const {
   os << getKindStr() << getSymbolID() << '<' << getType() << ' ' << R << '>';
 }
 
-bool SymExpr::symbol_iterator::operator==(const symbol_iterator &X) const {
-  return itr == X.itr;
-}
-
-bool SymExpr::symbol_iterator::operator!=(const symbol_iterator &X) const {
-  return itr != X.itr;
-}
-
-SymExpr::symbol_iterator::symbol_iterator(const SymExpr *SE) {
-  itr.push_back(SE);
-}
-
-SymExpr::symbol_iterator &SymExpr::symbol_iterator::operator++() {
-  assert(!itr.empty() && "attempting to iterate on an 'end' iterator");
-  expand();
-  return *this;
-}
-
-SymbolRef SymExpr::symbol_iterator::operator*() {
-  assert(!itr.empty() && "attempting to dereference an 'end' iterator");
-  return itr.back();
-}
-
-void SymExpr::symbol_iterator::expand() {
-  const SymExpr *SE = itr.pop_back_val();
-
+void SymExpr::symbol_iterator::expand(const SymExpr *SE) {
   switch (SE->getKind()) {
     case SymExpr::SymbolRegionValueKind:
     case SymExpr::SymbolConjuredKind:
@@ -142,187 +157,25 @@ void SymExpr::symbol_iterator::expand() {
     case SymExpr::SymbolMetadataKind:
       return;
     case SymExpr::SymbolCastKind:
-      itr.push_back(cast<SymbolCast>(SE)->getOperand());
+      WL->push_back(cast<SymbolCast>(SE)->getOperand());
       return;
     case SymExpr::UnarySymExprKind:
-      itr.push_back(cast<UnarySymExpr>(SE)->getOperand());
+      WL->push_back(cast<UnarySymExpr>(SE)->getOperand());
       return;
     case SymExpr::SymIntExprKind:
-      itr.push_back(cast<SymIntExpr>(SE)->getLHS());
+      WL->push_back(cast<SymIntExpr>(SE)->getLHS());
       return;
     case SymExpr::IntSymExprKind:
-      itr.push_back(cast<IntSymExpr>(SE)->getRHS());
+      WL->push_back(cast<IntSymExpr>(SE)->getRHS());
       return;
     case SymExpr::SymSymExprKind: {
       const auto *x = cast<SymSymExpr>(SE);
-      itr.push_back(x->getLHS());
-      itr.push_back(x->getRHS());
+      WL->push_back(x->getLHS());
+      WL->push_back(x->getRHS());
       return;
     }
   }
   llvm_unreachable("unhandled expansion case");
-}
-
-const SymbolRegionValue*
-SymbolManager::getRegionValueSymbol(const TypedValueRegion* R) {
-  llvm::FoldingSetNodeID profile;
-  SymbolRegionValue::Profile(profile, R);
-  void *InsertPos;
-  SymExpr *SD = DataSet.FindNodeOrInsertPos(profile, InsertPos);
-  if (!SD) {
-    SD = new (BPAlloc) SymbolRegionValue(SymbolCounter, R);
-    DataSet.InsertNode(SD, InsertPos);
-    ++SymbolCounter;
-  }
-
-  return cast<SymbolRegionValue>(SD);
-}
-
-const SymbolConjured* SymbolManager::conjureSymbol(const Stmt *E,
-                                                   const LocationContext *LCtx,
-                                                   QualType T,
-                                                   unsigned Count,
-                                                   const void *SymbolTag) {
-  llvm::FoldingSetNodeID profile;
-  SymbolConjured::Profile(profile, E, T, Count, LCtx, SymbolTag);
-  void *InsertPos;
-  SymExpr *SD = DataSet.FindNodeOrInsertPos(profile, InsertPos);
-  if (!SD) {
-    SD = new (BPAlloc) SymbolConjured(SymbolCounter, E, LCtx, T, Count, SymbolTag);
-    DataSet.InsertNode(SD, InsertPos);
-    ++SymbolCounter;
-  }
-
-  return cast<SymbolConjured>(SD);
-}
-
-const SymbolDerived*
-SymbolManager::getDerivedSymbol(SymbolRef parentSymbol,
-                                const TypedValueRegion *R) {
-  llvm::FoldingSetNodeID profile;
-  SymbolDerived::Profile(profile, parentSymbol, R);
-  void *InsertPos;
-  SymExpr *SD = DataSet.FindNodeOrInsertPos(profile, InsertPos);
-  if (!SD) {
-    SD = new (BPAlloc) SymbolDerived(SymbolCounter, parentSymbol, R);
-    DataSet.InsertNode(SD, InsertPos);
-    ++SymbolCounter;
-  }
-
-  return cast<SymbolDerived>(SD);
-}
-
-const SymbolExtent*
-SymbolManager::getExtentSymbol(const SubRegion *R) {
-  llvm::FoldingSetNodeID profile;
-  SymbolExtent::Profile(profile, R);
-  void *InsertPos;
-  SymExpr *SD = DataSet.FindNodeOrInsertPos(profile, InsertPos);
-  if (!SD) {
-    SD = new (BPAlloc) SymbolExtent(SymbolCounter, R);
-    DataSet.InsertNode(SD, InsertPos);
-    ++SymbolCounter;
-  }
-
-  return cast<SymbolExtent>(SD);
-}
-
-const SymbolMetadata *
-SymbolManager::getMetadataSymbol(const MemRegion* R, const Stmt *S, QualType T,
-                                 const LocationContext *LCtx,
-                                 unsigned Count, const void *SymbolTag) {
-  llvm::FoldingSetNodeID profile;
-  SymbolMetadata::Profile(profile, R, S, T, LCtx, Count, SymbolTag);
-  void *InsertPos;
-  SymExpr *SD = DataSet.FindNodeOrInsertPos(profile, InsertPos);
-  if (!SD) {
-    SD = new (BPAlloc) SymbolMetadata(SymbolCounter, R, S, T, LCtx, Count, SymbolTag);
-    DataSet.InsertNode(SD, InsertPos);
-    ++SymbolCounter;
-  }
-
-  return cast<SymbolMetadata>(SD);
-}
-
-const SymbolCast*
-SymbolManager::getCastSymbol(const SymExpr *Op,
-                             QualType From, QualType To) {
-  llvm::FoldingSetNodeID ID;
-  SymbolCast::Profile(ID, Op, From, To);
-  void *InsertPos;
-  SymExpr *data = DataSet.FindNodeOrInsertPos(ID, InsertPos);
-  if (!data) {
-    data = new (BPAlloc) SymbolCast(Op, From, To);
-    DataSet.InsertNode(data, InsertPos);
-  }
-
-  return cast<SymbolCast>(data);
-}
-
-const SymIntExpr *SymbolManager::getSymIntExpr(const SymExpr *lhs,
-                                               BinaryOperator::Opcode op,
-                                               const llvm::APSInt& v,
-                                               QualType t) {
-  llvm::FoldingSetNodeID ID;
-  SymIntExpr::Profile(ID, lhs, op, v, t);
-  void *InsertPos;
-  SymExpr *data = DataSet.FindNodeOrInsertPos(ID, InsertPos);
-
-  if (!data) {
-    data = new (BPAlloc) SymIntExpr(lhs, op, v, t);
-    DataSet.InsertNode(data, InsertPos);
-  }
-
-  return cast<SymIntExpr>(data);
-}
-
-const IntSymExpr *SymbolManager::getIntSymExpr(const llvm::APSInt& lhs,
-                                               BinaryOperator::Opcode op,
-                                               const SymExpr *rhs,
-                                               QualType t) {
-  llvm::FoldingSetNodeID ID;
-  IntSymExpr::Profile(ID, lhs, op, rhs, t);
-  void *InsertPos;
-  SymExpr *data = DataSet.FindNodeOrInsertPos(ID, InsertPos);
-
-  if (!data) {
-    data = new (BPAlloc) IntSymExpr(lhs, op, rhs, t);
-    DataSet.InsertNode(data, InsertPos);
-  }
-
-  return cast<IntSymExpr>(data);
-}
-
-const SymSymExpr *SymbolManager::getSymSymExpr(const SymExpr *lhs,
-                                               BinaryOperator::Opcode op,
-                                               const SymExpr *rhs,
-                                               QualType t) {
-  llvm::FoldingSetNodeID ID;
-  SymSymExpr::Profile(ID, lhs, op, rhs, t);
-  void *InsertPos;
-  SymExpr *data = DataSet.FindNodeOrInsertPos(ID, InsertPos);
-
-  if (!data) {
-    data = new (BPAlloc) SymSymExpr(lhs, op, rhs, t);
-    DataSet.InsertNode(data, InsertPos);
-  }
-
-  return cast<SymSymExpr>(data);
-}
-
-const UnarySymExpr *SymbolManager::getUnarySymExpr(const SymExpr *Operand,
-                                                   UnaryOperator::Opcode Opc,
-                                                   QualType T) {
-  llvm::FoldingSetNodeID ID;
-  UnarySymExpr::Profile(ID, Operand, Opc, T);
-  void *InsertPos;
-  SymExpr *data = DataSet.FindNodeOrInsertPos(ID, InsertPos);
-  if (!data) {
-    data = new (BPAlloc) UnarySymExpr(Operand, Opc, T);
-    DataSet.InsertNode(data, InsertPos);
-  }
-
-  return cast<UnarySymExpr>(data);
 }
 
 QualType SymbolConjured::getType() const {
@@ -378,15 +231,14 @@ const SymbolRefSmallVectorTy *SymbolManager::getDependentSymbols(
   return I->second.get();
 }
 
-void SymbolReaper::markDependentsLive(SymbolRef sym) {
+void SymbolReaper::markDependentsLive(SymbolMapTy::iterator LI) {
   // Do not mark dependents more then once.
-  SymbolMapTy::iterator LI = TheLiving.find(sym);
-  assert(LI != TheLiving.end() && "The primary symbol is not live.");
   if (LI->second == HaveMarkedDependents)
     return;
   LI->second = HaveMarkedDependents;
 
-  if (const SymbolRefSmallVectorTy *Deps = SymMgr.getDependentSymbols(sym)) {
+  // Marking the dependents inserts into TheLiving, invalidating LI.
+  if (const auto *Deps = SymMgr.getDependentSymbols(LI->first)) {
     for (const auto I : *Deps) {
       if (TheLiving.contains(I))
         continue;
@@ -395,9 +247,8 @@ void SymbolReaper::markDependentsLive(SymbolRef sym) {
   }
 }
 
-void SymbolReaper::markLive(SymbolRef sym) {
-  TheLiving[sym] = NotProcessed;
-  markDependentsLive(sym);
+void SymbolReaper::markLive(SymbolRef Sym) {
+  markDependentsLive(TheLiving.try_emplace(Sym, NotProcessed).first);
 }
 
 void SymbolReaper::markLive(const MemRegion *region) {
@@ -456,66 +307,65 @@ bool SymbolReaper::isReadableRegion(const MemRegion *MR) {
   return isLiveRegion(MR) || isLazilyCopiedRegion(MR);
 }
 
-bool SymbolReaper::isLive(SymbolRef sym) {
-  if (TheLiving.count(sym)) {
-    markDependentsLive(sym);
+bool SymbolReaper::isLive(SymbolRef Sym) {
+  if (auto LI = TheLiving.find(Sym); LI != TheLiving.end()) {
+    markDependentsLive(LI);
     return true;
   }
 
   bool KnownLive;
 
-  switch (sym->getKind()) {
+  switch (Sym->getKind()) {
   case SymExpr::SymbolRegionValueKind:
-    KnownLive = isReadableRegion(cast<SymbolRegionValue>(sym)->getRegion());
+    KnownLive = isReadableRegion(cast<SymbolRegionValue>(Sym)->getRegion());
     break;
   case SymExpr::SymbolConjuredKind:
     KnownLive = false;
     break;
   case SymExpr::SymbolDerivedKind:
-    KnownLive = isLive(cast<SymbolDerived>(sym)->getParentSymbol());
+    KnownLive = isLive(cast<SymbolDerived>(Sym)->getParentSymbol());
     break;
   case SymExpr::SymbolExtentKind:
-    KnownLive = isLiveRegion(cast<SymbolExtent>(sym)->getRegion());
+    KnownLive = isLiveRegion(cast<SymbolExtent>(Sym)->getRegion());
     break;
   case SymExpr::SymbolMetadataKind:
-    KnownLive = MetadataInUse.count(sym) &&
-                isLiveRegion(cast<SymbolMetadata>(sym)->getRegion());
+    KnownLive = MetadataInUse.count(Sym) &&
+                isLiveRegion(cast<SymbolMetadata>(Sym)->getRegion());
     if (KnownLive)
-      MetadataInUse.erase(sym);
+      MetadataInUse.erase(Sym);
     break;
   case SymExpr::SymIntExprKind:
-    KnownLive = isLive(cast<SymIntExpr>(sym)->getLHS());
+    KnownLive = isLive(cast<SymIntExpr>(Sym)->getLHS());
     break;
   case SymExpr::IntSymExprKind:
-    KnownLive = isLive(cast<IntSymExpr>(sym)->getRHS());
+    KnownLive = isLive(cast<IntSymExpr>(Sym)->getRHS());
     break;
   case SymExpr::SymSymExprKind:
-    KnownLive = isLive(cast<SymSymExpr>(sym)->getLHS()) &&
-                isLive(cast<SymSymExpr>(sym)->getRHS());
+    KnownLive = isLive(cast<SymSymExpr>(Sym)->getLHS()) &&
+                isLive(cast<SymSymExpr>(Sym)->getRHS());
     break;
   case SymExpr::SymbolCastKind:
-    KnownLive = isLive(cast<SymbolCast>(sym)->getOperand());
+    KnownLive = isLive(cast<SymbolCast>(Sym)->getOperand());
     break;
   case SymExpr::UnarySymExprKind:
-    KnownLive = isLive(cast<UnarySymExpr>(sym)->getOperand());
+    KnownLive = isLive(cast<UnarySymExpr>(Sym)->getOperand());
     break;
   }
 
   if (KnownLive)
-    markLive(sym);
+    markLive(Sym);
 
   return KnownLive;
 }
 
-bool
-SymbolReaper::isLive(const Expr *ExprVal, const LocationContext *ELCtx) const {
-  if (LCtx == nullptr)
+bool SymbolReaper::isLive(const Expr *ExprVal, const StackFrame *ESF) const {
+  if (SF == nullptr)
     return false;
 
-  if (LCtx != ELCtx) {
-    // If the reaper's location context is a parent of the expression's
-    // location context, then the expression value is now "out of scope".
-    if (LCtx->isParentOf(ELCtx))
+  if (SF != ESF) {
+    // If the reaper's stack frame is a parent of the expression's
+    // stack frame, then the expression value is now "out of scope".
+    if (SF->isParentOf(ESF))
       return false;
     return true;
   }
@@ -525,20 +375,20 @@ SymbolReaper::isLive(const Expr *ExprVal, const LocationContext *ELCtx) const {
   if (!Loc)
     return true;
 
-  return LCtx->getAnalysis<RelaxedLiveVariables>()->isLive(Loc, ExprVal);
+  return SF->getAnalysis<RelaxedLiveVariables>()->isLive(Loc, ExprVal);
 }
 
 bool SymbolReaper::isLive(const VarRegion *VR, bool includeStoreBindings) const{
-  const StackFrameContext *VarContext = VR->getStackFrame();
+  const StackFrame *VarSF = VR->getStackFrame();
 
-  if (!VarContext)
+  if (!VarSF)
     return true;
 
-  if (!LCtx)
+  if (!SF)
     return false;
-  const StackFrameContext *CurrentContext = LCtx->getStackFrame();
+  const StackFrame *CurrentSF = SF;
 
-  if (VarContext == CurrentContext) {
+  if (VarSF == CurrentSF) {
     // If no statement is provided, everything is live.
     if (!Loc)
       return true;
@@ -548,7 +398,7 @@ bool SymbolReaper::isLive(const VarRegion *VR, bool includeStoreBindings) const{
     if (isa<CXXInheritedCtorInitExpr>(Loc))
       return true;
 
-    if (LCtx->getAnalysis<RelaxedLiveVariables>()->isLive(Loc, VR->getDecl()))
+    if (SF->getAnalysis<RelaxedLiveVariables>()->isLive(Loc, VR->getDecl()))
       return true;
 
     if (!includeStoreBindings)
@@ -572,5 +422,5 @@ bool SymbolReaper::isLive(const VarRegion *VR, bool includeStoreBindings) const{
     return false;
   }
 
-  return VarContext->isParentOf(CurrentContext);
+  return VarSF->isParentOf(CurrentSF);
 }

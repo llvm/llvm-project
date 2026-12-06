@@ -29,7 +29,6 @@ namespace clang {
 class AnalyzerOptions;
 class CallExpr;
 class Decl;
-class LocationContext;
 class Stmt;
 class TranslationUnitDecl;
 
@@ -39,7 +38,8 @@ class AnalysisManager;
 class CXXAllocatorCall;
 class BugReporter;
 class CallEvent;
-class CheckerBase;
+class CheckerFrontend;
+class CheckerBackend;
 class CheckerContext;
 class CheckerRegistry;
 struct CheckerRegistryData;
@@ -49,7 +49,6 @@ class ExplodedNodeSet;
 class ExprEngine;
 struct EvalCallOptions;
 class MemRegion;
-struct NodeBuilderContext;
 class ObjCMethodCall;
 class RegionAndSymbolInvalidationTraits;
 class SVal;
@@ -64,9 +63,9 @@ class CheckerFn<RET(Ps...)> {
   Func Fn;
 
 public:
-  CheckerBase *Checker;
+  CheckerBackend *Checker;
 
-  CheckerFn(CheckerBase *checker, Func fn) : Fn(fn), Checker(checker) {}
+  CheckerFn(CheckerBackend *checker, Func fn) : Fn(fn), Checker(checker) {}
 
   RET operator()(Ps... ps) const {
     return Fn(Checker, ps...);
@@ -113,7 +112,6 @@ class CheckerNameRef {
 public:
   CheckerNameRef() = default;
 
-  StringRef getName() const { return Name; }
   operator StringRef() const { return Name; }
 };
 
@@ -131,6 +129,10 @@ class CheckerManager {
   CheckerNameRef CurrentCheckerName;
   DiagnosticsEngine &Diags;
   std::unique_ptr<CheckerRegistryData> RegistryData;
+  /// Whether -ftime-trace is enabled. It cannot change during the analysis,
+  /// and caching it avoids querying the thread-local profiler instance for
+  /// every checker callback.
+  const bool TimeTraceEnabled;
 
 public:
   // These constructors are defined in the Frontend library, because
@@ -162,9 +164,9 @@ public:
   void setCurrentCheckerName(CheckerNameRef name) { CurrentCheckerName = name; }
   CheckerNameRef getCurrentCheckerName() const { return CurrentCheckerName; }
 
-  bool hasPathSensitiveCheckers() const;
+  bool isTimeTraceEnabled() const { return TimeTraceEnabled; }
 
-  void finishedCheckerRegistration();
+  bool hasPathSensitiveCheckers() const;
 
   const LangOptions &getLangOpts() const { return LangOpts; }
   const AnalyzerOptions &getAnalyzerOptions() const { return AOptions; }
@@ -183,44 +185,48 @@ public:
 
   /// Emits an error through a DiagnosticsEngine about an invalid user supplied
   /// checker option value.
-  void reportInvalidCheckerOptionValue(const CheckerBase *C,
+  void reportInvalidCheckerOptionValue(const CheckerFrontend *Checker,
                                        StringRef OptionName,
                                        StringRef ExpectedValueDesc) const;
 
-  using CheckerRef = CheckerBase *;
   using CheckerTag = const void *;
-  using CheckerDtor = CheckerFn<void ()>;
 
-//===----------------------------------------------------------------------===//
-// Checker registration.
-//===----------------------------------------------------------------------===//
+  //===--------------------------------------------------------------------===//
+  // Checker registration.
+  //===--------------------------------------------------------------------===//
 
-  /// Used to register checkers.
-  /// All arguments are automatically passed through to the checker
-  /// constructor.
-  ///
-  /// \returns a pointer to the checker object.
+  /// If the the singleton instance of a checker class is not yet constructed,
+  /// then construct it (with the supplied arguments), register it for the
+  /// callbacks that are supported by it, and return it. Otherwise, just return
+  /// a pointer to the existing instance.
   template <typename CHECKER, typename... AT>
-  CHECKER *registerChecker(AT &&... Args) {
-    CheckerTag tag = getTag<CHECKER>();
-    CheckerRef &ref = CheckerTags[tag];
-    assert(!ref && "Checker already registered, use getChecker!");
+  CHECKER *getChecker(AT &&...Args) {
+    CheckerTag Tag = getTag<CHECKER>();
 
-    CHECKER *checker = new CHECKER(std::forward<AT>(Args)...);
-    checker->Name = CurrentCheckerName;
-    CheckerDtors.push_back(CheckerDtor(checker, destruct<CHECKER>));
-    CHECKER::_register(checker, *this);
-    ref = checker;
-    return checker;
+    std::unique_ptr<CheckerBackend> &Ref = getCheckerSlot(Tag);
+    if (!Ref) {
+      std::unique_ptr<CHECKER> Checker =
+          std::make_unique<CHECKER>(std::forward<AT>(Args)...);
+      CHECKER::_register(Checker.get(), *this);
+      Ref = std::move(Checker);
+    }
+
+    return static_cast<CHECKER *>(Ref.get());
   }
 
-  template <typename CHECKER>
-  CHECKER *getChecker() {
-    CheckerTag tag = getTag<CHECKER>();
-    assert(CheckerTags.count(tag) != 0 &&
-           "Requested checker is not registered! Maybe you should add it as a "
-           "dependency in Checkers.td?");
-    return static_cast<CHECKER *>(CheckerTags[tag]);
+  /// Register a single-part checker (derived from `Checker`): construct its
+  /// singleton instance, register it for the supported callbacks and record
+  /// its name (with `CheckerFrontend::enable`). Calling this multiple times
+  /// triggers an assertion failure.
+  template <typename CHECKER, typename... AT>
+  CHECKER *registerChecker(AT &&...Args) {
+    CHECKER *Chk = getChecker<CHECKER>(std::forward<AT>(Args)...);
+    Chk->enable(*this);
+    return Chk;
+  }
+
+  template <typename CHECKER> bool isRegisteredChecker() {
+    return hasCheckerWithTag(getTag<CHECKER>());
   }
 
 //===----------------------------------------------------------------------===//
@@ -306,13 +312,15 @@ public:
                                  const ObjCMethodCall &msg, ExprEngine &Eng,
                                  bool wasInlined = false);
 
-  /// Run checkers for pre-visiting obj-c messages.
+  /// Run checkers for pre-visiting function calls (including methods,
+  /// constructors, destructors etc. but excluding obj-c messages).
   void runCheckersForPreCall(ExplodedNodeSet &Dst, const ExplodedNodeSet &Src,
                              const CallEvent &Call, ExprEngine &Eng) {
     runCheckersForCallEvent(/*isPreVisit=*/true, Dst, Src, Call, Eng);
   }
 
-  /// Run checkers for post-visiting obj-c messages.
+  /// Run checkers for post-visiting function calls (including methods,
+  /// constructors, destructors etc. but excluding obj-c messages).
   void runCheckersForPostCall(ExplodedNodeSet &Dst, const ExplodedNodeSet &Src,
                               const CallEvent &Call, ExprEngine &Eng,
                               bool wasInlined = false) {
@@ -320,11 +328,17 @@ public:
                             wasInlined);
   }
 
-  /// Run checkers for visiting obj-c messages.
+  /// Run checkers for visiting function calls (including methods,
+  /// constructors, destructors etc. but excluding obj-c messages).
   void runCheckersForCallEvent(bool isPreVisit, ExplodedNodeSet &Dst,
                                const ExplodedNodeSet &Src,
                                const CallEvent &Call, ExprEngine &Eng,
                                bool wasInlined = false);
+
+  /// Run checkers for the end of a variable's lifetime.
+  void runCheckersForLifetimeEnd(ExplodedNodeSet &Dst,
+                                 const ExplodedNodeSet &Src,
+                                 const VarDecl *Decl, ExprEngine &Eng);
 
   /// Run checkers for load/store of a location.
   void runCheckersForLocation(ExplodedNodeSet &Dst,
@@ -336,11 +350,16 @@ public:
                               ExprEngine &Eng);
 
   /// Run checkers for binding of a value to a location.
-  void runCheckersForBind(ExplodedNodeSet &Dst,
-                          const ExplodedNodeSet &Src,
-                          SVal location, SVal val,
-                          const Stmt *S, ExprEngine &Eng,
+  void runCheckersForBind(ExplodedNodeSet &Dst, const ExplodedNodeSet &Src,
+                          SVal location, SVal val, const Stmt *S,
+                          bool AtDeclInit, ExprEngine &Eng,
                           const ProgramPoint &PP);
+
+  /// Run checkers after taking a control flow edge.
+  void runCheckersForBlockEntrance(ExplodedNodeSet &Dst,
+                                   const ExplodedNodeSet &Src,
+                                   const BlockEntrance &Entrance,
+                                   ExprEngine &Eng) const;
 
   /// Run checkers for end of analysis.
   void runCheckersForEndAnalysis(ExplodedGraph &G, BugReporter &BR,
@@ -353,11 +372,8 @@ public:
                                    ExprEngine &Eng);
 
   /// Run checkers on end of function.
-  void runCheckersForEndFunction(NodeBuilderContext &BC,
-                                 ExplodedNodeSet &Dst,
-                                 ExplodedNode *Pred,
-                                 ExprEngine &Eng,
-                                 const ReturnStmt *RS);
+  void runCheckersForEndFunction(ExplodedNodeSet &Dst, ExplodedNode *Pred,
+                                 ExprEngine &Eng, const ReturnStmt *RS);
 
   /// Run checkers for branch condition.
   void runCheckersForBranchCondition(const Stmt *condition,
@@ -404,8 +420,7 @@ public:
                               const InvalidatedSymbols *invalidated,
                               ArrayRef<const MemRegion *> ExplicitRegions,
                               ArrayRef<const MemRegion *> Regions,
-                              const LocationContext *LCtx,
-                              const CallEvent *Call);
+                              const StackFrame *SF, const CallEvent *Call);
 
   /// Run checkers when pointers escape.
   ///
@@ -448,7 +463,7 @@ public:
   /// Run checkers for debug-printing a ProgramState.
   ///
   /// Unlike most other callbacks, any checker can simply implement the virtual
-  /// method CheckerBase::printState if it has custom data to print.
+  /// method CheckerBackend::printState if it has custom data to print.
   ///
   /// \param Out   The output stream
   /// \param State The state being printed
@@ -460,9 +475,9 @@ public:
                                     unsigned int Space = 0,
                                     bool IsDot = false) const;
 
-  //===----------------------------------------------------------------------===//
+  //===--------------------------------------------------------------------===//
   // Internal registration functions for AST traversing.
-  //===----------------------------------------------------------------------===//
+  //===--------------------------------------------------------------------===//
 
   // Functions used by the registration mechanism, checkers should not touch
   // these directly.
@@ -476,9 +491,9 @@ public:
 
   void _registerForBody(CheckDeclFunc checkfn);
 
-//===----------------------------------------------------------------------===//
-// Internal registration functions for path-sensitive checking.
-//===----------------------------------------------------------------------===//
+  //===--------------------------------------------------------------------===//
+  // Internal registration functions for path-sensitive checking.
+  //===--------------------------------------------------------------------===//
 
   using CheckStmtFunc = CheckerFn<void (const Stmt *, CheckerContext &)>;
 
@@ -488,11 +503,17 @@ public:
   using CheckCallFunc =
       CheckerFn<void (const CallEvent &, CheckerContext &)>;
 
+  using CheckLifetimeEndFunc =
+      CheckerFn<void(const VarDecl *, CheckerContext &)>;
+
   using CheckLocationFunc = CheckerFn<void(SVal location, bool isLoad,
                                            const Stmt *S, CheckerContext &)>;
 
-  using CheckBindFunc =
-      CheckerFn<void(SVal location, SVal val, const Stmt *S, CheckerContext &)>;
+  using CheckBindFunc = CheckerFn<void(SVal location, SVal val, const Stmt *S,
+                                       bool AtDeclInit, CheckerContext &)>;
+
+  using CheckBlockEntranceFunc =
+      CheckerFn<void(const BlockEntrance &, CheckerContext &)>;
 
   using CheckEndAnalysisFunc =
       CheckerFn<void (ExplodedGraph &, BugReporter &, ExprEngine &)>;
@@ -513,13 +534,11 @@ public:
 
   using CheckLiveSymbolsFunc = CheckerFn<void (ProgramStateRef,SymbolReaper &)>;
 
-  using CheckRegionChangesFunc =
-      CheckerFn<ProgramStateRef (ProgramStateRef,
-                                 const InvalidatedSymbols *symbols,
-                                 ArrayRef<const MemRegion *> ExplicitRegions,
-                                 ArrayRef<const MemRegion *> Regions,
-                                 const LocationContext *LCtx,
-                                 const CallEvent *Call)>;
+  using CheckRegionChangesFunc = CheckerFn<ProgramStateRef(
+      ProgramStateRef, const InvalidatedSymbols *symbols,
+      ArrayRef<const MemRegion *> ExplicitRegions,
+      ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
+      const CallEvent *Call)>;
 
   using CheckPointerEscapeFunc =
       CheckerFn<ProgramStateRef (ProgramStateRef,
@@ -551,9 +570,13 @@ public:
   void _registerForPreCall(CheckCallFunc checkfn);
   void _registerForPostCall(CheckCallFunc checkfn);
 
+  void _registerForLifetimeEnd(CheckLifetimeEndFunc checkfn);
+
   void _registerForLocation(CheckLocationFunc checkfn);
 
   void _registerForBind(CheckBindFunc checkfn);
+
+  void _registerForBlockEntrance(CheckBlockEntranceFunc checkfn);
 
   void _registerForEndAnalysis(CheckEndAnalysisFunc checkfn);
 
@@ -580,9 +603,9 @@ public:
 
   void _registerForEndOfTranslationUnit(CheckEndOfTranslationUnit checkfn);
 
-//===----------------------------------------------------------------------===//
-// Internal registration functions for events.
-//===----------------------------------------------------------------------===//
+  //===--------------------------------------------------------------------===//
+  // Internal registration functions for events.
+  //===--------------------------------------------------------------------===//
 
   using EventTag = void *;
   using CheckEventFunc = CheckerFn<void (const void *event)>;
@@ -609,85 +632,32 @@ public:
       Checker(&event);
   }
 
-//===----------------------------------------------------------------------===//
-// Implementation details.
-//===----------------------------------------------------------------------===//
+  //===--------------------------------------------------------------------===//
+  // Implementation details.
+  //===--------------------------------------------------------------------===//
 
 private:
-  template <typename CHECKER>
-  static void destruct(void *obj) { delete static_cast<CHECKER *>(obj); }
+  /// Out-of-line accessors of `CheckerTags`, so that the `DenseMap`
+  /// instantiations are not repeated in every checker's translation unit.
+  std::unique_ptr<CheckerBackend> &getCheckerSlot(CheckerTag Tag);
+  bool hasCheckerWithTag(CheckerTag Tag) const;
 
   template <typename T>
   static void *getTag() { static int tag; return &tag; }
 
-  llvm::DenseMap<CheckerTag, CheckerRef> CheckerTags;
+  llvm::DenseMap<CheckerTag, std::unique_ptr<CheckerBackend>> CheckerTags;
 
-  std::vector<CheckerDtor> CheckerDtors;
-
-  struct DeclCheckerInfo {
-    CheckDeclFunc CheckFn;
-    HandlesDeclFunc IsForDeclFn;
+  /// The checkers registered for each kind of callback. They live in a
+  /// separate struct, defined in CheckerManager.cpp, because every checker
+  /// translation unit includes this header, and instantiating that many
+  /// distinct std::vector<CheckerFn<...>> types is expensive.
+  struct CallbackLists;
+  struct CallbackListsDeleter {
+    void operator()(CallbackLists *Lists) const;
   };
-  std::vector<DeclCheckerInfo> DeclCheckers;
-
-  std::vector<CheckDeclFunc> BodyCheckers;
-
-  using CachedDeclCheckers = SmallVector<CheckDeclFunc, 4>;
-  using CachedDeclCheckersMapTy = llvm::DenseMap<unsigned, CachedDeclCheckers>;
-  CachedDeclCheckersMapTy CachedDeclCheckersMap;
-
-  struct StmtCheckerInfo {
-    CheckStmtFunc CheckFn;
-    HandlesStmtFunc IsForStmtFn;
-    bool IsPreVisit;
-  };
-  std::vector<StmtCheckerInfo> StmtCheckers;
-
-  using CachedStmtCheckers = SmallVector<CheckStmtFunc, 4>;
-  using CachedStmtCheckersMapTy = llvm::DenseMap<unsigned, CachedStmtCheckers>;
-  CachedStmtCheckersMapTy CachedStmtCheckersMap;
-
-  const CachedStmtCheckers &getCachedStmtCheckersFor(const Stmt *S,
-                                                     bool isPreVisit);
-
-  /// Returns the checkers that have registered for callbacks of the
-  /// given \p Kind.
-  const std::vector<CheckObjCMessageFunc> &
-  getObjCMessageCheckers(ObjCMessageVisitKind Kind) const;
-
-  std::vector<CheckObjCMessageFunc> PreObjCMessageCheckers;
-  std::vector<CheckObjCMessageFunc> PostObjCMessageCheckers;
-  std::vector<CheckObjCMessageFunc> ObjCMessageNilCheckers;
-
-  std::vector<CheckCallFunc> PreCallCheckers;
-  std::vector<CheckCallFunc> PostCallCheckers;
-
-  std::vector<CheckLocationFunc> LocationCheckers;
-
-  std::vector<CheckBindFunc> BindCheckers;
-
-  std::vector<CheckEndAnalysisFunc> EndAnalysisCheckers;
-
-  std::vector<CheckBeginFunctionFunc> BeginFunctionCheckers;
-  std::vector<CheckEndFunctionFunc> EndFunctionCheckers;
-
-  std::vector<CheckBranchConditionFunc> BranchConditionCheckers;
-
-  std::vector<CheckNewAllocatorFunc> NewAllocatorCheckers;
-
-  std::vector<CheckLiveSymbolsFunc> LiveSymbolsCheckers;
-
-  std::vector<CheckDeadSymbolsFunc> DeadSymbolsCheckers;
-
-  std::vector<CheckRegionChangesFunc> RegionChangesCheckers;
-
-  std::vector<CheckPointerEscapeFunc> PointerEscapeCheckers;
-
-  std::vector<EvalAssumeFunc> EvalAssumeCheckers;
-
-  std::vector<EvalCallFunc> EvalCallCheckers;
-
-  std::vector<CheckEndOfTranslationUnit> EndOfTranslationUnitCheckers;
+  static CallbackLists *createCallbackLists();
+  std::unique_ptr<CallbackLists, CallbackListsDeleter> Lists{
+      createCallbackLists()};
 
   struct EventInfo {
     SmallVector<CheckEventFunc, 4> Checkers;

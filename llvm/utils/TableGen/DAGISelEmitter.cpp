@@ -10,12 +10,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "CodeGenDAGPatterns.h"
-#include "CodeGenInstruction.h"
-#include "CodeGenTarget.h"
+#include "Common/CodeGenDAGPatterns.h"
+#include "Common/CodeGenInstruction.h"
+#include "Common/CodeGenTarget.h"
 #include "DAGISelMatcher.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/TableGen/Record.h"
+#include "llvm/TableGen/TGTimer.h"
 #include "llvm/TableGen/TableGenBackend.h"
 using namespace llvm;
 
@@ -25,11 +26,11 @@ namespace {
 /// DAGISelEmitter - The top-level class which coordinates construction
 /// and emission of the instruction selector.
 class DAGISelEmitter {
-  RecordKeeper &Records; // Just so we can get at the timing functions.
-  CodeGenDAGPatterns CGP;
+  const RecordKeeper &Records; // Just so we can get at the timing functions.
+  const CodeGenDAGPatterns CGP;
 
 public:
-  explicit DAGISelEmitter(RecordKeeper &R) : Records(R), CGP(R) {}
+  explicit DAGISelEmitter(const RecordKeeper &R) : Records(R), CGP(R) {}
   void run(raw_ostream &OS);
 };
 } // End anonymous namespace
@@ -41,84 +42,93 @@ public:
 /// Compute the number of instructions for this pattern.
 /// This is a temporary hack.  We should really include the instruction
 /// latencies in this calculation.
-static unsigned getResultPatternCost(TreePatternNode &P,
+static unsigned getResultPatternCost(const TreePatternNode &P,
                                      const CodeGenDAGPatterns &CGP) {
   if (P.isLeaf())
     return 0;
 
   unsigned Cost = 0;
-  Record *Op = P.getOperator();
+  const Record *Op = P.getOperator();
   if (Op->isSubClassOf("Instruction")) {
     Cost++;
-    CodeGenInstruction &II = CGP.getTargetInfo().getInstruction(Op);
+    const CodeGenInstruction &II = CGP.getTargetInfo().getInstruction(Op);
     if (II.usesCustomInserter)
       Cost += 10;
   }
-  for (unsigned i = 0, e = P.getNumChildren(); i != e; ++i)
-    Cost += getResultPatternCost(P.getChild(i), CGP);
+  for (const TreePatternNode &Child : P.children())
+    Cost += getResultPatternCost(Child, CGP);
   return Cost;
 }
 
 /// getResultPatternCodeSize - Compute the code size of instructions for this
 /// pattern.
-static unsigned getResultPatternSize(TreePatternNode &P,
+static unsigned getResultPatternSize(const TreePatternNode &P,
                                      const CodeGenDAGPatterns &CGP) {
   if (P.isLeaf())
     return 0;
 
   unsigned Cost = 0;
-  Record *Op = P.getOperator();
+  const Record *Op = P.getOperator();
   if (Op->isSubClassOf("Instruction")) {
     Cost += Op->getValueAsInt("CodeSize");
   }
-  for (unsigned i = 0, e = P.getNumChildren(); i != e; ++i)
-    Cost += getResultPatternSize(P.getChild(i), CGP);
+  for (const TreePatternNode &Child : P.children())
+    Cost += getResultPatternSize(Child, CGP);
   return Cost;
 }
 
 namespace {
+// The properties of a pattern used to sort it, computed once per pattern.
+struct PatternSortKey {
+  const PatternToMatch *Pattern;
+  bool IsVector = false;
+  bool IsFP = false;
+  int Complexity;
+  unsigned Cost;
+  unsigned Size;
+
+  PatternSortKey(const PatternToMatch *P, const CodeGenDAGPatterns &CGP)
+      : Pattern(P), Complexity(P->getPatternComplexity(CGP)),
+        Cost(getResultPatternCost(P->getDstPattern(), CGP)),
+        Size(getResultPatternSize(P->getDstPattern(), CGP)) {
+    const TreePatternNode &T = P->getSrcPattern();
+    if (T.getNumTypes() != 0) {
+      for (auto [_, VT] : T.getType(0)) {
+        IsVector |= VT.isVector();
+        IsFP |= VT.isFloatingPoint();
+      }
+    }
+  }
+};
+
 // PatternSortingPredicate - return true if we prefer to match LHS before RHS.
 // In particular, we want to match maximal patterns first and lowest cost within
 // a particular complexity first.
 struct PatternSortingPredicate {
-  PatternSortingPredicate(CodeGenDAGPatterns &cgp) : CGP(cgp) {}
-  CodeGenDAGPatterns &CGP;
+  bool operator()(const PatternSortKey &LHS, const PatternSortKey &RHS) {
+    if (LHS.IsVector != RHS.IsVector)
+      return RHS.IsVector;
 
-  bool operator()(const PatternToMatch *LHS, const PatternToMatch *RHS) {
-    const TreePatternNode &LT = LHS->getSrcPattern();
-    const TreePatternNode &RT = RHS->getSrcPattern();
-
-    MVT LHSVT = LT.getNumTypes() != 0 ? LT.getSimpleType(0) : MVT::Other;
-    MVT RHSVT = RT.getNumTypes() != 0 ? RT.getSimpleType(0) : MVT::Other;
-    if (LHSVT.isVector() != RHSVT.isVector())
-      return RHSVT.isVector();
-
-    if (LHSVT.isFloatingPoint() != RHSVT.isFloatingPoint())
-      return RHSVT.isFloatingPoint();
+    if (LHS.IsFP != RHS.IsFP)
+      return RHS.IsFP;
 
     // Otherwise, if the patterns might both match, sort based on complexity,
     // which means that we prefer to match patterns that cover more nodes in the
     // input over nodes that cover fewer.
-    int LHSSize = LHS->getPatternComplexity(CGP);
-    int RHSSize = RHS->getPatternComplexity(CGP);
-    if (LHSSize > RHSSize)
+    if (LHS.Complexity > RHS.Complexity)
       return true; // LHS -> bigger -> less cost
-    if (LHSSize < RHSSize)
+    if (LHS.Complexity < RHS.Complexity)
       return false;
 
     // If the patterns have equal complexity, compare generated instruction cost
-    unsigned LHSCost = getResultPatternCost(LHS->getDstPattern(), CGP);
-    unsigned RHSCost = getResultPatternCost(RHS->getDstPattern(), CGP);
-    if (LHSCost < RHSCost)
+    if (LHS.Cost < RHS.Cost)
       return true;
-    if (LHSCost > RHSCost)
+    if (LHS.Cost > RHS.Cost)
       return false;
 
-    unsigned LHSPatSize = getResultPatternSize(LHS->getDstPattern(), CGP);
-    unsigned RHSPatSize = getResultPatternSize(RHS->getDstPattern(), CGP);
-    if (LHSPatSize < RHSPatSize)
+    if (LHS.Size < RHS.Size)
       return true;
-    if (LHSPatSize > RHSPatSize)
+    if (LHS.Size > RHS.Size)
       return false;
 
     // Sort based on the UID of the pattern, to reflect source order.
@@ -126,13 +136,14 @@ struct PatternSortingPredicate {
     // pattern may have been resolved into multiple match patterns due to
     // alternative fragments.  To ensure deterministic output, always use
     // std::stable_sort with this predicate.
-    return LHS->getID() < RHS->getID();
+    return LHS.Pattern->getID() < RHS.Pattern->getID();
   }
 };
 } // End anonymous namespace
 
 void DAGISelEmitter::run(raw_ostream &OS) {
-  Records.startTimer("Parse patterns");
+  TGTimer &Timer = Records.getTimer();
+  Timer.startTimer("Parse patterns");
   emitSourceFileHeader("DAG Instruction Selector for the " +
                            CGP.getTargetInfo().getName().str() + " target",
                        OS);
@@ -151,49 +162,53 @@ void DAGISelEmitter::run(raw_ostream &OS) {
         "// When neither of the GET_DAGISEL* macros is defined, the functions\n"
         "// are emitted inline.\n\n";
 
-  LLVM_DEBUG(errs() << "\n\nALL PATTERNS TO MATCH:\n\n";
+  LLVM_DEBUG(dbgs() << "\n\nALL PATTERNS TO MATCH:\n\n";
              for (CodeGenDAGPatterns::ptm_iterator I = CGP.ptm_begin(),
                   E = CGP.ptm_end();
                   I != E; ++I) {
-               errs() << "PATTERN: ";
+               dbgs() << "PATTERN: ";
                I->getSrcPattern().dump();
-               errs() << "\nRESULT:  ";
+               dbgs() << "\nRESULT:  ";
                I->getDstPattern().dump();
-               errs() << "\n";
+               dbgs() << "\n";
              });
 
   // Add all the patterns to a temporary list so we can sort them.
-  Records.startTimer("Sort patterns");
-  std::vector<const PatternToMatch *> Patterns;
+  Timer.startTimer("Sort patterns");
+  std::vector<PatternSortKey> SortKeys;
   for (const PatternToMatch &PTM : CGP.ptms())
-    Patterns.push_back(&PTM);
+    SortKeys.emplace_back(&PTM, CGP);
 
   // We want to process the matches in order of minimal cost.  Sort the patterns
   // so the least cost one is at the start.
-  llvm::stable_sort(Patterns, PatternSortingPredicate(CGP));
+  llvm::stable_sort(SortKeys, PatternSortingPredicate());
+  std::vector<const PatternToMatch *> Patterns;
+  Patterns.reserve(SortKeys.size());
+  for (const PatternSortKey &Key : SortKeys)
+    Patterns.push_back(Key.Pattern);
 
   // Convert each variant of each pattern into a Matcher.
-  Records.startTimer("Convert to matchers");
-  SmallVector<Matcher *, 0> PatternMatchers;
+  Timer.startTimer("Convert to matchers");
+  SmallVector<MatcherList, 0> PatternMatchers;
   for (const PatternToMatch *PTM : Patterns) {
     for (unsigned Variant = 0;; ++Variant) {
-      if (Matcher *M = ConvertPatternToMatcher(*PTM, Variant, CGP))
-        PatternMatchers.push_back(M);
-      else
+      MatcherList ML = ConvertPatternToMatcherList(*PTM, Variant, CGP);
+      if (ML.empty())
         break;
+      PatternMatchers.push_back(std::move(ML));
     }
   }
 
-  std::unique_ptr<Matcher> TheMatcher =
-      std::make_unique<ScopeMatcher>(std::move(PatternMatchers));
+  MatcherList Matchers;
+  Matchers.push_front(new ScopeMatcher(std::move(PatternMatchers)));
 
-  Records.startTimer("Optimize matchers");
-  OptimizeMatcher(TheMatcher, CGP);
+  Timer.startTimer("Optimize matchers");
+  OptimizeMatcher(Matchers, CGP);
 
-  // Matcher->dump();
+  // Matchers->dump();
 
-  Records.startTimer("Emit matcher table");
-  EmitMatcherTable(TheMatcher.get(), CGP, OS);
+  Timer.startTimer("Emit matcher table");
+  EmitMatcherTable(Matchers, CGP, OS);
 }
 
 static TableGen::Emitter::OptClass<DAGISelEmitter>

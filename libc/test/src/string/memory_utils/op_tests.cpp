@@ -7,14 +7,17 @@
 //===----------------------------------------------------------------------===//
 
 #include "memory_check_utils.h"
+#include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/os.h"
+#include "src/__support/macros/properties/types.h" // LIBC_TYPES_HAS_INT64
 #include "src/string/memory_utils/op_aarch64.h"
 #include "src/string/memory_utils/op_builtin.h"
-#include "src/string/memory_utils/op_generic.h" // LLVM_LIBC_HAS_UINT64
+#include "src/string/memory_utils/op_generic.h"
 #include "src/string/memory_utils/op_riscv.h"
 #include "src/string/memory_utils/op_x86.h"
 #include "test/UnitTest/Test.h"
 
-namespace LIBC_NAMESPACE {
+namespace LIBC_NAMESPACE_DECL {
 
 template <typename T> struct has_head_tail {
   template <typename C> static char sfinae(decltype(&C::head_tail));
@@ -45,23 +48,20 @@ struct Buffers {
   Buffer misaligned_buffer;
 };
 
-using MemcpyImplementations = testing::TypeList<
-#ifdef LLVM_LIBC_HAS_BUILTIN_MEMCPY_INLINE
-    builtin::Memcpy<1>,  //
-    builtin::Memcpy<2>,  //
-    builtin::Memcpy<3>,  //
-    builtin::Memcpy<4>,  //
-    builtin::Memcpy<8>,  //
-    builtin::Memcpy<16>, //
-    builtin::Memcpy<32>, //
-    builtin::Memcpy<64>
-#endif // LLVM_LIBC_HAS_BUILTIN_MEMCPY_INLINE
-    >;
-
 // Convenient helper to turn a span into cpp::byte *.
 static inline cpp::byte *as_byte(cpp::span<char> span) {
   return reinterpret_cast<cpp::byte *>(span.data());
 }
+
+#ifdef LLVM_LIBC_HAS_BUILTIN_MEMCPY_INLINE
+using MemcpyImplementations = testing::Types<builtin::Memcpy<1>,  //
+                                             builtin::Memcpy<2>,  //
+                                             builtin::Memcpy<3>,  //
+                                             builtin::Memcpy<4>,  //
+                                             builtin::Memcpy<8>,  //
+                                             builtin::Memcpy<16>, //
+                                             builtin::Memcpy<32>, //
+                                             builtin::Memcpy<64>>;
 
 // Adapt CheckMemcpy signature to op implementation signatures.
 template <auto FnImpl>
@@ -69,12 +69,16 @@ void CopyAdaptor(cpp::span<char> dst, cpp::span<char> src, size_t size) {
   FnImpl(as_byte(dst), as_byte(src), size);
 }
 template <size_t Size, auto FnImpl>
-void CopyBlockAdaptor(cpp::span<char> dst, cpp::span<char> src, size_t size) {
+void CopyBlockAdaptor(cpp::span<char> dst, cpp::span<char> src,
+                      [[maybe_unused]] size_t size) {
   FnImpl(as_byte(dst), as_byte(src));
 }
 
-TYPED_TEST(LlvmLibcOpTest, Memcpy, MemcpyImplementations) {
-  using Impl = ParamType;
+template <typename T> class LlvmLibcOpMemcpyTest : public testing::Test {};
+TYPED_TEST_SUITE(LlvmLibcOpMemcpyTest, MemcpyImplementations);
+
+TYPED_TEST(LlvmLibcOpMemcpyTest, Memcpy) {
+  using Impl = TypeParam;
   constexpr size_t kSize = Impl::SIZE;
   { // Test block operation
     static constexpr auto BlockImpl = CopyBlockAdaptor<kSize, Impl::block>;
@@ -112,8 +116,9 @@ TYPED_TEST(LlvmLibcOpTest, Memcpy, MemcpyImplementations) {
     }
   }
 }
+#endif // LLVM_LIBC_HAS_BUILTIN_MEMCPY_INLINE
 
-using MemsetImplementations = testing::TypeList<
+using MemsetImplementations = testing::Types<
 #ifdef LLVM_LIBC_HAS_BUILTIN_MEMSET_INLINE
     builtin::Memset<1>,  //
     builtin::Memset<2>,  //
@@ -124,9 +129,9 @@ using MemsetImplementations = testing::TypeList<
     builtin::Memset<32>, //
     builtin::Memset<64>,
 #endif
-#ifdef LLVM_LIBC_HAS_UINT64
+#ifdef LIBC_TYPES_HAS_INT64
     generic::Memset<uint64_t>, generic::Memset<cpp::array<uint64_t, 2>>,
-#endif
+#endif // LIBC_TYPES_HAS_INT64
 #ifdef __AVX512F__
     generic::Memset<generic_v512>, generic::Memset<cpp::array<generic_v512, 2>>,
 #endif
@@ -150,12 +155,16 @@ void SetAdaptor(cpp::span<char> dst, uint8_t value, size_t size) {
   FnImpl(as_byte(dst), value, size);
 }
 template <size_t Size, auto FnImpl>
-void SetBlockAdaptor(cpp::span<char> dst, uint8_t value, size_t size) {
+void SetBlockAdaptor(cpp::span<char> dst, uint8_t value,
+                     [[maybe_unused]] size_t size) {
   FnImpl(as_byte(dst), value);
 }
 
-TYPED_TEST(LlvmLibcOpTest, Memset, MemsetImplementations) {
-  using Impl = ParamType;
+template <typename T> class LlvmLibcOpMemsetTest : public testing::Test {};
+TYPED_TEST_SUITE(LlvmLibcOpMemsetTest, MemsetImplementations);
+
+TYPED_TEST(LlvmLibcOpMemsetTest, Memset) {
+  using Impl = TypeParam;
   constexpr size_t kSize = Impl::SIZE;
   { // Test block operation
     static constexpr auto BlockImpl = SetBlockAdaptor<kSize, Impl::block>;
@@ -171,7 +180,7 @@ TYPED_TEST(LlvmLibcOpTest, Memset, MemsetImplementations) {
     static constexpr auto HeadTailImpl = SetAdaptor<Impl::head_tail>;
     Buffer DstBuffer(2 * kSize);
     for (size_t size = kSize; size < 2 * kSize; ++size) {
-      const char value = size % 10;
+      const uint8_t value = size % 10;
       auto dst = DstBuffer.span().subspan(0, size);
       ASSERT_TRUE(CheckMemset<HeadTailImpl>(dst, value, size));
     }
@@ -182,7 +191,7 @@ TYPED_TEST(LlvmLibcOpTest, Memset, MemsetImplementations) {
       static constexpr auto LoopImpl = SetAdaptor<Impl::loop_and_tail>;
       Buffer DstBuffer(3 * kSize);
       for (size_t size = kSize; size < 3 * kSize; ++size) {
-        const char value = size % 10;
+        const uint8_t value = size % 10;
         auto dst = DstBuffer.span().subspan(0, size);
         ASSERT_TRUE((CheckMemset<LoopImpl>(dst, value, size)));
       }
@@ -190,7 +199,14 @@ TYPED_TEST(LlvmLibcOpTest, Memset, MemsetImplementations) {
   }
 }
 
-using BcmpImplementations = testing::TypeList<
+#ifdef LIBC_TARGET_ARCH_IS_X86_64
+// Prevent GCC warning due to ignored __aligned__ attributes when passing x86
+// SIMD types as template arguments.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wignored-attributes"
+#endif // LIBC_TARGET_ARCH_IS_X86_64
+
+using BcmpImplementations = testing::Types<
 #ifdef LIBC_TARGET_ARCH_IS_X86_64
 #ifdef __SSE4_1__
     generic::Bcmp<__m128i>,
@@ -210,9 +226,9 @@ using BcmpImplementations = testing::TypeList<
 #ifndef LIBC_TARGET_ARCH_IS_ARM // Removing non uint8_t types for ARM
     generic::Bcmp<uint16_t>,
     generic::Bcmp<uint32_t>, //
-#ifdef LLVM_LIBC_HAS_UINT64
+#ifdef LIBC_TYPES_HAS_INT64
     generic::Bcmp<uint64_t>,
-#endif // LLVM_LIBC_HAS_UINT64
+#endif // LIBC_TYPES_HAS_INT64
     generic::BcmpSequence<uint16_t, uint8_t>,
     generic::BcmpSequence<uint32_t, uint8_t>,  //
     generic::BcmpSequence<uint32_t, uint16_t>, //
@@ -222,18 +238,26 @@ using BcmpImplementations = testing::TypeList<
     generic::BcmpSequence<uint8_t, uint8_t, uint8_t>, //
     generic::Bcmp<uint8_t>>;
 
+#ifdef LIBC_TARGET_ARCH_IS_X86_64
+#pragma GCC diagnostic pop
+#endif // LIBC_TARGET_ARCH_IS_X86_64
+
 // Adapt CheckBcmp signature to op implementation signatures.
 template <auto FnImpl>
 int CmpAdaptor(cpp::span<char> p1, cpp::span<char> p2, size_t size) {
   return (int)FnImpl(as_byte(p1), as_byte(p2), size);
 }
 template <size_t Size, auto FnImpl>
-int CmpBlockAdaptor(cpp::span<char> p1, cpp::span<char> p2, size_t size) {
+int CmpBlockAdaptor(cpp::span<char> p1, cpp::span<char> p2,
+                    [[maybe_unused]] size_t size) {
   return (int)FnImpl(as_byte(p1), as_byte(p2));
 }
 
-TYPED_TEST(LlvmLibcOpTest, Bcmp, BcmpImplementations) {
-  using Impl = ParamType;
+template <typename T> class LlvmLibcOpBcmpTest : public testing::Test {};
+TYPED_TEST_SUITE(LlvmLibcOpBcmpTest, BcmpImplementations);
+
+TYPED_TEST(LlvmLibcOpBcmpTest, Bcmp) {
+  using Impl = TypeParam;
   constexpr size_t kSize = Impl::SIZE;
   { // Test block operation
     static constexpr auto BlockImpl = CmpBlockAdaptor<kSize, Impl::block>;
@@ -273,9 +297,16 @@ TYPED_TEST(LlvmLibcOpTest, Bcmp, BcmpImplementations) {
   }
 }
 
-using MemcmpImplementations = testing::TypeList<
 #ifdef LIBC_TARGET_ARCH_IS_X86_64
-#ifdef __SSE2__
+// Prevent GCC warning due to ignored __aligned__ attributes when passing x86
+// SIMD types as template arguments.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wignored-attributes"
+#endif // LIBC_TARGET_ARCH_IS_X86_64
+
+using MemcmpImplementations = testing::Types<
+#if defined(LIBC_TARGET_ARCH_IS_X86_64) && !defined(LIBC_TARGET_OS_IS_WINDOWS)
+#ifdef __SSE4_1__
     generic::Memcmp<__m128i>, //
 #endif
 #ifdef __AVX2__
@@ -292,9 +323,9 @@ using MemcmpImplementations = testing::TypeList<
 #ifndef LIBC_TARGET_ARCH_IS_ARM // Removing non uint8_t types for ARM
     generic::Memcmp<uint16_t>,
     generic::Memcmp<uint32_t>, //
-#ifdef LLVM_LIBC_HAS_UINT64
+#ifdef LIBC_TYPES_HAS_INT64
     generic::Memcmp<uint64_t>,
-#endif // LLVM_LIBC_HAS_UINT64
+#endif // LIBC_TYPES_HAS_INT64
     generic::MemcmpSequence<uint16_t, uint8_t>,
     generic::MemcmpSequence<uint32_t, uint16_t, uint8_t>, //
 #endif // LIBC_TARGET_ARCH_IS_ARM
@@ -302,8 +333,15 @@ using MemcmpImplementations = testing::TypeList<
     generic::MemcmpSequence<uint8_t, uint8_t, uint8_t>,
     generic::Memcmp<uint8_t>>;
 
-TYPED_TEST(LlvmLibcOpTest, Memcmp, MemcmpImplementations) {
-  using Impl = ParamType;
+#ifdef LIBC_TARGET_ARCH_IS_X86_64
+#pragma GCC diagnostic pop
+#endif // LIBC_TARGET_ARCH_IS_X86_64
+
+template <typename T> class LlvmLibcOpMemcmpTest : public testing::Test {};
+TYPED_TEST_SUITE(LlvmLibcOpMemcmpTest, MemcmpImplementations);
+
+TYPED_TEST(LlvmLibcOpMemcmpTest, Memcmp) {
+  using Impl = TypeParam;
   constexpr size_t kSize = Impl::SIZE;
   { // Test block operation
     static constexpr auto BlockImpl = CmpBlockAdaptor<kSize, Impl::block>;
@@ -343,4 +381,4 @@ TYPED_TEST(LlvmLibcOpTest, Memcmp, MemcmpImplementations) {
   }
 }
 
-} // namespace LIBC_NAMESPACE
+} // namespace LIBC_NAMESPACE_DECL

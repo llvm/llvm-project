@@ -47,24 +47,20 @@ class SymbolGroup;
 namespace logicalview {
 
 class LVElement;
-class LVLine;
 class LVScope;
-class LVScopeCompileUnit;
-class LVSymbol;
-class LVType;
 class LVTypeVisitor;
 class LVSymbolVisitor;
 class LVSymbolVisitorDelegate;
 
 using LVNames = SmallVector<StringRef, 16>;
 
-// The ELF reader uses the DWARF constants to create the logical elements.
+// The DWARF reader uses the DWARF constants to create the logical elements.
 // The DW_TAG_* and DW_AT_* are used to select the logical object and to
 // set specific attributes, such as name, type, etc.
 // As the CodeView constants are different to the DWARF constants, the
 // CodeView reader will map them to the DWARF ones.
 
-class LVCodeViewReader final : public LVBinaryReader {
+class LLVM_ABI LVCodeViewReader final : public LVBinaryReader {
   friend class LVTypeVisitor;
   friend class LVSymbolVisitor;
   friend class LVSymbolVisitorDelegate;
@@ -113,7 +109,6 @@ class LVCodeViewReader final : public LVBinaryReader {
   // Pathname to executable image.
   std::string ExePath;
 
-  LVOffset CurrentOffset = 0;
   int32_t CurrentModule = -1;
 
   using RelocMapTy = DenseMap<const llvm::object::coff_section *,
@@ -200,7 +195,7 @@ public:
         Input(&Pdb), ExePath(ExePath), LogicalVisitor(this, W, Input) {}
   LVCodeViewReader(const LVCodeViewReader &) = delete;
   LVCodeViewReader &operator=(const LVCodeViewReader &) = delete;
-  ~LVCodeViewReader() = default;
+  ~LVCodeViewReader() override = default;
 
   void getLinkageName(const llvm::object::coff_section *CoffSection,
                       uint32_t RelocOffset, uint32_t Offset,

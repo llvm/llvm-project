@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=bpfel -filetype=obj -o - %s | llvm-objdump --no-print-imm-hex -d - | FileCheck --check-prefix=CHECK-EL %s
-; RUN: llc -mtriple=bpfeb -filetype=obj -o - %s | llvm-objdump --no-print-imm-hex -d - | FileCheck --check-prefix=CHECK-EB %s
+; RUN: llc -mtriple=bpfel -mcpu=v1 -filetype=obj -o - %s | llvm-objdump --no-print-imm-hex -d - | FileCheck --check-prefix=CHECK-EL %s
+; RUN: llc -mtriple=bpfeb -mcpu=v1 -filetype=obj -o - %s | llvm-objdump --no-print-imm-hex -d - | FileCheck --check-prefix=CHECK-EB %s
 
 ; Function Attrs: nounwind uwtable
 define i32 @ld_b(i64 %foo, ptr nocapture %bar, ptr %ctx, ptr %ctx2) #0 {
@@ -83,15 +83,15 @@ entry:
   ret i32 %conv5
 ; CHECK-LABEL: bswap:
 ; CHECK-EL: r1 = be64 r1
-; CHECK-EL: r0 = be32 r0
-; CHECK-EL: r0 += r1
-; CHECK-EL: r3 = be16 r3
-; CHECK-EL: r0 += r3
+; CHECK-EL: r2 = be32 r2
+; CHECK-EL: r2 += r1
+; CHECK-EL: r0 = be16 r0
+; CHECK-EL: r0 += r2
 ; CHECK-EB: r1 = le64 r1
-; CHECK-EB: r0 = le32 r0
-; CHECK-EB: r0 += r1
-; CHECK-EB: r3 = le16 r3
-; CHECK-EB: r0 += r3
+; CHECK-EB: r2 = le32 r2
+; CHECK-EB: r2 += r1
+; CHECK-EB: r0 = le16 r0
+; CHECK-EB: r0 += r2
 }
 
 declare i64 @llvm.bswap.i64(i64) #1

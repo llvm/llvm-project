@@ -5,11 +5,11 @@
 // no memref operands.
 
 // CHECK-LABEL: func private @no_interface_no_operands(
-//  CHECK-NEXT:   %[[m:.*]] = bufferization.to_memref
+//  CHECK-NEXT:   %[[m:.*]] = bufferization.to_buffer
 //  CHECK-NEXT:   %[[clone:.*]] = bufferization.clone %[[m]]
 //  CHECK-NEXT:   return %[[clone]]
 func.func private @no_interface_no_operands(%t : tensor<?x?x?xf16>) -> memref<?x?x?xf16> {
-  %0 = bufferization.to_memref %t : memref<?x?x?xf16>
+  %0 = bufferization.to_buffer %t : tensor<?x?x?xf16> to memref<?x?x?xf16>
   return %0 : memref<?x?x?xf16>
 }
 
@@ -45,5 +45,31 @@ func.func @no_side_effects() {
 // operate on buffers and has known memory effect (write).
 func.func @no_buffer_semantics_with_write_effect(%v0: vector<9x6xf32>) {
   vector.print %v0 : vector<9x6xf32>
+  return
+}
+
+// -----
+
+// `omp.wsloop` and `vector.mask` only allow a single op in their regions, so
+// the ownership of the captured memref can't be materialized in them.
+
+// CHECK-LABEL: func @captured_in_single_op_regions(
+//  CHECK-SAME:     %[[mask:.*]]: vector<4xi1>, %[[v:.*]]: vector<4xf32>
+//       CHECK:   %[[true:.*]] = arith.constant true
+//  CHECK-NEXT:   %[[alloc:.*]] = memref.alloc() : memref<8xf32>
+//  CHECK-NEXT:   omp.wsloop {
+//  CHECK-NEXT:     omp.loop_nest (%[[i:.*]]) : index
+//  CHECK-NEXT:       vector.mask %[[mask]] { vector.transfer_write %[[v]], %[[alloc]][%[[i]]] {in_bounds = [true]} : vector<4xf32>, memref<8xf32> } : vector<4xi1>
+//  CHECK-NEXT:       omp.yield
+//       CHECK:   bufferization.dealloc (%[[alloc]] : memref<8xf32>) if (%[[true]])
+//  CHECK-NEXT:   return
+func.func @captured_in_single_op_regions(%mask: vector<4xi1>, %v: vector<4xf32>, %lb: index, %ub: index, %step: index) {
+  %alloc = memref.alloc() : memref<8xf32>
+  omp.wsloop {
+    omp.loop_nest (%i) : index = (%lb) to (%ub) step (%step) {
+      vector.mask %mask { vector.transfer_write %v, %alloc[%i] {in_bounds = [true]} : vector<4xf32>, memref<8xf32> } : vector<4xi1>
+      omp.yield
+    }
+  }
   return
 }

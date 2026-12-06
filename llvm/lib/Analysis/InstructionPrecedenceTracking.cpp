@@ -18,40 +18,33 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/InstructionPrecedenceTracking.h"
+#include "AnalysisOptions.h"
 #include "llvm/Analysis/ValueTracking.h"
-#include "llvm/ADT/Statistic.h"
 #include "llvm/IR/PatternMatch.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
-
-#define DEBUG_TYPE "ipt"
-STATISTIC(NumInstScanned, "Number of insts scanned while updating ibt");
-
-#ifndef NDEBUG
-static cl::opt<bool> ExpensiveAsserts(
-    "ipt-expensive-asserts",
-    cl::desc("Perform expensive assert validation on every query to Instruction"
-             " Precedence Tracking"),
-    cl::init(false), cl::Hidden);
-#endif
 
 const Instruction *InstructionPrecedenceTracking::getFirstSpecialInstruction(
     const BasicBlock *BB) {
 #ifndef NDEBUG
-  // If there is a bug connected to invalid cache, turn on ExpensiveAsserts to
-  // catch this situation as early as possible.
-  if (ExpensiveAsserts)
+  // If there is a bug connected to invalid cache, turn on
+  // -ipt-expensive-asserts to catch this situation as early as possible.
+  if (getAnalysisOptions(BB->getContext()).ipt_expensive_asserts)
     validateAll();
   else
     validate(BB);
 #endif
 
-  if (!FirstSpecialInsts.contains(BB)) {
-    fill(BB);
-    assert(FirstSpecialInsts.contains(BB) && "Must be!");
+  auto [It, Inserted] = FirstSpecialInsts.try_emplace(BB);
+  if (Inserted) {
+    for (const auto &I : *BB) {
+      if (isSpecialInstruction(&I)) {
+        It->second = &I;
+        break;
+      }
+    }
   }
-  return FirstSpecialInsts[BB];
+  return It->second;
 }
 
 bool InstructionPrecedenceTracking::hasSpecialInstructions(
@@ -66,20 +59,6 @@ bool InstructionPrecedenceTracking::isPreceededBySpecialInstruction(
   return MaybeFirstSpecial && MaybeFirstSpecial->comesBefore(Insn);
 }
 
-void InstructionPrecedenceTracking::fill(const BasicBlock *BB) {
-  FirstSpecialInsts.erase(BB);
-  for (const auto &I : *BB) {
-    NumInstScanned++;
-    if (isSpecialInstruction(&I)) {
-      FirstSpecialInsts[BB] = &I;
-      return;
-    }
-  }
-
-  // Mark this block as having no special instructions.
-  FirstSpecialInsts[BB] = nullptr;
-}
-
 #ifndef NDEBUG
 void InstructionPrecedenceTracking::validate(const BasicBlock *BB) const {
   auto It = FirstSpecialInsts.find(BB);
@@ -87,16 +66,23 @@ void InstructionPrecedenceTracking::validate(const BasicBlock *BB) const {
   if (It == FirstSpecialInsts.end())
     return;
 
-  for (const Instruction &Insn : *BB)
-    if (isSpecialInstruction(&Insn)) {
-      assert(It->second == &Insn &&
-             "Cached first special instruction is wrong!");
-      return;
-    }
+  const Instruction *Cached = It->second;
+  assert((!Cached || Cached->getParent() == BB) &&
+         "Cached first special instruction is not in the block!");
 
-  assert(It->second == nullptr &&
-         "Block is marked as having special instructions but in fact it  has "
-         "none!");
+  // The cache is allowed to be conservative: the cached instruction may be
+  // earlier than the actual first special instruction (e.g. if an instruction
+  // stopped being special after a RAUW of one of its operands), but it must
+  // never be later than it.
+  for (const Instruction &Insn : *BB) {
+    if (&Insn == Cached)
+      return;
+    if (isSpecialInstruction(&Insn)) {
+      assert(Cached && "Block is marked as having no special instructions but "
+                       "in fact it has some!");
+      llvm_unreachable("Cached first special instruction is too late!");
+    }
+  }
 }
 
 void InstructionPrecedenceTracking::validateAll() const {
@@ -115,15 +101,14 @@ void InstructionPrecedenceTracking::insertInstructionTo(const Instruction *Inst,
 void InstructionPrecedenceTracking::removeInstruction(const Instruction *Inst) {
   auto *BB = Inst->getParent();
   assert(BB && "must be called before instruction is actually removed");
-  if (FirstSpecialInsts.count(BB) && FirstSpecialInsts[BB] == Inst)
-    FirstSpecialInsts.erase(BB);
+  auto It = FirstSpecialInsts.find(BB);
+  if (It != FirstSpecialInsts.end() && It->second == Inst)
+    FirstSpecialInsts.erase(It);
 }
 
 void InstructionPrecedenceTracking::removeUsersOf(const Instruction *Inst) {
-  for (const auto *U : Inst->users()) {
-    if (const auto *UI = dyn_cast<Instruction>(U))
-      removeInstruction(UI);
-  }
+  for (const Instruction *U : Inst->users())
+    removeInstruction(U);
 }
 
 void InstructionPrecedenceTracking::clear() {

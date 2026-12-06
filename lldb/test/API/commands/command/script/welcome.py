@@ -26,6 +26,12 @@ class TargetnameCommand(object):
         print("Current target " + file.GetFilename(), file=result)
         if args == "fail":
             result.SetError("a test for error in command")
+        if args == "fail-sberror":
+            result.SetError(lldb.SBError("a test for SBError in command"), "fallback")
+        if args == "success-sberror":
+            success = lldb.SBError("cleared")
+            success.Clear()
+            result.SetError(success, "fallback")
 
     def get_flags(self):
         return lldb.eCommandRequiresTarget
@@ -45,7 +51,7 @@ def print_wait_impl(debugger, args, result, dict):
 def check_for_synchro(debugger, args, result, dict):
     if debugger.GetAsync():
         print("I am running async", file=result)
-    if debugger.GetAsync() == False:
+    if not debugger.GetAsync():
         print("I am running sync", file=result)
 
 

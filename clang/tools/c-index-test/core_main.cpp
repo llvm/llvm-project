@@ -8,7 +8,7 @@
 
 #include "clang/AST/Mangle.h"
 #include "clang/Basic/LangOptions.h"
-#include "clang/CodeGen/ObjectFilePCHContainerOperations.h"
+#include "clang/Driver/CreateInvocationFromArgs.h"
 #include "clang/Frontend/ASTUnit.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/CompilerInvocation.h"
@@ -16,15 +16,18 @@
 #include "clang/Frontend/Utils.h"
 #include "clang/Index/IndexDataConsumer.h"
 #include "clang/Index/IndexingAction.h"
-#include "clang/Index/USRGeneration.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Serialization/ASTReader.h"
+#include "clang/Serialization/ObjectFilePCHContainerReader.h"
+#include "clang/UnifiedSymbolResolution/USRGeneration.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/PrettyStackTrace.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/StringSaver.h"
+#include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace clang;
@@ -34,48 +37,9 @@ using namespace llvm;
 extern "C" int indextest_core_main(int argc, const char **argv);
 extern "C" int indextest_perform_shell_execution(const char *command_line);
 
-namespace {
-
-enum class ActionType {
-  None,
-  PrintSourceSymbols,
-};
-
-namespace options {
-
-static cl::OptionCategory IndexTestCoreCategory("index-test-core options");
-
-static cl::opt<ActionType>
-Action(cl::desc("Action:"), cl::init(ActionType::None),
-       cl::values(
-          clEnumValN(ActionType::PrintSourceSymbols,
-                     "print-source-symbols", "Print symbols from source")),
-       cl::cat(IndexTestCoreCategory));
-
-static cl::extrahelp MoreHelp(
-  "\nAdd \"-- <compiler arguments>\" at the end to setup the compiler "
-  "invocation\n"
-);
-
-static cl::opt<bool>
-DumpModuleImports("dump-imported-module-files",
-               cl::desc("Print symbols and input files from imported modules"));
-
-static cl::opt<bool>
-IncludeLocals("include-locals", cl::desc("Print local symbols"));
-
-static cl::opt<bool> IgnoreMacros("ignore-macros",
-                                  cl::desc("Skip indexing macros"));
-
-static cl::opt<std::string>
-ModuleFilePath("module-file",
-               cl::desc("Path to module file to print symbols from"));
-static cl::opt<std::string>
-  ModuleFormat("fmodule-format", cl::init("raw"),
-        cl::desc("Container format for clang modules and PCH, 'raw' or 'obj'"));
-
-}
-} // anonymous namespace
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
 static void printSymbolInfo(SymbolInfo SymInfo, raw_ostream &OS);
 static void printSymbolNameAndUSR(const Decl *D, ASTContext &Ctx,
@@ -204,12 +168,17 @@ public:
 static void dumpModuleFileInputs(serialization::ModuleFile &Mod,
                                  ASTReader &Reader,
                                  raw_ostream &OS) {
+  SmallString<0> PathBuf;
+  PathBuf.reserve(256);
   OS << "---- Module Inputs ----\n";
-  Reader.visitInputFiles(Mod, /*IncludeSystem=*/true, /*Complain=*/false,
-                        [&](const serialization::InputFile &IF, bool isSystem) {
-    OS << (isSystem ? "system" : "user") << " | ";
-    OS << IF.getFile()->getName() << '\n';
-  });
+  Reader.visitInputFileInfos(
+      Mod, /*IncludeSystem=*/true,
+      [&](const serialization::InputFileInfo &IFI, bool isSystem) {
+        OS << (isSystem ? "system" : "user") << " | ";
+        auto Filename = ASTReader::ResolveImportedPath(
+            PathBuf, IFI.UnresolvedImportedFilenameAsRequested, Mod);
+        OS << *Filename << '\n';
+      });
 }
 
 static bool printSourceSymbols(const char *Executable,
@@ -219,8 +188,10 @@ static bool printSourceSymbols(const char *Executable,
   SmallVector<const char *, 4> ArgsWithProgName;
   ArgsWithProgName.push_back(Executable);
   ArgsWithProgName.append(Args.begin(), Args.end());
-  IntrusiveRefCntPtr<DiagnosticsEngine>
-    Diags(CompilerInstance::createDiagnostics(new DiagnosticOptions));
+  auto DiagOpts = std::make_shared<DiagnosticOptions>();
+  IntrusiveRefCntPtr<DiagnosticsEngine> Diags(
+      CompilerInstance::createDiagnostics(*llvm::vfs::getRealFileSystem(),
+                                          *DiagOpts));
   CreateInvocationOptions CIOpts;
   CIOpts.Diags = Diags;
   CIOpts.ProbePrecompiled = true; // FIXME: historical default. Needed?
@@ -239,7 +210,7 @@ static bool printSourceSymbols(const char *Executable,
 
   auto PCHContainerOps = std::make_shared<PCHContainerOperations>();
   std::unique_ptr<ASTUnit> Unit(ASTUnit::LoadFromCompilerInvocationAction(
-      std::move(CInvok), PCHContainerOps, Diags, IndexAction.get()));
+      std::move(CInvok), PCHContainerOps, DiagOpts, Diags, IndexAction.get()));
 
   if (!Unit)
     return true;
@@ -270,12 +241,15 @@ static bool printSourceSymbolsFromModule(StringRef modulePath,
     return true;
   }
 
-  auto HSOpts = std::make_shared<HeaderSearchOptions>();
+  HeaderSearchOptions HSOpts;
 
+  auto VFS = llvm::vfs::getRealFileSystem();
+
+  auto DiagOpts = std::make_shared<DiagnosticOptions>();
   IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
-      CompilerInstance::createDiagnostics(new DiagnosticOptions());
+      CompilerInstance::createDiagnostics(*VFS, *DiagOpts);
   std::unique_ptr<ASTUnit> AU = ASTUnit::LoadFromASTFile(
-      std::string(modulePath), *pchRdr, ASTUnit::LoadASTOnly, Diags,
+      modulePath, *pchRdr, ASTUnit::LoadASTOnly, VFS, DiagOpts, Diags,
       FileSystemOpts, HSOpts, /*LangOpts=*/nullptr,
       /*OnlyLocalDecls=*/true, CaptureDiagsKind::None,
       /*AllowASTWithCompilerErrors=*/true,
@@ -350,29 +324,39 @@ int indextest_core_main(int argc, const char **argv) {
     argc = DoubleDash - argv;
   }
 
-  cl::HideUnrelatedOptions(options::IndexTestCoreCategory);
-  cl::ParseCommandLineOptions(argc, argv, "index-test-core");
+  BumpPtrAllocator Alloc;
+  IndexTestCoreOptions Opts;
+  SmallVector<StringRef, 0> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)) {
+    errs() << "error: " << toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    IndexTestCoreOptions::optTable().printHelp(
+        outs(), "c-index-test core [options]", "index-test-core");
+    outs() << "\nAdd \"-- <compiler arguments>\" at the end to setup the "
+              "compiler invocation\n";
+    return 0;
+  }
+  if (!Inputs.empty()) {
+    errs() << "error: unexpected positional argument '" << Inputs[0] << "'\n";
+    return 1;
+  }
 
-  if (options::Action == ActionType::None) {
+  if (!Opts.print_source_symbols) {
     errs() << "error: action required; pass '-help' for options\n";
     return 1;
   }
 
-  if (options::Action == ActionType::PrintSourceSymbols) {
-    if (!options::ModuleFilePath.empty()) {
-      return printSourceSymbolsFromModule(options::ModuleFilePath,
-                                          options::ModuleFormat);
-    }
-    if (CompArgs.empty()) {
-      errs() << "error: missing compiler args; pass '-- <compiler arguments>'\n";
-      return 1;
-    }
-    return printSourceSymbols(Executable.c_str(), CompArgs,
-                              options::DumpModuleImports,
-                              options::IncludeLocals, options::IgnoreMacros);
+  if (!Opts.module_file.empty())
+    return printSourceSymbolsFromModule(Opts.module_file, Opts.fmodule_format);
+  if (CompArgs.empty()) {
+    errs() << "error: missing compiler args; pass '-- <compiler arguments>'\n";
+    return 1;
   }
-
-  return 0;
+  return printSourceSymbols(Executable.c_str(), CompArgs,
+                            Opts.dump_imported_module_files,
+                            Opts.include_locals, Opts.ignore_macros);
 }
 
 //===----------------------------------------------------------------------===//

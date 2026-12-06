@@ -14,15 +14,13 @@
 #include "llvm/BinaryFormat/MsgPackReader.h"
 #include "llvm/BinaryFormat/MsgPack.h"
 #include "llvm/Support/Endian.h"
-#include "llvm/Support/MathExtras.h"
 
 using namespace llvm;
 using namespace llvm::support;
 using namespace msgpack;
 
 Reader::Reader(MemoryBufferRef InputBuffer)
-    : InputBuffer(InputBuffer), Current(InputBuffer.getBufferStart()),
-      End(InputBuffer.getBufferEnd()) {}
+    : Current(InputBuffer.getBufferStart()), End(InputBuffer.getBufferEnd()) {}
 
 Reader::Reader(StringRef Input) : Reader({Input, "MsgPack"}) {}
 

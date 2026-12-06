@@ -28,9 +28,12 @@
 @ CHECK-ERRORS:         ^
 @ CHECK-ERRORS: note: instruction variant requires Thumb2
 @ CHECK-ERRORS: note: operand must be a register sp
-@ CHECK-ERRORS-V5: error: instruction variant requires ARMv6 or later
+@ CHECK-ERRORS-V5: error: invalid instruction, any one of the following would fix this:
 @ CHECK-ERRORS-V5:         mov r2, r3
 @ CHECK-ERRORS-V5:         ^
+@ CHECK-ERRORS-V5: note: instruction requires: arm-mode
+@ CHECK-ERRORS-V5: note: operand must be an immediate in the range [0,255] or a relocatable expression
+@ CHECK-ERRORS-V5: note: instruction variant requires ARMv6 or later
 
 @ Immediates where registers were expected
         adds #0, r1, r2
@@ -66,20 +69,26 @@
 @ CHECK-ERRORS: note: operand must be an immediate in the range [0,255]
 @ CHECK-ERRORS: note: too many operands for instruction
 
-@ Out of range immediates for v8 HLT instruction.
+@ Out of range immediates for HLT instruction.
         hlt #64
         hlt #-1
-@CHECK-ERRORS: error: invalid instruction
+@CHECK-ERRORS: error: invalid instruction, any one of the following would fix this:
 @CHECK-ERRORS:        hlt #64
 @CHECK-ERRORS:        ^
+@CHECK-ERRORS: note: instruction requires: arm-mode
+@CHECK-ERRORS: operand must be an immediate in the range [0,63]
+@CHECK-ERRORS-V5: note: operand must be an immediate in the range [0,63]
+@CHECK-ERRORS-V5-NEXT:        hlt #64
 @CHECK-ERRORS-V8: error: invalid instruction, any one of the following would fix this:
 @CHECK-ERRORS-V8:         hlt #64
 @CHECK-ERRORS-V8:              ^
 @CHECK-ERRORS-V8: note: instruction requires: arm-mode
 @CHECK-ERRORS-V8: operand must be an immediate in the range [0,63]
-@CHECK-ERRORS: error: invalid instruction
+@CHECK-ERRORS: error: operand must be an immediate in the range [0,63]
 @CHECK-ERRORS:        hlt #-1
-@CHECK-ERRORS:        ^
+@CHECK-ERRORS:            ^
+@CHECK-ERRORS-V5: error: operand must be an immediate in the range [0,63]
+@CHECK-ERRORS-V5-NEXT:        hlt #-1
 @CHECK-ERRORS-V8: error: operand must be an immediate in the range [0,63]
 @CHECK-ERRORS-V8:         hlt #-1
 @CHECK-ERRORS-V8:              ^
@@ -225,10 +234,11 @@
 
 @ Mismatched source/destination operands for MUL instruction.
         muls r1, r2, r3
-@ CHECK-ERRORS: error: destination register must match source register
+@ CHECK-ERRORS: error: invalid instruction, any one of the following would fix this:
 @ CHECK-ERRORS:         muls r1, r2, r3
-@ CHECK-ERRORS:              ^
-
+@ CHECK-ERRORS:         ^
+@ CHECK-ERRORS: note: destination register must match a source register
+@ CHECK-ERRORS: note: too many operands for instruction
 
 @ Out of range immediates for STR instruction.
         str r2, [r7, #-1]
@@ -274,16 +284,19 @@
 @ CHECK-ERRORS: error: invalid instruction, any one of the following would fix this:
 @ CHECK-ERRORS: add sp, #-1
 @ CHECK-ERRORS: ^
+@ CHECK-ERRORS: note: instruction requires: thumb2
+@ CHECK-ERRORS: add sp, #-1
+@ CHECK-ERRORS: ^
 @ CHECK-ERRORS: note: operand must be a register in range [r0, r15]
 @ CHECK-ERRORS: add sp, #-1
 @ CHECK-ERRORS:         ^
 @ CHECK-ERRORS: note: invalid operand for instruction
 @ CHECK-ERRORS: add sp, #-1
 @ CHECK-ERRORS:         ^
-@ CHECK-ERRORS: note: instruction requires: thumb2
-@ CHECK-ERRORS: add sp, #-1
-@ CHECK-ERRORS: ^
 @ CHECK-ERRORS: error: invalid instruction, any one of the following would fix this:
+@ CHECK-ERRORS: add sp, #3
+@ CHECK-ERRORS: ^
+@ CHECK-ERRORS: note: instruction requires: thumb2
 @ CHECK-ERRORS: add sp, #3
 @ CHECK-ERRORS: ^
 @ CHECK-ERRORS: note: operand must be a register in range [r0, r15]
@@ -292,10 +305,10 @@
 @ CHECK-ERRORS: note: invalid operand for instruction
 @ CHECK-ERRORS: add sp, #3
 @ CHECK-ERRORS:         ^
-@ CHECK-ERRORS: note: instruction requires: thumb2
-@ CHECK-ERRORS: add sp, #3
-@ CHECK-ERRORS: ^
 @ CHECK-ERRORS: error: invalid instruction, any one of the following would fix this:
+@ CHECK-ERRORS: add sp, sp, #512
+@ CHECK-ERRORS: ^
+@ CHECK-ERRORS: note: instruction requires: thumb2
 @ CHECK-ERRORS: add sp, sp, #512
 @ CHECK-ERRORS: ^
 @ CHECK-ERRORS: note: operand must be a register in range [r0, r15]
@@ -305,9 +318,6 @@
 @ CHECK-ERRORS: add sp, sp, #512
 @ CHECK-ERRORS:             ^
 @ CHECK-ERRORS: note: instruction requires: thumb2
-@ CHECK-ERRORS: add sp, sp, #512
-@ CHECK-ERRORS: ^
-@ CHECK-ERRORS: error: instruction requires: thumb2
 @ CHECK-ERRORS: add r2, sp, #1024
 @ CHECK-ERRORS: ^
         add r2, sp, ip
@@ -395,10 +405,10 @@
         stc2l p6, c2, [r7, #4]
         ldc2 p0, c8, [r1, #4]
         ldc2l p6, c2, [r7, #4]
-@ CHECK-ERRORS: error: invalid instruction
-@ CHECK-ERRORS: error: invalid instruction
-@ CHECK-ERRORS: error: invalid instruction
-@ CHECK-ERRORS: error: invalid instruction
+@ CHECK-ERRORS: error: invalid operand for instruction
+@ CHECK-ERRORS: error: invalid operand for instruction
+@ CHECK-ERRORS: error: invalid operand for instruction
+@ CHECK-ERRORS: error: invalid operand for instruction
 
 @------------------------------------------------------------------------------
 @ Generic error for too few operands
@@ -407,7 +417,8 @@
         adds
         adds r0
 @ CHECK-ERRORS: error: too few operands for instruction
-@ CHECK-ERRORS: error: too few operands for instruction
+@ CHECK-ERRORS: error: invalid instruction, any one of the following would fix this:
+@ CHECK-ERRORS: note: too few operands for instruction
 
 @------------------------------------------------------------------------------
 @ Out of range width for SBFX/UBFX
@@ -433,8 +444,8 @@
         strh r0, [r0], #2
         strb r0, [r0, #1]!
         strb r0, [r0], #1
-        strd r0, r1, [r0], #1
-        strd r1, r0, [r0], #1
+        strd r0, r1, [r0], #4
+        strd r1, r0, [r0], #4
 @ CHECK-ERRORS-V8: error: source register and base register can't be identical
 @ CHECK-ERRORS-V8: str r0, [r0, #4]!
 @ CHECK-ERRORS-V8:         ^
@@ -454,8 +465,8 @@
 @ CHECK-ERRORS-V8: strb r0, [r0], #1
 @ CHECK-ERRORS-V8:          ^
 @ CHECK-ERRORS-V8: error: source register and base register can't be identical
-@ CHECK-ERRORS-V8: strd r0, r1, [r0], #1
+@ CHECK-ERRORS-V8: strd r0, r1, [r0], #4
 @ CHECK-ERRORS-V8:              ^
 @ CHECK-ERRORS-V8: error: source register and base register can't be identical
-@ CHECK-ERRORS-V8: strd r1, r0, [r0], #1
+@ CHECK-ERRORS-V8: strd r1, r0, [r0], #4
 @ CHECK-ERRORS-V8:              ^

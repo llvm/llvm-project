@@ -6,12 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "file.h"
 #include "src/stdio/putchar.h"
 
-#include <stdio.h>
+#include "file.h"
+#include "hdr/stdio_macros.h" // for EOF and stdout.
+#include "src/__support/common.h"
 
-namespace LIBC_NAMESPACE {
+namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, putchar, (int c)) {
   unsigned char uc = static_cast<unsigned char>(c);
@@ -20,7 +21,7 @@ LLVM_LIBC_FUNCTION(int, putchar, (int c)) {
   if (1 != written)
     return EOF;
 
-  return 0;
+  return static_cast<int>(uc);
 }
 
-} // namespace LIBC_NAMESPACE
+} // namespace LIBC_NAMESPACE_DECL

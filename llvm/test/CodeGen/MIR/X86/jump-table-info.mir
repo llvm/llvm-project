@@ -1,4 +1,4 @@
-# RUN: llc -march=x86-64 -run-pass none -o - %s | FileCheck %s
+# RUN: llc -mtriple=x86_64 -run-pass none -o - %s | FileCheck %s
 # This test ensures that the MIR parser parses the jump table info and jump
 # table operands correctly.
 
@@ -57,6 +57,7 @@
 ...
 ---
 name:            test_jumptable
+tracksRegLiveness: false
 # CHECK:      jumpTable:
 # CHECK-NEXT: kind: label-difference32
 # CHECK-NEXT: entries:
@@ -106,6 +107,7 @@ body: |
 ...
 ---
 name:            test_jumptable2
+tracksRegLiveness: false
 jumpTable:
   kind:          label-difference32
   entries:

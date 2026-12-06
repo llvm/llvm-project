@@ -4,29 +4,24 @@
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 
-define void @hoge1() {
+define void @hoge1(i1 %arg) {
 ;
 ; CHECK-LABEL: 'hoge1'
 ; CHECK-NEXT:  Determining loop execution counts for: @hoge1
 ; CHECK-NEXT:  Loop %bb13: backedge-taken count is (-2 + (2 * undef) + %tmp7 + %tmp6)
-; CHECK-NEXT:  Loop %bb13: constant max backedge-taken count is -1
+; CHECK-NEXT:  Loop %bb13: constant max backedge-taken count is i32 -1
 ; CHECK-NEXT:  Loop %bb13: symbolic max backedge-taken count is (-2 + (2 * undef) + %tmp7 + %tmp6)
-; CHECK-NEXT:  Loop %bb13: Predicated backedge-taken count is (-2 + (2 * undef) + %tmp7 + %tmp6)
-; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:  Loop %bb13: Trip multiple is 1
-; CHECK-NEXT:  Loop %bb4: backedge-taken count is 20
-; CHECK-NEXT:  Loop %bb4: constant max backedge-taken count is 20
-; CHECK-NEXT:  Loop %bb4: symbolic max backedge-taken count is 20
-; CHECK-NEXT:  Loop %bb4: Predicated backedge-taken count is 20
-; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:  Loop %bb4: backedge-taken count is i64 20
+; CHECK-NEXT:  Loop %bb4: constant max backedge-taken count is i64 20
+; CHECK-NEXT:  Loop %bb4: symbolic max backedge-taken count is i64 20
 ; CHECK-NEXT:  Loop %bb4: Trip multiple is 21
 ; CHECK-NEXT:  Loop %bb2: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %bb2: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %bb2: Unpredictable symbolic max backedge-taken count.
-; CHECK-NEXT:  Loop %bb2: Unpredictable predicated backedge-taken count.
 ;
 bb:
-  br i1 undef, label %bb4, label %bb2
+  br i1 %arg, label %bb4, label %bb2
 
 bb2:                                              ; preds = %bb2, %bb
   br i1 false, label %bb4, label %bb2
@@ -58,27 +53,23 @@ bb18:                                             ; preds = %bb13
   ret void
 }
 
-define void @hoge2() {
+define void @hoge2(i1 %arg) {
 ;
 ; CHECK-LABEL: 'hoge2'
 ; CHECK-NEXT:  Determining loop execution counts for: @hoge2
 ; CHECK-NEXT:  Loop %bb13: backedge-taken count is (-2 + (2 * undef) + %tmp7 + %tmp6)
-; CHECK-NEXT:  Loop %bb13: constant max backedge-taken count is -1
+; CHECK-NEXT:  Loop %bb13: constant max backedge-taken count is i32 -1
 ; CHECK-NEXT:  Loop %bb13: symbolic max backedge-taken count is (-2 + (2 * undef) + %tmp7 + %tmp6)
-; CHECK-NEXT:  Loop %bb13: Predicated backedge-taken count is (-2 + (2 * undef) + %tmp7 + %tmp6)
-; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:  Loop %bb13: Trip multiple is 1
 ; CHECK-NEXT:  Loop %bb4: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %bb4: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %bb4: Unpredictable symbolic max backedge-taken count.
-; CHECK-NEXT:  Loop %bb4: Unpredictable predicated backedge-taken count.
 ; CHECK-NEXT:  Loop %bb2: Unpredictable backedge-taken count.
 ; CHECK-NEXT:  Loop %bb2: Unpredictable constant max backedge-taken count.
 ; CHECK-NEXT:  Loop %bb2: Unpredictable symbolic max backedge-taken count.
-; CHECK-NEXT:  Loop %bb2: Unpredictable predicated backedge-taken count.
 ;
 bb:
-  br i1 undef, label %bb4, label %bb2
+  br i1 %arg, label %bb4, label %bb2
 
 bb2:                                              ; preds = %bb2, %bb
   br i1 false, label %bb4, label %bb2

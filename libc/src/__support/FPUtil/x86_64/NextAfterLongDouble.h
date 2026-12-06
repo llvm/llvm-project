@@ -9,6 +9,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_X86_64_NEXTAFTERLONGDOUBLE_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_X86_64_NEXTAFTERLONGDOUBLE_H
 
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/architectures.h"
 
 #if !defined(LIBC_TARGET_ARCH_IS_X86)
@@ -18,13 +19,14 @@
 #include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/sign.h"
 
-#include <stdint.h>
-
-namespace LIBC_NAMESPACE {
+namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
 
-LIBC_INLINE long double nextafter(long double from, long double to) {
+LIBC_INLINE LIBC_BIT_CAST_CONSTEXPR long double nextafter(long double from,
+                                                          long double to) {
   using FPBits = FPBits<long double>;
   FPBits from_bits(from);
   if (from_bits.is_nan())
@@ -61,7 +63,7 @@ LIBC_INLINE long double nextafter(long double from, long double to) {
         // it will never overflow "beyond" infinity.
         from_bits.set_biased_exponent(from_bits.get_biased_exponent() + 1);
         if (from_bits.is_inf())
-          raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+          raise_overflow_except_if_required<long double>();
         return from_bits.get_val();
       } else {
         from_bits = FPBits(StorageType(from_bits.uintval() + 1));
@@ -104,7 +106,7 @@ LIBC_INLINE long double nextafter(long double from, long double to) {
         // it will never overflow "beyond" infinity.
         from_bits.set_biased_exponent(from_bits.get_biased_exponent() + 1);
         if (from_bits.is_inf())
-          raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+          raise_overflow_except_if_required<long double>();
         return from_bits.get_val();
       } else {
         from_bits = FPBits(StorageType(from_bits.uintval() + 1));
@@ -113,12 +115,12 @@ LIBC_INLINE long double nextafter(long double from, long double to) {
   }
 
   if (!from_bits.get_implicit_bit())
-    raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+    raise_underflow_except_if_required<long double>();
 
   return from_bits.get_val();
 }
 
 } // namespace fputil
-} // namespace LIBC_NAMESPACE
+} // namespace LIBC_NAMESPACE_DECL
 
 #endif // LLVM_LIBC_SRC___SUPPORT_FPUTIL_X86_64_NEXTAFTERLONGDOUBLE_H

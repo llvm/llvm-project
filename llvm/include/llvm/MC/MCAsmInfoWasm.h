@@ -12,11 +12,9 @@
 #include "llvm/MC/MCAsmInfo.h"
 
 namespace llvm {
-class MCAsmInfoWasm : public MCAsmInfo {
-  virtual void anchor();
-
+class LLVM_ABI MCAsmInfoWasm : public MCAsmInfo {
 protected:
-  MCAsmInfoWasm();
+  MCAsmInfoWasm(const MCTargetOptions &Options);
 };
 } // namespace llvm
 

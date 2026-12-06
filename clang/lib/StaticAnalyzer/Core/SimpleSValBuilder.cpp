@@ -10,10 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/APSIntPtr.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/APSIntType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SValVisitor.h"
 #include <optional>
 
@@ -21,7 +22,7 @@ using namespace clang;
 using namespace ento;
 
 namespace {
-class SimpleSValBuilder : public SValBuilder {
+class SimpleSValBuilder final : public SValBuilder {
 
   // Query the constraint manager whether the SVal has only one possible
   // (integer) value. If that is the case, the value is returned. Otherwise,
@@ -179,8 +180,7 @@ SVal SimpleSValBuilder::MakeSymIntVal(const SymExpr *LHS,
     if (RHS == 0)
       isIdempotent = true;
     else if (RHS.isAllOnes()) {
-      const llvm::APSInt &Result = BasicVals.Convert(resultTy, RHS);
-      return nonloc::ConcreteInt(Result);
+      return nonloc::ConcreteInt(BasicVals.Convert(resultTy, RHS));
     }
     break;
   }
@@ -193,7 +193,7 @@ SVal SimpleSValBuilder::MakeSymIntVal(const SymExpr *LHS,
 
   // If we reach this point, the expression cannot be simplified.
   // Make a SymbolVal for the entire expression, after converting the RHS.
-  const llvm::APSInt *ConvertedRHS = &RHS;
+  std::optional<APSIntPtr> ConvertedRHS = BasicVals.getValue(RHS);
   if (BinaryOperator::isComparisonOp(op)) {
     // We're looking for a type big enough to compare the symbolic value
     // with the given constant.
@@ -205,13 +205,13 @@ SVal SimpleSValBuilder::MakeSymIntVal(const SymExpr *LHS,
 
     if (ValWidth < TypeWidth) {
       // If the value is too small, extend it.
-      ConvertedRHS = &BasicVals.Convert(SymbolType, RHS);
+      ConvertedRHS = BasicVals.Convert(SymbolType, RHS);
     } else if (ValWidth == TypeWidth) {
       // If the value is signed but the symbol is unsigned, do the comparison
       // in unsigned space. [C99 6.3.1.8]
       // (For the opposite case, the value is already unsigned.)
       if (RHS.isSigned() && !SymbolType->isSignedIntegerOrEnumerationType())
-        ConvertedRHS = &BasicVals.Convert(SymbolType, RHS);
+        ConvertedRHS = BasicVals.Convert(SymbolType, RHS);
     }
   } else if (BinaryOperator::isAdditiveOp(op) && RHS.isNegative()) {
     // Change a+(-N) into a-N, and a-(-N) into a+N
@@ -219,13 +219,13 @@ SVal SimpleSValBuilder::MakeSymIntVal(const SymExpr *LHS,
     // subtraction/addition of the negated value.
     APSIntType resultIntTy = BasicVals.getAPSIntType(resultTy);
     if (isNegationValuePreserving(RHS, resultIntTy)) {
-      ConvertedRHS = &BasicVals.getValue(-resultIntTy.convert(RHS));
+      ConvertedRHS = BasicVals.getValue(-resultIntTy.convert(RHS));
       op = (op == BO_Add) ? BO_Sub : BO_Add;
     } else {
-      ConvertedRHS = &BasicVals.Convert(resultTy, RHS);
+      ConvertedRHS = BasicVals.Convert(resultTy, RHS);
     }
   } else
-    ConvertedRHS = &BasicVals.Convert(resultTy, RHS);
+    ConvertedRHS = BasicVals.Convert(resultTy, RHS);
 
   return makeNonLoc(LHS, op, *ConvertedRHS, resultTy);
 }
@@ -234,9 +234,10 @@ SVal SimpleSValBuilder::MakeSymIntVal(const SymExpr *LHS,
 static bool isInRelation(BinaryOperator::Opcode Rel, SymbolRef Sym,
                          llvm::APSInt Bound, ProgramStateRef State) {
   SValBuilder &SVB = State->getStateManager().getSValBuilder();
-  SVal Result =
-      SVB.evalBinOpNN(State, Rel, nonloc::SymbolVal(Sym),
-                      nonloc::ConcreteInt(Bound), SVB.getConditionType());
+  BasicValueFactory &BV = SVB.getBasicValueFactory();
+  SVal Result = SVB.evalBinOpNN(State, Rel, nonloc::SymbolVal(Sym),
+                                nonloc::ConcreteInt(BV.getValue(Bound)),
+                                SVB.getConditionType());
   if (auto DV = Result.getAs<DefinedSVal>()) {
     return !State->assume(*DV, false);
   }
@@ -264,61 +265,100 @@ static bool isWithinConstantOverflowBounds(SymbolRef Sym,
 }
 
 // Same for the concrete integers: see if I is within [min/4, max/4].
-static bool isWithinConstantOverflowBounds(llvm::APSInt I) {
+static bool isWithinConstantOverflowBounds(llvm::APSInt I, ProgramStateRef) {
   APSIntType AT(I);
   assert(!AT.isUnsigned() &&
          "This only works with signed integers!");
 
-  llvm::APSInt Max = AT.getMaxValue() / AT.getValue(4), Min = -Max;
+  llvm::APSInt Max = AT.getMaxValue() / AT.getValue(4);
   return (I <= Max) && (I >= -Max);
 }
 
-static std::pair<SymbolRef, llvm::APSInt>
-decomposeSymbol(SymbolRef Sym, BasicValueFactory &BV) {
+static std::pair<SymbolRef, APSIntPtr> decomposeSymbol(SymbolRef Sym,
+                                                       BasicValueFactory &BV) {
   if (const auto *SymInt = dyn_cast<SymIntExpr>(Sym))
     if (BinaryOperator::isAdditiveOp(SymInt->getOpcode()))
       return std::make_pair(SymInt->getLHS(),
-                            (SymInt->getOpcode() == BO_Add) ?
-                            (SymInt->getRHS()) :
-                            (-SymInt->getRHS()));
+                            (SymInt->getOpcode() == BO_Add)
+                                ? BV.getValue(SymInt->getRHS())
+                                : BV.getValue(-SymInt->getRHS()));
 
   // Fail to decompose: "reduce" the problem to the "$x + 0" case.
   return std::make_pair(Sym, BV.getValue(0, Sym->getType()));
 }
 
-// Simplify "(LSym + LInt) Op (RSym + RInt)" assuming all values are of the
-// same signed integral type and no overflows occur (which should be checked
-// by the caller).
-static NonLoc doRearrangeUnchecked(ProgramStateRef State,
-                                   BinaryOperator::Opcode Op,
-                                   SymbolRef LSym, llvm::APSInt LInt,
-                                   SymbolRef RSym, llvm::APSInt RInt) {
-  SValBuilder &SVB = State->getStateManager().getSValBuilder();
-  BasicValueFactory &BV = SVB.getBasicValueFactory();
-  SymbolManager &SymMgr = SVB.getSymbolManager();
+// Simplify "(LSym + LInt) Op (RSym + RInt)" when all values are of the
+// same signed integral type and no overflow occurs. Returns the simplified
+// value or std::nullopt when the preconditions are not satisfied or the
+// symbol complexity limit is reached.
+static std::optional<NonLoc> tryRearrange(ProgramStateRef State,
+                                          BinaryOperator::Opcode Op, NonLoc Lhs,
+                                          NonLoc Rhs, QualType ResultTy) {
+  ProgramStateManager &StateMgr = State->getStateManager();
+  SValBuilder &SVB = StateMgr.getSValBuilder();
 
-  QualType SymTy = LSym->getType();
-  assert(SymTy == RSym->getType() &&
-         "Symbols are not of the same type!");
-  assert(APSIntType(LInt) == BV.getAPSIntType(SymTy) &&
-         "Integers are not of the same type as symbols!");
-  assert(APSIntType(RInt) == BV.getAPSIntType(SymTy) &&
-         "Integers are not of the same type as symbols!");
+  // FIXME: This should be enabled by default, at least for additive operations.
+  if (!SVB.getAnalyzerOptions().ShouldAggressivelySimplifyBinaryOperation)
+    return std::nullopt;
 
-  QualType ResultTy;
-  if (BinaryOperator::isComparisonOp(Op))
-    ResultTy = SVB.getConditionType();
-  else if (BinaryOperator::isAdditiveOp(Op))
-    ResultTy = SymTy;
-  else
-    llvm_unreachable("Operation not suitable for unchecked rearrangement!");
+  SymbolRef LSym = Lhs.getAsSymbol();
+  if (!LSym)
+    return std::nullopt;
 
-  if (LSym == RSym)
-    return SVB.evalBinOpNN(State, Op, nonloc::ConcreteInt(LInt),
-                           nonloc::ConcreteInt(RInt), ResultTy)
-        .castAs<NonLoc>();
+  // We expect everything to be of the same type - this type.
+  QualType CommonTy = LSym->getType();
 
-  SymbolRef ResultSym = nullptr;
+  if (BinaryOperator::isComparisonOp(Op)) {
+    if (ResultTy != SVB.getConditionType())
+      return std::nullopt;
+  } else if (BinaryOperator::isAdditiveOp(Op)) {
+    if (ResultTy != CommonTy)
+      return std::nullopt;
+  } else {
+    // Don't rearrange other operations.
+    return std::nullopt;
+  }
+
+  // Rearrange signed symbolic expressions only.
+  // FIXME: This should also handle unsigned, at least for additive operations.
+  if (!CommonTy->isSignedIntegerOrEnumerationType())
+    return std::nullopt;
+
+  SymbolRef RSym = Rhs.getAsSymbol();
+  if (!RSym || RSym->getType() != CommonTy)
+    return std::nullopt;
+
+  BasicValueFactory &BV = State->getBasicVals();
+  llvm::APSInt LInt, RInt;
+  std::tie(LSym, LInt) = decomposeSymbol(LSym, BV);
+  std::tie(RSym, RInt) = decomposeSymbol(RSym, BV);
+
+  if (LSym->getType() != CommonTy || RSym->getType() != CommonTy)
+    return std::nullopt;
+
+  APSIntType CommonAPSIntTy = BV.getAPSIntType(CommonTy);
+  if (APSIntType(LInt) != CommonAPSIntTy || APSIntType(RInt) != CommonAPSIntTy)
+    return std::nullopt;
+
+  auto InBounds = [State](auto... X) {
+    return (... && isWithinConstantOverflowBounds(X, State));
+  };
+  if (BinaryOperator::isComparisonOp(Op) && !InBounds(LInt, RInt, LSym, RSym))
+    return std::nullopt;
+
+  if (LSym == RSym && Op != BO_Add)
+    return SVB
+        .evalBinOpNN(State, Op, nonloc::ConcreteInt(BV.getValue(LInt)),
+                     nonloc::ConcreteInt(BV.getValue(RInt)), ResultTy)
+        .getAs<NonLoc>();
+
+  auto MakeSymExprVal = [&SVB, CommonTy](SymbolRef Lhs, BinaryOperatorKind Op,
+                                         SymbolRef Rhs) {
+    return SVB.makeSymExprValNN(Op, nonloc::SymbolVal(Lhs),
+                                nonloc::SymbolVal(Rhs), CommonTy);
+  };
+
+  SVal ResultSV = UnknownVal();
   BinaryOperator::Opcode ResultOp;
   llvm::APSInt ResultInt;
   if (BinaryOperator::isComparisonOp(Op)) {
@@ -326,16 +366,16 @@ static NonLoc doRearrangeUnchecked(ProgramStateRef State,
     // FIXME: Maybe it'd be better to have consistency in
     // "$x - $y" vs. "$y - $x" because those are solver's keys.
     if (LInt > RInt) {
-      ResultSym = SymMgr.getSymSymExpr(RSym, BO_Sub, LSym, SymTy);
+      ResultSV = MakeSymExprVal(RSym, BO_Sub, LSym);
       ResultOp = BinaryOperator::reverseComparisonOp(Op);
       ResultInt = LInt - RInt; // Opposite order!
     } else {
-      ResultSym = SymMgr.getSymSymExpr(LSym, BO_Sub, RSym, SymTy);
+      ResultSV = MakeSymExprVal(LSym, BO_Sub, RSym);
       ResultOp = Op;
       ResultInt = RInt - LInt; // Opposite order!
     }
   } else {
-    ResultSym = SymMgr.getSymSymExpr(LSym, Op, RSym, SymTy);
+    ResultSV = MakeSymExprVal(LSym, Op, RSym);
     ResultInt = (Op == BO_Add) ? (LInt + RInt) : (LInt - RInt);
     ResultOp = BO_Add;
     // Bring back the cosmetic difference.
@@ -344,78 +384,15 @@ static NonLoc doRearrangeUnchecked(ProgramStateRef State,
       ResultOp = BO_Sub;
     } else if (ResultInt == 0) {
       // Shortcut: Simplify "$x + 0" to "$x".
-      return nonloc::SymbolVal(ResultSym);
+      return ResultSV.getAs<NonLoc>();
     }
   }
-  const llvm::APSInt &PersistentResultInt = BV.getValue(ResultInt);
-  return nonloc::SymbolVal(
-      SymMgr.getSymIntExpr(ResultSym, ResultOp, PersistentResultInt, ResultTy));
-}
-
-// Rearrange if symbol type matches the result type and if the operator is a
-// comparison operator, both symbol and constant must be within constant
-// overflow bounds.
-static bool shouldRearrange(ProgramStateRef State, BinaryOperator::Opcode Op,
-                            SymbolRef Sym, llvm::APSInt Int, QualType Ty) {
-  return Sym->getType() == Ty &&
-    (!BinaryOperator::isComparisonOp(Op) ||
-     (isWithinConstantOverflowBounds(Sym, State) &&
-      isWithinConstantOverflowBounds(Int)));
-}
-
-static std::optional<NonLoc> tryRearrange(ProgramStateRef State,
-                                          BinaryOperator::Opcode Op, NonLoc Lhs,
-                                          NonLoc Rhs, QualType ResultTy) {
-  ProgramStateManager &StateMgr = State->getStateManager();
-  SValBuilder &SVB = StateMgr.getSValBuilder();
-
-  // We expect everything to be of the same type - this type.
-  QualType SingleTy;
-
-  // FIXME: After putting complexity threshold to the symbols we can always
-  //        rearrange additive operations but rearrange comparisons only if
-  //        option is set.
-  if (!SVB.getAnalyzerOptions().ShouldAggressivelySimplifyBinaryOperation)
-    return std::nullopt;
-
-  SymbolRef LSym = Lhs.getAsSymbol();
-  if (!LSym)
-    return std::nullopt;
-
-  if (BinaryOperator::isComparisonOp(Op)) {
-    SingleTy = LSym->getType();
-    if (ResultTy != SVB.getConditionType())
-      return std::nullopt;
-    // Initialize SingleTy later with a symbol's type.
-  } else if (BinaryOperator::isAdditiveOp(Op)) {
-    SingleTy = ResultTy;
-    if (LSym->getType() != SingleTy)
-      return std::nullopt;
-  } else {
-    // Don't rearrange other operations.
-    return std::nullopt;
+  if (auto ResultNL = ResultSV.getAs<NonLoc>()) {
+    nonloc::ConcreteInt ResultCI(BV.getValue(ResultInt));
+    return SVB.makeSymExprValNN(ResultOp, *ResultNL, ResultCI, ResultTy)
+        .getAs<NonLoc>();
   }
-
-  assert(!SingleTy.isNull() && "We should have figured out the type by now!");
-
-  // Rearrange signed symbolic expressions only
-  if (!SingleTy->isSignedIntegerOrEnumerationType())
-    return std::nullopt;
-
-  SymbolRef RSym = Rhs.getAsSymbol();
-  if (!RSym || RSym->getType() != SingleTy)
-    return std::nullopt;
-
-  BasicValueFactory &BV = State->getBasicVals();
-  llvm::APSInt LInt, RInt;
-  std::tie(LSym, LInt) = decomposeSymbol(LSym, BV);
-  std::tie(RSym, RInt) = decomposeSymbol(RSym, BV);
-  if (!shouldRearrange(State, Op, LSym, LInt, SingleTy) ||
-      !shouldRearrange(State, Op, RSym, RInt, SingleTy))
-    return std::nullopt;
-
-  // We know that no overflows can occur anymore.
-  return doRearrangeUnchecked(State, Op, LSym, LInt, RSym, RInt);
+  return std::nullopt;
 }
 
 SVal SimpleSValBuilder::evalBinOpNN(ProgramStateRef state,
@@ -541,8 +518,8 @@ SVal SimpleSValBuilder::evalBinOpNN(ProgramStateRef state,
           IntType.apply(RHSValue);
         }
 
-        const llvm::APSInt *Result =
-          BasicVals.evalAPSInt(op, LHSValue, RHSValue);
+        std::optional<APSIntPtr> Result =
+            BasicVals.evalAPSInt(op, LHSValue, RHSValue);
         if (!Result) {
           if (op == BO_Shl || op == BO_Shr) {
             // FIXME: At this point the constant folding claims that the result
@@ -682,7 +659,7 @@ SVal SimpleSValBuilder::evalBinOpNN(ProgramStateRef state,
               // as consequence x+1U-10 produces x-9U, instead
               // of x+4294967287U, that would be produced without this
               // additional check.
-              const llvm::APSInt *newRHS;
+              std::optional<APSIntPtr> newRHS;
               if (lop == op) {
                 newRHS = BasicVals.evalAPSInt(BO_Add, first, second);
               } else if (first >= second) {
@@ -859,11 +836,12 @@ SVal SimpleSValBuilder::evalBinOpLL(ProgramStateRef state,
 
     // If one of the operands is a symbol and the other is a constant,
     // build an expression for use by the constraint manager.
-    if (SymbolRef rSym = rhs.getAsLocSymbol()) {
-      // We can only build expressions with symbols on the left,
-      // so we need a reversible operator.
-      if (!BinaryOperator::isComparisonOp(op) || op == BO_Cmp)
+    if (SymbolRef rSym = rhs.getAsLocSymbol(true)) {
+      if (op == BO_Cmp)
         return UnknownVal();
+
+      if (!BinaryOperator::isComparisonOp(op))
+        return makeNonLoc(L.getValue(), op, rSym, resultTy);
 
       op = BinaryOperator::reverseComparisonOp(op);
       return makeNonLoc(rSym, op, L.getValue(), resultTy);
@@ -873,7 +851,7 @@ SVal SimpleSValBuilder::evalBinOpLL(ProgramStateRef state,
     if (std::optional<loc::ConcreteInt> rInt = rhs.getAs<loc::ConcreteInt>()) {
       assert(BinaryOperator::isComparisonOp(op) || op == BO_Sub);
 
-      if (const auto *ResultInt =
+      if (std::optional<APSIntPtr> ResultInt =
               BasicVals.evalAPSInt(op, L.getValue(), rInt->getValue()))
         return evalCast(nonloc::ConcreteInt(*ResultInt), resultTy, QualType{});
       return UnknownVal();
@@ -945,16 +923,12 @@ SVal SimpleSValBuilder::evalBinOpLL(ProgramStateRef state,
 
     const MemRegion *LeftBase = LeftMR->getBaseRegion();
     const MemRegion *RightBase = RightMR->getBaseRegion();
-    const MemSpaceRegion *LeftMS = LeftBase->getMemorySpace();
-    const MemSpaceRegion *RightMS = RightBase->getMemorySpace();
+    const MemSpaceRegion *LeftMS = LeftBase->getMemorySpace(state);
+    const MemSpaceRegion *RightMS = RightBase->getMemorySpace(state);
     const MemSpaceRegion *UnknownMS = MemMgr.getUnknownRegion();
 
-    // If the two regions are from different known memory spaces they cannot be
-    // equal. Also, assume that no symbolic region (whose memory space is
-    // unknown) is on the stack.
-    if (LeftMS != RightMS &&
-        ((LeftMS != UnknownMS && RightMS != UnknownMS) ||
-         (isa<StackSpaceRegion>(LeftMS) || isa<StackSpaceRegion>(RightMS)))) {
+    // Two regions from different known memory spaces cannot be equal.
+    if (LeftMS != RightMS && LeftMS != UnknownMS && RightMS != UnknownMS) {
       switch (op) {
       default:
         return UnknownVal();
@@ -1108,6 +1082,10 @@ SVal SimpleSValBuilder::evalBinOpLN(ProgramStateRef state,
   assert(!BinaryOperator::isComparisonOp(op) &&
          "arguments to comparison ops must be of the same type");
 
+  SVal simplifiedRhs = simplifySVal(state, rhs);
+  if (auto simplifiedRhsAsNonLoc = simplifiedRhs.getAs<NonLoc>())
+    rhs = *simplifiedRhsAsNonLoc;
+
   // Special case: rhs is a zero constant.
   if (rhs.isZeroConstant())
     return lhs;
@@ -1207,10 +1185,10 @@ const llvm::APSInt *SimpleSValBuilder::getConstValue(ProgramStateRef state,
 
 const llvm::APSInt *SimpleSValBuilder::getConcreteValue(SVal V) {
   if (std::optional<loc::ConcreteInt> X = V.getAs<loc::ConcreteInt>())
-    return &X->getValue();
+    return X->getValue().get();
 
   if (std::optional<nonloc::ConcreteInt> X = V.getAs<nonloc::ConcreteInt>())
-    return &X->getValue();
+    return X->getValue().get();
 
   return nullptr;
 }

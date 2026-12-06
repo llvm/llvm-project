@@ -11,17 +11,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Conversion/ControlFlowToSPIRV/ControlFlowToSPIRV.h"
-#include "../SPIRVCommon/Pattern.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
-#include "mlir/Dialect/SPIRV/IR/SPIRVDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
 #include "mlir/Dialect/SPIRV/Transforms/SPIRVConversion.h"
 #include "mlir/Dialect/SPIRV/Utils/LayoutUtils.h"
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/PatternMatch.h"
-#include "mlir/Support/LogicalResult.h"
 #include "mlir/Transforms/DialectConversion.h"
-#include "llvm/Support/Debug.h"
 #include "llvm/Support/FormatVariadic.h"
 
 #define DEBUG_TYPE "cf-to-spirv-pattern"
@@ -66,7 +62,7 @@ static LogicalResult legalizeBlockArguments(Block &block, Operation *op,
 namespace {
 /// Converts cf.br to spirv.Branch.
 struct BranchOpPattern final : OpConversionPattern<cf::BranchOp> {
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(cf::BranchOp op, OpAdaptor adaptor,
@@ -83,7 +79,7 @@ struct BranchOpPattern final : OpConversionPattern<cf::BranchOp> {
 
 /// Converts cf.cond_br to spirv.BranchConditional.
 struct CondBranchOpPattern final : OpConversionPattern<cf::CondBranchOp> {
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(cf::CondBranchOp op, OpAdaptor adaptor,
@@ -103,6 +99,40 @@ struct CondBranchOpPattern final : OpConversionPattern<cf::CondBranchOp> {
     return success();
   }
 };
+
+/// Converts cf.assert to a conditional branch to a block ending in
+/// spirv.KHR.Abort. Mirrors the llvm.trap lowering of the LLVM SPIR-V backend
+/// by passing an all-ones i32 as the message.
+struct AssertOpPattern final : OpConversionPattern<cf::AssertOp> {
+  using Base::Base;
+
+  LogicalResult
+  matchAndRewrite(cf::AssertOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    const auto &typeConverter = *getTypeConverter<SPIRVTypeConverter>();
+    if (!typeConverter.allows(spirv::Capability::AbortKHR) ||
+        !typeConverter.getTargetEnv().allows(spirv::Extension::SPV_KHR_abort))
+      return rewriter.notifyMatchFailure(
+          op, "requires the AbortKHR capability and SPV_KHR_abort extension");
+
+    Location loc = op.getLoc();
+    Block *opBlock = op->getBlock();
+    Block *continuationBlock =
+        rewriter.splitBlock(opBlock, std::next(op->getIterator()));
+
+    Block *abortBlock = rewriter.createBlock(continuationBlock);
+    Type i32Type = rewriter.getI32Type();
+    Value message = spirv::ConstantOp::create(
+        rewriter, loc, i32Type, rewriter.getIntegerAttr(i32Type, -1));
+    spirv::KHRAbortOp::create(rewriter, loc, message);
+
+    rewriter.setInsertionPoint(op);
+    rewriter.replaceOpWithNewOp<spirv::BranchConditionalOp>(
+        op, adaptor.getArg(), continuationBlock, ValueRange(), abortBlock,
+        ValueRange());
+    return success();
+  }
+};
 } // namespace
 
 //===----------------------------------------------------------------------===//
@@ -110,8 +140,9 @@ struct CondBranchOpPattern final : OpConversionPattern<cf::CondBranchOp> {
 //===----------------------------------------------------------------------===//
 
 void mlir::cf::populateControlFlowToSPIRVPatterns(
-    SPIRVTypeConverter &typeConverter, RewritePatternSet &patterns) {
+    const SPIRVTypeConverter &typeConverter, RewritePatternSet &patterns) {
   MLIRContext *context = patterns.getContext();
 
-  patterns.add<BranchOpPattern, CondBranchOpPattern>(typeConverter, context);
+  patterns.add<AssertOpPattern, BranchOpPattern, CondBranchOpPattern>(
+      typeConverter, context);
 }

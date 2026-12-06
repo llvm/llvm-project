@@ -28,23 +28,22 @@ namespace ento {
 class SValBuilder;
 class SymbolReaper;
 
-/// An entry in the environment consists of a Stmt and an LocationContext.
+/// An entry in the environment consists of a Stmt and an StackFrame.
 /// This allows the environment to manage context-sensitive bindings,
 /// which is essentially for modeling recursive function analysis, among
 /// other things.
-class EnvironmentEntry : public std::pair<const Stmt *,
-                                          const StackFrameContext *> {
+class EnvironmentEntry : public std::pair<const Expr *, const StackFrame *> {
 public:
-  EnvironmentEntry(const Stmt *s, const LocationContext *L);
+  EnvironmentEntry(const Expr *E, const StackFrame *SF);
 
-  const Stmt *getStmt() const { return first; }
-  const LocationContext *getLocationContext() const { return second; }
+  const Expr *getExpr() const { return first; }
+  const StackFrame *getStackFrame() const { return second; }
 
   /// Profile an EnvironmentEntry for inclusion in a FoldingSet.
   static void Profile(llvm::FoldingSetNodeID &ID,
                       const EnvironmentEntry &E) {
-    ID.AddPointer(E.getStmt());
-    ID.AddPointer(E.getLocationContext());
+    ID.AddPointer(E.getExpr());
+    ID.AddPointer(E.getStackFrame());
   }
 
   void Profile(llvm::FoldingSetNodeID &ID) const {
@@ -52,7 +51,7 @@ public:
   }
 };
 
-/// An immutable map from EnvironemntEntries to SVals.
+/// An immutable map from EnvironmentEntries to SVals.
 class Environment {
 private:
   friend class EnvironmentManager;
@@ -68,8 +67,8 @@ private:
 public:
   using iterator = BindingsTy::iterator;
 
-  iterator begin() const { return ExprBindings.begin(); }
-  iterator end() const { return ExprBindings.end(); }
+  iterator begin() const;
+  iterator end() const;
 
   /// Fetches the current binding of the expression in the
   /// Environment.
@@ -77,9 +76,7 @@ public:
 
   /// Profile - Profile the contents of an Environment object for use
   ///  in a FoldingSet.
-  static void Profile(llvm::FoldingSetNodeID& ID, const Environment* env) {
-    env->ExprBindings.Profile(ID);
-  }
+  static void Profile(llvm::FoldingSetNodeID &ID, const Environment *Env);
 
   /// Profile - Used to profile the contents of this object for inclusion
   ///  in a FoldingSet.
@@ -87,12 +84,10 @@ public:
     Profile(ID, this);
   }
 
-  bool operator==(const Environment& RHS) const {
-    return ExprBindings == RHS.ExprBindings;
-  }
+  bool operator==(const Environment &RHS) const;
 
   void printJson(raw_ostream &Out, const ASTContext &Ctx,
-                 const LocationContext *LCtx = nullptr, const char *NL = "\n",
+                 const StackFrame *SF = nullptr, const char *NL = "\n",
                  unsigned int Space = 0, bool IsDot = false) const;
 };
 
@@ -103,11 +98,10 @@ private:
   FactoryTy F;
 
 public:
-  EnvironmentManager(llvm::BumpPtrAllocator &Allocator) : F(Allocator) {}
+  EnvironmentManager(llvm::BumpPtrAllocator &Allocator);
+  ~EnvironmentManager();
 
-  Environment getInitialEnvironment() {
-    return Environment(F.getEmptyMap());
-  }
+  Environment getInitialEnvironment();
 
   /// Bind a symbolic value to the given environment entry.
   Environment bindExpr(Environment Env, const EnvironmentEntry &E, SVal V,

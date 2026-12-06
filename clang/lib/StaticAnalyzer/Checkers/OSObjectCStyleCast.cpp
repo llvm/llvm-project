@@ -23,11 +23,17 @@ using namespace clang;
 using namespace ento;
 using namespace ast_matchers;
 
+static StatementMatcher makeCastsMatcher();
+
 namespace {
 static constexpr const char *const WarnAtNode = "WarnAtNode";
 static constexpr const char *const WarnRecordDecl = "WarnRecordDecl";
 
 class OSObjectCStyleCastChecker : public Checker<check::ASTCodeBody> {
+  // Building the matcher is expensive, so build it once per checker instead of
+  // once per function body.
+  const StatementMatcher CastsM = makeCastsMatcher();
+
 public:
   void checkASTCodeBody(const Decl *D, AnalysisManager &AM,
                         BugReporter &BR) const;
@@ -38,7 +44,7 @@ namespace clang {
 namespace ast_matchers {
 AST_MATCHER_P(StringLiteral, mentionsBoundType, std::string, BindingID) {
   return Builder->removeBindings([this, &Node](const BoundNodesMap &Nodes) {
-    const auto &BN = Nodes.getNode(this->BindingID);
+    const DynTypedNode &BN = Nodes.getNode(this->BindingID);
     if (const auto *ND = BN.get<NamedDecl>()) {
       return ND->getName() != Node.getString();
     }
@@ -68,7 +74,7 @@ static void emitDiagnostics(const BoundNodes &Nodes,
     Checker,
     /*Name=*/"OSObject C-Style Cast",
     categories::SecurityError,
-    OS.str(),
+    Diagnostics,
     PathDiagnosticLocation::createBegin(CE, BR.getSourceManager(), ADC),
     CE->getSourceRange());
 }
@@ -77,12 +83,7 @@ static decltype(auto) hasTypePointingTo(DeclarationMatcher DeclM) {
   return hasType(pointerType(pointee(hasDeclaration(DeclM))));
 }
 
-void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
-                                                 AnalysisManager &AM,
-                                                 BugReporter &BR) const {
-
-  AnalysisDeclContext *ADC = AM.getAnalysisDeclContext(D);
-
+static StatementMatcher makeCastsMatcher() {
   auto DynamicCastM = callExpr(callee(functionDecl(hasName("safeMetaCast"))));
   // 'allocClassWithName' allocates an object with the given type.
   // The type is actually provided as a string argument (type's name).
@@ -110,8 +111,15 @@ void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
                           unless(anyOf(DynamicCastM, AllocClassWithNameM))))))
           .bind(WarnAtNode);
 
-  auto Matches =
-      match(stmt(forEachDescendant(CastM)), *D->getBody(), AM.getASTContext());
+  return stmt(forEachDescendant(CastM));
+}
+
+void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
+                                                 AnalysisManager &AM,
+                                                 BugReporter &BR) const {
+  AnalysisDeclContext *ADC = AM.getAnalysisDeclContext(D);
+
+  auto Matches = match(CastsM, *D->getBody(), AM.getASTContext());
   for (BoundNodes Match : Matches)
     emitDiagnostics(Match, BR, ADC, this);
 }

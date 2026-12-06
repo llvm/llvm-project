@@ -9,14 +9,13 @@
 #ifndef MLIR_DIALECT_VECTOR_TRANSFORMOPS_VECTORTRANSFORMOPS_H
 #define MLIR_DIALECT_VECTOR_TRANSFORMOPS_VECTORTRANSFORMOPS_H
 
-#include "mlir/Dialect/Transform/IR/TransformInterfaces.h"
+#include "mlir/Dialect/Transform/Interfaces/TransformInterfaces.h"
 #include "mlir/Dialect/Vector/Transforms/VectorRewritePatterns.h"
 #include "mlir/Dialect/Vector/Transforms/VectorTransforms.h"
 #include "mlir/IR/OpImplementation.h"
 
 namespace mlir {
 namespace vector {
-class VectorOp;
 struct LowerVectorsOptions;
 } // namespace vector
 } // namespace mlir
@@ -42,7 +41,7 @@ struct LowerVectorsOptions : public VectorTransformsOptions {
     setVectorMultiReductionLowering(
         VectorMultiReductionLowering::InnerParallel);
     setVectorTransposeLowering(VectorTransposeLowering::EltWise);
-    setVectorTransferSplit(VectorTransferSplit::LinalgCopy);
+    setVectorTransferSplit(VectorTransferSplit::MemRefCopy);
   }
 
   /// Duplicate the base API of VectorTransformsOptions but return the

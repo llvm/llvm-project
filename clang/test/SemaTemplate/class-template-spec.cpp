@@ -1,6 +1,9 @@
-// RUN: %clang_cc1 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -fsyntax-only -verify=expected,cxx17orlater -std=c++17 %s
 // RUN: %clang_cc1 -fsyntax-only -verify -std=c++98 %s
 // RUN: %clang_cc1 -fsyntax-only -verify -std=c++11 %s
+// RUN: %clang_cc1 -fsyntax-only -triple x86_64-linux-gnu -verify=expected,cxx14 -std=c++14 %s
+// RUN: %clang_cc1 -fsyntax-only -verify=expected,cxx17orlater -std=c++26 %s
+
 template<typename T, typename U = int> struct A; // expected-note {{template is declared here}} \
                                                  // expected-note{{explicitly specialized}}
 
@@ -18,7 +21,7 @@ int test_specs(A<float, float> *a1, A<float, int> *a2) {
   return a1->x + a2->y;
 }
 
-int test_incomplete_specs(A<double, double> *a1, 
+int test_incomplete_specs(A<double, double> *a1,
                           A<double> *a2)
 {
   (void)a1->x; // expected-error{{member access into incomplete type}}
@@ -39,7 +42,7 @@ template <> struct X<int, int> { int foo(); }; // #1
 template <> struct X<float> { int bar(); };  // #2
 
 typedef int int_type;
-void testme(X<int_type> *x1, X<float, int> *x2) { 
+void testme(X<int_type> *x1, X<float, int> *x2) {
   (void)x1->foo(); // okay: refers to #1
   (void)x2->bar(); // okay: refers to #2
 }
@@ -53,7 +56,7 @@ struct A<char> {
 A<char>::A() { }
 
 // Make sure we can see specializations defined before the primary template.
-namespace N{ 
+namespace N{
   template<typename T> struct A0;
 }
 
@@ -97,7 +100,7 @@ namespace M {
   template<> struct ::A<long double>; // expected-error{{must occur at global scope}}
 }
 
-template<> struct N::B<char> { 
+template<> struct N::B<char> {
   int testf(int x) { return f(x); }
 };
 
@@ -138,9 +141,9 @@ namespace PR18009 {
 
   template <typename T> struct C {
     template <int N, int M> struct S;
-    template <int N> struct S<N, N ? **(T(*)[N])0 : 0> {}; // expected-error {{depends on a template parameter of the partial specialization}}
+    template <int N> struct S<N, N ? **(T(*)[N])0 : 0> {}; // ok
   };
-  C<int> c; // expected-note {{in instantiation of}}
+  C<int> c;
 
   template<int A> struct outer {
     template<int B, int C> struct inner {};
@@ -229,3 +232,64 @@ namespace DefaultArgVsPartialSpec {
   > struct S;
   template<typename T> struct S<T> {}; // expected-error {{non-type template argument specializes a template parameter with dependent type 'T'}}
 }
+
+namespace LateDefined {
+  template <class> struct A;
+  struct B {
+    typedef A<B> X;
+  };
+  template <> struct A<B> {
+    void f();
+  };
+  void A<B>::f() {}
+}
+
+#if __cplusplus >= 201402L
+namespace VarTemplateMismatch {
+  template<class> struct A {
+    template<bool> static const int x; // expected-note {{previous}}
+  };
+  template<> template<int> const int A<short>::x = 0;
+  // expected-error@-1 {{template non-type parameter has a different type 'int' in template redeclaration}}
+} // namespace VarTemplateMismatch
+
+namespace VarTemplateNoMember {
+  template<typename T> struct S {};
+  // expected-error@+1{{no member named 'foo' in 'VarTemplateNoMember::S<long>'}}
+  template<> template<typename U> constexpr int S<long>::foo;
+  // In C++14, these are definitions, not declarations, so they get a
+  // redefinition error.
+  // cxx14-error@+3{{redefinition of 'foo'}}
+  // cxx14-note@-4{{previous definition is here}}
+  // cxx17orlater-error@+1 {{must be initialized by a constant expression}}
+  template<> template<typename U> constexpr int S<long>::foo;
+  // cxx14-error@+2{{redefinition of 'foo'}}
+  // cxx14-note@-2{{previous definition is here}}
+  template<> template<typename U> constexpr int S<long>::foo;
+  // cxx14-error@+2{{redefinition of 'foo'}}
+  // cxx14-note@-2{{previous definition is here}}
+  template<> template<typename U> constexpr int S<long>::foo;
+  // cxx14-error@+2{{redefinition of 'foo'}}
+  // cxx14-note@-2{{previous definition is here}}
+  template<> template<typename U> constexpr int S<long>::foo;
+} // namespace VarTemplateNoMember
+#endif
+
+#if __cplusplus >= 201703L
+namespace ConstexprVarTemplateRedeclared {
+template<typename> struct A;
+struct SS {};
+template<>
+struct A<void> {
+  template<int> static inline SS value = {};
+};
+
+template<> inline constexpr SS A<void>::value<101> = {};
+template<> inline constexpr SS A<void>::value<101>;
+
+const SS& f()
+{
+  return A<void>::value<101>;
+}
+}
+#endif

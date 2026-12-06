@@ -1,4 +1,4 @@
-add_custom_target(libc-stdbit-tests)
+add_libc_testsuite(libc-stdbit-tests)
 
 set(prefixes
   leading_zeros
@@ -13,6 +13,8 @@ set(prefixes
   count_ones
   has_single_bit
   bit_width
+  bit_floor
+  bit_ceil
 )
 set(suffixes c s i l ll)
 foreach(prefix IN LISTS prefixes)

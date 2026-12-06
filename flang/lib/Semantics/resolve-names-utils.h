@@ -20,7 +20,6 @@
 #include "flang/Semantics/symbol.h"
 #include "flang/Semantics/type.h"
 #include "llvm/Support/raw_ostream.h"
-#include <forward_list>
 
 namespace Fortran::parser {
 class CharBlock;
@@ -50,11 +49,6 @@ parser::MessageFixedText WithSeverity(
 
 bool IsIntrinsicOperator(const SemanticsContext &, const SourceName &);
 bool IsLogicalConstant(const SemanticsContext &, const SourceName &);
-
-// Some intrinsic operators have more than one name (e.g. `operator(.eq.)` and
-// `operator(==)`). GetAllNames() returns them all, including symbolName.
-std::forward_list<std::string> GetAllNames(
-    const SemanticsContext &, const SourceName &);
 
 template <typename T>
 MaybeIntExpr EvaluateIntExpr(SemanticsContext &context, const T &expr) {
@@ -97,7 +91,12 @@ private:
 };
 
 // Analyze a parser::ArraySpec or parser::CoarraySpec
-ArraySpec AnalyzeArraySpec(SemanticsContext &, const parser::ArraySpec &);
+// A zero-size explicit-shape bounds array (F2023) declares a scalar; its
+// bounds are dropped from the shape but are still specification expressions,
+// appended to droppedBoundsToCheck so the caller can validate them during
+// declaration checking
+ArraySpec AnalyzeArraySpec(SemanticsContext &, const parser::ArraySpec &,
+    std::vector<Bound> &droppedBoundsToCheck);
 ArraySpec AnalyzeArraySpec(
     SemanticsContext &, const parser::ComponentArraySpec &);
 ArraySpec AnalyzeDeferredShapeSpecList(

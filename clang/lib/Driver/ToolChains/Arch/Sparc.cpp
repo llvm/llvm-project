@@ -8,71 +8,112 @@
 
 #include "Sparc.h"
 #include "clang/Driver/Driver.h"
-#include "clang/Driver/DriverDiagnostic.h"
-#include "clang/Driver/Options.h"
+#include "clang/Options/Options.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/SparcTargetParser.h"
 
 using namespace clang::driver;
 using namespace clang::driver::tools;
 using namespace clang;
 using namespace llvm::opt;
 
-const char *sparc::getSparcAsmModeForCPU(StringRef Name,
-                                         const llvm::Triple &Triple) {
-  if (Triple.getArch() == llvm::Triple::sparcv9) {
-    const char *DefV9CPU;
-
-    if (Triple.isOSLinux() || Triple.isOSFreeBSD() || Triple.isOSOpenBSD())
-      DefV9CPU = "-Av9a";
+// Add the VIS features from -m[no-]vis* or the OS defaults.
+static void getSparcVISFeatures(const llvm::Triple &Triple, const ArgList &Args,
+                                std::vector<StringRef> &Features) {
+  // Those OSes default to enabling VIS on 64-bit SPARC.
+  bool IsSparcV9ATarget =
+      (Triple.getArch() == llvm::Triple::sparcv9) &&
+      (Triple.isOSLinux() || Triple.isOSFreeBSD() || Triple.isOSOpenBSD());
+  bool IsSparcV9BTarget = Triple.isOSSolaris();
+  if (Arg *A = Args.getLastArg(options::OPT_mvis, options::OPT_mno_vis)) {
+    if (A->getOption().matches(options::OPT_mvis))
+      Features.push_back("+vis");
     else
-      DefV9CPU = "-Av9";
-
-    return llvm::StringSwitch<const char *>(Name)
-        .Case("niagara", "-Av9b")
-        .Case("niagara2", "-Av9b")
-        .Case("niagara3", "-Av9d")
-        .Case("niagara4", "-Av9d")
-        .Default(DefV9CPU);
-  } else {
-    return llvm::StringSwitch<const char *>(Name)
-        .Case("v8", "-Av8")
-        .Case("supersparc", "-Av8")
-        .Case("sparclite", "-Asparclite")
-        .Case("f934", "-Asparclite")
-        .Case("hypersparc", "-Av8")
-        .Case("sparclite86x", "-Asparclite")
-        .Case("sparclet", "-Asparclet")
-        .Case("tsc701", "-Asparclet")
-        .Case("v9", "-Av8plus")
-        .Case("ultrasparc", "-Av8plus")
-        .Case("ultrasparc3", "-Av8plus")
-        .Case("niagara", "-Av8plusb")
-        .Case("niagara2", "-Av8plusb")
-        .Case("niagara3", "-Av8plusd")
-        .Case("niagara4", "-Av8plusd")
-        .Case("ma2100", "-Aleon")
-        .Case("ma2150", "-Aleon")
-        .Case("ma2155", "-Aleon")
-        .Case("ma2450", "-Aleon")
-        .Case("ma2455", "-Aleon")
-        .Case("ma2x5x", "-Aleon")
-        .Case("ma2080", "-Aleon")
-        .Case("ma2085", "-Aleon")
-        .Case("ma2480", "-Aleon")
-        .Case("ma2485", "-Aleon")
-        .Case("ma2x8x", "-Aleon")
-        .Case("leon2", "-Av8")
-        .Case("at697e", "-Av8")
-        .Case("at697f", "-Av8")
-        .Case("leon3", "-Aleon")
-        .Case("ut699", "-Av8")
-        .Case("gr712rc", "-Aleon")
-        .Case("leon4", "-Aleon")
-        .Case("gr740", "-Aleon")
-        .Default("-Av8");
+      Features.push_back("-vis");
+  } else if (IsSparcV9ATarget) {
+    Features.push_back("+vis");
   }
+
+  if (Arg *A = Args.getLastArg(options::OPT_mvis2, options::OPT_mno_vis2)) {
+    if (A->getOption().matches(options::OPT_mvis2))
+      Features.push_back("+vis2");
+    else
+      Features.push_back("-vis2");
+  } else if (IsSparcV9BTarget) {
+    Features.push_back("+vis2");
+  }
+
+  if (Arg *A = Args.getLastArg(options::OPT_mvis3, options::OPT_mno_vis3)) {
+    if (A->getOption().matches(options::OPT_mvis3))
+      Features.push_back("+vis3");
+    else
+      Features.push_back("-vis3");
+  }
+}
+
+// Add +v8plus from -mv8plus or the OS default.
+static void getSparcV8PlusFeatures(const llvm::Triple &Triple,
+                                   const ArgList &Args,
+                                   std::vector<StringRef> &Features) {
+  bool IsSparcV8PlusTarget =
+      Triple.getArch() == llvm::Triple::sparc && Triple.isOSSolaris();
+  if (Arg *A = Args.getLastArg(options::OPT_mv8plus, options::OPT_mno_v8plus)) {
+    if (A->getOption().matches(options::OPT_mv8plus))
+      Features.push_back("+v8plus");
+  } else if (IsSparcV8PlusTarget) {
+    Features.push_back("+v8plus");
+  }
+}
+
+const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
+                                         const llvm::Triple &Triple) {
+  StringRef CPU = llvm::Sparc::getNormalizedSparcTargetCPU(Triple, Name);
+
+  // These have no target features of their own.
+  if (!Triple.isSPARC64()) {
+    if (const char *Mode =
+            llvm::StringSwitch<const char *>(CPU)
+                .Cases({"sparclite", "f934", "sparclite86x"}, "-Asparclite")
+                .Cases({"sparclet", "tsc701"}, "-Asparclet")
+                .Default(nullptr))
+      return Mode;
+  }
+
+  // Pick the architecture from the CPU's features and the -m flags that
+  // change them, so that the assembler accepts everything the compiler
+  // can emit.
+  llvm::StringMap<bool> Features =
+      llvm::Sparc::getSparcDefaultTargetFeatures(CPU).value_or(
+          llvm::StringMap<bool>());
+  std::vector<StringRef> FlagFeatures;
+  getSparcVISFeatures(Triple, Args, FlagFeatures);
+  getSparcV8PlusFeatures(Triple, Args, FlagFeatures);
+  for (StringRef F : FlagFeatures)
+    Features[F.drop_front()] = F.front() == '+';
+  auto Has = [&](StringRef F) { return Features.lookup(F); };
+
+  bool Is64Bit = Triple.isSPARC64();
+  if (Is64Bit || Has("v9")) {
+    if (Has("osa2011") || Has("crypto"))
+      return "-Asparc4";
+    if (Has("vis3") || Has("ua2007"))
+      return Is64Bit ? "-Av9d" : "-Av8plusd";
+    if (Has("vis2"))
+      return Is64Bit ? "-Av9b" : "-Av8plusb";
+    if (Has("vis"))
+      return Is64Bit ? "-Av9a" : "-Av8plusa";
+    return Is64Bit ? "-Av9" : "-Av8plus";
+  }
+
+  if (Has("hasleoncasa"))
+    return "-Aleon";
+  if (Has("v8plus"))
+    return "-Av8plus";
+  if (Has("soft-mul-div"))
+    return "-Av7";
+  return "-Av8";
 }
 
 sparc::FloatABI sparc::getSparcFloatABI(const Driver &D,
@@ -114,7 +155,7 @@ sparc::FloatABI sparc::getSparcFloatABI(const Driver &D,
 
 std::string sparc::getSparcTargetCPU(const Driver &D, const ArgList &Args,
                                      const llvm::Triple &Triple) {
-  if (const Arg *A = Args.getLastArg(clang::driver::options::OPT_mcpu_EQ)) {
+  if (const Arg *A = Args.getLastArg(options::OPT_mcpu_EQ)) {
     StringRef CPUName = A->getValue();
     if (CPUName == "native") {
       std::string CPU = std::string(llvm::sys::getHostCPUName());
@@ -125,22 +166,25 @@ std::string sparc::getSparcTargetCPU(const Driver &D, const ArgList &Args,
     return std::string(CPUName);
   }
 
-  if (Triple.getArch() == llvm::Triple::sparc && Triple.isOSSolaris())
+  if (Triple.getArch() == llvm::Triple::sparc &&
+      (Triple.isOSSolaris() || Triple.isOSLinux()))
     return "v9";
   return "";
 }
 
-void sparc::getSparcTargetFeatures(const Driver &D, const ArgList &Args,
+void sparc::getSparcTargetFeatures(const Driver &D, const llvm::Triple &Triple,
+                                   const ArgList &Args,
                                    std::vector<StringRef> &Features) {
   sparc::FloatABI FloatABI = sparc::getSparcFloatABI(D, Args);
   if (FloatABI == sparc::FloatABI::Soft)
     Features.push_back("+soft-float");
 
+  // The backend feature is the negative no-fsmuld.
   if (Arg *A = Args.getLastArg(options::OPT_mfsmuld, options::OPT_mno_fsmuld)) {
     if (A->getOption().matches(options::OPT_mfsmuld))
-      Features.push_back("+fsmuld");
+      Features.push_back("-no-fsmuld");
     else
-      Features.push_back("-fsmuld");
+      Features.push_back("+no-fsmuld");
   }
 
   if (Arg *A = Args.getLastArg(options::OPT_mpopc, options::OPT_mno_popc)) {
@@ -150,26 +194,7 @@ void sparc::getSparcTargetFeatures(const Driver &D, const ArgList &Args,
       Features.push_back("-popc");
   }
 
-  if (Arg *A = Args.getLastArg(options::OPT_mvis, options::OPT_mno_vis)) {
-    if (A->getOption().matches(options::OPT_mvis))
-      Features.push_back("+vis");
-    else
-      Features.push_back("-vis");
-  }
-
-  if (Arg *A = Args.getLastArg(options::OPT_mvis2, options::OPT_mno_vis2)) {
-    if (A->getOption().matches(options::OPT_mvis2))
-      Features.push_back("+vis2");
-    else
-      Features.push_back("-vis2");
-  }
-
-  if (Arg *A = Args.getLastArg(options::OPT_mvis3, options::OPT_mno_vis3)) {
-    if (A->getOption().matches(options::OPT_mvis3))
-      Features.push_back("+vis3");
-    else
-      Features.push_back("-vis3");
-  }
+  getSparcVISFeatures(Triple, Args, Features);
 
   if (Arg *A = Args.getLastArg(options::OPT_mhard_quad_float,
                                options::OPT_msoft_quad_float)) {
@@ -177,6 +202,14 @@ void sparc::getSparcTargetFeatures(const Driver &D, const ArgList &Args,
       Features.push_back("+hard-quad-float");
     else
       Features.push_back("-hard-quad-float");
+  }
+
+  getSparcV8PlusFeatures(Triple, Args, Features);
+
+  if (Args.hasFlag(options::OPT_mno_app_regs, options::OPT_mapp_regs, false)) {
+    Features.push_back("+reserve-g2");
+    Features.push_back("+reserve-g3");
+    Features.push_back("+reserve-g4");
   }
 
   if (Args.hasArg(options::OPT_ffixed_g1))
@@ -259,4 +292,17 @@ void sparc::getSparcTargetFeatures(const Driver &D, const ArgList &Args,
 
   if (Args.hasArg(options::OPT_ffixed_i5))
     Features.push_back("+reserve-i5");
+
+  if (Args.hasArg(options::OPT_mfix_gr712rc)) {
+    Features.push_back("+fix-tn0009");
+    Features.push_back("+fix-tn0011");
+    Features.push_back("+fix-tn0012");
+    Features.push_back("+fix-tn0013");
+  }
+
+  if (Args.hasArg(options::OPT_mfix_ut700)) {
+    Features.push_back("+fix-tn0009");
+    Features.push_back("+fix-tn0010");
+    Features.push_back("+fix-tn0013");
+  }
 }

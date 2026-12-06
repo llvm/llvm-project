@@ -18,11 +18,9 @@
 #include "llvm/MC/MCAsmInfo.h"
 
 namespace llvm {
-class MCAsmInfoGOFF : public MCAsmInfo {
-  virtual void anchor();
-
+class LLVM_ABI MCAsmInfoGOFF : public MCAsmInfo {
 protected:
-  MCAsmInfoGOFF();
+  MCAsmInfoGOFF(const MCTargetOptions &Options);
 };
 } // end namespace llvm
 

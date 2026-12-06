@@ -23,14 +23,14 @@ class MurMur2HashBuilder {
 
 public:
   explicit MurMur2HashBuilder(u32 Init = 0) { H = Seed ^ Init; }
-  void add(u32 K) {
+  __attribute__((no_sanitize("unsigned-integer-overflow"))) void add(u32 K) {
     K *= M;
     K ^= K >> R;
     K *= M;
     H *= M;
     H ^= K;
   }
-  u32 get() {
+  __attribute__((no_sanitize("unsigned-integer-overflow"))) u32 get() {
     u32 X = H;
     X ^= X >> 13;
     X *= M;
@@ -103,7 +103,7 @@ public:
   // Ensure that RingSize, RingMask and TabMask are set up in a way that
   // all accesses are within range of BufSize.
   bool isValid(uptr BufSize) const {
-    if (RingSize == 0 || !isPowerOfTwo(RingSize))
+    if (!isPowerOfTwo(RingSize))
       return false;
     uptr RingBytes = sizeof(atomic_u64) * RingSize;
     if (RingMask + 1 != RingSize)
@@ -198,6 +198,10 @@ public:
 
   void enable() NO_THREAD_SAFETY_ANALYSIS { RingEndMu.unlock(); }
 };
+
+// We need StackDepot to be aligned to 8-bytes so the ring we store after
+// is correctly assigned.
+static_assert(sizeof(StackDepot) % alignof(atomic_u64) == 0);
 
 } // namespace scudo
 

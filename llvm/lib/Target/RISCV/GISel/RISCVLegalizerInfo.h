@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_RISCV_RISCVMACHINELEGALIZER_H
 #define LLVM_LIB_TARGET_RISCV_RISCVMACHINELEGALIZER_H
 
+#include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerInfo.h"
 #include "llvm/CodeGen/Register.h"
 
@@ -25,7 +26,11 @@ class RISCVSubtarget;
 class RISCVLegalizerInfo : public LegalizerInfo {
   const RISCVSubtarget &STI;
   const unsigned XLen;
+  // Any-scalar XLen type, used in legality rules where it matches both i and f
+  // types of that size.
   const LLT sXLen;
+  // Integer XLen type, used when building new instructions.
+  const LLT iXLen;
 
 public:
   RISCVLegalizerInfo(const RISCVSubtarget &ST);
@@ -37,11 +42,24 @@ public:
                          MachineInstr &MI) const override;
 
 private:
-  bool shouldBeInConstantPool(APInt APImm, bool ShouldOptForSize) const;
-  bool legalizeShlAshrLshr(MachineInstr &MI, MachineIRBuilder &MIRBuilder,
-                           GISelChangeObserver &Observer) const;
+  bool shouldBeInConstantPool(const APInt &APImm, bool ShouldOptForSize) const;
 
+  bool legalizeBitreverse(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeFpRound(MachineInstr &MI, LegalizerHelper &Helper,
+                       MachineIRBuilder &MIRBuilder,
+                       LostDebugLocObserver &LocObserver) const;
+  bool legalizeBRJT(MachineInstr &MI, MachineIRBuilder &MIRBuilder) const;
   bool legalizeVAStart(MachineInstr &MI, MachineIRBuilder &MIRBuilder) const;
+  bool legalizeReadCounter(MachineInstr &MI, MachineIRBuilder &MIRBuilder,
+                           GISelChangeObserver &Observer) const;
+  bool legalizeVScale(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeExt(MachineInstr &MI, MachineIRBuilder &MIRBuilder) const;
+  bool legalizeSplatVector(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeExtractSubvector(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeInsertSubvector(MachineInstr &MI, LegalizerHelper &Helper,
+                               MachineIRBuilder &MIB) const;
+  bool legalizeLoadStore(MachineInstr &MI, LegalizerHelper &Helper,
+                         MachineIRBuilder &MIB) const;
 };
 } // end namespace llvm
 #endif

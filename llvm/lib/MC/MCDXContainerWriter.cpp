@@ -8,66 +8,60 @@
 
 #include "llvm/MC/MCDXContainerWriter.h"
 #include "llvm/BinaryFormat/DXContainer.h"
-#include "llvm/MC/MCAsmLayout.h"
 #include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCSection.h"
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Alignment.h"
-#include "llvm/Support/EndianStream.h"
 
 using namespace llvm;
 
-MCDXContainerTargetWriter::~MCDXContainerTargetWriter() {}
+static bool isSignaturePart(StringRef Name) {
+  return Name == "ISG1" || Name == "OSG1" || Name == "PSG1";
+}
 
-namespace {
-class DXContainerObjectWriter : public MCObjectWriter {
-  ::support::endian::Writer W;
+MCDXContainerTargetWriter::~MCDXContainerTargetWriter() = default;
 
-  /// The target specific DXContainer writer instance.
-  std::unique_ptr<MCDXContainerTargetWriter> TargetObjectWriter;
+MCDXContainerBaseWriter::~MCDXContainerBaseWriter() = default;
 
-public:
-  DXContainerObjectWriter(std::unique_ptr<MCDXContainerTargetWriter> MOTW,
-                          raw_pwrite_stream &OS)
-      : W(OS, llvm::endianness::little), TargetObjectWriter(std::move(MOTW)) {}
+bool MCDXContainerBaseWriter::shouldSkipSection(StringRef SectionName,
+                                                size_t SectionSize) {
+  // Skip empty and auxiliary sections.
+  return SectionSize == 0 || SectionName == PdbFileNameSectionName ||
+         SectionName == ModuleHashSectionName;
+}
 
-  ~DXContainerObjectWriter() override {}
+void MCDXContainerBaseWriter::write(raw_ostream &OS, const Triple &TT) {
+  ArrayRef<MCDXContainerPart> Parts = collectParts();
 
-private:
-  void recordRelocation(MCAssembler &Asm, const MCAsmLayout &Layout,
-                        const MCFragment *Fragment, const MCFixup &Fixup,
-                        MCValue Target, uint64_t &FixedValue) override {}
+  support::endian::Writer W(OS, llvm::endianness::little);
 
-  void executePostLayoutBinding(MCAssembler &Asm,
-                                const MCAsmLayout &Layout) override {}
-
-  uint64_t writeObject(MCAssembler &Asm, const MCAsmLayout &Layout) override;
-};
-} // namespace
-
-uint64_t DXContainerObjectWriter::writeObject(MCAssembler &Asm,
-                                              const MCAsmLayout &Layout) {
   // Start the file size as the header plus the size of the part offsets.
   // Presently DXContainer files usually contain 7-10 parts. Reserving space for
   // 16 part offsets gives us a little room for growth.
   llvm::SmallVector<uint64_t, 16> PartOffsets;
   uint64_t PartOffset = 0;
-  for (const MCSection &Sec : Asm) {
-    uint64_t SectionSize = Layout.getSectionAddressSize(&Sec);
-    // Skip empty sections.
-    if (SectionSize == 0)
-      continue;
+  bool HasPrivate = false;
+  for (const MCDXContainerPart &Part : Parts) {
+    if (HasPrivate)
+      reportFatalInternalError(
+          "PRIV must be the last section in a DXContainer");
+    if (Part.Name == "PRIV")
+      HasPrivate = true;
 
+    uint64_t SectionSize = Part.Data.size();
     assert(SectionSize < std::numeric_limits<uint32_t>::max() &&
            "Section size too large for DXContainer");
 
     PartOffsets.push_back(PartOffset);
+    // Signature writers supply their validator-dependent padding. Parts must
+    // remain contiguous even when a legacy signature is not dword-aligned.
+    if (!HasPrivate && !isSignaturePart(Part.Name))
+      SectionSize = alignTo(SectionSize, Align(4));
     PartOffset += sizeof(dxbc::PartHeader) + SectionSize;
-    PartOffset = alignTo(PartOffset, Align(4ul));
     // The DXIL part also writes a program header, so we need to include its
     // size when computing the offset for a part after the DXIL part.
-    if (Sec.getName() == "DXIL")
+    if (dxbc::isProgramPart(Part.Name))
       PartOffset += sizeof(dxbc::ProgramHeader);
   }
   assert(PartOffset < std::numeric_limits<uint32_t>::max() &&
@@ -94,32 +88,32 @@ uint64_t DXContainerObjectWriter::writeObject(MCAssembler &Asm,
   for (uint64_t Offset : PartOffsets)
     W.write<uint32_t>(static_cast<uint32_t>(PartStart + Offset));
 
-  for (const MCSection &Sec : Asm) {
-    uint64_t SectionSize = Layout.getSectionAddressSize(&Sec);
-    // Skip empty sections.
-    if (SectionSize == 0)
-      continue;
-
+  for (const MCDXContainerPart &Part : Parts) {
+    uint64_t SectionSize = Part.Data.size();
     unsigned Start = W.OS.tell();
     // Write section header.
-    W.write<char>(ArrayRef<char>(Sec.getName().data(), 4));
+    W.write<char>(ArrayRef<char>(Part.Name.data(), 4));
 
     uint64_t PartSize = SectionSize;
 
-    if (Sec.getName() == "DXIL")
+    if (dxbc::isProgramPart(Part.Name))
       PartSize += sizeof(dxbc::ProgramHeader);
-    // DXContainer parts should be 4-byte aligned.
-    PartSize = alignTo(PartSize, Align(4));
+    // Signature payloads include padding only for validator 1.7 and later.
+    bool IsPrivate = Part.Name == "PRIV";
+    bool IsSignature = isSignaturePart(Part.Name);
+    if (!IsPrivate && !IsSignature)
+      PartSize = alignTo(PartSize, Align(4));
     W.write<uint32_t>(static_cast<uint32_t>(PartSize));
-    if (Sec.getName() == "DXIL") {
+    if (dxbc::isProgramPart(Part.Name)) {
       dxbc::ProgramHeader Header;
       memset(reinterpret_cast<void *>(&Header), 0, sizeof(dxbc::ProgramHeader));
 
-      const Triple &TT = Asm.getContext().getTargetTriple();
       VersionTuple Version = TT.getOSVersion();
-      Header.MajorVersion = static_cast<uint8_t>(Version.getMajor());
-      if (Version.getMinor())
-        Header.MinorVersion = static_cast<uint8_t>(*Version.getMinor());
+      uint8_t MajorVersion = static_cast<uint8_t>(Version.getMajor());
+      uint8_t MinorVersion =
+          static_cast<uint8_t>(Version.getMinor().value_or(0));
+      Header.Version =
+          dxbc::ProgramHeader::getVersion(MajorVersion, MinorVersion);
       if (TT.hasEnvironment())
         Header.ShaderKind =
             static_cast<uint16_t>(TT.getEnvironment() - Triple::Pixel);
@@ -127,6 +121,9 @@ uint64_t DXContainerObjectWriter::writeObject(MCAssembler &Asm,
       // The program header's size field is in 32-bit words.
       Header.Size = (SectionSize + sizeof(dxbc::ProgramHeader) + 3) / 4;
       memcpy(Header.Bitcode.Magic, "DXIL", 4);
+      VersionTuple DXILVersion = TT.getDXILVersion();
+      Header.Bitcode.MajorVersion = DXILVersion.getMajor();
+      Header.Bitcode.MinorVersion = DXILVersion.getMinor().value_or(0);
       Header.Bitcode.Offset = sizeof(dxbc::BitcodeHeader);
       Header.Bitcode.Size = SectionSize;
       if (sys::IsBigEndianHost)
@@ -134,14 +131,45 @@ uint64_t DXContainerObjectWriter::writeObject(MCAssembler &Asm,
       W.write<char>(ArrayRef<char>(reinterpret_cast<char *>(&Header),
                                    sizeof(dxbc::ProgramHeader)));
     }
-    Asm.writeSectionData(W.OS, &Sec, Layout);
-    unsigned Size = W.OS.tell() - Start;
-    W.OS.write_zeros(offsetToAlignment(Size, Align(4)));
+    W.write<char>(Part.Data);
+    if (!IsPrivate && !IsSignature) {
+      unsigned Size = W.OS.tell() - Start;
+      W.OS.write_zeros(offsetToAlignment(Size, Align(4)));
+    }
   }
-  return 0;
 }
 
-std::unique_ptr<MCObjectWriter> llvm::createDXContainerObjectWriter(
-    std::unique_ptr<MCDXContainerTargetWriter> MOTW, raw_pwrite_stream &OS) {
-  return std::make_unique<DXContainerObjectWriter>(std::move(MOTW), OS);
+void DXContainerObjectWriter::clearParts() {
+  Parts.clear();
+  SectionBuffers.clear();
+}
+
+ArrayRef<MCDXContainerPart> DXContainerObjectWriter::collectParts() {
+  clearParts();
+  for (const MCSection &Sec : *Asm) {
+    if (shouldSkipSection(Sec.getName(), Asm->getSectionAddressSize(Sec)))
+      continue;
+
+    SectionBuffers.emplace_back();
+    raw_svector_ostream OS(SectionBuffers.back());
+    Asm->writeSectionData(OS, &Sec);
+    Parts.push_back({Sec.getName(), StringRef(SectionBuffers.back())});
+  }
+  return Parts;
+}
+
+bool DXContainerObjectWriter::shouldSkipSection(StringRef SectionName,
+                                                size_t SectionSize) {
+  if (TargetObjectWriter->shouldSkipSection(SectionName))
+    return true;
+  if (SectionName == "SRCI")
+    return true;
+  return MCDXContainerBaseWriter::shouldSkipSection(SectionName, SectionSize);
+}
+
+uint64_t DXContainerObjectWriter::writeObject() {
+  write(W.OS, getContext().getTargetTriple());
+  clearParts();
+
+  return 0;
 }

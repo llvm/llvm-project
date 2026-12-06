@@ -18,11 +18,18 @@
 
 namespace llvm {
 
-class MCAsmInfoDarwin : public MCAsmInfo {
+class LLVM_ABI MCAsmInfoDarwin : public MCAsmInfo {
 public:
-  explicit MCAsmInfoDarwin();
+  explicit MCAsmInfoDarwin(const MCTargetOptions &Options);
 
-  bool isSectionAtomizableBySymbols(const MCSection &Section) const override;
+  static void printSwitchToSectionImpl(const MCAsmInfo &, const MCSection &,
+                                       uint32_t, const Triple &,
+                                       raw_ostream &OS);
+
+  /// True if the section is atomized using the symbols in it.
+  /// This is false if the section is atomized based on its contents (MachO' __TEXT,__cstring for
+  /// example).
+  static bool isSectionAtomizableBySymbols(const MCSection &Section);
 };
 
 } // end namespace llvm

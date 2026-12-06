@@ -40,8 +40,9 @@ protected:
 
     AT = ArrayType::get(PointerType::getUnqual(Ctx), 3);
 
-    GV = new GlobalVariable(*M.get(), AT, false /*=isConstant*/,
-                            GlobalValue::InternalLinkage, nullptr,"switch.bas");
+    GV =
+        new GlobalVariable(*M, AT, false /*=isConstant*/,
+                           GlobalValue::InternalLinkage, nullptr, "switch.bas");
 
     // Global Initializer
     std::vector<Constant *> Init;
@@ -72,7 +73,7 @@ protected:
   BasicBlock *ExitBB;
 };
 
-static void expectNoDiags(const DiagnosticInfo &DI, void *C) {
+static void expectNoDiags(const DiagnosticInfo *DI, void *C) {
   llvm_unreachable("expectNoDiags called!");
 }
 
@@ -105,10 +106,10 @@ TEST_F(LinkModuleTest, BlockAddress) {
   const GlobalVariable *LinkedGV = LinkedModule->getNamedGlobal("switch.bas");
   const Constant *Init = LinkedGV->getInitializer();
 
-  // @switch.bas = internal global [3 x i8*]
-  //   [i8* blockaddress(@ba_func, %switch.case.1),
-  //    i8* blockaddress(@ba_func, %switch.case.2),
-  //    i8* inttoptr (i32 1 to i8*)]
+  // @switch.bas = internal global [3 x ptr]
+  //   [ptr blockaddress(@ba_func, %switch.case.1),
+  //    ptr blockaddress(@ba_func, %switch.case.2),
+  //    ptr inttoptr (i32 1 to ptr)]
 
   ArrayType *AT = ArrayType::get(PointerType::getUnqual(Ctx), 3);
   EXPECT_EQ(AT, Init->getType());
@@ -159,7 +160,7 @@ static Module *getInternal(LLVMContext &Ctx) {
   IRBuilder<> Builder(BB);
   Builder.CreateRetVoid();
 
-  StructType *STy = StructType::create(Ctx, PointerType::get(FTy, 0));
+  StructType *STy = StructType::create(Ctx, PointerType::get(Ctx, 0));
 
   GlobalVariable *GV =
       new GlobalVariable(*InternalM, STy, false /*=isConstant*/,
@@ -200,6 +201,44 @@ TEST_F(LinkModuleTest, TypeMerge) {
 
   EXPECT_EQ(M1->getNamedGlobal("t1")->getType(),
             M1->getNamedGlobal("t2")->getType());
+}
+
+TEST_F(LinkModuleTest, TypeMergeSameType) {
+  IRBuilder<> Builder(EntryBB);
+
+  // Create a type in the context, shared between modules
+  Type *SharedTy = StructType::create(Ctx, {Builder.getInt32Ty()}, "SharedTy");
+
+  // Use it in the first module
+  Value *Load = Builder.CreateLoad(SharedTy, GV, "load");
+  Builder.CreateRet(Load);
+
+  std::unique_ptr<Module> NewMod =
+      std::make_unique<Module>("MySecondModule", Ctx);
+  Ctx.setDiagnosticHandlerCallBack(expectNoDiags);
+
+  // Create another type, only for the second module.
+  // When linking, this one will be merged with SharedTy from the first module.
+  Type *Ty2 = StructType::create(Ctx, {Builder.getInt32Ty()}, "Ty2");
+  // define ptr @func2(%Ty2 %0, %SharedTy %1)
+  FunctionType *FTy = FunctionType::get(Builder.getInt32Ty(), {Ty2, SharedTy},
+                                        false /*=isVarArg*/);
+  Function *F2 =
+      Function::Create(FTy, Function::ExternalLinkage, "func2", NewMod.get());
+  BasicBlock *EntryBB2 = BasicBlock::Create(Ctx, "entry", F2);
+  Builder.SetInsertPoint(EntryBB2);
+  Builder.CreateRet(Builder.getInt32(2));
+
+  // Linking the modules previously asserted when mapping types.
+  Linker::linkModules(*M, std::move(NewMod));
+
+  // Make sure the linked module looks somewhat like expected, having func2 with
+  // merged argument types.
+  EXPECT_EQ(M->getFunction("func2")->getFunctionType()->getParamType(0),
+            SharedTy);
+  EXPECT_EQ(M->getFunction("func2")->getFunctionType()->getParamType(1),
+            SharedTy);
+  EXPECT_EQ(SharedTy->getStructName(), "SharedTy");
 }
 
 TEST_F(LinkModuleTest, NewCAPISuccess) {
@@ -357,7 +396,7 @@ TEST_F(LinkModuleTest, RemangleIntrinsics) {
   // types, so they must be uniquified by linker. Check that they use the same
   // intrinsic definition.
   Function *F = Foo->getFunction("llvm.ssa.copy.s_struct.rtx_defs");
-  ASSERT_EQ(F->getNumUses(), (unsigned)2);
+  ASSERT_TRUE(F->hasNUses(2));
 }
 
 } // end anonymous namespace

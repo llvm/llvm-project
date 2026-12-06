@@ -9,9 +9,11 @@
 #include "IRNumbering.h"
 #include "mlir/Bytecode/BytecodeImplementation.h"
 #include "mlir/Bytecode/BytecodeOpInterface.h"
+#include "mlir/Bytecode/BytecodeWriter.h"
 #include "mlir/Bytecode/Encoding.h"
 #include "mlir/IR/AsmState.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/Location.h"
 #include "mlir/IR/OpDefinition.h"
 
 using namespace mlir;
@@ -49,6 +51,7 @@ struct IRNumberingState::NumberingDialectWriter : public DialectBytecodeWriter {
   }
   void writeOwnedBlob(ArrayRef<char> blob) override {}
   void writeOwnedBool(bool value) override {}
+  void writeUnownedBlob(ArrayRef<char> blob) override {}
 
   int64_t getBytecodeVersion() const override {
     return state.getDesiredBytecodeVersion();
@@ -196,6 +199,13 @@ IRNumberingState::IRNumberingState(Operation *op,
   finalizeDialectResourceNumberings(op);
 }
 
+unsigned IRNumberingState::getNumber(Location loc) {
+  if (config.shouldElideLocations()) {
+    return getNumber(Attribute(UnknownLoc::get(loc.getContext())));
+  }
+  return getNumber(Attribute(loc));
+}
+
 void IRNumberingState::computeGlobalNumberingState(Operation *rootOp) {
   // A simple state struct tracking data used when walking operations.
   struct StackState {
@@ -306,8 +316,16 @@ void IRNumberingState::computeGlobalNumberingState(Operation *rootOp) {
   });
 }
 
+void IRNumberingState::number(Location loc) {
+  if (config.shouldElideLocations()) {
+    number(Attribute(UnknownLoc::get(loc.getContext())));
+  } else {
+    number(Attribute(loc));
+  }
+}
+
 void IRNumberingState::number(Attribute attr) {
-  auto it = attrs.insert({attr, nullptr});
+  auto it = attrs.try_emplace(attr);
   if (!it.second) {
     ++it.first->second->refCount;
     return;
@@ -424,22 +442,30 @@ void IRNumberingState::number(Operation &op) {
     number(result.getType());
   }
 
-  // Only number the operation's dictionary if it isn't empty.
-  DictionaryAttr dictAttr = op.getDiscardableAttrDictionary();
   // Prior to a version with native property encoding, or when properties are
   // not used, we need to number also the merged dictionary containing both the
   // inherent and discardable attribute.
-  if (config.getDesiredBytecodeVersion() <
+  DictionaryAttr dictAttr;
+  if (config.getDesiredBytecodeVersion() >=
           bytecode::kNativePropertiesEncoding ||
-      !op.getPropertiesStorage()) {
-    dictAttr = op.getAttrDictionary();
+      !op.getPropertiesStorage())
+    dictAttr = op.getRawDictionaryAttrs();
+  else {
+    NamedAttrList attrs;
+    op.getName().walkInherentAttrs(&op, [&](StringRef name, Attribute &attr) {
+      attrs.append(name, attr);
+    });
+    attrs.append(op.getDiscardableAttrDictionary().getValue());
+    dictAttr = attrs.getDictionary(op.getContext());
   }
+  // Only number the operation's dictionary if it isn't empty.
   if (!dictAttr.empty())
     number(dictAttr);
 
   // Visit the operation properties (if any) to make sure referenced attributes
   // are numbered.
-  if (config.getDesiredBytecodeVersion() >= bytecode::kNativePropertiesEncoding &&
+  if (config.getDesiredBytecodeVersion() >=
+          bytecode::kNativePropertiesEncoding &&
       op.getPropertiesStorageSize()) {
     if (op.isRegistered()) {
       // Operation that have properties *must* implement this interface.
@@ -474,7 +500,7 @@ void IRNumberingState::number(OperationName opName) {
 }
 
 void IRNumberingState::number(Type type) {
-  auto it = types.insert({type, nullptr});
+  auto it = types.try_emplace(type);
   if (!it.second) {
     ++it.first->second->refCount;
     return;
@@ -494,29 +520,29 @@ void IRNumberingState::number(Type type) {
   numbering->dialect = &numberDialect(&type.getDialect());
 
   // If this type will be emitted using the bytecode format, perform a dummy
-  // writing to number any nested components.
-  // TODO: We don't allow custom encodings for mutable types right now.
-  if (!type.hasTrait<TypeTrait::IsMutable>()) {
-    // Try overriding emission with callbacks.
-    for (const auto &callback : config.getTypeWriterCallbacks()) {
-      NumberingDialectWriter writer(*this, config.getDialectVersionMap());
-      // The client has the ability to override the group name through the
-      // callback.
-      std::optional<StringRef> groupNameOverride;
-      if (succeeded(callback->write(type, groupNameOverride, writer))) {
-        if (groupNameOverride.has_value())
-          numbering->dialect = &numberDialect(*groupNameOverride);
-        return;
-      }
+  // writing to number any nested components. Mutable types are allowed: the
+  // numbering above inserts `type` into the map *before* this point, so a
+  // nested reference back to it hits the early return at the top of this
+  // function, and the reader side breaks the same cycle with
+  // DialectBytecodeReader::tryStartCyclicRead.
+  // Try overriding emission with callbacks.
+  for (const auto &callback : config.getTypeWriterCallbacks()) {
+    NumberingDialectWriter writer(*this, config.getDialectVersionMap());
+    // The client has the ability to override the group name through the
+    // callback.
+    std::optional<StringRef> groupNameOverride;
+    if (succeeded(callback->write(type, groupNameOverride, writer))) {
+      if (groupNameOverride.has_value())
+        numbering->dialect = &numberDialect(*groupNameOverride);
+      return;
     }
+  }
 
-    // If this attribute will be emitted using the bytecode format, perform a
-    // dummy writing to number any nested components.
-    if (const auto *interface = numbering->dialect->interface) {
-      NumberingDialectWriter writer(*this, config.getDialectVersionMap());
-      if (succeeded(interface->writeType(type, writer)))
-        return;
-    }
+  // Otherwise, try the dialect bytecode interface.
+  if (const auto *interface = numbering->dialect->interface) {
+    NumberingDialectWriter writer(*this, config.getDialectVersionMap());
+    if (succeeded(interface->writeType(type, writer)))
+      return;
   }
   // If this type will be emitted using the fallback, number the nested dialect
   // resources. We don't number everything (e.g. no nested attributes/types),

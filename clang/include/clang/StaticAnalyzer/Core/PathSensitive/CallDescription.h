@@ -27,27 +27,53 @@ class IdentifierInfo;
 
 namespace clang {
 namespace ento {
+/// The properties of a function declaration that determine whether it is a C
+/// library function with a given name. They are computed on first use, so
+/// matching a function against many names computes each at most once.
+class CLibraryFunctionInfo {
+  const FunctionDecl *const FD;
+  std::optional<unsigned> BuiltinID;
+  std::optional<std::string> BuiltinName;
+  std::optional<bool> IsPredefinedLibFunction;
+  std::optional<bool> IsCLibraryDecl;
+
+  unsigned getBuiltinID();
+  /// Must only be called if getBuiltinID() is not 0.
+  StringRef getBuiltinName();
+  /// Returns true if the builtin is a predefined library function (e.g.
+  /// getlogin_r). Must only be called if getBuiltinID() is not 0.
+  bool isPredefinedLibFunction();
+  /// Returns true if the function has an identifier, it is in the top-level
+  /// or the \c std namespace, and it is externally visible or inline.
+  bool isCLibraryDecl();
+
+public:
+  explicit CLibraryFunctionInfo(const FunctionDecl *FD) : FD(FD) {}
+
+  /// Implements CheckerContext::isCLibraryFunction(FD, Name).
+  bool isCLibraryFunction(StringRef Name);
+};
+
 /// A `CallDescription` is a pattern that can be used to _match_ calls
 /// based on the qualified name and the argument/parameter counts.
 class CallDescription {
 public:
   enum class Mode {
-    /// Match calls to functions from the C standard library. On some platforms
-    /// some functions may be implemented as macros that expand to calls to
-    /// built-in variants of the given functions, so in this mode we use some
-    /// heuristics to recognize these implementation-defined variants:
-    ///  - We also accept calls where the name is derived from the specified
-    ///    name by adding "__builtin" or similar prefixes/suffixes.
-    ///  - We also accept calls where the number of arguments or parameters is
-    ///    greater than the specified value.
+    /// Match calls to functions from the C standard library. This also
+    /// recognizes builtin variants whose name is derived by adding
+    /// "__builtin", "__inline" or similar prefixes or suffixes; but only
+    /// matches functions that are externally visible and are declared either
+    /// directly within a TU or in the namespace 'std'.
     /// For the exact heuristics, see CheckerContext::isCLibraryFunction().
-    /// Note that functions whose declaration context is not a TU (e.g.
-    /// methods, functions in namespaces) are not accepted as C library
-    /// functions.
-    /// FIXME: If I understand it correctly, this discards calls where C++ code
-    /// refers a C library function through the namespace `std::` via headers
-    /// like <cstdlib>.
     CLibrary,
+
+    /// An extended version of the `CLibrary` mode that also matches the
+    /// hardened variants like __FOO_chk() and __builtin__FOO_chk() that take
+    /// additional arguments compared to the "regular" function FOO().
+    /// This is not the default behavior of `CLibrary` because in this case the
+    /// checker code must be prepared to handle the different parametrization.
+    /// For the exact heuristics, see CheckerContext::isHardenedVariantOf().
+    CLibraryMaybeHardened,
 
     /// Matches "simple" functions that are not methods. (Static methods are
     /// methods.)
@@ -57,9 +83,10 @@ public:
     /// overloaded operator, a constructor or a destructor).
     CXXMethod,
 
-    /// Match any CallEvent that is not an ObjCMethodCall.
-    /// FIXME: Previously this was the default behavior of CallDescription, but
-    /// its use should be replaced by a more specific mode almost everywhere.
+    /// Match any CallEvent that is not an ObjCMethodCall. This should not be
+    /// used when the checker looks for a concrete function (and knows whether
+    /// it is a method); but GenericTaintChecker uses this mode to match
+    /// functions whose name was configured by the user.
     Unspecified,
 
     /// FIXME: Add support for ObjCMethodCall events (I'm not adding it because
@@ -79,6 +106,21 @@ private:
   MaybeCount RequiredArgs;
   MaybeCount RequiredParams;
   Mode MatchAs;
+
+  template <typename T> friend class CallDescriptionMap;
+
+  /// The properties of a call that are needed for matching it. They are
+  /// computed once when a call is matched against many CallDescriptions, to
+  /// avoid repeated virtual calls like CallEvent::getDecl().
+  struct Callee {
+    const FunctionDecl *FD = nullptr;
+    size_t ArgCount = 0;
+    size_t ParamCount = 0;
+    bool IsMethod = false;
+
+    explicit Callee(const CallEvent &Call);
+    explicit Callee(const CallExpr &CE);
+  };
 
 public:
   /// Constructs a CallDescription object.
@@ -100,13 +142,6 @@ public:
   CallDescription(Mode MatchAs, ArrayRef<StringRef> QualifiedName,
                   MaybeCount RequiredArgs = std::nullopt,
                   MaybeCount RequiredParams = std::nullopt);
-
-  /// Construct a CallDescription with default flags.
-  CallDescription(ArrayRef<StringRef> QualifiedName,
-                  MaybeCount RequiredArgs = std::nullopt,
-                  MaybeCount RequiredParams = std::nullopt);
-
-  CallDescription(std::nullptr_t) = delete;
 
   /// Get the name of the function that this object matches.
   StringRef getFunctionName() const { return QualifiedName.back(); }
@@ -159,7 +194,7 @@ public:
   /// exists only when that is not available, for example, when _only_
   /// syntactic check is done on a piece of code.
   ///
-  /// Also, StdLibraryFunctionsChecker::Signature is likely a better candicade
+  /// Also, StdLibraryFunctionsChecker::Signature is likely a better candidate
   /// for syntactic only matching if you are writing a new checker. This is
   /// handy if a CallDescriptionMap is already there.
   ///
@@ -189,8 +224,10 @@ public:
   /// @}
 
 private:
-  bool matchesImpl(const FunctionDecl *Callee, size_t ArgCount,
-                   size_t ParamCount) const;
+  bool matchesImpl(const Callee &C, CLibraryFunctionInfo &CLib) const;
+
+  bool matchNameOnly(const NamedDecl *ND) const;
+  bool matchQualifiedNameParts(const Decl *D) const;
 };
 
 /// An immutable map from CallDescriptions to arbitrary data. Provides a unified
@@ -224,20 +261,14 @@ public:
   CallDescriptionMap &operator=(CallDescriptionMap &&) = default;
 
   [[nodiscard]] const T *lookup(const CallEvent &Call) const {
-    // Slow path: linear lookup.
-    // TODO: Implement some sort of fast path.
-    for (const std::pair<CallDescription, T> &I : LinearMap)
-      if (I.first.matches(Call))
-        return &I.second;
-
-    return nullptr;
+    return lookupImpl(CallDescription::Callee(Call));
   }
 
   /// When available, always prefer lookup with a CallEvent! This function
   /// exists only when that is not available, for example, when _only_
   /// syntactic check is done on a piece of code.
   ///
-  /// Also, StdLibraryFunctionsChecker::Signature is likely a better candicade
+  /// Also, StdLibraryFunctionsChecker::Signature is likely a better candidate
   /// for syntactic only matching if you are writing a new checker. This is
   /// handy if a CallDescriptionMap is already there.
   ///
@@ -246,10 +277,20 @@ public:
   /// CallEvent::getNumArgs), the called function if it was called through a
   /// function pointer, and other information not available syntactically.
   [[nodiscard]] const T *lookupAsWritten(const CallExpr &Call) const {
+    return lookupImpl(CallDescription::Callee(Call));
+  }
+
+private:
+  const T *lookupImpl(const CallDescription::Callee &C) const {
+    // Null for ObjC messages, blocks and calls of unknown function pointers.
+    if (!C.FD)
+      return nullptr;
+
+    CLibraryFunctionInfo CLib(C.FD);
     // Slow path: linear lookup.
     // TODO: Implement some sort of fast path.
     for (const std::pair<CallDescription, T> &I : LinearMap)
-      if (I.first.matchesAsWritten(Call))
+      if (I.first.matchesImpl(C, CLib))
         return &I.second;
 
     return nullptr;
@@ -278,7 +319,7 @@ public:
   /// exists only when that is not available, for example, when _only_
   /// syntactic check is done on a piece of code.
   ///
-  /// Also, StdLibraryFunctionsChecker::Signature is likely a better candicade
+  /// Also, StdLibraryFunctionsChecker::Signature is likely a better candidate
   /// for syntactic only matching if you are writing a new checker. This is
   /// handy if a CallDescriptionMap is already there.
   ///

@@ -1,4 +1,4 @@
-# RUN: llc -march=x86-64 -run-pass none -o - %s | FileCheck %s
+# RUN: llc -mtriple=x86_64 -run-pass none -o - %s | FileCheck %s
 # This test ensures that the MIR parser parses the cfi offset operands
 # correctly.
 
@@ -13,7 +13,6 @@
 ...
 ---
 name:            test
-tracksRegLiveness: true
 frameInfo:
   stackSize:       4040
 stack:

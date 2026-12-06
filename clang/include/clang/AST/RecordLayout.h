@@ -18,8 +18,8 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/Basic/LLVM.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/SortedVectorMap.h"
 #include <cassert>
 #include <cstdint>
 
@@ -56,7 +56,8 @@ public:
     bool hasVtorDisp() const { return HasVtorDisp; }
   };
 
-  using VBaseOffsetsMapTy = llvm::DenseMap<const CXXRecordDecl *, VBaseInfo>;
+  using VBaseOffsetsMapTy =
+      llvm::SortedVectorMap<const CXXRecordDecl *, VBaseInfo>;
 
 private:
   friend class ASTContext;
@@ -75,13 +76,18 @@ private:
   // performance or backwards compatibility preserving (e.g. AIX-ABI).
   CharUnits PreferredAlignment;
 
-  // UnadjustedAlignment - Maximum of the alignments of the record members in
-  // characters.
+  // UnadjustedAlignment - Alignment of record in characters before alignment
+  // adjustments. Maximum of the alignments of the record members and base
+  // classes in characters.
   CharUnits UnadjustedAlignment;
 
   /// RequiredAlignment - The required alignment of the object.  In the MS-ABI
   /// the __declspec(align()) trumps #pramga pack and must always be obeyed.
   CharUnits RequiredAlignment;
+
+  /// Natural alignment of pragma-pack-resistant fields (vectors, x87 fp80),
+  /// or zero if none.
+  CharUnits PragmaPackResistantAlignment;
 
   /// FieldOffsets - Array of field offsets in bits.
   ASTVector<uint64_t> FieldOffsets;
@@ -95,6 +101,12 @@ private:
     /// NonVirtualAlignment - The non-virtual alignment (in chars) of an object,
     /// which is the alignment of the object without virtual bases.
     CharUnits NonVirtualAlignment;
+
+    /// NonRequiredNVAlignment - The non-virtual alignment (in chars) of an
+    /// object ignoring any over-alignment imposed via `alignas` /
+    /// `__declspec(align)` (i.e. the record's required alignment) on the record
+    /// or its bases.
+    CharUnits NonRequiredNVAlignment;
 
     /// PreferredNVAlignment - The preferred non-virtual alignment (in chars) of
     /// an object, which is the preferred alignment of the object without
@@ -134,8 +146,8 @@ private:
     /// BaseSharingVBPtr - The base we share vbptr with.
     const CXXRecordDecl *BaseSharingVBPtr;
 
-    /// FIXME: This should really use a SmallPtrMap, once we have one in LLVM :)
-    using BaseOffsetsMapTy = llvm::DenseMap<const CXXRecordDecl *, CharUnits>;
+    using BaseOffsetsMapTy =
+        llvm::SortedVectorMap<const CXXRecordDecl *, CharUnits>;
 
     /// BaseOffsets - Contains a map from base classes to their offset.
     BaseOffsetsMapTy BaseOffsets;
@@ -150,25 +162,25 @@ private:
 
   ASTRecordLayout(const ASTContext &Ctx, CharUnits size, CharUnits alignment,
                   CharUnits preferredAlignment, CharUnits unadjustedAlignment,
-                  CharUnits requiredAlignment, CharUnits datasize,
+                  CharUnits requiredAlignment,
+                  CharUnits pragmaPackResistantAlignment, CharUnits datasize,
                   ArrayRef<uint64_t> fieldoffsets);
 
   using BaseOffsetsMapTy = CXXRecordLayoutInfo::BaseOffsetsMapTy;
 
   // Constructor for C++ records.
-  ASTRecordLayout(const ASTContext &Ctx, CharUnits size, CharUnits alignment,
-                  CharUnits preferredAlignment, CharUnits unadjustedAlignment,
-                  CharUnits requiredAlignment, bool hasOwnVFPtr,
-                  bool hasExtendableVFPtr, CharUnits vbptroffset,
-                  CharUnits datasize, ArrayRef<uint64_t> fieldoffsets,
-                  CharUnits nonvirtualsize, CharUnits nonvirtualalignment,
-                  CharUnits preferrednvalignment,
-                  CharUnits SizeOfLargestEmptySubobject,
-                  const CXXRecordDecl *PrimaryBase, bool IsPrimaryBaseVirtual,
-                  const CXXRecordDecl *BaseSharingVBPtr,
-                  bool EndsWithZeroSizedObject, bool LeadsWithZeroSizedBase,
-                  const BaseOffsetsMapTy &BaseOffsets,
-                  const VBaseOffsetsMapTy &VBaseOffsets);
+  ASTRecordLayout(
+      const ASTContext &Ctx, CharUnits size, CharUnits alignment,
+      CharUnits preferredAlignment, CharUnits unadjustedAlignment,
+      CharUnits requiredAlignment, CharUnits pragmaPackResistantAlignment,
+      bool hasOwnVFPtr, bool hasExtendableVFPtr, CharUnits vbptroffset,
+      CharUnits datasize, ArrayRef<uint64_t> fieldoffsets,
+      CharUnits nonvirtualsize, CharUnits nonvirtualalignment,
+      CharUnits preferrednvalignment, CharUnits nonrequirednvalignment,
+      CharUnits SizeOfLargestEmptySubobject, const CXXRecordDecl *PrimaryBase,
+      bool IsPrimaryBaseVirtual, const CXXRecordDecl *BaseSharingVBPtr,
+      bool EndsWithZeroSizedObject, bool LeadsWithZeroSizedBase,
+      BaseOffsetsMapTy &&BaseOffsets, VBaseOffsetsMapTy &&VBaseOffsets);
 
   ~ASTRecordLayout() = default;
 
@@ -186,7 +198,7 @@ public:
   CharUnits getPreferredAlignment() const { return PreferredAlignment; }
 
   /// getUnadjustedAlignment - Get the record alignment in characters, before
-  /// alignment adjustement.
+  /// alignment adjustment.
   CharUnits getUnadjustedAlignment() const { return UnadjustedAlignment; }
 
   /// getSize - Get the record size in characters.
@@ -221,6 +233,15 @@ public:
     return CXXInfo->NonVirtualAlignment;
   }
 
+  /// getNonRequiredNVAlignment - Get the non-virtual alignment (in chars) of an
+  /// object ignoring over-alignment imposed via `alignas` / `__declspec(align)`
+  /// on the object or its bases. Only meaningful for the Microsoft ABI.
+  CharUnits getNonRequiredNVAlignment() const {
+    assert(CXXInfo && "Record layout does not have C++ specific info!");
+
+    return CXXInfo->NonRequiredNVAlignment;
+  }
+
   /// getPreferredNVAlignment - Get the preferred non-virtual alignment (in
   /// chars) of an object, which is the preferred alignment of the object
   /// without virtual bases.
@@ -250,9 +271,9 @@ public:
     assert(CXXInfo && "Record layout does not have C++ specific info!");
 
     Base = Base->getDefinition();
-    assert(CXXInfo->BaseOffsets.count(Base) && "Did not find base!");
-
-    return CXXInfo->BaseOffsets[Base];
+    auto I = CXXInfo->BaseOffsets.find(Base);
+    assert(I != CXXInfo->BaseOffsets.end() && "Did not find base!");
+    return I->second;
   }
 
   /// getVBaseClassOffset - Get the offset, in chars, for the given base class.
@@ -260,9 +281,9 @@ public:
     assert(CXXInfo && "Record layout does not have C++ specific info!");
 
     VBase = VBase->getDefinition();
-    assert(CXXInfo->VBaseOffsets.count(VBase) && "Did not find base!");
-
-    return CXXInfo->VBaseOffsets[VBase].VBaseOffset;
+    auto I = CXXInfo->VBaseOffsets.find(VBase);
+    assert(I != CXXInfo->VBaseOffsets.end() && "Did not find base!");
+    return I->second.VBaseOffset;
   }
 
   CharUnits getSizeOfLargestEmptySubobject() const {
@@ -309,6 +330,11 @@ public:
   }
 
   CharUnits getRequiredAlignment() const { return RequiredAlignment; }
+
+  /// Get the natural alignment of pragma-pack-resistant fields.
+  CharUnits getPragmaPackResistantAlignment() const {
+    return PragmaPackResistantAlignment;
+  }
 
   bool endsWithZeroSizedObject() const {
     return CXXInfo && CXXInfo->EndsWithZeroSizedObject;

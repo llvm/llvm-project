@@ -56,6 +56,11 @@ struct SIModeRegisterDefaults {
            FP64FP16Denormals == Other.FP64FP16Denormals;
   }
 
+  /// Get the denormal handling described by this mode.
+  DenormalFPEnv getDenormalFPEnv() const {
+    return DenormalFPEnv(FP64FP16Denormals, FP32Denormals);
+  }
+
   /// Get the encoding value for the FP_DENORM bits of the mode register for the
   /// FP32 denormal mode.
   uint32_t fpDenormModeSPValue() const {
@@ -143,6 +148,13 @@ static constexpr uint32_t F64FltRoundOffset = 2;
 // Bit indexed table to convert from hardware rounding mode values to FLT_ROUNDS
 // values.
 extern const uint64_t FltRoundConversionTable;
+
+// Bit indexed table to convert from FLT_ROUNDS values to hardware rounding mode
+// values
+extern const uint64_t FltRoundToHWConversionTable;
+
+/// Read the hardware rounding mode equivalent of a AMDGPUFltRounds value.
+uint32_t decodeFltRoundToHWConversionTable(uint32_t FltRounds);
 
 } // end namespace AMDGPU
 

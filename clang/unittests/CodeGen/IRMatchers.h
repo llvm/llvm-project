@@ -68,7 +68,7 @@ public:
 
     template<typename T>
     const T *get() const {
-      return Entity.dyn_cast<const T *>();
+      return dyn_cast<const T *>(Entity);
     }
 
     unsigned getOperandNo() const { return OperandNo; }
@@ -317,7 +317,7 @@ public:
   NameMetaMatcher(StringRef N) : Name(N) {}
   bool matchEntity(const Metadata &M, MatcherContext &C) override {
     if (auto *MDS = dyn_cast<MDString>(&M))
-      return MDS->getString().equals(Name);
+      return MDS->getString() == Name;
     return false;
   }
 };

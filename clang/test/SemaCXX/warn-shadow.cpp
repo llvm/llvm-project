@@ -64,7 +64,7 @@ class A {
   void test() {
     char *field; // expected-warning {{declaration shadows a field of 'A'}}
     char *data; // expected-warning {{declaration shadows a static data member of 'A'}}
-    char *a1; // no warning 
+    char *a1; // no warning
     char *a2; // no warning
     char *jj; // no warning
     char *jjj; // no warning
@@ -87,6 +87,29 @@ class A {
     using a2=char; // expected-warning {{declaration shadows a type alias in 'A'}}
     using jj=char; // expected-warning {{declaration shadows a typedef in namespace 'one::two'}}
     using jjj=char; // expected-warning {{declaration shadows a type alias in namespace 'one::two'}}
+  }
+};
+
+class FriendFunction {
+  int x; // expected-note {{previous declaration is here}}
+  friend bool operator==(const FriendFunction &f, int x) {
+    return f.x == x;
+  }
+  void test(int x) { // expected-warning {{declaration shadows a field of 'FriendFunction'}}
+  }
+};
+
+struct NSDMILambda {
+  int a; // expected-note {{previous declaration is here}}
+  int x = [this] {
+    int a = 0; // expected-warning {{declaration shadows a field of 'NSDMILambda'}}
+    return a;
+  }();
+};
+
+class PlainFriendFunction {
+  int x;
+  friend void plainFriend(int x) {
   }
 };
 
@@ -200,8 +223,8 @@ void avoidWarningWhenRedefining(int b) { // expected-note {{previous definition 
   using l=char; // no warning or error.
   using l=char; // no warning or error.
   typedef char l; // no warning or error.
- 
-  typedef char n; // no warning or error. 
+
+  typedef char n; // no warning or error.
   typedef char n; // no warning or error.
   using n=char; // no warning or error.
 }
@@ -307,3 +330,17 @@ void test4() {
 }
 
 }; // namespace structured_binding_tests
+
+namespace GH62588 {
+class Outer {
+public:
+  char *foo();          // expected-note {{previous declaration is here}} \
+                        // expected-note {{previous definition is here}}
+  enum Outer_E { foo }; // expected-error {{redefinition of 'foo'}} \
+                        // expected-warning {{declaration shadows a static data member of 'GH62588::Outer'}}
+  class Inner {
+  public:
+    enum Inner_E { foo }; // ok
+  };
+};
+} // namespace GH62588

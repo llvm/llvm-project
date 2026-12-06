@@ -26,7 +26,12 @@ namespace scudo {
 
 uptr getPageSize() { return _zx_system_get_page_size(); }
 
-void NORETURN die() { __builtin_trap(); }
+void NOINLINE NORETURN die() {
+  // Equivalent to Zircon's CRASH_WITH_UNIQUE_BACKTRACE().
+  static const char UniqueBacktraceInstance = 0;
+  __asm__ volatile("" : : "r"(&UniqueBacktraceInstance));
+  __builtin_trap();
+}
 
 // We zero-initialize the Extra parameter of map(), make sure this is consistent
 // with ZX_HANDLE_INVALID.
@@ -34,11 +39,10 @@ static_assert(ZX_HANDLE_INVALID == 0, "");
 
 static void NORETURN dieOnError(zx_status_t Status, const char *FnName,
                                 uptr Size) {
-  char Error[128];
-  formatString(Error, sizeof(Error),
-               "SCUDO ERROR: %s failed with size %zuKB (%s)", FnName,
+  ScopedString Error;
+  Error.append("SCUDO ERROR: %s failed with size %zuKB (%s)", FnName,
                Size >> 10, zx_status_get_string(Status));
-  outputRaw(Error);
+  outputRaw(Error.data());
   die();
 }
 

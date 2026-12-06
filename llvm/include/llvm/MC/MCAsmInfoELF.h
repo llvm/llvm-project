@@ -12,13 +12,11 @@
 #include "llvm/MC/MCAsmInfo.h"
 
 namespace llvm {
+class Triple;
 
-class MCAsmInfoELF : public MCAsmInfo {
-  virtual void anchor();
-  MCSection *getNonexecutableStackSection(MCContext &Ctx) const final;
-
+class LLVM_ABI MCAsmInfoELF : public MCAsmInfo {
 protected:
-  MCAsmInfoELF();
+  MCAsmInfoELF(const Triple &TT, const MCTargetOptions &Options);
 };
 
 } // end namespace llvm

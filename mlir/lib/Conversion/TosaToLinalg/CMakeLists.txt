@@ -13,15 +13,17 @@ add_mlir_conversion_library(MLIRTosaToLinalg
 
   LINK_LIBS PUBLIC
   MLIRArithDialect
+  MLIRControlFlowDialect
   MLIRDialectUtils
   MLIRIR
+  MLIRIndexDialect
   MLIRLinalgDialect
   MLIRLinalgUtils
   MLIRMathDialect
   MLIRPass
+  MLIRSupport
   MLIRTensorDialect
-  MLIRTransforms
   MLIRTosaDialect
   MLIRTosaTransforms
-  MLIRSupport
+  MLIRTransforms
   )

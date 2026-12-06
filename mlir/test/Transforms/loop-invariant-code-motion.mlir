@@ -85,12 +85,12 @@ func.func @invariant_code_inside_affine_if() {
   }
 
   // CHECK: memref.alloc() : memref<10xf32>
-  // CHECK-NEXT: arith.constant 8.000000e+00 : f32
+  // CHECK-NEXT: %[[CST:.*]] = arith.constant 8.000000e+00 : f32
+  // CHECK-NEXT: %[[ADD:.*]] = arith.addf %[[CST]], %[[CST]] : f32
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: affine.apply
   // CHECK-NEXT: affine.if
-  // CHECK-NEXT: arith.addf
-  // CHECK-NEXT: affine.store
+  // CHECK-NEXT: affine.store %[[ADD]]
   // CHECK-NEXT: }
 
 
@@ -114,12 +114,75 @@ func.func @invariant_affine_if() {
   // CHECK-NEXT: %[[CST:.*]] = arith.constant 8.000000e+00 : f32
   // CHECK-NEXT: affine.for %[[ARG:.*]] = 0 to 20 {
   // CHECK-NEXT: }
+  // CHECK-NEXT: arith.addf %[[CST]], %[[CST]] : f32
   // CHECK-NEXT: affine.for %[[ARG:.*]] = 0 to 10 {
   // CHECK-NEXT: affine.if #set(%[[ARG]], %[[ARG]]) {
-  // CHECK-NEXT: arith.addf %[[CST]], %[[CST]] : f32
   // CHECK-NEXT: }
 
   return
+}
+
+// -----
+
+func.func @hoist_invariant_affine_if_success(%lb: index, %ub: index, %step: index) -> i32 {
+  %cst_0 = arith.constant 0 : i32
+  %cst_42 = arith.constant 42 : i32
+  %sum_result = affine.for %i = %lb to %ub iter_args(%acc = %cst_0) -> i32 {
+    %conditional_add = affine.if affine_set<() : ()> () -> (i32) {
+      %add = arith.addi %cst_42, %cst_42 : i32
+      affine.yield %add : i32
+    } else {
+      %poison = ub.poison : i32
+      affine.yield %poison : i32
+    }
+    %sum = arith.addi %acc, %conditional_add : i32
+    affine.yield %sum : i32
+  }
+
+  // CHECK-LABEL: hoist_invariant_affine_if_success
+  // CHECK-NEXT: arith.constant 0 : i32
+  // CHECK-NEXT: %[[CST:.*]] = arith.constant 42 : i32
+  // CHECK-NEXT: %[[IF:.*]] = affine.if
+  // CHECK-NEXT: arith.addi %[[CST]], %[[CST]] : i32
+  // CHECK: affine.for
+  // CHECK-NOT: affine.if
+  // CHECK-NEXT: arith.addi %{{.*}}, %[[IF]]
+
+  return %sum_result : i32
+}
+
+// -----
+
+func.func @hoist_variant_affine_if_failure(%lb: index, %ub: index, %step: index) -> i32 {
+  %cst_0 = arith.constant 0 : i32
+  %cst_42 = arith.constant 42 : i32
+  %ind_7 = arith.constant 7 : index
+  %sum_result = affine.for %i = %lb to %ub iter_args(%acc = %cst_0) -> i32 {
+    %conditional_add = affine.if affine_set<(d0, d1) : (d1 - d0 >= 0)> (%i, %ind_7) -> (i32) {
+      %add = arith.addi %cst_42, %cst_42 : i32
+      affine.yield %add : i32
+    } else {
+      %poison = ub.poison : i32
+      affine.yield %poison : i32
+    }
+    %sum = arith.addi %acc, %conditional_add : i32
+    affine.yield %sum : i32
+  }
+
+  // CHECK-LABEL: hoist_variant_affine_if_failure
+  // CHECK-NEXT: arith.constant 0 : i32
+  // CHECK-NEXT: %[[CST:.*]] = arith.constant 42 : i32
+  // CHECK-NEXT: arith.constant 7 : index
+  // CHECK-NEXT: %[[ADD:.*]] = arith.addi %[[CST]], %[[CST]] : i32
+  // CHECK-NEXT: %[[POISON:.*]] = ub.poison : i32
+  // CHECK-NEXT: affine.for
+  // CHECK-NEXT: %[[IF:.*]] = affine.if
+  // CHECK-NEXT: affine.yield %[[ADD]]
+  // CHECK-NEXT: } else {
+  // CHECK-NEXT: affine.yield %[[POISON]]
+  // CHECK: arith.addi %{{.*}}, %[[IF]]
+
+  return %sum_result : i32
 }
 
 // -----
@@ -227,11 +290,11 @@ func.func @invariant_affine_if2() {
 
   // CHECK: memref.alloc
   // CHECK-NEXT: arith.constant
+  // CHECK-NEXT: %[[ADD:.*]] = arith.addf
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: affine.if
-  // CHECK-NEXT: arith.addf
-  // CHECK-NEXT: affine.store
+  // CHECK-NEXT: affine.store %[[ADD]]
   // CHECK-NEXT: }
   // CHECK-NEXT: }
 
@@ -258,11 +321,11 @@ func.func @invariant_affine_nested_if() {
   // CHECK-NEXT: arith.constant
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: }
+  // CHECK-NEXT: %[[ADD:.*]] = arith.addf
+  // CHECK-NEXT: arith.addf %[[ADD]], %[[ADD]]
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: affine.if
-  // CHECK-NEXT: arith.addf
   // CHECK-NEXT: affine.if
-  // CHECK-NEXT: arith.addf
   // CHECK-NEXT: }
   // CHECK-NEXT: }
 
@@ -291,15 +354,15 @@ func.func @invariant_affine_nested_if_else() {
 
   // CHECK: memref.alloc
   // CHECK-NEXT: arith.constant
+  // CHECK-NEXT: %[[ADD:.*]] = arith.addf
+  // CHECK-NEXT: arith.addf %[[ADD]], %[[ADD]]
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: affine.for
   // CHECK-NEXT: affine.if
-  // CHECK-NEXT: arith.addf
-  // CHECK-NEXT: affine.store
+  // CHECK-NEXT: affine.store %[[ADD]]
   // CHECK-NEXT: affine.if
-  // CHECK-NEXT: arith.addf
   // CHECK-NEXT: } else {
-  // CHECK-NEXT: affine.store
+  // CHECK-NEXT: affine.store %[[ADD]]
   // CHECK-NEXT: }
   // CHECK-NEXT: }
   // CHECK-NEXT: }
@@ -379,6 +442,73 @@ func.func @parallel_loop_with_invariant() {
   // CHECK-NEXT: return
 
   return
+}
+
+// -----
+
+func.func @hoist_invariant_scf_if_success(%lb: index, %ub: index, %step: index) -> i32 {
+  %cst_0 = arith.constant 0 : i32
+  %cst_42 = arith.constant 42 : i32
+  %true = arith.constant true
+  %sum_result = scf.for %i = %lb to %ub step %step iter_args(%acc = %cst_0) -> i32 {
+    %conditional_add = scf.if %true -> (i32) {
+      %add = arith.addi %cst_42, %cst_42 : i32
+      scf.yield %add : i32
+    } else {
+      %poison = ub.poison : i32
+      scf.yield %poison : i32
+    }
+    %sum = arith.addi %acc, %conditional_add : i32
+    scf.yield %sum : i32
+  }
+
+  // CHECK-LABEL: hoist_invariant_scf_if_success
+  // CHECK-NEXT: arith.constant 0 : i32
+  // CHECK-NEXT: %[[CST:.*]] = arith.constant 42 : i32
+  // CHECK-NEXT: %[[TRUE:.*]] = arith.constant true
+  // CHECK-NEXT: %[[IF:.*]] = scf.if %[[TRUE]]
+  // CHECK-NEXT: arith.addi %[[CST]], %[[CST]] : i32
+  // CHECK: scf.for
+  // CHECK-NOT: scf.if
+  // CHECK-NEXT: arith.addi %{{.*}}, %[[IF]]
+
+  return %sum_result : i32
+}
+
+// -----
+
+func.func @hoist_variant_scf_if_failure(%lb: index, %ub: index, %step: index) -> i32 {
+  %cst_0 = arith.constant 0 : i32
+  %cst_42 = arith.constant 42 : i32
+  %ind_7 = arith.constant 7 : index
+  %sum_result = scf.for %i = %lb to %ub step %step iter_args(%acc = %cst_0) -> i32 {
+    %cond = arith.cmpi ult, %i, %ind_7 : index
+    %conditional_add = scf.if %cond -> (i32) {
+      %add = arith.addi %cst_42, %cst_42 : i32
+      scf.yield %add : i32
+    } else {
+      %poison = ub.poison : i32
+      scf.yield %poison : i32
+    }
+    %sum = arith.addi %acc, %conditional_add : i32
+    scf.yield %sum : i32
+  }
+
+  // CHECK-LABEL: hoist_variant_scf_if_failure
+  // CHECK-NEXT: arith.constant 0 : i32
+  // CHECK-NEXT: %[[CST_42:.*]] = arith.constant 42 : i32
+  // CHECK-NEXT: %[[CST_7:.*]] = arith.constant 7 : index
+  // CHECK-NEXT: %[[ADD:.*]] = arith.addi %[[CST_42]], %[[CST_42]] : i32
+  // CHECK-NEXT: %[[POISON:.*]] = ub.poison : i32
+  // CHECK-NEXT: scf.for %[[IV:.*]] = %{{.*}} to %{{.*}}
+  // CHECK-NEXT: %[[CMP:.*]] = arith.cmpi ult, %[[IV]], %[[CST_7]]
+  // CHECK-NEXT: %[[IF:.*]] = scf.if %[[CMP]]
+  // CHECK-NEXT: scf.yield %[[ADD]]
+  // CHECK-NEXT: } else {
+  // CHECK-NEXT: scf.yield %[[POISON]]
+  // CHECK: arith.addi %{{.*}}, %[[IF]]
+
+  return %sum_result : i32
 }
 
 // -----
@@ -759,6 +889,18 @@ func.func @no_speculate_divui(
   return
 }
 
+func.func @no_speculate_udiv(
+// CHECK-LABEL: @no_speculate_udiv(
+    %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: llvm.udiv
+    %val = llvm.udiv %num, %denom : i32
+  }
+
+  return
+}
+
 func.func @no_speculate_divsi(
 // CHECK-LABEL: @no_speculate_divsi(
     %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
@@ -766,6 +908,18 @@ func.func @no_speculate_divsi(
 // CHECK: scf.for
 // CHECK: arith.divsi
     %val = arith.divsi %num, %denom : i32
+  }
+
+  return
+}
+
+func.func @no_speculate_sdiv(
+// CHECK-LABEL: @no_speculate_sdiv(
+    %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: llvm.sdiv
+    %val = llvm.sdiv %num, %denom : i32
   }
 
   return
@@ -807,6 +961,18 @@ func.func @no_speculate_divui_const(%num: i32, %lb: index, %ub: index, %step: in
   return
 }
 
+func.func @no_speculate_udiv_const(%num: i32, %lb: index, %ub: index, %step: index) {
+// CHECK-LABEL: @no_speculate_udiv_const(
+  %c0 = arith.constant 0 : i32
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: llvm.udiv
+    %val = llvm.udiv %num, %c0 : i32
+  }
+
+  return
+}
+
 func.func @speculate_divui_const(
 // CHECK-LABEL: @speculate_divui_const(
     %num: i32, %lb: index, %ub: index, %step: index) {
@@ -815,6 +981,19 @@ func.func @speculate_divui_const(
 // CHECK: scf.for
   scf.for %i = %lb to %ub step %step {
     %val = arith.divui %num, %c5 : i32
+  }
+
+  return
+}
+
+func.func @speculate_udiv_const(
+// CHECK-LABEL: @speculate_udiv_const(
+    %num: i32, %lb: index, %ub: index, %step: index) {
+  %c5 = llvm.mlir.constant(5 : i32) : i32
+// CHECK: llvm.udiv
+// CHECK: scf.for
+  scf.for %i = %lb to %ub step %step {
+    %val = llvm.udiv %num, %c5 : i32
   }
 
   return
@@ -858,6 +1037,19 @@ func.func @no_speculate_divsi_const0(
   return
 }
 
+func.func @no_speculate_sdiv_const0(
+// CHECK-LABEL: @no_speculate_sdiv_const0(
+    %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
+  %c0 = arith.constant 0 : i32
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: llvm.sdiv
+    %val = llvm.sdiv %num, %c0 : i32
+  }
+
+  return
+}
+
 func.func @no_speculate_divsi_const_minus1(
 // CHECK-LABEL: @no_speculate_divsi_const_minus1(
     %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
@@ -871,6 +1063,19 @@ func.func @no_speculate_divsi_const_minus1(
   return
 }
 
+func.func @no_speculate_sdiv_const_minus1(
+// CHECK-LABEL: @no_speculate_sdiv_const_minus1(
+    %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
+  %cm1 = arith.constant -1 : i32
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: llvm.sdiv
+    %val = llvm.sdiv %num, %cm1 : i32
+  }
+
+  return
+}
+
 func.func @speculate_divsi_const(
 // CHECK-LABEL: @speculate_divsi_const(
     %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
@@ -879,6 +1084,19 @@ func.func @speculate_divsi_const(
 // CHECK: arith.divsi
 // CHECK: scf.for
     %val = arith.divsi %num, %c5 : i32
+  }
+
+  return
+}
+
+func.func @speculate_sdiv_const(
+// CHECK-LABEL: @speculate_sdiv_const(
+    %num: i32, %denom: i32, %lb: index, %ub: index, %step: index) {
+  %c5 = arith.constant 5 : i32
+  scf.for %i = %lb to %ub step %step {
+// CHECK: llvm.sdiv
+// CHECK: scf.for
+    %val = llvm.sdiv %num, %c5 : i32
   }
 
   return
@@ -923,23 +1141,194 @@ func.func @speculate_ceildivsi_const(
   return
 }
 
+func.func @no_speculate_divui_range(
+// CHECK-LABEL: @no_speculate_divui_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom = test.with_bounds <smax = 127 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: arith.divui
+    %val = arith.divui %num, %denom : i8
+  }
+
+  return
+}
+
+func.func @no_speculate_udiv_range(
+// CHECK-LABEL: @no_speculate_udiv_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom = test.with_bounds <smax = 127 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: llvm.udiv
+    %val = llvm.udiv %num, %denom : i8
+  }
+
+  return
+}
+
+func.func @no_speculate_divsi_range(
+// CHECK-LABEL: @no_speculate_divsi_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom0 = test.with_bounds <smax = -1: i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  %denom1 = test.with_bounds <smax = 127 : i8, smin = 0 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK-COUNT-2: arith.divsi
+    %val0 = arith.divsi %num, %denom0 : i8
+    %val1 = arith.divsi %num, %denom1 : i8
+  }
+
+  return
+}
+
+func.func @no_speculate_sdiv_range(
+// CHECK-LABEL: @no_speculate_sdiv_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom0 = test.with_bounds <smax = -1: i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  %denom1 = test.with_bounds <smax = 127 : i8, smin = 0 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK-COUNT-2: llvm.sdiv
+    %val0 = llvm.sdiv %num, %denom0 : i8
+    %val1 = llvm.sdiv %num, %denom1 : i8
+  }
+
+  return
+}
+
+func.func @no_speculate_ceildivui_range(
+// CHECK-LABEL: @no_speculate_ceildivui_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom = test.with_bounds <smax = 127 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK: arith.ceildivui
+    %val = arith.ceildivui %num, %denom : i8
+  }
+
+  return
+}
+
+func.func @no_speculate_ceildivsi_range(
+// CHECK-LABEL: @no_speculate_ceildivsi_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom0 = test.with_bounds <smax = -1 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  %denom1 = test.with_bounds <smax = 127 : i8, smin = 0 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: scf.for
+// CHECK-COUNT-2: arith.ceildivsi
+    %val0 = arith.ceildivsi %num, %denom0 : i8
+    %val1 = arith.ceildivsi %num, %denom1 : i8
+  }
+
+  return
+}
+
+func.func @speculate_divui_range(
+// CHECK-LABEL: @speculate_divui_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom = test.with_bounds <smax = 127 : i8, smin = -128 : i8, umax = 255 : i8, umin = 1 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: arith.divui
+// CHECK: scf.for
+    %val = arith.divui %num, %denom : i8
+  }
+
+  return
+}
+
+func.func @speculate_udiv_range(
+// CHECK-LABEL: @speculate_udiv_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom = test.with_bounds <smax = 127 : i8, smin = -128 : i8, umax = 255 : i8, umin = 1 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: llvm.udiv
+// CHECK: scf.for
+    %val = llvm.udiv %num, %denom : i8
+  }
+
+  return
+}
+
+func.func @speculate_divsi_range(
+// CHECK-LABEL: @speculate_divsi_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom0 = test.with_bounds <smax = 127 : i8, smin = 1 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  %denom1 = test.with_bounds <smax = -2 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK-COUNT-2: arith.divsi
+// CHECK: scf.for
+    %val0 = arith.divsi %num, %denom0 : i8
+    %val1 = arith.divsi %num, %denom1 : i8
+
+  }
+
+  return
+}
+
+func.func @speculate_sdiv_range(
+// CHECK-LABEL: @speculate_sdiv_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom0 = test.with_bounds <smax = 127 : i8, smin = 1 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  %denom1 = test.with_bounds <smax = -2 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK-COUNT-2: llvm.sdiv
+// CHECK: scf.for
+    %val0 = llvm.sdiv %num, %denom0 : i8
+    %val1 = llvm.sdiv %num, %denom1 : i8
+
+  }
+
+  return
+}
+
+func.func @speculate_ceildivui_range(
+// CHECK-LABEL: @speculate_ceildivui_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom = test.with_bounds <smax = 127 : i8, smin = -128 : i8, umax = 255 : i8, umin = 1 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK: arith.ceildivui
+// CHECK: scf.for
+    %val = arith.ceildivui %num, %denom : i8
+  }
+
+  return
+}
+
+func.func @speculate_ceildivsi_range(
+// CHECK-LABEL: @speculate_ceildivsi_range(
+    %num: i8, %lb: index, %ub: index, %step: index) {
+  %denom0 = test.with_bounds <smax = 127 : i8, smin = 1 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  %denom1 = test.with_bounds <smax = -2 : i8, smin = -128 : i8, umax = 255 : i8, umin = 0 : i8> : i8
+  scf.for %i = %lb to %ub step %step {
+// CHECK-COUNT-2: arith.ceildivsi
+// CHECK: scf.for
+    %val0 = arith.ceildivsi %num, %denom0 : i8
+    %val1 = arith.ceildivsi %num, %denom1 : i8
+
+  }
+
+  return
+}
+
 // -----
 
 func.func @speculate_static_pack_and_unpack(%source: tensor<128x256xf32>,
   %dest: tensor<4x16x32x16xf32>, %lb: index, %ub: index, %step: index) {
 
-  // CHECK: tensor.pack
+  // CHECK: linalg.pack
   // CHECK-NEXT: scf.for
   scf.for %i = %lb to %ub step %step {
-    %packed = tensor.pack %source
+    %packed = linalg.pack %source
       inner_dims_pos = [0, 1]
       inner_tiles = [32, 16] into %dest : tensor<128x256xf32> -> tensor<4x16x32x16xf32>
   }
 
-  // CHECK: tensor.unpack
+  // CHECK: linalg.unpack
   // CHECK-NEXT: scf.for
   scf.for %i = %lb to %ub step %step {
-    %unpacked = tensor.unpack %dest
+    %unpacked = linalg.unpack %dest
       inner_dims_pos = [0, 1]
       inner_tiles = [32, 16] into %source : tensor<4x16x32x16xf32> -> tensor<128x256xf32>
   }
@@ -953,25 +1342,25 @@ func.func @speculate_dynamic_pack_and_unpack(%source: tensor<?x?xf32>,
   %tile_m: index, %tile_n: index, %pad: f32) {
 
   // CHECK: scf.for
-  // CHECK-NEXT: tensor.pack
+  // CHECK-NEXT: linalg.pack
   scf.for %i = %lb to %ub step %step {
-    %packed = tensor.pack %source
+    %packed = linalg.pack %source
       inner_dims_pos = [0, 1]
       inner_tiles = [%tile_n, %tile_m] into %dest : tensor<?x?xf32> -> tensor<?x?x?x?xf32>
   }
 
   // CHECK: scf.for
-  // CHECK-NEXT: tensor.unpack
+  // CHECK-NEXT: linalg.unpack
   scf.for %i = %lb to %ub step %step {
-    %unpacked = tensor.unpack %dest
+    %unpacked = linalg.unpack %dest
       inner_dims_pos = [0, 1]
       inner_tiles = [%tile_n, %tile_m] into %source : tensor<?x?x?x?xf32> -> tensor<?x?xf32>
   }
 
-  // CHECK: tensor.pack
+  // CHECK: linalg.pack
   // CHECK-NEXT: scf.for
   scf.for %i = %lb to %ub step %step {
-    %packed = tensor.pack %source padding_value(%pad : f32)
+    %packed = linalg.pack %source padding_value(%pad : f32)
       inner_dims_pos = [0, 1]
       inner_tiles = [%tile_n, %tile_m] into %dest : tensor<?x?xf32> -> tensor<?x?x?x?xf32>
   }
@@ -1004,3 +1393,447 @@ func.func @hoist_from_scf_while(%arg0: i32, %arg1: i32) -> i32 {
   }
   return %0 : i32
 }
+
+// -----
+
+#trait = {
+  indexing_maps = [
+    affine_map<(m, n, k) -> (m, k)>,
+    affine_map<(m, n, k) -> (k, n)>,
+    affine_map<(m, n, k) -> (m, n)>
+  ],
+  iterator_types = ["parallel", "parallel", "reduction"] 
+}
+
+// CHECK-LABEL: func @hoist_linalg_ops
+// CHECK: linalg.generic
+// CHECK: scf.for
+// CHECK-NOT: linalg.generic
+// CHECK: tensor.insert_slice
+// CHECK: scf.yield
+func.func @hoist_linalg_ops(%a : tensor<128x128xf32>, 
+                            %b : tensor<128x128xf32>, 
+                            %c: tensor<128x128xf32>,
+                            %lb : index,
+                            %ub : index,
+                            %step : index,
+                            %output : tensor<?x128xf32>) -> tensor<?x128xf32> {
+  %final = 
+  scf.for %i = %lb to %ub step %step iter_args(%acc = %output) 
+                                            -> tensor<?x128xf32> {
+    %compute = linalg.generic #trait
+               ins(%a, %b : tensor<128x128xf32>, tensor<128x128xf32>) 
+               outs(%c : tensor<128x128xf32>) {
+    ^bb0(%in : f32, %in2 : f32, %in3 : f32):
+      %mul = arith.mulf %in, %in2 : f32
+      %add = arith.addf %mul, %in3 : f32
+      linalg.yield %in3 : f32
+    } -> tensor<128x128xf32>
+
+    %newacc = tensor.insert_slice %compute into 
+                                  %output[%i, 0][128, 128][1, 1] 
+                                  : tensor<128x128xf32> into tensor<?x128xf32>
+    scf.yield %newacc : tensor<?x128xf32>
+  }
+
+  func.return %final : tensor<?x128xf32>
+}
+
+// -----
+
+#trait = {
+  indexing_maps = [
+    affine_map<(m, n, k) -> (m, k)>,
+    affine_map<(m, n, k) -> (k, n)>,
+    affine_map<(m, n, k) -> (m, n)>
+  ],
+  iterator_types = ["parallel", "parallel", "reduction"] 
+}
+
+// CHECK-LABEL: func @hoist_linalg_ops_div_by_zero
+// CHECK-NOT: linalg.generic
+// CHECK: scf.for
+// CHECK: linalg.generic
+// CHECK: tensor.insert_slice
+// CHECK: scf.yield
+func.func @hoist_linalg_ops_div_by_zero(%a : tensor<128x128xi32>, 
+                            %b : tensor<128x128xi32>, 
+                            %c: tensor<128x128xi32>,
+                            %lb : index,
+                            %ub : index,
+                            %step : index,
+                            %output : tensor<?x128xi32>) -> tensor<?x128xi32> {
+  %cst0 = arith.constant 0 : i32
+  %final = 
+  scf.for %i = %lb to %ub step %step iter_args(%acc = %output) 
+                                            -> tensor<?x128xi32> {
+    %compute = linalg.generic #trait
+               ins(%a, %b : tensor<128x128xi32>, tensor<128x128xi32>) 
+               outs(%c : tensor<128x128xi32>) {
+    ^bb0(%in : i32, %in2 : i32, %in3 : i32):
+      %div = arith.divui %in, %in2 : i32
+      %add = arith.addi %div, %in3 : i32
+      linalg.yield %in3 : i32
+    } -> tensor<128x128xi32>
+
+    %newacc = tensor.insert_slice %compute into 
+                                  %output[%i, 0][128, 128][1, 1] 
+                                  : tensor<128x128xi32> into tensor<?x128xi32>
+    scf.yield %newacc : tensor<?x128xi32>
+  }
+
+  func.return %final : tensor<?x128xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func @hoist_vector_transfer_ops
+// CHECK: vector.transfer_read
+// CHECK: scf.for
+// CHECK-NOT: vector.transfer_read
+// CHECK: arith.addf
+// CHECK: scf.yield
+func.func @hoist_vector_transfer_ops(
+                            %a : tensor<128x128xf32>, 
+                            %lb : index,
+                            %ub : index,
+                            %step : index,
+                            %ida : index,
+                            %idb : index) -> vector<4x4xf32> {
+  %cst_0 = arith.constant 0.0 : f32
+  %cst = arith.constant dense<0.0> : vector<4x4xf32>
+  %final = 
+  scf.for %i = %lb to %ub step %step iter_args(%acc = %cst) -> vector<4x4xf32> {
+    %read = vector.transfer_read %a[%ida, %idb], %cst_0 : tensor<128x128xf32>, vector<4x4xf32>
+    %out = arith.addf %read, %acc : vector<4x4xf32>
+    scf.yield %out : vector<4x4xf32>
+  }
+  func.return %final : vector<4x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @hoist_vector_transfer_ops
+// CHECK: vector.transfer_write
+// CHECK: vector.transfer_read
+// CHECK: scf.for
+// CHECK-NOT: vector.transfer_write
+// CHECK-NOT: vector.transfer_read
+// CHECK: arith.addf
+// CHECK: scf.yield
+func.func @hoist_vector_transfer_ops(
+                            %lb : index,
+                            %ub : index,
+                            %step : index,
+                            %ida : index,
+                            %idb : index) -> vector<4x4xf32> {
+  %c0 = arith.constant 0 : index
+  %cst_0 = arith.constant 0.0 : f32
+  %cst = arith.constant dense<0.0> : vector<4x4xf32>
+  %empty = tensor.empty() : tensor<4x4xf32>
+  %final = 
+  scf.for %i = %lb to %ub step %step iter_args(%acc = %cst) -> vector<4x4xf32> {
+    %a = vector.transfer_write %cst, %empty[%c0, %c0] : vector<4x4xf32>, tensor<4x4xf32>
+    %read = vector.transfer_read %a[%c0, %c0], %cst_0 : tensor<4x4xf32>, vector<4x4xf32>
+    %out = arith.addf %read, %acc : vector<4x4xf32>
+    scf.yield %out : vector<4x4xf32>
+  }
+  func.return %final : vector<4x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @do_not_hoist_vector_transfer_ops_loop_dep
+// CHECK-NOT: vector.transfer_read
+// CHECK: scf.for
+// CHECK: vector.transfer_read
+// CHECK: arith.addf
+// CHECK: scf.yield
+func.func @do_not_hoist_vector_transfer_ops_loop_dep(
+                            %a : tensor<128x128xf32>, 
+                            %lb : index,
+                            %ub : index,
+                            %step : index,
+                            %ida : index) -> vector<4x4xf32> {
+  %cst_0 = arith.constant 0.0 : f32
+  %cst = arith.constant dense<0.0> : vector<4x4xf32>
+  %final = 
+  scf.for %i = %lb to %ub step %step iter_args(%acc = %cst) -> vector<4x4xf32> {
+    %read = vector.transfer_read %a[%ida, %i], %cst_0 : tensor<128x128xf32>, vector<4x4xf32>
+    %out = arith.addf %read, %acc : vector<4x4xf32>
+    scf.yield %out : vector<4x4xf32>
+  }
+  func.return %final : vector<4x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @do_not_hoist_vector_transfer_ops_memref
+// CHECK-NOT: vector.transfer_read
+// CHECK: scf.for
+// CHECK: vector.transfer_read
+// CHECK: arith.addf
+// CHECK: scf.yield
+func.func @do_not_hoist_vector_transfer_ops_memref(
+                            %a : memref<128x128xf32>, 
+                            %lb : index,
+                            %ub : index,
+                            %step : index,
+                            %ida : index,
+                            %idb : index) -> vector<4x4xf32> {
+  %cst_0 = arith.constant 0.0 : f32
+  %cst = arith.constant dense<0.0> : vector<4x4xf32>
+  %final = 
+  scf.for %i = %lb to %ub step %step iter_args(%acc = %cst) -> vector<4x4xf32> {
+    %read = vector.transfer_read %a[%ida, %idb], %cst_0 : memref<128x128xf32>, vector<4x4xf32>
+    %out = arith.addf %read, %acc : vector<4x4xf32>
+    scf.yield %out : vector<4x4xf32>
+  }
+  func.return %final : vector<4x4xf32>
+}
+
+// -----
+
+// Invariant ops are hoisted out of regions of ops that stay in the loop.
+
+// CHECK-LABEL: func @hoist_from_scf_if(
+//  CHECK-SAME:     %[[A:.*]]: i32, %[[B:.*]]: i32,
+//       CHECK:   %[[MUL:.*]] = arith.muli %[[A]], %[[B]]
+//       CHECK:   scf.for
+//       CHECK:     scf.if
+//       CHECK:       memref.store %[[MUL]]
+func.func @hoist_from_scf_if(%a: i32, %b: i32, %buf: memref<?xi32>,
+                             %lb: index, %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+    %cond = arith.cmpi sgt, %i, %lb : index
+    scf.if %cond {
+      %m = arith.muli %a, %b : i32
+      memref.store %m, %buf[%i] : memref<?xi32>
+    }
+  }
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func @hoist_from_execute_region(
+//  CHECK-SAME:     %[[A:.*]]: i32, %[[B:.*]]: i32,
+//       CHECK:   %[[MUL:.*]] = arith.muli %[[A]], %[[B]]
+//       CHECK:   scf.for
+//       CHECK:     scf.execute_region
+//       CHECK:       memref.store %[[MUL]]
+func.func @hoist_from_execute_region(%a: i32, %b: i32, %buf: memref<?xi32>,
+                                     %lb: index, %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+    scf.execute_region {
+      %m = arith.muli %a, %b : i32
+      memref.store %m, %buf[%i] : memref<?xi32>
+      scf.yield
+    }
+  }
+  return
+}
+
+// -----
+
+// The enclosing loop can be any loop-like op.
+
+// CHECK-LABEL: func @hoist_from_scf_if_in_parallel(
+//  CHECK-SAME:     %[[A:.*]]: i32, %[[B:.*]]: i32,
+//       CHECK:   %[[ADD:.*]] = arith.addi %[[A]], %[[B]]
+//       CHECK:   scf.parallel
+//       CHECK:     scf.if
+//       CHECK:       memref.store %[[ADD]]
+func.func @hoist_from_scf_if_in_parallel(%a: i32, %b: i32,
+                                         %buf: memref<?xi32>, %lb: index,
+                                         %ub: index, %step: index) {
+  scf.parallel (%i) = (%lb) to (%ub) step (%step) {
+    %cond = arith.cmpi eq, %i, %lb : index
+    scf.if %cond {
+      %add = arith.addi %a, %b : i32
+      memref.store %add, %buf[%i] : memref<?xi32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Invariant ops are hoisted out of the whole loop nest.
+
+// CHECK-LABEL: func @hoist_from_affine_if_in_loop_nest(
+//  CHECK-SAME:     %[[A:.*]]: f32,
+//       CHECK:   %[[ADD:.*]] = arith.addf %[[A]], %[[A]]
+//       CHECK:   affine.for
+//       CHECK:     affine.for
+//       CHECK:       affine.if
+//       CHECK:         affine.store %[[ADD]]
+func.func @hoist_from_affine_if_in_loop_nest(%a: f32, %buf: memref<10xf32>) {
+  affine.for %i = 0 to 10 {
+    affine.for %j = 0 to 10 {
+      affine.if affine_set<(d0, d1) : (d1 - d0 >= 0)>(%i, %i) {
+        %add = arith.addf %a, %a : f32
+        affine.store %add, %buf[%i] : memref<10xf32>
+      }
+    }
+  }
+  return
+}
+
+// -----
+
+// Chains of invariant ops are hoisted across nesting levels.
+
+// CHECK-LABEL: func @hoist_chain_across_nested_ifs(
+//  CHECK-SAME:     %[[A:.*]]: i32, %[[B:.*]]: i32,
+//       CHECK:   %[[MUL:.*]] = arith.muli %[[A]], %[[B]]
+//       CHECK:   %[[ADD:.*]] = arith.addi %[[MUL]], %[[A]]
+//       CHECK:   %[[SUB:.*]] = arith.subi %[[ADD]], %[[B]]
+//       CHECK:   scf.for %[[I:.*]] =
+//       CHECK:     scf.if
+//       CHECK:       scf.if
+//       CHECK:         memref.store %[[SUB]]
+//       CHECK:       %[[CAST:.*]] = arith.index_cast %[[I]]
+//       CHECK:       %[[VAR:.*]] = arith.addi %[[ADD]], %[[CAST]]
+//       CHECK:       memref.store %[[VAR]]
+func.func @hoist_chain_across_nested_ifs(%a: i32, %b: i32, %buf: memref<?xi32>,
+                                         %lb: index, %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+    %cond = arith.cmpi sgt, %i, %lb : index
+    scf.if %cond {
+      %m = arith.muli %a, %b : i32
+      %s = arith.addi %m, %a : i32
+      scf.if %cond {
+        %t = arith.subi %s, %b : i32
+        memref.store %t, %buf[%i] : memref<?xi32>
+      }
+      %iv = arith.index_cast %i : index to i32
+      %v = arith.addi %s, %iv : i32
+      memref.store %v, %buf[%i] : memref<?xi32>
+    }
+  }
+  return
+}
+
+// -----
+
+// A pure op with regions is hoisted as a whole.
+
+// CHECK-LABEL: func @hoist_pure_if_as_unit(
+//  CHECK-SAME:     %[[A:.*]]: i32, %[[B:.*]]: i32, %[[C:.*]]: i1,
+//       CHECK:   %[[X:.*]] = scf.if %[[C]]
+//       CHECK:     arith.muli %[[A]], %[[B]]
+//       CHECK:   scf.for
+//       CHECK:     scf.if
+//       CHECK:       memref.store %[[X]]
+func.func @hoist_pure_if_as_unit(%a: i32, %b: i32, %c: i1,
+                                 %buf: memref<?xi32>, %lb: index, %ub: index,
+                                 %step: index) {
+  scf.for %i = %lb to %ub step %step {
+    %cond = arith.cmpi sgt, %i, %lb : index
+    scf.if %cond {
+      %x = scf.if %c -> (i32) {
+        %m = arith.muli %a, %b : i32
+        scf.yield %m : i32
+      } else {
+        scf.yield %a : i32
+      }
+      memref.store %x, %buf[%i] : memref<?xi32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Non-speculatable ops stay under the condition that guards them.
+
+// CHECK-LABEL: func @do_not_hoist_divsi_from_scf_if(
+//       CHECK:   scf.for
+//       CHECK:     scf.if
+//       CHECK:       arith.divsi
+func.func @do_not_hoist_divsi_from_scf_if(%a: i32, %b: i32,
+                                          %buf: memref<?xi32>, %lb: index,
+                                          %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+    %cond = arith.cmpi sgt, %i, %lb : index
+    scf.if %cond {
+      %d = arith.divsi %a, %b : i32
+      memref.store %d, %buf[%i] : memref<?xi32>
+    }
+  }
+  return
+}
+
+// -----
+
+// linalg.index depends on the enclosing linalg.generic and must stay in it.
+
+// CHECK-LABEL: func @do_not_hoist_linalg_index(
+//       CHECK:   scf.for
+//       CHECK:     linalg.generic
+//       CHECK:       linalg.index
+func.func @do_not_hoist_linalg_index(%buf: memref<?xindex>, %lb: index,
+                                     %ub: index, %step: index) {
+  scf.for %i = %lb to %ub step %step {
+    linalg.generic {indexing_maps = [affine_map<(d0) -> (d0)>],
+                    iterator_types = ["parallel"]}
+        outs(%buf : memref<?xindex>) {
+    ^bb0(%out: index):
+      %idx = linalg.index 0 : index
+      linalg.yield %idx : index
+    }
+  }
+  return
+}
+
+// -----
+
+// Ops in unreachable blocks may use values defined after the loop.
+
+// CHECK-LABEL: func @do_not_hoist_from_unreachable_block(
+//       CHECK:   scf.for
+//       CHECK:     scf.execute_region
+//       CHECK:       arith.muli
+func.func @do_not_hoist_from_unreachable_block(%a: i32, %lb: index,
+                                               %ub: index,
+                                               %step: index) -> i32 {
+  scf.for %i = %lb to %ub step %step {
+    scf.execute_region {
+      scf.yield
+    ^dead:
+      %x = arith.muli %late, %a : i32
+      scf.yield
+    }
+  }
+  %late = arith.addi %a, %a : i32
+  return %late : i32
+}
+
+// -----
+
+func.func private @consume(i32)
+
+func.func @tensor_pad_region_not_hoisted(
+    %input: tensor<1xi32>, %numerator: i32, %denominator: i32) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+
+  scf.for %i = %c0 to %c0 step %c1 {
+    %padded = tensor.pad %input low[0] high[1] {
+    ^bb0(%idx: index):
+      %quotient = arith.divsi %numerator, %denominator : i32
+      tensor.yield %quotient : i32
+    } : tensor<1xi32> to tensor<2xi32>
+    %value = tensor.extract %padded[%c1] : tensor<2xi32>
+    func.call @consume(%value) : (i32) -> ()
+  }
+
+  return
+}
+
+// CHECK-LABEL: func.func @tensor_pad_region_not_hoisted
+// CHECK: scf.for
+// CHECK: tensor.pad
+// CHECK: arith.divsi
+// CHECK: tensor.yield

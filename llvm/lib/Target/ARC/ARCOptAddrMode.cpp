@@ -23,7 +23,6 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/IR/Function.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -35,17 +34,13 @@ using namespace llvm;
 
 namespace llvm {
 
-static cl::opt<unsigned> ArcKillAddrMode("arc-kill-addr-mode", cl::init(0),
-                                         cl::ReallyHidden);
-
-#define DUMP_BEFORE() ((ArcKillAddrMode & 0x0001) != 0)
-#define DUMP_AFTER() ((ArcKillAddrMode & 0x0002) != 0)
-#define VIEW_BEFORE() ((ArcKillAddrMode & 0x0004) != 0)
-#define VIEW_AFTER() ((ArcKillAddrMode & 0x0008) != 0)
-#define KILL_PASS() ((ArcKillAddrMode & 0x0010) != 0)
+#define DUMP_BEFORE(Mode) (((Mode) & 0x0001) != 0)
+#define DUMP_AFTER(Mode) (((Mode) & 0x0002) != 0)
+#define VIEW_BEFORE(Mode) (((Mode) & 0x0004) != 0)
+#define VIEW_AFTER(Mode) (((Mode) & 0x0008) != 0)
+#define KILL_PASS(Mode) (((Mode) & 0x0010) != 0)
 
 FunctionPass *createARCOptAddrMode();
-void initializeARCOptAddrModePass(PassRegistry &);
 } // end namespace llvm
 
 namespace {
@@ -60,8 +55,7 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
-    AU.addRequired<MachineDominatorTree>();
-    AU.addPreserved<MachineDominatorTree>();
+    AU.addRequired<MachineDominatorTreeWrapperPass>();
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
@@ -117,11 +111,6 @@ private:
 } // end anonymous namespace
 
 char ARCOptAddrMode::ID = 0;
-INITIALIZE_PASS_BEGIN(ARCOptAddrMode, OPTADDRMODE_NAME, OPTADDRMODE_DESC, false,
-                      false)
-INITIALIZE_PASS_DEPENDENCY(MachineDominatorTree)
-INITIALIZE_PASS_END(ARCOptAddrMode, OPTADDRMODE_NAME, OPTADDRMODE_DESC, false,
-                    false)
 
 // Return true if \p Off can be used as immediate offset
 // operand of load/store instruction (S9 literal)
@@ -216,7 +205,7 @@ MachineInstr *ARCOptAddrMode::tryToCombine(MachineInstr &Ldst) {
   }
 
   Register B = Base.getReg();
-  if (Register::isStackSlot(B) || !Register::isVirtualRegister(B)) {
+  if (!Register::isVirtualRegister(B)) {
     LLVM_DEBUG(dbgs() << "[ABAW] Base is not VReg\n");
     return nullptr;
   }
@@ -495,30 +484,31 @@ bool ARCOptAddrMode::processBasicBlock(MachineBasicBlock &MBB) {
 }
 
 bool ARCOptAddrMode::runOnMachineFunction(MachineFunction &MF) {
-  if (skipFunction(MF.getFunction()) || KILL_PASS())
+  AST = &MF.getSubtarget<ARCSubtarget>();
+  unsigned Mode = AST->getCLOpts().kill_addr_mode;
+  if (skipFunction(MF.getFunction()) || KILL_PASS(Mode))
     return false;
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  if (DUMP_BEFORE())
+  if (DUMP_BEFORE(Mode))
     MF.dump();
 #endif
-  if (VIEW_BEFORE())
+  if (VIEW_BEFORE(Mode))
     MF.viewCFG();
 
-  AST = &MF.getSubtarget<ARCSubtarget>();
   AII = AST->getInstrInfo();
   MRI = &MF.getRegInfo();
-  MDT = &getAnalysis<MachineDominatorTree>();
+  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
 
   bool Changed = false;
   for (auto &MBB : MF)
     Changed |= processBasicBlock(MBB);
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  if (DUMP_AFTER())
+  if (DUMP_AFTER(Mode))
     MF.dump();
 #endif
-  if (VIEW_AFTER())
+  if (VIEW_AFTER(Mode))
     MF.viewCFG();
   return Changed;
 }

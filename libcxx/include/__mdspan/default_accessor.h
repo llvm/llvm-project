@@ -18,12 +18,11 @@
 #define _LIBCPP___MDSPAN_DEFAULT_ACCESSOR_H
 
 #include <__config>
+#include <__cstddef/size_t.h>
 #include <__type_traits/is_abstract.h>
 #include <__type_traits/is_array.h>
 #include <__type_traits/is_convertible.h>
 #include <__type_traits/remove_const.h>
-#include <cinttypes>
-#include <cstddef>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -46,15 +45,13 @@ struct default_accessor {
   using reference        = _ElementType&;
   using data_handle_type = _ElementType*;
 
-  _LIBCPP_HIDE_FROM_ABI constexpr default_accessor() noexcept = default;
+  constexpr default_accessor() noexcept = default;
   template <class _OtherElementType>
     requires(is_convertible_v<_OtherElementType (*)[], element_type (*)[]>)
-  _LIBCPP_HIDE_FROM_ABI constexpr default_accessor(default_accessor<_OtherElementType>) noexcept {}
+  constexpr default_accessor(default_accessor<_OtherElementType>) noexcept {}
 
-  _LIBCPP_HIDE_FROM_ABI constexpr reference access(data_handle_type __p, size_t __i) const noexcept { return __p[__i]; }
-  _LIBCPP_HIDE_FROM_ABI constexpr data_handle_type offset(data_handle_type __p, size_t __i) const noexcept {
-    return __p + __i;
-  }
+  constexpr reference access(data_handle_type __p, size_t __i) const noexcept { return __p[__i]; }
+  constexpr data_handle_type offset(data_handle_type __p, size_t __i) const noexcept { return __p + __i; }
 };
 
 #endif // _LIBCPP_STD_VER >= 23

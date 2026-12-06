@@ -1,4 +1,5 @@
 //===----------------------------------------------------------------------===//
+//
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -17,7 +18,8 @@
 
 // XFAIL: availability-fp_to_chars-missing
 
-// The error exception has no system error string.
+// Bionic leaves ferror() as 0 on a read-only FILE* write, and <print> passes
+// ferror() instead of errno to __throw_system_error.
 // XFAIL: LIBCXX-ANDROID-FIXME
 
 // <print>

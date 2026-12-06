@@ -85,10 +85,12 @@
 // however, is that finding the locations where the implicit uses need
 // to be added, and updating the live ranges will be more involved.
 
+#include "Hexagon.h"
 #include "HexagonInstrInfo.h"
 #include "HexagonRegisterInfo.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/LiveInterval.h"
@@ -128,13 +130,6 @@ static cl::opt<unsigned> OptTfrLimit("expand-condsets-tfr-limit",
 static cl::opt<unsigned> OptCoaLimit("expand-condsets-coa-limit",
   cl::init(~0U), cl::Hidden, cl::desc("Max number of segment coalescings"));
 
-namespace llvm {
-
-  void initializeHexagonExpandCondsetsPass(PassRegistry&);
-  FunctionPass *createHexagonExpandCondsets();
-
-} // end namespace llvm
-
 namespace {
 
   class HexagonExpandCondsets : public MachineFunctionPass {
@@ -146,17 +141,16 @@ namespace {
         CoaLimitActive = true, CoaLimit = OptCoaLimit;
       if (OptTfrLimit.getPosition())
         TfrLimitActive = true, TfrLimit = OptTfrLimit;
-      initializeHexagonExpandCondsetsPass(*PassRegistry::getPassRegistry());
     }
 
     StringRef getPassName() const override { return "Hexagon Expand Condsets"; }
 
     void getAnalysisUsage(AnalysisUsage &AU) const override {
-      AU.addRequired<LiveIntervals>();
-      AU.addPreserved<LiveIntervals>();
-      AU.addPreserved<SlotIndexes>();
-      AU.addRequired<MachineDominatorTree>();
-      AU.addPreserved<MachineDominatorTree>();
+      AU.addRequired<LiveIntervalsWrapperPass>();
+      AU.addPreserved<LiveIntervalsWrapperPass>();
+      AU.addPreserved<SlotIndexesWrapperPass>();
+      AU.addRequired<MachineDominatorTreeWrapperPass>();
+      AU.addPreserved<MachineDominatorTreeWrapperPass>();
       MachineFunctionPass::getAnalysisUsage(AU);
     }
 
@@ -174,6 +168,7 @@ namespace {
     unsigned TfrLimit;
     unsigned CoaCounter = 0;
     unsigned TfrCounter = 0;
+    SmallPtrSet<const MachineOperand *, 16> KilledUses;
 
     // FIXME: Consolidate duplicate definitions of RegisterRef
     struct RegisterRef {
@@ -205,7 +200,7 @@ namespace {
     bool isRefInMap(RegisterRef, ReferenceMap &Map, unsigned Exec);
 
     void updateDeadsInRange(Register Reg, LaneBitmask LM, LiveRange &Range);
-    void updateKillFlags(Register Reg);
+    void computeKills(Register Reg);
     void updateDeadFlags(Register Reg);
     void recalculateLiveInterval(Register Reg);
     void removeInstr(MachineInstr &MI);
@@ -245,18 +240,13 @@ namespace {
 } // end anonymous namespace
 
 char HexagonExpandCondsets::ID = 0;
-
-namespace llvm {
-
-  char &HexagonExpandCondsetsID = HexagonExpandCondsets::ID;
-
-} // end namespace llvm
+char &llvm::HexagonExpandCondsetsID = HexagonExpandCondsets::ID;
 
 INITIALIZE_PASS_BEGIN(HexagonExpandCondsets, "expand-condsets",
   "Hexagon Expand Condsets", false, false)
-INITIALIZE_PASS_DEPENDENCY(MachineDominatorTree)
-INITIALIZE_PASS_DEPENDENCY(SlotIndexes)
-INITIALIZE_PASS_DEPENDENCY(LiveIntervals)
+INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(SlotIndexesWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LiveIntervalsWrapperPass)
 INITIALIZE_PASS_END(HexagonExpandCondsets, "expand-condsets",
   "Hexagon Expand Condsets", false, false)
 
@@ -297,11 +287,7 @@ LaneBitmask HexagonExpandCondsets::getLaneMask(Register Reg, unsigned Sub) {
 void HexagonExpandCondsets::addRefToMap(RegisterRef RR, ReferenceMap &Map,
       unsigned Exec) {
   unsigned Mask = getMaskForSub(RR.Sub) | Exec;
-  ReferenceMap::iterator F = Map.find(RR.Reg);
-  if (F == Map.end())
-    Map.insert(std::make_pair(RR.Reg, Mask));
-  else
-    F->second |= Mask;
+  Map[RR.Reg] |= Mask;
 }
 
 bool HexagonExpandCondsets::isRefInMap(RegisterRef RR, ReferenceMap &Map,
@@ -315,9 +301,9 @@ bool HexagonExpandCondsets::isRefInMap(RegisterRef RR, ReferenceMap &Map,
   return false;
 }
 
-void HexagonExpandCondsets::updateKillFlags(Register Reg) {
-  auto KillAt = [this,Reg] (SlotIndex K, LaneBitmask LM) -> void {
-    // Set the <kill> flag on a use of Reg whose lane mask is contained in LM.
+void HexagonExpandCondsets::computeKills(Register Reg) {
+  auto KillAt = [this, Reg](SlotIndex K, LaneBitmask LM) -> void {
+    // Record a kill on a use of Reg whose lane mask is contained in LM.
     MachineInstr *MI = LIS->getInstructionFromIndex(K);
     for (unsigned i = 0, e = MI->getNumOperands(); i != e; ++i) {
       MachineOperand &Op = MI->getOperand(i);
@@ -326,13 +312,15 @@ void HexagonExpandCondsets::updateKillFlags(Register Reg) {
         continue;
       LaneBitmask SLM = getLaneMask(Reg, Op.getSubReg());
       if ((SLM & LM) == SLM) {
-        // Only set the kill flag on the first encountered use of Reg in this
-        // instruction.
-        Op.setIsKill(true);
+        // Only mark the first encountered use of Reg in this instruction.
+        KilledUses.insert(&Op);
         break;
       }
     }
   };
+
+  for (const MachineOperand &Op : MRI->use_operands(Reg))
+    KilledUses.erase(&Op);
 
   LiveInterval &LI = LIS->getInterval(Reg);
   for (auto I = LI.begin(), E = LI.end(); I != E; ++I) {
@@ -398,15 +386,14 @@ void HexagonExpandCondsets::updateDeadsInRange(Register Reg, LaneBitmask LM,
         return true;
     }
     MachineBasicBlock *Entry = &Dest->getParent()->front();
-    SetVector<MachineBasicBlock*> Work(Dest->pred_begin(), Dest->pred_end());
+    SetVector<MachineBasicBlock *> Work(llvm::from_range, Dest->predecessors());
     for (unsigned i = 0; i < Work.size(); ++i) {
       MachineBasicBlock *B = Work[i];
       if (Defs.count(B))
         continue;
       if (B == Entry)
         return false;
-      for (auto *P : B->predecessors())
-        Work.insert(P);
+      Work.insert_range(B->predecessors());
     }
     return true;
   };
@@ -546,6 +533,8 @@ void HexagonExpandCondsets::recalculateLiveInterval(Register Reg) {
 }
 
 void HexagonExpandCondsets::removeInstr(MachineInstr &MI) {
+  for (const MachineOperand &Op : MI.operands())
+    KilledUses.erase(&Op);
   LIS->RemoveMachineInstrFromMaps(MI);
   MI.eraseFromParent();
 }
@@ -553,7 +542,6 @@ void HexagonExpandCondsets::removeInstr(MachineInstr &MI) {
 void HexagonExpandCondsets::updateLiveness(const std::set<Register> &RegSet,
                                            bool Recalc, bool UpdateKills,
                                            bool UpdateDeads) {
-  UpdateKills |= UpdateDeads;
   for (Register R : RegSet) {
     if (!R.isVirtual()) {
       assert(R.isPhysical());
@@ -564,15 +552,13 @@ void HexagonExpandCondsets::updateLiveness(const std::set<Register> &RegSet,
     }
     if (Recalc)
       recalculateLiveInterval(R);
-    if (UpdateKills)
-      MRI->clearKillFlags(R);
+
     if (UpdateDeads)
       updateDeadFlags(R);
-    // Fixing <dead> flags may extend live ranges, so reset <kill> flags
-    // after that.
+    // Fixing <dead> flags may extend live ranges, so compute kills after that.
     if (UpdateKills)
-      updateKillFlags(R);
-    LIS->getInterval(R).verify();
+      computeKills(R);
+    assert(LIS->getInterval(R).verify());
   }
 }
 
@@ -656,18 +642,18 @@ MachineInstr *HexagonExpandCondsets::genCondTfrFor(MachineOperand &SrcOp,
   /// predicate.
 
   unsigned Opc = getCondTfrOpcode(SrcOp, PredSense);
-  unsigned DstState = RegState::Define | (ReadUndef ? RegState::Undef : 0);
-  unsigned PredState = getRegState(PredOp) & ~RegState::Kill;
+  RegState DstState = RegState::Define | getUndefRegState(ReadUndef);
+  RegState PredState = getRegState(PredOp) & ~RegState::Kill;
   MachineInstrBuilder MIB;
 
   if (SrcOp.isReg()) {
-    unsigned SrcState = getRegState(SrcOp);
-    if (RegisterRef(SrcOp) == RegisterRef(DstR, DstSR))
-      SrcState &= ~RegState::Kill;
     MIB = BuildMI(B, At, DL, HII->get(Opc))
-            .addReg(DstR, DstState, DstSR)
-            .addReg(PredOp.getReg(), PredState, PredOp.getSubReg())
-            .addReg(SrcOp.getReg(), SrcState, SrcOp.getSubReg());
+              .addReg(DstR, DstState, DstSR)
+              .addReg(PredOp.getReg(), PredState, PredOp.getSubReg())
+              .addReg(SrcOp.getReg(), getRegState(SrcOp), SrcOp.getSubReg());
+    if (KilledUses.contains(&SrcOp) &&
+        RegisterRef(SrcOp) != RegisterRef(DstR, DstSR))
+      KilledUses.insert(&MIB->getOperand(2));
   } else {
     MIB = BuildMI(B, At, DL, HII->get(Opc))
             .addReg(DstR, DstState, DstSR)
@@ -715,7 +701,9 @@ bool HexagonExpandCondsets::split(MachineInstr &MI,
       // Copy regs to update first.
       updateRegs(MI);
       MI.setDesc(HII->get(TargetOpcode::COPY));
-      unsigned S = getRegState(ST);
+      RegState S = getRegState(ST);
+      for (const MachineOperand &Op : MI.operands())
+        KilledUses.erase(&Op);
       while (MI.getNumOperands() > 1)
         MI.removeOperand(MI.getNumOperands()-1);
       MachineFunction &MF = *MI.getParent()->getParent();
@@ -724,7 +712,7 @@ bool HexagonExpandCondsets::split(MachineInstr &MI,
     }
   }
 
-  // First, create the two invididual conditional transfers, and add each
+  // First, create the two individual conditional transfers, and add each
   // of them to the live intervals information. Do that first and then remove
   // the old instruction from live intervals.
   MachineInstr *TfrT =
@@ -779,7 +767,8 @@ MachineInstr *HexagonExpandCondsets::getReachingDefForPred(RegisterRef RD,
     // Check if this instruction can be ignored, i.e. if it is predicated
     // on the complementary condition.
     if (PredValid && HII->isPredicated(*MI)) {
-      if (MI->readsRegister(PredR) && (Cond != HII->isPredicatedTrue(*MI)))
+      if (MI->readsRegister(PredR, /*TRI=*/nullptr) &&
+          (Cond != HII->isPredicatedTrue(*MI)))
         continue;
     }
 
@@ -905,7 +894,7 @@ void HexagonExpandCondsets::predicateAt(const MachineOperand &DefOp,
   // Add the new def, then the predicate register, then the rest of the
   // operands.
   MB.addReg(DefOp.getReg(), getRegState(DefOp), DefOp.getSubReg());
-  MB.addReg(PredOp.getReg(), PredOp.isUndef() ? RegState::Undef : 0,
+  MB.addReg(PredOp.getReg(), getUndefRegState(PredOp.isUndef()),
             PredOp.getSubReg());
   while (Ox < NP) {
     MachineOperand &MO = MI.getOperand(Ox);
@@ -937,7 +926,8 @@ void HexagonExpandCondsets::renameInRange(RegisterRef RO, RegisterRef RN,
     // on the opposite condition.
     if (!HII->isPredicated(MI))
       continue;
-    if (!MI.readsRegister(PredR) || (Cond != HII->isPredicatedTrue(MI)))
+    if (!MI.readsRegister(PredR, /*TRI=*/nullptr) ||
+        (Cond != HII->isPredicatedTrue(MI)))
       continue;
 
     for (auto &Op : MI.operands()) {
@@ -966,10 +956,10 @@ bool HexagonExpandCondsets::predicate(MachineInstr &TfrI, bool Cond,
   MachineOperand &MD = TfrI.getOperand(0);
   MachineOperand &MP = TfrI.getOperand(1);
   MachineOperand &MS = TfrI.getOperand(2);
-  // The source operand should be a <kill>. This is not strictly necessary,
+  // The source operand should be a kill. This is not strictly necessary,
   // but it makes things a lot simpler. Otherwise, we would need to rename
   // some registers, which would complicate the transformation considerably.
-  if (!MS.isKill())
+  if (!KilledUses.contains(&MS))
     return false;
   // Avoid predicating instructions that define a subregister if subregister
   // liveness tracking is not enabled.
@@ -1002,12 +992,18 @@ bool HexagonExpandCondsets::predicate(MachineInstr &TfrI, bool Cond,
   }
 
   for (MachineInstr &MI : llvm::make_range(std::next(DefIt), TfrIt)) {
+    // Debug instructions do not generate any code, so their operands should
+    // not be taken into account when checking whether the transformation is
+    // possible.
+    if (MI.isDebugInstr())
+      continue;
     // If this instruction is predicated on the same register, it could
     // potentially be ignored.
     // By default assume that the instruction executes on the same condition
     // as TfrI (Exec_Then), and also on the opposite one (Exec_Else).
     unsigned Exec = Exec_Then | Exec_Else;
-    if (PredValid && HII->isPredicated(MI) && MI.readsRegister(PredR))
+    if (PredValid && HII->isPredicated(MI) &&
+        MI.readsRegister(PredR, /*TRI=*/nullptr))
       Exec = (Cond == HII->isPredicatedTrue(MI)) ? Exec_Then : Exec_Else;
 
     for (auto &Op : MI.operands()) {
@@ -1196,9 +1192,9 @@ bool HexagonExpandCondsets::coalesceRegisters(RegisterRef R1, RegisterRef R2) {
     L2.removeSegment(*L2.begin());
   LIS->removeInterval(R2.Reg);
 
-  updateKillFlags(R1.Reg);
+  computeKills(R1.Reg);
   LLVM_DEBUG(dbgs() << "coalesced: " << L1 << "\n");
-  L1.verify();
+  assert(L1.verify());
 
   return true;
 }
@@ -1245,10 +1241,10 @@ bool HexagonExpandCondsets::coalesceSegments(
       RegisterRef RS = S1;
       MachineInstr *RDef = getReachingDefForPred(RS, CI, RP.Reg, true);
       if (!RDef || !HII->isPredicable(*RDef)) {
-        Done = coalesceRegisters(RD, RegisterRef(S1));
+        Done = coalesceRegisters(RD, RS);
         if (Done) {
           UpdRegs.insert(RD.Reg);
-          UpdRegs.insert(S1.getReg());
+          UpdRegs.erase(RS.Reg);
         }
       }
     }
@@ -1256,10 +1252,10 @@ bool HexagonExpandCondsets::coalesceSegments(
       RegisterRef RS = S2;
       MachineInstr *RDef = getReachingDefForPred(RS, CI, RP.Reg, false);
       if (!RDef || !HII->isPredicable(*RDef)) {
-        Done = coalesceRegisters(RD, RegisterRef(S2));
+        Done = coalesceRegisters(RD, RS);
         if (Done) {
           UpdRegs.insert(RD.Reg);
-          UpdRegs.insert(S2.getReg());
+          UpdRegs.erase(RS.Reg);
         }
       }
     }
@@ -1274,12 +1270,11 @@ bool HexagonExpandCondsets::runOnMachineFunction(MachineFunction &MF) {
 
   HII = static_cast<const HexagonInstrInfo*>(MF.getSubtarget().getInstrInfo());
   TRI = MF.getSubtarget().getRegisterInfo();
-  MDT = &getAnalysis<MachineDominatorTree>();
-  LIS = &getAnalysis<LiveIntervals>();
+  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+  LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
   MRI = &MF.getRegInfo();
 
-  LLVM_DEBUG(LIS->print(dbgs() << "Before expand-condsets\n",
-                        MF.getFunction().getParent()));
+  LLVM_DEBUG(LIS->print(dbgs() << "Before expand-condsets\n"));
 
   bool Changed = false;
   std::set<Register> CoalUpd, PredUpd;
@@ -1296,11 +1291,9 @@ bool HexagonExpandCondsets::runOnMachineFunction(MachineFunction &MF) {
   // This could eliminate a register copy in some circumstances.
   Changed |= coalesceSegments(Condsets, CoalUpd);
 
-  // Update kill flags on all source operands. This is done here because
-  // at this moment (when expand-condsets runs), there are no kill flags
-  // in the IR (they have been removed by live range analysis).
-  // Updating them right before we split is the easiest, because splitting
-  // adds definitions which would interfere with updating kills afterwards.
+  // Compute kills on all source operands. Doing this right before we split is
+  // the easiest, because splitting adds definitions which would interfere with
+  // computing kills afterwards.
   std::set<Register> KillUpd;
   for (MachineInstr *MI : Condsets) {
     for (MachineOperand &Op : MI->operands()) {
@@ -1311,25 +1304,21 @@ bool HexagonExpandCondsets::runOnMachineFunction(MachineFunction &MF) {
     }
   }
   updateLiveness(KillUpd, false, true, false);
-  LLVM_DEBUG(
-      LIS->print(dbgs() << "After coalescing\n", MF.getFunction().getParent()));
+  LLVM_DEBUG(LIS->print(dbgs() << "After coalescing\n"));
 
   // First, simply split all muxes into a pair of conditional transfers
   // and update the live intervals to reflect the new arrangement. The
-  // goal is to update the kill flags, since predication will rely on
+  // goal is to preserve the computed kills, since predication will rely on
   // them.
   for (MachineInstr *MI : Condsets)
     Changed |= split(*MI, PredUpd);
   Condsets.clear(); // The contents of Condsets are invalid here anyway.
 
-  // Do not update live ranges after splitting. Recalculation of live
-  // intervals removes kill flags, which were preserved by splitting on
-  // the source operands of condsets. These kill flags are needed by
-  // predication, and after splitting they are difficult to recalculate
-  // (because of predicated defs), so make sure they are left untouched.
-  // Predication does not use live intervals.
-  LLVM_DEBUG(
-      LIS->print(dbgs() << "After splitting\n", MF.getFunction().getParent()));
+  // Do not update live ranges after splitting. The kills recorded on the
+  // source operands of condsets were carried over by splitting, and are needed
+  // by predication. After splitting they are difficult to recalculate (because
+  // of predicated defs). Predication does not use live intervals.
+  LLVM_DEBUG(LIS->print(dbgs() << "After splitting\n"));
 
   // Traverse all blocks and collapse predicable instructions feeding
   // conditional transfers into predicated instructions.
@@ -1337,19 +1326,18 @@ bool HexagonExpandCondsets::runOnMachineFunction(MachineFunction &MF) {
   // cases that were not created in the previous step.
   for (auto &B : MF)
     Changed |= predicateInBlock(B, PredUpd);
-  LLVM_DEBUG(LIS->print(dbgs() << "After predicating\n",
-                        MF.getFunction().getParent()));
+  LLVM_DEBUG(LIS->print(dbgs() << "After predicating\n"));
 
   PredUpd.insert(CoalUpd.begin(), CoalUpd.end());
-  updateLiveness(PredUpd, true, true, true);
+  updateLiveness(PredUpd, true, false, true);
+  KilledUses.clear();
 
   if (Changed)
     distributeLiveIntervals(PredUpd);
 
   LLVM_DEBUG({
     if (Changed)
-      LIS->print(dbgs() << "After expand-condsets\n",
-                 MF.getFunction().getParent());
+      LIS->print(dbgs() << "After expand-condsets\n");
   });
 
   return Changed;

@@ -14,7 +14,9 @@
 #ifndef LLVM_CODEGEN_SELECTIONDAGISEL_H
 #define LLVM_CODEGEN_SELECTIONDAGISEL_H
 
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/IR/BasicBlock.h"
 #include <memory>
@@ -24,6 +26,7 @@ class AAResults;
 class AssumptionCache;
 class TargetInstrInfo;
 class TargetMachine;
+class SSPLayoutInfo;
 class SelectionDAGBuilder;
 class SDValue;
 class MachineRegisterInfo;
@@ -31,6 +34,7 @@ class MachineFunction;
 class OptimizationRemarkEmitter;
 class TargetLowering;
 class TargetLibraryInfo;
+class TargetTransformInfo;
 class FunctionLoweringInfo;
 class SwiftErrorValueTracking;
 class GCFunctionInfo;
@@ -38,19 +42,23 @@ class ScheduleDAGSDNodes;
 
 /// SelectionDAGISel - This is the common base class used for SelectionDAG-based
 /// pattern-matching instruction selectors.
-class SelectionDAGISel : public MachineFunctionPass {
+class LLVM_ABI SelectionDAGISel {
 public:
   TargetMachine &TM;
   const TargetLibraryInfo *LibInfo;
+  const LibcallLoweringInfo *LibcallLowering;
+
   std::unique_ptr<FunctionLoweringInfo> FuncInfo;
-  SwiftErrorValueTracking *SwiftError;
+  std::unique_ptr<SwiftErrorValueTracking> SwiftError;
   MachineFunction *MF;
   MachineRegisterInfo *RegInfo;
   SelectionDAG *CurDAG;
   std::unique_ptr<SelectionDAGBuilder> SDB;
-  AAResults *AA = nullptr;
+  mutable std::optional<BatchAAResults> BatchAA;
   AssumptionCache *AC = nullptr;
   GCFunctionInfo *GFI = nullptr;
+  SSPLayoutInfo *SP = nullptr;
+  const TargetTransformInfo *TTI = nullptr;
   CodeGenOptLevel OptLevel;
   const TargetInstrInfo *TII;
   const TargetLowering *TLI;
@@ -67,16 +75,29 @@ public:
   /// functions. Storing the filter result here so that we only need to do the
   /// filtering once.
   bool MatchFilterFuncName = false;
+  StringRef FuncName;
 
-  explicit SelectionDAGISel(char &ID, TargetMachine &tm,
+  // HwMode to be used by getValueTypeForHwMode. This will be initialized
+  // based on the subtarget used by the MachineFunction.
+  unsigned HwMode;
+
+  explicit SelectionDAGISel(TargetMachine &tm,
                             CodeGenOptLevel OL = CodeGenOptLevel::Default);
-  ~SelectionDAGISel() override;
+  virtual ~SelectionDAGISel();
+
+  /// Returns a (possibly null) pointer to the current BatchAAResults.
+  BatchAAResults *getBatchAA() const {
+    if (BatchAA.has_value())
+      return &BatchAA.value();
+    return nullptr;
+  }
 
   const TargetLowering *getTargetLowering() const { return TLI; }
 
-  void getAnalysisUsage(AnalysisUsage &AU) const override;
+  void initializeAnalysisResults(MachineFunctionAnalysisManager &MFAM);
+  void initializeAnalysisResults(MachineFunctionPass &MFP);
 
-  bool runOnMachineFunction(MachineFunction &MF) override;
+  virtual bool runOnMachineFunction(MachineFunction &mf);
 
   virtual void emitFunctionEntryCode() {}
 
@@ -134,6 +155,7 @@ public:
     OPC_RecordChild7,
     OPC_RecordMemRef,
     OPC_CaptureGlueInput,
+    OPC_CaptureDeactivationSymbol,
     OPC_MoveChild,
     OPC_MoveChild0,
     OPC_MoveChild1,
@@ -184,7 +206,11 @@ public:
     // Space-optimized forms that implicitly encode VT.
     OPC_CheckTypeI32,
     OPC_CheckTypeI64,
+    OPC_CheckTypeByHwMode,
+    // Space-optimized form that implicitly encodes index 0.
+    OPC_CheckTypeByHwMode0,
     OPC_CheckTypeRes,
+    OPC_CheckTypeResByHwMode,
     OPC_SwitchType,
     OPC_CheckChild0Type,
     OPC_CheckChild1Type,
@@ -213,6 +239,25 @@ public:
     OPC_CheckChild6TypeI64,
     OPC_CheckChild7TypeI64,
 
+    OPC_CheckChild0TypeByHwMode,
+    OPC_CheckChild1TypeByHwMode,
+    OPC_CheckChild2TypeByHwMode,
+    OPC_CheckChild3TypeByHwMode,
+    OPC_CheckChild4TypeByHwMode,
+    OPC_CheckChild5TypeByHwMode,
+    OPC_CheckChild6TypeByHwMode,
+    OPC_CheckChild7TypeByHwMode,
+
+    OPC_CheckChild0TypeByHwMode0,
+    OPC_CheckChild1TypeByHwMode0,
+    OPC_CheckChild2TypeByHwMode0,
+    OPC_CheckChild3TypeByHwMode0,
+    OPC_CheckChild4TypeByHwMode0,
+    OPC_CheckChild5TypeByHwMode0,
+    OPC_CheckChild6TypeByHwMode0,
+    OPC_CheckChild7TypeByHwMode0,
+
+    OPC_SwitchChildInteger,
     OPC_CheckInteger,
     OPC_CheckChild0Integer,
     OPC_CheckChild1Integer,
@@ -235,21 +280,23 @@ public:
     OPC_CheckOrImm,
     OPC_CheckImmAllOnesV,
     OPC_CheckImmAllZerosV,
+    OPC_CheckUndef,
     OPC_CheckFoldableChainNode,
 
     OPC_EmitInteger,
     // Space-optimized forms that implicitly encode integer VT.
-    OPC_EmitInteger8,
-    OPC_EmitInteger16,
-    OPC_EmitInteger32,
-    OPC_EmitInteger64,
-    OPC_EmitStringInteger,
-    // Space-optimized forms that implicitly encode integer VT.
-    OPC_EmitStringInteger32,
+    OPC_EmitIntegerI8,
+    OPC_EmitIntegerI16,
+    OPC_EmitIntegerI32,
+    OPC_EmitIntegerI64,
+    OPC_EmitIntegerByHwMode,
+    OPC_EmitIntegerByHwMode0,
     OPC_EmitRegister,
     OPC_EmitRegisterI32,
     OPC_EmitRegisterI64,
+    OPC_EmitRegisterByHwMode,
     OPC_EmitRegister2,
+    OPC_EmitRegisterByHwMode2,
     OPC_EmitConvertToTarget,
     OPC_EmitConvertToTarget0,
     OPC_EmitConvertToTarget1,
@@ -275,55 +322,54 @@ public:
     OPC_EmitCopyToRegTwoByte,
     OPC_EmitNodeXForm,
     OPC_EmitNode,
+    OPC_EmitNodeByHwMode,
     // Space-optimized forms that implicitly encode number of result VTs.
     OPC_EmitNode0,
     OPC_EmitNode1,
     OPC_EmitNode2,
     // Space-optimized forms that implicitly encode EmitNodeInfo.
-    OPC_EmitNode0None,
     OPC_EmitNode1None,
     OPC_EmitNode2None,
     OPC_EmitNode0Chain,
     OPC_EmitNode1Chain,
     OPC_EmitNode2Chain,
     OPC_MorphNodeTo,
+    OPC_MorphNodeToByHwMode,
     // Space-optimized forms that implicitly encode number of result VTs.
     OPC_MorphNodeTo0,
     OPC_MorphNodeTo1,
     OPC_MorphNodeTo2,
     // Space-optimized forms that implicitly encode EmitNodeInfo.
-    OPC_MorphNodeTo0None,
     OPC_MorphNodeTo1None,
     OPC_MorphNodeTo2None,
     OPC_MorphNodeTo0Chain,
     OPC_MorphNodeTo1Chain,
     OPC_MorphNodeTo2Chain,
-    OPC_MorphNodeTo0GlueInput,
     OPC_MorphNodeTo1GlueInput,
     OPC_MorphNodeTo2GlueInput,
-    OPC_MorphNodeTo0GlueOutput,
     OPC_MorphNodeTo1GlueOutput,
     OPC_MorphNodeTo2GlueOutput,
     OPC_CompleteMatch,
-    // Contains offset in table for pattern being selected
+    // Contains 32-bit offset in table for pattern being selected
     OPC_Coverage
   };
 
   enum {
-    OPFL_None       = 0,  // Node has no chain or glue input and isn't variadic.
-    OPFL_Chain      = 1,     // Node has a chain input.
-    OPFL_GlueInput  = 2,     // Node has a glue input.
-    OPFL_GlueOutput = 4,     // Node has a glue output.
-    OPFL_MemRefs    = 8,     // Node gets accumulated MemRefs.
-    OPFL_Variadic0  = 1<<4,  // Node is variadic, root has 0 fixed inputs.
-    OPFL_Variadic1  = 2<<4,  // Node is variadic, root has 1 fixed inputs.
-    OPFL_Variadic2  = 3<<4,  // Node is variadic, root has 2 fixed inputs.
-    OPFL_Variadic3  = 4<<4,  // Node is variadic, root has 3 fixed inputs.
-    OPFL_Variadic4  = 5<<4,  // Node is variadic, root has 4 fixed inputs.
-    OPFL_Variadic5  = 6<<4,  // Node is variadic, root has 5 fixed inputs.
-    OPFL_Variadic6  = 7<<4,  // Node is variadic, root has 6 fixed inputs.
+    OPFL_None = 0,       // Node has no chain or glue input and isn't variadic.
+    OPFL_Chain = 1,      // Node has a chain input.
+    OPFL_GlueInput = 2,  // Node has a glue input.
+    OPFL_GlueOutput = 4, // Node has a glue output.
+    OPFL_MemRefs = 8,    // Node gets accumulated MemRefs.
+    OPFL_Variadic0 = 1 << 4, // Node is variadic, root has 0 fixed inputs.
+    OPFL_Variadic1 = 2 << 4, // Node is variadic, root has 1 fixed inputs.
+    OPFL_Variadic2 = 3 << 4, // Node is variadic, root has 2 fixed inputs.
+    OPFL_Variadic3 = 4 << 4, // Node is variadic, root has 3 fixed inputs.
+    OPFL_Variadic4 = 5 << 4, // Node is variadic, root has 4 fixed inputs.
+    OPFL_Variadic5 = 6 << 4, // Node is variadic, root has 5 fixed inputs.
+    OPFL_Variadic6 = 7 << 4, // Node is variadic, root has 6 fixed inputs.
+    OPFL_Variadic7 = 8 << 4, // Node is variadic, root has 7 fixed inputs.
 
-    OPFL_VariadicInfo = OPFL_Variadic6
+    OPFL_VariadicInfo = 15 << 4 // Mask for extracting the OPFL_VariadicN bits.
   };
 
   /// getNumFixedFromVariadicInfo - Transform an EmitNode flags word into the
@@ -407,7 +453,7 @@ public:
   /// It runs node predicate number PredNo and returns true if it succeeds or
   /// false if it fails.  The number is a private implementation
   /// detail to the code tblgen produces.
-  virtual bool CheckNodePredicate(SDNode *N, unsigned PredNo) const {
+  virtual bool CheckNodePredicate(SDValue Op, unsigned PredNo) const {
     llvm_unreachable("Tblgen should generate the implementation of this!");
   }
 
@@ -416,9 +462,9 @@ public:
   /// It runs node predicate number PredNo and returns true if it succeeds or
   /// false if it fails.  The number is a private implementation detail to the
   /// code tblgen produces.
-  virtual bool CheckNodePredicateWithOperands(
-      SDNode *N, unsigned PredNo,
-      const SmallVectorImpl<SDValue> &Operands) const {
+  virtual bool
+  CheckNodePredicateWithOperands(SDValue Op, unsigned PredNo,
+                                 ArrayRef<SDValue> Operands) const {
     llvm_unreachable("Tblgen should generate the implementation of this!");
   }
 
@@ -432,8 +478,12 @@ public:
     llvm_unreachable("Tblgen should generate this!");
   }
 
-  void SelectCodeCommon(SDNode *NodeToMatch, const unsigned char *MatcherTable,
-                        unsigned TableSize);
+  virtual MVT getValueTypeForHwMode(unsigned Index) const {
+    llvm_unreachable("Tblgen should generate the implementation of this!");
+  }
+
+  void SelectCodeCommon(SDNode *NodeToMatch, const uint8_t *MatcherTable,
+                        unsigned TableSize, const uint8_t *OperandLists);
 
   /// Return true if complex patterns for this target can mutate the
   /// DAG.
@@ -446,6 +496,20 @@ public:
 
   bool isOrEquivalentToAdd(const SDNode *N) const;
 
+  /// Look through a mask on the amount \p N of a shift that reads only the low
+  /// Log2(\p ShiftWidth) bits of its amount, as many shift instructions do.
+  ///
+  /// Looks through one TRUNCATE that keeps those bits. If the
+  /// result is (and X, C) and C keeps all the bits the shift reads, possibly
+  /// after adding bits known to be zero in X, sets \p ShAmt to X and returns
+  /// true. Otherwise returns false and leaves \p ShAmt unchanged.
+  ///
+  /// This does not look at other users of the AND. Dropping an AND that
+  /// stays live for other users keeps both X and the masked value live, so a
+  /// target that cares about register pressure must check that itself.
+  bool selectShiftAmountMask(SDValue N, unsigned ShiftWidth,
+                             SDValue &ShAmt) const;
+
 private:
 
   // Calls to these functions are generated by tblgen.
@@ -453,11 +517,17 @@ private:
   void Select_READ_REGISTER(SDNode *Op);
   void Select_WRITE_REGISTER(SDNode *Op);
   void Select_UNDEF(SDNode *N);
+  void Select_FAKE_USE(SDNode *N);
+  void Select_RELOC_NONE(SDNode *N);
   void CannotYetSelect(SDNode *N);
 
   void Select_FREEZE(SDNode *N);
   void Select_ARITH_FENCE(SDNode *N);
   void Select_MEMBARRIER(SDNode *N);
+
+  void Select_CONVERGENCECTRL_ANCHOR(SDNode *N);
+  void Select_CONVERGENCECTRL_ENTRY(SDNode *N);
+  void Select_CONVERGENCECTRL_LOOP(SDNode *N);
 
   void pushStackMapLiveVariable(SmallVectorImpl<SDValue> &Ops, SDValue Operand,
                                 SDLoc DL);
@@ -467,6 +537,9 @@ private:
   void Select_JUMP_TABLE_DEBUG_INFO(SDNode *N);
 
 private:
+  /// The scheduler, reused for all blocks of the current function.
+  std::unique_ptr<ScheduleDAGSDNodes> Scheduler;
+
   void DoInstructionSelection();
   SDNode *MorphNode(SDNode *Node, unsigned TargetOpc, SDVTList VTList,
                     ArrayRef<SDValue> Ops, unsigned EmitNodeInfo);
@@ -493,8 +566,9 @@ private:
   void CodeGenAndEmitDAG();
 
   /// Generate instructions for lowering the incoming arguments of the
-  /// given function.
-  void LowerArguments(const Function &F);
+  /// given function. \p FastISel is true if fast-isel may select other
+  /// instructions in the function.
+  void LowerArguments(const Function &F, bool FastISel);
 
   void ComputeLiveOutVRegInfo();
 
@@ -513,6 +587,31 @@ private:
                     bool isMorphNodeTo);
 };
 
+class LLVM_ABI SelectionDAGISelLegacy : public MachineFunctionPass {
+  std::unique_ptr<SelectionDAGISel> Selector;
+
+public:
+  SelectionDAGISelLegacy(char &ID, std::unique_ptr<SelectionDAGISel> S);
+
+  ~SelectionDAGISelLegacy() override = default;
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+};
+
+class SelectionDAGISelPass
+    : public RequiredPassInfoMixin<SelectionDAGISelPass> {
+  std::unique_ptr<SelectionDAGISel> Selector;
+
+protected:
+  SelectionDAGISelPass(std::unique_ptr<SelectionDAGISel> Selector)
+      : Selector(std::move(Selector)) {}
+
+public:
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+};
 }
 
 #endif /* LLVM_CODEGEN_SELECTIONDAGISEL_H */

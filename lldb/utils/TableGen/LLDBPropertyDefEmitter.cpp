@@ -13,21 +13,23 @@
 #include "LLDBTableGenBackends.h"
 #include "LLDBTableGenUtils.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/StringMatcher.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <optional>
 #include <vector>
 
 using namespace llvm;
 using namespace lldb_private;
 
-static void emitPropertyEnum(Record *Property, raw_ostream &OS) {
+static void emitPropertyEnum(const Record *Property, raw_ostream &OS) {
   OS << "eProperty";
   OS << Property->getName();
   OS << ",\n";
 }
 
-static void emitProperty(Record *Property, raw_ostream &OS) {
+static void emitProperty(const Record *Property, raw_ostream &OS) {
   OS << "  {";
 
   // Emit the property name.
@@ -120,18 +122,53 @@ static void emitProperty(Record *Property, raw_ostream &OS) {
   } else {
     OS << "\"\"";
   }
+  OS << ", ";
+
+  // Emit whether the property is deprecated. Check the value, not just whether
+  // the field exists, so that "let Deprecated = 0" works.
+  const bool deprecated =
+      Property->getValue("Deprecated") && Property->getValueAsBit("Deprecated");
+  OS << (deprecated ? "true" : "false");
+  OS << ", ";
+
+  // Emit the deprecation message.
+  if (deprecated) {
+    StringRef Message = Property->getValueAsString("DeprecationMessage");
+    if (Message.ends_with("."))
+      PrintFatalError(Property->getLoc(),
+                      "Deprecation message is part of a diagnostic, so it "
+                      "should not end with a period.");
+    OS << "\"" << Message << "\"";
+  } else {
+    OS << "nullptr";
+  }
 
   OS << "},\n";
 }
 
+static std::optional<StringRef>
+getPropertyPath(const std::vector<const Record *> &PropertyRecords) {
+  std::optional<StringRef> Path;
+  for (const Record *R : PropertyRecords) {
+    StringRef P = R->getValueAsString("Path");
+    if (!Path)
+      Path.emplace(P);
+    assert(*Path == P &&
+           "All records with one definition should have the same path");
+  }
+  return Path;
+}
+
 /// Emits all property initializers to the raw_ostream.
 static void emityProperties(std::string PropertyName,
-                            std::vector<Record *> PropertyRecords,
+                            const std::vector<const Record *> &PropertyRecords,
                             raw_ostream &OS) {
   // Generate the macro that the user needs to define before including the
   // *.inc file.
   std::string NeededMacro = "LLDB_PROPERTIES_" + PropertyName;
-  std::replace(NeededMacro.begin(), NeededMacro.end(), ' ', '_');
+  llvm::replace(NeededMacro, ' ', '_');
+
+  std::optional<StringRef> Path = getPropertyPath(PropertyRecords);
 
   // All options are in one file, so we need put them behind macros and ask the
   // user to define the macro for the options that are needed.
@@ -139,9 +176,17 @@ static void emityProperties(std::string PropertyName,
   OS << "#ifdef " << NeededMacro << "\n";
   OS << "static constexpr PropertyDefinition g_" << PropertyName
      << "_properties[] = {\n";
-  for (Record *R : PropertyRecords)
+  for (const Record *R : PropertyRecords)
     emitProperty(R, OS);
   OS << "};\n";
+
+  OS << "static constexpr PropertyCollectionDefinition g_" << PropertyName
+     << "_properties_def = {\n";
+  OS << "/*properties=*/g_" << PropertyName << "_properties,\n";
+  if (Path)
+    OS << "/*expected_path=*/\"" << *Path << "\",\n";
+  OS << "};\n";
+
   // We undefine the macro for the user like Clang's include files are doing it.
   OS << "#undef " << NeededMacro << "\n";
   OS << "#endif // " << PropertyName << " Property\n\n";
@@ -149,39 +194,40 @@ static void emityProperties(std::string PropertyName,
 
 /// Emits all property initializers to the raw_ostream.
 static void emitPropertyEnum(std::string PropertyName,
-                             std::vector<Record *> PropertyRecords,
+                             ArrayRef<const Record *> PropertyRecords,
                              raw_ostream &OS) {
   // Generate the macro that the user needs to define before including the
   // *.inc file.
   std::string NeededMacro = "LLDB_PROPERTIES_" + PropertyName;
-  std::replace(NeededMacro.begin(), NeededMacro.end(), ' ', '_');
+  llvm::replace(NeededMacro, ' ', '_');
 
   // All options are in one file, so we need put them behind macros and ask the
   // user to define the macro for the options that are needed.
   OS << "// Property enum cases for " << PropertyName << "\n";
   OS << "#ifdef " << NeededMacro << "\n";
-  for (Record *R : PropertyRecords)
+  for (const Record *R : PropertyRecords)
     emitPropertyEnum(R, OS);
   // We undefine the macro for the user like Clang's include files are doing it.
   OS << "#undef " << NeededMacro << "\n";
   OS << "#endif // " << PropertyName << " Property\n\n";
 }
 
-void lldb_private::EmitPropertyDefs(RecordKeeper &Records, raw_ostream &OS) {
+void lldb_private::EmitPropertyDefs(const RecordKeeper &Records,
+                                    raw_ostream &OS) {
   emitSourceFileHeader("Property definitions for LLDB.", OS, Records);
 
-  std::vector<Record *> Properties =
+  ArrayRef<const Record *> Properties =
       Records.getAllDerivedDefinitions("Property");
   for (auto &PropertyRecordPair : getRecordsByName(Properties, "Definition")) {
     emityProperties(PropertyRecordPair.first, PropertyRecordPair.second, OS);
   }
 }
 
-void lldb_private::EmitPropertyEnumDefs(RecordKeeper &Records,
+void lldb_private::EmitPropertyEnumDefs(const RecordKeeper &Records,
                                         raw_ostream &OS) {
   emitSourceFileHeader("Property definition enum for LLDB.", OS, Records);
 
-  std::vector<Record *> Properties =
+  ArrayRef<const Record *> Properties =
       Records.getAllDerivedDefinitions("Property");
   for (auto &PropertyRecordPair : getRecordsByName(Properties, "Definition")) {
     emitPropertyEnum(PropertyRecordPair.first, PropertyRecordPair.second, OS);

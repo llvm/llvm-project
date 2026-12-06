@@ -7,9 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "SystemZSubtarget.h"
-#include "MCTargetDesc/SystemZMCTargetDesc.h"
+#include "SystemZTargetMachine.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
-#include "llvm/IR/GlobalValue.h"
+#include "llvm/IR/GlobalVariable.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Target/TargetMachine.h"
 
 using namespace llvm;
@@ -20,10 +21,8 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_CTOR
 #include "SystemZGenSubtargetInfo.inc"
 
-static cl::opt<bool> UseSubRegLiveness(
-    "systemz-subreg-liveness",
-    cl::desc("Enable subregister liveness tracking for SystemZ (experimental)"),
-    cl::Hidden);
+#define OPTIONS_STRUCT_DEFS
+#include "SystemZOptions.inc"
 
 // Pin the vtable to this file.
 void SystemZSubtarget::anchor() {}
@@ -45,9 +44,11 @@ SystemZSubtarget &SystemZSubtarget::initializeSubtargetDependencies(
   if (!HasVector) {
     HasVectorEnhancements1 = false;
     HasVectorEnhancements2 = false;
+    HasVectorEnhancements3 = false;
     HasVectorPackedDecimal = false;
     HasVectorPackedDecimalEnhancement = false;
     HasVectorPackedDecimalEnhancement2 = false;
+    HasVectorPackedDecimalEnhancement3 = false;
   }
 
   return *this;
@@ -66,14 +67,14 @@ SystemZSubtarget::initializeSpecialRegisters() {
 SystemZSubtarget::SystemZSubtarget(const Triple &TT, const std::string &CPU,
                                    const std::string &TuneCPU,
                                    const std::string &FS,
-                                   const TargetMachine &TM)
-    : SystemZGenSubtargetInfo(TT, CPU, TuneCPU, FS), TargetTriple(TT),
-      SpecialRegisters(initializeSpecialRegisters()),
+                                   const SystemZTargetMachine &TM)
+    : SystemZGenSubtargetInfo(TT, CPU, TuneCPU, FS), CLOpts(TM.getCLOpts()),
+      TargetTriple(TT), SpecialRegisters(initializeSpecialRegisters()),
       InstrInfo(initializeSubtargetDependencies(CPU, TuneCPU, FS)),
       TLInfo(TM, *this), FrameLowering(SystemZFrameLowering::create(*this)) {}
 
 bool SystemZSubtarget::enableSubRegLiveness() const {
-  return UseSubRegLiveness;
+  return CLOpts.subreg_liveness;
 }
 
 bool SystemZSubtarget::isAddressedViaADA(const GlobalValue *GV) const {
@@ -82,9 +83,9 @@ bool SystemZSubtarget::isAddressedViaADA(const GlobalValue *GV) const {
     // least two byte alignment, then generated code can use relative
     // instructions to address the variable. Otherwise, use the ADA to address
     // the variable.
-    if (GO->getAlignment() & 0x1) {
-      return true;
-    }
+    if (auto *GV = dyn_cast<GlobalVariable>(GO))
+      if (GV->getAlign() && (*GV->getAlign()).value() & 0x1)
+        return true;
 
     // getKindForGlobal only works with definitions
     if (GO->isDeclaration()) {
@@ -98,11 +99,10 @@ bool SystemZSubtarget::isAddressedViaADA(const GlobalValue *GV) const {
 
     SectionKind GOKind = TargetLoweringObjectFile::getKindForGlobal(
         GO, TLInfo.getTargetMachine());
-    if (!GOKind.isReadOnly()) {
-      return true;
-    }
-
-    return false; // R/O variable with multiple of 2 byte alignment
+    // Must match the section selection in TargetLoweringObjectFileGOFF.
+    if (GOKind.isReadOnly() && GO->hasLocalLinkage())
+      return false;
+    return true;
   }
   return true;
 }
@@ -116,13 +116,13 @@ bool SystemZSubtarget::isPC32DBLSymbol(const GlobalValue *GV,
   //
   // FIXME: Explicitly check for functions: the datalayout is currently
   // missing information about function pointers.
-  const DataLayout &DL = GV->getParent()->getDataLayout();
+  const DataLayout &DL = GV->getDataLayout();
   if (GV->getPointerAlignment(DL) == 1 && !GV->getValueType()->isFunctionTy())
     return false;
 
   // For the small model, all locally-binding symbols are in range.
   if (CM == CodeModel::Small)
-    return TLInfo.getTargetMachine().shouldAssumeDSOLocal(*GV->getParent(), GV);
+    return TLInfo.getTargetMachine().shouldAssumeDSOLocal(GV);
 
   // For Medium and above, assume that the symbol is not within the 4GB range.
   // Taking the address of locally-defined text would be OK, but that

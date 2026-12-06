@@ -150,6 +150,11 @@ struct NonConst {
   std::expected<int, int> non_const() { return 1; }
 };
 
+struct ADLDeref {
+  friend void operator*(std::expected<ADLDeref, int>&)       = delete;
+  friend void operator*(const std::expected<ADLDeref, int>&) = delete;
+};
+
 template <class E, class F>
 concept has_and_then = requires(E&& e, F&& f) {
   {std::forward<E>(e).and_then(std::forward<F>(f))};
@@ -168,6 +173,12 @@ static_assert(!has_and_then<const std::expected<int, NonMovable>&&, std::expecte
 // [LWG 3877] https://cplusplus.github.io/LWG/issue3877, check constraint failing but not compile error inside the function body.
 static_assert(!has_and_then<const std::expected<int, std::unique_ptr<int>>&, int()>);
 static_assert(!has_and_then<const std::expected<int, std::unique_ptr<int>>&&, int()>);
+
+// [LWG 3973] https://cplusplus.github.io/LWG/issue3973, check that std::expected monadic ops are ADL-proof.
+static_assert(has_and_then<std::expected<ADLDeref, int>&, std::expected<int, int>(ADLDeref&)>);
+static_assert(has_and_then<const std::expected<ADLDeref, int>&, std::expected<int, int>(const ADLDeref&)>);
+static_assert(has_and_then<std::expected<ADLDeref, int>&&, std::expected<int, int>(ADLDeref)>);
+static_assert(has_and_then<const std::expected<ADLDeref, int>&&, std::expected<int, int>(const ADLDeref)>);
 
 // [LWG 3983] https://cplusplus.github.io/LWG/issue3938, check std::expected monadic ops well-formed with move-only error_type.
 // There are no effects for `&` and `const &` overload, because the constraints requires is_constructible_v<E, decltype(error())> is true.
@@ -263,8 +274,8 @@ constexpr void test_val_types() {
 constexpr void test_sfinae() {
   std::expected<NonConst, int> e(std::unexpected<int>(2));
   auto l = [](auto&& x) { return x.non_const(); };
-  e.and_then(l);
-  std::move(e).and_then(l);
+  (void)e.and_then(l);
+  (void)std::move(e).and_then(l);
 }
 
 constexpr void test_move_only_error_type() {
@@ -272,14 +283,14 @@ constexpr void test_move_only_error_type() {
   {
     std::expected<int, MoveOnlyErrorType> e;
     auto l = [](int) { return std::expected<int, MoveOnlyErrorType>{}; };
-    std::move(e).and_then(l);
+    (void)std::move(e).and_then(l);
   }
 
   // Test const&&
   {
     const std::expected<int, MoveOnlyErrorType> e;
     auto l = [](const int) { return std::expected<int, MoveOnlyErrorType>{}; };
-    std::move(e).and_then(l);
+    (void)std::move(e).and_then(l);
   }
 }
 
@@ -296,10 +307,10 @@ constexpr bool test() {
     return std::expected<int, int>();
   };
 
-  e.and_then(never_called);
-  std::move(e).and_then(never_called);
-  ce.and_then(never_called);
-  std::move(ce).and_then(never_called);
+  (void)e.and_then(never_called);
+  (void)std::move(e).and_then(never_called);
+  (void)ce.and_then(never_called);
+  (void)std::move(ce).and_then(never_called);
 
   return true;
 }

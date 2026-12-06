@@ -34,7 +34,6 @@
 #include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -43,15 +42,10 @@
 #include <cassert>
 #include <cstdint>
 #include <functional>
-#include <type_traits>
 #include <utility>
 
-namespace llvm {
-class DataLayout;
-class LLVMContext;
-} // namespace llvm
-
 using namespace llvm;
+using namespace llvm::PatternMatch;
 
 #define DEBUG_TYPE "instcombine"
 
@@ -84,23 +78,14 @@ STATISTIC(NegatorNumInstructionsNegatedSuccess,
 DEBUG_COUNTER(NegatorCounter, "instcombine-negator",
               "Controls Negator transformations in InstCombine pass");
 
-static cl::opt<bool>
-    NegatorEnabled("instcombine-negator-enabled", cl::init(true),
-                   cl::desc("Should we attempt to sink negations?"));
-
-static cl::opt<unsigned>
-    NegatorMaxDepth("instcombine-negator-max-depth",
-                    cl::init(NegatorDefaultMaxDepth),
-                    cl::desc("What is the maximal lookup depth when trying to "
-                             "check for viability of negation sinking."));
-
-Negator::Negator(LLVMContext &C, const DataLayout &DL, bool IsTrulyNegation_)
-    : Builder(C, TargetFolder(DL),
+Negator::Negator(Module &M, const DominatorTree &DT_, bool IsTrulyNegation_,
+                 unsigned MaxDepth)
+    : Builder(M, TargetFolder(M.getDataLayout()),
               IRBuilderCallbackInserter([&](Instruction *I) {
                 ++NegatorNumInstructionsCreatedTotal;
                 NewInstructions.push_back(I);
               })),
-      IsTrulyNegation(IsTrulyNegation_) {}
+      DT(DT_), IsTrulyNegation(IsTrulyNegation_), MaxDepth(MaxDepth) {}
 
 #if LLVM_ENABLE_STATS
 Negator::~Negator() {
@@ -140,7 +125,7 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
 
   // Integral constants can be freely negated.
   if (match(V, m_AnyIntegralConstant()))
-    return ConstantExpr::getNeg(cast<Constant>(V), /*HasNUW=*/false,
+    return ConstantExpr::getNeg(cast<Constant>(V),
                                 /*HasNSW=*/false);
 
   // If we have a non-instruction, then give up.
@@ -222,6 +207,11 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
     }
     break;
   }
+  case Instruction::Call:
+    if (auto *CI = dyn_cast<CmpIntrinsic>(I); CI && CI->hasOneUse())
+      return Builder.CreateIntrinsic(CI->getType(), CI->getIntrinsicID(),
+                                     {CI->getRHS(), CI->getLHS()});
+    break;
   default:
     break; // Other instructions require recursive reasoning.
   }
@@ -232,7 +222,7 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
     // However, only do this either if the old `sub` doesn't stick around, or
     // it was subtracting from a constant. Otherwise, this isn't profitable.
     return Builder.CreateSub(I->getOperand(1), I->getOperand(0),
-                             I->getName() + ".neg", /* HasNUW */ false,
+                             I->getName() + ".neg", /*HasNUW=*/false,
                              IsNSW && I->hasNoSignedWrap());
   }
 
@@ -249,7 +239,7 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
     unsigned SrcWidth = SrcOp->getType()->getScalarSizeInBits();
     const APInt &FullShift = APInt(SrcWidth, SrcWidth - 1);
     if (IsTrulyNegation &&
-        match(SrcOp, m_LShr(m_Value(X), m_SpecificIntAllowUndef(FullShift)))) {
+        match(SrcOp, m_LShr(m_Value(X), m_SpecificIntAllowPoison(FullShift)))) {
       Value *Ashr = Builder.CreateAShr(X, FullShift);
       return Builder.CreateSExt(Ashr, I->getType());
     }
@@ -257,8 +247,15 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   }
   case Instruction::And: {
     Constant *ShAmt;
-    // sub(y,and(lshr(x,C),1)) --> add(ashr(shl(x,(BW-1)-C),BW-1),y)
-    if (match(I, m_And(m_OneUse(m_TruncOrSelf(
+    // sub(0,and(lshr(x,C),1)) --> add(ashr(shl(x,(BW-1)-C),BW-1),0)
+    // Only applies when this is a true negation (LHS is zero).  For the
+    // general sub(y,and(lshr(x,C),1)) case the rewrite replaces one 2-insn
+    // sequence with another without reducing instruction count, and the
+    // resulting shl/ashr form prevents later target-specific combines (e.g.
+    // on PowerPC the original lshr+and maps to a single rldicl, while the
+    // shl+ashr form requires sldi+sradi).
+    if (IsTrulyNegation &&
+        match(I, m_And(m_OneUse(m_TruncOrSelf(
                            m_LShr(m_Value(X), m_ImmConstant(ShAmt)))),
                        m_One()))) {
       unsigned BW = X->getType()->getScalarSizeInBits();
@@ -288,7 +285,7 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   }
 
   // Rest of the logic is recursive, so if it's time to give up then it's time.
-  if (Depth > NegatorMaxDepth) {
+  if (Depth > MaxDepth) {
     LLVM_DEBUG(dbgs() << "Negator: reached maximal allowed traversal depth in "
                       << *V << ". Giving up.\n");
     ++NegatorTimesDepthLimitReached;
@@ -308,6 +305,9 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
     auto *PHI = cast<PHINode>(I);
     SmallVector<Value *, 4> NegatedIncomingValues(PHI->getNumOperands());
     for (auto I : zip(PHI->incoming_values(), NegatedIncomingValues)) {
+      // Don't negate indvars to avoid infinite loops.
+      if (DT.dominates(PHI->getParent(), std::get<0>(I)))
+        return nullptr;
       if (!(std::get<1>(I) =
                 negate(std::get<0>(I), IsNSW, Depth + 1))) // Early return.
         return nullptr;
@@ -320,7 +320,8 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
     return NegatedPHI;
   }
   case Instruction::Select: {
-    if (isKnownNegation(I->getOperand(1), I->getOperand(2))) {
+    if (isKnownNegation(I->getOperand(1), I->getOperand(2), /*NeedNSW=*/false,
+                        /*AllowPoison=*/false)) {
       // Of one hand of select is known to be negation of another hand,
       // just swap the hands around.
       auto *NewSelect = cast<SelectInst>(I->clone());
@@ -328,6 +329,17 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
       NewSelect->swapValues();
       // Don't swap prof metadata, we didn't change the branch behavior.
       NewSelect->setName(I->getName() + ".neg");
+      // Poison-generating flags should be dropped
+      Value *TV = NewSelect->getTrueValue();
+      Value *FV = NewSelect->getFalseValue();
+      if (match(TV, m_Neg(m_Specific(FV))))
+        cast<Instruction>(TV)->dropPoisonGeneratingFlags();
+      else if (match(FV, m_Neg(m_Specific(TV))))
+        cast<Instruction>(FV)->dropPoisonGeneratingFlags();
+      else {
+        cast<Instruction>(TV)->dropPoisonGeneratingFlags();
+        cast<Instruction>(FV)->dropPoisonGeneratingFlags();
+      }
       Builder.Insert(NewSelect);
       return NewSelect;
     }
@@ -388,15 +400,15 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
     IsNSW &= I->hasNoSignedWrap();
     if (Value *NegOp0 = negate(I->getOperand(0), IsNSW, Depth + 1))
       return Builder.CreateShl(NegOp0, I->getOperand(1), I->getName() + ".neg",
-                               /* HasNUW */ false, IsNSW);
+                               /*HasNUW=*/false, IsNSW);
     // Otherwise, `shl %x, C` can be interpreted as `mul %x, 1<<C`.
-    auto *Op1C = dyn_cast<Constant>(I->getOperand(1));
-    if (!Op1C || !IsTrulyNegation)
+    Constant *Op1C;
+    if (!match(I->getOperand(1), m_ImmConstant(Op1C)) || !IsTrulyNegation)
       return nullptr;
     return Builder.CreateMul(
         I->getOperand(0),
-        ConstantExpr::getShl(Constant::getAllOnesValue(Op1C->getType()), Op1C),
-        I->getName() + ".neg", /* HasNUW */ false, IsNSW);
+        Builder.CreateShl(Constant::getAllOnesValue(Op1C->getType()), Op1C),
+        I->getName() + ".neg", /*HasNUW=*/false, IsNSW);
   }
   case Instruction::Or: {
     if (!cast<PossiblyDisjointInst>(I)->isDisjoint())
@@ -467,7 +479,7 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
       // Can't negate either of them.
       return nullptr;
     return Builder.CreateMul(NegatedOp, OtherOp, I->getName() + ".neg",
-                             /* HasNUW */ false, IsNSW && I->hasNoSignedWrap());
+                             /*HasNUW=*/false, IsNSW && I->hasNoSignedWrap());
   }
   default:
     return nullptr; // Don't know, likely not negatible for free.
@@ -490,7 +502,8 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
 #endif
 
   // Did we already try to negate this value?
-  auto NegationsCacheIterator = NegationsCache.find(V);
+  PointerIntPair<Value *, 1, bool> Key(V, IsNSW);
+  auto NegationsCacheIterator = NegationsCache.find(Key);
   if (NegationsCacheIterator != NegationsCache.end()) {
     ++NegatorNumNegationsFoundInCache;
     Value *NegatedV = NegationsCacheIterator->second;
@@ -502,13 +515,13 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   // We did not find a cached result for negation of V. While there,
   // let's temporairly cache a placeholder value, with the idea that if later
   // during negation we fetch it from cache, we'll know we're in a cycle.
-  NegationsCache[V] = Placeholder;
+  NegationsCache[Key] = Placeholder;
 #endif
 
   // No luck. Try negating it for real.
   Value *NegatedV = visitImpl(V, IsNSW, Depth);
   // And cache the (real) result for the future.
-  NegationsCache[V] = NegatedV;
+  NegationsCache[Key] = NegatedV;
 
   return NegatedV;
 }
@@ -532,10 +545,12 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   LLVM_DEBUG(dbgs() << "Negator: attempting to sink negation into " << *Root
                     << "\n");
 
-  if (!NegatorEnabled || !DebugCounter::shouldExecute(NegatorCounter))
+  if (!IC.CLOpts.negator_enabled ||
+      !DebugCounter::shouldExecute(NegatorCounter))
     return nullptr;
 
-  Negator N(Root->getContext(), IC.getDataLayout(), LHSIsZero);
+  Negator N(IC.getModule(), IC.getDominatorTree(), LHSIsZero,
+            IC.CLOpts.negator_max_depth);
   std::optional<Result> Res = N.run(Root, IsNSW);
   if (!Res) { // Negation failed.
     LLVM_DEBUG(dbgs() << "Negator: failed to sink negation into " << *Root
@@ -547,13 +562,6 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
                     << "\n         NEW: " << *Res->second << "\n");
   ++NegatorNumTreesNegated;
 
-  // We must temporarily unset the 'current' insertion point and DebugLoc of the
-  // InstCombine's IRBuilder so that it won't interfere with the ones we have
-  // already specified when producing negated instructions.
-  InstCombiner::BuilderTy::InsertPointGuard Guard(IC.Builder);
-  IC.Builder.ClearInsertionPoint();
-  IC.Builder.SetCurrentDebugLocation(DebugLoc());
-
   // And finally, we must add newly-created instructions into the InstCombine's
   // worklist (in a proper order!) so it can attempt to combine them.
   LLVM_DEBUG(dbgs() << "Negator: Propagating " << Res->first.size()
@@ -561,9 +569,8 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   NegatorMaxInstructionsCreated.updateMax(Res->first.size());
   NegatorNumInstructionsNegatedSuccess += Res->first.size();
 
-  // They are in def-use order, so nothing fancy, just insert them in order.
   for (Instruction *I : Res->first)
-    IC.Builder.Insert(I, I->getName());
+    IC.addToWorklist(I);
 
   // And return the new root.
   return Res->second;

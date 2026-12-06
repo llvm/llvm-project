@@ -14,9 +14,10 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/ProfileData/InstrProf.h"
-#include "llvm/Transforms/Instrumentation.h"
+#include "llvm/Transforms/Utils/Instrumentation.h"
 #include <optional>
 
 using namespace llvm;
@@ -59,7 +60,7 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
     Count = SaturatingAdd(Count, NewCount);
   };
   // Ignore error here.  Indirect calls are ignored if this fails.
-  (void)(bool)Symtab.create(M, InLTO);
+  consumeError(Symtab.create(M, InLTO));
   for (auto &F : M) {
     // Avoid extra cost of running passes for BFI when the function doesn't have
     // entry count.
@@ -73,29 +74,29 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
       std::optional<uint64_t> BBCount = BFI.getBlockProfileCount(&BB);
       if (!BBCount)
         continue;
-      for (auto &I : BB) {
-        CallBase *CB = dyn_cast<CallBase>(&I);
-        if (!CB)
-          continue;
-        if (CB->isIndirectCall()) {
-          InstrProfValueData ValueData[8];
-          uint32_t ActualNumValueData;
+      for (CallBase &CB : make_isa_range<CallBase>(BB)) {
+        if (CB.isIndirectCall()) {
           uint64_t TotalC;
-          if (!getValueProfDataFromInst(*CB, IPVK_IndirectCallTarget, 8,
-                                        ValueData, ActualNumValueData, TotalC))
-            continue;
-          for (const auto &VD :
-               ArrayRef<InstrProfValueData>(ValueData, ActualNumValueData)) {
+          auto ValueData =
+              getValueProfDataFromInst(CB, IPVK_IndirectCallTarget, 8, TotalC);
+          for (const auto &VD : ValueData)
             UpdateCounts(TTI, &F, Symtab.getFunction(VD.Value), VD.Count);
-          }
           continue;
         }
-        UpdateCounts(TTI, &F, CB->getCalledFunction(), *BBCount);
+        UpdateCounts(TTI, &F, CB.getCalledFunction(), *BBCount);
       }
     }
   }
 
   return addModuleFlags(M, Counts);
+}
+
+void CGProfilePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<CGProfilePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (InLTO)
+    OS << "<in-lto-post-link>";
 }
 
 PreservedAnalyses CGProfilePass::run(Module &M, ModuleAnalysisManager &MAM) {

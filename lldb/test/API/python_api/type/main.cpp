@@ -27,12 +27,16 @@ public:
     enum E : unsigned char {} e;
     union U {
     } u;
+    static constexpr long static_constexpr_field = 47;
+    static constexpr bool static_constexpr_bool_field = true;
+    static int static_mutable_field;
     Task(int i, Task *n):
         id(i),
         next(n),
         type(TASK_TYPE_1)
     {}
 };
+int Task::static_mutable_field = 42;
 
 template <unsigned Value> struct PointerInfo {
   enum Masks1 { pointer_mask };
@@ -40,11 +44,35 @@ template <unsigned Value> struct PointerInfo {
 };
 
 template <unsigned Value, typename InfoType = PointerInfo<Value>>
-struct Pointer {};
+struct Pointer {
+  // When compiling for Windows with exceptions enabled, this struct
+  // must contain something that takes space and is initialised.
+  // Otherwise it will not be present in the debug information.
+  int pad = 0;
+};
 
 enum EnumType {};
 enum class ScopedEnumType {};
 enum class EnumUChar : unsigned char {};
+
+struct alignas(128) OverAlignedStruct {};
+OverAlignedStruct over_aligned_struct;
+
+struct WithNestedTypedef {
+  typedef int TheTypedef;
+};
+WithNestedTypedef::TheTypedef typedefed_value;
+
+struct PolymorphicBase {
+  using Nested = int;
+  Nested get() { return {}; }
+  virtual void foo() {}
+};
+
+struct PolymorphicDerived : PolymorphicBase {
+  using Nested = float;
+  Nested get() { return {}; }
+};
 
 int main (int argc, char const *argv[])
 {
@@ -74,6 +102,7 @@ int main (int argc, char const *argv[])
 
     typedef int myint;
     myint myint_arr[] = {1, 2, 3};
+    int &first_ref = myint_arr[0];
 
     EnumType enum_type;
     ScopedEnumType scoped_enum_type;
@@ -82,6 +111,8 @@ int main (int argc, char const *argv[])
     Pointer<3> pointer;
     PointerInfo<3>::Masks1 mask1 = PointerInfo<3>::Masks1::pointer_mask;
     PointerInfo<3>::Masks2 mask2 = PointerInfo<3>::Masks2::pointer_mask;
+
+    PolymorphicBase *polymorphic = new PolymorphicDerived();
 
     return 0; // Break at this line
 }

@@ -1,5 +1,54 @@
 // RUN: mlir-opt -allow-unregistered-dialect %s -split-input-file -verify-diagnostics
 
+func.func @mxi8_dense_wrong_width() -> () {
+  // expected-error @+1 {{incompatible attribute for element type}}
+  "foo"(){bar = dense<tensor<1xmxi8> : [1 : i16]>} : () -> ()
+}
+
+// -----
+
+func.func @mxi8_dense_signed_storage() -> () {
+  // expected-error @+1 {{incompatible attribute for element type}}
+  "foo"(){bar = dense<tensor<1xmxi8> : [1 : si8]>} : () -> ()
+}
+
+// -----
+
+func.func @mxi8_dense_float_storage() -> () {
+  // expected-error @+1 {{incompatible attribute for element type}}
+  "foo"(){bar = dense<tensor<1xmxi8> : [1.0 : f32]>} : () -> ()
+}
+
+// -----
+
+func.func @mxi8_dense_hex_wrong_size() -> () {
+  // expected-error @+1 {{elements hex data size is invalid for provided type}}
+  "foo"(){bar = dense<"0x807F"> : tensor<3xmxi8>} : () -> ()
+}
+
+// -----
+
+func.func @mxi8_sparse_hex_wrong_size() -> () {
+  // expected-error @+1 {{elements hex data size is invalid for provided type}}
+  "foo"(){bar = sparse<0, "0x807F"> : tensor<1xmxi8>} : () -> ()
+}
+
+// -----
+
+func.func @mxi8_sparse_out_of_range() -> () {
+  // expected-error @+1 {{integer constant out of range for type}}
+  "foo"(){bar = sparse<0, 256> : tensor<1xmxi8>} : () -> ()
+}
+
+// -----
+
+func.func @mxi8_sparse_float_value() -> () {
+  // expected-error @+1 {{expected integer elements, but parsed floating-point}}
+  "foo"(){bar = sparse<0, 1.0> : tensor<1xmxi8>} : () -> ()
+}
+
+// -----
+
 func.func @elementsattr_non_tensor_type() -> () {
   "foo"(){bar = dense<[4]> : i32} : () -> () // expected-error {{elements literal must be a shaped type}}
 }
@@ -45,7 +94,8 @@ func.func @elementsattr_floattype1() -> () {
 // -----
 
 func.func @elementsattr_floattype2() -> () {
-  // expected-error@+1 {{expected floating-point elements, but parsed integer}}
+  // expected-error@below {{unexpected decimal integer literal for a floating point value}}
+  // expected-note@below {{add a trailing dot to make the literal a float}}
   "foo"(){bar = dense<[4]> : tensor<1xf32>} : () -> ()
 }
 
@@ -59,6 +109,21 @@ func.func @elementsattr_toolarge1() -> () {
 
 // expected-error@+1 {{parsed zero elements, but type ('tensor<i64>') expected at least 1}}
 #attr = dense<> : tensor<i64>
+
+// -----
+
+// expected-error@+1 {{parsed 1 elements, but type ('complex<i64>') expected 2 elements}}
+#attr = dense<0> : tensor<2xcomplex<i64>>
+
+// -----
+
+// expected-error@+1 {{parsed 2 elements, but type ('tensor<2xcomplex<i64>>') expected 4 elements}}
+#attr = dense<[0, 1]> : tensor<2xcomplex<i64>>
+
+// -----
+
+// expected-error@+1 {{parsed 3 elements, but type ('tensor<2xcomplex<i64>>') expected 4 elements}}
+#attr = dense<[0, (0, 1)]> : tensor<2xcomplex<i64>>
 
 // -----
 
@@ -108,6 +173,20 @@ func.func @invalid_tensor_literal() {
 
 // -----
 
+func.func @invalid_sparse_indices() {
+  // expected-error @+1 {{expected integer elements, but parsed floating-point}}
+  "foo"(){bar = sparse<0.5, 1> : tensor<1xi16>} : () -> ()
+}
+
+// -----
+
+func.func @invalid_sparse_values() {
+  // expected-error @+1 {{expected integer elements, but parsed floating-point}}
+  "foo"(){bar = sparse<0, 1.1> : tensor<1xi16>} : () -> ()
+}
+
+// -----
+
 func.func @hexadecimal_float_leading_minus() {
   // expected-error @+1 {{hexadecimal float literal should not have a leading minus}}
   "foo"() {value = -0x7fff : f16} : () -> ()
@@ -138,21 +217,22 @@ func.func @float_in_int_tensor() {
 // -----
 
 func.func @float_in_bool_tensor() {
-  // expected-error @+1 {{expected integer elements, but parsed floating-point}}
+  // expected-error@below {{expected integer elements, but parsed floating-point}}
   "foo"() {bar = dense<[true, 42.0]> : tensor<2xi1>} : () -> ()
 }
 
 // -----
 
 func.func @decimal_int_in_float_tensor() {
-  // expected-error @+1 {{expected floating-point elements, but parsed integer}}
+  // expected-error@below {{unexpected decimal integer literal for a floating point value}}
+  // expected-note@below {{add a trailing dot to make the literal a float}}
   "foo"() {bar = dense<[42, 42.0]> : tensor<2xf32>} : () -> ()
 }
 
 // -----
 
 func.func @bool_in_float_tensor() {
-  // expected-error @+1 {{expected floating-point elements, but parsed integer}}
+  // expected-error @+1 {{expected floating point literal}}
   "foo"() {bar = dense<[42.0, true]> : tensor<2xf32>} : () -> ()
 }
 
@@ -549,6 +629,16 @@ func.func @duplicate_dictionary_attr_key() {
 
 // -----
 
+// expected-error@below {{expected i1 type for 'true' or 'false' values}}
+#attr = array<i8: true>
+
+// -----
+
+// expected-error@below {{expected 'true' or 'false' values for i1 type}}
+#attr = array<i1: 0>
+
+// -----
+
 // expected-error@below {{expected '[' after 'distinct'}}
 #attr = distinct<
 
@@ -574,7 +664,7 @@ func.func @duplicate_dictionary_attr_key() {
 
 // -----
 
-// expected-error@below {{expected attribute}}
+// expected-error@below @times(2) {{expected attribute}}
 #attr = distinct[8]<attribute
 
 // -----
@@ -589,3 +679,73 @@ func.func @duplicate_dictionary_attr_key() {
 #attr1 = distinct[0]<43 : i32>
 
 // -----
+
+// Make sure the error is not printed on the return.
+func.func @print_error_on_correct_line() {
+  %0 = arith.constant
+    // expected-error@below {{elements literal must be a shaped type}} 
+    dense<[3]> : i32
+  return
+}
+
+// -----
+
+// Make sure the error is not printed on the return.
+func.func @print_error_on_correct_line() {
+  %0 = arith.constant 
+    // expected-error@below {{elements literal must be a shaped type}}
+    sparse<
+     [
+       [0, 1, 2, 3],
+       [1, 1, 2, 3],
+       [1, 2, 2, 3],
+       [1, 2, 3, 4]
+     ],
+     [1, 1, 1, 1] > : i32
+  return
+}
+
+// -----
+
+// Make sure the error is not printed on the return.
+func.func @print_error_on_correct_line() {
+  %0 = arith.constant 
+    // expected-error@below {{elements literal must be a shaped type}}
+    sparse <> : i32
+  return
+}
+
+// -----
+
+// Prevent assertions when parsing a dense attribute expected to be a string 
+// but encountering a different type. 
+func.func @expect_to_parse_literal() {
+  // expected-error@below {{expected string token, got 23}}
+  %0 = arith.constant dense<[23]> : tensor<1x!unknown<>>
+  return
+}
+
+// -----
+
+// f8E8M0FNU has no encoding for a negative value. Converting the literal used
+// to keep the sign bit, and printing the result asserted in APFloat.
+func.func @negative_literal_without_signed_repr() {
+  // expected-error@below {{negative floating point literal for a type with no signed representation}}
+  %0 = arith.constant -2.000000e+00 : f8E8M0FNU
+  return
+}
+
+// -----
+
+func.func @negative_elements_literal_without_signed_repr() {
+  // expected-error@below {{negative floating point literal for a type with no signed representation}}
+  %0 = arith.constant dense<[1.000000e+00, -2.000000e+00]> : tensor<2xf8E8M0FNU>
+  return
+}
+
+// -----
+
+func.func @string_in_int_tensor() {
+  // expected-error @+1 {{expected integer elements, but parsed string}}
+  "foo"() {bar = dense<["oops"]> : tensor<1xi1>} : () -> ()
+}

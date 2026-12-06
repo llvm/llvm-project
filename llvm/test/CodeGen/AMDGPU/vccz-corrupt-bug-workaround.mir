@@ -1,16 +1,17 @@
-# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgcn -mcpu=tahiti -o - %s | FileCheck %s -check-prefixes=CHECK,SI
-# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgcn -mcpu=gfx900 -o - %s | FileCheck %s -check-prefixes=CHECK,GFX9
-# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgcn -mcpu=gfx1010 -mattr=-wavefrontsize32,+wavefrontsize64 -o - %s | FileCheck %s
-# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgcn -mcpu=gfx1100 -mattr=-wavefrontsize32,+wavefrontsize64 -o - %s | FileCheck %s
+# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgpu6.00 -o - %s | FileCheck %s -check-prefixes=CHECK,SI
+# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgpu9.00 -o - %s | FileCheck %s -check-prefixes=CHECK,GFX9
+# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgpu10.10 -mattr=+wavefrontsize64 -o - %s | FileCheck %s
+# RUN: llc -run-pass=si-insert-waitcnts -mtriple=amdgpu11.00 -mattr=+wavefrontsize64 -o - %s | FileCheck %s
+
+# RUN: llc -passes=si-insert-waitcnts -mtriple=amdgpu11.00 -mattr=+wavefrontsize64 -o - %s | FileCheck %s
 ---
 # CHECK-LABEL: name: vccz_corrupt_workaround
 # CHECK: $vcc = V_CMP_EQ_F32
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # CHECK-NEXT: S_CBRANCH_VCCZ %bb.2, implicit killed $vcc
 
 name: vccz_corrupt_workaround
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $sgpr0_sgpr1
@@ -48,11 +49,10 @@ body: |
 ---
 # CHECK-LABEL: name: vccz_corrupt_undef_vcc
 # CHECK: BUFFER_STORE_DWORD_OFFSET
-# SI-NEXT: S_WAITCNT 3855
+# SI-NEXT: S_WAITCNT .Expcnt_0
 # CHECK-NEXT: $vgpr0 = V_MOV_B32_e32
 
 name: vccz_corrupt_undef_vcc
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $sgpr0_sgpr1
@@ -100,6 +100,7 @@ body: |
 name: reload_vcc_from_vgpr
 body: |
   bb.0:
+    liveins: $vgpr0
     $vcc_lo = V_READLANE_B32 $vgpr0, 8, implicit-def $vcc
     $vcc_hi = V_READLANE_B32 $vgpr0, 9
     S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
@@ -122,6 +123,7 @@ body: |
 name: reload_vcc_from_mem
 body: |
   bb.0:
+    liveins: $sgpr4, $sgpr0_sgpr1_sgpr2_sgpr3
     $vgpr0 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, 4, 0, 0, implicit $exec
     $vcc_lo = V_READFIRSTLANE_B32 killed $vgpr0, implicit $exec, implicit-def $vcc
     $vgpr0 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, 8, 0, 0, implicit $exec
@@ -135,7 +137,7 @@ body: |
 # instructions to fix vccz.
 
 # CHECK-LABEL: name: inlineasm_def_vcc_lo
-# CHECK: INLINEASM &"; def vcc_lo", 1 /* sideeffect attdialect */, 10 /* regdef */, implicit-def $vcc_lo
+# CHECK: INLINEASM &"; def vcc_lo", sideeffect attdialect, regdef, implicit-def $vcc_lo
 # SI:    $vcc = S_MOV_B64 $vcc
 # GFX9:  $vcc = S_MOV_B64 $vcc
 # CHECK-NEXT: S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
@@ -143,6 +145,7 @@ body: |
 name: inlineasm_def_vcc_lo
 body: |
   bb.0:
+    liveins: $vcc_hi
     INLINEASM &"; def vcc_lo", 1, 10, implicit-def $vcc_lo
     S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
   bb.1:
@@ -153,7 +156,7 @@ body: |
 # inserted to fix vccz.
 
 # CHECK-LABEL: name: inlineasm_def_vcc
-# CHECK: INLINEASM &"; def vcc", 1 /* sideeffect attdialect */, 10 /* regdef */, implicit-def $vcc
+# CHECK: INLINEASM &"; def vcc", sideeffect attdialect, regdef, implicit-def $vcc
 # CHECK-NEXT: S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
 
 name: inlineasm_def_vcc
@@ -178,6 +181,7 @@ body: |
   bb.0:
     $vcc = S_MOV_B64 0
   bb.1:
+    liveins: $vcc
     S_CBRANCH_VCCZ %bb.2, implicit $vcc
   bb.2:
 
@@ -188,14 +192,15 @@ body: |
 
 ---
 # CHECK-LABEL: name: load_wait_def_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 0
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: load_wait_def_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
     $vcc = S_MOV_B64 0
@@ -205,15 +210,16 @@ body: |
 
 ---
 # CHECK-LABEL: name: load_wait_nop_def_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: S_NOP 0
 # SI-NEXT: $vcc = S_MOV_B64 0
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: load_wait_nop_def_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
     S_NOP 0
@@ -224,15 +230,16 @@ body: |
 
 ---
 # CHECK-LABEL: name: load_def_wait_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
 # SI-NEXT: $vcc = S_MOV_B64 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: load_def_wait_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     $vcc = S_MOV_B64 0
     S_WAITCNT 127
@@ -241,16 +248,17 @@ body: |
 ...
 
 # CHECK-LABEL: name: load_def_wait_nop_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
 # SI-NEXT: $vcc = S_MOV_B64 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: S_NOP 0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: load_def_wait_nop_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     $vcc = S_MOV_B64 0
     S_WAITCNT 127
@@ -261,15 +269,16 @@ body: |
 
 ---
 # CHECK-LABEL: name: load_def_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
 # SI-NEXT: $vcc = S_MOV_B64 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: load_def_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     $vcc = S_MOV_B64 0
     S_CBRANCH_VCCZ %bb.1, implicit $vcc
@@ -278,15 +287,16 @@ body: |
 
 ---
 # CHECK-LABEL: name: def_load_wait_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: def_load_wait_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $vcc = S_MOV_B64 0
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
@@ -296,16 +306,17 @@ body: |
 
 ---
 # CHECK-LABEL: name: def_load_wait_nop_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: S_NOP 0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: def_load_wait_nop_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $vcc = S_MOV_B64 0
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
@@ -316,15 +327,16 @@ body: |
 
 ---
 # CHECK-LABEL: name: def_load_use
-# SI: S_WAITCNT 0
+# SI: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 0
 # SI-NEXT: $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
-# SI-NEXT: S_WAITCNT 127
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
 # SI-NEXT: $vcc = S_MOV_B64 $vcc
 # SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
 name: def_load_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $vcc = S_MOV_B64 0
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_CBRANCH_VCCZ %bb.1, implicit $vcc

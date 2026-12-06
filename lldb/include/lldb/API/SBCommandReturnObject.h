@@ -17,6 +17,7 @@
 
 namespace lldb_private {
 class CommandPluginInterfaceImplementation;
+class CommandReturnObject;
 class SBCommandReturnObjectImpl;
 namespace python {
 class SWIGBridge;
@@ -42,9 +43,14 @@ public:
 
   bool IsValid() const;
 
+  /// Get the command as the user typed it. Empty string if commands were run on
+  /// behalf of lldb.
+  const char *GetCommand();
+
   const char *GetOutput();
 
   const char *GetError();
+  SBStructuredData GetErrorData();
 
 #ifndef SWIG
   LLDB_DEPRECATED_FIXME("Use PutOutput(SBFile) or PutOutput(FileSP)",
@@ -126,17 +132,23 @@ public:
 
   const char *GetError(bool only_if_no_immediate);
 
+  /// Fail the command with the message of \a error. A successful \a error
+  /// resets a failed status to eReturnStatusSuccessFinishResult and keeps the
+  /// error text. An invalid \a error fails the command with
+  /// \a fallback_error_cstr, if given.
   void SetError(lldb::SBError &error,
                 const char *fallback_error_cstr = nullptr);
 
   void SetError(const char *error_cstr);
 
+  lldb::SBValueList GetValues(lldb::DynamicValueType use_dynamic);
+
 protected:
   friend class SBCommandInterpreter;
-  friend class SBOptions;
 
   friend class lldb_private::CommandPluginInterfaceImplementation;
   friend class lldb_private::python::SWIGBridge;
+  friend class lldb_private::ScriptInterpreterBridge;
 
   SBCommandReturnObject(lldb_private::CommandReturnObject &ref);
 

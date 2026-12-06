@@ -13,18 +13,18 @@
 
 #include "DirectXMCTargetDesc.h"
 #include "DirectXContainerObjectWriter.h"
+#include "DirectXMCOptions.h"
 #include "TargetInfo/DirectXTargetInfo.h"
-#include "llvm/MC/LaneBitmask.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCCodeEmitter.h"
-#include "llvm/MC/MCDXContainerWriter.h"
 #include "llvm/MC/MCInstPrinter.h"
 #include "llvm/MC/MCInstrInfo.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSchedule.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/TargetParser/Triple.h"
 #include <memory>
@@ -41,6 +41,9 @@ using namespace llvm;
 #define GET_REGINFO_MC_DESC
 #include "DirectXGenRegisterInfo.inc"
 
+#define OPTIONS_STRUCT_DEFS
+#include "DirectXMCOptions.inc"
+
 namespace {
 
 // DXILInstPrinter is a null stub because DXIL instructions aren't printed.
@@ -53,7 +56,8 @@ public:
   void printInst(const MCInst *MI, uint64_t Address, StringRef Annot,
                  const MCSubtargetInfo &STI, raw_ostream &O) override {}
 
-  std::pair<const char *, uint64_t> getMnemonic(const MCInst *MI) override {
+  std::pair<const char *, uint64_t>
+  getMnemonic(const MCInst &MI) const override {
     return std::make_pair<const char *, uint64_t>("", 0ull);
   }
 
@@ -70,32 +74,23 @@ public:
 };
 
 class DXILAsmBackend : public MCAsmBackend {
+  const DirectXMCOptions &CLOpts;
 
 public:
-  DXILAsmBackend(const MCSubtargetInfo &STI)
-      : MCAsmBackend(llvm::endianness::little) {}
+  DXILAsmBackend(const MCSubtargetInfo &STI, const DirectXMCOptions &CLOpts)
+      : MCAsmBackend(llvm::endianness::little), CLOpts(CLOpts) {}
   ~DXILAsmBackend() override = default;
 
-  void applyFixup(const MCAssembler &Asm, const MCFixup &Fixup,
-                  const MCValue &Target, MutableArrayRef<char> Data,
-                  uint64_t Value, bool IsResolved,
-                  const MCSubtargetInfo *STI) const override {}
+  void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,
+                  uint8_t *Data, uint64_t Value, bool IsResolved) override {}
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {
-    return createDXContainerTargetObjectWriter();
+    return createDXContainerTargetObjectWriter(CLOpts);
   }
-
-  unsigned getNumFixupKinds() const override { return 0; }
 
   bool writeNopData(raw_ostream &OS, uint64_t Count,
                     const MCSubtargetInfo *STI) const override {
-    return true;
-  }
-
-  bool fixupNeedsRelaxation(const MCFixup &Fixup, uint64_t Value,
-                            const MCRelaxableFragment *DF,
-                            const MCAsmLayout &Layout) const override {
     return true;
   }
 };
@@ -103,7 +98,7 @@ public:
 class DirectXMCAsmInfo : public MCAsmInfo {
 public:
   explicit DirectXMCAsmInfo(const Triple &TT, const MCTargetOptions &Options)
-      : MCAsmInfo() {}
+      : MCAsmInfo(Options) {}
 };
 
 } // namespace
@@ -127,7 +122,7 @@ MCAsmBackend *createDXILMCAsmBackend(const Target &T,
                                      const MCSubtargetInfo &STI,
                                      const MCRegisterInfo &MRI,
                                      const MCTargetOptions &Options) {
-  return new DXILAsmBackend(STI);
+  return new DXILAsmBackend(STI, DirectX_MC::getCLOpts(Options));
 }
 
 static MCSubtargetInfo *
@@ -141,8 +136,10 @@ static MCRegisterInfo *createDirectXMCRegisterInfo(const Triple &Triple) {
 
 static MCInstrInfo *createDirectXMCInstrInfo() { return new MCInstrInfo(); }
 
-extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeDirectXTargetMC() {
+extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
+LLVMInitializeDirectXTargetMC() {
   Target &T = getTheDirectXTarget();
+  static opt::RegisterLibraryOptions<DirectXMCOptions> O;
   RegisterMCAsmInfo<DirectXMCAsmInfo> X(T);
   TargetRegistry::RegisterMCInstrInfo(T, createDirectXMCInstrInfo);
   TargetRegistry::RegisterMCInstPrinter(T, createDXILMCInstPrinter);

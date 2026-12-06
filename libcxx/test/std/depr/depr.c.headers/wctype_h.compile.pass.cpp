@@ -6,7 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-// XFAIL: no-wide-characters
+// UNSUPPORTED: no-wide-characters
+
+// Missing WEOF, wctrans_t
+// XFAIL: LLVM-LIBC-FIXME
+
+// towctrans and wctrans were added in Android API 26.
+// XFAIL: target={{.+}}-android{{(eabi)?(23|24|25)}}
 
 // <wctype.h>
 

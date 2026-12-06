@@ -52,7 +52,7 @@ a:
                                        # CHECK-NEXT:             # <MCInst #{{[0-9]+}} EHB
                                        # CHECK-NOT:              # <MCInst #{{[0-9]+}} EHB_MM
         j         1f                   # CHECK: j $tmp0 # encoding: [0b000010AA,A,A,A]
-                                       # CHECK:         #   fixup A - offset: 0, value: ($tmp0), kind: fixup_Mips_26
+                                       # CHECK:         #   fixup A - offset: 0, value: $tmp0, kind: fixup_Mips_26
         j         a                    # CHECK: j a     # encoding: [0b000010AA,A,A,A]
                                        # CHECK:         #   fixup A - offset: 0, value: a, kind: fixup_Mips_26
         j         1328                 # CHECK: j 1328  # encoding: [0x08,0x00,0x01,0x4c]
@@ -193,27 +193,27 @@ a:
 
         .set at
         trunc.w.s  $f4,$f6,$4
-        # CHECK:                cfc1    $4, $ra                 # encoding: [0x44,0x44,0xf8,0x00]
-        # CHECK:                cfc1    $4, $ra                 # encoding: [0x44,0x44,0xf8,0x00]
+        # CHECK:                cfc1    $4, $31                 # encoding: [0x44,0x44,0xf8,0x00]
+        # CHECK:                cfc1    $4, $31                 # encoding: [0x44,0x44,0xf8,0x00]
         # CHECK:                nop                             # encoding: [0x00,0x00,0x00,0x00]
         # CHECK:                ori     $1, $4, 3               # encoding: [0x34,0x81,0x00,0x03]
         # CHECK:                xori    $1, $1, 2               # encoding: [0x38,0x21,0x00,0x02]
-        # CHECK:                ctc1    $1, $ra                 # encoding: [0x44,0xc1,0xf8,0x00]
+        # CHECK:                ctc1    $1, $31                 # encoding: [0x44,0xc1,0xf8,0x00]
         # CHECK:                nop                             # encoding: [0x00,0x00,0x00,0x00]
         # CHECK:                cvt.w.s $f4, $f6                # encoding: [0x46,0x00,0x31,0x24]
-        # CHECK:                ctc1    $4, $ra                 # encoding: [0x44,0xc4,0xf8,0x00]
+        # CHECK:                ctc1    $4, $31                 # encoding: [0x44,0xc4,0xf8,0x00]
         # CHECK:                nop                             # encoding: [0x00,0x00,0x00,0x00]
 
         trunc.w.d  $f4,$f6,$4
-        # CHECK:                cfc1    $4, $ra                 # encoding: [0x44,0x44,0xf8,0x00]
-        # CHECK:                cfc1    $4, $ra                 # encoding: [0x44,0x44,0xf8,0x00]
+        # CHECK:                cfc1    $4, $31                 # encoding: [0x44,0x44,0xf8,0x00]
+        # CHECK:                cfc1    $4, $31                 # encoding: [0x44,0x44,0xf8,0x00]
         # CHECK:                nop                             # encoding: [0x00,0x00,0x00,0x00]
         # CHECK:                ori     $1, $4, 3               # encoding: [0x34,0x81,0x00,0x03]
         # CHECK:                xori    $1, $1, 2               # encoding: [0x38,0x21,0x00,0x02]
-        # CHECK:                ctc1    $1, $ra                 # encoding: [0x44,0xc1,0xf8,0x00]
+        # CHECK:                ctc1    $1, $31                 # encoding: [0x44,0xc1,0xf8,0x00]
         # CHECK:                nop                             # encoding: [0x00,0x00,0x00,0x00]
         # CHECK:                cvt.w.d $f4, $f6                # encoding: [0x46,0x20,0x31,0x24]
-        # CHECK:                ctc1    $4, $ra                 # encoding: [0x44,0xc4,0xf8,0x00]
+        # CHECK:                ctc1    $4, $31                 # encoding: [0x44,0xc4,0xf8,0x00]
         # CHECK:                nop                             # encoding: [0x00,0x00,0x00,0x00]
 
 1:

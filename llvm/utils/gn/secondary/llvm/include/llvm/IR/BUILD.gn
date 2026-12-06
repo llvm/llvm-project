@@ -6,6 +6,12 @@ tablegen("Attributes") {
   tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
 }
 
+tablegen("RuntimeLibcalls") {
+  visibility = [ ":public_tablegen" ]
+  args = [ "-gen-runtime-libcalls" ]
+  tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
+}
+
 tablegen("IntrinsicImpl") {
   visibility = [ "//llvm/lib/IR" ]
   args = [ "-gen-intrinsic-impl" ]
@@ -45,6 +51,10 @@ gen_arch_intrinsics("IntrinsicsARM") {
   intrinsic_prefix = "arm"
 }
 
+gen_arch_intrinsics("IntrinsicsAVR") {
+  intrinsic_prefix = "avr"
+}
+
 gen_arch_intrinsics("IntrinsicsBPF") {
   intrinsic_prefix = "bpf"
 }
@@ -67,6 +77,10 @@ gen_arch_intrinsics("IntrinsicsMips") {
 
 gen_arch_intrinsics("IntrinsicsNVPTX") {
   intrinsic_prefix = "nvvm"
+}
+
+gen_arch_intrinsics("IntrinsicsPISA") {
+  intrinsic_prefix = "pisa"
 }
 
 gen_arch_intrinsics("IntrinsicsPowerPC") {
@@ -117,17 +131,22 @@ group("public_tablegen") {
     # IR's public headers include IntrinsicEnums.inc.
     ":IntrinsicEnums",
 
+    # IR's public headers include RuntimeLibcalls.inc.
+    ":RuntimeLibcalls",
+
     # FIXME: These are only included from .cpp files at first glance.
     # Try removing them from the public_tablegen target.
     ":IntrinsicsAArch64",
     ":IntrinsicsAMDGPU",
     ":IntrinsicsARM",
+    ":IntrinsicsAVR",
     ":IntrinsicsBPF",
     ":IntrinsicsDirectX",
     ":IntrinsicsHexagon",
     ":IntrinsicsLoongArch",
     ":IntrinsicsMips",
     ":IntrinsicsNVPTX",
+    ":IntrinsicsPISA",
     ":IntrinsicsPowerPC",
     ":IntrinsicsR600",
     ":IntrinsicsRISCV",

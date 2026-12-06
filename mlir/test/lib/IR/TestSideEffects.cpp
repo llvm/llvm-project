@@ -23,11 +23,21 @@ struct SideEffectsPass
   void runOnOperation() override {
     auto module = getOperation();
 
+    // Emit recursive memory effects.
+    module.walk([](Operation *op) {
+      if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
+        op->emitRemark() << "recursive memory effects";
+    });
+
     // Walk operations detecting side effects.
     SmallVector<MemoryEffects::EffectInstance, 8> effects;
     module.walk([&](MemoryEffectOpInterface op) {
       effects.clear();
       op.getEffects(effects);
+
+      if (op->hasTrait<OpTrait::IsTerminator>()) {
+        return;
+      }
 
       // Check to see if this operation has any memory effects.
       if (effects.empty()) {
@@ -47,12 +57,19 @@ struct SideEffectsPass
         else if (isa<MemoryEffects::Write>(instance.getEffect()))
           diag << "'write'";
 
-        if (instance.getValue())
-          diag << " on a value,";
-        else if (SymbolRefAttr symbolRef = instance.getSymbolRef())
+        if (instance.getValue()) {
+          if (auto *opOpd = instance.getEffectValue<OpOperand *>())
+            diag << " on op operand " << opOpd->getOperandNumber() << ",";
+          else if (auto opRes = instance.getEffectValue<OpResult>())
+            diag << " on op result " << opRes.getResultNumber() << ",";
+          else if (auto opBlk = instance.getEffectValue<BlockArgument>())
+            diag << " on block argument " << opBlk.getArgNumber() << ",";
+        } else if (SymbolRefAttr symbolRef = instance.getSymbolRef())
           diag << " on a symbol '" << symbolRef << "',";
 
         diag << " on resource '" << instance.getResource()->getName() << "'";
+        if (Attribute parameters = instance.getParameters())
+          diag << " with parameters " << parameters;
       }
     });
 

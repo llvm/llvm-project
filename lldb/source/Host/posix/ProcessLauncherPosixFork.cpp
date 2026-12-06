@@ -16,22 +16,21 @@
 #include "lldb/Utility/Log.h"
 #include "llvm/Support/Errno.h"
 
+#include <algorithm>
 #include <climits>
+#include <fcntl.h>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <sstream>
 #include <csignal>
+#include <sstream>
 
-#ifdef __ANDROID__
-#include <android/api-level.h>
-#define PT_TRACE_ME PTRACE_TRACEME
+#if defined(__FreeBSD__)
+#include <sys/param.h>
 #endif
 
-#if defined(__ANDROID_API__) && __ANDROID_API__ < 15
-#include <linux/personality.h>
-#elif defined(__linux__)
+#if defined(__linux__)
 #include <sys/personality.h>
 #endif
 
@@ -47,8 +46,7 @@ static void write_string(int error_fd, const char *str) {
   (void)r;
 }
 
-[[noreturn]] static void ExitWithError(int error_fd,
-                                       const char *operation) {
+[[noreturn]] static void ExitWithError(int error_fd, const char *operation) {
   int err = errno;
   write_string(error_fd, operation);
   write_string(error_fd, " failed: ");
@@ -96,25 +94,70 @@ struct ForkFileAction {
 };
 
 struct ForkLaunchInfo {
-  ForkLaunchInfo(const ProcessLaunchInfo &info);
+  ForkLaunchInfo(const ProcessLaunchInfo &info, int error_fd);
 
   bool separate_process_group;
   bool debug;
   bool disable_aslr;
   std::string wd;
+  std::string executable;
   const char **argv;
   Environment::Envp envp;
   std::vector<ForkFileAction> actions;
+  std::vector<int> preserved_fds;
 
-  bool has_action(int fd) const {
-    for (const ForkFileAction &action : actions) {
-      if (action.fd == fd)
-        return true;
-    }
-    return false;
+  bool keep_fd(int fd) const {
+    return std::binary_search(preserved_fds.begin(), preserved_fds.end(), fd);
   }
 };
 } // namespace
+
+static void CloseFileDescriptors(const ForkLaunchInfo &info) {
+#if defined(__FreeBSD__) && __FreeBSD_version >= 1202000
+  // Close gaps between preserved descriptors without scanning RLIMIT_NOFILE.
+  // The list is prepared before fork, so this path needs no allocations.
+  unsigned first = 0;
+  bool closed = true;
+  for (int fd : info.preserved_fds) {
+    if (first < static_cast<unsigned>(fd) &&
+        close_range(first, fd - 1, 0) != 0) {
+      closed = false;
+      break;
+    }
+    first = static_cast<unsigned>(fd) + 1;
+  }
+  if (closed && close_range(first, UINT_MAX, 0) == 0)
+    return;
+  // An older running kernel may not implement close_range. Fall back to the
+  // existing cleanup, including when some ranges have already been closed.
+#endif
+
+  // NB: This fallback is not async-signal safe, but we currently do not launch
+  // processes for debugging from within multithreaded contexts.
+  const llvm::StringRef proc_fd_path = "/proc/self/fd";
+  std::error_code ec;
+  bool result = false;
+  ec = llvm::sys::fs::is_directory(proc_fd_path, result);
+  if (result) {
+    std::vector<int> files_to_close;
+    // Directory iterator doesn't ensure any sequence.
+    for (llvm::sys::fs::directory_iterator iter(proc_fd_path, ec), file_end;
+         iter != file_end && !ec; iter.increment(ec)) {
+      int fd = std::stoi(iter->path().substr(proc_fd_path.size() + 1));
+
+      if (!info.keep_fd(fd))
+        files_to_close.push_back(fd);
+    }
+    for (int file_to_close : files_to_close)
+      close(file_to_close);
+  } else {
+    // Since /proc/self/fd didn't work, trying the slow way instead.
+    int max_fd = sysconf(_SC_OPEN_MAX);
+    for (int fd = 0; fd < max_fd; ++fd)
+      if (!info.keep_fd(fd))
+        close(fd);
+  }
+}
 
 [[noreturn]] static void ChildFunc(int error_fd, const ForkLaunchInfo &info) {
   if (info.separate_process_group) {
@@ -129,8 +172,14 @@ struct ForkLaunchInfo {
         ExitWithError(error_fd, "close");
       break;
     case FileAction::eFileActionDuplicate:
-      if (dup2(action.fd, action.arg) == -1)
-        ExitWithError(error_fd, "dup2");
+      if (action.fd != action.arg) {
+        if (dup2(action.fd, action.arg) == -1)
+          ExitWithError(error_fd, "dup2");
+      } else {
+        if (fcntl(action.fd, F_SETFD,
+                  fcntl(action.fd, F_GETFD) & ~FD_CLOEXEC) == -1)
+          ExitWithError(error_fd, "fcntl");
+      }
       break;
     case FileAction::eFileActionOpen:
       DupDescriptor(error_fd, action.path.c_str(), action.fd, action.arg);
@@ -163,42 +212,20 @@ struct ForkLaunchInfo {
     // Close everything besides stdin, stdout, and stderr that has no file
     // action to avoid leaking. Only do this when debugging, as elsewhere we
     // actually rely on passing open descriptors to child processes.
-    // NB: This code is not async-signal safe, but we currently do not launch
-    // processes for debugging from within multithreaded contexts.
-
-    const llvm::StringRef proc_fd_path = "/proc/self/fd";
-    std::error_code ec;
-    bool result;
-    ec = llvm::sys::fs::is_directory(proc_fd_path, result);
-    if (result) {
-      std::vector<int> files_to_close;
-      // Directory iterator doesn't ensure any sequence.
-      for (llvm::sys::fs::directory_iterator iter(proc_fd_path, ec), file_end;
-           iter != file_end && !ec; iter.increment(ec)) {
-        int fd = std::stoi(iter->path().substr(proc_fd_path.size() + 1));
-
-        // Don't close first three entries since they are stdin, stdout and
-        // stderr.
-        if (fd > 2 && !info.has_action(fd) && fd != error_fd)
-          files_to_close.push_back(fd);
-      }
-      for (int file_to_close : files_to_close)
-        close(file_to_close);
-    } else {
-      // Since /proc/self/fd didn't work, trying the slow way instead.
-      int max_fd = sysconf(_SC_OPEN_MAX);
-      for (int fd = 3; fd < max_fd; ++fd)
-        if (!info.has_action(fd) && fd != error_fd)
-          close(fd);
-    }
+    CloseFileDescriptors(info);
 
     // Start tracing this child that is about to exec.
+#ifdef _AIX
+    if (ptrace64(PT_TRACE_ME, 0, 0, 0, nullptr) == -1)
+#else
     if (ptrace(PT_TRACE_ME, 0, nullptr, 0) == -1)
+#endif
       ExitWithError(error_fd, "ptrace");
   }
 
   // Execute.  We should never return...
-  execve(info.argv[0], const_cast<char *const *>(info.argv), info.envp);
+  execve(info.executable.c_str(), const_cast<char *const *>(info.argv),
+         info.envp);
 
 #if defined(__linux__)
   if (errno == ETXTBSY) {
@@ -211,7 +238,8 @@ struct ForkLaunchInfo {
     // Since this state should clear up quickly, wait a while and then give it
     // one more go.
     usleep(50000);
-    execve(info.argv[0], const_cast<char *const *>(info.argv), info.envp);
+    execve(info.executable.c_str(), const_cast<char *const *>(info.argv),
+           info.envp);
   }
 #endif
 
@@ -223,8 +251,8 @@ struct ForkLaunchInfo {
 // End of code running in the child process.
 
 ForkFileAction::ForkFileAction(const FileAction &act)
-    : action(act.GetAction()), fd(act.GetFD()), path(act.GetPath().str()),
-      arg(act.GetActionArgument()) {}
+    : action(act.GetAction()), fd(act.GetFD()),
+      path(act.GetFileSpec().GetPath()), arg(act.GetActionArgument()) {}
 
 static std::vector<ForkFileAction>
 MakeForkActions(const ProcessLaunchInfo &info) {
@@ -234,43 +262,52 @@ MakeForkActions(const ProcessLaunchInfo &info) {
   return result;
 }
 
-static Environment::Envp FixupEnvironment(Environment env) {
-#ifdef __ANDROID__
-  // If there is no PATH variable specified inside the environment then set the
-  // path to /system/bin. It is required because the default path used by
-  // execve() is wrong on android.
-  env.try_emplace("PATH", "/system/bin");
-#endif
-  return env.getEnvp();
-}
-
-ForkLaunchInfo::ForkLaunchInfo(const ProcessLaunchInfo &info)
+ForkLaunchInfo::ForkLaunchInfo(const ProcessLaunchInfo &info, int error_fd)
     : separate_process_group(
           info.GetFlags().Test(eLaunchFlagLaunchInSeparateProcessGroup)),
       debug(info.GetFlags().Test(eLaunchFlagDebug)),
       disable_aslr(info.GetFlags().Test(eLaunchFlagDisableASLR)),
       wd(info.GetWorkingDirectory().GetPath()),
+      executable(info.GetExecutableFile().GetPath()),
       argv(info.GetArguments().GetConstArgumentVector()),
-      envp(FixupEnvironment(info.GetEnvironment())),
-      actions(MakeForkActions(info)) {}
+      envp(info.GetEnvironment().getEnvp()), actions(MakeForkActions(info)) {
+  // The child only uses this list when it launches under debugger tracing.
+  if (!debug)
+    return;
+
+  preserved_fds = {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO};
+  auto preserve = [&](int fd) {
+    if (fd >= 0)
+      preserved_fds.push_back(fd);
+  };
+  preserve(error_fd);
+  for (const ForkFileAction &action : actions) {
+    preserve(action.fd);
+    if (action.action == FileAction::eFileActionDuplicate)
+      preserve(action.arg);
+  }
+  std::sort(preserved_fds.begin(), preserved_fds.end());
+  preserved_fds.erase(std::unique(preserved_fds.begin(), preserved_fds.end()),
+                      preserved_fds.end());
+}
 
 HostProcess
 ProcessLauncherPosixFork::LaunchProcess(const ProcessLaunchInfo &launch_info,
                                         Status &error) {
   // A pipe used by the child process to report errors.
   PipePosix pipe;
-  const bool child_processes_inherit = false;
-  error = pipe.CreateNew(child_processes_inherit);
+  error = pipe.CreateNew();
   if (error.Fail())
     return HostProcess();
 
-  const ForkLaunchInfo fork_launch_info(launch_info);
+  const ForkLaunchInfo fork_launch_info(launch_info,
+                                        pipe.GetWriteFileDescriptor());
 
   ::pid_t pid = ::fork();
   if (pid == -1) {
     // Fork failed
-    error.SetErrorStringWithFormatv("Fork failed with error message: {0}",
-                                    llvm::sys::StrError());
+    error = Status::FromErrorStringWithFormatv(
+        "Fork failed with error message: {0}", llvm::sys::StrError());
     return HostProcess(LLDB_INVALID_PROCESS_ID);
   }
   if (pid == 0) {
@@ -297,7 +334,7 @@ ProcessLauncherPosixFork::LaunchProcess(const ProcessLaunchInfo &launch_info,
   if (buf.empty())
     return HostProcess(pid); // No error. We're done.
 
-  error.SetErrorString(buf);
+  error = Status(buf.str().str());
 
   llvm::sys::RetryAfterSignal(-1, waitpid, pid, nullptr, 0);
 

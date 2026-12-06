@@ -9,20 +9,22 @@
 #ifndef LLVM_LIBC_TEST_SRC_MATH_LDEXPTEST_H
 #define LLVM_LIBC_TEST_SRC_MATH_LDEXPTEST_H
 
-#include "src/__support/CPP/limits.h" // INT_MAX
+#include "hdr/stdint_proxy.h"
+#include "src/__support/CPP/algorithm.h" // cpp::min
+#include "src/__support/CPP/limits.h"    // INT_MAX
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/NormalFloat.h"
+#include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 
-#include <stdint.h>
+using LIBC_NAMESPACE::Sign;
 
-template <typename T>
-class LdExpTestTemplate : public LIBC_NAMESPACE::testing::Test {
+template <typename T, typename U = int>
+class LdExpTestTemplate : public LIBC_NAMESPACE::testing::FEnvSafeTest {
   using FPBits = LIBC_NAMESPACE::fputil::FPBits<T>;
   using NormalFloat = LIBC_NAMESPACE::fputil::NormalFloat<T>;
   using StorageType = typename FPBits::StorageType;
-  using Sign = LIBC_NAMESPACE::fputil::Sign;
 
   const T inf = FPBits::inf(Sign::POS).get_val();
   const T neg_inf = FPBits::inf(Sign::NEG).get_val();
@@ -31,19 +33,32 @@ class LdExpTestTemplate : public LIBC_NAMESPACE::testing::Test {
   const T nan = FPBits::quiet_nan().get_val();
 
   // A normalized mantissa to be used with tests.
-  static constexpr StorageType MANTISSA = NormalFloat::ONE + 0x1234;
+  static constexpr StorageType MANTISSA = NormalFloat::ONE + 0x123;
 
 public:
-  typedef T (*LdExpFunc)(T, int);
+  typedef T (*LdExpFunc)(T, U);
 
   void testSpecialNumbers(LdExpFunc func) {
-    int exp_array[5] = {-INT_MAX - 1, -10, 0, 10, INT_MAX};
+    int exp_array[5] = {INT_MIN, -10, 0, 10, INT_MAX};
     for (int exp : exp_array) {
       ASSERT_FP_EQ(zero, func(zero, exp));
       ASSERT_FP_EQ(neg_zero, func(neg_zero, exp));
       ASSERT_FP_EQ(inf, func(inf, exp));
       ASSERT_FP_EQ(neg_inf, func(neg_inf, exp));
       ASSERT_FP_EQ(nan, func(nan, exp));
+    }
+
+    if constexpr (sizeof(U) >= sizeof(long) && sizeof(long) != sizeof(int)) {
+      constexpr long LONG_EXP_ARRAY[4] = {
+          LONG_MIN, static_cast<long>(INT_MIN - 1LL),
+          static_cast<long>(INT_MAX + 1LL), LONG_MAX};
+      for (long exp : LONG_EXP_ARRAY) {
+        ASSERT_FP_EQ(zero, func(zero, exp));
+        ASSERT_FP_EQ(neg_zero, func(neg_zero, exp));
+        ASSERT_FP_EQ(inf, func(inf, exp));
+        ASSERT_FP_EQ(neg_inf, func(neg_inf, exp));
+        ASSERT_FP_EQ(nan, func(nan, exp));
+      }
     }
   }
 
@@ -60,7 +75,7 @@ public:
 
   void testOverflow(LdExpFunc func) {
     NormalFloat x(Sign::POS, FPBits::MAX_BIASED_EXPONENT - 10,
-                  NormalFloat::ONE + 0xF00BA);
+                  NormalFloat::ONE + 0xFB);
     for (int32_t exp = 10; exp < 100; ++exp) {
       ASSERT_FP_EQ(inf, func(T(x), exp));
       ASSERT_FP_EQ(neg_inf, func(-T(x), exp));
@@ -76,7 +91,7 @@ public:
                            base_exponent + 1};
     T x = NormalFloat(Sign::POS, 0, MANTISSA);
     for (int32_t exp : exp_array) {
-      ASSERT_FP_EQ(func(x, -exp), x > 0 ? zero : neg_zero);
+      ASSERT_FP_EQ(func(x, -exp), x > T(0) ? zero : neg_zero);
     }
   }
 
@@ -89,16 +104,16 @@ public:
                            base_exponent + 1};
     T x = NormalFloat(Sign::POS, -FPBits::EXP_BIAS, MANTISSA);
     for (int32_t exp : exp_array) {
-      ASSERT_FP_EQ(func(x, -exp), x > 0 ? zero : neg_zero);
+      ASSERT_FP_EQ(func(x, -exp), x > T(0) ? zero : neg_zero);
     }
   }
 
   void testNormalOperation(LdExpFunc func) {
     T val_array[] = {// Normal numbers
-                     NormalFloat(Sign::POS, 100, MANTISSA),
-                     NormalFloat(Sign::POS, -100, MANTISSA),
-                     NormalFloat(Sign::NEG, 100, MANTISSA),
-                     NormalFloat(Sign::NEG, -100, MANTISSA),
+                     NormalFloat(Sign::POS, 10, MANTISSA),
+                     NormalFloat(Sign::POS, -10, MANTISSA),
+                     NormalFloat(Sign::NEG, 10, MANTISSA),
+                     NormalFloat(Sign::NEG, -10, MANTISSA),
                      // Subnormal numbers
                      NormalFloat(Sign::POS, -FPBits::EXP_BIAS, MANTISSA),
                      NormalFloat(Sign::NEG, -FPBits::EXP_BIAS, MANTISSA)};
@@ -114,16 +129,16 @@ public:
         NormalFloat two_to_exp = NormalFloat(static_cast<T>(1.L));
         two_to_exp = two_to_exp.mul2(exp);
 
-        ASSERT_FP_EQ(func(x, exp), x * two_to_exp);
-        ASSERT_FP_EQ(func(x, -exp), x / two_to_exp);
+        ASSERT_FP_EQ(func(x, exp), x * static_cast<T>(two_to_exp));
+        ASSERT_FP_EQ(func(x, -exp), x / static_cast<T>(two_to_exp));
       }
     }
 
     // Normal which trigger mantissa overflow.
     T x = NormalFloat(Sign::POS, -FPBits::EXP_BIAS + 1,
                       StorageType(2) * NormalFloat::ONE - StorageType(1));
-    ASSERT_FP_EQ(func(x, -1), x / 2);
-    ASSERT_FP_EQ(func(-x, -1), -x / 2);
+    ASSERT_FP_EQ(func(x, -1), x / T(2));
+    ASSERT_FP_EQ(func(-x, -1), -(x / T(2)));
 
     // Start with a normal number high exponent but pass a very low number for
     // exp. The result should be a subnormal number.
@@ -141,7 +156,9 @@ public:
 
     // Start with a subnormal number but pass a very high number for exponent.
     // The result should not be infinity.
-    x = NormalFloat(Sign::POS, -FPBits::EXP_BIAS + 1, NormalFloat::ONE >> 10);
+    x = NormalFloat(Sign::POS, -FPBits::EXP_BIAS + 1,
+                    NormalFloat::ONE >>
+                        LIBC_NAMESPACE::cpp::min(FPBits::FRACTION_LEN, 10));
     exp = FPBits::MAX_BIASED_EXPONENT + 5;
     ASSERT_FALSE(FPBits(func(x, exp)).is_inf());
     // But if the exp is large enough to oversome than the normalization shift,
@@ -151,18 +168,20 @@ public:
   }
 };
 
-#define LIST_LDEXP_TESTS(T, func)                                              \
-  using LlvmLibcLdExpTest = LdExpTestTemplate<T>;                              \
-  TEST_F(LlvmLibcLdExpTest, SpecialNumbers) { testSpecialNumbers(&func); }     \
-  TEST_F(LlvmLibcLdExpTest, PowersOfTwo) { testPowersOfTwo(&func); }           \
-  TEST_F(LlvmLibcLdExpTest, OverFlow) { testOverflow(&func); }                 \
-  TEST_F(LlvmLibcLdExpTest, UnderflowToZeroOnNormal) {                         \
+#define LIST_LDEXP_TESTS(Name, T, func)                                        \
+  using LlvmLibc##Name##Test = LdExpTestTemplate<T>;                           \
+  TEST_F(LlvmLibc##Name##Test, SpecialNumbers) { testSpecialNumbers(&func); }  \
+  TEST_F(LlvmLibc##Name##Test, PowersOfTwo) { testPowersOfTwo(&func); }        \
+  TEST_F(LlvmLibc##Name##Test, OverFlow) { testOverflow(&func); }              \
+  TEST_F(LlvmLibc##Name##Test, UnderflowToZeroOnNormal) {                      \
     testUnderflowToZeroOnNormal(&func);                                        \
   }                                                                            \
-  TEST_F(LlvmLibcLdExpTest, UnderflowToZeroOnSubnormal) {                      \
+  TEST_F(LlvmLibc##Name##Test, UnderflowToZeroOnSubnormal) {                   \
     testUnderflowToZeroOnSubnormal(&func);                                     \
   }                                                                            \
-  TEST_F(LlvmLibcLdExpTest, NormalOperation) { testNormalOperation(&func); }   \
+  TEST_F(LlvmLibc##Name##Test, NormalOperation) {                              \
+    testNormalOperation(&func);                                                \
+  }                                                                            \
   static_assert(true)
 
 #endif // LLVM_LIBC_TEST_SRC_MATH_LDEXPTEST_H

@@ -20,25 +20,21 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "ScalarOptions.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/CFG.h"
-#include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/CFG.h"
-#include "llvm/IR/DebugInfoMetadata.h"
-#include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instructions.h"
-#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Scalar/SimplifyCFG.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -48,50 +44,15 @@ using namespace llvm;
 
 #define DEBUG_TYPE "simplifycfg"
 
-static cl::opt<unsigned> UserBonusInstThreshold(
-    "bonus-inst-threshold", cl::Hidden, cl::init(1),
-    cl::desc("Control the number of bonus instructions (default = 1)"));
-
-static cl::opt<bool> UserKeepLoops(
-    "keep-loops", cl::Hidden, cl::init(true),
-    cl::desc("Preserve canonical loop structure (default = true)"));
-
-static cl::opt<bool> UserSwitchRangeToICmp(
-    "switch-range-to-icmp", cl::Hidden, cl::init(false),
-    cl::desc(
-        "Convert switches into an integer range comparison (default = false)"));
-
-static cl::opt<bool> UserSwitchToLookup(
-    "switch-to-lookup", cl::Hidden, cl::init(false),
-    cl::desc("Convert switches to lookup tables (default = false)"));
-
-static cl::opt<bool> UserForwardSwitchCond(
-    "forward-switch-cond", cl::Hidden, cl::init(false),
-    cl::desc("Forward switch condition to phi ops (default = false)"));
-
-static cl::opt<bool> UserHoistCommonInsts(
-    "hoist-common-insts", cl::Hidden, cl::init(false),
-    cl::desc("hoist common instructions (default = false)"));
-
-static cl::opt<bool> UserSinkCommonInsts(
-    "sink-common-insts", cl::Hidden, cl::init(false),
-    cl::desc("Sink common instructions (default = false)"));
-
-
 STATISTIC(NumSimpl, "Number of blocks simplified");
 
-static bool
-performBlockTailMerging(Function &F, ArrayRef<BasicBlock *> BBs,
-                        std::vector<DominatorTree::UpdateType> *Updates) {
+static bool performBlockTailMerging(Function &F, ArrayRef<BasicBlock *> BBs) {
   SmallVector<PHINode *, 1> NewOps;
 
   // We don't want to change IR just because we can.
   // Only do that if there are at least two blocks we'll tail-merge.
   if (BBs.size() < 2)
     return false;
-
-  if (Updates)
-    Updates->reserve(Updates->size() + BBs.size());
 
   BasicBlock *CanonicalBB;
   Instruction *CanonicalTerm;
@@ -121,7 +82,7 @@ performBlockTailMerging(Function &F, ArrayRef<BasicBlock *> BBs,
 
   // Now, go through each block (with the current terminator type)
   // we've recorded, and rewrite it to branch to the new common block.
-  DILocation *CommonDebugLoc = nullptr;
+  DebugLoc CommonDebugLoc;
   for (BasicBlock *BB : BBs) {
     auto *Term = BB->getTerminator();
     assert(Term->getOpcode() == CanonicalTerm->getOpcode() &&
@@ -138,14 +99,13 @@ performBlockTailMerging(Function &F, ArrayRef<BasicBlock *> BBs,
       CommonDebugLoc = Term->getDebugLoc();
     else
       CommonDebugLoc =
-          DILocation::getMergedLocation(CommonDebugLoc, Term->getDebugLoc());
+          DebugLoc::getMergedLocation(CommonDebugLoc, Term->getDebugLoc());
 
     // And turn BB into a block that just unconditionally branches
     // to the canonical block.
+    Instruction *BI = UncondBrInst::Create(CanonicalBB, BB);
+    BI->setDebugLoc(Term->getDebugLoc());
     Term->eraseFromParent();
-    BranchInst::Create(CanonicalBB, BB);
-    if (Updates)
-      Updates->push_back({DominatorTree::Insert, BB, CanonicalBB});
   }
 
   CanonicalTerm->setDebugLoc(CommonDebugLoc);
@@ -153,16 +113,12 @@ performBlockTailMerging(Function &F, ArrayRef<BasicBlock *> BBs,
   return true;
 }
 
-static bool tailMergeBlocksWithSimilarFunctionTerminators(Function &F,
-                                                          DomTreeUpdater *DTU) {
+static bool tailMergeBlocksWithSimilarFunctionTerminators(Function &F) {
   SmallMapVector<unsigned /*TerminatorOpcode*/, SmallVector<BasicBlock *, 2>, 4>
       Structure;
 
   // Scan all the blocks in the function, record the interesting-ones.
   for (BasicBlock &BB : F) {
-    if (DTU && DTU->isBBPendingDeletion(&BB))
-      continue;
-
     // We are only interested in function-terminating blocks.
     if (!succ_empty(&BB))
       continue;
@@ -186,8 +142,7 @@ static bool tailMergeBlocksWithSimilarFunctionTerminators(Function &F,
     // Calls to experimental_deoptimize must be followed by a return
     // of the value computed by experimental_deoptimize.
     // I.e., we can not change `ret` to `br` for this block.
-    if (auto *CI =
-            dyn_cast_or_null<CallInst>(Term->getPrevNonDebugInstruction())) {
+    if (auto *CI = dyn_cast_or_null<CallInst>(Term->getPrevNode())) {
       if (Function *F = CI->getCalledFunction())
         if (Intrinsic::ID ID = F->getIntrinsicID())
           if (ID == Intrinsic::experimental_deoptimize)
@@ -206,13 +161,8 @@ static bool tailMergeBlocksWithSimilarFunctionTerminators(Function &F,
 
   bool Changed = false;
 
-  std::vector<DominatorTree::UpdateType> Updates;
-
   for (ArrayRef<BasicBlock *> BBs : make_second_range(Structure))
-    Changed |= performBlockTailMerging(F, BBs, DTU ? &Updates : nullptr);
-
-  if (DTU)
-    DTU->applyUpdates(Updates);
+    Changed |= performBlockTailMerging(F, BBs);
 
   return Changed;
 }
@@ -220,7 +170,6 @@ static bool tailMergeBlocksWithSimilarFunctionTerminators(Function &F,
 /// Call SimplifyCFG on all the blocks in the function,
 /// iterating until no more changes are made.
 static bool iterativelySimplifyCFG(Function &F, const TargetTransformInfo &TTI,
-                                   DomTreeUpdater *DTU,
                                    const SimplifyCFGOptions &Options) {
   bool Changed = false;
   bool LocalChange = true;
@@ -237,22 +186,13 @@ static bool iterativelySimplifyCFG(Function &F, const TargetTransformInfo &TTI,
   unsigned IterCnt = 0;
   (void)IterCnt;
   while (LocalChange) {
-    assert(IterCnt++ < 1000 && "Iterative simplification didn't converge!");
+    assert(IterCnt++ < 2000 && "Iterative simplification didn't converge!");
     LocalChange = false;
 
     // Loop over all of the basic blocks and remove them if they are unneeded.
     for (Function::iterator BBIt = F.begin(); BBIt != F.end(); ) {
       BasicBlock &BB = *BBIt++;
-      if (DTU) {
-        assert(
-            !DTU->isBBPendingDeletion(&BB) &&
-            "Should not end up trying to simplify blocks marked for removal.");
-        // Make sure that the advanced iterator does not point at the blocks
-        // that are marked for removal, skip over all such blocks.
-        while (BBIt != F.end() && DTU->isBBPendingDeletion(&*BBIt))
-          ++BBIt;
-      }
-      if (simplifyCFG(&BB, TTI, DTU, Options, LoopHeaders)) {
+      if (simplifyCFG(&BB, TTI, Options, LoopHeaders)) {
         LocalChange = true;
         ++NumSimpl;
       }
@@ -262,15 +202,16 @@ static bool iterativelySimplifyCFG(Function &F, const TargetTransformInfo &TTI,
   return Changed;
 }
 
-static bool simplifyFunctionCFGImpl(Function &F, const TargetTransformInfo &TTI,
-                                    DominatorTree *DT,
-                                    const SimplifyCFGOptions &Options) {
-  DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Eager);
+static void applyCommandLineOverridesToOptions(const ScalarOptions &Opts,
+                                               SimplifyCFGOptions &Options);
 
-  bool EverChanged = removeUnreachableBlocks(F, DT ? &DTU : nullptr);
-  EverChanged |=
-      tailMergeBlocksWithSimilarFunctionTerminators(F, DT ? &DTU : nullptr);
-  EverChanged |= iterativelySimplifyCFG(F, TTI, DT ? &DTU : nullptr, Options);
+static bool simplifyFunctionCFG(Function &F, const TargetTransformInfo &TTI,
+                                SimplifyCFGOptions Options) {
+  applyCommandLineOverridesToOptions(getScalarOptions(F), Options);
+
+  bool EverChanged = removeUnreachableBlocks(F);
+  EverChanged |= tailMergeBlocksWithSimilarFunctionTerminators(F);
+  EverChanged |= iterativelySimplifyCFG(F, TTI, Options);
 
   // If neither pass changed anything, we're done.
   if (!EverChanged) return false;
@@ -280,59 +221,49 @@ static bool simplifyFunctionCFGImpl(Function &F, const TargetTransformInfo &TTI,
   // iterate between the two optimizations.  We structure the code like this to
   // avoid rerunning iterativelySimplifyCFG if the second pass of
   // removeUnreachableBlocks doesn't do anything.
-  if (!removeUnreachableBlocks(F, DT ? &DTU : nullptr))
+  // Avoid scanning instructions to reduce compile-time.
+  if (!removeUnreachableBlocks(F, /*DTU=*/nullptr, /*MSSAU=*/nullptr,
+                               /*FoldInstsToUnreachable=*/false))
     return true;
 
   do {
-    EverChanged = iterativelySimplifyCFG(F, TTI, DT ? &DTU : nullptr, Options);
-    EverChanged |= removeUnreachableBlocks(F, DT ? &DTU : nullptr);
+    EverChanged = iterativelySimplifyCFG(F, TTI, Options);
+    EverChanged |=
+        removeUnreachableBlocks(F, /*DTU=*/nullptr, /*MSSAU=*/nullptr,
+                                /*FoldInstsToUnreachable=*/false);
   } while (EverChanged);
 
   return true;
 }
 
-static bool simplifyFunctionCFG(Function &F, const TargetTransformInfo &TTI,
-                                DominatorTree *DT,
-                                const SimplifyCFGOptions &Options) {
-  assert((!RequireAndPreserveDomTree ||
-          (DT && DT->verify(DominatorTree::VerificationLevel::Full))) &&
-         "Original domtree is invalid?");
-
-  bool Changed = simplifyFunctionCFGImpl(F, TTI, DT, Options);
-
-  assert((!RequireAndPreserveDomTree ||
-          (DT && DT->verify(DominatorTree::VerificationLevel::Full))) &&
-         "Failed to maintain validity of domtree!");
-
-  return Changed;
-}
-
 // Command-line settings override compile-time settings.
-static void applyCommandLineOverridesToOptions(SimplifyCFGOptions &Options) {
-  if (UserBonusInstThreshold.getNumOccurrences())
-    Options.BonusInstThreshold = UserBonusInstThreshold;
-  if (UserForwardSwitchCond.getNumOccurrences())
-    Options.ForwardSwitchCondToPhi = UserForwardSwitchCond;
-  if (UserSwitchRangeToICmp.getNumOccurrences())
-    Options.ConvertSwitchRangeToICmp = UserSwitchRangeToICmp;
-  if (UserSwitchToLookup.getNumOccurrences())
-    Options.ConvertSwitchToLookupTable = UserSwitchToLookup;
-  if (UserKeepLoops.getNumOccurrences())
-    Options.NeedCanonicalLoop = UserKeepLoops;
-  if (UserHoistCommonInsts.getNumOccurrences())
-    Options.HoistCommonInsts = UserHoistCommonInsts;
-  if (UserSinkCommonInsts.getNumOccurrences())
-    Options.SinkCommonInsts = UserSinkCommonInsts;
+static void applyCommandLineOverridesToOptions(const ScalarOptions &Opts,
+                                               SimplifyCFGOptions &Options) {
+  if (Opts.bonus_inst_threshold)
+    Options.BonusInstThreshold = *Opts.bonus_inst_threshold;
+  Options.ForwardSwitchCondToPhi =
+      valueOr(Opts.forward_switch_cond, Options.ForwardSwitchCondToPhi);
+  Options.ConvertSwitchRangeToICmp =
+      valueOr(Opts.switch_range_to_icmp, Options.ConvertSwitchRangeToICmp);
+  Options.ConvertSwitchToLookupTable =
+      valueOr(Opts.switch_to_lookup, Options.ConvertSwitchToLookupTable);
+  Options.NeedCanonicalLoop =
+      valueOr(Opts.keep_loops, Options.NeedCanonicalLoop);
+  Options.HoistCommonInsts =
+      valueOr(Opts.hoist_common_insts, Options.HoistCommonInsts);
+  Options.HoistLoadsStoresWithCondFaulting =
+      valueOr(Opts.hoist_loads_stores_with_cond_faulting,
+              Options.HoistLoadsStoresWithCondFaulting);
+  Options.SinkCommonInsts =
+      valueOr(Opts.sink_common_insts, Options.SinkCommonInsts);
+  Options.SpeculateUnpredictables =
+      valueOr(Opts.speculate_unpredictables, Options.SpeculateUnpredictables);
 }
 
-SimplifyCFGPass::SimplifyCFGPass() {
-  applyCommandLineOverridesToOptions(Options);
-}
+SimplifyCFGPass::SimplifyCFGPass() = default;
 
 SimplifyCFGPass::SimplifyCFGPass(const SimplifyCFGOptions &Opts)
-    : Options(Opts) {
-  applyCommandLineOverridesToOptions(Options);
-}
+    : Options(Opts) {}
 
 void SimplifyCFGPass::printPipeline(
     raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
@@ -343,13 +274,19 @@ void SimplifyCFGPass::printPipeline(
   OS << (Options.ForwardSwitchCondToPhi ? "" : "no-") << "forward-switch-cond;";
   OS << (Options.ConvertSwitchRangeToICmp ? "" : "no-")
      << "switch-range-to-icmp;";
+  OS << (Options.ConvertSwitchToArithmetic ? "" : "no-")
+     << "switch-to-arithmetic;";
   OS << (Options.ConvertSwitchToLookupTable ? "" : "no-")
      << "switch-to-lookup;";
   OS << (Options.NeedCanonicalLoop ? "" : "no-") << "keep-loops;";
   OS << (Options.HoistCommonInsts ? "" : "no-") << "hoist-common-insts;";
+  OS << (Options.HoistLoadsStoresWithCondFaulting ? "" : "no-")
+     << "hoist-loads-stores-with-cond-faulting;";
   OS << (Options.SinkCommonInsts ? "" : "no-") << "sink-common-insts;";
   OS << (Options.SpeculateBlocks ? "" : "no-") << "speculate-blocks;";
-  OS << (Options.SimplifyCondBranch ? "" : "no-") << "simplify-cond-branch";
+  OS << (Options.SimplifyCondBranch ? "" : "no-") << "simplify-cond-branch;";
+  OS << (Options.SpeculateUnpredictables ? "" : "no-")
+     << "speculate-unpredictables";
   OS << '>';
 }
 
@@ -357,15 +294,11 @@ PreservedAnalyses SimplifyCFGPass::run(Function &F,
                                        FunctionAnalysisManager &AM) {
   auto &TTI = AM.getResult<TargetIRAnalysis>(F);
   Options.AC = &AM.getResult<AssumptionAnalysis>(F);
-  DominatorTree *DT = nullptr;
-  if (RequireAndPreserveDomTree)
-    DT = &AM.getResult<DominatorTreeAnalysis>(F);
-  if (!simplifyFunctionCFG(F, TTI, DT, Options))
+  if (!simplifyFunctionCFG(F, TTI, Options))
     return PreservedAnalyses::all();
-  PreservedAnalyses PA;
-  if (RequireAndPreserveDomTree)
-    PA.preserve<DominatorTreeAnalysis>();
-  return PA;
+  // If we removed some blocks, update block numbers to keep dense numbering.
+  F.renumberBlocks();
+  return PreservedAnalyses::none();
 }
 
 namespace {
@@ -379,9 +312,6 @@ struct CFGSimplifyPass : public FunctionPass {
       : FunctionPass(ID), Options(Options_), PredicateFtor(std::move(Ftor)) {
 
     initializeCFGSimplifyPassPass(*PassRegistry::getPassRegistry());
-
-    // Check for command-line overrides of options for debug/customization.
-    applyCommandLineOverridesToOptions(Options);
   }
 
   bool runOnFunction(Function &F) override {
@@ -389,20 +319,12 @@ struct CFGSimplifyPass : public FunctionPass {
       return false;
 
     Options.AC = &getAnalysis<AssumptionCacheTracker>().getAssumptionCache(F);
-    DominatorTree *DT = nullptr;
-    if (RequireAndPreserveDomTree)
-      DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
-
     auto &TTI = getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
-    return simplifyFunctionCFG(F, TTI, DT, Options);
+    return simplifyFunctionCFG(F, TTI, Options);
   }
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<AssumptionCacheTracker>();
-    if (RequireAndPreserveDomTree)
-      AU.addRequired<DominatorTreeWrapperPass>();
     AU.addRequired<TargetTransformInfoWrapperPass>();
-    if (RequireAndPreserveDomTree)
-      AU.addPreserved<DominatorTreeWrapperPass>();
     AU.addPreserved<GlobalsAAWrapperPass>();
   }
 };
@@ -413,7 +335,6 @@ INITIALIZE_PASS_BEGIN(CFGSimplifyPass, "simplifycfg", "Simplify the CFG", false,
                       false)
 INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(AssumptionCacheTracker)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_END(CFGSimplifyPass, "simplifycfg", "Simplify the CFG", false,
                     false)
 

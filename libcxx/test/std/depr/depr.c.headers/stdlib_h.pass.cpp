@@ -8,9 +8,13 @@
 
 // test <stdlib.h>
 
+// mblen was added in Android API 26.
+// XFAIL: target={{.+}}-android{{(eabi)?(23|24|25)}}
+
 #include <stdlib.h>
-#include <type_traits>
 #include <cassert>
+#include <type_traits>
+#include <utility>
 
 #include "test_macros.h"
 

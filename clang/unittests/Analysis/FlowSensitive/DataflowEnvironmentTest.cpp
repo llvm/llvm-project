@@ -8,7 +8,11 @@
 
 #include "clang/Analysis/FlowSensitive/DataflowEnvironment.h"
 #include "TestingSupport.h"
+#include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/Expr.h"
+#include "clang/AST/ExprCXX.h"
+#include "clang/AST/Stmt.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Analysis/FlowSensitive/DataflowAnalysisContext.h"
@@ -19,11 +23,13 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <memory>
+#include <string>
 
 namespace {
 
 using namespace clang;
 using namespace dataflow;
+using ::clang::dataflow::test::findValueDecl;
 using ::clang::dataflow::test::getFieldValue;
 using ::testing::Contains;
 using ::testing::IsNull;
@@ -149,13 +155,18 @@ TEST_F(EnvironmentTest, CreateValueRecursiveType) {
   EXPECT_THAT(PV, NotNull());
 }
 
-TEST_F(EnvironmentTest, JoinRecords) {
+TEST_F(EnvironmentTest, DifferentReferenceLocInJoin) {
+  // This tests the case where the storage location for a reference-type
+  // variable is different for two states being joined. We used to believe this
+  // could not happen and therefore had an assertion disallowing this; this test
+  // exists to demonstrate that we can handle this condition without a failing
+  // assertion. See also the discussion here:
+  // https://discourse.llvm.org/t/70086/6
+
   using namespace ast_matchers;
 
   std::string Code = R"cc(
-    struct S {};
-    // Need to use the type somewhere so that the `QualType` gets created;
-    S s;
+    void f(int &ref) {}
   )cc";
 
   auto Unit =
@@ -164,38 +175,26 @@ TEST_F(EnvironmentTest, JoinRecords) {
 
   ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
 
-  auto Results =
-      match(qualType(hasDeclaration(recordDecl(hasName("S")))).bind("SType"),
-            Context);
-  const QualType *TyPtr = selectFirst<QualType>("SType", Results);
-  ASSERT_THAT(TyPtr, NotNull());
-  QualType Ty = *TyPtr;
-  ASSERT_FALSE(Ty.isNull());
+  const ValueDecl *Ref = findValueDecl(Context, "ref");
 
-  auto *ConstructExpr = CXXConstructExpr::CreateEmpty(Context, 0);
-  ConstructExpr->setType(Ty);
-  ConstructExpr->setValueKind(VK_PRValue);
+  Environment Env1(DAContext);
+  StorageLocation &Loc1 = Env1.createStorageLocation(Context.IntTy);
+  Env1.setStorageLocation(*Ref, Loc1);
 
-  // Two different `RecordValue`s with the same location are joined into a
-  // third `RecordValue` with that same location.
-  {
-    Environment Env1(DAContext);
-    auto &Val1 = *cast<RecordValue>(Env1.createValue(Ty));
-    RecordStorageLocation &Loc = Val1.getLoc();
-    Env1.setValue(Loc, Val1);
+  Environment Env2(DAContext);
+  StorageLocation &Loc2 = Env2.createStorageLocation(Context.IntTy);
+  Env2.setStorageLocation(*Ref, Loc2);
 
-    Environment Env2(DAContext);
-    auto &Val2 = Env2.create<RecordValue>(Loc);
-    Env2.setValue(Loc, Val2);
-    Env2.setValue(Loc, Val2);
+  EXPECT_NE(&Loc1, &Loc2);
 
-    Environment::ValueModel Model;
-    Environment EnvJoined = Environment::join(Env1, Env2, Model);
-    auto *JoinedVal = cast<RecordValue>(EnvJoined.getValue(Loc));
-    EXPECT_NE(JoinedVal, &Val1);
-    EXPECT_NE(JoinedVal, &Val2);
-    EXPECT_EQ(&JoinedVal->getLoc(), &Loc);
-  }
+  Environment::ValueModel Model;
+  Environment EnvJoined =
+      Environment::join(Env1, Env2, Model, Environment::DiscardExprState);
+
+  // Joining environments with different storage locations for the same
+  // declaration results in the declaration being removed from the joined
+  // environment.
+  EXPECT_EQ(EnvJoined.getStorageLocation(*Ref), nullptr);
 }
 
 TEST_F(EnvironmentTest, InitGlobalVarsFun) {
@@ -405,19 +404,22 @@ TEST_F(EnvironmentTest,
   // `Target<&S::accessor>`.
   Environment Env(DAContext, *Fun);
   Env.initialize();
-  EXPECT_THAT(DAContext.getModeledFields(QualType(Struct->getTypeForDecl(), 0)),
+  EXPECT_THAT(DAContext.getModeledFields(Context.getCanonicalTagType(Struct)),
               Contains(Member));
 }
 
-TEST_F(EnvironmentTest, RefreshRecordValue) {
+// This is a repro of a failure case seen in the wild.
+TEST_F(EnvironmentTest, CXXDefaultInitExprResultObjIsWrappedExprResultObj) {
   using namespace ast_matchers;
 
   std::string Code = R"cc(
-     struct S {};
-     void target () {
-       S s;
-       s;
-     }
+      struct Inner {};
+
+      struct S {
+        S() {}
+
+        Inner i = {};
+      };
   )cc";
 
   auto Unit =
@@ -426,18 +428,422 @@ TEST_F(EnvironmentTest, RefreshRecordValue) {
 
   ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
 
-  auto Results = match(functionDecl(hasName("target")).bind("target"), Context);
-  const auto *Target = selectFirst<FunctionDecl>("target", Results);
-  ASSERT_THAT(Target, NotNull());
+  auto Results =
+      match(cxxConstructorDecl(
+                hasAnyConstructorInitializer(cxxCtorInitializer(
+                    withInitializer(expr().bind("default_init_expr")))))
+                .bind("ctor"),
+            Context);
+  const auto *Constructor = selectFirst<CXXConstructorDecl>("ctor", Results);
+  const auto *DefaultInit =
+      selectFirst<CXXDefaultInitExpr>("default_init_expr", Results);
 
-  Results = match(declRefExpr(to(varDecl(hasName("s")))).bind("s"), Context);
-  const auto *DRE = selectFirst<DeclRefExpr>("s", Results);
-  ASSERT_THAT(DRE, NotNull());
+  Environment Env(DAContext, *Constructor);
+  Env.initialize();
+  EXPECT_EQ(&Env.getResultObjectLocation(*DefaultInit),
+            &Env.getResultObjectLocation(*DefaultInit->getExpr()));
+}
 
-  Environment Env(DAContext, *Target);
-  EXPECT_THAT(Env.getStorageLocation(*DRE), IsNull());
-  refreshRecordValue(*DRE, Env);
-  EXPECT_THAT(Env.getStorageLocation(*DRE), NotNull());
+// This test verifies the behavior of `getResultObjectLocation()` in
+// scenarios involving inherited constructors.
+// Since the specific AST node of interest `CXXConstructorDecl` is implicitly
+// generated, we cannot annotate any statements inside of it as we do in tests
+// within TransferTest. Thus, the only way to get the right `Environment` is by
+// explicitly initializing it as we do in tests within EnvironmentTest.
+// This is why this test is not inside TransferTest, where most of the tests for
+// `getResultObjectLocation()` are located.
+TEST_F(EnvironmentTest, ResultObjectLocationForInheritedCtorInitExpr) {
+  using namespace ast_matchers;
+
+  std::string Code = R"(
+    struct Base {
+      Base(int b) {}
+    };
+    struct Derived : Base {
+      using Base::Base;
+    };
+
+    Derived d = Derived(0);
+  )";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++20"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto Results =
+      match(cxxConstructorDecl(
+                hasAnyConstructorInitializer(cxxCtorInitializer(
+                    withInitializer(expr().bind("inherited_ctor_init_expr")))))
+                .bind("ctor"),
+            Context);
+  const auto *Constructor = selectFirst<CXXConstructorDecl>("ctor", Results);
+  const auto *InheritedCtorInit = selectFirst<CXXInheritedCtorInitExpr>(
+      "inherited_ctor_init_expr", Results);
+
+  EXPECT_EQ(InheritedCtorInit->child_begin(), InheritedCtorInit->child_end());
+
+  Environment Env(DAContext, *Constructor);
+  Env.initialize();
+
+  RecordStorageLocation &Loc = Env.getResultObjectLocation(*InheritedCtorInit);
+  EXPECT_NE(&Loc, nullptr);
+
+  EXPECT_EQ(&Loc, Env.getThisPointeeStorageLocation());
+}
+
+TEST_F(EnvironmentTest, Stmt) {
+  using namespace ast_matchers;
+
+  std::string Code = R"cc(
+      struct S { int i; };
+      void foo() {
+        S AnS = S{1};
+      }
+    )cc";
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++11"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto *DeclStatement = const_cast<DeclStmt *>(selectFirst<DeclStmt>(
+      "d", match(declStmt(hasSingleDecl(varDecl(hasName("AnS")))).bind("d"),
+                 Context)));
+  ASSERT_THAT(DeclStatement, NotNull());
+  auto *Init = (cast<VarDecl>(*DeclStatement->decl_begin()))->getInit();
+  ASSERT_THAT(Init, NotNull());
+
+  // Verify that we can retrieve the result object location for the initializer
+  // expression when we analyze the DeclStmt for `AnS`.
+  Environment Env(DAContext, *DeclStatement);
+  // Don't crash when initializing.
+  Env.initialize();
+  // And don't crash when retrieving the result object location.
+  Env.getResultObjectLocation(*Init);
+}
+
+// This is a crash repro.
+TEST_F(EnvironmentTest, LambdaCapturingThisInFieldInitializer) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      struct S {
+        int f{[this]() { return 1; }()};
+      };
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++11"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto *LambdaCallOperator = selectFirst<CXXMethodDecl>(
+      "method", match(cxxMethodDecl(hasName("operator()"),
+                                    ofClass(cxxRecordDecl(isLambda())))
+                          .bind("method"),
+                      Context));
+
+  Environment Env(DAContext, *LambdaCallOperator);
+  // Don't crash when initializing.
+  Env.initialize();
+  // And initialize the captured `this` pointee.
+  ASSERT_NE(nullptr, Env.getThisPointeeStorageLocation());
+}
+
+TEST_F(EnvironmentTest, NestedLambdaCapturingThisInFieldInitializer) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      struct S {
+      int f{[this]() { return [this]() { return 1; }(); }()};
+      };
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++11"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto Results = match(cxxMethodDecl(hasName("operator()"), isDefinition(),
+                                     ofClass(cxxRecordDecl(isLambda())))
+                           .bind("method"),
+                       Context);
+
+  // We will get 4 matches. Make sure environment initialization doesn't
+  // fail on them.
+  int LambdaCount = 0;
+  for (const auto &Node : Results) {
+    const auto *Method = Node.getNodeAs<CXXMethodDecl>("method");
+    Environment Env(DAContext, *Method);
+    // Don't crash when initializing.
+    Env.initialize();
+    // And initialize the captured `this` pointee.
+    ASSERT_NE(nullptr, Env.getThisPointeeStorageLocation());
+    LambdaCount++;
+  }
+  ASSERT_EQ(LambdaCount, 4);
+}
+
+TEST_F(EnvironmentTest,
+       NestedLambdaCapturingClassTemplateThisInFieldInitializer) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      template <class T>
+      struct S {
+        int f{[this]() { return [this]() { return 1; }(); }()};
+      };
+      S<int> s;
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++11"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto Results = match(cxxMethodDecl(hasName("operator()"), isDefinition(),
+                                     ofClass(cxxRecordDecl(isLambda())))
+                           .bind("method"),
+                       Context);
+
+  // We will get 8 matches (excluding ones in the template). Make sure
+  // environment initialization doesn't fail on them.
+  int LambdaCount = 0;
+  for (const auto &Node : Results) {
+    const auto *Method = Node.getNodeAs<CXXMethodDecl>("method");
+    // Skip nodes in template.
+    if (Method->isTemplated())
+      continue;
+    Environment Env(DAContext, *Method);
+    // Don't crash when initializing.
+    Env.initialize();
+    // And initialize the captured `this` pointee.
+    ASSERT_NE(nullptr, Env.getThisPointeeStorageLocation());
+    LambdaCount++;
+  }
+  ASSERT_EQ(LambdaCount, 8);
+}
+
+TEST_F(EnvironmentTest, ThisExprLocInNonMemberIsInitListLoc) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      struct Other {
+        int i = 0;
+        int j = this->i;
+      };
+      void target(int x) {
+        Other o = {x};
+      }
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++17"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto *Func = selectFirst<FunctionDecl>(
+      "func", match(functionDecl(hasName("target")).bind("func"), Context));
+  ASSERT_NE(Func, nullptr);
+
+  auto Results = match(
+      initListExpr(
+          hasInit(1, hasDescendant(memberExpr(
+                         hasObjectExpression(cxxThisExpr().bind("this_i")),
+                         member(fieldDecl(hasName("i")))))))
+          .bind("init_list"),
+      Context);
+
+  auto *ThisForI = selectFirst<CXXThisExpr>("this_i", Results);
+  ASSERT_NE(ThisForI, nullptr);
+  auto *InitList = selectFirst<InitListExpr>("init_list", Results);
+  ASSERT_NE(InitList, nullptr);
+
+  Environment Env(DAContext, *Func);
+  Env.initialize();
+  auto *DefaultThis = Env.getThisPointeeStorageLocation();
+  EXPECT_EQ(DefaultThis, nullptr);
+
+  RecordStorageLocation &InitListLoc = Env.getResultObjectLocation(*InitList);
+  EXPECT_EQ(&InitListLoc, Env.getThisPointeeStorageLocation(*ThisForI));
+}
+
+TEST_F(EnvironmentTest, ThisExprLocInNonMemberIsParenListInitLoc) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      struct Other {
+        int i = 0;
+        int j = this->i;
+      };
+      void target(int x) {
+        Other o(x);
+      }
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++20"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto *Func = selectFirst<FunctionDecl>(
+      "func", match(functionDecl(hasName("target")).bind("func"), Context));
+  ASSERT_NE(Func, nullptr);
+
+  const ast_matchers::internal::VariadicDynCastAllOfMatcher<
+      Stmt, CXXParenListInitExpr>
+      cxxParenListInitExpr;
+
+  auto Results =
+      match(cxxParenListInitExpr(
+                hasDescendant(memberExpr(
+                    hasObjectExpression(cxxThisExpr().bind("this_i")),
+                    member(fieldDecl(hasName("i"))))))
+                .bind("init_list"),
+            Context);
+
+  auto *ThisForI = selectFirst<CXXThisExpr>("this_i", Results);
+  ASSERT_NE(ThisForI, nullptr);
+  auto *InitList = selectFirst<CXXParenListInitExpr>("init_list", Results);
+  ASSERT_NE(InitList, nullptr);
+
+  Environment Env(DAContext, *Func);
+  Env.initialize();
+  auto *DefaultThis = Env.getThisPointeeStorageLocation();
+  EXPECT_EQ(DefaultThis, nullptr);
+
+  RecordStorageLocation &InitListLoc = Env.getResultObjectLocation(*InitList);
+  EXPECT_EQ(&InitListLoc, Env.getThisPointeeStorageLocation(*ThisForI));
+}
+
+TEST_F(EnvironmentTest, ThisExprLocInMemberIsInitListLoc) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      struct Other {
+        int i = 0;
+        int j = this->i;
+      };
+      struct Foo {
+        void target() {
+          Other o = {this->x};
+        }
+        int x = 0;
+      };
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++17"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto *Method = selectFirst<CXXMethodDecl>(
+      "method",
+      match(cxxMethodDecl(hasName("target")).bind("method"), Context));
+  ASSERT_NE(Method, nullptr);
+
+  auto Results = match(
+      initListExpr(
+          hasInit(0, hasDescendant(memberExpr(
+                         hasObjectExpression(cxxThisExpr().bind("this_x")),
+                         member(fieldDecl(hasName("x")))))),
+          hasInit(1, hasDescendant(memberExpr(
+                         hasObjectExpression(cxxThisExpr().bind("this_i")),
+                         member(fieldDecl(hasName("i")))))))
+          .bind("init_list"),
+      Context);
+
+  auto *ThisForX = selectFirst<CXXThisExpr>("this_x", Results);
+  ASSERT_NE(ThisForX, nullptr);
+  auto *ThisForI = selectFirst<CXXThisExpr>("this_i", Results);
+  ASSERT_NE(ThisForI, nullptr);
+  auto *InitList = selectFirst<InitListExpr>("init_list", Results);
+  ASSERT_NE(InitList, nullptr);
+
+  Environment Env(DAContext, *Method);
+  Env.initialize();
+  auto *DefaultThis = Env.getThisPointeeStorageLocation();
+  EXPECT_NE(DefaultThis, nullptr);
+
+  EXPECT_EQ(DefaultThis, Env.getThisPointeeStorageLocation(*ThisForX));
+  RecordStorageLocation &InitListLoc = Env.getResultObjectLocation(*InitList);
+  EXPECT_EQ(&InitListLoc, Env.getThisPointeeStorageLocation(*ThisForI));
+}
+
+TEST_F(EnvironmentTest, ThisExprLocInCtorInitializerIsInitListLoc) {
+  using namespace ast_matchers;
+  std::string Code = R"cc(
+      struct B {
+        int a = 0;
+        int b = this->a;
+      };
+      struct Other {
+        int i = 0;
+        B b = {this->i};
+      };
+      struct target {
+        target() : x(-1) {}
+        int x;
+        Other o = {this->x};
+      };
+    )cc";
+
+  auto Unit =
+      tooling::buildASTFromCodeWithArgs(Code, {"-fsyntax-only", "-std=c++17"});
+  auto &Context = Unit->getASTContext();
+
+  ASSERT_EQ(Context.getDiagnostics().getClient()->getNumErrors(), 0U);
+
+  auto *Ctor = selectFirst<CXXConstructorDecl>(
+      "ctor",
+      match(cxxConstructorDecl(hasName("target")).bind("ctor"), Context));
+  ASSERT_NE(Ctor, nullptr);
+  Ctor->dump();
+
+  auto Results = match(
+      initListExpr(
+          hasInit(0, hasDescendant(memberExpr(
+                         hasObjectExpression(cxxThisExpr().bind("this_x")),
+                         member(fieldDecl(hasName("x")))))),
+          hasInit(1, hasDescendant(
+                         initListExpr(
+                             hasInit(0, hasDescendant(memberExpr(
+                                            hasObjectExpression(
+                                                cxxThisExpr().bind("this_i")),
+                                            member(fieldDecl(hasName("i")))))),
+                             hasInit(1, hasDescendant(memberExpr(
+                                            hasObjectExpression(
+                                                cxxThisExpr().bind("this_a")),
+                                            member(fieldDecl(hasName("a")))))))
+                             .bind("init_list_inner"))))
+          .bind("init_list_outer"),
+      Context);
+
+  auto *ThisForX = selectFirst<CXXThisExpr>("this_x", Results);
+  ASSERT_NE(ThisForX, nullptr);
+  auto *ThisForI = selectFirst<CXXThisExpr>("this_i", Results);
+  ASSERT_NE(ThisForI, nullptr);
+  auto *ThisForA = selectFirst<CXXThisExpr>("this_a", Results);
+  ASSERT_NE(ThisForA, nullptr);
+  auto *InitListOuter = selectFirst<InitListExpr>("init_list_outer", Results);
+  ASSERT_NE(InitListOuter, nullptr);
+  auto *InitListInner = selectFirst<InitListExpr>("init_list_inner", Results);
+  ASSERT_NE(InitListInner, nullptr);
+
+  Environment Env(DAContext, *Ctor);
+  Env.initialize();
+  auto *DefaultThis = Env.getThisPointeeStorageLocation();
+  EXPECT_NE(DefaultThis, nullptr);
+
+  EXPECT_EQ(DefaultThis, Env.getThisPointeeStorageLocation(*ThisForX));
+  RecordStorageLocation &InitListOuterLoc =
+      Env.getResultObjectLocation(*InitListOuter);
+  EXPECT_EQ(&InitListOuterLoc, Env.getThisPointeeStorageLocation(*ThisForI));
+  RecordStorageLocation &InitListInnerLoc =
+      Env.getResultObjectLocation(*InitListInner);
+  EXPECT_EQ(&InitListInnerLoc, Env.getThisPointeeStorageLocation(*ThisForA));
 }
 
 } // namespace

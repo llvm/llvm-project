@@ -21,12 +21,14 @@
 #include "LiveRangeUtils.h"
 #include "RegisterCoalescer.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -299,48 +301,6 @@ private:
   iterator findInsertPos(Segment S) { return llvm::upper_bound(*LR, S.start); }
 };
 
-//===----------------------------------------------------------------------===//
-//   Instantiation of the methods for calculation of live ranges
-//   based on a segment set.
-//===----------------------------------------------------------------------===//
-
-class CalcLiveRangeUtilSet;
-using CalcLiveRangeUtilSetBase =
-    CalcLiveRangeUtilBase<CalcLiveRangeUtilSet, LiveRange::SegmentSet::iterator,
-                          LiveRange::SegmentSet>;
-
-class CalcLiveRangeUtilSet : public CalcLiveRangeUtilSetBase {
-public:
-  CalcLiveRangeUtilSet(LiveRange *LR) : CalcLiveRangeUtilSetBase(LR) {}
-
-private:
-  friend CalcLiveRangeUtilSetBase;
-
-  LiveRange::SegmentSet &segmentsColl() { return *LR->segmentSet; }
-
-  void insertAtEnd(const Segment &S) {
-    LR->segmentSet->insert(LR->segmentSet->end(), S);
-  }
-
-  iterator find(SlotIndex Pos) {
-    iterator I =
-        LR->segmentSet->upper_bound(Segment(Pos, Pos.getNextSlot(), nullptr));
-    if (I == LR->segmentSet->begin())
-      return I;
-    iterator PrevI = std::prev(I);
-    if (Pos < (*PrevI).end)
-      return PrevI;
-    return I;
-  }
-
-  iterator findInsertPos(Segment S) {
-    iterator I = LR->segmentSet->upper_bound(S);
-    if (I != LR->segmentSet->end() && !(S.start < *I))
-      ++I;
-    return I;
-  }
-};
-
 } // end anonymous namespace
 
 //===----------------------------------------------------------------------===//
@@ -353,18 +313,10 @@ LiveRange::iterator LiveRange::find(SlotIndex Pos) {
 }
 
 VNInfo *LiveRange::createDeadDef(SlotIndex Def, VNInfo::Allocator &VNIAlloc) {
-  // Use the segment set, if it is available.
-  if (segmentSet != nullptr)
-    return CalcLiveRangeUtilSet(this).createDeadDef(Def, &VNIAlloc, nullptr);
-  // Otherwise use the segment vector.
   return CalcLiveRangeUtilVector(this).createDeadDef(Def, &VNIAlloc, nullptr);
 }
 
 VNInfo *LiveRange::createDeadDef(VNInfo *VNI) {
-  // Use the segment set, if it is available.
-  if (segmentSet != nullptr)
-    return CalcLiveRangeUtilSet(this).createDeadDef(VNI->def, nullptr, VNI);
-  // Otherwise use the segment vector.
   return CalcLiveRangeUtilVector(this).createDeadDef(VNI->def, nullptr, VNI);
 }
 
@@ -526,18 +478,69 @@ void LiveRange::RenumberValues() {
   }
 }
 
-void LiveRange::addSegmentToSet(Segment S) {
-  CalcLiveRangeUtilSet(this).addSegment(S);
+LiveRange::iterator LiveRange::addSegment(Segment S) {
+  return CalcLiveRangeUtilVector(this).addSegment(S);
 }
 
-LiveRange::iterator LiveRange::addSegment(Segment S) {
-  // Use the segment set, if it is available.
-  if (segmentSet != nullptr) {
-    addSegmentToSet(S);
-    return end();
+/// Merge \p NewSegs into the segments [Begin, Mid), filling
+/// [Begin, Mid + NewSegs.size()) from the back. Both are sorted by start.
+/// Returns the position of the first new segment.
+static LiveRange::iterator mergeBackward(LiveRange::iterator Begin,
+                                         LiveRange::iterator Mid,
+                                         ArrayRef<LiveRange::Segment> NewSegs) {
+  LiveRange::iterator Out = Mid + NewSegs.size();
+  for (size_t N = NewSegs.size(); N != 0;) {
+    if (Mid != Begin && NewSegs[N - 1].start < Mid[-1].start)
+      *--Out = *--Mid;
+    else
+      *--Out = NewSegs[--N];
   }
-  // Otherwise use the segment vector.
-  return CalcLiveRangeUtilVector(this).addSegment(S);
+
+  return Out;
+}
+
+void LiveRange::addSegments(ArrayRef<Segment> NewSegs) {
+  if (NewSegs.empty())
+    return;
+
+  size_t NumOld = segments.size();
+  segments.resize(NumOld + NewSegs.size());
+  iterator First = mergeBackward(begin(), begin() + NumOld, NewSegs);
+
+  // Only segments from the first new one onward can need joining.
+  iterator Out = First == begin() ? First : std::prev(First);
+  for (iterator I = std::next(Out), E = end(); I != E; ++I) {
+    if (Out->valno == I->valno && Out->end >= I->start) {
+      Out->end = std::max(Out->end, I->end);
+      continue;
+    }
+
+    assert(Out->end <= I->start &&
+           "Overlapping segments with different values");
+    *++Out = *I;
+  }
+  segments.erase(std::next(Out), end());
+}
+
+LiveRange::iterator LiveRange::mergeAdjacentSegments(iterator I) {
+  assert(I != end() && "Cannot merge end iterator");
+
+  if (I != begin()) {
+    iterator Prev = std::prev(I);
+    if (Prev->valno == I->valno && Prev->end == I->start) {
+      Prev->end = I->end;
+      segments.erase(I);
+      I = Prev;
+    }
+  }
+
+  iterator Next = std::next(I);
+  if (Next != end() && I->valno == Next->valno && I->end == Next->start) {
+    I->end = Next->end;
+    segments.erase(Next);
+  }
+
+  return I;
 }
 
 void LiveRange::append(const Segment S) {
@@ -548,18 +551,10 @@ void LiveRange::append(const Segment S) {
 
 std::pair<VNInfo*,bool> LiveRange::extendInBlock(ArrayRef<SlotIndex> Undefs,
     SlotIndex StartIdx, SlotIndex Kill) {
-  // Use the segment set, if it is available.
-  if (segmentSet != nullptr)
-    return CalcLiveRangeUtilSet(this).extendInBlock(Undefs, StartIdx, Kill);
-  // Otherwise use the segment vector.
   return CalcLiveRangeUtilVector(this).extendInBlock(Undefs, StartIdx, Kill);
 }
 
 VNInfo *LiveRange::extendInBlock(SlotIndex StartIdx, SlotIndex Kill) {
-  // Use the segment set, if it is available.
-  if (segmentSet != nullptr)
-    return CalcLiveRangeUtilSet(this).extendInBlock(StartIdx, Kill);
-  // Otherwise use the segment vector.
   return CalcLiveRangeUtilVector(this).extendInBlock(StartIdx, Kill);
 }
 
@@ -630,8 +625,8 @@ void LiveRange::join(LiveRange &Other,
                      const int *LHSValNoAssignments,
                      const int *RHSValNoAssignments,
                      SmallVectorImpl<VNInfo *> &NewVNInfo) {
-  verify();
-  Other.verify();
+  assert(verify());
+  assert(Other.verify());
 
   // Determine if any of our values are mapped.  This is uncommon, so we want
   // to avoid the range scan if not.
@@ -689,7 +684,7 @@ void LiveRange::join(LiveRange &Other,
   unsigned NumValNos = 0;
   for (unsigned i = 0; i < NumNewVals; ++i) {
     VNInfo *VNI = NewVNInfo[i];
-    if (VNI) {
+    if (VNI && !VNI->isUnused()) {
       if (NumValNos >= NumVals)
         valnos.push_back(VNI);
       else
@@ -697,8 +692,7 @@ void LiveRange::join(LiveRange &Other,
       VNI->id = NumValNos++;  // Renumber val#.
     }
   }
-  if (NumNewVals < NumVals)
-    valnos.resize(NumNewVals);  // shrinkify
+  valnos.resize(NumValNos);
 
   // Okay, now insert the RHS live segments into the LHS.
   LiveRangeUpdater Updater(this);
@@ -754,50 +748,16 @@ VNInfo *LiveRange::MergeValueNumberInto(VNInfo *V1, VNInfo *V2) {
     iterator S = I++;
     if (S->valno != V1) continue;  // Not a V1 Segment.
 
-    // Okay, we found a V1 live range.  If it had a previous, touching, V2 live
-    // range, extend it.
-    if (S != begin()) {
-      iterator Prev = S-1;
-      if (Prev->valno == V2 && Prev->end == S->start) {
-        Prev->end = S->end;
-
-        // Erase this live-range.
-        segments.erase(S);
-        I = Prev+1;
-        S = Prev;
-      }
-    }
-
-    // Okay, now we have a V1 or V2 live range that is maximally merged forward.
-    // Ensure that it is a V2 live-range.
+    // After changing this segment to V2, it may touch an adjacent V2 segment.
+    // Merge with either neighbor before continuing.
     S->valno = V2;
-
-    // If we can merge it into later V2 segments, do so now.  We ignore any
-    // following V1 segments, as they will be merged in subsequent iterations
-    // of the loop.
-    if (I != end()) {
-      if (I->start == S->end && I->valno == V2) {
-        S->end = I->end;
-        segments.erase(I);
-        I = S+1;
-      }
-    }
+    I = std::next(mergeAdjacentSegments(S));
   }
 
   // Now that V1 is dead, remove it.
   markValNoForDeletion(V1);
 
   return V2;
-}
-
-void LiveRange::flushSegmentSet() {
-  assert(segmentSet != nullptr && "segment set must have been created");
-  assert(
-      segments.empty() &&
-      "segment set can be used only initially before switching to the array");
-  segments.append(segmentSet->begin(), segmentSet->end());
-  segmentSet = nullptr;
-  verify();
 }
 
 bool LiveRange::isLiveAtIndexes(ArrayRef<SlotIndex> Slots) const {
@@ -869,14 +829,14 @@ void LiveInterval::clearSubRanges() {
 /// For each VNI in \p SR, check whether or not that value defines part
 /// of the mask describe by \p LaneMask and if not, remove that value
 /// from \p SR.
-static void stripValuesNotDefiningMask(unsigned Reg, LiveInterval::SubRange &SR,
+static void stripValuesNotDefiningMask(Register Reg, LiveInterval::SubRange &SR,
                                        LaneBitmask LaneMask,
                                        const SlotIndexes &Indexes,
                                        const TargetRegisterInfo &TRI,
                                        unsigned ComposeSubRegIdx) {
   // Phys reg should not be tracked at subreg level.
   // Same for noreg (Reg == 0).
-  if (!Register::isVirtualRegister(Reg) || !Reg)
+  if (!Reg || !Reg.isVirtual())
     return;
   // Remove the values that don't define those lanes.
   SmallVector<VNInfo *, 8> ToBeRemoved;
@@ -996,6 +956,17 @@ LLVM_DUMP_METHOD void LiveRange::Segment::dump() const {
 }
 #endif
 
+void VNInfo::print(raw_ostream &OS) const {
+  OS << id << '@';
+  if (isUnused()) {
+    OS << 'x';
+  } else {
+    OS << def;
+    if (isPHIDef())
+      OS << "-phi";
+  }
+}
+
 void LiveRange::print(raw_ostream &OS) const {
   if (empty())
     OS << "EMPTY";
@@ -1013,15 +984,10 @@ void LiveRange::print(raw_ostream &OS) const {
     for (const_vni_iterator i = vni_begin(), e = vni_end(); i != e;
          ++i, ++vnum) {
       const VNInfo *vni = *i;
-      if (vnum) OS << ' ';
-      OS << vnum << '@';
-      if (vni->isUnused()) {
-        OS << 'x';
-      } else {
-        OS << vni->def;
-        if (vni->isPHIDef())
-          OS << "-phi";
-      }
+      if (vnum)
+        OS << ' ';
+      OS << *vni;
+      assert(vnum == vni->id && "Bad VNInfo");
     }
   }
 }
@@ -1041,9 +1007,9 @@ void LiveInterval::print(raw_ostream &OS) const {
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-LLVM_DUMP_METHOD void LiveRange::dump() const {
-  dbgs() << *this << '\n';
-}
+LLVM_DUMP_METHOD void VNInfo::dump() const { dbgs() << *this << '\n'; }
+
+LLVM_DUMP_METHOD void LiveRange::dump() const { dbgs() << *this << '\n'; }
 
 LLVM_DUMP_METHOD void LiveInterval::SubRange::dump() const {
   dbgs() << *this << '\n';
@@ -1055,24 +1021,36 @@ LLVM_DUMP_METHOD void LiveInterval::dump() const {
 #endif
 
 #ifndef NDEBUG
-void LiveRange::verify() const {
+bool LiveRange::verify() const {
   for (const_iterator I = begin(), E = end(); I != E; ++I) {
-    assert(I->start.isValid());
-    assert(I->end.isValid());
-    assert(I->start < I->end);
-    assert(I->valno != nullptr);
-    assert(I->valno->id < valnos.size());
-    assert(I->valno == valnos[I->valno->id]);
+    if (!I->start.isValid())
+      return false;
+    if (!I->end.isValid())
+      return false;
+    if (I->start >= I->end)
+      return false;
+    if (I->valno == nullptr)
+      return false;
+    if (I->valno->id >= valnos.size())
+      return false;
+    if (I->valno != valnos[I->valno->id])
+      return false;
     if (std::next(I) != E) {
-      assert(I->end <= std::next(I)->start);
-      if (I->end == std::next(I)->start)
-        assert(I->valno != std::next(I)->valno);
+      if (I->end > std::next(I)->start)
+        return false;
+      if (I->end == std::next(I)->start) {
+        if (I->valno == std::next(I)->valno)
+          return false;
+      }
     }
   }
+
+  return true;
 }
 
-void LiveInterval::verify(const MachineRegisterInfo *MRI) const {
-  super::verify();
+bool LiveInterval::verify(const MachineRegisterInfo *MRI) const {
+  if (!super::verify())
+    return false;
 
   // Make sure SubRanges are fine and LaneMasks are disjunct.
   LaneBitmask Mask;
@@ -1080,18 +1058,28 @@ void LiveInterval::verify(const MachineRegisterInfo *MRI) const {
                                        : LaneBitmask::getAll();
   for (const SubRange &SR : subranges()) {
     // Subrange lanemask should be disjunct to any previous subrange masks.
-    assert((Mask & SR.LaneMask).none());
+    if ((Mask & SR.LaneMask).any())
+      return false;
+
     Mask |= SR.LaneMask;
 
     // subrange mask should not contained in maximum lane mask for the vreg.
-    assert((Mask & ~MaxMask).none());
-    // empty subranges must be removed.
-    assert(!SR.empty());
+    if ((Mask & ~MaxMask).any())
+      return false;
 
-    SR.verify();
+    // empty subranges must be removed.
+    if (SR.empty())
+      return false;
+
+    if (!SR.verify())
+      return false;
+
     // Main liverange should cover subrange.
-    assert(covers(SR));
+    if (!covers(SR))
+      return false;
   }
+
+  return true;
 }
 #endif
 
@@ -1140,8 +1128,8 @@ void LiveRangeUpdater::print(raw_ostream &OS) const {
   for (const auto &S : make_range(LR->begin(), WriteI))
     OS << ' ' << S;
   OS << "\n  Spills:";
-  for (unsigned I = 0, E = Spills.size(); I != E; ++I)
-    OS << ' ' << Spills[I];
+  for (const LiveRange::Segment &Spill : Spills)
+    OS << ' ' << Spill;
   OS << "\n  Area 2:";
   for (const auto &S : make_range(ReadI, LR->end()))
     OS << ' ' << S;
@@ -1167,13 +1155,6 @@ static inline bool coalescable(const LiveRange::Segment &A,
 
 void LiveRangeUpdater::add(LiveRange::Segment Seg) {
   assert(LR && "Cannot add to a null destination");
-
-  // Fall back to the regular add method if the live range
-  // is using the segment set instead of the segment vector.
-  if (LR->segmentSet != nullptr) {
-    LR->addSegmentToSet(Seg);
-    return;
-  }
 
   // Flush the state if Start moves backwards.
   if (!LastStart.isValid() || LastStart > Seg.start) {
@@ -1250,26 +1231,10 @@ void LiveRangeUpdater::add(LiveRange::Segment Seg) {
 // Merge as many spilled segments as possible into the gap between WriteI
 // and ReadI. Advance WriteI to reflect the inserted instructions.
 void LiveRangeUpdater::mergeSpills() {
-  // Perform a backwards merge of Spills and [SpillI;WriteI).
-  size_t GapSize = ReadI - WriteI;
-  size_t NumMoved = std::min(Spills.size(), GapSize);
-  LiveRange::iterator Src = WriteI;
-  LiveRange::iterator Dst = Src + NumMoved;
-  LiveRange::iterator SpillSrc = Spills.end();
-  LiveRange::iterator B = LR->begin();
-
-  // This is the new WriteI position after merging spills.
-  WriteI = Dst;
-
-  // Now merge Src and Spills backwards.
-  while (Src != Dst) {
-    if (Src != B && Src[-1].start > SpillSrc[-1].start)
-      *--Dst = *--Src;
-    else
-      *--Dst = *--SpillSrc;
-  }
-  assert(NumMoved == size_t(Spills.end() - SpillSrc));
-  Spills.erase(SpillSrc, Spills.end());
+  size_t NumMoved = std::min(Spills.size(), size_t(ReadI - WriteI));
+  mergeBackward(LR->begin(), WriteI, ArrayRef(Spills).take_back(NumMoved));
+  WriteI += NumMoved;
+  Spills.truncate(Spills.size() - NumMoved);
 }
 
 void LiveRangeUpdater::flush() {
@@ -1283,7 +1248,7 @@ void LiveRangeUpdater::flush() {
   // Nothing to merge?
   if (Spills.empty()) {
     LR->segments.erase(WriteI, ReadI);
-    LR->verify();
+    assert(LR->verify());
     return;
   }
 
@@ -1301,7 +1266,7 @@ void LiveRangeUpdater::flush() {
   }
   ReadI = WriteI + Spills.size();
   mergeSpills();
-  LR->verify();
+  assert(LR->verify());
 }
 
 unsigned ConnectedVNInfoEqClasses::Classify(const LiveRange &LR) {
@@ -1309,7 +1274,9 @@ unsigned ConnectedVNInfoEqClasses::Classify(const LiveRange &LR) {
   EqClass.clear();
   EqClass.grow(LR.getNumValNums());
 
+  const MachineDominatorTree &MDT = LIS.getDomTree();
   const VNInfo *used = nullptr, *unused = nullptr;
+  bool HasUnreachablePHIDef = false;
 
   // Determine connections.
   for (const VNInfo *VNI : LR.valnos) {
@@ -1324,6 +1291,7 @@ unsigned ConnectedVNInfoEqClasses::Classify(const LiveRange &LR) {
     if (VNI->isPHIDef()) {
       const MachineBasicBlock *MBB = LIS.getMBBFromIndex(VNI->def);
       assert(MBB && "Phi-def has no defining MBB");
+      HasUnreachablePHIDef |= !MDT.isReachableFromEntry(MBB);
       // Connect to values live out of predecessors.
       for (MachineBasicBlock *Pred : MBB->predecessors())
         if (const VNInfo *PVNI = LR.getVNInfoBefore(LIS.getMBBEndIdx(Pred)))
@@ -1341,6 +1309,40 @@ unsigned ConnectedVNInfoEqClasses::Classify(const LiveRange &LR) {
   // Lump all the unused values in with the last used value.
   if (used && unused)
     EqClass.join(used->id, unused->id);
+
+  if (HasUnreachablePHIDef) {
+    const VNInfo *Defined = nullptr;
+    unsigned NumVals = LR.getNumValNums();
+    BitVector KeepSeparate(NumVals);
+    SmallVector<unsigned, 8> Leaders(NumVals);
+    for (const VNInfo *VNI : LR.valnos) {
+      if (VNI->isUnused())
+        continue;
+
+      unsigned Leader = EqClass.findLeader(VNI->id);
+      Leaders[VNI->id] = Leader;
+      if (!VNI->isPHIDef()) {
+        KeepSeparate.set(Leader);
+        Defined = VNI;
+      } else if (MDT.isReachableFromEntry(LIS.getMBBFromIndex(VNI->def))) {
+        KeepSeparate.set(Leader);
+      }
+    }
+
+    if (Defined) {
+      for (const VNInfo *VNI : LR.valnos) {
+        if (VNI->isUnused())
+          continue;
+
+        unsigned Leader = Leaders[VNI->id];
+        if (KeepSeparate.test(Leader))
+          continue;
+
+        EqClass.join(Defined->id, VNI->id);
+        KeepSeparate.set(Leader);
+      }
+    }
+  }
 
   EqClass.compress();
   return EqClass.getNumClasses();

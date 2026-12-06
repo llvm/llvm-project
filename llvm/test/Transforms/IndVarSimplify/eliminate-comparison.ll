@@ -138,13 +138,19 @@ bb20.loopexit:
 ; Indvars should eliminate the icmp here.
 
 
-define void @func_10() nounwind {
+define void @func_10(i1 %arg) nounwind {
 ; CHECK-LABEL: @func_10(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    store i64 0, ptr null, align 8
-; CHECK-NEXT:    br i1 false, label [[LOOP]], label [[RETURN:%.*]]
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ [[I_NEXT:%.*]], [[LOOP]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[T0:%.*]] = icmp slt i32 [[I]], 0
+; CHECK-NEXT:    [[T1:%.*]] = zext i1 [[T0]] to i32
+; CHECK-NEXT:    [[T2:%.*]] = add i32 [[T1]], [[I]]
+; CHECK-NEXT:    [[U3:%.*]] = zext i32 [[T2]] to i64
+; CHECK-NEXT:    store i64 [[U3]], ptr null, align 8
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    br i1 [[ARG:%.*]], label [[LOOP]], label [[RETURN:%.*]]
 ; CHECK:       return:
 ; CHECK-NEXT:    ret void
 ;
@@ -159,7 +165,7 @@ loop:
   %u3 = zext i32 %t2 to i64
   store i64 %u3, ptr null
   %i.next = add i32 %i, 1
-  br i1 undef, label %loop, label %return
+  br i1 %arg, label %loop, label %return
 
 return:
   ret void
@@ -1141,5 +1147,53 @@ fail:
 exit:
   ret i32 %iv
 }
+
+; %guard is equivalent to %iv slt smin(%n, 49).
+define void @smin_bound_requires_induction(i32 %n) {
+; CHECK-LABEL: @smin_bound_requires_induction(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[POS:%.*]] = icmp sgt i32 [[N:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[POS]])
+; CHECK-NEXT:    [[BOUND:%.*]] = call i32 @llvm.smin.i32(i32 [[N]], i32 49)
+; CHECK-NEXT:    br label [[LOOP_HEADER:%.*]]
+; CHECK:       loop.header:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_INC:%.*]], [[LOOP_LATCH:%.*]] ]
+; CHECK-NEXT:    br i1 true, label [[LOOP_BODY:%.*]], label [[LOOP_EXIT:%.*]]
+; CHECK:       loop.body:
+; CHECK-NEXT:    call void @side_effect()
+; CHECK-NEXT:    br label [[LOOP_LATCH]]
+; CHECK:       loop.latch:
+; CHECK-NEXT:    [[IV_INC]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[IV_INC]], [[BOUND]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP_HEADER]], label [[LOOP_EXIT]]
+; CHECK:       loop.exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pos = icmp sgt i32 %n, 0
+  call void @llvm.assume(i1 %pos)
+  %bound = call i32 @llvm.smin.i32(i32 %n, i32 49)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ 0, %entry ], [ %iv.inc, %loop.latch ]
+  %guard = icmp slt i32 %iv, %bound
+  br i1 %guard, label %loop.body, label %loop.exit
+
+loop.body:
+  call void @side_effect()
+  br label %loop.latch
+
+loop.latch:
+  %iv.inc = add i32 %iv, 1
+  %be.cond = icmp slt i32 %iv.inc, %bound
+  br i1 %be.cond, label %loop.header, label %loop.exit
+
+loop.exit:
+  ret void
+}
+
+declare i32 @llvm.smin.i32(i32, i32)
+declare void @llvm.assume(i1)
 
 !0 = !{i32 0, i32 2147483647}

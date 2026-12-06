@@ -18,7 +18,6 @@
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
-#include "llvm/CodeGen/RuntimeLibcalls.h"
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
@@ -58,7 +57,7 @@ class DwarfEHPrepare {
   CodeGenOptLevel OptLevel;
 
   Function &F;
-  const TargetLowering &TLI;
+  const LibcallLoweringInfo &Libcalls;
   DomTreeUpdater *DTU;
   const TargetTransformInfo *TTI;
   const Triple &TargetTriple;
@@ -80,9 +79,9 @@ class DwarfEHPrepare {
 
 public:
   DwarfEHPrepare(CodeGenOptLevel OptLevel_, Function &F_,
-                 const TargetLowering &TLI_, DomTreeUpdater *DTU_,
+                 const LibcallLoweringInfo &Libcalls_, DomTreeUpdater *DTU_,
                  const TargetTransformInfo *TTI_, const Triple &TargetTriple_)
-      : OptLevel(OptLevel_), F(F_), TLI(TLI_), DTU(DTU_), TTI(TTI_),
+      : OptLevel(OptLevel_), F(F_), Libcalls(Libcalls_), DTU(DTU_), TTI(TTI_),
         TargetTriple(TargetTriple_) {}
 
   bool run();
@@ -111,7 +110,8 @@ Value *DwarfEHPrepare::GetExceptionObject(ResumeInst *RI) {
   }
 
   if (!ExnObj)
-    ExnObj = ExtractValueInst::Create(RI->getOperand(0), 0, "exn.obj", RI);
+    ExnObj = ExtractValueInst::Create(RI->getOperand(0), 0, "exn.obj",
+                                      RI->getIterator());
 
   RI->eraseFromParent();
 
@@ -158,11 +158,13 @@ size_t DwarfEHPrepare::pruneUnreachableResumes(
       Resumes[ResumesLeft++] = RI;
     } else {
       BasicBlock *BB = RI->getParent();
-      new UnreachableInst(Ctx, RI);
+      new UnreachableInst(Ctx, RI->getIterator());
       RI->eraseFromParent();
-      simplifyCFG(BB, *TTI, DTU);
+      simplifyCFG(BB, *TTI);
     }
   }
+  // simplifyCFG does not update the dominator tree, so rebuild it.
+  DTU->recalculate(F);
   Resumes.resize(ResumesLeft);
   return ResumesLeft;
 }
@@ -213,27 +215,28 @@ bool DwarfEHPrepare::InsertUnwindResumeCalls() {
     return true; // We pruned them all.
 
   // RewindFunction - _Unwind_Resume or the target equivalent.
-  FunctionCallee RewindFunction;
-  CallingConv::ID RewindFunctionCallingConv;
-  FunctionType *FTy;
-  const char *RewindName;
-  bool DoesRewindFunctionNeedExceptionObject;
-
-  if ((Pers == EHPersonality::GNU_CXX || Pers == EHPersonality::GNU_CXX_SjLj) &&
-      TargetTriple.isTargetEHABICompatible()) {
-    RewindName = TLI.getLibcallName(RTLIB::CXA_END_CLEANUP);
-    FTy = FunctionType::get(Type::getVoidTy(Ctx), false);
-    RewindFunctionCallingConv =
-        TLI.getLibcallCallingConv(RTLIB::CXA_END_CLEANUP);
-    DoesRewindFunctionNeedExceptionObject = false;
-  } else {
-    RewindName = TLI.getLibcallName(RTLIB::UNWIND_RESUME);
-    FTy = FunctionType::get(Type::getVoidTy(Ctx), PointerType::getUnqual(Ctx),
-                            false);
-    RewindFunctionCallingConv = TLI.getLibcallCallingConv(RTLIB::UNWIND_RESUME);
-    DoesRewindFunctionNeedExceptionObject = true;
+  RTLIB::Libcall RewindLibcall =
+      (Pers == EHPersonality::GNU_CXX || Pers == EHPersonality::GNU_CXX_SjLj) &&
+              TargetTriple.isTargetEHABICompatible()
+          ? RTLIB::CXA_END_CLEANUP
+          : RTLIB::UNWIND_RESUME;
+  RTLIB::LibcallImpl RewindImpl = Libcalls.getLibcallImpl(RewindLibcall);
+  if (RewindImpl == RTLIB::Unsupported) {
+    Ctx.emitError("no libcall available for resume");
+    return true;
   }
-  RewindFunction = F.getParent()->getOrInsertFunction(RewindName, FTy);
+
+  Module &M = *F.getParent();
+  auto [FTy, RewindAttrs] = Libcalls.getRuntimeLibcallsInfo().getFunctionTy(
+      Ctx, TargetTriple, M.getDataLayout(), RewindImpl);
+  assert(FTy && "missing signature for rewind libcall");
+
+  FunctionCallee RewindFunction = M.getOrInsertFunction(
+      RTLIB::RuntimeLibcallsInfo::getLibcallImplName(RewindImpl), FTy,
+      RewindAttrs);
+  CallingConv::ID RewindFunctionCallingConv =
+      Libcalls.getLibcallImplCallingConv(RewindImpl);
+  bool DoesRewindFunctionNeedExceptionObject = FTy->getNumParams() != 0;
 
   // Create the basic block where the _Unwind_Resume call will live.
   if (ResumesLeft == 1) {
@@ -277,7 +280,7 @@ bool DwarfEHPrepare::InsertUnwindResumeCalls() {
   // that feeds the _Unwind_Resume call.
   for (ResumeInst *RI : Resumes) {
     BasicBlock *Parent = RI->getParent();
-    BranchInst::Create(UnwindBB, Parent);
+    UncondBrInst::Create(UnwindBB, Parent);
     Updates.push_back({DominatorTree::Insert, Parent, UnwindBB});
 
     Value *ExnObj = GetExceptionObject(RI);
@@ -292,6 +295,13 @@ bool DwarfEHPrepare::InsertUnwindResumeCalls() {
   // Call the function.
   CallInst *CI =
       CallInst::Create(RewindFunction, RewindFunctionArgs, "", UnwindBB);
+  // The verifier requires that all calls of debug-info-bearing functions
+  // from debug-info-bearing functions have a debug location (for inlining
+  // purposes). Assign a dummy location to satisfy the constraint.
+  Function *RewindFn = dyn_cast<Function>(RewindFunction.getCallee());
+  if (RewindFn && RewindFn->getSubprogram())
+    if (DISubprogram *SP = F.getSubprogram())
+      CI->setDebugLoc(DILocation::get(SP->getContext(), 0, 0, SP));
   CI->setCallingConv(RewindFunctionCallingConv);
 
   // We never expect _Unwind_Resume to return.
@@ -311,12 +321,12 @@ bool DwarfEHPrepare::run() {
 }
 
 static bool prepareDwarfEH(CodeGenOptLevel OptLevel, Function &F,
-                           const TargetLowering &TLI, DominatorTree *DT,
-                           const TargetTransformInfo *TTI,
+                           const LibcallLoweringInfo &Libcalls,
+                           DominatorTree *DT, const TargetTransformInfo *TTI,
                            const Triple &TargetTriple) {
   DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Lazy);
 
-  return DwarfEHPrepare(OptLevel, F, TLI, DT ? &DTU : nullptr, TTI,
+  return DwarfEHPrepare(OptLevel, F, Libcalls, DT ? &DTU : nullptr, TTI,
                         TargetTriple)
       .run();
 }
@@ -336,7 +346,12 @@ public:
   bool runOnFunction(Function &F) override {
     const TargetMachine &TM =
         getAnalysis<TargetPassConfig>().getTM<TargetMachine>();
-    const TargetLowering &TLI = *TM.getSubtargetImpl(F)->getTargetLowering();
+    const TargetSubtargetInfo *Subtarget = TM.getSubtargetImpl(F);
+
+    const LibcallLoweringInfo &Libcalls =
+        getAnalysis<LibcallLoweringInfoWrapper>().getLibcallLowering(
+            *F.getParent(), *Subtarget);
+
     DominatorTree *DT = nullptr;
     const TargetTransformInfo *TTI = nullptr;
     if (auto *DTWP = getAnalysisIfAvailable<DominatorTreeWrapperPass>())
@@ -346,10 +361,11 @@ public:
         DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
       TTI = &getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
     }
-    return prepareDwarfEH(OptLevel, F, TLI, DT, TTI, TM.getTargetTriple());
+    return prepareDwarfEH(OptLevel, F, Libcalls, DT, TTI, TM.getTargetTriple());
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addRequired<LibcallLoweringInfoWrapper>();
     AU.addRequired<TargetPassConfig>();
     AU.addRequired<TargetTransformInfoWrapperPass>();
     if (OptLevel != CodeGenOptLevel::None) {
@@ -368,17 +384,33 @@ public:
 
 PreservedAnalyses DwarfEHPreparePass::run(Function &F,
                                           FunctionAnalysisManager &FAM) {
-  const auto &TLI = *TM->getSubtargetImpl(F)->getTargetLowering();
   auto *DT = FAM.getCachedResult<DominatorTreeAnalysis>(F);
   const TargetTransformInfo *TTI = nullptr;
   auto OptLevel = TM->getOptLevel();
+
+  auto &MAMProxy = FAM.getResult<ModuleAnalysisManagerFunctionProxy>(F);
+
+  const ModuleLibcallLoweringInfo *LibcallLowering =
+      MAMProxy.getCachedResult<LibcallLoweringModuleAnalysis>(*F.getParent());
+
+  if (!LibcallLowering) {
+    F.getContext().emitError("'" + LibcallLoweringModuleAnalysis::name() +
+                             "' analysis required");
+    return PreservedAnalyses::all();
+  }
+
   if (OptLevel != CodeGenOptLevel::None) {
     if (!DT)
       DT = &FAM.getResult<DominatorTreeAnalysis>(F);
     TTI = &FAM.getResult<TargetIRAnalysis>(F);
   }
+
+  const TargetSubtargetInfo *Subtarget = TM->getSubtargetImpl(F);
+  const LibcallLoweringInfo &Libcalls =
+      getLibcallLowering(*LibcallLowering, *Subtarget);
+
   bool Changed =
-      prepareDwarfEH(OptLevel, F, TLI, DT, TTI, TM->getTargetTriple());
+      prepareDwarfEH(OptLevel, F, Libcalls, DT, TTI, TM->getTargetTriple());
 
   if (!Changed)
     return PreservedAnalyses::all();
@@ -392,6 +424,7 @@ char DwarfEHPrepareLegacyPass::ID = 0;
 INITIALIZE_PASS_BEGIN(DwarfEHPrepareLegacyPass, DEBUG_TYPE,
                       "Prepare DWARF exceptions", false, false)
 INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LibcallLoweringInfoWrapper)
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_END(DwarfEHPrepareLegacyPass, DEBUG_TYPE,

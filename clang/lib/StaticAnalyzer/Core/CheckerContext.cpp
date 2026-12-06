@@ -12,9 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
-#include "clang/Basic/Builtins.h"
 #include "clang/Lex/Lexer.h"
-#include "llvm/ADT/StringExtras.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 
 using namespace clang;
 using namespace ento;
@@ -48,79 +47,31 @@ StringRef CheckerContext::getDeclDescription(const Decl *D) {
 
 bool CheckerContext::isCLibraryFunction(const FunctionDecl *FD,
                                         StringRef Name) {
-  // To avoid false positives (Ex: finding user defined functions with
-  // similar names), only perform fuzzy name matching when it's a builtin.
-  // Using a string compare is slow, we might want to switch on BuiltinID here.
-  unsigned BId = FD->getBuiltinID();
-  if (BId != 0) {
-    if (Name.empty())
-      return true;
-    StringRef BName = FD->getASTContext().BuiltinInfo.getName(BId);
-    size_t start = BName.find(Name);
-    if (start != StringRef::npos) {
-      // Accept exact match.
-      if (BName.size() == Name.size())
-        return true;
+  return CLibraryFunctionInfo(FD).isCLibraryFunction(Name);
+}
 
-      //    v-- match starts here
-      // ...xxxxx...
-      //   _xxxxx_
-      //   ^     ^ lookbehind and lookahead characters
-
-      const auto MatchPredecessor = [=]() -> bool {
-        return start <= 0 || !llvm::isAlpha(BName[start - 1]);
-      };
-      const auto MatchSuccessor = [=]() -> bool {
-        std::size_t LookbehindPlace = start + Name.size();
-        return LookbehindPlace >= BName.size() ||
-               !llvm::isAlpha(BName[LookbehindPlace]);
-      };
-
-      if (MatchPredecessor() && MatchSuccessor())
-        return true;
-    }
-  }
-
+bool CheckerContext::isHardenedVariantOf(const FunctionDecl *FD,
+                                         StringRef Name) {
   const IdentifierInfo *II = FD->getIdentifier();
-  // If this is a special C++ name without IdentifierInfo, it can't be a
-  // C library function.
   if (!II)
     return false;
 
-  // Look through 'extern "C"' and anything similar invented in the future.
-  // If this function is not in TU directly, it is not a C library function.
-  if (!FD->getDeclContext()->getRedeclContext()->isTranslationUnit())
-    return false;
+  auto CompletelyMatchesParts = [II](auto... Parts) -> bool {
+    StringRef FName = II->getName();
+    return (FName.consume_front(Parts) && ...) && FName.empty();
+  };
 
-  // If this function is not externally visible, it is not a C library function.
-  // Note that we make an exception for inline functions, which may be
-  // declared in header files without external linkage.
-  if (!FD->isInlined() && !FD->isExternallyVisible())
-    return false;
-
-  if (Name.empty())
-    return true;
-
-  StringRef FName = II->getName();
-  if (FName.equals(Name))
-    return true;
-
-  if (FName.starts_with("__inline") && FName.contains(Name))
-    return true;
-
-  if (FName.starts_with("__") && FName.ends_with("_chk") &&
-      FName.contains(Name))
-    return true;
-
-  return false;
+  return CompletelyMatchesParts("__", Name, "_chk") ||
+         CompletelyMatchesParts("__builtin_", "__", Name, "_chk");
 }
 
-StringRef CheckerContext::getMacroNameOrSpelling(SourceLocation &Loc) {
+std::string CheckerContext::getMacroNameOrSpelling(SourceLocation &Loc) {
+  const auto &SM = getSourceManager();
+  const auto &LO = getLangOpts();
   if (Loc.isMacroID())
-    return Lexer::getImmediateMacroName(Loc, getSourceManager(),
-                                             getLangOpts());
-  SmallString<16> buf;
-  return Lexer::getSpelling(Loc, buf, getSourceManager(), getLangOpts());
+    return Lexer::getImmediateMacroName(Loc, SM, LO).str();
+  llvm::SmallString<16> Buf;
+  return Lexer::getSpelling(Loc, Buf, SM, LO).str();
 }
 
 /// Evaluate comparison and return true if it's known that condition is true
@@ -154,4 +105,22 @@ bool CheckerContext::isGreaterOrEqual(const Expr *E, unsigned long long Val) {
 bool CheckerContext::isNegative(const Expr *E) {
   DefinedSVal V = getSValBuilder().makeIntVal(0, false);
   return evalComparison(getSVal(E), BO_LT, V, getState());
+}
+
+ExplodedNode *CheckerContext::addTransitionImpl(const ProgramStateRef &State,
+                                                bool MarkAsSink,
+                                                ExplodedNode *P,
+                                                const ProgramPointTag *Tag) {
+  Changed = true;
+  const ProgramPoint &LocalLoc = (Tag ? Location.withTag(Tag) : Location);
+
+  if (!P)
+    P = getPredecessor();
+
+  Frontier.erase(P);
+  ExplodedNode *N = Eng.getCoreEngine().makeNode(
+      LocalLoc, State ? State : P->getState(), P, MarkAsSink);
+
+  Frontier.insert(N);
+  return N;
 }

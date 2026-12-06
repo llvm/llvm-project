@@ -13,25 +13,19 @@
 
 namespace llvm {
 
-class MCAsmInfoCOFF : public MCAsmInfo {
-  virtual void anchor();
-
+class LLVM_ABI MCAsmInfoCOFF : public MCAsmInfo {
 protected:
-  explicit MCAsmInfoCOFF();
+  explicit MCAsmInfoCOFF(const MCTargetOptions &Options);
 };
 
-class MCAsmInfoMicrosoft : public MCAsmInfoCOFF {
-  void anchor() override;
-
+class LLVM_ABI MCAsmInfoMicrosoft : public MCAsmInfoCOFF {
 protected:
-  explicit MCAsmInfoMicrosoft();
+  explicit MCAsmInfoMicrosoft(const MCTargetOptions &Options);
 };
 
-class MCAsmInfoGNUCOFF : public MCAsmInfoCOFF {
-  void anchor() override;
-
+class LLVM_ABI MCAsmInfoGNUCOFF : public MCAsmInfoCOFF {
 protected:
-  explicit MCAsmInfoGNUCOFF();
+  explicit MCAsmInfoGNUCOFF(const MCTargetOptions &Options);
 };
 
 } // end namespace llvm

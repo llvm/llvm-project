@@ -31,6 +31,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/LoopSink.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
@@ -42,7 +43,6 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/Support/BranchProbability.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
@@ -52,15 +52,6 @@ using namespace llvm;
 
 STATISTIC(NumLoopSunk, "Number of instructions sunk into loop");
 STATISTIC(NumLoopSunkCloned, "Number of cloned instructions sunk into loop");
-
-static cl::opt<unsigned> SinkFrequencyPercentThreshold(
-    "sink-freq-percent-threshold", cl::Hidden, cl::init(90),
-    cl::desc("Do not sink instructions that require cloning unless they "
-             "execute less than this percent of the time."));
-
-static cl::opt<unsigned> MaxNumberOfUseBBsForSinking(
-    "max-uses-for-sinking", cl::Hidden, cl::init(30),
-    cl::desc("Do not sink instructions that have too many uses."));
 
 /// Return adjusted total frequency of \p BBs.
 ///
@@ -75,13 +66,14 @@ static cl::opt<unsigned> MaxNumberOfUseBBsForSinking(
 ///   BBs as the difference is too small to justify the code size increase.
 ///   To model this, The adjusted Freq(BBs) will be:
 ///     AdjustedFreq(BBs) = 99 / SinkFrequencyPercentThreshold%
-static BlockFrequency adjustedSumFreq(SmallPtrSetImpl<BasicBlock *> &BBs,
+static BlockFrequency adjustedSumFreq(const ScalarOptions &Opts,
+                                      SmallPtrSetImpl<BasicBlock *> &BBs,
                                       BlockFrequencyInfo &BFI) {
   BlockFrequency T(0);
   for (BasicBlock *B : BBs)
     T += BFI.getBlockFreq(B);
   if (BBs.size() > 1)
-    T /= BranchProbability(SinkFrequencyPercentThreshold, 100);
+    T /= BranchProbability(Opts.sink_freq_percent_threshold, 100);
   return T;
 }
 
@@ -113,14 +105,15 @@ static BlockFrequency adjustedSumFreq(SmallPtrSetImpl<BasicBlock *> &BBs,
 /// To avoid expensive computation, we cap the maximum UseBBs.size() in its
 /// caller.
 static SmallPtrSet<BasicBlock *, 2>
-findBBsToSinkInto(const Loop &L, const SmallPtrSetImpl<BasicBlock *> &UseBBs,
+findBBsToSinkInto(const ScalarOptions &Opts, const Loop &L,
+                  const SmallPtrSetImpl<BasicBlock *> &UseBBs,
                   const SmallVectorImpl<BasicBlock *> &ColdLoopBBs,
                   DominatorTree &DT, BlockFrequencyInfo &BFI) {
   SmallPtrSet<BasicBlock *, 2> BBsToSinkInto;
   if (UseBBs.size() == 0)
     return BBsToSinkInto;
 
-  BBsToSinkInto.insert(UseBBs.begin(), UseBBs.end());
+  BBsToSinkInto.insert_range(UseBBs);
   SmallPtrSet<BasicBlock *, 2> BBsDominatedByColdestBB;
 
   // For every iteration:
@@ -138,13 +131,30 @@ findBBsToSinkInto(const Loop &L, const SmallPtrSetImpl<BasicBlock *> &UseBBs,
         BBsDominatedByColdestBB.insert(SinkedBB);
     if (BBsDominatedByColdestBB.size() == 0)
       continue;
-    if (adjustedSumFreq(BBsDominatedByColdestBB, BFI) >
+    if (adjustedSumFreq(Opts, BBsDominatedByColdestBB, BFI) >
         BFI.getBlockFreq(ColdestBB)) {
       for (BasicBlock *DominatedBB : BBsDominatedByColdestBB) {
         BBsToSinkInto.erase(DominatedBB);
       }
       BBsToSinkInto.insert(ColdestBB);
+      continue;
     }
+    // Otherwise, see if we can stop the search through the cold BBs early.
+    // Since the ColdLoopBBs list is sorted in increasing magnitude of
+    // frequency the cold BB frequencies can only get larger. The
+    // BBsToSinkInto set can only get smaller and have a smaller
+    // adjustedSumFreq, due to the earlier checking. So once we find a cold BB
+    // with a frequency at least as large as the adjustedSumFreq of the
+    // current BBsToSinkInto set, the earlier frequency check can never be
+    // true for a future iteration. Note we could do check this more
+    // aggressively earlier, but in practice this ended up being more
+    // expensive overall (added checking to the critical path through the loop
+    // that often ended up continuing early due to an empty
+    // BBsDominatedByColdestBB set, and the frequency check there was false
+    // most of the time anyway).
+    if (adjustedSumFreq(Opts, BBsToSinkInto, BFI) <=
+        BFI.getBlockFreq(ColdestBB))
+      break;
   }
 
   // Can't sink into blocks that have no valid insertion point.
@@ -157,7 +167,7 @@ findBBsToSinkInto(const Loop &L, const SmallPtrSetImpl<BasicBlock *> &UseBBs,
 
   // If the total frequency of BBsToSinkInto is larger than preheader frequency,
   // do not sink.
-  if (adjustedSumFreq(BBsToSinkInto, BFI) >
+  if (adjustedSumFreq(Opts, BBsToSinkInto, BFI) >
       BFI.getBlockFreq(L.getLoopPreheader()))
     BBsToSinkInto.clear();
   return BBsToSinkInto;
@@ -167,10 +177,12 @@ findBBsToSinkInto(const Loop &L, const SmallPtrSetImpl<BasicBlock *> &UseBBs,
 // sinking is successful.
 // \p LoopBlockNumber is used to sort the insertion blocks to ensure
 // determinism.
-static bool sinkInstruction(
-    Loop &L, Instruction &I, const SmallVectorImpl<BasicBlock *> &ColdLoopBBs,
-    const SmallDenseMap<BasicBlock *, int, 16> &LoopBlockNumber, LoopInfo &LI,
-    DominatorTree &DT, BlockFrequencyInfo &BFI, MemorySSAUpdater *MSSAU) {
+static bool
+sinkInstruction(const ScalarOptions &Opts, Loop &L, Instruction &I,
+                const SmallVectorImpl<BasicBlock *> &ColdLoopBBs,
+                const SmallDenseMap<BasicBlock *, int, 16> &LoopBlockNumber,
+                LoopInfo &LI, const SinkAndHoistDependencies &Deps,
+                BlockFrequencyInfo &BFI) {
   // Compute the set of blocks in loop L which contain a use of I.
   SmallPtrSet<BasicBlock *, 2> BBs;
   for (auto &U : I.uses()) {
@@ -201,12 +213,12 @@ static bool sinkInstruction(
   // findBBsToSinkInto is O(BBs.size() * ColdLoopBBs.size()). We cap the max
   // BBs.size() to avoid expensive computation.
   // FIXME: Handle code size growth for min_size and opt_size.
-  if (BBs.size() > MaxNumberOfUseBBsForSinking)
+  if (BBs.size() > Opts.max_uses_for_sinking)
     return false;
 
   // Find the set of BBs that we should insert a copy of I.
   SmallPtrSet<BasicBlock *, 2> BBsToSinkInto =
-      findBBsToSinkInto(L, BBs, ColdLoopBBs, DT, BFI);
+      findBBsToSinkInto(Opts, L, BBs, ColdLoopBBs, Deps.DT, BFI);
   if (BBsToSinkInto.empty())
     return false;
 
@@ -227,6 +239,8 @@ static bool sinkInstruction(
   }
 
   BasicBlock *MoveBB = *SortedBBsToSinkInto.begin();
+  // I is moved rather than erased, drop it if it is a cached earliest escape.
+  Deps.EEA.removeInstruction(&I);
   // FIXME: Optimize the efficiency for cloned value replacement. The current
   //        implementation is O(SortedBBsToSinkInto.size() * I.num_uses()).
   for (BasicBlock *N : ArrayRef(SortedBBsToSinkInto).drop_front(1)) {
@@ -236,18 +250,18 @@ static bool sinkInstruction(
     // Clone I and replace its uses.
     Instruction *IC = I.clone();
     IC->setName(I.getName());
-    IC->insertBefore(&*N->getFirstInsertionPt());
+    IC->insertBefore(N->getFirstInsertionPt());
 
-    if (MSSAU && MSSAU->getMemorySSA()->getMemoryAccess(&I)) {
+    if (Deps.MSSAU.getMemorySSA()->getMemoryAccess(&I)) {
       // Create a new MemoryAccess and let MemorySSA set its defining access.
-      MemoryAccess *NewMemAcc =
-          MSSAU->createMemoryAccessInBB(IC, nullptr, N, MemorySSA::Beginning);
+      MemoryAccess *NewMemAcc = Deps.MSSAU.createMemoryAccessInBB(
+          IC, nullptr, N, MemorySSA::Beginning);
       if (NewMemAcc) {
         if (auto *MemDef = dyn_cast<MemoryDef>(NewMemAcc))
-          MSSAU->insertDef(MemDef, /*RenameUses=*/true);
+          Deps.MSSAU.insertDef(MemDef, /*RenameUses=*/true);
         else {
           auto *MemUse = cast<MemoryUse>(NewMemAcc);
-          MSSAU->insertUse(MemUse, /*RenameUses=*/true);
+          Deps.MSSAU.insertUse(MemUse, /*RenameUses=*/true);
         }
       }
     }
@@ -259,30 +273,29 @@ static bool sinkInstruction(
       return UIToReplace->getParent() == N && !isa<PHINode>(UIToReplace);
     });
     // Replaces uses of I with IC in blocks dominated by N
-    replaceDominatedUsesWith(&I, IC, DT, N);
+    replaceDominatedUsesWith(&I, IC, Deps.DT, N);
     LLVM_DEBUG(dbgs() << "Sinking a clone of " << I << " To: " << N->getName()
                       << '\n');
     NumLoopSunkCloned++;
   }
   LLVM_DEBUG(dbgs() << "Sinking " << I << " To: " << MoveBB->getName() << '\n');
   NumLoopSunk++;
-  I.moveBefore(&*MoveBB->getFirstInsertionPt());
+  I.moveBefore(MoveBB->getFirstInsertionPt());
 
-  if (MSSAU)
-    if (MemoryUseOrDef *OldMemAcc = cast_or_null<MemoryUseOrDef>(
-            MSSAU->getMemorySSA()->getMemoryAccess(&I)))
-      MSSAU->moveToPlace(OldMemAcc, MoveBB, MemorySSA::Beginning);
+  if (MemoryUseOrDef *OldMemAcc = cast_or_null<MemoryUseOrDef>(
+          Deps.MSSAU.getMemorySSA()->getMemoryAccess(&I)))
+    Deps.MSSAU.moveToPlace(OldMemAcc, MoveBB, MemorySSA::Beginning);
 
   return true;
 }
 
 /// Sinks instructions from loop's preheader to the loop body if the
 /// sum frequency of inserted copy is smaller than preheader's frequency.
-static bool sinkLoopInvariantInstructions(Loop &L, AAResults &AA, LoopInfo &LI,
-                                          DominatorTree &DT,
-                                          BlockFrequencyInfo &BFI,
-                                          MemorySSA &MSSA,
+static bool sinkLoopInvariantInstructions(Loop &L,
+                                          const SinkAndHoistDependencies &Deps,
+                                          LoopInfo &LI, BlockFrequencyInfo &BFI,
                                           ScalarEvolution *SE) {
+  const ScalarOptions &Opts = getScalarOptions(L);
   BasicBlock *Preheader = L.getLoopPreheader();
   assert(Preheader && "Expected loop to have preheader");
 
@@ -298,8 +311,8 @@ static bool sinkLoopInvariantInstructions(Loop &L, AAResults &AA, LoopInfo &LI,
       }))
     return false;
 
-  MemorySSAUpdater MSSAU(&MSSA);
-  SinkAndHoistLICMFlags LICMFlags(/*IsSink=*/true, L, MSSA);
+  SinkAndHoistLICMFlags LICMFlags(/*IsSink=*/true, L,
+                                  *Deps.MSSAU.getMemorySSA());
 
   bool Changed = false;
 
@@ -325,10 +338,10 @@ static bool sinkLoopInvariantInstructions(Loop &L, AAResults &AA, LoopInfo &LI,
     // No need to check for instruction's operands are loop invariant.
     assert(L.hasLoopInvariantOperands(&I) &&
            "Insts in a loop's preheader should have loop invariant operands!");
-    if (!canSinkOrHoistInst(I, &AA, &DT, &L, MSSAU, false, LICMFlags))
+    if (!canSinkOrHoistInst(I, Deps, &L, false, LICMFlags))
       continue;
-    if (sinkInstruction(L, I, ColdLoopBBs, LoopBlockNumber, LI, DT, BFI,
-                        &MSSAU)) {
+    if (sinkInstruction(Opts, L, I, ColdLoopBBs, LoopBlockNumber, LI, Deps,
+                        BFI)) {
       Changed = true;
       if (SE)
         SE->forgetBlockAndLoopDispositions(&I);
@@ -369,10 +382,13 @@ PreservedAnalyses LoopSinkPass::run(Function &F, FunctionAnalysisManager &FAM) {
     if (!Preheader)
       continue;
 
+    MemorySSAUpdater MSSAU(&MSSA);
+    EarliestEscapeAnalysis EEA(DT, &LI);
+    SinkAndHoistDependencies Deps{AA, DT, MSSAU, EEA, /*ORE=*/nullptr};
     // Note that we don't pass SCEV here because it is only used to invalidate
     // loops in SCEV and we don't preserve (or request) SCEV at all making that
     // unnecessary.
-    Changed |= sinkLoopInvariantInstructions(L, AA, LI, DT, BFI, MSSA,
+    Changed |= sinkLoopInvariantInstructions(L, Deps, LI, BFI,
                                              /*ScalarEvolution*/ nullptr);
   } while (!PreorderLoops.empty());
 

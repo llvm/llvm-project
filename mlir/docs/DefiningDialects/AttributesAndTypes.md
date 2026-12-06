@@ -14,8 +14,8 @@ from the [MLIR LangRef](../LangRef.md).
 
 Attributes are the mechanism for specifying constant data on operations in
 places where a variable is never allowed - e.g. the comparison predicate of a
-[`arith.cmpi` operation](../Dialects/ArithOps.md#arithcmpi-mlirarithcmpiop), or
-the underlying value of a [`arith.constant` operation](../Dialects/ArithOps.md#arithconstant-mlirarithconstantop).
+[`arith.cmpi` operation](../Dialects/ArithOps.md/#arithcmpi-arithcmpiop), or
+the underlying value of a [`arith.constant` operation](../Dialects/ArithOps.md/#arithconstant-arithconstantop).
 Each operation has an attribute dictionary, which associates a set of attribute
 names to attribute values.
 
@@ -24,7 +24,7 @@ names to attribute values.
 Every SSA value, such as operation results or block arguments, in MLIR has a type
 defined by the type system. MLIR has an open type system with no fixed list of types,
 and there are no restrictions on the abstractions they represent. For example, take
-the following [Arithmetic AddI operation](../Dialects/ArithOps.md#arithaddi-mlirarithaddiop):
+the following [Arithmetic AddI operation](../Dialects/ArithOps.md/#arithaddi-arithaddiop):
 
 ```mlir
   %result = arith.addi %lhs, %rhs : i64
@@ -32,7 +32,7 @@ the following [Arithmetic AddI operation](../Dialects/ArithOps.md#arithaddi-mlir
 
 It takes two input SSA values (`%lhs` and `%rhs`), and returns a single SSA
 value (`%result`). The inputs and outputs of this operation are of type `i64`,
-which is an instance of the [Builtin IntegerType](../Dialects/Builtin.md#integertype).
+which is an instance of the [Builtin IntegerType](../Dialects/Builtin.md/#integertype).
 
 ## Attributes and Types
 
@@ -105,6 +105,9 @@ def My_IntegerType : MyDialect_Type<"Integer", "int"> {
 
   /// Indicate that our type will add additional verification to the parameters.
   let genVerifyDecl = 1;
+
+  /// Indicate that our type will use the mnemonic as alias in assembly.
+  let genMnemonicAlias = 1;
 }
 ```
 
@@ -133,7 +136,7 @@ def My_IntegerAttr : MyDialect_Attr<"Integer", "int"> {
   /// Here we've defined two parameters, one is a "self" type parameter, and the
   /// other is the integer value of the attribute. The self type parameter is
   /// specially handled by the assembly format.
-  let parameters = (ins AttributeSelfTypeParameter<"">:$type, "APInt":$value);
+  let parameters = (ins AttributeSelfTypeParameter<"">:$type, APIntParameter<"">:$value);
 
   /// Here we've defined a custom builder for the type, that removes the need to pass
   /// in an MLIRContext instance; as it can be infered from the `type`.
@@ -160,6 +163,9 @@ def My_IntegerAttr : MyDialect_Attr<"Integer", "int"> {
   /// Indicate to the ODS generator that we do not want the default builders,
   /// as we have defined our own simpler ones.
   let skipDefaultBuilders = 1;
+
+  /// Indicate that our attribute will use the mnemonic as alias in assembly.
+  let genMnemonicAlias = 1;
 }
 ```
 
@@ -517,21 +523,34 @@ and Types with no parameters need not use either of these fields, in which case
 the syntax for the Attribute or Type is simply the mnemonic.
 
 For each dialect, two "dispatch" functions will be created: one for parsing and
-one for printing. These static functions placed alongside the class definitions
-and have the following function signatures:
+one for printing. These static functions are placed alongside the class
+definitions in the C++ namespace of the dialect and have the following function
+signatures, where `<DialectClass>` is the C++ class name of the dialect:
 
 ```c++
-static ParseResult generatedAttributeParser(DialectAsmParser& parser, StringRef *mnemonic, Type attrType, Attribute &result);
-static LogicalResult generatedAttributePrinter(Attribute attr, DialectAsmPrinter& printer);
+static OptionalParseResult generated<DialectClass>AttributeParser(
+    AsmParser &parser, StringRef *mnemonic, Type type, Attribute &value);
+static LogicalResult generated<DialectClass>AttributePrinter(
+    Attribute def, AsmPrinter &printer);
 
-static ParseResult generatedTypeParser(DialectAsmParser& parser, StringRef *mnemonic, Type &result);
-static LogicalResult generatedTypePrinter(Type type, DialectAsmPrinter& printer);
+static OptionalParseResult generated<DialectClass>TypeParser(
+    AsmParser &parser, StringRef *mnemonic, Type &value);
+static LogicalResult generated<DialectClass>TypePrinter(
+    Type def, AsmPrinter &printer);
 ```
 
-The above functions should be added to the respective in your
-`Dialect::printType` and `Dialect::parseType` methods, or consider using the
-`useDefaultAttributePrinterParser` and `useDefaultTypePrinterParser` ODS Dialect
-options if all attributes or types define a mnemonic.
+If `*mnemonic` is empty, the parsers first parse the mnemonic. Otherwise, they
+use `*mnemonic` without parsing it. If an attribute or type has the mnemonic,
+they call its parser and return whether it succeeded. Otherwise, they set
+`*mnemonic` to the mnemonic and return `std::nullopt`, so that the dialect can
+try to parse it in other ways. The printers return `failure` if the attribute
+or type is not one of the generated ones with a mnemonic.
+
+The above functions should be called from your `Dialect::parseAttribute`,
+`Dialect::printAttribute`, `Dialect::parseType` and `Dialect::printType`
+methods, or consider using the `useDefaultAttributePrinterParser` and
+`useDefaultTypePrinterParser` ODS Dialect options if all attributes or types
+define a mnemonic.
 
 The mnemonic, hasCustomAssemblyFormat, and assemblyFormat fields are optional.
 If none are defined, the generated code will not include any parsing or printing
@@ -551,13 +570,18 @@ For Types, these methods will have the form:
 
 - `static Type MyType::parse(AsmParser &parser)`
 
-- `Type MyType::print(AsmPrinter &p) const`
+- `void MyType::print(AsmPrinter &p) const`
 
 For Attributes, these methods will have the form:
 
 - `static Attribute MyAttr::parse(AsmParser &parser, Type attrType)`
 
-- `Attribute MyAttr::print(AsmPrinter &p) const`
+- `void MyAttr::print(AsmPrinter &p) const`
+
+It is possible to use newlines and indents in custom `print` methods.
+However, multiline Types or Attributes are not recommended nor allowed in the upstream MLIR dialects.
+They can be used in custom dialects to improve flexibility and readability, e.g. in cases of
+multiple nested Types and Attributes.
 
 #### Using `assemblyFormat`
 
@@ -842,9 +866,9 @@ if they are not present.
 
 ###### `struct` Directive
 
-The `struct` directive accepts a list of variables to capture and will generate
-a parser and printer for a comma-separated list of key-value pairs. If an
-optional parameter is included in the `struct`, it can be elided. The variables
+The `struct` directive accepts a list of variables or directives to capture and 
+will generate a parser and printer for a comma-separated list of key-value pairs. 
+If an optional parameter is included in the `struct`, it can be elided. The variables
 are printed in the order they are specified in the argument list **but can be
 parsed in any order**. For example:
 
@@ -876,6 +900,19 @@ assembly format of `` `<` struct(params) `>` `` will result in:
 The order in which the parameters are printed is the order in which they are
 declared in the attribute's or type's `parameter` list.
 
+An `EnumAttrParameter`, `OptionalEnumAttrParameter`, or
+`DefaultValuedEnumAttrParameter` captured by `struct` uses the underlying enum
+syntax. This omits the enum attribute's mnemonic and assembly-format
+delimiters. For example, an enum attribute whose standalone syntax is
+`#my_dialect.enum<case>` is printed as `kind = case` in a `struct`.
+
+Passing `custom<Foo>($variable)` allows providing a custom printer and parser
+for the encapsulated variable. Check the
+[custom and ref directive](#custom-and-ref-directive) section for more
+information about how to define the printer and parser functions. Note that a
+custom directive within a struct directive can only encapsulate a single
+variable.
+
 ###### `custom` and `ref` directive
 
 The `custom` directive is used to dispatch calls to user-defined printer and
@@ -890,7 +927,7 @@ The `custom` directive `custom<Foo>($foo)` will in the parser and printer
 respectively generate calls to:
 
 ```c++
-LogicalResult parseFoo(AsmParser &parser, int &foo);
+ParseResult parseFoo(AsmParser &parser, int &foo);
 void printFoo(AsmPrinter &printer, int foo);
 ```
 
@@ -907,7 +944,7 @@ let assemblyFormat = "custom<Fizz>($foobar)";
 It will generate calls expecting the following signature for `parseFizz`:
 
 ```c++
-LogicalResult parseFizz(AsmParser &parser, FailureOr<NotDefaultConstructible> &foobar);
+ParseResult parseFizz(AsmParser &parser, FailureOr<NotDefaultConstructible> &foobar);
 ```
 
 A previously bound variable can be passed as a parameter to a `custom` directive
@@ -916,7 +953,7 @@ the first directive. The second directive references it and expects the
 following printer and parser signatures:
 
 ```c++
-LogicalResult parseBar(AsmParser &parser, int &bar, int foo);
+ParseResult parseBar(AsmParser &parser, int &bar, int foo);
 void printBar(AsmPrinter &printer, int bar, int foo);
 ```
 
@@ -925,7 +962,7 @@ is that the parameter for the parser must use the storage type of the parameter.
 For example, `StringRefParameter` expects the parser and printer signatures as:
 
 ```c++
-LogicalResult parseStringParam(AsmParser &parser, std::string &value);
+ParseResult parseStringParam(AsmParser &parser, std::string &value);
 void printStringParam(AsmPrinter &printer, StringRef value);
 ```
 
@@ -972,9 +1009,16 @@ wrapped by the `Attribute` and `Type` classes. Every Attribute or Type class has
 a corresponding storage class, that can be accessed via the protected
 `getImpl()` method.
 
+Note: While storage instances are generally immortal and live as long as the
+`MLIRContext`, the context also supports *transient scopes*
+(`MLIRContext::TransientScope` RAII guard, or `beginTransientScope`/`endTransientScope`).
+Storage instances allocated while in a transient scope are reclaimed when the
+scope ends, allowing temporary types and attributes to be discarded in $O(1)$
+without tearing down loaded dialects.
+
 In most cases the storage class is auto generated, but if necessary it can be
 manually defined by setting the `genStorageClass` field to 0. The name and
-namespace (defaults to `detail`) can additionally be controlled via the The
+namespace (defaults to `detail`) can additionally be controlled via the
 `storageClass` and `storageNamespace` fields.
 
 #### Defining a storage class
@@ -1182,25 +1226,86 @@ Note that these are mechanisms intended for long-tail cases by power users; for
 not-yet-implemented widely-applicable cases, improving the infrastructure is
 preferable.
 
+### Mnemonic Alias in Assembly
+
+Attribute and Type can use aliases in the assembly to reduce verbosity.
+In such cases, `OpAsmAttrInterface` and `OpAsmTypeInterface` can be used to generate aliases.
+Often, a simple mnemonic alias is enough; then enabling `genMnemonicAlias` automatically
+generates an `getAlias` implementation using the Attribute or Type's mnemonic.
+
 ### Registering with the Dialect
 
 Once the attributes and types have been defined, they must then be registered
-with the parent `Dialect`. This is done via the `addAttributes` and `addTypes`
-methods. Note that when registering, the full definition of the storage classes
-must be visible.
+with the parent `Dialect`. A dialect defining attributes (or types) in ODS
+should set its `hasAttributes` (or `hasTypes`) field:
+
+```tablegen
+def MyDialect : Dialect {
+  ...
+  let hasAttributes = 1;
+  let hasTypes = 1;
+}
+```
+
+The generated declarations then declare `register<DialectClass>Attributes` (or
+`register<DialectClass>Types`), which registers all attributes (or types) of the
+generated file. It is defined alongside the attribute (or type) classes in the
+generated definitions and called by the dialect constructor by default.
+
+`hasAttributes` (or `hasTypes`) defaults to `0` and provides the default of
+`useDefaultAttributeRegistration` (or `useDefaultTypeRegistration`), which
+controls the above, and of `useDefaultAttributePrinterParser` (or
+`useDefaultTypePrinterParser`). A dialect whose
+`useDefaultAttributeRegistration` (or `useDefaultTypeRegistration`) is `0` gets
+no hook and must register its attributes (or types) itself, e.g. if registering
+them requires more than their definitions:
 
 ```c++
 void MyDialect::initialize() {
-    /// Add the defined attributes to the dialect.
   addAttributes<
 #define GET_ATTRDEF_LIST
 #include "MyDialect/Attributes.cpp.inc"
-  >();
-
-    /// Add the defined types to the dialect.
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "MyDialect/Types.cpp.inc"
-  >();
+      >();
 }
 ```
+
+If the attributes (or types) of a dialect are generated into more than one
+file, e.g. by dialect extensions, each file must name its hook differently to
+avoid multiple definitions. `-attrdefs-registration-name=<Name>` (or
+`-typedefs-registration-name=<Name>`) names the hook
+`register<Name>Attributes` (or `register<Name>Types`). The option must be
+passed to both the declaration and the definition generator. Hooks with a
+custom name are never called by the generated dialect constructor.
+
+#### Logical Sharding with Partitions
+
+Like [ops](Operations.md/#logical-sharding-with-op-partitions), attributes and
+types can be grouped into named partitions by setting their `partition` to a
+`Partition` record, so that each partition is generated into its own
+declaration and definition files:
+
+```tablegen
+def MyDialect_CoreAttrs : Partition<"Core">;
+def MyDialect_LayoutAttrs : Partition<"Layout">;
+
+class MyDialect_Attr<string name, string attrMnemonic>
+    : AttrDef<MyDialect, name> {
+  let mnemonic = attrMnemonic;
+  // Attributes are in partition `Core`, unless they set another partition.
+  let partition = MyDialect_CoreAttrs;
+}
+
+def MyIntAttr : MyDialect_Attr<"MyInt", "int"> { ... }
+
+def MyLayoutAttr : MyDialect_Attr<"MyLayout", "layout"> {
+  let partition = MyDialect_LayoutAttrs;
+  ...
+}
+```
+
+Passing `-attrdef-partition=<partition>` (or `-typedef-partition=<partition>`)
+with a partition name to `-gen-attrdef-decls` and `-gen-attrdef-defs` (or
+`-gen-typedef-decls` and `-gen-typedef-defs`) generates only the attributes (or
+types) of that partition. Every generated attribute or type must then be in a
+partition, and the specified partition must have attributes or types. Without
+the option, `partition` is ignored.

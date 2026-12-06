@@ -1,5 +1,7 @@
 llvm_canonicalize_cmake_booleans(
   BOLT_ENABLE_RUNTIME
+  LLVM_ENABLE_ZLIB
+  LLVM_ENABLE_ZSTD
   )
 
 configure_lit_site_cfg(
@@ -35,8 +37,10 @@ list(APPEND BOLT_TEST_DEPS
   FileCheck
   llc
   lld
+  llvm-ar
   llvm-config
   llvm-bolt
+  llvm-bolt-binary-analysis
   llvm-bolt-heatmap
   llvm-bat-dump
   llvm-dwarfdump
@@ -50,13 +54,14 @@ list(APPEND BOLT_TEST_DEPS
   llvm-strip
   llvm-objcopy
   merge-fdata
+  merge-fdata-for-test
   not
   split-file
   yaml2obj
   )
 
 add_custom_target(bolt-test-depends DEPENDS ${BOLT_TEST_DEPS})
-set_target_properties(bolt-test-depends PROPERTIES FOLDER "BOLT")
+set_target_properties(bolt-test-depends PROPERTIES FOLDER "BOLT/Tests")
 
 add_lit_testsuite(check-bolt "Running the BOLT regression tests"
   ${CMAKE_CURRENT_BINARY_DIR}
@@ -64,7 +69,6 @@ add_lit_testsuite(check-bolt "Running the BOLT regression tests"
   DEPENDS ${BOLT_TEST_DEPS}
   ARGS ${BOLT_TEST_EXTRA_ARGS}
   )
-set_target_properties(check-bolt PROPERTIES FOLDER "BOLT")
 
 add_lit_testsuites(BOLT ${CMAKE_CURRENT_SOURCE_DIR}
   PARAMS ${BOLT_TEST_PARAMS}

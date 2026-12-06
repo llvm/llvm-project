@@ -29,7 +29,7 @@ class MipsR6Arch<string opstr> {
   string BaseOpcode = opstr;
 }
 
-class MipsR6Inst : MipsInst<(outs), (ins), "", [], NoItinerary, FrmOther> {
+class MipsR6Inst : MipsInst<(outs), (ins), "", [], FrmOther> {
   let DecoderNamespace = "Mips32r6_64r6";
   let EncodingPredicates = [HasStdEnc];
 }
@@ -86,6 +86,7 @@ def OPCODE5_BC1NEZ : OPCODE5<0b01101>;
 def OPCODE5_BC2EQZ : OPCODE5<0b01001>;
 def OPCODE5_BC2NEZ : OPCODE5<0b01101>;
 def OPCODE5_BGEZAL : OPCODE5<0b10001>;
+def OPCODE5_NAL : OPCODE5<0b10000>;
 def OPCODE5_SIGRIE : OPCODE5<0b10111>;
 // The next four constants are unnamed in the spec. These names are taken from
 // the OPGROUP names they are used with.
@@ -199,6 +200,16 @@ class BAL_FM : MipsR6Inst {
   let Inst{25-21} = 0b00000;
   let Inst{20-16} = OPCODE5_BGEZAL.Value;
   let Inst{15-0} = offset;
+}
+
+// NAL for Release 6
+class NAL_FM : MipsR6Inst {
+  bits<32> Inst;
+
+  let Inst{31-26} = OPGROUP_REGIMM.Value;
+  let Inst{25-21} = 0b00000; 
+  let Inst{20-16} = OPCODE5_NAL.Value;
+  let Inst{15-0} = 0x00;
 }
 
 class COP0_EVP_DVP_FM<bits<1> sc> : MipsR6Inst {
@@ -320,10 +331,9 @@ class SPECIAL3_2R_FM<OPCODE6 Operation> : MipsR6Inst {
 }
 
 class SPECIAL3_MEM_FM<OPCODE6 Operation> : MipsR6Inst {
-  bits<21> addr;
   bits<5> hint;
-  bits<5> base = addr{20-16};
-  bits<9> offset = addr{8-0};
+  bits<5> base;
+  bits<9> offset;
 
   bits<32> Inst;
 
@@ -486,9 +496,8 @@ class SPECIAL3_DALIGN_FM<OPCODE6 Operation> : MipsR6Inst {
 
 class SPECIAL3_LL_SC_FM<OPCODE6 Operation> : MipsR6Inst {
   bits<5> rt;
-  bits<21> addr;
-  bits<5> base = addr{20-16};
-  bits<9> offset = addr{8-0};
+  bits<5> base;
+  bits<9> offset;
 
   bits<32> Inst;
 
@@ -497,8 +506,6 @@ class SPECIAL3_LL_SC_FM<OPCODE6 Operation> : MipsR6Inst {
   let Inst{20-16} = rt;
   let Inst{15-7} = offset;
   let Inst{5-0} = Operation.Value;
-
-  string DecoderMethod = "DecodeSpecial3LlSc";
 }
 
 class SPECIAL_LSA_FM<OPCODE6 Operation> : MipsR6Inst {
@@ -563,9 +570,8 @@ class JR_HB_R6_FM<OPCODE6 Operation> : MipsR6Inst {
 
 class COP2LDST_FM<OPCODE5 Operation> : MipsR6Inst {
   bits<5> rt;
-  bits<21> addr;
-  bits<5> base = addr{20-16};
-  bits<11> offset = addr{10-0};
+  bits<5> base;
+  bits<11> offset;
 
   bits<32> Inst;
 

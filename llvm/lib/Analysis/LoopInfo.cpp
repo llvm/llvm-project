@@ -16,6 +16,7 @@
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopIterator.h"
 #include "llvm/Analysis/LoopNestAnalysis.h"
@@ -31,17 +32,20 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/PrintPasses.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/GenericLoopInfoImpl.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace llvm;
 
 // Explicitly instantiate methods in LoopInfoImpl.h for IR-level Loops.
-template class llvm::LoopBase<BasicBlock, Loop>;
-template class llvm::LoopInfoBase<BasicBlock, Loop>;
+template class LLVM_EXPORT_TEMPLATE llvm::LoopBase<BasicBlock, Loop>;
+template class LLVM_EXPORT_TEMPLATE llvm::LoopInfoBase<BasicBlock, Loop>;
 
 // Always verify loopinfo if expensive checking is enabled.
 #ifdef EXPENSIVE_CHECKS
@@ -64,7 +68,7 @@ bool Loop::isLoopInvariant(const Value *V) const {
 }
 
 bool Loop::hasLoopInvariantOperands(const Instruction *I) const {
-  return all_of(I->operands(), [this](Value *V) { return isLoopInvariant(V); });
+  return all_of(I->operands(), [&](Value *V) { return isLoopInvariant(V); });
 }
 
 bool Loop::makeLoopInvariant(Value *V, bool &Changed, Instruction *InsertPt,
@@ -78,6 +82,7 @@ bool Loop::makeLoopInvariant(Value *V, bool &Changed, Instruction *InsertPt,
 bool Loop::makeLoopInvariant(Instruction *I, bool &Changed,
                              Instruction *InsertPt, MemorySSAUpdater *MSSAU,
                              ScalarEvolution *SE) const {
+  BasicBlock *OriginalParent = I->getParent();
   // Test if the value is already loop-invariant.
   if (isLoopInvariant(I))
     return true;
@@ -102,17 +107,32 @@ bool Loop::makeLoopInvariant(Instruction *I, bool &Changed,
       return false;
 
   // Hoist.
-  I->moveBefore(InsertPt);
+  I->moveBefore(InsertPt->getIterator());
   if (MSSAU)
     if (auto *MUD = MSSAU->getMemorySSA()->getMemoryAccess(I))
       MSSAU->moveToPlace(MUD, InsertPt->getParent(),
                          MemorySSA::BeforeTerminator);
 
+  // We want to preserve profile metadata if possible. However, we need to
+  // ensure that profile metadata would remain the same outside of the loop.
+  // Given at this point we know the conditional is loop-invariant, we just
+  // need to worry about other control flow in the loop conditioned on values
+  // that are potentially not independent of the condition of the instruction
+  // we are interested in hoisting. Given this is not knowable in the general
+  // case, we only hoist from a loop header (which covers a reasonable number
+  // of cases) where we are guaranteed to not run into problems.
+  SmallVector<unsigned, 1> ProfileMetadataToPreserve;
+  if (OriginalParent == getHeader())
+    ProfileMetadataToPreserve.push_back(LLVMContext::MD_prof);
+
   // There is possibility of hoisting this instruction above some arbitrary
   // condition. Any metadata defined on it can be control dependent on this
   // condition. Conservatively strip it here so that we don't give any wrong
   // information to the optimizer.
-  I->dropUnknownNonDebugMetadata();
+  I->dropUBImplyingAttrsAndUnknownMetadata(ProfileMetadataToPreserve);
+
+  if (ProfileMetadataToPreserve.empty() && isa<SelectInst>(I))
+    setExplicitlyUnknownBranchWeightsIfProfiled(*I, "LoopInfo");
 
   if (SE)
     SE->forgetBlockAndLoopDispositions(I);
@@ -173,9 +193,8 @@ PHINode *Loop::getCanonicalInductionVariable() const {
 /// Get the latch condition instruction.
 ICmpInst *Loop::getLatchCmpInst() const {
   if (BasicBlock *Latch = getLoopLatch())
-    if (BranchInst *BI = dyn_cast_or_null<BranchInst>(Latch->getTerminator()))
-      if (BI->isConditional())
-        return dyn_cast<ICmpInst>(BI->getCondition());
+    if (CondBrInst *BI = dyn_cast<CondBrInst>(Latch->getTerminator()))
+      return dyn_cast<ICmpInst>(BI->getCondition());
 
   return nullptr;
 }
@@ -233,8 +252,7 @@ ICmpInst::Predicate Loop::LoopBounds::getCanonicalPredicate() const {
   BasicBlock *Latch = L.getLoopLatch();
   assert(Latch && "Expecting valid latch");
 
-  BranchInst *BI = dyn_cast_or_null<BranchInst>(Latch->getTerminator());
-  assert(BI && BI->isConditional() && "Expecting conditional latch branch");
+  CondBrInst *BI = cast<CondBrInst>(Latch->getTerminator());
 
   ICmpInst *LatchCmpInst = dyn_cast<ICmpInst>(BI->getCondition());
   assert(LatchCmpInst &&
@@ -346,10 +364,9 @@ bool Loop::isAuxiliaryInductionVariable(PHINode &AuxIndVar,
     return false;
 
   // No uses outside of the loop
-  for (User *U : AuxIndVar.users())
-    if (const Instruction *I = dyn_cast<Instruction>(U))
-      if (!contains(I))
-        return false;
+  for (Instruction *I : AuxIndVar.users())
+    if (!contains(I))
+      return false;
 
   InductionDescriptor IndDesc;
   if (!InductionDescriptor::isInductionPHI(&AuxIndVar, this, &SE, IndDesc))
@@ -364,7 +381,7 @@ bool Loop::isAuxiliaryInductionVariable(PHINode &AuxIndVar,
   return SE.isLoopInvariant(IndDesc.getStep(), this);
 }
 
-BranchInst *Loop::getLoopGuardBranch() const {
+CondBrInst *Loop::getLoopGuardBranch() const {
   if (!isLoopSimplifyForm())
     return nullptr;
 
@@ -386,10 +403,8 @@ BranchInst *Loop::getLoopGuardBranch() const {
   if (!GuardBB)
     return nullptr;
 
-  assert(GuardBB->getTerminator() && "Expecting valid guard terminator");
-
-  BranchInst *GuardBI = dyn_cast<BranchInst>(GuardBB->getTerminator());
-  if (!GuardBI || GuardBI->isUnconditional())
+  CondBrInst *GuardBI = dyn_cast<CondBrInst>(GuardBB->getTerminator());
+  if (!GuardBI)
     return nullptr;
 
   BasicBlock *GuardOtherSucc = (GuardBI->getSuccessor(0) == Preheader)
@@ -420,8 +435,32 @@ bool Loop::isCanonical(ScalarEvolution &SE) const {
   if (IndDesc.getInductionOpcode() != Instruction::Add)
     return false;
 
-  ConstantInt *Step = IndDesc.getConstIntStepValue();
+  std::optional<APInt> Step = IndDesc.getConstStepValue();
   if (!Step || !Step->isOne())
+    return false;
+
+  return true;
+}
+
+// Check whether the use \p U of a value defined in block \p BB (which is part
+// of loop \p L) does not require a live-out phi, i.e. whether it is contained
+// in the loop for LCSSA purposes.
+static bool loopContainsUser(const Loop &L, const BasicBlock &BB, const Use &U,
+                             const DominatorTree &DT) {
+  const Instruction *UI = cast<Instruction>(U.getUser());
+  const BasicBlock *UserBB = UI->getParent();
+
+  // For practical purposes, we consider that the use in a PHI
+  // occurs in the respective predecessor block. For more info,
+  // see the `phi` doc in LangRef and the LCSSA doc.
+  if (const PHINode *P = dyn_cast<PHINode>(UI))
+    UserBB = P->getIncomingBlock(U);
+
+  // Check the current block, as a fast-path, before checking whether
+  // the use is anywhere in the loop.  Most values are used in the same
+  // block they are defined in.  Also, blocks not reachable from the
+  // entry are special; uses in them don't need to go through PHIs.
+  if (UserBB != &BB && !L.contains(UserBB) && DT.isReachableFromEntry(UserBB))
     return false;
 
   return true;
@@ -431,28 +470,14 @@ bool Loop::isCanonical(ScalarEvolution &SE) const {
 static bool isBlockInLCSSAForm(const Loop &L, const BasicBlock &BB,
                                const DominatorTree &DT, bool IgnoreTokens) {
   for (const Instruction &I : BB) {
-    // Tokens can't be used in PHI nodes and live-out tokens prevent loop
-    // optimizations, so for the purposes of considered LCSSA form, we
-    // can ignore them.
-    if (IgnoreTokens && I.getType()->isTokenTy())
+    // Token-like values can't be used in PHI nodes and live-out token-like
+    // values prevent loop optimizations, so for the purposes of considered
+    // LCSSA form, we can ignore them.
+    if (IgnoreTokens && I.getType()->isTokenLikeTy())
       continue;
 
     for (const Use &U : I.uses()) {
-      const Instruction *UI = cast<Instruction>(U.getUser());
-      const BasicBlock *UserBB = UI->getParent();
-
-      // For practical purposes, we consider that the use in a PHI
-      // occurs in the respective predecessor block. For more info,
-      // see the `phi` doc in LangRef and the LCSSA doc.
-      if (const PHINode *P = dyn_cast<PHINode>(UI))
-        UserBB = P->getIncomingBlock(U);
-
-      // Check the current block, as a fast-path, before checking whether
-      // the use is anywhere in the loop.  Most values are used in the same
-      // block they are defined in.  Also, blocks not reachable from the
-      // entry are special; uses in them don't need to go through PHIs.
-      if (UserBB != &BB && !L.contains(UserBB) &&
-          DT.isReachableFromEntry(UserBB))
+      if (!loopContainsUser(L, BB, U, DT))
         return false;
     }
   }
@@ -498,6 +523,32 @@ bool Loop::isSafeToClone() const {
   return true;
 }
 
+bool Loop::isSafeToCloneConditionally(const DominatorTree &DT) const {
+  if (!isSafeToClone())
+    return false;
+
+  for (BasicBlock *BB : this->blocks()) {
+    for (Instruction &I : *BB) {
+      // Token-like values cannot be used in PHI nodes, so cloning is only
+      // possible if all their uses are contained in the loop. Uses within
+      // the loop (even across blocks) are fine: cloning only requires
+      // forming phis for values that are live-out of the loop.
+      if (I.getType()->isTokenLikeTy()) {
+        for (const Use &U : I.uses()) {
+          if (!loopContainsUser(*this, *BB, U, DT))
+            return false;
+        }
+      }
+      if (auto *CB = dyn_cast<CallBase>(&I)) {
+        assert(!CB->cannotDuplicate() && "Checked by isSafeToClone().");
+        if (CB->isConvergent())
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
 MDNode *Loop::getLoopID() const {
   MDNode *LoopID = nullptr;
 
@@ -535,29 +586,35 @@ void Loop::setLoopID(MDNode *LoopID) const {
 }
 
 void Loop::setLoopAlreadyUnrolled() {
-  LLVMContext &Context = getHeader()->getContext();
-
-  MDNode *DisableUnrollMD =
-      MDNode::get(Context, MDString::get(Context, "llvm.loop.unroll.disable"));
-  MDNode *LoopID = getLoopID();
-  MDNode *NewLoopID = makePostTransformationMetadata(
-      Context, LoopID, {"llvm.loop.unroll."}, {DisableUnrollMD});
-  setLoopID(NewLoopID);
+  addStringLoopAttribute("llvm.loop.unroll.disable", {"llvm.loop.unroll."});
 }
 
 void Loop::setLoopMustProgress() {
-  LLVMContext &Context = getHeader()->getContext();
-
-  MDNode *MustProgress = findOptionMDForLoop(this, "llvm.loop.mustprogress");
-
-  if (MustProgress)
+  if (findOptionMDForLoop(this, "llvm.loop.mustprogress"))
     return;
+  addStringLoopAttribute("llvm.loop.mustprogress");
+}
 
-  MDNode *MustProgressMD =
-      MDNode::get(Context, MDString::get(Context, "llvm.loop.mustprogress"));
+void Loop::addStringLoopAttribute(StringRef Name,
+                                  ArrayRef<StringRef> RemovePrefixes) const {
+  LLVMContext &Context = getHeader()->getContext();
+  MDNode *AttrMD = MDNode::get(Context, MDString::get(Context, Name));
   MDNode *LoopID = getLoopID();
   MDNode *NewLoopID =
-      makePostTransformationMetadata(Context, LoopID, {}, {MustProgressMD});
+      makePostTransformationMetadata(Context, LoopID, RemovePrefixes, {AttrMD});
+  setLoopID(NewLoopID);
+}
+
+void Loop::addIntLoopAttribute(StringRef Name, unsigned Value,
+                               ArrayRef<StringRef> RemovePrefixes) const {
+  LLVMContext &Context = getHeader()->getContext();
+  MDNode *AttrMD = MDNode::get(
+      Context,
+      {MDString::get(Context, Name),
+       ConstantAsMetadata::get(ConstantInt::get(Context, APInt(32, Value)))});
+  MDNode *LoopID = getLoopID();
+  MDNode *NewLoopID =
+      makePostTransformationMetadata(Context, LoopID, RemovePrefixes, {AttrMD});
   setLoopID(NewLoopID);
 }
 
@@ -661,6 +718,17 @@ Loop::LocRange Loop::getLocRange() const {
     return LocRange(HeadBB->getTerminator()->getDebugLoc());
 
   return LocRange();
+}
+
+std::string Loop::getLocStr() const {
+  std::string Result;
+  raw_string_ostream OS(Result);
+  if (const DebugLoc LoopDbgLoc = getStartLoc())
+    LoopDbgLoc.print(OS);
+  else
+    // Just print the module name.
+    OS << getHeader()->getParent()->getParent()->getModuleIdentifier();
+  return Result;
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -875,7 +943,7 @@ bool LoopInfo::invalidate(Function &F, const PreservedAnalyses &PA,
 void LoopInfo::erase(Loop *Unloop) {
   assert(!Unloop->isInvalid() && "Loop has already been erased!");
 
-  auto InvalidateOnExit = make_scope_exit([&]() { destroy(Unloop); });
+  llvm::scope_exit InvalidateOnExit([&]() { destroy(Unloop); });
 
   // First handle the special case of no parent loop to simplify the algorithm.
   if (Unloop->isOutermost()) {
@@ -930,9 +998,9 @@ void LoopInfo::erase(Loop *Unloop) {
 
 bool LoopInfo::wouldBeOutOfLoopUseRequiringLCSSA(
     const Value *V, const BasicBlock *ExitBB) const {
-  if (V->getType()->isTokenTy())
-    // We can't form PHIs of token type, so the definition of LCSSA excludes
-    // values of that type.
+  if (V->getType()->isTokenLikeTy())
+    // We can't form PHIs of token-like type, so the definition of LCSSA
+    // excludes values of that type.
     return false;
 
   const Instruction *I = dyn_cast<Instruction>(V);
@@ -962,7 +1030,10 @@ LoopInfo LoopAnalysis::run(Function &F, FunctionAnalysisManager &AM) {
   // objects. I don't want to add that kind of complexity until the scope of
   // the problem is better understood.
   LoopInfo LI;
-  LI.analyze(AM.getResult<DominatorTreeAnalysis>(F));
+  // The dominator tree is needed only for an irreducible CFG.
+  LI.analyze(&F, [&]() -> const DominatorTree & {
+    return AM.getResult<DominatorTreeAnalysis>(F);
+  });
   return LI;
 }
 
@@ -974,8 +1045,8 @@ PreservedAnalyses LoopPrinterPass::run(Function &F,
   return PreservedAnalyses::all();
 }
 
-void llvm::printLoop(Loop &L, raw_ostream &OS, const std::string &Banner) {
-
+void llvm::printLoop(const Loop &L, raw_ostream &OS,
+                     const std::string &Banner) {
   if (forcePrintModuleIR()) {
     // handling -print-module-scope
     OS << Banner << " (loop: ";
@@ -984,6 +1055,18 @@ void llvm::printLoop(Loop &L, raw_ostream &OS, const std::string &Banner) {
 
     // printing whole module
     OS << *L.getHeader()->getModule();
+    return;
+  }
+
+  if (forcePrintFuncIR()) {
+    // handling -print-loop-func-scope.
+    // -print-module-scope overrides this.
+    OS << Banner << " (loop: ";
+    L.getHeader()->printAsOperand(OS, false);
+    OS << ")\n";
+
+    // printing whole function.
+    OS << *L.getHeader()->getParent();
     return;
   }
 
@@ -1032,7 +1115,7 @@ MDNode *llvm::findOptionMDForLoopID(MDNode *LoopID, StringRef Name) {
     if (!S)
       continue;
     // Return the operand node if MDString holds expected metadata.
-    if (Name.equals(S->getString()))
+    if (Name == S->getString())
       return MD;
   }
 
@@ -1105,8 +1188,55 @@ int llvm::getIntLoopAttribute(const Loop *TheLoop, StringRef Name,
   return getOptionalIntLoopAttribute(TheLoop, Name).value_or(Default);
 }
 
+CallBase *llvm::getLoopConvergenceHeart(const Loop *TheLoop) {
+  BasicBlock *H = TheLoop->getHeader();
+  for (Instruction &II : *H) {
+    if (auto *CB = dyn_cast<CallBase>(&II)) {
+      if (!CB->isConvergent())
+        continue;
+      // This is the heart if it uses a token defined outside the loop. The
+      // verifier has already checked that only the loop intrinsic can use such
+      // a token.
+      if (auto *Token = CB->getConvergenceControlToken()) {
+        auto *TokenDef = cast<Instruction>(Token);
+        if (!TheLoop->contains(TokenDef->getParent()))
+          return CB;
+      }
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
 bool llvm::isFinite(const Loop *L) {
   return L->getHeader()->getParent()->willReturn();
+}
+
+bool llvm::isLoopNestFinite(Loop *L, ScalarEvolution &SE, const LoopInfo &LI) {
+  // An assumption on L covers every cycle inside it.
+  if (SE.loopIsFiniteByAssumption(L))
+    return true;
+
+  // An irreducible cycle has no Loop to prove finite.
+  LoopBlocksRPO RPOT(L);
+  RPOT.perform(&LI);
+  if (containsIrreducibleCFG<const BasicBlock *>(RPOT, LI))
+    return false;
+
+  // Likewise, a sub-loop that is finite by assumption covers its own sub-loops.
+  if (isa<SCEVCouldNotCompute>(SE.getConstantMaxBackedgeTakenCount(L)))
+    return false;
+  SmallVector<Loop *, 8> WorkList(L->begin(), L->end());
+  while (!WorkList.empty()) {
+    Loop *Current = WorkList.pop_back_val();
+    if (SE.loopIsFiniteByAssumption(Current))
+      continue;
+    if (isa<SCEVCouldNotCompute>(SE.getConstantMaxBackedgeTakenCount(Current)))
+      return false;
+    WorkList.append(Current->begin(), Current->end());
+  }
+
+  return true;
 }
 
 static const char *LLVMLoopMustProgress = "llvm.loop.mustprogress";
@@ -1166,9 +1296,7 @@ MDNode *llvm::makePostTransformationMetadata(LLVMContext &Context,
 // LoopInfo implementation
 //
 
-LoopInfoWrapperPass::LoopInfoWrapperPass() : FunctionPass(ID) {
-  initializeLoopInfoWrapperPassPass(*PassRegistry::getPassRegistry());
-}
+LoopInfoWrapperPass::LoopInfoWrapperPass() : FunctionPass(ID) {}
 
 char LoopInfoWrapperPass::ID = 0;
 INITIALIZE_PASS_BEGIN(LoopInfoWrapperPass, "loops", "Natural Loop Information",
@@ -1189,10 +1317,8 @@ void LoopInfoWrapperPass::verifyAnalysis() const {
   // -verify-loop-info option can enable this. In order to perform some
   // checking by default, LoopPass has been taught to call verifyLoop manually
   // during loop pass sequences.
-  if (VerifyLoopInfo) {
-    auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
-    LI.verify(DT);
-  }
+  if (VerifyLoopInfo)
+    LI.verify();
 }
 
 void LoopInfoWrapperPass::getAnalysisUsage(AnalysisUsage &AU) const {
@@ -1207,8 +1333,7 @@ void LoopInfoWrapperPass::print(raw_ostream &OS, const Module *) const {
 PreservedAnalyses LoopVerifierPass::run(Function &F,
                                         FunctionAnalysisManager &AM) {
   LoopInfo &LI = AM.getResult<LoopAnalysis>(F);
-  auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
-  LI.verify(DT);
+  LI.verify();
   return PreservedAnalyses::all();
 }
 
@@ -1221,8 +1346,6 @@ PreservedAnalyses LoopVerifierPass::run(Function &F,
 /// visit blocks during the initial traversal.
 void LoopBlocksDFS::perform(const LoopInfo *LI) {
   LoopBlocksTraversal Traversal(*this, LI);
-  for (LoopBlocksTraversal::POTIterator POI = Traversal.begin(),
-                                        POE = Traversal.end();
-       POI != POE; ++POI)
+  for ([[maybe_unused]] BasicBlock *BB : Traversal)
     ;
 }

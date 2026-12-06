@@ -22,7 +22,6 @@ typedef void *id;
 #endif
 #include "lldb/Host/ProcessLaunchInfo.h"
 #include "lldb/Utility/Args.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/Status.h"
 
 
@@ -34,7 +33,7 @@ public:
 
   explicit operator bool() { return m_pid != LLDB_INVALID_PROCESS_ID; }
 
-  lldb_private::Status GetError() { return m_error; }
+  lldb_private::Status GetError() { return m_error.Clone(); }
 
 private:
   Process(lldb::pid_t p);
@@ -85,11 +84,7 @@ public:
 
   std::string GetName();
 
-  lldb_private::ConstString GetIdentifier();
-
   ModelIdentifier GetModelIdentifier();
-
-  lldb_private::ConstString GetProductFamily();
 
   ProductFamilyID GetProductFamilyID();
 

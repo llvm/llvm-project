@@ -9,6 +9,7 @@
 #include "llvm/Bitstream/BitstreamReader.h"
 #include "llvm/ADT/StringRef.h"
 #include <cassert>
+#include <cstring>
 #include <optional>
 #include <string>
 
@@ -20,6 +21,26 @@ using namespace llvm;
 //
 static Error error(const char *Message) {
   return createStringError(std::errc::illegal_byte_sequence, Message);
+}
+
+Expected<SimpleBitstreamCursor::word_t>
+SimpleBitstreamCursor::readSlow(unsigned NumBits) {
+  if (NumBits > sizeInBits() - std::min(BitNo, sizeInBits()))
+    return createStringError(std::errc::io_error,
+                             "Unexpected end of file reading %u bits at bit "
+                             "%" PRIu64 " of %" PRIu64,
+                             NumBits, BitNo, sizeInBits());
+
+  // Copy the rest of the stream into a zero-padded buffer to read from.
+  uint8_t Buf[2 * sizeof(word_t)] = {};
+  size_t ByteNo = BitNo / 8;
+  std::memcpy(Buf, BitcodeBytes.data() + ByteNo,
+              std::min(sizeof(Buf), BitcodeBytes.size() - ByteNo));
+  word_t R =
+      support::endian::readAtBitAlignment<word_t, llvm::endianness::little,
+                                          support::unaligned>(Buf, BitNo % 8);
+  BitNo += NumBits;
+  return R & (~word_t(0) >> (BitsInWord - NumBits));
 }
 
 /// Having read the ENTER_SUBBLOCK abbrevid, enter the block.
@@ -167,7 +188,7 @@ Expected<unsigned> BitstreamCursor::skipRecord(unsigned AbbrevID) {
         if (Error Err =
                 JumpToBit(GetCurrentBitNo() + static_cast<uint64_t>(NumElts) *
                                                   EltEnc.getEncodingData()))
-          return std::move(Err);
+          return Err;
         break;
       case BitCodeAbbrevOp::VBR:
         assert((unsigned)EltEnc.getEncodingData() <= MaxChunkSize);
@@ -180,7 +201,7 @@ Expected<unsigned> BitstreamCursor::skipRecord(unsigned AbbrevID) {
         break;
       case BitCodeAbbrevOp::Char6:
         if (Error Err = JumpToBit(GetCurrentBitNo() + NumElts * 6))
-          return std::move(Err);
+          return Err;
         break;
       }
       continue;
@@ -206,7 +227,7 @@ Expected<unsigned> BitstreamCursor::skipRecord(unsigned AbbrevID) {
 
     // Skip over the blob.
     if (Error Err = JumpToBit(NewEnd))
-      return std::move(Err);
+      return Err;
   }
   return Code;
 }
@@ -334,7 +355,8 @@ Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
 
     // Figure out where the end of this blob will be including tail padding.
     size_t CurBitPos = GetCurrentBitNo();
-    const size_t NewEnd = CurBitPos + alignTo(NumElts, 4) * 8;
+    const size_t NewEnd =
+        CurBitPos + static_cast<uint64_t>(alignTo(NumElts, 4)) * 8;
 
     // Make sure the bitstream is large enough to contain the blob.
     if (!canSkipToPos(NewEnd/8))
@@ -344,7 +366,7 @@ Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
     // over tail padding first, in case jumping to NewEnd invalidates the Blob
     // pointer.
     if (Error Err = JumpToBit(NewEnd))
-      return std::move(Err);
+      return Err;
     const char *Ptr = (const char *)getPointerToBit(CurBitPos, NumElts);
 
     // If we can return a reference to the data, do so to avoid copying it.
@@ -421,7 +443,7 @@ Error BitstreamCursor::ReadAbbrevRecord() {
 Expected<std::optional<BitstreamBlockInfo>>
 BitstreamCursor::ReadBlockInfoBlock(bool ReadBlockInfoNames) {
   if (llvm::Error Err = EnterSubBlock(bitc::BLOCKINFO_BLOCK_ID))
-    return std::move(Err);
+    return Err;
 
   BitstreamBlockInfo NewBlockInfo;
 
@@ -452,7 +474,7 @@ BitstreamCursor::ReadBlockInfoBlock(bool ReadBlockInfoNames) {
       if (!CurBlockInfo)
         return std::nullopt;
       if (Error Err = ReadAbbrevRecord())
-        return std::move(Err);
+        return Err;
 
       // ReadAbbrevRecord installs the abbrev in CurAbbrevs.  Move it to the
       // appropriate BlockInfo.

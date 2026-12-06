@@ -11,11 +11,13 @@
  */
 /* REQUIRES: host-supports-jit
  */
+// XFAIL: system-aix
 
 #include "mlir-c/Conversion.h"
 #include "mlir-c/ExecutionEngine.h"
 #include "mlir-c/IR.h"
 #include "mlir-c/RegisterEverything.h"
+#include "llvm-c/Support.h"
 
 #include <assert.h>
 #include <math.h>
@@ -55,7 +57,11 @@ void testSimpleExecution(void) {
       ctx, mlirStringRefCreateFromCString(
                // clang-format off
 "module {                                                                    \n"
+#ifdef __s390__
+"  func.func @add(%arg0 : i32) -> (i32 {llvm.signext}) attributes { llvm.emit_c_interface } {     \n"
+#else
 "  func.func @add(%arg0 : i32) -> i32 attributes { llvm.emit_c_interface } {     \n"
+#endif
 "    %res = arith.addi %arg0, %arg0 : i32                                        \n"
 "    return %res : i32                                                           \n"
 "  }                                                                             \n"
@@ -65,7 +71,7 @@ void testSimpleExecution(void) {
   mlirRegisterAllLLVMTranslations(ctx);
   MlirExecutionEngine jit = mlirExecutionEngineCreate(
       module, /*optLevel=*/2, /*numPaths=*/0, /*sharedLibPaths=*/NULL,
-      /*enableObjectDump=*/false);
+      /*enableObjectDump=*/false, /*enablePIC=*/false);
   if (mlirExecutionEngineIsNull(jit)) {
     fprintf(stderr, "Execution engine creation failed");
     exit(2);
@@ -99,8 +105,10 @@ void testOmpCreation(void) {
 "    %1 = arith.constant 1 : i32                                                \n"
 "    %2 = arith.constant 2 : i32                                                \n"
 "    omp.parallel {                                                             \n"
-"      omp.wsloop for (%3) : i32 = (%0) to (%2) step (%1) {                     \n"
-"        omp.yield                                                              \n"
+"      omp.wsloop {                                                             \n"
+"        omp.loop_nest (%3) : i32 = (%0) to (%2) step (%1) {                    \n"
+"          omp.yield                                                            \n"
+"        }                                                                      \n"
 "      }                                                                        \n"
 "      omp.terminator                                                           \n"
 "    }                                                                          \n"
@@ -112,14 +120,15 @@ void testOmpCreation(void) {
   lowerModuleToLLVM(ctx, module);
 
   // At this point all operations in the MLIR module have been lowered to the
-  // 'llvm' dialect except 'omp' operations. The goal of this test is
-  // guaranteeing that the execution engine C binding has registered OpenMP
-  // translations and therefore does not fail when it encounters 'omp' ops.
-  // We don't attempt to run the engine, since that would force us to link
-  // against the OpenMP library.
+  // 'llvm' dialect except 'omp' operations. The execution engine only
+  // registers the builtin and LLVM dialect translations itself, so the caller
+  // has to register the OpenMP translation. This test checks that an engine
+  // can be created for 'omp' ops once it has. We don't attempt to run the
+  // engine, since that would force us to link against the OpenMP library.
+  mlirRegisterAllLLVMTranslations(ctx);
   MlirExecutionEngine jit = mlirExecutionEngineCreate(
       module, /*optLevel=*/2, /*numPaths=*/0, /*sharedLibPaths=*/NULL,
-      /*enableObjectDump=*/false);
+      /*enableObjectDump=*/false, /*enablePIC=*/false);
   if (mlirExecutionEngineIsNull(jit)) {
     fprintf(stderr, "Engine creation failed with OpenMP");
     exit(2);
@@ -129,6 +138,17 @@ void testOmpCreation(void) {
   mlirExecutionEngineDestroy(jit);
   mlirModuleDestroy(module);
   mlirContextDestroy(ctx);
+}
+
+// The JIT reads the options that LLVMParseCommandLineOptions sets.
+// CHECK-LABEL: Running test 'testLibraryOptions'
+void testLibraryOptions(void) {
+  const char *argv[] = {"execution_engine", "-print-after-isel"};
+  LLVMParseCommandLineOptions(2, argv, "");
+  // Order the dump on stderr after the test label.
+  fflush(stdout);
+  // CHECK: # After Instruction Selection:
+  testSimpleExecution();
 }
 
 int main(void) {
@@ -141,5 +161,6 @@ int main(void) {
 
   TEST(testSimpleExecution);
   TEST(testOmpCreation);
+  TEST(testLibraryOptions);
   return 0;
 }

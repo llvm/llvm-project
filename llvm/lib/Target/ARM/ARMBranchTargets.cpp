@@ -77,7 +77,8 @@ bool ARMBranchTargets::runOnMachineFunction(MachineFunction &MF) {
     // modes. These modes do not support PACBTI. As a result, BTI instructions
     // are not added in the destination blocks.
 
-    if (IsFirstBB || MBB.hasAddressTaken() || MBB.isEHPad()) {
+    if (IsFirstBB || MBB.isMachineBlockAddressTaken() ||
+        MBB.isIRBlockAddressTaken() || MBB.isEHPad()) {
       addBTI(TII, MBB, IsFirstBB);
       MadeChange = true;
     }
@@ -99,9 +100,7 @@ void ARMBranchTargets::addBTI(const ARMInstrInfo &TII, MachineBasicBlock &MBB,
   unsigned MIFlags = 0;
 
   // Skip meta instructions, including EH labels
-  auto MBBI = llvm::find_if_not(MBB.instrs(), [](const MachineInstr &MI) {
-    return MI.isMetaInstruction();
-  });
+  auto MBBI = skipMetaInstructionsForward(MBB.instr_begin(), MBB.instr_end());
 
   // If this is the first BB in a function, check if it starts with a PAC
   // instruction and in that case remove the PAC instruction.

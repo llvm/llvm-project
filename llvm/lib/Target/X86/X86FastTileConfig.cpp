@@ -20,7 +20,6 @@
 #include "X86.h"
 #include "X86InstrBuilder.h"
 #include "X86MachineFunctionInfo.h"
-#include "X86RegisterInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -29,26 +28,31 @@
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
-#include "llvm/InitializePasses.h"
 
 using namespace llvm;
 
-#define DEBUG_TYPE "fasttileconfig"
+#define DEBUG_TYPE "x86-fast-tile-config"
 
 namespace {
 
-class X86FastTileConfig : public MachineFunctionPass {
+class X86FastTileConfigImpl {
+public:
+  bool runOnMachineFunction(MachineFunction &MF);
+
+private:
   // context
-  MachineFunction *MF = nullptr;
+  const X86Subtarget *ST = nullptr;
   const TargetInstrInfo *TII = nullptr;
   MachineRegisterInfo *MRI = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
   X86MachineFunctionInfo *X86FI = nullptr;
 
   bool configBasicBlock(MachineBasicBlock &MBB);
+};
 
+class X86FastTileConfigLegacy : public MachineFunctionPass {
 public:
-  X86FastTileConfig() : MachineFunctionPass(ID) {}
+  X86FastTileConfigLegacy() : MachineFunctionPass(ID) {}
 
   /// Return the pass name.
   StringRef getPassName() const override {
@@ -64,8 +68,7 @@ public:
   bool runOnMachineFunction(MachineFunction &MFunc) override;
 
   MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().set(
-        MachineFunctionProperties::Property::NoPHIs);
+    return MachineFunctionProperties().setNoPHIs();
   }
 
   static char ID;
@@ -73,11 +76,11 @@ public:
 
 } // end anonymous namespace
 
-char X86FastTileConfig::ID = 0;
+char X86FastTileConfigLegacy::ID = 0;
 
-INITIALIZE_PASS_BEGIN(X86FastTileConfig, DEBUG_TYPE,
+INITIALIZE_PASS_BEGIN(X86FastTileConfigLegacy, DEBUG_TYPE,
                       "Fast Tile Register Configure", false, false)
-INITIALIZE_PASS_END(X86FastTileConfig, DEBUG_TYPE,
+INITIALIZE_PASS_END(X86FastTileConfigLegacy, DEBUG_TYPE,
                     "Fast Tile Register Configure", false, false)
 
 static bool isTileDef(MachineRegisterInfo *MRI, MachineInstr &MI) {
@@ -92,11 +95,12 @@ static bool isTileDef(MachineRegisterInfo *MRI, MachineInstr &MI) {
 
   if (MO.isReg()) {
     Register Reg = MO.getReg();
-    // FIXME it may be used after Greedy RA and the physical
+    // FIXME: It may be used after Greedy RA and the physical
     // register is not rewritten yet.
-    if (Reg.isVirtual() &&
-        MRI->getRegClass(Reg)->getID() == X86::TILERegClassID)
-      return true;
+    if (Reg.isVirtual()) {
+      if (MRI->getRegClass(Reg)->getID() == X86::TILERegClassID)
+        return true;
+    }
     if (Reg >= X86::TMM0 && Reg <= X86::TMM7)
       return true;
   }
@@ -104,9 +108,15 @@ static bool isTileDef(MachineRegisterInfo *MRI, MachineInstr &MI) {
   return false;
 }
 
+static unsigned getTMMIndex(Register Reg) {
+  if (Reg >= X86::TMM0 && Reg <= X86::TMM7)
+    return Reg - X86::TMM0;
+  llvm_unreachable("Invalid Tmm Reg!");
+}
+
 // PreTileConfig should configure the tile registers based on basic
 // block.
-bool X86FastTileConfig::configBasicBlock(MachineBasicBlock &MBB) {
+bool X86FastTileConfigImpl::configBasicBlock(MachineBasicBlock &MBB) {
   bool Change = false;
   SmallVector<std::pair<unsigned, ShapeT>, 6> ShapeInfos;
   for (MachineInstr &MI : reverse(MBB)) {
@@ -115,12 +125,19 @@ bool X86FastTileConfig::configBasicBlock(MachineBasicBlock &MBB) {
     // AMX instructions that define tile register.
     if (MI.getOpcode() != X86::PLDTILECFGV) {
       MachineOperand &Row = MI.getOperand(1);
+      unsigned TMMIdx = getTMMIndex(MI.getOperand(0).getReg());
       MachineOperand &Col = MI.getOperand(2);
-      unsigned TMMIdx = MI.getOperand(0).getReg() - X86::TMM0;
       ShapeInfos.push_back({TMMIdx, ShapeT(&Row, &Col)});
     } else { // PLDTILECFGV
       // Rewrite the shape information to memory. Stack slot should have
       // been initialized to zero in pre config.
+      // ACE Palette 2 uses fixed tile dimensions (16x64), so skip writing
+      // shapes - bytes 1-63 must remain zero for ACE.
+      if (X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA) {
+        ShapeInfos.clear();
+        Change = true;
+        continue;
+      }
       int SS = MI.getOperand(0).getIndex(); // tile config stack slot.
       for (auto &ShapeInfo : ShapeInfos) {
         DebugLoc DL;
@@ -161,19 +178,20 @@ bool X86FastTileConfig::configBasicBlock(MachineBasicBlock &MBB) {
     }
   }
 
-  if (Change)
-    X86FI->setHasVirtualTileReg(true);
-
   return Change;
 }
 
-bool X86FastTileConfig::runOnMachineFunction(MachineFunction &MFunc) {
-  MF = &MFunc;
-  MRI = &MFunc.getRegInfo();
-  const TargetSubtargetInfo *ST = &MFunc.getSubtarget<X86Subtarget>();
-  TRI = ST->getRegisterInfo();
-  TII = MFunc.getSubtarget().getInstrInfo();
+bool X86FastTileConfigImpl::runOnMachineFunction(MachineFunction &MFunc) {
   X86FI = MFunc.getInfo<X86MachineFunctionInfo>();
+  // Early exit in the common case of non-AMX/ACE code.
+  if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA &&
+      X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
+    return false;
+
+  MRI = &MFunc.getRegInfo();
+  ST = &MFunc.getSubtarget<X86Subtarget>();
+  TRI = ST->getRegisterInfo();
+  TII = ST->getInstrInfo();
   bool Change = false;
 
   // Loop over all of the basic blocks, eliminating virtual register references
@@ -183,6 +201,19 @@ bool X86FastTileConfig::runOnMachineFunction(MachineFunction &MFunc) {
   return Change;
 }
 
-FunctionPass *llvm::createX86FastTileConfigPass() {
-  return new X86FastTileConfig();
+FunctionPass *llvm::createX86FastTileConfigLegacyPass() {
+  return new X86FastTileConfigLegacy();
+}
+
+bool X86FastTileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
+  X86FastTileConfigImpl Impl;
+  return Impl.runOnMachineFunction(MF);
+}
+
+PreservedAnalyses
+X86FastTileConfigPass::run(MachineFunction &MF,
+                           MachineFunctionAnalysisManager &MFAM) {
+  X86FastTileConfigImpl Impl;
+  Impl.runOnMachineFunction(MF);
+  return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
 }

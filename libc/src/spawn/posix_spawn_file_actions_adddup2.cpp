@@ -9,13 +9,14 @@
 #include "posix_spawn_file_actions_adddup2.h"
 
 #include "file_actions.h"
-#include "src/__support/CPP/new.h"
+#include "hdr/errno_macros.h"
+#include "src/__support/checked_ptr.h"
 #include "src/__support/common.h"
+#include "src/__support/macros/config.h"
 
-#include <errno.h>
 #include <spawn.h>
 
-namespace LIBC_NAMESPACE {
+namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, posix_spawn_file_actions_adddup2,
                    (posix_spawn_file_actions_t * actions, int fd, int newfd)) {
@@ -24,13 +25,12 @@ LLVM_LIBC_FUNCTION(int, posix_spawn_file_actions_adddup2,
   if (fd < 0 || newfd < 0)
     return EBADF;
 
-  AllocChecker ac;
-  auto *act = new (ac) SpawnFileDup2Action(fd, newfd);
-  if (!ac)
+  auto act = make_unique<SpawnFileDup2Action>(fd, newfd);
+  if (!act)
     return ENOMEM;
-  BaseSpawnFileAction::add_action(actions, act);
+  BaseSpawnFileAction::add_action(actions, act.take_unique());
 
   return 0;
 }
 
-} // namespace LIBC_NAMESPACE
+} // namespace LIBC_NAMESPACE_DECL

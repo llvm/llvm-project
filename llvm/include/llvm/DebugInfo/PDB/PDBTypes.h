@@ -129,6 +129,8 @@ enum class PDB_Machine {
   Amd64 = 0x8664,
   Arm = 0x1C0,
   Arm64 = 0xaa64,
+  Arm64EC = 0xa641,
+  Arm64X = 0xa64e,
   ArmNT = 0x1C4,
   Ebc = 0xEBC,
   x86 = 0x14C,
@@ -510,7 +512,9 @@ struct Variant {
 
 #define VARIANT_APSINT(Enum, NumBits, IsUnsigned)                              \
   case PDB_VariantType::Enum:                                                  \
-    return APSInt(APInt(NumBits, Value.Enum), IsUnsigned);
+    return APSInt(                                                             \
+        APInt(NumBits, static_cast<uint64_t>(Value.Enum), !IsUnsigned),        \
+        IsUnsigned);
 
   APSInt toAPSInt() const {
     switch (Type) {
@@ -595,17 +599,10 @@ struct Variant {
 } // end namespace pdb
 } // end namespace llvm
 
-namespace std {
-
-template <> struct hash<llvm::pdb::PDB_SymType> {
-  using argument_type = llvm::pdb::PDB_SymType;
-  using result_type = std::size_t;
-
-  result_type operator()(const argument_type &Arg) const {
+template <> struct std::hash<llvm::pdb::PDB_SymType> {
+  std::size_t operator()(const llvm::pdb::PDB_SymType &Arg) const {
     return std::hash<int>()(static_cast<int>(Arg));
   }
 };
-
-} // end namespace std
 
 #endif // LLVM_DEBUGINFO_PDB_PDBTYPES_H

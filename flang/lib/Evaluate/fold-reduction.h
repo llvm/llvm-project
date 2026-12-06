@@ -15,12 +15,12 @@ namespace Fortran::evaluate {
 
 // DOT_PRODUCT
 template <typename T>
-static Expr<T> FoldDotProduct(
-    FoldingContext &context, FunctionRef<T> &&funcRef) {
+Expr<T> FoldDotProduct(FoldingContext &context, FunctionRef<T> &&funcRef) {
   using Element = typename Constant<T>::Element;
+  const int kind{funcRef.kind()};
   auto args{funcRef.arguments()};
   CHECK(args.size() == 2);
-  Folder<T> folder{context};
+  Folder<T> folder{kind, context};
   Constant<T> *va{folder.Folding(args[0])};
   Constant<T> *vb{folder.Folding(args[1])};
   if (va && vb) {
@@ -31,7 +31,7 @@ static Expr<T> FoldDotProduct(
           va->size(), vb->size());
       return MakeInvalidIntrinsic(std::move(funcRef));
     }
-    Element sum{};
+    Element sum{Element::Zero(kind)};
     bool overflow{false};
     if constexpr (T::category == TypeCategory::Complex) {
       std::vector<Element> conjugates;
@@ -39,66 +39,76 @@ static Expr<T> FoldDotProduct(
         conjugates.emplace_back(x.CONJG());
       }
       Constant<T> conjgA{
-          std::move(conjugates), ConstantSubscripts{va->shape()}};
+          kind, std::move(conjugates), ConstantSubscripts{va->shape()}};
       Expr<T> products{Fold(
           context, Expr<T>{std::move(conjgA)} * Expr<T>{Constant<T>{*vb}})};
-      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(products))};
-      Element correction{}; // Use Kahan summation for greater precision.
+      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(kind, products))};
+      [[maybe_unused]] Element correction{Element::Zero(kind)};
       const auto &rounding{context.targetCharacteristics().roundingMode()};
       for (const Element &x : cProducts.values()) {
-        auto next{correction.Add(x, rounding)};
-        overflow |= next.flags.test(RealFlag::Overflow);
-        auto added{sum.Add(next.value, rounding)};
-        overflow |= added.flags.test(RealFlag::Overflow);
-        correction = added.value.Subtract(sum, rounding)
-                         .value.Subtract(next.value, rounding)
-                         .value;
-        sum = std::move(added.value);
+        if constexpr (useKahanSummation) {
+          auto added{sum.KahanSummation(x, correction, rounding)};
+          overflow |= added.flags.test(RealFlag::Overflow);
+          sum = added.value;
+        } else {
+          auto added{sum.Add(x, rounding)};
+          overflow |= added.flags.test(RealFlag::Overflow);
+          sum = added.value;
+        }
       }
     } else if constexpr (T::category == TypeCategory::Logical) {
       Expr<T> conjunctions{Fold(context,
-          Expr<T>{LogicalOperation<T::kind>{LogicalOperator::And,
+          Expr<T>{LogicalOperation{LogicalOperator::And,
               Expr<T>{Constant<T>{*va}}, Expr<T>{Constant<T>{*vb}}}})};
-      Constant<T> &cConjunctions{DEREF(UnwrapConstantValue<T>(conjunctions))};
+      Constant<T> &cConjunctions{
+          DEREF(UnwrapConstantValue<T>(kind, conjunctions))};
       for (const Element &x : cConjunctions.values()) {
         if (x.IsTrue()) {
-          sum = Element{true};
+          sum = Element{kind, true};
           break;
         }
       }
     } else if constexpr (T::category == TypeCategory::Integer) {
       Expr<T> products{
           Fold(context, Expr<T>{Constant<T>{*va}} * Expr<T>{Constant<T>{*vb}})};
-      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(products))};
+      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(kind, products))};
       for (const Element &x : cProducts.values()) {
         auto next{sum.AddSigned(x)};
         overflow |= next.overflow;
         sum = std::move(next.value);
       }
+    } else if constexpr (T::category == TypeCategory::Unsigned) {
+      Expr<T> products{
+          Fold(context, Expr<T>{Constant<T>{*va}} * Expr<T>{Constant<T>{*vb}})};
+      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(kind, products))};
+      for (const Element &x : cProducts.values()) {
+        sum = sum.AddUnsigned(x).value;
+      }
     } else {
       static_assert(T::category == TypeCategory::Real);
       Expr<T> products{
           Fold(context, Expr<T>{Constant<T>{*va}} * Expr<T>{Constant<T>{*vb}})};
-      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(products))};
-      Element correction{}; // Use Kahan summation for greater precision.
+      Constant<T> &cProducts{DEREF(UnwrapConstantValue<T>(kind, products))};
+      [[maybe_unused]] Element correction{Element::Zero(kind)};
       const auto &rounding{context.targetCharacteristics().roundingMode()};
       for (const Element &x : cProducts.values()) {
-        auto next{correction.Add(x, rounding)};
-        overflow |= next.flags.test(RealFlag::Overflow);
-        auto added{sum.Add(next.value, rounding)};
-        overflow |= added.flags.test(RealFlag::Overflow);
-        correction = added.value.Subtract(sum, rounding)
-                         .value.Subtract(next.value, rounding)
-                         .value;
-        sum = std::move(added.value);
+        if constexpr (useKahanSummation) {
+          auto added{sum.KahanSummation(x, correction, rounding)};
+          overflow |= added.flags.test(RealFlag::Overflow);
+          sum = added.value;
+        } else {
+          auto added{sum.Add(x, rounding)};
+          overflow |= added.flags.test(RealFlag::Overflow);
+          sum = added.value;
+        }
       }
     }
     if (overflow) {
-      context.messages().Say(
+      context.Warn(common::UsageWarning::FoldingException,
           "DOT_PRODUCT of %s data overflowed during computation"_warn_en_US,
-          T::AsFortran());
+          T{kind}.AsFortran());
     }
-    return Expr<T>{Constant<T>{std::move(sum)}};
+    return MakeConstantExpr<T>(kind, std::move(sum));
   }
   return Expr<T>{std::move(funcRef)};
 }
@@ -123,14 +133,14 @@ template <typename T> struct ArrayAndMask {
   Constant<LogicalResult> mask;
 };
 template <typename T>
-static std::optional<ArrayAndMask<T>> ProcessReductionArgs(
+std::optional<ArrayAndMask<T>> ProcessReductionArgs(int kind,
     FoldingContext &context, ActualArguments &arg, std::optional<int> &dim,
     int arrayIndex, std::optional<int> dimIndex = std::nullopt,
     std::optional<int> maskIndex = std::nullopt) {
   if (arg.empty()) {
     return std::nullopt;
   }
-  Constant<T> *folded{Folder<T>{context}.Folding(arg[arrayIndex])};
+  Constant<T> *folded{Folder<T>{kind, context}.Folding(arg[arrayIndex])};
   if (!folded || folded->Rank() < 1) {
     return std::nullopt;
   }
@@ -144,8 +154,8 @@ static std::optional<ArrayAndMask<T>> ProcessReductionArgs(
     if (const Constant<LogicalResult> *origMask{
             GetReductionMASK(arg[*maskIndex], folded->shape(), context)}) {
       if (auto scalarMask{origMask->GetScalarValue()}) {
-        maskElement =
-            std::vector<Scalar<LogicalResult>>(n, scalarMask->IsTrue());
+        maskElement = std::vector<Scalar<LogicalResult>>(
+            n, Scalar<LogicalResult>{LogicalResultKind, scalarMask->IsTrue()});
       } else {
         maskElement = origMask->values();
       }
@@ -153,11 +163,12 @@ static std::optional<ArrayAndMask<T>> ProcessReductionArgs(
       return std::nullopt;
     }
   } else {
-    maskElement = std::vector<Scalar<LogicalResult>>(n, true);
+    maskElement = std::vector<Scalar<LogicalResult>>(
+        n, Scalar<LogicalResult>{LogicalResultKind, true});
   }
   return ArrayAndMask<T>{Constant<T>(*folded),
-      Constant<LogicalResult>{
-          std::move(maskElement), ConstantSubscripts{folded->shape()}}};
+      Constant<LogicalResult>{LogicalResultKind, std::move(maskElement),
+          ConstantSubscripts{folded->shape()}}};
 }
 
 // Generalized reduction to an array of one dimension fewer (w/ DIM=)
@@ -165,7 +176,7 @@ static std::optional<ArrayAndMask<T>> ProcessReductionArgs(
 // operator()(Scalar<T> &, const ConstantSubscripts &, bool first)
 // and Done(Scalar<T> &).
 template <typename T, typename ACCUMULATOR, typename ARRAY>
-static Constant<T> DoReduction(const Constant<ARRAY> &array,
+Constant<T> DoReduction(int kind, const Constant<ARRAY> &array,
     const Constant<LogicalResult> &mask, std::optional<int> &dim,
     const Scalar<T> &identity, ACCUMULATOR &accumulator) {
   ConstantSubscripts at{array.lbounds()};
@@ -182,25 +193,27 @@ static Constant<T> DoReduction(const Constant<ARRAY> &array,
     ConstantSubscript &maskDimAt{maskAt[*dim - 1]};
     ConstantSubscript maskDimLbound{maskDimAt};
     for (auto n{GetSize(resultShape)}; n-- > 0;
-         IncrementSubscripts(at, array.shape()),
-         IncrementSubscripts(maskAt, mask.shape())) {
-      dimAt = dimLbound;
-      maskDimAt = maskDimLbound;
+         array.IncrementSubscripts(at), mask.IncrementSubscripts(maskAt)) {
       elements.push_back(identity);
-      bool firstUnmasked{true};
-      for (ConstantSubscript j{0}; j < dimExtent; ++j, ++dimAt, ++maskDimAt) {
-        if (mask.At(maskAt).IsTrue()) {
-          accumulator(elements.back(), at, firstUnmasked);
-          firstUnmasked = false;
+      if (dimExtent > 0) {
+        dimAt = dimLbound;
+        maskDimAt = maskDimLbound;
+        bool firstUnmasked{true};
+        for (ConstantSubscript j{0}; j < dimExtent; ++j, ++dimAt, ++maskDimAt) {
+          if (mask.At(maskAt).IsTrue()) {
+            accumulator(elements.back(), at, firstUnmasked);
+            firstUnmasked = false;
+          }
         }
+        --dimAt, --maskDimAt;
       }
       accumulator.Done(elements.back());
     }
   } else { // no DIM=, result is scalar
     elements.push_back(identity);
     bool firstUnmasked{true};
-    for (auto n{array.size()}; n-- > 0; IncrementSubscripts(at, array.shape()),
-         IncrementSubscripts(maskAt, mask.shape())) {
+    for (auto n{array.size()}; n-- > 0;
+         array.IncrementSubscripts(at), mask.IncrementSubscripts(maskAt)) {
       if (mask.At(maskAt).IsTrue()) {
         accumulator(elements.back(), at, firstUnmasked);
         firstUnmasked = false;
@@ -209,19 +222,21 @@ static Constant<T> DoReduction(const Constant<ARRAY> &array,
     accumulator.Done(elements.back());
   }
   if constexpr (T::category == TypeCategory::Character) {
-    return {static_cast<ConstantSubscript>(identity.size()),
+    return {kind, static_cast<ConstantSubscript>(identity.size()),
         std::move(elements), std::move(resultShape)};
   } else {
-    return {std::move(elements), std::move(resultShape)};
+    return {kind, std::move(elements), std::move(resultShape)};
   }
 }
 
 // MAXVAL & MINVAL
 template <typename T, bool ABS = false> class MaxvalMinvalAccumulator {
 public:
-  MaxvalMinvalAccumulator(
-      RelationalOperator opr, FoldingContext &context, const Constant<T> &array)
-      : opr_{opr}, context_{context}, array_{array} {};
+  constexpr int kind() const { return kind_; }
+
+  MaxvalMinvalAccumulator(int kind, RelationalOperator opr,
+      FoldingContext &context, const Constant<T> &array)
+      : kind_{kind}, opr_{opr}, context_{context}, array_{array} {};
   void operator()(Scalar<T> &element, const ConstantSubscripts &at,
       [[maybe_unused]] bool firstUnmasked) const {
     auto aAt{array_.At(at)};
@@ -236,10 +251,11 @@ public:
         return;
       }
     }
-    Expr<LogicalResult> test{PackageRelation(
-        opr_, Expr<T>{Constant<T>{aAt}}, Expr<T>{Constant<T>{element}})};
+    Expr<LogicalResult> test{
+        PackageRelation(opr_, MakeConstantExpr<T>(kind(), aAt),
+            MakeConstantExpr<T>(kind(), element))};
     auto folded{GetScalarConstantValue<LogicalResult>(
-        test.Rewrite(context_, std::move(test)))};
+        LogicalResultKind, test.Rewrite(context_, std::move(test)))};
     CHECK(folded.has_value());
     if (folded->IsTrue()) {
       element = aAt;
@@ -248,24 +264,28 @@ public:
   void Done(Scalar<T> &) const {}
 
 private:
+  int kind_;
   RelationalOperator opr_;
   FoldingContext &context_;
   const Constant<T> &array_;
 };
 
 template <typename T>
-static Expr<T> FoldMaxvalMinval(FoldingContext &context, FunctionRef<T> &&ref,
+Expr<T> FoldMaxvalMinval(FoldingContext &context, FunctionRef<T> &&ref,
     RelationalOperator opr, const Scalar<T> &identity) {
   static_assert(T::category == TypeCategory::Integer ||
+      T::category == TypeCategory::Unsigned ||
       T::category == TypeCategory::Real ||
       T::category == TypeCategory::Character);
+  const int kind{ref.kind()};
   std::optional<int> dim;
-  if (std::optional<ArrayAndMask<T>> arrayAndMask{
-          ProcessReductionArgs<T>(context, ref.arguments(), dim,
-              /*ARRAY=*/0, /*DIM=*/1, /*MASK=*/2)}) {
-    MaxvalMinvalAccumulator accumulator{opr, context, arrayAndMask->array};
-    return Expr<T>{DoReduction<T>(
-        arrayAndMask->array, arrayAndMask->mask, dim, identity, accumulator)};
+  if (std::optional<ArrayAndMask<T>> arrayAndMask{ProcessReductionArgs<T>(kind,
+          context, ref.arguments(), dim, /*ARRAY=*/0, /*DIM=*/1,
+          /*MASK=*/2)}) {
+    MaxvalMinvalAccumulator<T> accumulator{
+        kind, opr, context, arrayAndMask->array};
+    return Expr<T>{DoReduction<T>(kind, arrayAndMask->array, arrayAndMask->mask,
+        dim, identity, accumulator)};
   }
   return Expr<T>{std::move(ref)};
 }
@@ -280,6 +300,8 @@ public:
       auto prod{element.MultiplySigned(array_.At(at))};
       overflow_ |= prod.SignedMultiplicationOverflowed();
       element = prod.lower;
+    } else if constexpr (T::category == TypeCategory::Unsigned) {
+      element = element.MultiplyUnsigned(array_.At(at)).lower;
     } else { // Real & Complex
       auto prod{element.Multiply(array_.At(at))};
       overflow_ |= prod.flags.test(RealFlag::Overflow);
@@ -295,21 +317,23 @@ private:
 };
 
 template <typename T>
-static Expr<T> FoldProduct(
+Expr<T> FoldProduct(
     FoldingContext &context, FunctionRef<T> &&ref, Scalar<T> identity) {
   static_assert(T::category == TypeCategory::Integer ||
+      T::category == TypeCategory::Unsigned ||
       T::category == TypeCategory::Real ||
       T::category == TypeCategory::Complex);
+  const int kind{ref.kind()};
   std::optional<int> dim;
   if (std::optional<ArrayAndMask<T>> arrayAndMask{
-          ProcessReductionArgs<T>(context, ref.arguments(), dim,
+          ProcessReductionArgs<T>(kind, context, ref.arguments(), dim,
               /*ARRAY=*/0, /*DIM=*/1, /*MASK=*/2)}) {
     ProductAccumulator accumulator{arrayAndMask->array};
-    auto result{Expr<T>{DoReduction<T>(
-        arrayAndMask->array, arrayAndMask->mask, dim, identity, accumulator)}};
+    auto result{Expr<T>{DoReduction<T>(kind, arrayAndMask->array,
+        arrayAndMask->mask, dim, identity, accumulator)}};
     if (accumulator.overflow()) {
-      context.messages().Say(
-          "PRODUCT() of %s data overflowed"_warn_en_US, T::AsFortran());
+      context.Warn(common::UsageWarning::FoldingException,
+          "PRODUCT() of %s data overflowed"_warn_en_US, T{kind}.AsFortran());
     }
     return result;
   }
@@ -322,60 +346,61 @@ template <typename T> class SumAccumulator {
 
 public:
   SumAccumulator(const Constant<T> &array, Rounding rounding)
-      : array_{array}, rounding_{rounding} {}
+      : kind_{array.kind()}, array_{array}, rounding_{rounding},
+        correction_{Element::Zero(array.kind())} {}
   void operator()(
       Element &element, const ConstantSubscripts &at, bool /*first*/) {
     if constexpr (T::category == TypeCategory::Integer) {
       auto sum{element.AddSigned(array_.At(at))};
       overflow_ |= sum.overflow;
       element = sum.value;
+    } else if constexpr (T::category == TypeCategory::Unsigned) {
+      element = element.AddUnsigned(array_.At(at)).value;
     } else { // Real & Complex: use Kahan summation
-      auto next{array_.At(at).Add(correction_, rounding_)};
-      overflow_ |= next.flags.test(RealFlag::Overflow);
-      auto sum{element.Add(next.value, rounding_)};
+      auto sum{element.KahanSummation(array_.At(at), correction_, rounding_)};
       overflow_ |= sum.flags.test(RealFlag::Overflow);
-      // correction = (sum - element) - next; algebraically zero
-      correction_ = sum.value.Subtract(element, rounding_)
-                        .value.Subtract(next.value, rounding_)
-                        .value;
       element = sum.value;
     }
   }
   bool overflow() const { return overflow_; }
   void Done([[maybe_unused]] Element &element) {
-    if constexpr (T::category != TypeCategory::Integer) {
+    if constexpr (T::category != TypeCategory::Integer &&
+        T::category != TypeCategory::Unsigned) {
       auto corrected{element.Add(correction_, rounding_)};
       overflow_ |= corrected.flags.test(RealFlag::Overflow);
-      correction_ = Scalar<T>{};
+      correction_ = Element::Zero(kind_);
       element = corrected.value;
     }
   }
 
 private:
+  int kind_;
   const Constant<T> &array_;
   Rounding rounding_;
   bool overflow_{false};
-  Element correction_{};
+  Element correction_;
 };
 
 template <typename T>
-static Expr<T> FoldSum(FoldingContext &context, FunctionRef<T> &&ref) {
+Expr<T> FoldSum(FoldingContext &context, FunctionRef<T> &&ref) {
   static_assert(T::category == TypeCategory::Integer ||
+      T::category == TypeCategory::Unsigned ||
       T::category == TypeCategory::Real ||
       T::category == TypeCategory::Complex);
   using Element = typename Constant<T>::Element;
+  const int kind{ref.kind()};
   std::optional<int> dim;
-  Element identity{};
+  Element identity{Element::Zero(kind)};
   if (std::optional<ArrayAndMask<T>> arrayAndMask{
-          ProcessReductionArgs<T>(context, ref.arguments(), dim,
+          ProcessReductionArgs<T>(kind, context, ref.arguments(), dim,
               /*ARRAY=*/0, /*DIM=*/1, /*MASK=*/2)}) {
     SumAccumulator accumulator{
         arrayAndMask->array, context.targetCharacteristics().roundingMode()};
-    auto result{Expr<T>{DoReduction<T>(
-        arrayAndMask->array, arrayAndMask->mask, dim, identity, accumulator)}};
+    auto result{Expr<T>{DoReduction<T>(kind, arrayAndMask->array,
+        arrayAndMask->mask, dim, identity, accumulator)}};
     if (accumulator.overflow()) {
-      context.messages().Say(
-          "SUM() of %s data overflowed"_warn_en_US, T::AsFortran());
+      context.Warn(common::UsageWarning::FoldingException,
+          "SUM() of %s data overflowed"_warn_en_US, T{kind}.AsFortran());
     }
     return result;
   }

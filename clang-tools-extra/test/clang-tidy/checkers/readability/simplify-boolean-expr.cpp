@@ -246,6 +246,30 @@ void operator_and() {
   }
 }
 
+bool sideEffect();
+__attribute__((pure)) bool noSideEffect();
+
+void side_effects(volatile bool v) {
+  bool r1 = sideEffect() || true;
+  // CHECK-MESSAGES: :[[@LINE-1]]:29: warning: {{.*}} to boolean operator
+  // CHECK-MESSAGES: :[[@LINE-2]]:13: note: left operand may have side effects and cannot be removed
+  // CHECK-FIXES: bool r1 = sideEffect() || true;
+  bool r2 = sideEffect() && false;
+  // CHECK-MESSAGES: :[[@LINE-1]]:29: warning: {{.*}} to boolean operator
+  // CHECK-MESSAGES: :[[@LINE-2]]:13: note: left operand may have side effects and cannot be removed
+  // CHECK-FIXES: bool r2 = sideEffect() && false;
+  bool r3 = v || true;
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: {{.*}} to boolean operator
+  // CHECK-MESSAGES: :[[@LINE-2]]:13: note: left operand may have side effects and cannot be removed
+  // CHECK-FIXES: bool r3 = v || true;
+  bool r4 = true || sideEffect();
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: {{.*}} to boolean operator
+  // CHECK-FIXES: bool r4 = true;
+  bool r5 = noSideEffect() || true;
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: {{.*}} to boolean operator
+  // CHECK-FIXES: bool r5 = true;
+}
+
 void ternary_operator() {
   int i = 0;
   bool bd = (i > 20) ? true : false;
@@ -352,6 +376,23 @@ bool conditional_return_statements(int i) {
 // CHECK-MESSAGES: :[[@LINE-2]]:22: warning: {{.*}} in conditional return statement
 // CHECK-FIXES:      {{^}}  return i == 0;{{$}}
 // CHECK-FIXES-NEXT: {{^}$}}
+
+bool conditional_return_statements_no_fix_1(int i) {
+  if (i == 0) return true;
+  // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: {{.*}} in conditional return statement
+  // CHECK-MESSAGES: :[[@LINE-2]]:7: note: conditions that can be simplified
+  // comment
+  return false;
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: note: return statement that can be simplified
+}
+
+bool conditional_return_statements_no_fix_2(int i) {
+  if (i == 0) return true;
+  // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: {{.*}} in conditional return statement
+  // CHECK-MESSAGES: :[[@LINE-2]]:7: note: conditions that can be simplified
+  // comment
+  else return false;
+}
 
 bool conditional_return_statements_then_expr(int i, int j) {
   if (i == j) return (i == 0); else return false;
@@ -1002,7 +1043,7 @@ bool expr_with_cleanups(A &S) {
   return true;
 }
 // CHECK-MESSAGES: :[[@LINE-4]]:12: warning: {{.*}} in conditional return
-// CHECK-FIXES: S == (A)S;{{$}}
+// CHECK-FIXES: return S == (A)S;{{$}}
 
 template <bool B>
 void ignoreInstantiations() {

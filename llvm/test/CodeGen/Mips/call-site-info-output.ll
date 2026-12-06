@@ -1,15 +1,24 @@
+;; TODO: Add -enable-new-pm
 ;; Test mips32:
 ; RUN: llc -mtriple=mips-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
 ; RUN: llc -mtriple=mips-linux-gnu -emit-call-site-info -x='mir' -run-pass=finalize-isel -o -| FileCheck %s
+; RUN: llc -mtriple=mips-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
+; RUN: llc -mtriple=mips-linux-gnu -emit-call-site-info -x='mir' -passes=finalize-isel -o -| FileCheck %s
 ;; Test mips64:
 ; RUN: llc -mtriple=mips64-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
 ; RUN: llc -mtriple=mips64-linux-gnu -emit-call-site-info -x='mir' -run-pass=finalize-isel -o -| FileCheck %s --check-prefix=CHECK64
+; RUN: llc -mtriple=mips64-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
+; RUN: llc -mtriple=mips64-linux-gnu -emit-call-site-info -x='mir' -passes=finalize-isel -o -| FileCheck %s --check-prefix=CHECK64
 ;; Test mipsel:
 ; RUN: llc -mtriple=mipsel-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
 ; RUN: llc -mtriple=mipsel-linux-gnu -emit-call-site-info -x='mir' -run-pass=finalize-isel -o -| FileCheck %s
+; RUN: llc -mtriple=mipsel-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
+; RUN: llc -mtriple=mipsel-linux-gnu -emit-call-site-info -x='mir' -passes=finalize-isel -o -| FileCheck %s
 ;; Test mips64el:
 ; RUN: llc -mtriple=mips64el-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
 ; RUN: llc -mtriple=mips64el-linux-gnu -emit-call-site-info -x='mir' -run-pass=finalize-isel -o -| FileCheck %s --check-prefix=CHECK64
+; RUN: llc -mtriple=mips64el-linux-gnu -emit-call-site-info %s -stop-before=finalize-isel -o -| \
+; RUN: llc -mtriple=mips64el-linux-gnu -emit-call-site-info -x='mir' -passes=finalize-isel -o -| FileCheck %s --check-prefix=CHECK64
 
 ;; Test call site info MIR parser and printer. Parser assertions and machine
 ;; verifier will check the rest.
@@ -30,17 +39,17 @@
 ; CHECK: name: fn2
 ; CHECK: callSites:
 ; CHECK-NEXT: bb: {{.*}}, offset: {{.*}}, fwdArgRegs:
-; CHECK-NEXT:   arg: 0, reg: '$a0'
-; CHECK-NEXT:   arg: 1, reg: '$a1'
-; CHECK-NEXT:   arg: 2, reg: '$a2'
+; CHECK-NEXT:   arg: 0, reg: '$r4'
+; CHECK-NEXT:   arg: 1, reg: '$r5'
+; CHECK-NEXT:   arg: 2, reg: '$r6'
 
 ;; Test mips64 and mips64el:
 ; CHECK64: name: fn2
 ; CHECK64: callSites:
 ; CHECK64-NEXT: bb: {{.*}}, offset: {{.*}}, fwdArgRegs:
-; CHECK64-NEXT:   arg: 0, reg: '$a0_64'
-; CHECK64-NEXT:   arg: 1, reg: '$a1_64'
-; CHECK64-NEXT:   arg: 2, reg: '$a2_64'
+; CHECK64-NEXT:   arg: 0, reg: '$r4_64'
+; CHECK64-NEXT:   arg: 1, reg: '$r5_64'
+; CHECK64-NEXT:   arg: 2, reg: '$r6_64'
 
 ; ModuleID = 'test/CodeGen/Mips/call-site-info-output.c'
 source_filename = "test/CodeGen/Mips/call-site-info-output.c"

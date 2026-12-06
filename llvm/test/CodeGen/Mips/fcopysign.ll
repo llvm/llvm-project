@@ -1,12 +1,12 @@
-; RUN: llc  < %s -verify-machineinstrs -march=mipsel -mcpu=mips32 \
+; RUN: llc  < %s -verify-machineinstrs -mtriple=mipsel -mcpu=mips32 \
 ; RUN:   | FileCheck %s -check-prefix=32
-; RUN: llc  < %s -verify-machineinstrs -march=mipsel -mcpu=mips32r2 \
+; RUN: llc  < %s -verify-machineinstrs -mtriple=mipsel -mcpu=mips32r2 \
 ; RUN:   | FileCheck %s -check-prefix=32R2
-; RUN: llc  < %s -verify-machineinstrs -march=mips64el -mcpu=mips4 -target-abi=n64 \
+; RUN: llc  < %s -verify-machineinstrs -mtriple=mips64el -mcpu=mips4 -target-abi=n64 \
 ; RUN:   | FileCheck %s -check-prefix=64
-; RUN: llc  < %s -verify-machineinstrs -march=mips64el -mcpu=mips64 -target-abi=n64 \
+; RUN: llc  < %s -verify-machineinstrs -mtriple=mips64el -mcpu=mips64 -target-abi=n64 \
 ; RUN:   | FileCheck %s -check-prefix=64
-; RUN: llc  < %s -verify-machineinstrs -march=mips64el -mcpu=mips64r2 -target-abi=n64 \
+; RUN: llc  < %s -verify-machineinstrs -mtriple=mips64el -mcpu=mips64r2 -target-abi=n64 \
 ; RUN:   | FileCheck %s -check-prefix=64R2
 
 define double @func0(double %d0, double %d1) nounwind readnone {
@@ -36,11 +36,10 @@ entry:
 ; 64R2: dinsu  $[[INS:[0-9]+]], $[[EXT]], 63, 1
 ; 64R2: dmtc1  $[[INS]], $f0
 
-  %call = tail call double @copysign(double %d0, double %d1) nounwind readnone
+  %call = tail call double @llvm.copysign.f64(double %d0, double %d1)
   ret double %call
 }
 
-declare double @copysign(double, double) nounwind readnone
 
 define float @func1(float %f0, float %f1) nounwind readnone {
 entry:
@@ -57,9 +56,8 @@ entry:
 ; 32R2: ins  $[[INS:[0-9]+]], $[[EXT]], 31, 1
 ; 32R2: mtc1 $[[INS]], $f0
 
-  %call = tail call float @copysignf(float %f0, float %f1) nounwind readnone
+  %call = tail call float @llvm.copysign.f32(float %f0, float %f1)
   ret float %call
 }
 
-declare float @copysignf(float, float) nounwind readnone
 

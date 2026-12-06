@@ -31,8 +31,8 @@ define i64 @fold_srem_1_i64(i64 %x) {
 define i16 @fold_srem_2_i16(i16 %x) {
 ; CHECK-LABEL: fold_srem_2_i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    and w8, w0, #0x8000
-; CHECK-NEXT:    add w8, w0, w8, lsr #15
+; CHECK-NEXT:    ubfx w8, w0, #15, #1
+; CHECK-NEXT:    add w8, w0, w8
 ; CHECK-NEXT:    and w8, w8, #0xfffffffe
 ; CHECK-NEXT:    sub w0, w0, w8
 ; CHECK-NEXT:    ret
@@ -45,7 +45,7 @@ define i32 @fold_srem_2_i64(i32 %x) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    and w8, w0, #0x1
 ; CHECK-NEXT:    cmp w0, #0
-; CHECK-NEXT:    cneg w0, w8, lt
+; CHECK-NEXT:    cneg w0, w8, mi
 ; CHECK-NEXT:    ret
   %1 = srem i32 %x, 2
   ret i32 %1
@@ -56,7 +56,7 @@ define i64 @fold_srem_2_i32(i64 %x) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    and x8, x0, #0x1
 ; CHECK-NEXT:    cmp x0, #0
-; CHECK-NEXT:    cneg x0, x8, lt
+; CHECK-NEXT:    cneg x0, x8, mi
 ; CHECK-NEXT:    ret
   %1 = srem i64 %x, 2
   ret i64 %1
@@ -66,8 +66,7 @@ define i16 @fold_srem_pow2_i16(i16 %x) {
 ; CHECK-LABEL: fold_srem_pow2_i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    sxth w8, w0
-; CHECK-NEXT:    ubfx w8, w8, #25, #6
-; CHECK-NEXT:    add w8, w0, w8
+; CHECK-NEXT:    add w8, w0, w8, lsr #26
 ; CHECK-NEXT:    and w8, w8, #0xffffffc0
 ; CHECK-NEXT:    sub w0, w0, w8
 ; CHECK-NEXT:    ret
@@ -103,8 +102,7 @@ define i16 @fold_srem_smax_i16(i16 %x) {
 ; CHECK-LABEL: fold_srem_smax_i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    sxth w8, w0
-; CHECK-NEXT:    ubfx w8, w8, #16, #15
-; CHECK-NEXT:    add w8, w0, w8
+; CHECK-NEXT:    add w8, w0, w8, lsr #17
 ; CHECK-NEXT:    and w8, w8, #0xffff8000
 ; CHECK-NEXT:    add w0, w0, w8
 ; CHECK-NEXT:    ret

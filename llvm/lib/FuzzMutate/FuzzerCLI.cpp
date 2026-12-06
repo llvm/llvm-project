@@ -15,21 +15,24 @@
 
 using namespace llvm;
 
-void llvm::parseFuzzerCLOpts(int ArgC, char *ArgV[]) {
+void llvm::parseFuzzerCLOpts(cl::LibraryOptionsContext &LibraryOptions,
+                             ArrayRef<const cl::LibraryOptions *> ToolOptions,
+                             int ArgC, char *ArgV[]) {
   std::vector<const char *> CLArgs;
   CLArgs.push_back(ArgV[0]);
 
   int I = 1;
   while (I < ArgC)
-    if (StringRef(ArgV[I++]).equals("-ignore_remaining_args=1"))
+    if (StringRef(ArgV[I++]) == "-ignore_remaining_args=1")
       break;
   while (I < ArgC)
     CLArgs.push_back(ArgV[I++]);
 
-  cl::ParseCommandLineOptions(CLArgs.size(), CLArgs.data());
+  cl::parseCommandLineOptions(LibraryOptions, ToolOptions, CLArgs);
 }
 
-void llvm::handleExecNameEncodedBEOpts(StringRef ExecName) {
+void llvm::handleExecNameEncodedBEOpts(
+    cl::LibraryOptionsContext &LibraryOptions, StringRef ExecName) {
   std::vector<std::string> Args{std::string(ExecName)};
 
   auto NameAndArgs = ExecName.split("--");
@@ -39,7 +42,7 @@ void llvm::handleExecNameEncodedBEOpts(StringRef ExecName) {
   SmallVector<StringRef, 4> Opts;
   NameAndArgs.second.split(Opts, '-');
   for (StringRef Opt : Opts) {
-    if (Opt.equals("gisel")) {
+    if (Opt == "gisel") {
       Args.push_back("-global-isel");
       // For now we default GlobalISel to -O0
       Args.push_back("-O0");
@@ -62,10 +65,11 @@ void llvm::handleExecNameEncodedBEOpts(StringRef ExecName) {
   for (std::string &S : Args)
     CLArgs.push_back(S.c_str());
 
-  cl::ParseCommandLineOptions(CLArgs.size(), CLArgs.data());
+  cl::parseCommandLineOptions(LibraryOptions, CLArgs);
 }
 
-void llvm::handleExecNameEncodedOptimizerOpts(StringRef ExecName) {
+void llvm::handleExecNameEncodedOptimizerOpts(
+    cl::LibraryOptionsContext &LibraryOptions, StringRef ExecName) {
   // TODO: Refactor parts common with the 'handleExecNameEncodedBEOpts'
   std::vector<std::string> Args{std::string(ExecName)};
 
@@ -136,7 +140,7 @@ void llvm::handleExecNameEncodedOptimizerOpts(StringRef ExecName) {
   for (std::string &S : Args)
     CLArgs.push_back(S.c_str());
 
-  cl::ParseCommandLineOptions(CLArgs.size(), CLArgs.data());
+  cl::parseCommandLineOptions(LibraryOptions, CLArgs);
 }
 
 int llvm::runFuzzerOnInputs(int ArgC, char *ArgV[], FuzzerTestFun TestOne,
@@ -151,7 +155,7 @@ int llvm::runFuzzerOnInputs(int ArgC, char *ArgV[], FuzzerTestFun TestOne,
   for (int I = 1; I < ArgC; ++I) {
     StringRef Arg(ArgV[I]);
     if (Arg.starts_with("-")) {
-      if (Arg.equals("-ignore_remaining_args=1"))
+      if (Arg == "-ignore_remaining_args=1")
         break;
       continue;
     }

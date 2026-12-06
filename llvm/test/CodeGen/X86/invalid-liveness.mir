@@ -1,4 +1,5 @@
 # RUN: not --crash llc -mtriple=i686-- -run-pass liveintervals -o - %s 2>&1 | FileCheck %s
+# RUN: not --crash llc -mtriple=i686-- --passes='print<live-intervals>' -o - %s 2>&1 | FileCheck %s
 # REQUIRES: asserts
 
 --- |
@@ -12,15 +13,14 @@
 # CHECK: Use of %0 does not have a corresponding definition on every path
 # CHECK: ERROR: Use not jointly dominated by defs.
 name: func
-registers:
-  - { id: 0, class: gr32 }
+tracksRegLiveness: false
 body: |
   bb.0:
     JCC_1 %bb.2, 15, implicit $eflags
     JMP_1 %bb.3
 
   bb.2:
-    %0 = IMPLICIT_DEF
+    %0:gr32 = IMPLICIT_DEF
     JMP_1 %bb.3
 
   bb.3:

@@ -14,6 +14,7 @@
 #include "lldb/Target/Process.h"
 #include "lldb/Utility/Instrumentation.h"
 #include "lldb/Utility/ScriptedMetadata.h"
+#include "lldb/Utility/StringPool.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -94,7 +95,8 @@ void SBAttachInfo::SetResumeCount(uint32_t c) {
 const char *SBAttachInfo::GetProcessPluginName() {
   LLDB_INSTRUMENT_VA(this);
 
-  return ConstString(m_opaque_sp->GetProcessPluginName()).GetCString();
+  return StringPool::GetSystemPool().Intern(
+      m_opaque_sp->GetProcessPluginName());
 }
 
 void SBAttachInfo::SetProcessPluginName(const char *plugin_name) {
@@ -266,13 +268,7 @@ SBListener SBAttachInfo::GetShadowListener() {
 void SBAttachInfo::SetShadowListener(SBListener &listener) {
   LLDB_INSTRUMENT_VA(this, listener);
 
-  ListenerSP listener_sp = listener.GetSP();
-  if (listener_sp && listener.IsValid())
-    listener_sp->SetShadow(true);
-  else
-    listener_sp = nullptr;
-
-  m_opaque_sp->SetShadowListener(listener_sp);
+  m_opaque_sp->SetShadowListener(listener.GetSP());
 }
 
 const char *SBAttachInfo::GetScriptedProcessClassName() const {
@@ -283,10 +279,8 @@ const char *SBAttachInfo::GetScriptedProcessClassName() const {
   if (!metadata_sp || !*metadata_sp)
     return nullptr;
 
-  // Constify this string so that it is saved in the string pool.  Otherwise it
-  // would be freed when this function goes out of scope.
-  ConstString class_name(metadata_sp->GetClassName().data());
-  return class_name.AsCString();
+  return StringPool::GetSystemPool().InternNonEmpty(
+      metadata_sp->GetClassName());
 }
 
 void SBAttachInfo::SetScriptedProcessClassName(const char *class_name) {

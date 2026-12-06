@@ -30,20 +30,20 @@ define <2 x float> @fsub_-0_x_vec(<2 x float> %a) {
   ret <2 x float> %ret
 }
 
-define <2 x float> @fsub_-0_x_vec_undef_elts(<2 x float> %a) {
-; CHECK-LABEL: @fsub_-0_x_vec_undef_elts(
+define <2 x float> @fsub_-0_x_vec_poison_elts(<2 x float> %a) {
+; CHECK-LABEL: @fsub_-0_x_vec_poison_elts(
 ; CHECK-NEXT:    ret <2 x float> [[A:%.*]]
 ;
-  %t1 = fsub <2 x float> <float -0.0, float undef>, %a
+  %t1 = fsub <2 x float> <float -0.0, float poison>, %a
   %ret = fneg <2 x float> %t1
   ret <2 x float> %ret
 }
 
-define <2 x float> @fsub_negzero_vec_undef_elts(<2 x float> %x) {
-; CHECK-LABEL: @fsub_negzero_vec_undef_elts(
+define <2 x float> @fsub_negzero_vec_poison_elts(<2 x float> %x) {
+; CHECK-LABEL: @fsub_negzero_vec_poison_elts(
 ; CHECK-NEXT:    ret <2 x float> [[X:%.*]]
 ;
-  %r = fsub nsz <2 x float> %x, <float undef, float -0.0>
+  %r = fsub nsz <2 x float> %x, <float poison, float -0.0>
   ret <2 x float> %r
 }
 
@@ -85,21 +85,21 @@ define <2 x float> @fneg_x_vec(<2 x float> %a) {
   ret <2 x float> %ret
 }
 
-define <2 x float> @fsub_-0_-0_x_vec_undef_elts(<2 x float> %a) {
-; CHECK-LABEL: @fsub_-0_-0_x_vec_undef_elts(
+define <2 x float> @fsub_-0_-0_x_vec_poison_elts(<2 x float> %a) {
+; CHECK-LABEL: @fsub_-0_-0_x_vec_poison_elts(
 ; CHECK-NEXT:    ret <2 x float> [[A:%.*]]
 ;
-  %t1 = fsub <2 x float> <float undef, float -0.0>, %a
-  %ret = fsub <2 x float> <float -0.0, float undef>, %t1
+  %t1 = fsub <2 x float> <float poison, float -0.0>, %a
+  %ret = fsub <2 x float> <float -0.0, float poison>, %t1
   ret <2 x float> %ret
 }
 
-define <2 x float> @fneg_x_vec_undef_elts(<2 x float> %a) {
-; CHECK-LABEL: @fneg_x_vec_undef_elts(
+define <2 x float> @fneg_x_vec_poison_elts(<2 x float> %a) {
+; CHECK-LABEL: @fneg_x_vec_poison_elts(
 ; CHECK-NEXT:    ret <2 x float> [[A:%.*]]
 ;
   %t1 = fneg <2 x float> %a
-  %ret = fsub <2 x float> <float -0.0, float undef>, %t1
+  %ret = fsub <2 x float> <float -0.0, float poison>, %t1
   ret <2 x float> %ret
 }
 
@@ -136,11 +136,11 @@ define float @fsub_x_0(float %x) {
   ret float %r
 }
 
-define <2 x float> @fsub_x_0_vec_undef(<2 x float> %x) {
-; CHECK-LABEL: @fsub_x_0_vec_undef(
+define <2 x float> @fsub_x_0_vec_poison(<2 x float> %x) {
+; CHECK-LABEL: @fsub_x_0_vec_poison(
 ; CHECK-NEXT:    ret <2 x float> [[X:%.*]]
 ;
-  %r = fsub <2 x float> %x, <float undef, float 0.0>
+  %r = fsub <2 x float> %x, <float poison, float 0.0>
   ret <2 x float> %r
 }
 
@@ -153,11 +153,11 @@ define float @fadd_x_n0(float %a) {
   ret float %ret
 }
 
-define <2 x float> @fadd_x_n0_vec_undef_elt(<2 x float> %a) {
-; CHECK-LABEL: @fadd_x_n0_vec_undef_elt(
+define <2 x float> @fadd_x_n0_vec_poison_elt(<2 x float> %a) {
+; CHECK-LABEL: @fadd_x_n0_vec_poison_elt(
 ; CHECK-NEXT:    ret <2 x float> [[A:%.*]]
 ;
-  %ret = fadd <2 x float> %a, <float -0.0, float undef>
+  %ret = fadd <2 x float> %a, <float -0.0, float poison>
   ret <2 x float> %ret
 }
 
@@ -172,7 +172,7 @@ define double @fmul_X_1(double %a) {
 
 define half @fmul_nnan_ninf_nneg_0.0(i15 %x) {
 ; CHECK-LABEL: @fmul_nnan_ninf_nneg_0.0(
-; CHECK-NEXT:    ret half 0xH0000
+; CHECK-NEXT:    ret half 0.000000e+00
 ;
   %f = uitofp i15 %x to half
   %r = fmul half %f, 0.0
@@ -181,7 +181,7 @@ define half @fmul_nnan_ninf_nneg_0.0(i15 %x) {
 
 define half @fmul_nnan_ninf_nneg_n0.0(i15 %x) {
 ; CHECK-LABEL: @fmul_nnan_ninf_nneg_n0.0(
-; CHECK-NEXT:    ret half 0xH8000
+; CHECK-NEXT:    ret half -0.000000e+00
 ;
   %f = uitofp i15 %x to half
   %r = fmul half %f, -0.0
@@ -193,7 +193,7 @@ define half @fmul_nnan_ninf_nneg_n0.0(i15 %x) {
 define half @fmul_nnan_nneg_0.0(i16 %x) {
 ; CHECK-LABEL: @fmul_nnan_nneg_0.0(
 ; CHECK-NEXT:    [[F:%.*]] = uitofp i16 [[X:%.*]] to half
-; CHECK-NEXT:    [[R:%.*]] = fmul half [[F]], 0xH0000
+; CHECK-NEXT:    [[R:%.*]] = fmul half [[F]], 0.000000e+00
 ; CHECK-NEXT:    ret half [[R]]
 ;
   %f = uitofp i16 %x to half
@@ -211,16 +211,76 @@ define double @fmul_nnan_ninf_nneg_n0.0_commute(i127 %x) {
   ret double %r
 }
 
+define float @fmul_ninf_nnan_mul_zero_nsz(float nofpclass(inf nan) %f) {
+; CHECK-LABEL: @fmul_ninf_nnan_mul_zero_nsz(
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %r = fmul nsz float %f, 0.0
+  ret float %r
+}
+
+define float @fmul_ninf_nnan_mul_nzero_nsz(float nofpclass(inf nan) %f) {
+; CHECK-LABEL: @fmul_ninf_nnan_mul_nzero_nsz(
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %r = fmul nsz float %f, -0.0
+  ret float %r
+}
+
+define float @src_mul_nzero_neg(float nofpclass(inf nan pzero psub pnorm) %f) {
+; CHECK-LABEL: @src_mul_nzero_neg(
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+  %r = fmul float %f, -0.0
+  ret float %r
+}
+
+define <2 x float> @src_mul_zero_neg(<2 x float> nofpclass(inf nan pzero psub pnorm) %f) {
+; CHECK-LABEL: @src_mul_zero_neg(
+; CHECK-NEXT:    ret <2 x float> splat (float -0.000000e+00)
+;
+  %r = fmul <2 x float> <float 0.0, float 0.0>, %f
+  ret <2 x float> %r
+}
+
+define <2 x float> @src_mul_zero_and_nzero_neg(<2 x float> nofpclass(inf nan pzero psub pnorm) %f) {
+; CHECK-LABEL: @src_mul_zero_and_nzero_neg(
+; CHECK-NEXT:    ret <2 x float> <float 0.000000e+00, float -0.000000e+00>
+;
+  %r = fmul <2 x float> <float -0.0, float 0.0>, %f
+  ret <2 x float> %r
+}
+
+
+define float @src_muladd_zero_neg(float nofpclass(inf nan pzero psub pnorm) %f, float %add) {
+; CHECK-LABEL: @src_muladd_zero_neg(
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fmuladd.f32(float [[F:%.*]], float 0.000000e+00, float [[ADD:%.*]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = call float @llvm.fmuladd.f32(float %f, float 0.0, float %add)
+  ret float %r
+}
+
+define float @src_fma_nzero_neg(float nofpclass(inf nan pzero psub pnorm) %f, float %add) {
+; CHECK-LABEL: @src_fma_nzero_neg(
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fma.f32(float -0.000000e+00, float [[F:%.*]], float [[ADD:%.*]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = call float @llvm.fma.f32(float -0.0, float %f, float %add)
+  ret float %r
+}
+
+
 ; Make sure we can infer %x can't be 0 based on assumes.
 define { float, float } @test_fmul_0_assumed_finite(float %x) {
 ; CHECK-LABEL: @test_fmul_0_assumed_finite(
 ; CHECK-NEXT:    [[FABS_X:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
-; CHECK-NEXT:    [[IS_FINITE_X:%.*]] = fcmp one float [[FABS_X]], 0x7FF0000000000000
+; CHECK-NEXT:    [[IS_FINITE_X:%.*]] = fcmp one float [[FABS_X]], +inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_FINITE_X]])
 ; CHECK-NEXT:    ret { float, float } { float 0.000000e+00, float -0.000000e+00 }
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.finite.x = fcmp one float %fabs.x, 0x7FF0000000000000
+  %is.finite.x = fcmp one float %fabs.x, +inf
   call void @llvm.assume(i1 %is.finite.x)
   %mul.0 = fmul float %fabs.x, 0.0
   %mul.neg0 = fmul float %fabs.x, -0.0
@@ -328,7 +388,7 @@ define float @fabs_select_positive_constants(i32 %c) {
 define <2 x float> @fabs_select_positive_constants_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_positive_constants_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 1.000000e+00, float 1.000000e+00>, <2 x float> <float 2.000000e+00, float 2.000000e+00>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float 1.000000e+00), <2 x float> splat (float 2.000000e+00)
 ; CHECK-NEXT:    ret <2 x float> [[SELECT]]
 ;
   %cmp = icmp eq i32 %c, 0
@@ -353,7 +413,7 @@ define float @fabs_select_constant_variable(i32 %c, float %x) {
 define <2 x float> @fabs_select_constant_variable_vector(i32 %c, <2 x float> %x) {
 ; CHECK-LABEL: @fabs_select_constant_variable_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 1.000000e+00, float 1.000000e+00>, <2 x float> [[X:%.*]]
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float 1.000000e+00), <2 x float> [[X:%.*]]
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
@@ -379,7 +439,7 @@ define float @fabs_select_neg0_pos0(i32 %c) {
 define <2 x float> @fabs_select_neg0_pos0_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_neg0_pos0_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float -0.000000e+00, float -0.000000e+00>, <2 x float> zeroinitializer
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float -0.000000e+00), <2 x float> zeroinitializer
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
@@ -405,7 +465,7 @@ define float @fabs_select_neg0_neg1(i32 %c) {
 define <2 x float> @fabs_select_neg0_neg1_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_neg0_neg1_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float -0.000000e+00, float -0.000000e+00>, <2 x float> <float -1.000000e+00, float -1.000000e+00>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float -0.000000e+00), <2 x float> splat (float -1.000000e+00)
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
@@ -418,11 +478,11 @@ define <2 x float> @fabs_select_neg0_neg1_vector(i32 %c) {
 define float @fabs_select_nan_nan(i32 %c) {
 ; CHECK-LABEL: @fabs_select_nan_nan(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float 0x7FF8000000000000, float 0x7FF8000100000000
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float +qnan, float +nan(0x8)
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float 0x7FF8000000000000, float 0x7FF8000100000000
+  %select = select i1 %cmp, float +qnan, float 0x7FF8000100000000
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -430,11 +490,11 @@ define float @fabs_select_nan_nan(i32 %c) {
 define <2 x float> @fabs_select_nan_nan_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_nan_nan_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 0x7FF8000000000000, float 0x7FF8000000000000>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float +qnan), <2 x float> splat (float +nan(0x8))
 ; CHECK-NEXT:    ret <2 x float> [[SELECT]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float 0x7FF8000000000000, float 0x7FF8000000000000>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
+  %select = select i1 %cmp, <2 x float> <float +qnan, float +qnan>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }
@@ -442,12 +502,12 @@ define <2 x float> @fabs_select_nan_nan_vector(i32 %c) {
 define float @fabs_select_negnan_nan(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_nan(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float 0xFFF8000000000000, float 0x7FF8000000000000
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float -qnan, float +qnan
 ; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SELECT]])
 ; CHECK-NEXT:    ret float [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float 0xFFF8000000000000, float 0x7FF8000000000000
+  %select = select i1 %cmp, float -qnan, float +qnan
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -455,12 +515,12 @@ define float @fabs_select_negnan_nan(i32 %c) {
 define <2 x float> @fabs_select_negnan_nan_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_nan_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float 0x7FF8000000000000, float 0x7FF8000000000000>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float -qnan), <2 x float> splat (float +qnan)
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float 0x7FF8000000000000, float 0x7FF8000000000000>
+  %select = select i1 %cmp, <2 x float> <float -qnan, float -qnan>, <2 x float> <float +qnan, float +qnan>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }
@@ -468,12 +528,12 @@ define <2 x float> @fabs_select_negnan_nan_vector(i32 %c) {
 define float @fabs_select_negnan_negnan(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_negnan(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float 0xFFF8000000000000, float 0x7FF8000100000000
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float -qnan, float +nan(0x8)
 ; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SELECT]])
 ; CHECK-NEXT:    ret float [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float 0xFFF8000000000000, float 0x7FF8000100000000
+  %select = select i1 %cmp, float -qnan, float 0x7FF8000100000000
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -481,12 +541,12 @@ define float @fabs_select_negnan_negnan(i32 %c) {
 define <2 x float> @fabs_select_negnan_negnan_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_negnan_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float -qnan), <2 x float> splat (float +nan(0x8))
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
+  %select = select i1 %cmp, <2 x float> <float -qnan, float -qnan>, <2 x float> <float 0x7FF8000100000000, float 0x7FF8000100000000>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }
@@ -494,12 +554,12 @@ define <2 x float> @fabs_select_negnan_negnan_vector(i32 %c) {
 define float @fabs_select_negnan_negzero(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_negzero(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float 0xFFF8000000000000, float -0.000000e+00
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float -qnan, float -0.000000e+00
 ; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SELECT]])
 ; CHECK-NEXT:    ret float [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float 0xFFF8000000000000, float -0.0
+  %select = select i1 %cmp, float -qnan, float -0.0
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -507,12 +567,12 @@ define float @fabs_select_negnan_negzero(i32 %c) {
 define <2 x float> @fabs_select_negnan_negzero_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_negzero_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float -0.000000e+00, float -0.000000e+00>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float -qnan), <2 x float> splat (float -0.000000e+00)
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float -0.0, float -0.0>
+  %select = select i1 %cmp, <2 x float> <float -qnan, float -qnan>, <2 x float> <float -0.0, float -0.0>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }
@@ -520,12 +580,12 @@ define <2 x float> @fabs_select_negnan_negzero_vector(i32 %c) {
 define float @fabs_select_negnan_zero(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_zero(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float 0xFFF8000000000000, float 0.000000e+00
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], float -qnan, float 0.000000e+00
 ; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SELECT]])
 ; CHECK-NEXT:    ret float [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, float 0xFFF8000000000000, float 0.0
+  %select = select i1 %cmp, float -qnan, float 0.0
   %fabs = call float @llvm.fabs.f32(float %select)
   ret float %fabs
 }
@@ -533,12 +593,12 @@ define float @fabs_select_negnan_zero(i32 %c) {
 define <2 x float> @fabs_select_negnan_zero_vector(i32 %c) {
 ; CHECK-LABEL: @fabs_select_negnan_zero_vector(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> zeroinitializer
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float -qnan), <2 x float> zeroinitializer
 ; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[SELECT]])
 ; CHECK-NEXT:    ret <2 x float> [[FABS]]
 ;
   %cmp = icmp eq i32 %c, 0
-  %select = select i1 %cmp, <2 x float> <float 0xFFF8000000000000, float 0xFFF8000000000000>, <2 x float> <float 0.0, float 0.0>
+  %select = select i1 %cmp, <2 x float> <float -qnan, float -qnan>, <2 x float> <float 0.0, float 0.0>
   %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %select)
   ret <2 x float> %fabs
 }
@@ -607,7 +667,7 @@ define float @fabs_sqrt_nnan_fabs(float %a) {
 define float @fabs_select_positive_constants_vector_extract(i32 %c) {
 ; CHECK-LABEL: @fabs_select_positive_constants_vector_extract(
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[C:%.*]], 0
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> <float 1.000000e+00, float 1.000000e+00>, <2 x float> <float 2.000000e+00, float 2.000000e+00>
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CMP]], <2 x float> splat (float 1.000000e+00), <2 x float> splat (float 2.000000e+00)
 ; CHECK-NEXT:    [[EXTRACT:%.*]] = extractelement <2 x float> [[SELECT]], i32 0
 ; CHECK-NEXT:    ret float [[EXTRACT]]
 ;
@@ -841,6 +901,17 @@ define float @maxnum_with_negzero_op_commute(float %a) {
 define float @maxnum_with_pos_one_op(float %a) {
 ; CHECK-LABEL: @maxnum_with_pos_one_op(
 ; CHECK-NEXT:    [[MAX:%.*]] = call float @llvm.maxnum.f32(float [[A:%.*]], float 1.000000e+00)
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[MAX]])
+; CHECK-NEXT:    ret float [[FABS]]
+;
+  %max = call float @llvm.maxnum.f32(float %a, float 1.0)
+  %fabs = call float @llvm.fabs.f32(float %max)
+  ret float %fabs
+}
+
+define float @maxnum_with_pos_one_op_nosnan(float nofpclass(snan) %a) {
+; CHECK-LABEL: @maxnum_with_pos_one_op_nosnan(
+; CHECK-NEXT:    [[MAX:%.*]] = call float @llvm.maxnum.f32(float [[A:%.*]], float 1.000000e+00)
 ; CHECK-NEXT:    ret float [[MAX]]
 ;
   %max = call float @llvm.maxnum.f32(float %a, float 1.0)
@@ -850,33 +921,33 @@ define float @maxnum_with_pos_one_op(float %a) {
 
 define double @fadd_nnan_inf_op0(double %x) {
 ; CHECK-LABEL: @fadd_nnan_inf_op0(
-; CHECK-NEXT:    ret double 0x7FF0000000000000
+; CHECK-NEXT:    ret double +inf
 ;
-  %r = fadd nnan double 0x7ff0000000000000, %x
+  %r = fadd nnan double +inf, %x
   ret double %r
 }
 
 define double @fadd_nnan_inf_op1(double %x) {
 ; CHECK-LABEL: @fadd_nnan_inf_op1(
-; CHECK-NEXT:    ret double 0x7FF0000000000000
+; CHECK-NEXT:    ret double +inf
 ;
-  %r = fadd nnan double %x, 0x7ff0000000000000
+  %r = fadd nnan double %x, +inf
   ret double %r
 }
 
 define <2 x double> @fadd_nnan_neginf_op1(<2 x double> %x) {
 ; CHECK-LABEL: @fadd_nnan_neginf_op1(
-; CHECK-NEXT:    ret <2 x double> <double 0xFFF0000000000000, double poison>
+; CHECK-NEXT:    ret <2 x double> <double -inf, double poison>
 ;
-  %r = fadd nnan <2 x double> %x, <double 0xfff0000000000000, double poison>
+  %r = fadd nnan <2 x double> %x, <double -inf, double poison>
   ret <2 x double> %r
 }
 
 define double @fadd_nnan_neginf_op0(double %x) {
 ; CHECK-LABEL: @fadd_nnan_neginf_op0(
-; CHECK-NEXT:    ret double 0xFFF0000000000000
+; CHECK-NEXT:    ret double -inf
 ;
-  %r = fadd nnan double 0xfff0000000000000, %x
+  %r = fadd nnan double -inf, %x
   ret double %r
 }
 
@@ -884,18 +955,18 @@ define double @fadd_nnan_neginf_op0(double %x) {
 
 define double @fadd_inf_op0(double %x) {
 ; CHECK-LABEL: @fadd_inf_op0(
-; CHECK-NEXT:    [[R:%.*]] = fadd double 0x7FF0000000000000, [[X:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = fadd double +inf, [[X:%.*]]
 ; CHECK-NEXT:    ret double [[R]]
 ;
-  %r = fadd double 0x7ff0000000000000, %x
+  %r = fadd double +inf, %x
   ret double %r
 }
 
 define double @fsub_nnan_inf_op0(double %x) {
 ; CHECK-LABEL: @fsub_nnan_inf_op0(
-; CHECK-NEXT:    ret double 0x7FF0000000000000
+; CHECK-NEXT:    ret double +inf
 ;
-  %r = fsub nnan double 0x7ff0000000000000, %x
+  %r = fsub nnan double +inf, %x
   ret double %r
 }
 
@@ -903,25 +974,25 @@ define double @fsub_nnan_inf_op0(double %x) {
 
 define double @fsub_nnan_inf_op1(double %x) {
 ; CHECK-LABEL: @fsub_nnan_inf_op1(
-; CHECK-NEXT:    ret double 0xFFF0000000000000
+; CHECK-NEXT:    ret double -inf
 ;
-  %r = fsub nnan double %x, 0x7ff0000000000000
+  %r = fsub nnan double %x, +inf
   ret double %r
 }
 
 define <2 x double> @fsub_nnan_inf_op1_vec(<2 x double> %x) {
 ; CHECK-LABEL: @fsub_nnan_inf_op1_vec(
-; CHECK-NEXT:    ret <2 x double> <double 0x7FF0000000000000, double poison>
+; CHECK-NEXT:    ret <2 x double> <double +inf, double poison>
 ;
-  %r = fsub nnan <2 x double> %x, <double 0xfff0000000000000, double poison>
+  %r = fsub nnan <2 x double> %x, <double -inf, double poison>
   ret <2 x double> %r
 }
 
 define <2 x double> @fsub_nnan_neginf_op0(<2 x double> %x) {
 ; CHECK-LABEL: @fsub_nnan_neginf_op0(
-; CHECK-NEXT:    ret <2 x double> <double 0xFFF0000000000000, double poison>
+; CHECK-NEXT:    ret <2 x double> <double -inf, double poison>
 ;
-  %r = fsub nnan <2 x double> <double 0xfff0000000000000, double poison>, %x
+  %r = fsub nnan <2 x double> <double -inf, double poison>, %x
   ret <2 x double> %r
 }
 
@@ -929,9 +1000,9 @@ define <2 x double> @fsub_nnan_neginf_op0(<2 x double> %x) {
 
 define double @fsub_nnan_neginf_op1(double %x) {
 ; CHECK-LABEL: @fsub_nnan_neginf_op1(
-; CHECK-NEXT:    ret double 0x7FF0000000000000
+; CHECK-NEXT:    ret double +inf
 ;
-  %r = fsub nnan double %x, 0xfff0000000000000
+  %r = fsub nnan double %x, -inf
   ret double %r
 }
 
@@ -939,10 +1010,10 @@ define double @fsub_nnan_neginf_op1(double %x) {
 
 define double @fsub_inf_op0(double %x) {
 ; CHECK-LABEL: @fsub_inf_op0(
-; CHECK-NEXT:    [[R:%.*]] = fsub double 0x7FF0000000000000, [[X:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = fsub double +inf, [[X:%.*]]
 ; CHECK-NEXT:    ret double [[R]]
 ;
-  %r = fsub double 0x7ff0000000000000, %x
+  %r = fsub double +inf, %x
   ret double %r
 }
 
@@ -1194,4 +1265,151 @@ define i1 @fptrunc_round_unknown_positive(double %unknown) {
   %op = call float @llvm.fptrunc.round.f32.f64(double %unknown, metadata !"round.downward")
   %cmp = fcmp nnan oge float %op, 0.0
   ret i1 %cmp
+}
+
+define half @fabs_select_fabs(half noundef %x) {
+; CHECK-LABEL: @fabs_select_fabs(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ABS1:%.*]] = call half @llvm.fabs.f16(half [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt half [[ABS1]], 0.000000e+00
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], half [[X]], half 0.000000e+00
+; CHECK-NEXT:    [[ABS2:%.*]] = call half @llvm.fabs.f16(half [[SEL]])
+; CHECK-NEXT:    ret half [[ABS2]]
+;
+entry:
+  %abs1 = call half @llvm.fabs.f16(half %x)
+  %cmp = fcmp ogt half %abs1, 0xH0000
+  %sel = select i1 %cmp, half %x, half 0xH0000
+  %abs2 = call half @llvm.fabs.f16(half %sel)
+  ret half %abs2
+}
+
+; fabs cannot be removed after fmul because fmul may produce NaN with unknown sign.
+define float @fabs_fmul_nan(float %x) {
+; CHECK-LABEL: @fabs_fmul_nan(
+; CHECK-NEXT:    [[ABS:%.*]] = call nnan float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[ABS]], +inf
+; CHECK-NEXT:    [[ABS2:%.*]] = call float @llvm.fabs.f32(float [[MUL]])
+; CHECK-NEXT:    ret float [[ABS2]]
+;
+  %abs = call nnan float @llvm.fabs.f32(float %x)
+  %mul = fmul float %abs, +inf
+  %abs2 = call float @llvm.fabs.f32(float %mul)
+  ret float %abs2
+}
+
+define <2 x float> @fabs_fmul_nan_vector(<2 x float> %x) {
+; CHECK-LABEL: @fabs_fmul_nan_vector(
+; CHECK-NEXT:    [[ABS:%.*]] = call nnan <2 x float> @llvm.fabs.v2f32(<2 x float> [[X:%.*]])
+; CHECK-NEXT:    [[MUL:%.*]] = fmul <2 x float> [[ABS]], splat (float +inf)
+; CHECK-NEXT:    [[ABS2:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[MUL]])
+; CHECK-NEXT:    ret <2 x float> [[ABS2]]
+;
+  %abs = call nnan <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  %mul = fmul <2 x float> %abs, splat (float +inf)
+  %abs2 = call <2 x float> @llvm.fabs.v2f32(<2 x float> %mul)
+  ret <2 x float> %abs2
+}
+
+; fptrunc_round (fpext X) --> X, like fptrunc (fpext X).
+
+define half @fpext_fptrunc_round_towardzero(half %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_towardzero(
+; CHECK-NEXT:    ret half [[X:%.*]]
+;
+  %ext = fpext half %x to float
+  %r = call half @llvm.fptrunc.round.f16.f32(float %ext, metadata !"round.towardzero")
+  ret half %r
+}
+
+define half @fpext_fptrunc_round_upward(half %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_upward(
+; CHECK-NEXT:    ret half [[X:%.*]]
+;
+  %ext = fpext half %x to float
+  %r = call half @llvm.fptrunc.round.f16.f32(float %ext, metadata !"round.upward")
+  ret half %r
+}
+
+define <2 x half> @fpext_fptrunc_round_vec(<2 x half> %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_vec(
+; CHECK-NEXT:    ret <2 x half> [[X:%.*]]
+;
+  %ext = fpext <2 x half> %x to <2 x float>
+  %r = call <2 x half> @llvm.fptrunc.round.v2f16.v2f32(<2 x float> %ext, metadata !"round.towardzero")
+  ret <2 x half> %r
+}
+
+define <vscale x 2 x half> @fpext_fptrunc_round_scalable_vec(<vscale x 2 x half> %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_scalable_vec(
+; CHECK-NEXT:    ret <vscale x 2 x half> [[X:%.*]]
+;
+  %ext = fpext <vscale x 2 x half> %x to <vscale x 2 x float>
+  %r = call <vscale x 2 x half> @llvm.fptrunc.round.nxv2f16.nxv2f32(<vscale x 2 x float> %ext, metadata !"round.towardzero")
+  ret <vscale x 2 x half> %r
+}
+
+define bfloat @fpext_fptrunc_round_bf16(bfloat %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_bf16(
+; CHECK-NEXT:    ret bfloat [[X:%.*]]
+;
+  %ext = fpext bfloat %x to float
+  %r = call bfloat @llvm.fptrunc.round.bf16.f32(float %ext, metadata !"round.towardzero")
+  ret bfloat %r
+}
+
+; Denormal modes are ignored, as for fptrunc (fpext X).
+define half @fpext_fptrunc_round_denormal_mode(half %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @fpext_fptrunc_round_denormal_mode(
+; CHECK-NEXT:    ret half [[X:%.*]]
+;
+  %ext = fpext half %x to float
+  %r = call half @llvm.fptrunc.round.f16.f32(float %ext, metadata !"round.towardzero")
+  ret half %r
+}
+
+; Negative test: the result type differs from the original type.
+define float @fpext_fptrunc_round_different_type(half %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_different_type(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext half [[X:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fptrunc.round.f32.f64(double [[EXT]], metadata !"round.towardzero")
+; CHECK-NEXT:    ret float [[R]]
+;
+  %ext = fpext half %x to double
+  %r = call float @llvm.fptrunc.round.f32.f64(double %ext, metadata !"round.towardzero")
+  ret float %r
+}
+
+; Negative test: the operand is not an fpext.
+define half @fptrunc_round_not_fpext(float %x) {
+; CHECK-LABEL: @fptrunc_round_not_fpext(
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float [[X:%.*]], metadata !"round.towardzero")
+; CHECK-NEXT:    ret half [[R]]
+;
+  %r = call half @llvm.fptrunc.round.f16.f32(float %x, metadata !"round.towardzero")
+  ret half %r
+}
+
+; Negative test: the extended value is modified before truncation.
+define half @fpext_fadd_fptrunc_round(half %x) {
+; CHECK-LABEL: @fpext_fadd_fptrunc_round(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext half [[X:%.*]] to float
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[EXT]], 1.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float [[ADD]], metadata !"round.towardzero")
+; CHECK-NEXT:    ret half [[R]]
+;
+  %ext = fpext half %x to float
+  %add = fadd float %ext, 1.0
+  %r = call half @llvm.fptrunc.round.f16.f32(float %add, metadata !"round.towardzero")
+  ret half %r
+}
+
+; Negative test: don't fold a constant with the default rounding mode.
+define half @fptrunc_round_constant() {
+; CHECK-LABEL: @fptrunc_round_constant(
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float 1.000700e+00, metadata !"round.towardzero")
+; CHECK-NEXT:    ret half [[R]]
+;
+  %r = call half @llvm.fptrunc.round.f16.f32(float 0x3FF002DE00000000, metadata !"round.towardzero")
+  ret half %r
 }

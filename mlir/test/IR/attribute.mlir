@@ -37,8 +37,24 @@ func.func @any_attr_of_fail() {
 
 func.func @float_attrs_pass() {
   "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f4E2M1FN
+    float_attr = 2. : f4E2M1FN
+  } : () -> ()
+  "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f6E2M3FN
+    float_attr = 2. : f6E2M3FN
+  } : () -> ()
+  "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f6E3M2FN
+    float_attr = 2. : f6E3M2FN
+  } : () -> ()
+  "test.float_attrs"() {
     // CHECK: float_attr = 2.000000e+00 : f8E5M2
     float_attr = 2. : f8E5M2
+  } : () -> ()
+  "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f8E4M3
+    float_attr = 2. : f8E4M3
   } : () -> ()
   "test.float_attrs"() {
     // CHECK: float_attr = 2.000000e+00 : f8E4M3FN
@@ -55,6 +71,18 @@ func.func @float_attrs_pass() {
   "test.float_attrs"() {
     // CHECK: float_attr = 2.000000e+00 : f8E4M3B11FNUZ
     float_attr = 2. : f8E4M3B11FNUZ
+  } : () -> ()
+  "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f8E3M4
+    float_attr = 2. : f8E3M4
+  } : () -> ()
+  "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f8E8M0FNU
+    float_attr = 2. : f8E8M0FNU
+  } : () -> ()
+  "test.float_attrs"() {
+    // CHECK: float_attr = 2.000000e+00 : f8E5M3FNU
+    float_attr = 2. : f8E5M3FNU
   } : () -> ()
   "test.float_attrs"() {
     // CHECK: float_attr = 2.000000e+00 : f16
@@ -392,10 +420,29 @@ func.func @non_type_in_type_array_attr_fail() {
 // Test StringAttr with custom type
 //===----------------------------------------------------------------------===//
 
-// CHECK-LABEL: func @string_attr_custom_type
-func.func @string_attr_custom_type() {
-  // CHECK: "string_data" : !foo.string
-  test.string_attr_with_type "string_data" : !foo.string
+// CHECK-LABEL: func @string_attr_custom_type_valid
+func.func @string_attr_custom_type_valid() {
+  // CHECK: "string_data" : i64
+  test.string_attr_with_type "string_data" : i64
+  return
+}
+
+// -----
+
+func.func @string_attr_custom_type_invalid() {
+  // expected-error @+1 {{'attr' failed to satisfy constraint: string attribute of integer}}
+  test.string_attr_with_type "string_data" : f32
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func @string_attr_custom_mixed_type
+func.func @string_attr_custom_mixed_type() {
+  // CHECK: "string_data" : i64
+  test.string_attr_with_mixed_type "string_data" : i64
+  // CHECK: 42 : i64
+  test.string_attr_with_mixed_type 42 : i64
   return
 }
 
@@ -411,6 +458,10 @@ func.func @allowed_cases_pass() {
   %0 = "test.i32_enum_attr"() {attr = 5: i32} : () -> i32
   // CHECK: test.i32_enum_attr
   %1 = "test.i32_enum_attr"() {attr = 10: i32} : () -> i32
+  // CHECK: test.i32_enum_attr
+  %2 = "test.i32_enum_attr"() {attr = 2147483648: i32} : () -> i32
+  // CHECK: test.i32_enum_attr
+  %3 = "test.i32_enum_attr"() {attr = 4294967295: i32} : () -> i32
   return
 }
 
@@ -491,8 +542,31 @@ func.func @allowed_cases_pass() {
 
 // -----
 
+// CHECK-LABEL: func @space_separated_cases_pass
+func.func @space_separated_cases_pass() {
+  // CHECK: test.op_with_bit_enum_space <user group>
+  "test.op_with_bit_enum_space"() {
+    value = #test.bit_enum_space<group user>
+  } : () -> ()
+  // CHECK: test.op_with_bit_enum_space <user group other> tag 1 : i32
+  test.op_with_bit_enum_space <other user group> tag 1 : i32
+  // CHECK: test.op_with_bit_enum_space_directive user other tag 1 : i32
+  test.op_with_bit_enum_space_directive other user tag 1 : i32
+  return
+}
+
+// -----
+
+func.func @space_separated_case_missing() {
+  // expected-error@+2 {{expected one of [none, user, group, other] for a space-separated test bit enum}}
+  // expected-error@+1 {{failed to parse TestBitEnumSpaceAttr}}
+  "test.op_with_bit_enum_space"() {value = #test.bit_enum_space<sticky>} : () -> ()
+}
+
+// -----
+
 func.func @disallowed_case_sticky_fail() {
-  // expected-error@+2 {{expected test::TestBitEnum to be one of: read, write, execute}}
+  // expected-error@+2 {{expected one of [none, read, write, execute] for a test bit enum, got: sticky}}
   // expected-error@+1 {{failed to parse TestBitEnumAttr}}
   "test.op_with_bit_enum"() {value = #test.bit_enum<sticky>} : () -> ()
 }
@@ -532,6 +606,48 @@ func.func @correct_type_pass() {
     scalar_f32_attr = dense<5.0> : tensor<2xf32>,
     tensor_f64_attr = dense<6.0> : tensor<4xf64>
   } : () -> ()
+  return
+}
+
+// -----
+
+func.func @tf32_elements_attr() {
+  // CHECK: "foo"() {attr = dense<4.000000e+00> : tensor<tf32>} : () -> ()
+  "foo"() {attr = dense<4.0> : tensor<tf32>} : () -> ()
+  return
+}
+
+// -----
+
+// Test MXI8 dense elements at both storage endpoints and around zero.
+
+// CHECK-LABEL: func @mxi8_elements_attr
+func.func @mxi8_elements_attr() {
+  // CHECK: "foo"() {attr = dense<tensor<4xmxi8> : [-128 : i8, -1 : i8, 0 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<tensor<4xmxi8> : [-128 : i8, -1 : i8, 0 : i8, 127 : i8]>} : () -> ()
+  // CHECK: "foo"() {attr = dense<tensor<3xmxi8> : 64 : i8>} : () -> ()
+  "foo"() {attr = dense<tensor<3xmxi8> : 64 : i8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<vector<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<vector<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func @mxi8_hex_elements_attr
+func.func @mxi8_hex_elements_attr() {
+  // CHECK: "foo"() {attr = dense<tensor<1xmxi8> : -128 : i8>} : () -> ()
+  "foo"() {attr = dense<"0x80"> : tensor<1xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<tensor<3xmxi8> : 64 : i8>} : () -> ()
+  "foo"() {attr = dense<"0x40"> : tensor<3xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<tensor<4xmxi8> : [-128 : i8, -1 : i8, 0 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<"0x80FF007F"> : tensor<4xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = dense<vector<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = dense<"0x807F"> : vector<2xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = sparse<0, -128> : tensor<1xmxi8>} : () -> ()
+  "foo"() {attr = sparse<0, "0x80"> : tensor<1xmxi8>} : () -> ()
+  // CHECK: "foo"() {attr = sparse<[0, 2], [-128, 127]> : tensor<3xmxi8>} : () -> ()
+  "foo"() {attr = sparse<[0, 2], "0x807F"> : tensor<3xmxi8>} : () -> ()
   return
 }
 
@@ -646,6 +762,14 @@ func.func @dense_array_attr() attributes {
     x7_f16 = array<f16: 1., 3.>
   }: () -> ()
 
+  return
+}
+
+// -----
+
+func.func @test_invalid_bitwidth_type() {
+  // expected-error @below{{element type bitwidth must be a multiple of 8}}
+  "foo"() {tf32attr = array<tf32: 1024.0>} : () -> ()
   return
 }
 
@@ -879,7 +1003,7 @@ func.func @default_value_printing(%arg0 : i32) {
   // CHECK: test.default_value_print %arg0
   "test.default_value_print"(%arg0) {"value_with_default" = 0 : i32} : (i32) -> ()
   // The attribute SHOULD be printed because it is not equal to the default
-  // CHECK: test.default_value_print {value_with_default = 1 : i32} %arg0
+  // CHECK: test.default_value_print <value_with_default = 1> %arg0
   "test.default_value_print"(%arg0) {"value_with_default" = 1 : i32} : (i32) -> ()
   return
 }
@@ -890,4 +1014,25 @@ func.func @type_attr_of_fail() {
     // expected-error @below {{failed to satisfy constraint: type attribute of 64-bit signless integer}}
     test.type_attr_of i32
     return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Test attribute constraints referencing $_op
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @operand_index_attr_pass
+func.func @operand_index_attr_pass(%arg0: i32, %arg1: i32) {
+  // CHECK: "test.operand_index_attr"(%arg0, %arg1) <{index = 1 : i64}>
+  "test.operand_index_attr"(%arg0, %arg1) {index = 1 : i64} : (i32, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @operand_index_attr_fail(%arg0: i32, %arg1: i32) {
+  // expected-error @+1 {{'test.operand_index_attr' op attribute 'index' failed to satisfy constraint: 64-bit signless integer attribute whose value is less than the number of operands}}
+  "test.operand_index_attr"(%arg0, %arg1) {index = 2 : i64} : (i32, i32) -> ()
+  return
 }

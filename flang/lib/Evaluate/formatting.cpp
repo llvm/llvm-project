@@ -7,17 +7,21 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Evaluate/formatting.h"
-#include "flang/Common/Fortran.h"
 #include "flang/Evaluate/call.h"
 #include "flang/Evaluate/constant.h"
 #include "flang/Evaluate/expression.h"
 #include "flang/Evaluate/fold.h"
 #include "flang/Evaluate/tools.h"
 #include "flang/Parser/characters.h"
+#include "flang/Semantics/semantics.h"
 #include "flang/Semantics/symbol.h"
+#include "flang/Support/Fortran.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace Fortran::evaluate {
+
+// Forward declaration for static helper function
+static std::string FormatVectorType(const semantics::DerivedTypeSpec &);
 
 // Constant arrays can have non-default lower bounds, but this can't be
 // expressed in Fortran syntax directly, only implied through the use of
@@ -53,7 +57,7 @@ static void ShapeAsFortran(llvm::raw_ostream &o,
 
 template <typename RESULT, typename VALUE>
 llvm::raw_ostream &ConstantBase<RESULT, VALUE>::AsFortran(
-    llvm::raw_ostream &o, const parser::CharBlock *derivedTypeRename) const {
+    llvm::raw_ostream &o) const {
   bool hasNonDefaultLowerBound{printLbounds && HasNonDefaultLowerBound()};
   if (Rank() > 1 || hasNonDefaultLowerBound) {
     o << "reshape(";
@@ -69,24 +73,27 @@ llvm::raw_ostream &ConstantBase<RESULT, VALUE>::AsFortran(
       o << ',';
     }
     if constexpr (Result::category == TypeCategory::Integer) {
-      o << value.SignedDecimal() << '_' << Result::kind;
+      o << value.SignedDecimal() << '_' << kind_;
+    } else if constexpr (Result::category == TypeCategory::Unsigned) {
+      o << value.UnsignedDecimal() << "U_" << kind_;
     } else if constexpr (Result::category == TypeCategory::Real ||
         Result::category == TypeCategory::Complex) {
-      value.AsFortran(o, Result::kind);
+      value.AsFortran(o, kind_);
     } else if constexpr (Result::category == TypeCategory::Character) {
-      o << Result::kind << '_' << parser::QuoteCharacterLiteral(value, true);
+      o << value.kind() << '_';
+      value.withStdString(
+          [&o](const auto &s) { o << parser::QuoteCharacterLiteral(s, true); });
     } else if constexpr (Result::category == TypeCategory::Logical) {
       if (!value.IsCanonical()) {
-        o << "transfer(" << value.word().ToInt64() << "_8,.false._"
-          << Result::kind << ')';
+        o << "transfer(" << value.word().ToInt64() << "_8,.false._" << kind_
+          << ')';
       } else if (value.IsTrue()) {
-        o << ".true." << '_' << Result::kind;
+        o << ".true." << '_' << kind_;
       } else {
-        o << ".false." << '_' << Result::kind;
+        o << ".false." << '_' << kind_;
       }
     } else {
-      StructureConstructor{result_.derivedTypeSpec(), value}.AsFortran(
-          o, derivedTypeRename);
+      StructureConstructor{result_.derivedTypeSpec(), value}.AsFortran(o);
     }
   }
   if (Rank() > 0) {
@@ -96,8 +103,15 @@ llvm::raw_ostream &ConstantBase<RESULT, VALUE>::AsFortran(
   return o;
 }
 
-template <int KIND>
-llvm::raw_ostream &Constant<Type<TypeCategory::Character, KIND>>::AsFortran(
+template <typename RESULT, typename VALUE>
+std::string ConstantBase<RESULT, VALUE>::AsFortran() const {
+  std::string result;
+  llvm::raw_string_ostream sstream(result);
+  AsFortran(sstream);
+  return result;
+}
+
+llvm::raw_ostream &Constant<Type<TypeCategory::Character>>::AsFortran(
     llvm::raw_ostream &o) const {
   bool hasNonDefaultLowerBound{printLbounds && HasNonDefaultLowerBound()};
   if (Rank() > 1 || hasNonDefaultLowerBound) {
@@ -112,10 +126,11 @@ llvm::raw_ostream &Constant<Type<TypeCategory::Character, KIND>>::AsFortran(
     if (j > 0) {
       o << ',';
     }
-    if (Result::kind != 1) {
-      o << Result::kind << '_';
+    if (kind_ != 1) {
+      o << kind_ << '_';
     }
-    o << parser::QuoteCharacterLiteral(value);
+    value.withStdString(
+        [&o](const auto &s) { o << parser::QuoteCharacterLiteral(s); });
   }
   if (Rank() > 0) {
     o << ']';
@@ -124,475 +139,24 @@ llvm::raw_ostream &Constant<Type<TypeCategory::Character, KIND>>::AsFortran(
   return o;
 }
 
-llvm::raw_ostream &ActualArgument::AssumedType::AsFortran(
-    llvm::raw_ostream &o) const {
-  return o << symbol_->name().ToString();
+std::string Constant<Type<TypeCategory::Character>>::AsFortran() const {
+  std::string result;
+  llvm::raw_string_ostream sstream(result);
+  AsFortran(sstream);
+  return result;
 }
 
-llvm::raw_ostream &ActualArgument::AsFortran(llvm::raw_ostream &o) const {
-  if (keyword_) {
-    o << keyword_->ToString() << '=';
-  }
-  if (isPercentVal()) {
-    o << "%VAL(";
-  } else if (isPercentRef()) {
-    o << "%REF(";
-  }
-  common::visit(
-      common::visitors{
-          [&](const common::CopyableIndirection<Expr<SomeType>> &expr) {
-            expr.value().AsFortran(o);
-          },
-          [&](const AssumedType &assumedType) { assumedType.AsFortran(o); },
-          [&](const common::Label &label) { o << '*' << label; },
-      },
-      u_);
-  if (isPercentVal() || isPercentRef()) {
-    o << ')';
-  }
-  return o;
-}
-
-llvm::raw_ostream &SpecificIntrinsic::AsFortran(llvm::raw_ostream &o) const {
-  return o << name;
-}
-
-llvm::raw_ostream &ProcedureRef::AsFortran(llvm::raw_ostream &o) const {
-  for (const auto &arg : arguments_) {
-    if (arg && arg->isPassedObject()) {
-      arg->AsFortran(o) << '%';
-      break;
-    }
-  }
-  proc_.AsFortran(o);
-  if (!chevrons_.empty()) {
-    bool first{true};
-    for (const auto &expr : chevrons_) {
-      if (first) {
-        expr.AsFortran(o << "<<<");
-        first = false;
-      } else {
-        expr.AsFortran(o << ",");
-      }
-    }
-    o << ">>>";
-  }
-  char separator{'('};
-  for (const auto &arg : arguments_) {
-    if (arg && !arg->isPassedObject()) {
-      arg->AsFortran(o << separator);
-      separator = ',';
-    }
-  }
-  if (separator == '(') {
-    o << '(';
-  }
-  return o << ')';
-}
-
-// Operator precedence formatting; insert parentheses around operands
-// only when necessary.
-
-enum class Precedence { // in increasing order for sane comparisons
-  DefinedBinary,
-  Or,
-  And,
-  Equivalence, // .EQV., .NEQV.
-  Not, // which binds *less* tightly in Fortran than relations
-  Relational,
-  Additive, // +, -, and (arbitrarily) //
-  Negate, // which binds *less* tightly than *, /, **
-  Multiplicative, // *, /
-  Power, // **, which is right-associative unlike the other dyadic operators
-  DefinedUnary,
-  Top,
-};
-
-template <typename A> constexpr Precedence ToPrecedence(const A &) {
-  return Precedence::Top;
-}
-template <int KIND>
-static Precedence ToPrecedence(const LogicalOperation<KIND> &x) {
-  switch (x.logicalOperator) {
-    SWITCH_COVERS_ALL_CASES
-  case LogicalOperator::And:
-    return Precedence::And;
-  case LogicalOperator::Or:
-    return Precedence::Or;
-  case LogicalOperator::Not:
-    return Precedence::Not;
-  case LogicalOperator::Eqv:
-  case LogicalOperator::Neqv:
-    return Precedence::Equivalence;
-  }
-}
-template <int KIND> constexpr Precedence ToPrecedence(const Not<KIND> &) {
-  return Precedence::Not;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Relational<T> &) {
-  return Precedence::Relational;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Add<T> &) {
-  return Precedence::Additive;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Subtract<T> &) {
-  return Precedence::Additive;
-}
-template <int KIND> constexpr Precedence ToPrecedence(const Concat<KIND> &) {
-  return Precedence::Additive;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Negate<T> &) {
-  return Precedence::Negate;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Multiply<T> &) {
-  return Precedence::Multiplicative;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Divide<T> &) {
-  return Precedence::Multiplicative;
-}
-template <typename T> constexpr Precedence ToPrecedence(const Power<T> &) {
-  return Precedence::Power;
-}
-template <typename T>
-constexpr Precedence ToPrecedence(const RealToIntPower<T> &) {
-  return Precedence::Power;
-}
-template <typename T> static Precedence ToPrecedence(const Constant<T> &x) {
-  static constexpr TypeCategory cat{T::category};
-  if constexpr (cat == TypeCategory::Integer || cat == TypeCategory::Real) {
-    if (auto n{GetScalarConstantValue<T>(x)}) {
-      if (n->IsNegative()) {
-        return Precedence::Negate;
-      }
-    }
-  }
-  return Precedence::Top;
-}
-template <typename T> static Precedence ToPrecedence(const Expr<T> &expr) {
-  return common::visit([](const auto &x) { return ToPrecedence(x); }, expr.u);
-}
-
-template <typename T> static bool IsNegatedScalarConstant(const Expr<T> &expr) {
-  static constexpr TypeCategory cat{T::category};
-  if constexpr (cat == TypeCategory::Integer || cat == TypeCategory::Real) {
-    if (auto n{GetScalarConstantValue<T>(expr)}) {
-      return n->IsNegative();
-    }
-  }
-  return false;
-}
-
-template <TypeCategory CAT>
-static bool IsNegatedScalarConstant(const Expr<SomeKind<CAT>> &expr) {
-  return common::visit(
-      [](const auto &x) { return IsNegatedScalarConstant(x); }, expr.u);
-}
-
-struct OperatorSpelling {
-  const char *prefix{""}, *infix{","}, *suffix{""};
-};
-
-template <typename A> constexpr OperatorSpelling SpellOperator(const A &) {
-  return OperatorSpelling{};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const Negate<A> &) {
-  return OperatorSpelling{"-", "", ""};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const Parentheses<A> &) {
-  return OperatorSpelling{"(", "", ")"};
-}
-template <int KIND>
-static OperatorSpelling SpellOperator(const ComplexComponent<KIND> &x) {
-  return {x.isImaginaryPart ? "aimag(" : "real(", "", ")"};
-}
-template <int KIND>
-constexpr OperatorSpelling SpellOperator(const Not<KIND> &) {
-  return OperatorSpelling{".NOT.", "", ""};
-}
-template <int KIND>
-constexpr OperatorSpelling SpellOperator(const SetLength<KIND> &) {
-  return OperatorSpelling{"%SET_LENGTH(", ",", ")"};
-}
-template <int KIND>
-constexpr OperatorSpelling SpellOperator(const ComplexConstructor<KIND> &) {
-  return OperatorSpelling{"(", ",", ")"};
-}
-template <typename A> constexpr OperatorSpelling SpellOperator(const Add<A> &) {
-  return OperatorSpelling{"", "+", ""};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const Subtract<A> &) {
-  return OperatorSpelling{"", "-", ""};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const Multiply<A> &) {
-  return OperatorSpelling{"", "*", ""};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const Divide<A> &) {
-  return OperatorSpelling{"", "/", ""};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const Power<A> &) {
-  return OperatorSpelling{"", "**", ""};
-}
-template <typename A>
-constexpr OperatorSpelling SpellOperator(const RealToIntPower<A> &) {
-  return OperatorSpelling{"", "**", ""};
-}
-template <typename A>
-static OperatorSpelling SpellOperator(const Extremum<A> &x) {
-  return OperatorSpelling{
-      x.ordering == Ordering::Less ? "min(" : "max(", ",", ")"};
-}
-template <int KIND>
-constexpr OperatorSpelling SpellOperator(const Concat<KIND> &) {
-  return OperatorSpelling{"", "//", ""};
-}
-template <int KIND>
-static OperatorSpelling SpellOperator(const LogicalOperation<KIND> &x) {
-  return OperatorSpelling{"", AsFortran(x.logicalOperator), ""};
-}
-template <typename T>
-static OperatorSpelling SpellOperator(const Relational<T> &x) {
-  return OperatorSpelling{"", AsFortran(x.opr), ""};
-}
-
-template <typename D, typename R, typename... O>
-llvm::raw_ostream &Operation<D, R, O...>::AsFortran(
-    llvm::raw_ostream &o) const {
-  Precedence lhsPrec{ToPrecedence(left())};
-  OperatorSpelling spelling{SpellOperator(derived())};
-  o << spelling.prefix;
-  Precedence thisPrec{ToPrecedence(derived())};
-  if constexpr (operands == 1) {
-    if (thisPrec != Precedence::Top && lhsPrec < thisPrec) {
-      left().AsFortran(o << '(') << ')';
-    } else {
-      left().AsFortran(o);
-    }
+llvm::raw_ostream &EmitVar(llvm::raw_ostream &o, const Symbol &symbol,
+    std::optional<parser::CharBlock> name = std::nullopt) {
+  const auto &renamings{symbol.owner().context().moduleFileOutputRenamings()};
+  if (auto iter{renamings.find(&symbol.GetUltimate())};
+      iter != renamings.end()) {
+    return o << iter->second.ToString();
+  } else if (name) {
+    return o << name->ToString();
   } else {
-    if (thisPrec != Precedence::Top &&
-        (lhsPrec < thisPrec ||
-            (lhsPrec == Precedence::Power && thisPrec == Precedence::Power))) {
-      left().AsFortran(o << '(') << ')';
-    } else {
-      left().AsFortran(o);
-    }
-    o << spelling.infix;
-    Precedence rhsPrec{ToPrecedence(right())};
-    if (thisPrec != Precedence::Top && rhsPrec < thisPrec) {
-      right().AsFortran(o << '(') << ')';
-    } else {
-      right().AsFortran(o);
-    }
+    return o << symbol.name().ToString();
   }
-  return o << spelling.suffix;
-}
-
-template <typename TO, TypeCategory FROMCAT>
-llvm::raw_ostream &Convert<TO, FROMCAT>::AsFortran(llvm::raw_ostream &o) const {
-  static_assert(TO::category == TypeCategory::Integer ||
-          TO::category == TypeCategory::Real ||
-          TO::category == TypeCategory::Complex ||
-          TO::category == TypeCategory::Character ||
-          TO::category == TypeCategory::Logical,
-      "Convert<> to bad category!");
-  if constexpr (TO::category == TypeCategory::Character) {
-    this->left().AsFortran(o << "achar(iachar(") << ')';
-  } else if constexpr (TO::category == TypeCategory::Integer) {
-    this->left().AsFortran(o << "int(");
-  } else if constexpr (TO::category == TypeCategory::Real) {
-    this->left().AsFortran(o << "real(");
-  } else if constexpr (TO::category == TypeCategory::Complex) {
-    this->left().AsFortran(o << "cmplx(");
-  } else {
-    this->left().AsFortran(o << "logical(");
-  }
-  return o << ",kind=" << TO::kind << ')';
-}
-
-llvm::raw_ostream &Relational<SomeType>::AsFortran(llvm::raw_ostream &o) const {
-  common::visit([&](const auto &rel) { rel.AsFortran(o); }, u);
-  return o;
-}
-
-template <typename T>
-llvm::raw_ostream &EmitArray(llvm::raw_ostream &o, const Expr<T> &expr) {
-  return expr.AsFortran(o);
-}
-
-template <typename T>
-llvm::raw_ostream &EmitArray(
-    llvm::raw_ostream &, const ArrayConstructorValues<T> &);
-
-template <typename T>
-llvm::raw_ostream &EmitArray(llvm::raw_ostream &o, const ImpliedDo<T> &implDo) {
-  o << '(';
-  EmitArray(o, implDo.values());
-  o << ',' << ImpliedDoIndex::Result::AsFortran()
-    << "::" << implDo.name().ToString() << '=';
-  implDo.lower().AsFortran(o) << ',';
-  implDo.upper().AsFortran(o) << ',';
-  implDo.stride().AsFortran(o) << ')';
-  return o;
-}
-
-template <typename T>
-llvm::raw_ostream &EmitArray(
-    llvm::raw_ostream &o, const ArrayConstructorValues<T> &values) {
-  const char *sep{""};
-  for (const auto &value : values) {
-    o << sep;
-    common::visit([&](const auto &x) { EmitArray(o, x); }, value.u);
-    sep = ",";
-  }
-  return o;
-}
-
-template <typename T>
-llvm::raw_ostream &ArrayConstructor<T>::AsFortran(llvm::raw_ostream &o) const {
-  o << '[' << GetType().AsFortran() << "::";
-  EmitArray(o, *this);
-  return o << ']';
-}
-
-template <int KIND>
-llvm::raw_ostream &
-ArrayConstructor<Type<TypeCategory::Character, KIND>>::AsFortran(
-    llvm::raw_ostream &o) const {
-  o << '[';
-  if (const auto *len{LEN()}) {
-    o << GetType().AsFortran(len->AsFortran()) << "::";
-  }
-  EmitArray(o, *this);
-  return o << ']';
-}
-
-llvm::raw_ostream &ArrayConstructor<SomeDerived>::AsFortran(
-    llvm::raw_ostream &o) const {
-  o << '[' << GetType().AsFortran() << "::";
-  EmitArray(o, *this);
-  return o << ']';
-}
-
-template <typename RESULT>
-std::string ExpressionBase<RESULT>::AsFortran() const {
-  std::string buf;
-  llvm::raw_string_ostream ss{buf};
-  AsFortran(ss);
-  return ss.str();
-}
-
-template <typename RESULT>
-llvm::raw_ostream &ExpressionBase<RESULT>::AsFortran(
-    llvm::raw_ostream &o) const {
-  common::visit(common::visitors{
-                    [&](const BOZLiteralConstant &x) {
-                      o << "z'" << x.Hexadecimal() << "'";
-                    },
-                    [&](const NullPointer &) { o << "NULL()"; },
-                    [&](const common::CopyableIndirection<Substring> &s) {
-                      s.value().AsFortran(o);
-                    },
-                    [&](const ImpliedDoIndex &i) { o << i.name.ToString(); },
-                    [&](const auto &x) { x.AsFortran(o); },
-                },
-      derived().u);
-  return o;
-}
-
-llvm::raw_ostream &StructureConstructor::AsFortran(
-    llvm::raw_ostream &o, const parser::CharBlock *derivedTypeRename) const {
-  o << DerivedTypeSpecAsFortran(result_.derivedTypeSpec(), derivedTypeRename);
-  if (values_.empty()) {
-    o << '(';
-  } else {
-    char ch{'('};
-    for (const auto &[symbol, value] : values_) {
-      value.value().AsFortran(o << ch << symbol->name().ToString() << '=');
-      ch = ',';
-    }
-  }
-  return o << ')';
-}
-
-std::string DynamicType::AsFortran() const {
-  if (derived_) {
-    CHECK(category_ == TypeCategory::Derived);
-    std::string result{DerivedTypeSpecAsFortran(*derived_)};
-    if (IsPolymorphic()) {
-      result = "CLASS("s + result + ')';
-    }
-    return result;
-  } else if (charLengthParamValue_ || knownLength()) {
-    std::string result{"CHARACTER(KIND="s + std::to_string(kind_) + ",LEN="};
-    if (knownLength()) {
-      result += std::to_string(*knownLength()) + "_8";
-    } else if (charLengthParamValue_->isAssumed()) {
-      result += '*';
-    } else if (charLengthParamValue_->isDeferred()) {
-      result += ':';
-    } else if (const auto &length{charLengthParamValue_->GetExplicit()}) {
-      result += length->AsFortran();
-    }
-    return result + ')';
-  } else if (IsUnlimitedPolymorphic()) {
-    return "CLASS(*)";
-  } else if (IsAssumedType()) {
-    return "TYPE(*)";
-  } else if (IsTypelessIntrinsicArgument()) {
-    return "(typeless intrinsic function argument)";
-  } else {
-    return parser::ToUpperCaseLetters(EnumToString(category_)) + '(' +
-        std::to_string(kind_) + ')';
-  }
-}
-
-std::string DynamicType::AsFortran(std::string &&charLenExpr) const {
-  if (!charLenExpr.empty() && category_ == TypeCategory::Character) {
-    return "CHARACTER(KIND=" + std::to_string(kind_) +
-        ",LEN=" + std::move(charLenExpr) + ')';
-  } else {
-    return AsFortran();
-  }
-}
-
-std::string SomeDerived::AsFortran() const {
-  if (IsUnlimitedPolymorphic()) {
-    return "CLASS(*)";
-  } else {
-    return "TYPE("s + DerivedTypeSpecAsFortran(derivedTypeSpec()) + ')';
-  }
-}
-
-std::string DerivedTypeSpecAsFortran(const semantics::DerivedTypeSpec &spec,
-    const parser::CharBlock *derivedTypeRename) {
-  std::string buf;
-  llvm::raw_string_ostream ss{buf};
-  ss << (derivedTypeRename ? *derivedTypeRename : spec.name()).ToString();
-  char ch{'('};
-  for (const auto &[name, value] : spec.parameters()) {
-    ss << ch << name.ToString() << '=';
-    ch = ',';
-    if (value.isAssumed()) {
-      ss << '*';
-    } else if (value.isDeferred()) {
-      ss << ':';
-    } else {
-      value.GetExplicit()->AsFortran(ss);
-    }
-  }
-  if (ch != '(') {
-    ss << ')';
-  }
-  return ss.str();
-}
-
-llvm::raw_ostream &EmitVar(llvm::raw_ostream &o, const Symbol &symbol) {
-  return o << symbol.name().ToString();
 }
 
 llvm::raw_ostream &EmitVar(llvm::raw_ostream &o, const std::string &lit) {
@@ -663,6 +227,521 @@ llvm::raw_ostream &EmitVar(llvm::raw_ostream &o, const std::variant<A...> &u) {
   return o;
 }
 
+llvm::raw_ostream &ActualArgument::AssumedType::AsFortran(
+    llvm::raw_ostream &o) const {
+  return EmitVar(o, *symbol_);
+}
+
+llvm::raw_ostream &ActualArgument::AsFortran(llvm::raw_ostream &o) const {
+  if (keyword_) {
+    o << keyword_->ToString() << '=';
+  }
+  if (isPercentVal()) {
+    o << "%VAL(";
+  } else if (isPercentRef()) {
+    o << "%REF(";
+  }
+  common::visit(
+      common::visitors{
+          [&](const common::CopyableIndirection<Expr<SomeType>> &expr) {
+            expr.value().AsFortran(o);
+          },
+          [&](const AssumedType &assumedType) { assumedType.AsFortran(o); },
+          [&](const common::Label &label) { o << '*' << label; },
+          [&](const ConditionalArg &condArg) { condArg.AsFortran(o); },
+      },
+      u_);
+  if (isPercentVal() || isPercentRef()) {
+    o << ')';
+  }
+  return o;
+}
+
+std::string ActualArgument::AsFortran() const {
+  std::string result;
+  llvm::raw_string_ostream sstream(result);
+  AsFortran(sstream);
+  return result;
+}
+
+// Helper: emit the inner part of a conditional arg without outer parens
+static void EmitConditionalArgInner(
+    llvm::raw_ostream &o, const ActualArgument::ConditionalArg &ca) {
+  auto emitConsequent{
+      [&](const ActualArgument::ConditionalArg::Consequent &cons) {
+        if (cons) {
+          cons->value().AsFortran(o);
+        } else {
+          o << ".NIL.";
+        }
+      }};
+  ca.condition().AsFortran(o);
+  o << " ? ";
+  emitConsequent(ca.consequent());
+  o << " : ";
+  ca.VisitTail(
+      [&](const ActualArgument::ConditionalArg &inner) {
+        EmitConditionalArgInner(o, inner);
+      },
+      [&](const ActualArgument::ConditionalArg::Consequent &cons) {
+        emitConsequent(cons);
+      });
+}
+
+llvm::raw_ostream &ActualArgument::ConditionalArg::AsFortran(
+    llvm::raw_ostream &o) const {
+  o << "( ";
+  EmitConditionalArgInner(o, *this);
+  o << " )";
+  return o;
+}
+
+llvm::raw_ostream &SpecificIntrinsic::AsFortran(llvm::raw_ostream &o) const {
+  return o << name;
+}
+
+llvm::raw_ostream &ProcedureRef::AsFortran(llvm::raw_ostream &o) const {
+  for (const auto &arg : arguments_) {
+    if (arg && arg->isPassedObject()) {
+      arg->AsFortran(o) << '%';
+      break;
+    }
+  }
+  proc_.AsFortran(o);
+  if (!chevrons_.empty()) {
+    bool first{true};
+    for (const auto &expr : chevrons_) {
+      if (first) {
+        expr.AsFortran(o << "<<<");
+        first = false;
+      } else {
+        expr.AsFortran(o << ",");
+      }
+    }
+    o << ">>>";
+  }
+  char separator{'('};
+  for (const auto &arg : arguments_) {
+    if (arg && !arg->isPassedObject()) {
+      arg->AsFortran(o << separator);
+      separator = ',';
+    }
+  }
+  if (separator == '(') {
+    o << '(';
+  }
+  return o << ')';
+}
+
+// Operator precedence formatting; insert parentheses around operands
+// only when necessary.
+
+enum class Precedence { // in increasing order for sane comparisons
+  DefinedBinary,
+  Or,
+  And,
+  Equivalence, // .EQV., .NEQV.
+  Not, // which binds *less* tightly in Fortran than relations
+  Relational,
+  Additive, // +, -, and (arbitrarily) //
+  Negate, // which binds *less* tightly than *, /, **
+  Multiplicative, // *, /
+  Power, // **, which is right-associative unlike the other dyadic operators
+  DefinedUnary,
+  Top,
+};
+
+template <typename A> constexpr Precedence ToPrecedence(const A &) {
+  return Precedence::Top;
+}
+static Precedence ToPrecedence(const LogicalOperation &x) {
+  switch (x.logicalOperator) {
+    SWITCH_COVERS_ALL_CASES
+  case LogicalOperator::And:
+    return Precedence::And;
+  case LogicalOperator::Or:
+    return Precedence::Or;
+  case LogicalOperator::Not:
+    return Precedence::Not;
+  case LogicalOperator::Eqv:
+  case LogicalOperator::Neqv:
+    return Precedence::Equivalence;
+  }
+}
+inline Precedence ToPrecedence(const Not &) { return Precedence::Not; }
+template <typename T> constexpr Precedence ToPrecedence(const Relational<T> &) {
+  return Precedence::Relational;
+}
+template <typename T> constexpr Precedence ToPrecedence(const Add<T> &) {
+  return Precedence::Additive;
+}
+template <typename T> constexpr Precedence ToPrecedence(const Subtract<T> &) {
+  return Precedence::Additive;
+}
+inline Precedence ToPrecedence(const Concat &) { return Precedence::Additive; }
+template <typename T> constexpr Precedence ToPrecedence(const Negate<T> &) {
+  return Precedence::Negate;
+}
+template <typename T> constexpr Precedence ToPrecedence(const Multiply<T> &) {
+  return Precedence::Multiplicative;
+}
+template <typename T> constexpr Precedence ToPrecedence(const Divide<T> &) {
+  return Precedence::Multiplicative;
+}
+template <typename T> constexpr Precedence ToPrecedence(const Power<T> &) {
+  return Precedence::Power;
+}
+template <typename T>
+constexpr Precedence ToPrecedence(const RealToIntPower<T> &) {
+  return Precedence::Power;
+}
+template <typename T> static Precedence ToPrecedence(const Constant<T> &x) {
+  static constexpr TypeCategory cat{T::category};
+  if constexpr (cat == TypeCategory::Integer || cat == TypeCategory::Real) {
+    if (auto n{GetScalarConstantValue<T>(x)}) {
+      if (n->IsNegative()) {
+        return Precedence::Negate;
+      }
+    }
+  }
+  return Precedence::Top;
+}
+template <typename T> static Precedence ToPrecedence(const Expr<T> &expr) {
+  return common::visit([](const auto &x) { return ToPrecedence(x); }, expr.u);
+}
+
+struct OperatorSpelling {
+  const char *prefix{""}, *infix{","}, *suffix{""};
+};
+
+template <typename A> constexpr OperatorSpelling SpellOperator(const A &) {
+  return OperatorSpelling{};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const Negate<A> &) {
+  return OperatorSpelling{"-", "", ""};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const Parentheses<A> &) {
+  return OperatorSpelling{"(", "", ")"};
+}
+static OperatorSpelling SpellOperator(const ComplexComponent &x) {
+  return {x.isImaginaryPart ? "aimag(" : "real(", "", ")"};
+}
+constexpr OperatorSpelling SpellOperator(const Not &) {
+  return OperatorSpelling{".NOT.", "", ""};
+}
+constexpr OperatorSpelling SpellOperator(const SetLength &) {
+  return OperatorSpelling{"%SET_LENGTH(", ",", ")"};
+}
+constexpr OperatorSpelling SpellOperator(const ComplexConstructor &) {
+  return OperatorSpelling{"(", ",", ")"};
+}
+template <typename A> constexpr OperatorSpelling SpellOperator(const Add<A> &) {
+  return OperatorSpelling{"", "+", ""};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const Subtract<A> &) {
+  return OperatorSpelling{"", "-", ""};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const Multiply<A> &) {
+  return OperatorSpelling{"", "*", ""};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const Divide<A> &) {
+  return OperatorSpelling{"", "/", ""};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const Power<A> &) {
+  return OperatorSpelling{"", "**", ""};
+}
+template <typename A>
+constexpr OperatorSpelling SpellOperator(const RealToIntPower<A> &) {
+  return OperatorSpelling{"", "**", ""};
+}
+template <typename A>
+static OperatorSpelling SpellOperator(const Extremum<A> &x) {
+  return OperatorSpelling{
+      x.ordering == Ordering::Less ? "min(" : "max(", ",", ")"};
+}
+constexpr OperatorSpelling SpellOperator(const Concat &) {
+  return OperatorSpelling{"", "//", ""};
+}
+static OperatorSpelling SpellOperator(const LogicalOperation &x) {
+  return OperatorSpelling{"", AsFortran(x.logicalOperator), ""};
+}
+template <typename T>
+static OperatorSpelling SpellOperator(const Relational<T> &x) {
+  return OperatorSpelling{"", AsFortran(x.opr), ""};
+}
+
+template <typename D, typename R, typename... O>
+llvm::raw_ostream &Operation<D, R, O...>::AsFortran(
+    llvm::raw_ostream &o) const {
+  Precedence lhsPrec{ToPrecedence(left())};
+  OperatorSpelling spelling{SpellOperator(derived())};
+  o << spelling.prefix;
+  Precedence thisPrec{ToPrecedence(derived())};
+  if constexpr (operands == 1) {
+    if (thisPrec != Precedence::Top && lhsPrec < thisPrec) {
+      left().AsFortran(o << '(') << ')';
+    } else {
+      left().AsFortran(o);
+    }
+  } else {
+    if (thisPrec != Precedence::Top &&
+        (lhsPrec < thisPrec ||
+            (lhsPrec == Precedence::Power && thisPrec == Precedence::Power))) {
+      left().AsFortran(o << '(') << ')';
+    } else {
+      left().AsFortran(o);
+    }
+    o << spelling.infix;
+    Precedence rhsPrec{ToPrecedence(right())};
+    if (thisPrec != Precedence::Top && rhsPrec < thisPrec) {
+      right().AsFortran(o << '(') << ')';
+    } else {
+      right().AsFortran(o);
+    }
+  }
+  return o << spelling.suffix;
+}
+
+template <typename TO, TypeCategory FROMCAT>
+llvm::raw_ostream &Convert<TO, FROMCAT>::AsFortran(llvm::raw_ostream &o) const {
+  static_assert(TO::category == TypeCategory::Integer ||
+          TO::category == TypeCategory::Real ||
+          TO::category == TypeCategory::Complex ||
+          TO::category == TypeCategory::Character ||
+          TO::category == TypeCategory::Logical ||
+          TO::category == TypeCategory::Unsigned,
+      "Convert<> to bad category!");
+  if constexpr (TO::category == TypeCategory::Character) {
+    this->left().AsFortran(o << "achar(iachar(") << ')';
+  } else if constexpr (TO::category == TypeCategory::Integer) {
+    this->left().AsFortran(o << IntrinsicProcTable::BuiltinIntName << "(");
+  } else if constexpr (TO::category == TypeCategory::Real) {
+    this->left().AsFortran(o << "real(");
+  } else if constexpr (TO::category == TypeCategory::Complex) {
+    this->left().AsFortran(o << "cmplx(");
+  } else if constexpr (TO::category == TypeCategory::Logical) {
+    this->left().AsFortran(o << "logical(");
+  } else {
+    this->left().AsFortran(o << "uint(");
+  }
+  return o << ",kind=" << kind() << ')';
+}
+
+llvm::raw_ostream &Relational<SomeType>::AsFortran(llvm::raw_ostream &o) const {
+  common::visit([&](const auto &rel) { rel.AsFortran(o); }, u);
+  return o;
+}
+
+template <typename T>
+llvm::raw_ostream &EmitArray(llvm::raw_ostream &o, const Expr<T> &expr) {
+  return expr.AsFortran(o);
+}
+
+template <typename T>
+llvm::raw_ostream &EmitArray(
+    llvm::raw_ostream &, const ArrayConstructorValues<T> &);
+
+template <typename T>
+llvm::raw_ostream &EmitArray(llvm::raw_ostream &o, const ImpliedDo<T> &implDo) {
+  o << '(';
+  EmitArray(o, implDo.values());
+  o << ','
+    << DynamicType{TypeCategory::Integer, SubscriptIntegerKind}.AsFortran()
+    << "::" << implDo.name().ToString() << '=';
+  implDo.lower().AsFortran(o) << ',';
+  implDo.upper().AsFortran(o) << ',';
+  implDo.stride().AsFortran(o) << ')';
+  return o;
+}
+
+template <typename T>
+llvm::raw_ostream &EmitArray(
+    llvm::raw_ostream &o, const ArrayConstructorValues<T> &values) {
+  const char *sep{""};
+  for (const auto &value : values) {
+    o << sep;
+    common::visit([&](const auto &x) { EmitArray(o, x); }, value.u);
+    sep = ",";
+  }
+  return o;
+}
+
+template <typename T>
+llvm::raw_ostream &ArrayConstructor<T>::AsFortran(llvm::raw_ostream &o) const {
+  o << '[' << GetType().AsFortran() << "::";
+  EmitArray(o, *this);
+  return o << ']';
+}
+
+llvm::raw_ostream &ArrayConstructor<Type<TypeCategory::Character>>::AsFortran(
+    llvm::raw_ostream &o) const {
+  o << '[';
+  if (const auto *len{LEN()}) {
+    o << GetType().AsFortran(len->AsFortran()) << "::";
+  }
+  EmitArray(o, *this);
+  return o << ']';
+}
+
+llvm::raw_ostream &ArrayConstructor<Type<TypeCategory::Derived>>::AsFortran(
+    llvm::raw_ostream &o) const {
+  o << '[' << GetType().AsFortran() << "::";
+  EmitArray(o, *this);
+  return o << ']';
+}
+
+template <typename T>
+llvm::raw_ostream &ConditionalExpr<T>::AsFortran(llvm::raw_ostream &o) const {
+  // Iterate over chained else-branches to avoid adding extra parentheses for
+  // chained conditional expressions.
+  o << '(';
+  const ConditionalExpr<T> *node{this};
+  while (true) {
+    node->condition().AsFortran(o);
+    o << " ? ";
+    node->thenValue().AsFortran(o);
+    o << " : ";
+    // Continue chain for nested ConditionalExpr; else emit terminal value.
+    if (const auto *nested{
+            std::get_if<ConditionalExpr<T>>(&node->elseValue().u)}) {
+      node = nested;
+    } else {
+      node->elseValue().AsFortran(o);
+      break;
+    }
+  }
+  return o << ')';
+}
+
+template <typename RESULT>
+std::string ExpressionBase<RESULT>::AsFortran() const {
+  std::string buf;
+  llvm::raw_string_ostream ss{buf};
+  AsFortran(ss);
+  return buf;
+}
+
+template <typename RESULT>
+llvm::raw_ostream &ExpressionBase<RESULT>::AsFortran(
+    llvm::raw_ostream &o) const {
+  common::visit(common::visitors{
+                    [&](const BOZLiteralConstant &x) {
+                      o << "z'" << x.Hexadecimal() << "'";
+                    },
+                    [&](const NullPointer &) { o << "NULL()"; },
+                    [&](const common::CopyableIndirection<Substring> &s) {
+                      s.value().AsFortran(o);
+                    },
+                    [&](const ImpliedDoIndex &i) { o << i.name.ToString(); },
+                    [&](const auto &x) { x.AsFortran(o); },
+                },
+      derived().u);
+  return o;
+}
+
+static std::string DerivedTypeSpecAsFortran(
+    const semantics::DerivedTypeSpec &spec) {
+  std::string buf;
+  llvm::raw_string_ostream ss{buf};
+  EmitVar(ss, spec.typeSymbol(), spec.name());
+  char ch{'('};
+  for (const auto &[name, value] : spec.parameters()) {
+    ss << ch << name.ToString() << '=';
+    ch = ',';
+    if (value.isAssumed()) {
+      ss << '*';
+    } else if (value.isDeferred()) {
+      ss << ':';
+    } else {
+      value.GetExplicit()->AsFortran(ss);
+    }
+  }
+  if (ch != '(') {
+    ss << ')';
+  }
+  return buf;
+}
+
+llvm::raw_ostream &StructureConstructor::AsFortran(llvm::raw_ostream &o) const {
+  o << DerivedTypeSpecAsFortran(result_.derivedTypeSpec());
+  if (result_.derivedTypeSpec().IsEnumerationType()) {
+    // Print as enum_name(ordinal) without exposing the hidden __ordinal keyword
+    o << '(';
+    if (!values_.empty()) {
+      values_.begin()->second.value().AsFortran(o);
+    }
+    return o << ')';
+  }
+  if (values_.empty()) {
+    o << '(';
+  } else {
+    char ch{'('};
+    for (const auto &[symbol, value] : values_) {
+      value.value().AsFortran(EmitVar(o << ch, *symbol) << '=');
+      ch = ',';
+    }
+  }
+  return o << ')';
+}
+
+std::string DynamicType::AsFortran() const {
+  if (derived_) {
+    CHECK(category_ == TypeCategory::Derived);
+    if (derived_->IsVectorType()) {
+      return FormatVectorType(*derived_);
+    }
+    std::string result{DerivedTypeSpecAsFortran(*derived_)};
+    if (IsPolymorphic()) {
+      result = "CLASS("s + result + ')';
+    }
+    return result;
+  } else if (charLengthParamValue_ || knownLength()) {
+    std::string result{"CHARACTER(KIND="s + std::to_string(kind_) + ",LEN="};
+    if (knownLength()) {
+      result += std::to_string(*knownLength()) + "_8";
+    } else if (charLengthParamValue_->isAssumed()) {
+      result += '*';
+    } else if (charLengthParamValue_->isDeferred()) {
+      result += ':';
+    } else if (const auto &length{charLengthParamValue_->GetExplicit()}) {
+      result += length->AsFortran();
+    }
+    return result + ')';
+  } else if (IsAssumedType()) {
+    return "TYPE(*)";
+  } else if (IsUnlimitedPolymorphic()) {
+    return "CLASS(*)";
+  } else if (IsTypelessIntrinsicArgument()) {
+    return "(typeless intrinsic function argument)";
+  } else {
+    return parser::ToUpperCaseLetters(EnumToString(category_)) + '(' +
+        std::to_string(kind_) + ')';
+  }
+}
+
+std::string DynamicType::AsFortran(std::string &&charLenExpr) const {
+  if (!charLenExpr.empty() && category_ == TypeCategory::Character) {
+    return "CHARACTER(KIND=" + std::to_string(kind_) +
+        ",LEN=" + std::move(charLenExpr) + ')';
+  } else {
+    return AsFortran();
+  }
+}
+
+std::string Type<TypeCategory::Derived>::AsFortran() const {
+  if (IsUnlimitedPolymorphic()) {
+    return "CLASS(*)";
+  } else {
+    return "TYPE("s + DerivedTypeSpecAsFortran(derivedTypeSpec()) + ')';
+  }
+}
+
 llvm::raw_ostream &BaseObject::AsFortran(llvm::raw_ostream &o) const {
   return EmitVar(o, u);
 }
@@ -710,24 +789,8 @@ llvm::raw_ostream &ArrayRef::AsFortran(llvm::raw_ostream &o) const {
 }
 
 llvm::raw_ostream &CoarrayRef::AsFortran(llvm::raw_ostream &o) const {
-  bool first{true};
-  for (const Symbol &part : base_) {
-    if (first) {
-      first = false;
-    } else {
-      o << '%';
-    }
-    EmitVar(o, part);
-  }
-  char separator{'('};
-  for (const auto &sscript : subscript_) {
-    EmitVar(o << separator, sscript);
-    separator = ',';
-  }
-  if (separator == ',') {
-    o << ')';
-  }
-  separator = '[';
+  base().AsFortran(o);
+  char separator{'['};
   for (const auto &css : cosubscript_) {
     EmitVar(o << separator, css);
     separator = ',';
@@ -736,9 +799,16 @@ llvm::raw_ostream &CoarrayRef::AsFortran(llvm::raw_ostream &o) const {
     EmitVar(o << separator, stat_, "STAT=");
     separator = ',';
   }
+  if (notify_) {
+    EmitVar(o << separator, notify_, "NOTIFY=");
+    separator = ',';
+  }
   if (team_) {
-    EmitVar(
-        o << separator, team_, teamIsTeamNumber_ ? "TEAM_NUMBER=" : "TEAM=");
+    EmitVar(o << separator, team_,
+        std::holds_alternative<Expr<Type<TypeCategory::Integer>>>(
+            team_->value().u)
+            ? "TEAM_NUMBER="
+            : "TEAM=");
   }
   return o << ']';
 }
@@ -783,10 +853,10 @@ llvm::raw_ostream &DescriptorInquiry::AsFortran(llvm::raw_ostream &o) const {
     o << "%STRIDE(";
     break;
   case Field::Rank:
-    o << "int(rank(";
+    o << IntrinsicProcTable::BuiltinIntName << "(rank(";
     break;
   case Field::Len:
-    o << "int(";
+    o << IntrinsicProcTable::BuiltinIntName << "(";
     break;
   }
   base_.AsFortran(o);
@@ -799,7 +869,26 @@ llvm::raw_ostream &DescriptorInquiry::AsFortran(llvm::raw_ostream &o) const {
       o << ",dim=" << (dimension_ + 1);
     }
   }
-  return o << ",kind=" << DescriptorInquiry::Result::kind << ")";
+  return o << ",kind=" << DescriptorInquiry::kind() << ")";
+}
+
+llvm::raw_ostream &RankOneBoundElement::AsFortran(llvm::raw_ostream &o) const {
+  if (originatingArray_) {
+    // This element was produced by folding an UBOUND()/LBOUND() inquiry of an
+    // explicit-shape array declared with a rank-1 array bound.  Serialize it as
+    // the originating intrinsic so the mod file round-trips as real Fortran.
+    o << (isUpperBound_ ? "ubound(" : "lbound(");
+    originatingArray_->AsFortran(o);
+    return o << ",dim=" << (dimension_ + 1) << ",kind=" << kind() << ')';
+  }
+  // A declaration-time RankOneBoundElement extracts a single element from a
+  // rank-1 array expression used as an array bound.  It has no true Fortran
+  // surface syntax and never reaches a mod file (the writer unwraps the whole
+  // base instead), so it only appears in developer dumps such as
+  // -fdebug-dump-symbols.  Render it with a synthetic %ROBE marker, mirroring
+  // the %STRIDE descriptor-inquiry spelling, to signal it is not real Fortran.
+  base().AsFortran(o << "%ROBE(") << ",dim=" << (dimension_ + 1) << ')';
+  return o;
 }
 
 llvm::raw_ostream &Assignment::AsFortran(llvm::raw_ostream &o) const {
@@ -837,6 +926,25 @@ llvm::raw_ostream &Assignment::AsFortran(llvm::raw_ostream &o) const {
       },
       u);
   return o;
+}
+
+static std::string FormatVectorType(const semantics::DerivedTypeSpec &derived) {
+  int64_t vecElemKind{0};
+  int64_t vecElemCategory{-1};
+
+  if (derived.category() ==
+      semantics::DerivedTypeSpec::Category::IntrinsicVector) {
+    for (const auto &pair : derived.parameters()) {
+      if (pair.first == "element_category") {
+        vecElemCategory = ToInt64(pair.second.GetExplicit()).value_or(-1);
+      } else if (pair.first == "element_kind") {
+        vecElemKind = ToInt64(pair.second.GetExplicit()).value_or(0);
+      }
+    }
+  }
+
+  return common::FormatVectorTypeAsFortran(
+      static_cast<int>(derived.category()), vecElemCategory, vecElemKind);
 }
 
 #ifdef _MSC_VER // disable bogus warning about missing definitions

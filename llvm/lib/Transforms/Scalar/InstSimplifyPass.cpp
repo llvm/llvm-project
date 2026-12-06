@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/InstSimplifyPass.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -26,6 +27,8 @@ using namespace llvm;
 STATISTIC(NumSimplified, "Number of redundant instructions removed");
 
 static bool runImpl(Function &F, const SimplifyQuery &SQ) {
+  bool DropPoisonAnnotations =
+      getScalarOptions(F).instsimplify_drop_poison_annotations;
   SmallPtrSet<const Instruction *, 8> S1, S2, *ToSimplify = &S1, *Next = &S2;
   bool Changed = false;
 
@@ -49,10 +52,14 @@ static bool runImpl(Function &F, const SimplifyQuery &SQ) {
           DeadInstsInBB.push_back(&I);
           Changed = true;
         } else if (!I.use_empty()) {
-          if (Value *V = simplifyInstruction(&I, SQ)) {
+          SmallVector<Instruction *> DropAnnotations;
+          if (Value *V = simplifyInstruction(
+                  &I, SQ, DropPoisonAnnotations ? &DropAnnotations : nullptr)) {
             // Mark all uses for resimplification next time round the loop.
-            for (User *U : I.users())
-              Next->insert(cast<Instruction>(U));
+            for (Instruction *U : I.users())
+              Next->insert(U);
+            for (Instruction *DropI : DropAnnotations)
+              DropI->dropPoisonGeneratingAnnotations();
             I.replaceAllUsesWith(V);
             ++NumSimplified;
             Changed = true;
@@ -99,7 +106,7 @@ struct InstSimplifyLegacyPass : public FunctionPass {
         &getAnalysis<TargetLibraryInfoWrapperPass>().getTLI(F);
     AssumptionCache *AC =
         &getAnalysis<AssumptionCacheTracker>().getAssumptionCache(F);
-    const DataLayout &DL = F.getParent()->getDataLayout();
+    const DataLayout &DL = F.getDataLayout();
     const SimplifyQuery SQ(DL, TLI, DT, AC);
     return runImpl(F, SQ);
   }
@@ -125,7 +132,7 @@ PreservedAnalyses InstSimplifyPass::run(Function &F,
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &TLI = AM.getResult<TargetLibraryAnalysis>(F);
   auto &AC = AM.getResult<AssumptionAnalysis>(F);
-  const DataLayout &DL = F.getParent()->getDataLayout();
+  const DataLayout &DL = F.getDataLayout();
   const SimplifyQuery SQ(DL, &TLI, &DT, &AC);
   bool Changed = runImpl(F, SQ);
   if (!Changed)

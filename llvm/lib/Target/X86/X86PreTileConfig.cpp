@@ -28,6 +28,7 @@
 #include "X86MachineFunctionInfo.h"
 #include "X86RegisterInfo.h"
 #include "X86Subtarget.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -37,14 +38,15 @@
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
+#include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
 
 using namespace llvm;
 
-#define DEBUG_TYPE "tile-pre-config"
+#define DEBUG_TYPE "x86-pre-tile-config"
 
 static void emitErrorMsg(MachineFunction &MF) {
-  LLVMContext &Context = MF.getMMI().getModule()->getContext();
+  LLVMContext &Context = MF.getFunction().getContext();
   Context.emitError(
       MF.getName() +
       ": Failed to config tile register, please define the shape earlier");
@@ -79,12 +81,12 @@ struct MIRef {
   bool operator<(const MIRef &RHS) const {
     // Comparison between different BBs happens when inserting a MIRef into set.
     // So we compare MBB first to make the insertion happy.
-    return MBB < RHS.MBB || (MBB == RHS.MBB && Pos < RHS.Pos);
+    return std::tie(MBB, Pos) < std::tie(RHS.MBB, RHS.Pos);
   }
   bool operator>(const MIRef &RHS) const {
     // Comparison between different BBs happens when inserting a MIRef into set.
     // So we compare MBB first to make the insertion happy.
-    return MBB > RHS.MBB || (MBB == RHS.MBB && Pos > RHS.Pos);
+    return std::tie(MBB, Pos) > std::tie(RHS.MBB, RHS.Pos);
   }
 };
 
@@ -96,10 +98,11 @@ struct BBInfo {
   bool NeedTileCfgLiveIn = false;
 };
 
-class X86PreTileConfig : public MachineFunctionPass {
+class X86PreTileConfigImpl {
+  std::function<MachineLoopInfo *()> GetMLI;
   MachineRegisterInfo *MRI = nullptr;
   const MachineLoopInfo *MLI = nullptr;
-  SmallSet<MachineInstr *, 8> DefVisited;
+  SmallPtrSet<MachineInstr *, 8> DefVisited;
   DenseMap<MachineBasicBlock *, BBInfo> BBVisitedInfo;
   DenseMap<MachineBasicBlock *, SmallVector<MIRef, 8>> ShapeBBs;
 
@@ -117,16 +120,46 @@ class X86PreTileConfig : public MachineFunctionPass {
   bool isAMXInstruction(MachineInstr &MI) {
     if (MI.isPHI() || MI.isDebugInstr() || MI.getNumOperands() < 3)
       return false;
-    MachineOperand &MO = MI.getOperand(0);
-    // We can simply check if it is AMX instruction by its def.
-    // But we should exclude old API which uses physical registers.
-    if (MO.isReg() && MO.getReg().isVirtual() &&
-        MRI->getRegClass(MO.getReg())->getID() == X86::TILERegClassID) {
-      collectShapeInfo(MI);
+    switch (MI.getOpcode()) {
+    case X86::PTILESTOREDV:
+    case X86::PTCVTROWD2PSrteV:
+    case X86::PTCVTROWD2PSrtiV:
+    case X86::PTCVTROWPS2BF16HrteV:
+    case X86::PTCVTROWPS2BF16HrtiV:
+    case X86::PTCVTROWPS2BF16LrteV:
+    case X86::PTCVTROWPS2BF16LrtiV:
+    case X86::PTCVTROWPS2PHHrteV:
+    case X86::PTCVTROWPS2PHHrtiV:
+    case X86::PTCVTROWPS2PHLrteV:
+    case X86::PTCVTROWPS2PHLrtiV:
+    case X86::PTILEMOVROWrteV:
+    case X86::PTILEMOVROWrtiV:
+    case X86::ACE_PTCVTROWD2PSrteV:
+    case X86::ACE_PTCVTROWD2PSrtiV:
+    case X86::ACE_PTCVTROWPS2BF16HrteV:
+    case X86::ACE_PTCVTROWPS2BF16HrtiV:
+    case X86::ACE_PTCVTROWPS2BF16LrteV:
+    case X86::ACE_PTCVTROWPS2BF16LrtiV:
+    case X86::ACE_PTCVTROWPS2PHHrteV:
+    case X86::ACE_PTCVTROWPS2PHHrtiV:
+    case X86::ACE_PTCVTROWPS2PHLrteV:
+    case X86::ACE_PTCVTROWPS2PHLrtiV:
+    case X86::ACE_PTILEMOVROWrteV:
+    case X86::ACE_PTILEMOVROWrtiV:
       return true;
     }
-    // PTILESTOREDV is the only exception that doesn't def a AMX register.
-    return MI.getOpcode() == X86::PTILESTOREDV;
+
+    // We can simply check if it is AMX instruction by its def.
+    // But we should exclude old API which uses physical registers.
+    MachineOperand &MO = MI.getOperand(0);
+    if (!MO.isReg() || !MO.getReg().isVirtual())
+      return false;
+
+    if (MRI->getRegClass(MO.getReg())->getID() != X86::TILERegClassID)
+      return false;
+
+    collectShapeInfo(MI);
+    return true;
   }
 
   /// Check if it is an edge from loop bottom to loop head.
@@ -169,8 +202,22 @@ class X86PreTileConfig : public MachineFunctionPass {
     return true;
   }
 
+  /// Clear MF related structures.
+  void releaseMemory() {
+    ShapeBBs.clear();
+    DefVisited.clear();
+    BBVisitedInfo.clear();
+  }
+
 public:
-  X86PreTileConfig() : MachineFunctionPass(ID) {}
+  X86PreTileConfigImpl(std::function<MachineLoopInfo *()> GetMLI)
+      : GetMLI(GetMLI) {}
+  bool runOnMachineFunction(MachineFunction &MF);
+};
+
+class X86PreTileConfigLegacy : public MachineFunctionPass {
+public:
+  X86PreTileConfigLegacy() : MachineFunctionPass(ID) {}
 
   /// Return the pass name.
   StringRef getPassName() const override {
@@ -180,15 +227,8 @@ public:
   /// X86PreTileConfig analysis usage.
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesAll();
-    AU.addRequired<MachineLoopInfo>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
-  }
-
-  /// Clear MF related structures.
-  void releaseMemory() override {
-    ShapeBBs.clear();
-    DefVisited.clear();
-    BBVisitedInfo.clear();
   }
 
   /// Perform ldtilecfg instructions inserting.
@@ -199,20 +239,21 @@ public:
 
 } // end anonymous namespace
 
-char X86PreTileConfig::ID = 0;
+char X86PreTileConfigLegacy::ID = 0;
 
-INITIALIZE_PASS_BEGIN(X86PreTileConfig, "tilepreconfig",
+INITIALIZE_PASS_BEGIN(X86PreTileConfigLegacy, "tilepreconfig",
                       "Tile Register Pre-configure", false, false)
-INITIALIZE_PASS_DEPENDENCY(MachineLoopInfo)
-INITIALIZE_PASS_END(X86PreTileConfig, "tilepreconfig",
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
+INITIALIZE_PASS_END(X86PreTileConfigLegacy, "tilepreconfig",
                     "Tile Register Pre-configure", false, false)
 
-void X86PreTileConfig::collectShapeInfo(MachineInstr &MI) {
+void X86PreTileConfigImpl::collectShapeInfo(MachineInstr &MI) {
   auto RecordShape = [&](MachineInstr *MI, MachineBasicBlock *MBB) {
     MIRef MIR(MI, MBB);
-    auto I = llvm::lower_bound(ShapeBBs[MBB], MIR);
-    if (I == ShapeBBs[MBB].end() || *I != MIR)
-      ShapeBBs[MBB].insert(I, MIR);
+    auto &Refs = ShapeBBs[MBB];
+    auto I = llvm::lower_bound(Refs, MIR);
+    if (I == Refs.end() || *I != MIR)
+      Refs.insert(I, MIR);
   };
 
   SmallVector<Register, 8> WorkList(
@@ -224,6 +265,7 @@ void X86PreTileConfig::collectShapeInfo(MachineInstr &MI) {
     MachineBasicBlock *DefMBB = DefMI->getParent();
     if (DefMI->isMoveImmediate() || !DefVisited.insert(DefMI).second)
       continue;
+
     if (DefMI->isPHI()) {
       for (unsigned I = 1; I < DefMI->getNumOperands(); I += 2)
         if (isLoopBackEdge(DefMBB, DefMI->getOperand(I + 1).getMBB()))
@@ -236,12 +278,19 @@ void X86PreTileConfig::collectShapeInfo(MachineInstr &MI) {
   }
 }
 
-bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
+bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
+  scope_exit ClearStateOnExit([this] { releaseMemory(); });
+
+  X86MachineFunctionInfo *X86FI = MF.getInfo<X86MachineFunctionInfo>();
+  // Early exit in the common case of non-AMX/ACE code.
+  if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA &&
+      X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
+    return false;
+
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   const TargetInstrInfo *TII = ST.getInstrInfo();
   const TargetRegisterInfo *TRI = ST.getRegisterInfo();
   const TargetRegisterClass *RC = TRI->getRegClass(X86::TILERegClassID);
-  X86MachineFunctionInfo *X86FI = MF.getInfo<X86MachineFunctionInfo>();
 
   BitVector AMXRegs(TRI->getNumRegs());
   for (unsigned I = 0; I < RC->getNumRegs(); I++)
@@ -249,34 +298,35 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
 
   // Iterate MF to collect information.
   MRI = &MF.getRegInfo();
-  MLI = &getAnalysis<MachineLoopInfo>();
+  MLI = GetMLI();
   SmallSet<MIRef, 8> CfgNeedInsert;
   SmallVector<MachineBasicBlock *, 8> CfgLiveInBBs;
   for (auto &MBB : MF) {
     size_t Pos = 0;
+    auto &Info = BBVisitedInfo[&MBB];
     for (auto &MI : MBB) {
       ++Pos;
       if (isAMXInstruction(MI)) {
         // If there's call before the AMX, we need to reload tile config.
-        if (BBVisitedInfo[&MBB].LastCall)
-          CfgNeedInsert.insert(BBVisitedInfo[&MBB].LastCall);
+        if (Info.LastCall)
+          CfgNeedInsert.insert(Info.LastCall);
         else // Otherwise, we need tile config to live in this BB.
-          BBVisitedInfo[&MBB].NeedTileCfgLiveIn = true;
+          Info.NeedTileCfgLiveIn = true;
         // Always record the first AMX in case there's shape def after it.
-        if (!BBVisitedInfo[&MBB].FirstAMX)
-          BBVisitedInfo[&MBB].FirstAMX = MIRef(&MI, &MBB, Pos);
+        if (!Info.FirstAMX)
+          Info.FirstAMX = MIRef(&MI, &MBB, Pos);
       } else if (MI.isCall() && isDestructiveCall(MI, AMXRegs)) {
         // Record the call only if the callee clobbers all AMX registers.
-        BBVisitedInfo[&MBB].LastCall = MIRef(&MI, &MBB, Pos);
+        Info.LastCall = MIRef(&MI, &MBB, Pos);
       }
     }
-    if (BBVisitedInfo[&MBB].NeedTileCfgLiveIn) {
+    if (Info.NeedTileCfgLiveIn) {
       if (&MBB == &MF.front())
         CfgNeedInsert.insert(MIRef(&MBB));
       else
         CfgLiveInBBs.push_back(&MBB);
     }
-    if (BBVisitedInfo[&MBB].FirstAMX || BBVisitedInfo[&MBB].HasAMXRegLiveIn)
+    if (Info.FirstAMX || Info.HasAMXRegLiveIn)
       for (auto *Succ : MBB.successors())
         if (!isLoopBackEdge(Succ, &MBB))
           BBVisitedInfo[Succ].HasAMXRegLiveIn = true;
@@ -286,10 +336,11 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
   while (!CfgLiveInBBs.empty()) {
     MachineBasicBlock *MBB = CfgLiveInBBs.pop_back_val();
     for (auto *Pred : MBB->predecessors()) {
-      if (BBVisitedInfo[Pred].LastCall) {
-        CfgNeedInsert.insert(BBVisitedInfo[Pred].LastCall);
-      } else if (!BBVisitedInfo[Pred].NeedTileCfgLiveIn) {
-        BBVisitedInfo[Pred].NeedTileCfgLiveIn = true;
+      auto &Info = BBVisitedInfo[Pred];
+      if (Info.LastCall) {
+        CfgNeedInsert.insert(Info.LastCall);
+      } else if (!Info.NeedTileCfgLiveIn) {
+        Info.NeedTileCfgLiveIn = true;
         if (Pred == &MF.front())
           CfgNeedInsert.insert(MIRef(Pred));
         else
@@ -301,21 +352,20 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
   // There's no AMX instruction if we didn't find a tile config live in point.
   if (CfgNeedInsert.empty())
     return false;
-  X86FI->setHasVirtualTileReg(true);
 
   // Avoid to insert ldtilecfg before any shape defs.
   SmallVector<MachineBasicBlock *, 8> WorkList;
   for (auto &I : ShapeBBs) {
+    auto &Info = BBVisitedInfo[I.first];
     // TODO: We can hoist shapes across BBs here.
-    if (BBVisitedInfo[I.first].HasAMXRegLiveIn) {
+    if (Info.HasAMXRegLiveIn) {
       // We are not able to config tile registers since the shape to config
       // is not defined yet. Emit error message and continue. The function
       // would not config tile registers.
       emitErrorMsg(MF);
       return false;
     }
-    if (BBVisitedInfo[I.first].FirstAMX &&
-        BBVisitedInfo[I.first].FirstAMX < I.second.back() &&
+    if (Info.FirstAMX && Info.FirstAMX < I.second.back() &&
         !hoistShapesInBB(I.first, I.second)) {
       emitErrorMsg(MF);
       return false;
@@ -325,8 +375,9 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
   while (!WorkList.empty()) {
     MachineBasicBlock *MBB = WorkList.pop_back_val();
     for (auto *Pred : MBB->predecessors()) {
-      if (!BBVisitedInfo[Pred].TileCfgForbidden && !isLoopBackEdge(MBB, Pred)) {
-        BBVisitedInfo[Pred].TileCfgForbidden = true;
+      auto &Info = BBVisitedInfo[Pred];
+      if (!Info.TileCfgForbidden && !isLoopBackEdge(MBB, Pred)) {
+        Info.TileCfgForbidden = true;
         WorkList.push_back(Pred);
       }
     }
@@ -362,14 +413,17 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
     // A given point might be forked due to shape conditions are not met.
     for (MIRef I : InsertPoints) {
       // Make sure we insert ldtilecfg after the last shape def in MBB.
-      if (ShapeBBs.count(I.MBB) && I < ShapeBBs[I.MBB].back())
-        I = ShapeBBs[I.MBB].back();
+      auto It = ShapeBBs.find(I.MBB);
+      if (It != ShapeBBs.end() && I < It->second.back())
+        I = It->second.back();
       // There're chances the MBB is sunk more than once. Record it to avoid
       // multi insert.
       if (VisitedOrInserted.insert(I).second) {
-        auto II = I.MI ? I.MI->getIterator() : I.MBB->instr_begin();
-        addFrameReference(BuildMI(*I.MBB, ++II, DL, TII->get(X86::PLDTILECFGV)),
-                          SS);
+        MachineBasicBlock::iterator II =
+            I.MI ? std::next(I.MI->getIterator()) : I.MBB->getFirstNonPHI();
+        addFrameReference(BuildMI(*I.MBB, II, DL, TII->get(X86::PLDTILECFGV)),
+                          SS)
+            ->setImplicitPhysRegDefsDead();
       }
     }
   }
@@ -378,13 +432,21 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
   MachineBasicBlock &MBB = MF.front();
   MachineInstr *MI = &*MBB.begin();
   if (ST.hasAVX512()) {
+    Register Xmm = MRI->createVirtualRegister(&X86::VR128XRegClass);
+    BuildMI(MBB, MI, DL, TII->get(X86::AVX512_128_SET0), Xmm);
     Register Zmm = MRI->createVirtualRegister(&X86::VR512RegClass);
-    BuildMI(MBB, MI, DL, TII->get(X86::AVX512_512_SET0), Zmm);
+    BuildMI(MBB, MI, DL, TII->get(X86::SUBREG_TO_REG), Zmm)
+        .addReg(Xmm)
+        .addImm(X86::sub_xmm);
     addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::VMOVUPSZmr)), SS)
         .addReg(Zmm);
   } else if (ST.hasAVX2()) {
+    Register Xmm = MRI->createVirtualRegister(&X86::VR128RegClass);
+    BuildMI(MBB, MI, DL, TII->get(X86::V_SET0), Xmm);
     Register Ymm = MRI->createVirtualRegister(&X86::VR256RegClass);
-    BuildMI(MBB, MI, DL, TII->get(X86::AVX_SET0), Ymm);
+    BuildMI(MBB, MI, DL, TII->get(X86::SUBREG_TO_REG), Ymm)
+        .addReg(Xmm)
+        .addImm(X86::sub_xmm);
     addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::VMOVUPSYmr)), SS)
         .addReg(Ymm);
     addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::VMOVUPSYmr)), SS, 32)
@@ -403,11 +465,32 @@ bool X86PreTileConfig::runOnMachineFunction(MachineFunction &MF) {
         .addReg(Xmm);
   }
   // Fill in the palette first.
-  addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::MOV8mi)), SS).addImm(1);
+  // Use Palette 2 for ACE v1, Palette 1 for AMX.
+  int PaletteId =
+      X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA ? 2 : 1;
+  addFrameReference(BuildMI(MBB, MI, DL, TII->get(X86::MOV8mi)), SS)
+      .addImm(PaletteId);
 
   return true;
 }
 
-FunctionPass *llvm::createX86PreTileConfigPass() {
-  return new X86PreTileConfig();
+FunctionPass *llvm::createX86PreTileConfigLegacyPass() {
+  return new X86PreTileConfigLegacy();
+}
+
+bool X86PreTileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
+  X86PreTileConfigImpl Impl(
+      [this]() { return &getAnalysis<MachineLoopInfoWrapperPass>().getLI(); });
+  return Impl.runOnMachineFunction(MF);
+}
+
+PreservedAnalyses
+X86PreTileConfigPass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  X86PreTileConfigImpl Impl(
+      [&MFAM, &MF]() { return &MFAM.getResult<MachineLoopAnalysis>(MF); });
+  return Impl.runOnMachineFunction(MF)
+             ? getMachineFunctionPassPreservedAnalyses()
+                   .preserveSet<CFGAnalyses>()
+             : PreservedAnalyses::all();
 }

@@ -14,16 +14,39 @@
 #define LLVM_LIB_TARGET_LOONGARCH_MCTARGETDESC_LOONGARCHMCASMINFO_H
 
 #include "llvm/MC/MCAsmInfoELF.h"
+#include "llvm/MC/MCExpr.h"
 
 namespace llvm {
 class Triple;
+class StringRef;
 
-class LoongArchMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
+class LoongArchMCExpr : public MCSpecifierExpr {
+public:
+  using Specifier = uint16_t;
+  enum { VK_None, VK_DTPREL };
+
+private:
+  const bool RelaxHint;
+
+  explicit LoongArchMCExpr(const MCExpr *Expr, Specifier S, bool Hint)
+      : MCSpecifierExpr(Expr, S), RelaxHint(Hint) {}
 
 public:
-  explicit LoongArchMCAsmInfo(const Triple &TargetTriple);
+  static const LoongArchMCExpr *create(const MCExpr *Expr, uint16_t S,
+                                       MCContext &Ctx, bool Hint = false);
+
+  bool getRelaxHint() const { return RelaxHint; }
 };
+
+class LoongArchMCAsmInfo : public MCAsmInfoELF {
+public:
+  explicit LoongArchMCAsmInfo(const Triple &TargetTriple,
+                              const MCTargetOptions &Options);
+};
+
+namespace LoongArch {
+uint16_t parseSpecifier(StringRef name);
+} // namespace LoongArch
 
 } // end namespace llvm
 

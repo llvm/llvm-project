@@ -22,13 +22,14 @@
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/Errno.h"
 #include "llvm/Support/ErrorHandling.h"
-#include <algorithm>
+#include "llvm/Support/Program.h"
 #include <assert.h>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 
@@ -36,18 +37,12 @@
 #include <unistd.h>
 #endif
 
-#ifdef HAVE_SYS_TIME_H
-# include <sys/time.h>
-#endif
+#include <sys/time.h>
 #include <time.h>
 
-#ifdef HAVE_DLFCN_H
-# include <dlfcn.h>
-#endif
+#include <dlfcn.h>
 
-#ifdef HAVE_FCNTL_H
 # include <fcntl.h>
-#endif
 
 /// This function builds an error message into \p ErrMsg using the \p prefix
 /// string and the Unix error number given by \p errnum. If errnum is -1, the
@@ -81,6 +76,20 @@ namespace sys {
 inline std::chrono::microseconds toDuration(const struct timeval &TV) {
   return std::chrono::seconds(TV.tv_sec) +
          std::chrono::microseconds(TV.tv_usec);
+}
+
+/// Convert resource usage of this process or a waited child to statistics.
+inline ProcessStatistics toProcessStatistics(const struct rusage &RU) {
+  std::chrono::microseconds UserT = toDuration(RU.ru_utime);
+  std::chrono::microseconds KernelT = toDuration(RU.ru_stime);
+  uint64_t PeakMemory = 0;
+#if !defined(__HAIKU__) && !defined(__MVS__)
+  PeakMemory = static_cast<uint64_t>(RU.ru_maxrss);
+#if defined(__APPLE__)
+  PeakMemory /= 1024; // ru_maxrss is in bytes on Darwin, KiB elsewhere.
+#endif
+#endif
+  return ProcessStatistics{UserT + KernelT, UserT, PeakMemory};
 }
 
 /// Convert a time point to struct timespec.

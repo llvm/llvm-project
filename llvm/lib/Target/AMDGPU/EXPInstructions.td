@@ -10,11 +10,13 @@
 // EXP classes
 //===----------------------------------------------------------------------===//
 
-class EXPCommon<bit _row, bit _done, string asm = ""> : InstSI<
+class EXPCommon<bit _row, bit _done, string asm = "",
+                dag extra_ins = (ins)> : InstSI<
   (outs),
-  (ins exp_tgt:$tgt,
-       ExpSrc0:$src0, ExpSrc1:$src1, ExpSrc2:$src2, ExpSrc3:$src3,
-       exp_vm:$vm, exp_compr:$compr, i32imm:$en),
+  !con((ins exp_tgt:$tgt,
+            ExpSrc0:$src0, ExpSrc1:$src1, ExpSrc2:$src2, ExpSrc3:$src3,
+            exp_vm:$vm, exp_compr:$compr, i32imm:$en),
+       extra_ins),
   asm> {
   let EXP = 1;
   let EXP_CNT = 1;
@@ -25,9 +27,6 @@ class EXPCommon<bit _row, bit _done, string asm = ""> : InstSI<
   let Uses = !if(_row, [EXEC, M0], [EXEC]);
   let SchedRW = [WriteExport];
   let DisableWQM = 1;
-
-  bit row = _row;
-  bit done = _done;
 }
 
 class EXP_Pseudo<bit row, bit done>
@@ -37,18 +36,18 @@ class EXP_Pseudo<bit row, bit done>
 }
 
 // Real instruction with optional asm operands "compr" and "vm".
-class EXP_Real_ComprVM<string pseudo, int subtarget, EXP_Pseudo ps = !cast<EXP_Pseudo>(pseudo)>
-  : EXPCommon<0, ps.done, "exp$tgt $src0, $src1, $src2, $src3"
-                       #!if(ps.done, " done", "")#"$compr$vm">,
-    SIMCInstr<pseudo, subtarget> {
+class EXP_Real_ComprVM<EXP_Pseudo ps, int subtarget>
+  : EXPCommon<0, 0, "exp$tgt, $src0, $src1, $src2, $src3$done$compr$vm",
+              (ins exp_done:$done)>,
+    SIMCInstr<ps.PseudoInstr, subtarget> {
   let AsmMatchConverter = "cvtExp";
 }
 
 // Real instruction with optional asm operand "row_en".
-class EXP_Real_Row<string pseudo, int subtarget, string name = "exp", EXP_Pseudo ps = !cast<EXP_Pseudo>(pseudo)>
-  : EXPCommon<ps.row, ps.done, name#"$tgt $src0, $src1, $src2, $src3"
-                         #!if(ps.done, " done", "")#!if(ps.row, " row_en", "")>,
-    SIMCInstr<pseudo, subtarget> {
+class EXP_Real_Row<EXP_Pseudo ps, int subtarget, string name = "exp">
+  : EXPCommon<0, 0, name#"$tgt, $src0, $src1, $src2, $src3$done$row",
+              (ins exp_done:$done, exp_row_en:$row)>,
+    SIMCInstr<ps.PseudoInstr, subtarget> {
   let AsmMatchConverter = "cvtExp";
 }
 
@@ -58,12 +57,12 @@ class EXP_Real_Row<string pseudo, int subtarget, string name = "exp", EXP_Pseudo
 
 // DONE variants have mayLoad = 1.
 // ROW variants have an implicit use of M0.
-let SubtargetPredicate = HasExpOrExportInsts in {
+let SubtargetPredicate = HasExportInsts in {
 def EXP          : EXP_Pseudo<0, 0>;
 def EXP_DONE     : EXP_Pseudo<0, 1>;
 def EXP_ROW      : EXP_Pseudo<1, 0>;
 def EXP_ROW_DONE : EXP_Pseudo<1, 1>;
-} // let SubtargetPredicate = HasExpOrExportInsts
+} // let SubtargetPredicate = HasExportInsts
 
 //===----------------------------------------------------------------------===//
 // SI, VI, GFX10.
@@ -71,64 +70,54 @@ def EXP_ROW_DONE : EXP_Pseudo<1, 1>;
 
 multiclass EXP_Real_si {
   defvar ps = !cast<EXP_Pseudo>(NAME);
-  def _si : EXP_Real_ComprVM<NAME, SIEncodingFamily.SI>, EXPe_ComprVM {
+  def _si : EXP_Real_ComprVM<ps, SIEncodingFamily.SI>, EXPe_ComprVM {
     let AssemblerPredicate = isGFX6GFX7;
     let DecoderNamespace = "GFX6GFX7";
-    let done = ps.done;
   }
 }
 
 multiclass EXP_Real_vi {
   defvar ps = !cast<EXP_Pseudo>(NAME);
-  def _vi : EXP_Real_ComprVM<NAME, SIEncodingFamily.VI>, EXPe_vi {
+  def _vi : EXP_Real_ComprVM<ps, SIEncodingFamily.VI>, EXPe_vi {
     let AssemblerPredicate = isGFX8GFX9;
     let SubtargetPredicate = isNotGFX90APlus;
     let DecoderNamespace = "GFX8";
-    let done = ps.done;
   }
 }
 
 multiclass EXP_Real_gfx10 {
   defvar ps = !cast<EXP_Pseudo>(NAME);
-  def _gfx10 : EXP_Real_ComprVM<NAME, SIEncodingFamily.GFX10>, EXPe_ComprVM {
+  def _gfx10 : EXP_Real_ComprVM<ps, SIEncodingFamily.GFX10>, EXPe_ComprVM {
     let AssemblerPredicate = isGFX10Only;
     let DecoderNamespace = "GFX10";
-    let done = ps.done;
   }
 }
 
 defm EXP      : EXP_Real_si, EXP_Real_vi, EXP_Real_gfx10;
-defm EXP_DONE : EXP_Real_si, EXP_Real_vi, EXP_Real_gfx10;
 
 //===----------------------------------------------------------------------===//
-// GFX11, GFX12.
+// GFX11, GFX12, GFX13.
 //===----------------------------------------------------------------------===//
 
 multiclass EXP_Real_gfx11 {
   defvar ps = !cast<EXP_Pseudo>(NAME);
-  def _gfx11 : EXP_Real_Row<NAME, SIEncodingFamily.GFX11>, EXPe_Row {
+  def _gfx11 : EXP_Real_Row<ps, SIEncodingFamily.GFX11>, EXPe_Row {
     let AssemblerPredicate = isGFX11Only;
     let DecoderNamespace = "GFX11";
-    let row = ps.row;
-    let done = ps.done;
   }
 }
 
-multiclass VEXPORT_Real_gfx12 {
+multiclass VEXPORT_Real<GFXGen Gen> {
   defvar ps = !cast<EXP_Pseudo>(NAME);
-  def _gfx12 : EXP_Real_Row<NAME, SIEncodingFamily.GFX12, "export">,
-    EXPe_Row, MnemonicAlias<"exp", "export">, Requires<[isGFX12Plus, HasExpOrExportInsts]> {
-    let AssemblerPredicate = isGFX12Only;
-    let DecoderNamespace = "GFX12";
-    let row = ps.row;
-    let done = ps.done;
+  def Gen.Suffix : EXP_Real_Row<ps, Gen.Subtarget, "export">,
+    EXPe_Row, MnemonicAlias<"exp", "export">, Requires<[Gen.AssemblerPredicate]> {
+    let AssemblerPredicate = Gen.AssemblerPredicate;
+    let OtherPredicates = [HasExportInsts];
+    let DecoderNamespace = Gen.DecoderNamespace;
   }
 }
 
-defm EXP          : EXP_Real_gfx11, VEXPORT_Real_gfx12;
-defm EXP_DONE     : EXP_Real_gfx11, VEXPORT_Real_gfx12;
-defm EXP_ROW      : EXP_Real_gfx11, VEXPORT_Real_gfx12;
-defm EXP_ROW_DONE : EXP_Real_gfx11, VEXPORT_Real_gfx12;
+defm EXP          : EXP_Real_gfx11, VEXPORT_Real<GFX12Not12_50Gen>, VEXPORT_Real<GFX13Gen>;
 
 //===----------------------------------------------------------------------===//
 // EXP Patterns

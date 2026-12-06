@@ -9,3 +9,15 @@ __attribute__((swift_attr))
 __attribute__((swift_attr(1)))
 @interface J
 @end
+
+@interface Error<T: __attribute__((swift_attr(1))) id>
+// expected-error@-1 {{expected string literal as argument of 'swift_attr' attribute}}
+@end
+
+// expected-error@+1 {{'swift_attr' attribute takes one argument}}
+@interface NoArg<T: __attribute__((swift_attr)) id>
+@end
+
+// expected-error@+1 {{'swift_attr' attribute takes one argument}}
+I * __attribute__((swift_attr)) obj;
+

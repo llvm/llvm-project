@@ -33,7 +33,6 @@ extern cl::OptionCategory BoltCategory;
 static cl::opt<uint32_t>
 DynoStatsScale("dyno-stats-scale",
   cl::desc("scale to be applied while reporting dyno stats"),
-  cl::Optional,
   cl::init(1),
   cl::Hidden,
   cl::cat(BoltCategory));
@@ -50,8 +49,6 @@ PrintDynoOpcodeStat("print-dyno-opcode-stats",
 
 namespace llvm {
 namespace bolt {
-
-constexpr const char *DynoStats::Desc[];
 
 bool DynoStats::operator<(const DynoStats &Other) const {
   return std::lexicographical_compare(
@@ -71,6 +68,17 @@ bool DynoStats::lessThan(const DynoStats &Other,
       [this, &Other](const Category A, const Category) {
         return Stats[A] < Other.Stats[A];
       });
+}
+
+json::Object DynoStats::toJSON() const {
+  json::Object Obj;
+  for (auto Stat = DynoStats::FIRST_DYNO_STAT + 1;
+       Stat < DynoStats::LAST_DYNO_STAT; ++Stat) {
+    if (!PrintAArch64Stats && Stat == DynoStats::VENEER_CALLS_AARCH64)
+      continue;
+    Obj[StringRef(Names[Stat]).lower()] = Stats[Stat] * opts::DynoStatsScale;
+  }
+  return Obj;
 }
 
 void DynoStats::print(raw_ostream &OS, const DynoStats *Other,
@@ -114,8 +122,9 @@ void DynoStats::print(raw_ostream &OS, const DynoStats *Other,
     for (auto &Stat : llvm::reverse(SortedHistogram)) {
       OS << format("%20s,%'18lld", Printer->getOpcodeName(Stat.second).data(),
                    Stat.first * opts::DynoStatsScale);
-
-      MaxOpcodeHistogramTy MaxMultiMap = OpcodeHistogram.at(Stat.second).second;
+      auto It = OpcodeHistogram.find(Stat.second);
+      assert(It != OpcodeHistogram.end());
+      MaxOpcodeHistogramTy MaxMultiMap = It->second.second;
       // Start with function name:BB offset with highest execution count.
       for (auto &Max : llvm::reverse(MaxMultiMap)) {
         OS << format(", %'18lld, ", Max.first * opts::DynoStatsScale)

@@ -99,7 +99,8 @@ void *mempcpy(void *dest, const void *src, size_t n);
 # include <mntent.h>
 # include <netinet/ether.h>
 # if defined(__linux__)
-#  include <sys/uio.h>
+#    include <ftw.h>
+#    include <sys/uio.h>
 # endif
 #endif
 
@@ -2157,9 +2158,26 @@ TEST(MemorySanitizer, wmemset) {
 }
 
 TEST(MemorySanitizer, mbtowc) {
-  const char *x = "abc";
   wchar_t wx;
-  int res = mbtowc(&wx, x, 3);
+  int res = mbtowc(&wx, "abc", 0);
+  EXPECT_EQ(res, -1);
+  EXPECT_POISONED(wx);
+
+  res = mbtowc(&wx, "\377", 1);
+  EXPECT_EQ(res, -1);
+  EXPECT_POISONED(wx);
+
+  res = mbtowc(&wx, nullptr, 3);
+  EXPECT_EQ(res, 0);
+  EXPECT_POISONED(wx);
+
+  res = mbtowc(&wx, "", 1);
+  EXPECT_EQ(res, 0);
+  EXPECT_NOT_POISONED(wx);
+
+  __msan_poison(&wx, sizeof(wx));
+  const char* x = "abc";
+  res = mbtowc(&wx, x, 3);
   EXPECT_GT(res, 0);
   EXPECT_NOT_POISONED(wx);
 }
@@ -2169,8 +2187,23 @@ TEST(MemorySanitizer, mbrtowc) {
 
   wchar_t wc;
   size_t res = mbrtowc(&wc, "\377", 1, &mbs);
-  EXPECT_EQ(res, -1ULL);
+  EXPECT_EQ(res, (size_t)-1);
+  EXPECT_POISONED(wc);
 
+  memset(&mbs, 0, sizeof(mbs));
+  res = mbrtowc(&wc, "abc", 0, &mbs);
+  EXPECT_EQ(res, (size_t)-2);
+  EXPECT_POISONED(wc);
+
+  res = mbrtowc(&wc, nullptr, 3, &mbs);
+  EXPECT_EQ(res, 0ULL);
+  EXPECT_POISONED(wc);
+
+  res = mbrtowc(&wc, "", 1, &mbs);
+  EXPECT_EQ(res, 0ULL);
+  EXPECT_NOT_POISONED(wc);
+
+  __msan_poison(&wc, sizeof(wc));
   res = mbrtowc(&wc, "abc", 3, &mbs);
   EXPECT_GT(res, 0ULL);
   EXPECT_NOT_POISONED(wc);
@@ -3279,6 +3312,7 @@ TEST(MemorySanitizer, scanf) {
   delete d;
 }
 
+#if !defined(__NetBSD__)
 static void *SimpleThread_threadfn(void* data) {
   return new int;
 }
@@ -3344,6 +3378,7 @@ TEST(MemorySanitizer, SmallPreAllocatedStackThread) {
   res = pthread_attr_destroy(&attr);
   ASSERT_EQ(0, res);
 }
+#endif
 
 TEST(MemorySanitizer, pthread_attr_get) {
   pthread_attr_t attr;
@@ -3430,6 +3465,7 @@ TEST(MemorySanitizer, pthread_key_create) {
   ASSERT_EQ(0, res);
 }
 
+#if !defined(__NetBSD__)
 namespace {
 struct SignalCondArg {
   pthread_cond_t* cond;
@@ -3475,6 +3511,7 @@ TEST(MemorySanitizer, pthread_cond_wait) {
   pthread_mutex_destroy(&mu);
   pthread_cond_destroy(&cond);
 }
+#endif
 
 TEST(MemorySanitizer, tmpnam) {
   char s[L_tmpnam];
@@ -4271,14 +4308,39 @@ TEST(VectorSadTest, sse2_psad_bw) {
 }
 
 TEST(VectorMaddTest, mmx_pmadd_wd) {
-  V4x16 a = {Poisoned<U2>(), 1, 2, 3};
+  V4x16 a = {Poisoned<U2>(0), 1, 2, 3};
   V4x16 b = {100, 101, 102, 103};
   V2x32 c = _mm_madd_pi16(a, b);
+  // Multiply step:
+  //    {Poison * 100, 1 * 101, 2 * 102, 3 * 103}
+  // == {Poison,       1 * 101, 2 * 102, 3 * 103}
+  //    Notice that for the poisoned value, we ignored the concrete zero value.
+  //
+  // Horizontal add step:
+  //    {Poison + 1 * 101, 2 * 102 + 3 * 103}
+  // == {Poison,           2 * 102 + 3 * 103}
 
   EXPECT_POISONED(c[0]);
   EXPECT_NOT_POISONED(c[1]);
 
   EXPECT_EQ((unsigned)(2 * 102 + 3 * 103), c[1]);
+
+  V4x16 d = {Poisoned<U2>(0), 1, 0, 3};
+  V4x16 e = {100, 101, Poisoned<U2>(102), 103};
+  V2x32 f = _mm_madd_pi16(d, e);
+  // Multiply step:
+  //    {Poison * 100, 1 * 101, 0 * Poison, 3 * 103}
+  // == {Poison,       1 * 101, 0         , 3 * 103}
+  //    Notice that 0 * Poison == 0.
+  //
+  // Horizontal add step:
+  //    {Poison + 1 * 101, 0 + 3 * 103}
+  // == {Poison,           3 * 103}
+
+  EXPECT_POISONED(f[0]);
+  EXPECT_NOT_POISONED(f[1]);
+
+  EXPECT_EQ((unsigned)(3 * 103), f[1]);
 }
 
 TEST(VectorCmpTest, mm_cmpneq_ps) {
@@ -4357,9 +4419,11 @@ TEST(MemorySanitizerOrigins, InitializedStoreDoesNotChangeOrigin) {
 }
 }  // namespace
 
-template<class T, class BinaryOp>
-ALWAYS_INLINE
-void BinaryOpOriginTest(BinaryOp op) {
+// Prevent inlining `op` so SLP does not vectorize loads of `x` and `y` into a
+// single vector load while MSan only loads origins from the first element.
+// TODO: Restore ALWAYS_INLINE once MSan tracks origins per vector element.
+template <class T, class BinaryOp>
+NOINLINE void BinaryOpOriginTest(BinaryOp op) {
   U4 ox = rand();
   U4 oy = rand();
   T *x = GetPoisonedO<T>(0, ox, 0);
@@ -4805,43 +4869,44 @@ static void TestBEXTR() {
 __attribute__((target("bmi,bmi2")))
 static void TestPDEP() {
   U4 x = Poisoned<U4>(0, 0xFF00);
-  EXPECT_NOT_POISONED(__builtin_ia32_pdep_si(x, 0xFF));
-  EXPECT_POISONED(__builtin_ia32_pdep_si(x, 0x1FF));
-  EXPECT_NOT_POISONED(__builtin_ia32_pdep_si(x, 0xFF00));
-  EXPECT_POISONED(__builtin_ia32_pdep_si(x, 0x1FF00));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pdep(x, 0xFFu));
+  EXPECT_POISONED(__builtin_elementwise_pdep(x, 0x1FFu));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pdep(x, 0xFF00u));
+  EXPECT_POISONED(__builtin_elementwise_pdep(x, 0x1FF00u));
 
-  EXPECT_NOT_POISONED(__builtin_ia32_pdep_si(x, 0x1FF00) & 0xFF);
-  EXPECT_POISONED(__builtin_ia32_pdep_si(0, Poisoned<U4>(0xF, 1)));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pdep(x, 0x1FF00u) & 0xFFu);
+  EXPECT_POISONED(__builtin_elementwise_pdep(0u, Poisoned<U4>(0xF, 1)));
 
   U8 y = Poisoned<U8>(0, 0xFF00);
-  EXPECT_NOT_POISONED(__builtin_ia32_pdep_di(y, 0xFF));
-  EXPECT_POISONED(__builtin_ia32_pdep_di(y, 0x1FF));
-  EXPECT_NOT_POISONED(__builtin_ia32_pdep_di(y, 0xFF0000000000));
-  EXPECT_POISONED(__builtin_ia32_pdep_di(y, 0x1FF000000000000));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pdep(y, 0xFFull));
+  EXPECT_POISONED(__builtin_elementwise_pdep(y, 0x1FFull));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pdep(y, 0xFF0000000000ull));
+  EXPECT_POISONED(__builtin_elementwise_pdep(y, 0x1FF000000000000ull));
 
-  EXPECT_NOT_POISONED(__builtin_ia32_pdep_di(y, 0x1FF00) & 0xFF);
-  EXPECT_POISONED(__builtin_ia32_pdep_di(0, Poisoned<U4>(0xF, 1)));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pdep(y, 0x1FF00ull) & 0xFF);
+  EXPECT_POISONED(__builtin_elementwise_pdep(0u, Poisoned<U4>(0xF, 1ull)));
 }
 
 __attribute__((target("bmi,bmi2")))
 static void TestPEXT() {
   U4 x = Poisoned<U4>(0, 0xFF00);
-  EXPECT_NOT_POISONED(__builtin_ia32_pext_si(x, 0xFF));
-  EXPECT_POISONED(__builtin_ia32_pext_si(x, 0x1FF));
-  EXPECT_POISONED(__builtin_ia32_pext_si(x, 0x100));
-  EXPECT_POISONED(__builtin_ia32_pext_si(x, 0x1000));
-  EXPECT_NOT_POISONED(__builtin_ia32_pext_si(x, 0x10000));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pext(x, 0xFFu));
+  EXPECT_POISONED(__builtin_elementwise_pext(x, 0x1FFu));
+  EXPECT_POISONED(__builtin_elementwise_pext(x, 0x100u));
+  EXPECT_POISONED(__builtin_elementwise_pext(x, 0x1000u));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pext(x, 0x10000u));
 
-  EXPECT_POISONED(__builtin_ia32_pext_si(0xFF00, Poisoned<U4>(0xFF, 1)));
+  EXPECT_POISONED(__builtin_elementwise_pext(0xFF00u, Poisoned<U4>(0xFF, 1)));
 
-  U8 y = Poisoned<U8>(0, 0xFF0000000000);
-  EXPECT_NOT_POISONED(__builtin_ia32_pext_di(y, 0xFF00000000));
-  EXPECT_POISONED(__builtin_ia32_pext_di(y, 0x1FF00000000));
-  EXPECT_POISONED(__builtin_ia32_pext_di(y, 0x10000000000));
-  EXPECT_POISONED(__builtin_ia32_pext_di(y, 0x100000000000));
-  EXPECT_NOT_POISONED(__builtin_ia32_pext_di(y, 0x1000000000000));
+  U8 y = Poisoned<U8>(0, 0xFF0000000000ull);
+  EXPECT_NOT_POISONED(__builtin_elementwise_pext(y, 0xFF00000000ull));
+  EXPECT_POISONED(__builtin_elementwise_pext(y, 0x1FF00000000ull));
+  EXPECT_POISONED(__builtin_elementwise_pext(y, 0x10000000000ull));
+  EXPECT_POISONED(__builtin_elementwise_pext(y, 0x100000000000ull));
+  EXPECT_NOT_POISONED(__builtin_elementwise_pext(y, 0x1000000000000ull));
 
-  EXPECT_POISONED(__builtin_ia32_pext_di(0xFF00, Poisoned<U8>(0xFF, 1)));
+  EXPECT_POISONED(
+      __builtin_elementwise_pext(0xFF00ull, Poisoned<U8>(0xFF, 1ull)));
 }
 
 TEST(MemorySanitizer, Bmi) {
@@ -4881,4 +4946,159 @@ TEST(MemorySanitizer, throw_catch) {
     // pass
   }
 }
+
+#if defined(__GLIBC__)
+TEST(MemorySanitizer, timer_create) {
+  timer_t timer;
+  EXPECT_POISONED(timer);
+  int res = timer_create(CLOCK_REALTIME, nullptr, &timer);
+  ASSERT_EQ(0, res);
+  EXPECT_NOT_POISONED(timer);
+
+  // Make sure the timer is usable.
+  struct itimerspec cur_value {};
+  cur_value.it_value.tv_sec = 1;
+  EXPECT_EQ(0, timer_settime(timer, 0, &cur_value, nullptr));
+
+  struct itimerspec read_value;
+  EXPECT_POISONED(read_value);
+  EXPECT_EQ(0, timer_gettime(timer, &read_value));
+  EXPECT_NOT_POISONED(read_value);
+
+  timer_t timer2;
+  EXPECT_POISONED(timer2);
+  // Use an invalid clock_id to make timer_create fail.
+  res = timer_create(INT_MAX, nullptr, &timer2);
+  ASSERT_EQ(-1, res);
+  EXPECT_POISONED(timer2);
+  timer_delete(timer);
+}
+
+TEST(MemorySanitizer, getservent_r) {
+  if (access("/etc/services", O_RDONLY) != 0)
+    GTEST_SKIP() << "Missing /etc/services";
+  struct servent result_buf;
+  struct servent *result;
+  char buf[1024];
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(result);
+  EXPECT_POISONED(buf);
+  ASSERT_EQ(getservent_r(&result_buf, buf, sizeof(buf), &result), 0);
+  EXPECT_NOT_POISONED(result);
+  ASSERT_NE(result, nullptr);
+  EXPECT_NOT_POISONED(result_buf);
+  EXPECT_NOT_POISONED(buf);
+}
+
+TEST(MemorySanitizer, getservbyname_r) {
+  if (access("/etc/services", O_RDONLY) != 0)
+    GTEST_SKIP() << "Missing /etc/services";
+  struct servent result_buf;
+  struct servent *result;
+  char buf[1024];
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(result);
+  EXPECT_POISONED(buf);
+  ASSERT_EQ(
+      getservbyname_r("ssh", nullptr, &result_buf, buf, sizeof(buf), &result),
+      0);
+  EXPECT_NOT_POISONED(result);
+  // If this fails, check /etc/services if "ssh" exists. I picked this because
+  // it should exist everywhere, if it doesn't, I am sorry. Disable the test
+  // then please.
+  ASSERT_NE(result, nullptr);
+  EXPECT_NOT_POISONED(result_buf);
+  EXPECT_NOT_POISONED(buf);
+}
+
+TEST(MemorySanitizer, getservbyname_r_unknown) {
+  if (access("/etc/services", O_RDONLY) != 0)
+    GTEST_SKIP() << "Missing /etc/services";
+  struct servent result_buf;
+  struct servent *result;
+  char buf[1024];
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(result);
+  EXPECT_POISONED(buf);
+  ASSERT_EQ(getservbyname_r("invalidhadfuiasdhi", nullptr, &result_buf, buf,
+                            sizeof(buf), &result),
+            0);
+  EXPECT_NOT_POISONED(result);
+  ASSERT_EQ(result, nullptr);
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(buf);
+}
+
+TEST(MemorySanitizer, getservbyport_r) {
+  if (access("/etc/services", O_RDONLY) != 0)
+    GTEST_SKIP() << "Missing /etc/services";
+  struct servent result_buf;
+  struct servent *result;
+  char buf[1024];
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(result);
+  EXPECT_POISONED(buf);
+  ASSERT_EQ(getservbyport_r(htons(22), nullptr, &result_buf, buf, sizeof(buf),
+                            &result),
+            0);
+  EXPECT_NOT_POISONED(result);
+  // If this fails, check /etc/services if "ssh" exists. I picked this because
+  // it should exist everywhere, if it doesn't, I am sorry. Disable the test
+  // then please.
+  ASSERT_NE(result, nullptr);
+  EXPECT_NOT_POISONED(result_buf);
+  EXPECT_NOT_POISONED(buf);
+}
+
+TEST(MemorySanitizer, getservbyport_r_smallbuf) {
+  if (access("/etc/services", O_RDONLY) != 0)
+    GTEST_SKIP() << "Missing /etc/services";
+  struct servent result_buf;
+  struct servent *result;
+  char buf[1];
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(result);
+  EXPECT_POISONED(buf);
+  ASSERT_EQ(getservbyport_r(htons(22), nullptr, &result_buf, buf, sizeof(buf),
+                            &result),
+            ERANGE);
+  EXPECT_NOT_POISONED(result);
+  ASSERT_EQ(result, nullptr);
+  EXPECT_POISONED(result_buf);
+  EXPECT_POISONED(buf);
+}
+#endif  // defined(__GLIBC__)
+
+#if defined(__linux__) && !defined(__ANDROID__)
+// We set -fno-sanitize-memory-param-retval in CMake and compile, so
+// EXPECT_NOT_POISONED on parameters works.
+static int FtwCallback(const char* fpath, const struct stat* sb, int typeflag) {
+  EXPECT_NOT_POISONED(fpath);
+  EXPECT_NOT_POISONED(sb);
+  EXPECT_NOT_POISONED(typeflag);
+  EXPECT_NOT_POISONED2(fpath, strlen(fpath) + 1);
+  EXPECT_NOT_POISONED(*sb);
+  return 1;
+}
+
+// We set -fno-sanitize-memory-param-retval in CMake and compile, so
+// EXPECT_NOT_POISONED on parameters works.
+static int NftwCallback(const char* fpath, const struct stat* sb, int typeflag,
+                        struct FTW* ftwbuf) {
+  EXPECT_NOT_POISONED(fpath);
+  EXPECT_NOT_POISONED(sb);
+  EXPECT_NOT_POISONED(typeflag);
+  EXPECT_NOT_POISONED(ftwbuf);
+  EXPECT_NOT_POISONED2(fpath, strlen(fpath) + 1);
+  EXPECT_NOT_POISONED(*sb);
+  EXPECT_NOT_POISONED(*ftwbuf);
+  return 1;
+}
+
+TEST(MemorySanitizer, ftw) {
+  EXPECT_EQ(1, ftw(DIR_TO_READ, FtwCallback, 1));
+  EXPECT_EQ(1, nftw(DIR_TO_READ, NftwCallback, 1, FTW_PHYS));
+}
+#endif  // defined(__linux__) && !defined(__ANDROID__)
+
 } // namespace

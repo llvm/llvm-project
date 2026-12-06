@@ -44,7 +44,7 @@ class DefaultTimingManagerImpl;
 /// This is a POD type with pointer size, so it should be passed around by
 /// value. The underlying data is owned by the `TimingManager`.
 class TimingIdentifier {
-  using EntryType = llvm::StringMapEntry<std::nullopt_t>;
+  using EntryType = llvm::StringMapEntry<llvm::EmptyStringSetTag>;
 
 public:
   TimingIdentifier(const TimingIdentifier &) = default;
@@ -114,6 +114,12 @@ class TimingManager {
 public:
   explicit TimingManager();
   virtual ~TimingManager();
+
+  /// Whether timer operations may run concurrently on different threads. Each
+  /// timer must still be started and stopped on one thread, and parent timers
+  /// must outlive their children. Configuration and reporting are not covered
+  /// by this guarantee.
+  virtual bool isThreadSafe() const { return false; }
 
   /// Get the root timer of this timing manager. The returned timer must be
   /// started and stopped manually. Execution time can be measured by nesting
@@ -205,6 +211,9 @@ public:
   /// performance low.
   explicit operator bool() const { return tm != nullptr; }
 
+  /// Whether the timing manager supports concurrent timer operations.
+  bool isThreadSafe() const { return !tm || tm->isThreadSafe(); }
+
   /// Start the timer. This must be accompanied by a corresponding call to
   /// `stop()` at a later point.
   void start() {
@@ -292,6 +301,9 @@ public:
   /// Check if the timing scope actually contains a valid timer.
   explicit operator bool() const { return bool(timer); }
 
+  /// Whether the timing manager supports concurrent timer operations.
+  bool isThreadSafe() const { return timer.isThreadSafe(); }
+
   // Disable copying of the `TimingScope`.
   TimingScope(const TimingScope &) = delete;
   TimingScope &operator=(const TimingScope &) = delete;
@@ -318,6 +330,53 @@ public:
 private:
   /// The wrapped timer.
   Timer timer;
+};
+
+//===----------------------------------------------------------------------===//
+// OutputStrategy
+//===----------------------------------------------------------------------===//
+
+/// Simple record class to record timing information.
+struct TimeRecord {
+  TimeRecord(double wall = 0.0, double user = 0.0) : wall(wall), user(user) {}
+
+  TimeRecord &operator+=(const TimeRecord &other) {
+    wall += other.wall;
+    user += other.user;
+    return *this;
+  }
+
+  TimeRecord &operator-=(const TimeRecord &other) {
+    wall -= other.wall;
+    user -= other.user;
+    return *this;
+  }
+
+  double wall, user;
+};
+
+/// Facilities for printing timing reports to various output formats.
+///
+/// This is an abstract class that serves as the foundation for printing.
+/// Users can implement additional output formats by extending this abstract
+/// class.
+class OutputStrategy {
+public:
+  OutputStrategy(raw_ostream &os) : os(os) {}
+  virtual ~OutputStrategy() = default;
+
+  virtual void printHeader(const TimeRecord &total) = 0;
+  virtual void printFooter() = 0;
+  virtual void printTime(const TimeRecord &time, const TimeRecord &total) = 0;
+  virtual void printListEntry(StringRef name, const TimeRecord &time,
+                              const TimeRecord &total,
+                              bool lastEntry = false) = 0;
+  virtual void printTreeEntry(unsigned indent, StringRef name,
+                              const TimeRecord &time,
+                              const TimeRecord &total) = 0;
+  virtual void printTreeEntryEnd(unsigned indent, bool lastEntry = false) = 0;
+
+  raw_ostream &os;
 };
 
 //===----------------------------------------------------------------------===//
@@ -351,9 +410,20 @@ public:
     Tree,
   };
 
+  /// The different output formats for printing the timers.
+  enum class OutputFormat {
+    /// In this format the results are displayed in text format.
+    Text,
+
+    /// In this format the results are displayed in JSON format.
+    Json,
+  };
+
   DefaultTimingManager();
   DefaultTimingManager(DefaultTimingManager &&rhs);
   ~DefaultTimingManager() override;
+
+  bool isThreadSafe() const override { return true; }
 
   // Disable copying of the `DefaultTimingManager`.
   DefaultTimingManager(const DefaultTimingManager &rhs) = delete;
@@ -372,10 +442,7 @@ public:
   DisplayMode getDisplayMode() const;
 
   /// Change the stream where the output will be printed to.
-  void setOutput(raw_ostream &os);
-
-  /// Return the current output stream where the output will be printed to.
-  raw_ostream &getOutput() const;
+  void setOutput(std::unique_ptr<OutputStrategy> output);
 
   /// Print and clear the timing results. Only call this when there are no more
   /// references to nested timers around, as printing post-processes and clears
@@ -408,6 +475,7 @@ protected:
 
 private:
   const std::unique_ptr<detail::DefaultTimingManagerImpl> impl;
+  std::unique_ptr<OutputStrategy> out;
 };
 
 /// Register a set of useful command-line options that can be used to configure
@@ -418,6 +486,11 @@ void registerDefaultTimingManagerCLOptions();
 /// Apply any values that were registered with
 /// 'registerDefaultTimingManagerOptions' to a `DefaultTimingManager`.
 void applyDefaultTimingManagerCLOptions(DefaultTimingManager &tm);
+
+/// Create an output strategy for the specified format, to be passed to
+/// DefaultTimingManager::setOutput().
+std::unique_ptr<OutputStrategy>
+createOutputStrategy(DefaultTimingManager::OutputFormat fmt, raw_ostream &os);
 
 } // namespace mlir
 

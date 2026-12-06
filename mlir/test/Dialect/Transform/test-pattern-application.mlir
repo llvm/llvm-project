@@ -26,6 +26,36 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+// CHECK-LABEL: @limited_updates
+func.func @limited_updates() {
+  "test.container"() ({
+    // Only one is replaced.
+    // CHECK: "test.foo"() {replace_with_new_op = "test.foo"}
+    // CHECK: "test.foo"() : ()
+    %0 = "test.foo"() {replace_with_new_op = "test.foo"} : () -> (i32)
+    %1 = "test.foo"() {replace_with_new_op = "test.foo"} : () -> (i32)
+  }) : () -> ()
+  return
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg0: !transform.any_op) {
+    // Pattern application will fail because of the upper limit, wrap in
+    // sequence to suppress the error message.
+    transform.sequence %arg0 : !transform.any_op failures(suppress) {
+    ^bb0(%arg1: !transform.any_op):
+      %0 = transform.structured.match ops{["test.container"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+      %1 = transform.structured.match ops{["test.foo"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+      transform.apply_patterns to %0 {
+        transform.apply_patterns.transform.test_patterns
+      }  max_num_rewrites = 1 : !transform.any_op
+    }
+    transform.yield
+  }
+}
+
+// -----
+
 func.func @replacement_op_not_found() {
   "test.container"() ({
     // expected-note @below {{[0] replaced op}}
@@ -241,7 +271,7 @@ module attributes {transform.with_named_sequence} {
     %1 = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
     transform.apply_patterns to %1 {
       transform.apply_patterns.canonicalization
-    } {apply_cse} : !transform.any_op
+    } apply_cse : !transform.any_op
     transform.yield
   }
 }
@@ -264,8 +294,7 @@ module attributes {transform.with_named_sequence} {
       transform.apply_conversion_patterns.transform.test_conversion_patterns
     } with type_converter {
       transform.apply_conversion_patterns.transform.test_type_converter
-    } {legal_ops = ["func.func", "func.return", "test.new_op"]}
-        : !transform.any_op
+    } <legal_ops = ["func.func", "func.return", "test.new_op"]> : !transform.any_op
     transform.yield
   }
 }
@@ -290,8 +319,7 @@ module attributes {transform.with_named_sequence} {
       transform.apply_conversion_patterns.transform.test_conversion_patterns
     } with type_converter {
       transform.apply_conversion_patterns.transform.test_type_converter
-    } {legal_ops = ["func.func", "func.return", "test.new_op"]}
-        : !transform.any_op
+    } <legal_ops = ["func.func", "func.return", "test.new_op"]> : !transform.any_op
     transform.yield
   }
 }
@@ -319,8 +347,7 @@ module attributes {transform.with_named_sequence} {
       transform.apply_conversion_patterns.transform.test_conversion_patterns
     } with type_converter {
       transform.apply_conversion_patterns.transform.test_type_converter
-    } {legal_ops = ["func.func", "func.return", "test.new_op"],
-       partial_conversion} : !transform.any_op
+    } <legal_ops = ["func.func", "func.return", "test.new_op"], partial_conversion> : !transform.any_op
     transform.yield
   }
 }
@@ -334,7 +361,7 @@ module attributes {transform.with_named_sequence} {
     transform.apply_conversion_patterns to %0 {
       // expected-note @below{{pattern descriptor op}}
       transform.apply_conversion_patterns.transform.test_conversion_patterns
-    } {illegal_ops = ["test.foo"]} : !transform.any_op
+    } <illegal_ops = ["test.foo"]> : !transform.any_op
     transform.yield
   }
 }
@@ -349,9 +376,7 @@ module attributes {transform.with_named_sequence} {
       transform.apply_conversion_patterns.dialect_to_llvm "test"
     } with type_converter {
       transform.apply_conversion_patterns.transform.test_type_converter
-    } {illegal_ops = ["test.foo"],
-       legal_ops = ["func.func", "func.return", "test.new_op"]}
-        : !transform.any_op
+    } <illegal_ops = ["test.foo"], legal_ops = ["func.func", "func.return", "test.new_op"]> : !transform.any_op
     transform.yield
   }
 }
@@ -366,9 +391,7 @@ module attributes {transform.with_named_sequence} {
       transform.apply_conversion_patterns.dialect_to_llvm "this_dialect_does_not_exist"
     } with type_converter {
       transform.apply_conversion_patterns.memref.memref_to_llvm_type_converter
-    } {illegal_ops = ["test.foo"],
-       legal_ops = ["func.func", "func.return", "test.new_op"]}
-        : !transform.any_op
+    } <illegal_ops = ["test.foo"], legal_ops = ["func.func", "func.return", "test.new_op"]> : !transform.any_op
     transform.yield
   }
 }
@@ -383,9 +406,7 @@ module attributes {transform.with_named_sequence} {
       transform.apply_conversion_patterns.dialect_to_llvm "transform"
     } with type_converter {
       transform.apply_conversion_patterns.memref.memref_to_llvm_type_converter
-    } {illegal_ops = ["test.foo"],
-       legal_ops = ["func.func", "func.return", "test.new_op"]}
-        : !transform.any_op
+    } <illegal_ops = ["test.foo"], legal_ops = ["func.func", "func.return", "test.new_op"]> : !transform.any_op
     transform.yield
   }
 }
@@ -414,6 +435,35 @@ module attributes { transform.with_named_sequence } {
     %1 = transform.structured.match ops{["test.foo"]} in %arg1 : (!transform.any_op) -> !transform.any_op
     transform.annotate %1 "annotated" : !transform.any_op
     transform.include @patterns failures(propagate) (%0) : (!transform.any_op) -> ()
+    transform.yield
+  }
+}
+
+// -----
+
+// "test.foo" is tracked and replaced with "test.new_op" during a dialect
+// conversion. Make sure that the handle is updated accordingly.
+
+// CHECK-LABEL: func @dialect_conversion_tracking
+//  CHECK-NEXT:   %[[m:.*]] = "test.new_op"() {annotated} : () -> memref<5xf32>
+//  CHECK-NEXT:   %[[cast:.*]] = builtin.unrealized_conversion_cast %0 : memref<5xf32> to tensor<5xf32>
+//  CHECK-NEXT:   return %[[cast]]
+func.func @dialect_conversion_tracking() -> tensor<5xf32> {
+  %0 = "test.foo"() {replace_with_new_op = "test.bar"} : () -> (tensor<5xf32>)
+  return %0 : tensor<5xf32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op) {
+    %0 = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    %1 = transform.structured.match ops{["test.foo"]} in %0 : (!transform.any_op) -> !transform.any_op
+    transform.apply_conversion_patterns to %0 {
+      transform.apply_conversion_patterns.transform.test_conversion_patterns
+    } with type_converter {
+      transform.apply_conversion_patterns.transform.test_type_converter
+    } <legal_ops = ["func.func", "func.return", "test.new_op"], preserve_handles> : !transform.any_op
+    // Add an attribute to %1, which is now mapped to a new op.
+    transform.annotate %1 "annotated" : !transform.any_op
     transform.yield
   }
 }

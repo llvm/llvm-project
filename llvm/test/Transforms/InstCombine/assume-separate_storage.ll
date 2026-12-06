@@ -24,7 +24,7 @@ define i64 @folds_removed_operands(ptr %a, ptr %b, i64 %n1, i64 %n2) {
 ; CHECK-LABEL: @folds_removed_operands(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[REASS_ADD:%.*]] = shl i64 [[N2:%.*]], 1
-; CHECK-NEXT:    [[Y:%.*]] = add i64 [[REASS_ADD]], [[N1:%.*]]
+; CHECK-NEXT:    [[Y:%.*]] = add i64 [[N1:%.*]], [[REASS_ADD]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "separate_storage"(ptr [[A:%.*]], ptr [[B:%.*]]) ]
 ; CHECK-NEXT:    ret i64 [[Y]]
 ;
@@ -46,5 +46,33 @@ define void @handles_globals(ptr %a) {
 ;
   %derived = getelementptr i8, ptr @some_global, i65 3
   call void @llvm.assume(i1 1) ["separate_storage"(ptr %a, ptr %derived)]
+  ret void
+}
+
+define void @remove_simple_redundant_assumes(ptr %a, ptr %b) {
+; CHECK-LABEL: @remove_simple_redundant_assumes(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "separate_storage"(ptr [[A:%.*]], ptr [[B:%.*]]) ]
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.assume(i1 true) ["separate_storage"(ptr %a, ptr %b)]
+  call void @llvm.assume(i1 true) ["separate_storage"(ptr %a, ptr %b)]
+  ret void
+}
+
+define void @remove_simple_redundant_assumes_inverse_args(ptr %a, ptr %b) {
+; CHECK-LABEL: @remove_simple_redundant_assumes_inverse_args(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "separate_storage"(ptr [[B:%.*]], ptr [[A:%.*]]) ]
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.assume(i1 true) ["separate_storage"(ptr %a, ptr %b)]
+  call void @llvm.assume(i1 true) ["separate_storage"(ptr %b, ptr %a)]
+  ret void
+}
+
+define void @arguments_with_noalias(ptr noalias %a, ptr noalias %b) {
+; CHECK-LABEL: @arguments_with_noalias(
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.assume(i1 true) ["separate_storage"(ptr %a, ptr %b)]
   ret void
 }

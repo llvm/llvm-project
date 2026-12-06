@@ -15,6 +15,7 @@
 
 #include "MCTargetDesc/HexagonBaseInfo.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
@@ -23,19 +24,22 @@
 #include <cstdint>
 #include <vector>
 
+#include "HexagonRegisterInfo.h"
+
 #define GET_INSTRINFO_HEADER
 #include "HexagonGenInstrInfo.inc"
 
 namespace llvm {
 
+class AAResults;
 class HexagonSubtarget;
 class MachineBranchProbabilityInfo;
 class MachineFunction;
 class MachineInstr;
 class MachineOperand;
-class TargetRegisterInfo;
 
 class HexagonInstrInfo : public HexagonGenInstrInfo {
+  const HexagonRegisterInfo RegInfo;
   const HexagonSubtarget &Subtarget;
 
   enum BundleAttribute {
@@ -45,7 +49,29 @@ class HexagonInstrInfo : public HexagonGenInstrInfo {
   virtual void anchor();
 
 public:
-  explicit HexagonInstrInfo(HexagonSubtarget &ST);
+  explicit HexagonInstrInfo(const HexagonSubtarget &ST);
+
+  const HexagonRegisterInfo &getRegisterInfo() const { return RegInfo; }
+
+  const TargetRegisterClass *getInlineAsmMemoryOperandRegClass(
+      InlineAsm::ConstraintCode C) const override {
+    return &Hexagon::IntRegsRegClass;
+  }
+
+  bool isMIBefore(const MachineInstr *A, const MachineInstr *B) const;
+
+  /// Copies the debug values of the variables that read the register First and
+  /// Second define to just after \p Second, in their original order, and sets
+  /// each dependent original undef. If a copy would read a value that changes
+  /// in between, nothing is copied and only the originals are set undef.
+  ///
+  /// Call this before the replacement for First and Second is created, and
+  /// insert the replacement before \p Second. The replacement must not write a
+  /// register the copies read, unless First or Second writes it too.
+  void moveDependentDebugValues(MachineInstr &First,
+                                MachineInstr &Second) const;
+
+  bool hasQFPInstrs(const MachineFunction &MF) const;
 
   /// TargetInstrInfo overrides.
 
@@ -78,6 +104,58 @@ public:
   bool hasStoreToStackSlot(
       const MachineInstr &MI,
       SmallVectorImpl<const MachineMemOperand *> &Accesses) const override;
+
+  /// Per-instruction (Use, Def) register bit-vectors, keyed by MachineInstr.
+  using UseDefBitVectors = std::pair<BitVector, BitVector>;
+  using MIUseDefMap = DenseMap<const MachineInstr *, UseDefBitVectors>;
+
+  /// Kinds of dependence reported by srcDependence() and the global
+  /// scheduler's dstDependence().
+  struct Dependency {
+    enum Kind {
+      Independent = 0x0, //  !Dependent
+      RAW = 1 << 0,
+      WAR = 1 << 1,
+      WAW = 1 << 2,
+      Dependent = RAW | WAR | WAW,
+      SamePacketRAW = (1 << 3) | RAW, // e.g., .new jumps
+      // MI and another MI in its packet have a WAR, so they must move
+      // together: in { r1 = add(r2,r3); r4 = r1 }, moving only the add up
+      // would make r4 read the new r1.
+      SamePacketWAR = (1 << 4) | WAR,
+      SamePacket = SamePacketRAW | SamePacketWAR,
+      Unknown = 1 << 5,
+      Duplex = 1 << 6, // Duplex-Dependency
+      // MI writes a reg that the destination packet reads. The packet still
+      // reads the old value, so MI may join it (if isSafeInBundleWAR allows)
+      // but not move above it: { r5 = r1 } <- r1 = add(r2,r3).
+      // No WAR bit; callers mask it.
+      WAR_SameBundle = 1 << 7
+    };
+    static bool has(int Dep, Kind K) {
+      if (K == Independent)
+        return Dep == Independent;
+      return Dep & K;
+    }
+    static bool hasOnly(int Dep, Kind K) { return Dep == K; }
+  };
+
+  /// Compute the intra-packet dependence of \p RMII against the rest of the
+  /// bundle [\p SrcBeg, \p SrcEnd). With a null \p DepSet the first conflict
+  /// is returned; with a \p DepSet (cluster mode) all instructions that must
+  /// move with \p RMII are collected into it. Returns a bitmask of
+  /// Dependency::Kind. \p IsPullDown models moving \p RMII later (vs. the
+  /// default pull-up): a regular producer \p RMII reads must then move down
+  /// with it.
+  int srcDependence(MachineBasicBlock::instr_iterator SrcBeg,
+                    MachineBasicBlock::instr_iterator SrcEnd,
+                    MachineBasicBlock::instr_iterator RMII,
+                    const MIUseDefMap &MIUseDefs,
+                    SmallSetVector<MachineInstr *, 4> *DepSet = nullptr,
+                    bool PreventDuplexSep = true,
+                    bool IsPullDown = false) const;
+
+  using TargetInstrInfo::analyzeBranch;
 
   /// Analyze the branching code at the end of MBB, returning
   /// true if it cannot be understood (e.g. it's a switch dispatch or isn't
@@ -145,7 +223,7 @@ public:
 
   /// Second variant of isProfitableToIfCvt. This one
   /// checks for the case where two basic blocks from true and false path
-  /// of a if-then-else (diamond) are predicated on mutally exclusive
+  /// of a if-then-else (diamond) are predicated on mutually exclusive
   /// predicates, where the probability of the true path being taken is given
   /// by Probability, and Confidence is a measure of our confidence that it
   /// will be properly predicted.
@@ -173,28 +251,27 @@ public:
   /// careful implementation when multiple copy instructions are required for
   /// large registers. See for example the ARM target.
   void copyPhysReg(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
-                   const DebugLoc &DL, MCRegister DestReg, MCRegister SrcReg,
-                   bool KillSrc) const override;
+                   const DebugLoc &DL, Register DestReg, Register SrcReg,
+                   bool KillSrc, bool RenamableDest = false,
+                   bool RenamableSrc = false) const override;
 
   /// Store the specified register of the given register class to the specified
   /// stack frame index. The store instruction is to be added to the given
   /// machine basic block before the specified machine instruction. If isKill
   /// is true, the register operand is the last use and must be marked kill.
-  void storeRegToStackSlot(MachineBasicBlock &MBB,
-                           MachineBasicBlock::iterator MBBI, Register SrcReg,
-                           bool isKill, int FrameIndex,
-                           const TargetRegisterClass *RC,
-                           const TargetRegisterInfo *TRI,
-                           Register VReg) const override;
+  void storeRegToStackSlot(
+      MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI, Register SrcReg,
+      bool isKill, int FrameIndex, const TargetRegisterClass *RC, Register VReg,
+      MachineInstr::MIFlag Flags = MachineInstr::NoFlags) const override;
 
   /// Load the specified register of the given register class from the specified
   /// stack frame index. The load instruction is to be added to the given
   /// machine basic block before the specified machine instruction.
-  void loadRegFromStackSlot(MachineBasicBlock &MBB,
-                            MachineBasicBlock::iterator MBBI, Register DestReg,
-                            int FrameIndex, const TargetRegisterClass *RC,
-                            const TargetRegisterInfo *TRI,
-                            Register VReg) const override;
+  void loadRegFromStackSlot(
+      MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
+      Register DestReg, int FrameIndex, const TargetRegisterClass *RC,
+      Register VReg, unsigned SubReg = 0,
+      MachineInstr::MIFlag Flags = MachineInstr::NoFlags) const override;
 
   /// This function is called for all pseudo instructions
   /// that remain after register allocation. Many pseudo instructions are
@@ -208,8 +285,7 @@ public:
   bool getMemOperandsWithOffsetWidth(
       const MachineInstr &LdSt,
       SmallVectorImpl<const MachineOperand *> &BaseOps, int64_t &Offset,
-      bool &OffsetIsScalable, unsigned &Width,
-      const TargetRegisterInfo *TRI) const override;
+      bool &OffsetIsScalable, LocationSize &Width) const override;
 
   /// Reverses the branch condition of the specified condition list,
   /// returning false on success and true if it cannot be reversed.
@@ -225,6 +301,7 @@ public:
 
   /// Return true for post-incremented instructions.
   bool isPostIncrement(const MachineInstr &MI) const override;
+  bool isPostIncWithImmOffset(const MachineInstr &MI) const;
 
   /// Convert the instruction into a predicated instruction.
   /// It returns true if the operation was successful.
@@ -255,10 +332,8 @@ public:
 
   /// Measure the specified inline asm to determine an approximation of its
   /// length.
-  unsigned getInlineAsmLength(
-    const char *Str,
-    const MCAsmInfo &MAI,
-    const TargetSubtargetInfo *STI = nullptr) const override;
+  unsigned getInlineAsmLength(const char *Str, const MCAsmInfo &MAI,
+                              unsigned MaxInstLength = 0) const override;
 
   /// Allocate and return a hazard recognizer to use for this target when
   /// scheduling the machine instructions after register allocation.
@@ -293,6 +368,12 @@ public:
   areMemAccessesTriviallyDisjoint(const MachineInstr &MIa,
                                   const MachineInstr &MIb) const override;
 
+  /// Return true if the memory accesses of \p MIa and \p MIb may depend on
+  /// each other. Uses \p AA, if not null, for accesses that are not
+  /// trivially disjoint.
+  bool areMemAccessesDependent(AAResults *AA, const MachineInstr *MIa,
+                               const MachineInstr *MIb) const;
+
   /// For instructions with a base and offset, return the position of the
   /// base register and offset operands.
   bool getBaseAndOffsetPosition(const MachineInstr &MI, unsigned &BasePos,
@@ -307,8 +388,9 @@ public:
   /// operand latency. But it may not be possible for instructions with variable
   /// number of defs / uses.
   ///
-  /// This is a raw interface to the itinerary that may be directly overriden by
-  /// a target. Use computeOperandLatency to get the best estimate of latency.
+  /// This is a raw interface to the itinerary that may be directly overridden
+  /// by a target. Use computeOperandLatency to get the best estimate of
+  /// latency.
   std::optional<unsigned> getOperandLatency(const InstrItineraryData *ItinData,
                                             const MachineInstr &DefMI,
                                             unsigned DefIdx,
@@ -363,8 +445,36 @@ public:
   bool isDependent(const MachineInstr &ProdMI,
                    const MachineInstr &ConsMI) const;
   bool isDotCurInst(const MachineInstr &MI) const;
+  bool definesPredicateReg(const MachineInstr &MI) const;
+  std::optional<unsigned> getInvertedCompare(const int OpC) const;
+  bool isSoftwarePipelineLoopInstr(const MachineInstr &MI) const;
+  bool isFloatCompare(const MachineInstr &MI) const;
+  bool hasCallUseInBundle(MachineBasicBlock::const_instr_iterator MIBegin,
+                          MachineBasicBlock::const_instr_iterator MIEnd,
+                          unsigned Reg, const TargetRegisterInfo &TRI) const;
+  void findInstrPredicate(MachineInstr *MI,
+                          SmallVectorImpl<MachineOperand> &Cond) const;
+  bool isDotCurOperand(const MachineInstr &MI, unsigned OpIndex) const;
+  bool isDotNewOperand(const MachineInstr &MI, unsigned OpIndex) const;
+  bool isDotTmpInst(const MachineInstr &MI) const;
+  bool isDotTmpOperand(const MachineInstr &MI, unsigned OpIndex) const;
+  /// A use (\p UseMI) can share a bundle with an instruction that redefines the
+  /// same register (\p DefMI), the use still sees the old value (WAR).
+  /// Returns true when that holds: no operand forwarding (.new/.tmp/.cur)
+  /// exposes the new value. Caller ensures same-bundle intent. \p IsPullDown
+  /// (push-down) is not yet supported and always returns false.
+  /// \p DefViaRegMask = true when the def is a regmask clobber (no operand):
+  /// such a def never forwards, so the def-side operand checks are skipped.
+  bool isSafeInBundleWAR(const MachineInstr &DefMI, unsigned DefOpIdx,
+                         const MachineInstr &UseMI, unsigned UseOpIdx,
+                         bool IsPullDown = false,
+                         bool DefViaRegMask = false) const;
   bool isDotNewInst(const MachineInstr &MI) const;
   bool isDuplexPair(const MachineInstr &MIa, const MachineInstr &MIb) const;
+  bool isHMXActivateInstr(const MachineInstr &MI) const;
+  bool isHMXWeightInstr(const MachineInstr &MI) const;
+  bool isActivateWeightPair(const MachineInstr &MIa,
+                            const MachineInstr &MIb) const;
   bool isEndLoopN(unsigned Opcode) const;
   bool isExpr(unsigned OpType) const;
   bool isExtendable(const MachineInstr &MI) const;
@@ -407,9 +517,9 @@ public:
   bool isToBeScheduledASAP(const MachineInstr &MI1,
                            const MachineInstr &MI2) const;
   bool isHVXVec(const MachineInstr &MI) const;
+  bool isHLXVec(const MachineInstr &MI) const;
   bool isValidAutoIncImm(const EVT VT, const int Offset) const;
-  bool isValidOffset(unsigned Opcode, int Offset,
-                     const TargetRegisterInfo *TRI, bool Extend = true) const;
+  bool isValidOffset(unsigned Opcode, int Offset, bool Extend = true) const;
   bool isVecAcc(const MachineInstr &MI) const;
   bool isVecALU(const MachineInstr &MI) const;
   bool isVecUsableNextPacket(const MachineInstr &ProdMI,
@@ -423,10 +533,12 @@ public:
   bool doesNotReturn(const MachineInstr &CallMI) const;
   bool hasEHLabel(const MachineBasicBlock *B) const;
   bool hasNonExtEquivalent(const MachineInstr &MI) const;
-  bool hasPseudoInstrPair(const MachineInstr &MI) const;
   bool hasUncondBranch(const MachineBasicBlock *B) const;
   bool mayBeCurLoad(const MachineInstr &MI) const;
   bool mayBeNewStore(const MachineInstr &MI) const;
+  // Identify HLX pseudos that expand to a tmp load or new store and a copy.
+  bool isTmpLoadPseudo(const MachineInstr &MI) const;
+  bool isNewStorePseudo(const MachineInstr &MI) const;
   bool producesStall(const MachineInstr &ProdMI,
                      const MachineInstr &ConsMI) const;
   bool producesStall(const MachineInstr &MI,
@@ -437,7 +549,7 @@ public:
 
   unsigned getAddrMode(const MachineInstr &MI) const;
   MachineOperand *getBaseAndOffset(const MachineInstr &MI, int64_t &Offset,
-                                   unsigned &AccessSize) const;
+                                   LocationSize &AccessSize) const;
   SmallVector<MachineInstr*,2> getBranchingInstrs(MachineBasicBlock& MBB) const;
   unsigned getCExtOpNum(const MachineInstr &MI) const;
   HexagonII::CompoundGroup
@@ -454,9 +566,8 @@ public:
   int getDotNewPredOp(const MachineInstr &MI,
                       const MachineBranchProbabilityInfo *MBPI) const;
   int getDotOldOp(const MachineInstr &MI) const;
-  HexagonII::SubInstructionGroup getDuplexCandidateGroup(const MachineInstr &MI)
-                                                         const;
-  short getEquivalentHWInstr(const MachineInstr &MI) const;
+  HexagonII::SubInstructionGroup
+  getDuplexCandidateGroup(const MachineInstr &MI) const;
   unsigned getInstrTimingClassLatency(const InstrItineraryData *ItinData,
                                       const MachineInstr &MI) const;
   bool getInvertedPredSense(SmallVectorImpl<MachineOperand> &Cond) const;
@@ -466,8 +577,7 @@ public:
   int getMinValue(const MachineInstr &MI) const;
   short getNonExtOpcode(const MachineInstr &MI) const;
   bool getPredReg(ArrayRef<MachineOperand> Cond, Register &PredReg,
-                  unsigned &PredRegPos, unsigned &PredRegFlags) const;
-  short getPseudoInstrPair(const MachineInstr &MI) const;
+                  unsigned &PredRegPos, RegState &PredRegFlags) const;
   short getRegForm(const MachineInstr &MI) const;
   unsigned getSize(const MachineInstr &MI) const;
   uint64_t getType(const MachineInstr &MI) const;
@@ -500,6 +610,9 @@ public:
                              bool ToBigInstrs = true) const;
   void translateInstrsForDup(MachineBasicBlock::instr_iterator MII,
                              bool ToBigInstrs) const;
+  bool useMachineCombiner() const override { return true; }
+  bool isAssociativeAndCommutative(const MachineInstr &Inst,
+                                   bool Invert) const override;
 
   // Addressing mode relations.
   short changeAddrMode_abs_io(short Opc) const;
@@ -531,7 +644,26 @@ public:
   }
 
   MCInst getNop() const override;
+  bool isQFPMul(const MachineInstr *MF) const;
+
+  // Check if the instruction uses a qf32/qf16 operand.
+  // 'Index' specifies the input operand number (1..3). If 0, check any.
+  bool usesQF32Operand(MachineInstr *MI, unsigned Index = 0) const;
+  bool usesQF16Operand(MachineInstr *MI, unsigned Index = 0) const;
+  bool usesQFOperand(MachineInstr *MI, unsigned Index = 0) const;
+
+  // Check if the instruction has a qf32/qf16 output.
+  bool isQFP32Instr(MachineInstr *MI) const;
+  bool isQFP16Instr(MachineInstr *MI) const;
+  bool isQFPInstr(MachineInstr *MI) const;
 };
+
+/// \brief Create RegSubRegPair from a register MachineOperand
+inline TargetInstrInfo::RegSubRegPair
+getRegSubRegPair(const MachineOperand &O) {
+  assert(O.isReg());
+  return TargetInstrInfo::RegSubRegPair(O.getReg(), O.getSubReg());
+}
 
 } // end namespace llvm
 

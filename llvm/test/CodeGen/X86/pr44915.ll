@@ -10,25 +10,25 @@ define i32 @extract3(ptr, i32) nounwind {
 ; X86-NEXT:    subl $8, %esp
 ; X86-NEXT:    movl 24(%esp), %esi
 ; X86-NEXT:    andl $7, %esi
-; X86-NEXT:    movl 20(%esp), %eax
-; X86-NEXT:    movzwl (%eax), %ebx
-; X86-NEXT:    movl %ebx, %ecx
-; X86-NEXT:    shrb $3, %cl
-; X86-NEXT:    andb $7, %cl
-; X86-NEXT:    movb %bl, %ch
-; X86-NEXT:    andb $7, %ch
-; X86-NEXT:    movl %ebx, %eax
-; X86-NEXT:    shrl $6, %eax
-; X86-NEXT:    andb $7, %al
-; X86-NEXT:    movl %ebx, %edx
-; X86-NEXT:    shrl $9, %edx
+; X86-NEXT:    movl 20(%esp), %ecx
+; X86-NEXT:    movzwl (%ecx), %ecx
+; X86-NEXT:    movl %ecx, %ebx
+; X86-NEXT:    shrb $3, %bl
+; X86-NEXT:    andb $7, %bl
+; X86-NEXT:    movb %cl, %bh
+; X86-NEXT:    andb $7, %bh
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    shrl $6, %edx
 ; X86-NEXT:    andb $7, %dl
-; X86-NEXT:    shrl $12, %ebx
-; X86-NEXT:    movb %bl, 4(%esp)
-; X86-NEXT:    movb %dl, 3(%esp)
-; X86-NEXT:    movb %al, 2(%esp)
-; X86-NEXT:    movb %ch, (%esp)
-; X86-NEXT:    movb %cl, 1(%esp)
+; X86-NEXT:    movl %ecx, %eax
+; X86-NEXT:    shrl $9, %eax
+; X86-NEXT:    andb $7, %al
+; X86-NEXT:    shrl $12, %ecx
+; X86-NEXT:    movb %cl, 4(%esp)
+; X86-NEXT:    movb %al, 3(%esp)
+; X86-NEXT:    movb %dl, 2(%esp)
+; X86-NEXT:    movb %bh, (%esp)
+; X86-NEXT:    movb %bl, 1(%esp)
 ; X86-NEXT:    movzbl (%esp,%esi), %eax
 ; X86-NEXT:    andl $7, %eax
 ; X86-NEXT:    addl $8, %esp
@@ -52,15 +52,14 @@ define i32 @extract3(ptr, i32) nounwind {
 ; X64-NEXT:    movl %eax, %ecx
 ; X64-NEXT:    andl $7, %ecx
 ; X64-NEXT:    movd %ecx, %xmm0
-; X64-NEXT:    movl %eax, %ecx
-; X64-NEXT:    shrl $3, %ecx
-; X64-NEXT:    andl $7, %ecx
-; X64-NEXT:    movd %ecx, %xmm2
-; X64-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1],xmm0[2],xmm2[2],xmm0[3],xmm2[3]
+; X64-NEXT:    movd %eax, %xmm2
+; X64-NEXT:    shrl $3, %eax
+; X64-NEXT:    andl $7, %eax
+; X64-NEXT:    movd %eax, %xmm3
+; X64-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[1],xmm3[1],xmm0[2],xmm3[2],xmm0[3],xmm3[3]
 ; X64-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
-; X64-NEXT:    shrl $12, %eax
-; X64-NEXT:    movd %eax, %xmm1
-; X64-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; X64-NEXT:    psrld $12, %xmm2
+; X64-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm2[0]
 ; X64-NEXT:    movdqa %xmm0, -24(%rsp)
 ; X64-NEXT:    andl $7, %esi
 ; X64-NEXT:    movzwl -24(%rsp,%rsi,2), %eax

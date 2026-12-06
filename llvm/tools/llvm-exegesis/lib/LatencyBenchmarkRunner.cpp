@@ -12,8 +12,6 @@
 #include "Target.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Error.h"
-#include <algorithm>
-#include <cmath>
 
 #define DEBUG_TYPE "exegesis-latency-benchmarkrunner"
 
@@ -52,13 +50,13 @@ static double computeVariance(const SmallVector<int64_t, 4> &Values) {
 static int64_t findMin(const SmallVector<int64_t, 4> &Values) {
   if (Values.empty())
     return 0;
-  return *std::min_element(Values.begin(), Values.end());
+  return *llvm::min_element(Values);
 }
 
 static int64_t findMax(const SmallVector<int64_t, 4> &Values) {
   if (Values.empty())
     return 0;
-  return *std::max_element(Values.begin(), Values.end());
+  return *llvm::max_element(Values);
 }
 
 static int64_t findMean(const SmallVector<int64_t, 4> &Values) {

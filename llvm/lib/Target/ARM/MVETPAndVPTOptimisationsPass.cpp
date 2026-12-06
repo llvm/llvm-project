@@ -17,7 +17,6 @@
 
 #include "ARM.h"
 #include "ARMSubtarget.h"
-#include "MCTargetDesc/ARMBaseInfo.h"
 #include "MVETailPredUtils.h"
 #include "Thumb2InstrInfo.h"
 #include "llvm/ADT/SmallVector.h"
@@ -27,6 +26,7 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
 #include <cassert>
@@ -34,16 +34,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "arm-mve-vpt-opts"
-
-static cl::opt<bool>
-MergeEndDec("arm-enable-merge-loopenddec", cl::Hidden,
-    cl::desc("Enable merging Loop End and Dec instructions."),
-    cl::init(true));
-
-static cl::opt<bool>
-SetLRPredicate("arm-set-lr-predicate", cl::Hidden,
-    cl::desc("Enable setting lr as a predicate in tail predication regions."),
-    cl::init(true));
 
 namespace {
 class MVETPAndVPTOptimisations : public MachineFunctionPass {
@@ -57,10 +47,11 @@ public:
   bool runOnMachineFunction(MachineFunction &Fn) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.addRequired<MachineLoopInfo>();
-    AU.addPreserved<MachineLoopInfo>();
-    AU.addRequired<MachineDominatorTree>();
-    AU.addPreserved<MachineDominatorTree>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
+    AU.addPreserved<MachineLoopInfoWrapperPass>();
+    AU.addRequired<MachineDominatorTreeWrapperPass>();
+    AU.addPreserved<MachineDominatorTreeWrapperPass>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
@@ -92,8 +83,8 @@ char MVETPAndVPTOptimisations::ID = 0;
 INITIALIZE_PASS_BEGIN(MVETPAndVPTOptimisations, DEBUG_TYPE,
                       "ARM MVE TailPred and VPT Optimisations pass", false,
                       false)
-INITIALIZE_PASS_DEPENDENCY(MachineLoopInfo)
-INITIALIZE_PASS_DEPENDENCY(MachineDominatorTree)
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_END(MVETPAndVPTOptimisations, DEBUG_TYPE,
                     "ARM MVE TailPred and VPT Optimisations pass", false, false)
 
@@ -196,7 +187,7 @@ static void RevertWhileLoopSetup(MachineInstr *MI, const TargetInstrInfo *TII) {
   MIB.add(MI->getOperand(1));
   MIB.addImm(0);
   MIB.addImm(ARMCC::AL);
-  MIB.addReg(ARM::NoRegister);
+  MIB.addReg(Register());
   MIB.addReg(ARM::CPSR, RegState::Define);
 
   // Attempt to find a t2WhileLoopStart and revert to a t2Bcc.
@@ -240,7 +231,8 @@ bool MVETPAndVPTOptimisations::LowerWhileLoopStart(MachineLoop *ML) {
   auto WLSIt = find_if(MRI->use_nodbg_instructions(LR), [](auto &MI) {
     return MI.getOpcode() == ARM::t2WhileLoopStart;
   });
-  if (!MergeEndDec || WLSIt == MRI->use_instr_nodbg_end()) {
+  if (!TII->getSubtarget().getCLOpts().merge_loopenddec ||
+      WLSIt == MRI->use_instr_nodbg_end()) {
     RevertWhileLoopSetup(LoopStart, TII);
     RevertLoopDec(LoopStart, TII);
     RevertLoopEnd(LoopStart, TII);
@@ -251,7 +243,8 @@ bool MVETPAndVPTOptimisations::LowerWhileLoopStart(MachineLoop *ML) {
       BuildMI(*WLSIt->getParent(), *WLSIt, WLSIt->getDebugLoc(),
               TII->get(ARM::t2WhileLoopStartLR), LR)
           .add(LoopStart->getOperand(1))
-          .add(WLSIt->getOperand(1));
+          .add(WLSIt->getOperand(1))
+          .setOperandDead(3); // implicit-def $cpsr
   (void)MI;
   LLVM_DEBUG(dbgs() << "Lowered WhileLoopStart into: " << *MI.getInstr());
 
@@ -287,6 +280,8 @@ MachineInstr *MVETPAndVPTOptimisations::CheckForLRUseInPredecessors(
         continue;
 
       LLVM_DEBUG(dbgs() << "Found LR use in predecessors, reverting: " << MI);
+      Register DefReg = LoopStart->getOperand(0).getReg();
+      Register SrcReg = LoopStart->getOperand(1).getReg();
 
       // Create a t2DoLoopStart at the end of the preheader.
       MachineInstrBuilder MIB =
@@ -295,17 +290,20 @@ MachineInstr *MVETPAndVPTOptimisations::CheckForLRUseInPredecessors(
       MIB.add(LoopStart->getOperand(0));
       MIB.add(LoopStart->getOperand(1));
 
-      // Make sure to remove the kill flags, to prevent them from being invalid.
-      LoopStart->getOperand(1).setIsKill(false);
-
       // Revert the t2WhileLoopStartLR to a CMP and Br.
       RevertWhileLoopStartLR(LoopStart, TII, ARM::t2Bcc, true);
+      // If we looked through a COPY to find the WhileLoopStart, replace it's
+      // use with SrcReg.
+      for (MachineOperand &MO :
+           make_early_inc_range(MRI->use_operands(DefReg))) {
+        if (MO.getParent()->getOpcode() == TargetOpcode::COPY)
+          MO.setReg(SrcReg);
+      }
       return MIB;
     }
 
     Visited.insert(MBB);
-    for (auto *Pred : MBB->predecessors())
-      Worklist.push_back(Pred);
+    llvm::append_range(Worklist, MBB->predecessors());
   }
   return LoopStart;
 }
@@ -318,7 +316,7 @@ MachineInstr *MVETPAndVPTOptimisations::CheckForLRUseInPredecessors(
 // decrement) around the loop edge, which means we need to be careful that they
 // will be valid to allocate without any spilling.
 bool MVETPAndVPTOptimisations::MergeLoopEnd(MachineLoop *ML) {
-  if (!MergeEndDec)
+  if (!TII->getSubtarget().getCLOpts().merge_loopenddec)
     return false;
 
   LLVM_DEBUG(dbgs() << "MergeLoopEnd on loop " << ML->getHeader()->getName()
@@ -420,7 +418,8 @@ bool MVETPAndVPTOptimisations::MergeLoopEnd(MachineLoop *ML) {
       BuildMI(*LoopEnd->getParent(), *LoopEnd, LoopEnd->getDebugLoc(),
               TII->get(ARM::t2LoopEndDec), DecReg)
           .addReg(PhiReg)
-          .add(LoopEnd->getOperand(1));
+          .add(LoopEnd->getOperand(1))
+          .setOperandDead(3); // implicit-def $cpsr
   (void)MI;
   LLVM_DEBUG(dbgs() << "Merged LoopDec and End into: " << *MI.getInstr());
 
@@ -524,19 +523,19 @@ bool MVETPAndVPTOptimisations::ConvertTailPredLoop(MachineLoop *ML,
           .add(LoopStart->getOperand(1))
           .addReg(CountReg);
   if (NewOpc == ARM::t2WhileLoopStartTP)
-    MI.add(LoopStart->getOperand(2));
+    MI.add(LoopStart->getOperand(2)).setOperandDead(4); // implicit-def $cpsr
   LLVM_DEBUG(dbgs() << "Replacing " << *LoopStart << "  with "
                     << *MI.getInstr());
   MRI->constrainRegClass(CountReg, &ARM::rGPRRegClass);
   LoopStart->eraseFromParent();
 
-  if (SetLRPredicate) {
+  if (TII->getSubtarget().getCLOpts().set_lr_predicate) {
     // Each instruction in the loop needs to be using LR as the predicate from
     // the Phi as the predicate.
     Register LR = LoopPhi->getOperand(0).getReg();
     for (MachineInstr *MI : MVEInstrs) {
       int Idx = findFirstVPTPredOperandIdx(*MI);
-      MI->getOperand(Idx + 2).setReg(LR);
+      MI->getOperand(Idx + ARM::SUBOP_vpred_n_tp_reg).setReg(LR);
     }
   }
 
@@ -637,9 +636,8 @@ MachineInstr &MVETPAndVPTOptimisations::ReplaceRegisterUseWithVPNOT(
           .addReg(Target);
   addUnpredicatedMveVpredNOp(MIBuilder);
 
-  // Make the user use NewResult instead, and clear its kill flag.
+  // Make the user use NewResult instead.
   User.setReg(NewResult);
-  User.setIsKill(false);
 
   LLVM_DEBUG(dbgs() << "  Inserting VPNOT (for spill prevention): ";
              MIBuilder.getInstr()->dump());
@@ -659,25 +657,17 @@ static bool MoveVPNOTBeforeFirstUser(MachineBasicBlock &MBB,
 
   MachineInstr &VPNOT = *Iter;
   Register VPNOTResult = VPNOT.getOperand(0).getReg();
-  Register VPNOTOperand = VPNOT.getOperand(1).getReg();
 
   // Whether the VPNOT will need to be moved, and whether we found a user of the
   // VPNOT.
   bool MustMove = false, HasUser = false;
-  MachineOperand *VPNOTOperandKiller = nullptr;
   for (; Iter != MBB.end(); ++Iter) {
-    if (MachineOperand *MO =
-            Iter->findRegisterUseOperand(VPNOTOperand, /*isKill*/ true)) {
-      // If we find the operand that kills the VPNOTOperand's result, save it.
-      VPNOTOperandKiller = MO;
-    }
-
-    if (Iter->findRegisterUseOperandIdx(Reg) != -1) {
+    if (Iter->findRegisterUseOperandIdx(Reg, /*TRI=*/nullptr) != -1) {
       MustMove = true;
       continue;
     }
 
-    if (Iter->findRegisterUseOperandIdx(VPNOTResult) == -1)
+    if (Iter->findRegisterUseOperandIdx(VPNOTResult, /*TRI=*/nullptr) == -1)
       continue;
 
     HasUser = true;
@@ -688,11 +678,6 @@ static bool MoveVPNOTBeforeFirstUser(MachineBasicBlock &MBB,
     LLVM_DEBUG(dbgs() << "Moving: "; VPNOT.dump(); dbgs() << "  Before: ";
                Iter->dump());
     MBB.splice(Iter, &MBB, VPNOT.getIterator());
-    // If we move the instr, and its operand was killed earlier, remove the kill
-    // flag.
-    if (VPNOTOperandKiller)
-      VPNOTOperandKiller->setIsKill(false);
-
     break;
   }
   return HasUser;
@@ -731,7 +716,7 @@ bool MVETPAndVPTOptimisations::ReduceOldVCCRValueUses(MachineBasicBlock &MBB) {
       // If we already have a VCCRValue, and this is a VPNOT on VCCRValue, we've
       // found what we were looking for.
       if (VCCRValue && Iter->getOpcode() == ARM::MVE_VPNOT &&
-          Iter->findRegisterUseOperandIdx(VCCRValue) != -1) {
+          Iter->findRegisterUseOperandIdx(VCCRValue, /*TRI=*/nullptr) != -1) {
         // Move the VPNOT closer to its first user if needed, and ignore if it
         // has no users.
         if (!MoveVPNOTBeforeFirstUser(MBB, Iter, VCCRValue))
@@ -763,7 +748,8 @@ bool MVETPAndVPTOptimisations::ReduceOldVCCRValueUses(MachineBasicBlock &MBB) {
     for (; Iter != End; ++Iter) {
       bool IsInteresting = false;
 
-      if (MachineOperand *MO = Iter->findRegisterUseOperand(VCCRValue)) {
+      if (MachineOperand *MO =
+              Iter->findRegisterUseOperand(VCCRValue, /*TRI=*/nullptr)) {
         IsInteresting = true;
 
         // - If the instruction is a VPNOT, it can be removed, and we can just
@@ -794,8 +780,8 @@ bool MVETPAndVPTOptimisations::ReduceOldVCCRValueUses(MachineBasicBlock &MBB) {
       } else {
         // If the instr uses OppositeVCCRValue, make it use LastVPNOTResult
         // instead as they contain the same value.
-        if (MachineOperand *MO =
-                Iter->findRegisterUseOperand(OppositeVCCRValue)) {
+        if (MachineOperand *MO = Iter->findRegisterUseOperand(
+                OppositeVCCRValue, /*TRI=*/nullptr)) {
           IsInteresting = true;
 
           // This is pointless if LastVPNOTResult == OppositeVCCRValue.
@@ -807,8 +793,6 @@ bool MVETPAndVPTOptimisations::ReduceOldVCCRValueUses(MachineBasicBlock &MBB) {
             MO->setReg(LastVPNOTResult);
             Modified = true;
           }
-
-          MO->setIsKill(false);
         }
 
         // If this is an unpredicated VPNOT on
@@ -848,21 +832,8 @@ bool MVETPAndVPTOptimisations::ReplaceVCMPsByVPNOTs(MachineBasicBlock &MBB) {
   // We'll only replace VCMPs with VPNOTs when this is not null, and when the
   // current VCMP is the opposite of PrevVCMP.
   MachineInstr *PrevVCMP = nullptr;
-  // If we find an instruction that kills the result of PrevVCMP, we save the
-  // operand here to remove the kill flag in case we need to use PrevVCMP's
-  // result.
-  MachineOperand *PrevVCMPResultKiller = nullptr;
 
   for (MachineInstr &Instr : MBB.instrs()) {
-    if (PrevVCMP) {
-      if (MachineOperand *MO = Instr.findRegisterUseOperand(
-              PrevVCMP->getOperand(0).getReg(), /*isKill*/ true)) {
-        // If we come accross the instr that kills PrevVCMP's result, record it
-        // so we can remove the kill flag later if we need to.
-        PrevVCMPResultKiller = MO;
-      }
-    }
-
     // Ignore predicated instructions.
     if (getVPTInstrPredicate(Instr) != ARMVCC::None)
       continue;
@@ -894,16 +865,9 @@ bool MVETPAndVPTOptimisations::ReplaceVCMPsByVPNOTs(MachineBasicBlock &MBB) {
                MIBuilder.getInstr()->dump(); dbgs() << "  Removed VCMP: ";
                Instr.dump());
 
-    // If we found an instruction that uses, and kills PrevVCMP's result,
-    // remove the kill flag.
-    if (PrevVCMPResultKiller)
-      PrevVCMPResultKiller->setIsKill(false);
-
-    // Finally, mark the old VCMP for removal and reset
-    // PrevVCMP/PrevVCMPResultKiller.
+    // Finally, mark the old VCMP for removal and reset PrevVCMP.
     DeadInstructions.push_back(&Instr);
     PrevVCMP = nullptr;
-    PrevVCMPResultKiller = nullptr;
   }
 
   for (MachineInstr *DeadInstruction : DeadInstructions)
@@ -921,7 +885,7 @@ bool MVETPAndVPTOptimisations::ReplaceConstByVPNOTs(MachineBasicBlock &MBB,
   // the function.
   unsigned LastVPTImm = 0;
   Register LastVPTReg = 0;
-  SmallSet<MachineInstr *, 4> DeadInstructions;
+  SmallPtrSet<MachineInstr *, 4> DeadInstructions;
 
   for (MachineInstr &Instr : MBB.instrs()) {
     // Look for predicated MVE instructions.
@@ -959,9 +923,9 @@ bool MVETPAndVPTOptimisations::ReplaceConstByVPNOTs(MachineBasicBlock &MBB,
     unsigned NotImm = ~Imm & 0xffff;
     if (LastVPTReg != 0 && LastVPTReg != VPR && LastVPTImm == Imm) {
       Instr.getOperand(PIdx + 1).setReg(LastVPTReg);
-      if (MRI->use_empty(VPR)) {
+      if (MRI->use_nodbg_empty(VPR)) {
         DeadInstructions.insert(Copy);
-        if (MRI->hasOneUse(GPR))
+        if (MRI->hasOneNonDBGUse(GPR))
           DeadInstructions.insert(MRI->getVRegDef(GPR));
       }
       LLVM_DEBUG(dbgs() << "Reusing predicate: in  " << Instr);
@@ -977,9 +941,9 @@ bool MVETPAndVPTOptimisations::ReplaceConstByVPNOTs(MachineBasicBlock &MBB,
 
       // Use the new register and check if the def is now dead.
       Instr.getOperand(PIdx + 1).setReg(NewVPR);
-      if (MRI->use_empty(VPR)) {
+      if (MRI->use_nodbg_empty(VPR)) {
         DeadInstructions.insert(Copy);
-        if (MRI->hasOneUse(GPR))
+        if (MRI->hasOneNonDBGUse(GPR))
           DeadInstructions.insert(MRI->getVRegDef(GPR));
       }
       LLVM_DEBUG(dbgs() << "Adding VPNot: " << *VPNot << "  to replace use at "
@@ -1060,14 +1024,15 @@ bool MVETPAndVPTOptimisations::runOnMachineFunction(MachineFunction &Fn) {
 
   TII = static_cast<const Thumb2InstrInfo *>(STI.getInstrInfo());
   MRI = &Fn.getRegInfo();
-  MachineLoopInfo *MLI = &getAnalysis<MachineLoopInfo>();
-  MachineDominatorTree *DT = &getAnalysis<MachineDominatorTree>();
+  MachineLoopInfo *MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  MachineDominatorTree *DT =
+      &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
 
   LLVM_DEBUG(dbgs() << "********** ARM MVE VPT Optimisations **********\n"
                     << "********** Function: " << Fn.getName() << '\n');
 
   bool Modified = false;
-  for (MachineLoop *ML : MLI->getBase().getLoopsInPreorder()) {
+  for (MachineLoop *ML : MLI->getLoopsInPreorder()) {
     Modified |= LowerWhileLoopStart(ML);
     Modified |= MergeLoopEnd(ML);
     Modified |= ConvertTailPredLoop(ML, DT);

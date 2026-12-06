@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "CoverageExclusions.h"
 #include "CoverageExporterJson.h"
 #include "CoverageExporterLcov.h"
 #include "CoverageFilters.h"
@@ -20,17 +21,19 @@
 #include "CoverageViewOptions.h"
 #include "RenderingSupport.h"
 #include "SourceCoverageView.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Debuginfod/BuildIDFetcher.h"
 #include "llvm/Debuginfod/Debuginfod.h"
-#include "llvm/Debuginfod/HTTPClient.h"
+#include "llvm/HTTP/HTTPClient.h"
 #include "llvm/Object/BuildID.h"
+#include "llvm/Object/SymbolicFile.h"
 #include "llvm/ProfileData/Coverage/CoverageMapping.h"
-#include "llvm/ProfileData/InstrProfReader.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
-#include "llvm/Support/Format.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
@@ -43,17 +46,12 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/TargetParser/Triple.h"
 
-#include <functional>
 #include <map>
 #include <optional>
 #include <system_error>
 
 using namespace llvm;
 using namespace coverage;
-
-void exportCoverageDataToJson(const coverage::CoverageMapping &CoverageMapping,
-                              const CoverageViewOptions &Options,
-                              raw_ostream &OS);
 
 namespace {
 /// The implementation of the coverage tool.
@@ -71,6 +69,12 @@ public:
   int run(Command Cmd, int argc, const char **argv);
 
 private:
+  enum class SourceExclusionScope {
+    SelectedFiles,
+    SelectedFilesAndReferences,
+    AllFiles,
+  };
+
   /// Print the error message to the error output stream.
   void error(const Twine &Message, StringRef Whence = "");
 
@@ -100,15 +104,12 @@ private:
                                const CoverageMapping &Coverage);
 
   /// Create source views for the branches of the view.
-  void attachBranchSubViews(SourceCoverageView &View, StringRef SourceName,
-                            ArrayRef<CountedRegion> Branches,
-                            const MemoryBuffer &File,
-                            CoverageData &CoverageInfo);
+  void attachBranchSubViews(SourceCoverageView &View,
+                            ArrayRef<CountedRegion> Branches);
 
   /// Create source views for the MCDC records.
-  void attachMCDCSubViews(SourceCoverageView &View, StringRef SourceName,
-                          ArrayRef<MCDCRecord> MCDCRecords,
-                          const MemoryBuffer &File, CoverageData &CoverageInfo);
+  void attachMCDCSubViews(SourceCoverageView &View,
+                          ArrayRef<MCDCRecord> MCDCRecords);
 
   /// Create the source view of a particular function.
   std::unique_ptr<SourceCoverageView>
@@ -132,6 +133,11 @@ private:
   /// If a demangler is available, demangle all symbol names.
   void demangleSymbols(const CoverageMapping &Coverage);
 
+  /// Load coverage exclusion markers from source files required by the output.
+  bool loadSourceExclusions(const CoverageMapping &Coverage,
+                            ArrayRef<std::string> SelectedSourceFiles,
+                            SourceExclusionScope Scope);
+
   /// Write out a source file view to the filesystem.
   void writeSourceFileView(StringRef SourceFile, CoverageMapping *Coverage,
                            CoveragePrinter *Printer, bool ShowFilenames);
@@ -150,13 +156,14 @@ private:
   std::vector<StringRef> ObjectFilenames;
   CoverageViewOptions ViewOpts;
   CoverageFiltersMatchAll Filters;
-  CoverageFilters IgnoreFilenameFilters;
+  CoverageFilters FilenameFilters;
+  bool FiltersRequireSourceExclusions = false;
 
   /// True if InputSourceFiles are provided.
   bool HadSourceFiles = false;
 
   /// The path to the indexed profile.
-  std::string PGOFilename;
+  std::optional<std::string> PGOFilename;
 
   /// A list of input source files.
   std::vector<std::string> SourceFiles;
@@ -206,6 +213,25 @@ static std::string getErrorString(const Twine &Message, StringRef Whence,
   return Str;
 }
 
+/// Returns true if \p Path is a file the coverage reader can load: an object
+/// file, an archive, a universal binary, or the testing format.
+static bool isCoverageObjectFile(StringRef Path) {
+  if (!sys::fs::is_regular_file(Path))
+    return false;
+  auto BufOrErr = MemoryBuffer::getFile(Path, /*IsText=*/false,
+                                        /*RequiresNullTerminator=*/false);
+  if (!BufOrErr)
+    return false;
+  StringRef Buf = (*BufOrErr)->getBuffer();
+  if (Buf.size() > sizeof(TestingFormatMagic) &&
+      support::endian::read64le(Buf.data()) == TestingFormatMagic)
+    return true;
+  file_magic Magic = identify_magic(Buf);
+  return Magic == file_magic::archive ||
+         Magic == file_magic::macho_universal_binary ||
+         object::SymbolicFile::isSymbolicFile(Magic, /*Context=*/nullptr);
+}
+
 void CodeCoverageTool::error(const Twine &Message, StringRef Whence) {
   std::unique_lock<std::mutex> Guard{ErrsLock};
   ViewOpts.colored_ostream(errs(), raw_ostream::RED)
@@ -225,7 +251,7 @@ void CodeCoverageTool::addCollectedPath(const std::string &Path) {
     return;
   }
   sys::path::remove_dots(EffectivePath, /*remove_dot_dot=*/true);
-  if (!IgnoreFilenameFilters.matchesFilename(EffectivePath))
+  if (!FilenameFilters.matchesFilename(EffectivePath))
     SourceFiles.emplace_back(EffectivePath.str());
   HadSourceFiles = !SourceFiles.empty();
 }
@@ -305,13 +331,70 @@ CodeCoverageTool::getSourceFile(StringRef SourceFile) {
   return *LoadedSourceFiles.back().second;
 }
 
+// Populate the exclusion ranges before the tool queries coverage. Source
+// buffers use the same path remapping and cache as the source views.
+bool CodeCoverageTool::loadSourceExclusions(
+    const CoverageMapping &Coverage, ArrayRef<std::string> SelectedSourceFiles,
+    SourceExclusionScope Scope) {
+  if (!ViewOpts.RespectCoverageExclusionMarkers)
+    return true;
+
+  SmallVector<StringRef> Files;
+  SmallSet<StringRef, 16> Seen;
+  auto AddFile = [&](StringRef Filename) {
+    if (Seen.insert(Filename).second)
+      Files.push_back(Filename);
+  };
+
+  // JSON function exports can include records from outside the selected
+  // files. Other outputs may only need selected files and their expansions.
+  if (Scope == SourceExclusionScope::AllFiles) {
+    for (StringRef Filename : Coverage.getUniqueSourceFiles())
+      AddFile(Filename);
+  } else {
+    if (SelectedSourceFiles.empty()) {
+      for (StringRef Filename : Coverage.getUniqueSourceFiles())
+        if (!FilenameFilters.matchesFilename(Filename))
+          AddFile(Filename);
+    } else {
+      for (StringRef Filename : SelectedSourceFiles)
+        AddFile(Filename);
+    }
+
+    // Include files referenced by functions in the selected files, such as
+    // headers that define macros expanded there.
+    if (Scope == SourceExclusionScope::SelectedFilesAndReferences) {
+      size_t NumSelectedFiles = Files.size();
+      for (size_t I = 0; I != NumSelectedFiles; ++I) {
+        StringRef SourceFile = Files[I];
+        for (const auto &Function : Coverage.getCoveredFunctions(SourceFile))
+          for (StringRef Filename : Function.Filenames)
+            AddFile(Filename);
+      }
+    }
+  }
+
+  for (StringRef Filename : Files) {
+    auto SourceBuffer = getSourceFile(Filename);
+    if (!SourceBuffer)
+      return false;
+    if (Error E = ViewOpts.SourceExclusions.parse(Filename,
+                                                  SourceBuffer->getBuffer())) {
+      error(toString(std::move(E)), Filename);
+      return false;
+    }
+  }
+  return true;
+}
+
 void CodeCoverageTool::attachExpansionSubViews(
     SourceCoverageView &View, ArrayRef<ExpansionRecord> Expansions,
     const CoverageMapping &Coverage) {
   if (!ViewOpts.ShowExpandedRegions)
     return;
   for (const auto &Expansion : Expansions) {
-    auto ExpansionCoverage = Coverage.getCoverageForExpansion(Expansion);
+    auto ExpansionCoverage =
+        ViewOpts.SourceExclusions.getCoverageForExpansion(Coverage, Expansion);
     if (ExpansionCoverage.empty())
       continue;
     auto SourceBuffer = getSourceFile(ExpansionCoverage.getFilename());
@@ -324,17 +407,13 @@ void CodeCoverageTool::attachExpansionSubViews(
         SourceCoverageView::create(Expansion.Function.Name, SourceBuffer.get(),
                                    ViewOpts, std::move(ExpansionCoverage));
     attachExpansionSubViews(*SubView, SubViewExpansions, Coverage);
-    attachBranchSubViews(*SubView, Expansion.Function.Name, SubViewBranches,
-                         SourceBuffer.get(), ExpansionCoverage);
+    attachBranchSubViews(*SubView, SubViewBranches);
     View.addExpansion(Expansion.Region, std::move(SubView));
   }
 }
 
 void CodeCoverageTool::attachBranchSubViews(SourceCoverageView &View,
-                                            StringRef SourceName,
-                                            ArrayRef<CountedRegion> Branches,
-                                            const MemoryBuffer &File,
-                                            CoverageData &CoverageInfo) {
+                                            ArrayRef<CountedRegion> Branches) {
   if (!ViewOpts.ShowBranchCounts && !ViewOpts.ShowBranchPercents)
     return;
 
@@ -348,17 +427,12 @@ void CodeCoverageTool::attachBranchSubViews(SourceCoverageView &View,
     while (NextBranch != EndBranch && CurrentLine == NextBranch->LineStart)
       ViewBranches.push_back(*NextBranch++);
 
-    View.addBranch(CurrentLine, std::move(ViewBranches),
-                   SourceCoverageView::create(SourceName, File, ViewOpts,
-                                              std::move(CoverageInfo)));
+    View.addBranch(CurrentLine, std::move(ViewBranches));
   }
 }
 
 void CodeCoverageTool::attachMCDCSubViews(SourceCoverageView &View,
-                                          StringRef SourceName,
-                                          ArrayRef<MCDCRecord> MCDCRecords,
-                                          const MemoryBuffer &File,
-                                          CoverageData &CoverageInfo) {
+                                          ArrayRef<MCDCRecord> MCDCRecords) {
   if (!ViewOpts.ShowMCDC)
     return;
 
@@ -374,16 +448,15 @@ void CodeCoverageTool::attachMCDCSubViews(SourceCoverageView &View,
            CurrentLine == NextRecord->getDecisionRegion().LineEnd)
       ViewMCDCRecords.push_back(*NextRecord++);
 
-    View.addMCDCRecord(CurrentLine, std::move(ViewMCDCRecords),
-                       SourceCoverageView::create(SourceName, File, ViewOpts,
-                                                  std::move(CoverageInfo)));
+    View.addMCDCRecord(CurrentLine, std::move(ViewMCDCRecords));
   }
 }
 
 std::unique_ptr<SourceCoverageView>
 CodeCoverageTool::createFunctionView(const FunctionRecord &Function,
                                      const CoverageMapping &Coverage) {
-  auto FunctionCoverage = Coverage.getCoverageForFunction(Function);
+  auto FunctionCoverage =
+      ViewOpts.SourceExclusions.getCoverageForFunction(Coverage, Function);
   if (FunctionCoverage.empty())
     return nullptr;
   auto SourceBuffer = getSourceFile(FunctionCoverage.getFilename());
@@ -397,10 +470,8 @@ CodeCoverageTool::createFunctionView(const FunctionRecord &Function,
                                          SourceBuffer.get(), ViewOpts,
                                          std::move(FunctionCoverage));
   attachExpansionSubViews(*View, Expansions, Coverage);
-  attachBranchSubViews(*View, DC.demangle(Function.Name), Branches,
-                       SourceBuffer.get(), FunctionCoverage);
-  attachMCDCSubViews(*View, DC.demangle(Function.Name), MCDCRecords,
-                     SourceBuffer.get(), FunctionCoverage);
+  attachBranchSubViews(*View, Branches);
+  attachMCDCSubViews(*View, MCDCRecords);
 
   return View;
 }
@@ -411,7 +482,8 @@ CodeCoverageTool::createSourceFileView(StringRef SourceFile,
   auto SourceBuffer = getSourceFile(SourceFile);
   if (!SourceBuffer)
     return nullptr;
-  auto FileCoverage = Coverage.getCoverageForFile(SourceFile);
+  auto FileCoverage =
+      ViewOpts.SourceExclusions.getCoverageForFile(Coverage, SourceFile);
   if (FileCoverage.empty())
     return nullptr;
 
@@ -421,10 +493,8 @@ CodeCoverageTool::createSourceFileView(StringRef SourceFile,
   auto View = SourceCoverageView::create(SourceFile, SourceBuffer.get(),
                                          ViewOpts, std::move(FileCoverage));
   attachExpansionSubViews(*View, Expansions, Coverage);
-  attachBranchSubViews(*View, SourceFile, Branches, SourceBuffer.get(),
-                       FileCoverage);
-  attachMCDCSubViews(*View, SourceFile, MCDCRecords, SourceBuffer.get(),
-                     FileCoverage);
+  attachBranchSubViews(*View, Branches);
+  attachMCDCSubViews(*View, MCDCRecords);
   if (!ViewOpts.ShowFunctionInstantiations)
     return View;
 
@@ -434,22 +504,24 @@ CodeCoverageTool::createSourceFileView(StringRef SourceFile,
       continue;
 
     for (const FunctionRecord *Function : Group.getInstantiations()) {
+      if (ViewOpts.SourceExclusions.isFunctionExcluded(*Function, SourceFile))
+        continue;
+
       std::unique_ptr<SourceCoverageView> SubView{nullptr};
 
       StringRef Funcname = DC.demangle(Function->Name);
 
       if (Function->ExecutionCount > 0) {
-        auto SubViewCoverage = Coverage.getCoverageForFunction(*Function);
+        auto SubViewCoverage = ViewOpts.SourceExclusions.getCoverageForFunction(
+            Coverage, *Function);
         auto SubViewExpansions = SubViewCoverage.getExpansions();
         auto SubViewBranches = SubViewCoverage.getBranches();
         auto SubViewMCDCRecords = SubViewCoverage.getMCDCRecords();
         SubView = SourceCoverageView::create(
             Funcname, SourceBuffer.get(), ViewOpts, std::move(SubViewCoverage));
         attachExpansionSubViews(*SubView, SubViewExpansions, Coverage);
-        attachBranchSubViews(*SubView, SourceFile, SubViewBranches,
-                             SourceBuffer.get(), SubViewCoverage);
-        attachMCDCSubViews(*SubView, SourceFile, SubViewMCDCRecords,
-                           SourceBuffer.get(), SubViewCoverage);
+        attachBranchSubViews(*SubView, SubViewBranches);
+        attachMCDCSubViews(*SubView, SubViewMCDCRecords);
       }
 
       unsigned FileID = Function->CountedRegions.front().FileID;
@@ -475,10 +547,12 @@ static bool modifiedTimeGT(StringRef LHS, StringRef RHS) {
 }
 
 std::unique_ptr<CoverageMapping> CodeCoverageTool::load() {
-  for (StringRef ObjectFilename : ObjectFilenames)
-    if (modifiedTimeGT(ObjectFilename, PGOFilename))
-      warning("profile data may be out of date - object is newer",
-              ObjectFilename);
+  if (PGOFilename) {
+    for (StringRef ObjectFilename : ObjectFilenames)
+      if (modifiedTimeGT(ObjectFilename, PGOFilename.value()))
+        warning("profile data may be out of date - object is newer",
+                ObjectFilename);
+  }
   auto FS = vfs::getRealFileSystem();
   auto CoverageOrErr = CoverageMapping::load(
       ObjectFilenames, PGOFilename, *FS, CoverageArches,
@@ -515,7 +589,7 @@ void CodeCoverageTool::remapPathNames(const CoverageMapping &Coverage) {
   if (!PathRemappings)
     return;
 
-  // Convert remapping paths to native paths with trailing seperators.
+  // Convert remapping paths to native paths with trailing separators.
   auto nativeWithTrailing = [](StringRef Path) -> std::string {
     if (Path.empty())
       return "";
@@ -567,7 +641,7 @@ void CodeCoverageTool::removeUnmappedInputs(const CoverageMapping &Coverage) {
   // The user may have specified source files which aren't in the coverage
   // mapping. Filter these files away.
   llvm::erase_if(SourceFiles, [&](const std::string &SF) {
-    return !std::binary_search(CoveredFiles.begin(), CoveredFiles.end(), SF);
+    return !llvm::binary_search(CoveredFiles, SF);
   });
 }
 
@@ -608,8 +682,7 @@ void CodeCoverageTool::demangleSymbols(const CoverageMapping &Coverage) {
   // Invoke the demangler.
   std::vector<StringRef> ArgsV;
   ArgsV.reserve(ViewOpts.DemanglerOpts.size());
-  for (StringRef Arg : ViewOpts.DemanglerOpts)
-    ArgsV.push_back(Arg);
+  llvm::append_range(ArgsV, ViewOpts.DemanglerOpts);
   std::optional<StringRef> Redirects[] = {
       InputPath.str(), OutputPath.str(), {""}};
   std::string ErrMsg;
@@ -679,32 +752,36 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
       "object", cl::desc("Coverage executable or object file"));
 
   cl::opt<bool> DebugDumpCollectedObjects(
-      "dump-collected-objects", cl::Optional, cl::Hidden,
+      "dump-collected-objects", cl::Hidden,
       cl::desc("Show the collected coverage object files"));
 
   cl::list<std::string> InputSourceFiles("sources", cl::Positional,
                                          cl::desc("<Source files>"));
 
   cl::opt<bool> DebugDumpCollectedPaths(
-      "dump-collected-paths", cl::Optional, cl::Hidden,
+      "dump-collected-paths", cl::Hidden,
       cl::desc("Show the collected paths to source files"));
 
-  cl::opt<std::string, true> PGOFilename(
-      "instr-profile", cl::Required, cl::location(this->PGOFilename),
+  cl::opt<std::string> PGOFilename(
+      "instr-profile",
       cl::desc(
           "File with the profile data obtained after an instrumented run"));
+
+  cl::opt<bool> EmptyProfile(
+      "empty-profile",
+      cl::desc("Use a synthetic profile with no data to generate "
+               "baseline coverage"));
 
   cl::list<std::string> Arches(
       "arch", cl::desc("architectures of the coverage mapping binaries"));
 
-  cl::opt<bool> DebugDump("dump", cl::Optional,
-                          cl::desc("Show internal debug dump"));
+  cl::opt<bool> DebugDump("dump", cl::desc("Show internal debug dump"));
 
   cl::list<std::string> DebugFileDirectory(
       "debug-file-directory",
       cl::desc("Directories to search for object files by build ID"));
   cl::opt<bool> Debuginfod(
-      "debuginfod", cl::ZeroOrMore,
+      "debuginfod",
       cl::desc("Use debuginfod to look up object files from profile"),
       cl::init(canUseDebuginfod()));
 
@@ -719,86 +796,95 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
       cl::init(CoverageViewOptions::OutputFormat::Text));
 
   cl::list<std::string> PathRemaps(
-      "path-equivalence", cl::Optional,
+      "path-equivalence",
       cl::desc("<from>,<to> Map coverage data paths to local source file "
                "paths"));
 
   cl::OptionCategory FilteringCategory("Function filtering options");
 
   cl::list<std::string> NameFilters(
-      "name", cl::Optional,
+      "name",
       cl::desc("Show code coverage only for functions with the given name"),
       cl::cat(FilteringCategory));
 
   cl::list<std::string> NameFilterFiles(
-      "name-allowlist", cl::Optional,
+      "name-allowlist",
       cl::desc("Show code coverage only for functions listed in the given "
                "file"),
       cl::cat(FilteringCategory));
 
   cl::list<std::string> NameRegexFilters(
-      "name-regex", cl::Optional,
+      "name-regex",
       cl::desc("Show code coverage only for functions that match the given "
                "regular expression"),
       cl::cat(FilteringCategory));
 
   cl::list<std::string> IgnoreFilenameRegexFilters(
-      "ignore-filename-regex", cl::Optional,
+      "ignore-filename-regex",
       cl::desc("Skip source code files with file paths that match the given "
                "regular expression"),
       cl::cat(FilteringCategory));
 
+  cl::list<std::string> IncludeFilenameRegexFilters(
+      "include-filename-regex",
+      cl::desc("Only include source code files with file paths that match the "
+               "given regular expression"),
+      cl::cat(FilteringCategory));
+
   cl::opt<double> RegionCoverageLtFilter(
-      "region-coverage-lt", cl::Optional,
+      "region-coverage-lt",
       cl::desc("Show code coverage only for functions with region coverage "
                "less than the given threshold"),
       cl::cat(FilteringCategory));
 
   cl::opt<double> RegionCoverageGtFilter(
-      "region-coverage-gt", cl::Optional,
+      "region-coverage-gt",
       cl::desc("Show code coverage only for functions with region coverage "
                "greater than the given threshold"),
       cl::cat(FilteringCategory));
 
   cl::opt<double> LineCoverageLtFilter(
-      "line-coverage-lt", cl::Optional,
+      "line-coverage-lt",
       cl::desc("Show code coverage only for functions with line coverage less "
                "than the given threshold"),
       cl::cat(FilteringCategory));
 
   cl::opt<double> LineCoverageGtFilter(
-      "line-coverage-gt", cl::Optional,
+      "line-coverage-gt",
       cl::desc("Show code coverage only for functions with line coverage "
                "greater than the given threshold"),
       cl::cat(FilteringCategory));
 
   cl::opt<cl::boolOrDefault> UseColor(
       "use-color", cl::desc("Emit colored output (default=autodetect)"),
-      cl::init(cl::BOU_UNSET));
+      cl::init(cl::boolOrDefault::BOU_UNSET));
 
   cl::list<std::string> DemanglerOpts(
       "Xdemangler", cl::desc("<demangler-path>|<demangler-option>"));
 
   cl::opt<bool> RegionSummary(
-      "show-region-summary", cl::Optional,
-      cl::desc("Show region statistics in summary table"),
-      cl::init(true));
+      "show-region-summary",
+      cl::desc("Show region statistics in summary table"), cl::init(true));
+
+  cl::opt<bool> FunctionSummary(
+      "show-function-summary",
+      cl::desc("Show function statistics in summary table"), cl::init(true));
 
   cl::opt<bool> BranchSummary(
-      "show-branch-summary", cl::Optional,
+      "show-branch-summary",
       cl::desc("Show branch condition statistics in summary table"),
       cl::init(true));
 
-  cl::opt<bool> MCDCSummary("show-mcdc-summary", cl::Optional,
+  cl::opt<bool> MCDCSummary("show-mcdc-summary",
                             cl::desc("Show MCDC statistics in summary table"),
                             cl::init(false));
 
   cl::opt<bool> InstantiationSummary(
-      "show-instantiation-summary", cl::Optional,
+      "show-instantiation-summary",
       cl::desc("Show instantiation statistics in summary table"));
 
   cl::opt<bool> SummaryOnly(
-      "summary-only", cl::Optional,
+      "summary-only",
       cl::desc("Export only summary information for each source file"));
 
   cl::opt<unsigned> NumThreads(
@@ -815,9 +901,38 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
       "check-binary-ids", cl::desc("Fail if an object couldn't be found for a "
                                    "binary ID in the profile"));
 
+  cl::opt<bool> RespectCoverageExclusionMarkers(
+      "respect-coverage-exclusion-markers",
+      cl::desc("Exclude coverage for LCOV_EXCL_* source markers in all reports "
+               "(default: true; use =false to ignore markers)"),
+      cl::init(true));
+
   auto commandLineParser = [&, this](int argc, const char **argv) -> int {
     cl::ParseCommandLineOptions(argc, argv, "LLVM code coverage tool\n");
     ViewOpts.Debug = DebugDump;
+
+    // Initialize `Format` and `Colors` before any call to `error()` or
+    // `warning()`, which use `ViewOpts.colored_ostream()` and would read
+    // uninitialized `Colors`.
+    ViewOpts.Format = Format;
+    switch (ViewOpts.Format) {
+    case CoverageViewOptions::OutputFormat::Text:
+      ViewOpts.Colors = UseColor == cl::boolOrDefault::BOU_UNSET
+                            ? sys::Process::StandardOutHasColors()
+                            : UseColor == cl::boolOrDefault::BOU_TRUE;
+      break;
+    case CoverageViewOptions::OutputFormat::HTML:
+      if (UseColor == cl::boolOrDefault::BOU_FALSE)
+        errs() << "Color output cannot be disabled when generating html.\n";
+      ViewOpts.Colors = true;
+      break;
+    case CoverageViewOptions::OutputFormat::Lcov:
+      if (UseColor == cl::boolOrDefault::BOU_TRUE)
+        errs() << "Color output cannot be enabled when generating lcov.\n";
+      ViewOpts.Colors = false;
+      break;
+    }
+
     if (Debuginfod) {
       HTTPClient::initialize();
       BIDFetcher = std::make_unique<DebuginfodFetcher>(DebugFileDirectory);
@@ -825,6 +940,15 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
       BIDFetcher = std::make_unique<object::BuildIDFetcher>(DebugFileDirectory);
     }
     this->CheckBinaryIDs = CheckBinaryIDs;
+
+    if (!PGOFilename.empty() == EmptyProfile) {
+      error(
+          "exactly one of -instr-profile and -empty-profile must be specified");
+      return 1;
+    }
+    if (!PGOFilename.empty()) {
+      this->PGOFilename = std::make_optional(PGOFilename.getValue());
+    }
 
     if (!CovFilename.empty())
       ObjectFilenames.emplace_back(CovFilename);
@@ -839,25 +963,6 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
       for (StringRef OF : ObjectFilenames)
         outs() << OF << '\n';
       ::exit(0);
-    }
-
-    ViewOpts.Format = Format;
-    switch (ViewOpts.Format) {
-    case CoverageViewOptions::OutputFormat::Text:
-      ViewOpts.Colors = UseColor == cl::BOU_UNSET
-                            ? sys::Process::StandardOutHasColors()
-                            : UseColor == cl::BOU_TRUE;
-      break;
-    case CoverageViewOptions::OutputFormat::HTML:
-      if (UseColor == cl::BOU_FALSE)
-        errs() << "Color output cannot be disabled when generating html.\n";
-      ViewOpts.Colors = true;
-      break;
-    case CoverageViewOptions::OutputFormat::Lcov:
-      if (UseColor == cl::BOU_TRUE)
-        errs() << "Color output cannot be enabled when generating lcov.\n";
-      ViewOpts.Colors = false;
-      break;
     }
 
     if (!PathRemaps.empty()) {
@@ -918,6 +1023,7 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
         RegionCoverageGtFilter.getNumOccurrences() ||
         LineCoverageLtFilter.getNumOccurrences() ||
         LineCoverageGtFilter.getNumOccurrences()) {
+      FiltersRequireSourceExclusions = true;
       auto StatFilterer = std::make_unique<CoverageFilters>();
       if (RegionCoverageLtFilter.getNumOccurrences())
         StatFilterer->push_back(std::make_unique<RegionCoverageFilter>(
@@ -936,8 +1042,11 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
 
     // Create the ignore filename filters.
     for (const auto &RE : IgnoreFilenameRegexFilters)
-      IgnoreFilenameFilters.push_back(
-          std::make_unique<NameRegexCoverageFilter>(RE));
+      FilenameFilters.push_back(std::make_unique<NameRegexCoverageFilter>(RE));
+
+    for (const auto &RE : IncludeFilenameRegexFilters)
+      FilenameFilters.push_back(std::make_unique<NameRegexCoverageFilter>(
+          RE, NameRegexCoverageFilter::FilterType::Include));
 
     if (!Arches.empty()) {
       for (const std::string &Arch : Arches) {
@@ -954,9 +1063,14 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
       }
     }
 
-    // IgnoreFilenameFilters are applied even when InputSourceFiles specified.
-    for (const std::string &File : InputSourceFiles)
+    // FilenameFilters are applied even when InputSourceFiles specified.
+    for (const std::string &File : InputSourceFiles) {
+      if (isCoverageObjectFile(File))
+        warning("object file will be treated as a source file; use -object "
+                "to specify additional objects",
+                File);
       collectPaths(File);
+    }
 
     if (DebugDumpCollectedPaths) {
       for (const std::string &SF : SourceFiles)
@@ -967,10 +1081,12 @@ int CodeCoverageTool::run(Command Cmd, int argc, const char **argv) {
     ViewOpts.ShowMCDCSummary = MCDCSummary;
     ViewOpts.ShowBranchSummary = BranchSummary;
     ViewOpts.ShowRegionSummary = RegionSummary;
+    ViewOpts.ShowFunctionSummary = FunctionSummary;
     ViewOpts.ShowInstantiationSummary = InstantiationSummary;
     ViewOpts.ExportSummaryOnly = SummaryOnly;
     ViewOpts.NumThreads = NumThreads;
     ViewOpts.CompilationDirectory = CompilationDirectory;
+    ViewOpts.RespectCoverageExclusionMarkers = RespectCoverageExclusionMarkers;
 
     return 0;
   };
@@ -992,18 +1108,16 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
   cl::OptionCategory ViewCategory("Viewing options");
 
   cl::opt<bool> ShowLineExecutionCounts(
-      "show-line-counts", cl::Optional,
-      cl::desc("Show the execution counts for each line"), cl::init(true),
-      cl::cat(ViewCategory));
+      "show-line-counts", cl::desc("Show the execution counts for each line"),
+      cl::init(true), cl::cat(ViewCategory));
 
   cl::opt<bool> ShowRegions(
-      "show-regions", cl::Optional,
-      cl::desc("Show the execution counts for each region"),
+      "show-regions", cl::desc("Show the execution counts for each region"),
       cl::cat(ViewCategory));
 
   cl::opt<CoverageViewOptions::BranchOutputType> ShowBranches(
-      "show-branches", cl::Optional,
-      cl::desc("Show coverage for branch conditions"), cl::cat(ViewCategory),
+      "show-branches", cl::desc("Show coverage for branch conditions"),
+      cl::cat(ViewCategory),
       cl::values(clEnumValN(CoverageViewOptions::BranchOutputType::Count,
                             "count", "Show True/False counts"),
                  clEnumValN(CoverageViewOptions::BranchOutputType::Percent,
@@ -1011,27 +1125,36 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
       cl::init(CoverageViewOptions::BranchOutputType::Off));
 
   cl::opt<bool> ShowMCDC(
-      "show-mcdc", cl::Optional,
+      "show-mcdc",
       cl::desc("Show the MCDC Coverage for each applicable boolean expression"),
       cl::cat(ViewCategory));
 
+  cl::opt<bool> ShowMCDCNonExecutedVectors(
+      "show-mcdc-non-executed-vectors",
+      cl::desc("Show MC/DC test vectors that were not executed"),
+      cl::cat(ViewCategory));
+
   cl::opt<bool> ShowBestLineRegionsCounts(
-      "show-line-counts-or-regions", cl::Optional,
+      "show-line-counts-or-regions",
       cl::desc("Show the execution counts for each line, or the execution "
                "counts for each region on lines that have multiple regions"),
       cl::cat(ViewCategory));
 
-  cl::opt<bool> ShowExpansions("show-expansions", cl::Optional,
+  cl::opt<bool> ShowExpansions("show-expansions",
                                cl::desc("Show expanded source regions"),
                                cl::cat(ViewCategory));
 
-  cl::opt<bool> ShowInstantiations("show-instantiations", cl::Optional,
+  cl::opt<bool> ShowInstantiations("show-instantiations",
                                    cl::desc("Show function instantiations"),
                                    cl::init(true), cl::cat(ViewCategory));
 
-  cl::opt<bool> ShowDirectoryCoverage("show-directory-coverage", cl::Optional,
+  cl::opt<bool> ShowDirectoryCoverage("show-directory-coverage",
                                       cl::desc("Show directory coverage"),
                                       cl::cat(ViewCategory));
+
+  cl::opt<bool> ShowCreatedTime("show-created-time",
+                                cl::desc("Show created time for each page."),
+                                cl::init(true), cl::cat(ViewCategory));
 
   cl::opt<std::string> ShowOutputDirectory(
       "output-dir", cl::init(""),
@@ -1039,17 +1162,22 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
   cl::alias ShowOutputDirectoryA("o", cl::desc("Alias for --output-dir"),
                                  cl::aliasopt(ShowOutputDirectory));
 
+  cl::opt<bool> BinaryCounters(
+      "binary-counters",
+      cl::desc("Show binary counters (1/0) in lines and branches instead of "
+               "integer execution counts"),
+      cl::cat(ViewCategory));
+
   cl::opt<uint32_t> TabSize(
       "tab-size", cl::init(2),
       cl::desc(
           "Set tab expansion size for html coverage reports (default = 2)"));
 
   cl::opt<std::string> ProjectTitle(
-      "project-title", cl::Optional,
-      cl::desc("Set project title for the coverage report"));
+      "project-title", cl::desc("Set project title for the coverage report"));
 
   cl::opt<std::string> CovWatermark(
-      "coverage-watermark", cl::Optional,
+      "coverage-watermark",
       cl::desc("<high>,<low> value indicate thresholds for high and low"
                "coverage watermark"));
 
@@ -1111,11 +1239,13 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
   ViewOpts.ShowBranchCounts =
       ShowBranches == CoverageViewOptions::BranchOutputType::Count;
   ViewOpts.ShowMCDC = ShowMCDC;
+  ViewOpts.ShowMCDCNonExecutedVectors = ShowMCDCNonExecutedVectors;
   ViewOpts.ShowBranchPercents =
       ShowBranches == CoverageViewOptions::BranchOutputType::Percent;
   ViewOpts.ShowFunctionInstantiations = ShowInstantiations;
   ViewOpts.ShowDirectoryCoverage = ShowDirectoryCoverage;
   ViewOpts.ShowOutputDirectory = ShowOutputDirectory;
+  ViewOpts.BinaryCounters = BinaryCounters;
   ViewOpts.TabSize = TabSize;
   ViewOpts.ProjectTitle = ProjectTitle;
 
@@ -1126,18 +1256,23 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
     }
   }
 
-  sys::fs::file_status Status;
-  if (std::error_code EC = sys::fs::status(PGOFilename, Status)) {
-    error("could not read profile data!" + EC.message(), PGOFilename);
-    return 1;
-  }
+  if (PGOFilename) {
+    sys::fs::file_status Status;
+    if (std::error_code EC = sys::fs::status(PGOFilename.value(), Status)) {
+      error("could not read profile data!" + EC.message(), PGOFilename.value());
+      return 1;
+    }
 
-  auto ModifiedTime = Status.getLastModificationTime();
-  std::string ModifiedTimeStr = to_string(ModifiedTime);
-  size_t found = ModifiedTimeStr.rfind(':');
-  ViewOpts.CreatedTimeStr = (found != std::string::npos)
-                                ? "Created: " + ModifiedTimeStr.substr(0, found)
-                                : "Created: " + ModifiedTimeStr;
+    if (ShowCreatedTime) {
+      auto ModifiedTime = Status.getLastModificationTime();
+      std::string ModifiedTimeStr = to_string(ModifiedTime);
+      size_t found = ModifiedTimeStr.rfind(':');
+      ViewOpts.CreatedTimeStr =
+          (found != std::string::npos)
+              ? "Created: " + ModifiedTimeStr.substr(0, found)
+              : "Created: " + ModifiedTimeStr;
+    }
+  }
 
   auto Coverage = load();
   if (!Coverage)
@@ -1148,9 +1283,17 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
   if (SourceFiles.empty() && !HadSourceFiles)
     // Get the source files from the function coverage mapping.
     for (StringRef Filename : Coverage->getUniqueSourceFiles()) {
-      if (!IgnoreFilenameFilters.matchesFilename(Filename))
+      if (!FilenameFilters.matchesFilename(Filename))
         SourceFiles.push_back(std::string(Filename));
     }
+
+  SourceExclusionScope ExclusionScope =
+      ViewOpts.ShowExpandedRegions || ViewOpts.hasOutputDirectory() ||
+              FiltersRequireSourceExclusions
+          ? SourceExclusionScope::SelectedFilesAndReferences
+          : SourceExclusionScope::SelectedFiles;
+  if (!loadSourceExclusions(*Coverage, SourceFiles, ExclusionScope))
+    return 1;
 
   // Create an index out of the source files.
   if (ViewOpts.hasOutputDirectory()) {
@@ -1166,7 +1309,9 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
         FilenameFunctionMap;
     for (const auto &SourceFile : SourceFiles)
       for (const auto &Function : Coverage->getCoveredFunctions(SourceFile))
-        if (Filters.matches(*Coverage, Function))
+        if (!ViewOpts.SourceExclusions.isFunctionExcluded(Function,
+                                                          SourceFile) &&
+            Filters.matches(*Coverage, Function, ViewOpts.SourceExclusions))
           FilenameFunctionMap[SourceFile].push_back(&Function);
 
     // Only print filter matching functions for each file.
@@ -1230,7 +1375,7 @@ int CodeCoverageTool::doShow(int argc, const char **argv,
 int CodeCoverageTool::doReport(int argc, const char **argv,
                                CommandLineParserType commandLineParser) {
   cl::opt<bool> ShowFunctionSummaries(
-      "show-functions", cl::Optional, cl::init(false),
+      "show-functions", cl::init(false),
       cl::desc("Show coverage summaries for each function"));
 
   auto Err = commandLineParser(argc, argv);
@@ -1245,29 +1390,35 @@ int CodeCoverageTool::doReport(int argc, const char **argv,
     return 1;
   }
 
-  sys::fs::file_status Status;
-  if (std::error_code EC = sys::fs::status(PGOFilename, Status)) {
-    error("could not read profile data!" + EC.message(), PGOFilename);
-    return 1;
+  if (PGOFilename) {
+    sys::fs::file_status Status;
+    if (std::error_code EC = sys::fs::status(PGOFilename.value(), Status)) {
+      error("could not read profile data!" + EC.message(), PGOFilename.value());
+      return 1;
+    }
   }
 
   auto Coverage = load();
   if (!Coverage)
     return 1;
 
+  if (ShowFunctionSummaries && SourceFiles.empty()) {
+    error("source files must be specified when -show-functions=true is "
+          "specified");
+    return 1;
+  }
+
+  if (!loadSourceExclusions(*Coverage, SourceFiles,
+                            SourceExclusionScope::SelectedFilesAndReferences))
+    return 1;
+
   CoverageReport Report(ViewOpts, *Coverage);
   if (!ShowFunctionSummaries) {
     if (SourceFiles.empty())
-      Report.renderFileReports(llvm::outs(), IgnoreFilenameFilters);
+      Report.renderFileReports(llvm::outs(), FilenameFilters);
     else
       Report.renderFileReports(llvm::outs(), SourceFiles);
   } else {
-    if (SourceFiles.empty()) {
-      error("source files must be specified when -show-functions=true is "
-            "specified");
-      return 1;
-    }
-
     Report.renderFunctionReports(SourceFiles, DC, llvm::outs());
   }
   return 0;
@@ -1278,17 +1429,27 @@ int CodeCoverageTool::doExport(int argc, const char **argv,
 
   cl::OptionCategory ExportCategory("Exporting options");
 
-  cl::opt<bool> SkipExpansions("skip-expansions", cl::Optional,
+  cl::opt<bool> SkipExpansions("skip-expansions",
                                cl::desc("Don't export expanded source regions"),
                                cl::cat(ExportCategory));
 
-  cl::opt<bool> SkipFunctions("skip-functions", cl::Optional,
+  cl::opt<bool> SkipFunctions("skip-functions",
                               cl::desc("Don't export per-function data"),
                               cl::cat(ExportCategory));
 
-  cl::opt<bool> SkipBranches("skip-branches", cl::Optional,
-                              cl::desc("Don't export branch data (LCOV)"),
-                              cl::cat(ExportCategory));
+  cl::opt<bool> SkipBranches("skip-branches",
+                             cl::desc("Don't export branch data (LCOV)"),
+                             cl::cat(ExportCategory));
+
+  cl::opt<bool> UnifyInstantiations("unify-instantiations",
+                                    cl::desc("Unify function instantiations"),
+                                    cl::init(true), cl::cat(ExportCategory));
+
+  cl::opt<bool> ShowMCDCNonExecutedVectors(
+      "show-mcdc-non-executed-vectors",
+      cl::desc("Include MC/DC test vectors that were not executed in the "
+               "export"),
+      cl::cat(ExportCategory));
 
   auto Err = commandLineParser(argc, argv);
   if (Err)
@@ -1297,6 +1458,8 @@ int CodeCoverageTool::doExport(int argc, const char **argv,
   ViewOpts.SkipExpansions = SkipExpansions;
   ViewOpts.SkipFunctions = SkipFunctions;
   ViewOpts.SkipBranches = SkipBranches;
+  ViewOpts.UnifyFunctionInstantiations = UnifyInstantiations;
+  ViewOpts.ShowMCDCNonExecutedVectors = ShowMCDCNonExecutedVectors;
 
   if (ViewOpts.Format != CoverageViewOptions::OutputFormat::Text &&
       ViewOpts.Format != CoverageViewOptions::OutputFormat::Lcov) {
@@ -1305,10 +1468,12 @@ int CodeCoverageTool::doExport(int argc, const char **argv,
     return 1;
   }
 
-  sys::fs::file_status Status;
-  if (std::error_code EC = sys::fs::status(PGOFilename, Status)) {
-    error("could not read profile data!" + EC.message(), PGOFilename);
-    return 1;
+  if (PGOFilename) {
+    sys::fs::file_status Status;
+    if (std::error_code EC = sys::fs::status(PGOFilename.value(), Status)) {
+      error("could not read profile data!" + EC.message(), PGOFilename.value());
+      return 1;
+    }
   }
 
   auto Coverage = load();
@@ -1316,6 +1481,18 @@ int CodeCoverageTool::doExport(int argc, const char **argv,
     error("could not load coverage information");
     return 1;
   }
+
+  SourceExclusionScope ExclusionScope;
+  if (ViewOpts.Format == CoverageViewOptions::OutputFormat::Text &&
+      !ViewOpts.ExportSummaryOnly && !ViewOpts.SkipFunctions)
+    ExclusionScope = SourceExclusionScope::AllFiles;
+  else if (ViewOpts.Format == CoverageViewOptions::OutputFormat::Lcov &&
+           ViewOpts.SkipBranches)
+    ExclusionScope = SourceExclusionScope::SelectedFiles;
+  else
+    ExclusionScope = SourceExclusionScope::SelectedFilesAndReferences;
+  if (!loadSourceExclusions(*Coverage, SourceFiles, ExclusionScope))
+    return 1;
 
   std::unique_ptr<CoverageExporter> Exporter;
 
@@ -1335,7 +1512,7 @@ int CodeCoverageTool::doExport(int argc, const char **argv,
   }
 
   if (SourceFiles.empty())
-    Exporter->renderRoot(IgnoreFilenameFilters);
+    Exporter->renderRoot(FilenameFilters);
   else
     Exporter->renderRoot(SourceFiles);
 

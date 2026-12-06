@@ -9,13 +9,10 @@
 
 #include "QuantDialectBytecode.h"
 #include "mlir/Bytecode/BytecodeImplementation.h"
-#include "mlir/Dialect/Quant/QuantOps.h"
-#include "mlir/Dialect/Quant/QuantTypes.h"
+#include "mlir/Dialect/Quant/IR/Quant.h"
+#include "mlir/Dialect/Quant/IR/QuantTypes.h"
 #include "mlir/IR/Diagnostics.h"
-#include "mlir/Support/LogicalResult.h"
 #include "llvm/ADT/APFloat.h"
-#include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
 using namespace mlir::quant;
@@ -32,8 +29,33 @@ static LogicalResult readDoubleAPFloat(DialectBytecodeReader &reader,
   return success();
 }
 
-#include "mlir/Dialect/Quant/QuantDialectBytecode.cpp.inc"
+static LogicalResult readOptionalSignedVarInt(DialectBytecodeReader &reader,
+                                              std::optional<int64_t> &val) {
+  bool hasValue;
+  if (failed(reader.readBool(hasValue)))
+    return failure();
+  if (hasValue) {
+    int64_t v;
+    if (failed(reader.readSignedVarInt(v)))
+      return failure();
+    val = v;
+  } else {
+    val = std::nullopt;
+  }
+  return success();
+}
 
+static void writeOptionalSignedVarInt(DialectBytecodeWriter &writer,
+                                      std::optional<int64_t> val) {
+  writer.writeOwnedBool(val.has_value());
+  if (val.has_value())
+    writer.writeSignedVarInt(*val);
+}
+} // namespace
+
+#include "mlir/Dialect/Quant/IR/QuantDialectBytecode.cpp.inc"
+
+namespace {
 /// This class implements the bytecode interface for the Quant dialect.
 struct QuantDialectBytecodeInterface : public BytecodeDialectInterface {
   QuantDialectBytecodeInterface(Dialect *dialect)
@@ -65,6 +87,6 @@ struct QuantDialectBytecodeInterface : public BytecodeDialectInterface {
 };
 } // namespace
 
-void quant::detail::addBytecodeInterface(QuantizationDialect *dialect) {
+void quant::detail::addBytecodeInterface(QuantDialect *dialect) {
   dialect->addInterfaces<QuantDialectBytecodeInterface>();
 }

@@ -22,8 +22,6 @@
 #include "llvm/MC/MCObjectWriter.h"
 
 namespace llvm {
-class MCInst;
-class raw_ostream;
 
 class MCDXContainerStreamer : public MCObjectStreamer {
 public:
@@ -35,12 +33,6 @@ public:
 
   bool emitSymbolAttribute(MCSymbol *, MCSymbolAttr) override { return false; }
   void emitCommonSymbol(MCSymbol *, uint64_t, Align) override {}
-  void emitZerofill(MCSection *, MCSymbol *Symbol = nullptr, uint64_t Size = 0,
-                    Align ByteAlignment = Align(1),
-                    SMLoc Loc = SMLoc()) override {}
-
-private:
-  void emitInstToData(const MCInst &, const MCSubtargetInfo &) override;
 };
 
 } // end namespace llvm

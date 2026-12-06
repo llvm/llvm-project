@@ -9,22 +9,42 @@
 #include "TestingSupport.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/Expr.h"
+#include "clang/AST/ExprCXX.h"
+#include "clang/AST/OperationKinds.h"
+#include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
+#include "clang/Analysis/FlowSensitive/DataflowAnalysis.h"
 #include "clang/Analysis/FlowSensitive/DataflowAnalysisContext.h"
 #include "clang/Analysis/FlowSensitive/DataflowEnvironment.h"
+#include "clang/Analysis/FlowSensitive/Formula.h"
 #include "clang/Analysis/FlowSensitive/NoopAnalysis.h"
+#include "clang/Analysis/FlowSensitive/NoopLattice.h"
 #include "clang/Analysis/FlowSensitive/RecordOps.h"
 #include "clang/Analysis/FlowSensitive/StorageLocation.h"
 #include "clang/Analysis/FlowSensitive/Value.h"
 #include "clang/Basic/LangStandard.h"
+#include "clang/Testing/TestAST.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Casting.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
+
+namespace clang {
+namespace dataflow {
+namespace {
+AST_MATCHER(FunctionDecl, isTemplated) { return Node.isTemplated(); }
+} // namespace
+} // namespace dataflow
+} // namespace clang
 
 namespace {
 
@@ -37,80 +57,187 @@ using ::testing::Ne;
 using ::testing::NotNull;
 using ::testing::UnorderedElementsAre;
 
-void runDataflow(
-    llvm::StringRef Code,
-    std::function<
-        void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
-             ASTContext &)>
-        VerifyResults,
-    DataflowAnalysisOptions Options,
-    LangStandard::Kind Std = LangStandard::lang_cxx17,
-    llvm::StringRef TargetFun = "target") {
-  ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(Code, VerifyResults, Options,
-                                                  Std, TargetFun),
-                    llvm::Succeeded());
-}
+// Declares a minimal coroutine library.
+constexpr llvm::StringRef CoroutineLibrary = R"cc(
+struct promise;
+struct task;
 
-void runDataflow(
-    llvm::StringRef Code,
-    std::function<
-        void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
-             ASTContext &)>
-        VerifyResults,
-    LangStandard::Kind Std = LangStandard::lang_cxx17,
-    bool ApplyBuiltinTransfer = true, llvm::StringRef TargetFun = "target") {
-  runDataflow(Code, std::move(VerifyResults),
-              {ApplyBuiltinTransfer ? BuiltinOptions{}
-                                    : std::optional<BuiltinOptions>()},
-              Std, TargetFun);
-}
+namespace std {
+template <class, class...>
+struct coroutine_traits {};
+template <>
+struct coroutine_traits<task> {
+    using promise_type = promise;
+};
 
-void runDataflowOnLambda(
-    llvm::StringRef Code,
-    std::function<
-        void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
-             ASTContext &)>
-        VerifyResults,
-    DataflowAnalysisOptions Options,
-    LangStandard::Kind Std = LangStandard::lang_cxx17) {
-  ASSERT_THAT_ERROR(
-      checkDataflowWithNoopAnalysis(
-          Code,
-          ast_matchers::hasDeclContext(
-              ast_matchers::cxxRecordDecl(ast_matchers::isLambda())),
-          VerifyResults, Options, Std),
-      llvm::Succeeded());
-}
+template <class Promise = void>
+struct coroutine_handle {
+    static constexpr coroutine_handle from_address(void *addr) { return {}; }
+};
+}  // namespace std
 
-void runDataflowOnLambda(
-    llvm::StringRef Code,
-    std::function<
-        void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
-             ASTContext &)>
-        VerifyResults,
-    LangStandard::Kind Std = LangStandard::lang_cxx17,
-    bool ApplyBuiltinTransfer = true) {
-  runDataflowOnLambda(Code, std::move(VerifyResults),
-                      {ApplyBuiltinTransfer ? BuiltinOptions{}
-                                            : std::optional<BuiltinOptions>()},
-                      Std);
-}
+struct awaitable {
+    bool await_ready() const noexcept;
+    void await_suspend(std::coroutine_handle<promise>) const noexcept;
+    void await_resume() const noexcept;
+};
+struct task {};
+struct promise {
+    task get_return_object();
+    awaitable initial_suspend();
+    awaitable final_suspend() noexcept;
+    void unhandled_exception();
+    void return_void();
+};
+)cc";
+
+class TransferTest : public ::testing::TestWithParam<BoolModelKind> {
+protected:
+  llvm::Error checkDataflowWithNoopAnalysis(
+      llvm::StringRef Code,
+      std::function<
+          void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+               ASTContext &)>
+          VerifyResults = [](const auto &, auto &) {},
+      DataflowAnalysisOptions Options = {BuiltinOptions()},
+      LangStandard::Kind Std = LangStandard::lang_cxx17,
+      llvm::StringRef TargetFun = "target") {
+    if (Options.BuiltinOpts)
+      Options.BuiltinOpts->BoolModel = GetParam();
+    return test::checkDataflowWithNoopAnalysis(Code, std::move(VerifyResults),
+                                               Options, Std, TargetFun);
+  }
+
+  llvm::Error checkDataflowWithNoopAnalysis(
+      llvm::StringRef Code,
+      ast_matchers::internal::Matcher<FunctionDecl> TargetFuncMatcher,
+      std::function<
+          void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+               ASTContext &)>
+          VerifyResults = [](const auto &, auto &) {},
+      DataflowAnalysisOptions Options = {BuiltinOptions()},
+      LangStandard::Kind Std = LangStandard::lang_cxx17,
+      std::function<llvm::StringMap<QualType>(QualType)>
+          SyntheticFieldCallback = {}) {
+    if (Options.BuiltinOpts)
+      Options.BuiltinOpts->BoolModel = GetParam();
+    return test::checkDataflowWithNoopAnalysis(
+        Code, std::move(TargetFuncMatcher), std::move(VerifyResults), Options,
+        Std, std::move(SyntheticFieldCallback));
+  }
+
+  void
+  runDataflow(llvm::StringRef Code,
+              std::function<void(
+                  const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+                  ASTContext &)>
+                  VerifyResults,
+              DataflowAnalysisOptions Options,
+              LangStandard::Kind Std = LangStandard::lang_cxx17,
+              llvm::StringRef TargetFun = "target") {
+    ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(Code, VerifyResults,
+                                                    Options, Std, TargetFun),
+                      llvm::Succeeded());
+  }
+
+  void runDataflow(
+      llvm::StringRef Code,
+      std::function<
+          void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+               ASTContext &)>
+          VerifyResults,
+      LangStandard::Kind Std = LangStandard::lang_cxx17,
+      bool ApplyBuiltinTransfer = true, llvm::StringRef TargetFun = "target") {
+    runDataflow(Code, std::move(VerifyResults),
+                {ApplyBuiltinTransfer ? BuiltinOptions{}
+                                      : std::optional<BuiltinOptions>()},
+                Std, TargetFun);
+  }
+
+  void runDataflowOnLambda(
+      llvm::StringRef Code,
+      std::function<
+          void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+               ASTContext &)>
+          VerifyResults,
+      DataflowAnalysisOptions Options,
+      LangStandard::Kind Std = LangStandard::lang_cxx17) {
+    ASSERT_THAT_ERROR(
+        checkDataflowWithNoopAnalysis(
+            Code,
+            ast_matchers::hasDeclContext(
+                ast_matchers::cxxRecordDecl(ast_matchers::isLambda())),
+            VerifyResults, Options, Std),
+        llvm::Succeeded());
+  }
+
+  void runDataflowOnLambda(
+      llvm::StringRef Code,
+      std::function<
+          void(const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+               ASTContext &)>
+          VerifyResults,
+      LangStandard::Kind Std = LangStandard::lang_cxx17,
+      bool ApplyBuiltinTransfer = true) {
+    runDataflowOnLambda(Code, std::move(VerifyResults),
+                        {ApplyBuiltinTransfer
+                             ? BuiltinOptions{}
+                             : std::optional<BuiltinOptions>()},
+                        Std);
+  }
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    TransferTestInst, TransferTest,
+    ::testing::Values(BoolModelKind::SAT, BoolModelKind::Simple),
+    [](const ::testing::TestParamInfo<BoolModelKind> &Info) {
+      return Info.param == BoolModelKind::SAT ? "SAT" : "Simple";
+    });
 
 const Formula &getFormula(const ValueDecl &D, const Environment &Env) {
   return cast<BoolValue>(Env.getValue(D))->formula();
 }
 
-TEST(TransferTest, CNotSupported) {
-  std::string Code = R"(
-    void target() {}
-  )";
-  ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(
-                        Code, [](const auto &, auto &) {}, {BuiltinOptions{}},
-                        LangStandard::lang_c89),
+const BindingDecl *findBindingDecl(ASTContext &ASTCtx, std::string_view Name) {
+  using ast_matchers::bindingDecl;
+  using ast_matchers::hasName;
+  auto TargetNodes =
+      ast_matchers::match(bindingDecl(hasName(Name)).bind("v"), ASTCtx);
+  assert(TargetNodes.size() == 1 && "Name must be unique");
+  return ast_matchers::selectFirst<BindingDecl>("v", TargetNodes);
+}
+
+TEST_P(TransferTest, CNotSupported) {
+  TestInputs Inputs("void target() {}");
+  Inputs.Language = TestLanguage::Lang_C89;
+  clang::TestAST AST(Inputs);
+  const auto *Target =
+      cast<FunctionDecl>(test::findValueDecl(AST.context(), "target"));
+  ASSERT_THAT_ERROR(AdornedCFG::build(*Target).takeError(),
                     llvm::FailedWithMessage("Can only analyze C++"));
 }
 
-TEST(TransferTest, IntVarDeclNotTrackedWhenTransferDisabled) {
+TEST_P(TransferTest, ObjectiveCNotSupported) {
+  TestInputs Inputs("void target() {}");
+  Inputs.Language = TestLanguage::Lang_OBJC;
+  clang::TestAST AST(Inputs);
+  const auto *Target =
+      cast<FunctionDecl>(test::findValueDecl(AST.context(), "target"));
+  ASSERT_THAT_ERROR(AdornedCFG::build(*Target).takeError(),
+                    llvm::FailedWithMessage("Can only analyze C++"));
+}
+
+TEST_P(TransferTest, ObjectiveCXXNotSupported) {
+  TestInputs Inputs("void target() {}");
+  Inputs.Language = TestLanguage::Lang_OBJCXX;
+  clang::TestAST AST(Inputs);
+  const auto *Target =
+      cast<FunctionDecl>(test::findValueDecl(AST.context(), "target"));
+  ASSERT_THAT_ERROR(AdornedCFG::build(*Target).takeError(),
+                    llvm::FailedWithMessage("Can only analyze C++"));
+}
+
+TEST_P(TransferTest, IntVarDeclNotTrackedWhenTransferDisabled) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -133,7 +260,7 @@ TEST(TransferTest, IntVarDeclNotTrackedWhenTransferDisabled) {
       /*ApplyBuiltinTransfer=*/false);
 }
 
-TEST(TransferTest, BoolVarDecl) {
+TEST_P(TransferTest, BoolVarDecl) {
   std::string Code = R"(
     void target() {
       bool Foo;
@@ -158,7 +285,7 @@ TEST(TransferTest, BoolVarDecl) {
       });
 }
 
-TEST(TransferTest, IntVarDecl) {
+TEST_P(TransferTest, IntVarDecl) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -183,7 +310,7 @@ TEST(TransferTest, IntVarDecl) {
       });
 }
 
-TEST(TransferTest, StructIncomplete) {
+TEST_P(TransferTest, StructIncomplete) {
   std::string Code = R"(
     struct A;
 
@@ -205,9 +332,6 @@ TEST(TransferTest, StructIncomplete) {
         ASSERT_THAT(FooValue, NotNull());
 
         EXPECT_TRUE(isa<RecordStorageLocation>(FooValue->getPointeeLoc()));
-        auto *FooPointeeValue = Env.getValue(FooValue->getPointeeLoc());
-        ASSERT_THAT(FooPointeeValue, NotNull());
-        EXPECT_TRUE(isa<RecordValue>(FooPointeeValue));
       });
 }
 
@@ -215,7 +339,7 @@ TEST(TransferTest, StructIncomplete) {
 // level (currently, depth 3). This test verifies this lack of modeling. We also
 // include a regression test for the case that the unmodeled field is a
 // reference to a struct; previously, we crashed when accessing such a field.
-TEST(TransferTest, StructFieldUnmodeled) {
+TEST_P(TransferTest, StructFieldUnmodeled) {
   std::string Code = R"(
     struct S { int X; };
     S GlobalS;
@@ -256,9 +380,10 @@ TEST(TransferTest, StructFieldUnmodeled) {
 
         const auto *FooLoc =
             cast<RecordStorageLocation>(Env.getStorageLocation(*FooDecl));
-        const auto *UnmodeledLoc = FooLoc->getChild(*UnmodeledDecl);
-        ASSERT_TRUE(isa<RecordStorageLocation>(UnmodeledLoc));
-        EXPECT_THAT(Env.getValue(*UnmodeledLoc), IsNull());
+        const auto &UnmodeledLoc =
+            *cast<RecordStorageLocation>(FooLoc->getChild(*UnmodeledDecl));
+        StorageLocation &UnmodeledXLoc = getFieldLoc(UnmodeledLoc, "X", ASTCtx);
+        EXPECT_EQ(Env.getValue(UnmodeledXLoc), nullptr);
 
         const ValueDecl *ZabDecl = findValueDecl(ASTCtx, "Zab");
         ASSERT_THAT(ZabDecl, NotNull());
@@ -266,7 +391,7 @@ TEST(TransferTest, StructFieldUnmodeled) {
       });
 }
 
-TEST(TransferTest, StructVarDecl) {
+TEST_P(TransferTest, StructVarDecl) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -307,7 +432,7 @@ TEST(TransferTest, StructVarDecl) {
       });
 }
 
-TEST(TransferTest, StructVarDeclWithInit) {
+TEST_P(TransferTest, StructVarDeclWithInit) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -350,7 +475,7 @@ TEST(TransferTest, StructVarDeclWithInit) {
       });
 }
 
-TEST(TransferTest, StructArrayVarDecl) {
+TEST_P(TransferTest, StructArrayVarDecl) {
   std::string Code = R"(
     struct A {};
 
@@ -372,7 +497,7 @@ TEST(TransferTest, StructArrayVarDecl) {
       });
 }
 
-TEST(TransferTest, ClassVarDecl) {
+TEST_P(TransferTest, ClassVarDecl) {
   std::string Code = R"(
     class A {
      public:
@@ -414,7 +539,7 @@ TEST(TransferTest, ClassVarDecl) {
       });
 }
 
-TEST(TransferTest, ReferenceVarDecl) {
+TEST_P(TransferTest, ReferenceVarDecl) {
   std::string Code = R"(
     struct A {};
 
@@ -437,13 +562,10 @@ TEST(TransferTest, ReferenceVarDecl) {
 
         const StorageLocation *FooLoc = Env.getStorageLocation(*FooDecl);
         ASSERT_TRUE(isa_and_nonnull<RecordStorageLocation>(FooLoc));
-
-        const Value *FooReferentVal = Env.getValue(*FooLoc);
-        EXPECT_TRUE(isa_and_nonnull<RecordValue>(FooReferentVal));
       });
 }
 
-TEST(TransferTest, SelfReferentialReferenceVarDecl) {
+TEST_P(TransferTest, SelfReferentialReferenceVarDecl) {
   std::string Code = R"(
     struct A;
 
@@ -530,26 +652,25 @@ TEST(TransferTest, SelfReferentialReferenceVarDecl) {
 
     const auto &FooReferentLoc =
         *cast<RecordStorageLocation>(BarLoc.getChild(*FooRefDecl));
-    EXPECT_THAT(Env.getValue(FooReferentLoc), NotNull());
-    EXPECT_THAT(getFieldValue(&FooReferentLoc, *BarDecl, Env), IsNull());
+    EXPECT_EQ(Env.getValue(*cast<RecordStorageLocation>(
+                                FooReferentLoc.getChild(*BarDecl))
+                                ->getChild(*FooPtrDecl)),
+              nullptr);
 
     const auto &FooPtrVal =
         *cast<PointerValue>(getFieldValue(&BarLoc, *FooPtrDecl, Env));
     const auto &FooPtrPointeeLoc =
         cast<RecordStorageLocation>(FooPtrVal.getPointeeLoc());
-    EXPECT_THAT(Env.getValue(FooPtrPointeeLoc), NotNull());
-    EXPECT_THAT(getFieldValue(&FooPtrPointeeLoc, *BarDecl, Env), IsNull());
+    EXPECT_EQ(Env.getValue(*cast<RecordStorageLocation>(
+                                FooPtrPointeeLoc.getChild(*BarDecl))
+                                ->getChild(*FooPtrDecl)),
+              nullptr);
 
-    EXPECT_THAT(getFieldValue(&BarLoc, *BazRefDecl, Env), NotNull());
-
-    const auto &BazPtrVal =
-        *cast<PointerValue>(getFieldValue(&BarLoc, *BazPtrDecl, Env));
-    const StorageLocation &BazPtrPointeeLoc = BazPtrVal.getPointeeLoc();
-    EXPECT_THAT(Env.getValue(BazPtrPointeeLoc), NotNull());
+    EXPECT_TRUE(isa<PointerValue>(getFieldValue(&BarLoc, *BazPtrDecl, Env)));
   });
 }
 
-TEST(TransferTest, PointerVarDecl) {
+TEST_P(TransferTest, PointerVarDecl) {
   std::string Code = R"(
     struct A {};
 
@@ -576,13 +697,10 @@ TEST(TransferTest, PointerVarDecl) {
         const PointerValue *FooVal = cast<PointerValue>(Env.getValue(*FooLoc));
         const StorageLocation &FooPointeeLoc = FooVal->getPointeeLoc();
         EXPECT_TRUE(isa<RecordStorageLocation>(&FooPointeeLoc));
-
-        const Value *FooPointeeVal = Env.getValue(FooPointeeLoc);
-        EXPECT_TRUE(isa_and_nonnull<RecordValue>(FooPointeeVal));
       });
 }
 
-TEST(TransferTest, SelfReferentialPointerVarDecl) {
+TEST_P(TransferTest, SelfReferentialPointerVarDecl) {
   std::string Code = R"(
     struct A;
 
@@ -685,24 +803,18 @@ TEST(TransferTest, SelfReferentialPointerVarDecl) {
         const auto &BarPointeeLoc =
             cast<RecordStorageLocation>(BarVal.getPointeeLoc());
 
-        EXPECT_THAT(getFieldValue(&BarPointeeLoc, *FooRefDecl, Env), NotNull());
-
         const auto &FooPtrVal = *cast<PointerValue>(
             getFieldValue(&BarPointeeLoc, *FooPtrDecl, Env));
         const auto &FooPtrPointeeLoc =
             cast<RecordStorageLocation>(FooPtrVal.getPointeeLoc());
-        EXPECT_THAT(Env.getValue(FooPtrPointeeLoc), IsNull());
+        EXPECT_EQ(Env.getValue(*FooPtrPointeeLoc.getChild(*BarDecl)), nullptr);
 
-        EXPECT_THAT(getFieldValue(&BarPointeeLoc, *BazRefDecl, Env), NotNull());
-
-        const auto &BazPtrVal = *cast<PointerValue>(
-            getFieldValue(&BarPointeeLoc, *BazPtrDecl, Env));
-        const StorageLocation &BazPtrPointeeLoc = BazPtrVal.getPointeeLoc();
-        EXPECT_THAT(Env.getValue(BazPtrPointeeLoc), NotNull());
+        EXPECT_TRUE(
+            isa<PointerValue>(getFieldValue(&BarPointeeLoc, *BazPtrDecl, Env)));
       });
 }
 
-TEST(TransferTest, DirectlySelfReferentialReference) {
+TEST_P(TransferTest, DirectlySelfReferentialReference) {
   std::string Code = R"(
     struct target {
       target() {
@@ -724,7 +836,7 @@ TEST(TransferTest, DirectlySelfReferentialReference) {
       });
 }
 
-TEST(TransferTest, MultipleVarsDecl) {
+TEST_P(TransferTest, MultipleVarsDecl) {
   std::string Code = R"(
     void target() {
       int Foo, Bar;
@@ -759,7 +871,7 @@ TEST(TransferTest, MultipleVarsDecl) {
       });
 }
 
-TEST(TransferTest, JoinVarDecl) {
+TEST_P(TransferTest, JoinVarDecl) {
   std::string Code = R"(
     void target(bool B) {
       int Foo;
@@ -813,7 +925,7 @@ TEST(TransferTest, JoinVarDecl) {
   });
 }
 
-TEST(TransferTest, BinaryOperatorAssign) {
+TEST_P(TransferTest, BinaryOperatorAssign) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -842,7 +954,7 @@ TEST(TransferTest, BinaryOperatorAssign) {
       });
 }
 
-TEST(TransferTest, BinaryOperatorAssignIntegerLiteral) {
+TEST_P(TransferTest, BinaryOperatorAssignIntegerLiteral) {
   std::string Code = R"(
     void target() {
       int Foo = 1;
@@ -867,7 +979,128 @@ TEST(TransferTest, BinaryOperatorAssignIntegerLiteral) {
       });
 }
 
-TEST(TransferTest, VarDeclInitAssign) {
+TEST_P(TransferTest, BinaryOperatorAssignUnknown) {
+  std::string Code = R"(
+    int unknown();
+
+    void target() {
+      int Foo = unknown();
+      int FooAtA = Foo;
+
+      Foo = unknown();
+      int FooAtB = Foo;
+
+      Foo += unknown();
+      int FooAtC = Foo;
+
+      // [[p]]
+
+      if (FooAtA != FooAtB) {
+        (void)0;
+        // [[q]]
+      }
+
+      if (FooAtB != FooAtC) {
+        (void)0;
+        // [[r]]
+      }
+    }
+  )";
+  using ast_matchers::binaryOperator;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p", "q", "r"));
+
+        // Check that the second/third unknown value is different.
+        const Environment &EnvP = getEnvironmentAtAnnotation(Results, "p");
+
+        const ValueDecl *FooAtADecl = findValueDecl(ASTCtx, "FooAtA");
+        ASSERT_THAT(FooAtADecl, NotNull());
+        const Value *FooAtAVal = EnvP.getValue(*FooAtADecl);
+        ASSERT_TRUE(isa_and_nonnull<IntegerValue>(FooAtAVal));
+
+        const ValueDecl *FooAtBDecl = findValueDecl(ASTCtx, "FooAtB");
+        ASSERT_THAT(FooAtBDecl, NotNull());
+        const Value *FooAtBVal = EnvP.getValue(*FooAtBDecl);
+        ASSERT_TRUE(isa_and_nonnull<IntegerValue>(FooAtBVal));
+
+        const ValueDecl *FooAtCDecl = findValueDecl(ASTCtx, "FooAtC");
+        ASSERT_THAT(FooAtCDecl, NotNull());
+        const Value *FooAtCVal = EnvP.getValue(*FooAtCDecl);
+        ASSERT_TRUE(isa_and_nonnull<IntegerValue>(FooAtCVal));
+
+        EXPECT_NE(FooAtAVal, FooAtBVal);
+        EXPECT_NE(FooAtBVal, FooAtCVal);
+
+        // Check that the storage location is correctly propagated.
+        auto MatchResult = match(binaryOperator().bind("bo"), ASTCtx);
+        const auto *BO = selectFirst<BinaryOperator>("bo", MatchResult);
+        EXPECT_NE(BO, nullptr);
+        const StorageLocation *BOLoc = EnvP.getStorageLocation(*BO);
+        EXPECT_NE(BOLoc, nullptr);
+
+        // Check that the branches are reachable with a non-false
+        // flow condition.
+        const Environment &EnvQ = getEnvironmentAtAnnotation(Results, "q");
+        const Environment &EnvR = getEnvironmentAtAnnotation(Results, "r");
+
+        EXPECT_FALSE(EnvQ.proves(EnvQ.arena().makeLiteral(false)));
+        EXPECT_FALSE(EnvR.proves(EnvR.arena().makeLiteral(false)));
+      });
+}
+
+TEST_P(TransferTest, BinaryOperatorAssignFloat) {
+  using ast_matchers::binaryOperator;
+  using ast_matchers::hasOperatorName;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+
+  // This was crashing.
+  std::string Code = R"(
+    void target() {
+      double Foo = 0.0f;
+      double FooAtA = Foo;
+      Foo = 1.0f;
+      double FooAtB = Foo;
+      bool check = (FooAtA == FooAtB);
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+
+        const Environment &EnvP = getEnvironmentAtAnnotation(Results, "p");
+
+        const ValueDecl *FooAtADecl = findValueDecl(ASTCtx, "FooAtA");
+        ASSERT_THAT(FooAtADecl, NotNull());
+        const Value *FooAtAVal = EnvP.getValue(*FooAtADecl);
+        // FIXME: Should be non-null. Floats aren't modeled at all.
+        EXPECT_THAT(FooAtAVal, IsNull());
+
+        const ValueDecl *FooAtBDecl = findValueDecl(ASTCtx, "FooAtB");
+        ASSERT_THAT(FooAtBDecl, NotNull());
+        const Value *FooAtBVal = EnvP.getValue(*FooAtBDecl);
+        // FIXME: Should be non-null. Floats aren't modeled at all.
+        EXPECT_THAT(FooAtBVal, IsNull());
+
+        // Check that the storage location is correctly propagated.
+        auto MatchResult =
+            match(binaryOperator(hasOperatorName("=")).bind("bo"), ASTCtx);
+        const auto *BO = selectFirst<BinaryOperator>("bo", MatchResult);
+        ASSERT_THAT(BO, NotNull());
+        const StorageLocation *BOLoc = EnvP.getStorageLocation(*BO);
+        EXPECT_THAT(BOLoc, NotNull());
+      });
+}
+
+TEST_P(TransferTest, VarDeclInitAssign) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -895,7 +1128,7 @@ TEST(TransferTest, VarDeclInitAssign) {
       });
 }
 
-TEST(TransferTest, VarDeclInitAssignChained) {
+TEST_P(TransferTest, VarDeclInitAssignChained) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -928,7 +1161,7 @@ TEST(TransferTest, VarDeclInitAssignChained) {
       });
 }
 
-TEST(TransferTest, VarDeclInitAssignPtrDeref) {
+TEST_P(TransferTest, VarDeclInitAssignPtrDeref) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -964,7 +1197,7 @@ TEST(TransferTest, VarDeclInitAssignPtrDeref) {
       });
 }
 
-TEST(TransferTest, AssignToAndFromReference) {
+TEST_P(TransferTest, AssignToAndFromReference) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -1015,7 +1248,7 @@ TEST(TransferTest, AssignToAndFromReference) {
       });
 }
 
-TEST(TransferTest, MultipleParamDecls) {
+TEST_P(TransferTest, MultipleParamDecls) {
   std::string Code = R"(
     void target(int Foo, int Bar) {
       (void)0;
@@ -1049,7 +1282,7 @@ TEST(TransferTest, MultipleParamDecls) {
       });
 }
 
-TEST(TransferTest, StructParamDecl) {
+TEST_P(TransferTest, StructParamDecl) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -1089,7 +1322,7 @@ TEST(TransferTest, StructParamDecl) {
       });
 }
 
-TEST(TransferTest, ReferenceParamDecl) {
+TEST_P(TransferTest, ReferenceParamDecl) {
   std::string Code = R"(
     struct A {};
 
@@ -1110,13 +1343,10 @@ TEST(TransferTest, ReferenceParamDecl) {
 
         const StorageLocation *FooLoc = Env.getStorageLocation(*FooDecl);
         ASSERT_TRUE(isa_and_nonnull<RecordStorageLocation>(FooLoc));
-
-        const Value *FooReferentVal = Env.getValue(*FooLoc);
-        EXPECT_TRUE(isa_and_nonnull<RecordValue>(FooReferentVal));
       });
 }
 
-TEST(TransferTest, PointerParamDecl) {
+TEST_P(TransferTest, PointerParamDecl) {
   std::string Code = R"(
     struct A {};
 
@@ -1141,13 +1371,10 @@ TEST(TransferTest, PointerParamDecl) {
         const PointerValue *FooVal = cast<PointerValue>(Env.getValue(*FooLoc));
         const StorageLocation &FooPointeeLoc = FooVal->getPointeeLoc();
         EXPECT_TRUE(isa<RecordStorageLocation>(&FooPointeeLoc));
-
-        const Value *FooPointeeVal = Env.getValue(FooPointeeLoc);
-        EXPECT_TRUE(isa_and_nonnull<RecordValue>(FooPointeeVal));
       });
 }
 
-TEST(TransferTest, StructMember) {
+TEST_P(TransferTest, StructMember) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -1193,7 +1420,7 @@ TEST(TransferTest, StructMember) {
       });
 }
 
-TEST(TransferTest, StructMemberEnum) {
+TEST_P(TransferTest, StructMemberEnum) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -1215,7 +1442,7 @@ TEST(TransferTest, StructMemberEnum) {
       });
 }
 
-TEST(TransferTest, DerivedBaseMemberClass) {
+TEST_P(TransferTest, DerivedBaseMemberClass) {
   std::string Code = R"(
     class A {
       int ADefault;
@@ -1345,11 +1572,10 @@ static void derivedBaseMemberExpectations(
 
   const auto &FooLoc =
       *cast<RecordStorageLocation>(Env.getStorageLocation(*FooDecl));
-  const auto &FooVal = *cast<RecordValue>(Env.getValue(FooLoc));
-  EXPECT_EQ(&FooVal.getLoc(), &FooLoc);
+  EXPECT_NE(Env.getValue(*FooLoc.getChild(*BarDecl)), nullptr);
 }
 
-TEST(TransferTest, DerivedBaseMemberStructDefault) {
+TEST_P(TransferTest, DerivedBaseMemberStructDefault) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -1366,7 +1592,7 @@ TEST(TransferTest, DerivedBaseMemberStructDefault) {
   runDataflow(Code, derivedBaseMemberExpectations);
 }
 
-TEST(TransferTest, DerivedBaseMemberPrivateFriend) {
+TEST_P(TransferTest, DerivedBaseMemberPrivateFriend) {
   // Include an access to `Foo.Bar` to verify the analysis doesn't crash on that
   // access.
   std::string Code = R"(
@@ -1387,7 +1613,7 @@ TEST(TransferTest, DerivedBaseMemberPrivateFriend) {
   runDataflow(Code, derivedBaseMemberExpectations);
 }
 
-TEST(TransferTest, ClassMember) {
+TEST_P(TransferTest, ClassMember) {
   std::string Code = R"(
     class A {
     public:
@@ -1434,7 +1660,7 @@ TEST(TransferTest, ClassMember) {
       });
 }
 
-TEST(TransferTest, BaseClassInitializer) {
+TEST_P(TransferTest, BaseClassInitializer) {
   using ast_matchers::cxxConstructorDecl;
   using ast_matchers::hasName;
   using ast_matchers::ofClass;
@@ -1459,6 +1685,9 @@ TEST(TransferTest, BaseClassInitializer) {
           AnalysisInputs<NoopAnalysis>(
               Code, cxxConstructorDecl(ofClass(hasName("B"))),
               [](ASTContext &C, Environment &) { return NoopAnalysis(C); })
+              .withBuiltinOptions({/*ContextSensitiveOpts=*/std::nullopt,
+                                   /*Logger=*/nullptr,
+                                   /*BoolModel=*/GetParam()})
               .withASTBuildArgs(
                   {"-fsyntax-only", "-fno-delayed-template-parsing",
                    "-std=" + std::string(LangStandard::getLangStandardForKind(
@@ -1476,7 +1705,130 @@ TEST(TransferTest, BaseClassInitializer) {
       llvm::Succeeded());
 }
 
-TEST(TransferTest, StructModeledFieldsWithAccessor) {
+TEST_P(TransferTest, BaseClassInitializerFromSiblingDerivedInstance) {
+  using ast_matchers::cxxConstructorDecl;
+  using ast_matchers::hasName;
+  using ast_matchers::ofClass;
+
+  std::string Code = R"(
+    struct Base {
+      bool BaseField;
+      char UnmodeledField;
+    };
+
+    struct DerivedOne : public Base {
+      int DerivedOneField;
+    };
+
+    struct DerivedTwo : public Base {
+      int DerivedTwoField;
+
+      DerivedTwo(const DerivedOne& D1)
+          : Base(D1), DerivedTwoField(D1.DerivedOneField) {
+          (void)BaseField;
+          }
+    };
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        // Regression test only; we used to crash when transferring the base
+        // class initializer from the DerivedToBase-cast `D1`.
+      },
+      LangStandard::lang_cxx17, /*ApplyBuiltinTransfer=*/true, "DerivedTwo");
+}
+
+TEST_P(TransferTest, CopyAssignmentToDerivedToBase) {
+  std::string Code = R"cc(
+  struct Base {};
+
+struct DerivedOne : public Base {
+    int DerivedOneField;
+};
+
+struct DerivedTwo : public Base {
+    int DerivedTwoField;
+
+    explicit DerivedTwo(const DerivedOne& D1) {
+        *static_cast<Base*>(this) = D1;
+    }
+};
+)cc";
+
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        // Regression test only; we used to crash when transferring the copy
+        // assignment operator in the constructor for `DerivedTwo`.
+      },
+      LangStandard::lang_cxx17, /*ApplyBuiltinTransfer=*/true, "DerivedTwo");
+}
+
+TEST_P(TransferTest, FieldsDontHaveValuesInConstructor) {
+  // In a constructor, unlike in regular member functions, we don't want fields
+  // to be pre-initialized with values, because doing so is the job of the
+  // constructor.
+  std::string Code = R"(
+    struct target {
+      target() {
+        0;
+        // [[p]]
+        // Mention the field so it is modeled;
+        Val;
+      }
+
+      int Val;
+    };
+ )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+        EXPECT_EQ(getFieldValue(Env.getThisPointeeStorageLocation(), "Val",
+                                ASTCtx, Env),
+                  nullptr);
+      });
+}
+
+TEST_P(TransferTest, FieldsDontHaveValuesInConstructorWithBaseClass) {
+  // See above, but for a class with a base class.
+  std::string Code = R"(
+    struct Base {
+        int BaseVal;
+    };
+
+    struct target  : public Base {
+      target() {
+        0;
+        // [[p]]
+        // Mention the fields so they are modeled.
+        BaseVal;
+        Val;
+      }
+
+      int Val;
+    };
+ )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+        // The field of the base class should already have been initialized with
+        // a value by the base constructor.
+        EXPECT_NE(getFieldValue(Env.getThisPointeeStorageLocation(), "BaseVal",
+                                ASTCtx, Env),
+                  nullptr);
+        EXPECT_EQ(getFieldValue(Env.getThisPointeeStorageLocation(), "Val",
+                                ASTCtx, Env),
+                  nullptr);
+      });
+}
+
+TEST_P(TransferTest, StructModeledFieldsWithAccessor) {
   std::string Code = R"(
     class S {
       int *Ptr;
@@ -1534,7 +1886,50 @@ TEST(TransferTest, StructModeledFieldsWithAccessor) {
       });
 }
 
-TEST(TransferTest, StructModeledFieldsWithComplicatedInheritance) {
+TEST_P(TransferTest, StructModeledFieldsInTypeid) {
+  // Test that we model fields mentioned inside a `typeid()` expression only if
+  // that expression is potentially evaluated -- i.e. if the expression inside
+  // `typeid()` is a glvalue of polymorphic type (see
+  // `CXXTypeidExpr::isPotentiallyEvaluated()` and [expr.typeid]p3).
+  std::string Code = R"(
+    // Definitions needed for `typeid`.
+    namespace std {
+      class type_info {};
+      class bad_typeid {};
+    }  // namespace std
+
+    struct NonPolymorphic {};
+
+    struct Polymorphic {
+      virtual ~Polymorphic() = default;
+    };
+
+    struct S {
+      NonPolymorphic *NonPoly;
+      Polymorphic *Poly;
+    };
+
+    void target(S &s) {
+      typeid(*s.NonPoly);
+      typeid(*s.Poly);
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+        auto &SLoc = getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "s");
+        std::vector<const ValueDecl *> Fields;
+        for (auto [Field, _] : SLoc.children())
+          Fields.push_back(Field);
+        EXPECT_THAT(Fields,
+                    UnorderedElementsAre(findValueDecl(ASTCtx, "Poly")));
+      });
+}
+
+TEST_P(TransferTest, StructModeledFieldsWithComplicatedInheritance) {
   std::string Code = R"(
     struct Base1 {
       int base1_1;
@@ -1582,7 +1977,7 @@ TEST(TransferTest, StructModeledFieldsWithComplicatedInheritance) {
       });
 }
 
-TEST(TransferTest, StructInitializerListWithComplicatedInheritance) {
+TEST_P(TransferTest, StructInitializerListWithComplicatedInheritance) {
   std::string Code = R"(
     struct Base1 {
       int base1;
@@ -1627,7 +2022,7 @@ TEST(TransferTest, StructInitializerListWithComplicatedInheritance) {
       });
 }
 
-TEST(TransferTest, ReferenceMember) {
+TEST_P(TransferTest, ReferenceMember) {
   std::string Code = R"(
     struct A {
       int &Bar;
@@ -1673,7 +2068,7 @@ TEST(TransferTest, ReferenceMember) {
       });
 }
 
-TEST(TransferTest, StructThisMember) {
+TEST_P(TransferTest, StructThisMember) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -1733,7 +2128,6 @@ TEST(TransferTest, StructThisMember) {
 
         const auto *QuxLoc =
             cast<RecordStorageLocation>(ThisLoc->getChild(*QuxDecl));
-        EXPECT_THAT(dyn_cast<RecordValue>(Env.getValue(*QuxLoc)), NotNull());
 
         const auto *BazVal =
             cast<IntegerValue>(getFieldValue(QuxLoc, *BazDecl, Env));
@@ -1744,7 +2138,7 @@ TEST(TransferTest, StructThisMember) {
       });
 }
 
-TEST(TransferTest, ClassThisMember) {
+TEST_P(TransferTest, ClassThisMember) {
   std::string Code = R"(
     class A {
       int Bar;
@@ -1804,7 +2198,6 @@ TEST(TransferTest, ClassThisMember) {
 
         const auto *QuxLoc =
             cast<RecordStorageLocation>(ThisLoc->getChild(*QuxDecl));
-        EXPECT_THAT(dyn_cast<RecordValue>(Env.getValue(*QuxLoc)), NotNull());
 
         const auto *BazVal =
             cast<IntegerValue>(getFieldValue(QuxLoc, *BazDecl, Env));
@@ -1815,7 +2208,7 @@ TEST(TransferTest, ClassThisMember) {
       });
 }
 
-TEST(TransferTest, UnionThisMember) {
+TEST_P(TransferTest, UnionThisMember) {
   std::string Code = R"(
     union A {
       int Foo;
@@ -1862,7 +2255,7 @@ TEST(TransferTest, UnionThisMember) {
       });
 }
 
-TEST(TransferTest, StructThisInLambda) {
+TEST_P(TransferTest, StructThisInLambda) {
   std::string ThisCaptureCode = R"(
     struct A {
       void frob() {
@@ -1960,7 +2353,7 @@ TEST(TransferTest, StructThisInLambda) {
       LangStandard::lang_cxx17, /*ApplyBuiltinTransfer=*/true, "operator()");
 }
 
-TEST(TransferTest, ConstructorInitializer) {
+TEST_P(TransferTest, ConstructorInitializer) {
   std::string Code = R"(
     struct target {
       int Bar;
@@ -1992,7 +2385,7 @@ TEST(TransferTest, ConstructorInitializer) {
       });
 }
 
-TEST(TransferTest, DefaultInitializer) {
+TEST_P(TransferTest, DefaultInitializer) {
   std::string Code = R"(
     struct target {
       int Bar;
@@ -2025,7 +2418,7 @@ TEST(TransferTest, DefaultInitializer) {
       });
 }
 
-TEST(TransferTest, DefaultInitializerReference) {
+TEST_P(TransferTest, DefaultInitializerReference) {
   std::string Code = R"(
     struct target {
       int &Bar;
@@ -2060,7 +2453,7 @@ TEST(TransferTest, DefaultInitializerReference) {
       });
 }
 
-TEST(TransferTest, TemporaryObject) {
+TEST_P(TransferTest, TemporaryObject) {
   std::string Code = R"(
     struct A {
       int Bar;
@@ -2091,7 +2484,7 @@ TEST(TransferTest, TemporaryObject) {
       });
 }
 
-TEST(TransferTest, ElidableConstructor) {
+TEST_P(TransferTest, ElidableConstructor) {
   // This test is effectively the same as TransferTest.TemporaryObject, but
   // the code is compiled as C++14.
   std::string Code = R"(
@@ -2125,7 +2518,7 @@ TEST(TransferTest, ElidableConstructor) {
       LangStandard::lang_cxx14);
 }
 
-TEST(TransferTest, AssignmentOperator) {
+TEST_P(TransferTest, AssignmentOperator) {
   std::string Code = R"(
     struct A {
       int Baz;
@@ -2135,7 +2528,7 @@ TEST(TransferTest, AssignmentOperator) {
       A Foo = { 1 };
       A Bar = { 2 };
       // [[p1]]
-      Foo = Bar;
+      A &Rval = (Foo = Bar);
       // [[p2]]
       Foo.Baz = 3;
       // [[p3]]
@@ -2180,11 +2573,8 @@ TEST(TransferTest, AssignmentOperator) {
           const auto *BarLoc2 =
               cast<RecordStorageLocation>(Env2.getStorageLocation(*BarDecl));
 
-          const auto *FooVal2 = cast<RecordValue>(Env2.getValue(*FooLoc2));
-          const auto *BarVal2 = cast<RecordValue>(Env2.getValue(*BarLoc2));
-          EXPECT_NE(FooVal2, BarVal2);
-
           EXPECT_TRUE(recordsEqual(*FooLoc2, *BarLoc2, Env2));
+          EXPECT_EQ(&getLocForDecl(ASTCtx, Env2, "Rval"), FooLoc2);
 
           const auto *FooBazVal2 =
               cast<IntegerValue>(getFieldValue(FooLoc2, *BazDecl, Env2));
@@ -2215,7 +2605,7 @@ TEST(TransferTest, AssignmentOperator) {
 // It's legal for the assignment operator to take its source parameter by value.
 // Check that we handle this correctly. (This is a repro -- we used to
 // assert-fail on this.)
-TEST(TransferTest, AssignmentOperator_ArgByValue) {
+TEST_P(TransferTest, AssignmentOperator_ArgByValue) {
   std::string Code = R"(
     struct A {
       int Baz;
@@ -2249,9 +2639,7 @@ TEST(TransferTest, AssignmentOperator_ArgByValue) {
       });
 }
 
-TEST(TransferTest, AssignmentOperatorFromBase) {
-  // This is a crash repro. We don't model the copy this case, so no
-  // expectations on the copied field of the base class are checked.
+TEST_P(TransferTest, AssignmentOperatorFromBase) {
   std::string Code = R"(
     struct Base {
       int base;
@@ -2263,17 +2651,36 @@ TEST(TransferTest, AssignmentOperatorFromBase) {
     void target(Base B, Derived D) {
       D.base = 1;
       D.derived = 1;
+      // [[before]]
       D = B;
-      // [[p]]
+      // [[after]]
     }
   )";
   runDataflow(
       Code,
       [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
-         ASTContext &ASTCtx) {});
+         ASTContext &ASTCtx) {
+        const Environment &EnvBefore =
+            getEnvironmentAtAnnotation(Results, "before");
+        const Environment &EnvAfter =
+            getEnvironmentAtAnnotation(Results, "after");
+
+        auto &BLoc =
+            getLocForDecl<RecordStorageLocation>(ASTCtx, EnvBefore, "B");
+        auto &DLoc =
+            getLocForDecl<RecordStorageLocation>(ASTCtx, EnvBefore, "D");
+
+        EXPECT_NE(getFieldValue(&BLoc, "base", ASTCtx, EnvBefore),
+                  getFieldValue(&DLoc, "base", ASTCtx, EnvBefore));
+        EXPECT_EQ(getFieldValue(&BLoc, "base", ASTCtx, EnvAfter),
+                  getFieldValue(&DLoc, "base", ASTCtx, EnvAfter));
+
+        EXPECT_EQ(getFieldValue(&DLoc, "derived", ASTCtx, EnvBefore),
+                  getFieldValue(&DLoc, "derived", ASTCtx, EnvAfter));
+      });
 }
 
-TEST(TransferTest, AssignmentOperatorFromCallResult) {
+TEST_P(TransferTest, AssignmentOperatorFromCallResult) {
   std::string Code = R"(
     struct A {};
     A ReturnA();
@@ -2293,7 +2700,7 @@ TEST(TransferTest, AssignmentOperatorFromCallResult) {
       });
 }
 
-TEST(TransferTest, AssignmentOperatorWithInitAndInheritance) {
+TEST_P(TransferTest, AssignmentOperatorWithInitAndInheritance) {
   // This is a crash repro.
   std::string Code = R"(
     struct B { int Foo; };
@@ -2313,7 +2720,7 @@ TEST(TransferTest, AssignmentOperatorWithInitAndInheritance) {
          ASTContext &ASTCtx) {});
 }
 
-TEST(TransferTest, AssignmentOperatorReturnsVoid) {
+TEST_P(TransferTest, AssignmentOperatorReturnsVoid) {
   // This is a crash repro.
   std::string Code = R"(
     struct S {
@@ -2331,11 +2738,60 @@ TEST(TransferTest, AssignmentOperatorReturnsVoid) {
          ASTContext &ASTCtx) {});
 }
 
-TEST(TransferTest, AssignmentOperatorReturnsByValue) {
+TEST_P(TransferTest, AssignmentOperatorReturnsByValue) {
   // This is a crash repro.
   std::string Code = R"(
     struct S {
-      S operator=(S&& other);
+      S operator=(const S&);
+      int i;
+    };
+    void target() {
+      S S1 = { 1 };
+      S S2 = { 2 };
+      S S3 = { 3 };
+      // [[before]]
+      // Test that the returned value is modeled by assigning to another value.
+      S1 = (S2 = S3);
+      (void)0;
+      // [[after]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const ValueDecl *S1Decl = findValueDecl(ASTCtx, "S1");
+        const ValueDecl *S2Decl = findValueDecl(ASTCtx, "S2");
+        const ValueDecl *S3Decl = findValueDecl(ASTCtx, "S3");
+
+        const Environment &EnvBefore =
+            getEnvironmentAtAnnotation(Results, "before");
+
+        EXPECT_FALSE(recordsEqual(
+            *EnvBefore.get<RecordStorageLocation>(*S1Decl),
+            *EnvBefore.get<RecordStorageLocation>(*S2Decl), EnvBefore));
+        EXPECT_FALSE(recordsEqual(
+            *EnvBefore.get<RecordStorageLocation>(*S2Decl),
+            *EnvBefore.get<RecordStorageLocation>(*S3Decl), EnvBefore));
+
+        const Environment &EnvAfter =
+            getEnvironmentAtAnnotation(Results, "after");
+
+        EXPECT_TRUE(recordsEqual(*EnvAfter.get<RecordStorageLocation>(*S1Decl),
+                                 *EnvAfter.get<RecordStorageLocation>(*S2Decl),
+                                 EnvAfter));
+        EXPECT_TRUE(recordsEqual(*EnvAfter.get<RecordStorageLocation>(*S2Decl),
+                                 *EnvAfter.get<RecordStorageLocation>(*S3Decl),
+                                 EnvAfter));
+      });
+}
+
+TEST_P(TransferTest, AssignmentOperatorReturnsDifferentTypeByRef) {
+  // This is a crash repro.
+  std::string Code = R"(
+    struct DifferentType {};
+    struct S {
+      DifferentType& operator=(const S&);
     };
     void target() {
       S s;
@@ -2349,7 +2805,26 @@ TEST(TransferTest, AssignmentOperatorReturnsByValue) {
          ASTContext &ASTCtx) {});
 }
 
-TEST(TransferTest, InitListExprAsXValue) {
+TEST_P(TransferTest, AssignmentOperatorReturnsDifferentTypeByValue) {
+  // This is a crash repro.
+  std::string Code = R"(
+    struct DifferentType {};
+    struct S {
+      DifferentType operator=(const S&);
+    };
+    void target() {
+      S s;
+      s = S();
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {});
+}
+
+TEST_P(TransferTest, InitListExprAsXValue) {
   // This is a crash repro.
   std::string Code = R"(
     void target() {
@@ -2367,7 +2842,7 @@ TEST(TransferTest, InitListExprAsXValue) {
       });
 }
 
-TEST(TransferTest, ArrayInitListExprOneRecordElement) {
+TEST_P(TransferTest, ArrayInitListExprOneRecordElement) {
   // This is a crash repro.
   std::string Code = R"cc(
     struct S {};
@@ -2382,7 +2857,7 @@ TEST(TransferTest, ArrayInitListExprOneRecordElement) {
       });
 }
 
-TEST(TransferTest, InitListExprAsUnion) {
+TEST_P(TransferTest, InitListExprAsUnion) {
   // This is a crash repro.
   std::string Code = R"cc(
     class target {
@@ -2413,7 +2888,7 @@ TEST(TransferTest, InitListExprAsUnion) {
       });
 }
 
-TEST(TransferTest, EmptyInitListExprForUnion) {
+TEST_P(TransferTest, EmptyInitListExprForUnion) {
   // This is a crash repro.
   std::string Code = R"cc(
     class target {
@@ -2448,7 +2923,7 @@ TEST(TransferTest, EmptyInitListExprForUnion) {
       });
 }
 
-TEST(TransferTest, EmptyInitListExprForStruct) {
+TEST_P(TransferTest, EmptyInitListExprForStruct) {
   std::string Code = R"cc(
     class target {
       struct {
@@ -2481,7 +2956,7 @@ TEST(TransferTest, EmptyInitListExprForStruct) {
       });
 }
 
-TEST(TransferTest, CopyConstructor) {
+TEST_P(TransferTest, CopyConstructor) {
   std::string Code = R"(
     struct A {
       int Baz;
@@ -2518,12 +2993,7 @@ TEST(TransferTest, CopyConstructor) {
           const auto *BarLoc =
               cast<RecordStorageLocation>(Env.getStorageLocation(*BarDecl));
 
-          // `Foo` and `Bar` have different `RecordValue`s associated with them.
-          const auto *FooVal = cast<RecordValue>(Env.getValue(*FooLoc));
-          const auto *BarVal = cast<RecordValue>(Env.getValue(*BarLoc));
-          EXPECT_NE(FooVal, BarVal);
-
-          // But the records compare equal.
+          // The records compare equal.
           EXPECT_TRUE(recordsEqual(*FooLoc, *BarLoc, Env));
 
           // In particular, the value of `Baz` in both records is the same.
@@ -2555,7 +3025,7 @@ TEST(TransferTest, CopyConstructor) {
       });
 }
 
-TEST(TransferTest, CopyConstructorWithDefaultArgument) {
+TEST_P(TransferTest, CopyConstructorWithDefaultArgument) {
   std::string Code = R"(
     struct A {
       int Baz;
@@ -2600,7 +3070,7 @@ TEST(TransferTest, CopyConstructorWithDefaultArgument) {
       });
 }
 
-TEST(TransferTest, CopyConstructorWithParens) {
+TEST_P(TransferTest, CopyConstructorWithParens) {
   std::string Code = R"(
     struct A {
       int Baz;
@@ -2643,7 +3113,7 @@ TEST(TransferTest, CopyConstructorWithParens) {
       });
 }
 
-TEST(TransferTest, CopyConstructorWithInitializerListAsSyntacticSugar) {
+TEST_P(TransferTest, CopyConstructorWithInitializerListAsSyntacticSugar) {
   std::string Code = R"(
   struct A {
     int Baz;
@@ -2676,7 +3146,7 @@ TEST(TransferTest, CopyConstructorWithInitializerListAsSyntacticSugar) {
       });
 }
 
-TEST(TransferTest, CopyConstructorArgIsRefReturnedByFunction) {
+TEST_P(TransferTest, CopyConstructorArgIsRefReturnedByFunction) {
   // This is a crash repro.
   std::string Code = R"(
     struct S {};
@@ -2691,7 +3161,7 @@ TEST(TransferTest, CopyConstructorArgIsRefReturnedByFunction) {
          ASTContext &ASTCtx) {});
 }
 
-TEST(TransferTest, MoveConstructor) {
+TEST_P(TransferTest, MoveConstructor) {
   std::string Code = R"(
     namespace std {
 
@@ -2744,10 +3214,6 @@ TEST(TransferTest, MoveConstructor) {
 
         EXPECT_FALSE(recordsEqual(*FooLoc1, *BarLoc1, Env1));
 
-        const auto *FooVal1 = cast<RecordValue>(Env1.getValue(*FooLoc1));
-        const auto *BarVal1 = cast<RecordValue>(Env1.getValue(*BarLoc1));
-        EXPECT_NE(FooVal1, BarVal1);
-
         const auto *FooBazVal1 =
             cast<IntegerValue>(getFieldValue(FooLoc1, *BazDecl, Env1));
         const auto *BarBazVal1 =
@@ -2756,8 +3222,6 @@ TEST(TransferTest, MoveConstructor) {
 
         const auto *FooLoc2 =
             cast<RecordStorageLocation>(Env2.getStorageLocation(*FooDecl));
-        const auto *FooVal2 = cast<RecordValue>(Env2.getValue(*FooLoc2));
-        EXPECT_NE(FooVal2, BarVal1);
         EXPECT_TRUE(recordsEqual(*FooLoc2, Env2, *BarLoc1, Env1));
 
         const auto *FooBazVal2 =
@@ -2766,7 +3230,7 @@ TEST(TransferTest, MoveConstructor) {
       });
 }
 
-TEST(TransferTest, BindTemporary) {
+TEST_P(TransferTest, BindTemporary) {
   std::string Code = R"(
     struct A {
       virtual ~A() = default;
@@ -2802,7 +3266,7 @@ TEST(TransferTest, BindTemporary) {
       });
 }
 
-TEST(TransferTest, ResultObjectLocation) {
+TEST_P(TransferTest, ResultObjectLocation) {
   std::string Code = R"(
     struct A {
       virtual ~A() = default;
@@ -2861,7 +3325,41 @@ TEST(TransferTest, ResultObjectLocation) {
       });
 }
 
-TEST(TransferTest, ResultObjectLocationForDefaultInitExpr) {
+TEST_P(TransferTest, ResultObjectLocationForDefaultArgExpr) {
+  std::string Code = R"(
+    struct Inner {};
+    struct Outer {
+        Inner I = {};
+    };
+
+    void funcWithDefaultArg(Outer O = {});
+    void target() {
+      funcWithDefaultArg();
+      // [[p]]
+    }
+  )";
+
+  using ast_matchers::cxxDefaultArgExpr;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *DefaultArg = selectFirst<CXXDefaultArgExpr>(
+            "default_arg",
+            match(cxxDefaultArgExpr().bind("default_arg"), ASTCtx));
+        ASSERT_NE(DefaultArg, nullptr);
+
+        // The values for default arguments aren't modeled; we merely verify
+        // that we can get a result object location for a default arg.
+        Env.getResultObjectLocation(*DefaultArg);
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationForDefaultInitExpr) {
   std::string Code = R"(
     struct S {};
     struct target {
@@ -2893,20 +3391,14 @@ TEST(TransferTest, ResultObjectLocationForDefaultInitExpr) {
 
         RecordStorageLocation &Loc = Env.getResultObjectLocation(*DefaultInit);
 
-        // FIXME: The result object location for the `CXXDefaultInitExpr` should
-        // be the location of the member variable being initialized, but we
-        // don't do this correctly yet; see also comments in
-        // `builtinTransferInitializer()`.
-        // For the time being, we just document the current erroneous behavior
-        // here (this should be `EXPECT_EQ` when the behavior is fixed).
-        EXPECT_NE(&Loc, Env.getThisPointeeStorageLocation()->getChild(*SField));
+        EXPECT_EQ(&Loc, Env.getThisPointeeStorageLocation()->getChild(*SField));
       });
 }
 
 // This test ensures that CXXOperatorCallExpr returning prvalues are correctly
 // handled by the transfer functions, especially that `getResultObjectLocation`
 // correctly returns a storage location for those.
-TEST(TransferTest, ResultObjectLocationForCXXOperatorCallExpr) {
+TEST_P(TransferTest, ResultObjectLocationForCXXOperatorCallExpr) {
   std::string Code = R"(
     struct A {
       A operator+(int);
@@ -2936,7 +3428,359 @@ TEST(TransferTest, ResultObjectLocationForCXXOperatorCallExpr) {
       });
 }
 
-TEST(TransferTest, StaticCast) {
+TEST_P(TransferTest, ResultObjectLocationForInitListExpr) {
+  std::string Code = R"cc(
+    struct Inner {};
+
+    struct Outer { Inner I; };
+
+    void target() {
+      Outer O = { Inner() };
+      // [[p]]
+    }
+  )cc";
+  using ast_matchers::asString;
+  using ast_matchers::cxxConstructExpr;
+  using ast_matchers::hasType;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Construct = selectFirst<CXXConstructExpr>(
+            "construct",
+            match(
+                cxxConstructExpr(hasType(asString("Inner"))).bind("construct"),
+                ASTCtx));
+
+        EXPECT_EQ(
+            &Env.getResultObjectLocation(*Construct),
+            &getFieldLoc(getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "O"),
+                         "I", ASTCtx));
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationForParenInitListExpr) {
+  std::string Code = R"cc(
+    struct Inner {};
+
+    struct Outer { Inner I; };
+
+    void target() {
+      Outer O((Inner()));
+      // [[p]]
+    }
+  )cc";
+  using ast_matchers::asString;
+  using ast_matchers::cxxConstructExpr;
+  using ast_matchers::hasType;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Construct = selectFirst<CXXConstructExpr>(
+            "construct",
+            match(
+                cxxConstructExpr(hasType(asString("Inner"))).bind("construct"),
+                ASTCtx));
+
+        EXPECT_EQ(
+            &Env.getResultObjectLocation(*Construct),
+            &getFieldLoc(getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "O"),
+                         "I", ASTCtx));
+      },
+      LangStandard::lang_cxx20);
+}
+
+// Check that the `std::strong_ordering` object returned by builtin `<=>` has a
+// correctly modeled result object location.
+TEST_P(TransferTest, ResultObjectLocationForBuiltinSpaceshipOperator) {
+  std::string Code = R"(
+    namespace std {
+      // This is the minimal definition required to get
+      // `Sema::CheckComparisonCategoryType()` to accept this fake.
+      struct strong_ordering {
+        enum class ordering { less, equal, greater };
+        ordering o;
+        static const strong_ordering less;
+        static const strong_ordering equivalent;
+        static const strong_ordering equal;
+        static const strong_ordering greater;
+      };
+
+      inline constexpr strong_ordering strong_ordering::less =
+        { strong_ordering::ordering::less };
+      inline constexpr strong_ordering strong_ordering::equal =
+        { strong_ordering::ordering::equal };
+      inline constexpr strong_ordering strong_ordering::equivalent =
+        { strong_ordering::ordering::equal };
+      inline constexpr strong_ordering strong_ordering::greater =
+        { strong_ordering::ordering::greater };
+    }
+    void target(int i, int j) {
+      auto ordering = i <=> j;
+      // [[p]]
+    }
+  )";
+  using ast_matchers::binaryOperator;
+  using ast_matchers::hasOperatorName;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Spaceship = selectFirst<BinaryOperator>(
+            "op",
+            match(binaryOperator(hasOperatorName("<=>")).bind("op"), ASTCtx));
+
+        EXPECT_EQ(
+            &Env.getResultObjectLocation(*Spaceship),
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "ordering"));
+      },
+      LangStandard::lang_cxx20);
+}
+
+TEST_P(TransferTest, ResultObjectLocationForStdInitializerListExpr) {
+  std::string Code = R"(
+    namespace std {
+    template <typename T>
+    struct initializer_list { const T *a, *b; };
+    } // namespace std
+
+    void target() {
+      std::initializer_list<int> list = {1};
+      // [[p]]
+    }
+  )";
+
+  using ast_matchers::cxxStdInitializerListExpr;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *StdInitList = selectFirst<CXXStdInitializerListExpr>(
+            "std_init_list",
+            match(cxxStdInitializerListExpr().bind("std_init_list"), ASTCtx));
+        ASSERT_NE(StdInitList, nullptr);
+
+        EXPECT_EQ(&Env.getResultObjectLocation(*StdInitList),
+                  &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "list"));
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationForStmtExpr) {
+  std::string Code = R"(
+    struct S {};
+    void target() {
+      S s = ({ S(); });
+      // [[p]]
+    }
+  )";
+  using ast_matchers::cxxConstructExpr;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Construct = selectFirst<CXXConstructExpr>(
+            "construct", match(cxxConstructExpr().bind("construct"), ASTCtx));
+
+        EXPECT_EQ(&Env.getResultObjectLocation(*Construct),
+                  &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "s"));
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationForBuiltinBitCastExpr) {
+  std::string Code = R"(
+    struct S { int i; };
+    void target(int i) {
+      S s = __builtin_bit_cast(S, i);
+      // [[p]]
+    }
+  )";
+  using ast_matchers::explicitCastExpr;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *BuiltinBitCast = selectFirst<BuiltinBitCastExpr>(
+            "cast", match(explicitCastExpr().bind("cast"), ASTCtx));
+
+        EXPECT_EQ(&Env.getResultObjectLocation(*BuiltinBitCast),
+                  &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "s"));
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationForAtomicExpr) {
+  std::string Code = R"(
+    struct S {};
+    void target(_Atomic(S) *ptr) {
+      S s = __c11_atomic_load(ptr, __ATOMIC_SEQ_CST);
+      // [[p]]
+    }
+  )";
+  using ast_matchers::atomicExpr;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Atomic = selectFirst<AtomicExpr>(
+            "atomic", match(atomicExpr().bind("atomic"), ASTCtx));
+
+        EXPECT_EQ(&Env.getResultObjectLocation(*Atomic),
+                  &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "s"));
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationPropagatesThroughConditionalOperator) {
+  std::string Code = R"(
+    struct A {
+      A(int);
+    };
+
+    void target(bool b) {
+      A a = b ? A(0) : A(1);
+      (void)0; // [[p]]
+    }
+  )";
+  using ast_matchers::cxxConstructExpr;
+  using ast_matchers::equals;
+  using ast_matchers::hasArgument;
+  using ast_matchers::integerLiteral;
+  using ast_matchers::match;
+  using ast_matchers::selectFirst;
+  using ast_matchers::traverse;
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *ConstructExpr0 = selectFirst<CXXConstructExpr>(
+            "construct",
+            match(cxxConstructExpr(hasArgument(0, integerLiteral(equals(0))))
+                      .bind("construct"),
+                  ASTCtx));
+        auto *ConstructExpr1 = selectFirst<CXXConstructExpr>(
+            "construct",
+            match(cxxConstructExpr(hasArgument(0, integerLiteral(equals(1))))
+                      .bind("construct"),
+                  ASTCtx));
+
+        auto &ALoc = getLocForDecl<StorageLocation>(ASTCtx, Env, "a");
+        EXPECT_EQ(&Env.getResultObjectLocation(*ConstructExpr0), &ALoc);
+        EXPECT_EQ(&Env.getResultObjectLocation(*ConstructExpr1), &ALoc);
+      });
+}
+
+TEST_P(TransferTest, ResultObjectLocationDontVisitNestedRecordDecl) {
+  // This is a crash repro.
+  // We used to crash because when propagating result objects, we would visit
+  // nested record and function declarations, but we don't model fields used
+  // only in these.
+  std::string Code = R"(
+    struct S1 {};
+    struct S2 { S1 s1; };
+    void target() {
+      struct Nested {
+        void f() {
+          S2 s2 = { S1() };
+        }
+      };
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {});
+}
+
+TEST_P(TransferTest, ResultObjectLocationDontVisitUnevaluatedContexts) {
+  // This is a crash repro.
+  // We used to crash because when propagating result objects, we would visit
+  // unevaluated contexts, but we don't model fields used only in these.
+
+  auto testFunction = [this](llvm::StringRef Code, llvm::StringRef TargetFun) {
+    runDataflow(
+        Code,
+        [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+           ASTContext &ASTCtx) {},
+        LangStandard::lang_gnucxx17,
+        /* ApplyBuiltinTransfer= */ true, TargetFun);
+  };
+
+  std::string Code = R"cc(
+    // Definitions needed for `typeid`.
+    namespace std {
+      class type_info {};
+      class bad_typeid {};
+    }  // namespace std
+
+    struct S1 {};
+    struct S2 { S1 s1; };
+
+    // We test each type of unevaluated context from a different target
+    // function. Some types of unevaluated contexts may actually cause the
+    // field `s1` to be modeled, and we don't want this to "pollute" the tests
+    // for the other unevaluated contexts.
+    void decltypeTarget() {
+        decltype(S2{}) Dummy;
+    }
+    void typeofTarget() {
+        typeof(S2{}) Dummy;
+    }
+    void typeidTarget() {
+#if __has_feature(cxx_rtti)
+        typeid(S2{});
+#endif
+    }
+    void sizeofTarget() {
+        sizeof(S2{});
+    }
+    void noexceptTarget() {
+        noexcept(S2{});
+    }
+  )cc";
+
+  testFunction(Code, "decltypeTarget");
+  testFunction(Code, "typeofTarget");
+  testFunction(Code, "typeidTarget");
+  testFunction(Code, "sizeofTarget");
+  testFunction(Code, "noexceptTarget");
+}
+
+TEST_P(TransferTest, StaticCastNoOp) {
   std::string Code = R"(
     void target(int Foo) {
       int Bar = static_cast<int>(Foo);
@@ -2956,6 +3800,13 @@ TEST(TransferTest, StaticCast) {
         const ValueDecl *BarDecl = findValueDecl(ASTCtx, "Bar");
         ASSERT_THAT(BarDecl, NotNull());
 
+        const auto *Cast = ast_matchers::selectFirst<CXXStaticCastExpr>(
+            "cast",
+            ast_matchers::match(ast_matchers::cxxStaticCastExpr().bind("cast"),
+                                ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_NoOp);
+
         const auto *FooVal = Env.getValue(*FooDecl);
         const auto *BarVal = Env.getValue(*BarDecl);
         EXPECT_TRUE(isa<IntegerValue>(FooVal));
@@ -2964,7 +3815,405 @@ TEST(TransferTest, StaticCast) {
       });
 }
 
-TEST(TransferTest, IntegralCast) {
+TEST_P(TransferTest, StaticCastBaseToDerived) {
+  std::string Code = R"cc(
+    struct Base {
+      char C;
+    };
+    struct Intermediate : public Base {
+      bool B;
+    };
+    struct Derived : public Intermediate {
+      int I;
+    };
+    Base& getBaseRef();
+    void target(Base* BPtr) {
+      Derived* DPtr = static_cast<Derived*>(BPtr);
+      DPtr->C;
+      DPtr->B;
+      DPtr->I;
+      Derived& DRef = static_cast<Derived&>(*BPtr);
+      DRef.C;
+      DRef.B;
+      DRef.I;
+      Derived& DRefFromFunc = static_cast<Derived&>(getBaseRef());
+      DRefFromFunc.C;
+      DRefFromFunc.B;
+      DRefFromFunc.I;
+      // [[p]]
+    }
+  )cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        const ValueDecl *BPtrDecl = findValueDecl(ASTCtx, "BPtr");
+        ASSERT_THAT(BPtrDecl, NotNull());
+
+        const ValueDecl *DPtrDecl = findValueDecl(ASTCtx, "DPtr");
+        ASSERT_THAT(DPtrDecl, NotNull());
+
+        const ValueDecl *DRefDecl = findValueDecl(ASTCtx, "DRef");
+        ASSERT_THAT(DRefDecl, NotNull());
+
+        const ValueDecl *DRefFromFuncDecl =
+            findValueDecl(ASTCtx, "DRefFromFunc");
+        ASSERT_THAT(DRefFromFuncDecl, NotNull());
+
+        const auto *Cast = ast_matchers::selectFirst<CXXStaticCastExpr>(
+            "cast",
+            ast_matchers::match(ast_matchers::cxxStaticCastExpr().bind("cast"),
+                                ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_BaseToDerived);
+
+        EXPECT_EQ(Env.getValue(*BPtrDecl), Env.getValue(*DPtrDecl));
+        EXPECT_EQ(&Env.get<PointerValue>(*BPtrDecl)->getPointeeLoc(),
+                  Env.getStorageLocation(*DRefDecl));
+        // For DRefFromFunc, not crashing when analyzing the field accesses is
+        // enough.
+      });
+}
+
+TEST_P(TransferTest, StaticCastBaseToDerivedUnknown) {
+  // This code used to crash.
+  std::string Code = R"(
+    struct Base {};
+    struct Derived: Base {};
+
+    Base *unknown();
+    void target() {
+      Derived *DPtr = static_cast<Derived *>(unknown());
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        const ValueDecl *DPtrDecl = findValueDecl(ASTCtx, "DPtr");
+        ASSERT_THAT(DPtrDecl, NotNull());
+
+        const auto *DPtrVal =
+            dyn_cast_or_null<PointerValue>(Env.getValue(*DPtrDecl));
+        EXPECT_THAT(DPtrVal, NotNull());
+      });
+}
+
+TEST_P(TransferTest,
+       StaticCastBaseToDerivedWithSyntheticFieldsNoModeledFields) {
+  std::string Code = R"cc(
+    struct Base {};
+    struct Derived : public Base {};
+    void target(Base* BPtr) {
+      Derived* DPtr = static_cast<Derived*>(BPtr);
+      (void)DPtr;
+      // [[p]]
+    }
+  )cc";
+  ASSERT_THAT_ERROR(
+      checkDataflowWithNoopAnalysis(
+          Code, ast_matchers::hasName("target"),
+          [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+             ASTContext &ASTCtx) {
+            ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+          },
+          {BuiltinOptions()}, LangStandard::lang_cxx17,
+          [](QualType Ty) -> llvm::StringMap<QualType> {
+            RecordDecl *RD = Ty->getAsRecordDecl();
+            if (RD != nullptr && RD->getName() == "Derived")
+              return {{"synth", RD->getASTContext().IntTy}};
+            return {};
+          }),
+      // This is a crash repro. We used to crash when there were synthetic
+      // fields but no derived fields.  So checking for success (without a
+      // crash) is enough.
+      llvm::Succeeded());
+}
+
+TEST_P(TransferTest, MultipleConstructionsFromStaticCastsBaseToDerived) {
+  std::string Code = R"cc(
+ struct Base {};
+
+struct DerivedOne : public Base {
+  // Need a field in one of the derived siblings that the other doesn't have.
+  int I;
+};
+
+struct DerivedTwo : public Base {};
+
+int getInt();
+
+void target(Base* B) {
+  // Need something to cause modeling of I.
+  DerivedOne D1;
+  (void)D1.I;
+
+  // Switch cases are a reasonable pattern where the same variable might be
+  // safely cast to two different derived types within the same function
+  // without resetting the value of the variable. getInt is a stand-in for what
+  // is usually a function indicating the dynamic derived type.
+  switch (getInt()) {
+    case 1:
+      // Need a CXXConstructExpr or copy/move CXXOperatorCallExpr from each of
+      // the casts to derived types, cast from the same base variable, to
+      // trigger the copyRecord behavior.
+      (void)new DerivedOne(*static_cast<DerivedOne*>(B));
+      break;
+    case 2:
+      (void)new DerivedTwo(*static_cast<DerivedTwo*>(B));
+      break;
+  };
+}
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        // This is a crash repro. We used to crash when transferring the
+        // construction of DerivedTwo because B's StorageLocation had a child
+        // for the field I, but DerivedTwo doesn't. Now, we should only copy the
+        // fields from B that are present in DerivedTwo.
+      });
+}
+
+TEST_P(TransferTest, CopyConstructionOfBaseAfterStaticCastsBaseToDerived) {
+  std::string Code = R"cc(
+ struct Base {};
+
+struct Derived : public Base {
+// Need a field in Derived that is not in Base.
+  char C;
+};
+
+void target(Base* B, Base* OtherB) {
+  Derived* D = static_cast<Derived*>(B);
+  *B = *OtherB;
+  // Need something to cause modeling of C.
+  (void)D->C;
+}
+
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        // This is a crash repro. We used to crash when transferring the
+        // copy construction of B from OtherB because B's StorageLocation had a
+        // child for the field C, but Base doesn't (so OtherB doesn't, since
+        // it's never been cast to any other type), and we tried to copy from
+        // the source (OtherB) all the fields present in the destination (B).
+        // Now, we should only try to copy the fields from OtherB that are
+        // present in Base.
+      });
+}
+
+TEST_P(TransferTest, ExplicitDerivedToBaseCast) {
+  std::string Code = R"cc(
+    struct Base {};
+    struct Derived : public Base {};
+    void target(Derived D) {
+      (Base*)&D;
+      // [[p]]
+    }
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Cast = ast_matchers::selectFirst<ImplicitCastExpr>(
+            "cast", ast_matchers::match(
+                        ast_matchers::implicitCastExpr().bind("cast"), ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_DerivedToBase);
+
+        auto *AddressOf = ast_matchers::selectFirst<UnaryOperator>(
+            "addressof",
+            ast_matchers::match(ast_matchers::unaryOperator().bind("addressof"),
+                                ASTCtx));
+        ASSERT_THAT(AddressOf, NotNull());
+        ASSERT_EQ(AddressOf->getOpcode(), UO_AddrOf);
+
+        EXPECT_EQ(Env.getValue(*Cast), Env.getValue(*AddressOf));
+      });
+}
+
+TEST_P(TransferTest, ConstructorConversion) {
+  std::string Code = R"cc(
+    struct Base {};
+    struct Derived : public Base {};
+    void target(Derived D) {
+      Base B = (Base)D;
+      // [[p]]
+    }
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Cast = ast_matchers::selectFirst<CStyleCastExpr>(
+            "cast", ast_matchers::match(
+                        ast_matchers::cStyleCastExpr().bind("cast"), ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_ConstructorConversion);
+
+        auto &DLoc = getLocForDecl<StorageLocation>(ASTCtx, Env, "D");
+        auto &BLoc = getLocForDecl<StorageLocation>(ASTCtx, Env, "B");
+        EXPECT_NE(&BLoc, &DLoc);
+      });
+}
+
+TEST_P(TransferTest, UserDefinedConversion) {
+  std::string Code = R"cc(
+    struct To {};
+    struct From {
+        operator To();
+    };
+    void target(From F) {
+        To T = (To)F;
+        // [[p]]
+    }
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Cast = ast_matchers::selectFirst<ImplicitCastExpr>(
+            "cast", ast_matchers::match(
+                        ast_matchers::implicitCastExpr().bind("cast"), ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_UserDefinedConversion);
+
+        auto &FLoc = getLocForDecl<StorageLocation>(ASTCtx, Env, "F");
+        auto &TLoc = getLocForDecl<StorageLocation>(ASTCtx, Env, "T");
+        EXPECT_NE(&TLoc, &FLoc);
+      });
+}
+
+TEST_P(TransferTest, ImplicitUncheckedDerivedToBaseCast) {
+  std::string Code = R"cc(
+    struct Base {
+      void method();
+    };
+    struct Derived : public Base {};
+    void target(Derived D) {
+      D.method();
+      // [[p]]
+    }
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Cast = ast_matchers::selectFirst<ImplicitCastExpr>(
+            "cast", ast_matchers::match(
+                        ast_matchers::implicitCastExpr().bind("cast"), ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_UncheckedDerivedToBase);
+
+        auto &DLoc = getLocForDecl<StorageLocation>(ASTCtx, Env, "D");
+        EXPECT_EQ(Env.getStorageLocation(*Cast), &DLoc);
+      });
+}
+
+TEST_P(TransferTest, ImplicitDerivedToBaseCast) {
+  std::string Code = R"cc(
+    struct Base {};
+    struct Derived : public Base {};
+    void target() {
+      Base* B = new Derived();
+      // [[p]]
+    }
+)cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *Cast = ast_matchers::selectFirst<ImplicitCastExpr>(
+            "cast", ast_matchers::match(
+                        ast_matchers::implicitCastExpr().bind("cast"), ASTCtx));
+        ASSERT_THAT(Cast, NotNull());
+        ASSERT_EQ(Cast->getCastKind(), CK_DerivedToBase);
+
+        auto *New = ast_matchers::selectFirst<CXXNewExpr>(
+            "new", ast_matchers::match(ast_matchers::cxxNewExpr().bind("new"),
+                                       ASTCtx));
+        ASSERT_THAT(New, NotNull());
+
+        EXPECT_EQ(Env.getValue(*Cast), Env.getValue(*New));
+      });
+}
+
+TEST_P(TransferTest, ReinterpretCast) {
+  std::string Code = R"cc(
+    struct S {
+        int I;
+    };
+
+    void target(unsigned char* Bytes) {
+        S& SRef = reinterpret_cast<S&>(Bytes);
+        SRef.I;
+        S* SPtr = reinterpret_cast<S*>(Bytes);
+        SPtr->I;
+        // [[p]]
+    }
+  )cc";
+  runDataflow(Code, [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>>
+                           &Results,
+                       ASTContext &ASTCtx) {
+    ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+    const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+    const ValueDecl *I = findValueDecl(ASTCtx, "I");
+    ASSERT_THAT(I, NotNull());
+
+    // No particular knowledge of I's value is modeled, but for both casts,
+    // the fields of S are modeled.
+
+    {
+      auto &Loc = getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "SRef");
+      std::vector<const ValueDecl *> Children;
+      for (const auto &Entry : Loc.children()) {
+        Children.push_back(Entry.getFirst());
+      }
+
+      EXPECT_THAT(Children, UnorderedElementsAre(I));
+    }
+
+    {
+      auto &Loc = cast<RecordStorageLocation>(
+          getValueForDecl<PointerValue>(ASTCtx, Env, "SPtr").getPointeeLoc());
+      std::vector<const ValueDecl *> Children;
+      for (const auto &Entry : Loc.children()) {
+        Children.push_back(Entry.getFirst());
+      }
+
+      EXPECT_THAT(Children, UnorderedElementsAre(I));
+    }
+  });
+}
+
+TEST_P(TransferTest, IntegralCast) {
   std::string Code = R"(
     void target(int Foo) {
       long Bar = Foo;
@@ -2975,24 +4224,15 @@ TEST(TransferTest, IntegralCast) {
       Code,
       [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
          ASTContext &ASTCtx) {
-        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
         const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
 
-        const ValueDecl *FooDecl = findValueDecl(ASTCtx, "Foo");
-        ASSERT_THAT(FooDecl, NotNull());
-
-        const ValueDecl *BarDecl = findValueDecl(ASTCtx, "Bar");
-        ASSERT_THAT(BarDecl, NotNull());
-
-        const auto *FooVal = Env.getValue(*FooDecl);
-        const auto *BarVal = Env.getValue(*BarDecl);
-        EXPECT_TRUE(isa<IntegerValue>(FooVal));
-        EXPECT_TRUE(isa<IntegerValue>(BarVal));
-        EXPECT_EQ(FooVal, BarVal);
+        const auto &FooVal = getValueForDecl<IntegerValue>(ASTCtx, Env, "Foo");
+        const auto &BarVal = getValueForDecl<IntegerValue>(ASTCtx, Env, "Bar");
+        EXPECT_EQ(&FooVal, &BarVal);
       });
 }
 
-TEST(TransferTest, IntegraltoBooleanCast) {
+TEST_P(TransferTest, IntegraltoBooleanCast) {
   std::string Code = R"(
     void target(int Foo) {
       bool Bar = Foo;
@@ -3003,23 +4243,16 @@ TEST(TransferTest, IntegraltoBooleanCast) {
       Code,
       [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
          ASTContext &ASTCtx) {
-        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
         const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
 
-        const ValueDecl *FooDecl = findValueDecl(ASTCtx, "Foo");
-        ASSERT_THAT(FooDecl, NotNull());
-
-        const ValueDecl *BarDecl = findValueDecl(ASTCtx, "Bar");
-        ASSERT_THAT(BarDecl, NotNull());
-
-        const auto *FooVal = Env.getValue(*FooDecl);
-        const auto *BarVal = Env.getValue(*BarDecl);
+        const auto &FooVal = getValueForDecl(ASTCtx, Env, "Foo");
+        const auto &BarVal = getValueForDecl(ASTCtx, Env, "Bar");
         EXPECT_TRUE(isa<IntegerValue>(FooVal));
         EXPECT_TRUE(isa<BoolValue>(BarVal));
       });
 }
 
-TEST(TransferTest, IntegralToBooleanCastFromBool) {
+TEST_P(TransferTest, IntegralToBooleanCastFromBool) {
   std::string Code = R"(
     void target(bool Foo) {
       int Zab = Foo;
@@ -3031,24 +4264,39 @@ TEST(TransferTest, IntegralToBooleanCastFromBool) {
       Code,
       [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
          ASTContext &ASTCtx) {
-        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
         const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
 
-        const ValueDecl *FooDecl = findValueDecl(ASTCtx, "Foo");
-        ASSERT_THAT(FooDecl, NotNull());
-
-        const ValueDecl *BarDecl = findValueDecl(ASTCtx, "Bar");
-        ASSERT_THAT(BarDecl, NotNull());
-
-        const auto *FooVal = Env.getValue(*FooDecl);
-        const auto *BarVal = Env.getValue(*BarDecl);
-        EXPECT_TRUE(isa<BoolValue>(FooVal));
-        EXPECT_TRUE(isa<BoolValue>(BarVal));
-        EXPECT_EQ(FooVal, BarVal);
+        const auto &FooVal = getValueForDecl<BoolValue>(ASTCtx, Env, "Foo");
+        const auto &BarVal = getValueForDecl<BoolValue>(ASTCtx, Env, "Bar");
+        EXPECT_EQ(&FooVal, &BarVal);
       });
 }
 
-TEST(TransferTest, NullToPointerCast) {
+TEST_P(TransferTest, WidenBoolValueInIntegerVariable) {
+  // This is a crash repro.
+  // This test sets up a case where we perform widening on an integer variable
+  // that contains a `BoolValue` for the previous iteration and an
+  // `IntegerValue` for the current iteration. We used to crash on this because
+  // `widenDistinctValues()` assumed that if the previous iteration had a
+  // `BoolValue`, the current iteration would too.
+  // FIXME: The real fix here is to make sure we never store `BoolValue`s in
+  // integer variables; see also the comment in `widenDistinctValues()`.
+  std::string Code = R"cc(
+    struct S {
+      int i;
+      S *next;
+    };
+    void target(S *s) {
+      for (; s; s = s->next)
+        s->i = false;
+    }
+  )cc";
+  runDataflow(Code,
+              [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+                 ASTContext &) {});
+}
+
+TEST_P(TransferTest, NullToPointerCast) {
   std::string Code = R"(
     using my_nullptr_t = decltype(nullptr);
     struct Baz {};
@@ -3104,7 +4352,8 @@ TEST(TransferTest, NullToPointerCast) {
 
         const StorageLocation &BazPointeeLoc = BazVal->getPointeeLoc();
         EXPECT_TRUE(isa<RecordStorageLocation>(BazPointeeLoc));
-        EXPECT_THAT(Env.getValue(BazPointeeLoc), IsNull());
+        EXPECT_EQ(BazVal, &Env.fork().getOrCreateNullPointerValue(
+                              BazPointeeLoc.getType()));
 
         const StorageLocation &NullPointeeLoc = NullVal->getPointeeLoc();
         EXPECT_TRUE(isa<ScalarStorageLocation>(NullPointeeLoc));
@@ -3112,7 +4361,7 @@ TEST(TransferTest, NullToPointerCast) {
       });
 }
 
-TEST(TransferTest, PointerToMemberVariable) {
+TEST_P(TransferTest, PointerToMemberVariable) {
   std::string Code = R"(
     struct S {
       int i;
@@ -3135,7 +4384,7 @@ TEST(TransferTest, PointerToMemberVariable) {
       });
 }
 
-TEST(TransferTest, PointerToMemberFunction) {
+TEST_P(TransferTest, PointerToMemberFunction) {
   std::string Code = R"(
     struct S {
       void Method();
@@ -3158,7 +4407,7 @@ TEST(TransferTest, PointerToMemberFunction) {
       });
 }
 
-TEST(TransferTest, NullToMemberPointerCast) {
+TEST_P(TransferTest, NullToMemberPointerCast) {
   std::string Code = R"(
     struct Foo {};
     void target() {
@@ -3180,7 +4429,7 @@ TEST(TransferTest, NullToMemberPointerCast) {
       });
 }
 
-TEST(TransferTest, AddrOfValue) {
+TEST_P(TransferTest, AddrOfValue) {
   std::string Code = R"(
     void target() {
       int Foo;
@@ -3208,7 +4457,7 @@ TEST(TransferTest, AddrOfValue) {
       });
 }
 
-TEST(TransferTest, AddrOfReference) {
+TEST_P(TransferTest, AddrOfReference) {
   std::string Code = R"(
     void target(int *Foo) {
       int *Bar = &(*Foo);
@@ -3234,7 +4483,78 @@ TEST(TransferTest, AddrOfReference) {
       });
 }
 
-TEST(TransferTest, CannotAnalyzeFunctionTemplate) {
+TEST_P(TransferTest, Preincrement) {
+  std::string Code = R"(
+    void target(int I) {
+      (void)0; // [[before]]
+      int &IRef = ++I;
+      // [[after]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &EnvBefore =
+            getEnvironmentAtAnnotation(Results, "before");
+        const Environment &EnvAfter =
+            getEnvironmentAtAnnotation(Results, "after");
+
+        EXPECT_EQ(&getLocForDecl(ASTCtx, EnvAfter, "IRef"),
+                  &getLocForDecl(ASTCtx, EnvBefore, "I"));
+
+        const ValueDecl *IDecl = findValueDecl(ASTCtx, "I");
+        EXPECT_NE(EnvBefore.getValue(*IDecl), nullptr);
+        EXPECT_EQ(EnvAfter.getValue(*IDecl), nullptr);
+      });
+}
+
+TEST_P(TransferTest, Postincrement) {
+  std::string Code = R"(
+    void target(int I) {
+      (void)0; // [[before]]
+      int OldVal = I++;
+      // [[after]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &EnvBefore =
+            getEnvironmentAtAnnotation(Results, "before");
+        const Environment &EnvAfter =
+            getEnvironmentAtAnnotation(Results, "after");
+
+        EXPECT_EQ(&getValueForDecl(ASTCtx, EnvBefore, "I"),
+                  &getValueForDecl(ASTCtx, EnvAfter, "OldVal"));
+
+        const ValueDecl *IDecl = findValueDecl(ASTCtx, "I");
+        EXPECT_EQ(EnvAfter.getValue(*IDecl), nullptr);
+      });
+}
+
+// We test just one of the compound assignment operators because we know the
+// code for propagating the storage location is shared among all of them.
+TEST_P(TransferTest, AddAssign) {
+  std::string Code = R"(
+    void target(int I) {
+      int &IRef = (I += 1);
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        EXPECT_EQ(&getLocForDecl(ASTCtx, Env, "IRef"),
+                  &getLocForDecl(ASTCtx, Env, "I"));
+      });
+}
+
+TEST_P(TransferTest, CannotAnalyzeFunctionTemplate) {
   std::string Code = R"(
     template <typename T>
     void target() {}
@@ -3244,7 +4564,7 @@ TEST(TransferTest, CannotAnalyzeFunctionTemplate) {
       llvm::FailedWithMessage("Cannot analyze templated declarations"));
 }
 
-TEST(TransferTest, CannotAnalyzeMethodOfClassTemplate) {
+TEST_P(TransferTest, CannotAnalyzeMethodOfClassTemplate) {
   std::string Code = R"(
     template <typename T>
     struct A {
@@ -3256,12 +4576,16 @@ TEST(TransferTest, CannotAnalyzeMethodOfClassTemplate) {
       llvm::FailedWithMessage("Cannot analyze templated declarations"));
 }
 
-TEST(TransferTest, VarDeclInitAssignConditionalOperator) {
+TEST_P(TransferTest, VarDeclInitAssignConditionalOperator) {
   std::string Code = R"(
-    struct A {};
+    struct A {
+      int i;
+    };
 
     void target(A Foo, A Bar, bool Cond) {
-      A Baz = Cond ?  Foo : Bar;
+      A Baz = Cond ?  A(Foo) : A(Bar);
+      // Make sure A::i is modeled.
+      Baz.i;
       /*[[p]]*/
     }
   )";
@@ -3269,30 +4593,58 @@ TEST(TransferTest, VarDeclInitAssignConditionalOperator) {
       Code,
       [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
          ASTContext &ASTCtx) {
-        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
         const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
 
-        const ValueDecl *FooDecl = findValueDecl(ASTCtx, "Foo");
-        ASSERT_THAT(FooDecl, NotNull());
+        auto *FooIVal = cast<IntegerValue>(getFieldValue(
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Foo"), "i",
+            ASTCtx, Env));
+        auto *BarIVal = cast<IntegerValue>(getFieldValue(
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Bar"), "i",
+            ASTCtx, Env));
+        auto *BazIVal = cast<IntegerValue>(getFieldValue(
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Baz"), "i",
+            ASTCtx, Env));
 
-        const ValueDecl *BarDecl = findValueDecl(ASTCtx, "Bar");
-        ASSERT_THAT(BarDecl, NotNull());
-
-        const ValueDecl *BazDecl = findValueDecl(ASTCtx, "Baz");
-        ASSERT_THAT(BazDecl, NotNull());
-
-        const auto *FooVal = cast<RecordValue>(Env.getValue(*FooDecl));
-        const auto *BarVal = cast<RecordValue>(Env.getValue(*BarDecl));
-
-        const auto *BazVal = dyn_cast<RecordValue>(Env.getValue(*BazDecl));
-        ASSERT_THAT(BazVal, NotNull());
-
-        EXPECT_NE(BazVal, FooVal);
-        EXPECT_NE(BazVal, BarVal);
+        EXPECT_NE(BazIVal, FooIVal);
+        EXPECT_NE(BazIVal, BarIVal);
       });
 }
 
-TEST(TransferTest, VarDeclInDoWhile) {
+TEST_P(TransferTest, VarDeclInitReferenceAssignConditionalOperator) {
+  std::string Code = R"(
+    struct A {
+      int i;
+    };
+
+    void target(A Foo, A Bar, bool Cond) {
+      A &Baz = Cond ? Foo : Bar;
+      // Make sure A::i is modeled.
+      Baz.i;
+      /*[[p]]*/
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto *FooIVal = cast<IntegerValue>(getFieldValue(
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Foo"), "i",
+            ASTCtx, Env));
+        auto *BarIVal = cast<IntegerValue>(getFieldValue(
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Bar"), "i",
+            ASTCtx, Env));
+        auto *BazIVal = cast<IntegerValue>(getFieldValue(
+            &getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Baz"), "i",
+            ASTCtx, Env));
+
+        EXPECT_NE(BazIVal, FooIVal);
+        EXPECT_NE(BazIVal, BarIVal);
+      });
+}
+
+TEST_P(TransferTest, VarDeclInDoWhile) {
   std::string Code = R"(
     void target(int *Foo) {
       do {
@@ -3330,7 +4682,7 @@ TEST(TransferTest, VarDeclInDoWhile) {
       });
 }
 
-TEST(TransferTest, UnreachableAfterWhileTrue) {
+TEST_P(TransferTest, UnreachableAfterWhileTrue) {
   std::string Code = R"(
     void target() {
       while (true) {}
@@ -3348,7 +4700,7 @@ TEST(TransferTest, UnreachableAfterWhileTrue) {
       });
 }
 
-TEST(TransferTest, AggregateInitialization) {
+TEST_P(TransferTest, AggregateInitialization) {
   std::string BracesCode = R"(
     struct A {
       int Foo;
@@ -3439,7 +4791,7 @@ TEST(TransferTest, AggregateInitialization) {
   }
 }
 
-TEST(TransferTest, AggregateInitializationReferenceField) {
+TEST_P(TransferTest, AggregateInitializationReferenceField) {
   std::string Code = R"(
     struct S {
       int &RefField;
@@ -3465,7 +4817,7 @@ TEST(TransferTest, AggregateInitializationReferenceField) {
       });
 }
 
-TEST(TransferTest, AggregateInitialization_NotExplicitlyInitializedField) {
+TEST_P(TransferTest, AggregateInitialization_NotExplicitlyInitializedField) {
   std::string Code = R"(
     struct S {
       int i1;
@@ -3498,7 +4850,7 @@ TEST(TransferTest, AggregateInitialization_NotExplicitlyInitializedField) {
       });
 }
 
-TEST(TransferTest, AggregateInitializationFunctionPointer) {
+TEST_P(TransferTest, AggregateInitializationFunctionPointer) {
   // This is a repro for an assertion failure.
   // nullptr takes on the type of a const function pointer, but its type was
   // asserted to be equal to the *unqualified* type of Field, which no longer
@@ -3518,7 +4870,7 @@ TEST(TransferTest, AggregateInitializationFunctionPointer) {
          ASTContext &ASTCtx) {});
 }
 
-TEST(TransferTest, AssignToUnionMember) {
+TEST_P(TransferTest, AssignToUnionMember) {
   std::string Code = R"(
     union A {
       int Foo;
@@ -3555,7 +4907,6 @@ TEST(TransferTest, AssignToUnionMember) {
         const auto *BazLoc = dyn_cast_or_null<RecordStorageLocation>(
             Env.getStorageLocation(*BazDecl));
         ASSERT_THAT(BazLoc, NotNull());
-        ASSERT_THAT(Env.getValue(*BazLoc), NotNull());
 
         const auto *FooVal =
             cast<IntegerValue>(getFieldValue(BazLoc, *FooDecl, Env));
@@ -3569,7 +4920,7 @@ TEST(TransferTest, AssignToUnionMember) {
       });
 }
 
-TEST(TransferTest, AssignFromBoolLiteral) {
+TEST_P(TransferTest, AssignFromBoolLiteral) {
   std::string Code = R"(
     void target() {
       bool Foo = true;
@@ -3603,7 +4954,7 @@ TEST(TransferTest, AssignFromBoolLiteral) {
       });
 }
 
-TEST(TransferTest, AssignFromCompositeBoolExpression) {
+TEST_P(TransferTest, AssignFromCompositeBoolExpression) {
   {
     std::string Code = R"(
     void target(bool Foo, bool Bar, bool Qux) {
@@ -3754,7 +5105,7 @@ TEST(TransferTest, AssignFromCompositeBoolExpression) {
   }
 }
 
-TEST(TransferTest, AssignFromBoolNegation) {
+TEST_P(TransferTest, AssignFromBoolNegation) {
   std::string Code = R"(
     void target() {
       bool Foo = true;
@@ -3787,7 +5138,7 @@ TEST(TransferTest, AssignFromBoolNegation) {
       });
 }
 
-TEST(TransferTest, BuiltinExpect) {
+TEST_P(TransferTest, BuiltinExpect) {
   std::string Code = R"(
     void target(long Foo) {
       long Bar = __builtin_expect(Foo, true);
@@ -3814,7 +5165,7 @@ TEST(TransferTest, BuiltinExpect) {
 // `__builtin_expect` takes and returns a `long` argument, so other types
 // involve casts. This verifies that we identify the input and output in that
 // case.
-TEST(TransferTest, BuiltinExpectBoolArg) {
+TEST_P(TransferTest, BuiltinExpectBoolArg) {
   std::string Code = R"(
     void target(bool Foo) {
       bool Bar = __builtin_expect(Foo, true);
@@ -3838,7 +5189,7 @@ TEST(TransferTest, BuiltinExpectBoolArg) {
       });
 }
 
-TEST(TransferTest, BuiltinUnreachable) {
+TEST_P(TransferTest, BuiltinUnreachable) {
   std::string Code = R"(
     void target(bool Foo) {
       bool Bar = false;
@@ -3870,7 +5221,7 @@ TEST(TransferTest, BuiltinUnreachable) {
       });
 }
 
-TEST(TransferTest, BuiltinTrap) {
+TEST_P(TransferTest, BuiltinTrap) {
   std::string Code = R"(
     void target(bool Foo) {
       bool Bar = false;
@@ -3901,7 +5252,7 @@ TEST(TransferTest, BuiltinTrap) {
       });
 }
 
-TEST(TransferTest, BuiltinDebugTrap) {
+TEST_P(TransferTest, BuiltinDebugTrap) {
   std::string Code = R"(
     void target(bool Foo) {
       bool Bar = false;
@@ -3931,7 +5282,7 @@ TEST(TransferTest, BuiltinDebugTrap) {
       });
 }
 
-TEST(TransferTest, StaticIntSingleVarDecl) {
+TEST_P(TransferTest, StaticIntSingleVarDecl) {
   std::string Code = R"(
     void target() {
       static int Foo;
@@ -3956,7 +5307,7 @@ TEST(TransferTest, StaticIntSingleVarDecl) {
       });
 }
 
-TEST(TransferTest, StaticIntGroupVarDecl) {
+TEST_P(TransferTest, StaticIntGroupVarDecl) {
   std::string Code = R"(
     void target() {
       static int Foo, Bar;
@@ -3993,7 +5344,7 @@ TEST(TransferTest, StaticIntGroupVarDecl) {
       });
 }
 
-TEST(TransferTest, GlobalIntVarDecl) {
+TEST_P(TransferTest, GlobalIntVarDecl) {
   std::string Code = R"(
     static int Foo;
 
@@ -4022,7 +5373,7 @@ TEST(TransferTest, GlobalIntVarDecl) {
       });
 }
 
-TEST(TransferTest, StaticMemberIntVarDecl) {
+TEST_P(TransferTest, StaticMemberIntVarDecl) {
   std::string Code = R"(
     struct A {
       static int Foo;
@@ -4053,7 +5404,7 @@ TEST(TransferTest, StaticMemberIntVarDecl) {
       });
 }
 
-TEST(TransferTest, StaticMemberRefVarDecl) {
+TEST_P(TransferTest, StaticMemberRefVarDecl) {
   std::string Code = R"(
     struct A {
       static int &Foo;
@@ -4084,7 +5435,7 @@ TEST(TransferTest, StaticMemberRefVarDecl) {
       });
 }
 
-TEST(TransferTest, AssignMemberBeforeCopy) {
+TEST_P(TransferTest, AssignMemberBeforeCopy) {
   std::string Code = R"(
     struct A {
       int Foo;
@@ -4126,7 +5477,7 @@ TEST(TransferTest, AssignMemberBeforeCopy) {
       });
 }
 
-TEST(TransferTest, BooleanEquality) {
+TEST_P(TransferTest, BooleanEquality) {
   std::string Code = R"(
     void target(bool Bar) {
       bool Foo = true;
@@ -4160,7 +5511,7 @@ TEST(TransferTest, BooleanEquality) {
       });
 }
 
-TEST(TransferTest, BooleanInequality) {
+TEST_P(TransferTest, BooleanInequality) {
   std::string Code = R"(
     void target(bool Bar) {
       bool Foo = true;
@@ -4194,7 +5545,95 @@ TEST(TransferTest, BooleanInequality) {
       });
 }
 
-TEST(TransferTest, IntegerLiteralEquality) {
+TEST_P(TransferTest, PointerEquality) {
+  std::string Code = R"cc(
+    void target() {
+      int i = 0;
+      int i_other = 0;
+      int *p1 = &i;
+      int *p2 = &i;
+      int *p_other = &i_other;
+      int *null = nullptr;
+
+      bool p1_eq_p1 = (p1 == p1);
+      bool p1_eq_p2 = (p1 == p2);
+      bool p1_eq_p_other = (p1 == p_other);
+
+      bool p1_eq_null = (p1 == null);
+      bool p1_eq_nullptr = (p1 == nullptr);
+      bool null_eq_nullptr = (null == nullptr);
+      bool nullptr_eq_nullptr = (nullptr == nullptr);
+
+      // We won't duplicate all of the tests above with `!=`, as we know that
+      // the implementation simply negates the result of the `==` comparison.
+      // Instead, just spot-check one case.
+      bool p1_ne_p1 = (p1 != p1);
+
+      (void)0; // [[p]]
+    }
+  )cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        // Check the we have indeed set things up so that `p1` and `p2` have
+        // different pointer values.
+        EXPECT_NE(&getValueForDecl<PointerValue>(ASTCtx, Env, "p1"),
+                  &getValueForDecl<PointerValue>(ASTCtx, Env, "p2"));
+
+        EXPECT_EQ(&getValueForDecl<BoolValue>(ASTCtx, Env, "p1_eq_p1"),
+                  &Env.getBoolLiteralValue(true));
+        EXPECT_EQ(&getValueForDecl<BoolValue>(ASTCtx, Env, "p1_eq_p2"),
+                  &Env.getBoolLiteralValue(true));
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "p1_eq_p_other")));
+
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "p1_eq_null")));
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "p1_eq_nullptr")));
+        EXPECT_EQ(&getValueForDecl<BoolValue>(ASTCtx, Env, "null_eq_nullptr"),
+                  &Env.getBoolLiteralValue(true));
+        EXPECT_EQ(
+            &getValueForDecl<BoolValue>(ASTCtx, Env, "nullptr_eq_nullptr"),
+            &Env.getBoolLiteralValue(true));
+
+        EXPECT_EQ(&getValueForDecl<BoolValue>(ASTCtx, Env, "p1_ne_p1"),
+                  &Env.getBoolLiteralValue(false));
+      });
+}
+
+TEST_P(TransferTest, PointerEqualityUnionMembers) {
+  std::string Code = R"cc(
+    union U {
+      int i1;
+      int i2;
+    };
+    void target() {
+      U u;
+      bool i1_eq_i2 = (&u.i1 == &u.i2);
+
+      (void)0; // [[p]]
+    }
+  )cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        // FIXME: By the standard, `u.i1` and `u.i2` should have the same
+        // address, but we don't yet model this property of union members
+        // correctly. The result is therefore weaker than it could be (just an
+        // atom rather than a true literal), though not wrong.
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "i1_eq_i2")));
+      });
+}
+
+TEST_P(TransferTest, IntegerLiteralEquality) {
   std::string Code = R"(
     void target() {
       bool equal = (42 == 42);
@@ -4213,7 +5652,42 @@ TEST(TransferTest, IntegerLiteralEquality) {
       });
 }
 
-TEST(TransferTest, CorrelatedBranches) {
+TEST_P(TransferTest, UnsupportedValueEquality) {
+  std::string Code = R"(
+    // An explicitly unsupported type by the framework.
+    enum class EC {
+      A,
+      B
+    };
+
+    void target() {
+      EC ec = EC::A;
+
+      bool unsupported_eq_same = (EC::A == EC::A);
+      bool unsupported_eq_other = (EC::A == EC::B);
+      bool unsupported_eq_var = (ec == EC::B);
+
+      (void)0; // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        // We do not model the values of unsupported types, so this
+        // seemingly-trivial case will not be true either.
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "unsupported_eq_same")));
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "unsupported_eq_other")));
+        EXPECT_TRUE(isa<AtomicBoolValue>(
+            getValueForDecl<BoolValue>(ASTCtx, Env, "unsupported_eq_var")));
+      });
+}
+
+TEST_P(TransferTest, CorrelatedBranches) {
   std::string Code = R"(
     void target(bool B, bool C) {
       if (B) {
@@ -4256,14 +5730,22 @@ TEST(TransferTest, CorrelatedBranches) {
         }
 
         {
+          // `B` is reassigned inside `if (C) { B = true; }` and joined with
+          // `B == false` from the false branch. Proving `C` inside the
+          // subsequent `if (B)` at `p2` requires tracking a relation between
+          // `B` and `C`: `B == true` implies `C`.
           const Environment &Env = getEnvironmentAtAnnotation(Results, "p2");
           auto &CVal = getFormula(*CDecl, Env);
-          EXPECT_TRUE(Env.proves(CVal));
+          if (GetParam() == BoolModelKind::SAT) {
+            EXPECT_TRUE(Env.proves(CVal));
+          } else {
+            EXPECT_FALSE(Env.proves(CVal));
+          }
         }
       });
 }
 
-TEST(TransferTest, LoopWithAssignmentConverges) {
+TEST_P(TransferTest, LoopWithAssignmentConverges) {
   std::string Code = R"(
     bool foo();
 
@@ -4294,7 +5776,66 @@ TEST(TransferTest, LoopWithAssignmentConverges) {
       });
 }
 
-TEST(TransferTest, LoopWithStagedAssignments) {
+TEST_P(TransferTest, LoopMergeBlockUpdatesBoolModelWhenLocToValUnchanged) {
+  std::string Code = R"(
+    void target(bool Cond, bool A) {
+      bool First = true;
+      while (Cond) {
+        if (First) {
+          First = false;
+          if (!A) continue;
+        }
+        First = false;
+        /*[[p]]*/
+      }
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        const ValueDecl *ADecl = findValueDecl(ASTCtx, "A");
+        ASSERT_THAT(ADecl, NotNull());
+
+        EXPECT_FALSE(Env.proves(getFormula(*ADecl, Env)));
+      });
+}
+
+TEST_P(TransferTest, LoopWithDisjunctionProvedByLaterAssumptionConverges) {
+  std::string Code = R"(
+    bool foo();
+
+    void target(bool X) {
+      while (foo()) {
+        if (!(X || foo())) return;
+        if (!X) return;
+        (void)0;
+        /*[[p]]*/
+      }
+    }
+  )";
+  // Each iteration assumes `X || foo()` (with a fresh atom for `foo()`) while
+  // `X` is unknown, and then assumes `X == true`. At the backedge join/widen,
+  // `X == true` already proves `X || foo()`, so the per-iteration formulas
+  // should not accumulate in `AssumedFormulas` and prevent convergence.
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        const ValueDecl *XDecl = findValueDecl(ASTCtx, "X");
+        ASSERT_THAT(XDecl, NotNull());
+
+        EXPECT_TRUE(Env.proves(getFormula(*XDecl, Env)));
+      });
+}
+
+TEST_P(TransferTest, LoopWithStagedAssignments) {
   std::string Code = R"(
     bool foo();
 
@@ -4331,7 +5872,7 @@ TEST(TransferTest, LoopWithStagedAssignments) {
       });
 }
 
-TEST(TransferTest, LoopWithReferenceAssignmentConverges) {
+TEST_P(TransferTest, LoopWithReferenceAssignmentConverges) {
   std::string Code = R"(
     bool &foo();
 
@@ -4361,7 +5902,7 @@ TEST(TransferTest, LoopWithReferenceAssignmentConverges) {
       });
 }
 
-TEST(TransferTest, LoopWithStructReferenceAssignmentConverges) {
+TEST_P(TransferTest, LoopWithStructReferenceAssignmentConverges) {
   std::string Code = R"(
     struct Lookup {
       int x;
@@ -4414,7 +5955,7 @@ TEST(TransferTest, LoopWithStructReferenceAssignmentConverges) {
       });
 }
 
-TEST(TransferTest, LoopDereferencingChangingPointerConverges) {
+TEST_P(TransferTest, LoopDereferencingChangingPointerConverges) {
   std::string Code = R"cc(
     bool some_condition();
 
@@ -4432,7 +5973,7 @@ TEST(TransferTest, LoopDereferencingChangingPointerConverges) {
   ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(Code), llvm::Succeeded());
 }
 
-TEST(TransferTest, LoopDereferencingChangingRecordPointerConverges) {
+TEST_P(TransferTest, LoopDereferencingChangingRecordPointerConverges) {
   std::string Code = R"cc(
     struct Lookup {
       int x;
@@ -4454,7 +5995,7 @@ TEST(TransferTest, LoopDereferencingChangingRecordPointerConverges) {
   ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(Code), llvm::Succeeded());
 }
 
-TEST(TransferTest, LoopWithShortCircuitedConditionConverges) {
+TEST_P(TransferTest, LoopWithShortCircuitedConditionConverges) {
   std::string Code = R"cc(
     bool foo();
 
@@ -4468,7 +6009,7 @@ TEST(TransferTest, LoopWithShortCircuitedConditionConverges) {
   ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(Code), llvm::Succeeded());
 }
 
-TEST(TransferTest, LoopCanProveInvariantForBoolean) {
+TEST_P(TransferTest, LoopCanProveInvariantForBoolean) {
   // Check that we can prove `b` is always false in the loop.
   // This test exercises the logic in `widenDistinctValues()` that preserves
   // information if the boolean can be proved to be either true or false in both
@@ -4496,8 +6037,8 @@ TEST(TransferTest, LoopCanProveInvariantForBoolean) {
       });
 }
 
-TEST(TransferTest, DoesNotCrashOnUnionThisExpr) {
-  std::string Code = R"(
+TEST_P(TransferTest, DoesNotCrashOnUnionThisExpr) {
+  std::string Code = R"cc(
     union Union {
       int A;
       float B;
@@ -4508,7 +6049,7 @@ TEST(TransferTest, DoesNotCrashOnUnionThisExpr) {
       Union B;
       A = B;
     }
-  )";
+  )cc";
   // This is a crash regression test when calling the transfer function on a
   // `CXXThisExpr` that refers to a union.
   runDataflow(
@@ -4518,7 +6059,23 @@ TEST(TransferTest, DoesNotCrashOnUnionThisExpr) {
       LangStandard::lang_cxx17, /*ApplyBuiltinTransfer=*/true, "operator=");
 }
 
-TEST(TransferTest, StructuredBindingAssignFromStructIntMembersToRefs) {
+TEST_P(TransferTest, DoesNotCrashOnNullChildren) {
+  std::string Code = (CoroutineLibrary + R"cc(
+    task target() noexcept {
+      co_return;
+    }
+  )cc")
+                         .str();
+  // This is a crash regression test when calling `AdornedCFG::build` on a
+  // statement (in this case, the `CoroutineBodyStmt`) with null children.
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &,
+         ASTContext &) {},
+      LangStandard::lang_cxx20, /*ApplyBuiltinTransfer=*/true);
+}
+
+TEST_P(TransferTest, StructuredBindingAssignFromStructIntMembersToRefs) {
   std::string Code = R"(
     struct A {
       int Foo;
@@ -4578,7 +6135,7 @@ TEST(TransferTest, StructuredBindingAssignFromStructIntMembersToRefs) {
       });
 }
 
-TEST(TransferTest, StructuredBindingAssignFromStructRefMembersToRefs) {
+TEST_P(TransferTest, StructuredBindingAssignFromStructRefMembersToRefs) {
   std::string Code = R"(
     struct A {
       int &Foo;
@@ -4637,7 +6194,7 @@ TEST(TransferTest, StructuredBindingAssignFromStructRefMembersToRefs) {
       });
 }
 
-TEST(TransferTest, StructuredBindingAssignFromStructIntMembersToInts) {
+TEST_P(TransferTest, StructuredBindingAssignFromStructIntMembersToInts) {
   std::string Code = R"(
     struct A {
       int Foo;
@@ -4697,7 +6254,7 @@ TEST(TransferTest, StructuredBindingAssignFromStructIntMembersToInts) {
       });
 }
 
-TEST(TransferTest, StructuredBindingAssignFromTupleLikeType) {
+TEST_P(TransferTest, StructuredBindingAssignFromTupleLikeType) {
   std::string Code = R"(
     namespace std {
     using size_t = int;
@@ -4748,10 +6305,10 @@ TEST(TransferTest, StructuredBindingAssignFromTupleLikeType) {
         ASSERT_THAT(Results.keys(), UnorderedElementsAre("p1", "p2"));
         const Environment &Env1 = getEnvironmentAtAnnotation(Results, "p1");
 
-        const ValueDecl *BoundFooDecl = findValueDecl(ASTCtx, "BoundFoo");
+        const ValueDecl *BoundFooDecl = findBindingDecl(ASTCtx, "BoundFoo");
         ASSERT_THAT(BoundFooDecl, NotNull());
 
-        const ValueDecl *BoundBarDecl = findValueDecl(ASTCtx, "BoundBar");
+        const ValueDecl *BoundBarDecl = findBindingDecl(ASTCtx, "BoundBar");
         ASSERT_THAT(BoundBarDecl, NotNull());
 
         const ValueDecl *BazDecl = findValueDecl(ASTCtx, "Baz");
@@ -4778,7 +6335,7 @@ TEST(TransferTest, StructuredBindingAssignFromTupleLikeType) {
       });
 }
 
-TEST(TransferTest, StructuredBindingAssignRefFromTupleLikeType) {
+TEST_P(TransferTest, StructuredBindingAssignRefFromTupleLikeType) {
   std::string Code = R"(
     namespace std {
     using size_t = int;
@@ -4829,10 +6386,10 @@ TEST(TransferTest, StructuredBindingAssignRefFromTupleLikeType) {
         ASSERT_THAT(Results.keys(), UnorderedElementsAre("p1", "p2"));
         const Environment &Env1 = getEnvironmentAtAnnotation(Results, "p1");
 
-        const ValueDecl *BoundFooDecl = findValueDecl(ASTCtx, "BoundFoo");
+        const ValueDecl *BoundFooDecl = findBindingDecl(ASTCtx, "BoundFoo");
         ASSERT_THAT(BoundFooDecl, NotNull());
 
-        const ValueDecl *BoundBarDecl = findValueDecl(ASTCtx, "BoundBar");
+        const ValueDecl *BoundBarDecl = findBindingDecl(ASTCtx, "BoundBar");
         ASSERT_THAT(BoundBarDecl, NotNull());
 
         const ValueDecl *BazDecl = findValueDecl(ASTCtx, "Baz");
@@ -4860,7 +6417,7 @@ TEST(TransferTest, StructuredBindingAssignRefFromTupleLikeType) {
       });
 }
 
-TEST(TransferTest, BinaryOperatorComma) {
+TEST_P(TransferTest, BinaryOperatorComma) {
   std::string Code = R"(
     void target(int Foo, int Bar) {
       int &Baz = (Foo, Bar);
@@ -4888,7 +6445,202 @@ TEST(TransferTest, BinaryOperatorComma) {
       });
 }
 
-TEST(TransferTest, IfStmtBranchExtendsFlowCondition) {
+TEST_P(TransferTest, ConditionalOperatorValue) {
+  std::string Code = R"(
+    void target(bool Cond, bool B1, bool B2) {
+      bool JoinSame = Cond ? B1 : B1;
+      bool JoinDifferent = Cond ? B1 : B2;
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        Environment Env = getEnvironmentAtAnnotation(Results, "p").fork();
+
+        auto &B1 = getValueForDecl<BoolValue>(ASTCtx, Env, "B1");
+        auto &B2 = getValueForDecl<BoolValue>(ASTCtx, Env, "B2");
+        auto &JoinSame = getValueForDecl<BoolValue>(ASTCtx, Env, "JoinSame");
+        auto &JoinDifferent =
+            getValueForDecl<BoolValue>(ASTCtx, Env, "JoinDifferent");
+
+        EXPECT_EQ(&JoinSame, &B1);
+
+        const Formula &JoinDifferentEqB1 =
+            Env.arena().makeEquals(JoinDifferent.formula(), B1.formula());
+        EXPECT_TRUE(Env.allows(JoinDifferentEqB1));
+        EXPECT_FALSE(Env.proves(JoinDifferentEqB1));
+
+        const Formula &JoinDifferentEqB2 =
+            Env.arena().makeEquals(JoinDifferent.formula(), B2.formula());
+        EXPECT_TRUE(Env.allows(JoinDifferentEqB2));
+        EXPECT_FALSE(Env.proves(JoinDifferentEqB1));
+      });
+}
+
+TEST_P(TransferTest, ConditionalOperatorValuesTested) {
+  // We should be able to show that the result of the conditional operator,
+  // JoinResultMustBeB1, must be equal to B1, because the condition is checking
+  // `B1 == B2` and selecting B1 on the false branch, or B2 on the true branch.
+  // Similarly, for JoinResultMustBeB2 == B2.
+  // Note that the conditional operator involves a join of two *different*
+  // glvalues, before casting the lvalue to an rvalue, which may affect the
+  // implementation of the transfer function, and thus affect whether or not we
+  // can prove that IsB1 == B1.
+  std::string Code = R"(
+    void target(bool B1, bool B2) {
+      bool JoinResultMustBeB1 = (B1 == B2) ? B2 : B1;
+      bool JoinResultMustBeB2 = (B1 == B2) ? B1 : B2;
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        Environment Env = getEnvironmentAtAnnotation(Results, "p").fork();
+
+        auto &B1 = getValueForDecl<BoolValue>(ASTCtx, Env, "B1");
+        auto &B2 = getValueForDecl<BoolValue>(ASTCtx, Env, "B2");
+        auto &JoinResultMustBeB1 =
+            getValueForDecl<BoolValue>(ASTCtx, Env, "JoinResultMustBeB1");
+        auto &JoinResultMustBeB2 =
+            getValueForDecl<BoolValue>(ASTCtx, Env, "JoinResultMustBeB2");
+
+        // Proving `((B1 == B2) ? B2 : B1) == B1` for symbolic `B1` and `B2`
+        // requires relational/case-splitting reasoning across the conditional
+        // join, which `SimpleBoolModel` does not track.
+        const Formula &MustBeB1_Eq_B1 =
+            Env.arena().makeEquals(JoinResultMustBeB1.formula(), B1.formula());
+        EXPECT_EQ(Env.proves(MustBeB1_Eq_B1), GetParam() == BoolModelKind::SAT);
+
+        const Formula &MustBeB2_Eq_B2 =
+            Env.arena().makeEquals(JoinResultMustBeB2.formula(), B2.formula());
+        EXPECT_EQ(Env.proves(MustBeB2_Eq_B2), GetParam() == BoolModelKind::SAT);
+      });
+}
+
+TEST_P(TransferTest, ConditionalOperatorLocation) {
+  std::string Code = R"(
+    void target(bool Cond, int I1, int I2) {
+      int &JoinSame = Cond ? I1 : I1;
+      int &JoinDifferent = Cond ? I1 : I2;
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        Environment Env = getEnvironmentAtAnnotation(Results, "p").fork();
+
+        StorageLocation &I1 = getLocForDecl(ASTCtx, Env, "I1");
+        StorageLocation &I2 = getLocForDecl(ASTCtx, Env, "I2");
+        StorageLocation &JoinSame = getLocForDecl(ASTCtx, Env, "JoinSame");
+        StorageLocation &JoinDifferent =
+            getLocForDecl(ASTCtx, Env, "JoinDifferent");
+
+        EXPECT_EQ(&JoinSame, &I1);
+
+        EXPECT_NE(&JoinDifferent, &I1);
+        EXPECT_NE(&JoinDifferent, &I2);
+      });
+}
+
+TEST_P(TransferTest, ConditionalOperatorLocationUpdatedAfter) {
+  // We don't currently model a Conditional Operator with an LValue result
+  // as having aliases to the LHS and RHS (if it isn't just the same LValue
+  // on both sides). We also don't model that the update "may" happen
+  // (a weak update). So, we don't consider the LHS and RHS as being weakly
+  // updated at [[after_diff]].
+  std::string Code = R"(
+    void target(bool Cond, bool B1, bool B2) {
+      (void)0;
+      // [[before_same]]
+      (Cond ? B1 : B1) = !B1;
+      // [[after_same]]
+      (Cond ? B1 : B2) = !B1;
+      // [[after_diff]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        Environment BeforeSameEnv =
+            getEnvironmentAtAnnotation(Results, "before_same").fork();
+        Environment AfterSameEnv =
+            getEnvironmentAtAnnotation(Results, "after_same").fork();
+        Environment AfterDiffEnv =
+            getEnvironmentAtAnnotation(Results, "after_diff").fork();
+
+        auto &BeforeSameB1 =
+            getValueForDecl<BoolValue>(ASTCtx, BeforeSameEnv, "B1");
+        auto &AfterSameB1 =
+            getValueForDecl<BoolValue>(ASTCtx, AfterSameEnv, "B1");
+        auto &AfterDiffB1 =
+            getValueForDecl<BoolValue>(ASTCtx, AfterDiffEnv, "B1");
+
+        EXPECT_NE(&BeforeSameB1, &AfterSameB1);
+        EXPECT_NE(&BeforeSameB1, &AfterDiffB1);
+        // FIXME: The formula for AfterSameB1 should be different from
+        // AfterDiffB1 to reflect that B1 may be updated.
+        EXPECT_EQ(&AfterSameB1, &AfterDiffB1);
+
+        // The value of B1 is definitely different from before_same vs
+        // after_same.
+        const Formula &B1ChangedForSame =
+            AfterSameEnv.arena().makeNot(AfterSameEnv.arena().makeEquals(
+                AfterSameB1.formula(), BeforeSameB1.formula()));
+        EXPECT_TRUE(AfterSameEnv.allows(B1ChangedForSame));
+        EXPECT_TRUE(AfterSameEnv.proves(B1ChangedForSame));
+
+        const Formula &B1ChangedForDiff =
+            AfterDiffEnv.arena().makeNot(AfterDiffEnv.arena().makeEquals(
+                AfterDiffB1.formula(), AfterSameB1.formula()));
+        // FIXME: It should be possible that B1 *may* be updated, so it may be
+        // that AfterSameB1 != AfterDiffB1 or AfterSameB1 == AfterDiffB1.
+        EXPECT_FALSE(AfterSameEnv.allows(B1ChangedForDiff));
+        // proves() should be false, since B1 may or may not have changed
+        // depending on `Cond`.
+        EXPECT_FALSE(AfterSameEnv.proves(B1ChangedForDiff));
+      });
+}
+
+TEST_P(TransferTest, ConditionalOperatorOnConstantExpr) {
+  // This is a regression test: We used to crash when a `ConstantExpr` was used
+  // in the branches of a conditional operator.
+  std::string Code = R"cc(
+    consteval bool identity(bool B) { return B; }
+    void target(bool Cond) {
+      bool JoinTrueTrue = Cond ? identity(true) : identity(true);
+      bool JoinTrueFalse = Cond ? identity(true) : identity(false);
+      // [[p]]
+    }
+  )cc";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        Environment Env = getEnvironmentAtAnnotation(Results, "p").fork();
+
+        auto &JoinTrueTrue =
+            getValueForDecl<BoolValue>(ASTCtx, Env, "JoinTrueTrue");
+        // FIXME: This test documents the current behavior, namely that we
+        // don't actually use the constant result of the `ConstantExpr` and
+        // instead treat it like a normal function call.
+        EXPECT_EQ(JoinTrueTrue.formula().kind(), Formula::Kind::AtomRef);
+        // EXPECT_TRUE(JoinTrueTrue.formula().literal());
+
+        auto &JoinTrueFalse =
+            getValueForDecl<BoolValue>(ASTCtx, Env, "JoinTrueFalse");
+        EXPECT_EQ(JoinTrueFalse.formula().kind(), Formula::Kind::AtomRef);
+      },
+      LangStandard::lang_cxx20);
+}
+
+TEST_P(TransferTest, IfStmtBranchExtendsFlowCondition) {
   std::string Code = R"(
     void target(bool Foo) {
       if (Foo) {
@@ -4921,7 +6673,7 @@ TEST(TransferTest, IfStmtBranchExtendsFlowCondition) {
       });
 }
 
-TEST(TransferTest, WhileStmtBranchExtendsFlowCondition) {
+TEST_P(TransferTest, WhileStmtBranchExtendsFlowCondition) {
   std::string Code = R"(
     void target(bool Foo) {
       while (Foo) {
@@ -4955,7 +6707,46 @@ TEST(TransferTest, WhileStmtBranchExtendsFlowCondition) {
       });
 }
 
-TEST(TransferTest, DoWhileStmtBranchExtendsFlowCondition) {
+TEST_P(TransferTest, DoWhileStmtBranchExtendsFlowCondition) {
+  std::string Code = R"(
+    void target(bool Bar) {
+      bool Foo = true;
+      do {
+        (void)0;
+        // [[loop_body]]
+        Foo = Bar;
+      } while (Foo);
+      (void)0;
+      // [[after_loop]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(),
+                    UnorderedElementsAre("loop_body", "after_loop"));
+        const Environment &LoopBodyEnv =
+            getEnvironmentAtAnnotation(Results, "loop_body");
+        const Environment &AfterLoopEnv =
+            getEnvironmentAtAnnotation(Results, "after_loop");
+
+        const ValueDecl *FooDecl = findValueDecl(ASTCtx, "Foo");
+        ASSERT_THAT(FooDecl, NotNull());
+
+        auto &LoopBodyFooVal = getFormula(*FooDecl, LoopBodyEnv);
+        EXPECT_TRUE(LoopBodyEnv.proves(LoopBodyFooVal));
+
+        auto &AfterLoopFooVal = getFormula(*FooDecl, AfterLoopEnv);
+        EXPECT_TRUE(
+            AfterLoopEnv.proves(AfterLoopEnv.arena().makeNot(AfterLoopFooVal)));
+      });
+}
+
+// On the first iteration, `Bar` is `true` and `Foo` is unconstrained; on
+// subsequent iterations via the backedge, `Bar` is `false` and `Foo` is `true`.
+// Proving the loop body invariant `Bar || Foo` requires SAT solving.
+TEST_P(TransferTest, DoWhileStmtDisjunctiveLoopInvariant) {
   std::string Code = R"(
     void target(bool Foo) {
       bool Bar = true;
@@ -4986,10 +6777,10 @@ TEST(TransferTest, DoWhileStmtBranchExtendsFlowCondition) {
         const ValueDecl *BarDecl = findValueDecl(ASTCtx, "Bar");
         ASSERT_THAT(BarDecl, NotNull());
 
-        auto &LoopBodyFooVal= getFormula(*FooDecl, LoopBodyEnv);
+        auto &LoopBodyFooVal = getFormula(*FooDecl, LoopBodyEnv);
         auto &LoopBodyBarVal = getFormula(*BarDecl, LoopBodyEnv);
-        EXPECT_TRUE(
-            LoopBodyEnv.proves(A.makeOr(LoopBodyBarVal, LoopBodyFooVal)));
+        EXPECT_EQ(LoopBodyEnv.proves(A.makeOr(LoopBodyBarVal, LoopBodyFooVal)),
+                  GetParam() == BoolModelKind::SAT);
 
         auto &AfterLoopFooVal = getFormula(*FooDecl, AfterLoopEnv);
         auto &AfterLoopBarVal = getFormula(*BarDecl, AfterLoopEnv);
@@ -4998,7 +6789,7 @@ TEST(TransferTest, DoWhileStmtBranchExtendsFlowCondition) {
       });
 }
 
-TEST(TransferTest, ForStmtBranchExtendsFlowCondition) {
+TEST_P(TransferTest, ForStmtBranchExtendsFlowCondition) {
   std::string Code = R"(
     void target(bool Foo) {
       for (; Foo;) {
@@ -5032,7 +6823,7 @@ TEST(TransferTest, ForStmtBranchExtendsFlowCondition) {
       });
 }
 
-TEST(TransferTest, ForStmtBranchWithoutConditionDoesNotExtendFlowCondition) {
+TEST_P(TransferTest, ForStmtBranchWithoutConditionDoesNotExtendFlowCondition) {
   std::string Code = R"(
     void target(bool Foo) {
       for (;;) {
@@ -5057,7 +6848,7 @@ TEST(TransferTest, ForStmtBranchWithoutConditionDoesNotExtendFlowCondition) {
       });
 }
 
-TEST(TransferTest, ContextSensitiveOptionDisabled) {
+TEST_P(TransferTest, ContextSensitiveOptionDisabled) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool(bool &Var) { Var = true; }
@@ -5085,7 +6876,7 @@ TEST(TransferTest, ContextSensitiveOptionDisabled) {
       {BuiltinOptions{/*.ContextSensitiveOpts=*/std::nullopt}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnReference) {
+TEST_P(TransferTest, ContextSensitiveReturnReference) {
   std::string Code = R"(
     class S {};
     S& target(bool b, S &s) {
@@ -5111,7 +6902,7 @@ TEST(TransferTest, ContextSensitiveReturnReference) {
 }
 
 // This test is a regression test, based on a real crash.
-TEST(TransferTest, ContextSensitiveReturnReferenceWithConditionalOperator) {
+TEST_P(TransferTest, ContextSensitiveReturnReferenceWithConditionalOperator) {
   std::string Code = R"(
     class S {};
     S& target(bool b, S &s) {
@@ -5130,22 +6921,17 @@ TEST(TransferTest, ContextSensitiveReturnReferenceWithConditionalOperator) {
         ASSERT_THAT(SDecl, NotNull());
 
         auto *SLoc = Env.getStorageLocation(*SDecl);
-        ASSERT_THAT(SLoc, NotNull());
-        EXPECT_THAT(Env.getValue(*SLoc), NotNull());
+        EXPECT_THAT(SLoc, NotNull());
 
         auto *Loc = Env.getReturnStorageLocation();
-        ASSERT_THAT(Loc, NotNull());
-        EXPECT_THAT(Env.getValue(*Loc), NotNull());
+        EXPECT_THAT(Loc, NotNull());
 
-        // TODO: We would really like to make this stronger assertion, but that
-        // doesn't work because we don't propagate values correctly through
-        // the conditional operator yet.
-        // ASSERT_THAT(Loc, Eq(SLoc));
+        EXPECT_EQ(Loc, SLoc);
       },
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnOneOfTwoReferences) {
+TEST_P(TransferTest, ContextSensitiveReturnOneOfTwoReferences) {
   std::string Code = R"(
     class S {};
     S &callee(bool b, S &s1_parm, S &s2_parm) {
@@ -5196,7 +6982,7 @@ TEST(TransferTest, ContextSensitiveReturnOneOfTwoReferences) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveDepthZero) {
+TEST_P(TransferTest, ContextSensitiveDepthZero) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool(bool &Var) { Var = true; }
@@ -5224,7 +7010,7 @@ TEST(TransferTest, ContextSensitiveDepthZero) {
       {BuiltinOptions{ContextSensitiveOptions{/*.Depth=*/0}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetTrue) {
+TEST_P(TransferTest, ContextSensitiveSetTrue) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool(bool &Var) { Var = true; }
@@ -5251,7 +7037,7 @@ TEST(TransferTest, ContextSensitiveSetTrue) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetFalse) {
+TEST_P(TransferTest, ContextSensitiveSetFalse) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool(bool &Var) { Var = false; }
@@ -5278,7 +7064,7 @@ TEST(TransferTest, ContextSensitiveSetFalse) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetBothTrueAndFalse) {
+TEST_P(TransferTest, ContextSensitiveSetBothTrueAndFalse) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool(bool &Var, bool Val) { Var = Val; }
@@ -5316,7 +7102,7 @@ TEST(TransferTest, ContextSensitiveSetBothTrueAndFalse) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetTwoLayersDepthOne) {
+TEST_P(TransferTest, ContextSensitiveSetTwoLayersDepthOne) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool1(bool &Var) { Var = true; }
@@ -5345,7 +7131,7 @@ TEST(TransferTest, ContextSensitiveSetTwoLayersDepthOne) {
       {BuiltinOptions{ContextSensitiveOptions{/*.Depth=*/1}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetTwoLayersDepthTwo) {
+TEST_P(TransferTest, ContextSensitiveSetTwoLayersDepthTwo) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool1(bool &Var) { Var = true; }
@@ -5373,7 +7159,7 @@ TEST(TransferTest, ContextSensitiveSetTwoLayersDepthTwo) {
       {BuiltinOptions{ContextSensitiveOptions{/*.Depth=*/2}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetThreeLayersDepthTwo) {
+TEST_P(TransferTest, ContextSensitiveSetThreeLayersDepthTwo) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool1(bool &Var) { Var = true; }
@@ -5403,7 +7189,7 @@ TEST(TransferTest, ContextSensitiveSetThreeLayersDepthTwo) {
       {BuiltinOptions{ContextSensitiveOptions{/*.Depth=*/2}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetThreeLayersDepthThree) {
+TEST_P(TransferTest, ContextSensitiveSetThreeLayersDepthThree) {
   std::string Code = R"(
     bool GiveBool();
     void SetBool1(bool &Var) { Var = true; }
@@ -5432,7 +7218,7 @@ TEST(TransferTest, ContextSensitiveSetThreeLayersDepthThree) {
       {BuiltinOptions{ContextSensitiveOptions{/*.Depth=*/3}}});
 }
 
-TEST(TransferTest, ContextSensitiveMutualRecursion) {
+TEST_P(TransferTest, ContextSensitiveMutualRecursion) {
   std::string Code = R"(
     bool Pong(bool X, bool Y);
 
@@ -5476,7 +7262,7 @@ TEST(TransferTest, ContextSensitiveMutualRecursion) {
       {BuiltinOptions{ContextSensitiveOptions{/*.Depth=*/4}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetMultipleLines) {
+TEST_P(TransferTest, ContextSensitiveSetMultipleLines) {
   std::string Code = R"(
     void SetBools(bool &Var1, bool &Var2) {
       Var1 = true;
@@ -5514,7 +7300,7 @@ TEST(TransferTest, ContextSensitiveSetMultipleLines) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveSetMultipleBlocks) {
+TEST_P(TransferTest, ContextSensitiveSetMultipleBlocks) {
   std::string Code = R"(
     void IfCond(bool Cond, bool &Then, bool &Else) {
       if (Cond) {
@@ -5556,7 +7342,7 @@ TEST(TransferTest, ContextSensitiveSetMultipleBlocks) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnVoid) {
+TEST_P(TransferTest, ContextSensitiveReturnVoid) {
   std::string Code = R"(
     void Noop() { return; }
 
@@ -5575,7 +7361,7 @@ TEST(TransferTest, ContextSensitiveReturnVoid) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnTrue) {
+TEST_P(TransferTest, ContextSensitiveReturnTrue) {
   std::string Code = R"(
     bool GiveBool() { return true; }
 
@@ -5600,7 +7386,7 @@ TEST(TransferTest, ContextSensitiveReturnTrue) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnFalse) {
+TEST_P(TransferTest, ContextSensitiveReturnFalse) {
   std::string Code = R"(
     bool GiveBool() { return false; }
 
@@ -5625,7 +7411,7 @@ TEST(TransferTest, ContextSensitiveReturnFalse) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnArg) {
+TEST_P(TransferTest, ContextSensitiveReturnArg) {
   std::string Code = R"(
     bool GiveBool();
     bool GiveBack(bool Arg) { return Arg; }
@@ -5653,7 +7439,7 @@ TEST(TransferTest, ContextSensitiveReturnArg) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveReturnInt) {
+TEST_P(TransferTest, ContextSensitiveReturnInt) {
   std::string Code = R"(
     int identity(int x) { return x; }
 
@@ -5672,7 +7458,72 @@ TEST(TransferTest, ContextSensitiveReturnInt) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveMethodLiteral) {
+TEST_P(TransferTest, ContextSensitiveReturnRecord) {
+  std::string Code = R"(
+    struct S {
+      bool B;
+    };
+
+    S makeS(bool BVal) { return {BVal}; }
+
+    void target() {
+      S FalseS = makeS(false);
+      S TrueS = makeS(true);
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto &FalseSLoc =
+            getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "FalseS");
+        auto &TrueSLoc =
+            getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "TrueS");
+
+        EXPECT_EQ(getFieldValue(&FalseSLoc, "B", ASTCtx, Env),
+                  &Env.getBoolLiteralValue(false));
+        EXPECT_EQ(getFieldValue(&TrueSLoc, "B", ASTCtx, Env),
+                  &Env.getBoolLiteralValue(true));
+      },
+      {BuiltinOptions{ContextSensitiveOptions{}}});
+}
+
+TEST_P(TransferTest, ContextSensitiveReturnSelfReferentialRecord) {
+  std::string Code = R"(
+    struct S {
+      S() { self = this; }
+      S *self;
+    };
+
+    S makeS() {
+      // RVO guarantees that this will be constructed directly into `MyS`.
+      return S();
+    }
+
+    void target() {
+      S MyS = makeS();
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        auto &MySLoc = getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "MyS");
+
+        auto *SelfVal =
+            cast<PointerValue>(getFieldValue(&MySLoc, "self", ASTCtx, Env));
+        EXPECT_EQ(&SelfVal->getPointeeLoc(), &MySLoc);
+      },
+      {BuiltinOptions{ContextSensitiveOptions{}}});
+}
+
+TEST_P(TransferTest, ContextSensitiveMethodLiteral) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5701,7 +7552,7 @@ TEST(TransferTest, ContextSensitiveMethodLiteral) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveMethodGetter) {
+TEST_P(TransferTest, ContextSensitiveMethodGetter) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5733,7 +7584,7 @@ TEST(TransferTest, ContextSensitiveMethodGetter) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveMethodSetter) {
+TEST_P(TransferTest, ContextSensitiveMethodSetter) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5765,7 +7616,7 @@ TEST(TransferTest, ContextSensitiveMethodSetter) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveMethodGetterAndSetter) {
+TEST_P(TransferTest, ContextSensitiveMethodGetterAndSetter) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5799,8 +7650,7 @@ TEST(TransferTest, ContextSensitiveMethodGetterAndSetter) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-
-TEST(TransferTest, ContextSensitiveMethodTwoLayersVoid) {
+TEST_P(TransferTest, ContextSensitiveMethodTwoLayersVoid) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5834,7 +7684,7 @@ TEST(TransferTest, ContextSensitiveMethodTwoLayersVoid) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveMethodTwoLayersReturn) {
+TEST_P(TransferTest, ContextSensitiveMethodTwoLayersReturn) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5868,7 +7718,7 @@ TEST(TransferTest, ContextSensitiveMethodTwoLayersReturn) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveConstructorBody) {
+TEST_P(TransferTest, ContextSensitiveConstructorBody) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5899,7 +7749,7 @@ TEST(TransferTest, ContextSensitiveConstructorBody) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveConstructorInitializer) {
+TEST_P(TransferTest, ContextSensitiveConstructorInitializer) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5930,7 +7780,7 @@ TEST(TransferTest, ContextSensitiveConstructorInitializer) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveConstructorDefault) {
+TEST_P(TransferTest, ContextSensitiveConstructorDefault) {
   std::string Code = R"(
     class MyClass {
     public:
@@ -5961,7 +7811,7 @@ TEST(TransferTest, ContextSensitiveConstructorDefault) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, ContextSensitiveSelfReferentialClass) {
+TEST_P(TransferTest, ContextSensitiveSelfReferentialClass) {
   // Test that the `this` pointer seen in the constructor has the same value
   // as the address of the variable the object is constructed into.
   std::string Code = R"(
@@ -5996,7 +7846,7 @@ TEST(TransferTest, ContextSensitiveSelfReferentialClass) {
       {BuiltinOptions{ContextSensitiveOptions{}}});
 }
 
-TEST(TransferTest, UnnamedBitfieldInitializer) {
+TEST_P(TransferTest, UnnamedBitfieldInitializer) {
   std::string Code = R"(
     struct B {};
     struct A {
@@ -6022,7 +7872,7 @@ TEST(TransferTest, UnnamedBitfieldInitializer) {
 
 // Repro for a crash that used to occur with chained short-circuiting logical
 // operators.
-TEST(TransferTest, ChainedLogicalOps) {
+TEST_P(TransferTest, ChainedLogicalOps) {
   std::string Code = R"(
     bool target() {
       bool b = true || false || false || false;
@@ -6042,7 +7892,7 @@ TEST(TransferTest, ChainedLogicalOps) {
 
 // Repro for a crash that used to occur when we call a `noreturn` function
 // within one of the operands of a `&&` or `||` operator.
-TEST(TransferTest, NoReturnFunctionInsideShortCircuitedBooleanOp) {
+TEST_P(TransferTest, NoReturnFunctionInsideShortCircuitedBooleanOp) {
   std::string Code = R"(
     __attribute__((noreturn)) int doesnt_return();
     bool some_condition();
@@ -6108,7 +7958,7 @@ TEST(TransferTest, NoReturnFunctionInsideShortCircuitedBooleanOp) {
       });
 }
 
-TEST(TransferTest, NewExpressions) {
+TEST_P(TransferTest, NewExpressions) {
   std::string Code = R"(
     void target() {
       int *p = new int(42);
@@ -6128,7 +7978,7 @@ TEST(TransferTest, NewExpressions) {
       });
 }
 
-TEST(TransferTest, NewExpressions_Structs) {
+TEST_P(TransferTest, NewExpressions_Structs) {
   std::string Code = R"(
     struct Inner {
       int InnerField;
@@ -6141,7 +7991,7 @@ TEST(TransferTest, NewExpressions_Structs) {
     void target() {
       Outer *p = new Outer;
       // Access the fields to make sure the analysis actually generates children
-      // for them in the `RecordStorageLocation` and `RecordValue`.
+      // for them in the `RecordStorageLocation`.
       p->OuterField.InnerField;
       // [[after_new]]
     }
@@ -6163,14 +8013,11 @@ TEST(TransferTest, NewExpressions_Structs) {
             *cast<RecordStorageLocation>(OuterLoc.getChild(*OuterField));
         auto &InnerFieldLoc = *OuterFieldLoc.getChild(*InnerField);
 
-        // Values for the struct and all fields exist after the new.
-        EXPECT_THAT(Env.getValue(OuterLoc), NotNull());
-        EXPECT_THAT(Env.getValue(OuterFieldLoc), NotNull());
         EXPECT_THAT(Env.getValue(InnerFieldLoc), NotNull());
       });
 }
 
-TEST(TransferTest, FunctionToPointerDecayHasValue) {
+TEST_P(TransferTest, FunctionToPointerDecayHasValue) {
   std::string Code = R"(
     struct A { static void static_member_func(); };
     void target() {
@@ -6211,7 +8058,7 @@ TEST(TransferTest, FunctionToPointerDecayHasValue) {
 
 // Check that a builtin function is not associated with a value. (It's only
 // possible to call builtin functions directly, not take their address.)
-TEST(TransferTest, BuiltinFunctionModeled) {
+TEST_P(TransferTest, BuiltinFunctionModeled) {
   std::string Code = R"(
     void target() {
       __builtin_expect(0, 0);
@@ -6249,7 +8096,7 @@ TEST(TransferTest, BuiltinFunctionModeled) {
 // type).
 // We want to make sure that we produce a pointer value for the callee in this
 // specific scenario and that its storage location is durable (for convergence).
-TEST(TransferTest, MemberOperatorCallModelsPointerForCallee) {
+TEST_P(TransferTest, MemberOperatorCallModelsPointerForCallee) {
   std::string Code = R"(
     struct S {
       bool operator!=(S s);
@@ -6296,7 +8143,7 @@ TEST(TransferTest, MemberOperatorCallModelsPointerForCallee) {
 }
 
 // Check that fields of anonymous records are modeled.
-TEST(TransferTest, AnonymousStruct) {
+TEST_P(TransferTest, AnonymousStruct) {
   std::string Code = R"(
     struct S {
       struct {
@@ -6328,7 +8175,7 @@ TEST(TransferTest, AnonymousStruct) {
       });
 }
 
-TEST(TransferTest, AnonymousStructWithInitializer) {
+TEST_P(TransferTest, AnonymousStructWithInitializer) {
   std::string Code = R"(
     struct target {
       target() {
@@ -6359,7 +8206,7 @@ TEST(TransferTest, AnonymousStructWithInitializer) {
       });
 }
 
-TEST(TransferTest, AnonymousStructWithReferenceField) {
+TEST_P(TransferTest, AnonymousStructWithReferenceField) {
   std::string Code = R"(
     int global_i = 0;
     struct target {
@@ -6392,7 +8239,7 @@ TEST(TransferTest, AnonymousStructWithReferenceField) {
       });
 }
 
-TEST(TransferTest, EvaluateBlockWithUnreachablePreds) {
+TEST_P(TransferTest, EvaluateBlockWithUnreachablePreds) {
   // This is a crash repro.
   // `false` block may not have been processed when we try to evaluate the `||`
   // after visiting `true`, because it is not necessary (and therefore the edge
@@ -6412,7 +8259,7 @@ TEST(TransferTest, EvaluateBlockWithUnreachablePreds) {
          ASTContext &ASTCtx) {});
 }
 
-TEST(TransferTest, LambdaCaptureByCopy) {
+TEST_P(TransferTest, LambdaCaptureByCopy) {
   std::string Code = R"(
     void target(int Foo, int Bar) {
       [Foo]() {
@@ -6445,7 +8292,7 @@ TEST(TransferTest, LambdaCaptureByCopy) {
       });
 }
 
-TEST(TransferTest, LambdaCaptureByReference) {
+TEST_P(TransferTest, LambdaCaptureByReference) {
   std::string Code = R"(
     void target(int Foo, int Bar) {
       [&Foo]() {
@@ -6478,7 +8325,7 @@ TEST(TransferTest, LambdaCaptureByReference) {
       });
 }
 
-TEST(TransferTest, LambdaCaptureWithInitializer) {
+TEST_P(TransferTest, LambdaCaptureWithInitializer) {
   std::string Code = R"(
     void target(int Bar) {
       [Foo=Bar]() {
@@ -6511,7 +8358,7 @@ TEST(TransferTest, LambdaCaptureWithInitializer) {
       });
 }
 
-TEST(TransferTest, LambdaCaptureByCopyImplicit) {
+TEST_P(TransferTest, LambdaCaptureByCopyImplicit) {
   std::string Code = R"(
     void target(int Foo, int Bar) {
       [=]() {
@@ -6546,7 +8393,7 @@ TEST(TransferTest, LambdaCaptureByCopyImplicit) {
       });
 }
 
-TEST(TransferTest, LambdaCaptureByReferenceImplicit) {
+TEST_P(TransferTest, LambdaCaptureByReferenceImplicit) {
   std::string Code = R"(
     void target(int Foo, int Bar) {
       [&]() {
@@ -6581,7 +8428,7 @@ TEST(TransferTest, LambdaCaptureByReferenceImplicit) {
       });
 }
 
-TEST(TransferTest, LambdaCaptureThis) {
+TEST_P(TransferTest, LambdaCaptureThis) {
   std::string Code = R"(
     struct Bar {
       int Foo;
@@ -6616,53 +8463,12 @@ TEST(TransferTest, LambdaCaptureThis) {
       });
 }
 
-TEST(TransferTest, DifferentReferenceLocInJoin) {
-  // This test triggers a case where the storage location for a reference-type
-  // variable is different for two states being joined. We used to believe this
-  // could not happen and therefore had an assertion disallowing this; this test
-  // exists to demonstrate that we can handle this condition without a failing
-  // assertion. See also the discussion here:
-  // https://discourse.llvm.org/t/70086/6
-  std::string Code = R"(
-    namespace std {
-      template <class T> struct initializer_list {
-        const T* begin();
-        const T* end();
-      };
-    }
-
-    void target(char* p, char* end) {
-      while (p != end) {
-        if (*p == ' ') {
-          p++;
-          continue;
-        }
-
-        auto && range = {1, 2};
-        for (auto b = range.begin(), e = range.end(); b != e; ++b) {
-        }
-        (void)0;
-        // [[p]]
-      }
-    }
-  )";
-  runDataflow(
-      Code,
-      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
-         ASTContext &ASTCtx) {
-        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
-
-        // Joining environments with different storage locations for the same
-        // declaration results in the declaration being removed from the joined
-        // environment.
-        const ValueDecl *VD = findValueDecl(ASTCtx, "range");
-        ASSERT_EQ(Env.getStorageLocation(*VD), nullptr);
-      });
-}
-
-// This test verifies correct modeling of a relational dependency that goes
-// through unmodeled functions (the simple `cond()` in this case).
-TEST(TransferTest, ConditionalRelation) {
+// This test verifies modeling of a relational invariant across nested joins:
+// `b` is only set to `false` after going through the outer `if` branch where
+// `a` is set to `false` (note that the two `cond()` calls are
+// independent unmodeled calls). So `!b => !a` (i.e. `!(a && !b)`) at `[[p]]`,
+// but proving that requires reasoning for disjunctions.
+TEST_P(TransferTest, ConditionalRelation) {
   std::string Code = R"(
     bool cond();
     void target() {
@@ -6687,8 +8493,39 @@ TEST(TransferTest, ConditionalRelation) {
         auto &VarA = getValueForDecl<BoolValue>(ASTCtx, Env, "a").formula();
         auto &VarB = getValueForDecl<BoolValue>(ASTCtx, Env, "b").formula();
 
-        EXPECT_FALSE(Env.allows(A.makeAnd(VarA, A.makeNot(VarB))));
+        if (GetParam() == BoolModelKind::SAT) {
+          EXPECT_FALSE(Env.allows(A.makeAnd(VarA, A.makeNot(VarB))));
+        } else {
+          EXPECT_TRUE(Env.allows(A.makeAnd(VarA, A.makeNot(VarB))));
+        }
       });
+}
+
+// This is a crash repro.
+// We used to crash while transferring `S().i` because Clang contained a bug
+// causing the AST to be malformed.
+TEST_P(TransferTest, AnonymousUnionMemberExprInTemplate) {
+  using ast_matchers::functionDecl;
+  using ast_matchers::hasName;
+  using ast_matchers::unless;
+
+  std::string Code = R"cc(
+    struct S {
+      struct {
+        int i;
+      };
+    };
+
+    template <class>
+    void target() {
+        S().i;
+    }
+
+    template void target<int>();
+  )cc";
+  auto Matcher = functionDecl(hasName("target"), unless(isTemplated()));
+  ASSERT_THAT_ERROR(checkDataflowWithNoopAnalysis(Code, Matcher),
+                    llvm::Succeeded());
 }
 
 } // namespace

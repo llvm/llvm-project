@@ -22,15 +22,15 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/SampleProfile.h"
+#include "IPOOptions.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/SCCIterator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
-#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -48,6 +48,7 @@
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -69,12 +70,14 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/IPO.h"
+#include "llvm/Transforms/IPO/MemProfContextDisambiguation.h"
 #include "llvm/Transforms/IPO/ProfiledCallGraph.h"
 #include "llvm/Transforms/IPO/SampleContextTracker.h"
+#include "llvm/Transforms/IPO/SampleProfileMatcher.h"
 #include "llvm/Transforms/IPO/SampleProfileProbe.h"
-#include "llvm/Transforms/Instrumentation.h"
 #include "llvm/Transforms/Utils/CallPromotionUtils.h"
 #include "llvm/Transforms/Utils/Cloning.h"
+#include "llvm/Transforms/Utils/Instrumentation.h"
 #include "llvm/Transforms/Utils/MisExpect.h"
 #include "llvm/Transforms/Utils/SampleProfileLoaderBaseImpl.h"
 #include "llvm/Transforms/Utils/SampleProfileLoaderBaseUtil.h"
@@ -83,7 +86,6 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
-#include <map>
 #include <memory>
 #include <queue>
 #include <string>
@@ -94,7 +96,6 @@
 using namespace llvm;
 using namespace sampleprof;
 using namespace llvm::sampleprofutil;
-using ProfileCount = Function::ProfileCount;
 #define DEBUG_TYPE "sample-profile"
 #define CSINLINE_DEBUG DEBUG_TYPE "-inline"
 
@@ -116,205 +117,6 @@ STATISTIC(
     NumCSInlinedHitGrowthLimit,
     "Number of functions with FDO inline stopped due to growth size limit");
 
-// Command line option to specify the file to read samples from. This is
-// mainly used for debugging.
-static cl::opt<std::string> SampleProfileFile(
-    "sample-profile-file", cl::init(""), cl::value_desc("filename"),
-    cl::desc("Profile file loaded by -sample-profile"), cl::Hidden);
-
-// The named file contains a set of transformations that may have been applied
-// to the symbol names between the program from which the sample data was
-// collected and the current program's symbols.
-static cl::opt<std::string> SampleProfileRemappingFile(
-    "sample-profile-remapping-file", cl::init(""), cl::value_desc("filename"),
-    cl::desc("Profile remapping file loaded by -sample-profile"), cl::Hidden);
-
-static cl::opt<bool> SalvageStaleProfile(
-    "salvage-stale-profile", cl::Hidden, cl::init(false),
-    cl::desc("Salvage stale profile by fuzzy matching and use the remapped "
-             "location for sample profile query."));
-
-static cl::opt<bool> ReportProfileStaleness(
-    "report-profile-staleness", cl::Hidden, cl::init(false),
-    cl::desc("Compute and report stale profile statistical metrics."));
-
-static cl::opt<bool> PersistProfileStaleness(
-    "persist-profile-staleness", cl::Hidden, cl::init(false),
-    cl::desc("Compute stale profile statistical metrics and write it into the "
-             "native object file(.llvm_stats section)."));
-
-static cl::opt<bool> ProfileSampleAccurate(
-    "profile-sample-accurate", cl::Hidden, cl::init(false),
-    cl::desc("If the sample profile is accurate, we will mark all un-sampled "
-             "callsite and function as having 0 samples. Otherwise, treat "
-             "un-sampled callsites and functions conservatively as unknown. "));
-
-static cl::opt<bool> ProfileSampleBlockAccurate(
-    "profile-sample-block-accurate", cl::Hidden, cl::init(false),
-    cl::desc("If the sample profile is accurate, we will mark all un-sampled "
-             "branches and calls as having 0 samples. Otherwise, treat "
-             "them conservatively as unknown. "));
-
-static cl::opt<bool> ProfileAccurateForSymsInList(
-    "profile-accurate-for-symsinlist", cl::Hidden, cl::init(true),
-    cl::desc("For symbols in profile symbol list, regard their profiles to "
-             "be accurate. It may be overriden by profile-sample-accurate. "));
-
-static cl::opt<bool> ProfileMergeInlinee(
-    "sample-profile-merge-inlinee", cl::Hidden, cl::init(true),
-    cl::desc("Merge past inlinee's profile to outline version if sample "
-             "profile loader decided not to inline a call site. It will "
-             "only be enabled when top-down order of profile loading is "
-             "enabled. "));
-
-static cl::opt<bool> ProfileTopDownLoad(
-    "sample-profile-top-down-load", cl::Hidden, cl::init(true),
-    cl::desc("Do profile annotation and inlining for functions in top-down "
-             "order of call graph during sample profile loading. It only "
-             "works for new pass manager. "));
-
-static cl::opt<bool>
-    UseProfiledCallGraph("use-profiled-call-graph", cl::init(true), cl::Hidden,
-                         cl::desc("Process functions in a top-down order "
-                                  "defined by the profiled call graph when "
-                                  "-sample-profile-top-down-load is on."));
-
-static cl::opt<bool> ProfileSizeInline(
-    "sample-profile-inline-size", cl::Hidden, cl::init(false),
-    cl::desc("Inline cold call sites in profile loader if it's beneficial "
-             "for code size."));
-
-// Since profiles are consumed by many passes, turning on this option has
-// side effects. For instance, pre-link SCC inliner would see merged profiles
-// and inline the hot functions (that are skipped in this pass).
-static cl::opt<bool> DisableSampleLoaderInlining(
-    "disable-sample-loader-inlining", cl::Hidden, cl::init(false),
-    cl::desc("If true, artifically skip inline transformation in sample-loader "
-             "pass, and merge (or scale) profiles (as configured by "
-             "--sample-profile-merge-inlinee)."));
-
-namespace llvm {
-cl::opt<bool>
-    SortProfiledSCC("sort-profiled-scc-member", cl::init(true), cl::Hidden,
-                    cl::desc("Sort profiled recursion by edge weights."));
-
-cl::opt<int> ProfileInlineGrowthLimit(
-    "sample-profile-inline-growth-limit", cl::Hidden, cl::init(12),
-    cl::desc("The size growth ratio limit for proirity-based sample profile "
-             "loader inlining."));
-
-cl::opt<int> ProfileInlineLimitMin(
-    "sample-profile-inline-limit-min", cl::Hidden, cl::init(100),
-    cl::desc("The lower bound of size growth limit for "
-             "proirity-based sample profile loader inlining."));
-
-cl::opt<int> ProfileInlineLimitMax(
-    "sample-profile-inline-limit-max", cl::Hidden, cl::init(10000),
-    cl::desc("The upper bound of size growth limit for "
-             "proirity-based sample profile loader inlining."));
-
-cl::opt<int> SampleHotCallSiteThreshold(
-    "sample-profile-hot-inline-threshold", cl::Hidden, cl::init(3000),
-    cl::desc("Hot callsite threshold for proirity-based sample profile loader "
-             "inlining."));
-
-cl::opt<int> SampleColdCallSiteThreshold(
-    "sample-profile-cold-inline-threshold", cl::Hidden, cl::init(45),
-    cl::desc("Threshold for inlining cold callsites"));
-} // namespace llvm
-
-static cl::opt<unsigned> ProfileICPRelativeHotness(
-    "sample-profile-icp-relative-hotness", cl::Hidden, cl::init(25),
-    cl::desc(
-        "Relative hotness percentage threshold for indirect "
-        "call promotion in proirity-based sample profile loader inlining."));
-
-static cl::opt<unsigned> ProfileICPRelativeHotnessSkip(
-    "sample-profile-icp-relative-hotness-skip", cl::Hidden, cl::init(1),
-    cl::desc(
-        "Skip relative hotness check for ICP up to given number of targets."));
-
-static cl::opt<bool> CallsitePrioritizedInline(
-    "sample-profile-prioritized-inline", cl::Hidden,
-
-    cl::desc("Use call site prioritized inlining for sample profile loader."
-             "Currently only CSSPGO is supported."));
-
-static cl::opt<bool> UsePreInlinerDecision(
-    "sample-profile-use-preinliner", cl::Hidden,
-
-    cl::desc("Use the preinliner decisions stored in profile context."));
-
-static cl::opt<bool> AllowRecursiveInline(
-    "sample-profile-recursive-inline", cl::Hidden,
-
-    cl::desc("Allow sample loader inliner to inline recursive calls."));
-
-static cl::opt<std::string> ProfileInlineReplayFile(
-    "sample-profile-inline-replay", cl::init(""), cl::value_desc("filename"),
-    cl::desc(
-        "Optimization remarks file containing inline remarks to be replayed "
-        "by inlining from sample profile loader."),
-    cl::Hidden);
-
-static cl::opt<ReplayInlinerSettings::Scope> ProfileInlineReplayScope(
-    "sample-profile-inline-replay-scope",
-    cl::init(ReplayInlinerSettings::Scope::Function),
-    cl::values(clEnumValN(ReplayInlinerSettings::Scope::Function, "Function",
-                          "Replay on functions that have remarks associated "
-                          "with them (default)"),
-               clEnumValN(ReplayInlinerSettings::Scope::Module, "Module",
-                          "Replay on the entire module")),
-    cl::desc("Whether inline replay should be applied to the entire "
-             "Module or just the Functions (default) that are present as "
-             "callers in remarks during sample profile inlining."),
-    cl::Hidden);
-
-static cl::opt<ReplayInlinerSettings::Fallback> ProfileInlineReplayFallback(
-    "sample-profile-inline-replay-fallback",
-    cl::init(ReplayInlinerSettings::Fallback::Original),
-    cl::values(
-        clEnumValN(
-            ReplayInlinerSettings::Fallback::Original, "Original",
-            "All decisions not in replay send to original advisor (default)"),
-        clEnumValN(ReplayInlinerSettings::Fallback::AlwaysInline,
-                   "AlwaysInline", "All decisions not in replay are inlined"),
-        clEnumValN(ReplayInlinerSettings::Fallback::NeverInline, "NeverInline",
-                   "All decisions not in replay are not inlined")),
-    cl::desc("How sample profile inline replay treats sites that don't come "
-             "from the replay. Original: defers to original advisor, "
-             "AlwaysInline: inline all sites not in replay, NeverInline: "
-             "inline no sites not in replay"),
-    cl::Hidden);
-
-static cl::opt<CallSiteFormat::Format> ProfileInlineReplayFormat(
-    "sample-profile-inline-replay-format",
-    cl::init(CallSiteFormat::Format::LineColumnDiscriminator),
-    cl::values(
-        clEnumValN(CallSiteFormat::Format::Line, "Line", "<Line Number>"),
-        clEnumValN(CallSiteFormat::Format::LineColumn, "LineColumn",
-                   "<Line Number>:<Column Number>"),
-        clEnumValN(CallSiteFormat::Format::LineDiscriminator,
-                   "LineDiscriminator", "<Line Number>.<Discriminator>"),
-        clEnumValN(CallSiteFormat::Format::LineColumnDiscriminator,
-                   "LineColumnDiscriminator",
-                   "<Line Number>:<Column Number>.<Discriminator> (default)")),
-    cl::desc("How sample profile inline replay file is formatted"), cl::Hidden);
-
-static cl::opt<unsigned>
-    MaxNumPromotions("sample-profile-icp-max-prom", cl::init(3), cl::Hidden,
-                     cl::desc("Max number of promotions for a single indirect "
-                              "call callsite in sample profile loader"));
-
-static cl::opt<bool> OverwriteExistingWeights(
-    "overwrite-existing-weights", cl::Hidden, cl::init(false),
-    cl::desc("Ignore existing branch weights on IR and always overwrite."));
-
-static cl::opt<bool> AnnotateSampleProfileInlinePhase(
-    "annotate-sample-profile-inline-phase", cl::Hidden, cl::init(false),
-    cl::desc("Annotate LTO phase (prelink / postlink), or main (no LTO) for "
-             "sample-profile inline pass name."));
-
 namespace llvm {
 extern cl::opt<bool> EnableExtTspBlockPlacement;
 }
@@ -324,7 +126,6 @@ namespace {
 using BlockWeightMap = DenseMap<const BasicBlock *, uint64_t>;
 using EquivalenceClassMap = DenseMap<const BasicBlock *, const BasicBlock *>;
 using Edge = std::pair<const BasicBlock *, const BasicBlock *>;
-using EdgeWeightMap = DenseMap<Edge, uint64_t>;
 using BlockEdgeMap =
     DenseMap<const BasicBlock *, SmallVector<const BasicBlock *, 8>>;
 
@@ -340,7 +141,7 @@ public:
     for (const auto &F : CurrentModule) {
       StringRef OrigName = F.getName();
       CurrentGUIDToFuncNameMap.insert(
-          {Function::getGUID(OrigName), OrigName});
+          {Function::getGUIDAssumingExternalLinkage(OrigName), OrigName});
 
       // Local to global var promotion used by optimization like thinlto
       // will rename the var and add suffix like ".llvm.xxx" to the
@@ -352,7 +153,7 @@ public:
       StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
       if (CanonName != OrigName)
         CurrentGUIDToFuncNameMap.insert(
-            {Function::getGUID(CanonName), CanonName});
+            {Function::getGUIDAssumingExternalLinkage(CanonName), CanonName});
     }
 
     // Update GUIDToFuncNameMap for each function including inlinees.
@@ -418,7 +219,10 @@ struct CandidateComparer {
 
     const FunctionSamples *LCS = LHS.CalleeSamples;
     const FunctionSamples *RCS = RHS.CalleeSamples;
-    assert(LCS && RCS && "Expect non-null FunctionSamples");
+    // In inline replay mode, CalleeSamples may be null and the order doesn't
+    // matter.
+    if (!LCS || !RCS)
+      return LCS;
 
     // Tie breaker using number of samples try to favor smaller functions first
     if (LCS->getBodySamples().size() != RCS->getBodySamples().size())
@@ -433,136 +237,6 @@ using CandidateQueue =
     PriorityQueue<InlineCandidate, std::vector<InlineCandidate>,
                   CandidateComparer>;
 
-// Sample profile matching - fuzzy match.
-class SampleProfileMatcher {
-  Module &M;
-  SampleProfileReader &Reader;
-  const PseudoProbeManager *ProbeManager;
-  SampleProfileMap FlattenedProfiles;
-  // For each function, the matcher generates a map, of which each entry is a
-  // mapping from the source location of current build to the source location in
-  // the profile.
-  StringMap<LocToLocMap> FuncMappings;
-
-  // Match state for an anchor/callsite.
-  enum class MatchState {
-    Unknown = 0,
-    // Initial match between input profile and current IR.
-    InitialMatch = 1,
-    // Initial mismatch between input profile and current IR.
-    InitialMismatch = 2,
-    // InitialMatch stays matched after fuzzy profile matching.
-    UnchangedMatch = 3,
-    // InitialMismatch stays mismatched after fuzzy profile matching.
-    UnchangedMismatch = 4,
-    // InitialMismatch is recovered after fuzzy profile matching.
-    RecoveredMismatch = 5,
-    // InitialMatch is removed and becomes mismatched after fuzzy profile
-    // matching.
-    RemovedMatch = 6,
-  };
-
-  // For each function, store every callsite and its matching state into this
-  // map, of which each entry is a pair of callsite location and MatchState.
-  // This is used for profile staleness computation and report.
-  StringMap<std::unordered_map<LineLocation, MatchState, LineLocationHash>>
-      FuncCallsiteMatchStates;
-
-  // Profile mismatch statstics:
-  uint64_t TotalProfiledFunc = 0;
-  // Num of checksum-mismatched function.
-  uint64_t NumStaleProfileFunc = 0;
-  uint64_t TotalProfiledCallsites = 0;
-  uint64_t NumMismatchedCallsites = 0;
-  uint64_t NumRecoveredCallsites = 0;
-  // Total samples for all profiled functions.
-  uint64_t TotalFunctionSamples = 0;
-  // Total samples for all checksum-mismatched functions.
-  uint64_t MismatchedFunctionSamples = 0;
-  uint64_t MismatchedCallsiteSamples = 0;
-  uint64_t RecoveredCallsiteSamples = 0;
-
-  // A dummy name for unknown indirect callee, used to differentiate from a
-  // non-call instruction that also has an empty callee name.
-  static constexpr const char *UnknownIndirectCallee =
-      "unknown.indirect.callee";
-
-public:
-  SampleProfileMatcher(Module &M, SampleProfileReader &Reader,
-                       const PseudoProbeManager *ProbeManager)
-      : M(M), Reader(Reader), ProbeManager(ProbeManager){};
-  void runOnModule();
-  void clearMatchingData() {
-    // Do not clear FuncMappings, it stores IRLoc to ProfLoc remappings which
-    // will be used for sample loader.
-    FuncCallsiteMatchStates.clear();
-  }
-
-private:
-  FunctionSamples *getFlattenedSamplesFor(const Function &F) {
-    StringRef CanonFName = FunctionSamples::getCanonicalFnName(F);
-    auto It = FlattenedProfiles.find(FunctionId(CanonFName));
-    if (It != FlattenedProfiles.end())
-      return &It->second;
-    return nullptr;
-  }
-  void runOnFunction(const Function &F);
-  void findIRAnchors(const Function &F,
-                     std::map<LineLocation, StringRef> &IRAnchors);
-  void findProfileAnchors(
-      const FunctionSamples &FS,
-      std::map<LineLocation, std::unordered_set<FunctionId>> &ProfileAnchors);
-  // Record the callsite match states for profile staleness report, the result
-  // is saved in FuncCallsiteMatchStates.
-  void recordCallsiteMatchStates(
-      const Function &F, const std::map<LineLocation, StringRef> &IRAnchors,
-      const std::map<LineLocation, std::unordered_set<FunctionId>>
-          &ProfileAnchors,
-      const LocToLocMap *IRToProfileLocationMap);
-
-  bool isMismatchState(const enum MatchState &State) {
-    return State == MatchState::InitialMismatch ||
-           State == MatchState::UnchangedMismatch ||
-           State == MatchState::RemovedMatch;
-  };
-
-  bool isInitialState(const enum MatchState &State) {
-    return State == MatchState::InitialMatch ||
-           State == MatchState::InitialMismatch;
-  };
-
-  bool isFinalState(const enum MatchState &State) {
-    return State == MatchState::UnchangedMatch ||
-           State == MatchState::UnchangedMismatch ||
-           State == MatchState::RecoveredMismatch ||
-           State == MatchState::RemovedMatch;
-  };
-
-  // Count the samples of checksum mismatched function for the top-level
-  // function and all inlinees.
-  void countMismatchedFuncSamples(const FunctionSamples &FS, bool IsTopLevel);
-  // Count the number of mismatched or recovered callsites.
-  void countMismatchCallsites(const FunctionSamples &FS);
-  // Count the samples of mismatched or recovered callsites for top-level
-  // function and all inlinees.
-  void countMismatchedCallsiteSamples(const FunctionSamples &FS);
-  void computeAndReportProfileStaleness();
-
-  LocToLocMap &getIRToProfileLocationMap(const Function &F) {
-    auto Ret = FuncMappings.try_emplace(
-        FunctionSamples::getCanonicalFnName(F.getName()), LocToLocMap());
-    return Ret.first->second;
-  }
-  void distributeIRToProfileLocationMap();
-  void distributeIRToProfileLocationMap(FunctionSamples &FS);
-  void runStaleProfileMatching(
-      const Function &F, const std::map<LineLocation, StringRef> &IRAnchors,
-      const std::map<LineLocation, std::unordered_set<FunctionId>>
-          &ProfileAnchors,
-      LocToLocMap &IRToProfileLocationMap);
-  void reportOrPersistProfileStats();
-};
-
 /// Sample profile pass.
 ///
 /// This pass reads profile data from the file specified by
@@ -571,27 +245,52 @@ private:
 class SampleProfileLoader final : public SampleProfileLoaderBaseImpl<Function> {
 public:
   SampleProfileLoader(
-      StringRef Name, StringRef RemapName, ThinOrFullLTOPhase LTOPhase,
-      IntrusiveRefCntPtr<vfs::FileSystem> FS,
+      const IPOOptions &Opts, StringRef Name, StringRef RemapName,
+      ThinOrFullLTOPhase LTOPhase, IntrusiveRefCntPtr<vfs::FileSystem> FS,
       std::function<AssumptionCache &(Function &)> GetAssumptionCache,
       std::function<TargetTransformInfo &(Function &)> GetTargetTransformInfo,
-      std::function<const TargetLibraryInfo &(Function &)> GetTLI)
+      std::function<const TargetLibraryInfo &(Function &)> GetTLI,
+      LazyCallGraph &CG, bool DisableSampleProfileInlining,
+      bool UseFlattenedProfile)
       : SampleProfileLoaderBaseImpl(std::string(Name), std::string(RemapName),
                                     std::move(FS)),
+        Opts(Opts), ProfileMergeInlinee(Opts.sample_profile_merge_inlinee),
+        ProfileSizeInline(valueOr(Opts.sample_profile_inline_size, false)),
+        CallsitePrioritizedInline(
+            valueOr(Opts.sample_profile_prioritized_inline, false)),
+        AllowRecursiveInline(
+            valueOr(Opts.sample_profile_recursive_inline, false)),
+        UsePreInlinerDecision(
+            valueOr(Opts.sample_profile_use_preinliner, false)),
+        SalvageStaleProfile(valueOr(Opts.salvage_stale_profile, false)),
+        SalvageUnusedProfile(valueOr(Opts.salvage_unused_profile, false)),
         GetAC(std::move(GetAssumptionCache)),
         GetTTI(std::move(GetTargetTransformInfo)), GetTLI(std::move(GetTLI)),
-        LTOPhase(LTOPhase),
-        AnnotatedPassName(AnnotateSampleProfileInlinePhase
+        CG(CG), LTOPhase(LTOPhase),
+        AnnotatedPassName(Opts.annotate_sample_profile_inline_phase
                               ? llvm::AnnotateInlinePassName(InlineContext{
                                     LTOPhase, InlinePass::SampleProfileInliner})
-                              : CSINLINE_DEBUG) {}
+                              : CSINLINE_DEBUG),
+        DisableSampleProfileInlining(DisableSampleProfileInlining),
+        UseFlattenedProfile(UseFlattenedProfile) {}
 
   bool doInitialization(Module &M, FunctionAnalysisManager *FAM = nullptr);
-  bool runOnModule(Module &M, ModuleAnalysisManager *AM,
-                   ProfileSummaryInfo *_PSI, LazyCallGraph &CG);
+  bool runOnModule(Module &M, ModuleAnalysisManager &AM,
+                   ProfileSummaryInfo *_PSI);
 
 protected:
-  bool runOnFunction(Function &F, ModuleAnalysisManager *AM);
+  const IPOOptions &Opts;
+  // Options the loader adjusts according to the profile.
+  bool ProfileMergeInlinee;
+  bool ProfileSizeInline;
+  bool CallsitePrioritizedInline;
+  bool AllowRecursiveInline;
+  bool UsePreInlinerDecision;
+  bool SalvageStaleProfile;
+  bool SalvageUnusedProfile;
+  SampleProfileInlineOptions InlineOpts;
+
+  bool runOnFunction(Function &F, ModuleAnalysisManager &AM);
   bool emitAnnotations(Function &F);
   ErrorOr<uint64_t> getInstWeight(const Instruction &I) override;
   const FunctionSamples *findCalleeFunctionSamples(const CallBase &I) const;
@@ -624,22 +323,40 @@ protected:
   void emitOptimizationRemarksForInlineCandidates(
       const SmallVectorImpl<CallBase *> &Candidates, const Function &F,
       bool Hot);
+  SmallVector<std::pair<CallBase *, const FunctionSamples *>, 8>
+  collectNotInlinedCallSites(Function &F) const;
   void promoteMergeNotInlinedContextSamples(
-      MapVector<CallBase *, const FunctionSamples *> NonInlinedCallSites,
+      ArrayRef<std::pair<CallBase *, const FunctionSamples *>>
+          NonInlinedCallSites,
       const Function &F);
   std::vector<Function *> buildFunctionOrder(Module &M, LazyCallGraph &CG);
   std::unique_ptr<ProfiledCallGraph> buildProfiledCallGraph(Module &M);
   void generateMDProfMetadata(Function &F);
+  bool rejectHighStalenessProfile(Module &M, ProfileSummaryInfo *PSI,
+                                  const SampleProfileMap &Profiles);
+  void removePseudoProbeInstsDiscriminator(Module &M);
 
   /// Map from function name to Function *. Used to find the function from
   /// the function name. If the function name contains suffix, additional
   /// entry is added to map from the stripped name to the function if there
   /// is one-to-one mapping.
-  HashKeyMap<std::unordered_map, FunctionId, Function *> SymbolMap;
+  HashKeyMap<DenseMap, FunctionId, Function *> SymbolMap;
+
+  /// Map from canonical (or remapped) profile name to the clones
+  /// MemProfContextDisambiguation made of that function (F.memprof.1,
+  /// F.memprof.2, ...) in the ThinLTO backend. A clone uses the profile of its
+  /// original function. It is left out of the stripped name entries in
+  /// SymbolMap and is scheduled alongside its profiled call graph node.
+  HashKeyMap<DenseMap, FunctionId, SmallVector<Function *, 1>> MemProfClones;
+
+  /// Map from function name to profile name generated by call-graph based
+  /// profile fuzzy matching(--salvage-unused-profile).
+  HashKeyMap<DenseMap, FunctionId, FunctionId> FuncNameToProfNameMap;
 
   std::function<AssumptionCache &(Function &)> GetAC;
   std::function<TargetTransformInfo &(Function &)> GetTTI;
   std::function<const TargetLibraryInfo &(Function &)> GetTLI;
+  LazyCallGraph &CG;
 
   /// Profile tracker for different context.
   std::unique_ptr<SampleContextTracker> ContextTracker;
@@ -654,13 +371,7 @@ protected:
 
   /// Profle Symbol list tells whether a function name appears in the binary
   /// used to generate the current profile.
-  std::unique_ptr<ProfileSymbolList> PSL;
-
-  /// Total number of samples collected in this profile.
-  ///
-  /// This is the sum of all the samples collected in all the functions executed
-  /// at runtime.
-  uint64_t TotalCollectedSamples = 0;
+  std::shared_ptr<ProfileSymbolList> PSL;
 
   // Information recorded when we declined to inline a call site
   // because we have determined it is too cold is accumulated for
@@ -674,21 +385,16 @@ protected:
   // all the function symbols defined or declared in current module.
   DenseMap<uint64_t, StringRef> GUIDToFuncNameMap;
 
-  // All the Names used in FunctionSamples including outline function
-  // names, inline instance names and call target names.
-  StringSet<> NamesInProfile;
-  // MD5 version of NamesInProfile. Either NamesInProfile or GUIDsInProfile is
-  // populated, depends on whether the profile uses MD5. Because the name table
-  // generally contains several magnitude more entries than the number of
-  // functions, we do not want to convert all names from one form to another.
-  llvm::DenseSet<uint64_t> GUIDsInProfile;
-
   // For symbol in profile symbol list, whether to regard their profiles
   // to be accurate. It is mainly decided by existance of profile symbol
   // list and -profile-accurate-for-symsinlist flag, but it can be
   // overriden by -profile-sample-accurate or profile-sample-accurate
   // attribute.
   bool ProfAccForSymsInList;
+
+  bool DisableSampleProfileInlining;
+
+  bool UseFlattenedProfile;
 
   // External inline advisor used to replay inline decision from remarks.
   std::unique_ptr<InlineAdvisor> ExternalInlineAdvisor;
@@ -719,7 +425,8 @@ inline void SampleProfileInference<Function>::findUnlikelyJumps(
     const Instruction *TI = BB->getTerminator();
     // Check if a block ends with InvokeInst and mark non-taken branch unlikely.
     // In that case block Succ should be a landing pad
-    if (Successors[BB].size() == 2 && Successors[BB].back() == Succ) {
+    const auto &Succs = Successors[BB];
+    if (Succs.size() == 2 && Succs.back() == Succ) {
       if (isa<InvokeInst>(TI)) {
         Jump.IsUnlikely = true;
       }
@@ -747,10 +454,6 @@ void SampleProfileLoaderBaseImpl<Function>::computeDominanceAndLoopInfo(
 }
 } // namespace llvm
 
-static bool skipProfileForFunction(const Function &F) {
-  return F.isDeclaration() || !F.hasFnAttribute("use-sample-profile");
-}
-
 ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
   if (FunctionSamples::ProfileIsProbeBased)
     return getProbeWeight(Inst);
@@ -762,7 +465,7 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
   // Ignore all intrinsics, phinodes and branch instructions.
   // Branch and phinodes instruction usually contains debug info from sources
   // outside of the residing basic block, thus we ignore them during annotation.
-  if (isa<BranchInst>(Inst) || isa<IntrinsicInst>(Inst) || isa<PHINode>(Inst))
+  if (isa<UncondBrInst, CondBrInst, IntrinsicInst, PHINode>(Inst))
     return std::error_code();
 
   // For non-CS profile, if a direct call/invoke instruction is inlined in
@@ -810,7 +513,8 @@ SampleProfileLoader::findCalleeFunctionSamples(const CallBase &Inst) const {
     return nullptr;
 
   return FS->findFunctionSamplesAt(FunctionSamples::getCallSiteIdentifier(DIL),
-                                   CalleeName, Reader->getRemapper());
+                                   CalleeName, Reader->getRemapper(),
+                                   &FuncNameToProfNameMap);
 }
 
 /// Returns a vector of FunctionSamples that are the indirect call targets
@@ -888,48 +592,35 @@ SampleProfileLoader::findFunctionSamples(const Instruction &Inst) const {
     if (FunctionSamples::ProfileIsCS)
       it.first->second = ContextTracker->getContextSamplesFor(DIL);
     else
-      it.first->second =
-          Samples->findFunctionSamples(DIL, Reader->getRemapper());
+      it.first->second = Samples->findFunctionSamples(
+          DIL, Reader->getRemapper(), &FuncNameToProfNameMap);
   }
   return it.first->second;
 }
 
-/// Check whether the indirect call promotion history of \p Inst allows
-/// the promotion for \p Candidate.
-/// If the profile count for the promotion candidate \p Candidate is
-/// NOMORE_ICP_MAGICNUM, it means \p Candidate has already been promoted
-/// for \p Inst. If we already have at least MaxNumPromotions
-/// NOMORE_ICP_MAGICNUM count values in the value profile of \p Inst, we
-/// cannot promote for \p Inst anymore.
-static bool doesHistoryAllowICP(const Instruction &Inst, StringRef Candidate) {
-  uint32_t NumVals = 0;
+/// Return the target GUIDs marked as already promoted in the value profile.
+static SmallVector<GlobalValue::GUID, 4> getPromotedCallTargets(
+    const Instruction &Inst,
+    uint32_t MaxEntries = std::numeric_limits<uint32_t>::max()) {
   uint64_t TotalCount = 0;
-  std::unique_ptr<InstrProfValueData[]> ValueData =
-      std::make_unique<InstrProfValueData[]>(MaxNumPromotions);
-  bool Valid =
-      getValueProfDataFromInst(Inst, IPVK_IndirectCallTarget, MaxNumPromotions,
-                               ValueData.get(), NumVals, TotalCount, true);
-  // No valid value profile so no promoted targets have been recorded
-  // before. Ok to do ICP.
-  if (!Valid)
-    return true;
+  SmallVector<GlobalValue::GUID, 4> Targets;
+  for (const auto &V : getValueProfDataFromInst(Inst, IPVK_IndirectCallTarget,
+                                                MaxEntries, TotalCount,
+                                                /*GetNoICPValue=*/true))
+    if (V.Count == NOMORE_ICP_MAGICNUM)
+      Targets.push_back(V.Value);
+  return Targets;
+}
 
-  unsigned NumPromoted = 0;
-  for (uint32_t I = 0; I < NumVals; I++) {
-    if (ValueData[I].Count != NOMORE_ICP_MAGICNUM)
-      continue;
-
-    // If the promotion candidate has NOMORE_ICP_MAGICNUM count in the
-    // metadata, it means the candidate has been promoted for this
-    // indirect call.
-    if (ValueData[I].Value == Function::getGUID(Candidate))
-      return false;
-    NumPromoted++;
-    // If already have MaxNumPromotions promotion, don't do it anymore.
-    if (NumPromoted == MaxNumPromotions)
-      return false;
-  }
-  return true;
+/// Reject a repeated target or a call that has reached its promotion limit.
+static bool doesHistoryAllowICP(const IPOOptions &Opts, const Instruction &Inst,
+                                StringRef Candidate) {
+  auto PromotedTargets =
+      getPromotedCallTargets(Inst, Opts.sample_profile_icp_max_prom);
+  return PromotedTargets.size() < Opts.sample_profile_icp_max_prom &&
+         !llvm::is_contained(
+             PromotedTargets,
+             Function::getGUIDAssumingExternalLinkage(Candidate));
 }
 
 /// Update indirect call target profile metadata for \p Inst.
@@ -938,7 +629,7 @@ static bool doesHistoryAllowICP(const Instruction &Inst, StringRef Candidate) {
 /// certain target to be promoted already. If it is not zero,
 /// we expect to use it to update the total count in the value profile.
 static void
-updateIDTMetaData(Instruction &Inst,
+updateIDTMetaData(const IPOOptions &Opts, Instruction &Inst,
                   const SmallVectorImpl<InstrProfValueData> &CallTargets,
                   uint64_t Sum) {
   // Bail out early if MaxNumPromotions is zero.
@@ -946,16 +637,13 @@ updateIDTMetaData(Instruction &Inst,
   //
   // Note `updateIDTMetaData` is called in two places so check
   // `MaxNumPromotions` inside it.
-  if (MaxNumPromotions == 0)
+  if (Opts.sample_profile_icp_max_prom == 0)
     return;
-  uint32_t NumVals = 0;
   // OldSum is the existing total count in the value profile data.
   uint64_t OldSum = 0;
-  std::unique_ptr<InstrProfValueData[]> ValueData =
-      std::make_unique<InstrProfValueData[]>(MaxNumPromotions);
-  bool Valid =
-      getValueProfDataFromInst(Inst, IPVK_IndirectCallTarget, MaxNumPromotions,
-                               ValueData.get(), NumVals, OldSum, true);
+  auto ValueData =
+      getValueProfDataFromInst(Inst, IPVK_IndirectCallTarget,
+                               Opts.sample_profile_icp_max_prom, OldSum, true);
 
   DenseMap<uint64_t, uint64_t> ValueCountMap;
   if (Sum == 0) {
@@ -964,10 +652,8 @@ updateIDTMetaData(Instruction &Inst,
            "If sum is 0, assume only one element in CallTargets "
            "with count being NOMORE_ICP_MAGICNUM");
     // Initialize ValueCountMap with existing value profile data.
-    if (Valid) {
-      for (uint32_t I = 0; I < NumVals; I++)
-        ValueCountMap[ValueData[I].Value] = ValueData[I].Count;
-    }
+    for (const auto &V : ValueData)
+      ValueCountMap[V.Value] = V.Count;
     auto Pair =
         ValueCountMap.try_emplace(CallTargets[0].Value, CallTargets[0].Count);
     // If the target already exists in value profile, decrease the total
@@ -980,11 +666,9 @@ updateIDTMetaData(Instruction &Inst,
   } else {
     // Initialize ValueCountMap with existing NOMORE_ICP_MAGICNUM
     // counts in the value profile.
-    if (Valid) {
-      for (uint32_t I = 0; I < NumVals; I++) {
-        if (ValueData[I].Count == NOMORE_ICP_MAGICNUM)
-          ValueCountMap[ValueData[I].Value] = ValueData[I].Count;
-      }
+    for (const auto &V : ValueData) {
+      if (V.Count == NOMORE_ICP_MAGICNUM)
+        ValueCountMap[V.Value] = V.Count;
     }
 
     for (const auto &Data : CallTargets) {
@@ -1007,13 +691,12 @@ updateIDTMetaData(Instruction &Inst,
 
   llvm::sort(NewCallTargets,
              [](const InstrProfValueData &L, const InstrProfValueData &R) {
-               if (L.Count != R.Count)
-                 return L.Count > R.Count;
-               return L.Value > R.Value;
+               return std::tie(L.Count, L.Value) > std::tie(R.Count, R.Value);
              });
 
   uint32_t MaxMDCount =
-      std::min(NewCallTargets.size(), static_cast<size_t>(MaxNumPromotions));
+      std::min(NewCallTargets.size(),
+               static_cast<size_t>(Opts.sample_profile_icp_max_prom));
   annotateValueSite(*Inst.getParent()->getParent()->getParent(), Inst,
                     NewCallTargets, Sum, IPVK_IndirectCallTarget, MaxMDCount);
 }
@@ -1032,12 +715,12 @@ bool SampleProfileLoader::tryPromoteAndInlineCandidate(
     Function &F, InlineCandidate &Candidate, uint64_t SumOrigin, uint64_t &Sum,
     SmallVector<CallBase *, 8> *InlinedCallSite) {
   // Bail out early if sample-loader inliner is disabled.
-  if (DisableSampleLoaderInlining)
+  if (DisableSampleProfileInlining)
     return false;
 
   // Bail out early if MaxNumPromotions is zero.
   // This prevents allocating an array of zero length in callees below.
-  if (MaxNumPromotions == 0)
+  if (Opts.sample_profile_icp_max_prom == 0)
     return false;
   auto CalleeFunctionName = Candidate.CalleeSamples->getFunction();
   auto R = SymbolMap.find(CalleeFunctionName);
@@ -1045,7 +728,7 @@ bool SampleProfileLoader::tryPromoteAndInlineCandidate(
     return false;
 
   auto &CI = *Candidate.CallInstr;
-  if (!doesHistoryAllowICP(CI, R->second->getName()))
+  if (!doesHistoryAllowICP(Opts, CI, R->second->getName()))
     return false;
 
   const char *Reason = "Callee function not available";
@@ -1061,8 +744,9 @@ bool SampleProfileLoader::tryPromoteAndInlineCandidate(
     // For promoted target, set its value with NOMORE_ICP_MAGICNUM count
     // in the value profile metadata so the target won't be promoted again.
     SmallVector<InstrProfValueData, 1> SortedCallTargets = {InstrProfValueData{
-        Function::getGUID(R->second->getName()), NOMORE_ICP_MAGICNUM}};
-    updateIDTMetaData(CI, SortedCallTargets, 0);
+        Function::getGUIDAssumingExternalLinkage(R->second->getName()),
+        NOMORE_ICP_MAGICNUM}};
+    updateIDTMetaData(Opts, CI, SortedCallTargets, 0);
 
     auto *DI = &pgo::promoteIndirectCall(
         CI, R->second, Candidate.CallsiteCount, Sum, false, ORE);
@@ -1105,12 +789,12 @@ bool SampleProfileLoader::shouldInlineColdCallee(CallBase &CallInst) {
   if (!ProfileSizeInline)
     return false;
 
-  Function *Callee = CallInst.getCalledFunction();
-  if (Callee == nullptr)
+  if (CallInst.getCalledFunction() == nullptr)
     return false;
 
-  InlineCost Cost = getInlineCost(CallInst, getInlineParams(), GetTTI(*Callee),
-                                  GetAC, GetTLI);
+  InlineCost Cost =
+      getInlineCost(CallInst, getInlineParams(CallInst.getContext()),
+                    GetTTI(*CallInst.getCaller()), GetAC, GetTLI);
 
   if (Cost.isNever())
     return false;
@@ -1118,7 +802,7 @@ bool SampleProfileLoader::shouldInlineColdCallee(CallBase &CallInst) {
   if (Cost.isAlways())
     return true;
 
-  return Cost.getCost() <= SampleColdCallSiteThreshold;
+  return Cost.getCost() <= InlineOpts.ColdCallSiteThreshold;
 }
 
 void SampleProfileLoader::emitOptimizationRemarksForInlineCandidates(
@@ -1141,6 +825,12 @@ void SampleProfileLoader::emitOptimizationRemarksForInlineCandidates(
 void SampleProfileLoader::findExternalInlineCandidate(
     CallBase *CB, const FunctionSamples *Samples,
     DenseSet<GlobalValue::GUID> &InlinedGUIDs, uint64_t Threshold) {
+  // Normally only functions defined outside this module need import hints.
+  // The targets of a deferred indirect call are an exception: another module
+  // that imports the caller must import them too, and no direct call to them
+  // may survive to create a summary edge.
+  bool IncludeLocalTargets = Opts.sample_profile_preserve_deferred_inlines &&
+                             CB && CB->isIndirectCall();
 
   // If ExternalInlineAdvisor(ReplayInlineAdvisor) wants to inline an external
   // function make sure it's imported
@@ -1148,8 +838,8 @@ void SampleProfileLoader::findExternalInlineCandidate(
     // Samples may not exist for replayed function, if so
     // just add the direct GUID and move on
     if (!Samples) {
-      InlinedGUIDs.insert(
-          Function::getGUID(CB->getCalledFunction()->getName()));
+      InlinedGUIDs.insert(Function::getGUIDAssumingExternalLinkage(
+          CB->getCalledFunction()->getName()));
       return;
     }
     // Otherwise, drop the threshold to import everything that we can
@@ -1167,7 +857,11 @@ void SampleProfileLoader::findExternalInlineCandidate(
   // For AutoFDO profile, retrieve candidate profiles by walking over
   // the nested inlinee profiles.
   if (!FunctionSamples::ProfileIsCS) {
-    Samples->findInlinedFunctions(InlinedGUIDs, SymbolMap, Threshold);
+    // Set threshold to zero to honor pre-inliner decision.
+    if (UsePreInlinerDecision)
+      Threshold = 0;
+    Samples->findInlinedFunctions(InlinedGUIDs, SymbolMap, Threshold,
+                                  IncludeLocalTargets);
     return;
   }
 
@@ -1191,20 +885,19 @@ void SampleProfileLoader::findExternalInlineCandidate(
     if (!PreInline && CalleeSample->getHeadSamplesEstimate() < Threshold)
       continue;
 
-    Function *Func = SymbolMap.lookup(CalleeSample->getFunction());
-    // Add to the import list only when it's defined out of module.
-    if (!Func || Func->isDeclaration())
-      InlinedGUIDs.insert(CalleeSample->getGUID());
+    // A pre-inlined context can have no samples. Unlike an external one, a
+    // local definition is then not worth importing into other modules.
+    FunctionSamples::addImportGUID(
+        InlinedGUIDs, SymbolMap, CalleeSample->getFunction(),
+        IncludeLocalTargets && CalleeSample->getTotalSamples());
 
     // Import hot CallTargets, which may not be available in IR because full
     // profile annotation cannot be done until backend compilation in ThinLTO.
     for (const auto &BS : CalleeSample->getBodySamples())
       for (const auto &TS : BS.second.getCallTargets())
-        if (TS.second > Threshold) {
-          const Function *Callee = SymbolMap.lookup(TS.first);
-          if (!Callee || Callee->isDeclaration())
-            InlinedGUIDs.insert(TS.first.getHashCode());
-        }
+        if (TS.second > Threshold)
+          FunctionSamples::addImportGUID(InlinedGUIDs, SymbolMap, TS.first,
+                                         IncludeLocalTargets);
 
     // Import hot child context profile associted with callees. Note that this
     // may have some overlap with the call target loop above, but doing this
@@ -1223,13 +916,13 @@ void SampleProfileLoader::findExternalInlineCandidate(
 /// find out callsites with corresponding inline instances.
 ///
 /// For such callsites,
-/// - If it is hot enough, inline the callsites and adds callsites of the callee
-///   into the caller. If the call is an indirect call, first promote
-///   it to direct call. Each indirect call is limited with a single target.
+/// - If a callsite is hot enough, inline it and add the callee's callsites
+///   to the caller. If the call is an indirect call, first promote
+///   it to a direct call. An indirect call can have multiple profiled targets.
 ///
-/// - If a callsite is not inlined, merge the its profile to the outline
-///   version (if --sample-profile-merge-inlinee is true), or scale the
-///   counters of standalone function based on the profile of inlined
+/// - After inlining finishes, merge profiles of remaining calls into their
+///   standalone functions (if --sample-profile-merge-inlinee is true), or scale
+///   the counters of the standalone function based on the profile of inlined
 ///   instances (if --sample-profile-merge-inlinee is false).
 ///
 ///   Later passes may consume the updated profiles.
@@ -1244,12 +937,11 @@ bool SampleProfileLoader::inlineHotFunctions(
   // ProfAccForSymsInList is used in callsiteIsHot. The assertion makes sure
   // Profile symbol list is ignored when profile-sample-accurate is on.
   assert((!ProfAccForSymsInList ||
-          (!ProfileSampleAccurate &&
+          (!Opts.profile_sample_accurate &&
            !F.hasFnAttribute("profile-sample-accurate"))) &&
          "ProfAccForSymsInList should be false when profile-sample-accurate "
          "is enabled");
 
-  MapVector<CallBase *, const FunctionSamples *> LocalNotInlinedCallSites;
   bool Changed = false;
   bool LocalChanged = true;
   while (LocalChanged) {
@@ -1267,9 +959,6 @@ bool SampleProfileLoader::inlineHotFunctions(
               assert((!FunctionSamples::UseMD5 || FS->GUIDToFuncNameMap) &&
                      "GUIDToFuncNameMap has to be populated");
               AllCandidates.push_back(CB);
-              if (FS->getHeadSamplesEstimate() > 0 ||
-                  FunctionSamples::ProfileIsCS)
-                LocalNotInlinedCallSites.insert({CB, FS});
               if (callsiteIsHot(FS, PSI, ProfAccForSymsInList))
                 Hot = true;
               else if (shouldInlineColdCallee(*CB))
@@ -1290,8 +979,11 @@ bool SampleProfileLoader::inlineHotFunctions(
     }
     for (CallBase *I : CIS) {
       Function *CalledFunction = I->getCalledFunction();
-      InlineCandidate Candidate = {I, LocalNotInlinedCallSites.lookup(I),
-                                   0 /* dummy count */,
+      const FunctionSamples *CalleeSamples = findCalleeFunctionSamples(*I);
+      if (CalleeSamples && !FunctionSamples::ProfileIsCS &&
+          CalleeSamples->getHeadSamplesEstimate() == 0)
+        CalleeSamples = nullptr;
+      InlineCandidate Candidate = {I, CalleeSamples, 0 /* dummy count */,
                                    1.0 /* dummy distribution factor */};
       // Do not inline recursive calls.
       if (CalledFunction == &F)
@@ -1310,14 +1002,15 @@ bool SampleProfileLoader::inlineHotFunctions(
 
           Candidate = {I, FS, FS->getHeadSamplesEstimate(), 1.0};
           if (tryPromoteAndInlineCandidate(F, Candidate, SumOrigin, Sum)) {
-            LocalNotInlinedCallSites.erase(I);
             LocalChanged = true;
+          } else if (Candidate.CallInstr != I) {
+            // Promotion changes the IR even if the direct call is not inlined.
+            Changed = true;
           }
         }
       } else if (CalledFunction && CalledFunction->getSubprogram() &&
                  !CalledFunction->isDeclaration()) {
         if (tryInlineCandidate(Candidate)) {
-          LocalNotInlinedCallSites.erase(I);
           LocalChanged = true;
         }
       } else if (LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink) {
@@ -1332,7 +1025,7 @@ bool SampleProfileLoader::inlineHotFunctions(
   // For CS profile, profile for not inlined context will be merged when
   // base profile is being retrieved.
   if (!FunctionSamples::ProfileIsCS)
-    promoteMergeNotInlinedContextSamples(LocalNotInlinedCallSites, F);
+    promoteMergeNotInlinedContextSamples(collectNotInlinedCallSites(F), F);
   return Changed;
 }
 
@@ -1340,7 +1033,7 @@ bool SampleProfileLoader::tryInlineCandidate(
     InlineCandidate &Candidate, SmallVector<CallBase *, 8> *InlinedCallSites) {
   // Do not attempt to inline a candidate if
   // --disable-sample-loader-inlining is true.
-  if (DisableSampleLoaderInlining)
+  if (DisableSampleProfileInlining)
     return false;
 
   CallBase &CB = *Candidate.CallInstr;
@@ -1374,8 +1067,7 @@ bool SampleProfileLoader::tryInlineCandidate(
   // Now populate the list of newly exposed call sites.
   if (InlinedCallSites) {
     InlinedCallSites->clear();
-    for (auto &I : IFI.InlinedCallSites)
-      InlinedCallSites->push_back(I);
+    llvm::append_range(*InlinedCallSites, IFI.InlinedCallSites);
   }
 
   if (FunctionSamples::ProfileIsCS)
@@ -1455,18 +1147,19 @@ SampleProfileLoader::shouldInlineCandidate(InlineCandidate &Candidate) {
     return *ReplayCost;
   // Adjust threshold based on call site hotness, only do this for callsite
   // prioritized inliner because otherwise cost-benefit check is done earlier.
-  int SampleThreshold = SampleColdCallSiteThreshold;
+  int SampleThreshold = InlineOpts.ColdCallSiteThreshold;
   if (CallsitePrioritizedInline) {
     if (Candidate.CallsiteCount > PSI->getHotCountThreshold())
-      SampleThreshold = SampleHotCallSiteThreshold;
+      SampleThreshold = InlineOpts.HotCallSiteThreshold;
     else if (!ProfileSizeInline)
       return InlineCost::getNever("cold callsite");
   }
 
+  Function *Caller = Candidate.CallInstr->getCaller();
   Function *Callee = Candidate.CallInstr->getCalledFunction();
   assert(Callee && "Expect a definition for inline candidate of direct call");
 
-  InlineParams Params = getInlineParams();
+  InlineParams Params = getInlineParams(Caller->getContext());
   // We will ignore the threshold from inline cost, so always get full cost.
   Params.ComputeFullInlineCost = true;
   Params.AllowRecursiveCall = AllowRecursiveInline;
@@ -1477,7 +1170,7 @@ SampleProfileLoader::shouldInlineCandidate(InlineCandidate &Candidate) {
   // The acutal cost does not matter because we only checks isNever() to
   // see if it is legal to inline the callsite.
   InlineCost Cost = getInlineCost(*Candidate.CallInstr, Callee, Params,
-                                  GetTTI(*Callee), GetAC, GetTLI);
+                                  GetTTI(*Caller), GetAC, GetTLI);
 
   // Honor always inline and never inline from call analyzer
   if (Cost.isNever() || Cost.isAlways())
@@ -1502,10 +1195,11 @@ SampleProfileLoader::shouldInlineCandidate(InlineCandidate &Candidate) {
       return InlineCost::getAlways("preinliner");
   }
 
-  // For old FDO inliner, we inline the call site as long as cost is not
-  // "Never". The cost-benefit check is done earlier.
+  // For old FDO inliner, we inline the call site if it is below hot threshold,
+  // even if the function is hot based on sample profile data. This is to
+  // prevent huge functions from being inlined.
   if (!CallsitePrioritizedInline) {
-    return InlineCost::get(Cost.getCost(), INT_MAX);
+    return InlineCost::get(Cost.getCost(), InlineOpts.HotCallSiteThreshold);
   }
 
   // Otherwise only use the cost from call analyzer, but overwite threshold with
@@ -1518,7 +1212,7 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
   // ProfAccForSymsInList is used in callsiteIsHot. The assertion makes sure
   // Profile symbol list is ignored when profile-sample-accurate is on.
   assert((!ProfAccForSymsInList ||
-          (!ProfileSampleAccurate &&
+          (!Opts.profile_sample_accurate &&
            !F.hasFnAttribute("profile-sample-accurate"))) &&
          "ProfAccForSymsInList should be false when profile-sample-accurate "
          "is enabled");
@@ -1528,11 +1222,8 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
   CandidateQueue CQueue;
   InlineCandidate NewCandidate;
   for (auto &BB : F) {
-    for (auto &I : BB) {
-      auto *CB = dyn_cast<CallBase>(&I);
-      if (!CB)
-        continue;
-      if (getInlineCandidate(&NewCandidate, CB))
+    for (CallBase &CB : make_isa_range<CallBase>(BB)) {
+      if (getInlineCandidate(&NewCandidate, &CB))
         CQueue.push(NewCandidate);
     }
   }
@@ -1541,16 +1232,17 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
   // though cost of each inline candidate already accounts for callee size,
   // because with top-down inlining, we can grow inliner size significantly
   // with large number of smaller inlinees each pass the cost check.
-  assert(ProfileInlineLimitMax >= ProfileInlineLimitMin &&
+  assert(InlineOpts.LimitMax >= InlineOpts.LimitMin &&
          "Max inline size limit should not be smaller than min inline size "
          "limit.");
-  unsigned SizeLimit = F.getInstructionCount() * ProfileInlineGrowthLimit;
-  SizeLimit = std::min(SizeLimit, (unsigned)ProfileInlineLimitMax);
-  SizeLimit = std::max(SizeLimit, (unsigned)ProfileInlineLimitMin);
+  unsigned SizeLimit = F.getInstructionCount() * InlineOpts.GrowthLimit;
+  SizeLimit = std::min(SizeLimit, InlineOpts.LimitMax);
+  SizeLimit = std::max(SizeLimit, InlineOpts.LimitMin);
   if (ExternalInlineAdvisor)
     SizeLimit = std::numeric_limits<unsigned>::max();
 
-  MapVector<CallBase *, const FunctionSamples *> LocalNotInlinedCallSites;
+  SmallVector<std::pair<CallBase *, const FunctionSamples *>, 8>
+      LocalNotInlinedCallSites;
 
   // Perform iterative BFS call site prioritized inlining
   bool Changed = false;
@@ -1581,9 +1273,17 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
         // ICP isn't introducing excessive speculative checks even if individual
         // target looks beneficial to promote and inline. That means we should
         // only do ICP when there's a small number dominant targets.
-        if (ICPCount >= ProfileICPRelativeHotnessSkip &&
-            EntryCountDistributed * 100 < SumOrigin * ProfileICPRelativeHotness)
+        if (!PSI->isHotCount(EntryCountDistributed))
           break;
+        if (ICPCount >= Opts.sample_profile_icp_relative_hotness_skip &&
+            EntryCountDistributed * 100 <
+                SumOrigin * Opts.sample_profile_icp_relative_hotness) {
+          // Keep hot rejected targets' profiles for their outlined definitions.
+          // Recovering samples does not require promoting the indirect call.
+          if (!ContextTracker)
+            LocalNotInlinedCallSites.emplace_back(I, FS);
+          continue;
+        }
         // TODO: Fix CallAnalyzer to handle all indirect calls.
         // For indirect call, we don't run CallAnalyzer to get InlineCost
         // before actual inlining. This is because we could see two different
@@ -1591,8 +1291,6 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
         // it's expecting matching parameter type on both caller and callee
         // side. See example from PR18962 for the triggering cases (the bug was
         // fixed, but we generate different types).
-        if (!PSI->isHotCount(EntryCountDistributed))
-          break;
         SmallVector<CallBase *, 8> InlinedCallSites;
         // Attach function profile for promoted indirect callee, and update
         // call site count for the promoted inline candidate too.
@@ -1606,8 +1304,11 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
           }
           ICPCount++;
           Changed = true;
-        } else if (!ContextTracker) {
-          LocalNotInlinedCallSites.insert({I, FS});
+        } else {
+          // Promotion changes the IR even if the direct call is not inlined.
+          Changed |= Candidate.CallInstr != I;
+          if (!ContextTracker)
+            LocalNotInlinedCallSites.emplace_back(I, FS);
         }
       }
     } else if (CalledFunction && CalledFunction->getSubprogram() &&
@@ -1620,7 +1321,7 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
         }
         Changed = true;
       } else if (!ContextTracker) {
-        LocalNotInlinedCallSites.insert({I, Candidate.CalleeSamples});
+        LocalNotInlinedCallSites.emplace_back(I, Candidate.CalleeSamples);
       }
     } else if (LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink) {
       findExternalInlineCandidate(I, findCalleeFunctionSamples(*I),
@@ -1630,9 +1331,9 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
   }
 
   if (!CQueue.empty()) {
-    if (SizeLimit == (unsigned)ProfileInlineLimitMax)
+    if (SizeLimit == InlineOpts.LimitMax)
       ++NumCSInlinedHitMaxLimit;
-    else if (SizeLimit == (unsigned)ProfileInlineLimitMin)
+    else if (SizeLimit == InlineOpts.LimitMin)
       ++NumCSInlinedHitMinLimit;
     else
       ++NumCSInlinedHitGrowthLimit;
@@ -1645,14 +1346,56 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
   return Changed;
 }
 
+// Inspect surviving calls after all iterations. Promoted targets are handled
+// by any direct calls that remain, so exclude them from the indirect fallback.
+SmallVector<std::pair<CallBase *, const FunctionSamples *>, 8>
+SampleProfileLoader::collectNotInlinedCallSites(Function &F) const {
+  SmallVector<std::pair<CallBase *, const FunctionSamples *>, 8> CallSites;
+  const bool IsThinPreLink = LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink;
+  for (CallBase &CB : make_isa_range<CallBase>(instructions(F))) {
+    if (isa<IntrinsicInst>(CB))
+      continue;
+    if (CB.getCalledFunction()) {
+      if (const FunctionSamples *FS = findCalleeFunctionSamples(CB);
+          FS && FS->getHeadSamplesEstimate() > 0)
+        CallSites.emplace_back(&CB, FS);
+      continue;
+    }
+    // Pre-link leaves indirect-call promotion to the backend.
+    if (IsThinPreLink || !CB.isIndirectCall())
+      continue;
+    uint64_t Sum = 0;
+    auto CalleeSamples = findIndirectCallFunctionSamples(CB, Sum);
+    if (CalleeSamples.empty())
+      continue;
+    // Recovery needs the full history, even if the promotion limit was lowered.
+    auto PromotedTargets = getPromotedCallTargets(CB);
+    for (const FunctionSamples *FS : CalleeSamples) {
+      const Function *Callee = SymbolMap.lookup(FS->getFunction());
+      if (!Callee || FS->getHeadSamplesEstimate() == 0)
+        continue;
+      const auto GUID =
+          Function::getGUIDAssumingExternalLinkage(Callee->getName());
+      if (!llvm::is_contained(PromotedTargets, GUID))
+        CallSites.emplace_back(&CB, FS);
+    }
+  }
+  return CallSites;
+}
+
 void SampleProfileLoader::promoteMergeNotInlinedContextSamples(
-    MapVector<CallBase *, const FunctionSamples *> NonInlinedCallSites,
+    ArrayRef<std::pair<CallBase *, const FunctionSamples *>>
+        NonInlinedCallSites,
     const Function &F) {
   // Accumulate not inlined callsite information into notInlinedSamples
   for (const auto &Pair : NonInlinedCallSites) {
     CallBase *I = Pair.first;
+    const FunctionSamples *FS = Pair.second;
     Function *Callee = I->getCalledFunction();
-    if (!Callee || Callee->isDeclaration())
+    if (!Callee && I->isIndirectCall())
+      Callee = SymbolMap.lookup(FS->getFunction());
+    // Do not merge a recursive context into the profile that owns it.
+    if (!Callee || Callee->isDeclaration() || Callee == &F)
       continue;
 
     ORE->emit(
@@ -1662,7 +1405,6 @@ void SampleProfileLoader::promoteMergeNotInlinedContextSamples(
         << "' into '" << ore::NV("Caller", &F) << "'");
 
     ++NumCSNotInlined;
-    const FunctionSamples *FS = Pair.second;
     if (FS->getTotalSamples() == 0 && FS->getHeadSamplesEstimate() == 0) {
       continue;
     }
@@ -1694,7 +1436,7 @@ void SampleProfileLoader::promoteMergeNotInlinedContextSamples(
               FunctionId(FunctionSamples::getCanonicalFnName(Callee->getName()))];
         OutlineFS->merge(*FS, 1);
         // Set outlined profile to be synthetic to not bias the inliner.
-        OutlineFS->SetContextSynthetic();
+        OutlineFS->setContextSynthetic();
       }
     } else {
       auto pair =
@@ -1708,7 +1450,7 @@ void SampleProfileLoader::promoteMergeNotInlinedContextSamples(
 static SmallVector<InstrProfValueData, 2>
 GetSortedValueDataFromCallTargets(const SampleRecord::CallTargetMap &M) {
   SmallVector<InstrProfValueData, 2> R;
-  for (const auto &I : SampleRecord::SortCallTargets(M)) {
+  for (const auto &I : SampleRecord::sortCallTargets(M)) {
     R.emplace_back(
         InstrProfValueData{I.first.getHashCode(), I.second});
   }
@@ -1768,14 +1510,17 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
             }
           }
           if (Sum)
-            updateIDTMetaData(I, SortedCallTargets, Sum);
-          else if (OverwriteExistingWeights)
+            updateIDTMetaData(Opts, I, SortedCallTargets, Sum);
+          else if (Opts.overwrite_existing_weights)
             I.setMetadata(LLVMContext::MD_prof, nullptr);
         } else if (!isa<IntrinsicInst>(&I)) {
-          setBranchWeights(I, {static_cast<uint32_t>(BlockWeights[BB])});
+          setBranchWeights(
+              I, ArrayRef<uint32_t>{static_cast<uint32_t>(BlockWeights[BB])},
+              /*IsExpected=*/false);
         }
       }
-    } else if (OverwriteExistingWeights || ProfileSampleBlockAccurate) {
+    } else if (Opts.overwrite_existing_weights ||
+               Opts.profile_sample_block_accurate) {
       // Set profile metadata (possibly annotated by LTO prelink) to zero or
       // clear it for cold code.
       for (auto &I : *BB) {
@@ -1783,7 +1528,8 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
           if (cast<CallBase>(I).isIndirectCall()) {
             I.setMetadata(LLVMContext::MD_prof, nullptr);
           } else {
-            setBranchWeights(I, {uint32_t(0)});
+            setBranchWeights(I, ArrayRef<uint32_t>{uint32_t(0)},
+                             /*IsExpected=*/false);
           }
         }
       }
@@ -1792,7 +1538,7 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
     Instruction *TI = BB->getTerminator();
     if (TI->getNumSuccessors() == 1)
       continue;
-    if (!isa<BranchInst>(TI) && !isa<SwitchInst>(TI) &&
+    if (!isa<CondBrInst>(TI) && !isa<SwitchInst>(TI) &&
         !isa<IndirectBrInst>(TI))
       continue;
 
@@ -1826,13 +1572,15 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
       // if needed. Sample counts in profiles are 64-bit unsigned values,
       // but internally branch weights are expressed as 32-bit values.
       if (Weight > std::numeric_limits<uint32_t>::max()) {
-        LLVM_DEBUG(dbgs() << " (saturated due to uint32_t overflow)");
+        LLVM_DEBUG(dbgs() << " (saturated due to uint32_t overflow)\n");
         Weight = std::numeric_limits<uint32_t>::max();
       }
       if (!SampleProfileUseProfi) {
         // Weight is added by one to avoid propagation errors introduced by
         // 0 weights.
-        Weights.push_back(static_cast<uint32_t>(Weight + 1));
+        Weights.push_back(static_cast<uint32_t>(
+            Weight == std::numeric_limits<uint32_t>::max() ? Weight
+                                                           : Weight + 1));
       } else {
         // Profi creates proper weights that do not require "+1" adjustments but
         // we evenly split the weight among branches with the same destination.
@@ -1845,7 +1593,7 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
       if (Weight != 0) {
         if (Weight > MaxWeight) {
           MaxWeight = Weight;
-          MaxDestInst = Succ->getFirstNonPHIOrDbgOrLifetime();
+          MaxDestInst = &*Succ->getFirstNonPHIOrLifetime();
         }
       }
     }
@@ -1861,17 +1609,17 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
     // does not need to set it. With OverwriteExistingWeights, Blocks with zero
     // weight should have their existing metadata (possibly annotated by LTO
     // prelink) cleared.
-    if (MaxWeight > 0 &&
-        (!TI->extractProfTotalWeight(TempWeight) || OverwriteExistingWeights)) {
+    if (MaxWeight > 0 && (!TI->extractProfTotalWeight(TempWeight) ||
+                          Opts.overwrite_existing_weights)) {
       LLVM_DEBUG(dbgs() << "SUCCESS. Found non-zero weights.\n");
-      setBranchWeights(*TI, Weights);
+      setBranchWeights(*TI, Weights, /*IsExpected=*/false);
       ORE->emit([&]() {
         return OptimizationRemark(DEBUG_TYPE, "PopularDest", MaxDestInst)
                << "most popular destination for conditional branches at "
                << ore::NV("CondBranchesLoc", BranchLoc);
       });
     } else {
-      if (OverwriteExistingWeights) {
+      if (Opts.overwrite_existing_weights) {
         TI->setMetadata(LLVMContext::MD_prof, nullptr);
         LLVM_DEBUG(dbgs() << "CLEARED. All branch weights are zero.\n");
       } else {
@@ -1891,15 +1639,22 @@ bool SampleProfileLoader::emitAnnotations(Function &F) {
   bool Changed = false;
 
   if (FunctionSamples::ProfileIsProbeBased) {
-    if (!ProbeManager->profileIsValid(F, *Samples)) {
+    LLVM_DEBUG({
+      if (!ProbeManager->getDesc(F))
+        dbgs() << "Probe descriptor missing for Function " << F.getName()
+               << "\n";
+    });
+
+    if (ProbeManager->profileIsValid(F, *Samples)) {
+      ++NumMatchedProfile;
+    } else {
+      ++NumMismatchedProfile;
       LLVM_DEBUG(
           dbgs() << "Profile is invalid due to CFG mismatch for Function "
                  << F.getName() << "\n");
-      ++NumMismatchedProfile;
       if (!SalvageStaleProfile)
         return false;
     }
-    ++NumMatchedProfile;
   } else {
     if (getFunctionLoc(F) == 0)
       return false;
@@ -1949,11 +1704,11 @@ SampleProfileLoader::buildFunctionOrder(Module &M, LazyCallGraph &CG) {
   std::vector<Function *> FunctionOrderList;
   FunctionOrderList.reserve(M.size());
 
-  if (!ProfileTopDownLoad && UseProfiledCallGraph)
+  if (!Opts.sample_profile_top_down_load && Opts.use_profiled_call_graph)
     errs() << "WARNING: -use-profiled-call-graph ignored, should be used "
               "together with -sample-profile-top-down-load.\n";
 
-  if (!ProfileTopDownLoad) {
+  if (!Opts.sample_profile_top_down_load) {
     if (ProfileMergeInlinee) {
       // Disable ProfileMergeInlinee if profile is not loaded in top down order,
       // because the profile for a function may be used for the profile
@@ -1969,8 +1724,7 @@ SampleProfileLoader::buildFunctionOrder(Module &M, LazyCallGraph &CG) {
     return FunctionOrderList;
   }
 
-  if (UseProfiledCallGraph || (FunctionSamples::ProfileIsCS &&
-                               !UseProfiledCallGraph.getNumOccurrences())) {
+  if (Opts.use_profiled_call_graph) {
     // Use profiled call edges to augment the top-down order. There are cases
     // that the top-down order computed based on the static call graph doesn't
     // reflect real execution order. For example
@@ -2023,32 +1777,28 @@ SampleProfileLoader::buildFunctionOrder(Module &M, LazyCallGraph &CG) {
     scc_iterator<ProfiledCallGraph *> CGI = scc_begin(ProfiledCG.get());
     while (!CGI.isAtEnd()) {
       auto Range = *CGI;
-      if (SortProfiledSCC) {
+      if (InlineOpts.SortProfiledSCC) {
         // Sort nodes in one SCC based on callsite hotness.
         scc_member_iterator<ProfiledCallGraph *> SI(*CGI);
         Range = *SI;
       }
       for (auto *Node : Range) {
+        // MemProf clones share the profiled call graph node of their original
+        // function. Push them in reverse before F so that after reversing
+        // FunctionOrderList, F is processed first followed by its clones in
+        // module order.
+        if (auto It = MemProfClones.find(Node->Name); It != MemProfClones.end())
+          for (Function *Clone : reverse(It->second))
+            FunctionOrderList.push_back(Clone);
         Function *F = SymbolMap.lookup(Node->Name);
         if (F && !skipProfileForFunction(*F))
           FunctionOrderList.push_back(F);
       }
       ++CGI;
     }
-  } else {
-    CG.buildRefSCCs();
-    for (LazyCallGraph::RefSCC &RC : CG.postorder_ref_sccs()) {
-      for (LazyCallGraph::SCC &C : RC) {
-        for (LazyCallGraph::Node &N : C) {
-          Function &F = N.getFunction();
-          if (!skipProfileForFunction(F))
-            FunctionOrderList.push_back(&F);
-        }
-      }
-    }
-  }
-
-  std::reverse(FunctionOrderList.begin(), FunctionOrderList.end());
+    std::reverse(FunctionOrderList.begin(), FunctionOrderList.end());
+  } else
+    buildTopDownFuncOrder(CG, FunctionOrderList);
 
   LLVM_DEBUG({
     dbgs() << "Function processing order:\n";
@@ -2063,6 +1813,8 @@ SampleProfileLoader::buildFunctionOrder(Module &M, LazyCallGraph &CG) {
 bool SampleProfileLoader::doInitialization(Module &M,
                                            FunctionAnalysisManager *FAM) {
   auto &Ctx = M.getContext();
+  InlineOpts =
+      SampleProfileLoaderPass::getInlineOptions(Ctx.getLibraryOptions(), {});
 
   auto ReaderOrErr = SampleProfileReader::create(
       Filename, Ctx, *FS, FSDiscriminatorPass::Base, RemappingFilename);
@@ -2084,32 +1836,28 @@ bool SampleProfileLoader::doInitialization(Module &M,
 
   PSL = Reader->getProfileSymbolList();
 
-  // While profile-sample-accurate is on, ignore symbol list.
-  ProfAccForSymsInList =
-      ProfileAccurateForSymsInList && PSL && !ProfileSampleAccurate;
-  if (ProfAccForSymsInList) {
-    NamesInProfile.clear();
-    GUIDsInProfile.clear();
-    if (auto NameTable = Reader->getNameTable()) {
-      if (FunctionSamples::UseMD5) {
-        for (auto Name : *NameTable)
-          GUIDsInProfile.insert(Name.getHashCode());
-      } else {
-        for (auto Name : *NameTable)
-          NamesInProfile.insert(Name.stringRef());
-      }
-    }
-    CoverageTracker.setProfAccForSymsInList(true);
-  }
+  DisableSampleProfileInlining =
+      !valueOr(Opts.sample_loader_inlining, !DisableSampleProfileInlining);
 
-  if (FAM && !ProfileInlineReplayFile.empty()) {
+  if (UseFlattenedProfile)
+    ProfileConverter::flattenProfile(Reader->getProfiles(),
+                                     Reader->profileIsCS());
+
+  // While profile-sample-accurate is on, ignore symbol list.
+  ProfAccForSymsInList = Opts.profile_accurate_for_symsinlist && PSL &&
+                         !Opts.profile_sample_accurate;
+  if (ProfAccForSymsInList)
+    CoverageTracker.setProfAccForSymsInList(true);
+
+  if (FAM && !Opts.sample_profile_inline_replay.empty()) {
     ExternalInlineAdvisor = getReplayInlineAdvisor(
         M, *FAM, Ctx, /*OriginalAdvisor=*/nullptr,
-        ReplayInlinerSettings{ProfileInlineReplayFile,
-                              ProfileInlineReplayScope,
-                              ProfileInlineReplayFallback,
-                              {ProfileInlineReplayFormat}},
-        /*EmitRemarks=*/false, InlineContext{LTOPhase, InlinePass::ReplaySampleProfileInliner});
+        ReplayInlinerSettings{Opts.sample_profile_inline_replay,
+                              Opts.sample_profile_inline_replay_scope,
+                              Opts.sample_profile_inline_replay_fallback,
+                              {Opts.sample_profile_inline_replay_format}},
+        /*EmitRemarks=*/false,
+        InlineContext{LTOPhase, InlinePass::ReplaySampleProfileInliner});
   }
 
   // Apply tweaks if context-sensitive or probe-based profile is available.
@@ -2122,27 +1870,23 @@ bool SampleProfileLoader::doInitialization(Module &M,
     if (!EnableExtTspBlockPlacement.getNumOccurrences())
       EnableExtTspBlockPlacement = true;
     // Enable priority-base inliner and size inline by default for CSSPGO.
-    if (!ProfileSizeInline.getNumOccurrences())
-      ProfileSizeInline = true;
-    if (!CallsitePrioritizedInline.getNumOccurrences())
-      CallsitePrioritizedInline = true;
+    ProfileSizeInline = valueOr(Opts.sample_profile_inline_size, true);
+    CallsitePrioritizedInline =
+        valueOr(Opts.sample_profile_prioritized_inline, true);
     // For CSSPGO, we also allow recursive inline to best use context profile.
-    if (!AllowRecursiveInline.getNumOccurrences())
-      AllowRecursiveInline = true;
+    AllowRecursiveInline = valueOr(Opts.sample_profile_recursive_inline, true);
 
-    if (Reader->profileIsPreInlined()) {
-      if (!UsePreInlinerDecision.getNumOccurrences())
-        UsePreInlinerDecision = true;
-    }
+    if (Reader->profileIsPreInlined())
+      UsePreInlinerDecision = valueOr(Opts.sample_profile_use_preinliner, true);
 
     // Enable stale profile matching by default for probe-based profile.
     // Currently the matching relies on if the checksum mismatch is detected,
     // which is currently only available for pseudo-probe mode. Removing the
     // checksum check could cause regressions for some cases, so further tuning
     // might be needed if we want to enable it for all cases.
-    if (Reader->profileIsProbeBased() &&
-        !SalvageStaleProfile.getNumOccurrences()) {
-      SalvageStaleProfile = true;
+    if (Reader->profileIsProbeBased()) {
+      SalvageStaleProfile = valueOr(Opts.salvage_stale_profile, true);
+      SalvageUnusedProfile = valueOr(Opts.salvage_unused_profile, true);
     }
 
     if (!Reader->profileIsCS()) {
@@ -2150,10 +1894,12 @@ bool SampleProfileLoader::doInitialization(Module &M,
       // inliner since the contexts in the profile are either all from inlining
       // in the prevoius build or pre-computed by the preinliner with a size
       // cap, thus they are bounded.
-      if (!ProfileInlineLimitMin.getNumOccurrences())
-        ProfileInlineLimitMin = std::numeric_limits<unsigned>::max();
-      if (!ProfileInlineLimitMax.getNumOccurrences())
-        ProfileInlineLimitMax = std::numeric_limits<unsigned>::max();
+      InlineOpts.LimitMin = Opts.sample_profile_inline_limit_min.value_or(
+          std::numeric_limits<unsigned>::max());
+      InlineOpts.LimitMax =
+          std::max(Opts.sample_profile_inline_limit_max.value_or(
+                       std::numeric_limits<unsigned>::max()),
+                   InlineOpts.LimitMin);
     }
   }
 
@@ -2175,538 +1921,94 @@ bool SampleProfileLoader::doInitialization(Module &M,
     }
   }
 
-  if (ReportProfileStaleness || PersistProfileStaleness ||
+  if (Opts.report_profile_staleness || Opts.persist_profile_staleness ||
       SalvageStaleProfile) {
-    MatchingManager =
-        std::make_unique<SampleProfileMatcher>(M, *Reader, ProbeManager.get());
+    MatchingManager = std::make_unique<SampleProfileMatcher>(
+        Opts, M, *Reader, CG, ProbeManager.get(), LTOPhase, SymbolMap, PSL,
+        FuncNameToProfNameMap, SalvageStaleProfile, SalvageUnusedProfile);
   }
 
   return true;
 }
 
-void SampleProfileMatcher::findIRAnchors(
-    const Function &F, std::map<LineLocation, StringRef> &IRAnchors) {
-  // For inlined code, recover the original callsite and callee by finding the
-  // top-level inline frame. e.g. For frame stack "main:1 @ foo:2 @ bar:3", the
-  // top-level frame is "main:1", the callsite is "1" and the callee is "foo".
-  auto FindTopLevelInlinedCallsite = [](const DILocation *DIL) {
-    assert((DIL && DIL->getInlinedAt()) && "No inlined callsite");
-    const DILocation *PrevDIL = nullptr;
-    do {
-      PrevDIL = DIL;
-      DIL = DIL->getInlinedAt();
-    } while (DIL->getInlinedAt());
-
-    LineLocation Callsite = FunctionSamples::getCallSiteIdentifier(DIL);
-    StringRef CalleeName = PrevDIL->getSubprogramLinkageName();
-    return std::make_pair(Callsite, CalleeName);
-  };
-
-  auto GetCanonicalCalleeName = [](const CallBase *CB) {
-    StringRef CalleeName = UnknownIndirectCallee;
-    if (Function *Callee = CB->getCalledFunction())
-      CalleeName = FunctionSamples::getCanonicalFnName(Callee->getName());
-    return CalleeName;
-  };
-
-  // Extract profile matching anchors in the IR.
-  for (auto &BB : F) {
-    for (auto &I : BB) {
-      DILocation *DIL = I.getDebugLoc();
-      if (!DIL)
-        continue;
-
-      if (FunctionSamples::ProfileIsProbeBased) {
-        if (auto Probe = extractProbe(I)) {
-          // Flatten inlined IR for the matching.
-          if (DIL->getInlinedAt()) {
-            IRAnchors.emplace(FindTopLevelInlinedCallsite(DIL));
-          } else {
-            // Use empty StringRef for basic block probe.
-            StringRef CalleeName;
-            if (const auto *CB = dyn_cast<CallBase>(&I)) {
-              // Skip the probe inst whose callee name is "llvm.pseudoprobe".
-              if (!isa<IntrinsicInst>(&I))
-                CalleeName = GetCanonicalCalleeName(CB);
-            }
-            IRAnchors.emplace(LineLocation(Probe->Id, 0), CalleeName);
-          }
-        }
-      } else {
-        // TODO: For line-number based profile(AutoFDO), currently only support
-        // find callsite anchors. In future, we need to parse all the non-call
-        // instructions to extract the line locations for profile matching.
-        if (!isa<CallBase>(&I) || isa<IntrinsicInst>(&I))
-          continue;
-
-        if (DIL->getInlinedAt()) {
-          IRAnchors.emplace(FindTopLevelInlinedCallsite(DIL));
-        } else {
-          LineLocation Callsite = FunctionSamples::getCallSiteIdentifier(DIL);
-          StringRef CalleeName = GetCanonicalCalleeName(dyn_cast<CallBase>(&I));
-          IRAnchors.emplace(Callsite, CalleeName);
-        }
-      }
-    }
-  }
-}
-
-void SampleProfileMatcher::findProfileAnchors(
-    const FunctionSamples &FS,
-    std::map<LineLocation, std::unordered_set<FunctionId>> &ProfileAnchors) {
-  auto isInvalidLineOffset = [](uint32_t LineOffset) {
-    return LineOffset & 0x8000;
-  };
-
-  for (const auto &I : FS.getBodySamples()) {
-    const LineLocation &Loc = I.first;
-    if (isInvalidLineOffset(Loc.LineOffset))
-      continue;
-    for (const auto &I : I.second.getCallTargets()) {
-      auto Ret = ProfileAnchors.try_emplace(Loc,
-                                            std::unordered_set<FunctionId>());
-      Ret.first->second.insert(I.first);
-    }
-  }
-
-  for (const auto &I : FS.getCallsiteSamples()) {
-    const LineLocation &Loc = I.first;
-    if (isInvalidLineOffset(Loc.LineOffset))
-      continue;
-    const auto &CalleeMap = I.second;
-    for (const auto &I : CalleeMap) {
-      auto Ret = ProfileAnchors.try_emplace(Loc,
-                                            std::unordered_set<FunctionId>());
-      Ret.first->second.insert(I.first);
-    }
-  }
-}
-
-// Call target name anchor based profile fuzzy matching.
-// Input:
-// For IR locations, the anchor is the callee name of direct callsite; For
-// profile locations, it's the call target name for BodySamples or inlinee's
-// profile name for CallsiteSamples.
-// Matching heuristic:
-// First match all the anchors in lexical order, then split the non-anchor
-// locations between the two anchors evenly, first half are matched based on the
-// start anchor, second half are matched based on the end anchor.
-// For example, given:
-// IR locations:      [1, 2(foo), 3, 5, 6(bar), 7]
-// Profile locations: [1, 2, 3(foo), 4, 7, 8(bar), 9]
-// The matching gives:
-//   [1,    2(foo), 3,  5,  6(bar), 7]
-//    |     |       |   |     |     |
-//   [1, 2, 3(foo), 4,  7,  8(bar), 9]
-// The output mapping: [2->3, 3->4, 5->7, 6->8, 7->9].
-void SampleProfileMatcher::runStaleProfileMatching(
-    const Function &F, const std::map<LineLocation, StringRef> &IRAnchors,
-    const std::map<LineLocation, std::unordered_set<FunctionId>>
-        &ProfileAnchors,
-    LocToLocMap &IRToProfileLocationMap) {
-  LLVM_DEBUG(dbgs() << "Run stale profile matching for " << F.getName()
-                    << "\n");
-  assert(IRToProfileLocationMap.empty() &&
-         "Run stale profile matching only once per function");
-
-  std::unordered_map<FunctionId, std::set<LineLocation>>
-      CalleeToCallsitesMap;
-  for (const auto &I : ProfileAnchors) {
-    const auto &Loc = I.first;
-    const auto &Callees = I.second;
-    // Filter out possible indirect calls, use direct callee name as anchor.
-    if (Callees.size() == 1) {
-      FunctionId CalleeName = *Callees.begin();
-      const auto &Candidates = CalleeToCallsitesMap.try_emplace(
-          CalleeName, std::set<LineLocation>());
-      Candidates.first->second.insert(Loc);
-    }
-  }
-
-  auto InsertMatching = [&](const LineLocation &From, const LineLocation &To) {
-    // Skip the unchanged location mapping to save memory.
-    if (From != To)
-      IRToProfileLocationMap.insert({From, To});
-  };
-
-  // Use function's beginning location as the initial anchor.
-  int32_t LocationDelta = 0;
-  SmallVector<LineLocation> LastMatchedNonAnchors;
-
-  for (const auto &IR : IRAnchors) {
-    const auto &Loc = IR.first;
-    auto CalleeName = IR.second;
-    bool IsMatchedAnchor = false;
-    // Match the anchor location in lexical order.
-    if (!CalleeName.empty()) {
-      auto CandidateAnchors = CalleeToCallsitesMap.find(
-          getRepInFormat(CalleeName));
-      if (CandidateAnchors != CalleeToCallsitesMap.end() &&
-          !CandidateAnchors->second.empty()) {
-        auto CI = CandidateAnchors->second.begin();
-        const auto Candidate = *CI;
-        CandidateAnchors->second.erase(CI);
-        InsertMatching(Loc, Candidate);
-        LLVM_DEBUG(dbgs() << "Callsite with callee:" << CalleeName
-                          << " is matched from " << Loc << " to " << Candidate
-                          << "\n");
-        LocationDelta = Candidate.LineOffset - Loc.LineOffset;
-
-        // Match backwards for non-anchor locations.
-        // The locations in LastMatchedNonAnchors have been matched forwards
-        // based on the previous anchor, spilt it evenly and overwrite the
-        // second half based on the current anchor.
-        for (size_t I = (LastMatchedNonAnchors.size() + 1) / 2;
-             I < LastMatchedNonAnchors.size(); I++) {
-          const auto &L = LastMatchedNonAnchors[I];
-          uint32_t CandidateLineOffset = L.LineOffset + LocationDelta;
-          LineLocation Candidate(CandidateLineOffset, L.Discriminator);
-          InsertMatching(L, Candidate);
-          LLVM_DEBUG(dbgs() << "Location is rematched backwards from " << L
-                            << " to " << Candidate << "\n");
-        }
-
-        IsMatchedAnchor = true;
-        LastMatchedNonAnchors.clear();
-      }
-    }
-
-    // Match forwards for non-anchor locations.
-    if (!IsMatchedAnchor) {
-      uint32_t CandidateLineOffset = Loc.LineOffset + LocationDelta;
-      LineLocation Candidate(CandidateLineOffset, Loc.Discriminator);
-      InsertMatching(Loc, Candidate);
-      LLVM_DEBUG(dbgs() << "Location is matched from " << Loc << " to "
-                        << Candidate << "\n");
-      LastMatchedNonAnchors.emplace_back(Loc);
-    }
-  }
-}
-
-void SampleProfileMatcher::runOnFunction(const Function &F) {
-  // We need to use flattened function samples for matching.
-  // Unlike IR, which includes all callsites from the source code, the callsites
-  // in profile only show up when they are hit by samples, i,e. the profile
-  // callsites in one context may differ from those in another context. To get
-  // the maximum number of callsites, we merge the function profiles from all
-  // contexts, aka, the flattened profile to find profile anchors.
-  const auto *FSFlattened = getFlattenedSamplesFor(F);
-  if (!FSFlattened)
-    return;
-
-  // Anchors for IR. It's a map from IR location to callee name, callee name is
-  // empty for non-call instruction and use a dummy name(UnknownIndirectCallee)
-  // for unknown indrect callee name.
-  std::map<LineLocation, StringRef> IRAnchors;
-  findIRAnchors(F, IRAnchors);
-  // Anchors for profile. It's a map from callsite location to a set of callee
-  // name.
-  std::map<LineLocation, std::unordered_set<FunctionId>> ProfileAnchors;
-  findProfileAnchors(*FSFlattened, ProfileAnchors);
-
-  // Compute the callsite match states for profile staleness report.
-  if (ReportProfileStaleness || PersistProfileStaleness)
-    recordCallsiteMatchStates(F, IRAnchors, ProfileAnchors, nullptr);
-
-  // Run profile matching for checksum mismatched profile, currently only
-  // support for pseudo-probe.
-  if (SalvageStaleProfile && FunctionSamples::ProfileIsProbeBased &&
-      !ProbeManager->profileIsValid(F, *FSFlattened)) {
-    // The matching result will be saved to IRToProfileLocationMap, create a new
-    // map for each function.
-    auto &IRToProfileLocationMap = getIRToProfileLocationMap(F);
-    runStaleProfileMatching(F, IRAnchors, ProfileAnchors,
-                            IRToProfileLocationMap);
-    // Find and update callsite match states after matching.
-    if (ReportProfileStaleness || PersistProfileStaleness)
-      recordCallsiteMatchStates(F, IRAnchors, ProfileAnchors,
-                                &IRToProfileLocationMap);
-  }
-}
-
-void SampleProfileMatcher::recordCallsiteMatchStates(
-    const Function &F, const std::map<LineLocation, StringRef> &IRAnchors,
-    const std::map<LineLocation, std::unordered_set<FunctionId>>
-        &ProfileAnchors,
-    const LocToLocMap *IRToProfileLocationMap) {
-  bool IsPostMatch = IRToProfileLocationMap != nullptr;
-  auto &CallsiteMatchStates =
-      FuncCallsiteMatchStates[FunctionSamples::getCanonicalFnName(F.getName())];
-
-  auto MapIRLocToProfileLoc = [&](const LineLocation &IRLoc) {
-    // IRToProfileLocationMap is null in pre-match phrase.
-    if (!IRToProfileLocationMap)
-      return IRLoc;
-    const auto &ProfileLoc = IRToProfileLocationMap->find(IRLoc);
-    if (ProfileLoc != IRToProfileLocationMap->end())
-      return ProfileLoc->second;
-    else
-      return IRLoc;
-  };
-
-  for (const auto &I : IRAnchors) {
-    // After fuzzy profile matching, use the matching result to remap the
-    // current IR callsite.
-    const auto &ProfileLoc = MapIRLocToProfileLoc(I.first);
-    const auto &IRCalleeName = I.second;
-    const auto &It = ProfileAnchors.find(ProfileLoc);
-    if (It == ProfileAnchors.end())
-      continue;
-    const auto &Callees = It->second;
-
-    bool IsCallsiteMatched = false;
-    // Since indirect call does not have CalleeName, check conservatively if
-    // callsite in the profile is a callsite location. This is to reduce num of
-    // false positive since otherwise all the indirect call samples will be
-    // reported as mismatching.
-    if (IRCalleeName == SampleProfileMatcher::UnknownIndirectCallee)
-      IsCallsiteMatched = true;
-    else if (Callees.size() == 1 && Callees.count(getRepInFormat(IRCalleeName)))
-      IsCallsiteMatched = true;
-
-    if (IsCallsiteMatched) {
-      auto It = CallsiteMatchStates.find(ProfileLoc);
-      if (It == CallsiteMatchStates.end())
-        CallsiteMatchStates.emplace(ProfileLoc, MatchState::InitialMatch);
-      else if (IsPostMatch) {
-        if (It->second == MatchState::InitialMatch)
-          It->second = MatchState::UnchangedMatch;
-        else if (It->second == MatchState::InitialMismatch)
-          It->second = MatchState::RecoveredMismatch;
-      }
-    }
-  }
-
-  // Check if there are any callsites in the profile that does not match to any
-  // IR callsites.
-  for (const auto &I : ProfileAnchors) {
-    const auto &Loc = I.first;
-    [[maybe_unused]] const auto &Callees = I.second;
-    assert(!Callees.empty() && "Callees should not be empty");
-    auto It = CallsiteMatchStates.find(Loc);
-    if (It == CallsiteMatchStates.end())
-      CallsiteMatchStates.emplace(Loc, MatchState::InitialMismatch);
-    else if (IsPostMatch) {
-      // Update the state if it's not matched(UnchangedMatch or
-      // RecoveredMismatch).
-      if (It->second == MatchState::InitialMismatch)
-        It->second = MatchState::UnchangedMismatch;
-      else if (It->second == MatchState::InitialMatch)
-        It->second = MatchState::RemovedMatch;
-    }
-  }
-}
-
-void SampleProfileMatcher::countMismatchedFuncSamples(const FunctionSamples &FS,
-                                                      bool IsTopLevel) {
-  const auto *FuncDesc = ProbeManager->getDesc(FS.getGUID());
-  // Skip the function that is external or renamed.
-  if (!FuncDesc)
-    return;
-
-  if (ProbeManager->profileIsHashMismatched(*FuncDesc, FS)) {
-    if (IsTopLevel)
-      NumStaleProfileFunc++;
-    // Given currently all probe ids are after block probe ids, once the
-    // checksum is mismatched, it's likely all the callites are mismatched and
-    // dropped. We conservatively count all the samples as mismatched and stop
-    // counting the inlinees' profiles.
-    MismatchedFunctionSamples += FS.getTotalSamples();
-    return;
-  }
-
-  // Even the current-level function checksum is matched, it's possible that the
-  // nested inlinees' checksums are mismatched that affect the inlinee's sample
-  // loading, we need to go deeper to check the inlinees' function samples.
-  // Similarly, count all the samples as mismatched if the inlinee's checksum is
-  // mismatched using this recursive function.
-  for (const auto &I : FS.getCallsiteSamples())
-    for (const auto &CS : I.second)
-      countMismatchedFuncSamples(CS.second, false);
-}
-
-void SampleProfileMatcher::countMismatchedCallsiteSamples(
-    const FunctionSamples &FS) {
-  auto It = FuncCallsiteMatchStates.find(FS.getFuncName());
-  // Skip it if no mismatched callsite or this is an external function.
-  if (It == FuncCallsiteMatchStates.end() || It->second.empty())
-    return;
-  const auto &CallsiteMatchStates = It->second;
-
-  auto findMatchState = [&](const LineLocation &Loc) {
-    auto It = CallsiteMatchStates.find(Loc);
-    if (It == CallsiteMatchStates.end())
-      return MatchState::Unknown;
-    return It->second;
-  };
-
-  auto AttributeMismatchedSamples = [&](const enum MatchState &State,
-                                        uint64_t Samples) {
-    if (isMismatchState(State))
-      MismatchedCallsiteSamples += Samples;
-    else if (State == MatchState::RecoveredMismatch)
-      RecoveredCallsiteSamples += Samples;
-  };
-
-  // The non-inlined callsites are saved in the body samples of function
-  // profile, go through it to count the non-inlined callsite samples.
-  for (const auto &I : FS.getBodySamples())
-    AttributeMismatchedSamples(findMatchState(I.first), I.second.getSamples());
-
-  // Count the inlined callsite samples.
-  for (const auto &I : FS.getCallsiteSamples()) {
-    auto State = findMatchState(I.first);
-    uint64_t CallsiteSamples = 0;
-    for (const auto &CS : I.second)
-      CallsiteSamples += CS.second.getTotalSamples();
-    AttributeMismatchedSamples(State, CallsiteSamples);
-
-    if (isMismatchState(State))
+// Note that this is a module-level check. Even if one module is errored out,
+// the entire build will be errored out. However, the user could make big
+// changes to functions in single module but those changes might not be
+// performance significant to the whole binary. Therefore, to avoid those false
+// positives, we select a reasonable big set of hot functions that are supposed
+// to be globally performance significant, only compute and check the mismatch
+// within those functions. The function selection is based on two criteria:
+// 1) The function is hot enough, which is tuned by a hotness-based
+// flag(HotFuncCutoffForStalenessError). 2) The num of function is large enough
+// which is tuned by the MinfuncsForStalenessError flag.
+bool SampleProfileLoader::rejectHighStalenessProfile(
+    Module &M, ProfileSummaryInfo *PSI, const SampleProfileMap &Profiles) {
+  assert(FunctionSamples::ProfileIsProbeBased &&
+         "Only support for probe-based profile");
+  uint64_t TotalHotFunc = 0;
+  uint64_t NumMismatchedFunc = 0;
+  for (const auto &I : Profiles) {
+    const auto &FS = I.second;
+    const auto *FuncDesc = ProbeManager->getDesc(FS.getGUID());
+    if (!FuncDesc)
       continue;
 
-    // When the current level of inlined call site matches the profiled call
-    // site, we need to go deeper along the inline tree to count mismatches from
-    // lower level inlinees.
-    for (const auto &CS : I.second)
-      countMismatchedCallsiteSamples(CS.second);
+    // Use a hotness-based threshold to control the function selection.
+    if (!PSI->isHotCountNthPercentile(Opts.hot_func_cutoff_for_staleness_error,
+                                      FS.getTotalSamples()))
+      continue;
+
+    TotalHotFunc++;
+    if (ProbeManager->profileIsHashMismatched(*FuncDesc, FS) &&
+        !ProbeManager->probeFromWeakSymbol(FS.getGUID()))
+      NumMismatchedFunc++;
   }
+  // Make sure that the num of selected function is not too small to distinguish
+  // from the user's benign changes.
+  if (TotalHotFunc < Opts.min_functions_for_staleness_error)
+    return false;
+
+  // Finally check the mismatch percentage against the threshold.
+  if (NumMismatchedFunc * 100 >=
+      TotalHotFunc * Opts.percent_mismatch_for_staleness_error) {
+    auto &Ctx = M.getContext();
+    const char *Msg =
+        "The input profile significantly mismatches current source code. "
+        "Please recollect profile to avoid performance regression.";
+    Ctx.diagnose(DiagnosticInfoSampleProfile(M.getModuleIdentifier(), Msg));
+    return true;
+  }
+  return false;
 }
 
-void SampleProfileMatcher::countMismatchCallsites(const FunctionSamples &FS) {
-  auto It = FuncCallsiteMatchStates.find(FS.getFuncName());
-  // Skip it if no mismatched callsite or this is an external function.
-  if (It == FuncCallsiteMatchStates.end() || It->second.empty())
-    return;
-  const auto &MatchStates = It->second;
-  [[maybe_unused]] bool OnInitialState =
-      isInitialState(MatchStates.begin()->second);
-  for (const auto &I : MatchStates) {
-    TotalProfiledCallsites++;
-    assert(
-        (OnInitialState ? isInitialState(I.second) : isFinalState(I.second)) &&
-        "Profile matching state is inconsistent");
-
-    if (isMismatchState(I.second))
-      NumMismatchedCallsites++;
-    else if (I.second == MatchState::RecoveredMismatch)
-      NumRecoveredCallsites++;
-  }
-}
-
-void SampleProfileMatcher::computeAndReportProfileStaleness() {
-  if (!ReportProfileStaleness && !PersistProfileStaleness)
-    return;
-
-  // Count profile mismatches for profile staleness report.
-  for (const auto &F : M) {
-    if (skipProfileForFunction(F))
-      continue;
-    // As the stats will be merged by linker, skip reporting the metrics for
-    // imported functions to avoid repeated counting.
-    if (GlobalValue::isAvailableExternallyLinkage(F.getLinkage()))
-      continue;
-    const auto *FS = Reader.getSamplesFor(F);
-    if (!FS)
-      continue;
-    TotalProfiledFunc++;
-    TotalFunctionSamples += FS->getTotalSamples();
-
-    // Checksum mismatch is only used in pseudo-probe mode.
-    if (FunctionSamples::ProfileIsProbeBased)
-      countMismatchedFuncSamples(*FS, true);
-
-    // Count mismatches and samples for calliste.
-    countMismatchCallsites(*FS);
-    countMismatchedCallsiteSamples(*FS);
-  }
-
-  if (ReportProfileStaleness) {
-    if (FunctionSamples::ProfileIsProbeBased) {
-      errs() << "(" << NumStaleProfileFunc << "/" << TotalProfiledFunc << ")"
-             << " of functions' profile are invalid and "
-             << " (" << MismatchedFunctionSamples << "/" << TotalFunctionSamples
-             << ") of samples are discarded due to function hash mismatch.\n";
-    }
-    errs() << "(" << (NumMismatchedCallsites + NumRecoveredCallsites) << "/"
-           << TotalProfiledCallsites << ")"
-           << " of callsites' profile are invalid and "
-           << "(" << (MismatchedCallsiteSamples + RecoveredCallsiteSamples)
-           << "/" << TotalFunctionSamples << ")"
-           << " of samples are discarded due to callsite location mismatch.\n";
-    errs() << "(" << NumRecoveredCallsites << "/"
-           << (NumRecoveredCallsites + NumMismatchedCallsites) << ")"
-           << " of callsites and "
-           << "(" << RecoveredCallsiteSamples << "/"
-           << (RecoveredCallsiteSamples + MismatchedCallsiteSamples) << ")"
-           << " of samples are recovered by stale profile matching.\n";
-  }
-
-  if (PersistProfileStaleness) {
-    LLVMContext &Ctx = M.getContext();
-    MDBuilder MDB(Ctx);
-
-    SmallVector<std::pair<StringRef, uint64_t>> ProfStatsVec;
-    if (FunctionSamples::ProfileIsProbeBased) {
-      ProfStatsVec.emplace_back("NumStaleProfileFunc", NumStaleProfileFunc);
-      ProfStatsVec.emplace_back("TotalProfiledFunc", TotalProfiledFunc);
-      ProfStatsVec.emplace_back("MismatchedFunctionSamples",
-                                MismatchedFunctionSamples);
-      ProfStatsVec.emplace_back("TotalFunctionSamples", TotalFunctionSamples);
-    }
-
-    ProfStatsVec.emplace_back("NumMismatchedCallsites", NumMismatchedCallsites);
-    ProfStatsVec.emplace_back("NumRecoveredCallsites", NumRecoveredCallsites);
-    ProfStatsVec.emplace_back("TotalProfiledCallsites", TotalProfiledCallsites);
-    ProfStatsVec.emplace_back("MismatchedCallsiteSamples",
-                              MismatchedCallsiteSamples);
-    ProfStatsVec.emplace_back("RecoveredCallsiteSamples",
-                              RecoveredCallsiteSamples);
-
-    auto *MD = MDB.createLLVMStats(ProfStatsVec);
-    auto *NMD = M.getOrInsertNamedMetadata("llvm.stats");
-    NMD->addOperand(MD);
-  }
-}
-
-void SampleProfileMatcher::runOnModule() {
-  ProfileConverter::flattenProfile(Reader.getProfiles(), FlattenedProfiles,
-                                   FunctionSamples::ProfileIsCS);
+void SampleProfileLoader::removePseudoProbeInstsDiscriminator(Module &M) {
   for (auto &F : M) {
-    if (skipProfileForFunction(F))
-      continue;
-    runOnFunction(F);
-  }
-  if (SalvageStaleProfile)
-    distributeIRToProfileLocationMap();
-
-  computeAndReportProfileStaleness();
-}
-
-void SampleProfileMatcher::distributeIRToProfileLocationMap(
-    FunctionSamples &FS) {
-  const auto ProfileMappings = FuncMappings.find(FS.getFuncName());
-  if (ProfileMappings != FuncMappings.end()) {
-    FS.setIRToProfileLocationMap(&(ProfileMappings->second));
-  }
-
-  for (auto &Inlinees : FS.getCallsiteSamples()) {
-    for (auto FS : Inlinees.second) {
-      distributeIRToProfileLocationMap(FS.second);
+    std::vector<Instruction *> InstsToDel;
+    for (auto &BB : F) {
+      for (auto &I : BB) {
+        if (isa<PseudoProbeInst>(&I))
+          InstsToDel.push_back(&I);
+        else if (isa<CallBase>(&I))
+          if (const DILocation *DIL = I.getDebugLoc().get()) {
+            // Restore dwarf discriminator for call.
+            unsigned Discriminator = DIL->getDiscriminator();
+            if (DILocation::isPseudoProbeDiscriminator(Discriminator)) {
+              std::optional<uint32_t> DwarfDiscriminator =
+                  PseudoProbeDwarfDiscriminator::extractDwarfBaseDiscriminator(
+                      Discriminator);
+              I.setDebugLoc(
+                  DIL->cloneWithDiscriminator(DwarfDiscriminator.value_or(0)));
+            }
+          }
+      }
     }
+    for (auto *I : InstsToDel)
+      I->eraseFromParent();
   }
 }
 
-// Use a central place to distribute the matching results. Outlined and inlined
-// profile with the function name will be set to the same pointer.
-void SampleProfileMatcher::distributeIRToProfileLocationMap() {
-  for (auto &I : Reader.getProfiles()) {
-    distributeIRToProfileLocationMap(I.second);
-  }
-}
-
-bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager *AM,
-                                      ProfileSummaryInfo *_PSI,
-                                      LazyCallGraph &CG) {
+bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
+                                      ProfileSummaryInfo *_PSI) {
   GUIDToFuncNameMapper Mapper(M, *Reader, GUIDToFuncNameMap);
 
   PSI = _PSI;
@@ -2715,9 +2017,10 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager *AM,
                         ProfileSummary::PSK_Sample);
     PSI->refresh();
   }
-  // Compute the total number of samples collected in this profile.
-  for (const auto &I : Reader->getProfiles())
-    TotalCollectedSamples += I.second.getTotalSamples();
+
+  if (FunctionSamples::ProfileIsProbeBased &&
+      rejectHighStalenessProfile(M, PSI, Reader->getProfiles()))
+    return false;
 
   auto Remapper = Reader->getRemapper();
   // Populate the symbol map.
@@ -2727,6 +2030,11 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager *AM,
     if (F == nullptr || OrigName.empty())
       continue;
     SymbolMap[FunctionId(OrigName)] = F;
+    // A MemProf clone has the same stripped name as its original function.
+    // Mapping that name to the clone too would mark it as ambiguous and hide
+    // the original, so only the original gets the stripped name entries.
+    if (isMemProfClone(*F))
+      continue;
     StringRef NewName = FunctionSamples::getCanonicalFnName(*F);
     if (OrigName != NewName && !NewName.empty()) {
       auto r = SymbolMap.emplace(FunctionId(NewName), F);
@@ -2746,14 +2054,37 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager *AM,
       }
     }
   }
-  assert(SymbolMap.count(FunctionId()) == 0 &&
-         "No empty StringRef should be added in SymbolMap");
 
-  if (ReportProfileStaleness || PersistProfileStaleness ||
+  // Record MemProf clones in module order, keyed by their canonical (or
+  // remapped) profile name so buildFunctionOrder schedules them with their
+  // profiled call graph node even if the original function was renamed
+  // (e.g. .cfi) or is not defined in this module.
+  for (Function &F : M) {
+    if (!isMemProfClone(F) || skipProfileForFunction(F))
+      continue;
+    StringRef Name = FunctionSamples::getCanonicalFnName(F);
+    if (Name.empty() || Name == F.getName())
+      continue;
+    if (Remapper) {
+      if (auto MapName = Remapper->lookUpNameInProfile(Name)) {
+        if (!MapName->empty())
+          Name = *MapName;
+      }
+    }
+    MemProfClones[FunctionId(Name)].push_back(&F);
+  }
+
+  // Stale profile matching.
+  if (Opts.report_profile_staleness || Opts.persist_profile_staleness ||
       SalvageStaleProfile) {
     MatchingManager->runOnModule();
     MatchingManager->clearMatchingData();
   }
+  assert(SymbolMap.count(FunctionId()) == 0 &&
+         "No empty StringRef should be added in SymbolMap");
+  assert((SalvageUnusedProfile || FuncNameToProfNameMap.empty()) &&
+         "FuncNameToProfNameMap is not empty when --salvage-unused-profile is "
+         "not enabled");
 
   bool retval = false;
   for (auto *F : buildFunctionOrder(M, CG)) {
@@ -2764,14 +2095,21 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager *AM,
 
   // Account for cold calls not inlined....
   if (!FunctionSamples::ProfileIsCS)
-    for (const std::pair<Function *, NotInlinedProfileInfo> &pair :
-         notInlinedCallInfo)
-      updateProfileCallee(pair.first, pair.second.entryCount);
+    for (const auto &[Fn, Info] : notInlinedCallInfo)
+      updateProfileCallee(Fn, Info.entryCount);
+
+  if (Opts.sample_profile_remove_probe &&
+      FunctionSamples::ProfileIsProbeBased) {
+    removePseudoProbeInstsDiscriminator(M);
+    if (auto *FuncInfo = M.getNamedMetadata(PseudoProbeDescMetadataName))
+      M.eraseNamedMetadata(FuncInfo);
+  }
 
   return retval;
 }
 
-bool SampleProfileLoader::runOnFunction(Function &F, ModuleAnalysisManager *AM) {
+bool SampleProfileLoader::runOnFunction(Function &F,
+                                        ModuleAnalysisManager &AM) {
   LLVM_DEBUG(dbgs() << "\n\nProcessing Function " << F.getName() << "\n");
   DILocation2SampleMap.clear();
   // By default the entry count is initialized to -1, which will be treated
@@ -2780,8 +2118,9 @@ bool SampleProfileLoader::runOnFunction(Function &F, ModuleAnalysisManager *AM) 
   // this will be overwritten in emitAnnotations.
   uint64_t initialEntryCount = -1;
 
-  ProfAccForSymsInList = ProfileAccurateForSymsInList && PSL;
-  if (ProfileSampleAccurate || F.hasFnAttribute("profile-sample-accurate")) {
+  ProfAccForSymsInList = Opts.profile_accurate_for_symsinlist && PSL;
+  if (Opts.profile_sample_accurate ||
+      F.hasFnAttribute("profile-sample-accurate")) {
     // initialize all the function entry counts to 0. It means all the
     // functions without profile will be regarded as cold.
     initialEntryCount = 0;
@@ -2811,26 +2150,20 @@ bool SampleProfileLoader::runOnFunction(Function &F, ModuleAnalysisManager *AM) 
     // but not cold accumulatively...), so the outline function showing up as
     // cold in sampled binary will actually not be cold after current build.
     StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
-    if ((FunctionSamples::UseMD5 &&
-         GUIDsInProfile.count(Function::getGUID(CanonName))) ||
-        (!FunctionSamples::UseMD5 && NamesInProfile.count(CanonName)))
+    if (FunctionSamples::UseMD5
+            ? Reader->contains(
+                  Function::getGUIDAssumingExternalLinkage(CanonName))
+            : Reader->contains(CanonName))
       initialEntryCount = -1;
   }
 
   // Initialize entry count when the function has no existing entry
   // count value.
   if (!F.getEntryCount())
-    F.setEntryCount(ProfileCount(initialEntryCount, Function::PCT_Real));
-  std::unique_ptr<OptimizationRemarkEmitter> OwnedORE;
-  if (AM) {
-    auto &FAM =
-        AM->getResult<FunctionAnalysisManagerModuleProxy>(*F.getParent())
-            .getManager();
-    ORE = &FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);
-  } else {
-    OwnedORE = std::make_unique<OptimizationRemarkEmitter>(&F);
-    ORE = OwnedORE.get();
-  }
+    F.setEntryCount(initialEntryCount);
+  auto &FAM = AM.getResult<FunctionAnalysisManagerModuleProxy>(*F.getParent())
+                  .getManager();
+  ORE = &FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);
 
   if (FunctionSamples::ProfileIsCS)
     Samples = ContextTracker->getBaseSamplesFor(F);
@@ -2857,11 +2190,39 @@ bool SampleProfileLoader::runOnFunction(Function &F, ModuleAnalysisManager *AM) 
     return emitAnnotations(F);
   return false;
 }
+StringRef SampleProfileLoaderPass::getSampleProfileFile(const LLVMContext &C) {
+  return getIPOOptions(C).sample_profile_file;
+}
+
+SampleProfileInlineOptions
+SampleProfileLoaderPass::getInlineOptions(const cl::LibraryOptionsContext &C,
+                                          SampleProfileInlineOptions Defaults) {
+  const auto &Opts = C.get<IPOOptions>();
+  Defaults.HotCallSiteThreshold =
+      Opts.sample_profile_hot_inline_threshold.value_or(
+          Defaults.HotCallSiteThreshold);
+  Defaults.ColdCallSiteThreshold =
+      Opts.sample_profile_cold_inline_threshold.value_or(
+          Defaults.ColdCallSiteThreshold);
+  Defaults.GrowthLimit =
+      Opts.sample_profile_inline_growth_limit.value_or(Defaults.GrowthLimit);
+  Defaults.LimitMin =
+      Opts.sample_profile_inline_limit_min.value_or(Defaults.LimitMin);
+  Defaults.LimitMax =
+      Opts.sample_profile_inline_limit_max.value_or(Defaults.LimitMax);
+  Defaults.SortProfiledSCC =
+      valueOr(Opts.sort_profiled_scc_member, Defaults.SortProfiledSCC);
+  return Defaults;
+}
+
 SampleProfileLoaderPass::SampleProfileLoaderPass(
     std::string File, std::string RemappingFile, ThinOrFullLTOPhase LTOPhase,
-    IntrusiveRefCntPtr<vfs::FileSystem> FS)
+    IntrusiveRefCntPtr<vfs::FileSystem> FS, bool DisableSampleProfileInlining,
+    bool UseFlattenedProfile)
     : ProfileFileName(File), ProfileRemappingFileName(RemappingFile),
-      LTOPhase(LTOPhase), FS(std::move(FS)) {}
+      LTOPhase(LTOPhase), FS(std::move(FS)),
+      DisableSampleProfileInlining(DisableSampleProfileInlining),
+      UseFlattenedProfile(UseFlattenedProfile) {}
 
 PreservedAnalyses SampleProfileLoaderPass::run(Module &M,
                                                ModuleAnalysisManager &AM) {
@@ -2880,19 +2241,22 @@ PreservedAnalyses SampleProfileLoaderPass::run(Module &M,
 
   if (!FS)
     FS = vfs::getRealFileSystem();
+  LazyCallGraph &CG = AM.getResult<LazyCallGraphAnalysis>(M);
 
+  const IPOOptions &Opts = getIPOOptions(M);
   SampleProfileLoader SampleLoader(
-      ProfileFileName.empty() ? SampleProfileFile : ProfileFileName,
-      ProfileRemappingFileName.empty() ? SampleProfileRemappingFile
-                                       : ProfileRemappingFileName,
-      LTOPhase, FS, GetAssumptionCache, GetTTI, GetTLI);
-
+      Opts,
+      ProfileFileName.empty() ? Opts.sample_profile_file
+                              : StringRef(ProfileFileName),
+      ProfileRemappingFileName.empty() ? Opts.sample_profile_remapping_file
+                                       : StringRef(ProfileRemappingFileName),
+      LTOPhase, FS, GetAssumptionCache, GetTTI, GetTLI, CG,
+      DisableSampleProfileInlining, UseFlattenedProfile);
   if (!SampleLoader.doInitialization(M, &FAM))
     return PreservedAnalyses::all();
 
   ProfileSummaryInfo *PSI = &AM.getResult<ProfileSummaryAnalysis>(M);
-  LazyCallGraph &CG = AM.getResult<LazyCallGraphAnalysis>(M);
-  if (!SampleLoader.runOnModule(M, &AM, PSI, CG))
+  if (!SampleLoader.runOnModule(M, AM, PSI))
     return PreservedAnalyses::all();
 
   return PreservedAnalyses::none();

@@ -14,6 +14,7 @@
 #include "llvm/DebugInfo/CodeView/CodeViewError.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/BinaryStreamWriter.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include <cassert>
 #include <cstdint>
@@ -32,6 +33,7 @@ class CodeViewRecordStreamer {
 public:
   virtual void emitBytes(StringRef Data) = 0;
   virtual void emitIntValue(uint64_t Value, unsigned Size) = 0;
+  virtual void emitAPSIntValue(const APSInt &Value) = 0;
   virtual void emitBinaryData(StringRef Data) = 0;
   virtual void AddComment(const Twine &T) = 0;
   virtual void AddRawComment(const Twine &T) = 0;
@@ -61,10 +63,10 @@ public:
   explicit CodeViewRecordIO(CodeViewRecordStreamer &Streamer)
       : Streamer(&Streamer) {}
 
-  Error beginRecord(std::optional<uint32_t> MaxLength);
-  Error endRecord();
+  LLVM_ABI Error beginRecord(std::optional<uint32_t> MaxLength);
+  LLVM_ABI Error endRecord();
 
-  Error mapInteger(TypeIndex &TypeInd, const Twine &Comment = "");
+  LLVM_ABI Error mapInteger(TypeIndex &TypeInd, const Twine &Comment = "");
 
   bool isStreaming() const {
     return (Streamer != nullptr) && (Reader == nullptr) && (Writer == nullptr);
@@ -76,7 +78,7 @@ public:
     return (Writer != nullptr) && (Streamer == nullptr) && (Reader == nullptr);
   }
 
-  uint32_t maxFieldLength() const;
+  LLVM_ABI uint32_t maxFieldLength() const;
 
   template <typename T> Error mapObject(T &Value) {
     if (isStreaming()) {
@@ -97,18 +99,36 @@ public:
     return Error::success();
   }
 
-  template <typename T> Error mapInteger(T &Value, const Twine &Comment = "") {
+  template <typename T>
+  Error mapWriteInteger(const T &Value, const Twine &Comment = "") {
     if (isStreaming()) {
       emitComment(Comment);
-      Streamer->emitIntValue((int)Value, sizeof(T));
+      Streamer->emitIntValue(Value, sizeof(T));
       incrStreamedLen(sizeof(T));
       return Error::success();
     }
 
-    if (isWriting())
-      return Writer->writeInteger(Value);
+    return Writer->writeInteger(Value);
+  }
 
-    return Reader->readInteger(Value);
+  template <typename T> Error mapInteger(T &Value, const Twine &Comment = "") {
+    if (isReading())
+      return Reader->readInteger(Value);
+    return mapWriteInteger(Value, Comment);
+  }
+
+  LLVM_ABI Error mapWriteInt128(const APSInt &Value, const Twine &Comment = "");
+
+  template <typename Trunc, typename T>
+  Error mapTruncInteger(T &Value, const Twine &Comment = "") {
+    static_assert(sizeof(Trunc) <= sizeof(T));
+
+    Trunc Truncated = static_cast<Trunc>(Value);
+    auto EC = mapInteger(Truncated, Comment);
+    if (!EC && isReading())
+      Value = Truncated;
+
+    return EC;
   }
 
   template <typename T> Error mapEnum(T &Value, const Twine &Comment = "") {
@@ -130,14 +150,14 @@ public:
     return Error::success();
   }
 
-  Error mapEncodedInteger(int64_t &Value, const Twine &Comment = "");
-  Error mapEncodedInteger(uint64_t &Value, const Twine &Comment = "");
-  Error mapEncodedInteger(APSInt &Value, const Twine &Comment = "");
-  Error mapStringZ(StringRef &Value, const Twine &Comment = "");
-  Error mapGuid(GUID &Guid, const Twine &Comment = "");
+  LLVM_ABI Error mapEncodedInteger(int64_t &Value, const Twine &Comment = "");
+  LLVM_ABI Error mapEncodedInteger(uint64_t &Value, const Twine &Comment = "");
+  LLVM_ABI Error mapEncodedInteger(APSInt &Value, const Twine &Comment = "");
+  LLVM_ABI Error mapStringZ(StringRef &Value, const Twine &Comment = "");
+  LLVM_ABI Error mapGuid(GUID &Guid, const Twine &Comment = "");
 
-  Error mapStringZVectorZ(std::vector<StringRef> &Value,
-                          const Twine &Comment = "");
+  LLVM_ABI Error mapStringZVectorZ(std::vector<StringRef> &Value,
+                                   const Twine &Comment = "");
 
   template <typename SizeType, typename T, typename ElementMapper>
   Error mapVectorN(T &Items, const ElementMapper &Mapper,
@@ -197,12 +217,13 @@ public:
     return Error::success();
   }
 
-  Error mapByteVectorTail(ArrayRef<uint8_t> &Bytes, const Twine &Comment = "");
-  Error mapByteVectorTail(std::vector<uint8_t> &Bytes,
-                          const Twine &Comment = "");
+  LLVM_ABI Error mapByteVectorTail(ArrayRef<uint8_t> &Bytes,
+                                   const Twine &Comment = "");
+  LLVM_ABI Error mapByteVectorTail(std::vector<uint8_t> &Bytes,
+                                   const Twine &Comment = "");
 
-  Error padToAlignment(uint32_t Align);
-  Error skipPadding();
+  LLVM_ABI Error padToAlignment(uint32_t Align);
+  LLVM_ABI Error skipPadding();
 
   uint64_t getStreamedLen() {
     if (isStreaming())
@@ -216,12 +237,10 @@ public:
   }
 
 private:
-  void emitEncodedSignedInteger(const int64_t &Value,
-                                const Twine &Comment = "");
-  void emitEncodedUnsignedInteger(const uint64_t &Value,
-                                  const Twine &Comment = "");
-  Error writeEncodedSignedInteger(const int64_t &Value);
-  Error writeEncodedUnsignedInteger(const uint64_t &Value);
+  Error mapWriteEncodedSignedInteger(const APSInt &Value,
+                                     const Twine &Comment = "");
+  Error mapWriteEncodedUnsignedInteger(const APSInt &Value,
+                                       const Twine &Comment = "");
 
   void incrStreamedLen(const uint64_t &Len) {
     if (isStreaming())

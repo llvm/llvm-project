@@ -16,6 +16,7 @@
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclBase.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/Basic/AttrKinds.h"
 #include "clang/Basic/SourceManager.h"
 #include "llvm/ADT/StringRef.h"
@@ -80,7 +81,7 @@ TEST(GetDeducedType, KwAutoKwDecltypeExpansion) {
               namespace std
               {
                 template<class _E>
-                class [[initializer_list]] {};
+                class [[initializer_list]] { const _E *a, *b; };
               }
 
               ^auto i = {1,2};
@@ -244,7 +245,8 @@ TEST(GetDeducedType, KwAutoKwDecltypeExpansion) {
     for (Position Pos : File.points()) {
       auto Location = sourceLocationInMainFile(SM.get(), Pos);
       ASSERT_TRUE(!!Location) << llvm::toString(Location.takeError());
-      auto DeducedType = getDeducedType(AST.getASTContext(), *Location);
+      auto DeducedType = getDeducedType(AST.getASTContext(),
+                                        AST.getHeuristicResolver(), *Location);
       if (T.DeducedType == nullptr) {
         EXPECT_FALSE(DeducedType);
       } else {
@@ -329,7 +331,7 @@ TEST(ClangdAST, GetContainedAutoParamType) {
        auto &&d,
        auto *&e,
        auto (*f)(int)
-    ){};
+    ){ return 0; };
 
     int withoutAuto(
       int a,
@@ -338,7 +340,7 @@ TEST(ClangdAST, GetContainedAutoParamType) {
       int &&d,
       int *&e,
       int (*f)(int)
-    ){};
+    ){ return 0; };
   )cpp");
   TU.ExtraArgs.push_back("-std=c++20");
   auto AST = TU.build();
@@ -421,7 +423,7 @@ TEST(ClangdAST, GetQualification) {
       {
           R"cpp(
             namespace ns1 { namespace ns2 { void Foo(); } }
-            void insert(); // ns2::Foo
+            void insert(); // ns1::ns2::Foo
             namespace ns1 {
               void insert(); // ns2::Foo
               namespace ns2 {
@@ -429,7 +431,7 @@ TEST(ClangdAST, GetQualification) {
               }
             }
           )cpp",
-          {"ns2::", "ns2::", ""},
+          {"ns1::ns2::", "ns2::", ""},
           {"ns1::"},
       },
       {
@@ -477,6 +479,39 @@ TEST(ClangdAST, GetQualification) {
                   Case.Qualifications[I]);
       }
     }
+  }
+}
+
+TEST(ClangdAST, GetQualificationForEnumInStruct) {
+  const struct {
+    const char *Filename;
+    const char *Expected;
+  } Cases[] = {
+      {"TestTU.c", ""},
+      {"TestTU.cpp", "MaybeSigned::"},
+      {"TestTU.m", ""},               // objective-c
+      {"TestTU.mm", "MaybeSigned::"}, // objective-c++
+  };
+
+  for (const auto &Case : Cases) {
+    SCOPED_TRACE(Case.Filename);
+
+    auto TU = TestTU::withCode(R"(
+      struct MaybeSigned {
+        enum { S, U } tag;
+      };
+      void insert(void);
+    )");
+    TU.Filename = Case.Filename;
+    auto AST = TU.build();
+
+    const auto &Tag = cast<FieldDecl>(findUnqualifiedDecl(AST, "tag"));
+    const auto *Enum = Tag.getType()->castAs<EnumType>()->getDecl();
+    const auto &Insert = findDecl(AST, "insert");
+
+    EXPECT_EQ(getQualification(AST.getASTContext(), Insert.getDeclContext(),
+                               Insert.getBeginLoc(), Enum),
+              Case.Expected);
   }
 }
 
@@ -531,7 +566,8 @@ TEST(ClangdAST, PrintType) {
     ASSERT_EQ(InsertionPoints.size(), Case.Types.size());
     for (size_t I = 0, E = InsertionPoints.size(); I != E; ++I) {
       const auto *DC = InsertionPoints[I];
-      EXPECT_EQ(printType(AST.getASTContext().getTypeDeclType(TargetDecl), *DC),
+      EXPECT_EQ(printType(AST.getASTContext().getTypeDeclType(TargetDecl), *DC,
+                          /*Placeholder=*/"", /*FullyQualify=*/true),
                 Case.Types[I]);
     }
   }

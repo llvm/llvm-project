@@ -9,7 +9,7 @@
 // UNSUPPORTED: c++03, c++11, c++14, c++17
 // UNSUPPORTED: no-filesystem, no-localization, no-tzdb
 
-// XFAIL: libcpp-has-no-incomplete-tzdb
+// XFAIL: libcpp-has-no-experimental-tzdb
 // XFAIL: availability-tzdb-missing
 
 // <chrono>
@@ -68,4 +68,6 @@ int main(int, const char**) {
   assert(std::distance(list.begin(), list.end()) == 2);
   assert(list.front().version == "4");
   assert(it->version == "3");
+
+  return 0;
 }

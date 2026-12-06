@@ -26,20 +26,11 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/StringSaver.h"
-#include "llvm/Support/SystemZ/zOSSupport.h"
 #include "llvm/Support/raw_ostream.h"
-#if HAVE_SYS_STAT_H
-#include <sys/stat.h>
-#endif
-#if HAVE_SYS_RESOURCE_H
-#include <sys/resource.h>
-#endif
-#if HAVE_SIGNAL_H
-#include <signal.h>
-#endif
-#if HAVE_FCNTL_H
 #include <fcntl.h>
-#endif
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #if HAVE_UNISTD_H
 #include <unistd.h>
 #endif
@@ -146,7 +137,6 @@ static bool RedirectIO_PS(const std::string *Path, int FD, std::string *ErrMsg,
 static void TimeOutHandler(int Sig) {}
 
 static void SetMemoryLimits(unsigned size) {
-#if HAVE_SYS_RESOURCE_H && HAVE_GETRLIMIT && HAVE_SETRLIMIT
   struct rlimit r;
   __typeof__(r.rlim_cur) limit = (__typeof__(r.rlim_cur))(size)*1048576;
 
@@ -160,7 +150,6 @@ static void SetMemoryLimits(unsigned size) {
   r.rlim_cur = limit;
   setrlimit(RLIMIT_RSS, &r);
 #endif
-#endif
 }
 
 static std::vector<const char *>
@@ -173,17 +162,11 @@ toNullTerminatedCStringArray(ArrayRef<StringRef> Strings, StringSaver &Saver) {
 }
 
 static bool Execute(ProcessInfo &PI, StringRef Program,
-                    ArrayRef<StringRef> Args, std::optional<ArrayRef<StringRef>> Env,
+                    ArrayRef<StringRef> Args,
+                    std::optional<ArrayRef<StringRef>> Env,
                     ArrayRef<std::optional<StringRef>> Redirects,
                     unsigned MemoryLimit, std::string *ErrMsg,
-                    BitVector *AffinityMask) {
-  if (!llvm::sys::fs::exists(Program)) {
-    if (ErrMsg)
-      *ErrMsg = std::string("Executable \"") + Program.str() +
-                std::string("\" doesn't exist!");
-    return false;
-  }
-
+                    BitVector *AffinityMask, bool DetachProcess) {
   assert(!AffinityMask && "Starting a process with an affinity mask is "
                           "currently not supported on Unix!");
 
@@ -202,7 +185,8 @@ static bool Execute(ProcessInfo &PI, StringRef Program,
   // If this OS has posix_spawn and there is no memory limit being implied, use
   // posix_spawn.  It is more efficient than fork/exec.
 #ifdef HAVE_POSIX_SPAWN
-  if (MemoryLimit == 0) {
+  // Cannot use posix_spawn if you would like to detach the process
+  if (MemoryLimit == 0 && !DetachProcess) {
     posix_spawn_file_actions_t FileActionsStore;
     posix_spawn_file_actions_t *FileActions = nullptr;
 
@@ -270,7 +254,7 @@ static bool Execute(ProcessInfo &PI, StringRef Program,
 
     return true;
   }
-#endif
+#endif // HAVE_POSIX_SPAWN
 
   // Create a child process.
   int child = fork();
@@ -304,6 +288,14 @@ static bool Execute(ProcessInfo &PI, StringRef Program,
         if (RedirectIO(Redirects[2], 2, ErrMsg)) {
           return false;
         }
+      }
+    }
+
+    if (DetachProcess) {
+      // Detach from controlling terminal
+      if (::setsid() == -1) {
+        MakeErrMsg(ErrMsg, "Could not detach process, ::setsid failed");
+        return false;
       }
     }
 
@@ -464,15 +456,8 @@ ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
   }
 
 #ifndef __Fuchsia__
-  if (ProcStat) {
-    std::chrono::microseconds UserT = toDuration(Info.ru_utime);
-    std::chrono::microseconds KernelT = toDuration(Info.ru_stime);
-    uint64_t PeakMemory = 0;
-#if !defined(__HAIKU__) && !defined(__MVS__)
-    PeakMemory = static_cast<uint64_t>(Info.ru_maxrss);
-#endif
-    *ProcStat = ProcessStatistics{UserT + KernelT, UserT, PeakMemory};
-  }
+  if (ProcStat)
+    *ProcStat = toProcessStatistics(Info);
 #endif
 
   // Return the proper exit status. Detect error conditions
@@ -539,8 +524,21 @@ std::error_code
 llvm::sys::writeFileWithEncoding(StringRef FileName, StringRef Contents,
                                  WindowsEncodingMethod Encoding /*unused*/) {
   std::error_code EC;
+#if defined(__MVS__)
+  // On Unix-like systems, this function always writes UTF-8 data, but on z/OS
+  // USS, text content is always converted to EBCDIC. Use a special class to
+  // force UTF-8 content.
+  struct Utf8Stream : public llvm::raw_fd_ostream {
+    Utf8Stream(StringRef Filename, std::error_code &EC)
+        : raw_fd_ostream(Filename, EC) {
+      setzOSFileTag(get_fd(), CCSID_UTF_8, true);
+    }
+  };
+  Utf8Stream OS(FileName, EC);
+#else
   llvm::raw_fd_ostream OS(FileName, EC,
                           llvm::sys::fs::OpenFlags::OF_TextWithCRLF);
+#endif
 
   if (EC)
     return EC;

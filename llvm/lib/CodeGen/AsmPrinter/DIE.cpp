@@ -53,13 +53,16 @@ void DIEAbbrev::Profile(FoldingSetNodeID &ID) const {
   ID.AddInteger(unsigned(Children));
 
   // For each attribute description.
-  for (unsigned i = 0, N = Data.size(); i < N; ++i)
-    Data[i].Profile(ID);
+  for (const DIEAbbrevData &D : Data)
+    D.Profile(ID);
 }
 
 /// Emit - Print the abbreviation using the specified asm printer.
 ///
 void DIEAbbrev::Emit(const AsmPrinter *AP) const {
+  assert((Tag != DIE::PlaceholderTag) &&
+         "Abbreviation with placeholder tag should not be emitted");
+
   // Emit its Dwarf tag type.
   AP->emitULEB128(Tag, dwarf::TagString(Tag).data());
 
@@ -67,9 +70,7 @@ void DIEAbbrev::Emit(const AsmPrinter *AP) const {
   AP->emitULEB128((unsigned)Children, dwarf::ChildrenString(Children).data());
 
   // For each attribute description.
-  for (unsigned i = 0, N = Data.size(); i < N; ++i) {
-    const DIEAbbrevData &AttrData = Data[i];
-
+  for (const DIEAbbrevData &AttrData : Data) {
     // Emit attribute type.
     AP->emitULEB128(AttrData.getAttribute(),
                     dwarf::AttributeString(AttrData.getAttribute()).data());
@@ -109,14 +110,12 @@ void DIEAbbrev::print(raw_ostream &O) const {
     << dwarf::ChildrenString(Children)
     << '\n';
 
-  for (unsigned i = 0, N = Data.size(); i < N; ++i) {
-    O << "  "
-      << dwarf::AttributeString(Data[i].getAttribute())
-      << "  "
-      << dwarf::FormEncodingString(Data[i].getForm());
+  for (const DIEAbbrevData &D : Data) {
+    O << "  " << dwarf::AttributeString(D.getAttribute()) << "  "
+      << dwarf::FormEncodingString(D.getForm());
 
-    if (Data[i].getForm() == dwarf::DW_FORM_implicit_const)
-      O << " " << Data[i].getValue();
+    if (D.getForm() == dwarf::DW_FORM_implicit_const)
+      O << " " << D.getValue();
 
     O << '\n';
   }
@@ -143,9 +142,8 @@ DIEAbbrev &DIEAbbrevSet::uniqueAbbreviation(DIE &Die) {
   DIEAbbrev Abbrev = Die.generateAbbrev();
   Abbrev.Profile(ID);
 
-  void *InsertPos;
-  if (DIEAbbrev *Existing =
-          AbbreviationsSet.FindNodeOrInsertPos(ID, InsertPos)) {
+  FoldingSetInsertToken Token;
+  if (DIEAbbrev *Existing = AbbreviationsSet.lookup(ID, Token)) {
     Die.setAbbrevNumber(Existing->getNumber());
     return *Existing;
   }
@@ -157,7 +155,7 @@ DIEAbbrev &DIEAbbrevSet::uniqueAbbreviation(DIE &Die) {
   Die.setAbbrevNumber(Abbreviations.size());
 
   // Store it for lookup.
-  AbbreviationsSet.InsertNode(New, InsertPos);
+  AbbreviationsSet.insert(New, Token);
   return *New;
 }
 
@@ -173,9 +171,39 @@ void DIEAbbrevSet::Emit(const AsmPrinter *AP, MCSection *Section) const {
 // DIE Implementation
 //===----------------------------------------------------------------------===//
 
-DIE *DIE::getParent() const { return dyn_cast_if_present<DIE *>(Owner); }
+DIE *DIE::getRawParent() const { return dyn_cast_if_present<DIE *>(Owner); }
+
+DIE *DIE::getParent() const {
+  DIE *Parent = getRawParent();
+  assert((!Parent || !Parent->isPlaceholder()) &&
+         "Parent must not be requested when DIE is in a temporary placeholder");
+  return Parent;
+}
+
+void DIE::removeChild(DIE &Child) {
+  assert(Child.getRawParent() == this && "Not a child of this DIE");
+  [[maybe_unused]] bool Removed = Children.deleteNode(Child);
+  assert(Removed && "Child is missing from the list of children");
+  Child.Owner = nullptr;
+}
+
+void DIE::takeChildren(DIE &Other, bool AtFront) {
+  for (DIE &Child : Other.children())
+    Child.Owner = this;
+  if (!AtFront) {
+    Children.takeNodes(Other.Children);
+    return;
+  }
+  IntrusiveBackList<DIE> Moved;
+  Moved.takeNodes(Other.Children);
+  Moved.takeNodes(Children);
+  Children.takeNodes(Moved);
+}
 
 DIEAbbrev DIE::generateAbbrev() const {
+  assert(!isPlaceholder() &&
+         "Abbrevs should not be generated for placeholder tags");
+
   DIEAbbrev Abbrev(Tag, hasChildren());
   for (const DIEValue &V : values())
     if (V.getForm() == dwarf::DW_FORM_implicit_const)
@@ -192,23 +220,16 @@ uint64_t DIE::getDebugSectionOffset() const {
   return Unit->getDebugSectionOffset() + getOffset();
 }
 
-const DIE *DIE::getUnitDie() const {
-  const DIE *p = this;
-  while (p) {
-    if (p->getTag() == dwarf::DW_TAG_compile_unit ||
-        p->getTag() == dwarf::DW_TAG_skeleton_unit ||
-        p->getTag() == dwarf::DW_TAG_type_unit)
-      return p;
-    p = p->getParent();
-  }
+DIEUnit *DIE::getUnit() const {
+  for (const DIE *P = this; P; P = P->getRawParent())
+    if (auto *Unit = dyn_cast_if_present<DIEUnit *>(P->Owner))
+      return Unit;
   return nullptr;
 }
 
-DIEUnit *DIE::getUnit() const {
-  const DIE *UnitDie = getUnitDie();
-  if (UnitDie)
-    return dyn_cast_if_present<DIEUnit *>(UnitDie->Owner);
-  return nullptr;
+const DIE *DIE::getUnitDie() const {
+  const DIEUnit *Unit = getUnit();
+  return Unit ? &Unit->getUnitDie() : nullptr;
 }
 
 DIEValue DIE::findAttribute(dwarf::Attribute Attribute) const {
@@ -270,6 +291,8 @@ LLVM_DUMP_METHOD void DIE::dump() const {
 unsigned DIE::computeOffsetsAndAbbrevs(const dwarf::FormParams &FormParams,
                                        DIEAbbrevSet &AbbrevSet,
                                        unsigned CUOffset) {
+  assert(!isPlaceholder() && "Cannot compute offsets for a placeholder DIE");
+
   // Unique the abbreviation and fill in the abbreviation number so this DIE
   // can be emitted.
   const DIEAbbrev &Abbrev = AbbrevSet.uniqueAbbreviation(*this);
@@ -309,11 +332,7 @@ unsigned DIE::computeOffsetsAndAbbrevs(const dwarf::FormParams &FormParams,
 //===----------------------------------------------------------------------===//
 DIEUnit::DIEUnit(dwarf::Tag UnitTag) : Die(UnitTag) {
   Die.Owner = this;
-  assert((UnitTag == dwarf::DW_TAG_compile_unit ||
-          UnitTag == dwarf::DW_TAG_skeleton_unit ||
-          UnitTag == dwarf::DW_TAG_type_unit ||
-          UnitTag == dwarf::DW_TAG_partial_unit) &&
-         "expected a unit TAG");
+  assert(dwarf::isUnitType(UnitTag) && "expected a unit TAG");
 }
 
 void DIEValue::emitValue(const AsmPrinter *AP) const {
@@ -476,7 +495,11 @@ unsigned DIEExpr::sizeOf(const dwarf::FormParams &FormParams,
 }
 
 LLVM_DUMP_METHOD
-void DIEExpr::print(raw_ostream &O) const { O << "Expr: " << *Expr; }
+void DIEExpr::print(raw_ostream &O) const {
+  MCTargetOptions Opts;
+  O << "Expr: ";
+  MCAsmInfo(Opts).printExpr(O, *Expr);
+}
 
 //===----------------------------------------------------------------------===//
 // DIELabel Implementation

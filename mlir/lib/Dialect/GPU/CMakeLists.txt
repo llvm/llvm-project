@@ -1,20 +1,5 @@
-if (MLIR_ENABLE_ROCM_CONVERSIONS)
-  set(AMDGPU_LIBS
-    IRReader
-    IPO
-    linker
-    MCParser
-    AMDGPUAsmParser
-    AMDGPUCodeGen
-    AMDGPUDesc
-    AMDGPUInfo
-    target
-  )
-endif()
-
-add_mlir_dialect_library(MLIRGPUDialect
-  IR/GPUDialect.cpp
-  IR/InferIntRangeInterfaceImpls.cpp
+add_mlir_library(MLIRGPUBase
+  IR/GPUBase.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU
@@ -25,14 +10,46 @@ add_mlir_dialect_library(MLIRGPUDialect
   MLIRGPUOpsEnumsGen
   MLIRGPUOpInterfacesIncGen
   MLIRGPUCompilationAttrInterfacesIncGen
+  MLIRParallelLoopMapperEnumsGen
+  MLIRGPUDeviceMapperEnumsGen
+  MLIRDeviceMappingInterfacesIncGen
+  intrinsics_gen
 
   LINK_LIBS PUBLIC
+  MLIRFunctionInterfaces
+  MLIRIR
+  MLIRSupport
+  )
+
+add_mlir_dialect_library(MLIRGPUDialect
+  IR/GPUDialect.cpp
+  IR/InferIntRangeInterfaceImpls.cpp
+  IR/ValueBoundsOpInterfaceImpl.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU
+
+  DEPENDS
+  MLIRGPUOpsIncGen
+  MLIRGPUOpsAttributesIncGen
+  MLIRGPUOpsEnumsGen
+  MLIRGPUOpInterfacesIncGen
+  MLIRGPUCompilationAttrInterfacesIncGen
+  MLIRParallelLoopMapperEnumsGen
+  MLIRGPUDeviceMapperEnumsGen
+  # GPU dialect sources include llvm/IR/Attributes.h.
+  intrinsics_gen
+
+  LINK_LIBS PUBLIC
+  MLIRGPUBase
   MLIRArithDialect
   MLIRDLTIDialect
   MLIRControlFlowInterfaces
   MLIRFunctionInterfaces
   MLIRInferIntRangeInterface
   MLIRIR
+  MLIRLoopLikeInterface
+  MLIRMathDialect
   MLIRMemRefDialect
   MLIRSideEffectInterfaces
   MLIRSupport
@@ -41,31 +58,23 @@ add_mlir_dialect_library(MLIRGPUDialect
 add_mlir_dialect_library(MLIRGPUTransforms
   Transforms/AllReduceLowering.cpp
   Transforms/AsyncRegionRewriter.cpp
-  Transforms/BufferDeallocationOpInterfaceImpl.cpp
-  Transforms/DecomposeMemrefs.cpp
+  Transforms/AttachSelectObject.cpp
+  Transforms/DecomposeMemRefs.cpp
   Transforms/EliminateBarriers.cpp
   Transforms/GlobalIdRewriter.cpp
   Transforms/KernelOutlining.cpp
+  Transforms/IndexedAccessOpInterfaceImpl.cpp
   Transforms/MemoryPromotion.cpp
   Transforms/ModuleToBinary.cpp
-  Transforms/NVVMAttachTarget.cpp
   Transforms/ParallelLoopMapper.cpp
-  Transforms/ROCDLAttachTarget.cpp
-  Transforms/SerializeToBlob.cpp
-  Transforms/SerializeToHsaco.cpp
   Transforms/ShuffleRewriter.cpp
-  Transforms/SPIRVAttachTarget.cpp
+  Transforms/SubgroupIdRewriter.cpp
   Transforms/SubgroupReduceLowering.cpp
-  Transforms/Utils.cpp
+
+  OBJECT
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU
-
-  LINK_COMPONENTS
-  Core
-  MC
-  Target
-  ${AMDGPU_LIBS}
 
   DEPENDS
   MLIRGPUPassIncGen
@@ -75,46 +84,107 @@ add_mlir_dialect_library(MLIRGPUTransforms
   MLIRAffineUtils
   MLIRArithDialect
   MLIRAsyncDialect
-  MLIRBufferizationDialect
-  MLIRBuiltinToLLVMIRTranslation
   MLIRDataLayoutInterfaces
-  MLIRExecutionEngineUtils
+  MLIRDialectUtils
   MLIRGPUDialect
+  MLIRGPUUtils
   MLIRIR
   MLIRIndexDialect
-  MLIRLLVMDialect
-  MLIRGPUToLLVMIRTranslation
-  MLIRLLVMToLLVMIRTranslation
   MLIRMemRefDialect
-  MLIRNVVMTarget
   MLIRPass
   MLIRSCFDialect
   MLIRSideEffectInterfaces
-  MLIRSPIRVTarget
   MLIRSupport
-  MLIRROCDLTarget
   MLIRTransformUtils
   MLIRVectorDialect
   )
 
+add_mlir_dialect_library(MLIRGPUBufferDeallocationOpInterfaceImpl
+  Transforms/BufferDeallocationOpInterfaceImpl.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU
+
+  LINK_LIBS PUBLIC
+  MLIRBufferizationDialect
+  MLIRGPUDialect
+  MLIRIR
+  )
+
+add_mlir_dialect_library(MLIRGPUNVVMTransforms
+  Transforms/NVVM/NVVMAttachTarget.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU/Transforms/NVVM
+
+  DEPENDS
+  MLIRGPUNVVMPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRGPUDialect
+  MLIRIR
+  MLIRNVVMDialect
+  MLIRPass
+  MLIRSupport
+  )
+
+add_mlir_dialect_library(MLIRGPUROCDLTransforms
+  Transforms/ROCDL/PromoteShuffleToAMDGPU.cpp
+  Transforms/ROCDL/ROCDLAttachTarget.cpp
+  Transforms/ROCDL/SubgroupReduceToDPP.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU/Transforms/ROCDL
+
+  DEPENDS
+  MLIRGPUROCDLPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRAMDGPUDialect
+  MLIRArithDialect
+  MLIRGPUDialect
+  MLIRGPUUtils
+  MLIRIR
+  MLIRPass
+  MLIRROCDLDialect
+  MLIRSupport
+  MLIRVectorDialect
+  )
+
+add_mlir_dialect_library(MLIRGPUSPIRVTransforms
+  Transforms/SPIRV/SPIRVAttachTarget.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU/Transforms/SPIRV
+
+  DEPENDS
+  MLIRGPUSPIRVPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRGPUDialect
+  MLIRIR
+  MLIRPass
+  MLIRSPIRVDialect
+  MLIRSupport
+  )
+
+add_mlir_dialect_library(MLIRGPUXeVMTransforms
+  Transforms/XeVM/XeVMAttachTarget.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU/Transforms/XeVM
+
+  DEPENDS
+  MLIRGPUXeVMPassIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRGPUDialect
+  MLIRIR
+  MLIRPass
+  MLIRSupport
+  MLIRXeVMDialect
+  )
+
 add_subdirectory(TransformOps)
 add_subdirectory(Pipelines)
-
-if(MLIR_ENABLE_ROCM_CONVERSIONS)
-  if (NOT ("AMDGPU" IN_LIST LLVM_TARGETS_TO_BUILD))
-    message(SEND_ERROR
-      "Building mlir with ROCm support requires the AMDGPU backend")
-  endif()
-
-  set(DEFAULT_ROCM_PATH "/opt/rocm" CACHE PATH "Fallback path to search for ROCm installs")
-  target_compile_definitions(obj.MLIRGPUTransforms
-    PRIVATE
-    __DEFAULT_ROCM_PATH__="${DEFAULT_ROCM_PATH}"
-    MLIR_GPU_TO_HSACO_PASS_ENABLE=1
-  )
-
-  target_link_libraries(MLIRGPUTransforms
-    PRIVATE
-    MLIRROCDLToLLVMIRTranslation
-  )
-endif()
+add_subdirectory(Utils)

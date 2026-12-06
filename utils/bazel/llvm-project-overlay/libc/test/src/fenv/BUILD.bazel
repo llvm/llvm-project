@@ -12,116 +12,152 @@ licenses(["notice"])
 
 libc_test(
     name = "exception_status_test",
-    srcs = ["exception_status_test.cpp"],
-    libc_function_deps = [
-        "//libc:feclearexcept",
-        "//libc:feraiseexcept",
-        "//libc:fetestexcept",
+    srcs = [
+        "exception_status_test.cpp",
+        "excepts.h",
     ],
     deps = [
-        "//libc:__support_fputil_fenv_impl",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/fenv:feclearexcept",
+        "//libc/src/fenv:feraiseexcept",
+        "//libc/src/fenv:fesetexcept",
+        "//libc/src/fenv:fetestexcept",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "rounding_mode_test",
-    srcs = ["rounding_mode_test.cpp"],
-    libc_function_deps = [
-        "//libc:fegetround",
-        "//libc:fesetround",
+    srcs = [
+        "excepts.h",
+        "rounding_mode_test.cpp",
+    ],
+    deps = [
+        "//libc/hdr:fenv_macros",
+        "//libc/src/fenv:fegetround",
+        "//libc/src/fenv:fesetround",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "enabled_exceptions_test",
-    srcs = ["enabled_exceptions_test.cpp"],
-    libc_function_deps = [
-        "//libc:feclearexcept",
-        "//libc:feraiseexcept",
-        "//libc:fetestexcept",
+    srcs = [
+        "enabled_exceptions_test.cpp",
+        "excepts.h",
     ],
     tags = ["nosan"],
     deps = [
-        "//libc:__support_common",
-        "//libc:__support_fputil_fenv_impl",
-        "//libc:__support_macros_properties_architectures",
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr:signal_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/fenv:feclearexcept",
+        "//libc/src/fenv:feraiseexcept",
+        "//libc/src/fenv:fetestexcept",
         "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "feholdexcept_test",
-    srcs = ["feholdexcept_test.cpp"],
-    libc_function_deps = [
-        "//libc:feholdexcept",
+    srcs = [
+        "excepts.h",
+        "feholdexcept_test.cpp",
     ],
     tags = ["nosan"],
     deps = [
-        "//libc:__support_common",
-        "//libc:__support_fputil_fenv_impl",
-        "//libc:__support_macros_properties_architectures",
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr:signal_macros",
+        "//libc/hdr/types:fenv_t",
+        "//libc/src/__support:common",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/fenv:feholdexcept",
         "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "exception_flags_test",
-    srcs = ["exception_flags_test.cpp"],
-    libc_function_deps = [
-        "//libc:fegetexceptflag",
-        "//libc:fesetexceptflag",
+    srcs = [
+        "exception_flags_test.cpp",
+        "excepts.h",
     ],
     deps = [
-        "//libc:__support_fputil_fenv_impl",
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr/types:fexcept_t",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/fenv:fegetexceptflag",
+        "//libc/src/fenv:fesetexceptflag",
+        "//libc/src/fenv:fetestexceptflag",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "feclearexcept_test",
-    srcs = ["feclearexcept_test.cpp"],
-    libc_function_deps = [
-        "//libc:feclearexcept",
+    srcs = [
+        "excepts.h",
+        "feclearexcept_test.cpp",
     ],
     deps = [
-        "//libc:__support_fputil_fenv_impl",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/fenv:feclearexcept",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "feenableexcept_test",
-    srcs = ["feenableexcept_test.cpp"],
-    libc_function_deps = [
-        "//libc:fedisableexcept",
-        "//libc:feenableexcept",
-        "//libc:fegetexcept",
+    srcs = [
+        "excepts.h",
+        "feenableexcept_test.cpp",
     ],
     deps = [
-        "//libc:__support_common",
-        "//libc:__support_macros_properties_architectures",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/fenv:fedisableexcept",
+        "//libc/src/fenv:feenableexcept",
+        "//libc/src/fenv:fegetexcept",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "feupdateenv_test",
-    srcs = ["feupdateenv_test.cpp"],
-    libc_function_deps = [
-        "//libc:feupdateenv",
+    srcs = [
+        "excepts.h",
+        "feupdateenv_test.cpp",
     ],
     deps = [
-        "//libc:__support_fputil_fenv_impl",
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr/types:fenv_t",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/fenv:feupdateenv",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
 
 libc_test(
     name = "getenv_and_setenv_test",
-    srcs = ["getenv_and_setenv_test.cpp"],
-    libc_function_deps = [
-        "//libc:fegetenv",
-        "//libc:fegetround",
-        "//libc:fesetenv",
-        "//libc:fesetround",
+    srcs = [
+        "excepts.h",
+        "getenv_and_setenv_test.cpp",
     ],
     deps = [
-        "//libc:__support_fputil_fenv_impl",
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr/types:fenv_t",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/macros/properties:os",
+        "//libc/src/fenv:fegetenv",
+        "//libc/src/fenv:fegetround",
+        "//libc/src/fenv:fesetenv",
+        "//libc/src/fenv:fesetround",
+        "//libc/test/UnitTest:fp_test_helpers",
     ],
 )

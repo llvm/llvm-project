@@ -9,12 +9,16 @@
 #include "SubprocessMemory.h"
 #include "Error.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/FormatVariadic.h"
 #include <cerrno>
 
 #ifdef __linux__
-#include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+#ifndef MFD_CLOEXEC
+#include <linux/memfd.h>
+#endif
 #endif
 
 namespace llvm {
@@ -22,44 +26,43 @@ namespace exegesis {
 
 #if defined(__linux__) && !defined(__ANDROID__)
 
-Error SubprocessMemory::initializeSubprocessMemory(pid_t ProcessID) {
-  // Add the PID to the shared memory name so that if we're running multiple
-  // processes at the same time, they won't interfere with each other.
-  // This comes up particularly often when running the exegesis tests with
-  // llvm-lit
-  std::string AuxiliaryMemoryName = "/auxmem" + std::to_string(ProcessID);
-  int AuxiliaryMemoryFD = shm_open(AuxiliaryMemoryName.c_str(),
-                                   O_RDWR | O_CREAT, S_IRUSR | S_IWUSR);
+Error SubprocessMemory::initializeSubprocessMemory() {
+  AuxiliaryMemoryFD =
+      static_cast<int>(syscall(SYS_memfd_create, "auxmem", MFD_CLOEXEC));
   if (AuxiliaryMemoryFD == -1)
     return make_error<Failure>(
         "Failed to create shared memory object for auxiliary memory: " +
         Twine(strerror(errno)));
-  if (ftruncate(AuxiliaryMemoryFD, AuxiliaryMemorySize) != 0) {
+  if (ftruncate(AuxiliaryMemoryFD, AuxiliaryMemorySize) != 0)
     return make_error<Failure>("Truncating the auxiliary memory failed: " +
                                Twine(strerror(errno)));
-  }
-  SharedMemoryNames.push_back(AuxiliaryMemoryName);
   return Error::success();
 }
 
 Error SubprocessMemory::addMemoryDefinition(
-    std::unordered_map<std::string, MemoryValue> MemoryDefinitions,
-    pid_t ProcessPID) {
-  SharedMemoryNames.reserve(MemoryDefinitions.size());
-  for (auto &[Name, MemVal] : MemoryDefinitions) {
-    std::string SharedMemoryName = "/" + std::to_string(ProcessPID) + "memdef" +
-                                   std::to_string(MemVal.Index);
-    SharedMemoryNames.push_back(SharedMemoryName);
-    int SharedMemoryFD =
-        shm_open(SharedMemoryName.c_str(), O_RDWR | O_CREAT, S_IRUSR | S_IWUSR);
-    if (ftruncate(SharedMemoryFD, MemVal.SizeBytes) != 0) {
-      return make_error<Failure>("Truncating a memory definiton failed: " +
+    StringMap<MemoryValue> MemoryDefinitions) {
+  MemoryDefinitionFDs.reserve(MemoryDefinitions.size());
+  for (const auto &E : MemoryDefinitions) {
+    const MemoryValue &MemVal = E.second;
+    std::string SharedMemoryName = formatv("memdef{0}", MemVal.Index);
+    int SharedMemoryFD = static_cast<int>(
+        syscall(SYS_memfd_create, SharedMemoryName.c_str(), MFD_CLOEXEC));
+    if (SharedMemoryFD == -1)
+      return make_error<Failure>(
+          "Failed to create shared memory object for memory definition: " +
+          Twine(strerror(errno)));
+    MemoryDefinitionFDs.push_back({MemVal.Index, SharedMemoryFD});
+    if (ftruncate(SharedMemoryFD, MemVal.SizeBytes) != 0)
+      return make_error<Failure>("Truncating a memory definition failed: " +
                                  Twine(strerror(errno)));
-    }
 
-    char *SharedMemoryMapping =
-        (char *)mmap(NULL, MemVal.SizeBytes, PROT_READ | PROT_WRITE, MAP_SHARED,
-                     SharedMemoryFD, 0);
+    char *SharedMemoryMapping = static_cast<char *>(
+        mmap(nullptr, MemVal.SizeBytes, PROT_READ | PROT_WRITE, MAP_SHARED,
+             SharedMemoryFD, 0));
+    if (SharedMemoryMapping == MAP_FAILED)
+      return make_error<Failure>(
+          "Mapping a memory definition in the parent failed: " +
+          Twine(strerror(errno)));
     // fill the buffer with the specified value
     size_t CurrentByte = 0;
     const size_t ValueWidthBytes = MemVal.Value.getBitWidth() / 8;
@@ -71,69 +74,56 @@ Error SubprocessMemory::addMemoryDefinition(
     // fill the last section
     memcpy(SharedMemoryMapping + CurrentByte, MemVal.Value.getRawData(),
            MemVal.SizeBytes - CurrentByte);
-    if (munmap(SharedMemoryMapping, MemVal.SizeBytes) != 0) {
+    if (munmap(SharedMemoryMapping, MemVal.SizeBytes) != 0)
       return make_error<Failure>(
           "Unmapping a memory definition in the parent failed: " +
           Twine(strerror(errno)));
-    }
   }
   return Error::success();
 }
 
 Expected<int> SubprocessMemory::setupAuxiliaryMemoryInSubprocess(
-    std::unordered_map<std::string, MemoryValue> MemoryDefinitions,
-    pid_t ParentPID, int CounterFileDescriptor) {
-  std::string AuxiliaryMemoryName = "/auxmem" + std::to_string(ParentPID);
-  int AuxiliaryMemoryFileDescriptor =
-      shm_open(AuxiliaryMemoryName.c_str(), O_RDWR, S_IRUSR | S_IWUSR);
-  if (AuxiliaryMemoryFileDescriptor == -1)
-    return make_error<Failure>(
-        "Getting file descriptor for auxiliary memory failed");
+    int CounterFileDescriptor) const {
   // set up memory value file descriptors
-  int *AuxiliaryMemoryMapping =
-      (int *)mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED,
-                  AuxiliaryMemoryFileDescriptor, 0);
-  if ((intptr_t)AuxiliaryMemoryMapping == -1)
+  int *AuxiliaryMemoryMapping = static_cast<int *>(
+      mmap(nullptr, AuxiliaryMemorySize, PROT_READ | PROT_WRITE, MAP_SHARED,
+           AuxiliaryMemoryFD, 0));
+  if (AuxiliaryMemoryMapping == MAP_FAILED)
     return make_error<Failure>("Mapping auxiliary memory failed");
   AuxiliaryMemoryMapping[0] = CounterFileDescriptor;
-  for (auto &[Name, MemVal] : MemoryDefinitions) {
-    std::string MemoryValueName = "/" + std::to_string(ParentPID) + "memdef" +
-                                  std::to_string(MemVal.Index);
-    AuxiliaryMemoryMapping[AuxiliaryMemoryOffset + MemVal.Index] =
-        shm_open(MemoryValueName.c_str(), O_RDWR, S_IRUSR | S_IWUSR);
-    if (AuxiliaryMemoryMapping[AuxiliaryMemoryOffset + MemVal.Index] == -1)
-      return make_error<Failure>("Mapping shared memory failed");
-  }
-  if (munmap(AuxiliaryMemoryMapping, 4096) == -1)
+  for (const MemoryDefinitionFD &MemDef : MemoryDefinitionFDs)
+    AuxiliaryMemoryMapping[AuxiliaryMemoryOffset + MemDef.Index] = MemDef.FD;
+  if (munmap(AuxiliaryMemoryMapping, AuxiliaryMemorySize) == -1)
     return make_error<Failure>("Unmapping auxiliary memory failed");
-  return AuxiliaryMemoryFileDescriptor;
+  return AuxiliaryMemoryFD;
 }
 
 SubprocessMemory::~SubprocessMemory() {
-  for (std::string SharedMemoryName : SharedMemoryNames) {
-    if (shm_unlink(SharedMemoryName.c_str()) != 0) {
-      errs() << "Failed to unlink shared memory section: " << strerror(errno)
+  if (AuxiliaryMemoryFD != -1) {
+    if (close(AuxiliaryMemoryFD) != 0)
+      errs() << "Failed to close auxiliary memory FD: " << strerror(errno)
              << "\n";
-    }
+  }
+  for (const MemoryDefinitionFD &MemDef : MemoryDefinitionFDs) {
+    if (close(MemDef.FD) != 0)
+      errs() << "Failed to close shared memory FD: " << strerror(errno) << "\n";
   }
 }
 
 #else
 
-Error SubprocessMemory::initializeSubprocessMemory(pid_t ProcessPID) {
+Error SubprocessMemory::initializeSubprocessMemory() {
   return make_error<Failure>(
       "initializeSubprocessMemory is only supported on Linux");
 }
 
 Error SubprocessMemory::addMemoryDefinition(
-    std::unordered_map<std::string, MemoryValue> MemoryDefinitions,
-    pid_t ProcessPID) {
+    StringMap<MemoryValue> MemoryDefinitions) {
   return make_error<Failure>("addMemoryDefinitions is only supported on Linux");
 }
 
 Expected<int> SubprocessMemory::setupAuxiliaryMemoryInSubprocess(
-    std::unordered_map<std::string, MemoryValue> MemoryDefinitions,
-    pid_t ParentPID, int CounterFileDescriptor) {
+    int CounterFileDescriptor) const {
   return make_error<Failure>(
       "setupAuxiliaryMemoryInSubprocess is only supported on Linux");
 }
@@ -141,6 +131,15 @@ Expected<int> SubprocessMemory::setupAuxiliaryMemoryInSubprocess(
 SubprocessMemory::~SubprocessMemory() {}
 
 #endif // defined(__linux__) && !defined(__ANDROID__)
+
+Expected<int>
+SubprocessMemory::getMemoryDefinitionFD(size_t DefinitionIndex) const {
+  for (const MemoryDefinitionFD &MemDef : MemoryDefinitionFDs) {
+    if (MemDef.Index == DefinitionIndex)
+      return MemDef.FD;
+  }
+  return make_error<Failure>("Memory definition index not found");
+}
 
 } // namespace exegesis
 } // namespace llvm

@@ -1,4 +1,4 @@
-# RUN: not llc -march=x86 -run-pass none -o /dev/null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=i686 -run-pass none -o /dev/null %s 2>&1 | FileCheck %s
 
 --- |
 
@@ -13,7 +13,6 @@
 ...
 ---
 name:            test
-tracksRegLiveness: true
 frameInfo:
   maxAlignment:    4
 fixedStack:

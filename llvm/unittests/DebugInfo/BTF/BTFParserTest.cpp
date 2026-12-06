@@ -147,7 +147,7 @@ Sections:
 
     Obj = yaml::yaml2ObjectFile(Storage, Buffer,
                                 [](const Twine &Err) { errs() << Err; });
-    return *Obj.get();
+    return *Obj;
   }
 };
 
@@ -343,17 +343,15 @@ TEST(BTFParserTest, btfContext) {
   BTFParser BTF;
   std::unique_ptr<BTFContext> Ctx = BTFContext::create(Mock.makeObj());
 
-  DILineInfo I1 = Ctx->getLineInfoForAddress({16, 1});
-  EXPECT_EQ(I1.Line, 7u);
-  EXPECT_EQ(I1.Column, 1u);
-  EXPECT_EQ(I1.FileName, "a.c");
-  EXPECT_EQ(I1.LineSource, "first line");
+  std::optional<DILineInfo> I1 = Ctx->getLineInfoForAddress({16, 1});
+  EXPECT_TRUE(I1.has_value());
+  EXPECT_EQ(I1->Line, 7u);
+  EXPECT_EQ(I1->Column, 1u);
+  EXPECT_EQ(I1->FileName, "a.c");
+  EXPECT_EQ(I1->LineSource, "first line");
 
-  DILineInfo I2 = Ctx->getLineInfoForAddress({24, 1});
-  EXPECT_EQ(I2.Line, 0u);
-  EXPECT_EQ(I2.Column, 0u);
-  EXPECT_EQ(I2.FileName, DILineInfo::BadString);
-  EXPECT_EQ(I2.LineSource, std::nullopt);
+  std::optional<DILineInfo> I2 = Ctx->getLineInfoForAddress({24, 1});
+  EXPECT_FALSE(I2.has_value());
 }
 
 static uint32_t mkInfo(uint32_t Kind) { return Kind << 24; }
@@ -521,7 +519,7 @@ Sections:
 
     Obj = yaml::yaml2ObjectFile(ObjStorage, YamlBuffer,
                                 [](const Twine &Err) { errs() << Err; });
-    return *Obj.get();
+    return *Obj;
   }
 };
 
@@ -580,7 +578,7 @@ TEST(BTFParserTest, allTypeKinds) {
 }
 
 TEST(BTFParserTest, bigStruct) {
-  const uint32_t N = 1000u;
+  const uint32_t N = 70000u;
   MockData2 D;
   uint32_t FStr = D.addString("f");
   D.addType({D.addString("foo"), mkInfo(BTF::BTF_KIND_INT), {4}});
@@ -703,6 +701,14 @@ TEST(BTFParserTest, enumRelocs) {
   D.addType({D.addString("bar"), mkInfo(BTF::BTF_KIND_ENUM64) | 2, {8}});
   D.addTail(BTF::BTFEnum64({D.addString("A"), 1, 0}));
   D.addTail(BTF::BTFEnum64({D.addString("B"), 2, 0}));
+  // id 4: enum { M = 0x80000000 }
+  D.addType({D.addString("buz"), mkInfo(BTF::BTF_KIND_ENUM) | 1, {4}});
+  D.addTail(BTF::BTFEnum({D.addString("M"), (int32_t)0x80000000}));
+  // id 5: enum { N = -0x80000000 }
+  D.addType({D.addString("quux"),
+             BTF::ENUM_SIGNED_FLAG | mkInfo(BTF::BTF_KIND_ENUM) | 1,
+             {4}});
+  D.addTail(BTF::BTFEnum({D.addString("N"), (int32_t)0x80000000}));
 
   D.addRelocSec({D.addString("foo"), 5});
   // An ok relocation accessing value #1: U.
@@ -719,6 +725,10 @@ TEST(BTFParserTest, enumRelocs) {
   D.addReloc({40, 3, D.addString("0"), BTF::ENUM_VALUE_EXISTENCE});
   // An ok relocation accessing value #2: B.
   D.addReloc({48, 3, D.addString("1"), BTF::ENUM_VALUE});
+  // An ok relocation accessing value #1 of an unsigned enum: M.
+  D.addReloc({56, 4, D.addString("0"), BTF::ENUM_VALUE});
+  // An ok relocation accessing value #1 of a signed enum: N.
+  D.addReloc({64, 5, D.addString("0"), BTF::ENUM_VALUE});
 
   BTFParser BTF;
   Error E = BTF.parse(D.makeObj());
@@ -735,6 +745,8 @@ TEST(BTFParserTest, enumRelocs) {
   SYMBOLIZE(SA({32, 1}), "<enumval_value> [1] '42' <bad value index: 42>");
   SYMBOLIZE(SA({40, 1}), "<enumval_exists> [3] enum bar::A = 1");
   SYMBOLIZE(SA({48, 1}), "<enumval_value> [3] enum bar::B = 2");
+  SYMBOLIZE(SA({56, 1}), "<enumval_value> [4] enum buz::M = 2147483648");
+  SYMBOLIZE(SA({64, 1}), "<enumval_value> [5] enum quux::N = -2147483648");
 }
 
 TEST(BTFParserTest, enumRelocsMods) {

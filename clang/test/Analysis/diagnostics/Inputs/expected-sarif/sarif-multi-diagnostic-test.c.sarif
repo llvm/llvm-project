@@ -4,9 +4,10 @@
     {
       "artifacts": [
         {
-          "length": 1081,
+          "length": -1,
           "location": {
             "index": 0,
+            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
           },
           "mimeType": "text/plain",
           "roles": [
@@ -31,12 +32,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 6,
-                            "endLine": 39,
+                            "endLine": 40,
                             "startColumn": 3,
-                            "startLine": 39
+                            "startLine": 40
                           }
                         }
                       }
@@ -50,12 +52,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 18,
-                            "endLine": 11,
+                            "endLine": 12,
                             "startColumn": 11,
-                            "startLine": 11
+                            "startLine": 12
                           }
                         }
                       }
@@ -65,24 +68,29 @@
               ]
             }
           ],
+          "hostedViewerUri": "file:///[...]/report-5c9648.html",
           "level": "warning",
           "locations": [
             {
               "physicalLocation": {
                 "artifactLocation": {
                   "index": 0,
+                  "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                 },
                 "region": {
                   "endColumn": 18,
-                  "endLine": 11,
+                  "endLine": 12,
                   "startColumn": 11,
-                  "startLine": 11
+                  "startLine": 12
                 }
               }
             }
           ],
           "message": {
             "text": "tainted"
+          },
+          "partialFingerprints": {
+            "clang/issueHash/v1": "5c964815b8d6db3989bacdd308e657d0"
           },
           "ruleId": "debug.TaintTest",
           "ruleIndex": 0
@@ -102,12 +110,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 6,
-                            "endLine": 40,
+                            "endLine": 41,
                             "startColumn": 3,
-                            "startLine": 40
+                            "startLine": 41
                           }
                         }
                       }
@@ -121,12 +130,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 12,
-                            "endLine": 15,
+                            "endLine": 16,
                             "startColumn": 3,
-                            "startLine": 15
+                            "startLine": 16
                           }
                         }
                       }
@@ -140,12 +150,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 9,
-                            "endLine": 16,
+                            "endLine": 17,
                             "startColumn": 3,
-                            "startLine": 16
+                            "startLine": 17
                           }
                         }
                       }
@@ -155,24 +166,29 @@
               ]
             }
           ],
+          "hostedViewerUri": "file:///[...]/report-256f65.html",
           "level": "warning",
           "locations": [
             {
               "physicalLocation": {
                 "artifactLocation": {
                   "index": 0,
+                  "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                 },
                 "region": {
                   "endColumn": 9,
-                  "endLine": 16,
+                  "endLine": 17,
                   "startColumn": 3,
-                  "startLine": 16
+                  "startLine": 17
                 }
               }
             }
           ],
           "message": {
             "text": "Called function pointer is an uninitialized pointer value"
+          },
+          "partialFingerprints": {
+            "clang/issueHash/v1": "256f6502719de88bece09a676d4102c6"
           },
           "ruleId": "core.CallAndMessage",
           "ruleIndex": 1
@@ -192,12 +208,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 13,
-                            "endLine": 20,
+                            "endLine": 21,
                             "startColumn": 7,
-                            "startLine": 20
+                            "startLine": 21
                           }
                         }
                       }
@@ -211,11 +228,12 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 3,
                             "startColumn": 3,
-                            "startLine": 20
+                            "startLine": 21
                           }
                         }
                       }
@@ -229,11 +247,12 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 14,
                             "startColumn": 14,
-                            "startLine": 21
+                            "startLine": 22
                           }
                         }
                       }
@@ -243,23 +262,28 @@
               ]
             }
           ],
+          "hostedViewerUri": "file:///[...]/report-91023b.html",
           "level": "warning",
           "locations": [
             {
               "physicalLocation": {
                 "artifactLocation": {
                   "index": 0,
+                  "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                 },
                 "region": {
                   "endColumn": 14,
                   "startColumn": 14,
-                  "startLine": 21
+                  "startLine": 22
                 }
               }
             }
           ],
           "message": {
             "text": "Division by zero"
+          },
+          "partialFingerprints": {
+            "clang/issueHash/v1": "91023b85b7e0ff79f11ab603e63cfa58"
           },
           "ruleId": "core.DivideZero",
           "ruleIndex": 2
@@ -279,12 +303,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 24,
-                            "endLine": 26,
+                            "endLine": 27,
                             "startColumn": 15,
-                            "startLine": 26
+                            "startLine": 27
                           }
                         }
                       }
@@ -298,12 +323,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 12,
-                            "endLine": 27,
+                            "endLine": 28,
                             "startColumn": 7,
-                            "startLine": 27
+                            "startLine": 28
                           }
                         }
                       }
@@ -317,11 +343,12 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 3,
                             "startColumn": 3,
-                            "startLine": 27
+                            "startLine": 28
                           }
                         }
                       }
@@ -335,11 +362,12 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 12,
                             "startColumn": 12,
-                            "startLine": 28
+                            "startLine": 29
                           }
                         }
                       }
@@ -349,23 +377,28 @@
               ]
             }
           ],
+          "hostedViewerUri": "file:///[...]/report-b18daa.html",
           "level": "warning",
           "locations": [
             {
               "physicalLocation": {
                 "artifactLocation": {
                   "index": 0,
+                  "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                 },
                 "region": {
                   "endColumn": 12,
                   "startColumn": 12,
-                  "startLine": 28
+                  "startLine": 29
                 }
               }
             }
           ],
           "message": {
             "text": "Potential leak of memory pointed to by 'mem'"
+          },
+          "partialFingerprints": {
+            "clang/issueHash/v1": "b18daabce2816b9efb6afffaa64ca9f9"
           },
           "ruleId": "unix.Malloc",
           "ruleIndex": 3
@@ -385,12 +418,13 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 12,
-                            "endLine": 34,
+                            "endLine": 35,
                             "startColumn": 3,
-                            "startLine": 34
+                            "startLine": 35
                           }
                         }
                       }
@@ -404,11 +438,12 @@
                         "physicalLocation": {
                           "artifactLocation": {
                             "index": 0,
+                            "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                           },
                           "region": {
                             "endColumn": 20,
                             "startColumn": 20,
-                            "startLine": 35
+                            "startLine": 36
                           }
                         }
                       }
@@ -418,23 +453,28 @@
               ]
             }
           ],
+          "hostedViewerUri": "file:///[...]/report-4e5361.html",
           "level": "warning",
           "locations": [
             {
               "physicalLocation": {
                 "artifactLocation": {
                   "index": 0,
+                  "uri": "file:///[...]/sarif-multi-diagnostic-test.c"
                 },
                 "region": {
                   "endColumn": 20,
                   "startColumn": 20,
-                  "startLine": 35
+                  "startLine": 36
                 }
               }
             }
           ],
           "message": {
             "text": "Division by zero"
+          },
+          "partialFingerprints": {
+            "clang/issueHash/v1": "4e53611783411e0dae06a4084b00281c"
           },
           "ruleId": "core.DivideZero",
           "ruleIndex": 2
@@ -499,8 +539,10 @@
               "name": "unix.Malloc"
             }
           ],
+          "version": "[clang version]"
         }
       }
     }
   ],
+  "version": "[SARIF version]"
 }

@@ -1,6 +1,4 @@
-// FIXME: Actually, "perl".
-REQUIRES: shell
-
+UNSUPPORTED: system-zos
 RUN: %scan-build -h | FileCheck %s
 RUN: %scan-build --help | FileCheck %s
 

@@ -67,12 +67,16 @@ class CoverageSourceInfo : public PPCallbacks,
 
   SourceManager &SourceMgr;
 
+  bool EmptyLineCommentCoverage;
+
 public:
   // Location of the token parsed before HandleComment is called. This is
   // updated every time Preprocessor::Lex lexes a new token.
   SourceLocation PrevTokLoc;
 
-  CoverageSourceInfo(SourceManager &SourceMgr) : SourceMgr(SourceMgr) {}
+  CoverageSourceInfo(SourceManager &SourceMgr, bool EmptyLineCommentCoverage)
+      : SourceMgr(SourceMgr),
+        EmptyLineCommentCoverage(EmptyLineCommentCoverage) {}
 
   std::vector<SkippedRange> &getSkippedRanges() { return SkippedRanges; }
 
@@ -89,7 +93,9 @@ public:
 
 namespace CodeGen {
 
+struct CodeGenCLOptions;
 class CodeGenModule;
+class CounterPair;
 
 namespace MCDC {
 struct State;
@@ -120,7 +126,8 @@ class CoverageMappingModuleGen {
                                  uint64_t FilenamesRef);
 
 public:
-  static CoverageSourceInfo *setUpCoverageCallbacks(Preprocessor &PP);
+  static CoverageSourceInfo *
+  setUpCoverageCallbacks(const CodeGenCLOptions &CLOpts, Preprocessor &PP);
 
   CoverageMappingModuleGen(CodeGenModule &CGM, CoverageSourceInfo &SourceInfo);
 
@@ -153,7 +160,7 @@ class CoverageMappingGen {
   CoverageMappingModuleGen &CVM;
   SourceManager &SM;
   const LangOptions &LangOpts;
-  llvm::DenseMap<const Stmt *, unsigned> *CounterMap;
+  llvm::DenseMap<const Stmt *, CounterPair> *CounterMap;
   MCDC::State *MCDCState;
 
 public:
@@ -164,7 +171,7 @@ public:
 
   CoverageMappingGen(CoverageMappingModuleGen &CVM, SourceManager &SM,
                      const LangOptions &LangOpts,
-                     llvm::DenseMap<const Stmt *, unsigned> *CounterMap,
+                     llvm::DenseMap<const Stmt *, CounterPair> *CounterMap,
                      MCDC::State *MCDCState)
       : CVM(CVM), SM(SM), LangOpts(LangOpts), CounterMap(CounterMap),
         MCDCState(MCDCState) {}

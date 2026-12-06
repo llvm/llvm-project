@@ -13,6 +13,10 @@
 
 #include "lldb/API/SBDefines.h"
 
+namespace lldb_private {
+class ScriptInterpreter;
+} // namespace lldb_private
+
 namespace lldb {
 
 class LLDB_API SBStream {
@@ -62,11 +66,14 @@ public:
 
 protected:
   friend class SBAddress;
+  friend class SBAddressRange;
+  friend class SBAddressRangeList;
   friend class SBBlock;
   friend class SBBreakpoint;
   friend class SBBreakpointLocation;
   friend class SBBreakpointName;
   friend class SBCommandReturnObject;
+  friend class SBCommandInterpreter;
   friend class SBCompileUnit;
   friend class SBData;
   friend class SBDebugger;
@@ -75,6 +82,7 @@ protected:
   friend class SBFileSpec;
   friend class SBFileSpecList;
   friend class SBFrame;
+  friend class SBFrameList;
   friend class SBFunction;
   friend class SBInstruction;
   friend class SBInstructionList;
@@ -98,8 +106,11 @@ protected:
   friend class SBTypeEnumMember;
   friend class SBTypeMemberFunction;
   friend class SBTypeMember;
+  friend class SBTypeSummary;
   friend class SBValue;
   friend class SBWatchpoint;
+
+  friend class lldb_private::ScriptInterpreterBridge;
 
   lldb_private::Stream *operator->();
 
@@ -110,6 +121,7 @@ protected:
 private:
   SBStream(const SBStream &) = delete;
   const SBStream &operator=(const SBStream &) = delete;
+  const char *GetString() const;
   std::unique_ptr<lldb_private::Stream> m_opaque_up;
   bool m_is_file = false;
 };

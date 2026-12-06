@@ -16,14 +16,19 @@
 #define LLVM_LIB_TARGET_XTENSA_MCTARGETDESC_XTENSATARGETASMINFO_H
 
 #include "llvm/MC/MCAsmInfoELF.h"
+#include "llvm/MC/MCExpr.h"
 
 namespace llvm {
 class Triple;
 
 class XtensaMCAsmInfo : public MCAsmInfoELF {
 public:
-  explicit XtensaMCAsmInfo(const Triple &TT);
+  explicit XtensaMCAsmInfo(const Triple &TT, const MCTargetOptions &Options);
 };
+
+namespace Xtensa {
+enum Specifier { S_None, S_TPOFF };
+} // namespace Xtensa
 
 } // namespace llvm
 

@@ -148,12 +148,12 @@ class S2op_tableidx_pat <Intrinsic IntID, InstHexagon OutputInst,
 
 def SDEC2 : SDNodeXForm<imm, [{
   int32_t V = N->getSExtValue();
-  return CurDAG->getTargetConstant(V-2, SDLoc(N), MVT::i32);
+  return CurDAG->getSignedTargetConstant(V-2, SDLoc(N), MVT::i32);
 }]>;
 
 def SDEC3 : SDNodeXForm<imm, [{
   int32_t V = N->getSExtValue();
-  return CurDAG->getTargetConstant(V-3, SDLoc(N), MVT::i32);
+  return CurDAG->getSignedTargetConstant(V-3, SDLoc(N), MVT::i32);
 }]>;
 
 // Table Index : Extract and insert bits.
@@ -277,6 +277,22 @@ def : Pat <(v32i32 (int_hexagon_V6_lo_128B (v64i32 HvxWR:$src1))),
 def : Pat <(v32i32 (int_hexagon_V6_hi_128B (v64i32 HvxWR:$src1))),
            (v32i32 (EXTRACT_SUBREG (v64i32 HvxWR:$src1), vsub_hi))>,
            Requires<[UseHVX]>;
+
+def : Pat <(v1024i16 (int_hexagon_LX_lo (v1024i32 HlxLLR:$src1))),
+           (v1024i16 (EXTRACT_SUBREG (v1024i32 HlxLLR:$src1), vsub_lo))>,
+           Requires<[UseHLX]>;
+
+def : Pat <(v1024i16 (int_hexagon_LX_hi (v1024i32 HlxLLR:$src1))),
+           (v1024i16 (EXTRACT_SUBREG (v1024i32 HlxLLR:$src1), vsub_hi))>,
+           Requires<[UseHLX]>;
+
+def : Pat <(v1024i16 (int_hexagon_LX_L16b_tmp I32:$Rt)),
+           (v1024i16 (LX_L16b_pseudo I32:$Rt))>,
+           Requires<[UseHLX]>;
+
+def : Pat <(int_hexagon_LX_S16b_new I32:$Rt, HlxLR:$Ku),
+           (LX_S16b_pseudo I32:$Rt, HlxLR:$Ku)>,
+           Requires<[UseHLX]>;
 }
 
 def: Pat<(v64i16 (trunc v64i32:$Vdd)),

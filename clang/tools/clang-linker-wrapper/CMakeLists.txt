@@ -19,7 +19,7 @@ set(LLVM_LINK_COMPONENTS
   )
 
 set(LLVM_TARGET_DEFINITIONS LinkerWrapperOpts.td)
-tablegen(LLVM LinkerWrapperOpts.inc -gen-opt-parser-defs)
+llvm_tablegen(LinkerWrapperOpts.inc -gen-opt-parser-defs)
 add_public_tablegen_target(LinkerWrapperOpts)
 
 if(NOT CLANG_BUILT_STANDALONE)
@@ -41,3 +41,5 @@ target_link_libraries(clang-linker-wrapper
   PRIVATE
   ${CLANG_LINKER_WRAPPER_LIB_DEPS}
   )
+
+export_executable_symbols_for_plugins(clang-linker-wrapper)

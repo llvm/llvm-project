@@ -1,28 +1,34 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-get_property(extension_libs GLOBAL PROPERTY MLIR_EXTENSION_LIBS)
-
 add_flang_library(FIRSupport
+  AllocationPolicy.cpp
   DataLayout.cpp
   InitFIR.cpp
   InternalNames.cpp
+  Utils.cpp
 
   DEPENDS
   FIROpsIncGen
   HLFIROpsIncGen
+  MIFOpsIncGen
+
+  LINK_LIBS
+  FIRDialect
+  FIRDialectSupport
+  MIFDialect
+
+  LINK_COMPONENTS
+  TargetParser
+
+  MLIR_DEPS
   MLIRIR
   ${dialect_libs}
   ${extension_libs}
 
-  LINK_LIBS
-  ${dialect_libs}
-  ${extension_libs}
+  MLIR_LIBS
   MLIRBuiltinToLLVMIRTranslation
-  MLIROpenACCToLLVMIRTranslation
-  MLIROpenMPToLLVMIRTranslation
   MLIRLLVMToLLVMIRTranslation
+  MLIROpenMPToLLVMIRTranslation
+  MLIRRegisterAllDialects
+  MLIRRegisterAllExtensions
   MLIRTargetLLVMIRExport
   MLIRTargetLLVMIRImport
-
-  LINK_COMPONENTS
-  TargetParser
 )

@@ -31,11 +31,30 @@
 SANITIZER_INTERFACE_ATTRIBUTE
 THREADLOCAL uptr __hwasan_tls;
 
+namespace __sanitizer {
+void EarlySanitizerInit() {
+  // Setup the hwasan runtime before any `__libc_extensions_init`s are called.
+  // This is needed because libraries which define this function (like fdio)
+  // may be instrumented and either access `__hwasan_tls` or make runtime calls.
+  __hwasan_init();
+}
+}  // namespace __sanitizer
+
 namespace __hwasan {
 
 bool InitShadow() {
   __sanitizer::InitShadowBounds();
   CHECK_NE(__sanitizer::ShadowBounds.shadow_limit, 0);
+  CHECK_NE(__sanitizer::ShadowBounds.memory_limit, 0);
+
+  // `shadow_limit` is the end of the shadow reservation (`shadow_offset +
+  // (memory_limit >> kShadowScale)`), whereas `shadow_base` is the start of
+  // the mapped shadow VMO above the unmapped shadow gap.
+  uptr full_shadow_size =
+      __sanitizer::ShadowBounds.memory_limit >> kShadowScale;
+  CHECK_GE(__sanitizer::ShadowBounds.shadow_limit, full_shadow_size);
+  __hwasan_shadow_memory_dynamic_address =
+      __sanitizer::ShadowBounds.shadow_limit - full_shadow_size;
 
   // These variables are used by MemIsShadow for asserting we have a correct
   // shadow address. On Fuchsia, we only have one region of shadow, so the
@@ -150,7 +169,16 @@ static void FinishThreadInitialization(Thread *thread) {
 }
 
 static void ThreadExitHook(void *hook, thrd_t self) {
-  Thread *thread = static_cast<Thread *>(hook);
+  // In the event this happens to be the initial thread, but thrd/pthread_exit
+  // was called on it, the hook will be NULL, but we can always access the
+  // current thread via the normal internal API.
+  Thread* thread;
+  if (hook) {
+    thread = static_cast<Thread*>(hook);
+    DCHECK_EQ(thread, GetCurrentThread());
+  } else {
+    thread = GetCurrentThread();
+  }
   atomic_signal_fence(memory_order_seq_cst);
   hwasanThreadList().ReleaseThread(thread);
 }

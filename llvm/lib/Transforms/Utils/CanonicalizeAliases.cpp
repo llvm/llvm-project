@@ -31,6 +31,7 @@
 
 #include "llvm/Transforms/Utils/CanonicalizeAliases.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/Module.h"
 
 using namespace llvm;
 
@@ -70,5 +71,9 @@ PreservedAnalyses CanonicalizeAliasesPass::run(Module &M,
   if (!canonicalizeAliases(M))
     return PreservedAnalyses::all();
 
-  return PreservedAnalyses::none();
+  // Only alias aliasees were changed.
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<AllAnalysesOn<Function>>();
+  return PA;
 }

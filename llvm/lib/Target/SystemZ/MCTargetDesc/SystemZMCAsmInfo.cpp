@@ -7,45 +7,75 @@
 //===----------------------------------------------------------------------===//
 
 #include "SystemZMCAsmInfo.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/MC/MCContext.h"
-#include "llvm/MC/MCSectionELF.h"
+#include "llvm/MC/MCExpr.h"
+#include "llvm/MC/MCValue.h"
 
 using namespace llvm;
 
-SystemZMCAsmInfoELF::SystemZMCAsmInfoELF(const Triple &TT) {
-  AssemblerDialect = AD_ATT;
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefsELF[] = {
+    {{"DTPOFF"}, SystemZ::S_DTPOFF}, {{"GOT"}, SystemZ::S_GOT},
+    {{"GOTENT"}, SystemZ::S_GOTENT}, {{"INDNTPOFF"}, SystemZ::S_INDNTPOFF},
+    {{"NTPOFF"}, SystemZ::S_NTPOFF}, {{"PLT"}, SystemZ::S_PLT},
+    {{"TLSGD"}, SystemZ::S_TLSGD},   {{"TLSLD"}, SystemZ::S_TLSLD},
+    {{"TLSLDM"}, SystemZ::S_TLSLDM},
+};
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefsGOFF[] = {
+    {{"AD"}, SystemZ::S_None}, {{"QD"}, SystemZ::S_QCon},
+    {{"RD"}, SystemZ::S_RCon}, {{"VD"}, SystemZ::S_VCon},
+    {{"JD"}, SystemZ::S_JCon},
+};
+constexpr auto atSpecifiersELF = BUILD_ENUM_STRINGS(AtSpecifierDefsELF);
+constexpr auto atSpecifiersGOFF = BUILD_ENUM_STRINGS(AtSpecifierDefsGOFF);
+
+SystemZMCAsmInfoELF::SystemZMCAsmInfoELF(const Triple &TT,
+                                         const MCTargetOptions &Options)
+    : MCAsmInfoELF(TT, Options) {
+  AssemblerDialect = AD_GNU;
   CalleeSaveStackSlotSize = 8;
   CodePointerSize = 8;
   Data64bitsDirective = "\t.quad\t";
-  ExceptionsType = ExceptionHandling::DwarfCFI;
   IsLittleEndian = false;
   MaxInstLength = 6;
   SupportsDebugInformation = true;
-  UsesELFSectionDirectiveForBSS = true;
   ZeroDirective = "\t.space\t";
+
+  initializeAtSpecifiers(atSpecifiersELF);
 }
 
-SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT) {
+SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
+                                           const MCTargetOptions &Options)
+    : MCAsmInfoGOFF(Options) {
   AllowAdditionalComments = false;
   AllowAtInName = true;
   AllowAtAtStartOfIdentifier = true;
   AllowDollarAtStartOfIdentifier = true;
-  AllowHashAtStartOfIdentifier = true;
   AssemblerDialect = AD_HLASM;
   CalleeSaveStackSlotSize = 8;
   CodePointerSize = 8;
   CommentString = "*";
-  DotIsPC = false;
-  EmitGNUAsmStartIndentationMarker = false;
-  EmitLabelsInUpperCase = true;
-  ExceptionsType = ExceptionHandling::ZOS;
+  UsesSetToEquateSymbol = true;
+  IsHLASM = true;
   IsLittleEndian = false;
   MaxInstLength = 6;
-  RestrictCommentStringToStartOfStatement = true;
-  StarIsPC = true;
   SupportsDebugInformation = true;
-}
+  DwarfSectionOffSpecifierExpr = SystemZ::S_QCon;
 
-bool SystemZMCAsmInfoGOFF::isAcceptableChar(char C) const {
-  return MCAsmInfo::isAcceptableChar(C) || C == '#';
+  initializeAtSpecifiers(atSpecifiersGOFF);
+
+  SpecifierExprPrintFn = [](const MCAsmInfo &MAI, raw_ostream &OS,
+                            const MCSpecifierExpr &Expr) {
+    OS << MAI.getSpecifierName(Expr.getSpecifier());
+    OS << '(';
+    MAI.printExpr(OS, *Expr.getSubExpr());
+    OS << ')';
+  };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &Expr, MCValue &Res,
+                               const MCAssembler *Asm) {
+    if (!Expr.getSubExpr()->evaluateAsRelocatable(Res, Asm))
+      return false;
+    Res.setSpecifier(Expr.getSpecifier());
+    return true;
+  };
 }

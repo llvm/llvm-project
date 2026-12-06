@@ -37,6 +37,9 @@
 ; CHECK-NOT: Function Attrs: {{.*}}minsize
 ; CHECK-NOT: Function Attrs: {{.*}}optnone
 
+; O2: define void @cold_attr(){{.*}} #[[ATTR:[0-9]+]]
+; O2-NOT: #[[ATTR]] = {{.*}}minsize
+
 @s = global i32 0
 
 define void @cold() !prof !27 {
@@ -70,6 +73,15 @@ define void @cold_attr() cold {
 }
 
 define void @hot() !prof !28 {
+  %l = load i32, ptr @s, align 4
+  %add = add nsw i32 %l, 4
+  store i32 %add, ptr @s, align 4
+  ret void
+}
+
+; The hot attribute takes precedence over the profile, so this must not be
+; treated as cold even though its entry count is.
+define void @hot_attr_cold_count() hot !prof !27 {
   %l = load i32, ptr @s, align 4
   %add = add nsw i32 %l, 4
   store i32 %add, ptr @s, align 4

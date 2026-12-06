@@ -258,6 +258,57 @@ TEST(MatrixTest, computeHermiteNormalForm) {
   }
 }
 
+static void checkSmithNormalForm(const IntMatrix &mat) {
+  auto [u, d, v] = mat.computeSmithNormalForm();
+
+  // Check u and v are unimodular.
+  EXPECT_EQ(llvm::abs(u.determinant()), 1);
+  EXPECT_EQ(llvm::abs(v.determinant()), 1);
+
+  // Check u @ mat @ v = d (@ is matrix multiplication).
+  EXPECT_EQ(u.postMultiply(mat).postMultiply(v), d);
+
+  // Check d is diagonal, i.e. non-diagonal elements are zero.
+  for (unsigned i = 0, e = d.getNumRows(); i < e; i++) {
+    for (unsigned j = 0, f = d.getNumColumns(); j < f; j++) {
+      if (i != j)
+        EXPECT_EQ(d(i, j), 0);
+    }
+  }
+
+  // Check d(i, i) divides d(i + 1, i + 1).
+  unsigned end = std::min(d.getNumRows(), d.getNumColumns()) - 1;
+  unsigned i = 0;
+  for (; i < end; i++) {
+    if (d(i, i) == 0)
+      break;
+
+    EXPECT_EQ(d(i + 1, i + 1) % d(i, i), 0);
+  }
+  for (; i < end; i++)
+    EXPECT_EQ(d(i, i), 0);
+}
+
+TEST(MatrixTest, computeSmithNormalForm) {
+  {
+    IntMatrix mat =
+        makeIntMatrix(4, 3, {{2, 5, 8}, {3, 6, 9}, {4, 7, 1}, {5, 8, 2}});
+    checkSmithNormalForm(mat);
+  }
+
+  {
+    // Smith normal form of this matrix has trailing zeroes on the diagonal.
+    IntMatrix mat = makeIntMatrix(2, 3, {{6, 4, 2}, {3, 2, 0}});
+    checkSmithNormalForm(mat);
+  }
+
+  {
+    // 1x1 edge case.
+    IntMatrix mat = makeIntMatrix(1, 1, {{9}});
+    checkSmithNormalForm(mat);
+  }
+}
+
 TEST(MatrixTest, inverse) {
   IntMatrix mat1 = makeIntMatrix(2, 2, {{2, 1}, {7, 0}});
   EXPECT_EQ(mat1.determinant(), -7);
@@ -317,7 +368,7 @@ TEST(MatrixTest, intInverse) {
 
   mat = makeIntMatrix(2, 2, {{0, 0}, {1, 2}});
 
-  MPInt det = mat.determinant(&inv);
+  DynamicAPInt det = mat.determinant(&inv);
 
   EXPECT_EQ(det, 0);
 }
@@ -390,7 +441,7 @@ TEST(MatrixTest, gramSchmidt) {
   EXPECT_EQ_FRAC_MATRIX(gs, FracMatrix::identity(10));
 }
 
-void checkReducedBasis(FracMatrix mat, Fraction delta) {
+static void checkReducedBasis(FracMatrix mat, Fraction delta) {
   FracMatrix gsOrth = mat.gramSchmidt();
 
   // Size-reduced check.
@@ -473,4 +524,31 @@ TEST(MatrixTest, moveColumns) {
     movedMat.moveColumns(0, 1, 1);
     checkMatEqual(mat, movedMat);
   }
+}
+
+TEST(MatrixTest, eliminateColumnUsingRow) {
+  // Columns: x, y, constant.
+  IntMatrix mat = makeIntMatrix(3, 3, {{2, 3, 1}, {-3, 1, 4}, {0, 5, 7}});
+  // 4x - 6y + 2 = 0.
+  SmallVector<DynamicAPInt, 8> pivot = getDynamicAPIntVec({4, -6, 2});
+
+  // 2x + 3y + 1, 4x - 6y + 2: lcm(2, 4) = 4, so 2 * row - pivot.
+  mat.eliminateColumnUsingRow(0, pivot, 0);
+  // -3x + y + 4, 4x - 6y + 2: lcm(3, 4) = 12, so 4 * row + 3 * pivot.
+  mat.eliminateColumnUsingRow(0, pivot, 1);
+  // Zero entry at the eliminated column: row is unchanged.
+  mat.eliminateColumnUsingRow(0, pivot, 2);
+
+  checkMatEqual(mat,
+                makeIntMatrix(3, 3, {{0, 12, 0}, {0, -14, 22}, {0, 5, 7}}));
+
+  // Eliminate a non-zero column (col 1) from row 2 using pivot.
+  mat.eliminateColumnUsingRow(1, pivot, 2);
+  checkMatEqual(mat,
+                makeIntMatrix(3, 3, {{0, 12, 0}, {0, -14, 22}, {20, 0, 52}}));
+
+  // The multiplier of the row is positive even if both entries are negative.
+  IntMatrix neg = makeIntMatrix(1, 2, {{-2, 3}});
+  neg.eliminateColumnUsingRow(0, getDynamicAPIntVec({-1, 1}), 0);
+  checkMatEqual(neg, makeIntMatrix(1, 2, {{0, 1}}));
 }

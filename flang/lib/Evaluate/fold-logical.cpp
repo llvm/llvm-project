@@ -18,57 +18,466 @@ template <typename T>
 static std::optional<Expr<SomeType>> ZeroExtend(const Constant<T> &c) {
   std::vector<Scalar<LargestInt>> exts;
   for (const auto &v : c.values()) {
-    exts.push_back(Scalar<LargestInt>::ConvertUnsigned(v).value);
+    exts.push_back(
+        Scalar<LargestInt>::ConvertUnsigned(LargestIntKind, v).value);
   }
-  return AsGenericExpr(
-      Constant<LargestInt>(std::move(exts), ConstantSubscripts(c.shape())));
+  return AsGenericExpr(Constant<LargestInt>{
+      LargestIntKind, std::move(exts), ConstantSubscripts(c.shape())});
 }
 
 // for ALL, ANY & PARITY
 template <typename T>
-static Expr<T> FoldAllAnyParity(FoldingContext &context, FunctionRef<T> &&ref,
+static Expr<T> FoldAllAnyParity(int kind, FoldingContext &context,
+    FunctionRef<T> &&ref,
     Scalar<T> (Scalar<T>::*operation)(const Scalar<T> &) const,
     Scalar<T> identity) {
   static_assert(T::category == TypeCategory::Logical);
   std::optional<int> dim;
   if (std::optional<ArrayAndMask<T>> arrayAndMask{
-          ProcessReductionArgs<T>(context, ref.arguments(), dim,
+          ProcessReductionArgs<T>(kind, context, ref.arguments(), dim,
               /*ARRAY(MASK)=*/0, /*DIM=*/1)}) {
     OperationAccumulator accumulator{arrayAndMask->array, operation};
-    return Expr<T>{DoReduction<T>(
-        arrayAndMask->array, arrayAndMask->mask, dim, identity, accumulator)};
+    return Expr<T>{DoReduction<T>(kind, arrayAndMask->array, arrayAndMask->mask,
+        dim, identity, accumulator)};
   }
   return Expr<T>{std::move(ref)};
 }
 
-template <int KIND>
-Expr<Type<TypeCategory::Logical, KIND>> FoldIntrinsicFunction(
+// OUT_OF_RANGE(x,mold[,round]) references are entirely rewritten here into
+// expressions, which are then folded into constants when 'x' and 'round'
+// are constant.  It is guaranteed that 'x' is evaluated at most once.
+// TODO: unsigned
+
+static Expr<Type<TypeCategory::Real>> RealToIntBound(
+    int xRKind, int moldIKind, bool round, bool negate) {
+  using RealType = Scalar<Type<TypeCategory::Real>>;
+  using IntType = Scalar<Type<TypeCategory::Integer>>;
+  RealType result{RealType::Zero(xRKind)}; // 0.
+  common::RoundingMode roundingMode{round
+          ? common::RoundingMode::TiesAwayFromZero
+          : common::RoundingMode::ToZero};
+  // Add decreasing powers of two to the result to find the largest magnitude
+  // value that can be converted to the integer type without overflow.
+  RealType at{
+      RealType::FromInteger(xRKind, IntType{moldIKind, negate ? -1 : 1}).value};
+  bool decrement{true};
+  while (!at.ToInteger(roundingMode, IntType::bits(moldIKind))
+          .flags.test(RealFlag::Overflow)) {
+    auto tmp{at.SCALE(IntType{moldIKind, 1})};
+    if (tmp.flags.test(RealFlag::Overflow)) {
+      decrement = false;
+      break;
+    }
+    at = tmp.value;
+  }
+  while (true) {
+    if (decrement) {
+      at = at.SCALE(IntType{moldIKind, -1}).value;
+    } else {
+      decrement = true;
+    }
+    auto tmp{at.Add(result)};
+    if (tmp.flags.test(RealFlag::Inexact)) {
+      break;
+    } else if (!tmp.value.ToInteger(roundingMode, IntType::bits(moldIKind))
+                   .flags.test(RealFlag::Overflow)) {
+      result = tmp.value;
+    }
+  }
+  return AsCategoryExpr(
+      Constant<Type<TypeCategory::Real>>{xRKind, std::move(result)});
+}
+
+static std::optional<Expr<Type<TypeCategory::Real>>> RealToIntLimit(
+    FoldingContext &context, Expr<Type<TypeCategory::Real>> &&hi,
+    Expr<Type<TypeCategory::Real>> &lo) {
+  using T = Type<TypeCategory::Real>;
+  const int kind{hi.kind()};
+  bool promote{kind < 16};
+  std::optional<Expr<Type<TypeCategory::Real>>> constResult;
+  if (auto hiV{GetScalarConstantValue<T>(kind, hi)}) {
+    auto loV{GetScalarConstantValue<T>(kind, lo)};
+    CHECK(loV.has_value());
+    auto diff{hiV->Subtract(*loV, Rounding{common::RoundingMode::ToZero})};
+    promote = promote &&
+        (diff.flags.test(RealFlag::Overflow) ||
+            diff.flags.test(RealFlag::Inexact));
+    constResult = AsCategoryExpr(Constant<T>{kind, std::move(diff.value)});
+  }
+  if (promote) {
+    const int nextKind{kind < 4 ? 4 : kind == 4 ? 8 : 16};
+    hi = Expr<Type<TypeCategory::Real>>{
+        Fold(context, ConvertToType<T>(nextKind, std::move(hi)))};
+    lo = Expr<Type<TypeCategory::Real>>{
+        Fold(context, ConvertToType<T>(nextKind, std::move(lo)))};
+    if (constResult) {
+      // Retry with both constant bounds widened to nextKind; kind 16 is never
+      // promoted which terminates this recursive tail call.
+      return RealToIntLimit(context, std::move(hi), lo);
+    }
+  }
+  if (constResult) {
+    return constResult;
+  } else {
+    return AsCategoryExpr(std::move(hi) - Expr<Type<TypeCategory::Real>>{lo});
+  }
+}
+
+// RealToRealBounds() returns a pair (HUGE(x),REAL(HUGE(mold),KIND(x)))
+// when REAL(HUGE(x),KIND(mold)) overflows, and std::nullopt otherwise.
+static std::optional<
+    std::pair<Expr<Type<TypeCategory::Real>>, Expr<Type<TypeCategory::Real>>>>
+RealToRealBounds(int xRKind, int moldRKind) {
+  using RType = Type<TypeCategory::Real>;
+  using RealType = Scalar<Type<TypeCategory::Real>>;
+  using MoldRealType = Scalar<Type<TypeCategory::Real>>;
+  if (!RealType::Convert(moldRKind, RealType::HUGE(xRKind))
+          .flags.test(RealFlag::Overflow)) {
+    return std::nullopt;
+  } else {
+    return std::make_pair(
+        AsCategoryExpr(Constant<RType>{xRKind,
+            RealType::Convert(xRKind, MoldRealType::HUGE(moldRKind)).value}),
+        AsCategoryExpr(Constant<RType>{xRKind, RealType::HUGE(xRKind)}));
+  }
+}
+
+static std::optional<Expr<Type<TypeCategory::Integer>>> IntToRealBoundHelper(
+    int xIKind, int moldRKind, bool negate) {
+  using IType = Type<TypeCategory::Integer>;
+  using IntType = Scalar<Type<TypeCategory::Integer>>;
+  using RealType = Scalar<Type<TypeCategory::Real>>;
+  IntType result{IntType::Zero(xIKind)}; // 0
+  while (true) {
+    std::optional<IntType> next;
+    for (int bit{0}; bit < IntType::bits(xIKind); ++bit) {
+      IntType power{IntType{xIKind, 0}.IBSET(bit)};
+      if (power.IsNegative()) {
+        if (!negate) {
+          break;
+        }
+      } else if (negate) {
+        power = power.Negate().value;
+      }
+      auto tmp{power.AddSigned(result)};
+      if (tmp.overflow ||
+          RealType::FromInteger(moldRKind, tmp.value)
+              .flags.test(RealFlag::Overflow)) {
+        break;
+      }
+      next = tmp.value;
+    }
+    if (next) {
+      CHECK(result.CompareSigned(*next) != Ordering::Equal);
+      result = *next;
+    } else {
+      break;
+    }
+  }
+  if (result.CompareSigned(IntType::HUGE(xIKind)) == Ordering::Equal) {
+    return std::nullopt;
+  } else {
+    return AsCategoryExpr(Constant<IType>{xIKind, std::move(result)});
+  }
+}
+
+static std::optional<Expr<Type<TypeCategory::Integer>>> IntToRealBound(
+    int xIKind, int moldRKind, bool negate) {
+  return IntToRealBoundHelper(xIKind, moldRKind, negate);
+}
+
+static std::optional<Expr<Type<TypeCategory::Integer>>> IntToIntBoundHelper(
+    int xIKind, int moldIKind) {
+  if (xIKind <= moldIKind) {
+    return std::nullopt;
+  } else {
+    using XIType = Type<TypeCategory::Integer>;
+    using IntegerType = Scalar<XIType>;
+    using MoldIType = Type<TypeCategory::Integer>;
+    using MoldIntegerType = Scalar<MoldIType>;
+    return AsCategoryExpr(Constant<XIType>{xIKind,
+        IntegerType::ConvertSigned(xIKind, MoldIntegerType::HUGE(moldIKind))
+            .value});
+  }
+}
+
+static std::optional<Expr<Type<TypeCategory::Integer>>> IntToIntBound(
+    int xIKind, int moldIKind) {
+  return IntToIntBoundHelper(xIKind, moldIKind);
+}
+
+// ApplyIntrinsic() constructs the typed expression representation
+// for a specific intrinsic function reference.
+static Expr<SomeType> ApplyIntrinsic(
+    FoldingContext &context, const std::string &func, ActualArguments &&args) {
+  auto found{
+      context.intrinsics().Probe(CallCharacteristics{func}, args, context)};
+  CHECK(found.has_value());
+  const characteristics::Procedure &proc{
+      found->specificIntrinsic.characteristics.value()};
+  CHECK(proc.IsFunction());
+  const auto *typeAndShape{proc.functionResult->GetTypeAndShape()};
+  CHECK(typeAndShape != nullptr);
+  DynamicType type{typeAndShape->type()};
+  CHECK(type.IsLengthlessIntrinsicType());
+  auto result{TypedWrapper<FunctionRef>(type,
+      ProcedureRef{ProcedureDesignator{std::move(found->specificIntrinsic)},
+          std::move(found->arguments)})};
+  CHECK(result.has_value());
+  return *result;
+}
+
+static Expr<LogicalResult> CompareUnsigned(FoldingContext &context,
+    const char *intrin, Expr<SomeType> &&x, Expr<SomeType> &&y) {
+  Expr<SomeType> result{ApplyIntrinsic(context, intrin,
+      ActualArguments{
+          ActualArgument{std::move(x)}, ActualArgument{std::move(y)}})};
+  auto &logical{DEREF(UnwrapExpr<Expr<Type<TypeCategory::Logical>>>(result))};
+  return ConvertToType<LogicalResult>(LogicalResultKind, std::move(logical));
+}
+
+// Determines the right kind of INTEGER to hold the bits of a REAL type.
+static Expr<SomeType> IntTransferMold(
+    const TargetCharacteristics &target, DynamicType realType, bool asVector) {
+  CHECK(realType.category() == TypeCategory::Real);
+  int rKind{realType.kind()};
+  int iKind{std::max<int>(target.GetAlignment(TypeCategory::Real, rKind),
+      target.GetByteSize(TypeCategory::Real, rKind))};
+  CHECK(target.CanSupportType(TypeCategory::Integer, iKind));
+  DynamicType iType{TypeCategory::Integer, iKind};
+  ConstantSubscripts shape;
+  if (asVector) {
+    shape = ConstantSubscripts{1};
+  }
+  Constant<SubscriptInteger> value{SubscriptIntegerKind,
+      std::vector<Scalar<SubscriptInteger>>{
+          Scalar<SubscriptInteger>::Zero(SubscriptIntegerKind)},
+      std::move(shape)};
+  auto expr{ConvertToType(iType, AsGenericExpr(std::move(value)))};
+  CHECK(expr.has_value());
+  return std::move(*expr);
+}
+
+static Expr<SomeType> GetRealBits(
+    FoldingContext &context, Expr<Type<TypeCategory::Real>> &&x) {
+  auto xType{x.GetType()};
+  CHECK(xType.has_value());
+  bool asVector{x.Rank() > 0};
+  return ApplyIntrinsic(context, "transfer",
+      ActualArguments{ActualArgument{AsGenericExpr(std::move(x))},
+          ActualArgument{IntTransferMold(
+              context.targetCharacteristics(), *xType, asVector)}});
+}
+
+static Expr<Type<TypeCategory::Logical>> RewriteOutOfRange(
     FoldingContext &context,
-    FunctionRef<Type<TypeCategory::Logical, KIND>> &&funcRef) {
-  using T = Type<TypeCategory::Logical, KIND>;
+    FunctionRef<Type<TypeCategory::Logical>> &&funcRef) {
+  using ResultType = Type<TypeCategory::Logical>;
+  const int resultKind{funcRef.kind()};
+  ActualArguments &args{funcRef.arguments()};
+  // Fold x= and round= unconditionally
+  if (auto *x{UnwrapExpr<Expr<SomeType>>(args[0])}) {
+    *args[0] = Fold(context, std::move(*x));
+  }
+  if (args.size() >= 3) {
+    if (auto *round{UnwrapExpr<Expr<SomeType>>(args[2])}) {
+      *args[2] = Fold(context, std::move(*round));
+    }
+  }
+  if (auto *x{UnwrapExpr<Expr<SomeType>>(args[0])}) {
+    x = UnwrapExpr<Expr<SomeType>>(args[0]);
+    CHECK(x != nullptr);
+    if (const auto *mold{UnwrapExpr<Expr<SomeType>>(args[1])}) {
+      DynamicType xType{x->GetType().value()};
+      std::optional<Expr<LogicalResult>> result;
+      bool alwaysFalse{false};
+      if (auto *iXExpr{UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(*x)}) {
+        int iXKind{iXExpr->GetType().value().kind()};
+        if (auto *iMoldExpr{
+                UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(*mold)}) {
+          // INTEGER -> INTEGER
+          int iMoldKind{iMoldExpr->GetType().value().kind()};
+          if (auto hi{IntToIntBound(iXKind, iMoldKind)}) {
+            // 'hi' is INT(HUGE(mold), KIND(x))
+            // OUT_OF_RANGE(x,mold) = (x + (hi + 1)) .UGT. (2*hi + 1)
+            auto one{DEREF(
+                UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(ConvertToType(
+                    xType, AsGenericExpr(MakeSubscriptIntConstant(1)))))};
+            auto lhs{std::move(*iXExpr) +
+                (Expr<Type<TypeCategory::Integer>>{*hi} +
+                    Expr<Type<TypeCategory::Integer>>{one})};
+            auto two{DEREF(
+                UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(ConvertToType(
+                    xType, AsGenericExpr(MakeSubscriptIntConstant(2)))))};
+            auto rhs{std::move(two) * std::move(*hi) + std::move(one)};
+            result = CompareUnsigned(context, "bgt",
+                Expr<SomeType>{std::move(lhs)}, Expr<SomeType>{std::move(rhs)});
+          } else {
+            alwaysFalse = true;
+          }
+        } else if (auto *rMoldExpr{
+                       UnwrapExpr<Expr<Type<TypeCategory::Real>>>(*mold)}) {
+          // INTEGER -> REAL
+          int rMoldKind{rMoldExpr->GetType().value().kind()};
+          if (auto hi{IntToRealBound(iXKind, rMoldKind, /*negate=*/false)}) {
+            // OUT_OF_RANGE(x,mold) = (x - lo) .UGT. (hi - lo)
+            auto lo{IntToRealBound(iXKind, rMoldKind, /*negate=*/true)};
+            CHECK(lo.has_value());
+            auto lhs{
+                std::move(*iXExpr) - Expr<Type<TypeCategory::Integer>>{*lo}};
+            auto rhs{std::move(*hi) - std::move(*lo)};
+            result = CompareUnsigned(context, "bgt",
+                Expr<SomeType>{std::move(lhs)}, Expr<SomeType>{std::move(rhs)});
+          } else {
+            alwaysFalse = true;
+          }
+        }
+      } else if (auto *rXExpr{UnwrapExpr<Expr<Type<TypeCategory::Real>>>(*x)}) {
+        int rXKind{rXExpr->GetType().value().kind()};
+        if (auto *iMoldExpr{
+                UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(*mold)}) {
+          // REAL -> INTEGER
+          int iMoldKind{iMoldExpr->GetType().value().kind()};
+          auto hi{RealToIntBound(rXKind, iMoldKind, false, false)};
+          auto lo{RealToIntBound(rXKind, iMoldKind, false, true)};
+          if (args.size() >= 3) {
+            // Bounds depend on round= value
+            if (auto *round{UnwrapExpr<Expr<SomeType>>(args[2])}) {
+              if (const Symbol *whole{UnwrapWholeSymbolDataRef(*round)};
+                  whole && semantics::IsOptional(whole->GetUltimate())) {
+                if (auto source{args[2]->sourceLocation()}) {
+                  context.Warn(common::UsageWarning::OptionalMustBePresent,
+                      *source,
+                      "ROUND= argument to OUT_OF_RANGE() is an optional dummy argument that must be present at execution"_warn_en_US);
+                }
+              }
+              auto rlo{RealToIntBound(rXKind, iMoldKind, true, true)};
+              auto rhi{RealToIntBound(rXKind, iMoldKind, true, false)};
+              auto mlo{Fold(context,
+                  ApplyIntrinsic(context, "merge",
+                      ActualArguments{
+                          ActualArgument{Expr<SomeType>{std::move(rlo)}},
+                          ActualArgument{Expr<SomeType>{std::move(lo)}},
+                          ActualArgument{Expr<SomeType>{*round}}}))};
+              auto mhi{Fold(context,
+                  ApplyIntrinsic(context, "merge",
+                      ActualArguments{
+                          ActualArgument{Expr<SomeType>{std::move(rhi)}},
+                          ActualArgument{Expr<SomeType>{std::move(hi)}},
+                          ActualArgument{std::move(*round)}}))};
+              lo = std::move(
+                  DEREF(UnwrapExpr<Expr<Type<TypeCategory::Real>>>(mlo)));
+              hi = std::move(
+                  DEREF(UnwrapExpr<Expr<Type<TypeCategory::Real>>>(mhi)));
+            }
+          }
+          // OUT_OF_RANGE(x,mold[,round]) =
+          //   TRANSFER(x - lo, int) .UGT. TRANSFER(hi - lo, int)
+          hi = Fold(context, std::move(hi));
+          lo = Fold(context, std::move(lo));
+          if (auto rhs{RealToIntLimit(context, std::move(hi), lo)}) {
+            Expr<Type<TypeCategory::Real>> lhs{
+                std::move(*rXExpr) - std::move(lo)};
+            result = CompareUnsigned(context, "bgt",
+                GetRealBits(context, std::move(lhs)),
+                GetRealBits(context, std::move(*rhs)));
+          }
+        } else if (auto *rMoldExpr{
+                       UnwrapExpr<Expr<Type<TypeCategory::Real>>>(*mold)}) {
+          // REAL -> REAL
+          // Only finite arguments with ABS(x) > HUGE(mold) are .TRUE.
+          // OUT_OF_RANGE(x,mold) =
+          //   TRANSFER(ABS(x) - HUGE(mold), int) - 1 .ULT.
+          //   TRANSFER(HUGE(mold), int)
+          // Note that OUT_OF_RANGE(+/-Inf or NaN,mold) =
+          //   TRANSFER(+Inf or Nan, int) - 1 .ULT. TRANSFER(HUGE(mold), int)
+          int rMoldKind{rMoldExpr->GetType().value().kind()};
+          if (auto bounds{RealToRealBounds(rXKind, rMoldKind)}) {
+            auto &[moldHuge, xHuge]{*bounds};
+            Expr<SomeType> abs{ApplyIntrinsic(context, "abs",
+                ActualArguments{
+                    ActualArgument{Expr<SomeType>{std::move(*rXExpr)}}})};
+            auto &absR{DEREF(UnwrapExpr<Expr<Type<TypeCategory::Real>>>(abs))};
+            Expr<SomeType> diffBits{
+                GetRealBits(context, std::move(absR) - std::move(moldHuge))};
+            auto &diffBitsI{
+                DEREF(UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(diffBits))};
+            Expr<SomeType> decr{std::move(diffBitsI) -
+                Expr<Type<TypeCategory::Integer>>{MakeSubscriptIntExpr(1)}};
+            result = CompareUnsigned(context, "blt", std::move(decr),
+                GetRealBits(context, std::move(xHuge)));
+          } else {
+            alwaysFalse = true;
+          }
+        }
+      }
+      if (alwaysFalse) {
+        // xType can never overflow moldType, so
+        //   OUT_OF_RANGE(x) = (x /= 0) .AND. .FALSE.
+        // which has the same shape as x.
+        Expr<LogicalResult> scalarFalse{MakeLogicalResultExpr(false)};
+        if (x->Rank() > 0) {
+          if (auto nez{Relate(context.messages(), RelationalOperator::NE,
+                  std::move(*x), AsGenericExpr(MakeSubscriptIntConstant(0)))}) {
+            result = Expr<LogicalResult>{LogicalOperation{
+                LogicalOperator::And, std::move(*nez), std::move(scalarFalse)}};
+          }
+        } else {
+          result = std::move(scalarFalse);
+        }
+      }
+      if (result) {
+        auto restorer{context.messages().DiscardMessages()};
+        return Fold(context,
+            AsExpr(ConvertToType<ResultType>(resultKind, std::move(*result))));
+      }
+    }
+  }
+  return AsExpr(std::move(funcRef));
+}
+
+static std::optional<common::RoundingMode> GetRoundingMode(
+    const std::optional<ActualArgument> &arg) {
+  if (arg) {
+    if (const auto *cst{
+            UnwrapExpr<Constant<Type<TypeCategory::Derived>>>(*arg)}) {
+      if (auto constr{cst->GetScalarValue()}) {
+        if (StructureConstructorValues & values{constr->values()};
+            values.size() == 1) {
+          const Expr<SomeType> &value{values.begin()->second.value()};
+          if (auto code{ToInt64(value)}) {
+            return static_cast<common::RoundingMode>(*code);
+          }
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+Expr<Type<TypeCategory::Logical>> FoldIntrinsicFunction(FoldingContext &context,
+    FunctionRef<Type<TypeCategory::Logical>> &&funcRef) {
+  using T = Type<TypeCategory::Logical>;
+  const int kind{funcRef.kind()};
   ActualArguments &args{funcRef.arguments()};
   auto *intrinsic{std::get_if<SpecificIntrinsic>(&funcRef.proc().u)};
   CHECK(intrinsic);
   std::string name{intrinsic->name};
-  using SameInt = Type<TypeCategory::Integer, KIND>;
   if (name == "all") {
-    return FoldAllAnyParity(
-        context, std::move(funcRef), &Scalar<T>::AND, Scalar<T>{true});
-  } else if (name == "any") {
-    return FoldAllAnyParity(
-        context, std::move(funcRef), &Scalar<T>::OR, Scalar<T>{false});
-  } else if (name == "associated") {
-    bool gotConstant{true};
-    const Expr<SomeType> *firstArgExpr{args[0]->UnwrapExpr()};
-    if (!firstArgExpr || !IsNullPointer(*firstArgExpr)) {
-      gotConstant = false;
-    } else if (args[1]) { // There's a second argument
-      const Expr<SomeType> *secondArgExpr{args[1]->UnwrapExpr()};
-      if (!secondArgExpr || !IsNullPointer(*secondArgExpr)) {
-        gotConstant = false;
-      }
+    return FoldAllAnyParity(kind, context, std::move(funcRef), &Scalar<T>::AND,
+        Scalar<T>{kind, true});
+  } else if (name == "allocated") {
+    if (IsNullAllocatable(args[0]->UnwrapExpr())) {
+      return MakeConstantExpr<T>(kind, false);
     }
-    return gotConstant ? Expr<T>{false} : Expr<T>{std::move(funcRef)};
+  } else if (name == "any") {
+    return FoldAllAnyParity(kind, context, std::move(funcRef), &Scalar<T>::OR,
+        Scalar<T>{kind, false});
+  } else if (name == "associated") {
+    if (IsNullPointer(args[0]->UnwrapExpr()) ||
+        (args[1] && IsNullPointer(args[1]->UnwrapExpr()))) {
+      return MakeConstantExpr<T>(kind, false);
+    }
   } else if (name == "bge" || name == "bgt" || name == "ble" || name == "blt") {
     static_assert(std::is_same_v<Scalar<LargestInt>, BOZLiteralConstant>);
 
@@ -80,16 +489,14 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldIntrinsicFunction(
     std::optional<Expr<SomeType>> constArgs[2];
     for (int i{0}; i <= 1; i++) {
       if (BOZLiteralConstant * x{UnwrapExpr<BOZLiteralConstant>(args[i])}) {
-        constArgs[i] = AsGenericExpr(Constant<LargestInt>{std::move(*x)});
-      } else if (auto *x{UnwrapExpr<Expr<SomeInteger>>(args[i])}) {
-        common::visit(
-            [&](const auto &ix) {
-              using IntT = typename std::decay_t<decltype(ix)>::Result;
-              if (auto *c{UnwrapConstantValue<IntT>(ix)}) {
-                constArgs[i] = ZeroExtend(*c);
-              }
-            },
-            x->u);
+        // Copy rather than move: when only one operand is constant the fold
+        // below is skipped and args[i] must retain its original BOZ value.
+        constArgs[i] = AsGenericExpr(Constant<LargestInt>{LargestIntKind, *x});
+      } else if (auto *x{
+                     UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(args[i])}) {
+        if (auto *c{UnwrapConstantValue<Type<TypeCategory::Integer>>(*x)}) {
+          constArgs[i] = ZeroExtend(*c);
+        }
       }
     }
 
@@ -110,35 +517,46 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldIntrinsicFunction(
         *args[i] = std::move(constArgs[i].value());
       }
 
-      return FoldElementalIntrinsic<T, LargestInt, LargestInt>(context,
-          std::move(funcRef),
+      return FoldElementalIntrinsic<T, LargestInt, LargestInt>(kind,
+          {LargestIntKind, LargestIntKind}, context, std::move(funcRef),
           ScalarFunc<T, LargestInt, LargestInt>(
-              [&fptr](
+              [&fptr, kind](
                   const Scalar<LargestInt> &i, const Scalar<LargestInt> &j) {
-                return Scalar<T>{std::invoke(fptr, i, j)};
+                return Scalar<T>{kind, std::invoke(fptr, i, j)};
               }));
     } else {
       return Expr<T>{std::move(funcRef)};
     }
   } else if (name == "btest") {
-    if (const auto *ix{UnwrapExpr<Expr<SomeInteger>>(args[0])}) {
-      return common::visit(
-          [&](const auto &x) {
-            using IT = ResultType<decltype(x)>;
-            return FoldElementalIntrinsic<T, IT, SameInt>(context,
-                std::move(funcRef),
-                ScalarFunc<T, IT, SameInt>(
-                    [&](const Scalar<IT> &x, const Scalar<SameInt> &pos) {
-                      auto posVal{pos.ToInt64()};
-                      if (posVal < 0 || posVal >= x.bits) {
-                        context.messages().Say(
-                            "POS=%jd out of range for BTEST"_err_en_US,
-                            static_cast<std::intmax_t>(posVal));
-                      }
-                      return Scalar<T>{x.BTEST(posVal)};
-                    }));
-          },
-          ix->u);
+    using SameInt = Type<TypeCategory::Integer>;
+    if (const auto *ix{
+            UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(args[0])}) {
+      using IT = Type<TypeCategory::Integer>;
+      return FoldElementalIntrinsic<T, IT, SameInt>(kind, {ix->kind(), kind},
+          context, std::move(funcRef),
+          ScalarFunc<T, IT, SameInt>([&](const Scalar<IT> &x,
+                                         const Scalar<SameInt> &pos) {
+            auto posVal{pos.ToInt64()};
+            if (posVal < 0 || posVal >= x.bits()) {
+              context.messages().Say("POS=%jd out of range for BTEST"_err_en_US,
+                  static_cast<std::intmax_t>(posVal));
+            }
+            return Scalar<T>{kind, x.BTEST(posVal)};
+          }));
+    } else if (const auto *ux{
+                   UnwrapExpr<Expr<Type<TypeCategory::Unsigned>>>(args[0])}) {
+      using UT = Type<TypeCategory::Unsigned>;
+      return FoldElementalIntrinsic<T, UT, SameInt>(kind, {ux->kind(), kind},
+          context, std::move(funcRef),
+          ScalarFunc<T, UT, SameInt>([&](const Scalar<UT> &x,
+                                         const Scalar<SameInt> &pos) {
+            auto posVal{pos.ToInt64()};
+            if (posVal < 0 || posVal >= x.bits()) {
+              context.messages().Say("POS=%jd out of range for BTEST"_err_en_US,
+                  static_cast<std::intmax_t>(posVal));
+            }
+            return Scalar<T>{kind, x.BTEST(posVal)};
+          }));
     }
   } else if (name == "dot_product") {
     return FoldDotProduct<T>(context, std::move(funcRef));
@@ -150,7 +568,7 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldIntrinsicFunction(
       auto t1{args[1]->GetType()};
       if (t0 && t1) {
         if (auto result{t0->ExtendsTypeOf(*t1)}) {
-          return Expr<T>{*result};
+          return MakeConstantExpr<T>(kind, *result);
         }
       }
     }
@@ -159,194 +577,97 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldIntrinsicFunction(
     if (args[0] && args[0]->UnwrapExpr() &&
         IsActuallyConstant(*args[0]->UnwrapExpr())) {
       auto restorer{context.messages().DiscardMessages()};
-      using DefaultReal = Type<TypeCategory::Real, 4>;
-      return FoldElementalIntrinsic<T, DefaultReal>(context, std::move(funcRef),
-          ScalarFunc<T, DefaultReal>([](const Scalar<DefaultReal> &x) {
-            return Scalar<T>{x.IsNotANumber()};
+      using DefaultReal = Type<TypeCategory::Real>;
+      constexpr int defaultRealKind{4};
+      return FoldElementalIntrinsic<T, DefaultReal>(kind, {defaultRealKind},
+          context, std::move(funcRef),
+          ScalarFunc<T, DefaultReal>([kind](const Scalar<DefaultReal> &x) {
+            return Scalar<T>{kind, x.IsNotANumber()};
           }));
     }
   } else if (name == "__builtin_ieee_is_negative") {
     auto restorer{context.messages().DiscardMessages()};
-    using DefaultReal = Type<TypeCategory::Real, 4>;
+    using DefaultReal = Type<TypeCategory::Real>;
+    constexpr int defaultRealKind{4};
     if (args[0] && args[0]->UnwrapExpr() &&
         IsActuallyConstant(*args[0]->UnwrapExpr())) {
-      return FoldElementalIntrinsic<T, DefaultReal>(context, std::move(funcRef),
-          ScalarFunc<T, DefaultReal>([](const Scalar<DefaultReal> &x) {
-            return Scalar<T>{x.IsNegative()};
+      return FoldElementalIntrinsic<T, DefaultReal>(kind, {defaultRealKind},
+          context, std::move(funcRef),
+          ScalarFunc<T, DefaultReal>([kind](const Scalar<DefaultReal> &x) {
+            return Scalar<T>{kind, x.IsNegative()};
           }));
     }
   } else if (name == "__builtin_ieee_is_normal") {
     auto restorer{context.messages().DiscardMessages()};
-    using DefaultReal = Type<TypeCategory::Real, 4>;
+    using DefaultReal = Type<TypeCategory::Real>;
+    constexpr int defaultRealKind{4};
     if (args[0] && args[0]->UnwrapExpr() &&
         IsActuallyConstant(*args[0]->UnwrapExpr())) {
-      return FoldElementalIntrinsic<T, DefaultReal>(context, std::move(funcRef),
-          ScalarFunc<T, DefaultReal>([](const Scalar<DefaultReal> &x) {
-            return Scalar<T>{x.IsNormal()};
+      return FoldElementalIntrinsic<T, DefaultReal>(kind, {defaultRealKind},
+          context, std::move(funcRef),
+          ScalarFunc<T, DefaultReal>([kind](const Scalar<DefaultReal> &x) {
+            return Scalar<T>{kind, x.IsNormal()};
           }));
     }
   } else if (name == "is_contiguous") {
     if (args.at(0)) {
-      if (auto *expr{args[0]->UnwrapExpr()}) {
-        if (auto contiguous{IsContiguous(*expr, context)}) {
-          return Expr<T>{*contiguous};
+      if (auto knownContiguous{IsContiguous(*args[0], context)}) {
+        if (*knownContiguous) {
+          if (auto source{args[0]->sourceLocation()}) {
+            context.Warn(common::UsageWarning::ConstantIsContiguous, *source,
+                "is_contiguous() is always true for named constants and subobjects of named constants"_warn_en_US);
+          }
         }
-      } else if (auto *assumedType{args[0]->GetAssumedTypeDummy()}) {
-        if (auto contiguous{IsContiguous(*assumedType, context)}) {
-          return Expr<T>{*contiguous};
-        }
+        return MakeConstantExpr<T>(kind, *knownContiguous);
       }
     }
   } else if (name == "is_iostat_end") {
     if (args[0] && args[0]->UnwrapExpr() &&
         IsActuallyConstant(*args[0]->UnwrapExpr())) {
-      using Int64 = Type<TypeCategory::Integer, 8>;
-      return FoldElementalIntrinsic<T, Int64>(context, std::move(funcRef),
-          ScalarFunc<T, Int64>([](const Scalar<Int64> &x) {
-            return Scalar<T>{x.ToInt64() == FORTRAN_RUNTIME_IOSTAT_END};
+      using Int64 = Type<TypeCategory::Integer>;
+      constexpr int Int64Kind{8};
+      return FoldElementalIntrinsic<T, Int64>(kind, {Int64Kind}, context,
+          std::move(funcRef),
+          ScalarFunc<T, Int64>([kind](const Scalar<Int64> &x) {
+            return Scalar<T>{kind, x.ToInt64() == FORTRAN_RUNTIME_IOSTAT_END};
           }));
     }
   } else if (name == "is_iostat_eor") {
     if (args[0] && args[0]->UnwrapExpr() &&
         IsActuallyConstant(*args[0]->UnwrapExpr())) {
-      using Int64 = Type<TypeCategory::Integer, 8>;
-      return FoldElementalIntrinsic<T, Int64>(context, std::move(funcRef),
-          ScalarFunc<T, Int64>([](const Scalar<Int64> &x) {
-            return Scalar<T>{x.ToInt64() == FORTRAN_RUNTIME_IOSTAT_EOR};
+      using Int64 = Type<TypeCategory::Integer>;
+      constexpr int Int64Kind{8};
+      return FoldElementalIntrinsic<T, Int64>(kind, {Int64Kind}, context,
+          std::move(funcRef),
+          ScalarFunc<T, Int64>([kind](const Scalar<Int64> &x) {
+            return Scalar<T>{kind, x.ToInt64() == FORTRAN_RUNTIME_IOSTAT_EOR};
           }));
     }
   } else if (name == "lge" || name == "lgt" || name == "lle" || name == "llt") {
     // Rewrite LGE/LGT/LLE/LLT into ASCII character relations
-    auto *cx0{UnwrapExpr<Expr<SomeCharacter>>(args[0])};
-    auto *cx1{UnwrapExpr<Expr<SomeCharacter>>(args[1])};
+    auto *cx0{UnwrapExpr<Expr<Type<TypeCategory::Character>>>(args[0])};
+    auto *cx1{UnwrapExpr<Expr<Type<TypeCategory::Character>>>(args[1])};
     if (cx0 && cx1) {
       return Fold(context,
-          ConvertToType<T>(
+          ConvertToType<T>(kind,
               PackageRelation(name == "lge" ? RelationalOperator::GE
                       : name == "lgt"       ? RelationalOperator::GT
                       : name == "lle"       ? RelationalOperator::LE
                                             : RelationalOperator::LT,
-                  ConvertToType<Ascii>(std::move(*cx0)),
-                  ConvertToType<Ascii>(std::move(*cx1)))));
+                  ConvertToType<Ascii>(AsciiKind, std::move(*cx0)),
+                  ConvertToType<Ascii>(AsciiKind, std::move(*cx1)))));
     }
   } else if (name == "logical") {
-    if (auto *expr{UnwrapExpr<Expr<SomeLogical>>(args[0])}) {
-      return Fold(context, ConvertToType<T>(std::move(*expr)));
+    if (auto *expr{UnwrapExpr<Expr<Type<TypeCategory::Logical>>>(args[0])}) {
+      return Fold(context, ConvertToType<T>(kind, std::move(*expr)));
     }
   } else if (name == "matmul") {
     return FoldMatmul(context, std::move(funcRef));
   } else if (name == "out_of_range") {
-    if (Expr<SomeType> * cx{UnwrapExpr<Expr<SomeType>>(args[0])}) {
-      auto restorer{context.messages().DiscardMessages()};
-      *args[0] = Fold(context, std::move(*cx));
-      if (Expr<SomeType> & folded{DEREF(args[0].value().UnwrapExpr())};
-          IsActuallyConstant(folded)) {
-        std::optional<std::vector<typename T::Scalar>> result;
-        if (Expr<SomeReal> * realMold{UnwrapExpr<Expr<SomeReal>>(args[1])}) {
-          if (const auto *xInt{UnwrapExpr<Expr<SomeInteger>>(folded)}) {
-            result.emplace();
-            std::visit(
-                [&](const auto &mold, const auto &x) {
-                  using RealType =
-                      typename std::decay_t<decltype(mold)>::Result;
-                  static_assert(RealType::category == TypeCategory::Real);
-                  using Scalar = typename RealType::Scalar;
-                  using xType = typename std::decay_t<decltype(x)>::Result;
-                  const auto &xConst{DEREF(UnwrapExpr<Constant<xType>>(x))};
-                  for (const auto &elt : xConst.values()) {
-                    result->emplace_back(
-                        Scalar::template FromInteger(elt).flags.test(
-                            RealFlag::Overflow));
-                  }
-                },
-                realMold->u, xInt->u);
-          } else if (const auto *xReal{UnwrapExpr<Expr<SomeReal>>(folded)}) {
-            result.emplace();
-            std::visit(
-                [&](const auto &mold, const auto &x) {
-                  using RealType =
-                      typename std::decay_t<decltype(mold)>::Result;
-                  static_assert(RealType::category == TypeCategory::Real);
-                  using Scalar = typename RealType::Scalar;
-                  using xType = typename std::decay_t<decltype(x)>::Result;
-                  const auto &xConst{DEREF(UnwrapExpr<Constant<xType>>(x))};
-                  for (const auto &elt : xConst.values()) {
-                    result->emplace_back(elt.IsFinite() &&
-                        Scalar::template Convert(elt).flags.test(
-                            RealFlag::Overflow));
-                  }
-                },
-                realMold->u, xReal->u);
-          }
-        } else if (Expr<SomeInteger> *
-            intMold{UnwrapExpr<Expr<SomeInteger>>(args[1])}) {
-          if (const auto *xInt{UnwrapExpr<Expr<SomeInteger>>(folded)}) {
-            result.emplace();
-            std::visit(
-                [&](const auto &mold, const auto &x) {
-                  using IntType = typename std::decay_t<decltype(mold)>::Result;
-                  static_assert(IntType::category == TypeCategory::Integer);
-                  using Scalar = typename IntType::Scalar;
-                  using xType = typename std::decay_t<decltype(x)>::Result;
-                  const auto &xConst{DEREF(UnwrapExpr<Constant<xType>>(x))};
-                  for (const auto &elt : xConst.values()) {
-                    result->emplace_back(
-                        Scalar::template ConvertSigned(elt).overflow);
-                  }
-                },
-                intMold->u, xInt->u);
-          } else if (Expr<SomeLogical> *
-                         cRound{args.size() >= 3
-                                 ? UnwrapExpr<Expr<SomeLogical>>(args[2])
-                                 : nullptr};
-                     !cRound || IsActuallyConstant(*args[2]->UnwrapExpr())) {
-            if (const auto *xReal{UnwrapExpr<Expr<SomeReal>>(folded)}) {
-              common::RoundingMode roundingMode{common::RoundingMode::ToZero};
-              if (cRound &&
-                  common::visit(
-                      [](const auto &x) {
-                        using xType =
-                            typename std::decay_t<decltype(x)>::Result;
-                        return GetScalarConstantValue<xType>(x)
-                            .value()
-                            .IsTrue();
-                      },
-                      cRound->u)) {
-                // ROUND=.TRUE. - convert with NINT()
-                roundingMode = common::RoundingMode::TiesAwayFromZero;
-              }
-              result.emplace();
-              std::visit(
-                  [&](const auto &mold, const auto &x) {
-                    using IntType =
-                        typename std::decay_t<decltype(mold)>::Result;
-                    static_assert(IntType::category == TypeCategory::Integer);
-                    using Scalar = typename IntType::Scalar;
-                    using xType = typename std::decay_t<decltype(x)>::Result;
-                    const auto &xConst{DEREF(UnwrapExpr<Constant<xType>>(x))};
-                    for (const auto &elt : xConst.values()) {
-                      // Note that OUT_OF_RANGE(Inf/NaN) is .TRUE. for the
-                      // real->integer case, but not for  real->real.
-                      result->emplace_back(!elt.IsFinite() ||
-                          elt.template ToInteger<Scalar>(roundingMode)
-                              .flags.test(RealFlag::Overflow));
-                    }
-                  },
-                  intMold->u, xReal->u);
-            }
-          }
-        }
-        if (result) {
-          if (auto extents{GetConstantExtents(context, folded)}) {
-            return Expr<T>{
-                Constant<T>{std::move(*result), std::move(*extents)}};
-          }
-        }
-      }
-    }
+    return RewriteOutOfRange(context, std::move(funcRef));
   } else if (name == "parity") {
-    return FoldAllAnyParity(
-        context, std::move(funcRef), &Scalar<T>::NEQV, Scalar<T>{false});
+    return FoldAllAnyParity(kind, context, std::move(funcRef), &Scalar<T>::NEQV,
+        Scalar<T>{kind, false});
   } else if (name == "same_type_as") {
     // Type equality testing with SAME_TYPE_AS() ignores any type parameters.
     // Returns a constant truth value when the result is known now.
@@ -355,21 +676,106 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldIntrinsicFunction(
       auto t1{args[1]->GetType()};
       if (t0 && t1) {
         if (auto result{t0->SameTypeAs(*t1)}) {
-          return Expr<T>{*result};
+          return MakeConstantExpr<T>(kind, *result);
         }
       }
     }
-  } else if (name == "__builtin_ieee_support_datatype" ||
-      name == "__builtin_ieee_support_denormal" ||
-      name == "__builtin_ieee_support_divide" ||
-      name == "__builtin_ieee_support_inf" ||
-      name == "__builtin_ieee_support_io" ||
-      name == "__builtin_ieee_support_nan" ||
-      name == "__builtin_ieee_support_sqrt" ||
-      name == "__builtin_ieee_support_standard" ||
-      name == "__builtin_ieee_support_subnormal" ||
-      name == "__builtin_ieee_support_underflow_control") {
-    return Expr<T>{true};
+  } else if (name == "__builtin_ieee_support_datatype") {
+    return MakeConstantExpr<T>(kind, true);
+  } else if (name == "__builtin_ieee_support_denormal") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(
+            IeeeFeature::Denormal));
+  } else if (name == "__builtin_ieee_support_divide") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(
+            IeeeFeature::Divide));
+  } else if (name == "__builtin_ieee_support_flag") {
+    if (context.targetCharacteristics().ieeeFeatures().test(
+            IeeeFeature::Flags)) {
+      if (args[0]) {
+        if (const auto *cst{
+                UnwrapExpr<Constant<Type<TypeCategory::Derived>>>(args[0])}) {
+          if (auto constr{cst->GetScalarValue()}) {
+            if (StructureConstructorValues & values{constr->values()};
+                values.size() == 1) {
+              const Expr<SomeType> &value{values.begin()->second.value()};
+              if (auto flag{ToInt64(value)}) {
+                if (flag != _FORTRAN_RUNTIME_IEEE_DENORM) {
+                  // Check for support for standard exceptions.
+                  return MakeConstantExpr<T>(kind,
+                      context.targetCharacteristics().ieeeFeatures().test(
+                          IeeeFeature::Flags));
+                } else if (args[1]) {
+                  // Check for nonstandard ieee_denorm exception support for
+                  // a given kind.
+                  return MakeConstantExpr<T>(kind,
+                      context.targetCharacteristics()
+                          .hasSubnormalExceptionSupport(
+                              args[1]->GetType().value().kind()));
+                } else {
+                  // Check for nonstandard ieee_denorm exception support for
+                  // all kinds.
+                  return MakeConstantExpr<T>(kind,
+                      context.targetCharacteristics()
+                          .hasSubnormalExceptionSupport());
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } else if (name == "__builtin_ieee_support_halting") {
+    if (!context.targetCharacteristics()
+            .haltingSupportIsUnknownAtCompileTime()) {
+      return MakeConstantExpr<T>(kind,
+          context.targetCharacteristics().ieeeFeatures().test(
+              IeeeFeature::Halting));
+    }
+  } else if (name == "__builtin_ieee_support_inf") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(IeeeFeature::Inf));
+  } else if (name == "__builtin_ieee_support_io") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(IeeeFeature::Io));
+  } else if (name == "__builtin_ieee_support_nan") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(IeeeFeature::NaN));
+  } else if (name == "__builtin_ieee_support_rounding") {
+    if (context.targetCharacteristics().ieeeFeatures().test(
+            IeeeFeature::Rounding)) {
+      if (auto mode{GetRoundingMode(args[0])}) {
+        return MakeConstantExpr<T>(
+            kind, mode < common::RoundingMode::TiesAwayFromZero);
+      }
+    }
+  } else if (name == "__builtin_ieee_support_sqrt") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(IeeeFeature::Sqrt));
+  } else if (name == "__builtin_ieee_support_standard") {
+    // ieee_support_standard depends in part on ieee_support_halting.
+    if (!context.targetCharacteristics()
+            .haltingSupportIsUnknownAtCompileTime()) {
+      return MakeConstantExpr<T>(kind,
+          context.targetCharacteristics().ieeeFeatures().test(
+              IeeeFeature::Standard));
+    }
+  } else if (name == "__builtin_ieee_support_subnormal") {
+    return MakeConstantExpr<T>(kind,
+        context.targetCharacteristics().ieeeFeatures().test(
+            IeeeFeature::Subnormal));
+  } else if (name == "__builtin_ieee_support_underflow_control") {
+    // Setting kind=0 checks subnormal flushing control across all type kinds.
+    if (args[0]) {
+      return MakeConstantExpr<T>(kind,
+          context.targetCharacteristics().hasSubnormalFlushingControl(
+              args[0]->GetType().value().kind()));
+    } else {
+      return MakeConstantExpr<T>(kind,
+          context.targetCharacteristics().hasSubnormalFlushingControl(
+              /*any=*/false));
+    }
   }
   return Expr<T>{std::move(funcRef)};
 }
@@ -379,17 +785,20 @@ Expr<LogicalResult> FoldOperation(
     FoldingContext &context, Relational<T> &&relation) {
   if (auto array{ApplyElementwise(context, relation,
           std::function<Expr<LogicalResult>(Expr<T> &&, Expr<T> &&)>{
-              [=](Expr<T> &&x, Expr<T> &&y) {
+              [opr{relation.opr}](Expr<T> &&x, Expr<T> &&y) {
                 return Expr<LogicalResult>{Relational<SomeType>{
-                    Relational<T>{relation.opr, std::move(x), std::move(y)}}};
+                    Relational<T>{opr, std::move(x), std::move(y)}}};
               }})}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(relation)}) {
     bool result{};
     if constexpr (T::category == TypeCategory::Integer) {
       result =
           Satisfies(relation.opr, folded->first.CompareSigned(folded->second));
+    } else if constexpr (T::category == TypeCategory::Unsigned) {
+      result = Satisfies(
+          relation.opr, folded->first.CompareUnsigned(folded->second));
     } else if constexpr (T::category == TypeCategory::Real) {
       result = Satisfies(relation.opr, folded->first.Compare(folded->second));
     } else if constexpr (T::category == TypeCategory::Complex) {
@@ -400,7 +809,7 @@ Expr<LogicalResult> FoldOperation(
     } else {
       static_assert(T::category != TypeCategory::Logical);
     }
-    return Expr<LogicalResult>{Constant<LogicalResult>{result}};
+    return MakeLogicalResultExpr(result);
   }
   return Expr<LogicalResult>{Relational<SomeType>{std::move(relation)}};
 }
@@ -414,31 +823,32 @@ Expr<LogicalResult> FoldOperation(
       std::move(relation.u));
 }
 
-template <int KIND>
-Expr<Type<TypeCategory::Logical, KIND>> FoldOperation(
-    FoldingContext &context, Not<KIND> &&x) {
+Expr<Type<TypeCategory::Logical>> FoldOperation(
+    FoldingContext &context, Not &&x) {
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
-  using Ty = Type<TypeCategory::Logical, KIND>;
+  using Ty = Type<TypeCategory::Logical>;
+  const int kind{x.kind()};
   auto &operand{x.left()};
-  if (auto value{GetScalarConstantValue<Ty>(operand)}) {
-    return Expr<Ty>{Constant<Ty>{!value->IsTrue()}};
+  if (auto value{GetScalarConstantValue<Ty>(kind, operand)}) {
+    return MakeConstantExpr<Ty>(kind, !value->IsTrue());
   }
-  return Expr<Ty>{x};
+  return Expr<Ty>{std::move(x)};
 }
 
-template <int KIND>
-Expr<Type<TypeCategory::Logical, KIND>> FoldOperation(
-    FoldingContext &context, LogicalOperation<KIND> &&operation) {
-  using LOGICAL = Type<TypeCategory::Logical, KIND>;
+Expr<Type<TypeCategory::Logical>> FoldOperation(
+    FoldingContext &context, LogicalOperation &&operation) {
+  using LOGICAL = Type<TypeCategory::Logical>;
+  const int kind{operation.kind()};
   if (auto array{ApplyElementwise(context, operation,
           std::function<Expr<LOGICAL>(Expr<LOGICAL> &&, Expr<LOGICAL> &&)>{
-              [=](Expr<LOGICAL> &&x, Expr<LOGICAL> &&y) {
-                return Expr<LOGICAL>{LogicalOperation<KIND>{
-                    operation.logicalOperator, std::move(x), std::move(y)}};
+              [logicalOperator{operation.logicalOperator}](
+                  Expr<LOGICAL> &&x, Expr<LOGICAL> &&y) {
+                return Expr<LOGICAL>{LogicalOperation{
+                    logicalOperator, std::move(x), std::move(y)}};
               }})}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(operation)}) {
     bool xt{folded->first.IsTrue()}, yt{folded->second.IsTrue()}, result{};
@@ -458,7 +868,7 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldOperation(
     case LogicalOperator::Not:
       DIE("not a binary operator");
     }
-    return Expr<LOGICAL>{Constant<LOGICAL>{result}};
+    return MakeConstantExpr<LOGICAL>(kind, result);
   }
   return Expr<LOGICAL>{std::move(operation)};
 }
@@ -466,6 +876,5 @@ Expr<Type<TypeCategory::Logical, KIND>> FoldOperation(
 #ifdef _MSC_VER // disable bogus warning about missing definitions
 #pragma warning(disable : 4661)
 #endif
-FOR_EACH_LOGICAL_KIND(template class ExpressionBase, )
-template class ExpressionBase<SomeLogical>;
+template class ExpressionBase<Type<TypeCategory::Logical>>;
 } // namespace Fortran::evaluate

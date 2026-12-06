@@ -18,6 +18,7 @@
 #include <vector>
 
 namespace llvm {
+class CoverageExclusions;
 class SpecialCaseList;
 
 namespace coverage {
@@ -28,11 +29,12 @@ struct FunctionRecord;
 /// Matches specific functions that pass the requirement of this filter.
 class CoverageFilter {
 public:
-  virtual ~CoverageFilter() {}
+  virtual ~CoverageFilter() = default;
 
   /// Return true if the function passes the requirements of this filter.
   virtual bool matches(const coverage::CoverageMapping &CM,
-                       const coverage::FunctionRecord &Function) const {
+                       const coverage::FunctionRecord &Function,
+                       const CoverageExclusions &Exclusions) const {
     return true;
   }
 
@@ -50,18 +52,30 @@ public:
   NameCoverageFilter(StringRef Name) : Name(Name) {}
 
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 };
 
 /// Matches functions whose name matches a certain regular expression.
 class NameRegexCoverageFilter : public CoverageFilter {
+public:
+  enum class FilterType {
+    Include,
+    Exclude,
+  };
+
+private:
   StringRef Regex;
+  FilterType Type;
 
 public:
-  NameRegexCoverageFilter(StringRef Regex) : Regex(Regex) {}
+  NameRegexCoverageFilter(StringRef Regex,
+                          FilterType Type = FilterType::Exclude)
+      : Regex(Regex), Type(Type) {}
 
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 
   bool matchesFilename(StringRef Filename) const override;
 };
@@ -76,7 +90,8 @@ public:
       : Allowlist(Allowlist) {}
 
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 };
 
 /// Matches numbers that pass a certain threshold.
@@ -113,7 +128,8 @@ public:
       : StatisticThresholdFilter(Op, Threshold) {}
 
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 };
 
 /// Matches functions whose line coverage percentage
@@ -125,7 +141,8 @@ public:
       : StatisticThresholdFilter(Op, Threshold) {}
 
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 };
 
 /// A collection of filters.
@@ -142,7 +159,8 @@ public:
   bool empty() const { return Filters.empty(); }
 
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 
   bool matchesFilename(StringRef Filename) const override;
 };
@@ -153,7 +171,8 @@ public:
 class CoverageFiltersMatchAll : public CoverageFilters {
 public:
   bool matches(const coverage::CoverageMapping &CM,
-               const coverage::FunctionRecord &Function) const override;
+               const coverage::FunctionRecord &Function,
+               const CoverageExclusions &Exclusions) const override;
 };
 
 } // namespace llvm
