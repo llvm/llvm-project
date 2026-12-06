@@ -28,36 +28,6 @@ Library::Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
                  ExecutorBase &Executor)
     : Ctx(Ctx), Handler(Handler), DL(DL), Executor(Executor) {}
 
-std::optional<std::string> Library::readStringFromMemory(const Pointer &Ptr) {
-  std::string Result;
-  const APInt &Address = Ptr.address();
-  uint64_t Offset = 0;
-
-  while (true) {
-    auto [MO, ValidOffset] = Executor.verifyMemAccess(
-        Ptr.getWithNewAddr(Address + Offset), 1, Align(1), /*IsStore=*/false);
-    if (!MO)
-      return std::nullopt;
-
-    Byte B = (*MO)[ValidOffset];
-    if (B.ConcreteMask != 0xFF) {
-      Executor.reportImmediateUB()
-          << "Read uninitialized or poison memory while "
-             "parsing C-string at offset "
-          << Offset << ".";
-      return std::nullopt;
-    }
-
-    if (B.Value == 0)
-      break;
-
-    Result.push_back(static_cast<char>(B.Value));
-    ++Offset;
-  }
-
-  return Result;
-}
-
 AnyValue Library::executeMalloc(StringRef Name, Type *Type,
                                 ArrayRef<AnyValue> Args,
                                 MemAllocKind AllocKind) {
@@ -187,7 +157,7 @@ AnyValue Library::executeMemset(ArrayRef<AnyValue> Args) {
 AnyValue Library::executePuts(ArrayRef<AnyValue> Args) {
   const auto &PtrVal = Args[0];
 
-  const auto StrOpt = readStringFromMemory(PtrVal.asPointer());
+  const auto StrOpt = Executor.readCString(PtrVal.asPointer());
   if (!StrOpt)
     return AnyValue::poison();
 
@@ -198,7 +168,7 @@ AnyValue Library::executePuts(ArrayRef<AnyValue> Args) {
 AnyValue Library::executePrintf(ArrayRef<AnyValue> Args) {
   const auto &FormatPtrVal = Args[0];
 
-  const auto FormatStrOpt = readStringFromMemory(FormatPtrVal.asPointer());
+  const auto FormatStrOpt = Executor.readCString(FormatPtrVal.asPointer());
   if (!FormatStrOpt)
     return AnyValue::poison();
 
@@ -324,7 +294,7 @@ AnyValue Library::executePrintf(ArrayRef<AnyValue> Args) {
       break;
     }
     case 's': {
-      auto StrOpt = readStringFromMemory(Arg.asPointer());
+      auto StrOpt = Executor.readCString(Arg.asPointer());
       if (!StrOpt)
         return AnyValue::poison();
       std::string HostFmt = CleanChunk + "s";
