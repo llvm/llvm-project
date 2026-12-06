@@ -2019,4 +2019,66 @@ TEST_P(UncheckedExpectedAccessTest, MapUnchecked) {
   )");
 }
 
+TEST_P(UncheckedExpectedAccessTest, Forward) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &e) {
+      if (!e)
+        return 0;
+      return *std::forward<$ns::expected<int, int> &>(e);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return std::forward<$ns::expected<int, int>>(e).value();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &e) {
+      if (e)
+        return 0;
+      return std::forward<$ns::expected<int, int> &>(e).error();
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ForwardUnchecked) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      return *std::forward<$ns::expected<int, int>>(e); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &e) {
+      if (e)
+        return 0;
+      return *std::forward<$ns::expected<int, int> &>(e); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &e) {
+      if (!e)
+        return 0;
+      return std::forward<$ns::expected<int, int> &>(e).error(); // [[unsafe:error]]
+    }
+  )");
+}
+
 } // namespace clang::dataflow::test

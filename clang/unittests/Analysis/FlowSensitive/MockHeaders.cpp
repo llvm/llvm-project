@@ -562,6 +562,11 @@ template <typename T>
 constexpr remove_reference_t<T>&& move(T&& x);
 
 template <typename T>
+constexpr T&& forward(remove_reference_t<T>& t) noexcept;
+template <typename T>
+constexpr T&& forward(remove_reference_t<T>&& t) noexcept;
+
+template <typename T>
 void swap(T& a, T& b) noexcept;
 
 } // namespace std
