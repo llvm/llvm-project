@@ -52,6 +52,7 @@
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
+#include "llvm/CodeGen/MachineFunctionPrinterPass.h"
 #include "llvm/CodeGen/MachineLICM.h"
 #include "llvm/CodeGen/MachineLateInstrsCleanup.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
@@ -102,6 +103,7 @@
 #include "llvm/CodeGen/XRayInstrumentation.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
 #include "llvm/MC/MCAsmInfo.h"
@@ -131,12 +133,15 @@
 using namespace llvm;
 
 namespace llvm {
-extern cl::opt<bool> EnableProfcheckInPipeline;
-
 #define DUMMY_MACHINE_FUNCTION_ANALYSIS(NAME, CREATE_PASS)                     \
   AnalysisKey PASS_NAME::Key;
 #include "llvm/Passes/MachinePassRegistry.def"
 } // namespace llvm
+
+static bool isProfcheckInPipeline(const TargetMachine &TM) {
+  const cl::LibraryOptionsContext *C = TM.Options.MCOptions.LibraryOptions;
+  return C && getProfcheckInPipeline(*C);
+}
 
 CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
                                        const CGPassBuilderOption &Opts,
@@ -384,7 +389,7 @@ Error CodeGenPassBuilder::verifyStartStop(
 }
 
 void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
-  if (EnableProfcheckInPipeline) {
+  if (isProfcheckInPipeline(TM)) {
     addFunctionPass(ProfileInjectorPass(), PMW);
     flushFPMsToMPM(PMW);
   }
@@ -552,7 +557,7 @@ void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
                         dbgs(), "\n\n*** Final LLVM Code input to ISel ***\n"),
                     PMW);
 
-  if (EnableProfcheckInPipeline) {
+  if (isProfcheckInPipeline(TM)) {
     flushFPMsToMPM(PMW);
     addModulePass(ProfileVerifierPass(), PMW);
   }
@@ -633,9 +638,10 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
   // FinalizeISel.
   addMachineFunctionPass(FinalizeISelPass(), PMW);
 
-  // // Print the instruction selected machine code...
-  // printAndVerify("After Instruction Selection");
-
+  // Print the instruction selected machine code...
+  if (Opt.PrintAfterISel)
+    addMachineFunctionPass(
+        MachineFunctionPrinterPass(dbgs(), "After Instruction Selection"), PMW);
   return Error::success();
 }
 

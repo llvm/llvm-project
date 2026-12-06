@@ -81,6 +81,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/DebugInfo/BTF/BTF.h"
@@ -98,6 +99,7 @@
 #include "llvm/IR/Value.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Pass.h"
+#include "llvm/Support/MD5.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include <optional>
 
@@ -121,11 +123,31 @@ BPFCoreSharedInfo::AmaRelocation::decode(StringRef Name) {
   return {static_cast<BTF::PatchableRelocKind>(Kind), PatchImm, AccessString};
 }
 
+std::string BPFCoreSharedInfo::getModuleId(const Module &M) {
+  // The IR linker merges same-named declarations. Keep the modules apart.
+  MD5 Hash;
+  Hash.update(M.getSourceFileName());
+  for (const GlobalValue &GV : M.global_values()) {
+    if (GV.isDeclaration())
+      continue;
+    Hash.update(ArrayRef<uint8_t>{0});
+    Hash.update(GV.getName());
+  }
+  return utohexstr(Hash.final().low());
+}
+
 Instruction *BPFCoreSharedInfo::insertPassThrough(Module *M, BasicBlock *BB,
                                                   Instruction *Input,
                                                   Instruction *Before) {
   Function *Fn = Intrinsic::getOrInsertDeclaration(
       M, Intrinsic::bpf_passthrough, {Input->getType(), Input->getType()});
+  // SimplifyCFG can merge passthrough calls with the same number. Start at a
+  // number of this module, so that linked modules do not share numbers.
+  static bool SeqNumInitialized;
+  if (!SeqNumInitialized) {
+    BPFCoreSharedInfo::SeqNum = MD5Hash(BPFCoreSharedInfo::getModuleId(*M));
+    SeqNumInitialized = true;
+  }
   Constant *SeqNumVal = ConstantInt::get(Type::getInt32Ty(BB->getContext()),
                                          BPFCoreSharedInfo::SeqNum++);
 
@@ -1054,7 +1076,8 @@ static GlobalVariable *getOrCreateAmaGlobal(Module &M, DIType *Root,
                                             IntegerType *ValueType,
                                             StringRef RelocSuffix,
                                             StringRef Imm32) {
-  std::string Prefix = ("llvm." + Root->getName()).str();
+  std::string Prefix = ("llvm." + Root->getName()).str() + "." +
+                       BPFCoreSharedInfo::getModuleId(M);
   // Keep Imm32 in the name, so that globals with and without it stay distinct
   // after modules are linked together.
   if (!Imm32.empty())

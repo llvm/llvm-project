@@ -45,24 +45,24 @@ define <4 x i32> @test_compress_v4i32_with_passthru(<4 x i32> %vec, <4 x i1> %ma
 ; CHECK-NEXT:    cmlt.4s v1, v1, #0
 ; CHECK-NEXT:    mov.s w8, v1[1]
 ; CHECK-NEXT:    and.16b v3, v1, v3
-; CHECK-NEXT:    fmov w10, s1
-; CHECK-NEXT:    mov.s w9, v1[2]
+; CHECK-NEXT:    fmov w9, s1
+; CHECK-NEXT:    mov.s w10, v1[2]
 ; CHECK-NEXT:    addv.4s s1, v3
-; CHECK-NEXT:    and x11, x10, #0x1
+; CHECK-NEXT:    and x11, x9, #0x1
 ; CHECK-NEXT:    and x8, x8, #0x1
 ; CHECK-NEXT:    add x8, x11, x8
 ; CHECK-NEXT:    mov x11, sp
-; CHECK-NEXT:    bfi x11, x10, #2, #1
-; CHECK-NEXT:    orr x10, x12, x8, lsl #2
-; CHECK-NEXT:    sub w8, w8, w9
+; CHECK-NEXT:    bfi x11, x9, #2, #1
+; CHECK-NEXT:    orr x9, x12, x8, lsl #2
+; CHECK-NEXT:    sub w8, w8, w10
 ; CHECK-NEXT:    dup.4s v1, v1[0]
 ; CHECK-NEXT:  Lloh0:
-; CHECK-NEXT:    adrp x9, lCPI1_0@PAGE
+; CHECK-NEXT:    adrp x10, lCPI1_0@PAGE
 ; CHECK-NEXT:    bfi x12, x8, #2, #2
 ; CHECK-NEXT:  Lloh1:
-; CHECK-NEXT:    ldr q3, [x9, lCPI1_0@PAGEOFF]
+; CHECK-NEXT:    ldr q3, [x10, lCPI1_0@PAGEOFF]
 ; CHECK-NEXT:    st1.s { v0 }[1], [x11]
-; CHECK-NEXT:    st1.s { v0 }[2], [x10]
+; CHECK-NEXT:    st1.s { v0 }[2], [x9]
 ; CHECK-NEXT:    st1.s { v0 }[3], [x12]
 ; CHECK-NEXT:    cmhi.4s v0, v1, v3
 ; CHECK-NEXT:    ldr q1, [sp], #16
