@@ -526,11 +526,15 @@ static Value *threadBinOpOverPHI(Instruction::BinaryOps Opcode, Value *LHS,
     if (Incoming == PI)
       continue;
     Instruction *InTI = PI->getIncomingBlock(Incoming)->getTerminator();
+    // A CondContext describes the edge that produced it. An incoming value is
+    // re-evaluated at its own predecessor's terminator, which may be a
+    // different edge (e.g. a loop backedge) where those facts do not hold yet.
+    SimplifyQuery EdgeQ =
+        InTI == Q.CtxI ? Q.getWithInstruction(InTI)
+                       : Q.getWithInstruction(InTI).getWithoutCondContext();
     Value *V = PI == LHS
-                   ? simplifyBinOp(Opcode, Incoming, RHS,
-                                   Q.getWithInstruction(InTI), MaxRecurse)
-                   : simplifyBinOp(Opcode, LHS, Incoming,
-                                   Q.getWithInstruction(InTI), MaxRecurse);
+                   ? simplifyBinOp(Opcode, Incoming, RHS, EdgeQ, MaxRecurse)
+                   : simplifyBinOp(Opcode, LHS, Incoming, EdgeQ, MaxRecurse);
     // If the operation failed to simplify, or simplified to a different value
     // to previously, then give up.
     if (!V || (CommonValue && V != CommonValue))
@@ -574,8 +578,13 @@ static Value *threadCmpOverPHI(CmpPredicate Pred, Value *LHS, Value *RHS,
     // Change the context instruction to the "edge" that flows into the phi.
     // This is important because that is where incoming is actually "evaluated"
     // even though it is used later somewhere else.
-    Value *V = simplifyCmpInst(Pred, Incoming, RHS, Q.getWithInstruction(InTI),
-                               MaxRecurse);
+    // A CondContext describes the edge that produced it. An incoming value is
+    // re-evaluated at its own predecessor's terminator, which may be a
+    // different edge (e.g. a loop backedge) where those facts do not hold yet.
+    SimplifyQuery EdgeQ =
+        InTI == Q.CtxI ? Q.getWithInstruction(InTI)
+                       : Q.getWithInstruction(InTI).getWithoutCondContext();
+    Value *V = simplifyCmpInst(Pred, Incoming, RHS, EdgeQ, MaxRecurse);
     // If the operation failed to simplify, or simplified to a different value
     // to previously, then give up.
     if (!V || (CommonValue && V != CommonValue))
