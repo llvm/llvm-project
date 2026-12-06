@@ -2240,7 +2240,7 @@ void IfConverterImpl::MergeBlocks(BBInfo &ToBBI, BBInfo &FromBBI,
 
   // If we're about to splice an INLINEASM_BR from FromBBI, we need to update
   // ToBBI's successor list accordingly.
-  if (FromMBB.mayHaveInlineAsmBr())
+  if (FromMBB.hasInlineAsmBr())
     for (MachineInstr &MI : FromMBB)
       if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
         for (MachineOperand &MO : MI.operands())

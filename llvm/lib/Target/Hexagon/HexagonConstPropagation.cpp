@@ -733,7 +733,7 @@ void MachineConstPropagator::visitBranchesFrom(const MachineInstr &BrI) {
     ++It;
   }
 
-  if (B.mayHaveInlineAsmBr())
+  if (B.hasInlineAsmBr())
     EvalOk = false;
 
   if (EvalOk) {

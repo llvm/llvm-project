@@ -947,7 +947,7 @@ void BT::visitBranchesFrom(const MachineInstr &BI) {
     ++It;
   } while (FallsThrough && It != End);
 
-  if (B.mayHaveInlineAsmBr())
+  if (B.hasInlineAsmBr())
     DefaultToAll = true;
 
   if (!DefaultToAll) {

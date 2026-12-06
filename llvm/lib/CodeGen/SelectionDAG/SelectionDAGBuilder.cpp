@@ -13340,6 +13340,11 @@ void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
   const auto *CBR =
       cast<CallBrInst>(I.getParent()->getUniquePredecessor()->getTerminator());
 
+  if (I.getParent() == CBR->getDefaultDest()) {
+    setValue(&I, getValue(CBR));
+    return;
+  }
+
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   const TargetRegisterInfo *TRI = DAG.getSubtarget().getRegisterInfo();
   MachineRegisterInfo &MRI = DAG.getMachineFunction().getRegInfo();

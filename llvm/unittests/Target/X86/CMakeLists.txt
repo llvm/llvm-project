@@ -23,6 +23,7 @@ set(LLVM_LINK_COMPONENTS
   )
 
 add_llvm_unittest(X86Tests
+  InlineAsmBrSplitTest.cpp
   InlineAsmOperandCommentTest.cpp
   MachineSizeOptsTest.cpp
   TernlogTest.cpp

@@ -729,10 +729,8 @@ public:
   /// Returns the MCSymbol marking the end of this basic block.
   LLVM_ABI MCSymbol *getEndSymbol() const;
 
-  /// Returns true if this block may have an INLINEASM_BR (overestimate, by
-  /// checking if any of the successors are indirect targets of any inlineasm_br
-  /// in the function).
-  LLVM_ABI bool mayHaveInlineAsmBr() const;
+  /// Returns true if this block has an INLINEASM_BR.
+  LLVM_ABI bool hasInlineAsmBr() const;
 
   /// Returns true if this is the indirect dest of an INLINEASM_BR.
   bool isInlineAsmBrIndirectTarget() const {

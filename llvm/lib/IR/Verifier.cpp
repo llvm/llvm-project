@@ -33,11 +33,14 @@
 //  * It is illegal to have a ret instruction that returns a value that does not
 //    agree with the function return value type.
 //  * Function call argument types match the function prototype
-//  * A landing pad is defined by a landingpad instruction, and can be jumped to
-//    only by the unwind edge of an invoke instruction.
-//  * A landingpad instruction must be the first non-PHI instruction in the
+//  * An exception handling landing pad is defined by a landingpad instruction,
+//    and can be jumped to only by the unwind edge of an invoke instruction.
+//  * An exception handling landingpad instructions must be in a function with
+//    a personality function.
+//  * A llvm.callbr.landingpad instruction can be jumped to only by an edge
+//    from an edge from a callbr instruction.
+//  * Landingpad instructions must be the first non-PHI instruction in the
 //    block.
-//  * Landingpad instructions must be in a function with a personality function.
 //  * Convergence control intrinsics are introduced in ConvergentOperations.rst.
 //    The applied restrictions are too numerous to list here.
 //  * The convergence entry intrinsic and the loop heart must be the first
@@ -7536,9 +7539,10 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
                   &Call);
       break;
     }
-    Check(llvm::is_contained(CBR->getIndirectDests(), LandingPadBB),
+    Check(CBR->getDefaultDest() == LandingPadBB ||
+              llvm::is_contained(CBR->getIndirectDests(), LandingPadBB),
           "Intrinsic's corresponding callbr must have intrinsic's parent basic "
-          "block in indirect destination list",
+          "block in its successor list",
           &Call);
     const Instruction &First = *LandingPadBB->begin();
     Check(&First == &Call, "No other instructions may proceed intrinsic",

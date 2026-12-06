@@ -288,32 +288,23 @@ MachineBasicBlock::getLastNonDebugInstr(bool SkipPseudoOp) {
 }
 
 bool MachineBasicBlock::hasEHPadSuccessor() const {
-  for (const MachineBasicBlock *Succ : successors())
-    if (Succ->isEHPad())
-      return true;
-  return false;
+  return llvm::any_of(successors(), [](const MachineBasicBlock *Succ) {
+    return Succ->isEHPad();
+  });
+}
+
+bool MachineBasicBlock::hasInlineAsmBr() const {
+  return llvm::any_of(terminators(), [](const MachineInstr &MI) {
+    return MI.getOpcode() == TargetOpcode::INLINEASM_BR;
+  });
 }
 
 bool MachineBasicBlock::isEntryBlock() const {
   return getParent()->begin() == getIterator();
 }
 
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-LLVM_DUMP_METHOD void MachineBasicBlock::dump() const {
-  print(dbgs());
-}
-#endif
-
-bool MachineBasicBlock::mayHaveInlineAsmBr() const {
-  for (const MachineBasicBlock *Succ : successors()) {
-    if (Succ->isInlineAsmBrIndirectTarget())
-      return true;
-  }
-  return false;
-}
-
 bool MachineBasicBlock::isLegalToHoistInto() const {
-  if (isReturnBlock() || hasEHPadSuccessor() || mayHaveInlineAsmBr())
+  if (isReturnBlock() || hasEHPadSuccessor() || hasInlineAsmBr())
     return false;
   return true;
 }
@@ -342,6 +333,10 @@ std::string MachineBasicBlock::getFullName() const {
     Name += ("BB" + Twine(getNumber())).str();
   return Name;
 }
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+LLVM_DUMP_METHOD void MachineBasicBlock::dump() const { print(dbgs()); }
+#endif
 
 void MachineBasicBlock::print(raw_ostream &OS, const SlotIndexes *Indexes,
                               bool IsStandalone) const {

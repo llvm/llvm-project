@@ -25,12 +25,13 @@ fallthrough:
 ; CHECK-NEXT: .cfi_startproc
 ; CHECK-NEXT: // %bb.{{[0-9]+}}:
 ; CHECK-NEXT: bti c
+; CHECK-NEXT: mov x8, x0
+; CHECK-NEXT: mov w0, wzr
 ; CHECK-NEXT: //APP
-; CHECK-NEXT: cmp x0, x1
+; CHECK-NEXT: cmp x8, x1
 ; CHECK-NEXT: b.vs [[LABEL:\.[A-Za-z0-9_]+]]
 ; CHECK-NEXT: //NO_APP
 ; CHECK-NEXT: // %bb.{{[0-9]+}}:
-; CHECK-NEXT: mov w0, wzr
 ; CHECK-NEXT: ret
 ; CHECK-NEXT: [[LABEL]]:
 ; CHECK-NOT:  bti

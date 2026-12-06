@@ -1174,7 +1174,7 @@ bool BranchFolder::TailMergeBlocks(MachineFunction &MF) {
 
       // Skip blocks which may jump to a landing pad or jump from an asm blob.
       // Can't tail merge these.
-      if (PBB->hasEHPadSuccessor() || PBB->mayHaveInlineAsmBr())
+      if (PBB->hasEHPadSuccessor() || PBB->hasInlineAsmBr())
         continue;
 
       // After block placement, only consider predecessors that belong to the

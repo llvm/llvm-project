@@ -269,7 +269,7 @@ bool PPCBranchCoalescing::canCoalesceBranch(CoalescingCandidateInfo &Cand) {
     return false;
   }
 
-  if (Cand.BranchBlock->mayHaveInlineAsmBr()) {
+  if (Cand.BranchBlock->hasInlineAsmBr()) {
     LLVM_DEBUG(dbgs() << "Inline Asm Br - skip\n");
     return false;
   }
