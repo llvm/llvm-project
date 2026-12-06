@@ -153,7 +153,7 @@ TEST_CONSTEXPR_CXX20 bool test() {
 
 #if TEST_STD_VER >= 20
   types::for_each_pair(
-      types::cpp17_input_iterator_list<trivially_equality_comparable*>{}, Test<trivially_equality_comparable>{});
+      types::cpp17_input_iterator_list<trivially_equality_comparable*>(), Test<trivially_equality_comparable>());
 #endif
 
   { // Test vector<bool>::iterator optimization
@@ -271,7 +271,7 @@ int main(int, char**) {
   static_assert(test());
 #endif
 
-  types::for_each_pair(types::integer_types(), TestTypes{});
+  types::for_each_pair(types::integer_types(), TestTypes());
   types::for_each_pair(types::as_pointers<types::cv_qualified_versions<int> >(), Test<int>());
   types::for_each_pair(types::as_pointers<types::cv_qualified_versions<char> >(), Test<char>());
 
