@@ -3418,6 +3418,36 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  f16addf_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    f16addf_test.cpp
+  HDRS
+    AddTest.h
+  DEPENDS
+    libc.src.math.f16addf
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
+  f16addf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    f16addf128_test.cpp
+  HDRS
+    AddTest.h
+  DEPENDS
+    libc.src.math.f16addf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   f16addl_test
   NEED_MPFR
   SUITE
@@ -3457,6 +3487,21 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  f16subf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    f16subf128_test.cpp
+  HDRS
+    SubTest.h
+  DEPENDS
+    libc.src.math.f16subf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   f16subl_test
   NEED_MPFR
   SUITE
@@ -3489,10 +3534,25 @@ add_fp_unittest(
     libc-math-tests
   SRCS
     f16divf_test.cpp
-  HDRS
+    HDRSs
     DivTest.h
   DEPENDS
     libc.src.math.f16divf
+)
+
+add_fp_unittest(
+  f16divf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    f16divf128_test.cpp
+  HDRS
+    DivTest.h
+  DEPENDS
+    libc.src.math.f16divf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
@@ -3764,6 +3824,21 @@ add_fp_unittest(
     libc.src.math.f16mulf
     libc.src.stdlib.rand
     libc.src.stdlib.srand
+)
+
+add_fp_unittest(
+  f16mulf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    f16mulf128_test.cpp
+  HDRS
+    MulTest.h
+  DEPENDS
+    libc.src.math.f16mulf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(

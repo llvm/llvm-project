@@ -382,6 +382,9 @@ math_test(
 math_test(
     name = "f16addf128",
     hdrs = ["AddTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 math_test(
@@ -415,6 +418,9 @@ math_test(
 math_test(
     name = "f16divf128",
     hdrs = ["DivTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 math_test(
@@ -478,6 +484,9 @@ math_test(
 math_test(
     name = "f16mulf128",
     hdrs = ["MulTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 math_test(
@@ -597,6 +606,9 @@ math_test(
 math_test(
     name = "f16subf128",
     hdrs = ["SubTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 math_test(

@@ -6249,6 +6249,7 @@ add_fp_unittest(
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
     libc.src.math.f16addf128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.macros.properties.os
 )
 
@@ -6309,6 +6310,7 @@ add_fp_unittest(
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
     libc.src.math.f16subf128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.macros.properties.os
 )
 
@@ -6365,6 +6367,7 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.float128
     libc.src.math.f16divf128
 )
 
@@ -6825,6 +6828,7 @@ add_fp_unittest(
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
     libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.float128
     libc.src.math.f16mulf128
 )
 
