@@ -1186,6 +1186,7 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                        ISD::ANY_EXTEND,
                        ISD::EXTRACT_VECTOR_ELT,
                        ISD::INSERT_VECTOR_ELT,
+                       ISD::BUILD_VECTOR,
                        ISD::FCOPYSIGN});
 
   if (Subtarget->has16BitInsts() && !Subtarget->hasMed3_16())
@@ -17489,6 +17490,68 @@ SITargetLowering::performInsertVectorEltCombine(SDNode *N,
   return DAG.getBuildVector(VecVT, SL, Ops);
 }
 
+// Merge a pair of scalar 16 bit FMAs whose results are rejoined into the two
+// halves of one 32 bit value into a single packed FMA for true16 only:
+//
+//   build_vector (fma a0, b0, c0), (fma a1, b1, c1)
+//     -> fma (build_vector a0, a1), (build_vector b0, b1), (build_vector c0,
+//     c1)
+//
+// The scalar FMAs need not be dead afterwards: any other user reads its half
+// back out of the packed result
+SDValue
+SITargetLowering::performBuildVectorCombine(SDNode *N,
+                                            DAGCombinerInfo &DCI) const {
+  EVT VT = N->getValueType(0);
+  if (N->getNumOperands() != 2 || (VT != MVT::v2f16 && VT != MVT::v2i16))
+    return SDValue();
+
+  if (!Subtarget->useRealTrue16Insts() ||
+      !isOperationLegal(ISD::FMA, MVT::v2f16))
+    return SDValue();
+
+  SDValue Lo = N->getOperand(0);
+  SDValue Hi = N->getOperand(1);
+
+  // The halves may have been rejoined as integers.
+  if (VT == MVT::v2i16) {
+    if (Lo.getOpcode() != ISD::BITCAST || Hi.getOpcode() != ISD::BITCAST)
+      return SDValue();
+    Lo = Lo.getOperand(0);
+    Hi = Hi.getOperand(0);
+  }
+
+  if (Lo.getOpcode() != ISD::FMA || Hi.getOpcode() != ISD::FMA ||
+      Lo.getValueType() != MVT::f16 || Hi.getValueType() != MVT::f16)
+    return SDValue();
+
+  if (Lo == Hi)
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  SDLoc SL(N);
+
+  SDValue Ops[3];
+  for (unsigned I = 0; I != 3; ++I)
+    Ops[I] = DAG.getBuildVector(MVT::v2f16, SL,
+                                {Lo.getOperand(I), Hi.getOperand(I)});
+
+  // Only the flags both halves agree on hold for the packed operation.
+  SDValue PkFMA = DAG.getNode(ISD::FMA, SL, MVT::v2f16, Ops[0], Ops[1], Ops[2],
+                              Lo->getFlags() & Hi->getFlags());
+
+  // The scalar FMAs may have users besides this BUILD_VECTOR. Point those at
+  // the matching half of the packed result rather than keeping a scalar FMA
+  // around to compute the same value a second time.
+  SDValue Halves[2] = {Lo, Hi};
+  for (unsigned I = 0; I != 2; ++I)
+    DCI.CombineTo(Halves[I].getNode(),
+                  DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SL, MVT::f16, PkFMA,
+                              DAG.getVectorIdxConstant(I, SL)));
+
+  return VT == MVT::v2f16 ? PkFMA : DAG.getNode(ISD::BITCAST, SL, VT, PkFMA);
+}
+
 /// Return the source of an fp_extend from f16 to f32, or a converted FP
 /// constant.
 static SDValue strictFPExtFromF16(SelectionDAG &DAG, SDValue Src) {
@@ -19818,6 +19881,10 @@ SDValue SITargetLowering::PerformDAGCombine(SDNode *N,
     return performExtractVectorEltCombine(N, DCI);
   case ISD::INSERT_VECTOR_ELT:
     return performInsertVectorEltCombine(N, DCI);
+  case ISD::BUILD_VECTOR:
+    if (SDValue Res = performBuildVectorCombine(N, DCI))
+      return Res;
+    break;
   case ISD::FP_ROUND:
     return performFPRoundCombine(N, DCI);
   case ISD::LOAD: {
