@@ -1325,15 +1325,20 @@ public:
   // Appended by LowerTypeTests to the body of a CFI jump table member, whose
   // original name then refers to the jump table entry.
   static constexpr const char *CfiSuffix = ".cfi";
+  // Appended by MemProfContextDisambiguation to the function clones it
+  // creates (see MemProfCloneSuffix). A clone has the profile of the function
+  // it was cloned from.
+  static constexpr const char *MemProfSuffix = ".memprof.";
 
   static StringRef getCanonicalFnName(StringRef FnName,
                                       StringRef Attr = "selected") {
     // Note the sequence of the suffixes in the knownSuffixes array matters.
     // If suffix "A" is appended after the suffix "B", "A" should be in front
     // of "B" in knownSuffixes. The CFI suffix is appended in the ThinLTO
-    // backend, after all the others.
-    const SmallVector<StringRef> KnownSuffixes{CfiSuffix, LLVMSuffix,
-                                               PartSuffix, UniqSuffix};
+    // backend, after all the others. The MemProf clone suffix is appended at
+    // the start of the ThinLTO backend, after promotion added ".llvm.".
+    const SmallVector<StringRef> KnownSuffixes{
+        CfiSuffix, MemProfSuffix, LLVMSuffix, PartSuffix, UniqSuffix};
     return getCanonicalFnName(FnName, KnownSuffixes, Attr);
   }
 

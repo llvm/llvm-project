@@ -9,6 +9,7 @@ add_llvm_component_library(LLVMTargetParser
   ARMTargetParserCommon.cpp
   ARMTargetParser.cpp
   AVRTargetParser.cpp
+  BasicSubtarget.cpp
   CSKYTargetParser.cpp
   Host.cpp
   IntelGPUTargetParser.cpp
@@ -17,8 +18,8 @@ add_llvm_component_library(LLVMTargetParser
   PPCTargetParser.cpp
   RISCVISAInfo.cpp
   RISCVTargetParser.cpp
+  SparcTargetParser.cpp
   SubtargetFeature.cpp
-  TargetParser.cpp
   Triple.cpp
   TargetDataLayout.cpp
   X86TargetParser.cpp

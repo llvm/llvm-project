@@ -1436,6 +1436,14 @@ bool HexagonGlobalSchedulerImpl::canAddMIToThisPacket(
         return false;
       }
     }
+    // Do not pull a load into a packet with a load from the same bank. The
+    // packetizer kept them apart to avoid a bank conflict replay.
+    if (MF.getSubtarget<HexagonSubtarget>().mayHaveBankConflict(**BI, *MI,
+                                                                *QII)) {
+      LLVM_DEBUG(dbgs() << "\tPotential bank conflict with:\n\t";
+                 (*BI)->dump());
+      return false;
+    }
     // Do not move an instruction to this packet if this packet
     // already contains a speculated instruction.
     std::map<MachineInstr *, MachineBasicBlock *>::iterator MIMoved;
@@ -2409,9 +2417,12 @@ void HexagonGlobalSchedulerImpl::removeInstructionFromExistingBundle(
         if (Head->isBundledWithSucc())
           Head->unbundleFromSucc();
       }
-      // Head is no longer bundled, so none of its reads are internal.
+      // Head is no longer bundled, so its reads are not internal, except the
+      // predicate that a compound compare-and-jump defines and reads itself.
       for (MachineOperand &MO : Head->all_uses())
-        MO.setIsInternalRead(false);
+        if (!(QII->isCompoundBranchInstr(*Head) && MO.isImplicit() &&
+              Head->definesRegister(MO.getReg(), QRI)))
+          MO.setIsInternalRead(false);
     } else
       llvm_unreachable("Corrupt bundle");
   }
@@ -4866,8 +4877,7 @@ bool HexagonGlobalSchedulerImpl::tryMultipleInstructions(
 
   LLVM_DEBUG(dbgs() << "\n\tTry Multiple candidates: \n");
 
-  std::sort(CurrentState.PullUpCandidates.begin(),
-            CurrentState.PullUpCandidates.end(), PullUpCandidateSorter());
+  llvm::stable_sort(CurrentState.PullUpCandidates, PullUpCandidateSorter());
   LLVM_DEBUG(CurrentState.dump());
   // Iterate through candidates in sorted order.
   for (SmallVector<PullUpCandidate *, 4>::iterator
