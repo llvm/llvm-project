@@ -3544,9 +3544,11 @@ bool GVNPassImpl::propagateEquality(
         LeaderTable.insert(LVN, RHS, BB);
 
     // Replace all occurrences of 'LHS' with 'RHS' everywhere in the scope.  As
-    // LHS always has at least one use that is not dominated by Root, this will
-    // never do anything if LHS has only one use.
-    if (!LHS->hasOneUse()) {
+    // LHS usually has at least one use that is not dominated by Root, this will
+    // never do anything if LHS has only one use. The exception is a cast whose
+    // equality was derived from its operand below: its only use may well be
+    // in the scope.
+    if (!LHS->hasOneUse() || isa<CastInst>(LHS)) {
       // Create a callback that captures the DL.
       auto CanReplacePointersCallBack = [&DL](const Use &U, const Value *To) {
         return canReplacePointersInUseIfEqual(U, To, DL);
@@ -3566,6 +3568,22 @@ bool GVNPassImpl::propagateEquality(
         // Cached information for anything that uses LHS will be invalid.
         if (MD)
           MD->invalidateCachedPointerInfo(LHS);
+      }
+    }
+
+    // If LHS is known to equal an integer constant, then every integer
+    // extension or truncation of LHS is known to equal the corresponding
+    // folded constant. For example, if "%c" == "true" then "zext i1 %c to i32"
+    // == "1" in the scope.
+    if (auto *RHSC = dyn_cast<Constant>(RHS);
+        RHSC && LHS->getType()->isIntOrIntVectorTy()) {
+      for (User *U : LHS->users()) {
+        if (!isa<ZExtInst, SExtInst, TruncInst>(U))
+          continue;
+        auto *Cast = cast<CastInst>(U);
+        if (Constant *Folded = ConstantFoldCastOperand(Cast->getOpcode(), RHSC,
+                                                       Cast->getType(), DL))
+          Worklist.emplace_back(Cast, Folded);
       }
     }
 
