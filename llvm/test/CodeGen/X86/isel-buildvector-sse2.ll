@@ -135,4 +135,59 @@ define <8 x i16> @insert_word(<8 x i16> %v, i16 %a) {
   ret <8 x i16> %x
 }
 
+define <4 x i32> @build_dwords(i32 %a, i32 %b) #0 {
+; SSE2-X64-LABEL: build_dwords:
+; SSE2-X64:       # %bb.0:
+; SSE2-X64-NEXT:    movd %edi, %xmm0
+; SSE2-X64-NEXT:    pinsrd $3, %esi, %xmm0
+; SSE2-X64-NEXT:    retq
+;
+; SSE2-GISEL-LABEL: build_dwords:
+; SSE2-GISEL:       # %bb.0:
+; SSE2-GISEL-NEXT:    pinsrd $0, %edi, %xmm0
+; SSE2-GISEL-NEXT:    pinsrd $3, %esi, %xmm0
+; SSE2-GISEL-NEXT:    retq
+  %va = bitcast i32 %a to <1 x i32>
+  %vb = bitcast i32 %b to <1 x i32>
+  %r = shufflevector <1 x i32> %va, <1 x i32> %vb, <4 x i32> <i32 0, i32 poison, i32 poison, i32 1>
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @build_qwords(i64 %a, i64 %b) #0 {
+; SSE2-X64-LABEL: build_qwords:
+; SSE2-X64:       # %bb.0:
+; SSE2-X64-NEXT:    movq %rsi, %xmm1
+; SSE2-X64-NEXT:    movq %rdi, %xmm0
+; SSE2-X64-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE2-X64-NEXT:    retq
+;
+; SSE2-GISEL-LABEL: build_qwords:
+; SSE2-GISEL:       # %bb.0:
+; SSE2-GISEL-NEXT:    pinsrq $0, %rdi, %xmm0
+; SSE2-GISEL-NEXT:    pinsrq $1, %rsi, %xmm0
+; SSE2-GISEL-NEXT:    retq
+  %va = bitcast i64 %a to <1 x i64>
+  %vb = bitcast i64 %b to <1 x i64>
+  %r = shufflevector <1 x i64> %va, <1 x i64> %vb, <2 x i32> <i32 0, i32 1>
+  ret <2 x i64> %r
+}
+
+define <4 x i32> @insert_dword(<4 x i32> %v, i32 %a) #0 {
+; SSE2-LABEL: insert_dword:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    pinsrd $3, %edi, %xmm0
+; SSE2-NEXT:    retq
+  %r = insertelement <4 x i32> %v, i32 %a, i32 3
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @insert_qword(<2 x i64> %v, i64 %a) #0 {
+; SSE2-LABEL: insert_qword:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    pinsrq $1, %rdi, %xmm0
+; SSE2-NEXT:    retq
+  %r = insertelement <2 x i64> %v, i64 %a, i32 1
+  ret <2 x i64> %r
+}
+
 attributes #0 = { "target-features"="+sse4.1" }

@@ -6,6 +6,7 @@
 ; RUN: llc -mtriple=x86_64-linux-gnu -mattr=+avx512f -fast-isel %s -o - | FileCheck %s --check-prefixes AVX-ALL,AVX512,DAG
 ; RUN: llc -mtriple=x86_64-linux-gnu -mattr=+avx512f -global-isel -global-isel-abort=1 %s -o - | FileCheck %s --check-prefixes AVX-ALL,AVX512,GISEL
 ; RUN: llc -mtriple=x86_64-linux-gnu -mattr=+avx512bw -global-isel -global-isel-abort=1 %s -o - | FileCheck %s --check-prefixes AVX-ALL,AVX512,GISEL
+; RUN: llc -mtriple=x86_64-linux-gnu -mattr=+avx512dq -global-isel -global-isel-abort=1 %s -o - | FileCheck %s --check-prefixes AVX-ALL,AVX512,GISEL
 
 ;
 ; 256 bit vectors
@@ -203,4 +204,59 @@ define <8 x i16> @insert_word(<8 x i16> %v, i16 %a) {
 ; AVX-ALL-NEXT:    retq
   %x = insertelement <8 x i16> %v, i16 %a, i32 7
   ret <8 x i16> %x
+}
+
+define <4 x i32> @build_dwords(i32 %a, i32 %b) {
+; DAG-LABEL: build_dwords:
+; DAG:       # %bb.0:
+; DAG-NEXT:    vmovd %edi, %xmm0
+; DAG-NEXT:    vpinsrd $3, %esi, %xmm0, %xmm0
+; DAG-NEXT:    retq
+;
+; GISEL-LABEL: build_dwords:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    vpinsrd $0, %edi, %xmm0, %xmm0
+; GISEL-NEXT:    vpinsrd $3, %esi, %xmm0, %xmm0
+; GISEL-NEXT:    retq
+  %va = bitcast i32 %a to <1 x i32>
+  %vb = bitcast i32 %b to <1 x i32>
+  %r = shufflevector <1 x i32> %va, <1 x i32> %vb, <4 x i32> <i32 0, i32 poison, i32 poison, i32 1>
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @build_qwords(i64 %a, i64 %b) {
+; DAG-LABEL: build_qwords:
+; DAG:       # %bb.0:
+; DAG-NEXT:    vmovq %rsi, %xmm0
+; DAG-NEXT:    vmovq %rdi, %xmm1
+; DAG-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; DAG-NEXT:    retq
+;
+; GISEL-LABEL: build_qwords:
+; GISEL:       # %bb.0:
+; GISEL-NEXT:    vpinsrq $0, %rdi, %xmm0, %xmm0
+; GISEL-NEXT:    vpinsrq $1, %rsi, %xmm0, %xmm0
+; GISEL-NEXT:    retq
+  %va = bitcast i64 %a to <1 x i64>
+  %vb = bitcast i64 %b to <1 x i64>
+  %r = shufflevector <1 x i64> %va, <1 x i64> %vb, <2 x i32> <i32 0, i32 1>
+  ret <2 x i64> %r
+}
+
+define <4 x i32> @insert_dword(<4 x i32> %v, i32 %a) {
+; AVX-ALL-LABEL: insert_dword:
+; AVX-ALL:       # %bb.0:
+; AVX-ALL-NEXT:    vpinsrd $3, %edi, %xmm0, %xmm0
+; AVX-ALL-NEXT:    retq
+  %r = insertelement <4 x i32> %v, i32 %a, i32 3
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @insert_qword(<2 x i64> %v, i64 %a) {
+; AVX-ALL-LABEL: insert_qword:
+; AVX-ALL:       # %bb.0:
+; AVX-ALL-NEXT:    vpinsrq $1, %rdi, %xmm0, %xmm0
+; AVX-ALL-NEXT:    retq
+  %r = insertelement <2 x i64> %v, i64 %a, i32 1
+  ret <2 x i64> %r
 }

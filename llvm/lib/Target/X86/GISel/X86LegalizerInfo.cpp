@@ -583,8 +583,9 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
-      .customFor(HasSSE41, {v16s8})
+      .customFor(HasSSE41, {v16s8, v4s32})
       .customFor(HasSSE2, {v8s16})
+      .customFor(HasSSE41 && Is64Bit, {v2s64})
       .unsupported();
 
   getActionDefinitionsBuilder({G_EXTRACT, G_INSERT})
@@ -841,7 +842,9 @@ bool X86LegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
     return false;
 
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
-  auto Scalar = MIRBuilder.buildAnyExt(LLT::scalar(32), Insert.getElementReg());
+  Register Scalar = Insert.getElementReg();
+  if (DstTy.getScalarSizeInBits() < 32)
+    Scalar = MIRBuilder.buildAnyExt(LLT::scalar(32), Scalar).getReg(0);
   MIRBuilder.buildInstr(X86::G_PINSR, {Dst}, {Insert.getVectorReg(), Scalar})
       .addImm(Index->Value.getZExtValue());
   MI.eraseFromParent();

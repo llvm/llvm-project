@@ -11692,6 +11692,11 @@ defm VPINSRWZ : avx512_insert_elt_bw<0xC4, "vpinsrw", X86pinsrw, v8i16x_info,
 defm VPINSRDZ : avx512_insert_elt_dq<0x22, "vpinsrd", v4i32x_info, GR32>;
 defm VPINSRQZ : avx512_insert_elt_dq<0x22, "vpinsrq", v2i64x_info, GR64>, REX_W;
 
+let Predicates = [HasDQI] in
+  def : X86PinsrImmPat<v4i32, VR128X, GR32, VPINSRDZrri>;
+let Predicates = [HasDQI, In64BitMode] in
+  def : X86PinsrImmPat<v2i64, VR128X, GR64, VPINSRQZrri>;
+
 let Predicates = [HasAVX512, NoBWI] in {
   def : Pat<(X86pinsrb VR128:$src1,
                        (i32 (anyext (i8 (bitconvert v8i1:$src2)))),

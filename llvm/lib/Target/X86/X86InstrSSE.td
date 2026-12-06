@@ -5500,6 +5500,15 @@ let Predicates = [HasAVX, NoDQI] in
 let Constraints = "$src1 = $dst" in
   defm PINSRQ : SS41I_insert64<0x22, "pinsrq">, REX_W;
 
+let Predicates = [UseSSE41] in
+  def : X86PinsrImmPat<v4i32, VR128, GR32, PINSRDrri>;
+let Predicates = [UseSSE41, In64BitMode] in
+  def : X86PinsrImmPat<v2i64, VR128, GR64, PINSRQrri>;
+let Predicates = [HasAVX, NoDQI] in
+  def : X86PinsrImmPat<v4i32, VR128, GR32, VPINSRDrri>;
+let Predicates = [HasAVX, NoDQI, In64BitMode] in
+  def : X86PinsrImmPat<v2i64, VR128, GR64, VPINSRQrri>;
+
 // insertps has a few different modes, there's the first two here below which
 // are optimized inserts that won't zero arbitrary elements in the destination
 // vector. The next one matches the intrinsic and could zero arbitrary elements
