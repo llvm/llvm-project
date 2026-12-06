@@ -4894,7 +4894,7 @@ InstructionCost AArch64TTIImpl::getCFInstrCost(unsigned Opcode,
 InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
     const Instruction *I, Value *Scalar,
-    ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert(Ty->isVectorTy() && "This must be a vector type");
 
@@ -5018,6 +5018,8 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return false;
 
     if (Scalar) {
+      assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
+             "Extract with index outside of vector");
       DenseMap<User *, unsigned> UserToExtractIdx;
       for (auto *U : Scalar->users()) {
         if (!IsUserFMulScalarTy(U))
@@ -5170,7 +5172,8 @@ AArch64TTIImpl::getBuildVectorContextHint(
 
 InstructionCost AArch64TTIImpl::getVectorInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   return getVectorInstrCostHelper(Opcode, Ty, CostKind, Index, nullptr, Scalar,
                                   ScalarUserAndIdx, VIC);
@@ -8022,7 +8025,8 @@ bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
-        I->getOpcode() == Instruction::Sub)
+        I->getOpcode() == Instruction::Sub ||
+        I->getOpcode() == Instruction::GetElementPtr)
       return true;
   }
   return BaseT::shouldTreatInstructionLikeSelect(I);

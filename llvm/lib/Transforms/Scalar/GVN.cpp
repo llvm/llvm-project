@@ -364,10 +364,11 @@ private:
 
   using DependencyBlockSet = DenseMap<BasicBlock *, DependencyBlockInfo>;
 
-  std::optional<GVNPassImpl::ReachingMemVal> scanMemoryAccessesUsers(
-      const MemoryLocation &Loc, bool IsInvariantLoad, BasicBlock *BB,
-      const SmallVectorImpl<MemoryAccess *> &ClobbersList, MemorySSA &MSSA,
-      BatchAAResults &AA, LoadInst *L = nullptr);
+  std::optional<GVNPassImpl::ReachingMemVal>
+  scanMemoryAccessesUsers(const MemoryLocation &Loc, bool IsInvariantLoad,
+                          BasicBlock *BB, ArrayRef<MemoryAccess *> ClobbersList,
+                          MemorySSA &MSSA, BatchAAResults &AA,
+                          LoadInst *L = nullptr);
 
   std::optional<GVNPassImpl::ReachingMemVal>
   accessMayModifyLocation(MemoryAccess *ClobberMA, const MemoryLocation &Loc,
@@ -2639,8 +2640,8 @@ maybeLoadStoreLocation(Instruction *I, bool AllowStores,
 /// load.
 std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::scanMemoryAccessesUsers(
     const MemoryLocation &Loc, bool IsInvariantLoad, BasicBlock *BB,
-    const SmallVectorImpl<MemoryAccess *> &ClobbersList, MemorySSA &MSSA,
-    BatchAAResults &AA, LoadInst *L) {
+    ArrayRef<MemoryAccess *> ClobbersList, MemorySSA &MSSA, BatchAAResults &AA,
+    LoadInst *L) {
 
   // Prefer a candidate that is closer to the load within the same block.
   auto UpdateChoice = [&](std::optional<ReachingMemVal> &Choice,
@@ -2953,9 +2954,8 @@ bool GVNPassImpl::findReachingValuesForLoad(
   // block (as the load may be visited from a backedge).
   for (;;) {
     // Scan users of the clobbering memory access.
-    if (auto RMV = scanMemoryAccessesUsers(
-            Loc, IsInvariantLoad, StartBlock,
-            SmallVector<MemoryAccess *, 1>{ClobberMA}, MSSA, AA, L)) {
+    if (auto RMV = scanMemoryAccessesUsers(Loc, IsInvariantLoad, StartBlock,
+                                           ClobberMA, MSSA, AA, L)) {
       Values.emplace_back(*RMV);
       return true;
     }
@@ -2976,6 +2976,20 @@ bool GVNPassImpl::findReachingValuesForLoad(
     // It may happen that the clobbering memory access does not actually
     // clobber our load location, transition to its defining memory access.
     ClobberMA = cast<MemoryUseOrDef>(ClobberMA)->getDefiningAccess();
+  }
+
+  // Phase 1 stops at a MemoryPhi or a non-local clobber, but the walker may
+  // find the actual clobber further up, whose users in this block can still
+  // provide the value.
+  if (MemoryAccess *WalkerClobberMA =
+          MSSA.getWalker()->getClobberingMemoryAccess(L, AA);
+      WalkerClobberMA != ClobberMA) {
+    if (auto RMV = scanMemoryAccessesUsers(Loc, IsInvariantLoad, StartBlock,
+                                           WalkerClobberMA, MSSA, AA, L);
+        RMV && RMV->Kind != DepKind::Other) {
+      Values.emplace_back(*RMV);
+      return true;
+    }
   }
 
   // Non-local speculations are not allowed under ASan.
