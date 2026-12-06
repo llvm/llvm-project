@@ -2076,7 +2076,6 @@ static bool legalizeGExtractVectorElt(LegalizerHelper &Helper, MachineInstr &MI,
     Register IntVec = MRI.createGenericVirtualRegister(IntVecTy);
     B.buildBitcast(IntVec, MI.getOperand(1).getReg());
     MI.getOperand(1).setReg(IntVec);
-    VecTy = IntVecTy;
   }
   int NewNumElts = NumElts * EltSize / 32;
   LLT NewVecTy = NewNumElts == 1 ? I32 : LLT::fixed_vector(NewNumElts, I32);
