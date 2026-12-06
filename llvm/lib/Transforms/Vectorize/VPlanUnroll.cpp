@@ -496,7 +496,8 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
     if (match(&R,
               m_WideActiveLaneMask(m_VPValue(), m_VPValue(), m_VPValue()))) {
       auto *ALM = cast<VPInstruction>(&R);
-      ALM->setOperand(2, getConstantInt(UF));
+      ALM->setOperand(
+          2, Plan.getConstantInt(ALM->getOperand(2)->getScalarType(), UF));
       continue;
     }
 
