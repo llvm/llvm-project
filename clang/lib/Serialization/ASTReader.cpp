@@ -10543,7 +10543,7 @@ ASTRecordReader::readNestedNameSpecifierLoc() {
       auto *NS = readDeclAs<NamespaceBaseDecl>();
       SourceRange Range = readSourceRange();
       Builder.Extend(Context, NS, Range.getBegin(), Range.getEnd());
-      break;
+      continue;
     }
 
     case NestedNameSpecifier::Kind::Type: {
@@ -10552,25 +10552,28 @@ ASTRecordReader::readNestedNameSpecifierLoc() {
         return NestedNameSpecifierLoc();
       SourceLocation ColonColonLoc = readSourceLocation();
       Builder.Make(Context, T->getTypeLoc(), ColonColonLoc);
-      break;
+      continue;
     }
 
     case NestedNameSpecifier::Kind::Global: {
       SourceLocation ColonColonLoc = readSourceLocation();
       Builder.MakeGlobal(Context, ColonColonLoc);
-      break;
+      continue;
     }
 
     case NestedNameSpecifier::Kind::MicrosoftSuper: {
       CXXRecordDecl *RD = readDeclAs<CXXRecordDecl>();
       SourceRange Range = readSourceRange();
       Builder.MakeMicrosoftSuper(Context, RD, Range.getBegin(), Range.getEnd());
-      break;
+      continue;
     }
 
     case NestedNameSpecifier::Kind::Null:
-      llvm_unreachable("unexpected null nested name specifier");
+      break; // Not valid mid-chain; handled by the error path below.
     }
+    // A Null or out-of-range kind only comes from a malformed or corrupted AST
+    // file, which cannot be decoded any further.
+    reportFatalError("invalid serialized NestedNameSpecifier::Kind");
   }
 
   return Builder.getWithLocInContext(Context);
