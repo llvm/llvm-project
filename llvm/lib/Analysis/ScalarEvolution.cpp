@@ -16188,6 +16188,31 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   for (const auto &[Predicate, LHS, RHS] : GuardsToProcess)
     CollectCondition(Predicate, LHS, RHS, Guards.RewriteMap, DivGuards);
 
+  // Rewrites are keyed on a single expression, so for a guard LHS == RHS where
+  // only one operand has facts, give the other its rewrite, unless that loses
+  // its own range. Facts may come from later guards, so do this after all
+  // guards are collected.
+  // TODO: Link chained equalities regardless of guard order, and carry over
+  // divisibility and inequality facts.
+  bool Linked = false;
+  for (const auto &[Predicate, LHS, RHS] : GuardsToProcess) {
+    if (Predicate != CmpInst::ICMP_EQ || !LHS->getType()->isIntegerTy() ||
+        !isa<SCEVUnknown>(LHS) || !isa<SCEVUnknown>(RHS))
+      continue;
+    const SCEV *L = Guards.RewriteMap.lookup(LHS);
+    const SCEV *R = Guards.RewriteMap.lookup(RHS);
+    if (!L == !R)
+      continue;
+    const SCEV *From = L ? RHS : LHS;
+    const SCEV *To = L ? L : R;
+    // Do not lose a range From already has, e.g. from range metadata.
+    if (!SE.getUnsignedRange(From).contains(SE.getUnsignedRange(To)))
+      continue;
+    Guards.RewriteMap[From] = To;
+    ExprsToRewrite.push_back(From);
+    Linked = true;
+  }
+
   // Apply divisibility information last. This ensures it is applied to the
   // outermost expression after other rewrites for the given value.
   for (const auto &[K, Divisor] : Multiples) {
@@ -16203,8 +16228,11 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   // Let the rewriter preserve NUW/NSW flags if the unsigned/signed ranges of
   // the replacement expressions are contained in the ranges of the replaced
   // expressions.
-  Guards.PreserveNUW = true;
-  Guards.PreserveNSW = true;
+  // A linked operand may share its rewrite with expressions outside of the
+  // guards, so its flags cannot be preserved. The rewriter cannot tell which
+  // expressions involve a linked operand, so no flags are preserved at all.
+  Guards.PreserveNUW = !Linked;
+  Guards.PreserveNSW = !Linked;
   for (const SCEV *Expr : ExprsToRewrite) {
     const SCEV *RewriteTo = Guards.RewriteMap[Expr];
     Guards.PreserveNUW &=
