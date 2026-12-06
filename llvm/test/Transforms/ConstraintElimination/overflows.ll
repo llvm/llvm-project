@@ -33,3 +33,21 @@ bb:
   ret i1 %icmp
 }
 
+define i1 @coeff_overflow_slt(i64 noundef %x) {
+; CHECK-LABEL: define i1 @coeff_overflow_slt
+; CHECK-SAME: (i64 noundef [[X:%.*]]) {
+; CHECK-NEXT:  bb:
+; CHECK-NEXT:    [[A:%.*]] = mul nsw i64 [[X]], 2305843009213693952
+; CHECK-NEXT:    [[B:%.*]] = add nsw i64 [[A]], [[A]]
+; CHECK-NEXT:    [[C:%.*]] = add nsw i64 [[B]], [[B]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[C]], 1
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+bb:
+  %a = mul nsw i64 %x, 2305843009213693952
+  %b = add nsw i64 %a, %a
+  %c = add nsw i64 %b, %b
+  %cmp = icmp slt i64 %c, 1
+  ret i1 %cmp
+}
+
