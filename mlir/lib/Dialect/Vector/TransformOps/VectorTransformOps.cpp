@@ -152,6 +152,14 @@ void transform::ApplyLowerContractionPatternsOp::populatePatterns(
                                          /*disableOuterProductLowering=*/true);
 }
 
+//===----------------------------------------------------------------------===//
+// Mask-related patterns
+//===----------------------------------------------------------------------===//
+void transform::ApplyRemoveMasksFromComputeOpsPatternsOp::populatePatterns(
+    RewritePatternSet &patterns) {
+  vector::populateVectorRemoveMaskFromComputeOpsPatterns(patterns);
+}
+
 void transform::ApplyLowerMasksPatternsOp::populatePatterns(
     RewritePatternSet &patterns) {
   populateVectorMaskOpLoweringPatterns(patterns);
