@@ -9,7 +9,6 @@
 
 ---
 name: reader_too_close
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -42,7 +41,6 @@ body: |
 # Three later TRANS and five VALU already separate the producer from the reader.
 ---
 name: quota_met
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -91,7 +89,6 @@ body: |
 # VALU before the third TRANS does not count: two more V_NOPs are needed.
 ---
 name: valu_before_trans_not_counted
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -143,7 +140,6 @@ body: |
 # five VALU must follow the existing V_LOG.
 ---
 name: partial_trans
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -178,7 +174,6 @@ body: |
 # A VALU before the existing TRANS does not count toward the five VALU.
 ---
 name: partial_trans_valu_before
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -216,7 +211,6 @@ body: |
 # A 64-bit TRANS result cannot be padded with duplicates: use the wait.
 ---
 name: trans_f64
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -242,7 +236,6 @@ body: |
 # A store reading the result is a stop point too.
 ---
 name: store_reader
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr4_vgpr5
@@ -275,7 +268,6 @@ body: |
 # A loop: the result is live into the block itself.
 ---
 name: self_loop
-tracksRegLiveness: true
 body: |
   ; WAR-LABEL: name: self_loop
   ; WAR: bb.0:
@@ -345,7 +337,6 @@ body: |
 # A run of TRANS: later TRANS count for the earlier producers.
 ---
 name: trans_run
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -394,7 +385,6 @@ body: |
 # is used. The wait also resolves the other pending producer.
 ---
 name: self_read
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -427,7 +417,6 @@ body: |
 # destination and needs a wait, which also resolves the first one.
 ---
 name: pad_and_wait_same_reader
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr2
@@ -456,7 +445,6 @@ body: |
 # The same at the end of the block: both results are live-out.
 ---
 name: pad_and_wait_live_out
-tracksRegLiveness: true
 body: |
   ; WAR-LABEL: name: pad_and_wait_live_out
   ; WAR: bb.0:
@@ -503,7 +491,6 @@ body: |
 # An existing va_vdst(0) wait resolves all pending producers.
 ---
 name: existing_wait
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -534,7 +521,6 @@ body: |
 # An overwrite without a read is treated like a read.
 ---
 name: overwrite
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -568,7 +554,6 @@ body: |
 # after the producer and read the original sources.
 ---
 name: source_redefined
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -603,7 +588,6 @@ body: |
 # The result is live into the successor: pad before the terminator.
 ---
 name: live_out
-tracksRegLiveness: true
 body: |
   ; WAR-LABEL: name: live_out
   ; WAR: bb.0:
@@ -654,7 +638,6 @@ body: |
 # The result is not live into the successor: nothing to do.
 ---
 name: dead_out
-tracksRegLiveness: true
 body: |
   ; WAR-LABEL: name: dead_out
   ; WAR: bb.0:
@@ -692,7 +675,6 @@ body: |
 # True16: a write to the other half is not a read of the producer's result.
 ---
 name: true16_other_half
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -727,7 +709,6 @@ body: |
 # A call is an unknown reader.
 ---
 name: call
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $sgpr2_sgpr3
@@ -760,7 +741,6 @@ body: |
 # Nothing reads a result after the end of the program.
 ---
 name: endpgm_saved
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0
@@ -822,7 +802,6 @@ body: |
 # Inline asm is an unknown reader.
 ---
 name: inline_asm
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0

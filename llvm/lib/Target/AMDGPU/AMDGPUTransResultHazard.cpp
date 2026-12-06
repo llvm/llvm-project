@@ -43,25 +43,18 @@
 #include "GCNSubtarget.h"
 #include "SIInstrInfo.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-trans-result-hazard"
 
-static cl::opt<unsigned> TransResultNumTrans(
-    "amdgpu-trans-result-num-trans", cl::init(3), cl::Hidden,
-    cl::desc("Number of TRANS instructions needed after a TRANS producer "
-             "before its result may be read (trans-result-hazard)"));
-
-static cl::opt<unsigned> TransResultNumVALU(
-    "amdgpu-trans-result-num-valu", cl::init(5), cl::Hidden,
-    cl::desc("Number of VALU instructions needed after the TRANS "
-             "instructions before a TRANS result may be read "
-             "(trans-result-hazard)"));
+// TRANS instructions needed after a TRANS producer, and VALU instructions
+// needed after them, before its result may be read.
+static constexpr unsigned RequiredTrans = 3;
+static constexpr unsigned RequiredVALU = 5;
 
 static bool fixBlock(MachineBasicBlock &MBB) {
   MachineFunction &MF = *MBB.getParent();
@@ -69,8 +62,6 @@ static bool fixBlock(MachineBasicBlock &MBB) {
   const SIInstrInfo &TII = *ST.getInstrInfo();
   const SIRegisterInfo &TRI = TII.getRegisterInfo();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  const unsigned RequiredTrans = TransResultNumTrans;
-  const unsigned RequiredVALU = TransResultNumVALU;
 
   struct Producer {
     MachineInstr *MI;
@@ -201,17 +192,18 @@ static bool fixBlock(MachineBasicBlock &MBB) {
   if (Pending.empty())
     return Changed;
 
-  // Resolve the producers whose result is live out of the block. Pristine
-  // registers are not live-out values here. Without liveness (MIR input with
-  // tracksRegLiveness: false), assume every pending result is live-out.
+  // Resolve the producers whose result is live into a successor. Without
+  // liveness (MIR input with tracksRegLiveness: false), assume every pending
+  // result is live-out.
   const bool TracksLiveness = MRI.tracksLiveness();
-  LivePhysRegs LiveOuts(TRI);
+  LiveRegUnits LiveOuts(TRI);
   if (TracksLiveness)
-    LiveOuts.addLiveOutsNoPristines(MBB);
+    for (const MachineBasicBlock *Succ : MBB.successors())
+      LiveOuts.addLiveIns(*Succ);
   MachineBasicBlock::iterator End = MBB.getFirstTerminator();
   DebugLoc EndDL = End != MBB.end() ? End->getDebugLoc() : DebugLoc();
   Resolve(End, EndDL, [&](const Producer &P) {
-    return !TracksLiveness || !LiveOuts.available(MRI, P.Def);
+    return !TracksLiveness || !LiveOuts.available(P.Def);
   });
   return Changed;
 }
