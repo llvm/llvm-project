@@ -210,8 +210,10 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
       // the operand instruction is in a different basic block that has not
       // been processed yet. This can be fixed by processing the basic blocks
       // in a topological order.
+      //
+      // Vocabulary operands are pre-scaled by ArgWeight, so scale defs too.
       if (DefIt != InstVecMap.end())
-        ArgEmb += DefIt->second;
+        ArgEmb.scaleAndAdd(DefIt->second, Vocab.getArgWeight());
       else
         ArgEmb += Vocab[*Op];
     }
@@ -615,7 +617,8 @@ Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
   scaleVocabSection(ArgVocab, ArgWeight);
 
   // Generate the numeric lookup vocabulary
-  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab));
+  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab),
+                    ArgWeight);
 }
 
 // ==----------------------------------------------------------------------===//
