@@ -367,6 +367,15 @@ struct __none_of;
 // operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __nth_element;
+// template <class _Policy, class _RandomAccessIterator, class _Comp>
+// optional<__empty>
+// operator()(_Policy&&, _RandomAccessIterator __first,
+//                       _RandomAccessIterator __nth,
+//                       _RandomAccessIterator __last,
+//                       _Comp __comp) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __partial_sort;
 // template <class _Policy, class _RandomAccessIterator, class _Comp>
 // optional<__empty>
