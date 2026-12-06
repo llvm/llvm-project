@@ -69,6 +69,31 @@ bool isReductionCandidate(Instruction *I) {
   return IsBinop || IsSelect;
 }
 
+bool isOrLikeSelect(Instruction *I, const DataLayout &DL, unsigned MaxDepth) {
+  Value *Cond, *FalseV, *CmpOp;
+  Constant *C;
+  if (!match(I, m_Select(m_Value(Cond), m_Value(), m_Value(FalseV))) ||
+      !I->getType()->isIntegerTy() || I->getType()->isIntegerTy(1) ||
+      !isa<SelectInst>(FalseV) ||
+      !match(Cond, m_ICmp(m_Value(CmpOp), m_Constant(C))) ||
+      !isGuaranteedNotToBeUndef(C))
+    return false;
+  Value *InnerCond;
+  for ([[maybe_unused]] unsigned _ : seq<unsigned>(MaxDepth)) {
+    Constant *InnerC;
+    if (!match(FalseV,
+               m_Select(m_Value(InnerCond), m_Value(), m_Value(FalseV))) ||
+        !match(InnerCond, m_ICmp(m_Specific(CmpOp), m_Constant(InnerC))) ||
+        !isGuaranteedNotToBeUndef(InnerC) ||
+        isImpliedCondition(Cond, InnerCond, DL).value_or(true) ||
+        !impliesPoison(InnerCond, Cond))
+      return false;
+    if (match(FalseV, m_Zero()))
+      return true;
+  }
+  return false;
+}
+
 Type *getBoolReduxWideTy(RecurKind RdxKind, Type *RootTy, Type *LeafTy) {
   if ((RdxKind == RecurKind::And || RdxKind == RecurKind::Or) &&
       RootTy->isIntegerTy(1) && LeafTy->isIntegerTy() &&
