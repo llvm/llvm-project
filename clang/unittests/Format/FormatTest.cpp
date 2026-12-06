@@ -6188,8 +6188,16 @@ TEST_F(FormatTest, HashInMacroDefinition) {
                Style);
   verifyFormat("#define A void # ## #", Style);
 
-  Style.ColumnLimit = 60;
+  Style.ColumnLimit = 42;
   Style.AlignEscapedNewlines = FormatStyle::ENAS_DontAlign;
+  verifyFormat("#define M(f, ...) \\\n"
+               "  auto f = call(firstArgument, \\\n"
+               "                ##__VA_ARGS__);",
+               "#define M(f, ...) \\\n"
+               "  auto f = call(firstArgument, ##__VA_ARGS__);",
+               Style);
+
+  Style.ColumnLimit = 60;
   verifyFormat(
       "#define MACRO(Name) \\\n"
       "  struct LongPrefix##Name##LongSuffix< \\\n"
