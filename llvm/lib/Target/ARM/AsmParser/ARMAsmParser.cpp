@@ -11467,6 +11467,23 @@ bool ARMAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                    dbgs() << "\n");
     }
 
+    // The matcher cannot tie a def to a sub-operand, as the written-back base
+    // of the pre-indexed loads and stores is ("$addr.base = $Rn_wb"), and
+    // leaves an immediate placeholder for it. Give it the register it is tied
+    // to, so that the MCInst says which register the instruction writes.
+    {
+      const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+      unsigned NumOps =
+          std::min<unsigned>(Inst.getNumOperands(), Desc.getNumOperands());
+      for (unsigned I = Desc.getNumDefs(); I < NumOps; ++I) {
+        int Tied = Desc.getOperandConstraint(I, MCOI::TIED_TO);
+        if (Tied >= 0 && Inst.getOperand(Tied).isImm() &&
+            Inst.getOperand(I).isReg())
+          Inst.getOperand(Tied) =
+              MCOperand::createReg(Inst.getOperand(I).getReg());
+      }
+    }
+
     // Only move forward at the very end so that everything in validate
     // and process gets a consistent answer about whether we're in an IT
     // block.
