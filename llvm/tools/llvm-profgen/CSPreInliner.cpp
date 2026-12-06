@@ -197,7 +197,8 @@ CSPreInliner::getICPRejectedCallees(ContextTrieNode *CallerNode,
                       << CallSite.Discriminator << ": " << Callees.size()
                       << " profiled targets, total count " << SiteTotal
                       << "\n");
-    size_t MaxAccepted = std::min<size_t>(Callees.size(), InlineOpts.ICPMaxProm);
+    size_t MaxAccepted =
+        std::min<size_t>(Callees.size(), InlineOpts.ICPMaxProm);
     size_t NumAccepted = 0;
     for (; NumAccepted < MaxAccepted; ++NumAccepted) {
       const Target &T = Callees[NumAccepted];
