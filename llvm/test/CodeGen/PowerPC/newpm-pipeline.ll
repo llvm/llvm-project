@@ -150,6 +150,7 @@
 ; O3-NEXT:     fentry-insert
 ; O3-NEXT:     xray-instrumentation
 ; O3-NEXT:     patchable-function
+; O3-NEXT:     ppc-early-ret
 ; O3-NEXT:     funclet-layout
 ; O3-NEXT:     remove-loads-into-fake-uses
 ; O3-NEXT:     stackmap-liveness

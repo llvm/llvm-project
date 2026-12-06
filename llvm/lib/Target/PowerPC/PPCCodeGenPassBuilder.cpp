@@ -234,7 +234,7 @@ void PPCCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   // TODO(XFabian): Add PPCPreEmitPeepholePass
 
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCEarlyReturnPass
+    addMachineFunctionPass(PPCEarlyReturnPass(), PMW);
   }
 }
 
