@@ -11,6 +11,7 @@
 #include "MCTargetDesc/AMDGPUMCAsmInfo.h"
 #include "MCTargetDesc/AMDGPUMCExpr.h"
 #include "MCTargetDesc/AMDGPUMCKernelDescriptor.h"
+#include "MCTargetDesc/AMDGPUMCOptions.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "MCTargetDesc/AMDGPUTargetStreamer.h"
 #include "SIDefines.h"
@@ -36,12 +37,12 @@
 #include "llvm/MC/MCParser/MCTargetAsmParser.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSymbol.h"
+#include "llvm/MC/MCTargetOptions.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/AMDGPUMetadata.h"
 #include "llvm/Support/AMDGPUObjLinkingInfo.h"
 #include "llvm/Support/AMDHSAKernelDescriptor.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
@@ -53,8 +54,6 @@ using namespace llvm::AMDGPU;
 using namespace llvm::amdhsa;
 
 namespace {
-
-static bool WarnAsyncBarrierReplay = true;
 
 class AMDGPUAsmParser;
 
@@ -1141,6 +1140,7 @@ class AMDGPUAsmParser : public MCTargetAsmParser {
   const unsigned HwMode;
   const AMDGPU::GPUKind Gfx;
   const AMDGPU::IsaVersion ISA;
+  const AMDGPUMCOptions &CLOpts;
 
   SmallVector<SMLoc, 4> PendingAsyncBarrierArrivals;
   bool AsyncBarrierExecCleared = false;
@@ -1271,7 +1271,9 @@ public:
       : MCTargetAsmParser(STI, MII), Parser(_Parser),
         HwMode(STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
         Gfx(AMDGPU::parseArchAMDGCN(STI.getCPU())),
-        ISA(AMDGPU::getIsaVersion(STI.getCPU())) {
+        ISA(AMDGPU::getIsaVersion(STI.getCPU())),
+        CLOpts(cl::LibraryOptionsContext::get<AMDGPUMCOptions>(
+            Parser.getContext().getTargetOptions().LibraryOptions)) {
     MCAsmParserExtension::Initialize(Parser);
 
     setAvailableFeatures(ComputeAvailableFeatures(getFeatureBits()));
@@ -5887,7 +5889,7 @@ void AMDGPUAsmParser::warnPendingAsyncBarrierArrivals() {
 void AMDGPUAsmParser::checkAsyncBarrierReplay(const MCInst &Inst) {
   const unsigned Opcode = Inst.getOpcode();
   if (Opcode == AMDGPU::DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64_gfx12) {
-    if (WarnAsyncBarrierReplay &&
+    if (CLOpts.asm_warn_async_barrier_replay &&
         getSTI().hasFeature(AMDGPU::FeatureAsyncBarrierArriveReplayBug) &&
         getTargetStreamer().getTargetID()->getXnackSetting() !=
             AMDGPU::TargetIDSetting::Off) {
@@ -10864,12 +10866,6 @@ void AMDGPUAsmParser::cvtSDWA(MCInst &Inst, const OperandVector &Operands,
 /// Force static initialization.
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAMDGPUAsmParser() {
-  static cl::opt<bool, true> WarnAsyncBarrierReplayOpt(
-      "amdgpu-asm-warn-async-barrier-replay",
-      cl::desc("Warn about async barrier arrivals without a recognized replay "
-               "workaround in assembly"),
-      cl::location(WarnAsyncBarrierReplay), cl::Hidden);
-
   RegisterMCAsmParser<AMDGPUAsmParser> A(getTheR600Target());
   RegisterMCAsmParser<AMDGPUAsmParser> B(getTheGCNTarget());
   RegisterMCAsmParser<AMDGPUAsmParser> C(getTheGCNLegacyTarget());

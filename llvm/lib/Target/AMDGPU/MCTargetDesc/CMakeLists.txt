@@ -20,6 +20,7 @@ add_llvm_component_library(LLVMAMDGPUDesc
   CodeGenTypes
   Core
   MC
+  Option
   Support
   TargetParser
 
