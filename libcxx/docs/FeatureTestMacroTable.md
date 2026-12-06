@@ -125,6 +125,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_constexpr_utility`                          | `201811L`       |
 | `__cpp_lib_constexpr_vector`                           | `201907L`       |
 | `__cpp_lib_coroutine`                                  | `201902L`       |
+| `__cpp_lib_destroy_at`                                 | *unimplemented* |
 | `__cpp_lib_destroying_delete`                          | `201806L`       |
 | `__cpp_lib_endian`                                     | `201907L`       |
 | `__cpp_lib_erase_if`                                   | `202002L`       |
@@ -259,6 +260,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_debugging`                                  | `202403L`       |
 | `__cpp_lib_default_template_type_for_algorithm_values` | *unimplemented* |
 | `__cpp_lib_exception_ptr_cast`                         | *unimplemented* |
+| `__cpp_lib_format_error_code`                          | *unimplemented* |
 | `__cpp_lib_format_path`                                | *unimplemented* |
 | `__cpp_lib_freestanding_algorithm`                     | *unimplemented* |
 | `__cpp_lib_freestanding_array`                         | *unimplemented* |

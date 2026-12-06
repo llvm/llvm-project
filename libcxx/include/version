@@ -122,6 +122,7 @@ __cpp_lib_debugging                                     202403L <debugging>
 __cpp_lib_default_template_type_for_algorithm_values    202403L <algorithm> <deque> <forward_list>
                                                                 <list> <ranges> <string>
                                                                 <vector>
+__cpp_lib_destroy_at                                    202611L <memory>
 __cpp_lib_destroying_delete                             201806L <new>
 __cpp_lib_enable_shared_from_this                       201603L <memory>
 __cpp_lib_endian                                        201907L <bit>
@@ -138,6 +139,7 @@ __cpp_lib_filesystem                                    201703L <filesystem>
 __cpp_lib_flat_map                                      202511L <flat_map>
 __cpp_lib_flat_set                                      202511L <flat_set>
 __cpp_lib_format                                        202110L <format>
+__cpp_lib_format_error_code                             202606L <system_error>
 __cpp_lib_format_path                                   202403L <filesystem>
 __cpp_lib_format_ranges                                 202207L <format>
 __cpp_lib_format_uchar                                  202311L <format>
@@ -505,6 +507,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_constexpr_utility                    201811L
 # define __cpp_lib_constexpr_vector                     201907L
 # define __cpp_lib_coroutine                            201902L
+// # define __cpp_lib_destroy_at                           202611L
 # if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #   define __cpp_lib_destroying_delete                  201806L
 # endif
@@ -677,6 +680,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # endif
 // # define __cpp_lib_default_template_type_for_algorithm_values 202403L
 // # define __cpp_lib_exception_ptr_cast                   202506L
+// # define __cpp_lib_format_error_code                    202606L
 // # define __cpp_lib_format_path                          202403L
 // # define __cpp_lib_freestanding_algorithm               202311L
 // # define __cpp_lib_freestanding_array                   202311L
