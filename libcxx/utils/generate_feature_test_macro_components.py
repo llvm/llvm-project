@@ -168,6 +168,7 @@ feature_test_macros = [
             "values": {
                 "c++17": 201603,
                 # "c++26": 202506,  # P1317R2: Remove return type deduction in std::apply
+                # "c++26": 202603,  # LWG4567: Feature test macro value for `apply_result`, `is_applicable`
             },
             "headers": ["tuple"],
         },
@@ -652,6 +653,12 @@ feature_test_macros = [
             "unimplemented": True,
         },
         {
+            "name": "__cpp_lib_destroy_at",
+            "values": {"c++20": 202611},
+            "headers": ["memory"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_destroying_delete",
             "values": {"c++20": 201806},
             "headers": ["new"],
@@ -747,6 +754,12 @@ feature_test_macros = [
             # https://llvm.org/PR125353
             "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT",
             "libcxx_guard": "_LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT",
+        },
+        {
+            "name": "__cpp_lib_format_error_code",
+            "values": {"c++26": 202606},
+            "headers": ["system_error"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_format_path",
