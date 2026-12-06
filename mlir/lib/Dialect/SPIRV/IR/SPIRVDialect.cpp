@@ -1212,20 +1212,22 @@ LogicalResult SPIRVDialect::verifyRegionArgAttribute(Operation *op,
     return success();
   Type argType = funcOp.getArgumentTypes()[argIndex];
 
-  if (attribute.getName() == spirv::getFuncParamAlignmentAttrName()) {
-    auto alignment = dyn_cast<IntegerAttr>(attribute.getValue());
-    if (!alignment || !alignment.getType().isSignlessInteger(32))
+  std::optional<spirv::Decoration> decoration =
+      spirv::getFuncParamDecoration(attribute.getName());
+  if (decoration == spirv::Decoration::FuncParamAttr)
+    return verifyFunctionParameterAttributes(op->getLoc(), argType,
+                                             attribute.getValue(), argIndex);
+  if (decoration && spirv::isFuncParamLiteralDecoration(*decoration)) {
+    auto value = dyn_cast<IntegerAttr>(attribute.getValue());
+    if (!value || !value.getType().isSignlessInteger(32))
       return op->emitError("'")
-             << spirv::getFuncParamAlignmentAttrName()
+             << attribute.getName().getValue()
              << "' must be a 32-bit signless integer attribute";
     if (!isa<spirv::PointerType>(argType))
-      return op->emitError("'") << spirv::getFuncParamAlignmentAttrName()
+      return op->emitError("'") << attribute.getName().getValue()
                                 << "' requires a pointer parameter";
     return success();
   }
-  if (attribute.getName() == spirv::getFuncParamAttrName())
-    return verifyFunctionParameterAttributes(op->getLoc(), argType,
-                                             attribute.getValue(), argIndex);
 
   return verifyRegionAttribute(op->getLoc(), argType, attribute);
 }

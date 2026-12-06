@@ -12,6 +12,7 @@
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
+#include "llvm/ADT/StringExtras.h"
 #include <optional>
 
 using namespace mlir;
@@ -92,7 +93,34 @@ MLIRContext *spirv::TargetEnv::getContext() const {
 // Utility functions
 //===----------------------------------------------------------------------===//
 
-StringRef spirv::getFuncParamAlignmentAttrName() { return "spirv.alignment"; }
+std::string spirv::getFuncParamDecorationAttrName(Decoration decoration) {
+  return "spirv." + getDecorationString(decoration);
+}
+
+std::optional<spirv::Decoration>
+spirv::getFuncParamDecoration(StringRef attrName) {
+  if (!attrName.consume_front("spirv."))
+    return std::nullopt;
+  std::optional<Decoration> decoration = symbolizeDecoration(
+      llvm::convertToCamelFromSnakeCase(attrName, /*capitalizeFirst=*/true));
+  if (!decoration || (*decoration != Decoration::FuncParamAttr &&
+                      !isFuncParamLiteralDecoration(*decoration)))
+    return std::nullopt;
+  // Reject non-canonical spellings.
+  if (getDecorationString(*decoration) != attrName)
+    return std::nullopt;
+  return decoration;
+}
+
+bool spirv::isFuncParamLiteralDecoration(Decoration decoration) {
+  switch (decoration) {
+  case Decoration::Alignment:
+  case Decoration::MaxByteOffset:
+    return true;
+  default:
+    return false;
+  }
+}
 
 StringRef spirv::getFuncParamAttrName() { return "spirv.func_param_attr"; }
 
