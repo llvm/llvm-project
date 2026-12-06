@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -fsyntax-only -verify=expected,immediate %s
 // RUN: %clang_cc1 -fexperimental-late-parse-attributes -fsyntax-only -verify=expected,late %s
+// RUN: %clang_cc1 -fexperimental-bounds-safety -fsyntax-only -verify=expected,immediate %s
+// RUN: %clang_cc1 -fexperimental-bounds-safety -fexperimental-late-parse-attributes -fsyntax-only -verify=expected,late %s
 
 #define __sized_by(f)  __attribute__((sized_by(f)))
 

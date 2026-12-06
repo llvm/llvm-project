@@ -724,7 +724,9 @@ public:
   /// Return true if using -fbounds-safety in full or attribute-only mode.
   /// Attribute-only mode exists only downstream, where this predicate gates
   /// behavior that diverges from upstream. It is kept here to minimize that
-  /// divergence.
+  /// divergence. Use \c BoundsSafety directly for behavior that is
+  /// intentionally specific to -fbounds-safety rather than a temporary
+  /// divergence between upstream and downstream.
   // TODO: Remove this once upstream and downstream no longer diverge and
   // attribute-only mode is deprecated downstream.
   bool hasBoundsSafetyAttributes() const { return BoundsSafety; }

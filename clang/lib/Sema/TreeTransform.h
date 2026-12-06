@@ -7963,7 +7963,8 @@ QualType TreeTransform<Derived>::TransformCountAttributedType(
   QualType Result = TL.getType();
   if (getDerived().AlwaysRebuild() || InnerTy != OldTy->desugar() ||
       OldCount != NewCount) {
-    // Currently, CountAttributedType can only wrap incomplete array types.
+    // Currently, CountAttributedType can only wrap pointer or incomplete array
+    // types.
     Result = SemaRef.BuildCountAttributedArrayOrPointerType(
         InnerTy, NewCount, OldTy->isCountInBytes(), OldTy->isOrNull());
   }
