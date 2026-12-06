@@ -142,6 +142,16 @@ public:
     return getExpr()->getType();
   }
 
+  bool canThrow() const {
+    if (const FunctionDecl *FD = getDecl()) {
+      if (const auto *PT = FD->getType()->getAs<FunctionProtoType>())
+        return PT->canThrow();
+      // FIXME: Is there a situation where we have a FunctionNoProtoType in C++
+      // and need to conservatively return true here?
+    }
+    return false;
+  }
+
   /// Returns the name of the function decl this code
   /// was generated for.
   std::string getName() const {

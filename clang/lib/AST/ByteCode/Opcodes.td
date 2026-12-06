@@ -73,6 +73,7 @@ def ArgDesc : ArgType { let Name = "const Descriptor *"; }
 def ArgPrimType : ArgType { let Name = "PrimType"; }
 def ArgEnumDecl : ArgType { let Name = "const EnumDecl *"; }
 def ArgTypePtr : ArgType { let Name = "const Type *"; }
+def ArgQualType : ArgType { let Name = "QualType"; }
 def ArgVoidPtr : ArgType { let Name = "const void *"; }
 def ArgReflectionKind : ArgType { let Name = "ReflectionKind"; }
 def ArgDeclOrExpr : ArgType { let Name = "DeclOrExpr"; }
@@ -234,6 +235,41 @@ def NoRet : Opcode {
 }
 
 
+/// Exceptions
+def Resume : Opcode {
+  let CanReturn = 1;
+  let NeedsOpPC = 0;
+}
+
+def Throw : SuccessOpcode;
+def ReThrow : Opcode { let CanFail = 0; }
+def SaveException : Opcode {
+  let Args = [ArgQualType];
+}
+
+def GetExceptionValue : Opcode {
+  let Types = [AllTypeClass];
+  let HasGroup = 1;
+  let NeedsOpPC = 0;
+}
+def GetPtrExceptionValue : SuccessOpcode;
+
+def AllocException : SuccessOpcode {
+  let Args = [ArgDesc];
+}
+
+def DestroyException : Opcode;
+def MatchException : SuccessOpcode { let Args = [ArgQualType]; }
+
+def InvalidThrow : Opcode { let NeedsOpPC = 0 ;}
+def PushThrowTrap : SuccessOpcode;
+def PopThrowTrap : Opcode;
+def MarkRethrown : Opcode;
+def BeginCatch : SuccessOpcode;
+
+
+
+/// Calls
 def Call : Opcode {
   let Args = [ArgFunction, ArgUint32];
 }
@@ -1025,7 +1061,7 @@ def AllocCN : Opcode {
 }
 
 def Free : Opcode {
-  let Args = [ArgBool, ArgBool];
+  let Args = [ArgBool, ArgBool, ArgBool];
 }
 
 def CheckNewTypeMismatch : Opcode { let Args = [ArgExpr]; }

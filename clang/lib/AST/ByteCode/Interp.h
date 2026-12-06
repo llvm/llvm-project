@@ -80,6 +80,8 @@ bool diagnoseArrayIndex(InterpState &S, CodePtr OpPC, const APSInt &Index,
                         std::optional<uint64_t> NumElems = std::nullopt,
                         bool IsArray = true);
 
+bool diagnoseUncaughtException(InterpState &S, CodePtr OpPC);
+
 /// Checks a direct load of a primitive value from a global or local variable.
 bool CheckGlobalLoad(InterpState &S, CodePtr OpPC, const Block *B);
 bool CheckLocalLoad(InterpState &S, CodePtr OpPC, const Block *B);
@@ -139,6 +141,9 @@ bool CastFloatingIntegralAP(InterpState &S, CodePtr OpPC, uint32_t BitWidth,
                             uint32_t FPOI);
 bool CastFloatingIntegralAPS(InterpState &S, CodePtr OpPC, uint32_t BitWidth,
                              uint32_t FPOI);
+
+bool Throw(InterpState &S);
+bool ReThrow(InterpState &S, CodePtr OpPC);
 
 enum class ShiftDir { Left, Right };
 
@@ -303,6 +308,86 @@ PRESERVE_NONE inline bool RetVoid(InterpState &S) {
 
   cleanupAfterFunctionCall(S, S.Current->getFunction());
   S.PC = S.Current->getRetPC();
+  return true;
+}
+
+/// Leaves the function with the exception in flight, for the caller to
+/// handle. Emitted wherever an exception escapes the function.
+PRESERVE_NONE inline bool Resume(InterpState &S) {
+  assert(S.getContext().ExceptionsEnabled);
+  assert(S.hasInFlightException());
+
+  // Nothing can catch an exception escaping the bottom frame.
+  const Function *F = S.Current->getFunction();
+  if (!F) {
+    if (S.checkingPotentialConstantExpression())
+      return false;
+    return diagnoseUncaughtException(S, {});
+  }
+
+  if (!F->canThrow()) {
+    S.FFDiag(S.getInFlightException()->EntrySource,
+             diag::note_constexpr_exception_in_noexcept_func);
+    return false;
+  }
+
+  // Clear everything this function left on the stack.
+  while (S.Stk.size() != S.Current->getFrameOffset())
+    S.Stk.discardSlow();
+
+  return RetVoid(S);
+}
+
+bool SaveException(InterpState &S, CodePtr OpPC, QualType Ty);
+bool AllocException(InterpState &S, const Descriptor *Desc);
+bool MatchException(InterpState &S, QualType CatchType);
+bool InvalidThrow(InterpState &S);
+bool PushThrowTrap(InterpState &S);
+bool PopThrowTrap(InterpState &S, CodePtr OpPC);
+bool MarkRethrown(InterpState &S, CodePtr OpPC);
+bool BeginCatch(InterpState &S);
+bool GetPtrExceptionValue(InterpState &S);
+std::optional<Pointer> getBasePointer(const Pointer &P,
+                                      const RecordDecl *Target);
+bool DestroyException(InterpState &S, CodePtr OpPC);
+
+template <PrimType Name, class T = typename PrimConv<Name>::T>
+bool GetExceptionValue(InterpState &S) {
+  assert(S.getContext().ExceptionsEnabled);
+  assert(S.getCaughtException());
+  assert(S.getCaughtException()->getPrimType() &&
+         "Thrown value must be primitive");
+
+  const ThrowValue &Exception = *S.getCaughtException();
+  // The catch handler might require a derived-to-base cast of the thrown
+  // pointer; catchException() determined the target base.
+  if constexpr (std::is_same_v<T, Pointer>) {
+    Pointer P = Exception.B->deref<Pointer>();
+    if (P.isZero() || !Exception.CastTo) {
+      S.Stk.push<Pointer>(P);
+      return true;
+    }
+
+    std::optional<Pointer> Base = getBasePointer(P, Exception.CastTo);
+    if (!Base)
+      return false;
+    S.Stk.push<Pointer>(*Base);
+    return true;
+  }
+
+  if constexpr (std::is_same_v<T, MemberPointer>) {
+    PrimType BlockPrimT = Exception.B->getDescriptor()->getPrimType();
+    if (BlockPrimT == PT_Ptr) {
+      // This should only happen for null pointers.
+      S.Stk.push<T>();
+      return true;
+    }
+    if (BlockPrimT != PT_MemberPtr)
+      return false;
+  }
+
+  assert(Exception.B->getDescriptor()->getPrimType() == Name);
+  S.Stk.push<T>(Exception.B->deref<T>());
   return true;
 }
 
@@ -4032,7 +4117,7 @@ inline bool AllocCN(InterpState &S, CodePtr OpPC, const Descriptor *ElementDesc,
 }
 
 bool Free(InterpState &S, CodePtr OpPC, bool DeleteIsArrayForm,
-          bool IsGlobalDelete);
+          bool IsGlobalDelete, bool RunDtors);
 
 static inline bool IsConstantContext(InterpState &S) {
   S.Stk.push<Boolean>(Boolean::from(S.inConstantContext()));
@@ -4228,6 +4313,11 @@ inline FixedPoint ReadArg<FixedPoint>(InterpState &S, CodePtr &OpPC) {
   FixedPoint FP = FixedPoint::deserialize(*OpPC);
   OpPC += align(FP.bytesToSerialize());
   return FP;
+}
+
+template <> inline QualType ReadArg<QualType>(InterpState &S, CodePtr &OpPC) {
+  auto QT = reinterpret_cast<const void *>(OpPC.read<uintptr_t>());
+  return QualType::getFromOpaquePtr(QT);
 }
 
 } // namespace interp

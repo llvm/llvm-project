@@ -124,6 +124,11 @@ template <> inline std::string printArg<FixedPoint>(CodePtr &OpPC) {
   return Result;
 }
 
+template <> inline std::string printArg<QualType>(CodePtr &OpPC) {
+  auto QT = reinterpret_cast<const void *>(OpPC.read<uintptr_t>());
+  return QualType::getFromOpaquePtr(QT).getAsString();
+}
+
 static bool isJumpOpcode(Opcode Op) {
   return Op == OP_Jmp || Op == OP_Jf || Op == OP_Jt;
 }
@@ -164,7 +169,7 @@ LLVM_DUMP_METHOD void Function::dump(llvm::raw_ostream &OS,
   struct OpText {
     size_t Addr;
     std::string Op;
-    bool IsJump;
+    std::optional<size_t> JumpTarget;
     bool CurrentOp = false;
     llvm::SmallVector<std::string> Args;
   };
@@ -182,8 +187,17 @@ LLVM_DUMP_METHOD void Function::dump(llvm::raw_ostream &OS,
     OpText Text;
     auto Op = PC.read<Opcode>();
     Text.Addr = Addr;
-    Text.IsJump = isJumpOpcode(Op);
     Text.CurrentOp = (PC == OpPC);
+
+    // The first argument of jumps is an offset relative to the end of the
+    // opcode and that argument. See ByteCodeEmitter::getOffset().
+    if (isJumpOpcode(Op)) {
+      CodePtr ArgPC = PC;
+      int32_t Offset = ArgPC.read<int32_t>();
+      Text.JumpTarget =
+          Addr + align(sizeof(Opcode)) + align(sizeof(int32_t)) + Offset;
+    }
+
     switch (Op) {
 #define GET_DISASM
 #include "Opcodes.inc"
@@ -200,11 +214,9 @@ LLVM_DUMP_METHOD void Function::dump(llvm::raw_ostream &OS,
     size_t To;
   };
   llvm::SmallVector<JmpData> Jumps;
-  for (auto &Text : Code) {
-    if (Text.IsJump)
-      Jumps.push_back({Text.Addr, Text.Addr + std::stoi(Text.Args[0]) +
-                                      align(sizeof(Opcode)) +
-                                      align(sizeof(int32_t))});
+  for (const auto &Text : Code) {
+    if (Text.JumpTarget)
+      Jumps.push_back({Text.Addr, *Text.JumpTarget});
   }
 
   llvm::SmallVector<std::string> Text;
@@ -220,6 +232,7 @@ LLVM_DUMP_METHOD void Function::dump(llvm::raw_ostream &OS,
       else
         LS << "   ";
     }
+
     LS << C.Addr;
     LS.indent(LongestAddr - getNumDisplayWidth(C.Addr) + 4);
     LS << C.Op;
@@ -227,53 +240,32 @@ LLVM_DUMP_METHOD void Function::dump(llvm::raw_ostream &OS,
     for (auto &Arg : C.Args) {
       LS << Arg << ' ';
     }
+
     Text.push_back(Line);
     LongestLine = std::max(Line.size(), LongestLine);
   }
 
   assert(Code.size() == Text.size());
 
-  auto spaces = [](unsigned N) -> std::string {
-    std::string S;
-    for (unsigned I = 0; I != N; ++I)
-      S += ' ';
-    return S;
-  };
+  // Now, draw the jump lines. Walk from the jump towards its target.
+  for (const JmpData &J : Jumps) {
+    bool Forward = J.To > J.From;
+    bool FoundStart = false;
+    for (size_t I = 0, E = Text.size(); I != E; ++I) {
+      size_t LineIndex = Forward ? I : E - 1 - I;
+      Text[LineIndex].resize(LongestLine, ' ');
 
-  // Now, draw the jump lines.
-  for (auto &J : Jumps) {
-    if (J.To > J.From) {
-      bool FoundStart = false;
-      for (size_t LineIndex = 0; LineIndex != Text.size(); ++LineIndex) {
-        Text[LineIndex] += spaces(LongestLine - Text[LineIndex].size());
-
-        if (Code[LineIndex].Addr == J.From) {
-          Text[LineIndex] += "  --+";
-          FoundStart = true;
-        } else if (Code[LineIndex].Addr == J.To) {
-          Text[LineIndex] += "  <-+";
-          break;
-        } else if (FoundStart) {
-          Text[LineIndex] += "    |";
-        }
+      if (Code[LineIndex].Addr == J.From) {
+        Text[LineIndex] += "  --+";
+        FoundStart = true;
+      } else if (Code[LineIndex].Addr == J.To) {
+        Text[LineIndex] += "  <-+";
+        break;
+      } else if (FoundStart) {
+        Text[LineIndex] += "    |";
       }
-      LongestLine += 5;
-    } else {
-      bool FoundStart = false;
-      for (ssize_t LineIndex = Text.size() - 1; LineIndex >= 0; --LineIndex) {
-        Text[LineIndex] += spaces(LongestLine - Text[LineIndex].size());
-        if (Code[LineIndex].Addr == J.From) {
-          Text[LineIndex] += "  --+";
-          FoundStart = true;
-        } else if (Code[LineIndex].Addr == J.To) {
-          Text[LineIndex] += "  <-+";
-          break;
-        } else if (FoundStart) {
-          Text[LineIndex] += "    |";
-        }
-      }
-      LongestLine += 5;
     }
+    LongestLine += 5;
   }
 
   for (auto &Line : Text)
