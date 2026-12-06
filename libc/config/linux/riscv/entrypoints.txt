@@ -528,6 +528,10 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.termios.tcsetattr
     libc.src.termios.tcsetwinsize
 
+    # uchar.h entrypoints
+    libc.src.uchar.c16rtomb
+    libc.src.uchar.mbrtoc16
+
     # unistd.h entrypoints
     libc.src.unistd.alarm
     libc.src.unistd.access
