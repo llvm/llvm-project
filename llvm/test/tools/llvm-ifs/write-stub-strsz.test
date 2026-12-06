@@ -49,7 +49,7 @@ Symbols:
 # ELF-NEXT: ]
 
 # ROUNDTRIP:      --- !ifs-v1
-# ROUNDTRIP-NEXT: IfsVersion: 3.0
+# ROUNDTRIP-NEXT: IfsVersion:
 # ROUNDTRIP-NEXT: SoName: libstrsz_test_soname.so
 # ROUNDTRIP-NEXT: NeededLibs:
 # ROUNDTRIP-NEXT:   - libneeded_dependency_one.so

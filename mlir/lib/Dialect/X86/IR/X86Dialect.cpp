@@ -25,18 +25,6 @@ using namespace mlir;
 
 #include "mlir/Dialect/X86/X86Dialect.cpp.inc"
 
-void x86::X86Dialect::initialize() {
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "mlir/Dialect/X86/X86Types.cpp.inc"
-      >();
-
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/X86/X86.cpp.inc"
-      >();
-}
-
 static Value getMemrefBuffPtr(Location loc, MemRefType type, Value buffer,
                               const LLVMTypeConverter &typeConverter,
                               RewriterBase &rewriter) {
@@ -77,6 +65,14 @@ SmallVector<Value> x86::avx512::MaskCompressOp::getIntrinsicOperands(
   }
 
   return SmallVector<Value>{adaptor.getA(), src, adaptor.getK()};
+}
+
+SmallVector<Value> x86::avx512::MaskScaleFOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Adaptor adaptor(operands, *this);
+  return {adaptor.getA(), adaptor.getB(), adaptor.getSrc(), adaptor.getK(),
+          adaptor.getRounding()};
 }
 
 SmallVector<Value>
