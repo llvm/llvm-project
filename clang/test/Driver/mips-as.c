@@ -412,3 +412,7 @@
 // IMG-SINGLEFLOAT-EXPLICIT-FPXX: as{{(.exe)?}}"
 // IMG-SINGLEFLOAT-EXPLICIT-FPXX: -mfpxx
 // IMG-SINGLEFLOAT-EXPLICIT-FPXX: -msingle-float
+//
+// RUN: %clang --target=mips-linux-gnu -### -fno-integrated-as -fno-pic -G0 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=MIPS-G0 %s
+// MIPS-G0: as{{(.exe)?}}" "-march" "mips32r2" "-mabi" "32" "-mno-shared" "-call_nonpic" "-EB" "-G0"
