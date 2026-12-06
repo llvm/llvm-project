@@ -234,18 +234,45 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
            std::numeric_limits<S>::max(),
            77); // 2^255 - 1
 #  if !TEST_HAS_FEATURE(memory_sanitizer)
-  using U129 = unsigned _BitInt(129);
-  fc_ok<U129>("680564733841876926926749214863536422911", std::numeric_limits<U129>::max(), 39);
-  fc_ok<U129>("fvvvvvvvvvvvvvvvvvvvvvvvvv", std::numeric_limits<U129>::max(), 26, 32);
-  fc_ok<U129>("v", U129(31), 1, 32);
-  fc_oor<U129>("680564733841876926926749214863536422912!", 39);
-  fc_oor<U129>("20000000000000000000000000000000000000000000000000000000000000000!", 65, 4);
-  fc_oor<U129>("10000000000000000000000000000000000000000000!", 44, 8);
-  fc_oor<U129>("200000000000000000000000000000000!", 33, 16);
-  fc_oor<U129>("g0000000000000000000000000!", 26, 32);
-  fc_oor<U129>("ub7vu3zybfbdjxbgx6zz9le68!", 25, 36);
+#    if defined(TEST_CLANG_VER) && TEST_CLANG_VER < 2300
+  // Older Clang versions cannot constant-evaluate checked multiplication at these widths (llvm.org/PR204085).
+  if (!TEST_IS_CONSTANT_EVALUATED)
+#    endif
+  {
+    using U129 = unsigned _BitInt(129);
+    fc_ok<U129>("680564733841876926926749214863536422911", std::numeric_limits<U129>::max(), 39);
+    fc_ok<U129>("fvvvvvvvvvvvvvvvvvvvvvvvvv", std::numeric_limits<U129>::max(), 26, 32);
+    fc_ok<U129>("v", U129(31), 1, 32);
+    fc_oor<U129>("680564733841876926926749214863536422912!", 39);
+    fc_oor<U129>("20000000000000000000000000000000000000000000000000000000000000000!", 65, 4);
+    fc_oor<U129>("10000000000000000000000000000000000000000000!", 44, 8);
+    fc_oor<U129>("200000000000000000000000000000000!", 33, 16);
+    fc_oor<U129>("g0000000000000000000000000!", 26, 32);
+    fc_oor<U129>("ub7vu3zybfbdjxbgx6zz9le68!", 25, 36);
+  }
 #  endif
   return true;
+}
+#endif
+
+#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
+void test_wide_digit_count() {
+  using U = unsigned _BitInt(15241);
+  // 3^9616 fits in 15241 bits, but a float-based digit bound rounds down by one digit.
+  char text[9617];
+  for (char& c : text)
+    c = '0';
+  text[0]    = '1';
+  U expected = 1;
+  for (int i = 0; i != 9616; ++i)
+    expected *= 3;
+  U value = 0x55;
+  auto r  = std::from_chars(text, text + sizeof(text), value, 3);
+  assert(r.ec == std::errc{} && r.ptr == text + sizeof(text) && value == expected);
+  text[0] = '2';
+  value   = 0x55;
+  r       = std::from_chars(text, text + sizeof(text), value, 3);
+  assert(r.ec == std::errc::result_out_of_range && r.ptr == text + sizeof(text) && value == U(0x55));
 }
 #endif
 
@@ -261,6 +288,10 @@ int main(int, char**) {
     test();
 #if TEST_STD_VER > 20
     static_assert(test());
+#endif
+
+#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
+    test_wide_digit_count();
 #endif
 
 #if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 256

@@ -339,7 +339,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   test_wide_one(S(-255), "-ff", 16);
   test_wide_one(S(-10), "-1010", 2);
 
-  // Decimal chunk boundaries include zero-filled chunks.
+  // Large powers of ten must retain internal zero digits.
   test_wide_one(U(999999999u), "999999999");
   test_wide_one(U(1000000000u), "1000000000");
   test_wide_one(U(1000000001u), "1000000001");

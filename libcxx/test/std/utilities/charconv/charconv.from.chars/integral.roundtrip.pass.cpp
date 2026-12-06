@@ -109,10 +109,18 @@ TEST_CONSTEXPR_CXX23 void rt_width() {
 TEST_CONSTEXPR_CXX23 bool test_wide() {
   rt_width<256>();
 #  if !TEST_HAS_FEATURE(memory_sanitizer)
-  rt_width<129>();
-  rt_width<257>();
+#    if defined(TEST_CLANG_VER) && TEST_CLANG_VER < 2300
+  // Older Clang versions cannot constant-evaluate checked multiplication at these widths (llvm.org/PR204085).
+  if (!TEST_IS_CONSTANT_EVALUATED)
+#    endif
+  {
+    rt_width<129>();
+    rt_width<257>();
 #    ifdef TEST_HAS_NO_INT128
-  rt_width<65>();
+    rt_width<65>();
+#    endif
+  }
+#    ifdef TEST_HAS_NO_INT128
   rt_width<96>();
 #    endif
 #  endif
@@ -126,6 +134,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
       U(0),
       U(1),
       std::numeric_limits<U>::max(),                 // all ones
+      static_cast<U>(std::numeric_limits<S>::max()), // signed max
       static_cast<U>(std::numeric_limits<S>::min()), // signed min pattern
       std::numeric_limits<U>::max() / 3,             // arbitrary spread
   };
@@ -196,7 +205,6 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
 void test_wide_runtime() {
   rt_width<512>();
   rt_width<1000>();
-  rt_width<4096>();
 }
 #endif
 
