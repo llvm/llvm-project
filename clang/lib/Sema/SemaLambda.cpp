@@ -361,8 +361,8 @@ Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
     if ((IsInNonspecializedTemplate &&
          !(ManglingContextDecl && isa<ParmVarDecl>(ManglingContextDecl))) ||
         IsInFunctionThatRequiresMangling(CurContext)) {
-      while (auto *CD = dyn_cast<CapturedDecl>(DC))
-        DC = CD->getParent();
+      while (isa<CapturedDecl, RequiresExprBodyDecl>(DC))
+        DC = DC->getParent();
       return std::make_tuple(&Context.getManglingNumberContext(DC), nullptr);
     }
 
@@ -500,8 +500,8 @@ void Sema::handleLambdaNumbering(
           ASTContext::NeedExtraManglingDecl, ManglingContextDecl);
     // Otherwise, from that lambda's decl context.
     auto DC = Class->getDeclContext();
-    while (auto *CD = dyn_cast<CapturedDecl>(DC))
-      DC = CD->getParent();
+    while (isa<CapturedDecl, RequiresExprBodyDecl>(DC))
+      DC = DC->getParent();
     return &Context.getManglingNumberContext(DC);
   };
 

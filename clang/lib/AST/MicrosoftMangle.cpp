@@ -115,8 +115,8 @@ static const DeclContext *getEffectiveDeclContext(const Decl *D) {
   }
 
   const DeclContext *DC = D->getDeclContext();
-  if (isa<CapturedDecl>(DC) || isa<OMPDeclareReductionDecl>(DC) ||
-      isa<OMPDeclareMapperDecl>(DC)) {
+  if (isa<CapturedDecl, OMPDeclareReductionDecl, OMPDeclareMapperDecl,
+          RequiresExprBodyDecl>(DC)) {
     return getEffectiveDeclContext(cast<Decl>(DC));
   }
 
@@ -1472,7 +1472,7 @@ void MicrosoftCXXNameMangler::mangleNestedName(GlobalDecl GD) {
         }
       }
     }
-    DC = DC->getParent();
+    DC = getEffectiveDeclContext(cast<Decl>(DC));
   }
 }
 
