@@ -130,6 +130,10 @@
 #define LIBC_TARGET_CPU_GENERIC_VECTOR_SIZE_MAX __riscv_v_min_vlen
 #endif // __riscv_v_min_vlen
 
+#if defined(__riscv_misaligned_fast)
+#define LIBC_TARGET_CPU_HAS_RISCV_MISALIGNED_FAST
+#endif // __riscv_misaligned_fast
+
 #if defined(__NVPTX__) || defined(__AMDGPU__) || defined(__SPIRV__)
 #define LIBC_TARGET_CPU_HAS_FPU_FLOAT
 #define LIBC_TARGET_CPU_HAS_FPU_DOUBLE
