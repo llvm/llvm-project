@@ -30264,7 +30264,7 @@ static SDValue LowerMINMAX(SDValue Op, const X86Subtarget &Subtarget,
       isOneConstant(Op.getOperand(1))) {
     SDValue X = Op.getOperand(0);
     SDValue Sub = DAG.getNode(X86ISD::SUB, DL, DAG.getVTList(VT, MVT::i32), X,
-                              DAG.getConstant(1, DL, VT));
+                              Op.getOperand(1));
     SDValue EFLAGS(Sub.getNode(), 1);
     // Avoid 8/16-bit ADC: only the low bits of the result are demanded.
     MVT AdcVT = VT.getSizeInBits() < 32 ? MVT::i32 : VT;
