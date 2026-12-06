@@ -9633,9 +9633,8 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG,
   if (CanUseSingleBitExpansion) {
     if (Val.getOpcode() == ISD::SHL && isOneOrOneSplat(Val.getOperand(0))) {
       Rank = DAG.getZExtOrTrunc(Val.getOperand(1), DL, VT);
-    } else if (const auto *C =
-                   isConstOrConstSplat(Val, /*AllowUndefs=*/false,
-                                      /*AllowTruncation=*/true)) {
+    } else if (const auto *C = isConstOrConstSplat(Val, /*AllowUndefs=*/false,
+                                                   /*AllowTruncation=*/true)) {
       APInt Bits = C->getAPIntValue().zextOrTrunc(BW);
       if (Bits.isPowerOf2())
         Rank = DAG.getConstant(Bits.countr_zero(), DL, VT);
