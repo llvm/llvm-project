@@ -897,7 +897,10 @@ func.func @matmul_index_arith(%arg0: memref<32x16xf16>, %arg1: memref<16x16xf16>
 // A yield that terminates something other than an scf.for body is not
 // convertible.
 // CHECK-LABEL: func @no_convert_yield_of_scf_if
+// CHECK-NOT: gpu.subgroup_mma
 // CHECK: scf.if
+// CHECK-NOT: gpu.subgroup_mma
+// CHECK: vector.contract
 // CHECK-NOT: gpu.subgroup_mma
 func.func @no_convert_yield_of_scf_if(%arg0: memref<128x128xf16>, %arg1: memref<128x128xf16>, %arg2: memref<128x128xf16>, %cond: i1) {
   %c0 = arith.constant 0 : index
