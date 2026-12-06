@@ -236,11 +236,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
            std::numeric_limits<S>::max(),
            77); // 2^255 - 1
 #  if !TEST_HAS_FEATURE(memory_sanitizer)
-#    if defined(TEST_CLANG_VER) && TEST_CLANG_VER < 2300
-  // Older Clang versions cannot constant-evaluate checked multiplication at these widths (llvm.org/PR204085).
-  if (!TEST_IS_CONSTANT_EVALUATED)
-#    endif
-  {
+  if (!TEST_IS_CONSTANT_EVALUATED || has_constexpr_bitint_mul_overflow) {
     using U129 = unsigned _BitInt(129);
     fc_ok<U129>("680564733841876926926749214863536422911", std::numeric_limits<U129>::max(), 39);
     fc_ok<U129>("fvvvvvvvvvvvvvvvvvvvvvvvvv", std::numeric_limits<U129>::max(), 26, 32);

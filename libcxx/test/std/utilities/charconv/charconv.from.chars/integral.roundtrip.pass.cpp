@@ -109,20 +109,17 @@ TEST_CONSTEXPR_CXX23 void rt_width() {
 TEST_CONSTEXPR_CXX23 bool test_wide() {
   rt_width<256>();
 #  if !TEST_HAS_FEATURE(memory_sanitizer)
-#    if defined(TEST_CLANG_VER) && TEST_CLANG_VER < 2300
-  // Older Clang versions cannot constant-evaluate checked multiplication at these widths (llvm.org/PR204085).
-  if (!TEST_IS_CONSTANT_EVALUATED)
-#    endif
-  {
+  if (!TEST_IS_CONSTANT_EVALUATED || has_constexpr_bitint_mul_overflow) {
     rt_width<129>();
 #    if __BITINT_MAXWIDTH__ >= 257
     rt_width<257>();
 #    endif
-#    ifdef TEST_HAS_NO_INT128
+    // MSVC targets lack the compiler runtime for 65-128-bit division.
+#    if defined(TEST_HAS_NO_INT128) && !defined(_MSC_VER)
     rt_width<65>();
 #    endif
   }
-#    ifdef TEST_HAS_NO_INT128
+#    if defined(TEST_HAS_NO_INT128) && !defined(_MSC_VER)
   rt_width<96>();
 #    endif
 #  endif
@@ -131,8 +128,8 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
 
 #  if __BITINT_MAXWIDTH__ >= 4096
 TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
-  using U        = unsigned _BitInt(4096);
-  using S        = signed _BitInt(4096);
+  using U            = unsigned _BitInt(4096);
+  using S            = signed _BitInt(4096);
   constexpr U vals[] = {
       U(0),
       U(1),
@@ -151,7 +148,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
 
 // Python-generated strings provide an independent oracle for both conversions.
 TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
-  using U   = unsigned _BitInt(4096);
+  using U       = unsigned _BitInt(4096);
   constexpr U v = (U(1) << 4095) | (U(1) << 3000) | (U(1) << 1500) | (U(1) << 700) | U(0xDEADBEEFCAFEULL);
 
   constexpr char dec[] =
