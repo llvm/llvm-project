@@ -21,7 +21,10 @@
 #include "llvm/CodeGen/FunctionLoweringInfo.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/Support/Debug.h"
 #include <functional>
+
+#define DEBUG_TYPE "riscv-call-lowering"
 
 using namespace llvm;
 
@@ -29,14 +32,24 @@ namespace {
 
 struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
   RISCVOutgoingValueHandler(MachineIRBuilder &B, MachineRegisterInfo &MRI,
-                            MachineInstrBuilder MIB)
-      : OutgoingValueHandler(B, MRI), MIB(MIB),
+                            MachineInstrBuilder MIB, bool IsTailCall = false)
+      : OutgoingValueHandler(B, MRI), MIB(MIB), IsTailCall(IsTailCall),
         Subtarget(MIRBuilder.getMF().getSubtarget<RISCVSubtarget>()) {}
   Register getStackAddress(uint64_t MemSize, int64_t Offset,
                            MachinePointerInfo &MPO,
                            ISD::ArgFlagsTy Flags) override {
     MachineFunction &MF = MIRBuilder.getMF();
     LLT p0 = LLT::pointer(0, Subtarget.getXLen());
+
+    if (IsTailCall) {
+      assert(!Flags.isByVal() && "byval unhandled with tail calls");
+
+      int FI = MF.getFrameInfo().CreateFixedObject(MemSize, Offset,
+                                                   /*IsImmutable=*/false);
+      MPO = MachinePointerInfo::getFixedStack(MF, FI);
+      return MIRBuilder.buildFrameIndex(p0, FI).getReg(0);
+    }
+
     LLT iXLen = LLT::integer(Subtarget.getXLen());
 
     if (!SPReg)
@@ -57,9 +70,10 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
     uint64_t LocMemOffset = VA.getLocMemOffset();
 
     // TODO: Move StackAlignment to subtarget and share with FrameLowering.
-    auto MMO =
-        MF.getMachineMemOperand(MPO, MachineMemOperand::MOStore, MemTy,
-                                commonAlignment(Align(16), LocMemOffset));
+    Align Alignment = IsTailCall ? inferAlignFromPtrInfo(MF, MPO)
+                                 : commonAlignment(Align(16), LocMemOffset);
+    auto MMO = MF.getMachineMemOperand(MPO, MachineMemOperand::MOStore, MemTy,
+                                       Alignment);
 
     Register ExtReg = extendRegister(ValVReg, VA);
     MIRBuilder.buildStore(ExtReg, Addr, *MMO);
@@ -163,6 +177,8 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
 private:
   MachineInstrBuilder MIB;
 
+  bool IsTailCall;
+
   // Cache the SP register vreg if we need it more than once in this call site.
   Register SPReg;
 
@@ -170,8 +186,9 @@ private:
 };
 
 struct RISCVIncomingValueHandler : public CallLowering::IncomingValueHandler {
-  RISCVIncomingValueHandler(MachineIRBuilder &B, MachineRegisterInfo &MRI)
-      : IncomingValueHandler(B, MRI),
+  RISCVIncomingValueHandler(MachineIRBuilder &B, MachineRegisterInfo &MRI,
+                            bool IsImmutableStack = true)
+      : IncomingValueHandler(B, MRI), IsImmutableStack(IsImmutableStack),
         Subtarget(MIRBuilder.getMF().getSubtarget<RISCVSubtarget>()) {}
 
   Register getStackAddress(uint64_t MemSize, int64_t Offset,
@@ -179,7 +196,7 @@ struct RISCVIncomingValueHandler : public CallLowering::IncomingValueHandler {
                            ISD::ArgFlagsTy Flags) override {
     MachineFrameInfo &MFI = MIRBuilder.getMF().getFrameInfo();
 
-    int FI = MFI.CreateFixedObject(MemSize, Offset, /*Immutable=*/true);
+    int FI = MFI.CreateFixedObject(MemSize, Offset, IsImmutableStack);
     MPO = MachinePointerInfo::getFixedStack(MIRBuilder.getMF(), FI);
     return MIRBuilder.buildFrameIndex(LLT::pointer(0, Subtarget.getXLen()), FI)
         .getReg(0);
@@ -276,12 +293,14 @@ struct RISCVIncomingValueHandler : public CallLowering::IncomingValueHandler {
   virtual void markPhysRegUsed(MCRegister PhysReg) = 0;
 
 private:
+  bool IsImmutableStack;
   const RISCVSubtarget &Subtarget;
 };
 
 struct RISCVFormalArgHandler : public RISCVIncomingValueHandler {
-  RISCVFormalArgHandler(MachineIRBuilder &B, MachineRegisterInfo &MRI)
-      : RISCVIncomingValueHandler(B, MRI) {}
+  RISCVFormalArgHandler(MachineIRBuilder &B, MachineRegisterInfo &MRI,
+                        bool IsImmutableStack = true)
+      : RISCVIncomingValueHandler(B, MRI, IsImmutableStack) {}
 
   void markPhysRegUsed(MCRegister PhysReg) override {
     MIRBuilder.getMRI()->addLiveIn(PhysReg);
@@ -573,8 +592,19 @@ bool RISCVCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
     ++Index;
   }
 
+  // If the function contains a musttail call, outgoing stack arguments may
+  // overwrite incoming stack argument slots, so mark incoming fixed stack
+  // objects as mutable to preserve load/store ordering.
+  bool HasMustTailCall = any_of(F, [](const BasicBlock &BB) {
+    return any_of(BB, [](const Instruction &I) {
+      const auto *CB = dyn_cast<CallBase>(&I);
+      return CB && CB->isMustTailCall();
+    });
+  });
+
   IncomingValueAssigner Assigner(CC_RISCV);
-  RISCVFormalArgHandler Handler(MIRBuilder, MF.getRegInfo());
+  RISCVFormalArgHandler Handler(MIRBuilder, MF.getRegInfo(),
+                                /*IsImmutableStack=*/!HasMustTailCall);
 
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CC, F.isVarArg(), MIRBuilder.getMF(), ArgLocs, F.getContext());
@@ -594,6 +624,202 @@ bool RISCVCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
   return true;
 }
 
+bool RISCVCallLowering::isEligibleForTailCallOptimization(
+    MachineIRBuilder &MIRBuilder, CallLoweringInfo &Info,
+    const SmallVectorImpl<ArgInfo> &SplitArgInfos,
+    const SmallVectorImpl<CCValAssign> &ArgLocs,
+    const CCState &ArgCCInfo) const {
+  if (!Info.IsTailCall)
+    return false;
+
+  // Cannot tail-call if the return value was demoted to a local sret slot.
+  if (!Info.CanLowerReturn)
+    return false;
+
+  // Tail calls with swifterror require moving into the swifterror register
+  // after the call.
+  if (Info.SwiftErrorVReg)
+    return false;
+
+  MachineFunction &MF = MIRBuilder.getMF();
+  const Function &CallerF = MF.getFunction();
+  const RISCVSubtarget &Subtarget = MF.getSubtarget<RISCVSubtarget>();
+
+  // Exception-handling functions need a special set of instructions to
+  // indicate a return to the hardware. Tail-calling another function would
+  // probably break this.
+  if (CallerF.hasFnAttribute("interrupt"))
+    return false;
+
+  // Direct PseudoTAIL emits a +/-2 GiB PC-relative relocation, which is out
+  // of range for the large code model.
+  if (!Info.Callee.isReg() && MF.getTarget().getCodeModel() == CodeModel::Large)
+    return false;
+
+  // Byval, inalloca, preallocated, and swifterror parameters either reference
+  // caller stack memory or require special register handling incompatible with
+  // tail calls.
+  if (any_of(Info.OrigArgs,
+             [](const ArgInfo &Arg) {
+               return !Arg.Flags.empty() &&
+                      (Arg.Flags[0].isByVal() || Arg.Flags[0].isInAlloca() ||
+                       Arg.Flags[0].isPreallocated() ||
+                       Arg.Flags[0].isSwiftError());
+             }) ||
+      any_of(CallerF.args(), [](const Argument &A) {
+        return A.hasByValAttr() || A.hasInAllocaAttr() ||
+               A.hasPreallocatedAttr() || A.hasSwiftErrorAttr();
+      }))
+    return false;
+
+  // Indirect arguments pass a pointer to a caller stack temporary, which
+  // becomes dangling after a tail call deallocates the caller's frame.
+  // Forwarding incoming indirect pointers for musttail is not yet supported
+  // in GlobalISel.
+  if (any_of(ArgLocs, [](const CCValAssign &VA) {
+        return VA.getLocInfo() == CCValAssign::Indirect;
+      }))
+    return false;
+
+  // Forwarding vararg registers for musttail calls is not yet supported in
+  // GlobalISel.
+  if (Info.IsMustTailCall && Info.IsVarArg)
+    return false;
+
+  CallingConv::ID CallerCC = CallerF.getCallingConv();
+  CallingConv::ID CalleeCC = Info.CallConv;
+  const RISCVRegisterInfo *TRI = Subtarget.getRegisterInfo();
+  const uint32_t *CallerPreserved = TRI->getCallPreservedMask(MF, CallerCC);
+
+  // The callee has to preserve all registers the caller needs to preserve.
+  if (CalleeCC != CallerCC) {
+    const uint32_t *CalleePreserved = TRI->getCallPreservedMask(MF, CalleeCC);
+    if (!TRI->regmaskSubsetEqual(CallerPreserved, CalleePreserved))
+      return false;
+  }
+
+  // Verify that no outgoing argument clobbers a register that is callee-saved
+  // in the caller.
+  if (ArgLocs.size() == SplitArgInfos.size()) {
+    if (!parametersInCSRMatch(MF.getRegInfo(), CallerPreserved, ArgLocs,
+                              SplitArgInfos))
+      return false;
+  } else if (any_of(ArgLocs, [&](const CCValAssign &VA) {
+               return VA.isRegLoc() && !MachineOperand::clobbersPhysReg(
+                                           CallerPreserved, VA.getLocReg());
+             })) {
+    return false;
+  }
+
+  // A musttail call guarantees matching prototypes, so stack-passed arguments
+  // reuse the caller's incoming stack argument area and calling conventions
+  // match.
+  if (Info.IsMustTailCall)
+    return true;
+
+  // Do not tail call opt if the stack is used to pass parameters.
+  if (ArgCCInfo.getStackSize() != 0)
+    return false;
+
+  // If the callee has an sret parameter, conservatively require it to receive
+  // the caller's sret pointer at the same argument index.
+  bool IsCalleeStructRet = any_of(Info.OrigArgs, [](const ArgInfo &Arg) {
+    return !Arg.Flags.empty() && Arg.Flags[0].isSRet();
+  });
+  if (IsCalleeStructRet) {
+    if (!CallerF.hasStructRetAttr() || !Info.CB)
+      return false;
+    std::optional<unsigned> CalleeSRetIdx;
+    for (unsigned I = 0, E = Info.CB->arg_size(); I != E; ++I) {
+      if (Info.CB->paramHasAttr(I, Attribute::StructRet)) {
+        CalleeSRetIdx = I;
+        break;
+      }
+    }
+    std::optional<unsigned> CallerSRetIdx;
+    for (const Argument &Arg : CallerF.args()) {
+      if (Arg.hasStructRetAttr()) {
+        CallerSRetIdx = Arg.getArgNo();
+        break;
+      }
+    }
+    if (!CalleeSRetIdx || !CallerSRetIdx || *CalleeSRetIdx != *CallerSRetIdx ||
+        Info.CB->getArgOperand(*CalleeSRetIdx) !=
+            CallerF.getArg(*CallerSRetIdx))
+      return false;
+  }
+
+  // Return values must be passed in the same locations when calling
+  // conventions differ.
+  if (CalleeCC != CallerCC && !Info.OrigRet.Ty->isVoidTy()) {
+    SmallVector<ArgInfo, 4> SplitRetInfos;
+    splitToValueTypes(Info.OrigRet, SplitRetInfos, MF.getDataLayout(),
+                      CalleeCC);
+    IncomingValueAssigner CalleeRetAssigner(RetCC_RISCV);
+    IncomingValueAssigner CallerRetAssigner(RetCC_RISCV);
+    if (!resultsCompatible(Info, MF, SplitRetInfos, CalleeRetAssigner,
+                           CallerRetAssigner))
+      return false;
+  }
+
+  return true;
+}
+
+bool RISCVCallLowering::lowerTailCall(MachineIRBuilder &MIRBuilder,
+                                      CallLoweringInfo &Info,
+                                      SmallVectorImpl<ArgInfo> &SplitArgInfos,
+                                      SmallVectorImpl<CCValAssign> &ArgLocs,
+                                      CCState &ArgCCInfo) const {
+  MachineFunction &MF = MIRBuilder.getMF();
+  const RISCVSubtarget &Subtarget = MF.getSubtarget<RISCVSubtarget>();
+  const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
+
+  // Select the recommended relocation type R_RISCV_CALL_PLT.
+  if (!Info.Callee.isReg())
+    Info.Callee.setTargetFlags(RISCVII::MO_CALL);
+
+  unsigned CallOpc;
+  if (Info.Callee.isReg()) {
+    CallOpc = RISCV::PseudoTAILIndirect;
+  } else if (MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch()) {
+    CallOpc = RISCV::PseudoTAILX7;
+  } else {
+    CallOpc = RISCV::PseudoTAIL;
+  }
+
+  MachineInstrBuilder Call =
+      MIRBuilder.buildInstrNoInsert(CallOpc).add(Info.Callee);
+  if (Info.NoMerge)
+    Call.setMIFlag(MachineInstr::MIFlag::NoMerge);
+  if (Info.CFIType)
+    Call->setCFIType(MF, Info.CFIType->getZExtValue());
+  Call.addRegMask(TRI->getCallPreservedMask(MF, Info.CallConv));
+
+  RISCVOutgoingValueHandler ArgHandler(MIRBuilder, MF.getRegInfo(), Call,
+                                       /*IsTailCall=*/true);
+  if (!handleAssignments(ArgHandler, SplitArgInfos, ArgCCInfo, ArgLocs,
+                         MIRBuilder))
+    return false;
+
+  MIRBuilder.insertInstr(Call);
+
+  // If Callee is a reg, since it is used by a target specific
+  // instruction, it must have a register class matching the
+  // constraint of that instruction.
+  if (Call->getOperand(0).isReg())
+    constrainOperandRegClass(MF, *TRI, MF.getRegInfo(),
+                             *Subtarget.getInstrInfo(),
+                             *Subtarget.getRegBankInfo(), *Call,
+                             Call->getDesc(), Call->getOperand(0), 0);
+
+  if (Info.OrigRet.Ty->isScalableTy())
+    MF.getInfo<RISCVMachineFunctionInfo>()->setIsVectorCall();
+
+  MF.getFrameInfo().setHasTailCall();
+  Info.LoweredTailCall = true;
+  return true;
+}
+
 bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
                                   CallLoweringInfo &Info) const {
   MachineFunction &MF = MIRBuilder.getMF();
@@ -605,16 +831,13 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   for (auto &AInfo : Info.OrigArgs) {
     if (!isSupportedArgumentType(AInfo.Ty, Subtarget))
       return false;
-    if (AInfo.Flags[0].isByVal())
+    if (!AInfo.Flags.empty() && AInfo.Flags[0].isByVal())
       return false;
   }
 
   if (!Info.OrigRet.Ty->isVoidTy() &&
       !isSupportedReturnType(Info.OrigRet.Ty, Subtarget))
     return false;
-
-  MachineInstrBuilder CallSeqStart =
-      MIRBuilder.buildInstr(RISCV::ADJCALLSTACKDOWN);
 
   SmallVector<ArgInfo, 32> SplitArgInfos;
   for (auto &AInfo : Info.OrigArgs) {
@@ -624,8 +847,28 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     splitToValueTypes(AInfo, SplitArgInfos, DL, CC);
   }
 
-  // TODO: Support tail calls.
-  Info.IsTailCall = false;
+  OutgoingValueAssigner ArgAssigner(CC_RISCV);
+  SmallVector<CCValAssign, 16> ArgLocs;
+  CCState ArgCCInfo(CC, Info.IsVarArg, MF, ArgLocs,
+                    MF.getFunction().getContext());
+  if (!determineAssignments(ArgAssigner, SplitArgInfos, ArgCCInfo))
+    return false;
+
+  bool CanTailCallOpt = isEligibleForTailCallOptimization(
+      MIRBuilder, Info, SplitArgInfos, ArgLocs, ArgCCInfo);
+
+  // We must emit a tail call if we have musttail.
+  if (Info.IsMustTailCall && !CanTailCallOpt) {
+    LLVM_DEBUG(dbgs() << "Failed to lower musttail call as tail call\n");
+    return false;
+  }
+
+  Info.IsTailCall = CanTailCallOpt;
+  if (CanTailCallOpt)
+    return lowerTailCall(MIRBuilder, Info, SplitArgInfos, ArgLocs, ArgCCInfo);
+
+  MachineInstrBuilder CallSeqStart =
+      MIRBuilder.buildInstr(RISCV::ADJCALLSTACKDOWN);
 
   // Select the recommended relocation type R_RISCV_CALL_PLT.
   if (!Info.Callee.isReg())
@@ -644,10 +887,9 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   Call.addRegMask(TRI->getCallPreservedMask(MF, Info.CallConv))
       .setOperandDead(2); // $x1 (ra)
 
-  OutgoingValueAssigner ArgAssigner(CC_RISCV);
   RISCVOutgoingValueHandler ArgHandler(MIRBuilder, MF.getRegInfo(), Call);
-  if (!determineAndHandleAssignments(ArgHandler, ArgAssigner, SplitArgInfos,
-                                     MIRBuilder, CC, Info.IsVarArg))
+  if (!handleAssignments(ArgHandler, SplitArgInfos, ArgCCInfo, ArgLocs,
+                         MIRBuilder))
     return false;
 
   MIRBuilder.insertInstr(Call);

@@ -229,23 +229,13 @@ define float @fpext_f16_to_f32(half %x) nounwind {
 ;
 ; RV32NOZFH-LABEL: fpext_f16_to_f32:
 ; RV32NOZFH:       # %bb.0:
-; RV32NOZFH-NEXT:    addi sp, sp, -16
-; RV32NOZFH-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32NOZFH-NEXT:    fmv.x.w a0, fa0
 ; RV32NOZFH-NEXT:    fmv.w.x fa0, a0
-; RV32NOZFH-NEXT:    call __extendhfsf2
-; RV32NOZFH-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32NOZFH-NEXT:    addi sp, sp, 16
-; RV32NOZFH-NEXT:    ret
+; RV32NOZFH-NEXT:    tail __extendhfsf2
 ;
 ; RV64NOZFH-LABEL: fpext_f16_to_f32:
 ; RV64NOZFH:       # %bb.0:
-; RV64NOZFH-NEXT:    addi sp, sp, -16
-; RV64NOZFH-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64NOZFH-NEXT:    call __extendhfsf2
-; RV64NOZFH-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64NOZFH-NEXT:    addi sp, sp, 16
-; RV64NOZFH-NEXT:    ret
+; RV64NOZFH-NEXT:    tail __extendhfsf2
   %a = fpext half %x to float
   ret float %a
 }
@@ -273,23 +263,13 @@ define double @fpext_f16_to_f64(half %x) nounwind {
 ;
 ; RV32NOZFH-LABEL: fpext_f16_to_f64:
 ; RV32NOZFH:       # %bb.0:
-; RV32NOZFH-NEXT:    addi sp, sp, -16
-; RV32NOZFH-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32NOZFH-NEXT:    fmv.x.w a0, fa0
 ; RV32NOZFH-NEXT:    fmv.w.x fa0, a0
-; RV32NOZFH-NEXT:    call __extendhfdf2
-; RV32NOZFH-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32NOZFH-NEXT:    addi sp, sp, 16
-; RV32NOZFH-NEXT:    ret
+; RV32NOZFH-NEXT:    tail __extendhfdf2
 ;
 ; RV64NOZFH-LABEL: fpext_f16_to_f64:
 ; RV64NOZFH:       # %bb.0:
-; RV64NOZFH-NEXT:    addi sp, sp, -16
-; RV64NOZFH-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64NOZFH-NEXT:    call __extendhfdf2
-; RV64NOZFH-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64NOZFH-NEXT:    addi sp, sp, 16
-; RV64NOZFH-NEXT:    ret
+; RV64NOZFH-NEXT:    tail __extendhfdf2
   %a = fpext half %x to double
   ret double %a
 }
