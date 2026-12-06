@@ -157,6 +157,25 @@ AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>::getViewSource(
   return mlir::cast<mlir::acc::UnwrapPrivateOp>(op).getViewSource();
 }
 
+void ReductionCombineStoreModel::getStoredValues(
+    mlir::Operation *op,
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) const {
+  auto combine = mlir::cast<mlir::acc::ReductionCombineOp>(op);
+  mlir::OpOperand &dest = combine.getDestMemrefMutable();
+  for (mlir::OpOperand *operand : {&combine.getSrcMemrefMutable(), &dest}) {
+    // The variable is one dereference of an address, e.g. a memref, or of a
+    // descriptor. The data of a descriptor in memory is two dereferences of
+    // its address.
+    fir::StoredSource source;
+    if (!fir::isBoxAddress(operand->get().getType())) {
+      source.kind =
+          fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
+      source.operand = operand;
+    }
+    stored.push_back({source, {fir::StoreLocation{&dest}}});
+  }
+}
+
 template <>
 mlir::Value PartialEntityAccessModel<fir::ArrayCoorOp>::getBaseEntity(
     mlir::Operation *op) const {
