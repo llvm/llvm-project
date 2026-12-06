@@ -341,8 +341,8 @@ BasicBlock *PISALayout::getLastReturnBlock(Function &F) {
   //     or nullptr if every BB has Succ (infinite looping)
   BasicBlock *NoRetAndNoSucc = nullptr; // for func that never returns
   for (std::reverse_iterator<Function::iterator>
-            RI = std::make_reverse_iterator(F.end()),
-            RE = std::make_reverse_iterator(F.begin());
+           RI = std::make_reverse_iterator(F.end()),
+           RE = std::make_reverse_iterator(F.begin());
        RI != RE; ++RI) {
     BasicBlock *BB = &*RI;
     if (succ_begin(BB) == succ_end(BB)) {
@@ -451,9 +451,9 @@ void PISALayout::layoutBlocks(Function &F, LoopInfo &LI) {
     }
 
     // push: time for DFS visit
-    pushSucc(BB,
-             [](BasicBlock *Succ) { return sizeWithoutDebug(Succ) > 1; },
-             VisitVec, VisitSet);
+    pushSucc(
+        BB, [](BasicBlock *Succ) { return sizeWithoutDebug(Succ) > 1; },
+        VisitVec, VisitSet);
     if (BB != VisitVec.back())
       continue;
     // push: time for DFS visit
@@ -568,9 +568,9 @@ void PISALayout::layoutBlocks(Function &F) {
   while (!VisitVec.empty()) {
     BasicBlock *BB = VisitVec.back();
     // push in the empty successor
-    pushSucc(BB,
-             [](BasicBlock *Succ) { return sizeWithoutDebug(Succ) <= 1; },
-             VisitVec, VisitSet);
+    pushSucc(
+        BB, [](BasicBlock *Succ) { return sizeWithoutDebug(Succ) <= 1; },
+        VisitVec, VisitSet);
     if (BB != VisitVec.back())
       continue;
     // push in all the same-loop successors

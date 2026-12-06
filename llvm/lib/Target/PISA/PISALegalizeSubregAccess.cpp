@@ -73,12 +73,10 @@ bool PISALegalizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
         MachineOperand &Dst = MI.getOperand(0);
         MachineOperand &Src = MI.getOperand(1);
         if (Dst.getReg().isVirtual() && Src.getReg().isVirtual()) {
-          const TargetRegisterClass *DstRC =
-              TRI->getSubRegisterClass(MRI.getRegClass(Dst.getReg()),
-                                       Dst.getSubReg());
-          const TargetRegisterClass *SrcRC =
-              TRI->getSubRegisterClass(MRI.getRegClass(Src.getReg()),
-                                       Src.getSubReg());
+          const TargetRegisterClass *DstRC = TRI->getSubRegisterClass(
+              MRI.getRegClass(Dst.getReg()), Dst.getSubReg());
+          const TargetRegisterClass *SrcRC = TRI->getSubRegisterClass(
+              MRI.getRegClass(Src.getReg()), Src.getSubReg());
           // If either subreg isn't directly named on its RC, this COPY isn't
           // a candidate for V3 or large-copy legalization; skip classification.
           if (DstRC && SrcRC) {
@@ -125,8 +123,7 @@ bool PISALegalizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
           // still needs legalization.
           bool IsLegal = false;
           if (Opnd.getReg().isVirtual()) {
-            const TargetRegisterClass *SuperRC =
-                MRI.getRegClass(Opnd.getReg());
+            const TargetRegisterClass *SuperRC = MRI.getRegClass(Opnd.getReg());
             const TargetRegisterClass *SubRC =
                 TRI->getSubRegisterClass(SuperRC, Opnd.getSubReg());
             const TargetRegisterClass *ExpectedRC =
@@ -181,9 +178,8 @@ bool PISALegalizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
     // => .v3.16b A.z = mov .v3.16b B.z
     MachineOperand &Dst = MI->getOperand(0);
     MachineOperand &Src = MI->getOperand(1);
-    const TargetRegisterClass *DstRC =
-        TRI->getSubRegisterClass(MRI.getRegClass(Dst.getReg()),
-                                 Dst.getSubReg());
+    const TargetRegisterClass *DstRC = TRI->getSubRegisterClass(
+        MRI.getRegClass(Dst.getReg()), Dst.getSubReg());
     unsigned NumElts = TRI->getNumEltsFromRegClass(DstRC);
     unsigned EltSize = TRI->getBitSizeFromRegClass(DstRC);
 
@@ -227,12 +223,10 @@ bool PISALegalizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
     // => .v4.32b A.w = mov .v2.32b Lo.w
     MachineOperand &Dst = MI->getOperand(0);
     MachineOperand &Src = MI->getOperand(1);
-    const TargetRegisterClass *DstRC =
-        TRI->getSubRegisterClass(MRI.getRegClass(Dst.getReg()),
-                                 Dst.getSubReg());
-    const TargetRegisterClass *SrcRC =
-        TRI->getSubRegisterClass(MRI.getRegClass(Src.getReg()),
-                                 Src.getSubReg());
+    const TargetRegisterClass *DstRC = TRI->getSubRegisterClass(
+        MRI.getRegClass(Dst.getReg()), Dst.getSubReg());
+    const TargetRegisterClass *SrcRC = TRI->getSubRegisterClass(
+        MRI.getRegClass(Src.getReg()), Src.getSubReg());
     unsigned DstNumElts = TRI->getNumEltsFromRegClass(DstRC);
     unsigned DstEltSize = TRI->getBitSizeFromRegClass(DstRC);
     unsigned SrcNumElts = TRI->getNumEltsFromRegClass(SrcRC);

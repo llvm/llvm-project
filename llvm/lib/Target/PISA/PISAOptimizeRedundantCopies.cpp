@@ -67,8 +67,7 @@ INITIALIZE_PASS(PISAOptimizeRedundantCopies, DEBUG_TYPE, DEBUG_NAME, false,
 //   B.sub_0 = INST ...   // subregister of B is redefined here
 //   C = COPY A
 //   => cannot replace C = COPY B
-static void eraseRegMapEntriesForDef(
-    const MachineInstr &MI, RegMapTy &RegMap) {
+static void eraseRegMapEntriesForDef(const MachineInstr &MI, RegMapTy &RegMap) {
   for (const MachineOperand &Op : MI.operands()) {
     if (Op.isReg() && Op.isDef()) {
       Register WrittenReg = Op.getReg();
@@ -86,8 +85,8 @@ static void eraseRegMapEntriesForDef(
 //   A.sub_0 = INST C   // overwrites part of A
 //   D = COPY A
 //   => cannot replace D = COPY B
-static void eraseRegMapEntriesForOverlap(
-    const MachineInstr &MI, RegMapTy &RegMap) {
+static void eraseRegMapEntriesForOverlap(const MachineInstr &MI,
+                                         RegMapTy &RegMap) {
   const static SmallDenseMap<unsigned, unsigned> OverLap = {
       {PISA::sub8_0, PISA::sub8_xy},   {PISA::sub8_1, PISA::sub8_xy},
       {PISA::sub8_2, PISA::sub8_zw},   {PISA::sub8_3, PISA::sub8_zw},
@@ -116,8 +115,7 @@ static void eraseRegMapEntriesForOverlap(
   RegMap.erase(RegKey{DstReg, 0}); // overlap full reg
 }
 
-static void processInterveningInsts(
-    const MachineInstr &MI, RegMapTy &RegMap) {
+static void processInterveningInsts(const MachineInstr &MI, RegMapTy &RegMap) {
   eraseRegMapEntriesForDef(MI, RegMap);
   eraseRegMapEntriesForOverlap(MI, RegMap);
 }

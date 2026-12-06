@@ -453,26 +453,26 @@ Register PISALegalizePredicatesImpl::getOrBuildPromoted(Register R) {
       Register RhsReg = Def->getOperand(3).getReg();
 
       std::function<bool(Register, Register, Register &, bool &)>
-          ClassifyOperands = [&](Register A, Register B, Register &PromOp,
-                                 bool &IsAllOnes) {
-        if (!isPromotable(A))
-          return false;
-        MachineInstr *BDef = MRI.getVRegDef(B);
-        if (BDef->getOpcode() != TargetOpcode::G_CONSTANT)
-          return false;
-        const APInt &V = BDef->getOperand(1).getCImm()->getValue();
-        if (V.isZero()) {
-          PromOp = A;
-          IsAllOnes = false;
-          return true;
-        }
-        if (V.isAllOnes()) {
-          PromOp = A;
-          IsAllOnes = true;
-          return true;
-        }
-        return false;
-      };
+          ClassifyOperands =
+              [&](Register A, Register B, Register &PromOp, bool &IsAllOnes) {
+                if (!isPromotable(A))
+                  return false;
+                MachineInstr *BDef = MRI.getVRegDef(B);
+                if (BDef->getOpcode() != TargetOpcode::G_CONSTANT)
+                  return false;
+                const APInt &V = BDef->getOperand(1).getCImm()->getValue();
+                if (V.isZero()) {
+                  PromOp = A;
+                  IsAllOnes = false;
+                  return true;
+                }
+                if (V.isAllOnes()) {
+                  PromOp = A;
+                  IsAllOnes = true;
+                  return true;
+                }
+                return false;
+              };
 
       Register PromOp;
       bool IsAllOnes = false;

@@ -74,9 +74,8 @@ bool PISAReplaceIntrinsics::runOnMachineFunction(MachineFunction &MF) {
         case Intrinsic::pisa_ubfe: {
           // Res = pisa_[su]bfe (Base,Width,Offset)
           // Res = G_[SU]BFX (Base,LSB,Width)
-          unsigned Opcode = (ID == Intrinsic::pisa_sbfe)
-                                ? TargetOpcode::G_SBFX
-                                : TargetOpcode::G_UBFX;
+          unsigned Opcode = (ID == Intrinsic::pisa_sbfe) ? TargetOpcode::G_SBFX
+                                                         : TargetOpcode::G_UBFX;
           DebugLoc DL = MI.getDebugLoc();
           MachineOperand &Dst = MI.getOperand(0);
           BuildMI(MBB, &MI, DL, TII->get(Opcode))

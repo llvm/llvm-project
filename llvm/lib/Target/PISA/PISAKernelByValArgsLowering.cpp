@@ -232,13 +232,13 @@ void PISAKernelByValArgsLowering::transferArgumentUses(Function &NewF) {
     Builder.SetInsertPoint(NewF.getEntryBlock().getFirstInsertionPt());
     unsigned AS = static_cast<unsigned>(AddressSpace::PRIVATE);
     Type *ByValTy = OldArg.getAttribute(Attribute::ByVal).getValueAsType();
-    AllocaInst *Alloca = Builder.CreateAlloca(
-        ByValTy, AS, nullptr, OldArg.getName() + ".private");
+    AllocaInst *Alloca = Builder.CreateAlloca(ByValTy, AS, nullptr,
+                                              OldArg.getName() + ".private");
     LLVM_DEBUG(dbgs() << "Created alloca: " << *Alloca << "\n");
     const DataLayout &DL = F.getParent()->getDataLayout();
-    CallInst *MemCpy = Builder.CreateMemCpy(
-        Alloca, Alloca->getAlign(), &NewArg, NewArg.getPointerAlignment(DL),
-        DL.getTypeStoreSize(ByValTy));
+    CallInst *MemCpy = Builder.CreateMemCpy(Alloca, Alloca->getAlign(), &NewArg,
+                                            NewArg.getPointerAlignment(DL),
+                                            DL.getTypeStoreSize(ByValTy));
     LLVM_DEBUG(dbgs() << "Created memcpy: " << *MemCpy << "\n");
     (void)MemCpy;
     OldArg.replaceAllUsesWith(Alloca);

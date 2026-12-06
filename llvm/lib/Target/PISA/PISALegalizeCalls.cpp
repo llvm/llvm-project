@@ -453,9 +453,8 @@ void PISALegalizeCalls::modifyCallInst(CallInst *CI) {
   // handle return value
   if (RetTy != NewRetTy) {
     TypeSize SSize = DL.getTypeSizeInBits(RetTy);
-    TypeSize DSize = NewRetTy->isVoidTy()
-                         ? TypeSize::getFixed(0)
-                         : DL.getTypeSizeInBits(NewRetTy);
+    TypeSize DSize = NewRetTy->isVoidTy() ? TypeSize::getFixed(0)
+                                          : DL.getTypeSizeInBits(NewRetTy);
     if (SSize == DSize) { // i? => <1 x i?>
       Value *Bitcast = IRB.CreateBitCast(NewCI, RetTy);
       CI->replaceAllUsesWith(Bitcast);

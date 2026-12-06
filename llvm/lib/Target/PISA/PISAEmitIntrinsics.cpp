@@ -245,8 +245,7 @@ class SNaNPayloadAnalysis {
       case Intrinsic::experimental_constrained_maxnum:
       case Intrinsic::experimental_constrained_minnum:
       case Intrinsic::experimental_constrained_fcmp: {
-        const ConstrainedFPIntrinsic *CFP =
-            cast<ConstrainedFPIntrinsic>(II);
+        const ConstrainedFPIntrinsic *CFP = cast<ConstrainedFPIntrinsic>(II);
         std::optional<fp::ExceptionBehavior> EB = CFP->getExceptionBehavior();
         return EB && *EB == fp::ebIgnore;
       }
@@ -357,7 +356,7 @@ static void replaceIntrinsicWith(IntrinsicInst *II, Intrinsic::ID IID,
   for (Value *A : drop_end(II->args(), IgnoreLast))
     Args.push_back(A);
   Value *NewI = IRB.CreateIntrinsic(II->getType(), IID, Args,
-                                   isa<FPMathOperator>(II) ? II : nullptr);
+                                    isa<FPMathOperator>(II) ? II : nullptr);
   II->replaceAllUsesWith(NewI);
   II->eraseFromParent();
 }
@@ -400,7 +399,7 @@ static void replaceRoundingModeMD(IntrinsicInst *II, Intrinsic::ID IID,
     break;
   }
   Value *NewI = IRB.CreateIntrinsic(II->getType(), IID, Args,
-                                   isa<FPMathOperator>(II) ? II : nullptr);
+                                    isa<FPMathOperator>(II) ? II : nullptr);
   II->replaceAllUsesWith(NewI);
   II->eraseFromParent();
 }
