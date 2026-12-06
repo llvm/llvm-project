@@ -72,10 +72,11 @@ static __inline dst_t __truncXfYf2__(src_t a) {
   dst_rep_t dstExp;
   dst_rep_t dstSigFrac;
 
-  // Same size exponents and a's significand tail is 0.
-  // The significand can be truncated and the exponent can be copied over.
+  // For finite values with equal exponent widths and a zero significand tail,
+  // the significand can be truncated and the exponent can be copied over.
+  // NaNs must reach the conversion below, which sets the quiet bit.
   const int sigFracTailBits = srcSigFracBits - dstSigFracBits;
-  if (srcExpBits == dstExpBits &&
+  if (srcExpBits == dstExpBits && srcExp != srcInfExp &&
       ((aRep >> sigFracTailBits) << sigFracTailBits) == aRep) {
     dstExp = srcExp;
     dstSigFrac = (dst_rep_t)(srcSigFrac >> sigFracTailBits);
