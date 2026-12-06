@@ -1307,21 +1307,21 @@ bool PISAInstructionSelector::selectG_BFX(MachineInstr &I, bool Signed) const {
       BuildMI(*BB, &I, DL, TII.get(Opcodes[OpIdx])).addDef(Dst);
   if (SourceImm) {
     uint64_t SourceImmValue = Signed ? SourceImm->Value.getSExtValue()
-                                 : SourceImm->Value.getZExtValue();
+                                     : SourceImm->Value.getZExtValue();
     MIB.addImm(SourceImmValue);
   } else {
     MIB.addReg(Src0);
   }
   if (WidthImm) {
     uint64_t WidthImmValue = Signed ? WidthImm->Value.getSExtValue()
-                                : WidthImm->Value.getZExtValue();
+                                    : WidthImm->Value.getZExtValue();
     MIB.addImm(WidthImmValue);
   } else {
     MIB.addReg(Src2);
   }
   if (OffsetImm) {
     uint64_t OffsetImmValue = Signed ? OffsetImm->Value.getSExtValue()
-                                 : OffsetImm->Value.getZExtValue();
+                                     : OffsetImm->Value.getZExtValue();
     MIB.addImm(OffsetImmValue);
   } else {
     MIB.addReg(Src1);
@@ -1434,8 +1434,7 @@ bool PISAInstructionSelector::selectG_INSERT_SUBVECTOR(MachineInstr &MI) const {
 
   Register Dst, Src0, Src1;
   LLT DstTy, Src0Ty, Src1Ty;
-  std::tie(Dst, DstTy, Src0, Src0Ty, Src1, Src1Ty) =
-      MI.getFirst3RegLLTs();
+  std::tie(Dst, DstTy, Src0, Src0Ty, Src1, Src1Ty) = MI.getFirst3RegLLTs();
   assert(DstTy.getScalarSizeInBits() == 32);
   int64_t Index = MI.getOperand(3).getImm();
   const TargetRegisterClass *DstRC = TRI.getRegClassFromLLT(DstTy);
@@ -1604,8 +1603,7 @@ bool PISAInstructionSelector::selectG_EXTRACT_VECTOR_ELT(
 
   Register Dst, Src, Idx;
   LLT DstTy, SrcTy, IdxTy;
-  std::tie(Dst, DstTy, Src, SrcTy, Idx, IdxTy) =
-      MI.getFirst3RegLLTs();
+  std::tie(Dst, DstTy, Src, SrcTy, Idx, IdxTy) = MI.getFirst3RegLLTs();
   const TargetRegisterClass *DstRC = TRI.getRegClassFromLLT(DstTy);
   const TargetRegisterClass *SrcRC = TRI.getRegClassFromLLT(SrcTy);
   const TargetRegisterClass *IdxRC = TRI.getRegClassFromLLT(IdxTy);
