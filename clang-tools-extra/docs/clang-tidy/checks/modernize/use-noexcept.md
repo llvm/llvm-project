@@ -1,90 +1,89 @@
-.. title:: clang-tidy - modernize-use-noexcept
+```{title} clang-tidy - modernize-use-noexcept
+```
 
-modernize-use-noexcept
-======================
+# modernize-use-noexcept
 
-This check replaces deprecated dynamic exception specifications with
+Replaces deprecated dynamic exception specifications with
 the appropriate noexcept specification (introduced in C++11). By
-default this check will replace ``throw()`` with ``noexcept``,
-and ``throw(<exception>[,...])`` or ``throw(...)`` with
-``noexcept(false)``.
+default this check will replace `throw()` with `noexcept`,
+and `throw(<exception>[,...])` or `throw(...)` with
+`noexcept(false)`.
 
-Example
--------
+## Example
 
-.. code-block:: c++
-
-  void foo() throw();
-  void bar() throw(int) {}
-
-transforms to:
-
-.. code-block:: c++
-
-  void foo() noexcept;
-  void bar() noexcept(false) {}
-
-Options
--------
-
-.. option:: ReplacementString
-
-  Users can use :option:`ReplacementString` to specify a macro to use
-  instead of ``noexcept``. This is useful when maintaining source code
-  that uses custom exception specification marking other than
-  ``noexcept``. Fix-it hints will only be generated for non-throwing
-  specifications.
-
-Example
-^^^^^^^
-
-.. code-block:: c++
-
-  void bar() throw(int);
-  void foo() throw();
+```c++
+void foo() throw();
+void bar() throw(int) {}
+```
 
 transforms to:
 
-.. code-block:: c++
+```c++
+void foo() noexcept;
+void bar() noexcept(false) {}
+```
 
-  void bar() throw(int);  // No fix-it generated.
-  void foo() NOEXCEPT;
+## Options
 
-if the :option:`ReplacementString` option is set to `NOEXCEPT`.
+(modernize-use-noexcept-replacement-string)=
 
-.. option:: UseNoexceptFalse
+```{option} ReplacementString
+Users can use [`ReplacementString`](#modernize-use-noexcept-replacement-string)
+to specify a macro to use instead of `noexcept`. This is useful when
+maintaining source code that uses custom exception specification marking other
+than `noexcept`. Fix-it hints will only be generated for non-throwing
+specifications. Default is an empty string.
+```
 
-Enabled by default, disabling will generate fix-it hints that remove
-throwing dynamic exception specs, e.g., ``throw(<something>)``,
+### Example
+
+```c++
+void bar() throw(int);
+void foo() throw();
+```
+
+transforms to:
+
+```c++
+void bar() throw(int);  // No fix-it generated.
+void foo() NOEXCEPT;
+```
+
+if [`ReplacementString`](#modernize-use-noexcept-replacement-string) is set to
+`NOEXCEPT`.
+
+```{option} UseNoexceptFalse
+If set to `false`, the check will generate fix-it hints that remove
+throwing dynamic exception specs, e.g., `throw(<something>)`,
 completely without providing a replacement text, except for
-destructors and delete operators that are ``noexcept(true)`` by
-default.
+destructors and delete operators that are `noexcept(true)` by
+default. Default is `true`.
+```
 
-Example
-^^^^^^^
+### Example
 
-.. code-block:: c++
+```c++
+void foo() throw(int) {}
 
-  void foo() throw(int) {}
-
-  struct bar {
-    void foobar() throw(int);
-    void operator delete(void *ptr) throw(int);
-    void operator delete[](void *ptr) throw(int);
-    ~bar() throw(int);
-  }
+struct bar {
+  void foobar() throw(int);
+  void operator delete(void *ptr) throw(int);
+  void operator delete[](void *ptr) throw(int);
+  ~bar() throw(int);
+}
+```
 
 transforms to:
 
-.. code-block:: c++
+```c++
+void foo() {}
 
-  void foo() {}
+struct bar {
+  void foobar();
+  void operator delete(void *ptr) noexcept(false);
+  void operator delete[](void *ptr) noexcept(false);
+  ~bar() noexcept(false);
+}
+```
 
-  struct bar {
-    void foobar();
-    void operator delete(void *ptr) noexcept(false);
-    void operator delete[](void *ptr) noexcept(false);
-    ~bar() noexcept(false);
-  }
-
-if the :option:`UseNoexceptFalse` option is set to `false`.
+if {option}`UseNoexceptFalse` is set to `false`.
