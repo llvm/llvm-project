@@ -3184,6 +3184,9 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/BPF/BPFGenSDNodeInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":BPFOptionsTableGen",
+        ],
     },
     {
         "name": "Hexagon",
@@ -4332,6 +4335,15 @@ gentbl_cc_library(
     tbl_outs = {"lib/Target/AArch64/AArch64Options.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/AArch64/AArch64Options.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "BPFOptionsTableGen",
+    strip_include_prefix = "lib/Target/BPF",
+    tbl_outs = {"lib/Target/BPF/BPFOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/BPF/BPFOptions.td",
     deps = [":OptParserTdFiles"],
 )
 

@@ -30,11 +30,19 @@
 #define GET_SUBTARGETINFO_HEADER
 #include "BPFGenSubtargetInfo.inc"
 
+#define OPTIONS_STRUCT_DECL
+#include "BPFOptions.inc"
+
 namespace llvm {
 class StringRef;
+class BPFTargetMachine;
+class Module;
+
+const BPFOptions &getBPFOptions(const Module &M);
 
 class BPFSubtarget : public BPFGenSubtargetInfo {
   virtual void anchor();
+  const BPFOptions &CLOpts;
   BPFInstrInfo InstrInfo;
   BPFFrameLowering FrameLowering;
   BPFTargetLowering TLInfo;
@@ -85,7 +93,9 @@ public:
   // This constructor initializes the data members to match that
   // of the specified triple.
   BPFSubtarget(const Triple &TT, const std::string &CPU, const std::string &FS,
-               const TargetMachine &TM);
+               const BPFTargetMachine &TM);
+
+  const BPFOptions &getCLOpts() const { return CLOpts; }
 
   BPFSubtarget &initializeSubtargetDependencies(StringRef CPU, StringRef FS);
 
