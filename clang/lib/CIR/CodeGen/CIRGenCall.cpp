@@ -1300,7 +1300,8 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
 
     mlir::Type argType = convertType(canQualArgType);
     if (!mlir::isa<cir::RecordType>(argType) &&
-        !mlir::isa<cir::ComplexType>(argType)) {
+        !mlir::isa<cir::ComplexType>(argType) &&
+        !mlir::isa<cir::CUDADeviceSurfaceType>(argType)) {
       mlir::Value v;
       if (arg.isAggregate())
         cgm.errorNYI(loc, "emitCall: aggregate call argument");
