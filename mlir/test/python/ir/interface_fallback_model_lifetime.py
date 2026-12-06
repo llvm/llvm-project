@@ -76,6 +76,4 @@ def testTransformOpInterface():
 # CHECK: alive after context destroyed: False
 @run
 def testPatternDescriptorOpInterface():
-    check_released(
-        transform.PatternDescriptorOpInterface, "builtin.module", "builtin"
-    )
+    check_released(transform.PatternDescriptorOpInterface, "builtin.module", "builtin")
