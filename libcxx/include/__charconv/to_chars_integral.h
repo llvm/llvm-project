@@ -11,14 +11,19 @@
 #define _LIBCPP___CHARCONV_TO_CHARS_INTEGRAL_H
 
 #include <__algorithm/copy_n.h>
+#include <__algorithm/reverse.h>
 #include <__assert>
+#include <__bit/bit_log2.h>
 #include <__bit/countl.h>
+#include <__bit/countr.h>
+#include <__charconv/bitint.h>
 #include <__charconv/tables.h>
 #include <__charconv/to_chars_base_10.h>
 #include <__charconv/to_chars_result.h>
 #include <__charconv/traits.h>
 #include <__config>
 #include <__cstddef/ptrdiff_t.h>
+#include <__cstddef/size_t.h>
 #include <__system_error/errc.h>
 #include <__type_traits/enable_if.h>
 #include <__type_traits/integral_constant.h>
@@ -301,21 +306,91 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX14 char __hex_to_upper(char __c) {
 
 #if _LIBCPP_STD_VER >= 17
 
+// Limbs are least-significant first. Conversion can overwrite them.
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result
+__to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count, uint32_t __base) {
+  while (__count > 1 && __limbs[__count - 1] == 0)
+    --__count;
+
+  // Power-of-two bases extract fixed-width bit groups, which may span two limbs.
+  if ((__base & (__base - 1)) == 0) {
+    int __bits_per_digit = std::__countr_zero(__base);
+    size_t __bits        = (__count - 1) * 32 + std::__bit_log2(__limbs[__count - 1] | uint32_t(1)) + 1;
+    size_t __digits      = (__bits + __bits_per_digit - 1) / __bits_per_digit;
+    if (__digits > static_cast<size_t>(__last - __first))
+      return {__last, errc::value_too_large};
+    for (size_t __i = __digits; __i != 0; --__i) {
+      size_t __shift      = (__i - 1) * __bits_per_digit;
+      size_t __limb_index = __shift / 32;
+      uint64_t __chunk    = __limbs[__limb_index];
+      if (__limb_index + 1 < __count)
+        __chunk |= uint64_t(__limbs[__limb_index + 1]) << 32;
+      *__first++ = "0123456789abcdefghijklmnopqrstuvwxyz"[(__chunk >> (__shift % 32)) & (__base - 1)];
+    }
+    return {__first, {}};
+  }
+
+  auto __chunk_base = __itoa::__make_base_chunk(__base);
+  char* __p         = __first;
+  // Long division by base^chunk_digits yields the next least-significant output chunk.
+  do {
+    uint64_t __remainder = 0;
+    for (size_t __i = __count; __i != 0; --__i) {
+      uint64_t __value = (__remainder << 32) | __limbs[__i - 1];
+      __limbs[__i - 1] = static_cast<uint32_t>(__value / __chunk_base.__base_power);
+      __remainder      = __value % __chunk_base.__base_power;
+    }
+    while (__count != 0 && __limbs[__count - 1] == 0)
+      --__count;
+    // All but the most-significant chunk need their full width, including leading zeros.
+    int __digits = 0;
+    do {
+      if (__p == __last)
+        return {__last, errc::value_too_large};
+      *__p++ = "0123456789abcdefghijklmnopqrstuvwxyz"[__remainder % __base];
+      __remainder /= __base;
+      ++__digits;
+    } while (__remainder != 0 || (__count != 0 && __digits < __chunk_base.__digits_per_chunk));
+  } while (__count != 0);
+  // Both chunks and their digits were emitted least-significant first.
+  std::reverse(__first, __p);
+  return {__p, {}};
+}
+
+template <class _Tp>
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result
+__to_chars_bitint(char* __first, char* __last, _Tp __value, uint32_t __base) {
+  // Unsigned arithmetic can represent the magnitude of the most-negative signed value.
+  auto __magnitude = std::__to_unsigned_like(__value);
+  if (__value < 0 && __first != __last) {
+    *__first++  = '-';
+    __magnitude = std::__complement(__magnitude);
+  }
+  constexpr size_t __count  = (numeric_limits<decltype(__magnitude)>::digits + 31) / 32;
+  uint32_t __limbs[__count] = {};
+  __itoa::__bitint_to_limbs(__magnitude, __limbs);
+  return std::__to_chars_limbs(__first, __last, __limbs, __count, __base);
+}
+
 to_chars_result to_chars(char*, char*, bool, int = 10) = delete;
 
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result to_chars(char* __first, char* __last, _Tp __value) {
-  using _Type = __make_32_64_or_128_bit_t<_Tp>;
-  static_assert(!is_same<_Type, void>::value, "unsupported integral type used in to_chars");
-  return std::__to_chars_itoa(__first, __last, static_cast<_Type>(__value), is_signed<_Tp>());
+  if constexpr (__is_wide_bitint_v<_Tp>)
+    return std::__to_chars_bitint(__first, __last, __value, 10);
+  else
+    return std::__to_chars_itoa(
+        __first, __last, static_cast<__make_32_64_or_128_bit_t<_Tp>>(__value), is_signed<_Tp>());
 }
 
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result to_chars(char* __first, char* __last, _Tp __value, int __base) {
   _LIBCPP_ASSERT_UNCATEGORIZED(2 <= __base && __base <= 36, "base not in [2, 36]");
 
-  using _Type = __make_32_64_or_128_bit_t<_Tp>;
-  return std::__to_chars_integral(__first, __last, static_cast<_Type>(__value), __base);
+  if constexpr (__is_wide_bitint_v<_Tp>)
+    return std::__to_chars_bitint(__first, __last, __value, __base);
+  else
+    return std::__to_chars_integral(__first, __last, static_cast<__make_32_64_or_128_bit_t<_Tp>>(__value), __base);
 }
 
 #endif // _LIBCPP_STD_VER >= 17
