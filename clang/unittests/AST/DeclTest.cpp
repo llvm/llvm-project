@@ -1029,3 +1029,45 @@ TEST(Decl, ObjCPropertyDeclNameForDiagnostic) {
                              /*Qualified=*/true);
   EXPECT_EQ(ExtPQualifiedOS.str(), "-[MyClass extensionProp]");
 }
+
+TEST(Decl, DeclGroupRefOpaquePtrRoundTrip) {
+  auto AST = tooling::buildASTFromCode("int a, b;");
+  ASTContext &Ctx = AST->getASTContext();
+
+  auto *A = const_cast<VarDecl *>(
+      selectFirst<VarDecl>("a", match(varDecl(hasName("a")).bind("a"), Ctx)));
+  auto *B = const_cast<VarDecl *>(
+      selectFirst<VarDecl>("b", match(varDecl(hasName("b")).bind("b"), Ctx)));
+  ASSERT_NE(A, nullptr);
+  ASSERT_NE(B, nullptr);
+
+  DeclGroupRef Empty;
+  DeclGroupRef EmptyRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Empty.getAsOpaquePtr());
+  EXPECT_TRUE(EmptyRoundTrip.isNull());
+  EXPECT_TRUE(EmptyRoundTrip.isSingleDecl());
+  EXPECT_EQ(EmptyRoundTrip.begin(), nullptr);
+  EXPECT_EQ(EmptyRoundTrip.end(), nullptr);
+
+  DeclGroupRef Single(A);
+  DeclGroupRef SingleRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Single.getAsOpaquePtr());
+  EXPECT_FALSE(SingleRoundTrip.isNull());
+  EXPECT_TRUE(SingleRoundTrip.isSingleDecl());
+  EXPECT_EQ(SingleRoundTrip.getSingleDecl(), A);
+  ASSERT_EQ(std::distance(SingleRoundTrip.begin(), SingleRoundTrip.end()), 1);
+  EXPECT_EQ(*SingleRoundTrip.begin(), A);
+  const DeclGroupRef &ConstSingle = SingleRoundTrip;
+  ASSERT_EQ(std::distance(ConstSingle.begin(), ConstSingle.end()), 1);
+  EXPECT_EQ(*ConstSingle.begin(), A);
+
+  Decl *Decls[] = {A, B};
+  DeclGroupRef Group = DeclGroupRef::Create(Ctx, Decls, 2);
+  DeclGroupRef GroupRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Group.getAsOpaquePtr());
+  EXPECT_FALSE(GroupRoundTrip.isNull());
+  ASSERT_TRUE(GroupRoundTrip.isDeclGroup());
+  ASSERT_EQ(std::distance(GroupRoundTrip.begin(), GroupRoundTrip.end()), 2);
+  EXPECT_EQ(GroupRoundTrip.begin()[0], A);
+  EXPECT_EQ(GroupRoundTrip.begin()[1], B);
+}

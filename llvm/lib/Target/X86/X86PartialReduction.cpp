@@ -524,12 +524,12 @@ static bool isReachableFromPHI(PHINode *Phi, BinaryOperator *BO) {
   if (!Phi->hasOneUse())
     return false;
 
-  Instruction *U = cast<Instruction>(*Phi->user_begin());
+  Instruction *U = *Phi->user_begin();
   if (U == BO)
     return true;
 
   while (U->hasOneUse() && U->getOpcode() == BO->getOpcode())
-    U = cast<Instruction>(*U->user_begin());
+    U = *U->user_begin();
 
   return U == BO;
 }

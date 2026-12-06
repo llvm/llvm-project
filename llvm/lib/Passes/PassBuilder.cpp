@@ -136,6 +136,7 @@
 #include "llvm/CodeGen/LiveStacks.h"
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
+#include "llvm/CodeGen/MIR2Vec.h"
 #include "llvm/CodeGen/MIRPrinter.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineBlockHashInfo.h"
@@ -1553,6 +1554,11 @@ Expected<bool> parseStructurizeCFGPassOptions(StringRef Params) {
                                             "StructurizeCFG");
 }
 
+Expected<bool> parseVectorCombinePassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "early-folds-only",
+                                            "VectorCombine");
+}
+
 Expected<OptimizationLevel>
 parseFunctionSimplificationPipelineOptions(StringRef Params) {
   std::optional<OptimizationLevel> L = parseOptLevel(Params);
@@ -1562,11 +1568,6 @@ parseFunctionSimplificationPipelineOptions(StringRef Params) {
         inconvertibleErrorCode());
   };
   return *L;
-}
-
-Expected<bool> parseMemorySSAPrinterPassOptions(StringRef Params) {
-  return PassBuilder::parseSinglePassOption(Params, "no-ensure-optimized-uses",
-                                            "MemorySSAPrinterPass");
 }
 
 Expected<bool> parseSpeculativeExecutionPassOptions(StringRef Params) {

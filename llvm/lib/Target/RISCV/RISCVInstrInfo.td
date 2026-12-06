@@ -84,6 +84,10 @@ def riscv_mnret_glue : RVSDNode<"MNRET_GLUE", SDTNone,
                                 [SDNPHasChain, SDNPOptInGlue]>;
 def riscv_mileaveret_glue : RVSDNode<"QC_C_MILEAVERET_GLUE", SDTNone,
                                      [SDNPHasChain, SDNPOptInGlue]>;
+def riscv_mipopret_glue : RVSDNode<"MIPOPRET_GLUE", SDTNone,
+                                   [SDNPHasChain, SDNPOptInGlue]>;
+def riscv_sipopret_glue : RVSDNode<"SIPOPRET_GLUE", SDTNone,
+                                   [SDNPHasChain, SDNPOptInGlue]>;
 
 // Select with condition operator - This selects between a true value and
 // a false value (ops #3 and #4) based on the boolean result of comparing
@@ -1328,6 +1332,7 @@ def AnyRegOperand : AsmOperandClass {
   let Name = "AnyRegOperand";
   let RenderMethod = "addRegOperands";
   let PredicateMethod = "isAnyReg";
+  let DiagnosticString = "operand must be a register";
 }
 
 def AnyReg : Operand<XLenVT> {
@@ -1642,6 +1647,9 @@ def PROBED_STACKALLOC : Pseudo<(outs),
                                (ins GPR:$target),
                                []>,
                                Sched<[]>;
+// Probed stack allocation of a size held in $target, used in function
+// prologues for the RVV area and for stack realignment. The loop subtracts each
+// probed step from $target, which then holds what is left to allocate.
 def PROBED_STACKALLOC_RVV : Pseudo<(outs),
                                    (ins GPR:$target),
                                    []>,

@@ -227,7 +227,11 @@
 // (and hence their vtable symbol) changes too. Note that the vtable and RTTI are not marked with
 // [[gnu::visibility("hidden")]], since the vtable and RTTI should still be deduplicated across dylibs with the same
 // instatiations.
-#define _LIBCPP_HIDE_STRUCT_FROM_ABI [[__gnu__::__abi_tag__(_LIBCPP_TOSTRING(_LIBCPP_ODR_SIGNATURE))]]
+#ifndef _LIBCPP_NO_ABI_TAG
+#  define _LIBCPP_HIDE_STRUCT_FROM_ABI [[__gnu__::__abi_tag__(_LIBCPP_TOSTRING(_LIBCPP_ODR_SIGNATURE))]]
+#else
+#  define _LIBCPP_HIDE_STRUCT_FROM_ABI
+#endif
 
 // Optional attributes
 // -------------------
@@ -475,6 +479,12 @@
 #  define _LIBCPP_DISABLE_POINTER_FIELD_PROTECTION [[_Clang::__no_field_protection__]]
 #else
 #  define _LIBCPP_DISABLE_POINTER_FIELD_PROTECTION
+#endif
+
+#if __has_cpp_attribute(_Clang::__malloc_span__)
+#  define _LIBCPP_MALLOC_SPAN [[_Clang::__malloc_span__]]
+#else
+#  define _LIBCPP_MALLOC_SPAN
 #endif
 
 // TODO(LLVM 25): Remove this escape hatch

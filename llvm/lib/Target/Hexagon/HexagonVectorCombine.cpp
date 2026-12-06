@@ -2061,12 +2061,10 @@ Instruction *locateDestination(Instruction *In, HvxIdioms::DstQualifier &Qual) {
   // Get all possible destinations
   SmallVector<Instruction *> Users;
   // Iterate over the uses of the instruction
-  for (auto &U : In->uses()) {
-    if (auto *UI = dyn_cast<Instruction>(U.getUser())) {
-      Destination = selectDestination(UI, Qual);
-      if (Destination)
-        Users.push_back(Destination);
-    }
+  for (Instruction *UI : In->users()) {
+    Destination = selectDestination(UI, Qual);
+    if (Destination)
+      Users.push_back(Destination);
   }
   // Now see which of the users (if any) is a memory destination.
   for (auto *I : Users)
@@ -2554,14 +2552,10 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
               {Ptr, CastedPtr, HVC.getConstInt(DEFAULT_HVX_VTCM_PAGE_SIZE),
                AdjustedIndex},
               nullptr);
-          for (auto &U : Dst->uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    dst used by: " << *UI << "\n";
-          }
-          for (auto &U : In.uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    In used by : " << *UI << "\n";
-          }
+          for (Instruction *UI : Dst->users())
+            dbgs() << "    dst used by: " << *UI << "\n";
+          for (Instruction *UI : In.users())
+            dbgs() << "    In used by : " << *UI << "\n";
           // Create temp load from result in case the result is used by any
           // other instruction.
           Value *LoadedResult = Builder.CreateLoad(
@@ -3959,6 +3953,13 @@ auto HexagonVectorCombine::calculatePointerDifference(Value *Ptr0,
 
   // FIXME: for now only check GEPs with a single index.
   if (Gep0->getNumOperands() != 2 || Gep1->getNumOperands() != 2)
+    return std::nullopt;
+
+  // Only indices already in the pointer's index type are subtracted. Other
+  // widths can assert (mixed types) or wrap (narrow types), so give up.
+  Type *IdxTy = DL.getIndexType(Gep0->getType());
+  if (Gep0->getOperand(1)->getType() != IdxTy ||
+      Gep1->getOperand(1)->getType() != IdxTy)
     return std::nullopt;
 
   Value *Idx0 = Gep0->getOperand(1);

@@ -12,7 +12,6 @@
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
 #include <limits>
@@ -114,6 +113,24 @@ static void writeStdOptionalAttribute(DialectBytecodeWriter &writer,
                                       std::optional<AttrTy> storage) {
   assert(!storage || *storage);
   writer.writeOptionalAttribute(storage.value_or(AttrTy()));
+}
+
+static LogicalResult readOptionalType(DialectBytecodeReader &reader,
+                                      Type &result) {
+  bool present = false;
+  if (failed(reader.readBool(present)))
+    return failure();
+  if (!present) {
+    result = Type();
+    return success();
+  }
+  return reader.readType(result);
+}
+
+static void writeOptionalType(DialectBytecodeWriter &writer, Type type) {
+  writer.writeOwnedBool(static_cast<bool>(type));
+  if (type)
+    writer.writeType(type);
 }
 
 // A scoped enum validated through its symbolizer; out-of-range values fail

@@ -16,11 +16,13 @@
 #include "MCTargetDesc/MipsTargetStreamer.h"
 #include "TargetInfo/MipsTargetInfo.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
@@ -48,6 +50,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/SMLoc.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
@@ -56,6 +59,7 @@
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -119,20 +123,19 @@ private:
 } // end anonymous namespace
 
 const FeatureBitset MipsAssemblerOptions::AllArchRelatedMask = {
-    Mips::FeatureMips1, Mips::FeatureMips2, Mips::FeatureMips3,
-    Mips::FeatureMips3_32, Mips::FeatureMips3_32r2, Mips::FeatureMips4,
-    Mips::FeatureMips4_32, Mips::FeatureMips4_32r2, Mips::FeatureMips5,
-    Mips::FeatureMips5_32r2, Mips::FeatureMips32, Mips::FeatureMips32r2,
-    Mips::FeatureMips32r3, Mips::FeatureMips32r5, Mips::FeatureMips32r6,
-    Mips::FeatureMips64, Mips::FeatureMips64r2, Mips::FeatureMips64r3,
-    Mips::FeatureMips64r5, Mips::FeatureMips64r6, Mips::FeatureCnMips,
-    Mips::FeatureCnMipsP, Mips::FeatureFP64Bit, Mips::FeatureGP64Bit,
-    Mips::FeatureNaN2008
-};
+    Mips::FeatureMips1,      Mips::FeatureMips2,      Mips::FeatureMips3,
+    Mips::FeatureMips3_32,   Mips::FeatureMips3_32r2, Mips::FeatureMips4,
+    Mips::FeatureMips4_32,   Mips::FeatureMips4_32r2, Mips::FeatureMips5,
+    Mips::FeatureMips5_32r2, Mips::FeatureMips32,     Mips::FeatureMips32r2,
+    Mips::FeatureMips32r3,   Mips::FeatureMips32r5,   Mips::FeatureMips32r6,
+    Mips::FeatureMips64,     Mips::FeatureMips64r2,   Mips::FeatureMips64r3,
+    Mips::FeatureMips64r5,   Mips::FeatureMips64r6,   Mips::FeatureCnMips,
+    Mips::FeatureCnMipsP,    Mips::FeatureFP64Bit,    Mips::FeatureGP64Bit,
+    Mips::FeatureNaN2008,    Mips::FeatureNanoMips};
 
 namespace {
 
-class MipsAsmParser : public MCTargetAsmParser {
+class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
   MipsTargetStreamer &getTargetStreamer() {
     assert(getParser().getStreamer().getTargetStreamer() &&
            "do not have a target streamer");
@@ -152,6 +155,16 @@ class MipsAsmParser : public MCTargetAsmParser {
   bool IsCpRestoreSet;
   bool CurForbiddenSlotAttr;
   int CpRestoreOffset;
+  // The target streamer this parser emits its instructions through.
+  MipsTargetStreamer *TS;
+  // The last two instructions emitted in each section, most recent last. They
+  // are used to find the hazards that need nops in .set reorder mode.
+  DenseMap<const MCSection *, SmallVector<MCInst, 2>> RecentInsts;
+  // True while an instruction is being processed, and the number of
+  // instructions emitted for it so far. Hazards inside a macro get nops even
+  // in .set noreorder mode, as with GNU as.
+  bool InMacroExpansion = false;
+  unsigned MacroInsts = 0;
   MCRegister GPReg;
   unsigned CpSaveLocation;
   /// If true, then CpSaveLocation is a register, otherwise it's an offset.
@@ -241,6 +254,8 @@ class MipsAsmParser : public MCTargetAsmParser {
   bool loadImmediate(int64_t ImmValue, MCRegister DstReg, MCRegister SrcReg,
                      bool Is32BitImm, bool IsAddress, SMLoc IDLoc,
                      MCStreamer &Out, const MCSubtargetInfo *STI);
+
+  bool canDeferGOTLoad(const MCSymbol *Sym);
 
   bool loadAndAddSymbolAddress(const MCExpr *SymExpr, MCRegister DstReg,
                                MCRegister SrcReg, bool Is32BitSym, SMLoc IDLoc,
@@ -337,14 +352,14 @@ class MipsAsmParser : public MCTargetAsmParser {
   bool expandMulOU(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                    const MCSubtargetInfo *STI);
 
-  bool expandDMULMacro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
-                       const MCSubtargetInfo *STI);
+  bool expandMULMacro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
+                      const MCSubtargetInfo *STI);
 
   bool expandLoadStoreDMacro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                              const MCSubtargetInfo *STI, bool IsLoad);
 
-  bool expandStoreDM1Macro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
-                           const MCSubtargetInfo *STI);
+  bool expandLoadStoreDM1Macro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
+                               const MCSubtargetInfo *STI, bool IsLoad);
 
   bool expandSeq(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                  const MCSubtargetInfo *STI);
@@ -477,29 +492,35 @@ class MipsAsmParser : public MCTargetAsmParser {
   // Clearing Mips3 is equivalent to clear (FeatureMips3 | FeatureMips4).
   void selectArch(StringRef ArchFeature) {
     MCSubtargetInfo &STI = copySTI();
-    FeatureBitset FeatureBits = STI.getFeatureBits();
+    FeatureBitset OldFeatures = STI.getFeatureBits();
+    FeatureBitset FeatureBits = OldFeatures;
     FeatureBits &= ~MipsAssemblerOptions::AllArchRelatedMask;
     STI.setFeatureBits(FeatureBits);
     setAvailableFeatures(
         ComputeAvailableFeatures(STI.ToggleFeature(ArchFeature)));
     AssemblerOptions.back()->setFeatures(STI.getFeatureBits());
+    emitHazardNopsForISAChange(OldFeatures);
   }
 
   void setFeatureBits(uint64_t Feature, StringRef FeatureString) {
     if (!(getSTI().hasFeature(Feature))) {
+      FeatureBitset OldFeatures = getSTI().getFeatureBits();
       MCSubtargetInfo &STI = copySTI();
       setAvailableFeatures(
           ComputeAvailableFeatures(STI.ToggleFeature(FeatureString)));
       AssemblerOptions.back()->setFeatures(STI.getFeatureBits());
+      emitHazardNopsForISAChange(OldFeatures);
     }
   }
 
   void clearFeatureBits(uint64_t Feature, StringRef FeatureString) {
     if (getSTI().hasFeature(Feature)) {
+      FeatureBitset OldFeatures = getSTI().getFeatureBits();
       MCSubtargetInfo &STI = copySTI();
       setAvailableFeatures(
           ComputeAvailableFeatures(STI.ToggleFeature(FeatureString)));
       AssemblerOptions.back()->setFeatures(STI.getFeatureBits());
+      emitHazardNopsForISAChange(OldFeatures);
     }
   }
 
@@ -555,7 +576,9 @@ public:
     AssemblerOptions.push_back(
         std::make_unique<MipsAssemblerOptions>(getSTI().getFeatureBits()));
 
-    getTargetStreamer().updateABIInfo(*this);
+    TS = &getTargetStreamer();
+    TS->updateABIInfo(*this);
+    TS->setInstEmitter(this);
 
     if (!isABI_O32() && !useOddSPReg() != 0)
       report_fatal_error("-mno-odd-spreg requires the O32 ABI");
@@ -578,6 +601,15 @@ public:
     if (!isABI_O32() && inMicroMipsMode())
       report_fatal_error("microMIPS64 is not supported", false);
   }
+
+  ~MipsAsmParser() override {
+    if (TS->getInstEmitter() == this)
+      TS->setInstEmitter(nullptr);
+  }
+
+  /// Emit an instruction, first inserting the nops that hazards with the
+  /// previous instructions need in .set reorder mode, or inside a macro.
+  void emitInstruction(const MCInst &Inst, const MCSubtargetInfo &STI) override;
 
   /// True if all of $fcc0 - $fcc7 exist for the current ISA.
   bool hasEightFccRegisters() const { return hasMips4() || hasMips32(); }
@@ -679,6 +711,10 @@ public:
     return getSTI().hasFeature(Mips::FeatureMips64r6);
   }
 
+  bool hasNanoMips() const {
+    return getSTI().hasFeature(Mips::FeatureNanoMips);
+  }
+
   bool hasDSP() const {
     return getSTI().hasFeature(Mips::FeatureDSP);
   }
@@ -750,6 +786,24 @@ public:
   }
 
   void onEndOfFile() override;
+
+  /// True if the current ISA has hazards that the assembler inserts nops for.
+  bool hasHazards() const {
+    return !hasMips32() && !inMicroMipsMode() && !inMips16Mode();
+  }
+  unsigned getInstsBetween(const MCInst &First, const MCInst *Second);
+  unsigned getHazardNops(const MCInst *Next, unsigned Window = 2);
+  void emitHazardNops(unsigned Count, const MCSubtargetInfo &STI);
+  /// Emit the nops that Inst needs after the previous instructions.
+  void emitHazardNopsBefore(const MCInst &Inst, const MCSubtargetInfo &STI);
+  /// Emit the nops that any instruction could need after the previous ones,
+  /// before leaving .set reorder mode.
+  void emitPendingHazardNops();
+  /// Call after a directive changed the features, with the features from
+  /// before it. In .set reorder mode, if the change affects which hazards
+  /// need nops, emit the nops that the instructions before it need under the
+  /// old features.
+  void emitHazardNopsForISAChange(const FeatureBitset &OldFeatures);
 
   /// Warn if RegIndex is the same as the current AT.
   void warnIfRegIndexIsAT(MCRegister RegIndex, SMLoc Loc);
@@ -1642,6 +1696,84 @@ public:
     return isRegIdx() && RegIdx.Kind & RegKind_MSACtrl && RegIdx.Index <= 7;
   }
 
+  bool isNM16AsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return ((RegIdx.Index >= 4 && RegIdx.Index <= 7) ||
+            (RegIdx.Index >= 16 && RegIdx.Index <= 19));
+  }
+
+  bool isNM16ZeroAsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return ((RegIdx.Index == 0) || (RegIdx.Index >= 4 && RegIdx.Index <= 7) ||
+            (RegIdx.Index >= 17 && RegIdx.Index <= 19));
+  }
+
+  bool isNM4AsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return ((RegIdx.Index >= 4 && RegIdx.Index <= 11) ||
+            (RegIdx.Index >= 16 && RegIdx.Index <= 23));
+  }
+
+  bool isNM4ZeroAsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return ((RegIdx.Index == 0) || (RegIdx.Index >= 4 && RegIdx.Index <= 10) ||
+            (RegIdx.Index >= 16 && RegIdx.Index <= 23));
+  }
+
+  bool isNM2R1AsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return RegIdx.Index >= 4 && RegIdx.Index <= 7;
+  }
+
+  bool isNM2R2AsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return RegIdx.Index >= 5 && RegIdx.Index <= 8;
+  }
+
+  bool isNM1R1AsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    return RegIdx.Index == 4 || RegIdx.Index == 5;
+  }
+
+  template <unsigned RegClassID = Mips::GPR32RegClassID>
+  bool isGPRNMAsmReg() const {
+    if (!(isRegIdx() && RegIdx.Kind))
+      return false;
+    switch (RegClassID) {
+    case Mips::GP32RegClassID:
+      return (RegIdx.Index == 28);
+    case Mips::SP32RegClassID:
+      return (RegIdx.Index == 29);
+    case Mips::GPRNMRARegClassID:
+      return (RegIdx.Index == 31);
+    case Mips::GPR32NONZERORegClassID:
+      return (RegIdx.Index > 0 && RegIdx.Index < 32);
+    case Mips::GPRNM3RegClassID:
+      return isNM16AsmReg();
+    case Mips::GPRNM3ZRegClassID:
+      return isNM16ZeroAsmReg();
+    case Mips::GPRNM4RegClassID:
+      return isNM4AsmReg();
+    case Mips::GPRNM4ZRegClassID:
+      return isNM4ZeroAsmReg();
+    case Mips::GPRNM2R1RegClassID:
+      return isNM2R1AsmReg();
+    case Mips::GPRNM2R2RegClassID:
+      return isNM2R2AsmReg();
+    case Mips::GPRNM1R1RegClassID:
+      return isNM1R1AsmReg();
+    default:
+      return RegIdx.Index < 32;
+    }
+  }
+
   /// getStartLoc - Get the location of the first token of this operand.
   SMLoc getStartLoc() const override { return StartLoc; }
   /// getEndLoc - Get the location of the last token of this operand.
@@ -1817,6 +1949,10 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
   const unsigned Opcode = Inst.getOpcode();
   const MCInstrDesc &MCID = MII.get(Opcode);
   bool ExpandedJalSym = false;
+
+  // Everything emitted for this instruction counts as one macro.
+  SaveAndRestore InMacro(InMacroExpansion, true);
+  SaveAndRestore Insts(MacroInsts, 0u);
 
   Inst.setLoc(IDLoc);
 
@@ -2079,6 +2215,10 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     JalrInst.addOperand(MCOperand::createReg(Mips::RA));
     JalrInst.addOperand(MCOperand::createReg(getABI().getTempReg(9)));
 
+    // The R_MIPS_JALR label must be on the JALR itself, so emit any nops
+    // that it needs first.
+    emitHazardNopsBefore(JalrInst, *STI);
+
     if (isJalrRelocAvailable(JalExpr)) {
       // As an optimization hint for the linker, before the JALR we add:
       // .reloc tmplabel, R_{MICRO}MIPS_JALR, symbol
@@ -2306,7 +2446,7 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
       tryExpandInstruction(Inst, IDLoc, Out, STI);
   switch (ExpandResult) {
   case MER_NotAMacro:
-    Out.emitInstruction(Inst, *STI);
+    emitInstruction(Inst, *STI);
     break;
   case MER_Success:
     break;
@@ -2376,6 +2516,272 @@ void MipsAsmParser::onEndOfFile() {
     if (AssemblerOptions.back()->isReorder())
       TOut.emitDirectiveSetReorder();
   }
+
+  // Inline assembly is followed by compiler generated code, so don't leave a
+  // hazard behind.
+  if (AssemblerOptions.back()->isReorder())
+    emitPendingHazardNops();
+}
+
+// The hazards below follow insns_between() in GNU as. The instruction
+// classes are the opcode flags it uses: LM (load to a GPR), LC (move from a
+// coprocessor), CM (move to a coprocessor), CLD (load to a coprocessor),
+// WR_CC/RD_CC (write/read the condition code), COP (access a coprocessor
+// register other than an FPR) and RD_HI/RD_LO/WR_HI/WR_LO. Apart from the
+// coprocessor moves, which have a TSFlags bit, they come from the operands
+// and the implicit registers.
+
+static bool isGPR(MCRegister Reg, const MCRegisterInfo &MRI) {
+  return MRI.getRegClass(Mips::GPR32RegClassID).contains(Reg) ||
+         MRI.getRegClass(Mips::GPR64RegClassID).contains(Reg);
+}
+
+static bool isFPUReg(MCRegister Reg, const MCRegisterInfo &MRI) {
+  return MRI.getRegClass(Mips::FGR32RegClassID).contains(Reg) ||
+         MRI.getRegClass(Mips::AFGR64RegClassID).contains(Reg) ||
+         MRI.getRegClass(Mips::FGR64RegClassID).contains(Reg);
+}
+
+static bool isFCCReg(MCRegister Reg, const MCRegisterInfo &MRI) {
+  return MRI.getRegClass(Mips::FCCRegClassID).contains(Reg);
+}
+
+// A coprocessor register other than an FPR: an FPU control register, or a
+// coprocessor 0, 2 or 3 register.
+static bool isCopReg(MCRegister Reg, const MCRegisterInfo &MRI) {
+  return MRI.getRegClass(Mips::CCRRegClassID).contains(Reg) ||
+         MRI.getRegClass(Mips::COP0RegClassID).contains(Reg) ||
+         MRI.getRegClass(Mips::COP2RegClassID).contains(Reg) ||
+         MRI.getRegClass(Mips::COP3RegClassID).contains(Reg);
+}
+
+// A load that writes the register in its first operand.
+static bool isLoad(const MCInstrDesc &Desc) {
+  return Desc.mayLoad() && !Desc.isPseudo() && Desc.getNumDefs() != 0;
+}
+
+// A GOT load pseudo ends with the load unless it adds an offset or the
+// symbol turns out to be local, which is only known later.
+static bool isGOTLoad(const MCInst &Inst) {
+  if (Inst.getOpcode() != Mips::PseudoGOTLoadGlobal)
+    return false;
+  MCValue Res;
+  return !Inst.getOperand(2).getExpr()->evaluateAsRelocatable(Res, nullptr) ||
+         Res.getConstant() == 0;
+}
+
+static bool readsReg(const MCInstrDesc &Desc, MCRegister Reg,
+                     const MCRegisterInfo &MRI) {
+  return any_of(Desc.implicit_uses(),
+                [&](MCRegister R) { return MRI.regsOverlap(R, Reg); });
+}
+
+static bool writesReg(const MCInstrDesc &Desc, MCRegister Reg,
+                      const MCRegisterInfo &MRI) {
+  return any_of(Desc.implicit_defs(),
+                [&](MCRegister R) { return MRI.regsOverlap(R, Reg); });
+}
+
+namespace {
+// The registers an instruction reads and writes.
+struct InstRegs {
+  SmallVector<MCRegister, 4> Defs;
+  SmallVector<MCRegister, 4> Uses;
+
+  InstRegs(const MCInst &Inst, const MCInstrDesc &Desc) {
+    for (unsigned I = 0, E = Inst.getNumOperands(); I != E; ++I) {
+      const MCOperand &MO = Inst.getOperand(I);
+      if (!MO.isReg() || !MO.getReg())
+        continue;
+      if (I < Desc.getNumDefs()) {
+        Defs.push_back(MO.getReg());
+        continue;
+      }
+      // Like GNU as, don't count the destination of a partial load like lwl
+      // and lwr as read, so that the two halves of an unaligned load can be
+      // back to back.
+      if (Desc.mayLoad() && I < Desc.getNumOperands() &&
+          Desc.getOperandConstraint(I, MCOI::TIED_TO) != -1)
+        continue;
+      Uses.push_back(MO.getReg());
+    }
+    append_range(Defs, Desc.implicit_defs());
+    append_range(Uses, Desc.implicit_uses());
+  }
+};
+} // end anonymous namespace
+
+/// Return the number of instructions that must come between First and Second.
+/// If Second is null, return the number that any instruction could need.
+unsigned MipsAsmParser::getInstsBetween(const MCInst &First,
+                                        const MCInst *Second) {
+  const MCRegisterInfo &MRI = *getContext().getRegisterInfo();
+  const MCInstrDesc &Desc1 = MII.get(First.getOpcode());
+  const MCInstrDesc *Desc2 = Second ? &MII.get(Second->getOpcode()) : nullptr;
+  InstRegs Regs1(First, Desc1);
+  std::optional<InstRegs> Regs2;
+  if (Second)
+    Regs2.emplace(*Second, *Desc2);
+
+  auto SecondReads = [&](auto Pred) {
+    return !Second || any_of(Regs2->Uses, Pred);
+  };
+  auto SecondWrites = [&](MCRegister Reg) {
+    return !Second || writesReg(*Desc2, Reg, MRI);
+  };
+  bool SecondReadsCC =
+      SecondReads([&](MCRegister R) { return isFCCReg(R, MRI); });
+  // Only the operands count here: the FPU arithmetic reads FCR31 for the
+  // rounding mode, but GNU as does not count that as a coprocessor access.
+  bool SecondAccessesCopReg =
+      !Second || any_of(Second->getOperands(), [&](const MCOperand &MO) {
+        return MO.isReg() && isCopReg(MO.getReg(), MRI);
+      });
+
+  // Before MIPS32, and except on the R5900, there must be two instructions
+  // between a read of HI or LO and an instruction that writes it.
+  if (!hasMips32() && !getSTI().hasFeature(Mips::FeatureR5900) &&
+      ((readsReg(Desc1, Mips::LO0, MRI) && SecondWrites(Mips::LO0)) ||
+       (readsReg(Desc1, Mips::HI0, MRI) && SecondWrites(Mips::HI0))))
+    return 2;
+
+  bool CopDelays = !hasMips4() && !hasMips32();
+  bool IsCopMove = Desc1.TSFlags & MipsII::IsCopMove;
+  bool Load = isLoad(Desc1);
+  MCRegister Dst;
+  if (Desc1.getNumDefs() != 0 && First.getOperand(0).isReg())
+    Dst = First.getOperand(0).getReg();
+  bool DstIsGPR = Dst && isGPR(Dst, MRI);
+
+  // A load to a GPR, or a move from a coprocessor, writes its GPR one
+  // instruction late.
+  if ((!hasMips2() && ((Load && DstIsGPR) || isGOTLoad(First))) ||
+      (CopDelays && IsCopMove && DstIsGPR)) {
+    if (Dst != Mips::R0 && Dst != Mips::R0_64 &&
+        SecondReads([&](MCRegister R) { return MRI.regsOverlap(R, Dst); }))
+      return 1;
+    return 0;
+  }
+
+  // A move to a coprocessor, or a load to a coprocessor on MIPS I, writes its
+  // register one instruction late. GNU as no longer inserts a nop for these
+  // loads, since they are also loads from memory and that check comes first,
+  // but MIPS I needs one.
+  if ((CopDelays && IsCopMove && !DstIsGPR) ||
+      (!hasMips2() && Load && !DstIsGPR)) {
+    SmallVector<MCRegister, 2> FPRDefs;
+    copy_if(Regs1.Defs, std::back_inserter(FPRDefs),
+            [&](MCRegister R) { return isFPUReg(R, MRI); });
+    if (!FPRDefs.empty()) {
+      if (SecondReads([&](MCRegister R) {
+            return any_of(FPRDefs,
+                          [&](MCRegister D) { return MRI.regsOverlap(R, D); });
+          }))
+        return 1;
+      return 0;
+    }
+    // The other registers these write are control registers, which also
+    // write the condition code. That needs two instructions before a read of
+    // the condition code, and one before any other access to a coprocessor
+    // register.
+    if (SecondReadsCC)
+      return 2;
+    if (SecondAccessesCopReg)
+      return 1;
+    return 0;
+  }
+
+  // An FPU compare writes the condition code one instruction late.
+  if (CopDelays &&
+      any_of(Regs1.Defs, [&](MCRegister R) { return isFCCReg(R, MRI); }) &&
+      SecondReadsCC)
+    return 1;
+
+  return 0;
+}
+
+/// Return the number of nops to insert before Next, or before any
+/// instruction if Next is null, looking at the last Window instructions.
+unsigned MipsAsmParser::getHazardNops(const MCInst *Next, unsigned Window) {
+  auto It = RecentInsts.find(getStreamer().getCurrentSectionOnly());
+  if (It == RecentInsts.end())
+    return 0;
+  const SmallVectorImpl<MCInst> &Recent = It->second;
+  unsigned Nops = 0;
+  // Distance is the number of instructions already between an earlier
+  // instruction and Next.
+  for (unsigned Distance = 0, E = std::min<unsigned>(Window, Recent.size());
+       Distance < E; ++Distance) {
+    unsigned Between =
+        getInstsBetween(Recent[Recent.size() - 1 - Distance], Next);
+    if (Between > Distance)
+      Nops = std::max(Nops, Between - Distance);
+  }
+  return Nops;
+}
+
+void MipsAsmParser::emitHazardNops(unsigned Count, const MCSubtargetInfo &STI) {
+  MCInst Nop;
+  Nop.setOpcode(Mips::SLL);
+  Nop.addOperand(MCOperand::createReg(Mips::R0));
+  Nop.addOperand(MCOperand::createReg(Mips::R0));
+  Nop.addOperand(MCOperand::createImm(0));
+  for (unsigned I = 0; I != Count; ++I)
+    emitInstruction(Nop, STI);
+}
+
+void MipsAsmParser::emitHazardNopsBefore(const MCInst &Inst,
+                                         const MCSubtargetInfo &STI) {
+  if (!hasHazards())
+    return;
+  // In .set noreorder mode, only look at the instructions from the same
+  // macro.
+  if (AssemblerOptions.back()->isReorder())
+    emitHazardNops(getHazardNops(&Inst), STI);
+  else if (InMacroExpansion)
+    emitHazardNops(getHazardNops(&Inst, MacroInsts), STI);
+}
+
+void MipsAsmParser::emitPendingHazardNops() {
+  if (hasHazards())
+    emitHazardNops(getHazardNops(nullptr), getSTI());
+}
+
+// The features that decide which hazards need nops.
+static FeatureBitset getHazardFeatures(const FeatureBitset &Features) {
+  return Features &
+         FeatureBitset({Mips::FeatureMips2, Mips::FeatureMips4,
+                        Mips::FeatureMips32, Mips::FeatureR5900,
+                        Mips::FeatureMicroMips, Mips::FeatureMips16});
+}
+
+void MipsAsmParser::emitHazardNopsForISAChange(
+    const FeatureBitset &OldFeatures) {
+  if (RecentInsts.empty() || !AssemblerOptions.back()->isReorder())
+    return;
+  FeatureBitset NewFeatures = getSTI().getFeatureBits();
+  if (getHazardFeatures(OldFeatures) == getHazardFeatures(NewFeatures))
+    return;
+  // Emit the nops with the old features, as the instructions before the
+  // change need them.
+  MCSubtargetInfo &STI = copySTI();
+  STI.setFeatureBits(OldFeatures);
+  emitPendingHazardNops();
+  STI.setFeatureBits(NewFeatures);
+}
+
+void MipsAsmParser::emitInstruction(const MCInst &Inst,
+                                    const MCSubtargetInfo &STI) {
+  MCStreamer &Out = getStreamer();
+  emitHazardNopsBefore(Inst, STI);
+  Out.emitInstruction(Inst, STI);
+  if (InMacroExpansion)
+    ++MacroInsts;
+
+  SmallVector<MCInst, 2> &Recent = RecentInsts[Out.getCurrentSectionOnly()];
+  if (Recent.size() == 2)
+    Recent.erase(Recent.begin());
+  Recent.push_back(Inst);
 }
 
 MipsAsmParser::MacroExpanderResultTy
@@ -2604,16 +3010,19 @@ MipsAsmParser::tryExpandInstruction(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
   case Mips::MULOUMacro:
   case Mips::DMULOUMacro:
     return expandMulOU(Inst, IDLoc, Out, STI) ? MER_Fail : MER_Success;
+  case Mips::MULMacro:
   case Mips::DMULMacro:
-    return expandDMULMacro(Inst, IDLoc, Out, STI) ? MER_Fail : MER_Success;
+    return expandMULMacro(Inst, IDLoc, Out, STI) ? MER_Fail : MER_Success;
   case Mips::LDMacro:
   case Mips::SDMacro:
     return expandLoadStoreDMacro(Inst, IDLoc, Out, STI,
                                  Inst.getOpcode() == Mips::LDMacro)
                ? MER_Fail
                : MER_Success;
+  case Mips::LDC1_M1:
   case Mips::SDC1_M1:
-    return expandStoreDM1Macro(Inst, IDLoc, Out, STI)
+    return expandLoadStoreDM1Macro(Inst, IDLoc, Out, STI,
+                                   Inst.getOpcode() == Mips::LDC1_M1)
                ? MER_Fail
                : MER_Success;
   case Mips::SEQMacro:
@@ -2673,7 +3082,7 @@ bool MipsAsmParser::expandJalWithRegs(MCInst &Inst, SMLoc IDLoc,
     const MCOperand SecondRegOp = Inst.getOperand(1);
     JalrInst.addOperand(SecondRegOp);
   }
-  Out.emitInstruction(JalrInst, *STI);
+  emitInstruction(JalrInst, *STI);
 
   // If .set reorder is active and branch instruction has a delay slot,
   // emit a NOP after it.
@@ -2912,6 +3321,22 @@ bool MipsAsmParser::expandLoadAddress(MCRegister DstReg, MCRegister BaseReg,
                        IDLoc, Out, STI);
 }
 
+// Return true if the choice between the local and global GOT sequence for
+// Sym can be left to MipsAsmBackend, which happens after the whole file has
+// been parsed. This is only possible when emitting an object file, and is only
+// needed for a symbol that is not defined yet and whose binding has not been
+// set explicitly (e.g. with .globl).
+bool MipsAsmParser::canDeferGOTLoad(const MCSymbol *Sym) {
+  if (!getContext().isELF() || Sym->isTemporary() || !Sym->isUndefined() ||
+      static_cast<const MCSymbolELF *>(Sym)->isBindingSet())
+    return false;
+  // There is no assembler when emitting assembly text. With -mrelax-all or
+  // bundling, instructions may be relaxed as soon as they are emitted, before
+  // the binding is known.
+  MCAssembler *Asm = getStreamer().getAssemblerPtr();
+  return Asm && !Asm->getRelaxAll() && !Asm->isBundlingEnabled();
+}
+
 bool MipsAsmParser::loadAndAddSymbolAddress(const MCExpr *SymExpr,
                                             MCRegister DstReg,
                                             MCRegister SrcReg, bool Is32BitSym,
@@ -2946,6 +3371,24 @@ bool MipsAsmParser::loadAndAddSymbolAddress(const MCExpr *SymExpr,
       IsLocalSym = true;
     bool UseXGOT = STI->hasFeature(Mips::FeatureXGOT) && !IsLocalSym;
 
+    // A symbol that is not defined yet may still turn out to be local, like
+    // GAS treats a forward reference to a label defined later in the file. In
+    // that case emit a PseudoGOTLoadGlobal and leave it to MipsAsmBackend to
+    // switch to the local GOT sequence once the binding is known.
+    // FIXME: Support XGOT.
+    bool DeferLocal =
+        !IsLocalSym && !UseXGOT && canDeferGOTLoad(Res.getAddSym());
+    auto EmitDeferredGOTLoad = [&](MCRegister Reg, unsigned Flags) {
+      MCInst Inst;
+      Inst.setOpcode(Mips::PseudoGOTLoadGlobal);
+      Inst.setLoc(IDLoc);
+      Inst.addOperand(MCOperand::createReg(Reg));
+      Inst.addOperand(MCOperand::createReg(GPReg));
+      Inst.addOperand(MCOperand::createExpr(SymExpr));
+      Inst.addOperand(MCOperand::createImm(Flags));
+      emitInstruction(Inst, *STI);
+    };
+
     // The case where the result register is $25 is somewhat special. If the
     // symbol in the final relocation is external and not modified with a
     // constant then we must use R_MIPS_CALL16 instead of R_MIPS_GOT16
@@ -2964,6 +3407,13 @@ bool MipsAsmParser::loadAndAddSymbolAddress(const MCExpr *SymExpr,
                      IDLoc, STI);
         TOut.emitRRX(IsPtr64 ? Mips::LD : Mips::LW, DstReg, DstReg,
                      MCOperand::createExpr(CallLoExpr), IDLoc, STI);
+      } else if (DeferLocal) {
+        unsigned Flags = MipsII::GOTLoad_Call;
+        if (ABI.IsN32() || ABI.IsN64())
+          Flags |= MipsII::GOTLoad_NewABI;
+        if (IsPtr64)
+          Flags |= MipsII::GOTLoad_Ptr64;
+        EmitDeferredGOTLoad(DstReg, Flags);
       } else {
         const MCExpr *CallExpr =
             MCSpecifierExpr::create(SymExpr, Mips::S_GOT_CALL, getContext());
@@ -2983,6 +3433,15 @@ bool MipsAsmParser::loadAndAddSymbolAddress(const MCExpr *SymExpr,
       if (!ATReg)
         return true;
       TmpReg = ATReg;
+    }
+
+    // N32/N64 use %got_disp for both local and global symbols here, so only
+    // O32 needs to know the binding.
+    if (DeferLocal && ABI.IsO32()) {
+      EmitDeferredGOTLoad(TmpReg, 0);
+      if (UseSrcReg)
+        TOut.emitRRR(Mips::ADDu, DstReg, TmpReg, SrcReg, IDLoc, STI);
+      return false;
     }
 
     // FIXME: In case of N32 / N64 ABI and emabled XGOT, local addresses
@@ -3509,8 +3968,8 @@ bool MipsAsmParser::expandLoadDoubleImmToGPR(MCInst &Inst, SMLoc IDLoc,
   const auto *LoExpr = MCSpecifierExpr::create(LoSym, Mips::S_LO, getContext());
 
   getStreamer().switchSection(ReadOnlySection);
-  getStreamer().emitLabel(Sym, IDLoc);
   getStreamer().emitValueToAlignment(Align(8));
+  getStreamer().emitLabel(Sym, IDLoc);
   getStreamer().emitIntValue(ImmOp64, 8);
   getStreamer().switchSection(CS);
 
@@ -3589,13 +4048,31 @@ bool MipsAsmParser::expandLoadDoubleImmToFPR(MCInst &Inst, bool Is64FPU,
   const auto *LoExpr = MCSpecifierExpr::create(LoSym, Mips::S_LO, getContext());
 
   getStreamer().switchSection(ReadOnlySection);
-  getStreamer().emitLabel(Sym, IDLoc);
   getStreamer().emitValueToAlignment(Align(8));
+  getStreamer().emitLabel(Sym, IDLoc);
   getStreamer().emitIntValue(ImmOp64, 8);
   getStreamer().switchSection(CS);
 
   if (emitPartialAddress(TOut, IDLoc, Sym))
     return true;
+
+  // MIPS I has no ldc1, so load the two words with lwc1.
+  if (!Is64FPU && !hasMips2()) {
+    MCRegister FirstWordReg = FirstReg;
+    MCRegister SecondWordReg = nextReg(FirstReg);
+    if (!IsLittleEndian)
+      std::swap(FirstWordReg, SecondWordReg);
+
+    const MCExpr *SecondWordSym = MCBinaryExpr::createAdd(
+        LoSym, MCConstantExpr::create(4, getContext()), getContext());
+    const auto *SecondWordExpr =
+        MCSpecifierExpr::create(SecondWordSym, Mips::S_LO, getContext());
+    TOut.emitRRX(Mips::LWC1, FirstWordReg, TmpReg,
+                 MCOperand::createExpr(LoExpr), IDLoc, STI);
+    TOut.emitRRX(Mips::LWC1, SecondWordReg, TmpReg,
+                 MCOperand::createExpr(SecondWordExpr), IDLoc, STI);
+    return false;
+  }
 
   TOut.emitRRX(Is64FPU ? Mips::LDC164 : Mips::LDC1, FirstReg, TmpReg,
                MCOperand::createExpr(LoExpr), IDLoc, STI);
@@ -3637,7 +4114,7 @@ bool MipsAsmParser::expandUncondBranchMMPseudo(MCInst &Inst, SMLoc IDLoc,
       Inst.addOperand(MCOperand::createImm(Offset.getImm()));
     }
   }
-  Out.emitInstruction(Inst, *STI);
+  emitInstruction(Inst, *STI);
 
   // If .set reorder is active and branch instruction has a delay slot,
   // emit a NOP after it.
@@ -3930,7 +4407,7 @@ bool MipsAsmParser::expandLoadStoreMultiple(MCInst &Inst, SMLoc IDLoc,
   }
 
   Inst.setOpcode(NewOpcode);
-  Out.emitInstruction(Inst, *STI);
+  emitInstruction(Inst, *STI);
   return false;
 }
 
@@ -4358,17 +4835,17 @@ bool MipsAsmParser::expandTrunc(MCInst &Inst, bool IsDouble, bool Is64FPU,
     MCRegister ATReg = getATReg(IDLoc);
     if (!ATReg)
       return true;
-    TOut.emitRR(Mips::CFC1, ThirdReg, Mips::RA, IDLoc, STI);
-    TOut.emitRR(Mips::CFC1, ThirdReg, Mips::RA, IDLoc, STI);
+    TOut.emitRR(Mips::CFC1, ThirdReg, Mips::FCR31, IDLoc, STI);
+    TOut.emitRR(Mips::CFC1, ThirdReg, Mips::FCR31, IDLoc, STI);
     TOut.emitNop(IDLoc, STI);
     TOut.emitRRI(Mips::ORi, ATReg, ThirdReg, 0x3, IDLoc, STI);
     TOut.emitRRI(Mips::XORi, ATReg, ATReg, 0x2, IDLoc, STI);
-    TOut.emitRR(Mips::CTC1, Mips::RA, ATReg, IDLoc, STI);
+    TOut.emitRR(Mips::CTC1, Mips::FCR31, ATReg, IDLoc, STI);
     TOut.emitNop(IDLoc, STI);
     TOut.emitRR(IsDouble ? (Is64FPU ? Mips::CVT_W_D64 : Mips::CVT_W_D32)
                          : Mips::CVT_W_S,
                 FirstReg, SecondReg, IDLoc, STI);
-    TOut.emitRR(Mips::CTC1, Mips::RA, ThirdReg, IDLoc, STI);
+    TOut.emitRR(Mips::CTC1, Mips::FCR31, ThirdReg, IDLoc, STI);
     TOut.emitNop(IDLoc, STI);
     return false;
   }
@@ -5260,14 +5737,15 @@ bool MipsAsmParser::expandMulOU(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
   return false;
 }
 
-bool MipsAsmParser::expandDMULMacro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
-                                    const MCSubtargetInfo *STI) {
+bool MipsAsmParser::expandMULMacro(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
+                                   const MCSubtargetInfo *STI) {
   MipsTargetStreamer &TOut = getTargetStreamer();
   MCRegister DstReg = Inst.getOperand(0).getReg();
   MCRegister SrcReg = Inst.getOperand(1).getReg();
   MCRegister TmpReg = Inst.getOperand(2).getReg();
 
-  TOut.emitRR(Mips::DMULTu, SrcReg, TmpReg, IDLoc, STI);
+  TOut.emitRR(Inst.getOpcode() == Mips::MULMacro ? Mips::MULTu : Mips::DMULTu,
+              SrcReg, TmpReg, IDLoc, STI);
   TOut.emitR(Mips::MFLO, DstReg, IDLoc, STI);
 
   return false;
@@ -5320,22 +5798,23 @@ bool MipsAsmParser::expandLoadStoreDMacro(MCInst &Inst, SMLoc IDLoc,
   return false;
 }
 
-
 // Expand 's.d $<reg> offset($reg2)' to 'swc1 $<reg+1>, offset($reg2);
 //                                       swc1 $<reg>, offset+4($reg2)'
 // or if little endian to 'swc1 $<reg>, offset($reg2);
 //                         swc1 $<reg+1>, offset+4($reg2)'
 // for Mips1.
-bool MipsAsmParser::expandStoreDM1Macro(MCInst &Inst, SMLoc IDLoc,
-                                        MCStreamer &Out,
-                                        const MCSubtargetInfo *STI) {
+// Expand a double precision load or store into two lwc1/swc1 for MIPS I.
+bool MipsAsmParser::expandLoadStoreDM1Macro(MCInst &Inst, SMLoc IDLoc,
+                                            MCStreamer &Out,
+                                            const MCSubtargetInfo *STI,
+                                            bool IsLoad) {
   if (!isABI_O32())
     return true;
 
   warnIfNoMacro(IDLoc);
 
   MipsTargetStreamer &TOut = getTargetStreamer();
-  unsigned Opcode = Mips::SWC1;
+  unsigned Opcode = IsLoad ? Mips::LWC1 : Mips::SWC1;
   MCRegister FirstReg = Inst.getOperand(0).getReg();
   MCRegister SecondReg = nextReg(FirstReg);
   MCRegister BaseReg = Inst.getOperand(1).getReg();
@@ -7071,6 +7550,9 @@ bool MipsAsmParser::parseSetNoReorderDirective() {
     reportParseError("unexpected token, expected end of statement");
     return false;
   }
+  // The code after .set noreorder doesn't expect hazards from before it.
+  if (AssemblerOptions.back()->isReorder())
+    emitPendingHazardNops();
   AssemblerOptions.back()->setNoReorder();
   getTargetStreamer().emitDirectiveSetNoReorder();
   Parser.Lex(); // Consume the EndOfStatement.
@@ -7367,11 +7849,18 @@ bool MipsAsmParser::parseSetPopDirective() {
   if (AssemblerOptions.size() == 2)
     return reportParseError(Loc, ".set pop with no .set push");
 
+  // Like .set noreorder, leave no hazard behind if this ends .set reorder.
+  if (AssemblerOptions.back()->isReorder() &&
+      !AssemblerOptions[AssemblerOptions.size() - 2]->isReorder())
+    emitPendingHazardNops();
+
+  FeatureBitset OldFeatures = getSTI().getFeatureBits();
   MCSubtargetInfo &STI = copySTI();
   AssemblerOptions.pop_back();
   setAvailableFeatures(
       ComputeAvailableFeatures(AssemblerOptions.back()->getFeatures()));
   STI.setFeatureBits(AssemblerOptions.back()->getFeatures());
+  emitHazardNopsForISAChange(OldFeatures);
 
   getTargetStreamer().emitDirectiveSetPop();
   return false;
@@ -7452,11 +7941,13 @@ bool MipsAsmParser::parseSetMips0Directive() {
     return reportParseError("unexpected token, expected end of statement");
 
   // Reset assembler options to their initial values.
+  FeatureBitset OldFeatures = getSTI().getFeatureBits();
   MCSubtargetInfo &STI = copySTI();
   setAvailableFeatures(
       ComputeAvailableFeatures(AssemblerOptions.front()->getFeatures()));
   STI.setFeatureBits(AssemblerOptions.front()->getFeatures());
   AssemblerOptions.back()->setFeatures(AssemblerOptions.front()->getFeatures());
+  emitHazardNopsForISAChange(OldFeatures);
 
   getTargetStreamer().emitDirectiveSetMips0();
   return false;

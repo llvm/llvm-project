@@ -1183,7 +1183,7 @@ fpclassify_not_nan:
   br i1 %isinf, label %fpclassify_end, label %fpclassify_not_inf
 
 fpclassify_not_inf:
-  %isnormal = fcmp uge float %x.abs, 0x3810000000000000
+  %isnormal = fcmp uge float %x.abs, f0x00800000
   %normal_or_subnormal = select i1 %isnormal, i32 4, i32 3
   br label %fpclassify_end
 }
