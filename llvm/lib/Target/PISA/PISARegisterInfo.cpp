@@ -40,7 +40,7 @@ struct SpecialRegEntry {
 #endif
 } // anonymous namespace
 
-static_assert(PISA::NUM_TARGET_SUBREGS == 63, "updated needed!");
+static_assert(PISA::NUM_TARGET_SUBREGS == 73, "updated needed!");
 const DenseMap<unsigned, PISARegisterInfo::SwizzleDesc> &
 PISARegisterInfo::getSwizzleMap() {
   static const DenseMap<unsigned, SwizzleDesc> SwizzleMap = {
