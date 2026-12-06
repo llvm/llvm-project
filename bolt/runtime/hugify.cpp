@@ -146,8 +146,9 @@ extern "C" void __bolt_hugify_self_impl() {
   // Make sure the start and end are aligned with huge page address
   const size_t HugePageBytes = 2L * 1024 * 1024;
   uint8_t *From = HotStart - ((intptr_t)HotStart & (HugePageBytes - 1));
-  uint8_t *To = HotEnd + (HugePageBytes - 1);
-  To -= (intptr_t)To & (HugePageBytes - 1);
+  // Round up the size, not HotEnd: a compiler may load HotEnd plus a large
+  // constant from a literal that llvm-bolt does not relocate.
+  uint8_t *To = From + alignTo(HotEnd - From, HugePageBytes);
 
   DEBUG(reportNumber("[hugify] hot start: ", (uint64_t)HotStart, 16);)
   DEBUG(reportNumber("[hugify] hot end: ", (uint64_t)HotEnd, 16);)
