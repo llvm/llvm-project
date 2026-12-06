@@ -66,14 +66,19 @@ bool AssumptionCache::assumeBundlesFor(
   return false;
 }
 
-bool AssumptionCache::assumeBundlesOfKind(
+bool AssumptionCache::validAssumeBundlesOfKind(
     BundleAttr Bundle, const Value *V,
-    function_ref<bool(OperandBundleUse, AssumeInst *)> Func) {
+    function_ref<bool(OperandBundleUse)> Func,
+    const Instruction *CtxI, const DominatorTree *DT) {
+  assert(
+      isSingleValueBundleAttr(Bundle) &&
+      "Cannot use validAssumeBundlesOfKind with a non-single-value attribute");
   return assumeBundlesFor(
       V, [&](BundleAttr BA, OperandBundleUse OBU, AssumeInst *AI) {
-        if (Bundle != BA)
+        if (Bundle != BA || OBU.Inputs[0] != V ||
+            !isValidAssumeForContext(AI, CtxI, DT))
           return false;
-        return Func(OBU, AI);
+        return Func(OBU);
       });
 }
 

@@ -185,9 +185,10 @@ public:
       function_ref<bool(BundleAttr, OperandBundleUse, AssumeInst *)>);
 
   /// Access all assume bundles of type Bundle which affect V.
-  LLVM_ABI bool
-  assumeBundlesOfKind(BundleAttr Bundle, const Value *V,
-                      function_ref<bool(OperandBundleUse, AssumeInst *)>);
+  LLVM_ABI bool validAssumeBundlesOfKind(BundleAttr Bundle, const Value *V,
+                                         function_ref<bool(OperandBundleUse)>,
+                                         const Instruction *CtxI,
+                                         const DominatorTree *DT);
 
   /// Determine which values are affected by this assume operand bundle.
   LLVM_ABI static void

@@ -8553,12 +8553,9 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       Dominator = Dominator->getIDom();
     }
 
-  return AC &&
-         AC->assumeBundlesOfKind(BundleAttr::NoUndef, V,
-                                 [&](OperandBundleUse OBU, AssumeInst *AI) {
-                                   return getAssumeNoUndefInfo(OBU).Val && V &&
-                                          isValidAssumeForContext(AI, CtxI, DT);
-                                 });
+  return AC && AC->validAssumeBundlesOfKind(
+                   BundleAttr::NoUndef, V,
+                   [&](OperandBundleUse) { return true; }, CtxI, DT);
 }
 
 bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,

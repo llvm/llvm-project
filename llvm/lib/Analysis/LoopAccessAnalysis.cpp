@@ -208,12 +208,10 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
     if (isa<UncondBrInst, CondBrInst>(LoopPred->getTerminator()))
       CtxI = LoopPred->getTerminator();
   }
-  AC->assumeBundlesOfKind(
+  AC->validAssumeBundlesOfKind(
       BundleAttr::Dereferenceable, StartPtrV,
-      [&](OperandBundleUse OBU, AssumeInst *AI) {
-        auto [Ptr, Count, _] = getAssumeDereferenceableInfo(OBU);
-        if (Ptr != StartPtrV || !isValidAssumeForContext(AI, CtxI, DT))
-          return false;
+      [&](OperandBundleUse OBU) {
+        auto [_, Count, _2] = getAssumeDereferenceableInfo(OBU);
         const SCEV *DerefRKSCEV = SE.getSCEV(Count);
         Type *CommonTy =
             SE.getWiderType(DerefBytesSCEV->getType(), DerefRKSCEV->getType());
@@ -222,7 +220,8 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
         DerefBytesSCEV = SE.getUMaxExpr(DerefBytesSCEV, DerefRKSCEV);
         // Continue with other assumptions.
         return false;
-      });
+      },
+      CtxI, DT);
 
   if (DerefBytesSCEV->isZero())
     return false;
