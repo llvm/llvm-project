@@ -173,6 +173,7 @@ private:
   CallingConv::ID CallingConv;
   bool IsVarArg;
   bool AnalyzingMustTailForwardedRegs = false;
+  bool AnalyzingFormalArguments = false;
   MachineFunction &MF;
   const TargetRegisterInfo &TRI;
   SmallVectorImpl<CCValAssign> &Locs;
@@ -241,6 +242,10 @@ public:
   MachineFunction &getMachineFunction() const { return MF; }
   CallingConv::ID getCallingConv() const { return CallingConv; }
   bool isVarArg() const { return IsVarArg; }
+
+  /// The locations being assigned are incoming arguments. Their stack slots
+  /// are allocated by the caller.
+  void setAnalyzingFormalArguments() { AnalyzingFormalArguments = true; }
 
   /// Returns the size of the currently allocated portion of the stack.
   uint64_t getStackSize() const { return StackSize; }
