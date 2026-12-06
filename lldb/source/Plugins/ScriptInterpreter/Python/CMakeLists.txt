@@ -40,12 +40,6 @@ set(python_plugin_sources
   Interfaces/ScriptedThreadPythonInterface.cpp
 )
 
-if (WIN32)
-  # Add the library directories to allow Python to use #pragma comment(lib, "python3.lib").
-  # FIXME: We should use Python3_SABI_LIBRARY_DIRS here, but this requires CMake 3.26.
-  set(PYTHON_SABI_LIBRARY_DIRS ${Python3_LIBRARY_DIRS})
-endif()
-
 if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
   # Shared library loaded at runtime by PluginManager. Private lldb symbols are
   # resolved via liblldb's re-exports, so lldb_private libs aren't linked here.
@@ -94,7 +88,7 @@ if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
   target_include_directories(lldbStaticScriptInterpreterPython
     PUBLIC ${Python3_INCLUDE_DIRS})
   target_link_directories(lldbStaticScriptInterpreterPython
-    PUBLIC ${PYTHON_SABI_LIBRARY_DIRS})
+    PUBLIC ${Python3_LIBRARY_DIRS})
 else()
   if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API)
     if (TARGET Python3::SABIModule)
@@ -103,6 +97,9 @@ else()
       # FindPython3 didn't run because the Python3_* variables were provided
       # manually (e.g. when cross compiling).
       set(python_link_libs ${Python3_SABI_LIBRARIES})
+
+      # Add the library directories to make pyconfig.h's `#pragma comment(lib, "python3.lib")` work.
+      set(python_lib_dirs ${Python3_SABI_LIBRARY_DIRS})
     elseif (MINGW)
       # MSVC can still rely on pyconfig.h's #pragma comment(lib, ...), but
       # MinGW ignores it.
@@ -111,6 +108,7 @@ else()
   else()
     # On all other platforms, always link Python3_LIBRARIES explicitly.
     set(python_link_libs ${Python3_LIBRARIES})
+    set(python_lib_dirs ${Python3_LIBRARY_DIRS})
   endif()
   add_lldb_library(lldbPluginScriptInterpreterPython PLUGIN
     ${python_plugin_sources}
@@ -127,7 +125,7 @@ else()
       ${python_link_libs}
       ${LLDB_LIBEDIT_LIBS}
   )
-  target_link_directories(lldbPluginScriptInterpreterPython PUBLIC ${PYTHON_SABI_LIBRARY_DIRS})
+  target_link_directories(lldbPluginScriptInterpreterPython PUBLIC ${python_lib_dirs})
 endif()
 
 target_include_directories(lldbPluginScriptInterpreterPython
