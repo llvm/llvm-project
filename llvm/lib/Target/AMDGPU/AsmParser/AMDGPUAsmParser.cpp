@@ -5885,32 +5885,36 @@ void AMDGPUAsmParser::warnPendingAsyncBarrierArrivals() {
 }
 
 void AMDGPUAsmParser::checkAsyncBarrierReplay(const MCInst &Inst) {
-  if (!WarnAsyncBarrierReplay ||
-      !getSTI().hasFeature(AMDGPU::FeatureAsyncBarrierArriveReplayBug) ||
-      getTargetStreamer().getTargetID()->getXnackSetting() ==
-          AMDGPU::TargetIDSetting::Off)
+  const unsigned Opcode = Inst.getOpcode();
+  if (Opcode == AMDGPU::DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64_gfx12) {
+    if (WarnAsyncBarrierReplay &&
+        getSTI().hasFeature(AMDGPU::FeatureAsyncBarrierArriveReplayBug) &&
+        getTargetStreamer().getTargetID()->getXnackSetting() !=
+            AMDGPU::TargetIDSetting::Off) {
+      PendingAsyncBarrierArrivals.push_back(Inst.getLoc());
+      AsyncBarrierExecCleared = false;
+    }
+    return;
+  }
+  if (PendingAsyncBarrierArrivals.empty())
     return;
 
   const bool ExecCleared = std::exchange(AsyncBarrierExecCleared, false);
-  switch (Inst.getOpcode()) {
-  case AMDGPU::DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64_gfx12:
-    PendingAsyncBarrierArrivals.push_back(Inst.getLoc());
-    return;
+  switch (Opcode) {
   // These instructions change control flow but their MC descriptors do not
   // carry branch, return, or trap flags.
   case AMDGPU::S_RFE_B64_gfx1250:
   case AMDGPU::S_TRAP_gfx12:
     warnPendingAsyncBarrierArrivals();
     return;
-  case AMDGPU::S_MOV_B32_gfx12:
-    if (!PendingAsyncBarrierArrivals.empty()) {
-      const MCOperand &Dst = Inst.getOperand(0);
-      const MCOperand &Src = Inst.getOperand(1);
-      AsyncBarrierExecCleared = Dst.isReg() &&
-                                mc2PseudoReg(Dst.getReg()) == AMDGPU::EXEC_LO &&
-                                Src.isImm() && Src.getImm() == 0;
-    }
+  case AMDGPU::S_MOV_B32_gfx12: {
+    const MCOperand &Dst = Inst.getOperand(0);
+    const MCOperand &Src = Inst.getOperand(1);
+    AsyncBarrierExecCleared = Dst.isReg() &&
+                              mc2PseudoReg(Dst.getReg()) == AMDGPU::EXEC_LO &&
+                              Src.isImm() && Src.getImm() == 0;
     return;
+  }
   case AMDGPU::S_SET_VGPR_MSB_gfx12:
     // Changing the VGPR bank preserves EXEC during a handwritten replay.
     AsyncBarrierExecCleared = ExecCleared;
@@ -5922,10 +5926,7 @@ void AMDGPUAsmParser::checkAsyncBarrierReplay(const MCInst &Inst) {
     return;
   }
 
-  if (PendingAsyncBarrierArrivals.empty())
-    return;
-
-  const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+  const MCInstrDesc &Desc = MII.get(Opcode);
   // Check only a straight-line sequence. Labels and control-flow changes end
   // recognition rather than allowing a load on another path to hide a warning.
   if (Desc.isBranch() || Desc.isCall() || Desc.isTerminator() ||
@@ -10867,7 +10868,7 @@ LLVMInitializeAMDGPUAsmParser() {
       "amdgpu-asm-warn-async-barrier-replay",
       cl::desc("Warn about async barrier arrivals without a recognized replay "
                "workaround in assembly"),
-      cl::location(WarnAsyncBarrierReplay), cl::init(true), cl::Hidden);
+      cl::location(WarnAsyncBarrierReplay), cl::Hidden);
 
   RegisterMCAsmParser<AMDGPUAsmParser> A(getTheR600Target());
   RegisterMCAsmParser<AMDGPUAsmParser> B(getTheGCNTarget());
