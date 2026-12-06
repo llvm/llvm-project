@@ -421,6 +421,11 @@ infrastructure are described first, followed by tool-specific sections.
   avoid offering fix-its for string literals originating from macro
   expansions.
 
+- Improved {doc}`performance-unnecessary-value-param
+  <clang-tidy/checks/performance/unnecessary-value-param>` check by allowing
+  class template specializations to be matched by the {option}`AllowedTypes`
+  option when an entry includes template arguments.
+
 - Improved {doc}`readability-convert-member-functions-to-static
   <clang-tidy/checks/readability/convert-member-functions-to-static>` check by
   fixing a crash when checking a const-qualified method declared with the
