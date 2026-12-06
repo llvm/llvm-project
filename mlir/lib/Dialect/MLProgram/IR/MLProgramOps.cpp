@@ -30,9 +30,10 @@ static ParseResult parseTokenOrdering(
     OpAsmParser &parser,
     SmallVectorImpl<OpAsmParser::UnresolvedOperand> &consumeTokens,
     Type &produceTokenType) {
-  if (failed(parser.parseOptionalKeyword("ordering")) ||
-      failed(parser.parseLParen()))
-    return success();
+  // ordering is not optional and only used in global_load_graph and
+  // global_store_graph
+  if (failed(parser.parseKeyword("ordering")) || failed(parser.parseLParen()))
+    return failure();
 
   // Parse consuming token list. If there are no consuming tokens, the
   // '()' null list represents this.
