@@ -64,20 +64,16 @@ func.func @vector_multi_reduction_masked(%arg0: vector<2x4xf32>, %acc: vector<2x
 
 // -----
 
-// Reduces the fixed inner dim, the scalable outer dim is parallel.
-//  * inner-reduction: TwoDimMultiReductionToReduction would have to unroll the
-//    scalable outer dim, so it bails and the op is left as is.
-//  * inner-parallel: the op is transposed to vector<4x[2]xf32>, and the fixed
-//    outer dim is then unrolled by TwoDimMultiReductionToElementWise.
+// Reduces the fixed inner dim, the scalable outer dim is parallel. The
+// inner-reduction strategy cannot unroll the scalable outer dim (see
+// vector-multi-reduction-unroll.mlir), but inner-parallel transposes the op to
+// vector<4x[2]xf32> and then unrolls the fixed outer dim.
 func.func @vector_multi_reduction_scalable_parallel_dim(%arg0: vector<[2]x4xf32>, %acc: vector<[2]xf32>) -> vector<[2]xf32> {
     %0 = vector.multi_reduction <mul>, %arg0, %acc [1] : vector<[2]x4xf32> to vector<[2]xf32>
     return %0 : vector<[2]xf32>
 }
 //       ALL-LABEL: func @vector_multi_reduction_scalable_parallel_dim
 //        ALL-SAME: %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<[2]xf32>
-// INNER-REDUCTION: %[[RES:.+]] = vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [1] : vector<[2]x4xf32> to vector<[2]xf32>
-// INNER-REDUCTION: return %[[RES]] : vector<[2]xf32>
-
 //  INNER-PARALLEL: %[[TRANSPOSED:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x4xf32> to vector<4x[2]xf32>
 //  INNER-PARALLEL: %[[V0:.+]] = vector.extract %[[TRANSPOSED]][0] : vector<[2]xf32> from vector<4x[2]xf32>
 //  INNER-PARALLEL: %[[RV0:.+]] = arith.mulf %[[V0]], %[[ACC]] : vector<[2]xf32>
@@ -91,11 +87,10 @@ func.func @vector_multi_reduction_scalable_parallel_dim(%arg0: vector<[2]x4xf32>
 
 // -----
 
-// Reduces the scalable outer dim, the fixed inner dim is parallel.
-//  * inner-reduction: the op is transposed to vector<4x[2]xf32>, and the fixed
-//    outer dim is then unrolled by TwoDimMultiReductionToReduction.
-//  * inner-parallel: TwoDimMultiReductionToElementWise would have to unroll the
-//    scalable outer dim, so it bails and the op is left as is.
+// Reduces the scalable outer dim, the fixed inner dim is parallel. The
+// inner-parallel strategy cannot unroll the scalable outer dim (see
+// vector-multi-reduction-unroll.mlir), but inner-reduction transposes the op to
+// vector<4x[2]xf32> and then unrolls the fixed outer dim.
 func.func @vector_multi_reduction_scalable_reduction_dim(%arg0: vector<[2]x4xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
     %0 = vector.multi_reduction <mul>, %arg0, %acc [0] : vector<[2]x4xf32> to vector<4xf32>
     return %0 : vector<4xf32>
@@ -121,9 +116,6 @@ func.func @vector_multi_reduction_scalable_reduction_dim(%arg0: vector<[2]x4xf32
 // INNER-REDUCTION: %[[RESULT_VEC:.+]] = vector.insert %[[RV3]], %[[RESULT_VEC_2]] [3] : f32 into vector<4xf32>
 // INNER-REDUCTION: return %[[RESULT_VEC]] : vector<4xf32>
 
-//  INNER-PARALLEL: %[[RES:.+]] = vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [0] : vector<[2]x4xf32> to vector<4xf32>
-//  INNER-PARALLEL: return %[[RES]] : vector<4xf32>
-
 // -----
 
 // Masked version of @vector_multi_reduction_scalable_parallel_dim.
@@ -133,9 +125,6 @@ func.func @vector_multi_reduction_scalable_parallel_dim_masked(%arg0: vector<[2]
 }
 //       ALL-LABEL: func @vector_multi_reduction_scalable_parallel_dim_masked
 //        ALL-SAME: %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<[2]xf32>, %[[MASK:.+]]: vector<[2]x4xi1>
-// INNER-REDUCTION: %[[RES:.+]] = vector.mask %[[MASK]] { vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [1] : vector<[2]x4xf32> to vector<[2]xf32> } : vector<[2]x4xi1> -> vector<[2]xf32>
-// INNER-REDUCTION: return %[[RES]] : vector<[2]xf32>
-
 //  INNER-PARALLEL: %[[TPMASK:.+]] = vector.transpose %[[MASK]], [1, 0] : vector<[2]x4xi1> to vector<4x[2]xi1>
 //  INNER-PARALLEL: %[[TPINPUT:.+]] = vector.transpose %[[INPUT]], [1, 0] : vector<[2]x4xf32> to vector<4x[2]xf32>
 //  INNER-PARALLEL: %[[INNERVEC:.+]] = vector.extract %[[TPINPUT]][0] : vector<[2]xf32> from vector<4x[2]xf32>
@@ -164,9 +153,6 @@ func.func @vector_multi_reduction_scalable_reduction_dim_masked(%arg0: vector<[2
 // INNER-REDUCTION-COUNT-3: vector.mask %{{.+}} { vector.reduction <mul>, %{{.+}}, %{{.+}} : vector<[2]xf32> into f32 } : vector<[2]xi1> -> f32
 // INNER-REDUCTION: %[[RES:.+]] = vector.insert %{{.+}}, %{{.+}} [3] : f32 into vector<4xf32>
 // INNER-REDUCTION: return %[[RES]] : vector<4xf32>
-
-//  INNER-PARALLEL: %[[RES:.+]] = vector.mask %[[MASK]] { vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [0] : vector<[2]x4xf32> to vector<4xf32> } : vector<[2]x4xi1> -> vector<4xf32>
-//  INNER-PARALLEL: return %[[RES]] : vector<4xf32>
 
 // -----
 

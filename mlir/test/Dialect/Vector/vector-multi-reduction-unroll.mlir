@@ -113,6 +113,50 @@ func.func @inner_parallel_2d_masked(%arg0: vector<4x2xf32>, %acc: vector<2xf32>,
     return %0 : vector<2xf32>
 }
 
+// The outer dim is unrolled using its static size as the trip count, so a
+// scalable outer dim is not supported: TwoDimMultiReductionToReduction
+// (innerreduction) bails out, and TwoDimMultiReductionToElementWise
+// (innerparallel) does not match a reduction over the inner dim.
+// ALL-LABEL: func @negative_scalable_outer_parallel_dim
+// ALL-SAME:    %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<[2]xf32>
+func.func @negative_scalable_outer_parallel_dim(%arg0: vector<[2]x4xf32>, %acc: vector<[2]xf32>) -> vector<[2]xf32> {
+    // ALL: %[[RESULT:.+]] = vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [1] : vector<[2]x4xf32> to vector<[2]xf32>
+    // ALL: return %[[RESULT]] : vector<[2]xf32>
+    %0 = vector.multi_reduction <mul>, %arg0, %acc [1] : vector<[2]x4xf32> to vector<[2]xf32>
+    return %0 : vector<[2]xf32>
+}
+
+// ALL-LABEL: func @negative_scalable_outer_parallel_dim_masked
+// ALL-SAME:    %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<[2]xf32>, %[[MASK:.+]]: vector<[2]x4xi1>
+func.func @negative_scalable_outer_parallel_dim_masked(%arg0: vector<[2]x4xf32>, %acc: vector<[2]xf32>, %mask: vector<[2]x4xi1>) -> vector<[2]xf32> {
+    // ALL: %[[RESULT:.+]] = vector.mask %[[MASK]] { vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [1] : vector<[2]x4xf32> to vector<[2]xf32> } : vector<[2]x4xi1> -> vector<[2]xf32>
+    // ALL: return %[[RESULT]] : vector<[2]xf32>
+    %0 = vector.mask %mask { vector.multi_reduction <mul>, %arg0, %acc [1] : vector<[2]x4xf32> to vector<[2]xf32> } : vector<[2]x4xi1> -> vector<[2]xf32>
+    return %0 : vector<[2]xf32>
+}
+
+// Same as above, but reducing the scalable outer dim:
+// TwoDimMultiReductionToElementWise (innerparallel) bails out, and
+// TwoDimMultiReductionToReduction (innerreduction) does not match a reduction
+// over the outer dim.
+// ALL-LABEL: func @negative_scalable_outer_reduction_dim
+// ALL-SAME:    %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<4xf32>
+func.func @negative_scalable_outer_reduction_dim(%arg0: vector<[2]x4xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
+    // ALL: %[[RESULT:.+]] = vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [0] : vector<[2]x4xf32> to vector<4xf32>
+    // ALL: return %[[RESULT]] : vector<4xf32>
+    %0 = vector.multi_reduction <mul>, %arg0, %acc [0] : vector<[2]x4xf32> to vector<4xf32>
+    return %0 : vector<4xf32>
+}
+
+// ALL-LABEL: func @negative_scalable_outer_reduction_dim_masked
+// ALL-SAME:    %[[INPUT:.+]]: vector<[2]x4xf32>, %[[ACC:.+]]: vector<4xf32>, %[[MASK:.+]]: vector<[2]x4xi1>
+func.func @negative_scalable_outer_reduction_dim_masked(%arg0: vector<[2]x4xf32>, %acc: vector<4xf32>, %mask: vector<[2]x4xi1>) -> vector<4xf32> {
+    // ALL: %[[RESULT:.+]] = vector.mask %[[MASK]] { vector.multi_reduction <mul>, %[[INPUT]], %[[ACC]] [0] : vector<[2]x4xf32> to vector<4xf32> } : vector<[2]x4xi1> -> vector<4xf32>
+    // ALL: return %[[RESULT]] : vector<4xf32>
+    %0 = vector.mask %mask { vector.multi_reduction <mul>, %arg0, %acc [0] : vector<[2]x4xf32> to vector<4xf32> } : vector<[2]x4xi1> -> vector<4xf32>
+    return %0 : vector<4xf32>
+}
+
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @innerreduction(%root : !transform.any_op {transform.readonly}) {
     %func_op = transform.structured.match ops{["func.func"]} in %root : (!transform.any_op) -> !transform.op<"func.func">
