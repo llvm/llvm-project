@@ -8,8 +8,19 @@ define amdgpu_cs void @_amdgpu_cs_main(float %0, i32 %1) {
 ; GFX10-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX10-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v1
 ; GFX10-NEXT:    v_mov_b32_e32 v1, 0
-; GFX10-NEXT:    s_mov_b32 s4, 0
-; GFX10-NEXT:    s_mov_b32 s1, 0
+; GFX10-NEXT:    s_mov_b32 s12, 0
+; GFX10-NEXT:    s_mov_b32 s13, s12
+; GFX10-NEXT:    s_mov_b32 s14, s12
+; GFX10-NEXT:    s_mov_b32 s15, s12
+; GFX10-NEXT:    s_mov_b32 s4, s12
+; GFX10-NEXT:    s_mov_b32 s5, s12
+; GFX10-NEXT:    s_mov_b32 s6, s12
+; GFX10-NEXT:    s_mov_b32 s7, s12
+; GFX10-NEXT:    s_mov_b32 s8, s12
+; GFX10-NEXT:    s_mov_b32 s9, s12
+; GFX10-NEXT:    s_mov_b32 s10, s12
+; GFX10-NEXT:    s_mov_b32 s11, s12
+; GFX10-NEXT:    s_mov_b32 s1, s12
 ; GFX10-NEXT:    s_inst_prefetch 0x1
 ; GFX10-NEXT:    s_branch .LBB0_2
 ; GFX10-NEXT:    .p2align 6
@@ -28,20 +39,15 @@ define amdgpu_cs void @_amdgpu_cs_main(float %0, i32 %1) {
 ; GFX10-NEXT:    s_cbranch_execz .LBB0_1
 ; GFX10-NEXT:  ; %bb.3: ; %branch2_merge
 ; GFX10-NEXT:    ; in Loop: Header=BB0_2 Depth=1
-; GFX10-NEXT:    s_mov_b32 s5, s4
-; GFX10-NEXT:    s_mov_b32 s6, s4
-; GFX10-NEXT:    s_mov_b32 s7, s4
-; GFX10-NEXT:    s_mov_b32 s8, s4
-; GFX10-NEXT:    s_mov_b32 s9, s4
-; GFX10-NEXT:    s_mov_b32 s10, s4
-; GFX10-NEXT:    s_mov_b32 s11, s4
-; GFX10-NEXT:    s_mov_b32 s12, s4
-; GFX10-NEXT:    s_mov_b32 s13, s4
-; GFX10-NEXT:    s_mov_b32 s14, s4
-; GFX10-NEXT:    s_mov_b32 s15, s4
-; GFX10-NEXT:    image_sample_lz v1, [v2, v2, v1], s[8:15], s[4:7] dmask:0x1 dim:SQ_RSRC_IMG_3D
+; GFX10-NEXT:    image_sample_lz v1, [v2, v2, v1], s[4:11], s[12:15] dmask:0x1 dim:SQ_RSRC_IMG_3D
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-NEXT:    v_fma_f32 v1, v1, v0, 0
+; GFX10-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX10-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX10-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX10-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX10-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX10-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
 ; GFX10-NEXT:    v_cmp_le_f32_e64 s0, 0, v1
 ; GFX10-NEXT:    s_orn2_b32 s0, s0, exec_lo
 ; GFX10-NEXT:    s_branch .LBB0_1
@@ -54,8 +60,20 @@ define amdgpu_cs void @_amdgpu_cs_main(float %0, i32 %1) {
 ; GFX12-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v1
 ; GFX12-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-NEXT:    s_mov_b32 s4, 0
-; GFX12-NEXT:    s_mov_b32 s1, 0
+; GFX12-NEXT:    s_mov_b32 s12, 0
+; GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX12-NEXT:    s_mov_b32 s13, s12
+; GFX12-NEXT:    s_mov_b32 s14, s12
+; GFX12-NEXT:    s_mov_b32 s15, s12
+; GFX12-NEXT:    s_mov_b32 s4, s12
+; GFX12-NEXT:    s_mov_b32 s5, s12
+; GFX12-NEXT:    s_mov_b32 s6, s12
+; GFX12-NEXT:    s_mov_b32 s7, s12
+; GFX12-NEXT:    s_mov_b32 s8, s12
+; GFX12-NEXT:    s_mov_b32 s9, s12
+; GFX12-NEXT:    s_mov_b32 s10, s12
+; GFX12-NEXT:    s_mov_b32 s11, s12
+; GFX12-NEXT:    s_mov_b32 s1, s12
 ; GFX12-NEXT:    s_branch .LBB0_2
 ; GFX12-NEXT:  .LBB0_1: ; %Flow
 ; GFX12-NEXT:    ; in Loop: Header=BB0_2 Depth=1
@@ -73,20 +91,18 @@ define amdgpu_cs void @_amdgpu_cs_main(float %0, i32 %1) {
 ; GFX12-NEXT:    s_cbranch_execz .LBB0_1
 ; GFX12-NEXT:  ; %bb.3: ; %branch2_merge
 ; GFX12-NEXT:    ; in Loop: Header=BB0_2 Depth=1
-; GFX12-NEXT:    s_mov_b32 s5, s4
-; GFX12-NEXT:    s_mov_b32 s6, s4
-; GFX12-NEXT:    s_mov_b32 s7, s4
-; GFX12-NEXT:    s_mov_b32 s8, s4
-; GFX12-NEXT:    s_mov_b32 s9, s4
-; GFX12-NEXT:    s_mov_b32 s10, s4
-; GFX12-NEXT:    s_mov_b32 s11, s4
-; GFX12-NEXT:    s_mov_b32 s12, s4
-; GFX12-NEXT:    s_mov_b32 s13, s4
-; GFX12-NEXT:    s_mov_b32 s14, s4
-; GFX12-NEXT:    s_mov_b32 s15, s4
-; GFX12-NEXT:    image_sample_lz v1, [v2, v2, v1], s[8:15], s[4:7] dmask:0x1 dim:SQ_RSRC_IMG_3D
+; GFX12-NEXT:    image_sample_lz v1, [v2, v2, v1], s[4:11], s[12:15] dmask:0x1 dim:SQ_RSRC_IMG_3D
 ; GFX12-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-NEXT:    v_fma_f32 v1, v1, v0, 0
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX12-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX12-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
+; GFX12-NEXT:    v_fmaak_f32 v1, v1, v0, 0x3fc00000
 ; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-NEXT:    v_cmp_le_f32_e64 s0, 0, v1
 ; GFX12-NEXT:    s_or_not1_b32 s0, s0, exec_lo
@@ -104,7 +120,13 @@ bb:                                               ; preds = %branch2_merge, %bra
 branch2_merge:                                    ; preds = %bb
   %i2 = call float @llvm.amdgcn.image.sample.lz.3d.f32.f32(i32 1, float 0.000000e+00, float 0.000000e+00, float %r1.8.vec.insert14.i1, <8 x i32> zeroinitializer, <4 x i32> zeroinitializer, i1 false, i32 0, i32 0)
   %i3 = call reassoc nnan nsz arcp contract afn float @llvm.fma.f32(float %i2, float %0, float 0.000000e+00)
-  %i4 = fcmp ult float %i3, 0.000000e+00
+  %fma1 = call float @llvm.fma.f32(float %i3, float %0, float 1.500000e+00)
+  %fma2 = call float @llvm.fma.f32(float %fma1, float %0, float 1.500000e+00)
+  %fma3 = call float @llvm.fma.f32(float %fma2, float %0, float 1.500000e+00)
+  %fma4 = call float @llvm.fma.f32(float %fma3, float %0, float 1.500000e+00)
+  %fma5 = call float @llvm.fma.f32(float %fma4, float %0, float 1.500000e+00)
+  %fma6 = call float @llvm.fma.f32(float %fma5, float %0, float 1.500000e+00)
+  %i4 = fcmp ult float %fma6, 0.000000e+00
   br i1 %i4, label %bb, label %loop0_merge
 
 loop0_merge:                                      ; preds = %branch2_merge, %bb
