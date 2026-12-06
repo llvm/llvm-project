@@ -5955,7 +5955,9 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
 
 void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
                                                  VPRecipeBuilder &RecipeBuilder,
-                                                 VPCostContext &CostCtx) {
+                                                 VPCostContext &CostCtx,
+                                                 DominatorTree &DT,
+                                                 AssumptionCache *AC) {
   // Collect all loads/stores first. We will start with ones having simpler
   // decisions followed by more complex ones that are potentially
   // guided/dependent on the simpler ones.
@@ -6120,6 +6122,49 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
             *cast<StoreInst>(I), VectorPtr, StoredVal, Mask,
             /*Consecutive=*/true, Alignment, *VPI, VPI->getDebugLoc());
         return ReplaceWith(VPI, StoreR);
+      });
+
+  // convert safe uniform (potentially masked) loads to unconditional scalar
+  // loads.
+  VPlanTransforms::runPass(
+      "convertToSingleScalarMemOps", ProcessSubset, Plan,
+      [&](VPInstruction *VPI) {
+        if (VPI->getOpcode() != Instruction::Load)
+          return false;
+        VPValue *Addr = VPI->getOperand(0);
+        if (!vputils::isUniformAcrossVFsAndUFs(Addr))
+          return false;
+        ScalarEvolution &SE = *CostCtx.PSE.getSE();
+        const SCEV *PtrSCEV =
+            vputils::getSCEVExprForVPValue(Addr, CostCtx.PSE, CostCtx.L);
+        if (isa<SCEVCouldNotCompute>(PtrSCEV))
+          return false;
+        // Ensure the address can be computed in the vector preheader.
+        if (!SE.isAvailableAtLoopEntry(PtrSCEV, CostCtx.L))
+          return false;
+        const DataLayout &DL = Plan.getDataLayout();
+        Type *ScalarTy = VPI->getScalarType();
+        APInt EltSize(DL.getIndexTypeSizeInBits(Addr->getScalarType()),
+                      DL.getTypeStoreSize(ScalarTy).getFixedValue());
+        auto &LI = cast<LoadInst>(*VPI->getUnderlyingInstr());
+
+        if (mustSuppressSpeculation(LI))
+          return false;
+        // Prove the simplified address is safe to load from, including that
+        // its base is non-poison and any offset is a suitably aligned constant.
+        if (!isDereferenceableAndAlignedInLoop(PtrSCEV, LI.getAlign(),
+                                               SE.getConstant(EltSize),
+                                               CostCtx.L, SE, DT, AC))
+          return false;
+        // Use the proven-safe SCEV address, not Addr, which may still be poison
+        // because of flags on operations eliminated by SCEV simplification.
+        VPValue *SafeAddr =
+            vputils::getOrCreateVPValueForSCEVExpr(Plan, PtrSCEV);
+        auto *Recipe = VPBuilder::createSingleScalarOp(
+            VPI->getOpcode(), {SafeAddr}, /*Mask=*/nullptr, *VPI, *VPI,
+            VPI->getDebugLoc(), ScalarTy, &LI);
+        Recipe->insertBefore(VPI);
+        return ReplaceWith(VPI, Recipe);
       });
 
   VPlanTransforms::runPass("delegateMemOpWideningToLegacyCM", ProcessSubset,
