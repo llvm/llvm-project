@@ -14,5 +14,4 @@
 ; CHECK-NEXT:  5: 31
 ; CHECK-NEXT:  7: 31
 ; CHECK-NEXT:  8: 31
-; CHECK-NEXT:  65516: 31
 ; CHECK-NEXT:    !Attributes: 1

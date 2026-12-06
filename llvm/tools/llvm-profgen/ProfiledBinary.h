@@ -120,6 +120,17 @@ struct FuncRange {
   StringRef getFuncName() { return Func->FuncName; }
 };
 
+// Symbolized inline frame stack for a single instruction address.
+struct FrameLocationStack {
+  SampleContextFrameVector Frames;
+  // True when Frames is non-empty and the innermost frame has a valid line
+  // location (always true in pseudo-probe mode; false in DWARF line-based mode
+  // when the leaf or an intermediate inline frame has Line == 0 or
+  // StartLine == 0 and inline traversal stops there). All frames before
+  // Frames.back() are guaranteed to have valid locations.
+  bool HasValidLeafLoc = false;
+};
+
 // PrologEpilog address tracker, used to filter out broken stack samples
 // Currently we use a heuristic size (two) to infer prolog and epilog
 // based on the start address and return address. In the future,
@@ -280,7 +291,7 @@ class ProfiledBinary {
   // getCachedFrameLocationStack returns references to the mapped values while
   // later queries insert, so the values' addresses must be stable: keep
   // std::unordered_map.
-  std::unordered_map<uint64_t, SampleContextFrameVector> AddressToLocStackMap;
+  std::unordered_map<uint64_t, FrameLocationStack> AddressToLocStackMap;
 
   // Address to instruction size map. Also used for quick Address lookup.
   DenseMap<uint64_t, uint64_t> AddressToInstSizeMap;
@@ -427,9 +438,9 @@ class ProfiledBinary {
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
   /// Symbolize a given instruction pointer and return a full call context.
-  SampleContextFrameVector symbolize(const InstructionPointer &IP,
-                                     bool UseCanonicalFnName = false,
-                                     bool UseProbeDiscriminator = false);
+  FrameLocationStack symbolize(const InstructionPointer &IP,
+                               bool UseCanonicalFnName = false,
+                               bool UseProbeDiscriminator = false);
 
 public:
   ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
@@ -627,16 +638,16 @@ public:
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
-  SampleContextFrameVector
-  getFrameLocationStack(uint64_t Address, bool UseProbeDiscriminator = false) {
+  FrameLocationStack getFrameLocationStack(uint64_t Address,
+                                           bool UseProbeDiscriminator = false) {
     InstructionPointer IP(this, Address);
     return symbolize(IP, SymbolizerOpts.UseSymbolTable, UseProbeDiscriminator);
   }
 
-  const SampleContextFrameVector &
+  const FrameLocationStack &
   getCachedFrameLocationStack(uint64_t Address,
                               bool UseProbeDiscriminator = false) {
-    auto I = AddressToLocStackMap.emplace(Address, SampleContextFrameVector());
+    auto I = AddressToLocStackMap.emplace(Address, FrameLocationStack());
     if (I.second) {
       I.first->second = getFrameLocationStack(Address, UseProbeDiscriminator);
     }
@@ -644,10 +655,10 @@ public:
   }
 
   std::optional<SampleContextFrame> getInlineLeafFrameLoc(uint64_t Address) {
-    const auto &Stack = getCachedFrameLocationStack(Address);
-    if (Stack.empty())
+    const FrameLocationStack &Stack = getCachedFrameLocationStack(Address);
+    if (Stack.Frames.empty() || !Stack.HasValidLeafLoc)
       return {};
-    return Stack.back();
+    return Stack.Frames.back();
   }
 
   void flushSymbolizer() { Symbolizer.reset(); }
