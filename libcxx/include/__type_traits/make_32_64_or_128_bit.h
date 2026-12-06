@@ -46,7 +46,7 @@ using __make_32_64_or_128_bit_t _LIBCPP_NODEBUG =
 
 #if _LIBCPP_STD_VER >= 17
 
-// Integers without a native charconv promotion target use the limb path.
+// Integers without a native charconv promotion target use the generic conversion path.
 template <class _Tp>
 inline const bool __is_wide_bitint_v =
 #  if _LIBCPP_HAS_INT128
