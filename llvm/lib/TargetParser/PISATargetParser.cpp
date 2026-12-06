@@ -12,7 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/PISATargetParser.h"
-#include "llvm/TargetParser/TargetParser.h"
+#include "BasicSubtarget.h"
 
 #define GET_SUBTARGETFEATURES_ENUM
 #define GET_SUBTARGETFEATURES_KV

@@ -14,7 +14,7 @@
 #ifndef LLVM_TARGETPARSER_PISATARGETPARSER_H
 #define LLVM_TARGETPARSER_PISATARGETPARSER_H
 
-#include "TargetParser.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
