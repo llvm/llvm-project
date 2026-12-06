@@ -9,6 +9,8 @@ func.func @mask(%t0: tensor<?xf32>, %val: vector<16xf32>, %idx: index, %m0: vect
 
 // -----
 
+// The passthru has the type of the first result, so a vector is yielded first.
+// The tensor gives the op tensor semantics, otherwise it is not bufferized.
 func.func @empty_mask_passthru(%v: vector<16xf32>, %t0: tensor<?xf32>, %m0: vector<16xi1>, %pt: vector<16xf32>) -> (vector<16xf32>, tensor<?xf32>) {
   // expected-error @+2 {{'vector.mask' op cannot bufferize an empty mask with a passthru}}
   // expected-error @+1 {{failed to bufferize op}}
