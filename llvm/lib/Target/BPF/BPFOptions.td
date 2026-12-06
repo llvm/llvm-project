@@ -72,3 +72,5 @@ defm : BoolField<"bpf-peephole", "true",
   "Enable machine peepholes for BPF">;
 defm : BoolField<"bpf-trap-unreachable", "true",
   "Enable Trap Unreachable for BPF">;
+// TODO: Remove the old spellings after 2027-06.
+def : AliasOf<"bpf-disable-trap-unreachable", "bpf-trap-unreachable=false">;

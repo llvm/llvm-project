@@ -16,7 +16,6 @@
 #include "GISel/BPFCallLowering.h"
 #include "GISel/BPFLegalizerInfo.h"
 #include "GISel/BPFRegisterBankInfo.h"
-#include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Option/LibraryOptions.h"
 #include "llvm/TargetParser/Host.h"
@@ -31,10 +30,6 @@ using namespace llvm;
 
 #define OPTIONS_STRUCT_DEFS
 #include "BPFOptions.inc"
-
-const BPFOptions &llvm::getBPFOptions(const Module &M) {
-  return M.getContext().getLibraryOptions().get<BPFOptions>();
-}
 
 void BPFSubtarget::anchor() {}
 

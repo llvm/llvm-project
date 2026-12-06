@@ -366,7 +366,7 @@ void BPFAdjustOptImpl::adjustInst(Instruction &I) {
 }
 
 PreservedAnalyses BPFAdjustOptPass::run(Module &M, ModuleAnalysisManager &AM) {
-  return BPFAdjustOptImpl(getBPFOptions(M), &M).run()
-             ? PreservedAnalyses::none()
-             : PreservedAnalyses::all();
+  const auto &CLOpts = M.getContext().getLibraryOptions().get<BPFOptions>();
+  return BPFAdjustOptImpl(CLOpts, &M).run() ? PreservedAnalyses::none()
+                                            : PreservedAnalyses::all();
 }

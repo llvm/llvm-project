@@ -36,9 +36,6 @@
 namespace llvm {
 class StringRef;
 class BPFTargetMachine;
-class Module;
-
-const BPFOptions &getBPFOptions(const Module &M);
 
 class BPFSubtarget : public BPFGenSubtargetInfo {
   virtual void anchor();
