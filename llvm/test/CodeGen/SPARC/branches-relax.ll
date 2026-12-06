@@ -530,18 +530,23 @@ false:
 }
 
 ;; With a large frame, the emergency spill slot still has to be in immediate
-;; range, since no scratch register is available to build its offset.
+;; range, since no scratch register is available to build its offset. %pad
+;; keeps %buf out of range of %sp too.
 define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC-LABEL: branch_relax_large_frame_o7_spilled:
 ; SPARC:         .cfi_startproc
 ; SPARC-NEXT:  ! %bb.0:
-; SPARC-NEXT:    sethi 8, %g1
+; SPARC-NEXT:    sethi 16, %g1
 ; SPARC-NEXT:    xor %g1, -104, %g1
 ; SPARC-NEXT:    save %sp, %g1, %sp
 ; SPARC-NEXT:    .cfi_def_cfa_register %fp
 ; SPARC-NEXT:    .cfi_window_save
 ; SPARC-NEXT:    .cfi_register %o7, %i7
 ; SPARC-NEXT:    mov %i0, %i1
+; SPARC-NEXT:    sethi 8, %i0
+; SPARC-NEXT:    xor %i0, -8, %i0
+; SPARC-NEXT:    add %i0, %fp, %i0
+; SPARC-NEXT:    stb %g0, [%i0]
 ; SPARC-NEXT:    stb %g0, [%sp+96]
 ; SPARC-NEXT:    !APP
 ; SPARC-NEXT:  .Ltmp2:
@@ -576,13 +581,17 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC64-LABEL: branch_relax_large_frame_o7_spilled:
 ; SPARC64:         .cfi_startproc
 ; SPARC64-NEXT:  ! %bb.0:
-; SPARC64-NEXT:    sethi 8, %g1
+; SPARC64-NEXT:    sethi 16, %g1
 ; SPARC64-NEXT:    xor %g1, -144, %g1
 ; SPARC64-NEXT:    save %sp, %g1, %sp
 ; SPARC64-NEXT:    .cfi_def_cfa_register %fp
 ; SPARC64-NEXT:    .cfi_window_save
 ; SPARC64-NEXT:    .cfi_register %o7, %i7
 ; SPARC64-NEXT:    mov %i0, %i1
+; SPARC64-NEXT:    sethi 6, %i0
+; SPARC64-NEXT:    xor %i0, -9, %i0
+; SPARC64-NEXT:    add %i0, %fp, %i0
+; SPARC64-NEXT:    stb %g0, [%i0]
 ; SPARC64-NEXT:    stb %g0, [%sp+2183]
 ; SPARC64-NEXT:    !APP
 ; SPARC64-NEXT:  .Ltmp2:
@@ -617,13 +626,19 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC-SPILL-O7-LABEL: branch_relax_large_frame_o7_spilled:
 ; SPARC-SPILL-O7:         .cfi_startproc
 ; SPARC-SPILL-O7-NEXT:  ! %bb.0:
-; SPARC-SPILL-O7-NEXT:    sethi 8, %g1
+; SPARC-SPILL-O7-NEXT:    sethi 16, %g1
 ; SPARC-SPILL-O7-NEXT:    xor %g1, -104, %g1
 ; SPARC-SPILL-O7-NEXT:    save %sp, %g1, %sp
 ; SPARC-SPILL-O7-NEXT:    .cfi_def_cfa_register %fp
 ; SPARC-SPILL-O7-NEXT:    .cfi_window_save
 ; SPARC-SPILL-O7-NEXT:    .cfi_register %o7, %i7
 ; SPARC-SPILL-O7-NEXT:    mov %i0, %o7
+; SPARC-SPILL-O7-NEXT:    st %o7, [%fp+-4] ! 4-byte Folded Spill
+; SPARC-SPILL-O7-NEXT:    sethi 8, %o7
+; SPARC-SPILL-O7-NEXT:    xor %o7, -8, %o7
+; SPARC-SPILL-O7-NEXT:    add %o7, %fp, %o7
+; SPARC-SPILL-O7-NEXT:    stb %g0, [%o7]
+; SPARC-SPILL-O7-NEXT:    ld [%fp+-4], %o7 ! 4-byte Folded Reload
 ; SPARC-SPILL-O7-NEXT:    stb %g0, [%sp+96]
 ; SPARC-SPILL-O7-NEXT:    cmp %o7, 0
 ; SPARC-SPILL-O7-NEXT:    !APP
@@ -658,13 +673,19 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC64-SPILL-O7-LABEL: branch_relax_large_frame_o7_spilled:
 ; SPARC64-SPILL-O7:         .cfi_startproc
 ; SPARC64-SPILL-O7-NEXT:  ! %bb.0:
-; SPARC64-SPILL-O7-NEXT:    sethi 8, %g1
+; SPARC64-SPILL-O7-NEXT:    sethi 16, %g1
 ; SPARC64-SPILL-O7-NEXT:    xor %g1, -144, %g1
 ; SPARC64-SPILL-O7-NEXT:    save %sp, %g1, %sp
 ; SPARC64-SPILL-O7-NEXT:    .cfi_def_cfa_register %fp
 ; SPARC64-SPILL-O7-NEXT:    .cfi_window_save
 ; SPARC64-SPILL-O7-NEXT:    .cfi_register %o7, %i7
 ; SPARC64-SPILL-O7-NEXT:    mov %i0, %o7
+; SPARC64-SPILL-O7-NEXT:    stx %o7, [%fp+2039] ! 8-byte Folded Spill
+; SPARC64-SPILL-O7-NEXT:    sethi 6, %o7
+; SPARC64-SPILL-O7-NEXT:    xor %o7, -9, %o7
+; SPARC64-SPILL-O7-NEXT:    add %o7, %fp, %o7
+; SPARC64-SPILL-O7-NEXT:    stb %g0, [%o7]
+; SPARC64-SPILL-O7-NEXT:    ldx [%fp+2039], %o7 ! 8-byte Folded Reload
 ; SPARC64-SPILL-O7-NEXT:    stb %g0, [%sp+2183]
 ; SPARC64-SPILL-O7-NEXT:    cmp %o7, 0
 ; SPARC64-SPILL-O7-NEXT:    !APP
@@ -696,7 +717,9 @@ define i32 @branch_relax_large_frame_o7_spilled(i32 %in) {
 ; SPARC64-SPILL-O7-NEXT:    ret
 ; SPARC64-SPILL-O7-NEXT:    restore %g0, %o7, %o0
   %buf = alloca [8192 x i8], align 8
+  %pad = alloca [8192 x i8], align 8
   store volatile i8 0, ptr %buf
+  store volatile i8 0, ptr %pad
   %tst = icmp eq i32 %in, 0
   %rett = call i32 asm sideeffect "call .+8\0Anop", "={o7}"()
   %retf = call i32 asm sideeffect "clr %i0", "={i0}"()
