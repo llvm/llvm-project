@@ -66,6 +66,7 @@
 #include "SymbolTable.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
+#include "Target.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -237,6 +238,18 @@ static Defined *getComparableDef(Symbol &sym) {
   return d && !d->scriptDefined && !d->isPreemptible ? d : nullptr;
 }
 
+// Read the relocation addend, including implicit (in-place) addends for REL
+// relocations. Only used for MergeInputSection targets, where the addend is
+// needed to look up the deduplicated piece offset.
+template <class RelTy>
+static uint64_t getRelocAddend(Ctx &ctx, const InputSection &sec,
+                               const RelTy &rel) {
+  if constexpr (RelTy::HasAddend)
+    return rel.r_addend;
+  return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
+                                       rel.getType(ctx.arg.isMips64EL));
+}
+
 // A section symbol's addend is not validated until getSymVA. Return nullopt
 // to conservatively disable folding for such an out-of-range offset.
 static std::optional<uint64_t> getMergeOffset(const Defined &d,
@@ -301,8 +314,8 @@ bool ICF<ELFT>::constantEq(const InputSection *secA, Relocs<RelTy> ra,
     if (x->getParent() != y->getParent())
       return false;
 
-    auto offA = getMergeOffset(*da, addA);
-    if (!offA || offA != getMergeOffset(*db, addB))
+    auto offA = getMergeOffset(*da, getRelocAddend(ctx, *secA, *rai));
+    if (!offA || offA != getMergeOffset(*db, getRelocAddend(ctx, *secB, *rbi)))
       return false;
   }
 
@@ -328,7 +341,8 @@ void ICF<ELFT>::hashRelocs(const InputSection &sec, uint64_t &h,
       continue;
     }
     if (isa_and_nonnull<MergeInputSection>(d->section)) {
-      h = mix(h, getMergeOffset(*d, addend).value_or(-1));
+      h = mix(h,
+              getMergeOffset(*d, getRelocAddend(ctx, sec, rel)).value_or(-1));
       continue;
     }
     h = mix(h, d->value + addend);
