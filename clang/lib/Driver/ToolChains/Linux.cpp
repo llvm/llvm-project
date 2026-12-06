@@ -887,14 +887,12 @@ void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
       Args.hasArg(options::OPT_no_hip_rt) || Args.hasArg(options::OPT_r))
     return;
 
-  // On Debian and derivatives, the ROCm runtime ships under
-  // <rocm>/lib/<multiarch-triple>/ (e.g. /usr/lib/x86_64-linux-gnu/) rather
-  // than <rocm>/lib/. Prefer the multiarch subdir when libamdhip64.so lives
-  // there, so the absolute path emitted below, the -L search path, and any
-  // -rpath all resolve to a real file. Non-multiarch layouts (Fedora, Arch,
-  // /opt/rocm, etc.) are unaffected: the probe short-circuits when the
-  // multiarch subdir does not contain libamdhip64.so.
+  // Debian multiarch packages install libamdhip64.so under
+  // <rocm>/lib/<multiarch-triple>/ instead of <rocm>/lib/. Use that directory
+  // when the library exists there, so the library path, -L and -rpath point
+  // to a real file.
   SmallString<0> HIPLibPath;
+  llvm::SmallVector<std::pair<StringRef, StringRef>> Libraries;
   if (ActiveKinds & Action::OFK_HIP) {
     HIPLibPath = RocmInstallation->getLibPath();
     std::string MultiarchTriple =
@@ -903,15 +901,12 @@ void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
     llvm::sys::path::append(MultiarchProbe, MultiarchTriple, "libamdhip64.so");
     if (getVFS().exists(MultiarchProbe))
       llvm::sys::path::append(HIPLibPath, MultiarchTriple);
-  }
-
-  llvm::SmallVector<std::pair<StringRef, StringRef>> Libraries;
-  if (ActiveKinds & Action::OFK_HIP)
     Libraries.emplace_back(HIPLibPath, "libamdhip64.so");
-  else if ((ActiveKinds & Action::OFK_SYCL) &&
-           !Args.hasArg(options::OPT_nolibsycl))
+  } else if ((ActiveKinds & Action::OFK_SYCL) &&
+             !Args.hasArg(options::OPT_nolibsycl)) {
     Libraries.emplace_back(SYCLInstallation->getSYCLRTLibPath(),
                            "libLLVMSYCL.so");
+  }
 
   for (auto [Path, Library] : Libraries) {
     if (Args.hasFlag(options::OPT_frtlib_add_rpath,
