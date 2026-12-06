@@ -583,8 +583,8 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
-      .customFor(HasSSE41, {v16s8, v4s32})
       .customFor(HasSSE2, {v8s16})
+      .customFor(HasSSE41, {v16s8, v4s32})
       .customFor(HasSSE41 && Is64Bit, {v2s64})
       .unsupported();
 
