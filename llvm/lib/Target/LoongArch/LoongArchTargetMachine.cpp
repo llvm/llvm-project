@@ -48,6 +48,7 @@ LLVMInitializeLoongArchTarget() {
   initializeLoongArchExpandAtomicPseudoLegacyPass(*PR);
   initializeLoongArchLateBranchOptLegacyPass(*PR);
   initializeLoongArchFoldMemOffsetLegacyPass(*PR);
+  initializeLoongArchPostRAFoldLoadOffsetLegacyPass(*PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
@@ -203,7 +204,11 @@ LoongArchTargetMachine::getTargetTransformInfo(const Function &F) const {
   return TargetTransformInfo(std::make_unique<LoongArchTTIImpl>(this, F));
 }
 
-void LoongArchPassConfig::addPreEmitPass() { addPass(&BranchRelaxationPassID); }
+void LoongArchPassConfig::addPreEmitPass() {
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createLoongArchPostRAFoldLoadOffsetLegacyPass());
+  addPass(&BranchRelaxationPassID);
+}
 
 void LoongArchPassConfig::addPreEmitPass2() {
   addPass(createLoongArchExpandPseudoLegacyPass());

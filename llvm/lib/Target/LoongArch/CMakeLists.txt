@@ -37,6 +37,7 @@ add_llvm_target(LoongArchCodeGen
   LoongArchMemoryBarrierOpt.cpp
   LoongArchMergeBaseOffset.cpp
   LoongArchOptWInstrs.cpp
+  LoongArchPostRAFoldLoadOffset.cpp
   LoongArchRegisterInfo.cpp
   LoongArchSelectionDAGInfo.cpp
   LoongArchSubtarget.cpp
