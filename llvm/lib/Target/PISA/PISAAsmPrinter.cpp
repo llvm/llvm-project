@@ -154,8 +154,7 @@ private:
       uint64_t Idx = VI.Initializer.size() - 1;
       VI.Exprs.insert({Idx, GE});
     }
-    void addSplatVector(const Constant *C, LLT ScalarTy,
-                        const APInt &EltVal) {
+    void addSplatVector(const Constant *C, LLT ScalarTy, const APInt &EltVal) {
       assert(EltVal.getBitWidth() <= 64 &&
              "Splat element too wide for uint64_t");
       FixedVectorType *VTy = cast<FixedVectorType>(C->getType());
@@ -503,8 +502,7 @@ void PISAAsmPrinter::updateFuncParamIdxs(PISA::DataTypes &DTs) {
 
     // Sanity check that all function parameter indexes are < the total
     // number of function parameters of that type (recorded in DTs)
-    assert((Info.Idx <
-            DTs.getInfo(NumElts, BitWidth, Info.Type).RegCounter) &&
+    assert((Info.Idx < DTs.getInfo(NumElts, BitWidth, Info.Type).RegCounter) &&
            "function parameter index out of range!");
   }
 }
@@ -521,8 +519,7 @@ void PISAAsmPrinter::collectRegDcls(PISA::RegDcls &Dcls) {
     unsigned BitWidth = TRI->getBitSizeFromRegClass(RC);
     unsigned NumElts = TRI->getNumEltsFromRegClass(RC);
     PISA::TypeInfo &TI = DTs->emplaceInfo(NumElts, BitWidth, Info.Type);
-    PISA::RegEncoder::RegBank Bank =
-        RegMgr->getRegBank(NumElts, BitWidth);
+    PISA::RegEncoder::RegBank Bank = RegMgr->getRegBank(NumElts, BitWidth);
     const char *Prefix =
         RegMgr->getPrefixFromBank(static_cast<PISA::RegManager::RegBank>(Bank));
     Dcls.Regs[std::make_tuple(NumElts, BitWidth, Info.Type)].push_back(
@@ -695,8 +692,7 @@ void PISAAsmPrinter::collectFunctionParameters(PISA::FunctionSignature &Sig) {
   for (const MachineInstr *MI : FuncParamInsts) {
     const MachineOperand &MO = MI->getOperand(0);
     assert(MO.getSubReg() == 0 && "no swizzle allowed on args!");
-    const TargetRegisterClass *RC =
-        MF->getRegInfo().getRegClass(MO.getReg());
+    const TargetRegisterClass *RC = MF->getRegInfo().getRegClass(MO.getReg());
     PISA::FunctionParameter Param;
     unsigned NumElts = TRI->getNumEltsFromRegClass(RC);
     unsigned EltSize = TRI->getBitSizeFromRegClass(RC);
@@ -777,8 +773,7 @@ void PISAAsmPrinter::collectFunctionDirectiveAndName(
 
   for (const std::pair<StringRef, PISA::KernelAttributeType> &MetadataType :
        AvailableKernelMetadataNodeTypes) {
-    MDNode *Node =
-        dyn_cast_or_null<MDNode>(F.getMetadata(MetadataType.first));
+    MDNode *Node = dyn_cast_or_null<MDNode>(F.getMetadata(MetadataType.first));
     if (!Node)
       continue;
     PISA::KernelAttribute &KernelAttr = DN.KernelAttrs.emplace_back();
