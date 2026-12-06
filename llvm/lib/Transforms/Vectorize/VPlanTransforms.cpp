@@ -1696,8 +1696,14 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
     return Def;
   }
 
-  if (match(Def, m_BuildVector()) && all_equal(Def->operands()))
-    return Builder.createNaryOp(VPInstruction::Broadcast, Def->getOperand(0));
+  if (match(Def, m_BuildVector()) && all_equal(Def->operands())) {
+    // As we are converting a build vector to a broadcast, for SLP VPlan I need
+    // to set explicit vector width
+    auto *NewDef = cast<VPInstruction>(
+        Builder.createNaryOp(VPInstruction::Broadcast, Def->getOperand(0)));
+    Def->copyPackingTo(*NewDef);
+    return NewDef;
+  }
 
   // Replace uses of a BuildVector by users that only use its first lane with
   // its first operand directly.
@@ -1791,6 +1797,15 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     assert(Worklist.size() < InitWorklistSize * 2 &&
            "Worklist is growing large, possible cycle?");
     VPSingleDefRecipe *Def = Worklist.pop_back_val();
+
+    // Don't fold or simplify recipes that are used by SLP VPlan.
+    // TODO: Currently only BuildVector is only is capable of passing vector
+    // width to the new folded recipe.
+    //       We should extend this to other recipes that are capable of passing
+    //       vector width to the new folded recipe.
+    if (Def->hasExplicitVectorWidth() && !match(Def, m_BuildVector()))
+      continue;
+
     Builder.setInsertPoint(Def);
     VPSingleDefRecipe *New = combineRecipe(Plan, Def, Builder);
     if (!New)
@@ -2339,7 +2354,9 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
     hash_code Result = hash_combine(
         Def->getVPRecipeID(), vputils::getOpcodeOrIntrinsicID(Def),
         getGEPSourceElementType(Def), Def->getScalarType(),
-        vputils::isSingleScalar(Def), hash_combine_range(Def->operands()));
+        vputils::isSingleScalar(Def), hash_combine_range(Def->operands()),
+        Def->getExplicitVectorWidth(),
+        hash_combine_range(Def->getLanePermute()));
     if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(Def))
       if (RFlags->hasPredicate())
         return hash_combine(Result, RFlags->getPredicate());
@@ -2363,7 +2380,9 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
             vputils::getOpcodeOrIntrinsicID(R) ||
         getGEPSourceElementType(L) != getGEPSourceElementType(R) ||
         vputils::isSingleScalar(L) != vputils::isSingleScalar(R) ||
-        !equal(L->operands(), R->operands()))
+        !equal(L->operands(), R->operands()) ||
+        L->getExplicitVectorWidth() != R->getExplicitVectorWidth() ||
+        !equal(L->getLanePermute(), R->getLanePermute()))
       return false;
     assert(vputils::getOpcodeOrIntrinsicID(L) &&
            vputils::getOpcodeOrIntrinsicID(R) &&
@@ -2499,7 +2518,7 @@ static bool cannotHoistOrSinkRecipe(VPRecipeBase &R, VPBasicBlock *FirstBB,
 }
 
 /// Move loop-invariant recipes out of the vector loop region in \p Plan.
-static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
+void VPlanTransforms::licm(VPlan &Plan, const VPDominatorTree &VPDT) {
   VPBasicBlock *Preheader = Plan.getVectorPreheader();
 
   // Hoist any loop invariant recipes from the vector loop region to the
@@ -2796,6 +2815,11 @@ void VPlanTransforms::optimize(VPlan &Plan) {
   VPDominatorTree VPDT(Plan);
   RUN_VPLAN_PASS(licm, Plan, VPDT);
   RUN_VPLAN_PASS(cse, Plan, VPDT);
+  RUN_VPLAN_PASS(removeDeadRecipes, Plan);
+}
+
+void VPlanTransforms::prepareSLPSubstrate(VPlan &Plan) {
+  RUN_VPLAN_PASS(legalizeAndOptimizeInductions, Plan);
   RUN_VPLAN_PASS(removeDeadRecipes, Plan);
 }
 

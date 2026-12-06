@@ -534,6 +534,29 @@ public:
   /// Set the recipe's debug location to \p NewDL.
   void setDebugLoc(DebugLoc NewDL) { DL = NewDL; }
 
+  unsigned getExplicitVectorWidth() const { return ExplicitVectorWidth; }
+  bool hasExplicitVectorWidth() const { return ExplicitVectorWidth != 0; }
+  void setExplicitVectorWidth(unsigned Width) { ExplicitVectorWidth = Width; }
+
+  /// This returns the vector width of the recipe, if it has an explicit vector
+  /// or else returns the vector width of the plan.
+  ElementCount getVectorWidth(ElementCount VF) const {
+    return hasExplicitVectorWidth()
+               ? ElementCount::getFixed(getExplicitVectorWidth())
+               : VF;
+  }
+
+  ArrayRef<int> getLanePermute() const { return LanePermute; }
+  bool hasLanePermute() const { return !LanePermute.empty(); }
+  void setLanePermute(ArrayRef<int> Mask) {
+    LanePermute.assign(Mask.begin(), Mask.end());
+  }
+
+  void copyPackingTo(VPRecipeBase &Other) const {
+    Other.setExplicitVectorWidth(getExplicitVectorWidth());
+    Other.setLanePermute(getLanePermute());
+  }
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Dump the recipe to stderr (for debugging).
   void dump() const;
@@ -546,6 +569,21 @@ public:
 private:
   /// Subclass identifier (for isa/dyn_cast).
   const VPRecipeTy SubclassID;
+
+  /// Width of a packaged operation inside this recipe performs in SLP VPlan.
+  /// Recipes takes their vector width from the plan VF
+  /// but in case of SLP packaged operations, the width can differ over the loop
+  /// body. In case of SLP VPlan same recipes can have different widths over the
+  /// loop body. ExplicitVectorWidth == 0 means no explicit vector width is set,
+  /// use the plan VF
+  unsigned ExplicitVectorWidth = 0;
+
+  /// Shuffle mask for a packed recipe whose lanes are not in memory order.
+  /// Generally a wide load recipe holds the start of the lowest address and
+  /// keeps adding the offset of rest of lanes. But in the case of SLP packaged
+  /// operations, the permutation can differ over the loop body This is used by
+  /// a packaged load, store, or shuffle and ignored royally by other recipes
+  SmallVector<int, 4> LanePermute;
 
 protected:
   /// Compute the cost of this recipe either using a recipe's specialized
@@ -1508,6 +1546,9 @@ public:
                           Name, ResultTy, *this, GeneratesSingleScalar);
     if (getUnderlyingValue())
       New->setUnderlyingValue(getUnderlyingInstr());
+
+    copyPackingTo(*New);
+
     return New;
   }
 
@@ -1845,10 +1886,14 @@ public:
   VPWidenRecipe *clone() override { return cloneWithOperands(operands()); }
 
   VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
-    if (auto *UV = getUnderlyingValue())
-      return new VPWidenRecipe(*cast<Instruction>(UV), NewOperands, *this,
-                               *this, getDebugLoc());
-    return new VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc());
+    VPWidenRecipe *NewRecipe =
+        getUnderlyingValue()
+            ? new VPWidenRecipe(*cast<Instruction>(getUnderlyingValue()),
+                                NewOperands, *this, *this, getDebugLoc())
+            : new VPWidenRecipe(Opcode, NewOperands, *this, *this,
+                                getDebugLoc());
+    copyPackingTo(*NewRecipe);
+    return NewRecipe;
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenSC)
@@ -1905,9 +1950,12 @@ public:
   ~VPWidenCastRecipe() override = default;
 
   VPWidenCastRecipe *clone() override {
-    return new VPWidenCastRecipe(Opcode, getOperand(0), getScalarType(),
-                                 cast_or_null<CastInst>(getUnderlyingValue()),
-                                 *this, *this, getDebugLoc());
+    VPWidenCastRecipe *NewRecipe =
+        new VPWidenCastRecipe(Opcode, getOperand(0), getScalarType(),
+                              cast_or_null<CastInst>(getUnderlyingValue()),
+                              *this, *this, getDebugLoc());
+    copyPackingTo(*NewRecipe);
+    return NewRecipe;
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenCastSC)
@@ -2263,9 +2311,11 @@ public:
   ~VPWidenGEPRecipe() override = default;
 
   VPWidenGEPRecipe *clone() override {
-    return new VPWidenGEPRecipe(
+    VPWidenGEPRecipe *NewRecipe = new VPWidenGEPRecipe(
         getSourceElementType(), operands(), *this, getDebugLoc(),
         cast_or_null<GetElementPtrInst>(getUnderlyingValue()));
+    copyPackingTo(*NewRecipe);
+    return NewRecipe;
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenGEPSC)
@@ -3485,9 +3535,11 @@ public:
   VPReplicateRecipe *clone() override { return cloneWithOperands(operands()); }
 
   VPReplicateRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
-    return new VPReplicateRecipe(
+    auto *NewRecipe = new VPReplicateRecipe(
         getUnderlyingInstr(), NewOperands, IsSingleScalar,
         isPredicated() ? getMask() : nullptr, *this, *this, getDebugLoc());
+    copyPackingTo(*NewRecipe);
+    return NewRecipe;
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPReplicateSC)
@@ -3895,9 +3947,11 @@ struct LLVM_ABI_FOR_TEST VPWidenLoadRecipe final : public VPSingleDefRecipe,
   }
 
   VPWidenLoadRecipe *clone() override {
-    return new VPWidenLoadRecipe(cast<LoadInst>(Ingredient), getAddr(),
-                                 getMask(), Consecutive, getAlign(), *this,
-                                 getDebugLoc());
+    auto *NewRecipe = new VPWidenLoadRecipe(cast<LoadInst>(Ingredient),
+                                            getAddr(), getMask(), Consecutive,
+                                            getAlign(), *this, getDebugLoc());
+    copyPackingTo(*NewRecipe);
+    return NewRecipe;
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenLoadSC);
@@ -3910,9 +3964,7 @@ struct LLVM_ABI_FOR_TEST VPWidenLoadRecipe final : public VPSingleDefRecipe,
 
   /// Return the cost of this VPWidenLoadRecipe.
   InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override {
-    return VPWidenMemoryRecipe::computeCost(VF, Ctx);
-  }
+                              VPCostContext &Ctx) const override;
 
   /// Returns true if the recipe only uses the first lane of operand \p Op.
   bool usesFirstLaneOnly(const VPValue *Op) const override {
@@ -4002,9 +4054,11 @@ struct LLVM_ABI_FOR_TEST VPWidenStoreRecipe final : public VPRecipeBase,
   }
 
   VPWidenStoreRecipe *clone() override {
-    return new VPWidenStoreRecipe(cast<StoreInst>(Ingredient), getAddr(),
-                                  getStoredValue(), getMask(), Consecutive,
-                                  getAlign(), *this, getDebugLoc());
+    auto *NewRecipe = new VPWidenStoreRecipe(
+        cast<StoreInst>(Ingredient), getAddr(), getStoredValue(), getMask(),
+        Consecutive, getAlign(), *this, getDebugLoc());
+    copyPackingTo(*NewRecipe);
+    return NewRecipe;
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenStoreSC);
@@ -4017,9 +4071,7 @@ struct LLVM_ABI_FOR_TEST VPWidenStoreRecipe final : public VPRecipeBase,
 
   /// Return the cost of this VPWidenStoreRecipe.
   InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override {
-    return VPWidenMemoryRecipe::computeCost(VF, Ctx);
-  }
+                              VPCostContext &Ctx) const override;
 
   /// Returns true if the recipe only uses the first lane of operand \p Op.
   bool usesFirstLaneOnly(const VPValue *Op) const override {
@@ -4950,6 +5002,18 @@ class VPlan {
   /// any UF.
   SmallSetVector<unsigned, 2> UFs;
 
+  /// True when the plan is packed by VPlan BasicSLP and its VF stays as 1.
+  /// The vector width starts living in trhe recipes, not the plan
+  bool IsSLPPlan = false;
+
+  /// Unroll factor already applied to the body before packing.
+  /// This is also to restrict unrollByUF to not apply again.
+  /// PrebuildUF == 1 loop body is one iteration of the original loop.
+  unsigned PrebuiltUF = 1;
+
+  /// To indicate SLP packing relied on runtime alias checks
+  bool NeedsRTChecks = false;
+
   /// Holds the name of the VPlan, for printing.
   std::string Name;
 
@@ -5171,6 +5235,16 @@ public:
            "Plan with scalar VF should only have a single VF");
     return HasScalarVFOnly;
   }
+
+  void setSLPPlan() { IsSLPPlan = true; }
+  bool isSLPPlan() const { return IsSLPPlan; }
+
+  void setPrebuiltUF(unsigned UF) { PrebuiltUF = UF; }
+  unsigned getPrebuiltUF() const { return PrebuiltUF; }
+  bool hasPrebuiltUF() const { return PrebuiltUF > 1; }
+
+  void setNeedsRuntimeChecks() { NeedsRTChecks = true; }
+  bool needsRuntimeChecks() const { return NeedsRTChecks; }
 
   bool hasUF(unsigned UF) const { return UFs.empty() || UFs.contains(UF); }
 

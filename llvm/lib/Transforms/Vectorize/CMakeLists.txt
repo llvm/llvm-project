@@ -40,6 +40,7 @@ add_llvm_component_library(LLVMVectorize
   VectorizeOptions.cpp
   VPlan.cpp
   VPlanAnalysis.cpp
+  VPlanBasicSLP.cpp
   VPlanConstruction.cpp
   VPlanDominatorTree.cpp
   VPlanEVLTailFolding.cpp

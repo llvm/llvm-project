@@ -80,6 +80,8 @@ defm : BoolField<"enable-loadstore-runtime-interleave", "true",
 // predication, or in order to mask away gaps.
 defm : OptionalBoolField<"enable-masked-interleaved-mem-accesses",
   "Enable vectorization on masked interleaved memory accesses in a loop">;
+defm : BoolField<"enable-vplan-basic-slp", "false",
+  "Pack scalar operations of Vplan with basic SLP">;
 defm : BoolField<"enable-vplan-native-path", "false",
   "Enable VPlan-native vectorization path with support for outer loop vectorization">;
 defm : OptionalEnumField<"epilogue-tail-folding-policy", "TailFoldingPolicyTy", "dont-fold-tail,prefer-fold-tail",
@@ -144,10 +146,16 @@ defm : ValueField<"vectorizer-min-trip-count", "unsigned", "16",
 // VPlan-native vectorization path. It must be used in conjuction with
 // -enable-vplan-native-path. -vplan-verify-hcfg can also be used to enable the
 // verification of the H-CFGs built.
+defm : ValueField<"vplan-basic-slp-max-depth", "unsigned", "8",
+  "Maximum depth of the tree built by basic SLP on VPlan. Bundles deeper than this become gathers">;
+defm : ValueField<"vplan-basic-slp-max-schedule-moves", "unsigned", "4",
+  "Number of recipes basic SLP on VPlan may move out of the way, per bundle lane, to make a bundle emittable at a single point">;
 defm : BoolField<"vplan-build-outerloop-stress-test", "false",
   "Build VPlan for every supported loop nest in the function and bail out right after the build (stress test the VPlan H-CFG construction in the VPlan-native vectorization path)">;
 defm : BoolField<"vplan-outer-loop-legality-checks", "false",
   "Check that the memory accesses of outer loops are safe to vectorize, instead of trusting the explicit vectorization pragma">;
+defm : ValueField<"vplan-slp-over-vplan0-unroll", "unsigned", "1",
+  "Unroll a VPlan before basic SLP packs within the body">;
 let Condition = AssertsOnly in {
 defm : ListField<"vplan-print-after", "StringRef",
   "Print VPlans after specified VPlan transformations (regexp)">;

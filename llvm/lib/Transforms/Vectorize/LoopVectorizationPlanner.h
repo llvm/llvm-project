@@ -36,6 +36,7 @@ class GeneratedRTChecks;
 
 namespace llvm {
 
+class AAResults;
 class BranchProbabilityInfo;
 class LoopInfo;
 class DominatorTree;
@@ -90,9 +91,10 @@ void reportVectorizationInfo(const StringRef Msg, const StringRef ORETag,
                              DebugLoc DL = {});
 
 /// Report successful vectorization of the loop. In case an outer loop is
-/// vectorized, prepend "outer" to the vectorization remark.
+/// vectorized, prepend "outer" to the vectorization remark. 
+/// If IsSLP is set, the loop was packed by VPlan SLP and the remark says so.
 void reportVectorization(OptimizationRemarkEmitter *ORE, Loop *TheLoop,
-                         ElementCount VFWidth, unsigned IC);
+                         ElementCount VFWidth, unsigned IC, bool IsSLP = false);
 
 } // namespace LoopVectorizationUtils
 
@@ -902,6 +904,10 @@ class LoopVectorizationPlanner {
   /// Target Library Info.
   const TargetLibraryInfo *TLI;
 
+  /// Alias analysis is needed by SLP Plan to decide whether it can sink or
+  /// hoist instructions.
+  AAResults *AA = nullptr;
+
   /// Target Transform Info.
   const TargetTransformInfo &TTI;
 
@@ -952,7 +958,8 @@ class LoopVectorizationPlanner {
 public:
   LoopVectorizationPlanner(
       Loop *L, LoopInfo *LI, DominatorTree *DT, const TargetLibraryInfo *TLI,
-      const TargetTransformInfo &TTI, LoopVectorizationLegality *Legal,
+      AAResults *AA, const TargetTransformInfo &TTI,
+      LoopVectorizationLegality *Legal,
       std::unique_ptr<LoopVectorizationCostModel> CM,
       VFSelectionContext &Config, PredicatedScalarEvolution &PSE,
       OptimizationRemarkEmitter *ORE,
@@ -1030,9 +1037,11 @@ public:
 
   /// Look through the existing plans and return true if we have one with
   /// vectorization factor \p VF.
+  /// Although SLP Plan has VF 1, it is not considered a plan with VF 1.
   bool hasPlanWithVF(ElementCount VF) const {
-    return any_of(VPlans,
-                  [&](const VPlanPtr &Plan) { return Plan->hasVF(VF); });
+    return any_of(VPlans, [&](const VPlanPtr &Plan) {
+      return !Plan->isSLPPlan() && Plan->hasVF(VF);
+    });
   }
 
   /// Test a \p Predicate on a \p Range of VF's. Return the value of applying

@@ -298,7 +298,12 @@ void UnrollState::unrollRecipeByUF(VPRecipeBase &R) {
   // VPInstructions with side-effects must be unrolled for all parts, regardless
   // of how (or whether) their result is used.
   if (auto *VPI = dyn_cast<VPInstruction>(&R)) {
-    if (!VPI->mayHaveSideEffects() && vputils::onlyFirstPartUsed(VPI)) {
+    auto *I = dyn_cast_or_null<Instruction>(VPI->getUnderlyingValue());
+    bool HasNoWritesOrSideEffects =
+        !I || (!I->mayWriteToMemory() && !I->mayHaveSideEffects());
+
+    if (!VPI->mayHaveSideEffects() && HasNoWritesOrSideEffects &&
+        vputils::onlyFirstPartUsed(VPI)) {
       addUniformForAllParts(VPI);
       return;
     }
