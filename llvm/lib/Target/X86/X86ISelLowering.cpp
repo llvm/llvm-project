@@ -49794,14 +49794,17 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
       }
       // Otherwise blend in v8i16 (not v8f16) since a v8f16 VSELECT can fail to
       // select on some subtargets
-      SDValue Mask =
-          DAG.getNegative(DAG.getZExtOrTrunc(Cond, DL, MVT::i16), DL, MVT::i16);
-      SDValue VMask = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v8i16, Mask);
-      SDValue VSel =
-          DAG.getSelect(DL, MVT::v8i16, VMask, DAG.getBitcast(MVT::v8i16, VLHS),
-                        DAG.getBitcast(MVT::v8i16, VRHS));
-      SDValue Res = DAG.getExtractVectorElt(DL, MVT::i16, VSel, 0);
-      return DAG.getBitcast(VT, Res);
+      if (DCI.isBeforeLegalizeOps() || Subtarget.hasSSE41()) {
+        SDValue Mask = DAG.getNegative(DAG.getZExtOrTrunc(Cond, DL, MVT::i16),
+                                       DL, MVT::i16);
+        SDValue VMask =
+            DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v8i16, Mask);
+        SDValue VSel = DAG.getSelect(DL, MVT::v8i16, VMask,
+                                     DAG.getBitcast(MVT::v8i16, VLHS),
+                                     DAG.getBitcast(MVT::v8i16, VRHS));
+        SDValue Res = DAG.getExtractVectorElt(DL, MVT::i16, VSel, 0);
+        return DAG.getBitcast(VT, Res);
+      }
     }
   }
 
