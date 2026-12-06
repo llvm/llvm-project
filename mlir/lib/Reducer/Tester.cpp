@@ -28,8 +28,14 @@ Tester::isInteresting(Operation *topOp) const {
   // The reduced module should always be vaild, or we may end up retaining the
   // error message by an invalid case. Besides, an invalid module may not be
   // able to print properly.
-  if (failed(verify(topOp)))
-    return std::make_pair(Interestingness::False, /*size=*/0);
+  // Many variants are invalid (e.g., an op was erased while its result was
+  // still in use). That is expected so don't print their verifier errors.
+  {
+    ScopedDiagnosticHandler silenceVerifier(
+        topOp->getContext(), [](Diagnostic &) { return success(); });
+    if (failed(verify(topOp)))
+      return std::make_pair(Interestingness::False, /*size=*/0);
+  }
 
   SmallString<128> filepath;
   int fd;
