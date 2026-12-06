@@ -118,44 +118,38 @@ define amdgpu_kernel void @multi_if_break_loop(i32 %arg) #0 {
 ; OPT-NEXT:    [[TMP:%.*]] = sub i32 [[ID]], [[ARG]]
 ; OPT-NEXT:    br label %[[BB1:.*]]
 ; OPT:       [[BB1]]:
-; OPT-NEXT:    [[PHI_BROKEN:%.*]] = phi i64 [ [[TMP4:%.*]], %[[FLOW4:.*]] ], [ 0, %[[BB]] ]
-; OPT-NEXT:    [[LSR_IV:%.*]] = phi i32 [ poison, %[[BB]] ], [ [[TMP2:%.*]], %[[FLOW4]] ]
-; OPT-NEXT:    [[TMP2]] = add i32 [[LSR_IV]], 1
-; OPT-NEXT:    [[CMP0:%.*]] = icmp slt i32 [[TMP2]], 0
+; OPT-NEXT:    [[PHI_BROKEN:%.*]] = phi i64 [ [[TMP4:%.*]], %[[FLOW2:.*]] ], [ 0, %[[BB]] ]
+; OPT-NEXT:    [[LSR_IV:%.*]] = phi i32 [ poison, %[[BB]] ], [ [[LSR_IV_NEXT:%.*]], %[[FLOW2]] ]
+; OPT-NEXT:    [[LSR_IV_NEXT]] = add i32 [[LSR_IV]], 1
+; OPT-NEXT:    [[CMP0:%.*]] = icmp slt i32 [[LSR_IV_NEXT]], 0
 ; OPT-NEXT:    [[LOAD0:%.*]] = load volatile i32, ptr addrspace(1) poison, align 4
-; OPT-NEXT:    br label %[[NODEBLOCK:.*]]
-; OPT:       [[NODEBLOCK]]:
-; OPT-NEXT:    [[PIVOT:%.*]] = icmp sge i32 [[LOAD0]], 1
-; OPT-NEXT:    br i1 [[PIVOT]], label %[[LEAFBLOCK1:.*]], label %[[FLOW:.*]]
+; OPT-NEXT:    br label %[[LEAFBLOCK1:.*]]
 ; OPT:       [[LEAFBLOCK1]]:
-; OPT-NEXT:    [[SWITCHLEAF2:%.*]] = icmp eq i32 [[LOAD0]], 1
-; OPT-NEXT:    br i1 [[SWITCHLEAF2]], label %[[CASE1:.*]], label %[[FLOW3:.*]]
-; OPT:       [[FLOW3]]:
-; OPT-NEXT:    [[TMP1:%.*]] = phi i1 [ [[CMP2:%.*]], %[[CASE1]] ], [ true, %[[LEAFBLOCK1]] ]
+; OPT-NEXT:    [[SWITCHLEAF2:%.*]] = icmp ne i32 [[LOAD0]], 0
+; OPT-NEXT:    br i1 [[SWITCHLEAF2]], label %[[LEAFBLOCK:.*]], label %[[FLOW:.*]]
+; OPT:       [[LEAFBLOCK]]:
+; OPT-NEXT:    [[SWITCHLEAF:%.*]] = icmp eq i32 [[LOAD0]], 1
+; OPT-NEXT:    br i1 [[SWITCHLEAF]], label %[[CASE1:.*]], label %[[FLOW1:.*]]
+; OPT:       [[FLOW1]]:
+; OPT-NEXT:    [[TMP0:%.*]] = phi i1 [ [[CMP2:%.*]], %[[CASE1]] ], [ true, %[[LEAFBLOCK]] ]
 ; OPT-NEXT:    br label %[[FLOW]]
-; OPT:       [[LEAFBLOCK:.*]]:
-; OPT-NEXT:    [[SWITCHLEAF:%.*]] = icmp eq i32 [[LOAD0]], 0
-; OPT-NEXT:    br i1 [[SWITCHLEAF]], label %[[CASE0:.*]], label %[[FLOW5:.*]]
-; OPT:       [[FLOW4]]:
-; OPT-NEXT:    [[TMP3:%.*]] = phi i1 [ [[TMP10:%.*]], %[[FLOW5]] ], [ [[TMP7:%.*]], %[[FLOW]] ]
-; OPT-NEXT:    [[TMP4]] = call i64 @llvm.amdgcn.if.break.i64(i1 [[TMP3]], i64 [[PHI_BROKEN]])
-; OPT-NEXT:    [[TMP5:%.*]] = call i1 @llvm.amdgcn.loop.i64(i64 [[TMP4]])
-; OPT-NEXT:    br i1 [[TMP5]], label %[[BB9:.*]], label %[[BB1]]
-; OPT:       [[CASE0]]:
+; OPT:       [[CASE0:.*]]:
 ; OPT-NEXT:    [[LOAD1:%.*]] = load volatile i32, ptr addrspace(1) poison, align 4
 ; OPT-NEXT:    [[CMP1:%.*]] = icmp sge i32 [[TMP]], [[LOAD1]]
-; OPT-NEXT:    br label %[[FLOW5]]
+; OPT-NEXT:    br label %[[FLOW2]]
 ; OPT:       [[FLOW]]:
-; OPT-NEXT:    [[TMP7]] = phi i1 [ [[TMP1]], %[[FLOW3]] ], [ true, %[[NODEBLOCK]] ]
-; OPT-NEXT:    [[TMP8:%.*]] = phi i1 [ false, %[[FLOW3]] ], [ true, %[[NODEBLOCK]] ]
-; OPT-NEXT:    br i1 [[TMP8]], label %[[LEAFBLOCK]], label %[[FLOW4]]
+; OPT-NEXT:    [[TMP1:%.*]] = phi i1 [ [[TMP0]], %[[FLOW1]] ], [ true, %[[LEAFBLOCK1]] ]
+; OPT-NEXT:    [[TMP2:%.*]] = phi i1 [ false, %[[FLOW1]] ], [ true, %[[LEAFBLOCK1]] ]
+; OPT-NEXT:    br i1 [[TMP2]], label %[[CASE0]], label %[[FLOW2]]
 ; OPT:       [[CASE1]]:
 ; OPT-NEXT:    [[LOAD2:%.*]] = load volatile i32, ptr addrspace(1) poison, align 4
 ; OPT-NEXT:    [[CMP2]] = icmp sge i32 [[TMP]], [[LOAD2]]
-; OPT-NEXT:    br label %[[FLOW3]]
-; OPT:       [[FLOW5]]:
-; OPT-NEXT:    [[TMP10]] = phi i1 [ [[CMP1]], %[[CASE0]] ], [ [[TMP7]], %[[LEAFBLOCK]] ]
-; OPT-NEXT:    br label %[[FLOW4]]
+; OPT-NEXT:    br label %[[FLOW1]]
+; OPT:       [[FLOW2]]:
+; OPT-NEXT:    [[TMP3:%.*]] = phi i1 [ [[CMP1]], %[[CASE0]] ], [ [[TMP1]], %[[FLOW]] ]
+; OPT-NEXT:    [[TMP4]] = call i64 @llvm.amdgcn.if.break.i64(i1 [[TMP3]], i64 [[PHI_BROKEN]])
+; OPT-NEXT:    [[TMP5:%.*]] = call i1 @llvm.amdgcn.loop.i64(i64 [[TMP4]])
+; OPT-NEXT:    br i1 [[TMP5]], label %[[BB9:.*]], label %[[BB1]]
 ; OPT:       [[BB9]]:
 ; OPT-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP4]])
 ; OPT-NEXT:    ret void
@@ -174,19 +168,18 @@ define amdgpu_kernel void @multi_if_break_loop(i32 %arg) #0 {
 ; GCN-NEXT:    s_and_b64 s[4:5], exec, s[4:5]
 ; GCN-NEXT:    s_or_b64 s[0:1], s[4:5], s[0:1]
 ; GCN-NEXT:    s_andn2_b64 exec, exec, s[0:1]
-; GCN-NEXT:    s_cbranch_execz .LBB1_9
+; GCN-NEXT:    s_cbranch_execz .LBB1_8
 ; GCN-NEXT:  .LBB1_2: ; %bb1
 ; GCN-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GCN-NEXT:    buffer_load_dword v1, off, s[0:3], 0 glc
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NEXT:    s_mov_b64 s[4:5], -1
-; GCN-NEXT:    s_mov_b64 s[6:7], -1
-; GCN-NEXT:    v_readfirstlane_b32 s8, v1
-; GCN-NEXT:    s_cmp_lt_i32 s8, 1
+; GCN-NEXT:    v_readfirstlane_b32 s4, v1
+; GCN-NEXT:    s_cmp_eq_u32 s4, 0
 ; GCN-NEXT:    s_cbranch_scc1 .LBB1_6
-; GCN-NEXT:  ; %bb.3: ; %LeafBlock1
+; GCN-NEXT:  ; %bb.3: ; %LeafBlock
 ; GCN-NEXT:    ; in Loop: Header=BB1_2 Depth=1
-; GCN-NEXT:    s_cmp_eq_u32 s8, 1
+; GCN-NEXT:    s_cmp_eq_u32 s4, 1
+; GCN-NEXT:    s_mov_b64 s[4:5], -1
 ; GCN-NEXT:    s_cbranch_scc0 .LBB1_5
 ; GCN-NEXT:  ; %bb.4: ; %case1
 ; GCN-NEXT:    ; in Loop: Header=BB1_2 Depth=1
@@ -196,16 +189,11 @@ define amdgpu_kernel void @multi_if_break_loop(i32 %arg) #0 {
 ; GCN-NEXT:    s_orn2_b64 s[4:5], vcc, exec
 ; GCN-NEXT:  .LBB1_5: ; %Flow3
 ; GCN-NEXT:    ; in Loop: Header=BB1_2 Depth=1
-; GCN-NEXT:    s_mov_b64 s[6:7], 0
-; GCN-NEXT:  .LBB1_6: ; %Flow
-; GCN-NEXT:    ; in Loop: Header=BB1_2 Depth=1
-; GCN-NEXT:    s_and_b64 vcc, exec, s[6:7]
-; GCN-NEXT:    s_cbranch_vccz .LBB1_1
-; GCN-NEXT:  ; %bb.7: ; %LeafBlock
-; GCN-NEXT:    ; in Loop: Header=BB1_2 Depth=1
-; GCN-NEXT:    s_cmp_eq_u32 s8, 0
-; GCN-NEXT:    s_cbranch_scc0 .LBB1_1
-; GCN-NEXT:  ; %bb.8: ; %case0
+; GCN-NEXT:    s_branch .LBB1_1
+; GCN-NEXT:  .LBB1_6: ; in Loop: Header=BB1_2 Depth=1
+; GCN-NEXT:    s_mov_b64 s[4:5], -1
+; GCN-NEXT:    s_cbranch_execz .LBB1_1
+; GCN-NEXT:  ; %bb.7: ; %case0
 ; GCN-NEXT:    ; in Loop: Header=BB1_2 Depth=1
 ; GCN-NEXT:    buffer_load_dword v1, off, s[0:3], 0 glc
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
@@ -213,7 +201,7 @@ define amdgpu_kernel void @multi_if_break_loop(i32 %arg) #0 {
 ; GCN-NEXT:    v_cmp_ge_i32_e32 vcc, v0, v1
 ; GCN-NEXT:    s_or_b64 s[4:5], s[4:5], vcc
 ; GCN-NEXT:    s_branch .LBB1_1
-; GCN-NEXT:  .LBB1_9: ; %bb9
+; GCN-NEXT:  .LBB1_8: ; %bb9
 ; GCN-NEXT:    s_endpgm
 bb:
   %id = call i32 @llvm.amdgcn.workitem.id.x()

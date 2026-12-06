@@ -1,19 +1,25 @@
 ; RUN: opt -passes=lower-switch -S < %s | FileCheck %s
 
-; Test that we don't crash and have a different basic block for each incoming edge.
+; The outer pivot stays. Only leaves that branch to BB2 contribute to its PHI.
 define void @test0(i32 %mode) {
 ; CHECK-LABEL: @test0
 ;
-; CHECK: icmp eq i32 %mode, 4
+; CHECK: icmp slt i32 %mode, 2
+; CHECK-NEXT: label %[[ZERO:LeafBlock[0-9]*]], label %[[TWO:LeafBlock[0-9]*]]
+;
+; CHECK: [[TWO]]:
+; CHECK-NEXT: icmp eq i32 %mode, 2
+; CHECK-NEXT: label %BB3, label %[[FOUR:LeafBlock[0-9]*]]
+;
+; CHECK: [[FOUR]]:
+; CHECK-NEXT: icmp eq i32 %mode, 4
 ; CHECK-NEXT: label %BB3, label %BB2
 ;
-; CHECK: icmp eq i32 %mode, 2
+; CHECK: [[ZERO]]:
+; CHECK-NEXT: icmp eq i32 %mode, 0
 ; CHECK-NEXT: label %BB3, label %BB2
 ;
-; CHECK: icmp eq i32 %mode, 0
-; CHECK-NEXT: label %BB3, label %BB2
-;
-; CHECK: %merge = phi i64 [ 1, %BB3 ], [ 0, %LeafBlock ], [ 0, %LeafBlock1 ], [ 0, %LeafBlock3 ]
+; CHECK: %merge = phi i64 [ 1, %BB3 ], [ 0, %[[FOUR]] ], [ 0, %[[ZERO]] ]{{$}}
 BB1:
   switch i32 %mode, label %BB2 [
     i32 3, label %BB2
@@ -53,9 +59,9 @@ bb2:
 
 bb3:
 ; CHECK-LABEL: bb3
-; CHECK: %tmp = phi i32 [ 1, %NodeBlock ], [ 0, %bb2 ], [ 1, %LeafBlock3 ]
+; CHECK: %tmp = phi i32 [ 1, %NodeBlock ], [ 0, %bb2 ], [ 1, %LeafBlock1 ]
   %tmp = phi i32 [ 1, %bb1 ], [ 0, %bb2 ], [ 1, %bb1 ], [ 1, %bb1 ]
-; CHECK-NEXT: %tmp2 = phi i32 [ 2, %NodeBlock ], [ 2, %LeafBlock3 ], [ 5, %bb2 ]
+; CHECK-NEXT: %tmp2 = phi i32 [ 2, %NodeBlock ], [ 2, %LeafBlock1 ], [ 5, %bb2 ]
   %tmp2 = phi i32 [ 2, %bb1 ], [ 2, %bb1 ], [ 5, %bb2 ], [ 2, %bb1 ]
   br label %exit
 
@@ -213,7 +219,7 @@ lbl2:                                             ; preds = %cleanup, %lbl1
 
 for.cond:                                         ; preds = %cleanup, %cleanup, %lbl2
 ; CHECK: for.cond:
-; CHECK: phi i16 [ undef, %lbl2 ], [ %b.3, %LeafBlock ], [ %b.3, %LeafBlock1 ]{{$}}
+; CHECK: phi i16 [ undef, %lbl2 ], [ %b.3, %LeafBlock ]{{$}}
 ; CHECK: for.cond1:
   %b.2 = phi i16 [ undef, %lbl2 ], [ %b.3, %cleanup ], [ %b.3, %cleanup ]
   br label %for.cond1
