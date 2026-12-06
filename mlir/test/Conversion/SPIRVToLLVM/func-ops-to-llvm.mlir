@@ -52,6 +52,33 @@ spirv.func @const() "Const" {
   spirv.Return
 }
 
+// CHECK-LABEL: llvm.func @dont_inline_pure()
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = read, argMem = read, inaccessibleMem = read, errnoMem = read, targetMem0 = read, targetMem1 = read>
+// CHECK-SAME: no_inline
+spirv.func @dont_inline_pure() "DontInline|Pure" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @inline_const()
+// CHECK-SAME: always_inline
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
+spirv.func @inline_const() "Inline|Const" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @pure_const()
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
+spirv.func @pure_const() "Pure|Const" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @inline_dont_inline()
+// CHECK-NOT: inline
+// CHECK: llvm.return
+spirv.func @inline_dont_inline() "Inline|DontInline" {
+  spirv.Return
+}
+
 // CHECK-LABEL: llvm.func @scalar_types(%arg0: i32, %arg1: i1, %arg2: f64, %arg3: f32)
 spirv.func @scalar_types(%arg0: i32, %arg1: i1, %arg2: f64, %arg3: f32) "None" {
   spirv.Return
