@@ -13,6 +13,7 @@
 
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
 
@@ -667,6 +668,7 @@ static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
 
   // Only refine for normal constants, excluding PPCDoubleDouble.
   if (CLHS.isNormal() && &Semantics != &APFloat::PPCDoubleDouble()) {
+
     int MinExp = APFloat::semanticsMinExponent(Semantics);
     int Precision = static_cast<int>(APFloat::semanticsPrecision(Semantics));
     int ThresholdExp = MinExp + Precision - 1;
@@ -676,6 +678,25 @@ static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
     if (Exponent > ThresholdExp ||
         (Exponent == ThresholdExp && CLHS.getExactLog2Abs() == INT_MIN))
       Known.knownNot(fcSubnormal);
+    
+
+
+      if (RM == llvm::RoundingMode::NearestTiesToEven || RM == llvm::RoundingMode::NearestTiesToAway) {
+
+    // Under 
+    int MaxExp = APFloat::semanticsMaxExponent(Semantics);
+    
+
+    // This is the math here
+    bool no = Exponent < MaxExp - Precision;
+    // Do we need to do more checking here or whatever?
+    // Need to do the math on paper
+    if (Exponent < MaxExp - Precision)
+      Known.knownNot(fcInf);
+      }
+
+
+
   }
 
   return KnownFPClass::applyOutputDenormalMode(Known, Mode);
