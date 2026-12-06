@@ -17,9 +17,8 @@ namespace llvm {
 class LiveRangeShrinkPass : public OptionalPassInfoMixin<LiveRangeShrinkPass> {
 public:
   LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MF, MachineFunctionAnalysisManager &MachineFunctionAM);
+  run(MachineFunction &MF, MachineFunctionAnalysisManager &MFAM);
 };
-
 } // namespace llvm
 
 #endif // LLVM_CODEGEN_LIVERANGESHRINK_H

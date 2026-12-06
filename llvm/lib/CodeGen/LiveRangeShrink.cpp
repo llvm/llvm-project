@@ -36,7 +36,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "lrshrink"
+#define DEBUG_TYPE "lr-shrink"
 
 STATISTIC(NumInstrsHoistedToShrinkLiveRange,
           "Number of instructions hoisted to shrink live range.");
@@ -65,7 +65,7 @@ char LiveRangeShrinkLegacy::ID = 0;
 
 char &llvm::LiveRangeShrinkID = LiveRangeShrinkLegacy::ID;
 
-INITIALIZE_PASS(LiveRangeShrinkLegacy, "lrshrink", "Live Range Shrink Pass",
+INITIALIZE_PASS(LiveRangeShrinkLegacy, DEBUG_TYPE, "Live Range Shrink Pass",
                 false, false)
 
 using InstOrderMap = DenseMap<MachineInstr *, unsigned>;
@@ -271,7 +271,7 @@ bool LiveRangeShrinkLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses
 LiveRangeShrinkPass::run(MachineFunction &MF,
-                         MachineFunctionAnalysisManager &MachineFunctionAM) {
+                         MachineFunctionAnalysisManager &MFAM) {
 
   if (!shrinkLiveRanges(MF))
     return PreservedAnalyses::all();
