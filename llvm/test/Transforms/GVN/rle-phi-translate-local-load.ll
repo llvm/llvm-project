@@ -6,65 +6,35 @@
 ; must stop there instead of reaching %entry with an address that conflicts with
 ; the one coming from %a.
 define ptr @local_load_in_pred(ptr %p, i32 %k, i1 %c) {
-; MDEP-LABEL: define ptr @local_load_in_pred(
-; MDEP-SAME: ptr [[P:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
-; MDEP-NEXT:  [[ENTRY:.*:]]
-; MDEP-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
-; MDEP-NEXT:    call void @use(ptr [[Q0]])
-; MDEP-NEXT:    switch i32 [[K]], label %[[A:.*]] [
-; MDEP-NEXT:      i32 1, label %[[B1:.*]]
-; MDEP-NEXT:      i32 2, label %[[B2:.*]]
-; MDEP-NEXT:    ]
-; MDEP:       [[B1]]:
-; MDEP-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q0]], i64 16
-; MDEP-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
-; MDEP-NEXT:    call void @use(ptr [[V1]])
-; MDEP-NEXT:    br label %[[JOIN:.*]]
-; MDEP:       [[A]]:
-; MDEP-NEXT:    br label %[[JOIN]]
-; MDEP:       [[B2]]:
-; MDEP-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
-; MDEP-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
-; MDEP-NEXT:    call void @use(ptr [[V2]])
-; MDEP-NEXT:    br label %[[JOIN]]
-; MDEP:       [[JOIN]]:
-; MDEP-NEXT:    [[R:%.*]] = phi ptr [ [[V1]], %[[B1]] ], [ [[Q0]], %[[A]] ], [ [[V2]], %[[B2]] ]
-; MDEP-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
-; MDEP-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
-; MDEP:       [[USE]]:
-; MDEP-NEXT:    ret ptr [[R]]
-; MDEP:       [[EXIT]]:
-; MDEP-NEXT:    ret ptr null
-;
-; MSSA-LABEL: define ptr @local_load_in_pred(
-; MSSA-SAME: ptr [[P:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
-; MSSA-NEXT:  [[ENTRY:.*:]]
-; MSSA-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
-; MSSA-NEXT:    call void @use(ptr [[Q0]])
-; MSSA-NEXT:    switch i32 [[K]], label %[[A:.*]] [
-; MSSA-NEXT:      i32 1, label %[[B1:.*]]
-; MSSA-NEXT:      i32 2, label %[[B2:.*]]
-; MSSA-NEXT:    ]
-; MSSA:       [[B1]]:
-; MSSA-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q0]], i64 16
-; MSSA-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
-; MSSA-NEXT:    call void @use(ptr [[V1]])
-; MSSA-NEXT:    br label %[[JOIN:.*]]
-; MSSA:       [[A]]:
-; MSSA-NEXT:    br label %[[JOIN]]
-; MSSA:       [[B2]]:
-; MSSA-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
-; MSSA-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
-; MSSA-NEXT:    call void @use(ptr [[V2]])
-; MSSA-NEXT:    br label %[[JOIN]]
-; MSSA:       [[JOIN]]:
-; MSSA-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
-; MSSA-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
-; MSSA:       [[USE]]:
-; MSSA-NEXT:    [[R:%.*]] = load ptr, ptr [[ADDR]], align 8
-; MSSA-NEXT:    ret ptr [[R]]
-; MSSA:       [[EXIT]]:
-; MSSA-NEXT:    ret ptr null
+; CHECK-LABEL: define ptr @local_load_in_pred(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    call void @use(ptr [[Q0]])
+; CHECK-NEXT:    switch i32 [[K]], label %[[A:.*]] [
+; CHECK-NEXT:      i32 1, label %[[B1:.*]]
+; CHECK-NEXT:      i32 2, label %[[B2:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[B1]]:
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q0]], i64 16
+; CHECK-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
+; CHECK-NEXT:    call void @use(ptr [[V1]])
+; CHECK-NEXT:    br label %[[JOIN:.*]]
+; CHECK:       [[A]]:
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[B2]]:
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
+; CHECK-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
+; CHECK-NEXT:    call void @use(ptr [[V2]])
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[JOIN]]:
+; CHECK-NEXT:    [[R:%.*]] = phi ptr [ [[V1]], %[[B1]] ], [ [[Q0]], %[[A]] ], [ [[V2]], %[[B2]] ]
+; CHECK-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    ret ptr [[R]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret ptr null
 ;
 entry:
   %q0 = load ptr, ptr %p, align 8
@@ -105,69 +75,37 @@ exit:
 
 ; Same, but a store that does not alias the address follows the load in %b1.
 define ptr @local_load_in_pred_before_noalias_store(ptr %p, i32 %k, i1 %c) {
-; MDEP-LABEL: define ptr @local_load_in_pred_before_noalias_store(
-; MDEP-SAME: ptr [[P:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
-; MDEP-NEXT:  [[ENTRY:.*:]]
-; MDEP-NEXT:    [[TMP:%.*]] = alloca i32, align 4
-; MDEP-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
-; MDEP-NEXT:    call void @use(ptr [[Q0]])
-; MDEP-NEXT:    switch i32 [[K]], label %[[A:.*]] [
-; MDEP-NEXT:      i32 1, label %[[B1:.*]]
-; MDEP-NEXT:      i32 2, label %[[B2:.*]]
-; MDEP-NEXT:    ]
-; MDEP:       [[B1]]:
-; MDEP-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q0]], i64 16
-; MDEP-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
-; MDEP-NEXT:    call void @use(ptr [[V1]])
-; MDEP-NEXT:    store i32 0, ptr [[TMP]], align 4
-; MDEP-NEXT:    br label %[[JOIN:.*]]
-; MDEP:       [[A]]:
-; MDEP-NEXT:    br label %[[JOIN]]
-; MDEP:       [[B2]]:
-; MDEP-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
-; MDEP-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
-; MDEP-NEXT:    call void @use(ptr [[V2]])
-; MDEP-NEXT:    br label %[[JOIN]]
-; MDEP:       [[JOIN]]:
-; MDEP-NEXT:    [[R:%.*]] = phi ptr [ [[V1]], %[[B1]] ], [ [[Q0]], %[[A]] ], [ [[V2]], %[[B2]] ]
-; MDEP-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
-; MDEP-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
-; MDEP:       [[USE]]:
-; MDEP-NEXT:    ret ptr [[R]]
-; MDEP:       [[EXIT]]:
-; MDEP-NEXT:    ret ptr null
-;
-; MSSA-LABEL: define ptr @local_load_in_pred_before_noalias_store(
-; MSSA-SAME: ptr [[P:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
-; MSSA-NEXT:  [[ENTRY:.*:]]
-; MSSA-NEXT:    [[TMP:%.*]] = alloca i32, align 4
-; MSSA-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
-; MSSA-NEXT:    call void @use(ptr [[Q0]])
-; MSSA-NEXT:    switch i32 [[K]], label %[[A:.*]] [
-; MSSA-NEXT:      i32 1, label %[[B1:.*]]
-; MSSA-NEXT:      i32 2, label %[[B2:.*]]
-; MSSA-NEXT:    ]
-; MSSA:       [[B1]]:
-; MSSA-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q0]], i64 16
-; MSSA-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
-; MSSA-NEXT:    call void @use(ptr [[V1]])
-; MSSA-NEXT:    store i32 0, ptr [[TMP]], align 4
-; MSSA-NEXT:    br label %[[JOIN:.*]]
-; MSSA:       [[A]]:
-; MSSA-NEXT:    br label %[[JOIN]]
-; MSSA:       [[B2]]:
-; MSSA-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
-; MSSA-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
-; MSSA-NEXT:    call void @use(ptr [[V2]])
-; MSSA-NEXT:    br label %[[JOIN]]
-; MSSA:       [[JOIN]]:
-; MSSA-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
-; MSSA-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
-; MSSA:       [[USE]]:
-; MSSA-NEXT:    [[R:%.*]] = load ptr, ptr [[ADDR]], align 8
-; MSSA-NEXT:    ret ptr [[R]]
-; MSSA:       [[EXIT]]:
-; MSSA-NEXT:    ret ptr null
+; CHECK-LABEL: define ptr @local_load_in_pred_before_noalias_store(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    call void @use(ptr [[Q0]])
+; CHECK-NEXT:    switch i32 [[K]], label %[[A:.*]] [
+; CHECK-NEXT:      i32 1, label %[[B1:.*]]
+; CHECK-NEXT:      i32 2, label %[[B2:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[B1]]:
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q0]], i64 16
+; CHECK-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
+; CHECK-NEXT:    call void @use(ptr [[V1]])
+; CHECK-NEXT:    store i32 0, ptr [[TMP]], align 4
+; CHECK-NEXT:    br label %[[JOIN:.*]]
+; CHECK:       [[A]]:
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[B2]]:
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
+; CHECK-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
+; CHECK-NEXT:    call void @use(ptr [[V2]])
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[JOIN]]:
+; CHECK-NEXT:    [[R:%.*]] = phi ptr [ [[V1]], %[[B1]] ], [ [[Q0]], %[[A]] ], [ [[V2]], %[[B2]] ]
+; CHECK-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    ret ptr [[R]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret ptr null
 ;
 entry:
   %tmp = alloca i32, align 4
@@ -355,77 +293,41 @@ exit:
 ; is below it. %entry is also a predecessor of %b1, so the search must stop at
 ; %b1 as well.
 define ptr @local_load_in_memoryphi_pred(ptr %p, ptr %x, i32 %k, i1 %c) {
-; MDEP-LABEL: define ptr @local_load_in_memoryphi_pred(
-; MDEP-SAME: ptr [[P:%.*]], ptr [[X:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
-; MDEP-NEXT:  [[ENTRY:.*]]:
-; MDEP-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
-; MDEP-NEXT:    call void @use(ptr [[Q0]])
-; MDEP-NEXT:    switch i32 [[K]], label %[[A:.*]] [
-; MDEP-NEXT:      i32 1, label %[[B1:.*]]
-; MDEP-NEXT:      i32 2, label %[[B1X:.*]]
-; MDEP-NEXT:      i32 3, label %[[B2:.*]]
-; MDEP-NEXT:    ]
-; MDEP:       [[B1X]]:
-; MDEP-NEXT:    store ptr null, ptr [[X]], align 8
-; MDEP-NEXT:    [[Q1_PRE:%.*]] = load ptr, ptr [[P]], align 8
-; MDEP-NEXT:    br label %[[B1]]
-; MDEP:       [[B1]]:
-; MDEP-NEXT:    [[Q1:%.*]] = phi ptr [ [[Q1_PRE]], %[[B1X]] ], [ [[Q0]], %[[ENTRY]] ]
-; MDEP-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q1]], i64 16
-; MDEP-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
-; MDEP-NEXT:    call void @use(ptr [[V1]])
-; MDEP-NEXT:    br label %[[JOIN:.*]]
-; MDEP:       [[A]]:
-; MDEP-NEXT:    br label %[[JOIN]]
-; MDEP:       [[B2]]:
-; MDEP-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
-; MDEP-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
-; MDEP-NEXT:    call void @use(ptr [[V2]])
-; MDEP-NEXT:    br label %[[JOIN]]
-; MDEP:       [[JOIN]]:
-; MDEP-NEXT:    [[R:%.*]] = phi ptr [ [[V1]], %[[B1]] ], [ [[Q0]], %[[A]] ], [ [[V2]], %[[B2]] ]
-; MDEP-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
-; MDEP-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
-; MDEP:       [[USE]]:
-; MDEP-NEXT:    ret ptr [[R]]
-; MDEP:       [[EXIT]]:
-; MDEP-NEXT:    ret ptr null
-;
-; MSSA-LABEL: define ptr @local_load_in_memoryphi_pred(
-; MSSA-SAME: ptr [[P:%.*]], ptr [[X:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
-; MSSA-NEXT:  [[ENTRY:.*]]:
-; MSSA-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
-; MSSA-NEXT:    call void @use(ptr [[Q0]])
-; MSSA-NEXT:    switch i32 [[K]], label %[[A:.*]] [
-; MSSA-NEXT:      i32 1, label %[[B1:.*]]
-; MSSA-NEXT:      i32 2, label %[[B1X:.*]]
-; MSSA-NEXT:      i32 3, label %[[B2:.*]]
-; MSSA-NEXT:    ]
-; MSSA:       [[B1X]]:
-; MSSA-NEXT:    store ptr null, ptr [[X]], align 8
-; MSSA-NEXT:    [[Q1_PRE:%.*]] = load ptr, ptr [[P]], align 8
-; MSSA-NEXT:    br label %[[B1]]
-; MSSA:       [[B1]]:
-; MSSA-NEXT:    [[Q1:%.*]] = phi ptr [ [[Q1_PRE]], %[[B1X]] ], [ [[Q0]], %[[ENTRY]] ]
-; MSSA-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q1]], i64 16
-; MSSA-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
-; MSSA-NEXT:    call void @use(ptr [[V1]])
-; MSSA-NEXT:    br label %[[JOIN:.*]]
-; MSSA:       [[A]]:
-; MSSA-NEXT:    br label %[[JOIN]]
-; MSSA:       [[B2]]:
-; MSSA-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
-; MSSA-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
-; MSSA-NEXT:    call void @use(ptr [[V2]])
-; MSSA-NEXT:    br label %[[JOIN]]
-; MSSA:       [[JOIN]]:
-; MSSA-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
-; MSSA-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
-; MSSA:       [[USE]]:
-; MSSA-NEXT:    [[R:%.*]] = load ptr, ptr [[ADDR]], align 8
-; MSSA-NEXT:    ret ptr [[R]]
-; MSSA:       [[EXIT]]:
-; MSSA-NEXT:    ret ptr null
+; CHECK-LABEL: define ptr @local_load_in_memoryphi_pred(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[X:%.*]], i32 [[K:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[Q0:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    call void @use(ptr [[Q0]])
+; CHECK-NEXT:    switch i32 [[K]], label %[[A:.*]] [
+; CHECK-NEXT:      i32 1, label %[[B1:.*]]
+; CHECK-NEXT:      i32 2, label %[[B1X:.*]]
+; CHECK-NEXT:      i32 3, label %[[B2:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[B1X]]:
+; CHECK-NEXT:    store ptr null, ptr [[X]], align 8
+; CHECK-NEXT:    [[Q1_PRE:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    br label %[[B1]]
+; CHECK:       [[B1]]:
+; CHECK-NEXT:    [[Q1:%.*]] = phi ptr [ [[Q1_PRE]], %[[B1X]] ], [ [[Q0]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[Q1]], i64 16
+; CHECK-NEXT:    [[V1:%.*]] = load ptr, ptr [[G1]], align 8
+; CHECK-NEXT:    call void @use(ptr [[V1]])
+; CHECK-NEXT:    br label %[[JOIN:.*]]
+; CHECK:       [[A]]:
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[B2]]:
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[Q0]], i64 24
+; CHECK-NEXT:    [[V2:%.*]] = load ptr, ptr [[G2]], align 8
+; CHECK-NEXT:    call void @use(ptr [[V2]])
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[JOIN]]:
+; CHECK-NEXT:    [[R:%.*]] = phi ptr [ [[V1]], %[[B1]] ], [ [[Q0]], %[[A]] ], [ [[V2]], %[[B2]] ]
+; CHECK-NEXT:    [[ADDR:%.*]] = phi ptr [ [[G1]], %[[B1]] ], [ [[P]], %[[A]] ], [ [[G2]], %[[B2]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[USE:.*]], label %[[EXIT:.*]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    ret ptr [[R]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret ptr null
 ;
 entry:
   %q0 = load ptr, ptr %p, align 8
@@ -542,3 +444,6 @@ exit:
 }
 
 declare void @use(ptr) memory(none)
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; MDEP: {{.*}}
+; MSSA: {{.*}}
