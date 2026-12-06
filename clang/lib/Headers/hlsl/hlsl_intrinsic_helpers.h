@@ -112,6 +112,28 @@ template <typename T> constexpr T fmod_impl(T X, T Y) {
 #endif
 }
 
+template <typename T> constexpr T frexp_impl(T X, out T Exp) {
+  auto Bits = bit_cast<uint>(X);
+  auto ExpBits = Bits & 0x7f800000u;
+  auto IsSpecial = (ExpBits - 1u) >= 0x7f7fffffu; // true iff Bits 0 or inf
+  auto MantBits = (Bits & 0x007fffffu) | 0x3f000000u;
+  T Mant = select(IsSpecial, abs(X), bit_cast<float>(MantBits));
+  auto RawExp = (ExpBits >> 23u) - 126u;
+  Exp = select(IsSpecial, static_cast<T>(0),
+               static_cast<T>(bit_cast<int>(RawExp)));
+  return Mant;
+}
+
+template <int R, int C>
+constexpr matrix<float, R, C> frexp_impl(matrix<float, R, C> X,
+                                         out matrix<float, R, C> Exp) {
+  vector<float, R * C> VecExp;
+  vector<float, R * C> VecMant =
+      frexp_impl(__builtin_bit_cast(vector<float, R * C>, X), VecExp);
+  Exp = __builtin_bit_cast(matrix<float, R, C>, VecExp);
+  return __builtin_bit_cast(matrix<float, R, C>, VecMant);
+}
+
 template <typename T> constexpr T smoothstep_impl(T Min, T Max, T X) {
 #if (__has_builtin(__builtin_spirv_smoothstep))
   return __builtin_spirv_smoothstep(Min, Max, X);
