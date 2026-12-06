@@ -232,7 +232,8 @@ try.cont:
 define i32 @foo8(i1 zeroext %0) personality ptr @__gxx_personality_v0 !prof !14 {
 ;; Check that all ehpads are treated as hot if one of them is hot.
 ; MFS-DEFAULTS-LABEL:         foo8
-; MFS-DEFAULTS-X86:           callq   _Unwind_Resume@PLT
+; MFS-DEFAULTS-X86:           # %lpad1
+; MFS-DEFAULTS-X86:           # %lpad2
 ; MFS-DEFAULTS-X86:           callq   _Unwind_Resume@PLT
 ; MFS-DEFAULTS:               .section        .text.split.foo8,"ax",@progbits
 ; MFS-DEFAULTS-NEXT:          foo8.cold:
@@ -244,8 +245,8 @@ define i32 @foo8(i1 zeroext %0) personality ptr @__gxx_personality_v0 !prof !14 
 ; MFS-EH-SPLIT-X86:           callq   baz
 ; MFS-EH-SPLIT-AARCH64:       bl      baz
 ; MFS-EH-SPLIT-X86:           .section        .text.split.foo8,"ax",@progbits
-; MFS-EH-SPLIT-X86-NEXT:      foo8.cold:
-; MFS-EH-SPLIT-X86:           callq   _Unwind_Resume@PLT
+; MFS-EH-SPLIT-X86-NEXT:      foo8.cold:                              # %lpad1
+; MFS-EH-SPLIT-X86:           # %lpad2
 ; MFS-EH-SPLIT-X86:           callq   _Unwind_Resume@PLT
 entry:
   invoke void @_Z1fv()
