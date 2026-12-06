@@ -12,6 +12,7 @@
 // only to ensure the code doesn't rot.
 // REQUIRES: enable-benchmarks=dry-run
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <stop_token>
