@@ -11262,6 +11262,13 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
     }
   }
 
+  if (getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x) {
+    if (const auto *MD = dyn_cast<CXXMethodDecl>(NewFD);
+        MD && !MD->isStatic() && MD->isConst())
+      Diag(MD->getLocation(), diag::ext_hlsl_const_member_function);
+  }
+
   if (getLangOpts().HLSL && D.isFunctionDefinition()) {
     // Any top level function could potentially be specified as an entry.
     if (!NewFD->isInvalidDecl() && S->getDepth() == 0 && Name.isIdentifier())
