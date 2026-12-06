@@ -1875,6 +1875,9 @@ shouldSkipAttribute(bool Update,
   case dwarf::DW_AT_low_pc:
   case dwarf::DW_AT_high_pc:
   case dwarf::DW_AT_ranges:
+  // The linked line table has no sequence for a function that is not in the
+  // debug map, so drop DW_AT_LLVM_stmt_sequence with the address attributes.
+  case dwarf::DW_AT_LLVM_stmt_sequence:
     return !Update && SkipPC;
   case dwarf::DW_AT_rnglists_base:
     // In case !Update the .debug_addr table is not generated/preserved.
