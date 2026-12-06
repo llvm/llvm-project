@@ -70,6 +70,8 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     FillerSize = BC.computeCodeSize(Seq.begin(), Seq.end());
   }
 
+  // Record candidate entry patches by function.
+  SmallVector<std::pair<BinaryFunction *, SmallVector<Patch>>> PatchGroups;
   for (auto &BFI : BC.getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
 
@@ -85,7 +87,7 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     // List of patches for function entries. We either successfully patch
     // all entries or, if we cannot patch one or more, do no patch any and
     // mark the function as ignorable.
-    std::vector<Patch> PendingPatches;
+    SmallVector<Patch> PendingPatches;
 
     uint64_t NextValidByte = 0; // offset of the byte past the last patch
     bool Success = Function.forEachEntryPoint([&](uint64_t Offset,
@@ -132,8 +134,16 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
       Function.setIgnored();
       continue;
     }
+    PatchGroups.push_back({&Function, std::move(PendingPatches)});
+  }
 
-    for (Patch &Patch : PendingPatches) {
+  // Defer creating entry patches until all functions have been checked.
+  for (const auto &[Function, Patches] : PatchGroups) {
+    // Skip patches for functions that have been marked as ignored.
+    if (!BC.shouldEmit(*Function))
+      continue;
+
+    for (const Patch &Patch : Patches) {
       // Add instruction patch to the binary.
       InstructionListType Instructions;
       BC.MIB->createLongTailCall(Instructions, Patch.Symbol, BC.Ctx.get());

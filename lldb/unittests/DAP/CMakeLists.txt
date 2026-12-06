@@ -8,6 +8,7 @@ add_lldb_unittest(DAPTests
   FifoFilesTest.cpp
   Handler/DisconnectTest.cpp
   Handler/ContinueTest.cpp
+  Handler/ModulesTest.cpp
   JSONUtilsTest.cpp
   LLDBUtilsTest.cpp
   ProtocolBaseTest.cpp
@@ -17,6 +18,7 @@ add_lldb_unittest(DAPTests
   ProtocolUtilsTest.cpp
   ProgressEventTest.cpp
   RunInTerminalTest.cpp
+  ServerTest.cpp
   TestBase.cpp
   VariablesTest.cpp
 
