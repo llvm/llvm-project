@@ -1249,8 +1249,11 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
 void PassBuilder::addVectorPasses(OptimizationLevel Level,
                                   FunctionPassManager &FPM,
                                   ThinOrFullLTOPhase LTOPhase) {
-  FPM.addPass(LoopVectorizePass(
-      LoopVectorizeOptions(!PTO.LoopInterleaving, !PTO.LoopVectorization)));
+  // Vectorisation is not enabled for optimization levels below O2 in post-link
+  // LTO phases, we don't want to remove completely.
+  if (Level < OptimizationLevel::O2 || !isFullLTOPreLink(LTOPhase))
+    FPM.addPass(LoopVectorizePass(
+        LoopVectorizeOptions(!PTO.LoopInterleaving, !PTO.LoopVectorization)));
 
   // Drop dereferenceable assumes after vectorization, as they are no longer
   // needed and can inhibit further optimization.
@@ -1330,14 +1333,15 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   // convert to more optimized IR using more aggressive simplify CFG options.
   // The extra sinking transform can create larger basic blocks, so do this
   // before SLP vectorization.
-  FPM.addPass(SimplifyCFGPass(SimplifyCFGOptions()
-                                  .forwardSwitchCondToPhi(true)
-                                  .convertSwitchRangeToICmp(true)
-                                  .convertSwitchToArithmetic(true)
-                                  .convertSwitchToLookupTable(true)
-                                  .needCanonicalLoops(false)
-                                  .hoistCommonInsts(true)
-                                  .sinkCommonInsts(true)));
+  FPM.addPass(
+      SimplifyCFGPass(SimplifyCFGOptions()
+                          .forwardSwitchCondToPhi(true)
+                          .convertSwitchRangeToICmp(true)
+                          .convertSwitchToArithmetic(true)
+                          .convertSwitchToLookupTable(true)
+                          .needCanonicalLoops(isFullLTOPreLink(LTOPhase))
+                          .hoistCommonInsts(true)
+                          .sinkCommonInsts(true)));
 
   if (isFullLTOPostLink(LTOPhase)) {
     FPM.addPass(SCCPPass());
@@ -1346,7 +1350,8 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   }
 
   // Optimize parallel scalar instruction chains into SIMD instructions.
-  if (PTO.SLPVectorization) {
+  if (PTO.SLPVectorization &&
+      (Level < OptimizationLevel::O2 || !isFullLTOPreLink(LTOPhase))) {
     FPM.addPass(SLPVectorizerPass());
     if (Level >= OptimizationLevel::O2 && Opts.extra_vectorizer_passes) {
       FPM.addPass(EarlyCSEPass());
@@ -1355,7 +1360,7 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   // Enhance/cleanup vector code.
   FPM.addPass(VectorCombinePass());
 
-  if (!isFullLTOPostLink(LTOPhase)) {
+  if (Level < OptimizationLevel::O2 || !isFullLTOPreLink(LTOPhase)) {
     FPM.addPass(InstCombinePass());
     // Unroll small loops to hide loop backedge latency and saturate any
     // parallel execution resources of an out-of-order processor. We also then
