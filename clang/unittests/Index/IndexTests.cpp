@@ -281,9 +281,9 @@ TEST(IndexTest, IndexImplicitTemplateInstantiation) {
   tooling::runToolOnCode(std::make_unique<IndexAction>(Index, Opts), Code);
   EXPECT_THAT(
       Index->Symbols,
-      AllOf(Contains(AllOf(QName("Seagulls"), WrittenAt(Position(6, 18)),
+      AllOf(Contains(AllOf(QName("Seagulls"), WrittenAt(Position(8, 23)),
                            DeclAt(Position(2, 12)))),
-            Contains(AllOf(QName("Cry"), WrittenAt(Position(6, 18)),
+            Contains(AllOf(QName("Cry"), WrittenAt(Position(8, 32)),
                            DeclAt(Position(3, 12))))));
 }
 
