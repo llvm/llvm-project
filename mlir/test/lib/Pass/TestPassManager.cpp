@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "TestOpsCore.h"
+#include "TestOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Pass/Pass.h"
@@ -266,6 +266,46 @@ struct TestInvalidParentPass
   }
 };
 
+/// A test pass that creates IR without a source location, to test
+/// `--mlir-check-locations`.
+struct TestUnknownLocPass
+    : public PassWrapper<TestUnknownLocPass,
+                         InterfacePass<FunctionOpInterface>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestUnknownLocPass)
+
+  TestUnknownLocPass() = default;
+  TestUnknownLocPass(const TestUnknownLocPass &other) : PassWrapper(other) {}
+
+  StringRef getArgument() const final { return "test-pass-create-unknown-loc"; }
+  StringRef getDescription() const final {
+    return "Test pass that creates IR with an unknown location";
+  }
+  void getDependentDialects(DialectRegistry &registry) const final {
+    registry.insert<test::TestDialect>();
+  }
+  void runOnOperation() final {
+    FunctionOpInterface func = getOperation();
+    OpBuilder b(func.getFunctionBody());
+    Location unknown = b.getUnknownLoc();
+    if (kind == "op") {
+      test::OneRegionOp::create(b, unknown);
+    } else if (kind == "constant") {
+      test::TestOpConstant::create(b, unknown, b.getI32Type(),
+                                   b.getI32IntegerAttr(0));
+    } else if (kind == "block-arg") {
+      auto op = test::OneRegionOp::create(b, func.getLoc());
+      Block *block = b.createBlock(&op->getRegion(0));
+      block->addArgument(b.getI32Type(), unknown);
+      test::TestReturnOp::create(b, func.getLoc(), ValueRange());
+    } else if (kind == "known") {
+      test::OneRegionOp::create(b, func.getLoc());
+    }
+  }
+  Option<std::string> kind{
+      *this, "kind", llvm::cl::init("op"),
+      llvm::cl::desc("What to create: op, constant, block-arg or known")};
+};
+
 /// A test pass that contains a statistic.
 struct TestStatisticPass
     : public PassWrapper<TestStatisticPass, OperationPass<>> {
@@ -327,6 +367,7 @@ void registerPassManagerTestPass() {
   PassRegistration<TestFailurePass>();
   PassRegistration<TestInvalidIRPass>();
   PassRegistration<TestInvalidParentPass>();
+  PassRegistration<TestUnknownLocPass>();
 
   PassRegistration<TestStatisticPass>();
 
