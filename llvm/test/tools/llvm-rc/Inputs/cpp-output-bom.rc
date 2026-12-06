@@ -1,0 +1,8 @@
+﻿#line 1 "some/header.h"
+// Content from a header, which has to be discarded. If the line marker above
+// went unrecognized, this C declaration reaches the resource parser.
+typedef int Foo;
+#line 1 "cpp-source.rc"
+STRINGTABLE {
+  1 "a"
+}

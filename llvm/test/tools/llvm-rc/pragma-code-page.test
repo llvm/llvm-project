@@ -1,0 +1,171 @@
+; Check #pragma code_page, the only pragma that rc.exe implements. It takes
+; effect from its point of declaration onwards rather than applying to the file
+; as a whole, so a single script can mix encodings - even within one resource.
+;
+; Every string in the inputs holds the UTF-8 byte sequence c3 a5. Read as UTF-8
+; that is the single character U+00E5, so the string is 1 character long; read
+; as Windows-1252 it is U+00C3 U+00A5, so the string is 2 characters long. The
+; string length that precedes each STRINGTABLE entry therefore says which code
+; page was applied.
+
+; RUN: rm -rf %t && split-file %s %t
+
+; RUN: llvm-rc -no-preprocess /C 1252 /FO %t/1252.res -- %t/pragmas.rc
+; RUN: llvm-readobj %t/1252.res | FileCheck %s --check-prefix=CP1252
+; RUN: llvm-windres --no-preprocess -c 1252 %t/pragmas.rc %t/1252.res
+; RUN: llvm-readobj %t/1252.res | FileCheck %s --check-prefix=CP1252
+; CP1252:      Resource name (int): 1
+; CP1252:      0000: 00000200 C300A500
+; CP1252:      Resource name (int): 2
+; CP1252:      0000: 00000100 E5000000
+; CP1252:      Resource name (int): 3
+; CP1252:      0000: 00000200 C300A500
+; CP1252:      Resource name (int): 4
+; CP1252:      0000: 00000200 C300A500
+; CP1252:      Resource name (int): 5
+; CP1252:      0000: 00000100 E5000200 C300A500
+; CP1252:      Resource name (int): 6
+; CP1252:      0000: 00000100 E5000000
+; CP1252:      Resource name (int): 7
+; CP1252:      0000: 00000500 61007300 63006900 69000000
+
+; With a different /C, the strings that no pragma governs follow it.
+; RUN: llvm-rc -no-preprocess /C 65001 /FO %t/utf8.res -- %t/pragmas.rc
+; RUN: llvm-readobj %t/utf8.res | FileCheck %s --check-prefix=UTF8
+; UTF8:      Resource name (int): 1
+; UTF8:      0000: 00000100 E5000000
+; UTF8:      Resource name (int): 3
+; UTF8:      0000: 00000200 C300A500
+; UTF8:      Resource name (int): 4
+; UTF8:      0000: 00000100 E5000000
+
+; A pragma in a header is ignored, as by rc.exe, since the filter drops the
+; contents of headers. A pragma in an included resource script is honored
+; until the end of that file.
+; RUN: llvm-rc -no-preprocess /C 1252 /FO %t/includes.res -- %t/includes.rc
+; RUN: llvm-readobj %t/includes.res | FileCheck %s --check-prefix=INCLUDES
+; INCLUDES:      Resource name (int): 1
+; INCLUDES:      0000: 00000100 E5000000
+; INCLUDES:      Resource name (int): 2
+; INCLUDES:      0000: 00000100 E5000000
+; INCLUDES:      Resource name (int): 3
+; INCLUDES:      0000: 00000200 C300A500
+; INCLUDES:      Resource name (int): 4
+; INCLUDES:      0000: 00000100 E5000000
+
+; The pragma also applies to strings outside of STRINGTABLEs, and to numeric
+; escapes in narrow strings: \x80 is U+20AC in Windows-1252.
+; RUN: llvm-rc -no-preprocess /FO %t/other.res -- %t/other.rc
+; RUN: llvm-readobj %t/other.res | FileCheck %s --check-prefix=OTHER
+; OTHER:      Resource type (int): MENU (ID 4)
+; OTHER:      Data:: (00 00 00 00 80 00 01 00 E5 00 00 00)
+; OTHER:      Resource type (int): RCDATA (ID 10)
+; OTHER:      Data:: (E5 00 C3 00 A5 00)
+; OTHER:      Resource type (int): STRINGTABLE (ID 6)
+; OTHER:      0000: 00000100 AC200000
+
+; Without /C, only ASCII is accepted where no pragma applies. A code page that
+; llvm-rc can't convert behaves the same, and is named in the error.
+; RUN: not llvm-rc -no-preprocess /FO %t/err.res -- %t/pragmas.rc 2>&1 | FileCheck %s --check-prefix=ACP
+; ACP:      llvm-rc: Error in STRINGTABLE statement (ID 1):
+; ACP-NEXT: can't be interpreted in the current codepage
+; RUN: not llvm-rc -no-preprocess /FO %t/err.res -- %t/unsupported.rc 2>&1 | FileCheck %s --check-prefix=NOCONV
+; NOCONV:      llvm-rc: Error in STRINGTABLE statement (ID 1):
+; NOCONV-NEXT: can't be interpreted in codepage 932
+
+; The argument has to be a positive decimal number or DEFAULT (RC4212), and
+; rc.exe matches the pragma name by prefix, so `code_pages` is an error (RC4210)
+; rather than an unrelated pragma.
+; RUN: not llvm-rc -no-preprocess /FO %t/err.res -- %t/zero.rc 2>&1 | FileCheck %s --check-prefix=ZERO
+; ZERO: llvm-rc: Invalid #pragma code_page argument '0'; expected a decimal code page number or DEFAULT
+; RUN: not llvm-rc -no-preprocess /FO %t/err.res -- %t/hex.rc 2>&1 | FileCheck %s --check-prefix=HEX
+; HEX: llvm-rc: Invalid #pragma code_page argument '0xFDE9'; expected a decimal code page number or DEFAULT
+; RUN: not llvm-rc -no-preprocess /FO %t/err.res -- %t/noparen.rc 2>&1 | FileCheck %s --check-prefix=NOPAREN
+; NOPAREN: llvm-rc: Missing left parenthesis in code_page #pragma
+; RUN: not llvm-rc -no-preprocess /FO %t/err.res -- %t/unterminated.rc 2>&1 | FileCheck %s --check-prefix=UNTERMINATED
+; UNTERMINATED: llvm-rc: Unterminated #pragma code_page directive
+
+;--- pragmas.rc
+// No pragma seen yet, so the code page from /C applies.
+STRINGTABLE { 1 "å" }
+
+#pragma code_page(65001)
+STRINGTABLE { 17 "å" }
+
+// The pragma name is matched case-insensitively, and whitespace is accepted
+// after the '#' and around the argument.
+#  pragma CODE_PAGE ( 1252 )
+STRINGTABLE { 33 "å" }
+
+// DEFAULT restores the code page from /C. Of consecutive pragmas, the last one
+// is in effect.
+#pragma code_page(65001)
+#pragma code_page(DEFAULT)
+STRINGTABLE { 49 "å" }
+
+// A pragma in the middle of a resource only affects the strings after it.
+#pragma code_page(65001)
+STRINGTABLE {
+  65 "å"
+#pragma code_page(1252)
+  66 "å"
+}
+
+// Other pragmas, and directives that merely start with "pragma", are ignored.
+#pragma code_page(65001)
+#pragma comment(lib, "somelib")
+#pragmatic code_page(1252)
+STRINGTABLE { 81 "å" }
+
+// A code page that llvm-rc can't convert is only an error for a character that
+// would need converting.
+#pragma code_page(932)
+STRINGTABLE { 97 "ascii" }
+
+;--- includes.rc
+# 1 "main.rc"
+#pragma code_page(65001)
+# 1 "header.h" 1
+#pragma code_page(1252)
+typedef int Ignored;
+# 3 "main.rc" 2
+STRINGTABLE { 1 "å" }
+# 1 "included.rc" 1
+STRINGTABLE { 17 "å" }
+#pragma code_page(1252)
+STRINGTABLE { 33 "å" }
+# 5 "main.rc" 2
+STRINGTABLE { 49 "å" }
+
+;--- other.rc
+// Without /C, nothing here would be accepted if it weren't for the pragmas.
+#pragma code_page(65001)
+1 MENU
+BEGIN
+  MENUITEM "å", 1
+END
+
+2 RCDATA
+BEGIN
+  L"å",
+#pragma code_page(1252)
+  L"å"
+END
+
+STRINGTABLE { 1 "\x80" }
+
+;--- unsupported.rc
+#pragma code_page(932)
+STRINGTABLE { 1 "å" }
+
+;--- zero.rc
+#pragma code_page(0)
+
+;--- hex.rc
+#pragma code_page(0xFDE9)
+
+;--- noparen.rc
+#pragma code_pages(1)
+
+;--- unterminated.rc
+#pragma code_page(65001
