@@ -1866,6 +1866,13 @@ void addInstrRequirements(const MachineInstr &MI,
       } else {
         Reqs.addCapability(SPIRV::Capability::Float16);
       }
+    } else if (BitWidth == 8) {
+      if (!ST.canUseExtension(SPIRV::Extension::SPV_EXT_float8))
+        reportFatalUsageError("OpTypeFloat type with an 8-bit encoding "
+                              "requires the following SPIR-V extension: "
+                              "SPV_EXT_float8");
+      Reqs.addExtension(SPIRV::Extension::SPV_EXT_float8);
+      Reqs.addCapability(SPIRV::Capability::Float8EXT);
     }
     break;
   }

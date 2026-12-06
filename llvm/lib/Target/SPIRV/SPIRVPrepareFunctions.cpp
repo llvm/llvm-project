@@ -24,6 +24,7 @@
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/IntrinsicLowering.h"
@@ -603,6 +604,59 @@ lowerVectorReduceFMinimumMaximum(IntrinsicInst *II,
   EraseFromParent.push_back(II);
 }
 
+static StringRef getMDStringArg(IntrinsicInst *II, unsigned ArgNo) {
+  if (auto *MAV = dyn_cast<MetadataAsValue>(II->getArgOperand(ArgNo)))
+    if (auto *MDS = dyn_cast<MDString>(MAV->getMetadata()))
+      return MDS->getString();
+  return "";
+}
+
+// IRTranslator cannot lower metadata operands, so replace
+// llvm.convert.{to,from}.arbitrary.fp with SPIR-V intrinsics that carry the
+// format, rounding mode and saturation as immediates.
+static void
+lowerConvertArbitraryFP(IntrinsicInst *II,
+                        SmallVector<Instruction *> &EraseFromParent) {
+  StringRef Format = getMDStringArg(II, 1);
+  std::optional<SPIRV::FPEncoding::FPEncoding> Encoding =
+      StringSwitch<std::optional<SPIRV::FPEncoding::FPEncoding>>(Format)
+          .Case("Float8E4M3FN", SPIRV::FPEncoding::Float8E4M3EXT)
+          .Case("Float8E5M2", SPIRV::FPEncoding::Float8E5M2EXT)
+          .Default(std::nullopt);
+  if (!Encoding)
+    reportFatalUsageError("unsupported floating-point format '" + Format +
+                          "' in " + II->getCalledFunction()->getName());
+
+  IRBuilder<> B(II);
+  Value *Src = II->getArgOperand(0);
+  Value *Res;
+  if (II->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp) {
+    Res = B.CreateIntrinsic(Intrinsic::spv_convert_from_arbitrary_fp,
+                            {II->getType(), Src->getType()},
+                            {Src, B.getInt32(*Encoding)});
+  } else {
+    StringRef Rounding = getMDStringArg(II, 2);
+    std::optional<SPIRV::FPRoundingMode::FPRoundingMode> RoundingMode =
+        StringSwitch<std::optional<SPIRV::FPRoundingMode::FPRoundingMode>>(
+            Rounding)
+            .Case("round.tonearest", SPIRV::FPRoundingMode::RTE)
+            .Case("round.towardzero", SPIRV::FPRoundingMode::RTZ)
+            .Case("round.upward", SPIRV::FPRoundingMode::RTP)
+            .Case("round.downward", SPIRV::FPRoundingMode::RTN)
+            .Default(std::nullopt);
+    if (!RoundingMode)
+      reportFatalUsageError("unsupported rounding mode '" + Rounding + "' in " +
+                            II->getCalledFunction()->getName());
+    Res = B.CreateIntrinsic(Intrinsic::spv_convert_to_arbitrary_fp,
+                            {II->getType(), Src->getType()},
+                            {Src, B.getInt32(*Encoding),
+                             B.getInt32(*RoundingMode), II->getArgOperand(3)});
+  }
+  Res->takeName(II);
+  II->replaceAllUsesWith(Res);
+  EraseFromParent.push_back(II);
+}
+
 // Substitutes calls to LLVM intrinsics with either calls to SPIR-V intrinsics
 // or calls to proper generated functions. Returns True if F was modified.
 bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
@@ -692,6 +746,11 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       case Intrinsic::experimental_constrained_fcmps:
         lowerConstrainedFPCmpIntrinsic(dyn_cast<ConstrainedFPCmpIntrinsic>(II),
                                        EraseFromParent);
+        Changed = true;
+        break;
+      case Intrinsic::convert_to_arbitrary_fp:
+      case Intrinsic::convert_from_arbitrary_fp:
+        lowerConvertArbitraryFP(II, EraseFromParent);
         Changed = true;
         break;
       default:
