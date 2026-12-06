@@ -79,8 +79,9 @@ Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
   switch (LaneKind) {
   case VPLane::Kind::ScalableLast:
     // Lane = RuntimeVF - VF.getKnownMinValue() + Lane
-    return Builder.CreateSub(getRuntimeVF(Builder, Builder.getInt32Ty(), VF),
-                             Builder.getInt32(VF.getKnownMinValue() - Lane));
+    return Builder.CreateSub(
+        Builder.CreateElementCount(Builder.getInt32Ty(), VF),
+        Builder.getInt32(VF.getKnownMinValue() - Lane));
   case VPLane::Kind::First:
     return Builder.getInt64(Lane);
   }

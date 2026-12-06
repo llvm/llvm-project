@@ -1071,8 +1071,10 @@ Value *LowerTypeTestsModule::lowerTypeTestCall(Metadata *TypeId, CallInst *CI,
       }
 
   MDBuilder MDB(M.getContext());
-  IRBuilder<> ThenB(SplitBlockAndInsertIfThen(OffsetInRange, CI, false,
-                                              MDB.createLikelyBranchWeights()));
+  IRBuilder<> ThenB(SplitBlockAndInsertIfThen(
+      OffsetInRange, CI, false,
+      ProfcheckDisableMetadataFixes ? nullptr
+                                    : MDB.createLikelyBranchWeights()));
 
   // Now that we know that the offset is in range and aligned, load the
   // appropriate bit from the bitset.
@@ -2877,8 +2879,8 @@ bool LowerTypeTestsModule::lower() {
       // unnecessarily. These will be removed by a subsequent LTT invocation
       // with the DropTypeTests flag set.
       bool OnlyAssumeUses = !CI->use_empty();
-      for (const Use &CIU : CI->uses()) {
-        if (isa<AssumeInst>(CIU.getUser()))
+      for (Instruction *CIU : CI->users()) {
+        if (isa<AssumeInst>(CIU))
           continue;
         OnlyAssumeUses = false;
         break;
