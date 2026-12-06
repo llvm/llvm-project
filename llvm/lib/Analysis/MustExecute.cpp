@@ -22,6 +22,7 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/FormattedStream.h"
 #include "llvm/Support/raw_ostream.h"
+#include <climits>
 
 using namespace llvm;
 
@@ -765,28 +766,59 @@ MustBeExecutedContextExplorer::getBackwardNextBlock(const BasicBlock *BB) {
   return It->second;
 }
 
-const MustBeExecutedContextExplorer::ForwardContextTy &
+bool MustBeExecutedContextExplorer::BlockContext::contains(
+    const BasicBlock *BB) const {
+  if (Contains.empty())
+    return BlockSet.contains(BB);
+  assert(BlockNumberEpoch == BB->getParent()->getBlockNumberEpoch() &&
+         "must-be-executed context used with outdated block numbers");
+  unsigned Number = BB->getNumber();
+  return Number < Contains.size() && Contains.test(Number);
+}
+
+bool MustBeExecutedContextExplorer::BlockContext::insert(const BasicBlock *BB) {
+  if (!Contains.empty()) {
+    if (contains(BB))
+      return false;
+    Contains.set(BB->getNumber());
+    Blocks.push_back(BB);
+    return true;
+  }
+  if (!BlockSet.insert(BB).second)
+    return false;
+  Blocks.push_back(BB);
+  unsigned MaxNumber = BB->getParent()->getMaxBlockNumber();
+  if (Blocks.size() * sizeof(const BasicBlock *) * CHAR_BIT < MaxNumber)
+    return true;
+  BlockNumberEpoch = BB->getParent()->getBlockNumberEpoch();
+  Contains.resize(MaxNumber);
+  for (const BasicBlock *Block : Blocks)
+    Contains.set(Block->getNumber());
+  BlockSet = {};
+  return true;
+}
+
+const MustBeExecutedContextExplorer::BlockContext &
 MustBeExecutedContextExplorer::getForwardContext(const BasicBlock *BB) {
   auto &Context = ForwardContextMap[BB];
   if (!Context) {
-    Context = std::make_unique<ForwardContextTy>();
-    for (const BasicBlock *CurBB = getForwardNextBlock(BB); CurBB;) {
-      const Instruction *Stop = getForwardStop(&CurBB->front());
-      if (!Context->try_emplace(CurBB, Stop).second)
-        break;
-      CurBB = Stop ? nullptr : getForwardNextBlock(CurBB);
+    Context = std::make_unique<BlockContext>();
+    for (const BasicBlock *CurBB = getForwardNextBlock(BB);
+         CurBB && Context->insert(CurBB);) {
+      Context->LastStop = getForwardStop(&CurBB->front());
+      CurBB = Context->LastStop ? nullptr : getForwardNextBlock(CurBB);
     }
   }
   return *Context;
 }
 
-const MustBeExecutedContextExplorer::BackwardContextTy &
+const MustBeExecutedContextExplorer::BlockContext &
 MustBeExecutedContextExplorer::getBackwardContext(const BasicBlock *BB) {
   auto &Context = BackwardContextMap[BB];
   if (!Context) {
-    Context = std::make_unique<BackwardContextTy>();
-    for (const BasicBlock *CurBB = getBackwardNextBlock(BB);
-         CurBB && Context->insert(CurBB);)
+    Context = std::make_unique<BlockContext>();
+    const BasicBlock *CurBB = getBackwardNextBlock(BB);
+    while (CurBB && Context->insert(CurBB))
       CurBB = getBackwardNextBlock(CurBB);
   }
   return *Context;
@@ -829,10 +861,10 @@ bool MustBeExecutedContextExplorer::Context::contains(
     if (IBB == PPBB && PP->comesBefore(I) &&
         (!ForwardStop || !ForwardStop->comesBefore(I)))
       return true;
-    if (ForwardBlocks) {
-      auto It = ForwardBlocks->find(IBB);
-      if (It != ForwardBlocks->end() &&
-          (!It->second || !It->second->comesBefore(I)))
+    if (ForwardBlocks && ForwardBlocks->contains(IBB)) {
+      const Instruction *LastStop = ForwardBlocks->LastStop;
+      if (!LastStop || IBB != LastStop->getParent() ||
+          !LastStop->comesBefore(I))
         return true;
     }
   }
@@ -860,13 +892,13 @@ bool MustBeExecutedContextExplorer::Context::checkForAllTerminators(
   if (!CheckBlock(PP->getParent()))
     return false;
   if (ForwardBlocks) {
-    for (const auto &[BB, Stop] : *ForwardBlocks) {
+    for (const BasicBlock *BB : ForwardBlocks->Blocks) {
       if (!CheckBlock(BB))
         return false;
     }
   }
   if (BackwardBlocks) {
-    for (const BasicBlock *BB : *BackwardBlocks) {
+    for (const BasicBlock *BB : BackwardBlocks->Blocks) {
       if (!CheckBlock(BB))
         return false;
     }
