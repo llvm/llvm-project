@@ -82,11 +82,11 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm1[2,3,2,3]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm1[3,3,3,3]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm2[1,1,1,1]
-; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm2[2,3,2,3]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm14 = xmm2[2,3,2,3]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm15 = xmm2[3,3,3,3]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm3[1,1,1,1]
-; SSE2-NEXT:    pshufd {{.*#+}} xmm14 = xmm3[2,3,2,3]
-; SSE2-NEXT:    pshufd {{.*#+}} xmm13 = xmm3[3,3,3,3]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm13 = xmm3[2,3,2,3]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm3[3,3,3,3]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm4[1,1,1,1]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm4[3,3,3,3]
 ; SSE2-NEXT:    movd %xmm7, %eax
@@ -107,14 +107,14 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSE2-NEXT:    andl $15, %eax
 ; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
 ; SSE2-NEXT:    movd %eax, %xmm11
+; SSE2-NEXT:    movd %xmm12, %eax
+; SSE2-NEXT:    andl $15, %eax
+; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
+; SSE2-NEXT:    movd %eax, %xmm12
 ; SSE2-NEXT:    movd %xmm13, %eax
 ; SSE2-NEXT:    andl $15, %eax
 ; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
 ; SSE2-NEXT:    movd %eax, %xmm13
-; SSE2-NEXT:    movd %xmm14, %eax
-; SSE2-NEXT:    andl $15, %eax
-; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
-; SSE2-NEXT:    movd %eax, %xmm14
 ; SSE2-NEXT:    movd %xmm3, %eax
 ; SSE2-NEXT:    andl $15, %eax
 ; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
@@ -127,10 +127,10 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSE2-NEXT:    andl $15, %eax
 ; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
 ; SSE2-NEXT:    movd %eax, %xmm15
-; SSE2-NEXT:    movd %xmm12, %eax
+; SSE2-NEXT:    movd %xmm14, %eax
 ; SSE2-NEXT:    andl $15, %eax
 ; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
-; SSE2-NEXT:    movd %eax, %xmm12
+; SSE2-NEXT:    movd %eax, %xmm14
 ; SSE2-NEXT:    movd %xmm2, %eax
 ; SSE2-NEXT:    andl $15, %eax
 ; SSE2-NEXT:    movzbl -40(%rsp,%rax), %eax
@@ -159,13 +159,13 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm9 = xmm9[0],xmm7[0],xmm9[1],xmm7[1],xmm9[2],xmm7[2],xmm9[3],xmm7[3],xmm9[4],xmm7[4],xmm9[5],xmm7[5],xmm9[6],xmm7[6],xmm9[7],xmm7[7]
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm4 = xmm4[0],xmm11[0],xmm4[1],xmm11[1],xmm4[2],xmm11[2],xmm4[3],xmm11[3],xmm4[4],xmm11[4],xmm4[5],xmm11[5],xmm4[6],xmm11[6],xmm4[7],xmm11[7]
 ; SSE2-NEXT:    punpcklwd {{.*#+}} xmm4 = xmm4[0],xmm9[0],xmm4[1],xmm9[1],xmm4[2],xmm9[2],xmm4[3],xmm9[3]
-; SSE2-NEXT:    punpcklbw {{.*#+}} xmm14 = xmm14[0],xmm13[0],xmm14[1],xmm13[1],xmm14[2],xmm13[2],xmm14[3],xmm13[3],xmm14[4],xmm13[4],xmm14[5],xmm13[5],xmm14[6],xmm13[6],xmm14[7],xmm13[7]
+; SSE2-NEXT:    punpcklbw {{.*#+}} xmm13 = xmm13[0],xmm12[0],xmm13[1],xmm12[1],xmm13[2],xmm12[2],xmm13[3],xmm12[3],xmm13[4],xmm12[4],xmm13[5],xmm12[5],xmm13[6],xmm12[6],xmm13[7],xmm12[7]
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm3 = xmm3[0],xmm5[0],xmm3[1],xmm5[1],xmm3[2],xmm5[2],xmm3[3],xmm5[3],xmm3[4],xmm5[4],xmm3[5],xmm5[5],xmm3[6],xmm5[6],xmm3[7],xmm5[7]
-; SSE2-NEXT:    punpcklwd {{.*#+}} xmm3 = xmm3[0],xmm14[0],xmm3[1],xmm14[1],xmm3[2],xmm14[2],xmm3[3],xmm14[3]
+; SSE2-NEXT:    punpcklwd {{.*#+}} xmm3 = xmm3[0],xmm13[0],xmm3[1],xmm13[1],xmm3[2],xmm13[2],xmm3[3],xmm13[3]
 ; SSE2-NEXT:    punpckldq {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1]
-; SSE2-NEXT:    punpcklbw {{.*#+}} xmm12 = xmm12[0],xmm15[0],xmm12[1],xmm15[1],xmm12[2],xmm15[2],xmm12[3],xmm15[3],xmm12[4],xmm15[4],xmm12[5],xmm15[5],xmm12[6],xmm15[6],xmm12[7],xmm15[7]
+; SSE2-NEXT:    punpcklbw {{.*#+}} xmm14 = xmm14[0],xmm15[0],xmm14[1],xmm15[1],xmm14[2],xmm15[2],xmm14[3],xmm15[3],xmm14[4],xmm15[4],xmm14[5],xmm15[5],xmm14[6],xmm15[6],xmm14[7],xmm15[7]
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm2 = xmm2[0],xmm10[0],xmm2[1],xmm10[1],xmm2[2],xmm10[2],xmm2[3],xmm10[3],xmm2[4],xmm10[4],xmm2[5],xmm10[5],xmm2[6],xmm10[6],xmm2[7],xmm10[7]
-; SSE2-NEXT:    punpcklwd {{.*#+}} xmm2 = xmm2[0],xmm12[0],xmm2[1],xmm12[1],xmm2[2],xmm12[2],xmm2[3],xmm12[3]
+; SSE2-NEXT:    punpcklwd {{.*#+}} xmm2 = xmm2[0],xmm14[0],xmm2[1],xmm14[1],xmm2[2],xmm14[2],xmm2[3],xmm14[3]
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm6 = xmm6[0],xmm8[0],xmm6[1],xmm8[1],xmm6[2],xmm8[2],xmm6[3],xmm8[3],xmm6[4],xmm8[4],xmm6[5],xmm8[5],xmm6[6],xmm8[6],xmm6[7],xmm8[7]
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
 ; SSE2-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm6[0],xmm0[1],xmm6[1],xmm0[2],xmm6[2],xmm0[3],xmm6[3]
@@ -180,11 +180,11 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm6 = xmm1[2,3,2,3]
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm8 = xmm1[3,3,3,3]
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm10 = xmm2[1,1,1,1]
-; SSSE3-NEXT:    pshufd {{.*#+}} xmm12 = xmm2[2,3,2,3]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm14 = xmm2[2,3,2,3]
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm15 = xmm2[3,3,3,3]
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm5 = xmm3[1,1,1,1]
-; SSSE3-NEXT:    pshufd {{.*#+}} xmm14 = xmm3[2,3,2,3]
-; SSSE3-NEXT:    pshufd {{.*#+}} xmm13 = xmm3[3,3,3,3]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm13 = xmm3[2,3,2,3]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm12 = xmm3[3,3,3,3]
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm11 = xmm4[1,1,1,1]
 ; SSSE3-NEXT:    pshufd {{.*#+}} xmm7 = xmm4[3,3,3,3]
 ; SSSE3-NEXT:    movd %xmm7, %eax
@@ -205,14 +205,14 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSSE3-NEXT:    andl $15, %eax
 ; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
 ; SSSE3-NEXT:    movd %eax, %xmm11
+; SSSE3-NEXT:    movd %xmm12, %eax
+; SSSE3-NEXT:    andl $15, %eax
+; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
+; SSSE3-NEXT:    movd %eax, %xmm12
 ; SSSE3-NEXT:    movd %xmm13, %eax
 ; SSSE3-NEXT:    andl $15, %eax
 ; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
 ; SSSE3-NEXT:    movd %eax, %xmm13
-; SSSE3-NEXT:    movd %xmm14, %eax
-; SSSE3-NEXT:    andl $15, %eax
-; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
-; SSSE3-NEXT:    movd %eax, %xmm14
 ; SSSE3-NEXT:    movd %xmm3, %eax
 ; SSSE3-NEXT:    andl $15, %eax
 ; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
@@ -225,10 +225,10 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSSE3-NEXT:    andl $15, %eax
 ; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
 ; SSSE3-NEXT:    movd %eax, %xmm15
-; SSSE3-NEXT:    movd %xmm12, %eax
+; SSSE3-NEXT:    movd %xmm14, %eax
 ; SSSE3-NEXT:    andl $15, %eax
 ; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
-; SSSE3-NEXT:    movd %eax, %xmm12
+; SSSE3-NEXT:    movd %eax, %xmm14
 ; SSSE3-NEXT:    movd %xmm2, %eax
 ; SSSE3-NEXT:    andl $15, %eax
 ; SSSE3-NEXT:    movzbl -40(%rsp,%rax), %eax
@@ -257,13 +257,13 @@ define <16 x i8> @shuffle_v16i8_i32_mask(<16 x i8> %v, <16 x i32> %mask) nounwin
 ; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm9 = xmm9[0],xmm7[0],xmm9[1],xmm7[1],xmm9[2],xmm7[2],xmm9[3],xmm7[3],xmm9[4],xmm7[4],xmm9[5],xmm7[5],xmm9[6],xmm7[6],xmm9[7],xmm7[7]
 ; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm4 = xmm4[0],xmm11[0],xmm4[1],xmm11[1],xmm4[2],xmm11[2],xmm4[3],xmm11[3],xmm4[4],xmm11[4],xmm4[5],xmm11[5],xmm4[6],xmm11[6],xmm4[7],xmm11[7]
 ; SSSE3-NEXT:    punpcklwd {{.*#+}} xmm4 = xmm4[0],xmm9[0],xmm4[1],xmm9[1],xmm4[2],xmm9[2],xmm4[3],xmm9[3]
-; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm14 = xmm14[0],xmm13[0],xmm14[1],xmm13[1],xmm14[2],xmm13[2],xmm14[3],xmm13[3],xmm14[4],xmm13[4],xmm14[5],xmm13[5],xmm14[6],xmm13[6],xmm14[7],xmm13[7]
+; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm13 = xmm13[0],xmm12[0],xmm13[1],xmm12[1],xmm13[2],xmm12[2],xmm13[3],xmm12[3],xmm13[4],xmm12[4],xmm13[5],xmm12[5],xmm13[6],xmm12[6],xmm13[7],xmm12[7]
 ; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm3 = xmm3[0],xmm5[0],xmm3[1],xmm5[1],xmm3[2],xmm5[2],xmm3[3],xmm5[3],xmm3[4],xmm5[4],xmm3[5],xmm5[5],xmm3[6],xmm5[6],xmm3[7],xmm5[7]
-; SSSE3-NEXT:    punpcklwd {{.*#+}} xmm3 = xmm3[0],xmm14[0],xmm3[1],xmm14[1],xmm3[2],xmm14[2],xmm3[3],xmm14[3]
+; SSSE3-NEXT:    punpcklwd {{.*#+}} xmm3 = xmm3[0],xmm13[0],xmm3[1],xmm13[1],xmm3[2],xmm13[2],xmm3[3],xmm13[3]
 ; SSSE3-NEXT:    punpckldq {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1]
-; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm12 = xmm12[0],xmm15[0],xmm12[1],xmm15[1],xmm12[2],xmm15[2],xmm12[3],xmm15[3],xmm12[4],xmm15[4],xmm12[5],xmm15[5],xmm12[6],xmm15[6],xmm12[7],xmm15[7]
+; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm14 = xmm14[0],xmm15[0],xmm14[1],xmm15[1],xmm14[2],xmm15[2],xmm14[3],xmm15[3],xmm14[4],xmm15[4],xmm14[5],xmm15[5],xmm14[6],xmm15[6],xmm14[7],xmm15[7]
 ; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm2 = xmm2[0],xmm10[0],xmm2[1],xmm10[1],xmm2[2],xmm10[2],xmm2[3],xmm10[3],xmm2[4],xmm10[4],xmm2[5],xmm10[5],xmm2[6],xmm10[6],xmm2[7],xmm10[7]
-; SSSE3-NEXT:    punpcklwd {{.*#+}} xmm2 = xmm2[0],xmm12[0],xmm2[1],xmm12[1],xmm2[2],xmm12[2],xmm2[3],xmm12[3]
+; SSSE3-NEXT:    punpcklwd {{.*#+}} xmm2 = xmm2[0],xmm14[0],xmm2[1],xmm14[1],xmm2[2],xmm14[2],xmm2[3],xmm14[3]
 ; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm6 = xmm6[0],xmm8[0],xmm6[1],xmm8[1],xmm6[2],xmm8[2],xmm6[3],xmm8[3],xmm6[4],xmm8[4],xmm6[5],xmm8[5],xmm6[6],xmm8[6],xmm6[7],xmm8[7]
 ; SSSE3-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
 ; SSSE3-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm6[0],xmm0[1],xmm6[1],xmm0[2],xmm6[2],xmm0[3],xmm6[3]
@@ -520,21 +520,13 @@ define <8 x i32> @shuffle_v8i32_i2_mask(<8 x i32> %v, <8 x i2> %mask) nounwind {
 ; SSE2-NEXT:    pextrw $1, %xmm2, %r8d
 ; SSE2-NEXT:    pextrw $2, %xmm2, %r9d
 ; SSE2-NEXT:    pextrw $3, %xmm2, %r10d
-; SSE2-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, (%rsp)
-; SSE2-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    andl $3, %r10d
 ; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
@@ -572,21 +564,13 @@ define <8 x i32> @shuffle_v8i32_i2_mask(<8 x i32> %v, <8 x i2> %mask) nounwind {
 ; SSSE3-NEXT:    pextrw $1, %xmm2, %r8d
 ; SSSE3-NEXT:    pextrw $2, %xmm2, %r9d
 ; SSSE3-NEXT:    pextrw $3, %xmm2, %r10d
-; SSSE3-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSSE3-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSSE3-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSSE3-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSSE3-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSSE3-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSSE3-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, (%rsp)
-; SSSE3-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSSE3-NEXT:    andl $3, %r10d
 ; SSSE3-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
@@ -618,27 +602,19 @@ define <8 x i32> @shuffle_v8i32_i2_mask(<8 x i32> %v, <8 x i2> %mask) nounwind {
 ; SSE41-NEXT:    subq $136, %rsp
 ; SSE41-NEXT:    pextrw $7, %xmm2, %eax
 ; SSE41-NEXT:    pextrw $6, %xmm2, %ecx
-; SSE41-NEXT:    pextrw $4, %xmm2, %esi
-; SSE41-NEXT:    pextrw $5, %xmm2, %edx
+; SSE41-NEXT:    pextrw $4, %xmm2, %edx
+; SSE41-NEXT:    pextrw $5, %xmm2, %esi
 ; SSE41-NEXT:    pextrw $3, %xmm2, %edi
 ; SSE41-NEXT:    pextrw $2, %xmm2, %r8d
 ; SSE41-NEXT:    movd %xmm2, %r9d
 ; SSE41-NEXT:    pextrw $1, %xmm2, %r10d
-; SSE41-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE41-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE41-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE41-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSE41-NEXT:    movaps %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
-; SSE41-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, (%rsp)
-; SSE41-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
-; SSE41-NEXT:    movaps %xmm1, {{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    movaps %xmm0, {{[0-9]+}}(%rsp)
 ; SSE41-NEXT:    andl $3, %r10d
 ; SSE41-NEXT:    andl $3, %r9d
@@ -648,10 +624,10 @@ define <8 x i32> @shuffle_v8i32_i2_mask(<8 x i32> %v, <8 x i2> %mask) nounwind {
 ; SSE41-NEXT:    pinsrd $2, -64(%rsp,%r8,4), %xmm0
 ; SSE41-NEXT:    andl $3, %edi
 ; SSE41-NEXT:    pinsrd $3, 96(%rsp,%rdi,4), %xmm0
-; SSE41-NEXT:    andl $3, %edx
 ; SSE41-NEXT:    andl $3, %esi
+; SSE41-NEXT:    andl $3, %edx
 ; SSE41-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
-; SSE41-NEXT:    pinsrd $1, (%rsp,%rdx,4), %xmm1
+; SSE41-NEXT:    pinsrd $1, (%rsp,%rsi,4), %xmm1
 ; SSE41-NEXT:    andl $3, %ecx
 ; SSE41-NEXT:    pinsrd $2, 32(%rsp,%rcx,4), %xmm1
 ; SSE41-NEXT:    andl $3, %eax
@@ -788,5 +764,324 @@ define <4 x i32> @shuffle_v4i32_const() nounwind {
 ; AVX512-NEXT:    vpmovsxbd {{.*#+}} xmm0 = [40,30,20,10]
 ; AVX512-NEXT:    retq
   %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> <i32 10, i32 20, i32 30, i32 40>, <4 x i32> <i32 3, i32 2, i32 1, i32 0>)
+  ret <4 x i32> %res
+}
+
+; Mask indices are in [0, 2), so source lanes 2-3 are never selected.
+define <4 x i32> @shuffle_v4i32_demanded_src_hi_unused(i32 %v0, i32 %v1, i32 %v2, i32 %v3, <4 x i32> %mask) nounwind {
+; SSE2-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movd %esi, %xmm1
+; SSE2-NEXT:    movd %edi, %xmm2
+; SSE2-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
+; SSE2-NEXT:    movd %xmm1, %eax
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
+; SSE2-NEXT:    movd %xmm1, %edx
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[3,3,3,3]
+; SSE2-NEXT:    movd %xmm0, %esi
+; SSE2-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1]
+; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE2-NEXT:    movss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; SSE2-NEXT:    movlhps {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE2-NEXT:    retq
+;
+; SSSE3-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; SSSE3:       # %bb.0:
+; SSSE3-NEXT:    movd %esi, %xmm2
+; SSSE3-NEXT:    movd %edi, %xmm1
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1]
+; SSSE3-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSSE3-NEXT:    movdqa {{.*#+}} xmm2 = [67372036,67372036,67372036,67372036]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; SSSE3-NEXT:    pmuludq %xmm2, %xmm0
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
+; SSSE3-NEXT:    pmuludq %xmm2, %xmm3
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm2 = xmm3[0,2,2,3]
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; SSSE3-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [50462976,50462976,50462976,50462976]
+; SSSE3-NEXT:    pshufb %xmm0, %xmm1
+; SSSE3-NEXT:    movdqa %xmm1, %xmm0
+; SSSE3-NEXT:    retq
+;
+; SSE41-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    movd %edi, %xmm1
+; SSE41-NEXT:    pinsrd $1, %esi, %xmm1
+; SSE41-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE41-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [67372036,67372036,67372036,67372036]
+; SSE41-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [50462976,50462976,50462976,50462976]
+; SSE41-NEXT:    pshufb %xmm0, %xmm1
+; SSE41-NEXT:    movdqa %xmm1, %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX1-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vmovd %edi, %xmm1
+; AVX1-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX1-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX1-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX1-NEXT:    retq
+;
+; XOP-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; XOP:       # %bb.0:
+; XOP-NEXT:    vmovd %edi, %xmm1
+; XOP-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; XOP-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; XOP-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; XOP-NEXT:    retq
+;
+; AVX2-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vmovd %edi, %xmm1
+; AVX2-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX2-NEXT:    vbroadcastss {{.*#+}} xmm2 = [1,1,1,1]
+; AVX2-NEXT:    vandps %xmm2, %xmm0, %xmm0
+; AVX2-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX2-NEXT:    retq
+;
+; AVX512F-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    vmovd %edi, %xmm1
+; AVX512F-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX512F-NEXT:    vbroadcastss {{.*#+}} xmm2 = [1,1,1,1]
+; AVX512F-NEXT:    vandps %xmm2, %xmm0, %xmm0
+; AVX512F-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512F-NEXT:    retq
+;
+; AVX512BW-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; AVX512BW:       # %bb.0:
+; AVX512BW-NEXT:    vmovd %edi, %xmm1
+; AVX512BW-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX512BW-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512BW-NEXT:    retq
+;
+; AVX512VBMI-LABEL: shuffle_v4i32_demanded_src_hi_unused:
+; AVX512VBMI:       # %bb.0:
+; AVX512VBMI-NEXT:    vmovd %edi, %xmm1
+; AVX512VBMI-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX512VBMI-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
+; AVX512VBMI-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512VBMI-NEXT:    retq
+  %a = insertelement <4 x i32> poison, i32 %v0, i64 0
+  %b = insertelement <4 x i32> %a, i32 %v1, i64 1
+  %c = insertelement <4 x i32> %b, i32 %v2, i64 2
+  %d = insertelement <4 x i32> %c, i32 %v3, i64 3
+  %sm = and <4 x i32> %mask, splat(i32 1)
+  %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %d, <4 x i32> %sm)
+  ret <4 x i32> %res
+}
+
+; Mask indices are >= 2, so source lanes 0-1 are never selected.
+define <4 x i32> @shuffle_v4i32_demanded_src_lo_unused(i32 %v0, i32 %v1, i32 %v2, i32 %v3, <4 x i32> %mask) nounwind {
+; SSE2-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movd %ecx, %xmm1
+; SSE2-NEXT:    movd %edx, %xmm2
+; SSE2-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm2[0,1,0,1]
+; SSE2-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,1,1]
+; SSE2-NEXT:    movd %xmm2, %eax
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[2,3,2,3]
+; SSE2-NEXT:    movd %xmm2, %edx
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[3,3,3,3]
+; SSE2-NEXT:    movd %xmm0, %esi
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    andl $3, %esi
+; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE2-NEXT:    andl $3, %edx
+; SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1]
+; SSE2-NEXT:    andl $3, %ecx
+; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE2-NEXT:    andl $3, %eax
+; SSE2-NEXT:    movss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; SSE2-NEXT:    movlhps {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE2-NEXT:    retq
+;
+; SSSE3-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; SSSE3:       # %bb.0:
+; SSSE3-NEXT:    movd %ecx, %xmm1
+; SSSE3-NEXT:    movd %edx, %xmm2
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm1 = xmm2[0,1,0,1]
+; SSSE3-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSSE3-NEXT:    movdqa {{.*#+}} xmm2 = [67372036,67372036,67372036,67372036]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[1,1,3,3]
+; SSSE3-NEXT:    pmuludq %xmm2, %xmm0
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
+; SSSE3-NEXT:    pmuludq %xmm2, %xmm3
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm2 = xmm3[0,2,2,3]
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; SSSE3-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [50462976,50462976,50462976,50462976]
+; SSSE3-NEXT:    pshufb %xmm0, %xmm1
+; SSSE3-NEXT:    movdqa %xmm1, %xmm0
+; SSSE3-NEXT:    retq
+;
+; SSE41-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    pinsrd $2, %edx, %xmm1
+; SSE41-NEXT:    pinsrd $3, %ecx, %xmm1
+; SSE41-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE41-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [67372036,67372036,67372036,67372036]
+; SSE41-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [50462976,50462976,50462976,50462976]
+; SSE41-NEXT:    pshufb %xmm0, %xmm1
+; SSE41-NEXT:    movdqa %xmm1, %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX1-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm1
+; AVX1-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX1-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX1-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX1-NEXT:    retq
+;
+; XOP-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; XOP:       # %bb.0:
+; XOP-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm1
+; XOP-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; XOP-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; XOP-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; XOP-NEXT:    retq
+;
+; AVX2-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm1
+; AVX2-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX2-NEXT:    vpbroadcastd {{.*#+}} xmm2 = [2,2,2,2]
+; AVX2-NEXT:    vpor %xmm2, %xmm0, %xmm0
+; AVX2-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX2-NEXT:    retq
+;
+; AVX512F-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm1
+; AVX512F-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX512F-NEXT:    vpbroadcastd {{.*#+}} xmm2 = [2,2,2,2]
+; AVX512F-NEXT:    vpor %xmm2, %xmm0, %xmm0
+; AVX512F-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512F-NEXT:    retq
+;
+; AVX512BW-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; AVX512BW:       # %bb.0:
+; AVX512BW-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm1
+; AVX512BW-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX512BW-NEXT:    vpord {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512BW-NEXT:    retq
+;
+; AVX512VBMI-LABEL: shuffle_v4i32_demanded_src_lo_unused:
+; AVX512VBMI:       # %bb.0:
+; AVX512VBMI-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm1
+; AVX512VBMI-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX512VBMI-NEXT:    vpord {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
+; AVX512VBMI-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512VBMI-NEXT:    retq
+  %a = insertelement <4 x i32> poison, i32 %v0, i64 0
+  %b = insertelement <4 x i32> %a, i32 %v1, i64 1
+  %c = insertelement <4 x i32> %b, i32 %v2, i64 2
+  %d = insertelement <4 x i32> %c, i32 %v3, i64 3
+  %sm = or <4 x i32> %mask, splat(i32 2)
+  %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %d, <4 x i32> %sm)
+  ret <4 x i32> %res
+}
+
+; Range of mask indices is not known, so all source lanes can be selected.
+define <4 x i32> @shuffle_v4i32_demanded_src_unbounded(i32 %v0, i32 %v1, i32 %v2, i32 %v3, <4 x i32> %mask) nounwind {
+; SSE2-LABEL: shuffle_v4i32_demanded_src_unbounded:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movd %xmm0, %eax
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
+; SSE2-NEXT:    movd %xmm1, %r8d
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
+; SSE2-NEXT:    movd %xmm1, %r9d
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[3,3,3,3]
+; SSE2-NEXT:    movd %xmm0, %r10d
+; SSE2-NEXT:    movd %ecx, %xmm0
+; SSE2-NEXT:    movd %edx, %xmm1
+; SSE2-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1]
+; SSE2-NEXT:    movd %esi, %xmm0
+; SSE2-NEXT:    movd %edi, %xmm2
+; SSE2-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm0[0],xmm2[1],xmm0[1]
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE2-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    andl $3, %r10d
+; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE2-NEXT:    andl $3, %r9d
+; SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1]
+; SSE2-NEXT:    andl $3, %r8d
+; SSE2-NEXT:    movss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; SSE2-NEXT:    andl $3, %eax
+; SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; SSE2-NEXT:    movlhps {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE2-NEXT:    retq
+;
+; SSSE3-LABEL: shuffle_v4i32_demanded_src_unbounded:
+; SSSE3:       # %bb.0:
+; SSSE3-NEXT:    movdqa {{.*#+}} xmm1 = [67372036,67372036,67372036,67372036]
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,3,3]
+; SSSE3-NEXT:    pmuludq %xmm1, %xmm0
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[0,2,2,3]
+; SSSE3-NEXT:    pmuludq %xmm1, %xmm2
+; SSSE3-NEXT:    pshufd {{.*#+}} xmm0 = xmm2[0,2,2,3]
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm3 = xmm3[0],xmm0[0],xmm3[1],xmm0[1]
+; SSSE3-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3 # [50462976,50462976,50462976,50462976]
+; SSSE3-NEXT:    movd %ecx, %xmm0
+; SSSE3-NEXT:    movd %edx, %xmm1
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1]
+; SSSE3-NEXT:    movd %esi, %xmm2
+; SSSE3-NEXT:    movd %edi, %xmm0
+; SSSE3-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
+; SSSE3-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSSE3-NEXT:    pshufb %xmm3, %xmm0
+; SSSE3-NEXT:    retq
+;
+; SSE41-LABEL: shuffle_v4i32_demanded_src_unbounded:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [67372036,67372036,67372036,67372036]
+; SSE41-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [50462976,50462976,50462976,50462976]
+; SSE41-NEXT:    movd %edi, %xmm1
+; SSE41-NEXT:    pinsrd $1, %esi, %xmm1
+; SSE41-NEXT:    pinsrd $2, %edx, %xmm1
+; SSE41-NEXT:    pinsrd $3, %ecx, %xmm1
+; SSE41-NEXT:    pshufb %xmm0, %xmm1
+; SSE41-NEXT:    movdqa %xmm1, %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX-LABEL: shuffle_v4i32_demanded_src_unbounded:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovd %edi, %xmm1
+; AVX-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX-NEXT:    vpinsrd $2, %edx, %xmm1, %xmm1
+; AVX-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    retq
+;
+; AVX512-LABEL: shuffle_v4i32_demanded_src_unbounded:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vmovd %edi, %xmm1
+; AVX512-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
+; AVX512-NEXT:    vpinsrd $2, %edx, %xmm1, %xmm1
+; AVX512-NEXT:    vpinsrd $3, %ecx, %xmm1, %xmm1
+; AVX512-NEXT:    vpermilps %xmm0, %xmm1, %xmm0
+; AVX512-NEXT:    retq
+  %a = insertelement <4 x i32> poison, i32 %v0, i64 0
+  %b = insertelement <4 x i32> %a, i32 %v1, i64 1
+  %c = insertelement <4 x i32> %b, i32 %v2, i64 2
+  %d = insertelement <4 x i32> %c, i32 %v3, i64 3
+  %res = call <4 x i32> @llvm.vector.shuffle.v4i32.v4i32(<4 x i32> %d, <4 x i32> %mask)
   ret <4 x i32> %res
 }
