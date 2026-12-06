@@ -46,6 +46,7 @@
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
+#include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
@@ -88,6 +89,7 @@
 #include "llvm/CodeGen/SjLjEHPrepare.h"
 #include "llvm/CodeGen/StackColoring.h"
 #include "llvm/CodeGen/StackFrameLayoutAnalysisPass.h"
+#include "llvm/CodeGen/StackMapLivenessAnalysis.h"
 #include "llvm/CodeGen/StackProtector.h"
 #include "llvm/CodeGen/StackSlotColoring.h"
 #include "llvm/CodeGen/TailDuplication.h"
@@ -98,7 +100,9 @@
 #include "llvm/CodeGen/WasmEHPrepare.h"
 #include "llvm/CodeGen/WinEHPrepare.h"
 #include "llvm/CodeGen/XRayInstrumentation.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
 #include "llvm/MC/MCAsmInfo.h"
@@ -128,12 +132,15 @@
 using namespace llvm;
 
 namespace llvm {
-extern cl::opt<bool> EnableProfcheckInPipeline;
-
 #define DUMMY_MACHINE_FUNCTION_ANALYSIS(NAME, CREATE_PASS)                     \
   AnalysisKey PASS_NAME::Key;
 #include "llvm/Passes/MachinePassRegistry.def"
 } // namespace llvm
+
+static bool isProfcheckInPipeline(const TargetMachine &TM) {
+  const cl::LibraryOptionsContext *C = TM.Options.MCOptions.LibraryOptions;
+  return C && getProfcheckInPipeline(*C);
+}
 
 CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
                                        const CGPassBuilderOption &Opts,
@@ -381,7 +388,7 @@ Error CodeGenPassBuilder::verifyStartStop(
 }
 
 void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
-  if (EnableProfcheckInPipeline) {
+  if (isProfcheckInPipeline(TM)) {
     addFunctionPass(ProfileInjectorPass(), PMW);
     flushFPMsToMPM(PMW);
   }
@@ -549,7 +556,7 @@ void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
                         dbgs(), "\n\n*** Final LLVM Code input to ISel ***\n"),
                     PMW);
 
-  if (EnableProfcheckInPipeline) {
+  if (isProfcheckInPipeline(TM)) {
     flushFPMsToMPM(PMW);
     addModulePass(ProfileVerifierPass(), PMW);
   }
@@ -677,6 +684,13 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   // Run pre-ra passes.
   addPreRegAlloc(PMW);
 
+  // Add a FSDiscriminator pass right before RA, so that we could get
+  // more precise SampleFDO profile for RA.
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass1),
+        PMW);
+  }
   // Run register allocation and passes that are tightly coupled with it,
   // including phi elimination and scheduling.
   if (auto Err = Opt.OptimizeRegAlloc == cl::boolOrDefault::BOU_TRUE
@@ -767,6 +781,12 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
 
   if (Opt.EnableGCEmptyBlocks)
     addMachineFunctionPass(GCEmptyBasicBlocksPass(), PMW);
+
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::PassLast),
+        PMW);
+  }
 
   addPostBBSections(PMW);
 
@@ -991,6 +1011,11 @@ void CodeGenPassBuilder::addMachineLateOptimization(PassManagerWrapper &PMW) {
 
 /// Add standard basic block placement passes.
 void CodeGenPassBuilder::addBlockPlacement(PassManagerWrapper &PMW) {
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass2),
+        PMW);
+  }
   addMachineFunctionPass(MachineBlockPlacementPass(Opt.EnableTailMerge), PMW);
   // Run a separate pass to collect block placement statistics.
   if (Opt.EnableBlockPlacementStats)

@@ -4894,7 +4894,7 @@ InstructionCost AArch64TTIImpl::getCFInstrCost(unsigned Opcode,
 InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
     const Instruction *I, Value *Scalar,
-    ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert(Ty->isVectorTy() && "This must be a vector type");
 
@@ -5018,6 +5018,8 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return false;
 
     if (Scalar) {
+      assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
+             "Extract with index outside of vector");
       DenseMap<User *, unsigned> UserToExtractIdx;
       for (auto *U : Scalar->users()) {
         if (!IsUserFMulScalarTy(U))
@@ -5170,7 +5172,8 @@ AArch64TTIImpl::getBuildVectorContextHint(
 
 InstructionCost AArch64TTIImpl::getVectorInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   return getVectorInstrCostHelper(Opcode, Ty, CostKind, Index, nullptr, Scalar,
                                   ScalarUserAndIdx, VIC);
@@ -7544,8 +7547,8 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   // If we have a Mask, and the LT is being legalized somehow, split the Mask
   // into smaller vectors and sum the cost of each shuffle. Also handle the
   // narrowing shuffles, whose result fits into a single 128-bit register.
-  if (!Mask.empty() && !Index && !SubTp && isa<FixedVectorType>(SrcTy) &&
-      LT.second.isFixedLengthVector() &&
+  if (!Mask.empty() && !Index && !SubTp && LT.second.isFixedLengthVector() &&
+      isa<FixedVectorType>(SrcTy) &&
       SrcTy->getScalarSizeInBits() == LT.second.getScalarSizeInBits() &&
       ((Mask.size() > LT.second.getVectorNumElements() &&
         LT.second.getScalarSizeInBits() * Mask.size() > 128) ||
@@ -7582,7 +7585,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
     // store(interleaving-shuffle). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that ST3/ST4 have a higher
     // cost than just the store.
-    if (CtxI && ScalarBits * Mask.size() > 128 && CtxI->hasOneUse() &&
+    if (!IsNarrowing && CtxI && CtxI->hasOneUse() &&
         isa<StoreInst>(*CtxI->user_begin()) &&
         (ShuffleVectorInst::isInterleaveMask(Mask, 4, SrcNumElts * 2) ||
          ShuffleVectorInst::isInterleaveMask(Mask, 3, SrcNumElts * 2)))
@@ -7616,7 +7619,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
 
       Sources.clear();
       LaneSources.clear();
-      for (auto [DstLane, MaskElt] : enumerate(Chunk)) {
+      for (auto [DstLane, MaskElt] : enumerate(Key)) {
         if (MaskElt < 0)
           continue;
         unsigned Elt = MaskElt % SrcNumElts;
@@ -7769,6 +7772,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   // Check for other shuffles that are not SK_ kinds but we have native
   // instructions for, for example ZIP and UZP.
   unsigned Unused;
+  bool UnusedRev;
   if (LT.second.isFixedLengthVector() &&
       LT.second.getVectorNumElements() == Mask.size() &&
       (Kind == TTI::SK_PermuteTwoSrc || Kind == TTI::SK_PermuteSingleSrc ||
@@ -7785,6 +7789,9 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
                  LT.second.getVectorNumElements(), 32) ||
        isREVMask(Mask, LT.second.getScalarSizeInBits(),
                  LT.second.getVectorNumElements(), 64) ||
+       ((LT.second.is64BitVector() || LT.second.is128BitVector()) &&
+        (isEXTMask(Mask, LT.second.getVectorNumElements(), UnusedRev, Unused) ||
+         isSingletonEXTMask(Mask, LT.second.getVectorNumElements(), Unused))) ||
        // Check for non-zero lane splats
        all_of(drop_begin(Mask),
               [&Mask](int M) { return M < 0 || M == Mask[0]; })))
@@ -7792,8 +7799,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
 
   if (Kind == TTI::SK_Broadcast || Kind == TTI::SK_Transpose ||
       Kind == TTI::SK_Select || Kind == TTI::SK_PermuteSingleSrc ||
-      Kind == TTI::SK_PermuteTwoSrc || Kind == TTI::SK_Reverse ||
-      Kind == TTI::SK_Splice) {
+      Kind == TTI::SK_Reverse || Kind == TTI::SK_Splice) {
     // clang-format off
     static const CostTblEntry ShuffleTbl[] = {
         // Broadcast shuffle kinds can be performed with 'dup'.
@@ -7834,11 +7840,6 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         {TTI::SK_Select, MVT::v2f32, 1}, // mov.
         {TTI::SK_Select, MVT::v4f32, 2}, // rev+trn (or similar).
         {TTI::SK_Select, MVT::v2f64, 1}, // mov.
-        {TTI::SK_Select, MVT::v8i8, 2},   // movi + bif
-        {TTI::SK_Select, MVT::v8i16, 8},  // constpool + load + bif
-        {TTI::SK_Select, MVT::v8f16, 8},  // constpool + load + bif
-        {TTI::SK_Select, MVT::v8bf16, 8}, // constpool + load + bif
-        {TTI::SK_Select, MVT::v16i8, 8},  // constpool + load + bif
         // PermuteSingleSrc shuffle kinds.
         {TTI::SK_PermuteSingleSrc, MVT::v2i32, 1}, // mov.
         {TTI::SK_PermuteSingleSrc, MVT::v4i32, 3}, // perfectshuffle worst case.
@@ -7854,11 +7855,6 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         {TTI::SK_PermuteSingleSrc, MVT::v8bf16, 8}, // constpool + load + tbl
         {TTI::SK_PermuteSingleSrc, MVT::v8i8, 8},   // constpool + load + tbl
         {TTI::SK_PermuteSingleSrc, MVT::v16i8, 8},  // constpool + load + tbl
-        {TTI::SK_PermuteTwoSrc, MVT::v8i8, 9},      // mov + constpool + load + tbl
-        {TTI::SK_PermuteTwoSrc, MVT::v8i16, 8},     // constpool + load + tbl2
-        {TTI::SK_PermuteTwoSrc, MVT::v8f16, 8},     // constpool + load + tbl2
-        {TTI::SK_PermuteTwoSrc, MVT::v8bf16, 8},    // constpool + load + tbl2
-        {TTI::SK_PermuteTwoSrc, MVT::v16i8, 8},     // constpool + load + tbl2
         // Reverse can be lowered with `rev`.
         {TTI::SK_Reverse, MVT::v2i32, 1}, // REV64
         {TTI::SK_Reverse, MVT::v4i32, 2}, // REV64; EXT
@@ -7970,6 +7966,24 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
       return getShuffleCost(Kind, WideTy, WideTy, CostKind, WideMask, Index,
                             SubTp, Args, CtxI);
     }
+  }
+
+  if ((Kind == TTI::SK_Select || Kind == TTI::SK_PermuteTwoSrc) &&
+      ST->isNeonAvailable()) {
+    static const CostTblEntry NeonShuffleTbl[] = {
+        {TTI::SK_Select, MVT::v8i8, 2},          // movi + bif
+        {TTI::SK_Select, MVT::v8i16, 8},         // constpool + load + bif
+        {TTI::SK_Select, MVT::v8f16, 8},         // constpool + load + bif
+        {TTI::SK_Select, MVT::v8bf16, 8},        // constpool + load + bif
+        {TTI::SK_Select, MVT::v16i8, 8},         // constpool + load + bif
+        {TTI::SK_PermuteTwoSrc, MVT::v8i8, 9},   // mov + constpool + load + tbl
+        {TTI::SK_PermuteTwoSrc, MVT::v8i16, 8},  // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v8f16, 8},  // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v8bf16, 8}, // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v16i8, 8},  // constpool + load + tbl2
+    };
+    if (const auto *Entry = CostTableLookup(NeonShuffleTbl, Kind, LT.second))
+      return LT.first * Entry->Cost;
   }
 
   // Restore optimal kind.
@@ -8090,7 +8104,8 @@ bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
-        I->getOpcode() == Instruction::Sub)
+        I->getOpcode() == Instruction::Sub ||
+        I->getOpcode() == Instruction::GetElementPtr)
       return true;
   }
   return BaseT::shouldTreatInstructionLikeSelect(I);
