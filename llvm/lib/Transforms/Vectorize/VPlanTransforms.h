@@ -344,11 +344,13 @@ struct VPlanTransforms {
   /// Drop poison flags from recipes that may generate a poison value that is
   /// used after vectorization, even when their operands are not poison. Those
   /// recipes meet the following conditions:
-  ///  * Contribute to the address computation of a recipe generating a widen
-  ///    memory load/store (VPWidenMemoryInstructionRecipe or
-  ///    VPInterleaveRecipe).
-  ///  * Such a widen memory load/store is masked, but not with the header mask.
-  static void dropPoisonGeneratingRecipes(VPlan &Plan);
+  ///  * Contribute to the address computation of a memory access recipe
+  ///    (VPWidenMemoryRecipe, VPInterleaveRecipe or VPReplicateRecipe).
+  ///  * The access is consecutive or interleaved and masked by something other
+  ///    than the header mask, or it is a load from a block that needs
+  ///    predication in the scalar loop and executes without that block's mask.
+  static void dropPoisonGeneratingRecipes(
+      VPlan &Plan, function_ref<bool(const BasicBlock *)> NeedsPredication);
 
   /// Add a VPCurrentIterationPHIRecipe and related recipes to \p Plan and
   /// replaces all uses of the canonical IV except for the canonical IV

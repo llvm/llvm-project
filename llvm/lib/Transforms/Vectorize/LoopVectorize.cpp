@@ -6516,7 +6516,9 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     Plan->addVF(VF);
   Plan->setName("Initial VPlan");
 
-  RUN_VPLAN_PASS(VPlanTransforms::dropPoisonGeneratingRecipes, *Plan);
+  RUN_VPLAN_PASS(
+      VPlanTransforms::dropPoisonGeneratingRecipes, *Plan,
+      [&](const BasicBlock *BB) { return Legal->blockNeedsPredication(BB); });
 
   if (PlanCM.maskPartialAliasing())
     RUN_VPLAN_PASS(VPlanTransforms::attachAliasMaskToHeaderMask, *Plan);

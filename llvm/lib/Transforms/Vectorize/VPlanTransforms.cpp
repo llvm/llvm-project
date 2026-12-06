@@ -2870,7 +2870,8 @@ void VPlanTransforms::replaceSymbolicStrides(
   }
 }
 
-void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
+void VPlanTransforms::dropPoisonGeneratingRecipes(
+    VPlan &Plan, function_ref<bool(const BasicBlock *)> NeedsPredication) {
   // Collect recipes in the backward slice of `Root` that may generate a poison
   // value that is used after vectorization.
   SmallPtrSet<VPRecipeBase *, 16> Visited;
@@ -2948,13 +2949,32 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
     for (VPRecipeBase &Recipe : *VPBB) {
       if (auto *WidenRec = dyn_cast<VPWidenMemoryRecipe>(&Recipe)) {
         VPRecipeBase *AddrDef = WidenRec->getAddr()->getDefiningRecipe();
-        if (AddrDef && WidenRec->isConsecutive() && WidenRec->getMask() &&
-            match(WidenRec->getMask(), m_UnlessHdrMask))
+        // A load from a conditional block that is widened without its block
+        // mask reads every lane, including as a gather.
+        VPValue *Mask = WidenRec->getMask();
+        bool HasBlockMask = Mask && match(Mask, m_UnlessHdrMask);
+        Instruction &Ingredient = WidenRec->getIngredient();
+        if (AddrDef && ((WidenRec->isConsecutive() && HasBlockMask) ||
+                        (!HasBlockMask && isa<LoadInst>(Ingredient) &&
+                         NeedsPredication(Ingredient.getParent()))))
           CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
       } else if (auto *InterleaveRec = dyn_cast<VPInterleaveRecipe>(&Recipe)) {
         VPRecipeBase *AddrDef = InterleaveRec->getAddr()->getDefiningRecipe();
-        if (AddrDef && InterleaveRec->getMask() &&
-            match(InterleaveRec->getMask(), m_UnlessHdrMask))
+        if (AddrDef && (any_of(InterleaveRec->getInterleaveGroup()->members(),
+                               [&](Instruction *I) {
+                                 return NeedsPredication(I->getParent());
+                               }) ||
+                        (InterleaveRec->getMask() &&
+                         match(InterleaveRec->getMask(), m_UnlessHdrMask))))
+          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+      } else if (auto *RepRec = dyn_cast<VPReplicateRecipe>(&Recipe)) {
+        // A load from a conditional block that is replicated without a mask
+        // is executed for every lane.
+        if (RepRec->getOpcode() != Instruction::Load ||
+            RepRec->isPredicated() ||
+            !NeedsPredication(RepRec->getUnderlyingInstr()->getParent()))
+          continue;
+        if (VPRecipeBase *AddrDef = RepRec->getOperand(0)->getDefiningRecipe())
           CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
       }
     }
