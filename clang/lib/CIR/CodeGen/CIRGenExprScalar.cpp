@@ -2749,23 +2749,24 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     // Update heapallocsite metadata when there is an explicit pointer cast.
     assert(!cir::MissingFeatures::addHeapAllocSiteMetadata());
 
-    // If Src is a fixed vector and Dst is a scalable vector, and both have the
-    // same element type, use the llvm.vector.insert intrinsic to perform the
-    // bitcast.
-    assert(!cir::MissingFeatures::scalableVectors());
-
-    // If Src is a scalable vector and Dst is a fixed vector, and both have the
-    // same element type, use the llvm.vector.extract intrinsic to perform the
-    // bitcast.
-    assert(!cir::MissingFeatures::scalableVectors());
-
-    // Perform VLAT <-> VLST bitcast through memory.
-    // TODO: since the llvm.experimental.vector.{insert,extract} intrinsics
-    //       require the element types of the vectors to be the same, we
-    //       need to keep this around for bitcasts between VLAT <-> VLST where
-    //       the element types of the vectors are not the same, until we figure
-    //       out a better way of doing these casts.
-    assert(!cir::MissingFeatures::scalableVectors());
+    // A conversion between a fixed-length vector and a scalable SVE vector with
+    // the same element type, or between a fixed-length predicate and svbool_t,
+    // is a cir.cast bitcast. The LLVM lowering emits it as llvm.vector.insert
+    // or llvm.vector.extract.
+    auto srcVecTy = mlir::dyn_cast<cir::VectorType>(src.getType());
+    auto dstVecTy = mlir::dyn_cast<cir::VectorType>(dstTy);
+    if (srcVecTy && dstVecTy &&
+        srcVecTy.isScalable() != dstVecTy.isScalable()) {
+      cir::VectorType scalableTy = srcVecTy.isScalable() ? srcVecTy : dstVecTy;
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEData &&
+          srcVecTy.getElementType() != dstVecTy.getElementType()) {
+        cgf.getCIRGenModule().errorNYI(
+            subExpr->getSourceRange(),
+            "fixed-length to scalable vector bitcast with a different element "
+            "type");
+        return {};
+      }
+    }
 
     return cgf.getBuilder().createBitcast(cgf.getLoc(subExpr->getSourceRange()),
                                           src, dstTy);
