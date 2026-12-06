@@ -271,6 +271,27 @@ TEST_F(IntrinsicsTest, OverloadedIntrinsicVector) {
   EXPECT_EQ(F->getName(), "llvm.umax.v4i32");
 }
 
+// Tests overloaded intrinsic with 8192-element vector types.
+TEST_F(IntrinsicsTest, OverloadedIntrinsicVector8192) {
+  Type *V8192I8Ty = FixedVectorType::get(Type::getInt8Ty(Context), 8192);
+  Function *F8 = Intrinsic::getOrInsertDeclaration(
+      M.get(), Intrinsic::umax, V8192I8Ty, {V8192I8Ty, V8192I8Ty});
+  ASSERT_NE(F8, nullptr);
+  EXPECT_EQ(F8->getIntrinsicID(), Intrinsic::umax);
+  EXPECT_EQ(F8->getReturnType(), V8192I8Ty);
+  EXPECT_EQ(F8->arg_size(), 2u);
+  EXPECT_EQ(F8->getName(), "llvm.umax.v8192i8");
+
+  Type *V8192I1Ty = FixedVectorType::get(Type::getInt1Ty(Context), 8192);
+  Function *F1 = Intrinsic::getOrInsertDeclaration(M.get(), Intrinsic::ctpop,
+                                                   V8192I1Ty, {V8192I1Ty});
+  ASSERT_NE(F1, nullptr);
+  EXPECT_EQ(F1->getIntrinsicID(), Intrinsic::ctpop);
+  EXPECT_EQ(F1->getReturnType(), V8192I1Ty);
+  EXPECT_EQ(F1->arg_size(), 1u);
+  EXPECT_EQ(F1->getName(), "llvm.ctpop.v8192i1");
+}
+
 // Tests overloaded intrinsic with automatic type resolution for addrspace.
 TEST_F(IntrinsicsTest, OverloadedIntrinsicAddressSpace) {
   Type *RetTy = Type::getVoidTy(Context);
