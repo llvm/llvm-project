@@ -10,6 +10,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
@@ -576,6 +577,14 @@ TEST(IR2VecVocabularyTest, SlotIdxMapping) {
   EXPECT_EQ(Vocabulary::getIndex(*BB),
             EXPECTED_VOCAB_OPERAND_SLOT(Vocabulary::OperandKind::LabelID));
 #undef EXPECTED_VOCAB_OPERAND_SLOT
+
+  Function *Smax = Intrinsic::getOrInsertDeclaration(&M, Intrinsic::smax,
+                                                     {Type::getInt32Ty(Ctx)});
+  unsigned SmaxIdx = Vocabulary::getCanonicalSize() + Intrinsic::smax - 1;
+  EXPECT_EQ(Vocabulary::getIndex(*Smax), SmaxIdx);
+  EXPECT_EQ(Vocabulary::getStringKey(SmaxIdx), "llvm.smax");
+  EXPECT_EQ(Vocabulary::getNumEntities(),
+            Vocabulary::getCanonicalSize() + Intrinsic::num_intrinsics - 1);
 
   // Test getIndex for predicates
 #define EXPECTED_VOCAB_PREDICATE_SLOT(X)                                       \

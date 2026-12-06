@@ -396,7 +396,9 @@ StringRef Vocabulary::getVocabKeyForPredicate(CmpInst::Predicate Pred) {
 }
 
 StringRef Vocabulary::getStringKey(unsigned Pos) {
-  assert(Pos < NumCanonicalEntries && "Position out of bounds in vocabulary");
+  assert(Pos < NumEntities && "Position out of bounds in vocabulary");
+  if (Pos >= IntrinsicBaseOffset)
+    return Intrinsic::getBaseName(Pos - IntrinsicBaseOffset + 1);
   // Opcode
   if (Pos < MaxOpcodes)
     return getVocabKeyForOpcode(Pos + 1);
@@ -593,6 +595,23 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
   return VocabStorage(std::move(Sections));
 }
 
+Vocabulary::IntrinsicVocab
+Vocabulary::buildIntrinsicVocab(const VocabMap &ArgVocab) {
+  IntrinsicVocab Result;
+  for (const auto &[Key, Emb] : ArgVocab) {
+    StringRef Name = Key;
+    if (!Name.starts_with("llvm."))
+      continue;
+    Intrinsic::ID IID = Intrinsic::lookupIntrinsicID(Name);
+    if (IID != Intrinsic::not_intrinsic && Intrinsic::getBaseName(IID) == Name)
+      Result.try_emplace(IID, Emb);
+    else
+      LLVM_DEBUG(errs() << Key
+                        << " is not an intrinsic base name, ignoring it\n");
+  }
+  return Result;
+}
+
 // ==----------------------------------------------------------------------===//
 // Vocabulary
 //===----------------------------------------------------------------------===//
@@ -615,7 +634,8 @@ Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
   scaleVocabSection(ArgVocab, ArgWeight);
 
   // Generate the numeric lookup vocabulary
-  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab));
+  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab),
+                    buildIntrinsicVocab(ArgVocab));
 }
 
 // ==----------------------------------------------------------------------===//
@@ -702,5 +722,10 @@ PreservedAnalyses IR2VecVocabPrinterPass::run(Module &M,
     OS << "Key: " << IR2VecVocabulary.getStringKey(Pos++) << ": ";
     Entry.print(OS);
   }
+  for (Intrinsic::ID IID : seq(1u, unsigned(Intrinsic::num_intrinsics)))
+    if (const Embedding *Emb = IR2VecVocabulary.getIntrinsicEmbedding(IID)) {
+      OS << "Key: " << Intrinsic::getBaseName(IID) << ": ";
+      Emb->print(OS);
+    }
   return PreservedAnalyses::all();
 }
