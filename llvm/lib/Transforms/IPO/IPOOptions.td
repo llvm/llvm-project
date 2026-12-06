@@ -565,6 +565,8 @@ defm : ValueField<"sample-profile-file", "StringRef", "",
   "Profile file loaded by -sample-profile">;
 defm : OptionalValueField<"sample-profile-cold-inline-threshold", "int",
   "Threshold for inlining cold callsites">;
+defm : BoolField<"sample-profile-coro-massage", "false",
+  "Adapt the samples of the post-CoroSplit ramp and .resume clones of a coroutine to its pre-split function">;
 defm : OptionalValueField<"sample-profile-hot-inline-threshold", "int",
   "Hot callsite threshold for priority-based sample profile loader inlining">;
 defm : ValueField<"sample-profile-icp-max-prom", "unsigned", "3",

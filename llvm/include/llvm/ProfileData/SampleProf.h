@@ -1325,6 +1325,12 @@ public:
   // Appended by LowerTypeTests to the body of a CFI jump table member, whose
   // original name then refers to the jump table entry.
   static constexpr const char *CfiSuffix = ".cfi";
+  // Appended by CoroSplit to the resume function of a coroutine.
+  static constexpr const char *CoroResumeSuffix = ".resume";
+  // Part of the name of each await_suspend wrapper that Clang creates for a
+  // coroutine: "<coroutine>.__await_suspend_wrapper__<suspend point>".
+  static constexpr const char *CoroAwaitSuspendWrapperMarker =
+      ".__await_suspend_wrapper";
   // Appended by MemProfContextDisambiguation to the function clones it
   // creates (see MemProfCloneSuffix). A clone has the profile of the function
   // it was cloned from.
