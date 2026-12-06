@@ -1,0 +1,16 @@
+# REQUIRES: cir-enabled
+## Tests that a "[" right before an SSA value in CIR output (an index, as in
+## "%2[%5") is written as {{\[}} in the generated checks.
+##
+## Each %N becomes a [[TMPN]] variable, so a plain "[" would run into it and
+## FileCheck would read "[[[" as a broken variable:
+##   CIR output: %6 = cir.get_element inbounds %2[%5 : !s64i] : ...
+##   wrong:      [[TMP6:%.*]] = cir.get_element inbounds [[TMP2:%.*]][[[TMP5:%.*]] : !s64i] : ...
+##   right:      [[TMP6:%.*]] = cir.get_element inbounds [[TMP2:%.*]]{{\[}}[[TMP5:%.*]] : !s64i] : ...
+
+# RUN: cp %S/Inputs/cir-index-escape.c %t.c
+# RUN: %update_cc_test_checks --version 6 --filter "cir\.get_element" %t.c
+# RUN: diff -u %S/Inputs/cir-index-escape.c.expected %t.c
+
+## The {{\[}} check must match the real output.
+# RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -o - %t.c | FileCheck %t.c --check-prefix=CIR
