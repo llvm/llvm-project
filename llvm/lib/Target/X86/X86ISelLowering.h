@@ -906,6 +906,12 @@ namespace llvm {
     ArrayRef<MCPhysReg> getRoundingControlRegisters() const override;
 
     TargetLoweringBase::AtomicExpansionKind
+    shouldCastAtomicLoadInIR(LoadInst *LI) const override;
+
+    TargetLoweringBase::AtomicExpansionKind
+    shouldCastAtomicStoreInIR(StoreInst *SI) const override;
+
+    TargetLoweringBase::AtomicExpansionKind
     shouldExpandAtomicLoadInIR(const LoadInst *LI) const override;
 
     TargetLoweringBase::AtomicExpansionKind

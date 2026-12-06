@@ -625,9 +625,8 @@ LoadInst *AtomicExpandImpl::convertAtomicLoadToIntegerType(LoadInst *LI) {
   auto *NewLI = Builder.CreateLoad(NewTy, Addr, LI->getProperties());
   LLVM_DEBUG(dbgs() << "Replaced " << *LI << " with " << *NewLI << "\n");
 
-  Value *NewVal = LI->getType()->isPtrOrPtrVectorTy()
-                      ? Builder.CreateIntToPtr(NewLI, LI->getType())
-                      : Builder.CreateBitCast(NewLI, LI->getType());
+  Value *NewVal =
+      Builder.CreateBitPreservingCastChain(*DL, NewLI, LI->getType());
   LI->replaceAllUsesWith(NewVal);
   LI->eraseFromParent();
   return NewLI;
@@ -855,9 +854,8 @@ StoreInst *AtomicExpandImpl::convertAtomicStoreToIntegerType(StoreInst *SI) {
   auto *M = SI->getModule();
   Type *NewTy = getCorrespondingIntegerType(SI->getValueOperand()->getType(),
                                             M->getDataLayout());
-  Value *NewVal = SI->getValueOperand()->getType()->isPtrOrPtrVectorTy()
-                      ? Builder.CreatePtrToInt(SI->getValueOperand(), NewTy)
-                      : Builder.CreateBitCast(SI->getValueOperand(), NewTy);
+  Value *NewVal =
+      Builder.CreateBitPreservingCastChain(*DL, SI->getValueOperand(), NewTy);
 
   Value *Addr = SI->getPointerOperand();
 

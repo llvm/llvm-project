@@ -381,7 +381,9 @@ define <2 x ptr> @atomic_vec2_ptr_align(ptr %x) nounwind {
 ;
 ; CHECK32-LABEL: define <2 x ptr> @atomic_vec2_ptr_align(
 ; CHECK32-SAME: ptr [[X:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK32-NEXT:    [[RET:%.*]] = load atomic <2 x ptr>, ptr [[X]] acquire, align 16
+; CHECK32-NEXT:    [[TMP1:%.*]] = load atomic i64, ptr [[X]] acquire, align 16
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast i64 [[TMP1]] to <2 x i32>
+; CHECK32-NEXT:    [[RET:%.*]] = inttoptr <2 x i32> [[TMP2]] to <2 x ptr>
 ; CHECK32-NEXT:    ret <2 x ptr> [[RET]]
 ;
 ; CX16-LABEL: define <2 x ptr> @atomic_vec2_ptr_align(
@@ -663,7 +665,9 @@ define void @store_atomic_vec2_ptr_align(ptr %x, <2 x ptr> %v) nounwind {
 ;
 ; CHECK32-LABEL: define void @store_atomic_vec2_ptr_align(
 ; CHECK32-SAME: ptr [[X:%.*]], <2 x ptr> [[V:%.*]]) #[[ATTR0]] {
-; CHECK32-NEXT:    store atomic <2 x ptr> [[V]], ptr [[X]] release, align 16
+; CHECK32-NEXT:    [[TMP1:%.*]] = ptrtoint <2 x ptr> [[V]] to <2 x i32>
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[TMP1]] to i64
+; CHECK32-NEXT:    store atomic i64 [[TMP2]], ptr [[X]] release, align 16
 ; CHECK32-NEXT:    ret void
 ;
 ; CX16-LABEL: define void @store_atomic_vec2_ptr_align(
