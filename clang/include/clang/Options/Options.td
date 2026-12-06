@@ -9849,6 +9849,10 @@ def _SLASH_d1nodatetime : CLFlag<"d1nodatetime">,
       HelpText<"Undefine the standard preprocessor macros __DATE__, __TIME__ and __TIMESTAMP__">;
 def _SLASH_d1nodatetime_ : CLFlag<"d1nodatetime-">,
       HelpText<"Disable undefinition of the standard preprocessor macros __DATE__, __TIME__ and __TIMESTAMP__">;
+def _SLASH_d1typeAliasDebugRecords : CLFlag<"d1typeAliasDebugRecords">,
+      HelpText<"Generate CodeView type records for typedefs">;
+def _SLASH_d1typeAliasDebugRecords_ : CLFlag<"d1typeAliasDebugRecords-">,
+      HelpText<"Do not generate CodeView type records for typedefs">;
 
 // Non-aliases:
 

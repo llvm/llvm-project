@@ -9283,6 +9283,14 @@ void Clang::AddClangCLArgs(const ArgList &Args, types::ID InputType,
     CmdArgs.push_back("-gno-codeview-command-line");
     CmdArgs.push_back("-gno-codeview-cwd");
   }
+
+  bool TypeDebugRecords =
+      Args.hasFlag(options::OPT__SLASH_d1typeAliasDebugRecords,
+                   options::OPT__SLASH_d1typeAliasDebugRecords_, false);
+  if (TypeDebugRecords) {
+    CmdArgs.push_back("-mllvm");
+    CmdArgs.push_back("-use-codeview-alias-records");
+  }
 }
 
 const char *Clang::getBaseInputName(const ArgList &Args,

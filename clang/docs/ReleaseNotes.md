@@ -1670,6 +1670,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   ``_try``, ``_finally``, and ``_leave`` aliases. ``_except`` remains an ordinary
   identifier outside that context.
 
+- Added `/d1typeAliasDebugRecords[-]` to the clang-cl driver which will generate
+  type records for typedefs. Without it, typedefs were transparent and debuggers
+  would show the resolved type. Note that Clang will generate a record for _all_
+  typedefs whereas MSVC will only generate a record for typedefs to primitive
+  types. Furthermore, the VisualStudio debugger still has issues displaying
+  variables using these records.
+
 - More MSVC intrinsics are now available on 32-bit Arm, such as
   `_CountLeadingZeros`, `_InterlockedAdd` and `_MulHigh`.
 
