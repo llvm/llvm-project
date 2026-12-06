@@ -118,7 +118,7 @@ def getStdCheckLines(prefix: str, output: str, mc_mode) -> list[str]:
         maybe_next = "-NEXT" if i > 0 else ""
         # Add an extra end-of-line check for --show-inst MCInst lines to
         # ensure we matched the full instruction name and not just a prefix.
-        if line.startswith("# <MCInst "):
+        if "<MCInst #" in line:
             line += "{{$}}"
         o.append(f"{COMMENT[mc_mode]} {prefix}{maybe_next}: {line}")
     return o
