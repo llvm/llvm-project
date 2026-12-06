@@ -241,7 +241,7 @@ SparcRegisterInfo::getScratchRegClass(const MachineFunction &MF) const {
   bool IsLeaf = MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc();
   if (MF.getSubtarget<SparcSubtarget>().is64Bit())
     return IsLeaf ? &SP::LeafI64RegsRegClass : &SP::I64RegsRegClass;
-  return IsLeaf ? &SP::LeafRegsRegClass : &SP::IntRegsRegClass;
+  return IsLeaf ? &SP::IntRegsV8PlusRegClass : &SP::IntRegsRegClass;
 }
 
 Register SparcRegisterInfo::getFrameRegister(const MachineFunction &MF) const {
