@@ -1,0 +1,69 @@
+# RUN: llc -mtriple=hexagon -run-pass=hexagon-cfi -verify-machineinstrs %s -o - | FileCheck %s
+
+# The CFI instructions are placed after the packet containing allocframe,
+# unless that packet also contains a call. Only the allocframe packet itself
+# should be examined: a call in the next packet must not move the CFI
+# instructions before allocframe.
+
+--- |
+  define void @alloc_then_call() { ret void }
+  define void @alloc_with_call() { ret void }
+  declare void @bar()
+...
+
+# CHECK-LABEL: name: alloc_then_call
+# CHECK:      bb.0:
+# CHECK-NEXT: BUNDLE
+# CHECK-NEXT:   S2_allocframe
+# CHECK-NEXT:   A2_combineii
+# CHECK-NEXT: }
+# CHECK-NEXT: CFI_INSTRUCTION def_cfa
+# CHECK-NEXT: CFI_INSTRUCTION offset
+# CHECK-NEXT: CFI_INSTRUCTION offset
+# CHECK-NEXT: BUNDLE
+# CHECK-NEXT:   S4_storeiri_io
+# CHECK-NEXT:   J2_call @bar
+---
+name: alloc_then_call
+tracksRegLiveness: true
+frameInfo:
+  stackSize: 8
+  adjustsStack: true
+  hasCalls: true
+body: |
+  bb.0:
+    BUNDLE implicit-def $r29, implicit-def $r30, implicit-def $d0, implicit $r29, implicit $framekey, implicit $framelimit, implicit $r30, implicit $r31 {
+      $r29 = S2_allocframe $r29, 8, implicit-def $r30, implicit $framekey, implicit $framelimit, implicit $r30, implicit $r31
+      $d0 = A2_combineii 0, 0
+    }
+    BUNDLE implicit-def $pc, implicit-def $r31, implicit-def $r29, implicit $r29, implicit $r0, implicit $r1 {
+      S4_storeiri_io $r29, 0, 0
+      J2_call @bar, hexagoncsr, implicit-def $pc, implicit-def $r31, implicit $r29, implicit $r0, implicit $r1, implicit-def $r29
+    }
+    $d15 = L4_return $r30, implicit-def $pc, implicit-def $r29, implicit $framekey
+...
+
+# CHECK-LABEL: name: alloc_with_call
+# CHECK:      bb.0:
+# CHECK-NEXT: CFI_INSTRUCTION def_cfa
+# CHECK-NEXT: CFI_INSTRUCTION offset
+# CHECK-NEXT: CFI_INSTRUCTION offset
+# CHECK-NEXT: BUNDLE
+# CHECK-NEXT:   J2_call @bar
+# CHECK-NEXT:   S2_allocframe
+# CHECK-NEXT: }
+---
+name: alloc_with_call
+tracksRegLiveness: true
+frameInfo:
+  stackSize: 8
+  adjustsStack: true
+  hasCalls: true
+body: |
+  bb.0:
+    BUNDLE implicit-def $pc, implicit-def $r31, implicit-def $r29, implicit-def $r30, implicit $r29, implicit $framekey, implicit $framelimit, implicit $r30, implicit $r31 {
+      J2_call @bar, hexagoncsr, implicit-def $pc, implicit-def $r31, implicit $r29
+      $r29 = S2_allocframe $r29, 8, implicit-def $r30, implicit $framekey, implicit $framelimit, implicit $r30, implicit $r31
+    }
+    $d15 = L4_return $r30, implicit-def $pc, implicit-def $r29, implicit $framekey
+...
