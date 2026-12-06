@@ -4,6 +4,8 @@
 ; RUN: llc --mtriple=loongarch64 --mattr=+f,-d < %s | FileCheck %s --check-prefix=LA64F
 ; RUN: llc --mtriple=loongarch64 --mattr=+d < %s | FileCheck %s --check-prefix=LA64D
 
+; TODO: Lower llvm.ldexp to fscaleb.s/d
+
 define float @ldexp_f32_i32(float %x, i32 %n) nounwind {
 ; LA32F-LABEL: ldexp_f32_i32:
 ; LA32F:       # %bb.0:
