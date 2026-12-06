@@ -440,6 +440,166 @@ define void @emergency_spill_var_sized(i32 %n) nounwind {
   ret void
 }
 
+; The same with an over-aligned alloca, which becomes a variable sized object.
+define void @emergency_spill_overaligned() nounwind {
+; V8-LABEL: emergency_spill_overaligned:
+; V8:       ! %bb.0:
+; V8-NEXT:    sethi 16, %g1
+; V8-NEXT:    xor %g1, -120, %g1
+; V8-NEXT:    save %sp, %g1, %sp
+; V8-NEXT:    sethi 4194296, %i0
+; V8-NEXT:    or %i0, 88, %i0
+; V8-NEXT:    add %sp, %i0, %i0
+; V8-NEXT:    and %i0, -64, %i0
+; V8-NEXT:    add %i0, -96, %sp
+; V8-NEXT:    stb %g0, [%i0]
+; V8-NEXT:    sethi 8, %i0
+; V8-NEXT:    xor %i0, -8, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    stb %g0, [%i0]
+; V8-NEXT:    sethi 16, %i0
+; V8-NEXT:    xor %i0, -16, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    stb %g0, [%i0]
+; V8-NEXT:    sethi %hi(g), %i0
+; V8-NEXT:    sethi 16, %i1
+; V8-NEXT:    xor %i1, -28, %i1
+; V8-NEXT:    add %i1, %fp, %i1
+; V8-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V8-NEXT:    ld [%i0+%lo(g)], %i1
+; V8-NEXT:    sethi 16, %i2
+; V8-NEXT:    xor %i2, -20, %i2
+; V8-NEXT:    add %i2, %fp, %i2
+; V8-NEXT:    st %i1, [%i2] ! 4-byte Folded Spill
+; V8-NEXT:    ld [%i0+%lo(g)], %i1
+; V8-NEXT:    sethi 16, %i0
+; V8-NEXT:    xor %i0, -24, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    st %i1, [%i0] ! 4-byte Folded Spill
+; V8-NEXT:    !APP
+; V8-NEXT:    !NO_APP
+; V8-NEXT:    st %i0, [%fp+-4] ! 4-byte Folded Spill
+; V8-NEXT:    sethi 8, %i0
+; V8-NEXT:    xor %i0, -12, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    st %g0, [%i0]
+; V8-NEXT:    ld [%fp+-4], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    !APP
+; V8-NEXT:    !NO_APP
+; V8-NEXT:    sethi 16, %i0
+; V8-NEXT:    xor %i0, -20, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    sethi 16, %i1
+; V8-NEXT:    xor %i1, -28, %i1
+; V8-NEXT:    add %i1, %fp, %i1
+; V8-NEXT:    ld [%i1], %i1 ! 4-byte Folded Reload
+; V8-NEXT:    st %i0, [%i1+%lo(g)]
+; V8-NEXT:    sethi 16, %i0
+; V8-NEXT:    xor %i0, -24, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V8-NEXT:    st %i0, [%i1+%lo(g)]
+; V8-NEXT:    ret
+; V8-NEXT:    restore
+;
+; V9-LABEL: emergency_spill_overaligned:
+; V9:         .register %g2, #scratch
+; V9-NEXT:    .register %g3, #scratch
+; V9-NEXT:  ! %bb.0:
+; V9-NEXT:    sethi 16, %g1
+; V9-NEXT:    xor %g1, -160, %g1
+; V9-NEXT:    save %sp, %g1, %sp
+; V9-NEXT:    sethi 5, %i0
+; V9-NEXT:    xor %i0, -897, %i0
+; V9-NEXT:    add %sp, %i0, %i0
+; V9-NEXT:    and %i0, -64, %i0
+; V9-NEXT:    add %i0, -2175, %sp
+; V9-NEXT:    stb %g0, [%i0]
+; V9-NEXT:    sethi 6, %i0
+; V9-NEXT:    xor %i0, -17, %i0
+; V9-NEXT:    add %i0, %fp, %i0
+; V9-NEXT:    stb %g0, [%i0]
+; V9-NEXT:    sethi 14, %i0
+; V9-NEXT:    xor %i0, -25, %i0
+; V9-NEXT:    add %i0, %fp, %i0
+; V9-NEXT:    stb %g0, [%i0]
+; V9-NEXT:    sethi %h44(g), %i0
+; V9-NEXT:    add %i0, %m44(g), %i0
+; V9-NEXT:    sllx %i0, 12, %g5
+; V9-NEXT:    ld [%g5+%l44(g)], %i0
+; V9-NEXT:    sethi 14, %i1
+; V9-NEXT:    xor %i1, -29, %i1
+; V9-NEXT:    add %i1, %fp, %i1
+; V9-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V9-NEXT:    ld [%g5+%l44(g)], %i0
+; V9-NEXT:    stx %g5, [%fp+2039] ! 8-byte Folded Spill
+; V9-NEXT:    sethi 14, %i1
+; V9-NEXT:    xor %i1, -33, %i1
+; V9-NEXT:    add %i1, %fp, %i1
+; V9-NEXT:    st %i0, [%i1] ! 4-byte Folded Spill
+; V9-NEXT:    !APP
+; V9-NEXT:    !NO_APP
+; V9-NEXT:    sethi 6, %g5
+; V9-NEXT:    xor %g5, -21, %g5
+; V9-NEXT:    add %g5, %fp, %g5
+; V9-NEXT:    st %g0, [%g5]
+; V9-NEXT:    ldx [%fp+2039], %g5 ! 8-byte Folded Reload
+; V9-NEXT:    !APP
+; V9-NEXT:    !NO_APP
+; V9-NEXT:    sethi 14, %i0
+; V9-NEXT:    xor %i0, -29, %i0
+; V9-NEXT:    add %i0, %fp, %i0
+; V9-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V9-NEXT:    st %i0, [%g5+%l44(g)]
+; V9-NEXT:    sethi 14, %i0
+; V9-NEXT:    xor %i0, -33, %i0
+; V9-NEXT:    add %i0, %fp, %i0
+; V9-NEXT:    ld [%i0], %i0 ! 4-byte Folded Reload
+; V9-NEXT:    st %i0, [%g5+%l44(g)]
+; V9-NEXT:    ret
+; V9-NEXT:    restore
+  %a = alloca [8192 x i8], align 64
+  %c = alloca [8192 x i8], align 8
+  %far = alloca i32, align 4
+  %b = alloca [8192 x i8], align 8
+  store volatile i8 0, ptr %a
+  store volatile i8 0, ptr %c
+  store volatile i8 0, ptr %b
+  %y0 = load volatile i32, ptr @g
+  %y1 = load volatile i32, ptr @g
+  %r = call { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } asm sideeffect "", "={i0},={i1},={i2},={i3},={i4},={i5},={g2},={g3},={g4},={l0},={l1},={l2},={l3},={l4},={l5},={l6},={l7},={o0},={o1},={o2},={o3},={o4},={o5},={o7}"()
+  %e0 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 0
+  %e1 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 1
+  %e2 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 2
+  %e3 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 3
+  %e4 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 4
+  %e5 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 5
+  %e6 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 6
+  %e7 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 7
+  %e8 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 8
+  %e9 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 9
+  %e10 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 10
+  %e11 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 11
+  %e12 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 12
+  %e13 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 13
+  %e14 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 14
+  %e15 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 15
+  %e16 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 16
+  %e17 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 17
+  %e18 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 18
+  %e19 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 19
+  %e20 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 20
+  %e21 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 21
+  %e22 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 22
+  %e23 = extractvalue { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32 } %r, 23
+  store volatile i32 0, ptr %far
+  call void asm sideeffect "", "{i0},{i1},{i2},{i3},{i4},{i5},{g2},{g3},{g4},{l0},{l1},{l2},{l3},{l4},{l5},{l6},{l7},{o0},{o1},{o2},{o3},{o4},{o5},{o7}"(i32 %e0, i32 %e1, i32 %e2, i32 %e3, i32 %e4, i32 %e5, i32 %e6, i32 %e7, i32 %e8, i32 %e9, i32 %e10, i32 %e11, i32 %e12, i32 %e13, i32 %e14, i32 %e15, i32 %e16, i32 %e17, i32 %e18, i32 %e19, i32 %e20, i32 %e21, i32 %e22, i32 %e23)
+  store volatile i32 %y0, ptr @g
+  store volatile i32 %y1, ptr @g
+  ret void
+}
+
 ; The same with a frame pointer.
 define void @emergency_spill_fp() nounwind "frame-pointer"="all" {
 ; V8-LABEL: emergency_spill_fp:
