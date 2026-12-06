@@ -1355,7 +1355,7 @@ define i128 @test_signbits_i128(i128 %a, i128 %b) nounwind {
 
 ; The compare only tests the low bits of %a, so umax(%a, 1) must not be turned
 ; into %a + (trunc(%a) == 0) (CMP + ADC) when the full value is the result.
-; https://github.com/llvm/llvm-project/issues/249352
+; PR249352
 define i64 @test_i64_trunc_i32_cmp_1(i64 %a) nounwind {
 ; X64-LABEL: test_i64_trunc_i32_cmp_1:
 ; X64:       # %bb.0:
