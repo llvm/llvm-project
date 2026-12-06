@@ -4,6 +4,7 @@ set(ORC_RT_BEDROCK_SOURCES
   ExecutorProcessInfo.cpp
   GDBJITRegistrar.cpp
   InProcessControllerAccess.cpp
+  LoaderEngine.cpp
   NativeDylibManager.cpp
   Service.cpp
   Session.cpp
@@ -13,6 +14,7 @@ set(ORC_RT_BEDROCK_SOURCES
   sps/AllSPSCI.cpp
   sps/CallSPSCI.cpp
   sps/GDBJITRegistrarSPSCI.cpp
+  sps/LoaderEngineSPSCI.cpp
   sps/LookupInJITDylibSPS.cpp
   sps/MemoryAccessSPSCI.cpp
   sps/NativeDylibManagerSPSCI.cpp
