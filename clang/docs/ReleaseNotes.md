@@ -1155,6 +1155,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   type. (#GH204756)
 
 #### Bug Fixes to C++ Support
+
+- Fixed a crash when indexing a C++ template type parameter pack with a large
+  constant index. Clang now diagnoses out-of-bounds indices once the pack is
+  fully substituted. (#GH246835)
+
 - Clang now recovers from invalid single pointer declarators in structured
   bindings (such as ``auto *[x, y] = s;``) by removing the pointer declarator.
   This allows type deduction to proceed and avoids redundant follow-up
