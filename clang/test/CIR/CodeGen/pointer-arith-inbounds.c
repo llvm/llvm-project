@@ -70,16 +70,33 @@ int *add_unsigned(int *p, unsigned u) { return p + u; }
 int *sub_unsigned(int *p, unsigned u) { return p - u; }
 
 // CIR-LABEL: cir.func {{.*}} @sub_unsigned(
-// CIR:         cir.ptr_stride inbounds %{{.*}}, %{{.*}} : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+// CIR:         cir.ptr_stride inbounds %{{.*}}, %{{.*}} : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
 
 // LLVM-LABEL: define dso_local ptr @sub_unsigned(
-// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         %[[EXT:.*]] = zext i32 %{{.*}} to i64
+// LLVM:         %[[NEG:.*]] = sub i64 0, %[[EXT]]
+// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %[[NEG]]
 
 // WRAPV-CIR-LABEL: cir.func {{.*}} @sub_unsigned(
-// WRAPV-CIR:         cir.ptr_stride %{{.*}}, %{{.*}} : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+// WRAPV-CIR:         cir.ptr_stride %{{.*}}, %{{.*}} : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
 
 // WRAPV-LLVM-LABEL: define dso_local ptr @sub_unsigned(
 // WRAPV-LLVM:         getelementptr i32, ptr %{{.*}}, i64 %{{.*}}
+
+int *add_negated_unsigned(int *p, unsigned u) { return p + (-u); }
+
+// LLVM-LABEL: define dso_local ptr @add_negated_unsigned(
+// LLVM:         %[[NEG:.*]] = sub i32 0, %{{.*}}
+// LLVM:         %[[EXT:.*]] = zext i32 %[[NEG]] to i64
+// LLVM:         getelementptr inbounds nuw i32, ptr %{{.*}}, i64 %[[EXT]]
+
+typedef int int_as270 __attribute__((address_space(270)));
+int_as270 *sub_as270(int_as270 *p, unsigned long u) { return p - u; }
+
+// LLVM-LABEL: define dso_local ptr addrspace(270) @sub_as270(
+// LLVM:         %[[INDEX:.*]] = trunc i64 %{{.*}} to i32
+// LLVM:         %[[NEG:.*]] = sub i32 0, %[[INDEX]]
+// LLVM:         getelementptr inbounds i32, ptr addrspace(270) %{{.*}}, i32 %[[NEG]]
 
 int *pre_inc(int *p) { return ++p; }
 

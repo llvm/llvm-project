@@ -61,3 +61,13 @@ void test_vla_ptr_dec(int n) {
 // LLVM-LABEL: @test_vla_ptr_dec
 // LLVM:         %[[NEG:.*]] = sub nsw i64 0, %{{.*}}
 // LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %[[NEG]]
+
+void *test_vla_ptr_sub(unsigned long n, int (*p)[n], unsigned i) {
+  return p -= i;
+}
+
+// LLVM-LABEL: @test_vla_ptr_sub
+// LLVM:         %[[EXT:.*]] = zext i32 %{{.*}} to i64
+// LLVM:         %[[NEG:.*]] = sub i64 0, %[[EXT]]
+// LLVM:         %[[SCALED:.*]] = mul nsw i64 %[[NEG]], %{{.*}}
+// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %[[SCALED]]
