@@ -640,6 +640,9 @@ public:
     StringRef identifier;
   };
 
+  /// Tag for the placeholder of OpAsmParser::getImplicitRegionLocation.
+  struct ImplicitRegionLocTag {};
+
   /// Push a new SSA name scope to the parser.
   void pushSSANameScope(bool isIsolated);
 
@@ -894,6 +897,10 @@ private:
 
 MLIR_DECLARE_EXPLICIT_SELF_OWNING_TYPE_ID(OperationParser::DeferredLocInfo *)
 MLIR_DEFINE_EXPLICIT_SELF_OWNING_TYPE_ID(OperationParser::DeferredLocInfo *)
+MLIR_DECLARE_EXPLICIT_SELF_OWNING_TYPE_ID(
+    OperationParser::ImplicitRegionLocTag *)
+MLIR_DEFINE_EXPLICIT_SELF_OWNING_TYPE_ID(
+    OperationParser::ImplicitRegionLocTag *)
 
 OperationParser::OperationParser(ParserState &state, ModuleOp topLevelOp)
     : Parser(state), opBuilder(topLevelOp.getRegion()), topLevelOp(topLevelOp) {
@@ -1660,6 +1667,33 @@ public:
     (void)isIsolatedFromAbove; // Only used in assert, silence unused warning.
   }
 
+  Location getImplicitRegionLocation() final {
+    // An OpaqueLoc, like the deferred location aliases; diagnostics emitted
+    // while the region is built show its fallback, the op's position.
+    if (!implicitRegionLoc)
+      implicitRegionLoc =
+          OpaqueLoc::get(reinterpret_cast<uintptr_t>(this),
+                         TypeID::get<OperationParser::ImplicitRegionLocTag *>(),
+                         getEncodedSourceLoc(nameLoc));
+    return *implicitRegionLoc;
+  }
+
+  /// Replace the placeholder with `op`'s location in `op`'s regions.
+  void resolveImplicitRegionLocation(Operation *op) {
+    if (!implicitRegionLoc)
+      return;
+    Location placeholder = *implicitRegionLoc, loc = op->getLoc();
+    op->walk([&](Operation *nested) {
+      if (nested->getLoc() == placeholder)
+        nested->setLoc(loc);
+      for (Region &region : nested->getRegions())
+        for (Block &block : region)
+          for (BlockArgument arg : block.getArguments())
+            if (arg.getLoc() == placeholder)
+              arg.setLoc(loc);
+    });
+  }
+
   /// Parse an instance of the operation described by 'opDefinition' into the
   /// provided operation state.
   ParseResult parseOperation(OperationState &opState) {
@@ -2055,6 +2089,9 @@ private:
 
   /// The backing operation parser.
   OperationParser &parser;
+
+  /// The implicit region placeholder, if handed out.
+  std::optional<Location> implicitRegionLoc;
 };
 } // namespace
 
@@ -2217,8 +2254,11 @@ OperationParser::parseCustomOperation(ArrayRef<ResultRecord> resultIDs) {
   opState.propertiesAttr = Attribute{};
 
   // Otherwise, create the operation and try to parse a location for it.
+  // Resolve the placeholder even if the location fails to parse.
   Operation *op = opBuilder.create(opState);
-  if (parseTrailingLocationSpecifier(op))
+  ParseResult locResult = parseTrailingLocationSpecifier(op);
+  opAsmParser.resolveImplicitRegionLocation(op);
+  if (failed(locResult))
     return nullptr;
 
   // Try setting the properties for the operation.
