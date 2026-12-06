@@ -302,11 +302,12 @@ void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
       LLDB_LOG(log, "monitoring new thread, pid = {0}, LWP = {1}", pid,
                pst.pe_lwp);
       NativeThreadNetBSD &t = AddThread(pst.pe_lwp);
-      error = t.CopyWatchpointsFrom(
+      llvm::Error wp_error = t.CopyWatchpointsFrom(
           static_cast<NativeThreadNetBSD &>(*GetCurrentThread()));
-      if (error.Fail()) {
-        LLDB_LOG(log, "failed to copy watchpoints to new thread {0}: {1}",
-                 pst.pe_lwp, error);
+      if (wp_error) {
+        LLDB_LOG_ERROR(log, std::move(wp_error),
+                       "failed to copy watchpoints to new thread {1}: {0}",
+                       pst.pe_lwp);
         SetState(StateType::eStateInvalid);
         return;
       }
@@ -493,7 +494,7 @@ Status NativeProcessNetBSD::Resume(const ResumeActionList &resume_actions) {
   Expected<ptrace_siginfo_t> siginfo =
       ComputeSignalInfo(m_threads, resume_actions);
   if (!siginfo)
-    return Status(siginfo.takeError());
+    return Status::FromError(siginfo.takeError());
 
   for (const auto &abs_thread : m_threads) {
     assert(abs_thread && "thread list should not contain NULL threads");
@@ -1098,7 +1099,7 @@ void NativeProcessNetBSD::MonitorClone(::pid_t child_pid, bool is_vfork,
     Status pt_error =
         PtraceWrapper(PT_CONTINUE, GetID(), reinterpret_cast<void *>(1), 0);
     if (pt_error.Fail()) {
-      LLDB_LOG_ERROR(log, std::move(pt_error.ToError()),
+      LLDB_LOG_ERROR(log, pt_error.ToError(),
                      "unable to resume parent process {1}: {0}", GetID());
       SetState(StateType::eStateInvalid);
     }
