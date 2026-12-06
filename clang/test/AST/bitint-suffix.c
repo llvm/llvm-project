@@ -4,7 +4,7 @@
 void func(void) {
   // Ensure that we calculate the correct type from the literal suffix.
 
-  // Note: 0wb should create an _BitInt(2) because a signed bit-precise
+  // Note: In C23, 0wb creates a _BitInt(2) because a signed bit-precise
   // integer requires one bit for the sign and one bit for the value,
   // at a minimum.
   // CHECK: TypedefDecl 0x{{[^ ]*}} <col:3, col:27> col:27 zero_wb 'typeof (0wb)':'_BitInt(2)'

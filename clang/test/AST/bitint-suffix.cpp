@@ -4,12 +4,11 @@
 void func() {
   // Ensure that we calculate the correct type from the literal suffix.
 
-  // Note: 0__wb should create an _BitInt(2) because a signed bit-precise
-  // integer requires one bit for the sign and one bit for the value,
-  // at a minimum.
-  // CHECK: TypedefDecl 0x{{[^ ]*}} <col:3, col:29> col:29 zero_wb 'typeof (0wb)':'_BitInt(2)'
+  // Note: 0__wb creates a _BitInt(1) in C++ because the extension follows the
+  // C2y literal rules: in C2y, 0wb has type _BitInt(1).
+  // CHECK: TypedefDecl 0x{{[^ ]*}} <col:3, col:29> col:29 zero_wb 'typeof (0wb)':'_BitInt(1)'
   typedef __typeof__(0__wb) zero_wb;
-  // CHECK: TypedefDecl 0x{{[^ ]*}} <col:3, col:30> col:30 neg_zero_wb 'typeof (-0wb)':'_BitInt(2)'
+  // CHECK: TypedefDecl 0x{{[^ ]*}} <col:3, col:30> col:30 neg_zero_wb 'typeof (-0wb)':'_BitInt(1)'
   typedef __typeof__(-0__wb) neg_zero_wb;
   // CHECK: TypedefDecl 0x{{[^ ]*}} <col:3, col:29> col:29 one_wb 'typeof (1wb)':'_BitInt(2)'
   typedef __typeof__(1__wb) one_wb;

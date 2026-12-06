@@ -4200,12 +4200,17 @@ ExprResult Sema::ActOnNumericConstant(const Token &Tok, Scope *UDLScope) {
       }
 
       // Bit-precise integer literals are automagically-sized based on the
-      // width required by the literal.
+      // width required by the literal. C++'s __wb extension follows the C2y
+      // minimum width.
       if (Literal.isBitInt) {
-        // The signed version has one more bit for the sign value. There are no
-        // zero-width bit-precise integers, even if the literal value is 0.
-        Width = std::max(ResultVal.getActiveBits(), 1u) +
-                (Literal.isUnsigned ? 0u : 1u);
+        // The signed version has one more bit for the sign value. C23 retains
+        // the pre-C2y minimum width of two bits for signed values.
+        Width = ResultVal.getActiveBits() + (Literal.isUnsigned ? 0u : 1u);
+        if (!Literal.isUnsigned && !getLangOpts().C2y &&
+            !getLangOpts().CPlusPlus)
+          Width = std::max(Width, 2u);
+        else
+          Width = std::max(Width, 1u);
 
         // Diagnose if the width of the constant is larger than BITINT_MAXWIDTH,
         // and reset the type to the largest supported width.
