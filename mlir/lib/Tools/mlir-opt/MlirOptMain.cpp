@@ -213,6 +213,12 @@ struct MlirOptMainConfigCLOptions : public MlirOptMainConfig {
         cl::desc("Round-trip the IR after parsing and ensure it succeeds"),
         cl::location(verifyRoundtripFlag), cl::init(false));
 
+    static cl::opt<bool, /*ExternalStorage=*/true> verifyRoundtripCustomForm(
+        "verify-roundtrip-custom-form",
+        cl::desc("Round-trip the IR after parsing through the custom textual "
+                 "form with locations, and ensure nothing changes"),
+        cl::location(verifyRoundtripCustomFormFlag), cl::init(false));
+
     static cl::list<std::string> passPlugins(
         "load-pass-plugin", cl::desc("Load passes from plugin library"));
 
@@ -428,11 +434,16 @@ LogicalResult loadIRDLDialects(StringRef irdlFile, MLIRContext &ctx) {
   return irdl::loadDialects(module.get());
 }
 
+namespace {
+/// The serialization used by a round-trip check.
+enum class RoundTripFormat { Bytecode, GenericText, CustomText };
+} // namespace
+
 // Return success if the module can correctly round-trip. This intended to test
 // that the custom printers/parsers are complete.
 static LogicalResult doVerifyRoundTrip(Operation *op,
                                        const MlirOptMainConfig &config,
-                                       bool useBytecode) {
+                                       RoundTripFormat format) {
   // We use a new context to avoid resource handle renaming issue in the diff.
   MLIRContext roundtripContext;
   OwningOpRef<Operation *> roundtripModule;
@@ -444,13 +455,15 @@ static LogicalResult doVerifyRoundTrip(Operation *op,
   if (!irdlFile.empty() && failed(loadIRDLDialects(irdlFile, roundtripContext)))
     return failure();
 
-  std::string testType = (useBytecode) ? "bytecode" : "textual";
-  // Print a first time with custom format (or bytecode) and parse it back to
-  // the roundtripModule.
+  std::string testType = format == RoundTripFormat::Bytecode ? "bytecode"
+                         : format == RoundTripFormat::GenericText
+                             ? "textual"
+                             : "custom-form textual";
+  // Print in bytecode, generic or custom textual form and parse it back.
   {
     std::string buffer;
     llvm::raw_string_ostream ostream(buffer);
-    if (useBytecode) {
+    if (format == RoundTripFormat::Bytecode) {
       if (failed(writeBytecodeToFile(op, ostream))) {
         op->emitOpError()
             << "failed to write bytecode, cannot verify round-trip.\n";
@@ -458,7 +471,9 @@ static LogicalResult doVerifyRoundTrip(Operation *op,
       }
     } else {
       op->print(ostream,
-                OpPrintingFlags().printGenericOpForm().enableDebugInfo());
+                OpPrintingFlags()
+                    .printGenericOpForm(format == RoundTripFormat::GenericText)
+                    .enableDebugInfo());
     }
     FallbackAsmResourceMap fallbackResourceMap;
     ParserConfig parseConfig(&roundtripContext, config.shouldVerifyOnParsing(),
@@ -473,15 +488,17 @@ static LogicalResult doVerifyRoundTrip(Operation *op,
 
   // Print in the generic form for the reference module and the round-tripped
   // one and compare the outputs.
+  // Inline locations make a location mismatch readable.
   std::string reference, roundtrip;
   {
+    OpPrintingFlags compareFlags =
+        OpPrintingFlags().printGenericOpForm().enableDebugInfo();
+    if (format == RoundTripFormat::CustomText)
+      compareFlags.useLocalScope();
     llvm::raw_string_ostream ostreamref(reference);
-    op->print(ostreamref,
-              OpPrintingFlags().printGenericOpForm().enableDebugInfo());
+    op->print(ostreamref, compareFlags);
     llvm::raw_string_ostream ostreamrndtrip(roundtrip);
-    roundtripModule.get()->print(
-        ostreamrndtrip,
-        OpPrintingFlags().printGenericOpForm().enableDebugInfo());
+    roundtripModule.get()->print(ostreamrndtrip, compareFlags);
   }
   if (reference != roundtrip) {
     // TODO implement a diff.
@@ -498,9 +515,15 @@ static LogicalResult doVerifyRoundTrip(Operation *op,
 
 static LogicalResult doVerifyRoundTrip(Operation *op,
                                        const MlirOptMainConfig &config) {
-  auto txtStatus = doVerifyRoundTrip(op, config, /*useBytecode=*/false);
-  auto bcStatus = doVerifyRoundTrip(op, config, /*useBytecode=*/true);
-  return success(succeeded(txtStatus) && succeeded(bcStatus));
+  bool ok = true;
+  if (config.shouldVerifyRoundtrip()) {
+    ok &=
+        succeeded(doVerifyRoundTrip(op, config, RoundTripFormat::GenericText));
+    ok &= succeeded(doVerifyRoundTrip(op, config, RoundTripFormat::Bytecode));
+  }
+  if (config.shouldVerifyRoundtripCustomForm())
+    ok &= succeeded(doVerifyRoundTrip(op, config, RoundTripFormat::CustomText));
+  return success(ok);
 }
 
 /// Perform the actions on the input file indicated by the command line flags
@@ -542,7 +565,8 @@ performActions(raw_ostream &os,
     return failure();
 
   // Perform round-trip verification if requested
-  if (config.shouldVerifyRoundtrip() &&
+  if ((config.shouldVerifyRoundtrip() ||
+       config.shouldVerifyRoundtripCustomForm()) &&
       failed(doVerifyRoundTrip(op.get(), config)))
     return failure();
 
