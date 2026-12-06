@@ -1,6 +1,6 @@
 // RUN: %clangxx -O1 %s -o %t && %run %t
 // REQUIRES: x86_64-target-arch
-// UNSUPPORTED: lsan, ubsan
+// UNSUPPORTED: lsan, rtsan, ubsan
 // FIXME: Support MAP_FIXED_NOREPLACE in other sanitizers.
 // XFAIL: asan, hwasan, msan
 
@@ -34,6 +34,12 @@ int main() {
   void *result = mmap(address, 4096, PROT_NONE, flags, -1, 0);
   assert(result != MAP_FAILED);
   assert(result != address);
+  errno = 0;
+  void *existing =
+      mmap(result, 4096, PROT_NONE, flags | MAP_FIXED_NOREPLACE, -1, 0);
+  assert(existing == MAP_FAILED);
+  assert(errno == EEXIST);
+
   assert(munmap(result, 4096) == 0);
   return 0;
 }
