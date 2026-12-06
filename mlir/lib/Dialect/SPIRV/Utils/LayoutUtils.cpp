@@ -174,7 +174,9 @@ VulkanLayoutUtils::getScalarTypeAlignment(Type scalarType) {
   // 2. "A scalar has a base alignment equal to its scalar alignment."
   // 3. "A scalar, vector or matrix type has an extended alignment equal to its
   // base alignment."
-  unsigned bitWidth = scalarType.getIntOrFloatBitWidth();
+  unsigned bitWidth = isa<::mlir::MXI8Type>(scalarType)
+                          ? 8
+                          : scalarType.getIntOrFloatBitWidth();
   if (bitWidth == 1)
     return 1;
   return bitWidth / 8;

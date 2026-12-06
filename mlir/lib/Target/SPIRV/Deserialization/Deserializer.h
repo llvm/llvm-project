@@ -259,7 +259,8 @@ private:
 
   /// Creates a spirv::SpecConstantOp.
   spirv::SpecConstantOp createSpecConstant(Location loc, uint32_t resultID,
-                                           TypedAttr defaultValue);
+                                           TypedAttr defaultValue,
+                                           Type valueType = {});
 
   /// Gets the GraphConstantARM ID attribute and result type with the given
   /// result <id>.

@@ -223,7 +223,7 @@ void UpdateVCEPass::runOnOperation() {
     // Spec constants have no results, so their types are conveyed by
     // attributes.
     if (auto specConst = dyn_cast<spirv::SpecConstantOp>(op))
-      valueTypes.push_back(specConst.getDefaultValue().getType());
+      valueTypes.push_back(specConst.getConstantType());
     if (auto specComposite = dyn_cast<spirv::SpecConstantCompositeOp>(op))
       valueTypes.push_back(specComposite.getType());
     if (auto specReplicate =
