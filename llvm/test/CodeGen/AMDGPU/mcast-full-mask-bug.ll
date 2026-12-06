@@ -15,8 +15,15 @@ define amdgpu_ps void @tensor_load_to_lds_full_mask(<4 x i32> inreg %d0, <8 x i3
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    s_mov_b32 s4, exec_lo
+; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250-NEXT:    ds_or_b32 v0, v0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, 0
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s4
 ; GFX1250-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    s_cmp_eq_u32 s4, 15
 ; GFX1250-NEXT:    s_cselect_b32 s4, 0, 0x7fff
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
@@ -28,8 +35,15 @@ define amdgpu_ps void @tensor_load_to_lds_full_mask(<4 x i32> inreg %d0, <8 x i3
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_mov_b32 s4, 0xffff
+; GFX1251-NEXT:    s_mov_b32 s4, exec_lo
+; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1251-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1251-NEXT:    ds_or_b32 v0, v0
+; GFX1251-NEXT:    s_mov_b32 exec_lo, 0
 ; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1251-NEXT:    s_or_b32 exec_lo, exec_lo, s4
+; GFX1251-NEXT:    s_mov_b32 s4, 0xffff
+; GFX1251-NEXT:    s_wait_dscnt 0x0
 ; GFX1251-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1251-NEXT:    s_endpgm
   %d1.mask = insertelement <8 x i32> %d1, i32 65535, i64 0
@@ -46,16 +60,23 @@ define amdgpu_ps void @tensor_load_to_lds_dynamic_mask_loop(<4 x i32> inreg %d0,
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_mov_b32 s13, s4
 ; GFX1250-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
-; GFX1250-NEXT:    s_mov_b32 s14, 0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-NEXT:    s_cmp_eq_u32 s4, 15
 ; GFX1250-NEXT:    s_mov_b32 s4, 0xffff0000
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_mov_b32 s14, 0
 ; GFX1250-NEXT:    s_cselect_b32 s4, s4, 0xffff7fff
 ; GFX1250-NEXT:    s_and_b32 s16, s13, 0xffff
 ; GFX1250-NEXT:    s_and_b32 s15, s4, s13
-; GFX1250-NEXT:  .LBB1_1: ; %loop
+; GFX1250-NEXT:  .LBB1_1: ; %loop.split
 ; GFX1250-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX1250-NEXT:    s_mov_b32 s4, exec_lo
+; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-NEXT:    ds_or_b32 v0, v0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, 0
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s4
 ; GFX1250-NEXT:    s_cmp_eq_u32 s16, 0xffff
+; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    s_cselect_b32 s4, s15, s13
 ; GFX1250-NEXT:    s_add_co_i32 s14, s14, 1
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
@@ -71,12 +92,19 @@ define amdgpu_ps void @tensor_load_to_lds_dynamic_mask_loop(<4 x i32> inreg %d0,
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1251-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1251-NEXT:    s_mov_b32 s13, 0
-; GFX1251-NEXT:  .LBB1_1: ; %loop
+; GFX1251-NEXT:  .LBB1_1: ; %loop.split
 ; GFX1251-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX1251-NEXT:    s_mov_b32 s14, exec_lo
+; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1251-NEXT:    ds_or_b32 v0, v0
+; GFX1251-NEXT:    s_mov_b32 exec_lo, 0
+; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
+; GFX1251-NEXT:    s_or_b32 exec_lo, exec_lo, s14
+; GFX1251-NEXT:    s_wait_dscnt 0x0
 ; GFX1251-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1251-NEXT:    s_add_co_i32 s13, s13, 1
-; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1251-NEXT:    s_cmp_lt_u32 s13, s12
 ; GFX1251-NEXT:    s_wait_tensorcnt 0x0
 ; GFX1251-NEXT:    s_cbranch_scc1 .LBB1_1
