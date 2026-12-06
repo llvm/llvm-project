@@ -1288,6 +1288,34 @@ func.func @log1p(%arg0 : vector<4xf16>) -> () {
 
 // -----
 
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_sqrt
+//===----------------------------------------------------------------------===//
+
+func.func @native_sqrt(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_sqrt {{%.*}} : f32
+  %0 = spirv.CL.native_sqrt %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_sqrt(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_sqrt {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_sqrt %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_sqrt(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_sqrt %arg0 : f16
+  return
+}
+
+// -----
+
 func.func @sincos_CrossWorkgroup(%x: f32, %p: !spirv.ptr<f32, CrossWorkgroup>) {
   // CHECK: spirv.CL.sincos {{%.*}}, {{%.*}} : f32, !spirv.ptr<f32, CrossWorkgroup> -> f32
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, CrossWorkgroup> -> f32
