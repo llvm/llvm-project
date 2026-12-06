@@ -929,6 +929,12 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
       // address instead, so the written value intentionally differs.
       if (ctx.arg.zMarkPlt && rel.type == ctx.target->pltRel)
         continue;
+      // On SPARC64, the JMP_SLOT relocation of a PLT entry from .PLT32768 on
+      // applies to a pointer that holds the lazy-binding address relative to
+      // the entry, while its addend is minus the address of the entry.
+      if (ctx.arg.emachine == EM_SPARCV9 && rel.type == ctx.target->pltRel &&
+          addend != 0)
+        continue;
       const uint8_t *relocTarget =
           ctx.bufferStart + relOsec->offset + (rel.r_offset - relOsec->addr);
       // For SHT_NOBITS the written addend is always zero.

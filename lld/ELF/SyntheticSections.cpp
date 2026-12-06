@@ -2460,12 +2460,15 @@ void PltSection::writeTo(uint8_t *buf) {
   // At beginning of PLT, we have code to call the dynamic
   // linker to resolve dynsyms at runtime. Write such code.
   ctx.target->writePltHeader(buf);
-  size_t off = headerSize;
 
-  for (const Symbol *sym : entries) {
+  for (auto [i, sym] : llvm::enumerate(entries)) {
+    uint64_t off = getEntryOffset(i);
     ctx.target->writePlt(buf + off, *sym, getVA() + off);
-    off += ctx.target->pltEntrySize;
   }
+}
+
+uint64_t PltSection::getEntryOffset(uint32_t idx) const {
+  return headerSize + idx * ctx.target->pltEntrySize;
 }
 
 void PltSection::addEntry(Symbol &sym) {
@@ -2488,11 +2491,8 @@ bool PltSection::isNeeded() const {
 void PltSection::addSymbols() {
   ctx.target->addPltHeaderSymbols(*this);
 
-  size_t off = headerSize;
-  for (size_t i = 0; i < entries.size(); ++i) {
-    ctx.target->addPltSymbols(*this, off);
-    off += ctx.target->pltEntrySize;
-  }
+  for (size_t i = 0; i < entries.size(); ++i)
+    ctx.target->addPltSymbols(*this, getEntryOffset(i));
 }
 
 IpltSection::IpltSection(Ctx &ctx)
@@ -4722,7 +4722,7 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
 
   if (ctx.arg.emachine == EM_PPC)
     ctx.in.plt = std::make_unique<PPC32GlinkSection>(ctx);
-  else
+  else if (!ctx.in.plt)
     ctx.in.plt = std::make_unique<PltSection>(ctx);
   add(*ctx.in.plt);
   ctx.in.iplt = std::make_unique<IpltSection>(ctx);
