@@ -200,6 +200,9 @@ public:
     return AnnotatedInlinePassName.c_str();
   }
 
+  bool shouldEmitMissedRemarks() const { return EmitMissedRemarks; }
+  virtual void setEmitMissedRemarks(bool V) { EmitMissedRemarks = V; }
+
 protected:
   InlineAdvisor(Module &M, FunctionAnalysisManager &FAM,
                 std::optional<InlineContext> IC = std::nullopt);
@@ -223,6 +226,7 @@ protected:
 
 private:
   friend class InlineAdvice;
+  bool EmitMissedRemarks = true;
 };
 
 /// The default (manual heuristics) implementation of the InlineAdvisor. This
@@ -366,7 +370,8 @@ getDevelopmentModeAdvisor(Module &M, ModuleAnalysisManager &MAM,
 LLVM_ABI std::optional<InlineCost>
 shouldInline(CallBase &CB, TargetTransformInfo &CallerTTI,
              function_ref<InlineCost(CallBase &CB)> GetInlineCost,
-             OptimizationRemarkEmitter &ORE, bool EnableDeferral = true);
+             OptimizationRemarkEmitter &ORE, bool EnableDeferral = true,
+             bool EmitMissedRemarks = true);
 
 /// Emit ORE message.
 LLVM_ABI void

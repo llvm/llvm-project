@@ -26,6 +26,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
+#include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/CGSCCPassManager.h"
 #include "llvm/Analysis/EphemeralValuesCache.h"
 #include "llvm/Analysis/InlineAdvisor.h"
@@ -38,6 +39,8 @@
 #include "llvm/Analysis/Utils/ImportedFunctionsInliningStatistics.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/CFG.h"
+#include "llvm/IR/Comdat.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -68,6 +71,55 @@ using namespace llvm;
 
 STATISTIC(NumInlined, "Number of functions inlined");
 STATISTIC(NumDeleted, "Number of functions deleted because all callers found");
+
+static bool hasTrivialOrNoComdat(const Function &F) {
+  return F.hasLocalLinkage() || !F.hasComdat() ||
+         F.getComdat()->getUsers().size() == 1;
+}
+
+static bool hasBackedge(const Function &F) {
+  if (succ_empty(&F.getEntryBlock()))
+    return false;
+  SmallVector<std::pair<const BasicBlock *, const BasicBlock *>> Backedges;
+  FindFunctionBackedges(F, Backedges);
+  return !Backedges.empty();
+}
+
+static bool isSingleCallCandidate(const CallBase &CB, Function &Callee,
+                                  const LazyCallGraph::SCC &C,
+                                  LazyCallGraph &CG) {
+  if (!isSoleCallToLocalFunction(CB, Callee) || CG.isLibFunction(Callee) ||
+      !hasTrivialOrNoComdat(Callee))
+    return false;
+  LazyCallGraph::SCC *CalleeSCC = CG.lookupSCC(*CG.lookup(Callee));
+  return CalleeSCC != &C && CalleeSCC->size() == 1 && !hasBackedge(Callee);
+}
+
+static void forwardStoresToLoadArgs(CallBase &CB, unsigned ScanLimit) {
+  for (Value *Arg : CB.args()) {
+    auto *LI = dyn_cast<LoadInst>(Arg);
+    if (!LI || !LI->isSimple())
+      continue;
+    BasicBlock::iterator BBI = LI->getIterator();
+    Value *Available =
+        FindAvailableLoadedValue(LI, LI->getParent(), BBI, ScanLimit);
+    if (!Available)
+      continue;
+    auto *C = dyn_cast<Constant>(Available);
+    if (!C)
+      continue;
+    // Handle type mismatches from memset forwarding (e.g. memset writes
+    // i64 0 but the load type is ptr).
+    if (C->getType() != LI->getType()) {
+      if (C->isNullValue())
+        C = Constant::getNullValue(LI->getType());
+      else
+        continue;
+    }
+    LI->replaceAllUsesWith(C);
+    LI->eraseFromParent();
+  }
+}
 
 InlineAdvisor &
 InlinerPass::getAdvisor(const ModuleAnalysisManagerCGSCCProxy::Result &MAM,
@@ -111,21 +163,15 @@ InlinerPass::getAdvisor(const ModuleAnalysisManagerCGSCCProxy::Result &MAM,
 PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
                                    CGSCCAnalysisManager &AM, LazyCallGraph &CG,
                                    CGSCCUpdateResult &UR) {
-  const auto &MAMProxy =
-      AM.getResult<ModuleAnalysisManagerCGSCCProxy>(InitialC, CG);
-  bool Changed = false;
-
   assert(InitialC.size() > 0 && "Cannot handle an empty SCC!");
   Module &M = *InitialC.begin()->getFunction().getParent();
   const IPOOptions &Opts = getIPOOptions(M);
-  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(M);
+  bool OnlyMandatory = Mode == InlinerMode::OnlyMandatory;
+  bool OnlySingleCall = Mode == InlinerMode::OnlySingleCall;
 
   FunctionAnalysisManager &FAM =
       AM.getResult<FunctionAnalysisManagerCGSCCProxy>(InitialC, CG)
           .getManager();
-
-  InlineAdvisor &Advisor = getAdvisor(MAMProxy, FAM, M);
-  Advisor.onPassEntry(&InitialC);
 
   // We use a single common worklist for calls across the entire SCC. We
   // process these in-order and append new calls introduced during inlining to
@@ -156,8 +202,10 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
 
   // Populate the initial list of calls in this SCC.
   for (auto &N : InitialC) {
-    auto &ORE =
-        FAM.getResult<OptimizationRemarkEmitterAnalysis>(N.getFunction());
+    OptimizationRemarkEmitter *ORE =
+        OnlySingleCall ? nullptr
+                       : &FAM.getResult<OptimizationRemarkEmitterAnalysis>(
+                             N.getFunction());
     // We want to generally process call sites top-down in order for
     // simplifications stemming from replacing the call with the returned value
     // after inlining to be visible to subsequent inlining decisions.
@@ -166,12 +214,14 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
     for (Instruction &I : instructions(N.getFunction()))
       if (auto *CB = dyn_cast<CallBase>(&I))
         if (Function *Callee = CB->getCalledFunction()) {
-          if (!Callee->isDeclaration())
-            Calls.push_back(CB);
-          else if (!isa<IntrinsicInst>(I)) {
+          if (!Callee->isDeclaration()) {
+            if (!OnlySingleCall ||
+                isSingleCallCandidate(*CB, *Callee, InitialC, CG))
+              Calls.push_back(CB);
+          } else if (!OnlySingleCall && !isa<IntrinsicInst>(I)) {
             using namespace ore;
             setInlineRemark(*CB, "unavailable definition");
-            ORE.emit([&]() {
+            ORE->emit([&]() {
               return OptimizationRemarkMissed(DEBUG_TYPE, "NoDefinition", &I)
                      << NV("Callee", Callee) << " will not be inlined into "
                      << NV("Caller", CB->getCaller())
@@ -182,11 +232,27 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
         }
   }
 
+  if (OnlySingleCall && Calls.empty())
+    return PreservedAnalyses::all();
+
+  const auto &MAMProxy =
+      AM.getResult<ModuleAnalysisManagerCGSCCProxy>(InitialC, CG);
+  bool Changed = false;
+  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(M);
+
+  InlineAdvisor &Advisor = getAdvisor(MAMProxy, FAM, M);
+  bool PrevEmitMissedRemarks = Advisor.shouldEmitMissedRemarks();
+  if (OnlySingleCall)
+    Advisor.setEmitMissedRemarks(false);
+  Advisor.onPassEntry(&InitialC);
+
   // Capture updatable variable for the current SCC.
   auto *C = &InitialC;
 
   llvm::scope_exit AdvisorOnExit([&] {
     Advisor.onPassExit(C);
+    if (OnlySingleCall)
+      Advisor.setEmitMissedRemarks(PrevEmitMissedRemarks);
     if (Opts.scc_inline_advisor_printing)
       Advisor.print(dbgs());
   });
@@ -209,6 +275,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
 
   // Loop forward over all of the calls. Note that we cannot cache the size as
   // inlining can introduce new calls that need to be processed.
+  int NumInitialCalls = Calls.size();
   for (int I = 0; I < (int)Calls.size(); ++I) {
     // We expect the calls to typically be batched with sequences of calls that
     // have the same caller, so we first set up some shared infrastructure for
@@ -235,6 +302,10 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
       CallBase *CB = Calls[I];
       Function &Callee = *CB->getCalledFunction();
 
+      if (OnlySingleCall && I >= NumInitialCalls &&
+          !isSingleCallCandidate(*CB, Callee, *C, CG))
+        continue;
+
       // Check if this inlining may repeat breaking an SCC apart that has
       // already been split once before. In that case, inlining here may
       // trigger infinite inlining, much like is prevented within the inliner
@@ -252,31 +323,8 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
 
       // Store-to-load forwarding, loads can be sometimes simplified to
       // constants from stores introduced by previous inlining
-      if (DidInline) {
-        for (Value *Arg : CB->args()) {
-          auto *LI = dyn_cast<LoadInst>(Arg);
-          if (!LI || !LI->isSimple())
-            continue;
-          BasicBlock::iterator BBI = LI->getIterator();
-          Value *Available = FindAvailableLoadedValue(
-              LI, LI->getParent(), BBI, Opts.inliner_forwarding_scan_limit);
-          if (!Available)
-            continue;
-          auto *C = dyn_cast<Constant>(Available);
-          if (!C)
-            continue;
-          // Handle type mismatches from memset forwarding (e.g. memset
-          // writes i64 0 but the load type is ptr).
-          if (C->getType() != LI->getType()) {
-            if (C->isNullValue())
-              C = Constant::getNullValue(LI->getType());
-            else
-              continue;
-          }
-          LI->replaceAllUsesWith(C);
-          LI->eraseFromParent();
-        }
-      }
+      if (DidInline)
+        forwardStoresToLoadArgs(*CB, Opts.inliner_forwarding_scan_limit);
 
       std::unique_ptr<InlineAdvice> Advice =
           Advisor.getAdvice(*CB, OnlyMandatory);
@@ -380,8 +428,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
       bool CalleeWasDeleted = false;
       if (Callee.isDiscardableIfUnused() && Callee.hasZeroLiveUses() &&
           !CG.isLibFunction(Callee)) {
-        if (Callee.hasLocalLinkage() || !Callee.hasComdat() ||
-            Callee.getComdat()->getUsers().size() == 1) {
+        if (hasTrivialOrNoComdat(Callee)) {
           Calls.erase(std::remove_if(Calls.begin() + I + 1, Calls.end(),
                                      [&](const CallBase *CB) {
                                        return CB->getCaller() == &Callee;
@@ -413,6 +460,19 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
     if (!DidInline)
       continue;
     Changed = true;
+
+    // Non-candidate calls were excluded from Calls, so forward any constants
+    // exposed by early inlining before the main inliner runs.
+    if (OnlySingleCall) {
+      SmallVector<CallBase *> RemainingCalls;
+      for (Instruction &Inst : instructions(F))
+        if (auto *CB = dyn_cast<CallBase>(&Inst))
+          if (Function *Callee = CB->getCalledFunction();
+              Callee && !Callee->isDeclaration())
+            RemainingCalls.push_back(CB);
+      for (CallBase *CB : RemainingCalls)
+        forwardStoresToLoadArgs(*CB, Opts.inliner_forwarding_scan_limit);
+    }
 
     // At this point, since we have made changes we have at least removed
     // a call instruction. However, in the process we do some incremental
@@ -522,7 +582,7 @@ ModuleInlinerWrapperPass::ModuleInlinerWrapperPass(InlineParams Params,
   // For PreLinkThinLTO pass, we disable hot-caller heuristic for sample PGO
   // because it makes profile annotation in the backend inaccurate.
   if (MandatoryFirst)
-    PM.addPass(InlinerPass(/*OnlyMandatory*/ true));
+    PM.addPass(InlinerPass(InlinerMode::OnlyMandatory));
   PM.addPass(InlinerPass());
 }
 
@@ -570,8 +630,16 @@ void InlinerPass::printPipeline(
     raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
   static_cast<PassInfoMixin<InlinerPass> *>(this)->printPipeline(
       OS, MapClassName2PassName);
-  if (OnlyMandatory)
+  switch (Mode) {
+  case InlinerMode::Default:
+    break;
+  case InlinerMode::OnlyMandatory:
     OS << "<only-mandatory>";
+    break;
+  case InlinerMode::OnlySingleCall:
+    OS << "<only-single-call>";
+    break;
+  }
 }
 
 void ModuleInlinerWrapperPass::printPipeline(

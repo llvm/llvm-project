@@ -29,6 +29,8 @@ defm : BoolField<"disable-preinline", "false",
   "Disable pre-instrumentation inliner">;
 defm : BoolField<"eagerly-invalidate-analyses", "true",
   "Eagerly invalidate more analyses in default pipelines">;
+defm : BoolField<"early-single-call-inlining", "true",
+  "Inline loop-free single-call local functions before CGSCC simplification">;
 // This option is used in simplifying testing SampleFDO optimizations for
 // profile loading.
 defm : BoolField<"enable-chr", "true",
