@@ -591,7 +591,18 @@ def Zn3WriteLEA : SchedWriteVariant<[
     SchedVar<NoSchedPred,         [WriteLEA]>
 ]>;
 
-def : InstRW<[Zn3WriteLEA], (instrs LEA32r, LEA64r, LEA64_32r)>;
+def Zn3ThreeOpsLEAPredicate : MCSchedPredicate<IsThreeOperandsLEAFn>;
+
+def Zn3ReadIndexAdv : SchedReadAdvance<1>;
+
+// A 3-operand LEA (base, index and offset) reads its index one cycle after
+// its base.
+def Zn3ReadLEAIndex : SchedReadVariant<[
+  SchedVar<Zn3ThreeOpsLEAPredicate, [Zn3ReadIndexAdv]>,
+  SchedVar<NoSchedPred, [ReadDefault]>]>;
+
+def : InstRW<[Zn3WriteLEA, ReadDefault, ReadDefault, Zn3ReadLEAIndex],
+             (instrs LEA32r, LEA64r, LEA64_32r)>;
 
 def Zn3SlowLEA16r : SchedWriteRes<[Zn3ALU0123]> {
   let Latency = 2; // FIXME: not from llvm-exegesis

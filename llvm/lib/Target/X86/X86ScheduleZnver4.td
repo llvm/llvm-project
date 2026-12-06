@@ -604,7 +604,18 @@ def Zn4WriteLEA : SchedWriteVariant<[
     SchedVar<NoSchedPred,         [WriteLEA]>
 ]>;
 
-def : InstRW<[Zn4WriteLEA], (instrs LEA32r, LEA64r, LEA64_32r)>;
+def Zn4ThreeOpsLEAPredicate : MCSchedPredicate<IsThreeOperandsLEAFn>;
+
+def Zn4ReadIndexAdv : SchedReadAdvance<1>;
+
+// A 3-operand LEA (base, index and offset) reads its index one cycle after
+// its base.
+def Zn4ReadLEAIndex : SchedReadVariant<[
+  SchedVar<Zn4ThreeOpsLEAPredicate, [Zn4ReadIndexAdv]>,
+  SchedVar<NoSchedPred, [ReadDefault]>]>;
+
+def : InstRW<[Zn4WriteLEA, ReadDefault, ReadDefault, Zn4ReadLEAIndex],
+             (instrs LEA32r, LEA64r, LEA64_32r)>;
 
 // values from uops.info
 def Zn4SlowLEA16r : SchedWriteRes<[Zn4ALU0123]> {
