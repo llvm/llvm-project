@@ -1432,6 +1432,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
 
+- Fixed a bug where Clang reused the satisfaction of a constraint for a
+  different specialization of an enclosing class template when the constraint
+  names a member of that class template, such as a nested class through its
+  injected-class-name. This could make a call ambiguous or leave no viable
+  candidate.
+
 #### Bug Fixes to AST Handling
 
 - Fixed a non-deterministic ordering of unused local typedefs that made

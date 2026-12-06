@@ -448,11 +448,29 @@ public:
   }
 
   bool TraverseTagType(const TagType *T, bool TraverseQualifier) {
-    // T's parent can be dependent while T doesn't have any template arguments.
-    // We should have already traversed its qualifier.
-    // FIXME: Add an assert to catch cases where we failed to profile the
-    // concept.
+    // T's parent can be dependent while T doesn't have any template arguments,
+    // e.g. a member class of a class template. The canonical type has no
+    // qualifier, so use the template arguments of the enclosing templates.
+    UseEnclosingTemplateArgs(T->getDecl());
     return true;
+  }
+
+  void UseEnclosingTemplateArgs(const Decl *D) {
+    for (const DeclContext *DC = D->getDeclContext(); DC->isDependentContext();
+         DC = DC->getParent()) {
+      const TemplateParameterList *TPL =
+          Decl::castFromDeclContext(DC)->getDescribedTemplateParams();
+      if (!TPL)
+        continue;
+      unsigned Depth = TPL->getDepth();
+      if (Depth >= TemplateArgs.getNumLevels())
+        continue;
+      for (unsigned I = 0, E = TPL->size(); I != E; ++I)
+        if (TemplateArgs.hasTemplateArgument(Depth, I))
+          UsedTemplateArgs.push_back(
+              SemaRef.Context.getCanonicalTemplateArgument(
+                  TemplateArgs(Depth, I)));
+    }
   }
 
   bool TraverseUnresolvedUsingType(UnresolvedUsingType *T,
@@ -467,6 +485,7 @@ public:
 
   bool TraverseInjectedClassNameType(InjectedClassNameType *T,
                                      bool TraverseQualifier) {
+    UseEnclosingTemplateArgs(T->getDecl());
     return TraverseTemplateArguments(T->getTemplateArgs(SemaRef.Context));
   }
 
