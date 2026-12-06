@@ -3274,11 +3274,9 @@ static bool legalizeGMulh(LegalizerHelper &Helper, MachineInstr &MI,
 
   Register Const32 = MRI.createGenericVirtualRegister(DstTy);
   Register Const63 = MRI.createGenericVirtualRegister(DstTy);
-  Register Const0 = MRI.createGenericVirtualRegister(DstTy);
   Register Mask32 = MRI.createGenericVirtualRegister(DstTy);
   B.buildConstant(Const32, 32);
   B.buildConstant(Const63, 63);
-  B.buildConstant(Const0, 0);
   B.buildConstant(Mask32, 0xFFFFFFFF);
 
   Register ASign = MRI.createGenericVirtualRegister(DstTy);
