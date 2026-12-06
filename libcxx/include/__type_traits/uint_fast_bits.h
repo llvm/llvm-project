@@ -41,7 +41,7 @@ consteval auto __bit_uint_unpadded() {
 /// _BitInt(128), depending on whether the architecture is 32-bit or 64-bit,
 /// respectively. If no such type exists, the alias template denotes void.
 template <size_t _Bits>
-using __bit_uint_unpadded_t = decltype(__bit_uint_unpadded<_Bits>());
+using __bit_uint_unpadded_t _LIBCPP_NODEBUG = decltype(std::__bit_uint_unpadded<_Bits>());
 
 #  endif // defined(__BITINT_MAXWIDTH__)
 
@@ -61,7 +61,7 @@ consteval auto __uint_fast_bits() {
 #  endif
 #  ifdef __BITINT_MAXWIDTH__
   else
-    return __bit_uint_unpadded<_Bits>();
+    return std::__bit_uint_unpadded<_Bits>();
 #  else
   else
     return void();
@@ -74,7 +74,7 @@ consteval auto __uint_fast_bits() {
 /// types are used (if available). If no such type exists, the alias template
 /// denotes void.
 template <size_t _Bits>
-using __uint_fast_bits_t = decltype(std::__uint_fast_bits<_Bits>());
+using __uint_fast_bits_t _LIBCPP_NODEBUG = decltype(std::__uint_fast_bits<_Bits>());
 
 _LIBCPP_END_NAMESPACE_STD
 

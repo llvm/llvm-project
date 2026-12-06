@@ -30,9 +30,9 @@ public:
   static_assert(__is_unsigned_integer_v<_Tp>);
 
 #  ifdef _LIBCPP_TESTING_CLMUL_NO_WIDER_TYPE
-  using _Wide = void;
+  using _Wide _LIBCPP_NODEBUG = void;
 #  else
-  using _Wide = __uint_fast_bits_t<2 * numeric_limits<_Tp>::digits>;
+  using _Wide _LIBCPP_NODEBUG = __uint_fast_bits_t<2 * numeric_limits<_Tp>::digits>;
 #  endif
 
   constexpr wide_result(_Tp __high, _Tp __low) noexcept
