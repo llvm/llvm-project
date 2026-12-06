@@ -20802,6 +20802,27 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
     }
   }
 
+  // The trans-result-hazard workaround (AMDGPUTransResultHazard) pads
+  // a TRANS producer with duplicates of itself, which is impossible when the
+  // destination overlaps a source. Make the VGPR destination early-clobber so
+  // that register allocation never assigns it a source register. GlobalISel
+  // calls this from InstructionSelect, SelectionDAG from FinalizeISel after
+  // SIFixSGPRCopies, so it sees all TRANS instructions before LiveIntervals.
+  // Only 16 and 32 bit results can be duplicated.
+  if (ST.hasTransResultEarlyClobber()) {
+    for (MachineBasicBlock &MBB : MF) {
+      for (MachineInstr &MI : MBB) {
+        if (!SIInstrInfo::isTRANS(MI))
+          continue;
+        MachineOperand *Dst = TII->getNamedOperand(MI, AMDGPU::OpName::vdst);
+        if (Dst && Dst->isReg() && Dst->isDef() && !Dst->isTied() &&
+            TRI->isVGPR(MRI, Dst->getReg()) &&
+            TRI->getRegSizeInBits(Dst->getReg(), MRI) <= 32)
+          Dst->setIsEarlyClobber();
+      }
+    }
+  }
+
   TargetLoweringBase::finalizeLowering(MF);
 }
 
