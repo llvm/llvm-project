@@ -66,13 +66,13 @@ ARMAsmBackendELF::getFixupKind(StringRef Name) const {
 
 MCFixupKindInfo ARMAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   const static MCFixupKindInfo InfosLE[ARM::NumTargetFixupKinds] = {
-#define ARM_FIXUP_KIND(Name, Def, OffLE, OffBE, BitSize) \
-    {"fixup_" #Name, OffLE, BitSize, 0},
+#define ARM_FIXUP_KIND(Name, Def, OffLE, OffBE, BitSize)                       \
+  {"fixup_" #Name, OffLE, BitSize, 0},
 #include "ARMFixupKinds.def"
   };
   const static MCFixupKindInfo InfosBE[ARM::NumTargetFixupKinds] = {
-#define ARM_FIXUP_KIND(Name, Def, OffLE, OffBE, BitSize) \
-    {"fixup_" #Name, OffBE, BitSize, 0},
+#define ARM_FIXUP_KIND(Name, Def, OffLE, OffBE, BitSize)                       \
+  {"fixup_" #Name, OffBE, BitSize, 0},
 #include "ARMFixupKinds.def"
   };
 
