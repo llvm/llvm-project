@@ -197,6 +197,21 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.callonce)
     DEPENDS
       .${LIBC_TARGET_OS}.callonce
   )
+  if(LLVM_LIBC_FULL_BUILD AND TARGET libc.src.__support.threads.tcb)
+    add_header_library(
+      callonce_cleanup
+      HDRS
+        callonce_cleanup.h
+      DEPENDS
+        .callonce
+        .thread_attributes
+        .thread_common
+        libc.hdr.types.struct___pthread_cleanup_frame
+        libc.src.__support.libc_assert
+        libc.src.__support.macros.attributes
+        libc.src.__support.macros.config
+    )
+  endif()
 endif()
 
 if(TARGET libc.src.__support.threads.futex_utils)
