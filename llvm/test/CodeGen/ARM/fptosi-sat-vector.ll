@@ -9,13 +9,7 @@
 define <2 x i32> @test_signed_v2f32_v2i32(<2 x float> %f) {
 ; CHECK-LABEL: test_signed_v2f32_v2i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vcvt.s32.f32 s2, s0
-; CHECK-NEXT:    vcvt.s32.f32 s0, s1
-; CHECK-NEXT:    vmov r0, s2
-; CHECK-NEXT:    vmov.32 d16[0], r0
-; CHECK-NEXT:    vmov r0, s0
-; CHECK-NEXT:    vmov.32 d16[1], r0
-; CHECK-NEXT:    vorr d0, d16, d16
+; CHECK-NEXT:    vcvt.s32.f32 d0, d0
 ; CHECK-NEXT:    bx lr
   %x = call <2 x i32> @llvm.fptosi.sat.v2i32.v2f32(<2 x float> %f)
   ret <2 x i32> %x
@@ -25,19 +19,7 @@ define <2 x i32> @test_signed_v2f32_v2i32(<2 x float> %f) {
 define <4 x i32> @test_signed_v4f32_v4i32(<4 x float> %f) {
 ; CHECK-LABEL: test_signed_v4f32_v4i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vcvt.s32.f32 s4, s0
-; CHECK-NEXT:    vcvt.s32.f32 s6, s2
-; CHECK-NEXT:    vcvt.s32.f32 s0, s3
-; CHECK-NEXT:    vmov r0, s4
-; CHECK-NEXT:    vcvt.s32.f32 s4, s1
-; CHECK-NEXT:    vmov.32 d16[0], r0
-; CHECK-NEXT:    vmov r0, s6
-; CHECK-NEXT:    vmov.32 d17[0], r0
-; CHECK-NEXT:    vmov r0, s4
-; CHECK-NEXT:    vmov.32 d16[1], r0
-; CHECK-NEXT:    vmov r0, s0
-; CHECK-NEXT:    vmov.32 d17[1], r0
-; CHECK-NEXT:    vorr q0, q8, q8
+; CHECK-NEXT:    vcvt.s32.f32 q0, q0
 ; CHECK-NEXT:    bx lr
   %x = call <4 x i32> @llvm.fptosi.sat.v4i32.v4f32(<4 x float> %f)
   ret <4 x i32> %x
@@ -47,32 +29,8 @@ define <4 x i32> @test_signed_v4f32_v4i32(<4 x float> %f) {
 define <8 x i32> @test_signed_v8f32_v8i32(<8 x float> %f) {
 ; CHECK-LABEL: test_signed_v8f32_v8i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vcvt.s32.f32 s8, s0
-; CHECK-NEXT:    vcvt.s32.f32 s10, s2
-; CHECK-NEXT:    vcvt.s32.f32 s0, s3
-; CHECK-NEXT:    vcvt.s32.f32 s2, s7
-; CHECK-NEXT:    vmov r0, s8
-; CHECK-NEXT:    vcvt.s32.f32 s8, s4
-; CHECK-NEXT:    vmov.32 d16[0], r0
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vcvt.s32.f32 s10, s6
-; CHECK-NEXT:    vmov.32 d17[0], r0
-; CHECK-NEXT:    vmov r0, s8
-; CHECK-NEXT:    vcvt.s32.f32 s8, s1
-; CHECK-NEXT:    vmov.32 d18[0], r0
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vmov.32 d19[0], r0
-; CHECK-NEXT:    vmov r0, s8
-; CHECK-NEXT:    vmov.32 d16[1], r0
-; CHECK-NEXT:    vmov r0, s0
-; CHECK-NEXT:    vcvt.s32.f32 s0, s5
-; CHECK-NEXT:    vmov.32 d17[1], r0
-; CHECK-NEXT:    vmov r0, s0
-; CHECK-NEXT:    vmov.32 d18[1], r0
-; CHECK-NEXT:    vmov r0, s2
-; CHECK-NEXT:    vorr q0, q8, q8
-; CHECK-NEXT:    vmov.32 d19[1], r0
-; CHECK-NEXT:    vorr q1, q9, q9
+; CHECK-NEXT:    vcvt.s32.f32 q0, q0
+; CHECK-NEXT:    vcvt.s32.f32 q1, q1
 ; CHECK-NEXT:    bx lr
   %x = call <8 x i32> @llvm.fptosi.sat.v8i32.v8f32(<8 x float> %f)
   ret <8 x i32> %x
@@ -80,64 +38,14 @@ define <8 x i32> @test_signed_v8f32_v8i32(<8 x float> %f) {
 
 ; v2i16 is promoted to v2i32 with i16 saturation: convert at full width, then clamp
 define <2 x i16> @test_signed_v2f32_v2i16(<2 x float> %f) {
-; CHECK-NEON-LABEL: test_signed_v2f32_v2i16:
-; CHECK-NEON:       @ %bb.0:
-; CHECK-NEON-NEXT:    vcmp.f32 s0, s0
-; CHECK-NEON-NEXT:    vldr s2, .LCPI3_0
-; CHECK-NEON-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEON-NEXT:    vmov.f32 s6, s1
-; CHECK-NEON-NEXT:    vmax.f32 d16, d0, d1
-; CHECK-NEON-NEXT:    vldr s4, .LCPI3_1
-; CHECK-NEON-NEXT:    vcmp.f32 s1, s1
-; CHECK-NEON-NEXT:    vmax.f32 d17, d3, d1
-; CHECK-NEON-NEXT:    vmin.f32 d1, d16, d2
-; CHECK-NEON-NEXT:    vmin.f32 d2, d17, d2
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s2, s2
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s4, s4
-; CHECK-NEON-NEXT:    vmov r0, s2
-; CHECK-NEON-NEXT:    movwvs r0, #0
-; CHECK-NEON-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEON-NEXT:    vmov.32 d16[0], r0
-; CHECK-NEON-NEXT:    vmov r0, s4
-; CHECK-NEON-NEXT:    movwvs r0, #0
-; CHECK-NEON-NEXT:    vmov.32 d16[1], r0
-; CHECK-NEON-NEXT:    vorr d0, d16, d16
-; CHECK-NEON-NEXT:    bx lr
-; CHECK-NEON-NEXT:    .p2align 2
-; CHECK-NEON-NEXT:  @ %bb.1:
-; CHECK-NEON-NEXT:  .LCPI3_0:
-; CHECK-NEON-NEXT:    .long 0xc7000000 @ float -32768
-; CHECK-NEON-NEXT:  .LCPI3_1:
-; CHECK-NEON-NEXT:    .long 0x46fffe00 @ float 32767
-;
-; CHECK-FP16-LABEL: test_signed_v2f32_v2i16:
-; CHECK-FP16:       @ %bb.0:
-; CHECK-FP16-NEXT:    vcmp.f32 s0, s0
-; CHECK-FP16-NEXT:    vldr s2, .LCPI3_0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vcmp.f32 s1, s1
-; CHECK-FP16-NEXT:    vldr s4, .LCPI3_1
-; CHECK-FP16-NEXT:    vmaxnm.f32 s6, s0, s2
-; CHECK-FP16-NEXT:    vmaxnm.f32 s2, s1, s2
-; CHECK-FP16-NEXT:    vminnm.f32 s6, s6, s4
-; CHECK-FP16-NEXT:    vminnm.f32 s2, s2, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s6, s6
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s2, s2
-; CHECK-FP16-NEXT:    vmov r0, s6
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.32 d16[0], r0
-; CHECK-FP16-NEXT:    vmov r0, s2
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmov.32 d16[1], r0
-; CHECK-FP16-NEXT:    vorr d0, d16, d16
-; CHECK-FP16-NEXT:    bx lr
-; CHECK-FP16-NEXT:    .p2align 2
-; CHECK-FP16-NEXT:  @ %bb.1:
-; CHECK-FP16-NEXT:  .LCPI3_0:
-; CHECK-FP16-NEXT:    .long 0xc7000000 @ float -32768
-; CHECK-FP16-NEXT:  .LCPI3_1:
-; CHECK-FP16-NEXT:    .long 0x46fffe00 @ float 32767
+; CHECK-LABEL: test_signed_v2f32_v2i16:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    vcvt.s32.f32 d16, d0
+; CHECK-NEXT:    vmov.i32 d17, #0x7fff
+; CHECK-NEXT:    vmvn.i32 d18, #0x7fff
+; CHECK-NEXT:    vmin.s32 d16, d16, d17
+; CHECK-NEXT:    vmax.s32 d0, d16, d18
+; CHECK-NEXT:    bx lr
   %x = call <2 x i16> @llvm.fptosi.sat.v2i16.v2f32(<2 x float> %f)
   ret <2 x i16> %x
 }
@@ -765,51 +673,8 @@ define <4 x i16> @test_signed_v4f16_v4i16(<4 x half> %f) {
 ;
 ; CHECK-FP16-LABEL: test_signed_v4f16_v4i16:
 ; CHECK-FP16:       @ %bb.0:
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s14, s0
-; CHECK-FP16-NEXT:    vldr s2, .LCPI8_0
-; CHECK-FP16-NEXT:    vcmp.f32 s14, s14
-; CHECK-FP16-NEXT:    vldr s4, .LCPI8_1
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmaxnm.f32 s3, s14, s2
-; CHECK-FP16-NEXT:    vminnm.f32 s3, s3, s4
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s10, s0
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s3, s3
-; CHECK-FP16-NEXT:    vmaxnm.f32 s12, s10, s2
-; CHECK-FP16-NEXT:    vcmp.f32 s10, s10
-; CHECK-FP16-NEXT:    vminnm.f32 s12, s12, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s12, s12
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s6, s1
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s5, s1
-; CHECK-FP16-NEXT:    vmaxnm.f32 s8, s6, s2
-; CHECK-FP16-NEXT:    vminnm.f32 s8, s8, s4
-; CHECK-FP16-NEXT:    vmaxnm.f32 s2, s5, s2
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s8, s8
-; CHECK-FP16-NEXT:    vminnm.f32 s2, s2, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s2, s2
-; CHECK-FP16-NEXT:    vmov r0, s3
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d0[0], r0
-; CHECK-FP16-NEXT:    vmov r0, s12
-; CHECK-FP16-NEXT:    vcmp.f32 s6, s6
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d0[1], r0
-; CHECK-FP16-NEXT:    vmov r0, s8
-; CHECK-FP16-NEXT:    vcmp.f32 s5, s5
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d0[2], r0
-; CHECK-FP16-NEXT:    vmov r0, s2
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmov.16 d0[3], r0
+; CHECK-FP16-NEXT:    vcvt.s16.f16 d0, d0
 ; CHECK-FP16-NEXT:    bx lr
-; CHECK-FP16-NEXT:    .p2align 2
-; CHECK-FP16-NEXT:  @ %bb.1:
-; CHECK-FP16-NEXT:  .LCPI8_0:
-; CHECK-FP16-NEXT:    .long 0xc7000000 @ float -32768
-; CHECK-FP16-NEXT:  .LCPI8_1:
-; CHECK-FP16-NEXT:    .long 0x46fffe00 @ float 32767
   %x = call <4 x i16> @llvm.fptosi.sat.v4i16.v4f16(<4 x half> %f)
   ret <4 x i16> %x
 }
@@ -947,91 +812,8 @@ define <8 x i16> @test_signed_v8f16_v8i16(<8 x half> %f) {
 ;
 ; CHECK-FP16-LABEL: test_signed_v8f16_v8i16:
 ; CHECK-FP16:       @ %bb.0:
-; CHECK-FP16-NEXT:    .vsave {d8, d9, d10, d11}
-; CHECK-FP16-NEXT:    vpush {d8, d9, d10, d11}
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s16, s0
-; CHECK-FP16-NEXT:    vldr s6, .LCPI9_1
-; CHECK-FP16-NEXT:    vcmp.f32 s16, s16
-; CHECK-FP16-NEXT:    vldr s4, .LCPI9_0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmaxnm.f32 s18, s16, s6
-; CHECK-FP16-NEXT:    vminnm.f32 s18, s18, s4
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s13, s2
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s18, s18
-; CHECK-FP16-NEXT:    vmaxnm.f32 s15, s13, s6
-; CHECK-FP16-NEXT:    vcmp.f32 s13, s13
-; CHECK-FP16-NEXT:    vminnm.f32 s15, s15, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s15, s15
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s9, s2
-; CHECK-FP16-NEXT:    vmaxnm.f32 s11, s9, s6
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s5, s0
-; CHECK-FP16-NEXT:    vminnm.f32 s11, s11, s4
-; CHECK-FP16-NEXT:    vmaxnm.f32 s7, s5, s6
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s11, s11
-; CHECK-FP16-NEXT:    vminnm.f32 s7, s7, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s7, s7
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s12, s1
-; CHECK-FP16-NEXT:    vmov r0, s18
-; CHECK-FP16-NEXT:    vmaxnm.f32 s14, s12, s6
-; CHECK-FP16-NEXT:    vminnm.f32 s14, s14, s4
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s8, s3
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s14, s14
-; CHECK-FP16-NEXT:    vmaxnm.f32 s10, s8, s6
-; CHECK-FP16-NEXT:    vminnm.f32 s10, s10, s4
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s20, s1
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s10, s10
-; CHECK-FP16-NEXT:    vmaxnm.f32 s22, s20, s6
-; CHECK-FP16-NEXT:    vminnm.f32 s22, s22, s4
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s0, s3
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s16, s22
-; CHECK-FP16-NEXT:    vmaxnm.f32 s2, s0, s6
-; CHECK-FP16-NEXT:    vminnm.f32 s2, s2, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s2, s2
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d16[0], r0
-; CHECK-FP16-NEXT:    vmov r0, s15
-; CHECK-FP16-NEXT:    vcmp.f32 s9, s9
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d17[0], r0
-; CHECK-FP16-NEXT:    vmov r0, s11
-; CHECK-FP16-NEXT:    vcmp.f32 s5, s5
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d17[1], r0
-; CHECK-FP16-NEXT:    vmov r0, s7
-; CHECK-FP16-NEXT:    vcmp.f32 s12, s12
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d16[1], r0
-; CHECK-FP16-NEXT:    vmov r0, s14
-; CHECK-FP16-NEXT:    vcmp.f32 s8, s8
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d16[2], r0
-; CHECK-FP16-NEXT:    vmov r0, s10
-; CHECK-FP16-NEXT:    vcmp.f32 s20, s20
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d17[2], r0
-; CHECK-FP16-NEXT:    vmov r0, s16
-; CHECK-FP16-NEXT:    vcmp.f32 s0, s0
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d16[3], r0
-; CHECK-FP16-NEXT:    vmov r0, s2
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmov.16 d17[3], r0
-; CHECK-FP16-NEXT:    vorr q0, q8, q8
-; CHECK-FP16-NEXT:    vpop {d8, d9, d10, d11}
+; CHECK-FP16-NEXT:    vcvt.s16.f16 q0, q0
 ; CHECK-FP16-NEXT:    bx lr
-; CHECK-FP16-NEXT:    .p2align 2
-; CHECK-FP16-NEXT:  @ %bb.1:
-; CHECK-FP16-NEXT:  .LCPI9_0:
-; CHECK-FP16-NEXT:    .long 0x46fffe00 @ float 32767
-; CHECK-FP16-NEXT:  .LCPI9_1:
-; CHECK-FP16-NEXT:    .long 0xc7000000 @ float -32768
   %x = call <8 x i16> @llvm.fptosi.sat.v8i16.v8f16(<8 x half> %f)
   ret <8 x i16> %x
 }
@@ -1123,51 +905,12 @@ define <4 x i8> @test_signed_v4f16_v4i8(<4 x half> %f) {
 ;
 ; CHECK-FP16-LABEL: test_signed_v4f16_v4i8:
 ; CHECK-FP16:       @ %bb.0:
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s14, s0
-; CHECK-FP16-NEXT:    vldr s2, .LCPI11_0
-; CHECK-FP16-NEXT:    vcmp.f32 s14, s14
-; CHECK-FP16-NEXT:    vldr s4, .LCPI11_1
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmaxnm.f32 s3, s14, s2
-; CHECK-FP16-NEXT:    vminnm.f32 s3, s3, s4
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s10, s0
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s3, s3
-; CHECK-FP16-NEXT:    vmaxnm.f32 s12, s10, s2
-; CHECK-FP16-NEXT:    vcmp.f32 s10, s10
-; CHECK-FP16-NEXT:    vminnm.f32 s12, s12, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s12, s12
-; CHECK-FP16-NEXT:    vcvtb.f32.f16 s6, s1
-; CHECK-FP16-NEXT:    vcvtt.f32.f16 s5, s1
-; CHECK-FP16-NEXT:    vmaxnm.f32 s8, s6, s2
-; CHECK-FP16-NEXT:    vminnm.f32 s8, s8, s4
-; CHECK-FP16-NEXT:    vmaxnm.f32 s2, s5, s2
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s8, s8
-; CHECK-FP16-NEXT:    vminnm.f32 s2, s2, s4
-; CHECK-FP16-NEXT:    vcvt.s32.f32 s2, s2
-; CHECK-FP16-NEXT:    vmov r0, s3
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d0[0], r0
-; CHECK-FP16-NEXT:    vmov r0, s12
-; CHECK-FP16-NEXT:    vcmp.f32 s6, s6
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d0[1], r0
-; CHECK-FP16-NEXT:    vmov r0, s8
-; CHECK-FP16-NEXT:    vcmp.f32 s5, s5
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-FP16-NEXT:    vmov.16 d0[2], r0
-; CHECK-FP16-NEXT:    vmov r0, s2
-; CHECK-FP16-NEXT:    movwvs r0, #0
-; CHECK-FP16-NEXT:    vmov.16 d0[3], r0
+; CHECK-FP16-NEXT:    vcvt.s16.f16 d16, d0
+; CHECK-FP16-NEXT:    vmov.i16 d17, #0x7f
+; CHECK-FP16-NEXT:    vmvn.i16 d18, #0x7f
+; CHECK-FP16-NEXT:    vmin.s16 d16, d16, d17
+; CHECK-FP16-NEXT:    vmax.s16 d0, d16, d18
 ; CHECK-FP16-NEXT:    bx lr
-; CHECK-FP16-NEXT:    .p2align 2
-; CHECK-FP16-NEXT:  @ %bb.1:
-; CHECK-FP16-NEXT:  .LCPI11_0:
-; CHECK-FP16-NEXT:    .long 0xc3000000 @ float -128
-; CHECK-FP16-NEXT:  .LCPI11_1:
-; CHECK-FP16-NEXT:    .long 0x42fe0000 @ float 127
   %x = call <4 x i8> @llvm.fptosi.sat.v4i8.v4f16(<4 x half> %f)
   ret <4 x i8> %x
 }
@@ -1252,64 +995,12 @@ define <2 x i16> @test_signed_v2f16_v2i16(<2 x half> %f) {
 define <4 x i31> @test_signed_v4f32_v4i31(<4 x float> %f) {
 ; CHECK-LABEL: test_signed_v4f32_v4i31:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vldr s8, .LCPI13_0
-; CHECK-NEXT:    vcvt.s32.f32 s12, s1
-; CHECK-NEXT:    vldr s14, .LCPI13_1
-; CHECK-NEXT:    vcvt.s32.f32 s6, s0
-; CHECK-NEXT:    vcmp.f32 s1, s8
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s1, s14
-; CHECK-NEXT:    vcvt.s32.f32 s4, s2
-; CHECK-NEXT:    vcvt.s32.f32 s10, s3
-; CHECK-NEXT:    vmov r0, s12
-; CHECK-NEXT:    vmov r1, s6
-; CHECK-NEXT:    vmov r2, s4
-; CHECK-NEXT:    movlt r0, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s1, s1
-; CHECK-NEXT:    mvngt r0, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s0, s8
-; CHECK-NEXT:    movwvs r0, #0
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s0, s14
-; CHECK-NEXT:    movlt r1, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s2, s8
-; CHECK-NEXT:    mvngt r1, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s2, s14
-; CHECK-NEXT:    movlt r2, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s2, s2
-; CHECK-NEXT:    mvngt r2, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s0, s0
-; CHECK-NEXT:    movwvs r2, #0
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s3, s8
-; CHECK-NEXT:    vmov.32 d17[0], r2
-; CHECK-NEXT:    vmov r2, s10
-; CHECK-NEXT:    movwvs r1, #0
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s3, s14
-; CHECK-NEXT:    vmov.32 d16[0], r1
-; CHECK-NEXT:    vmov.32 d16[1], r0
-; CHECK-NEXT:    movlt r2, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    vcmp.f32 s3, s3
-; CHECK-NEXT:    mvngt r2, #-1073741824
-; CHECK-NEXT:    vmrs APSR_nzcv, fpscr
-; CHECK-NEXT:    movwvs r2, #0
-; CHECK-NEXT:    vmov.32 d17[1], r2
-; CHECK-NEXT:    vorr q0, q8, q8
+; CHECK-NEXT:    vcvt.s32.f32 q8, q0
+; CHECK-NEXT:    vmvn.i32 q9, #0xc0000000
+; CHECK-NEXT:    vmov.i32 q10, #0xc0000000
+; CHECK-NEXT:    vmin.s32 q8, q8, q9
+; CHECK-NEXT:    vmax.s32 q0, q8, q10
 ; CHECK-NEXT:    bx lr
-; CHECK-NEXT:    .p2align 2
-; CHECK-NEXT:  @ %bb.1:
-; CHECK-NEXT:  .LCPI13_0:
-; CHECK-NEXT:    .long 0xce800000 @ float -1.07374182E+9
-; CHECK-NEXT:  .LCPI13_1:
-; CHECK-NEXT:    .long 0x4e7fffff @ float 1.07374176E+9
   %x = call <4 x i31> @llvm.fptosi.sat.v4i31.v4f32(<4 x float> %f)
   ret <4 x i31> %x
 }

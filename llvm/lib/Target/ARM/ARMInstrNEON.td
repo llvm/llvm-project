@@ -6874,6 +6874,29 @@ def  VCVTu2hq : N2VQ<0b11, 0b11, 0b01, 0b11, 0b01101, 0, "vcvt", "f16.u16",
                      v8f16, v8i16, uint_to_fp>,
                 Requires<[HasNEON, HasFullFP16]>;
 
+// VCVT to integer rounds toward zero, saturates and converts NaN to 0, which
+// is fp_to_[su]int_sat at the element width.
+let Predicates = [HasNEON] in {
+  def : Pat<(v2i32 (fp_to_sint_sat (v2f32 DPR:$a), i32)),
+            (VCVTf2sd DPR:$a)>;
+  def : Pat<(v2i32 (fp_to_uint_sat (v2f32 DPR:$a), i32)),
+            (VCVTf2ud DPR:$a)>;
+  def : Pat<(v4i32 (fp_to_sint_sat (v4f32 QPR:$a), i32)),
+            (VCVTf2sq QPR:$a)>;
+  def : Pat<(v4i32 (fp_to_uint_sat (v4f32 QPR:$a), i32)),
+            (VCVTf2uq QPR:$a)>;
+}
+let Predicates = [HasNEON, HasFullFP16] in {
+  def : Pat<(v4i16 (fp_to_sint_sat (v4f16 DPR:$a), i16)),
+            (VCVTh2sd DPR:$a)>;
+  def : Pat<(v4i16 (fp_to_uint_sat (v4f16 DPR:$a), i16)),
+            (VCVTh2ud DPR:$a)>;
+  def : Pat<(v8i16 (fp_to_sint_sat (v8f16 QPR:$a), i16)),
+            (VCVTh2sq QPR:$a)>;
+  def : Pat<(v8i16 (fp_to_uint_sat (v8f16 QPR:$a), i16)),
+            (VCVTh2uq QPR:$a)>;
+}
+
 // VCVT{A, N, P, M}
 multiclass VCVT_FPI<string op, bits<3> op10_8, SDPatternOperator IntS,
                     SDPatternOperator IntU> {
