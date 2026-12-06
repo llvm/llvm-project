@@ -14,6 +14,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
+#include <functional>
 
 using namespace llvm;
 using namespace llvm::object;
@@ -23,7 +24,10 @@ static Error parseFailed(const Twine &Msg) {
 }
 
 static bool readIsOutOfBounds(StringRef Buffer, const char *Src, size_t Size) {
-  return !Src || Size > static_cast<size_t>(Buffer.end() - Src);
+  // std::less is well-defined for pointers that do not point into Buffer.
+  std::less<const char *> Less;
+  return !Src || Less(Src, Buffer.begin()) || Less(Buffer.end(), Src) ||
+         Size > static_cast<size_t>(Buffer.end() - Src);
 }
 
 template <typename T, bool FixEndianness = true>
@@ -102,7 +106,14 @@ Error DXContainer::parseDXILHeader(dxbc::PartType PT, StringRef Part) {
   dxbc::ProgramHeader Header;
   if (Error Err = readStruct(Part, Current, Header))
     return Err;
-  Current += offsetof(dxbc::ProgramHeader, Bitcode) + Header.Bitcode.Offset;
+  // The bitcode offset is relative to the start of the bitcode header.
+  uint64_t BitcodeStart = offsetof(dxbc::ProgramHeader, Bitcode) +
+                          static_cast<uint64_t>(Header.Bitcode.Offset);
+  if (BitcodeStart + Header.Bitcode.Size > Part.size())
+    return parseFailed(
+        formatv("{0} bitcode extends beyond the bounds of the part",
+                dxbc::getProgramPartName(IsDebug)));
+  Current += BitcodeStart;
   DXIL.emplace(std::make_pair(Header, Current));
   return Error::success();
 }
@@ -662,8 +673,10 @@ void DXContainer::PartIterator::updateIteratorImpl(const uint32_t Offset) {
   // Offsets are validated during parsing, so all offsets in the container are
   // valid and contain enough readable data to read a header.
   cantFail(readStruct(Buffer, Current, IteratorState.Part));
+  // Part data that runs past the end of the file is truncated to the file, as
+  // it is when the parts are parsed.
   IteratorState.Data =
-      StringRef(Current + sizeof(dxbc::PartHeader), IteratorState.Part.Size);
+      Buffer.substr(Offset + sizeof(dxbc::PartHeader), IteratorState.Part.Size);
   IteratorState.Offset = Offset;
 }
 
@@ -802,6 +815,8 @@ Error DirectX::PSVRuntimeInfo::parse(uint16_t ShaderKind) {
   if (StringTableSize % 4 != 0)
     return parseFailed("String table misaligned");
   Current += sizeof(uint32_t);
+  if (StringTableSize > static_cast<size_t>(Data.end() - Current))
+    return parseFailed("String table extends beyond the bounds of the part");
   StringTable = StringRef(Current, StringTableSize);
 
   Current += StringTableSize;
@@ -834,20 +849,23 @@ Error DirectX::PSVRuntimeInfo::parse(uint16_t ShaderKind) {
     SigOutputElements.Stride = SigPatchOrPrimElements.Stride =
         SigInputElements.Stride;
 
-    if (Data.end() - Current <
-        (ptrdiff_t)(ElementCount * SigInputElements.Stride))
+    if (static_cast<uint64_t>(Data.end() - Current) <
+        static_cast<uint64_t>(ElementCount) * SigInputElements.Stride)
       return parseFailed(
           "Signature elements extend beyond the size of the part");
 
-    size_t InputSize = SigInputElements.Stride * InputCount;
+    size_t InputSize =
+        static_cast<size_t>(SigInputElements.Stride) * InputCount;
     SigInputElements.Data = Data.substr(Current - Data.begin(), InputSize);
     Current += InputSize;
 
-    size_t OutputSize = SigOutputElements.Stride * OutputCount;
+    size_t OutputSize =
+        static_cast<size_t>(SigOutputElements.Stride) * OutputCount;
     SigOutputElements.Data = Data.substr(Current - Data.begin(), OutputSize);
     Current += OutputSize;
 
-    size_t PSize = SigPatchOrPrimElements.Stride * PatchOrPrimCount;
+    size_t PSize =
+        static_cast<size_t>(SigPatchOrPrimElements.Stride) * PatchOrPrimCount;
     SigPatchOrPrimElements.Data = Data.substr(Current - Data.begin(), PSize);
     Current += PSize;
   }
