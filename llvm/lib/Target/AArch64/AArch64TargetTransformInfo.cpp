@@ -7545,86 +7545,146 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SrcTy);
 
   // If we have a Mask, and the LT is being legalized somehow, split the Mask
-  // into smaller vectors and sum the cost of each shuffle.
-  if (!Mask.empty() && isa<FixedVectorType>(SrcTy) && LT.second.isVector() &&
-      LT.second.getScalarSizeInBits() * Mask.size() > 128 &&
+  // into smaller vectors and sum the cost of each shuffle. Also handle the
+  // narrowing shuffles, whose result fits into a single 128-bit register.
+  if (!Mask.empty() && !Index && !SubTp && LT.second.isFixedLengthVector() &&
+      isa<FixedVectorType>(SrcTy) &&
       SrcTy->getScalarSizeInBits() == LT.second.getScalarSizeInBits() &&
-      Mask.size() > LT.second.getVectorNumElements() && !Index && !SubTp) {
+      ((Mask.size() > LT.second.getVectorNumElements() &&
+        LT.second.getScalarSizeInBits() * Mask.size() > 128) ||
+       (LT.first > 1 && LT.second.is128BitVector() &&
+        Mask.size() <= LT.second.getVectorNumElements()))) {
+    unsigned SrcNumElts = cast<FixedVectorType>(SrcTy)->getNumElements();
+    unsigned LTNumElts = LT.second.getVectorNumElements();
+    unsigned ScalarBits = LT.second.getScalarSizeInBits();
+    bool IsNarrowing = Mask.size() <= LTNumElts;
+    auto TrimTrailingPoison = [](ArrayRef<int> M) {
+      while (!M.empty() && M.back() < 0)
+        M = M.drop_back();
+      return M;
+    };
     // Check for LD3/LD4 instructions, which are represented in llvm IR as
     // deinterleaving-shuffle(load). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that LD3/LD4 have a higher
     // cost than just the load.
-    if (Args.size() >= 1 && isa<LoadInst>(Args[0]) &&
-        (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 3) ||
-         ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 4)))
-      return std::max<InstructionCost>(1, LT.first / 4);
+    if (!Args.empty() && isa<LoadInst>(Args[0])) {
+      ArrayRef<int> TrimmedMask = TrimTrailingPoison(Mask);
+      unsigned DeInterleaveSizeInBits =
+          ScalarBits * (IsNarrowing ? Mask.size() : TrimmedMask.size());
+      if (TrimmedMask.size() > 1 &&
+          (DeInterleaveSizeInBits == 64 || DeInterleaveSizeInBits % 128 == 0) &&
+          any_of(TrimmedMask.drop_back(), [](int M) { return M >= 0; }) &&
+          all_of(TrimmedMask,
+                 [&](int M) { return M < static_cast<int>(SrcNumElts); }) &&
+          (ShuffleVectorInst::isDeInterleaveMaskOfFactor(TrimmedMask, 3) ||
+           ShuffleVectorInst::isDeInterleaveMaskOfFactor(TrimmedMask, 4)))
+        return std::max<InstructionCost>(1, LT.first / 4);
+    }
 
     // Check for ST3/ST4 instructions, which are represented in llvm IR as
     // store(interleaving-shuffle). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that ST3/ST4 have a higher
     // cost than just the store.
-    if (CtxI && CtxI->hasOneUse() && isa<StoreInst>(*CtxI->user_begin()) &&
-        (ShuffleVectorInst::isInterleaveMask(
-             Mask, 4, SrcTy->getElementCount().getKnownMinValue() * 2) ||
-         ShuffleVectorInst::isInterleaveMask(
-             Mask, 3, SrcTy->getElementCount().getKnownMinValue() * 2)))
+    if (!IsNarrowing && CtxI && CtxI->hasOneUse() &&
+        isa<StoreInst>(*CtxI->user_begin()) &&
+        (ShuffleVectorInst::isInterleaveMask(Mask, 4, SrcNumElts * 2) ||
+         ShuffleVectorInst::isInterleaveMask(Mask, 3, SrcNumElts * 2)))
       return LT.first;
 
-    unsigned LTNumElts = LT.second.getVectorNumElements();
+    // The registers of the second operand follow the registers of the first
+    // one, the last register of each operand may be partially used.
+    unsigned NumSrcVecs = divideCeil(SrcNumElts, LTNumElts);
     VectorType *NTp = VectorType::get(SrcTy->getScalarType(),
                                       LT.second.getVectorElementCount());
     InstructionCost Cost;
     SmallDenseSet<ArrayRef<int>> SeenMasks;
-    SmallVector<int> NMask;
-    NMask.reserve(LTNumElts);
-    while (!Mask.empty()) {
-      ArrayRef<int> SubMask = Mask.take_front(LTNumElts);
-      Mask = Mask.drop_front(SubMask.size());
+    struct LaneInfo {
+      unsigned DstLane;
+      unsigned Source;
+      unsigned SrcLane;
+    };
+    SmallVector<unsigned, 4> Sources;
+    SmallVector<LaneInfo, 16> LaneSources;
+    SmallVector<int, 16> NMask;
+    ArrayRef<int> RemMask = Mask;
+    bool Handled = true;
+    while (!RemMask.empty()) {
+      ArrayRef<int> Chunk = RemMask.take_front(LTNumElts);
+      RemMask = RemMask.drop_front(Chunk.size());
       // Compare original lane indices so every source register is represented.
       // A short final chunk is implicitly padded with poison.
-      while (!SubMask.empty() && SubMask.back() == PoisonMaskElem)
-        SubMask = SubMask.drop_back();
-      if (SubMask.empty() || !SeenMasks.insert(SubMask).second)
+      ArrayRef<int> Key = TrimTrailingPoison(Chunk);
+      if (Key.empty() || (!IsNarrowing && !SeenMasks.insert(Key).second))
         continue;
 
-      NMask.assign(SubMask.begin(), SubMask.end());
-      unsigned Source1 = -1U, Source2 = -1U;
-      unsigned NumSources = 0;
-      for (int &MaskElt : NMask) {
+      Sources.clear();
+      LaneSources.clear();
+      for (auto [DstLane, MaskElt] : enumerate(Key)) {
         if (MaskElt < 0)
           continue;
+        unsigned Elt = MaskElt % SrcNumElts;
+        unsigned Source = MaskElt / SrcNumElts * NumSrcVecs + Elt / LTNumElts;
+        unsigned SrcLane = Elt % LTNumElts;
+        LaneSources.push_back(
+            {static_cast<unsigned>(DstLane), Source, SrcLane});
+        if (!is_contained(Sources, Source))
+          Sources.push_back(Source);
+      }
 
-        // Calculate which source from the input this comes from and whether it
-        // is new to us.
-        unsigned Source = MaskElt / LTNumElts;
-        if (NumSources == 0) {
-          Source1 = Source;
-          NumSources = 1;
-        } else if (NumSources == 1 && Source != Source1) {
-          Source2 = Source;
-          NumSources = 2;
-        } else if (Source != Source1 && Source != Source2) {
-          NumSources = 3;
-          break;
+      // Narrowing shuffles only map to a single register shuffle when reading
+      // at most 2 source registers; fall back otherwise.
+      if (IsNarrowing && Sources.size() > 2) {
+        Handled = false;
+        break;
+      }
+
+      unsigned NumElts = Chunk.size();
+      auto CostPair = [&](unsigned Source1, std::optional<unsigned> Source2,
+                          bool Merge) -> InstructionCost {
+        NMask.assign(LTNumElts, PoisonMaskElem);
+        unsigned ActiveElts = 0;
+        for (auto [DstLane, Source, SrcLane] : LaneSources) {
+          if (Source == Source1) {
+            NMask[DstLane] = SrcLane;
+            ++ActiveElts;
+          } else if (Source2 && Source == *Source2) {
+            NMask[DstLane] = SrcLane + LTNumElts;
+            ++ActiveElts;
+          }
         }
+        if (Merge && ActiveElts == 1)
+          return 1;
+        // Cost low/high half extracts before padding hides the extract.
+        if (!Source2 && NumElts == LTNumElts / 2) {
+          ArrayRef<int> SubMask = ArrayRef(NMask).take_front(NumElts);
+          int SubIdx;
+          if (ShuffleVectorInst::isExtractSubvectorMask(SubMask, LTNumElts,
+                                                        SubIdx) &&
+              (SubIdx == 0 || SubIdx == static_cast<int>(NumElts))) {
+            auto *SubVecTy =
+                FixedVectorType::get(SrcTy->getScalarType(), NumElts);
+            InstructionCost PairCost =
+                getShuffleCost(TTI::SK_ExtractSubvector, SubVecTy, NTp,
+                               CostKind, SubMask, SubIdx, SubVecTy, Args, CtxI);
+            return Merge ? PairCost + 1 : PairCost;
+          }
+        }
+        InstructionCost PairCost = getShuffleCost(
+            Source2 ? TTI::SK_PermuteTwoSrc : TTI::SK_PermuteSingleSrc, NTp,
+            NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
+        return Merge ? PairCost + 1 : PairCost;
+      };
 
-        MaskElt %= LTNumElts;
-        if (Source == Source2)
-          MaskElt += LTNumElts;
+      // Pair source registers as 2-source sub-shuffles plus merges.
+      for (unsigned I = 0, E = Sources.size(); I < E; I += 2) {
+        std::optional<unsigned> Source2;
+        if (I + 1 < E)
+          Source2 = Sources[I + 1];
+        Cost += CostPair(Sources[I], Source2, /*Merge=*/I > 0);
       }
-      // If the sub-mask has at most 2 input sub-vectors then re-cost it using
-      // getShuffleCost. If not then cost it using the worst case as the number
-      // of element moves into a new vector.
-      if (NumSources > 2) {
-        Cost += LTNumElts;
-        continue;
-      }
-      NMask.resize(LTNumElts, PoisonMaskElem);
-      Cost += getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
-                                             : TTI::SK_PermuteTwoSrc,
-                             NTp, NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
     }
-    return Cost;
+    if (Handled)
+      return Cost;
   }
 
   Kind = improveShuffleKindFromMask(Kind, Mask, SrcTy, Index, SubTp);
@@ -7740,6 +7800,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   if (Kind == TTI::SK_Broadcast || Kind == TTI::SK_Transpose ||
       Kind == TTI::SK_Select || Kind == TTI::SK_PermuteSingleSrc ||
       Kind == TTI::SK_Reverse || Kind == TTI::SK_Splice) {
+    // clang-format off
     static const CostTblEntry ShuffleTbl[] = {
         // Broadcast shuffle kinds can be performed with 'dup'.
         {TTI::SK_Broadcast, MVT::v8i8, 1},
@@ -7773,7 +7834,6 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         {TTI::SK_Transpose, MVT::v4f32, 1},
         {TTI::SK_Transpose, MVT::v2f64, 1},
         // Select shuffle kinds.
-        // TODO: handle vXi8/vXi16.
         {TTI::SK_Select, MVT::v2i32, 1}, // mov.
         {TTI::SK_Select, MVT::v4i32, 2}, // rev+trn (or similar).
         {TTI::SK_Select, MVT::v2i64, 1}, // mov.
@@ -7862,6 +7922,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         {TTI::SK_Reverse, MVT::nxv4i1, 1},
         {TTI::SK_Reverse, MVT::nxv2i1, 1},
     };
+    // clang-format on
     if (const auto *Entry = CostTableLookup(ShuffleTbl, Kind, LT.second))
       return LT.first * Entry->Cost;
   }
@@ -7905,6 +7966,24 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
       return getShuffleCost(Kind, WideTy, WideTy, CostKind, WideMask, Index,
                             SubTp, Args, CtxI);
     }
+  }
+
+  if ((Kind == TTI::SK_Select || Kind == TTI::SK_PermuteTwoSrc) &&
+      ST->isNeonAvailable()) {
+    static const CostTblEntry NeonShuffleTbl[] = {
+        {TTI::SK_Select, MVT::v8i8, 2},          // movi + bif
+        {TTI::SK_Select, MVT::v8i16, 8},         // constpool + load + bif
+        {TTI::SK_Select, MVT::v8f16, 8},         // constpool + load + bif
+        {TTI::SK_Select, MVT::v8bf16, 8},        // constpool + load + bif
+        {TTI::SK_Select, MVT::v16i8, 8},         // constpool + load + bif
+        {TTI::SK_PermuteTwoSrc, MVT::v8i8, 9},   // mov + constpool + load + tbl
+        {TTI::SK_PermuteTwoSrc, MVT::v8i16, 8},  // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v8f16, 8},  // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v8bf16, 8}, // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v16i8, 8},  // constpool + load + tbl2
+    };
+    if (const auto *Entry = CostTableLookup(NeonShuffleTbl, Kind, LT.second))
+      return LT.first * Entry->Cost;
   }
 
   // Restore optimal kind.
