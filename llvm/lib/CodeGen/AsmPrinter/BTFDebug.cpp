@@ -1510,6 +1510,12 @@ void BTFDebug::emitBTFExtSection() {
   }
 }
 
+bool BTFDebug::shouldPruneBTF() const {
+  if (std::optional<bool> Flag = MMI->getModule()->getBTFPruneFlag())
+    return *Flag;
+  return defaultPruneBTF();
+}
+
 void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
   auto *SP = MF->getFunction().getSubprogram();
   auto *Unit = SP->getUnit();

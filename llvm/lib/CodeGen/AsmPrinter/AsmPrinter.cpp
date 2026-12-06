@@ -37,6 +37,7 @@
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
+#include "llvm/CodeGen/BTFDebug.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/GCMetadata.h"
 #include "llvm/CodeGen/GCMetadataPrinter.h"
@@ -623,18 +624,24 @@ bool AsmPrinter::doInitialization(Module &M) {
 
   if (MAI.doesSupportDebugInformation()) {
     bool EmitCodeView = M.getCodeViewFlag();
+    bool EmitBTF = M.getBTFFlag() && Target.isOSBinFormatELF();
     // On Windows and UEFI targets, emit minimal CodeView compiler info even
     // when debug info is disabled. UEFI follows the MSVC toolchain
     // conventions, so it is treated the same way as Windows here.
     if ((Target.isOSWindows() || Target.isUEFI()) &&
         M.getNamedMetadata("llvm.dbg.cu"))
       Handlers.push_back(std::make_unique<CodeViewDebug>(this));
-    if (!EmitCodeView || M.getDwarfVersion()) {
+    if ((!EmitCodeView && !EmitBTF) || M.getDwarfVersion()) {
       if (hasDebugInfo()) {
         DD = createDwarfDebug();
         Handlers.push_back(std::unique_ptr<DwarfDebug>(DD));
       }
     }
+    // Emit BTF debug info if requested (via -gbtf) on ELF targets. BTF can
+    // stand alone or coexist with DWARF. BPF handles BTF through BPFAsmPrinter
+    // and BPFBTFDebug.
+    if (EmitBTF && !Target.isBPF() && hasDebugInfo())
+      Handlers.push_back(std::make_unique<BTFDebug>(this));
   }
 
   if (M.getNamedMetadata(PseudoProbeDescMetadataName))
