@@ -3880,6 +3880,7 @@ bool         __builtin_stdc_has_single_bit(T value);
 unsigned int __builtin_stdc_bit_width(T value);
 T            __builtin_stdc_bit_floor(T value);
 T            __builtin_stdc_bit_ceil(T value);
+void         __builtin_stdc_memreverse8(size_t n, unsigned char *ptr);
 ```
 
 where `T` is any unsigned integer type except `bool` and enumeration types,
@@ -3887,20 +3888,20 @@ including `_BitInt` types.
 
 **Description**:
 
-These builtins implement the C23 `<stdbit.h>` operations. Following the C23
-standard, `unsigned int` is used as the `generic_return_type` for count and
+These builtins implement the C23 and C2y `<stdbit.h>` operations. Following the
+C standard, `unsigned int` is used as the `generic_return_type` for count and
 position queries (`leading_zeros`, `leading_ones`, `trailing_zeros`,
 `trailing_ones`, `first_leading_zero`, `first_leading_one`,
 `first_trailing_zero`, `first_trailing_one`, `count_zeros`,
 `count_ones`, `bit_width`); `has_single_bit` returns `bool`; and
 `bit_floor`/`bit_ceil` return the same type as the operand. Zero and
-all-ones cases follow the C23 definitions. All are usable in constant
+all-ones cases follow the C definitions. All are usable in constant
 expressions.
 
-`bool` and enumeration types are rejected as arguments because C23 does not
+`bool` and enumeration types are rejected as arguments because C does not
 permit them for these functions.
 
-As a Clang extension, `_BitInt` types of arbitrary widths are supported. C23
+As a Clang extension, `_BitInt` types of arbitrary widths are supported. C
 only requires support for bit-precise integers whose width matches a standard
 or extended integer type.
 
