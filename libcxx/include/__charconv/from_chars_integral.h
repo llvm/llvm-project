@@ -198,35 +198,36 @@ __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int
           }
           __val = __x.__value();
           return {__p, {}};
-        }
-        using __tl = numeric_limits<_Tp>;
-        // __base is always between 2 and 36 inclusive.
-        auto __digits = __tl::digits / __from_chars_log2f_lut[__b - 2];
-        _Tp __x = __in_pattern(*__p++, __b).__val, __y = 0;
+        } else {
+          using __tl = numeric_limits<_Tp>;
+          // __base is always between 2 and 36 inclusive.
+          auto __digits = __tl::digits / __from_chars_log2f_lut[__b - 2];
+          _Tp __x = __in_pattern(*__p++, __b).__val, __y = 0;
 
-        for (int __i = 1; __p != __lastp; ++__i, ++__p) {
-          if (auto __c = __in_pattern(*__p, __b)) {
-            if (__i < __digits - 1)
-              __x = __x * __b + __c.__val;
-            else {
-              auto __res = __checked_int<_Tp>(__x) * static_cast<unsigned char>(__b);
-              __x        = __res.__value();
-              if (!__res.__overflowed())
-                ++__p;
-              __y = __c.__val;
+          for (int __i = 1; __p != __lastp; ++__i, ++__p) {
+            if (auto __c = __in_pattern(*__p, __b)) {
+              if (__i < __digits - 1)
+                __x = __x * __b + __c.__val;
+              else {
+                auto __res = __checked_int<_Tp>(__x) * static_cast<unsigned char>(__b);
+                __x        = __res.__value();
+                if (!__res.__overflowed())
+                  ++__p;
+                __y = __c.__val;
+                break;
+              }
+            } else
               break;
-            }
-          } else
-            break;
-        }
-
-        if (__p == __lastp || !__in_pattern(*__p, __b)) {
-          if (__tl::max() - __x >= __y) {
-            __val = __x + __y;
-            return {__p, {}};
           }
+
+          if (__p == __lastp || !__in_pattern(*__p, __b)) {
+            if (__tl::max() - __x >= __y) {
+              __val = __x + __y;
+              return {__p, {}};
+            }
+          }
+          return {__p, errc::result_out_of_range};
         }
-        return {__p, errc::result_out_of_range};
       },
       __base);
 }

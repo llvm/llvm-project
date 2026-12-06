@@ -287,12 +287,12 @@ struct test_signed : to_chars_test_base
     }
 };
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 256
 // The native harness uses a fixed buffer and a strtoll reference.
 template <class T, std::size_t N>
 TEST_CONSTEXPR_CXX23 void test_wide_one(T v, const char (&expect)[N], int base = 10) {
-  const std::size_t len          = N - 1;
-  const std::size_t capacities[] = {0, len - 1, len, len + 1};
+  constexpr std::size_t len          = N - 1;
+  constexpr std::size_t capacities[] = {0, len - 1, len, len + 1};
   for (std::size_t capacity : capacities) {
     char buf[N + 2];
     for (char& c : buf)
@@ -348,11 +348,11 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   test_wide_one(U(9999999999999999999ULL), "9999999999999999999");
   test_wide_one(U(10000000000000000000ULL), "10000000000000000000");
   test_wide_one(U(10000000000000000001ULL), "10000000000000000001");
-  const U ten_to_19 = U(10000000000000000000ULL);
+  constexpr U ten_to_19 = U(10000000000000000000ULL);
   test_wide_one(ten_to_19 * ten_to_19 - 1, "99999999999999999999999999999999999999");
   test_wide_one(ten_to_19 * ten_to_19, "100000000000000000000000000000000000000");
   test_wide_one(ten_to_19 * ten_to_19 + 1, "100000000000000000000000000000000000001");
-  const U sparse = (U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1;
+  constexpr U sparse = (U(1) << 128) | (U(1) << 64) | (U(1) << 32) | 1;
   test_wide_one(sparse, "4000000000000000000002000000000040000000001", 8);
   test_wide_one(sparse, "8000000000000g000004000001", 32);
   test_wide_one((U(1) << 129) - 1, "13333333333333333333333333333333333333333333333333333333333333333", 4);
@@ -382,7 +382,7 @@ int main(int, char**)
     static_assert(test());
 #endif
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 256
     test_wide();
 #  if TEST_STD_VER > 20
     static_assert(test_wide());

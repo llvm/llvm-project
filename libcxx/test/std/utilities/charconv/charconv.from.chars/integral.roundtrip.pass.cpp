@@ -73,7 +73,7 @@ struct test_signed : roundtrip_test_base
     }
 };
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 256
 template <int Bits>
 TEST_CONSTEXPR_CXX23 void rt_one(unsigned _BitInt(Bits) u, int base) {
   char buf[Bits + 2]; // base 2 is the widest: up to Bits digits, plus a sign
@@ -115,7 +115,9 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
 #    endif
   {
     rt_width<129>();
+#    if __BITINT_MAXWIDTH__ >= 257
     rt_width<257>();
+#    endif
 #    ifdef TEST_HAS_NO_INT128
     rt_width<65>();
 #    endif
@@ -127,10 +129,11 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   return true;
 }
 
+#  if __BITINT_MAXWIDTH__ >= 4096
 TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
   using U        = unsigned _BitInt(4096);
   using S        = signed _BitInt(4096);
-  const U vals[] = {
+  constexpr U vals[] = {
       U(0),
       U(1),
       std::numeric_limits<U>::max(),                 // all ones
@@ -149,9 +152,9 @@ TEST_CONSTEXPR_CXX23 bool test_wide_4096() {
 // Python-generated strings provide an independent oracle for both conversions.
 TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
   using U   = unsigned _BitInt(4096);
-  const U v = (U(1) << 4095) | (U(1) << 3000) | (U(1) << 1500) | (U(1) << 700) | U(0xDEADBEEFCAFEULL);
+  constexpr U v = (U(1) << 4095) | (U(1) << 3000) | (U(1) << 1500) | (U(1) << 700) | U(0xDEADBEEFCAFEULL);
 
-  const char dec[] =
+  constexpr char dec[] =
       "522194440706576253345876355358312191289982124523691890192116741641976953985778728424413405967498779170445053357"
       "219631418993786719092896803631618043925682638972978488271854999170180795067191859157214035005927973113188159419"
       "698856372836167342172293308748403954352901852035642024370059304557233988891799014503343469488440893892973454045"
@@ -164,7 +167,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
       "812834526196870692951390912269511897170617673817942753906754404005592596448147882135379795095255338256287637038"
       "130680736166406732152594023784824442544596004877042110465174074339660336326179460333127852406170867605207327911"
       "022565509886";
-  const char hex[] =
+  constexpr char hex[] =
       "80000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
       "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
       "00000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000"
@@ -175,7 +178,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
       "00000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000"
       "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
       "0000000000000000000000deadbeefcafe";
-  const char b36[] =
+  constexpr char b36[] =
       "1c58ccvc205beuqph4wbfhcolylc3mogv6cfu44q0ny092hqw421ukr2pnoci21sapp8q00xd2kotzuf65r9stubez1tfplsprvrzegyah5l9h"
       "71zr6zddlj4112jbkymn7hv9porwxfhp8jmu3gjgabuvjoc0t3p140isx85z3k4yuaoxq4r9wmummh8rujjxrazfodidhk9o6apnne4pacu79i"
       "n1cf5qaedb7s1dpskq2r9wgdswck57yqvobgs1d2xg154sb95jg39tt0bzyf5aptbw9z7ahqjnt3w7jp1tth21xwfn8dgzb5wvlc3zeijz0asb"
@@ -202,9 +205,15 @@ TEST_CONSTEXPR_CXX23 bool test_wide_oracle() {
   return true;
 }
 
+#  endif
+
 void test_wide_runtime() {
+#  if __BITINT_MAXWIDTH__ >= 512
   rt_width<512>();
+#  endif
+#  if __BITINT_MAXWIDTH__ >= 1000
   rt_width<1000>();
+#  endif
 }
 #endif
 
@@ -222,15 +231,19 @@ int main(int, char**) {
     static_assert(test());
 #endif
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 4096
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 256
     test_wide();
     test_wide_runtime();
-    test_wide_4096();
-    test_wide_oracle();
 #  if TEST_STD_VER > 20
     static_assert(test_wide());
+#  endif
+#  if __BITINT_MAXWIDTH__ >= 4096
+    test_wide_4096();
+    test_wide_oracle();
+#    if TEST_STD_VER > 20
     static_assert(test_wide_4096());
     static_assert(test_wide_oracle());
+#    endif
 #  endif
 #endif
 

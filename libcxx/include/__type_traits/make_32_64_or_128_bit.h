@@ -48,7 +48,7 @@ using __make_32_64_or_128_bit_t _LIBCPP_NODEBUG =
 
 // Integers without a native charconv promotion target use the generic conversion path.
 template <class _Tp>
-inline const bool __is_wide_bitint_v =
+inline constexpr bool __is_wide_bitint_v =
 #  if _LIBCPP_HAS_INT128
     sizeof(_Tp) > sizeof(__int128_t);
 #  else

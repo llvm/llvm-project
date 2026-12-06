@@ -149,7 +149,7 @@ struct test_signed
     }
 };
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 256
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 256
 template <class T, std::size_t N>
 TEST_CONSTEXPR_CXX23 void fc_ok(const char (&s)[N], T expect, std::size_t consumed, int base = 10) {
   T v    = 0x55;
@@ -189,6 +189,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_ok<U>("42", U(42), 2);
   fc_ok<S>("-42", S(-42), 3);
   fc_ok<S>("-0", S(0), 2);
+  fc_ok<U>("000!", U(0), 3);
   fc_ok<U>("007", U(7), 3); // leading zeros consumed
   fc_ok<U>("ff", U(255), 2, 16);
   fc_ok<U>("FF", U(255), 2, 16); // case-insensitive
@@ -202,13 +203,14 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
   fc_ok<U>("9999999999999999999", U(9999999999999999999ULL), 19);
   fc_ok<U>("10000000000000000000", U(10000000000000000000ULL), 20);
   fc_ok<U>("10000000000000000001", U(10000000000000000001ULL), 20);
-  const U ten_to_19 = U(10000000000000000000ULL);
+  constexpr U ten_to_19 = U(10000000000000000000ULL);
   fc_ok<U>("99999999999999999999999999999999999999", ten_to_19 * ten_to_19 - 1, 38);
   fc_ok<U>("100000000000000000000000000000000000000", ten_to_19 * ten_to_19, 39);
   fc_ok<U>("100000000000000000000000000000000000001", ten_to_19 * ten_to_19 + 1, 39);
   fc_ok<U>("0000000000000000000000000000000000000000000000000000000000000000007", U(7), 67);
 
   fc_invalid<U>("");
+  fc_invalid<S>("");
   fc_invalid<U>("+5"); // '+' is never accepted
   fc_invalid<S>("+5");
   fc_invalid<U>("-5"); // '-' only for signed types
@@ -255,7 +257,7 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
 }
 #endif
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
 void test_wide_digit_count() {
   using U = unsigned _BitInt(15241);
   // 3^9616 fits in 15241 bits, but a float-based digit bound rounds down by one digit.
@@ -290,11 +292,11 @@ int main(int, char**) {
     static_assert(test());
 #endif
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
     test_wide_digit_count();
 #endif
 
-#if defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 256
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 256
     test_wide();
 #  if TEST_STD_VER > 20
     static_assert(test_wide());
