@@ -44,11 +44,10 @@ define void @assume_normal_dest_unreachable() personality ptr @__gxx_personality
 ; CHECK:       U:
 ; CHECK-NEXT:    [[RES:%.*]] = landingpad { ptr }
 ; CHECK-NEXT:            cleanup
-; CHECK-NEXT:    br label [[N]]
-; CHECK:       N:
-; CHECK-NEXT:    [[COND:%.*]] = phi i1 [ true, [[U]] ], [ false, [[ENTRY:%.*]] ]
-; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true)
 ; CHECK-NEXT:    ret void
+; CHECK:       unreachable:
+; CHECK-NEXT:    unreachable
 ;
 entry:
   invoke void @assume_normal_dest_unreachable()
