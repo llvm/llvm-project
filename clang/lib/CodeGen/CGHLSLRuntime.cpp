@@ -165,9 +165,10 @@ static void copyGlobalResource(CodeGenFunction &CGF, const VarDecl *ResourceVD,
   CGF.Builder.CreateStore(ResGV, DestSlot.getAddress());
 }
 
-// Given a MemberExpr of a resource or resource array type, find the parent
-// VarDecl of the struct or class instance that contains this resource and
-// build the full resource name based on the member access path.
+// Given a MemberExpr of a resource or resource array type, find the global
+// non-static parent VarDecl of the struct or class instance that contains
+// this resource and build the full resource name based on the member access
+// path.
 //
 // For example, for a member access like "myStructArray[0].memberA",
 // this function will find the VarDecl of "myStructArray" and use the
@@ -210,6 +211,9 @@ static const VarDecl *findStructResourceParentDeclAndBuildName(
     assert(E && "expected valid expression");
   }
 
+  if (!VD || !VD->hasGlobalStorage() || VD->getStorageClass() == SC_Static)
+    return nullptr;
+
   while (!WorkList.empty()) {
     E = WorkList.pop_back_val();
     if (const auto *ME = dyn_cast<MemberExpr>(E)) {
@@ -246,9 +250,6 @@ findAssociatedResourceDeclForStruct(ASTContext &AST, const MemberExpr *ME) {
   const VarDecl *ParentVD =
       findStructResourceParentDeclAndBuildName(ME, NameBuilder);
   if (!ParentVD)
-    return nullptr;
-
-  if (!ParentVD->hasGlobalStorage())
     return nullptr;
 
   IdentifierInfo *II = NameBuilder.getNameAsIdentifier(AST);
@@ -541,12 +542,56 @@ static std::optional<llvm::Value *> initializeResourceArrayFromGlobal(
 }
 
 /// Utility for emitting copies following the HLSL buffer layout rules (ie,
-/// copying out of a cbuffer).
-class HLSLBufferCopyEmitter {
+/// copying out of a cbuffer). It is also used for emitting copies of global
+/// structs that only contain resources and empty members.
+//
+// For HLSL buffer layout copies, the source and destination types may have
+// different layouts due to HLSL buffer padding and resource members being
+// filtered out.
+//
+// For example:
+//
+//   struct A {
+//     float3 vec;
+//     RWBuffer<float> Buf;
+//     int arr[2];
+//   };
+//
+// The HLSL buffer layout for this struct will is:
+//   %srcType = type <{ <3 x float>, target("dx.Padding", 4),
+//                        <{ [1 x <{ i32, target("dx.Padding", 12) }>], i32 }>
+//                        }>
+//
+// And in standard layout it will be:
+//   %dstType = type { <3 x float>, %"class.hlsl::RWBuffer", [2 x i32] }
+//
+// For structs that contain only resources and maybe some empty members the HLSL
+// buffer layout does not apply. The source and destination layout types will be
+// the same. The helper is used infor this case to make sure the global
+// resources that are part of the struct are correctly copied. Empty members are
+// ignored.
+//
+// For example:
+//
+//   struct B {
+//     RWBuffer<float> Buf;
+//     struct {} empty;
+//     int arr[0];
+//   };
+//
+// Layout for both types will be:
+//   type <{ %"class.hlsl::RWBuffer", i8, [0 x i32], [3 x i8] }>
+//
+// The i8 element represents the empty struct and the [3 x i8] array represents
+// the standard layout padding. Both will be ignored during the copy when not
+// using the HLSL buffer layout.
+//
+class HLSLGlobalAggCopyEmitter {
   CodeGenFunction &CGF;
   Address DstPtr;
   Address SrcPtr;
   llvm::Type *LayoutTy = nullptr;
+  bool IsHLSLBufferLayout;
 
   SmallVector<llvm::Value *> CurStoreIndices;
   SmallVector<llvm::Value *> CurLoadIndices;
@@ -626,9 +671,9 @@ class HLSLBufferCopyEmitter {
     EmitResFn(Slot);
   }
 
-  void emitBufferLayoutCopy(Value *Src, llvm::StructType *SrcTy, Value *Dst,
-                            llvm::ArrayType *DstTy,
-                            EmitResourceFnTy EmitResFn) {
+  void emitBufferLayoutArrayCopy(Value *Src, llvm::StructType *SrcTy,
+                                 Value *Dst, llvm::ArrayType *DstTy,
+                                 EmitResourceFnTy EmitResFn) {
     // Those assumptions are checked by isBufferLayoutArray.
     auto *SrcPaddedArrayTy = cast<llvm::ArrayType>(SrcTy->getElementType(0));
     assert(SrcPaddedArrayTy->getNumElements() + 1 == DstTy->getNumElements());
@@ -661,46 +706,88 @@ class HLSLBufferCopyEmitter {
            "direct access to resources or resource arrays should be handled "
            "separately");
 
-    if (isBufferLayoutArray(SrcTy))
-      return emitBufferLayoutCopy(Src, SrcTy, Dst, cast<llvm::ArrayType>(DstTy),
-                                  EmitResFn);
-
-    unsigned SrcIndex = 0;
-    unsigned DstIndex = 0;
-
+    // If using HLSL buffer layout:
     // DstTy layout is in default address space and can include resource types.
     // SrcTy is in cbuffer layout where resources are filtered out, so the
     // number of elements in SrcTy can be less than the number of elements in
     // DstTy.
-    auto *DstST = cast<llvm::StructType>(DstTy);
-    while (DstIndex < DstST->getNumElements()) {
-      llvm::Type *DstEltTy = DstST->getElementType(DstIndex);
-      if (CGF.CGM.getTargetCodeGenInfo().isHLSLPadding(DstEltTy)) {
-        DstIndex += 1;
-        continue;
-      }
-      if (isResourceOrResourceArray(DstEltTy)) {
+    if (IsHLSLBufferLayout) {
+      if (isBufferLayoutArray(SrcTy))
+        return emitBufferLayoutArrayCopy(
+            Src, SrcTy, Dst, cast<llvm::ArrayType>(DstTy), EmitResFn);
+
+      unsigned SrcIndex = 0;
+      unsigned DstIndex = 0;
+      auto *DstST = cast<llvm::StructType>(DstTy);
+
+      while (DstIndex < DstST->getNumElements()) {
+        llvm::Type *DstEltTy = DstST->getElementType(DstIndex);
+        if (CGF.CGM.getTargetCodeGenInfo().isHLSLPadding(DstEltTy)) {
+          DstIndex += 1;
+          continue;
+        }
+        if (isResourceOrResourceArray(DstEltTy)) {
+          auto *DstElt = emitAccessChain(
+              DstTy, Dst, {llvm::ConstantInt::get(CGF.IntTy, DstIndex)});
+          emitResourceOrResourceArray(DstElt, DstEltTy, EmitResFn);
+          DstIndex += 1;
+          continue;
+        }
+        assert(SrcIndex < SrcTy->getNumElements());
+        llvm::Type *SrcEltTy = SrcTy->getElementType(SrcIndex);
+        if (CGF.CGM.getTargetCodeGenInfo().isHLSLPadding(SrcEltTy)) {
+          SrcIndex += 1;
+          continue;
+        }
+
+        auto *SrcElt = emitAccessChain(
+            SrcTy, Src, {llvm::ConstantInt::get(CGF.IntTy, SrcIndex)});
         auto *DstElt = emitAccessChain(
             DstTy, Dst, {llvm::ConstantInt::get(CGF.IntTy, DstIndex)});
-        emitResourceOrResourceArray(DstElt, DstEltTy, EmitResFn);
+        emitElementCopy(SrcElt, SrcEltTy, DstElt, DstEltTy, EmitResFn);
+
         DstIndex += 1;
-        continue;
-      }
-
-      assert(SrcIndex < SrcTy->getNumElements());
-      llvm::Type *SrcEltTy = SrcTy->getElementType(SrcIndex);
-      if (CGF.CGM.getTargetCodeGenInfo().isHLSLPadding(SrcEltTy)) {
         SrcIndex += 1;
-        continue;
       }
+    } else {
+      // If not using HLSL buffer layout:
+      // DstTy layout is identical to SrcTy layout and it should contain
+      // only resources, empty structs or zero-sized arrays, or arrays of such
+      // structs.
+      unsigned Index = 0;
+      auto *ST = cast<llvm::StructType>(DstTy);
+      while (Index < ST->getNumElements()) {
+        llvm::Type *EltTy = ST->getElementType(Index);
 
-      auto *SrcElt = emitAccessChain(
-          SrcTy, Src, {llvm::ConstantInt::get(CGF.IntTy, SrcIndex)});
-      auto *DstElt = emitAccessChain(
-          DstTy, Dst, {llvm::ConstantInt::get(CGF.IntTy, DstIndex)});
-      emitElementCopy(SrcElt, SrcEltTy, DstElt, DstEltTy, EmitResFn);
-      DstIndex += 1;
-      SrcIndex += 1;
+        if (isResourceOrResourceArray(EltTy)) {
+          auto *DstElt = emitAccessChain(
+              DstTy, Dst, {llvm::ConstantInt::get(CGF.IntTy, Index)});
+          emitResourceOrResourceArray(DstElt, EltTy, EmitResFn);
+          Index += 1;
+          continue;
+        }
+        // Skip padding and remnants of empty structs (8-bit integers and arrays
+        // of 8-bit integers).
+        if (EltTy->isIntegerTy(8) ||
+            (EltTy->isArrayTy() &&
+             EltTy->getArrayElementType()->isIntegerTy(8))) {
+          Index += 1;
+          continue;
+        }
+
+        assert(!EltTy->isIntegerTy() && !EltTy->isFloatingPointTy() &&
+               !EltTy->isVectorTy() &&
+               "not expecting other scalars or vectors");
+
+        auto *SrcElt = emitAccessChain(
+            SrcTy, Src, {llvm::ConstantInt::get(CGF.IntTy, Index)});
+        auto *DstElt = emitAccessChain(
+            DstTy, Dst, {llvm::ConstantInt::get(CGF.IntTy, Index)});
+        emitElementCopy(SrcElt, SrcTy->getElementType(Index), DstElt, EltTy,
+                        EmitResFn);
+
+        Index += 1;
+      }
     }
   }
 
@@ -736,17 +823,31 @@ class HLSLBufferCopyEmitter {
   }
 
 public:
-  HLSLBufferCopyEmitter(CodeGenFunction &CGF, Address DstPtr, Address SrcPtr)
-      : CGF(CGF), DstPtr(DstPtr), SrcPtr(SrcPtr) {}
+  HLSLGlobalAggCopyEmitter(CodeGenFunction &CGF, Address DstPtr, Address SrcPtr,
+                           bool IsHLSLBufferLayout)
+      : CGF(CGF), DstPtr(DstPtr), SrcPtr(SrcPtr),
+        IsHLSLBufferLayout(IsHLSLBufferLayout) {}
 
   bool emitCopy(QualType CType, EmitResourceFnTy EmitResFn = nullptr) {
-    LayoutTy = HLSLBufferLayoutBuilder(CGF.CGM).layOutType(CType);
+    if (IsHLSLBufferLayout) {
+      LayoutTy = HLSLBufferLayoutBuilder(CGF.CGM).layOutType(CType);
+    } else {
+      assert(isStructOrArrayOfWithResourcesDeepScan(CType) &&
+             "expected struct or array of structs with only resources or empty "
+             "members");
+      assert(
+          DstPtr.getElementType() ==
+              CGF.CGM.getTypes().ConvertTypeForMem(CType) &&
+          "for structs with resources and empty members, the destination and "
+          "source types must match");
+      LayoutTy = DstPtr.getElementType();
+    }
 
     // TODO: We should be able to fall back to a regular memcpy if the layout
     // type doesn't have any padding, but that runs into issues in the backend
     // currently.
     //
-    // See https://github.com/llvm/wg-hlsl/issues/351
+    // See https://github.com/llvm/llvm-project/issues/167546
     emitElementCopy(SrcPtr.getBasePointer(), LayoutTy, DstPtr.getBasePointer(),
                     DstPtr.getElementType(), EmitResFn);
     return true;
@@ -3174,7 +3275,12 @@ RawAddress CGHLSLRuntime::createBufferMatrixTempAddress(const LValue &LV,
 
   RawAddress DestAlloca =
       CGF.CreateMemTempWithoutCast(MatQualTy, "matrix.buf.copy");
-  HLSLBufferCopyEmitter(CGF, DestAlloca, SrcAddr).emitCopy(MatQualTy);
+  [[maybe_unused]] bool Result =
+      HLSLGlobalAggCopyEmitter(CGF, DestAlloca, SrcAddr,
+                               /*IsHLSLBufferLayout=*/true)
+          .emitCopy(MatQualTy);
+  assert(Result && "earlier layout check should make sure the copy is always "
+                   "done the emitter");
   return DestAlloca;
 }
 
@@ -3269,14 +3375,19 @@ CGHLSLRuntime::emitResourceMemberExpr(CodeGenFunction &CGF,
   return LV;
 }
 
-bool CGHLSLRuntime::emitBufferCopy(CodeGenFunction &CGF, const Expr *E,
-                                   const LValue &SrcLV,
-                                   AggValueSlot &DestSlot) {
-  assert(E->getType().getAddressSpace() == LangAS::hlsl_constant &&
-         "expected expression in HLSL constant address space");
-  assert(!E->getType()->isHLSLResourceRecord() &&
-         !E->getType()->isHLSLResourceRecordArray() &&
-         "direct accesses to resource types should be handled separately");
+bool CGHLSLRuntime::mayNeedHLSLAggregateCopy(const Expr *E) {
+  QualType QT = E->getType();
+  return QT.getAddressSpace() == LangAS::hlsl_constant ||
+         isStructOrArrayOfWithResources(QT);
+}
+
+bool CGHLSLRuntime::emitAggregateCopy(CodeGenFunction &CGF, const Expr *E,
+                                      const LValue &SrcLV,
+                                      AggValueSlot &DestSlot) {
+  LangAS AS = E->getType().getAddressSpace();
+  assert((AS == LangAS::hlsl_constant ||
+          isStructOrArrayOfWithResources(E->getType())) &&
+         "expression has unexpected address space or type");
 
   if (DestSlot.isIgnored())
     return false;
@@ -3284,17 +3395,30 @@ bool CGHLSLRuntime::emitBufferCopy(CodeGenFunction &CGF, const Expr *E,
   QualType Ty = E->getType();
   Address DstPtr = DestSlot.getAddress();
   Address SrcPtr = SrcLV.getAddress();
+  bool isHLSLBuffer = (AS == LangAS::hlsl_constant);
 
   // If there are no intangible types, we don't need to lookup associated
   // resources.
-  if (!Ty->isHLSLIntangibleType())
-    return HLSLBufferCopyEmitter(CGF, DstPtr, SrcPtr).emitCopy(Ty);
+  if (isHLSLBuffer && !Ty->isHLSLIntangibleType()) {
+    return HLSLGlobalAggCopyEmitter(CGF, DstPtr, SrcPtr, isHLSLBuffer)
+        .emitCopy(Ty);
+    return true;
+  }
 
-  // Handle structs with intangible types by setting the resource fields
+  // Handle global structs with intangible types by setting the resource fields
   // of the destination struct with the resources associated with the global
   // struct.
   EmbeddedResourceNameBuilder NameBuilder;
   const VarDecl *VD = findStructResourceParentDeclAndBuildName(E, NameBuilder);
+  assert((VD || AS != LangAS::hlsl_constant) &&
+         "did not find global struct for constant buffer declaration");
+  if (!VD)
+    return false;
+
+  assert((AS == LangAS::hlsl_constant ||
+          isStructOrArrayOfWithResourcesDeepScan(VD->getType())) &&
+         "non-constant buffer global struct should only contain resources");
+
   AssociatedResourcesList AssociatedResources(VD, NameBuilder.getName());
 
   // Callback to fill in the associated resource.
@@ -3315,8 +3439,8 @@ bool CGHLSLRuntime::emitBufferCopy(CodeGenFunction &CGF, const Expr *E,
       initializeGlobalResourceArray(CGF, ResDecl, ResSlot);
   };
 
-  auto Result =
-      HLSLBufferCopyEmitter(CGF, DstPtr, SrcPtr).emitCopy(Ty, EmitResFn);
+  auto Result = HLSLGlobalAggCopyEmitter(CGF, DstPtr, SrcPtr, isHLSLBuffer)
+                    .emitCopy(Ty, EmitResFn);
   assert(AssociatedResources.getNextResource() == nullptr &&
          "expected all associated resources to be processed");
   return Result;

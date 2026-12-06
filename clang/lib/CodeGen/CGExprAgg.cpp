@@ -258,9 +258,11 @@ void AggExprEmitter::EmitAggLoadOfLValue(const Expr *E) {
     return;
   }
 
-  if (E->getType().getAddressSpace() == LangAS::hlsl_constant)
-    if (CGF.CGM.getHLSLRuntime().emitBufferCopy(CGF, E, LV, Dest))
+  if (CGF.getLangOpts().HLSL &&
+      CGF.CGM.getHLSLRuntime().mayNeedHLSLAggregateCopy(E)) {
+    if (CGF.CGM.getHLSLRuntime().emitAggregateCopy(CGF, E, LV, Dest))
       return;
+  }
 
   EmitFinalDestCopy(E->getType(), LV);
 }

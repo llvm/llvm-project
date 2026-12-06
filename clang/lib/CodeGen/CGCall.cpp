@@ -18,6 +18,7 @@
 #include "CGCXXABI.h"
 #include "CGCleanup.h"
 #include "CGDebugInfo.h"
+#include "CGHLSLRuntime.h"
 #include "CGRecordLayout.h"
 #include "CodeGenFunction.h"
 #include "CodeGenModule.h"
@@ -5427,8 +5428,8 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
   if (HasAggregateEvalKind) {
     auto *ICE = dyn_cast<ImplicitCastExpr>(E);
     if (ICE && ICE->getCastKind() == CK_LValueToRValue &&
-        ICE->getSubExpr()->getType().getAddressSpace() !=
-            LangAS::hlsl_constant &&
+        !(getLangOpts().HLSL &&
+          CGM.getHLSLRuntime().mayNeedHLSLAggregateCopy(ICE->getSubExpr())) &&
         !type->isArrayParameterType() && !type.isNonTrivialToPrimitiveCopy()) {
       LValue L = EmitLValue(cast<CastExpr>(E)->getSubExpr());
       assert(L.isSimple());

@@ -24,4 +24,8 @@ void main(uint GI : SV_GroupThreadID) {
 
   int x = 3;
   array[1].ManyBufs[x][0] = 4.0f; // ok
+
+  // dynamic indexing of local copy of struct array with resources is ok
+  A local[10] = array;
+  local[GI].Buf[GI] = 5.0f;
 }

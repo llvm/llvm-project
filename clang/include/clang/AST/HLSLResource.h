@@ -169,6 +169,9 @@ inline bool isStructOrArrayOfWithResources(QualType Ty) {
   return Ty->isHLSLIntangibleType() && !Ty->isHLSLResourceRecord() &&
          !Ty->isHLSLResourceRecordArray();
 }
+#ifndef NDEBUG
+bool isStructOrArrayOfWithResourcesDeepScan(QualType Ty);
+#endif
 
 } // namespace hlsl
 
