@@ -66,7 +66,7 @@ TEST_CONSTEXPR_CXX14 void for_each_pair(type_list<Ts...>, type_list<Us...> us, F
   ForEachPairImpl<Ts...>()(us, f);
 }
 
-template <class... Ts, class... Us, class Functor>
+template <class... Ts, class Functor>
 TEST_CONSTEXPR_CXX14 void for_each_pair(type_list<Ts...> ts, Functor f) {
   for_each_pair(ts, ts, f);
 }
