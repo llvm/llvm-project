@@ -906,6 +906,11 @@ StackFrameList::GetSelectedFrameIndex(SelectMostRelevant select_most_relevant) {
   return *m_selected_frame_idx;
 }
 
+uint32_t StackFrameList::GetSelectedConcreteFrameIndex() {
+  std::lock_guard<std::recursive_mutex> guard(m_selected_frame_mutex);
+  return m_selected_concrete_frame_idx;
+}
+
 uint32_t StackFrameList::SetSelectedFrame(lldb_private::StackFrame *frame) {
   llvm::sys::ScopedReader guard(m_list_mutex);
   std::lock_guard<std::recursive_mutex> selected_frame_guard(
@@ -915,10 +920,12 @@ uint32_t StackFrameList::SetSelectedFrame(lldb_private::StackFrame *frame) {
   const_iterator begin = m_frames.begin();
   const_iterator end = m_frames.end();
   m_selected_frame_idx = 0;
+  m_selected_concrete_frame_idx = 0;
 
   for (pos = begin; pos != end; ++pos) {
     if (pos->get() == frame) {
       m_selected_frame_idx = std::distance(begin, pos);
+      m_selected_concrete_frame_idx = frame->GetConcreteFrameIndex();
       uint32_t inlined_depth = GetCurrentInlinedDepth();
       if (inlined_depth != UINT32_MAX)
         m_selected_frame_idx = *m_selected_frame_idx - inlined_depth;
@@ -966,6 +973,7 @@ void StackFrameList::Clear() {
   std::lock_guard<std::recursive_mutex> selected_frame_guard(
       m_selected_frame_mutex);
   m_selected_frame_idx.reset();
+  m_selected_concrete_frame_idx = 0;
 }
 
 lldb::StackFrameSP
@@ -1076,4 +1084,8 @@ size_t StackFrameList::GetStatus(Stream &strm, uint32_t first_frame,
   return num_frames_displayed;
 }
 
-void StackFrameList::ClearSelectedFrameIndex() { m_selected_frame_idx.reset(); }
+void StackFrameList::ClearSelectedFrameIndex() {
+  std::lock_guard<std::recursive_mutex> guard(m_selected_frame_mutex);
+  m_selected_frame_idx.reset();
+  m_selected_concrete_frame_idx = 0;
+}

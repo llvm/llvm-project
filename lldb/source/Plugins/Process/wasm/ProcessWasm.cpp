@@ -10,10 +10,19 @@
 #include "ThreadWasm.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
+#include "lldb/Core/Section.h"
 #include "lldb/Core/Value.h"
+#include "lldb/Symbol/ObjectFile.h"
+#include "lldb/Target/StackFrame.h"
+#include "lldb/Target/StackFrameList.h"
+#include "lldb/Target/Target.h"
+#include "lldb/Target/Thread.h"
 #include "lldb/Utility/DataBufferHeap.h"
+#include "lldb/Utility/State.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/ErrorExtras.h"
 #include <cstring>
+#include <optional>
 
 #include "lldb/Target/UnixSignals.h"
 
@@ -202,6 +211,156 @@ size_t ProcessWasm::DoReadMemory(const ProcessAddress &process_addr, void *buf,
   return 0;
 }
 
+size_t ProcessWasm::DoWriteMemory(lldb::addr_t vm_addr, const void *buf,
+                                  size_t size, Status &error) {
+  wasm_addr_t wasm_addr(vm_addr);
+
+  if (wasm_addr.GetType() == WasmAddressType::Invalid) {
+    error.FromErrorStringWithFormatv(
+        "Wasm write failed for invalid address {0:x} (type = {1:x}, module = "
+        "{2:x}, offset = {3:x})",
+        vm_addr, wasm_addr.GetType(), wasm_addr.GetModuleID(),
+        wasm_addr.GetOffset());
+    return 0;
+  }
+
+  // Wasm has no ABI plugin, so Process::WriteMemory flushed the memory cache at
+  // the address as the caller spelled it, and ReadMemory caches the tagged one.
+  // A write from the expression interpreter arrives untagged and would leave
+  // the cache line holding the tagged address stale.
+  const lldb::addr_t tagged_addr = TagDataAddress(vm_addr);
+  m_memory_cache.Flush(tagged_addr, size);
+  return ProcessGDBRemote::DoWriteMemory(tagged_addr, buf, size, error);
+}
+
+lldb::addr_t ProcessWasm::FixDataAddress(lldb::addr_t addr) {
+  return TagDataAddress(addr);
+}
+
+lldb::addr_t ProcessWasm::FixAnyAddress(lldb::addr_t addr) {
+  return TagDataAddress(addr);
+}
+
+lldb::addr_t ProcessWasm::TagDataAddress(lldb::addr_t addr) {
+  wasm_addr_t wasm_addr(addr);
+  // Only untagged linear-memory addresses are ambiguous. Code addresses are
+  // built by the engine and already name their module, and an address that
+  // carries a module id is either already correct or deliberately points at
+  // another module.
+  if (wasm_addr.GetType() != WasmAddressType::Memory ||
+      wasm_addr.GetModuleID() != 0)
+    return addr;
+
+  uint32_t module_id = GetCurrentModuleID();
+  if (module_id == 0)
+    return addr;
+
+  return wasm_addr_t(WasmAddressType::Memory, module_id, wasm_addr.GetOffset());
+}
+
+/// The module id is the high half of the address any of this module's sections
+/// was loaded at (see ObjectFileWasm::SetLoadAddress).
+static uint32_t GetModuleIDForModule(Target &target,
+                                     const lldb::ModuleSP &module_sp) {
+  if (!module_sp)
+    return 0;
+  ObjectFile *object_file = module_sp->GetObjectFile();
+  if (!object_file ||
+      object_file->GetArchitecture().GetMachine() != llvm::Triple::wasm32)
+    return 0;
+  SectionList *sections = object_file->GetSectionList();
+  if (!sections || sections->GetSize() == 0)
+    return 0;
+  lldb::addr_t load_addr =
+      sections->GetSectionAtIndex(0)->GetLoadBaseAddress(&target);
+  if (load_addr == LLDB_INVALID_ADDRESS)
+    return 0;
+  return wasm_addr_t(load_addr).GetModuleID();
+}
+
+uint32_t ProcessWasm::GetSelectedFrameModuleID() {
+  if (!StateIsStoppedState(GetPrivateState(), /*must_exist=*/true))
+    return 0;
+
+  // `thread select` records the user's choice in the public thread list, not in
+  // the real one.
+  ThreadSP thread_sp = GetThreadList().GetSelectedThread();
+  if (!thread_sp)
+    return 0;
+
+  // This is reached from memory reads, including those made while the frame
+  // list is being built, and the frame list is locked for writing for as long
+  // as that takes. Asking the thread for its selected frame would wait for a
+  // lock this thread already holds. Take only the concrete index of the
+  // selected frame: it needs no frame, and it indexes the call stack fetched at
+  // this stop, which has one pc per concrete frame and none per inlined one.
+  const uint32_t frame_index =
+      thread_sp->GetStackFrameList()->GetSelectedConcreteFrameIndex();
+
+  const lldb::tid_t tid = thread_sp->GetID();
+  const uint32_t stop_id = GetLastNaturalStopID();
+  auto cached_module_id = [&]() -> std::optional<uint32_t> {
+    std::lock_guard<std::mutex> guard(m_call_stack_mutex);
+    auto it = m_call_stacks.find(tid);
+    if (it == m_call_stacks.end() || it->second.stop_id != stop_id)
+      return std::nullopt;
+    if (frame_index >= it->second.pcs.size())
+      return 0;
+    return wasm_addr_t(it->second.pcs[frame_index]).GetModuleID();
+  };
+  if (std::optional<uint32_t> module_id = cached_module_id())
+    return *module_id;
+
+  // Nothing has asked for the call stack since the process stopped, so what is
+  // cached is from an earlier stop. Ask for this one, and remember an answer
+  // that is none so that a stub which cannot give a call stack is asked once
+  // per stop and not once per read.
+  if (llvm::Error error = GetWasmCallStack(tid).takeError()) {
+    llvm::consumeError(std::move(error));
+    std::lock_guard<std::mutex> guard(m_call_stack_mutex);
+    m_call_stacks[tid] = {stop_id, {}};
+    return 0;
+  }
+  return cached_module_id().value_or(0);
+}
+
+uint32_t ProcessWasm::GetCurrentModuleID() {
+  // Reading a module's sections can itself read memory, which comes straight
+  // back here. Anything re-entrant must be left untagged rather than recurse.
+  static thread_local bool resolving = false;
+  if (resolving)
+    return 0;
+  resolving = true;
+  auto reset = llvm::scope_exit([&]() { resolving = false; });
+
+  Target &target = GetTarget();
+  const ModuleList &images = target.GetImages();
+
+  // With a single module loaded there is no ambiguity.
+  uint32_t only_module_id = 0;
+  size_t num_wasm_modules = 0;
+  const size_t num_modules = images.GetSize();
+  for (size_t i = 0; i < num_modules; ++i) {
+    if (uint32_t id =
+            GetModuleIDForModule(target, images.GetModuleAtIndex(i))) {
+      only_module_id = id;
+      ++num_wasm_modules;
+    }
+  }
+  if (num_wasm_modules == 1)
+    return only_module_id;
+
+  // With several, the best guess is the module of the frame the user is
+  // looking at: that is where the values being inspected come from.
+  if (uint32_t selected_module_id = GetSelectedFrameModuleID())
+    return selected_module_id;
+
+  // When there is no frame to ask (the process is running, or the engine gave
+  // no call stack), use the module we last saw executing.
+  std::lock_guard<std::mutex> guard(m_call_stack_mutex);
+  return m_current_module_id;
+}
+
 llvm::Expected<std::vector<lldb::addr_t>>
 ProcessWasm::GetWasmCallStack(lldb::tid_t tid) {
   StreamString packet;
@@ -230,6 +389,16 @@ ProcessWasm::GetWasmCallStack(lldb::tid_t tid) {
   std::vector<lldb::addr_t> call_stack_pcs;
   while (offset < bytes)
     call_stack_pcs.push_back(data.GetU64(&offset));
+
+  // Remember the call stack, for GetSelectedFrameModuleID, and which module we
+  // are executing in, for when no frame is selected (see GetCurrentModuleID).
+  // This costs no extra packet.
+  {
+    std::lock_guard<std::mutex> guard(m_call_stack_mutex);
+    m_call_stacks[tid] = {GetLastNaturalStopID(), call_stack_pcs};
+    if (!call_stack_pcs.empty())
+      m_current_module_id = wasm_addr_t(call_stack_pcs.front()).GetModuleID();
+  }
 
   return call_stack_pcs;
 }

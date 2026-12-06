@@ -12,6 +12,9 @@
 #include "Plugins/ObjectFile/wasm/WasmAddress.h"
 #include "Plugins/Process/gdb-remote/ProcessGDBRemote.h"
 #include "Utility/WasmVirtualRegisters.h"
+#include <map>
+#include <mutex>
+#include <vector>
 
 namespace lldb_private {
 namespace wasm {
@@ -41,6 +44,19 @@ public:
 
   size_t DoReadMemory(const ProcessAddress &vm_addr, void *buf, size_t size,
                       Status &error) override;
+
+  size_t DoWriteMemory(lldb::addr_t vm_addr, const void *buf, size_t size,
+                       Status &error) override;
+
+  /// Values read out of a module's linear memory are plain 32-bit offsets:
+  /// nothing in the wasm value itself says which module's memory it belongs
+  /// to. LLDB, however, maps every module's data at a module-tagged address so
+  /// that two modules cannot collide. Tag such an address so that it can be
+  /// resolved against the section map - without this, no pointer read from
+  /// memory resolves to a symbol, which is what makes dynamic (RTTI) type
+  /// resolution and function-pointer naming fail.
+  lldb::addr_t FixDataAddress(lldb::addr_t addr) override;
+  lldb::addr_t FixAnyAddress(lldb::addr_t addr) override;
 
   bool CanDebug(lldb::TargetSP target_sp,
                 bool plugin_specified_by_name) override;
@@ -96,6 +112,37 @@ private:
   /// be told which instance to read. Fails when no frame is executing that
   /// module, which leaves its globals out of reach.
   llvm::Expected<uint32_t> GetFallbackFrameIndex(uint32_t module_id);
+
+  /// The module whose linear memory an untagged address should be read from.
+  /// Returns 0 when it cannot be determined.
+  uint32_t GetCurrentModuleID();
+
+  /// The module of the selected frame of the selected thread, or 0 if there is
+  /// none. It asks the engine for the call stack of this stop if nothing has
+  /// yet. It never builds or locks the frame list, so it is safe to call while
+  /// frames are being built.
+  uint32_t GetSelectedFrameModuleID();
+
+  /// Add the current module's tag to a Memory-space address that does not
+  /// already carry one. Code (Object-space) addresses are left alone.
+  lldb::addr_t TagDataAddress(lldb::addr_t addr);
+
+  /// The call stack of a thread as last fetched from the engine, and the stop
+  /// it was fetched at.
+  struct CachedCallStack {
+    uint32_t stop_id = 0;
+    std::vector<lldb::addr_t> pcs;
+  };
+
+  /// Guards m_call_stacks and m_current_module_id. It is a leaf lock: nothing
+  /// else is acquired while holding it.
+  std::mutex m_call_stack_mutex;
+  std::map<lldb::tid_t, CachedCallStack> m_call_stacks;
+
+  /// The module we last saw executing, taken from the top of the Wasm call
+  /// stack. Used to disambiguate untagged addresses when the selected frame
+  /// cannot be determined.
+  uint32_t m_current_module_id = 0;
 
   lldb::DynamicRegisterInfoSP &GetRegisterInfo() { return m_register_info_sp; }
 
