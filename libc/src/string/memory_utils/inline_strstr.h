@@ -58,6 +58,8 @@ struct NullTerminatedHaystack {
       at_end = true;
     return pos <= avail && needle_len <= avail - pos;
   }
+
+  LIBC_INLINE size_t available() const { return avail; }
 };
 
 } // namespace internal

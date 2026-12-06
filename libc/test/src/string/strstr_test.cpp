@@ -224,4 +224,35 @@ TEST(LlvmLibcStrStrTest, LazyChunkBoundariesAndRepetitiveInputs) {
     EXPECT_EQ(LIBC_NAMESPACE::strstr(long_haystack, long_needle),
               long_haystack + LONG_N);
   }
+
+  // Exercise skip-table clamp, absent-pair single/inner jumps, and memory
+  // resets through NullTerminatedHaystack as well.
+  {
+    constexpr char h1[] = "abbaaabaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h1, "aabaa")),
+              h1 + 4);
+    EXPECT_EQ(LIBC_NAMESPACE::strstr("abbaabbaa", "aabaa"), nullptr);
+    constexpr char h2[] = "aaabaaaaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h2, "aaaaa")),
+              h2 + 4);
+    constexpr char h3[] = "baabaaaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h3, "baaaa")),
+              h3 + 3);
+    constexpr char h4[] = "bcccccccbaaaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h4, "baaaa")),
+              h4 + 8);
+    EXPECT_EQ(LIBC_NAMESPACE::strstr("acbaaccccbaa", "aabaa"), nullptr);
+    constexpr char h5[] = "abbaabaaabaabaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h5, "aabaabaa")),
+              h5 + 7);
+    constexpr char h6[] = "azzabcde";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h6, "abcde")),
+              h6 + 3);
+    constexpr char h7[] = "azzzabcde";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h7, "abcde")),
+              h7 + 4);
+    constexpr char h8[] = "azzzzzzzabcde";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h8, "abcde")),
+              h8 + 8);
+  }
 }

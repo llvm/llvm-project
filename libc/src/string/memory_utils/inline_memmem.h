@@ -14,11 +14,13 @@
 #ifndef LLVM_LIBC_SRC_STRING_MEMORY_UTILS_INLINE_MEMMEM_H
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_INLINE_MEMMEM_H
 
+#include "hdr/stdint_proxy.h" // uint8_t
 #include "hdr/types/size_t.h"
 #include "src/__support/CPP/algorithm.h"     // cpp::max
 #include "src/__support/CPP/span.h"          // cpp::span
-#include "src/__support/macros/attributes.h" // LIBC_INLINE
+#include "src/__support/macros/attributes.h" // LIBC_INLINE, LIBC_INLINE_VAR
 #include "src/__support/macros/config.h"     // LIBC_NAMESPACE_DECL
+#include "src/__support/macros/is_defined.h" // LLVM_LIBC_IS_DEFINED
 #include "src/string/string_utils.h"         // internal::find_first_character
 
 namespace LIBC_NAMESPACE_DECL {
@@ -99,11 +101,106 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
 //     within the haystack and safe to dereference. Callers only pass `pos` at
 //     most `needle_len` beyond the last checked position, so `pos <= avail`
 //     for incremental policies.
+//   - `available()` returns the number of haystack bytes currently known to be
+//     readable (`>= pos + needle_len` whenever `ensure` just returned true).
 struct BoundedHaystack {
   size_t len;
 
   LIBC_INLINE constexpr bool ensure(size_t pos, size_t needle_len) const {
     return needle_len <= len && pos <= len - needle_len;
+  }
+
+  LIBC_INLINE constexpr size_t available() const { return len; }
+};
+
+LIBC_INLINE_VAR constexpr bool USE_STRSTR_TABLE =
+    LLVM_LIBC_IS_DEFINED(LIBC_COPT_STRSTR_TABLE);
+
+LIBC_INLINE constexpr unsigned char pair_hash(unsigned char a,
+                                              unsigned char b) {
+  return static_cast<unsigned char>((static_cast<unsigned>(a) * 3u) ^ b);
+}
+
+// Empty no-op stub used when `LIBC_COPT_STRSTR_TABLE` is not enabled.
+template <bool Enabled> class SkipTable {
+public:
+  template <typename Canon>
+  LIBC_INLINE constexpr SkipTable(cpp::span<const unsigned char>, Canon) {}
+
+  template <typename Canon>
+  LIBC_INLINE constexpr bool try_skip(const unsigned char *, size_t,
+                                      cpp::span<const unsigned char>, size_t,
+                                      Canon, size_t &, size_t &) const {
+    return false;
+  }
+};
+
+// 256-byte 2-byte pair-hash skip table clamped to the last 255 shifts.
+// Each entry stores `1 + skip` (`0` = pair absent in the window, allowing an
+// advance by `max_shift`).
+template <> class SkipTable<true> {
+  static constexpr size_t MAX_SKIP_WINDOW = 255;
+  static_assert(MAX_SKIP_WINDOW <= 255,
+                "entries store 1 + skip in uint8_t (0 marks absent)");
+
+  uint8_t table[256] = {};
+  size_t max_shift = 0;
+
+public:
+  template <typename Canon>
+  LIBC_INLINE constexpr SkipTable(cpp::span<const unsigned char> needle,
+                                  Canon canon)
+      : max_shift((needle.size() - 1) < MAX_SKIP_WINDOW ? (needle.size() - 1)
+                                                        : MAX_SKIP_WINDOW) {
+    size_t win_start = needle.size() - 1 - max_shift;
+    for (size_t i = win_start; i + 1 < needle.size(); ++i) {
+      unsigned char h = pair_hash(canon(needle[i]), canon(needle[i + 1]));
+      table[h] = static_cast<uint8_t>(needle.size() - 1 - i);
+    }
+  }
+
+  // Attempts to advance `pos` from the last two bytes of the current
+  // alignment. Returns true when `pos` was advanced and the caller should
+  // re-check `policy.ensure` before verifying the alignment.
+  template <typename Canon>
+  LIBC_INLINE constexpr bool
+  try_skip(const unsigned char *haystack, size_t available,
+           cpp::span<const unsigned char> needle, size_t mem0, Canon canon,
+           size_t &pos, size_t &memory) const {
+    unsigned char h = pair_hash(canon(haystack[pos + needle.size() - 2]),
+                                canon(haystack[pos + needle.size() - 1]));
+    uint8_t entry = table[h];
+    if (entry == 0) {
+      pos += max_shift;
+      memory = 0;
+      size_t max_pos = available - needle.size();
+      while (pos <= max_pos) {
+        unsigned char hh = pair_hash(canon(haystack[pos + needle.size() - 2]),
+                                     canon(haystack[pos + needle.size() - 1]));
+        entry = table[hh];
+        if (entry != 0)
+          break;
+        pos += max_shift;
+      }
+      if (pos > max_pos)
+        return true;
+    }
+    size_t skip = static_cast<size_t>(entry - 1);
+    if (skip > 0) {
+      // When `memory == mem0 > 0`, `haystack[pos..pos+mem0-1]` already matches
+      // `needle[0..mem0-1]`. For any `1 <= d <= mem0 - 2`, a match at `pos + d`
+      // requires overlap `needle[0..mem0-1-d] == needle[d..mem0-1]`, which
+      // together with global period `period = m - mem0` forces
+      // `needle[m-2-d..m-1-d] == needle[mem0-2-d..mem0-1-d] ==
+      // needle[mem0-2..mem0-1] == needle[m-2..m-1]`, contradicting `skip > 0`.
+      // Advancing by at least `mem0 - 1` is therefore sound (and tight).
+      if (memory > 0 && skip < mem0 - 1)
+        skip = mem0 - 1;
+      pos += skip;
+      memory = 0;
+      return true;
+    }
+    return false;
   }
 };
 
@@ -141,9 +238,15 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
     step = cpp::max(split, needle.size() - split) + 1;
   }
 
+  SkipTable<USE_STRSTR_TABLE> skip_table(needle, canon);
+
   size_t pos = 0;
   size_t memory = 0;
   while (policy.ensure(pos, needle.size())) {
+    if (skip_table.try_skip(haystack, policy.available(), needle, mem0, canon,
+                            pos, memory))
+      continue;
+
     size_t right = cpp::max(split, memory);
     while (right < needle.size() &&
            canon(haystack[pos + right]) == canon(needle[right]))

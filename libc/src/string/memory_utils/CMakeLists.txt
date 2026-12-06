@@ -108,11 +108,13 @@ add_header_library(
   HDRS
     inline_memmem.h
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.span
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.macros.is_defined
     libc.src.string.string_utils
 )
 

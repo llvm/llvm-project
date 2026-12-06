@@ -385,3 +385,98 @@ TEST(LlvmLibcMemmemTest, ShortNeedleFastPaths) {
         h2 + 1);
   }
 }
+
+TEST(LlvmLibcMemmemTest, SkipTableWindowAndPeriodicInteractions) {
+  // Exercise needles longer than the 255-byte skip-table window clamp. Set
+  // haystack[0] == needle[0] so the first-byte prefilter enters two_way_search
+  // and runs both the absent-pair inner loop and the 255-byte window clamp.
+  {
+    constexpr size_t NEEDLE_LEN = 300;
+    constexpr size_t HAYSTACK_LEN = 1200;
+    static char needle[NEEDLE_LEN];
+    static char haystack[HAYSTACK_LEN];
+
+    for (size_t i = 0; i < NEEDLE_LEN; ++i)
+      needle[i] = static_cast<char>('a' + (i % 13));
+    for (size_t i = 0; i < HAYSTACK_LEN; ++i)
+      haystack[i] = 'z';
+    haystack[0] = needle[0];
+
+    EXPECT_EQ(
+        LIBC_NAMESPACE::memmem(haystack, HAYSTACK_LEN, needle, NEEDLE_LEN),
+        nullptr);
+
+    constexpr size_t MATCH_POS = 700;
+    for (size_t i = 0; i < NEEDLE_LEN; ++i)
+      haystack[MATCH_POS + i] = needle[i];
+    EXPECT_EQ(static_cast<char *>(LIBC_NAMESPACE::memmem(haystack, HAYSTACK_LEN,
+                                                         needle, NEEDLE_LEN)),
+              haystack + MATCH_POS);
+  }
+
+  // Exact 255-byte window boundary: a pair at offset 255 from the needle end
+  // must stay representable without overflowing uint8_t (`1 + 255 == 256`).
+  {
+    constexpr size_t NEEDLE_LEN = 300;
+    constexpr size_t MATCH_POS = 255;
+    constexpr size_t HAYSTACK_LEN = MATCH_POS + NEEDLE_LEN;
+    static char needle[NEEDLE_LEN];
+    static char haystack[HAYSTACK_LEN];
+
+    for (size_t i = 0; i < NEEDLE_LEN; ++i)
+      needle[i] = 'a';
+    needle[43] = 'x';
+    needle[44] = 'y';
+
+    haystack[0] = 'a';
+    for (size_t i = 1; i < MATCH_POS; ++i)
+      haystack[i] = 'z';
+    for (size_t i = 0; i < NEEDLE_LEN; ++i)
+      haystack[MATCH_POS + i] = needle[i];
+
+    EXPECT_EQ(static_cast<char *>(LIBC_NAMESPACE::memmem(haystack, HAYSTACK_LEN,
+                                                         needle, NEEDLE_LEN)),
+              haystack + MATCH_POS);
+  }
+
+  // Exercise the `memory > 0` skip clamp (`mem0 - 1` tight bound), memory
+  // reset after skip and absent-pair jumps, window first-pair entry, absent-
+  // pair single/multi-step jumps, and exact `max_pos` upper bound.
+  {
+    constexpr char h1[] = "abbaaabaa";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h1, 9, "aabaa", 5)),
+        h1 + 4);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem("abbaabbaa", 9, "aabaa", 5), nullptr);
+    constexpr char h2[] = "aaabaaaaa";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h2, 9, "aaaaa", 5)),
+        h2 + 4);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem(h2, 8, "aaaaa", 5), nullptr);
+    constexpr char h3[] = "baabaaaa";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h3, 8, "baaaa", 5)),
+        h3 + 3);
+    constexpr char h4[] = "bcccccccbaaaa";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h4, 13, "baaaa", 5)),
+        h4 + 8);
+    EXPECT_EQ(LIBC_NAMESPACE::memmem("acbaaccccbaa", 12, "aabaa", 5), nullptr);
+    constexpr char h5[] = "abbaabaaabaabaa";
+    EXPECT_EQ(static_cast<const char *>(
+                  LIBC_NAMESPACE::memmem(h5, 15, "aabaabaa", 8)),
+              h5 + 7);
+    constexpr char h6[] = "azzabcde";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h6, 8, "abcde", 5)),
+        h6 + 3);
+    constexpr char h7[] = "azzzabcde";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h7, 9, "abcde", 5)),
+        h7 + 4);
+    constexpr char h8[] = "azzzzzzzabcde";
+    EXPECT_EQ(
+        static_cast<const char *>(LIBC_NAMESPACE::memmem(h8, 13, "abcde", 5)),
+        h8 + 8);
+  }
+}
