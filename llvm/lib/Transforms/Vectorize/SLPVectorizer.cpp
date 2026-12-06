@@ -16035,7 +16035,8 @@ void BoUpSLP::transformNodes() {
       // loads from the block of the user node, if the wide load there may
       // cover them.
       BasicBlock *UserBB =
-          E.UserTreeIndex && E.UserTreeIndex.UserTE->hasState()
+          Opts.slp_copyable_elements && E.UserTreeIndex &&
+                  E.UserTreeIndex.UserTE->hasState()
               ? E.UserTreeIndex.UserTE->getMainOp()->getParent()
               : nullptr;
       for (Value *V : E.Scalars) {
@@ -27177,12 +27178,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Value *Src = vectorizeOperand(E, 0);
         SmallVector<int> ThisMask(calculateShufflevectorMask(E->Scalars));
         if (auto *SVSrc = dyn_cast<ShuffleVectorInst>(Src)) {
-          SmallVector<int> NewMask(ThisMask.size());
-          transform(ThisMask, NewMask.begin(), [&SVSrc](int Mask) {
-            return SVSrc->getShuffleMask()[Mask];
-          });
+          for (int &Mask : ThisMask)
+            if (Mask != PoisonMaskElem)
+              Mask = SVSrc->getMaskValue(Mask);
           V = Builder.CreateShuffleVector(SVSrc->getOperand(0),
-                                          SVSrc->getOperand(1), NewMask);
+                                          SVSrc->getOperand(1), ThisMask);
         } else {
           V = Builder.CreateShuffleVector(Src, ThisMask);
         }
