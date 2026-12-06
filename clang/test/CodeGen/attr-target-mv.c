@@ -117,6 +117,12 @@ inline __attribute__((target("default"))) void pr50025b(void) { must_be_emitted(
 inline __attribute__((target("default"))) void pr50025c(void) { pr50025b(); }
 void calls_pr50025c(void) { pr50025c(); }
 
+int __attribute__((target("default"))) avx10_3_mv(void) { return 0; }
+int __attribute__((target("avx10.2"))) avx10_3_mv(void) { return 1; }
+int __attribute__((target("apxf"))) avx10_3_mv(void) { return 2; }
+int __attribute__((target("avx10.3"))) avx10_3_mv(void) { return 3; }
+int bar_avx10_3(void) { return avx10_3_mv(); }
+
 // LINUX: $foo.resolver = comdat any
 // LINUX: $foo_inline.resolver = comdat any
 // LINUX: $foo_decls.resolver = comdat any
@@ -591,6 +597,25 @@ void calls_pr50025c(void) { pr50025c(); }
 // WINDOWS-NOT: @foo_used.avx_sse4.2(
 // WINDOWS-NOT: @foo_used2(
 // WINDOWS: define linkonce_odr dso_local void @foo_used2.avx_sse4.2(i32 noundef %{{.*}}, double noundef %{{.*}})
+
+// ITANIUM: define weak_odr ptr @avx10_3_mv.resolver() #[[ATTR_RESOLVER]]
+// LINUX-SAME: comdat
+// ITANIUM: call void @__cpu_indicator_init()
+// ITANIUM: load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
+// ITANIUM: and i32 %{{.*}}, -2147483648
+// ITANIUM: ret ptr @avx10_3_mv.avx10.3
+// ITANIUM: ret ptr @avx10_3_mv.apxf
+// ITANIUM: ret ptr @avx10_3_mv.avx10.2
+// ITANIUM: ret ptr @avx10_3_mv{{$}}
+
+// WINDOWS: define weak_odr dso_local i32 @avx10_3_mv.resolver() #[[ATTR_RESOLVER]] comdat
+// WINDOWS: call void @__cpu_indicator_init()
+// WINDOWS: load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
+// WINDOWS: and i32 %{{.*}}, -2147483648
+// WINDOWS: musttail call i32 @avx10_3_mv.avx10.3()
+// WINDOWS: musttail call i32 @avx10_3_mv.apxf()
+// WINDOWS: musttail call i32 @avx10_3_mv.avx10.2()
+// WINDOWS: musttail call i32 @avx10_3_mv()
 
 // ITANIUM: declare i32 @foo.arch_sandybridge()
 // WINDOWS: declare dso_local i32 @foo.arch_sandybridge()
