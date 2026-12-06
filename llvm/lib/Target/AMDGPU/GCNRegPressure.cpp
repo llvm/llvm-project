@@ -14,6 +14,7 @@
 #include "GCNRegPressure.h"
 #include "AMDGPU.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervalUnion.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
@@ -412,26 +413,44 @@ static LaneBitmask findUseBetween(unsigned Reg, LaneBitmask LastUseMask,
   return LastUseMask;
 }
 
-/// Physical register counterpart of findUseBetween(). Returns whether \p Unit
-/// is read by an instruction in [PriorUseIdx, NextUseIdx).
-static bool isUnitReadBetween(MCRegUnit Unit, SlotIndex PriorUseIdx,
-                              SlotIndex NextUseIdx,
-                              const MachineRegisterInfo &MRI,
-                              const SIRegisterInfo &TRI,
-                              const LiveIntervals &LIS) {
-  for (MCRegUnitRootIterator Root(Unit, &TRI); Root.isValid(); ++Root) {
-    for (MCPhysReg Reg : TRI.superregs_inclusive(*Root)) {
-      for (const MachineOperand &MO : MRI.use_nodbg_operands(Reg)) {
-        if (!MO.readsReg())
+/// Physical register counterpart of findUseBetween(). Clears from \p Units the
+/// register units read by an instruction in [PriorUseIdx, NextUseIdx).
+/// The use list of each register overlapping \p Units is walked at most once,
+/// and the walk stops as soon as no unit is left in \p Units.
+static void clearUnitsReadBetween(BitVector &Units, SlotIndex PriorUseIdx,
+                                  SlotIndex NextUseIdx,
+                                  const MachineRegisterInfo &MRI,
+                                  const SIRegisterInfo &TRI,
+                                  const LiveIntervals &LIS) {
+  SmallVector<unsigned, 8> Candidates(Units.set_bits());
+  SmallDenseSet<MCPhysReg, 32> Visited;
+  for (unsigned U : Candidates) {
+    // A unit cleared by a read of another register needs no walk of its own:
+    // every register containing a unit that is still set gets walked when
+    // that unit is reached.
+    if (!Units.test(U))
+      continue;
+    for (MCRegUnitRootIterator Root(static_cast<MCRegUnit>(U), &TRI);
+         Root.isValid(); ++Root) {
+      for (MCPhysReg Reg : TRI.superregs_inclusive(*Root)) {
+        if (!Visited.insert(Reg).second)
           continue;
-        SlotIndex InstSlot =
-            LIS.getInstructionIndex(*MO.getParent()).getRegSlot();
-        if (InstSlot >= PriorUseIdx && InstSlot < NextUseIdx)
-          return true;
+        for (const MachineOperand &MO : MRI.use_nodbg_operands(Reg)) {
+          if (!MO.readsReg())
+            continue;
+          SlotIndex InstSlot =
+              LIS.getInstructionIndex(*MO.getParent()).getRegSlot();
+          if (InstSlot < PriorUseIdx || InstSlot >= NextUseIdx)
+            continue;
+          for (MCRegUnit RegUnit : TRI.regunits(Reg))
+            Units.reset(static_cast<unsigned>(RegUnit));
+          if (Units.none())
+            return;
+          break;
+        }
       }
     }
   }
-  return false;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1091,6 +1110,8 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
   GCNRegPressure TempPressure = CurPressure;
   // Tracks the live mask reported by the use loop for redefined registers.
   SmallDenseMap<Register, LaneBitmask, 8> PostUseMask;
+  // Live physical units that LIS reports dead after MI.
+  BitVector KilledUnits;
 
   // Process uses: decrement pressure for last-use lanes (virtual) or
   // killed units (physical).
@@ -1119,12 +1140,20 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
     } else if (physRegTrackingEnabled()) {
       MCRegUnit Unit = Use.VRegOrUnit.asMCRegUnit();
       unsigned U = static_cast<unsigned>(Unit);
-      // As for virtual registers, a unit that LIS reports dead after MI is
-      // still live if an unscheduled instruction above MI reads it.
-      if (PhysLiveRegUnits.test(U) && !isUnitLiveAt(Unit, SlotIdx) &&
-          !isUnitReadBetween(Unit, CurrIdx, SlotIdx, *MRI, *SRI, LIS))
-        TempPressure.dec(Unit, *SRI);
+      if (PhysLiveRegUnits.test(U) && !isUnitLiveAt(Unit, SlotIdx)) {
+        if (KilledUnits.empty())
+          KilledUnits.resize(SRI->getNumRegUnits());
+        KilledUnits.set(U);
+      }
     }
+  }
+
+  // As for virtual registers, a unit that LIS reports dead after MI is still
+  // live if an unscheduled instruction above MI reads it.
+  if (KilledUnits.any()) {
+    clearUnitsReadBetween(KilledUnits, CurrIdx, SlotIdx, *MRI, *SRI, LIS);
+    for (unsigned U : KilledUnits.set_bits())
+      TempPressure.dec(static_cast<MCRegUnit>(U), *SRI);
   }
 
   // Process defs: increment pressure for new lanes (virtual) or
