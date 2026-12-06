@@ -1434,6 +1434,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to AST Handling
 
+- Fixed a crash during code generation when an externally supplied record
+  layout specified a different offset for an oversized bit-field. (#GH247167)
+
 - Fixed a non-deterministic ordering of unused local typedefs that made
   serialized PCH/AST files and `-Wunused-local-typedef` diagnostics
   non-reproducible across runs. (#GH209639)
