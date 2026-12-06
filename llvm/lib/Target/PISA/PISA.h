@@ -42,6 +42,7 @@ FunctionPass *createPISAPreLegalizerCombiner();
 FunctionPass *createPISAPostLegalizerCombiner();
 FunctionPass *createPISAReplaceIntrinsicsPass();
 MachineFunctionPass *createPISALegalizePredicatesPass();
+MachineFunctionPass *createPISACacheHintSelectorPass();
 MachineFunctionPass *createPISAScopeSelectorPass();
 
 InstructionSelector *
@@ -52,6 +53,7 @@ createPISAInstructionSelector(const PISATargetMachine &TM,
 FunctionPass *createPISALayoutPass();
 MachineFunctionPass *createPISAVerifyTypesPass();
 
+void initializePISACacheHintSelectorPass(PassRegistry &);
 void initializePISAEmitIntrinsicsPass(PassRegistry &);
 void initializePISAExpandIntrinsicsPass(PassRegistry &);
 void initializePISAInsertLifetimeStartPass(PassRegistry &);
