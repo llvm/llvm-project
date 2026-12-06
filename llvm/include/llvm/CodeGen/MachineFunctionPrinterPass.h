@@ -28,9 +28,8 @@ public:
   MachineFunctionPrinterPass(raw_ostream &OS, const std::string &Banner)
       : OS(OS), Banner(Banner) {}
 
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MachineFunction,
-      MachineFunctionAnalysisManager &MachineFunctionAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 };
 
 } // namespace llvm
