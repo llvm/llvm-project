@@ -281,6 +281,53 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
   }
 }
 
+MipsAsmBackend::MipsAsmBackend(const Target &T, const MCRegisterInfo &MRI,
+                               const Triple &TT, StringRef CPU, bool N32)
+    : MCAsmBackend(TT.isLittleEndian() ? llvm::endianness::little
+                                       : llvm::endianness::big),
+      TheTriple(TT), IsN32(N32) {
+  constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
+      {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_MIPS_NONE},
+      {{"BFD_RELOC_16"}, FirstLiteralRelocationKind + ELF::R_MIPS_16},
+      {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_MIPS_32},
+      {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_MIPS_64},
+      {{"R_MIPS_NONE"}, FK_NONE},
+      {{"R_MIPS_32"}, FK_Data_4},
+      {{"R_MIPS_CALL_HI16"}, Mips::fixup_Mips_CALL_HI16},
+      {{"R_MIPS_CALL_LO16"}, Mips::fixup_Mips_CALL_LO16},
+      {{"R_MIPS_CALL16"}, Mips::fixup_Mips_CALL16},
+      {{"R_MIPS_GOT16"}, Mips::fixup_Mips_GOT},
+      {{"R_MIPS_GOT_PAGE"}, Mips::fixup_Mips_GOT_PAGE},
+      {{"R_MIPS_GOT_OFST"}, Mips::fixup_Mips_GOT_OFST},
+      {{"R_MIPS_GOT_DISP"}, Mips::fixup_Mips_GOT_DISP},
+      {{"R_MIPS_GOT_HI16"}, Mips::fixup_Mips_GOT_HI16},
+      {{"R_MIPS_GOT_LO16"}, Mips::fixup_Mips_GOT_LO16},
+      {{"R_MIPS_TLS_GOTTPREL"}, Mips::fixup_Mips_GOTTPREL},
+      {{"R_MIPS_TLS_DTPREL_HI16"}, Mips::fixup_Mips_DTPREL_HI},
+      {{"R_MIPS_TLS_DTPREL_LO16"}, Mips::fixup_Mips_DTPREL_LO},
+      {{"R_MIPS_TLS_GD"}, Mips::fixup_Mips_TLSGD},
+      {{"R_MIPS_TLS_LDM"}, Mips::fixup_Mips_TLSLDM},
+      {{"R_MIPS_TLS_TPREL_HI16"}, Mips::fixup_Mips_TPREL_HI},
+      {{"R_MIPS_TLS_TPREL_LO16"}, Mips::fixup_Mips_TPREL_LO},
+      {{"R_MICROMIPS_CALL16"}, Mips::fixup_MICROMIPS_CALL16},
+      {{"R_MICROMIPS_GOT_DISP"}, Mips::fixup_MICROMIPS_GOT_DISP},
+      {{"R_MICROMIPS_GOT_PAGE"}, Mips::fixup_MICROMIPS_GOT_PAGE},
+      {{"R_MICROMIPS_GOT_OFST"}, Mips::fixup_MICROMIPS_GOT_OFST},
+      {{"R_MICROMIPS_GOT16"}, Mips::fixup_MICROMIPS_GOT16},
+      {{"R_MICROMIPS_TLS_GOTTPREL"}, Mips::fixup_MICROMIPS_GOTTPREL},
+      {{"R_MICROMIPS_TLS_DTPREL_HI16"}, Mips::fixup_MICROMIPS_TLS_DTPREL_HI16},
+      {{"R_MICROMIPS_TLS_DTPREL_LO16"}, Mips::fixup_MICROMIPS_TLS_DTPREL_LO16},
+      {{"R_MICROMIPS_TLS_GD"}, Mips::fixup_MICROMIPS_TLS_GD},
+      {{"R_MICROMIPS_TLS_LDM"}, Mips::fixup_MICROMIPS_TLS_LDM},
+      {{"R_MICROMIPS_TLS_TPREL_HI16"}, Mips::fixup_MICROMIPS_TLS_TPREL_HI16},
+      {{"R_MICROMIPS_TLS_TPREL_LO16"}, Mips::fixup_MICROMIPS_TLS_TPREL_LO16},
+      {{"R_MIPS_JALR"}, Mips::fixup_Mips_JALR},
+      {{"R_MICROMIPS_JALR"}, Mips::fixup_MICROMIPS_JALR},
+  };
+  static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
+  TargetFixupKinds = FixupKinds;
+}
+
 /// ApplyFixup - Apply the \p Value for given \p Fixup into the provided
 /// data fragment, at the offset specified by the fixup and following the
 /// fixup kind as appropriate.
@@ -342,54 +389,6 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
                        : (FullSize - 1 - i);
     Data[Idx] = (uint8_t)((CurVal >> (i * 8)) & 0xff);
   }
-}
-
-std::optional<MCFixupKind> MipsAsmBackend::getFixupKind(StringRef Name) const {
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-                      .Case("BFD_RELOC_NONE", ELF::R_MIPS_NONE)
-                      .Case("BFD_RELOC_16", ELF::R_MIPS_16)
-                      .Case("BFD_RELOC_32", ELF::R_MIPS_32)
-                      .Case("BFD_RELOC_64", ELF::R_MIPS_64)
-                      .Default(-1u);
-  if (Type != -1u)
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-
-  return StringSwitch<std::optional<MCFixupKind>>(Name)
-      .Case("R_MIPS_NONE", FK_NONE)
-      .Case("R_MIPS_32", FK_Data_4)
-      .Case("R_MIPS_CALL_HI16", Mips::fixup_Mips_CALL_HI16)
-      .Case("R_MIPS_CALL_LO16", Mips::fixup_Mips_CALL_LO16)
-      .Case("R_MIPS_CALL16", Mips::fixup_Mips_CALL16)
-      .Case("R_MIPS_GOT16", Mips::fixup_Mips_GOT)
-      .Case("R_MIPS_GOT_PAGE", Mips::fixup_Mips_GOT_PAGE)
-      .Case("R_MIPS_GOT_OFST", Mips::fixup_Mips_GOT_OFST)
-      .Case("R_MIPS_GOT_DISP", Mips::fixup_Mips_GOT_DISP)
-      .Case("R_MIPS_GOT_HI16", Mips::fixup_Mips_GOT_HI16)
-      .Case("R_MIPS_GOT_LO16", Mips::fixup_Mips_GOT_LO16)
-      .Case("R_MIPS_TLS_GOTTPREL", Mips::fixup_Mips_GOTTPREL)
-      .Case("R_MIPS_TLS_DTPREL_HI16", Mips::fixup_Mips_DTPREL_HI)
-      .Case("R_MIPS_TLS_DTPREL_LO16", Mips::fixup_Mips_DTPREL_LO)
-      .Case("R_MIPS_TLS_GD", Mips::fixup_Mips_TLSGD)
-      .Case("R_MIPS_TLS_LDM", Mips::fixup_Mips_TLSLDM)
-      .Case("R_MIPS_TLS_TPREL_HI16", Mips::fixup_Mips_TPREL_HI)
-      .Case("R_MIPS_TLS_TPREL_LO16", Mips::fixup_Mips_TPREL_LO)
-      .Case("R_MICROMIPS_CALL16", Mips::fixup_MICROMIPS_CALL16)
-      .Case("R_MICROMIPS_GOT_DISP", Mips::fixup_MICROMIPS_GOT_DISP)
-      .Case("R_MICROMIPS_GOT_PAGE", Mips::fixup_MICROMIPS_GOT_PAGE)
-      .Case("R_MICROMIPS_GOT_OFST", Mips::fixup_MICROMIPS_GOT_OFST)
-      .Case("R_MICROMIPS_GOT16", Mips::fixup_MICROMIPS_GOT16)
-      .Case("R_MICROMIPS_TLS_GOTTPREL", Mips::fixup_MICROMIPS_GOTTPREL)
-      .Case("R_MICROMIPS_TLS_DTPREL_HI16",
-            Mips::fixup_MICROMIPS_TLS_DTPREL_HI16)
-      .Case("R_MICROMIPS_TLS_DTPREL_LO16",
-            Mips::fixup_MICROMIPS_TLS_DTPREL_LO16)
-      .Case("R_MICROMIPS_TLS_GD", Mips::fixup_MICROMIPS_TLS_GD)
-      .Case("R_MICROMIPS_TLS_LDM", Mips::fixup_MICROMIPS_TLS_LDM)
-      .Case("R_MICROMIPS_TLS_TPREL_HI16", Mips::fixup_MICROMIPS_TLS_TPREL_HI16)
-      .Case("R_MICROMIPS_TLS_TPREL_LO16", Mips::fixup_MICROMIPS_TLS_TPREL_LO16)
-      .Case("R_MIPS_JALR", Mips::fixup_Mips_JALR)
-      .Case("R_MICROMIPS_JALR", Mips::fixup_MICROMIPS_JALR)
-      .Default(MCAsmBackend::getFixupKind(Name));
 }
 
 MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

@@ -12,6 +12,7 @@
 
 #include "LoongArchAsmBackend.h"
 #include "LoongArchFixupKinds.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCAssembler.h"
@@ -31,24 +32,20 @@ using namespace llvm;
 LoongArchAsmBackend::LoongArchAsmBackend(const MCSubtargetInfo &STI,
                                          uint8_t OSABI, bool Is64Bit,
                                          const MCTargetOptions &Options)
-    : MCAsmBackend(llvm::endianness::little), STI(STI), OSABI(OSABI),
-      Is64Bit(Is64Bit), TargetOptions(Options) {}
-
-std::optional<MCFixupKind>
-LoongArchAsmBackend::getFixupKind(StringRef Name) const {
-  if (STI.getTargetTriple().isOSBinFormatELF()) {
-    auto Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
+    : MCAsmBackend(llvm::endianness::little), OSABI(OSABI), Is64Bit(Is64Bit),
+      TargetOptions(Options) {
+  constexpr EnumStringDef<MCFixupKind> ELFFixupKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
 #include "llvm/BinaryFormat/ELFRelocs/LoongArch.def"
 #undef ELF_RELOC
-                    .Case("BFD_RELOC_NONE", ELF::R_LARCH_NONE)
-                    .Case("BFD_RELOC_32", ELF::R_LARCH_32)
-                    .Case("BFD_RELOC_64", ELF::R_LARCH_64)
-                    .Default(-1u);
-    if (Type != -1u)
-      return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  }
-  return std::nullopt;
+      {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_LARCH_NONE},
+      {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_LARCH_32},
+      {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_LARCH_64},
+  };
+  static constexpr auto ELFFixupKinds = BUILD_ENUM_STRINGS(ELFFixupKindDefs);
+
+  if (STI.getTargetTriple().isOSBinFormatELF())
+    TargetFixupKinds = ELFFixupKinds;
 }
 
 MCFixupKindInfo LoongArchAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

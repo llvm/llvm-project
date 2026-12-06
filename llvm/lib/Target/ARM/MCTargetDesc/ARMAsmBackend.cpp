@@ -44,24 +44,20 @@ public:
 };
 } // end anonymous namespace
 
-std::optional<MCFixupKind> ARMAsmBackend::getFixupKind(StringRef Name) const {
-  return std::nullopt;
-}
-
-std::optional<MCFixupKind>
-ARMAsmBackendELF::getFixupKind(StringRef Name) const {
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
+ARMAsmBackendELF::ARMAsmBackendELF(const Target &T, uint8_t OSABI,
+                                   llvm::endianness Endian)
+    : ARMAsmBackend(T, Endian), OSABI(OSABI) {
+  constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
 #include "llvm/BinaryFormat/ELFRelocs/ARM.def"
 #undef ELF_RELOC
-                      .Case("BFD_RELOC_NONE", ELF::R_ARM_NONE)
-                      .Case("BFD_RELOC_8", ELF::R_ARM_ABS8)
-                      .Case("BFD_RELOC_16", ELF::R_ARM_ABS16)
-                      .Case("BFD_RELOC_32", ELF::R_ARM_ABS32)
-                      .Default(-1u);
-  if (Type == -1u)
-    return std::nullopt;
-  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
+      {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_ARM_NONE},
+      {{"BFD_RELOC_8"}, FirstLiteralRelocationKind + ELF::R_ARM_ABS8},
+      {{"BFD_RELOC_16"}, FirstLiteralRelocationKind + ELF::R_ARM_ABS16},
+      {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_ARM_ABS32},
+  };
+  static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
+  TargetFixupKinds = FixupKinds;
 }
 
 MCFixupKindInfo ARMAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
