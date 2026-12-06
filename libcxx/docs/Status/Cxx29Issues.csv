@@ -22,7 +22,7 @@
 "[LWG2137](https://wg21.link/LWG2137)","Misleadingly constrained post-condition in the presence of exceptions","2026-11 (Búzios)","","","[#247490](https://github.com/llvm/llvm-project/issues/247490)",""
 "[LWG2220](https://wg21.link/LWG2220)","Under-specification of `operator==` for `regex_token_iterator`","2026-11 (Búzios)","","","[#247491](https://github.com/llvm/llvm-project/issues/247491)",""
 "[LWG2592](https://wg21.link/LWG2592)","Require that `chrono::duration_cast`s from smaller durations to larger durations do not overflow","2026-11 (Búzios)","","","[#247492](https://github.com/llvm/llvm-project/issues/247492)",""
-"[LWG2595](https://wg21.link/LWG2595)","`reverse_iterator::operator[]`'s return type revisited","2026-11 (Búzios)","","","[#247494](https://github.com/llvm/llvm-project/issues/247494)",""
+"[LWG2595](https://wg21.link/LWG2595)","`reverse_iterator::operator[]`'s return type revisited","2026-11 (Búzios)","{{Complete}}","","[#247494](https://github.com/llvm/llvm-project/issues/247494)",""
 "[LWG2713](https://wg21.link/LWG2713)","More missing allocator-extended constructors for unordered containers","2026-11 (Búzios)","","","[#247495](https://github.com/llvm/llvm-project/issues/247495)",""
 "[LWG2714](https://wg21.link/LWG2714)","`complex` stream extraction underspecified","2026-11 (Búzios)","","","[#247496](https://github.com/llvm/llvm-project/issues/247496)",""
 "[LWG2811](https://wg21.link/LWG2811)","""Selected constructor"" wording is incorrect for `optional`/`variant`/`any`","2026-11 (Búzios)","","","[#247497](https://github.com/llvm/llvm-project/issues/247497)",""
