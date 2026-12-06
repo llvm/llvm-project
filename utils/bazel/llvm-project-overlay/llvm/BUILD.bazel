@@ -696,6 +696,7 @@ cc_library(
     ]),
     deps = [
         ":BinaryFormatELF",
+        ":PISATargetParser",
         ":PPCTargetParser",
         ":SparcTargetParser",
         ":Support",
@@ -1804,6 +1805,13 @@ td_library(
 )
 
 td_library(
+    name = "PISATargetTdFiles",
+    srcs = glob([
+        "lib/Target/PISA/**/*.td",
+    ]),
+)
+
+td_library(
     name = "SparcTargetTdFiles",
     srcs = glob([
         "lib/Target/Sparc/**/*.td",
@@ -1882,6 +1890,31 @@ cc_library(
 )
 
 gentbl_cc_library(
+    name = "PISAGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/PISAGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/PISA/PISA.td",
+    deps = [
+        ":CommonTargetTdFiles",
+        ":PISATargetTdFiles",
+    ],
+)
+
+cc_library(
+    name = "PISATargetParser",
+    srcs = ["lib/TargetParser/PISATargetParser.cpp"],
+    hdrs = ["include/llvm/TargetParser/PISATargetParser.h"],
+    copts = llvm_copts,
+    includes = ["include"],
+    textual_hdrs = ["include/llvm/TargetParser/PISATargetParser.def"],
+    deps = [
+        ":PISAGenTargetFeaturesGen",
+        ":Support",
+        ":TargetParser",
+    ],
+)
+
+gentbl_cc_library(
     name = "SparcGenTargetFeaturesGen",
     tbl_outs = {"include/llvm/TargetParser/SparcGenTargetFeatures.inc": ["-gen-target-features"]},
     tblgen = ":llvm-tblgen",
@@ -1910,6 +1943,7 @@ cc_library(
     srcs = glob(
         include = ["lib/TargetParser/*.cpp"],
         exclude = [
+            "lib/TargetParser/PISATargetParser.cpp",
             "lib/TargetParser/PPCTargetParser.cpp",
             "lib/TargetParser/SparcTargetParser.cpp",
         ],
@@ -4942,6 +4976,7 @@ cc_shared_library(
         ":OrcJIT",
         ":OrcShared",
         ":OrcTargetProcess",
+        ":PISATargetParser",
         ":PPCTargetParser",
         ":Passes",
         ":Plugins",
