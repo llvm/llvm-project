@@ -443,7 +443,7 @@ void SemaObjC::ActOnStartOfObjCMethodDef(Scope *FnBodyScope, Decl *D) {
   // and prepare for warning on missing super calls.
   if (ObjCInterfaceDecl *IC = MDecl->getClassInterface()) {
     ObjCMethodDecl *IMD =
-      IC->lookupMethod(MDecl->getSelector(), MDecl->isInstanceMethod());
+        LookupMethod(IC, MDecl->getSelector(), MDecl->isInstanceMethod());
 
     if (IMD) {
       ObjCImplDecl *ImplDeclOfMethodDef =
@@ -493,9 +493,8 @@ void SemaObjC::ActOnStartOfObjCMethodDef(Scope *FnBodyScope, Decl *D) {
           SemaRef.getCurFunction()->ObjCShouldCallSuper = true;
 
       } else {
-        const ObjCMethodDecl *SuperMethod =
-          SuperClass->lookupMethod(MDecl->getSelector(),
-                                   MDecl->isInstanceMethod());
+        const ObjCMethodDecl *SuperMethod = LookupMethod(
+            SuperClass, MDecl->getSelector(), MDecl->isInstanceMethod());
         SemaRef.getCurFunction()->ObjCShouldCallSuper =
             (SuperMethod && SuperMethod->hasAttr<ObjCRequiresSuperAttr>());
       }
@@ -1514,7 +1513,7 @@ void SemaObjC::actOnObjCTypeArgsOrProtocolQualifiers(
     // which case we warn.
     if (allAreTypeNames && firstClassNameLoc.isValid()) {
       llvm::SmallPtrSet<ObjCProtocolDecl*, 8> knownProtocols;
-      Context.CollectInheritedProtocols(baseClass, knownProtocols);
+      CollectInheritedProtocols(baseClass, knownProtocols);
       bool allProtocolsDeclared = true;
       for (auto *proto : protocols) {
         if (knownProtocols.count(static_cast<ObjCProtocolDecl *>(proto)) == 0) {
@@ -1857,8 +1856,8 @@ ObjCCategoryDecl *SemaObjC::ActOnStartCategoryInterface(
 
   if (CategoryName) {
     /// Check for duplicate interface declaration for this category
-    if (ObjCCategoryDecl *Previous
-          = IDecl->FindCategoryDeclaration(CategoryName)) {
+    if (ObjCCategoryDecl *Previous =
+            FindCategoryDeclaration(IDecl, CategoryName)) {
       // Class extensions can be declared multiple times, categories cannot.
       Diag(CategoryLoc, diag::warn_dup_category_def)
         << ClassName << CategoryName;
@@ -1924,7 +1923,7 @@ ObjCCategoryImplDecl *SemaObjC::ActOnStartCategoryImplementation(
   ObjCInterfaceDecl *IDecl = getObjCInterfaceDecl(ClassName, ClassLoc, true);
   ObjCCategoryDecl *CatIDecl = nullptr;
   if (IDecl && IDecl->hasDefinition()) {
-    CatIDecl = IDecl->FindCategoryDeclaration(CatName);
+    CatIDecl = FindCategoryDeclaration(IDecl, CatName);
     if (!CatIDecl) {
       // Category @implementation with no corresponding @interface.
       // Create and install one.
@@ -2189,7 +2188,7 @@ void SemaObjC::CheckImplementationIvars(ObjCImplementationDecl *ImpDecl,
         continue;
       }
       // Check class extensions (unnamed categories) for duplicate ivars.
-      for (const auto *CDecl : IDecl->visible_extensions()) {
+      for (const auto *CDecl : VisibleExtensions(IDecl)) {
         if (const ObjCIvarDecl *ClsExtIvar =
             CDecl->getIvarDecl(ImplIvar->getIdentifier())) {
           Diag(ImplIvar->getLocation(), diag::err_duplicate_ivar_declaration);
@@ -2787,8 +2786,8 @@ static void CheckProtocolMethodDefs(
               ObjCImplementationControl::Optional &&
           !method->isPropertyAccessor() &&
           !InsMap.count(method->getSelector()) &&
-          (!Super || !Super->lookupMethod(
-                         method->getSelector(), true /* instance */,
+          (!Super || !S.ObjC().LookupMethod(
+                         Super, method->getSelector(), true /* instance */,
                          false /* shallowCategory */, true /* followsSuper */,
                          nullptr /* category */))) {
         // If a method is not implemented in the category implementation but
@@ -2800,8 +2799,8 @@ static void CheckProtocolMethodDefs(
         // Ugly, but necessary. Method declared in protocol might have
         // have been synthesized due to a property declared in the class which
         // uses the protocol.
-        if (ObjCMethodDecl *MethodInClass = IDecl->lookupMethod(
-                method->getSelector(), true /* instance */,
+        if (ObjCMethodDecl *MethodInClass = S.ObjC().LookupMethod(
+                IDecl, method->getSelector(), true /* instance */,
                 true /* shallowCategoryLookup */, false /* followSuper */))
           if (C || MethodInClass->isPropertyAccessor())
             continue;
@@ -2816,15 +2815,14 @@ static void CheckProtocolMethodDefs(
     if (method->getImplementationControl() !=
             ObjCImplementationControl::Optional &&
         !ClsMap.count(method->getSelector()) &&
-        (!Super || !Super->lookupMethod(
-                       method->getSelector(), false /* class method */,
+        (!Super || !S.ObjC().LookupMethod(
+                       Super, method->getSelector(), false /* class method */,
                        false /* shallowCategoryLookup */,
                        true /* followSuper */, nullptr /* category */))) {
       // See above comment for instance method lookups.
-      if (C && IDecl->lookupMethod(method->getSelector(),
-                                   false /* class */,
-                                   true /* shallowCategoryLookup */,
-                                   false /* followSuper */))
+      if (C && S.ObjC().LookupMethod(
+                   IDecl, method->getSelector(), false /* class */,
+                   true /* shallowCategoryLookup */, false /* followSuper */))
         continue;
 
       unsigned DIAG = diag::warn_unimplemented_protocol_method;
@@ -2920,14 +2918,14 @@ void SemaObjC::MatchAllMethodDeclarations(
     // i.e. when WarnCategoryMethodImpl is false, check declarations in class
     // extension; as well as those in categories.
     if (!WarnCategoryMethodImpl) {
-      for (auto *Cat : I->visible_categories())
+      for (auto *Cat : VisibleCategories(I))
         MatchAllMethodDeclarations(InsMap, ClsMap, InsMapSeen, ClsMapSeen,
                                    IMPDecl, Cat, IncompleteImpl,
                                    ImmediateClass && Cat->IsClassExtension(),
                                    WarnCategoryMethodImpl);
     } else {
       // Also methods in class extensions need be looked at next.
-      for (auto *Ext : I->visible_extensions())
+      for (auto *Ext : VisibleExtensions(I))
         MatchAllMethodDeclarations(InsMap, ClsMap, InsMapSeen, ClsMapSeen,
                                    IMPDecl, Ext, IncompleteImpl, false,
                                    WarnCategoryMethodImpl);
@@ -2968,14 +2966,14 @@ void SemaObjC::CheckCategoryVsClassMethodMatches(
     // When checking for methods implemented in the category, skip over
     // those declared in category class's super class. This is because
     // the super class must implement the method.
-    if (SuperIDecl && SuperIDecl->lookupMethod(Sel, true))
+    if (SuperIDecl && LookupMethod(SuperIDecl, Sel, true))
       continue;
     InsMap.insert(Sel);
   }
 
   for (const auto *I : CatIMPDecl->class_methods()) {
     Selector Sel = I->getSelector();
-    if (SuperIDecl && SuperIDecl->lookupMethod(Sel, false))
+    if (SuperIDecl && LookupMethod(SuperIDecl, Sel, false))
       continue;
     ClsMap.insert(Sel);
   }
@@ -3778,7 +3776,7 @@ void SemaObjC::DiagnoseDuplicateIvars(ObjCInterfaceDecl *ID,
     if (Ivar->isInvalidDecl())
       continue;
     if (IdentifierInfo *II = Ivar->getIdentifier()) {
-      ObjCIvarDecl* prevIvar = SID->lookupInstanceVariable(II);
+      ObjCIvarDecl *prevIvar = LookupInstanceVariable(SID, II);
       if (prevIvar) {
         Diag(Ivar->getLocation(), diag::err_duplicate_member) << II;
         Diag(prevIvar->getLocation(), diag::note_previous_declaration);
@@ -4105,7 +4103,7 @@ Decl *SemaObjC::ActOnAtEnd(Scope *S, SourceRange AtEnd,
       // of the other class extensions. Mark them as synthesized as
       // property will be synthesized when property with same name is
       // seen in the @implementation.
-      for (const auto *Ext : IDecl->visible_extensions()) {
+      for (const auto *Ext : VisibleExtensions(IDecl)) {
         for (const auto *Property : Ext->instance_properties()) {
           // Skip over properties declared @dynamic
           if (const ObjCPropertyImplDecl *PIDecl
@@ -4115,7 +4113,7 @@ Decl *SemaObjC::ActOnAtEnd(Scope *S, SourceRange AtEnd,
                   == ObjCPropertyImplDecl::Dynamic)
               continue;
 
-          for (const auto *Ext : IDecl->visible_extensions()) {
+          for (const auto *Ext : VisibleExtensions(IDecl)) {
             if (ObjCMethodDecl *GetterMethod =
                     Ext->getInstanceMethod(Property->getGetterName()))
               GetterMethod->setPropertyAccessor(true);
@@ -4192,8 +4190,8 @@ Decl *SemaObjC::ActOnAtEnd(Scope *S, SourceRange AtEnd,
     // Find category interface decl and then check that all methods declared
     // in this interface are implemented in the category @implementation.
     if (ObjCInterfaceDecl* IDecl = CatImplClass->getClassInterface()) {
-      if (ObjCCategoryDecl *Cat
-            = IDecl->FindCategoryDeclaration(CatImplClass->getIdentifier())) {
+      if (ObjCCategoryDecl *Cat =
+              FindCategoryDeclaration(IDecl, CatImplClass->getIdentifier())) {
         ImplMethodsVsClassMethods(S, CatImplClass, Cat);
       }
     }
@@ -4717,7 +4715,7 @@ static void checkObjCDirectMethodClashes(Sema &S, ObjCInterfaceDecl *IDecl,
       if (auto *IMD = IDecl->getImplementation()->getMethod(Sel, isInstance))
         diagClash(IMD);
 
-  for (const auto *Cat : IDecl->visible_categories())
+  for (const auto *Cat : S.ObjC().VisibleCategories(IDecl))
     if (auto *IMD = Cat->getMethod(Sel, isInstance))
       diagClash(IMD);
     else if (auto CatImpl = Cat->getImplementation())
@@ -4907,8 +4905,8 @@ Decl *SemaObjC::ActOnMethodDeclaration(
     // Merge information from the @interface declaration into the
     // @implementation.
     if (ObjCInterfaceDecl *IDecl = ImpDecl->getClassInterface()) {
-      if (auto *IMD = IDecl->lookupMethod(ObjCMethod->getSelector(),
-                                          ObjCMethod->isInstanceMethod())) {
+      if (auto *IMD = LookupMethod(IDecl, ObjCMethod->getSelector(),
+                                   ObjCMethod->isInstanceMethod())) {
         mergeInterfaceMethodToImpl(SemaRef, ObjCMethod, IMD);
 
         // The Idecl->lookupMethod() above will find declarations for ObjCMethod
@@ -4976,10 +4974,10 @@ Decl *SemaObjC::ActOnMethodDeclaration(
       // Warn if a method declared in a protocol to which a category or
       // extension conforms is non-escaping and the implementation's method is
       // escaping.
-      for (auto *C : IDecl->visible_categories())
+      for (auto *C : VisibleCategories(IDecl))
         for (auto &P : C->protocols())
-          if (auto *IMD = P->lookupMethod(ObjCMethod->getSelector(),
-                                          ObjCMethod->isInstanceMethod())) {
+          if (auto *IMD = LookupMethod(P, ObjCMethod->getSelector(),
+                                       ObjCMethod->isInstanceMethod())) {
             assert(ObjCMethod->parameters().size() ==
                        IMD->parameters().size() &&
                    "Methods have different number of parameters");
@@ -5307,9 +5305,9 @@ SemaObjC::GetIvarBackingPropertyAccessor(const ObjCMethodDecl *Method,
   const ObjCInterfaceDecl *IDecl = Method->getClassInterface();
   if (!IDecl)
     return nullptr;
-  Method = IDecl->lookupMethod(Method->getSelector(), /*isInstance=*/true,
-                               /*shallowCategoryLookup=*/false,
-                               /*followSuper=*/false);
+  Method = LookupMethod(IDecl, Method->getSelector(), /*isInstance=*/true,
+                        /*shallowCategoryLookup=*/false,
+                        /*followSuper=*/false);
   if (!Method || !Method->isPropertyAccessor())
     return nullptr;
   if ((PDecl = Method->findPropertyDecl()))
@@ -5317,8 +5315,8 @@ SemaObjC::GetIvarBackingPropertyAccessor(const ObjCMethodDecl *Method,
       // property backing ivar must belong to property's class
       // or be a private ivar in class's implementation.
       // FIXME. fix the const-ness issue.
-      IV = const_cast<ObjCInterfaceDecl *>(IDecl)->lookupInstanceVariable(
-                                                        IV->getIdentifier());
+      IV = LookupInstanceVariable(const_cast<ObjCInterfaceDecl *>(IDecl),
+                                  IV->getIdentifier());
       return IV;
     }
   return nullptr;
