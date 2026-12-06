@@ -388,6 +388,164 @@ def SPIRV_PtrAccessChainOp : SPIRV_Op<"PtrAccessChain", [Pure]> {
 
 // -----
 
+class SPIRV_KHRUntypedAccessChainBaseOp<string mnemonic> :
+    SPIRV_KhrVendorOp<mnemonic, [Pure]> {
+  let availability = [
+    MinVersion<SPIRV_V_1_0>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[SPV_KHR_untyped_pointers]>,
+    Capability<[SPIRV_C_UntypedPointersKHR]>
+  ];
+
+  let arguments = (ins
+    TypeAttrOf<SPIRV_Type>:$base_type,
+    SPIRV_AnyPtrOrUntypedPtr:$base_ptr,
+    Variadic<SPIRV_Integer>:$indices
+  );
+
+  let results = (outs
+    SPIRV_AnyUntypedPtr:$component_ptr
+  );
+
+  let hasCustomAssemblyFormat = 0;
+
+  let assemblyFormat = [{
+    `base_type` `(` $base_type `)` $base_ptr `[` $indices `]` attr-dict `:`
+    type($base_ptr) (`,` type($indices)^)? `->` type($component_ptr)
+  }];
+}
+
+class SPIRV_KHRUntypedPtrAccessChainBaseOp<string mnemonic> :
+    SPIRV_KHRUntypedAccessChainBaseOp<mnemonic> {
+  let arguments = (ins
+    TypeAttrOf<SPIRV_Type>:$base_type,
+    SPIRV_AnyPtrOrUntypedPtr:$base_ptr,
+    SPIRV_Integer:$element,
+    Variadic<SPIRV_Integer>:$indices
+  );
+
+  let results = (outs
+    SPIRV_AnyUntypedPtr:$result
+  );
+
+  let assemblyFormat = [{
+    `base_type` `(` $base_type `)` $base_ptr `[` $element ($indices^)? `]`
+    attr-dict `:` type($base_ptr) `,` type($element) (`,` type($indices)^)?
+    `->` type($result)
+  }];
+}
+
+// -----
+
+def SPIRV_KHRUntypedAccessChainOp :
+    SPIRV_KHRUntypedAccessChainBaseOp<"UntypedAccessChain"> {
+  let summary = "Create an untyped pointer into a composite object.";
+
+  let description = [{
+    Has the same semantics as OpAccessChain, with the following additions:
+
+    - Result Type must be an OpTypeUntypedPointerKHR. Its Storage Class
+      operand must be the same Storage Class as Base.
+
+    - a Base Type operand. It must be a non-pointer type-declaration
+      instruction.
+
+    - the type of Base must be a pointer type.
+
+    - Indexes walk the type hierarchy of Base Type instead of Base.
+
+    <!-- End of AutoGen section -->
+
+    #### Example:
+
+    ```mlir
+    %1 = spirv.KHR.UntypedAccessChain base_type(!spirv.struct<(f32, i32)>) %0[%c1]
+           : !spirv.untyped_ptr<StorageBuffer>, i32 -> !spirv.untyped_ptr<StorageBuffer>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_KHRUntypedInBoundsAccessChainOp :
+    SPIRV_KHRUntypedAccessChainBaseOp<"UntypedInBoundsAccessChain"> {
+  let summary = [{
+    Create an untyped pointer into a composite object that is known to stay
+    within the base object.
+  }];
+
+  let description = [{
+    Has the same semantics as OpUntypedAccessChainKHR, with the addition that
+    the resulting pointer is known to point within the base object.
+
+    <!-- End of AutoGen section -->
+
+    #### Example:
+
+    ```mlir
+    %1 = spirv.KHR.UntypedInBoundsAccessChain base_type(!spirv.array<4 x f32>) %0[%i]
+           : !spirv.untyped_ptr<Workgroup>, i32 -> !spirv.untyped_ptr<Workgroup>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_KHRUntypedInBoundsPtrAccessChainOp :
+    SPIRV_KHRUntypedPtrAccessChainBaseOp<"UntypedInBoundsPtrAccessChain"> {
+  let summary = [{
+    Has the same semantics as OpUntypedPtrAccessChainKHR, with the addition
+    that the resulting pointer is known to point within the base object.
+  }];
+
+  let description = [{
+    <!-- End of AutoGen section -->
+
+    #### Example:
+
+    ```mlir
+    %1 = spirv.KHR.UntypedInBoundsPtrAccessChain base_type(f32) %0[%i]
+           : !spirv.untyped_ptr<CrossWorkgroup>, i64 -> !spirv.untyped_ptr<CrossWorkgroup>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_KHRUntypedPtrAccessChainOp :
+    SPIRV_KHRUntypedPtrAccessChainBaseOp<"UntypedPtrAccessChain"> {
+  let summary = [{
+    Has the same semantics as OpPtrAccessChain, with the addition of a Base
+    Type operand.
+  }];
+
+  let description = [{
+    Has the same semantics as OpPtrAccessChain, with the following additions:
+
+    - Result Type must be an OpTypeUntypedPointerKHR. Its Storage Class
+      operand must be the same Storage Class as Base.
+
+    - a Base Type operand. It must be a type-declaration instruction.
+
+    - the type of Base must be a pointer type.
+
+    - Element is used to generate an OpUntypedAccessChainKHR Base.
+
+    - Indexes walk the type hierarchy of Base Type instead of Base.
+
+    <!-- End of AutoGen section -->
+
+    #### Example:
+
+    ```mlir
+    %1 = spirv.KHR.UntypedPtrAccessChain base_type(!spirv.struct<(f32, i32)>) %0[%e %c1]
+           : !spirv.untyped_ptr<CrossWorkgroup>, i64, i32 -> !spirv.untyped_ptr<CrossWorkgroup>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_PtrEqualOp : SPIRV_Op<"PtrEqual", [
     Pure, AllTypesMatch<["operand1", "operand2"]>]> {
   let summary = [{
