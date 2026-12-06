@@ -364,6 +364,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -410,6 +414,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -1572,6 +1580,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -1621,6 +1633,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -2888,6 +2904,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -2958,6 +2978,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -4468,6 +4492,19 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++20"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++20"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++20"
@@ -4562,6 +4599,10 @@
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -6255,6 +6296,19 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++23"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++23"
@@ -6358,6 +6412,10 @@
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -8462,6 +8520,19 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++26"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++26"
@@ -8573,6 +8644,19 @@
 #  else
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should be defined in c++26"
+#    endif
+#    if __cpp_lib_format_error_code != 202606L
+#      error "__cpp_lib_format_error_code should have the value 202606L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -9879,7 +9963,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -9888,7 +9972,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
 #    endif
 #  endif
 
@@ -11245,6 +11329,19 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++29"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++29"
@@ -11356,6 +11453,19 @@
 #  else
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should be defined in c++29"
+#    endif
+#    if __cpp_lib_format_error_code != 202606L
+#      error "__cpp_lib_format_error_code should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -12698,7 +12808,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++29"
 #    endif
@@ -12707,7 +12817,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
 #    endif
 #  endif
 

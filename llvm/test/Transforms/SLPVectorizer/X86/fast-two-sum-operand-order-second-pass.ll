@@ -30,7 +30,7 @@ define void @second_pass_keeps_column(ptr %dst, ptr %p, ptr %q, ptr %r, i32 %i0,
 ; CHECK-NEXT:    [[T3:%.*]] = fsub double [[TMP16]], [[TMP17]]
 ; CHECK-NEXT:    store <4 x double> [[TMP15]], ptr [[DST]], align 8
 ; CHECK-NEXT:    [[DST4:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 32
-; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <4 x double> [[TMP15]], <4 x double> poison, <2 x i32> <i32 1, i32 2>
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <4 x double> [[TMP13]], <4 x double> poison, <2 x i32> <i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <4 x double> [[TMP12]], <4 x double> poison, <2 x i32> <i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP20:%.*]] = fsub <2 x double> [[TMP18]], [[TMP19]]
 ; CHECK-NEXT:    store <2 x double> [[TMP20]], ptr [[DST4]], align 8
