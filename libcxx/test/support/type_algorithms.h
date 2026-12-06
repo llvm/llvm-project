@@ -104,59 +104,65 @@ using character_types =
 #endif
               >;
 
-using signed_integer_types =
-    type_list<signed char,
-              short,
-              int,
-              long,
-              long long
+using signed_integer_types = type_list<
+    signed char,
+    short,
+    int,
+    long,
+    long long
 #ifndef TEST_HAS_NO_INT128
-              ,
-              __int128_t
+    ,
+    __int128_t
 #endif
 #if TEST_HAS_BITINT
-// TODO: Add _BitInt(1) once available
-, _BitInt(2)
-, _BitInt(4)
-, _BitInt(8)
-, _BitInt(16)
-, _BitInt(32)
-, _BitInt(64)
-#if __BITINT_MAXWIDTH__ >= 128
-, _BitInt(128)
+    // TODO: Add _BitInt(1) once available
+    ,
+    _BitInt(2),
+    _BitInt(4),
+    _BitInt(8),
+    _BitInt(16),
+    _BitInt(32),
+    _BitInt(64)
+#  if __BITINT_MAXWIDTH__ >= 128
+        ,
+    _BitInt(128)
+#  endif
+#  if __BITINT_MAXWIDTH__ >= 256
+        ,
+    _BitInt(256)
+#  endif
 #endif
-#if __BITINT_MAXWIDTH__ >= 256
-, _BitInt(256)
-#endif
-#endif
-              >;
+    >;
 
-using unsigned_integer_types =
-    type_list<unsigned char,
-              unsigned short,
-              unsigned int,
-              unsigned long,
-              unsigned long long
+using unsigned_integer_types = type_list<
+    unsigned char,
+    unsigned short,
+    unsigned int,
+    unsigned long,
+    unsigned long long
 #ifndef TEST_HAS_NO_INT128
-              ,
-              __uint128_t
+    ,
+    __uint128_t
 #endif
 #if TEST_HAS_BITINT
-, unsigned _BitInt(1)
-, unsigned _BitInt(2)
-, unsigned _BitInt(4)
-, unsigned _BitInt(8)
-, unsigned _BitInt(16)
-, unsigned _BitInt(32)
-, unsigned _BitInt(64)
-#if __BITINT_MAXWIDTH__ >= 128
-, unsigned _BitInt(128)
-#endif
-#if __BITINT_MAXWIDTH__ >= 256
-, unsigned _BitInt(256)
-#endif
+    ,
+    unsigned _BitInt(1),
+    unsigned _BitInt(2),
+    unsigned _BitInt(4),
+    unsigned _BitInt(8),
+    unsigned _BitInt(16),
+    unsigned _BitInt(32),
+    unsigned _BitInt(64)
+#  if __BITINT_MAXWIDTH__ >= 128
+        ,
+    unsigned _BitInt(128)
+#  endif
+#  if __BITINT_MAXWIDTH__ >= 256
+        ,
+    unsigned _BitInt(256)
+#  endif
 #endif // TEST_HAS_BITINT
-              >;
+    >;
 
 using integer_types = concatenate_t<character_types, signed_integer_types, unsigned_integer_types>;
 
