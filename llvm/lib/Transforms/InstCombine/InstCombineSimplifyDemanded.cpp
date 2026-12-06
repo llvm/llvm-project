@@ -954,6 +954,16 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     llvm::computeKnownBits(I, Known, Q, Depth);
     break;
   }
+
+  case Instruction::URem: {
+    const APInt *Rem;
+    if (match(I->getOperand(1), m_APInt(Rem)) &&
+        DemandedMask.getActiveBits() <= Rem->countr_zero())
+      return I->getOperand(0);
+
+    llvm::computeKnownBits(I, Known, Q, Depth);
+    break;
+  }
   case Instruction::Call: {
     bool KnownBitsComputed = false;
     if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
