@@ -108,9 +108,7 @@ PISARegisterInfo::PISARegisterInfo() : PISAGenRegisterInfo(0) {
       RCD->NumElements = RC->LaneMask.getNumLanes();
       RCD->ScalarBitSize = getScalarBitSize(RC, RCD->NumElements);
     }
-    std::pair<unsigned, unsigned> Key{RCD->NumElements, RCD->ScalarBitSize};
-    if (!VecRegClassMap[Key])
-      VecRegClassMap[Key] = RC;
+    VecRegClassMap.try_emplace({RCD->NumElements, RCD->ScalarBitSize}, RC);
     RegClassMap[RC] = std::move(RCD);
   }
 
