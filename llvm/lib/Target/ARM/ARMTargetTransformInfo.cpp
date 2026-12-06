@@ -65,6 +65,33 @@ static Value *simplifyNeonVld1(const IntrinsicInst &II, unsigned MemAlign,
                                    Align(Alignment));
 }
 
+/// Convert a single-register vector store intrinsic into a simple llvm store
+/// instruction, so that passes reasoning about stores (GVN, DSE, if-conversion)
+/// can see it. Returns null if the resulting alignment is not a power of two,
+/// or where a plain store would not lower to an equivalent single VST1:
+///  - on big-endian targets a plain vector store needs a VREV to get from lane
+///    order to memory order, while VST1 stores lane order directly;
+///  - without unaligned access, a D register below word alignment is split into
+///    byte or halfword stores when it is held in core registers.
+static StoreInst *simplifyNeonVst1(const IntrinsicInst &II, uint64_t IntrAlign,
+                                   Align KnownAlign, const ARMSubtarget &ST,
+                                   const DataLayout &DL,
+                                   InstCombiner::BuilderTy &Builder) {
+  if (!ST.isLittle())
+    return nullptr;
+
+  uint64_t Alignment = std::max<uint64_t>(IntrAlign, KnownAlign.value());
+  if (!isPowerOf2_64(Alignment))
+    return nullptr;
+
+  Value *Val = II.getArgOperand(1);
+  if (!ST.allowsUnalignedMem() && DL.getTypeStoreSize(Val->getType()) == 8 &&
+      Alignment < 4)
+    return nullptr;
+
+  return Builder.CreateAlignedStore(Val, II.getArgOperand(0), Align(Alignment));
+}
+
 TTI::AddressingModeKind
 ARMTTIImpl::getPreferredAddressingMode(const Loop *L,
                                        ScalarEvolution *SE) const {
@@ -98,13 +125,31 @@ ARMTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     break;
   }
 
+  case Intrinsic::arm_neon_vst1: {
+    auto *IntrAlign = cast<ConstantInt>(II.getArgOperand(2));
+    Align MemAlign =
+        getKnownAlignment(II.getArgOperand(0), IC.getDataLayout(), &II,
+                          &IC.getAssumptionCache(), &IC.getDominatorTree());
+    uint64_t Alignment = IntrAlign->getLimitedValue();
+    if (simplifyNeonVst1(II, Alignment, MemAlign, *ST, IC.getDataLayout(),
+                         IC.Builder))
+      return IC.eraseInstFromFunction(II);
+    // Otherwise raise the alignment operand, as for the other NEON loads and
+    // stores below.
+    if (isPowerOf2_64(Alignment) && Alignment < MemAlign.value())
+      return IC.replaceOperand(
+          II, 2,
+          ConstantInt::get(Type::getInt32Ty(II.getContext()), MemAlign.value(),
+                           false));
+    break;
+  }
+
   case Intrinsic::arm_neon_vld2:
   case Intrinsic::arm_neon_vld3:
   case Intrinsic::arm_neon_vld4:
   case Intrinsic::arm_neon_vld2lane:
   case Intrinsic::arm_neon_vld3lane:
   case Intrinsic::arm_neon_vld4lane:
-  case Intrinsic::arm_neon_vst1:
   case Intrinsic::arm_neon_vst2:
   case Intrinsic::arm_neon_vst3:
   case Intrinsic::arm_neon_vst4:
