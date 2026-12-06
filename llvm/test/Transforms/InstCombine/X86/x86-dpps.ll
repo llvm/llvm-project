@@ -17,7 +17,7 @@ define <4 x float> @elts_dpps_srcmask(<4 x float> %a0, <4 x float> %a1) {
   ret <4 x float> %3
 }
 
-; imm = 0xF3: srcmask = all slots, dstmask = slots 0-1 (slot 2 is always zero)
+; imm = 0xF3: srcmask = all slots, dstmask = slots 0-1 (slots 2-3 are always zero)
 define float @elts_dpps_dstmask(<4 x float> %a0, <4 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_dstmask(
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.x86.sse41.dpps(<4 x float> poison, <4 x float> poison, i8 -13)
@@ -31,7 +31,7 @@ define float @elts_dpps_dstmask(<4 x float> %a0, <4 x float> %a1) {
   ret float %4
 }
 
-; imm = 0x71: srcmask = slot 0-2, dstmask = slot 0
+; imm = 0x71: srcmask = slots 0-2, dstmask = slot 0
 ; slot 3 is never read, so the insertelement into slot 3 is removable
 define <4 x float> @elts_dpps_insertelt(float %x, float %y, float %z, float %w, <4 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_insertelt(
@@ -61,7 +61,7 @@ define <2 x double> @elts_dppd_srcmask(<2 x double> %a0, <2 x double> %a1) {
   ret <2 x double> %3
 }
 
-; imm = 0x31: srcmask = 11 (slots 0-1), dstmask = 01 (slot 0 only)
+; imm = 0x31: srcmask = slots 0-1, dstmask = slot 0 (slot 1 is always zero)
 define double @elts_dppd_dstmask(<2 x double> %a0, <2 x double> %a1) {
 ; CHECK-LABEL: @elts_dppd_dstmask(
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.x86.sse41.dppd(<2 x double> poison, <2 x double> poison, i8 49)
@@ -100,7 +100,7 @@ define <8 x float> @elts_dpps_256_srcmask(<8 x float> %a0, <8 x float> %a1) {
   ret <8 x float> %3
 }
 
-; imm = 0xF3: srcmask = all slots, dstmask = slots 0-1 of each half (slot 2 is always zero)
+; imm = 0xF3: srcmask = all slots, dstmask = slots 0-1 of each half (slots 2-3 are always zero)
 define float @elts_dpps_256_dstmask(<8 x float> %a0, <8 x float> %a1) {
 ; CHECK-LABEL: @elts_dpps_256_dstmask(
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.x86.avx.dp.ps.256(<8 x float> poison, <8 x float> poison, i8 -13)
