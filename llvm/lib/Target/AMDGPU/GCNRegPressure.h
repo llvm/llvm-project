@@ -514,7 +514,7 @@ public:
   /// reset tracker at the specified slot index \p SI. If \p SeedPhysMBB is
   /// non-null, also seed physical live-out state from that MBB's successors.
   void reset(const MachineRegisterInfo &MRI, SlotIndex SI,
-             const MachineBasicBlock *SeedPhysMBB = nullptr) {
+             const MachineBasicBlock *SeedPhysMBB) {
     GCNRPTracker::reset(MRI, llvm::getVirtLiveRegs(SI, LIS, MRI));
     if (SeedPhysMBB && physRegTrackingEnabled() &&
         SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
