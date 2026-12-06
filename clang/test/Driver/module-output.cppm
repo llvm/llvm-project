@@ -1,7 +1,3 @@
-// It is annoying to handle different slash direction
-// in Windows and Linux. So we disable the test on Windows
-// here.
-// REQUIRES: !system-windows
 // On AIX, the default output for `-c` may be `.s` instead of `.o`,
 // which makes the test fail. So disable the test on AIX.
 // REQUIRES: !system-aix
@@ -55,10 +51,10 @@ export module Hello;
 
 //--- AnotherModule.cppm
 export module AnotherModule;
-// CHECK: "-emit-module-interface" {{.*}}"-main-file-name" "Hello.cppm" {{.*}}"-o" "{{.*}}/Hello.pcm" "-x" "c++" "{{.*}}/Hello.cppm"
-// CHECK: "-emit-obj" {{.*}}"-main-file-name" "Hello.cppm" {{.*}}"-o" "{{.*}}/Hello-{{.*}}.o" "-x" "pcm" "{{.*}}/Hello.pcm"
-// CHECK: "-emit-module-interface" {{.*}}"-main-file-name" "AnotherModule.cppm" {{.*}}"-o" "{{.*}}/AnotherModule.pcm" "-x" "c++" "{{.*}}/AnotherModule.cppm"
-// CHECK: "-emit-obj" {{.*}}"-main-file-name" "AnotherModule.cppm" {{.*}}"-o" "{{.*}}/AnotherModule-{{.*}}.o" "-x" "pcm" "{{.*}}/AnotherModule.pcm"
+// CHECK: "-emit-module-interface" {{.*}}"-main-file-name" "Hello.cppm" {{.*}}"-o" "{{.*}}{{/|\\\\}}Hello.pcm" "-x" "c++" "{{.*}}/Hello.cppm"
+// CHECK: "-emit-obj" {{.*}}"-main-file-name" "Hello.cppm" {{.*}}"-o" "{{.*}}{{/|\\\\}}Hello-{{.*}}.o" "-x" "pcm" "{{.*}}{{/|\\\\}}Hello.pcm"
+// CHECK: "-emit-module-interface" {{.*}}"-main-file-name" "AnotherModule.cppm" {{.*}}"-o" "{{.*}}{{/|\\\\}}AnotherModule.pcm" "-x" "c++" "{{.*}}/AnotherModule.cppm"
+// CHECK: "-emit-obj" {{.*}}"-main-file-name" "AnotherModule.cppm" {{.*}}"-o" "{{.*}}{{/|\\\\}}AnotherModule-{{.*}}.o" "-x" "pcm" "{{.*}}{{/|\\\\}}AnotherModule.pcm"
 
 //--- a.cpp
 export module a;

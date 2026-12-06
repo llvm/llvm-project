@@ -1,7 +1,5 @@
 // REQUIRES: crash-recovery
 // UNSUPPORTED: ms-sdk, target={{.*-(ps4|ps5)}}
-// Some assertions in this test use Linux style (/) file paths.
-// UNSUPPORTED: system-windows
 
 // FIXME: Canonicalizing paths to remove relative traversal components
 // currenty fails a unittest on windows and is disable by default.
@@ -37,19 +35,19 @@
 // CHECKSH: "-isysroot" "{{[^"]*}}/i/"
 // CHECKSH-NOT: "-fmodules-cache-path="
 // CHECKSH: "crash-vfs-{{[^ ]*}}.m"
-// CHECKSH: "-ivfsoverlay" "crash-vfs-{{[^ ]*}}.cache/vfs/vfs.yaml"
-// CHECKSH: "-fmodules-cache-path=crash-vfs-{{[^ ]*}}.cache/repro-modules"
+// CHECKSH: "-ivfsoverlay" "crash-vfs-{{[^ ]*}}.cache{{/|\\\\}}vfs{{/|\\\\}}vfs.yaml"
+// CHECKSH: "-fmodules-cache-path=crash-vfs-{{[^ ]*}}.cache{{/|\\\\}}repro-modules"
 
 // CHECKYAML: 'case-sensitive':
 // CHECKYAML-NEXT: 'use-external-names': 'false',
 // CHECKYAML-NEXT: 'overlay-relative': 'true',
 // CHECKYAML:     'type': 'directory'
-// CHECKYAML:     'name': "/[[PATH:.*]]/Inputs/crash-recovery/usr/include",
+// CHECKYAML:     'name': "{{([A-Za-z]:)?}}{{/|\\\\}}[[PATH:.*]]{{/|\\\\}}Inputs{{/|\\\\}}crash-recovery{{/|\\\\}}usr{{/|\\\\}}include",
 // CHECKYAML-NEXT: 'contents': [
 // CHECKYAML-NEXT:   {
 // CHECKYAML-NEXT:     'type': 'file',
 // CHECKYAML-NEXT:     'name': "module.modulemap",
-// CHECKYAML-NEXT:     'external-contents': "/[[PATH]]/Inputs/crash-recovery/usr/include/module.modulemap"
+// CHECKYAML-NEXT:     'external-contents': "{{/|\\\\}}[[PATH]]{{/|\\\\}}Inputs{{/|\\\\}}crash-recovery{{/|\\\\}}usr{{/|\\\\}}include{{/|\\\\}}module.modulemap"
 // CHECKYAML-NEXT:   },
 
 // Replace the paths in the YAML files with relative ".." traversals
@@ -57,6 +55,7 @@
 // in the VFS overlay.
 
 // RUN: sed -e "s@usr/include@usr/include/../include@g" \
+// RUN:     -e 's@usr\\\\include@usr\\\\include\\\\..\\\\include@g' \
 // RUN:     %t/crash-vfs-*.cache/vfs/vfs.yaml > %t/vfs.yaml
 // RUN: cp %t/vfs.yaml %t/crash-vfs-*.cache/vfs/vfs.yaml
 // RUN: env -u FORCE_CLANG_DIAGNOSTICS_CRASH \

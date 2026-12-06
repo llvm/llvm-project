@@ -1,5 +1,3 @@
-// UNSUPPORTED: system-windows
-
 // Make sure the appropriate device specific library is available.
 
 // We don't include every target in the test directory, so just pick a valid
@@ -23,6 +21,10 @@
 // RUN:   --print-rocm-search-dirs --offload-arch=gfx1010 %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=ROCM-ENV %s
 
+// The ROCm path is captured from the unescaped --print-rocm-search-dirs output
+// and then matched against -### output, which escapes backslashes. Use %/S and
+// %/t so the ROCm path contains no backslashes on Windows.
+
 // Test interaction between environment variables HIP_PATH and ROCM_PATH.
 // Device libs are found under ROCM_PATH. HIP include files and HIP runtime library
 // are found under HIP_PATH.
@@ -32,13 +34,13 @@
 // RUN: cp -R %S/Inputs/rocm/bin %t/myhip
 
 // Test HIP_PATH overrides ROCM_PATH.
-// RUN: env ROCM_PATH=%S/Inputs/rocm HIP_PATH=%t/myhip \
+// RUN: env ROCM_PATH=%/S/Inputs/rocm HIP_PATH=%t/myhip \
 // RUN:   %clang -### -target x86_64-linux-gnu --offload-arch=gfx1010 \
 // RUN:   --print-rocm-search-dirs %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=ROCM-ENV,HIP-PATH %s
 
 // Test --hip-path overrides ROCM_PATH.
-// RUN: env ROCM_PATH=%S/Inputs/rocm \
+// RUN: env ROCM_PATH=%/S/Inputs/rocm \
 // RUN:   %clang -### -target x86_64-linux-gnu --offload-arch=gfx1010 \
 // RUN:   --hip-path=%t/myhip \
 // RUN:   --print-rocm-search-dirs %s 2>&1 \
@@ -46,20 +48,20 @@
 
 // Test --hip-path overrides --rocm-path.
 // RUN: %clang -### -target x86_64-linux-gnu --offload-arch=gfx1010 \
-// RUN:   --hip-path=%t/myhip --rocm-path=%S/Inputs/rocm \
+// RUN:   --hip-path=%t/myhip --rocm-path=%/S/Inputs/rocm \
 // RUN:   --print-rocm-search-dirs %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=ROCM-ENV,HIP-PATH %s
 
 // Test HIP_PATH overrides --rocm-path.
 // RUN: env HIP_PATH=%t/myhip %clang -### -target x86_64-linux-gnu --offload-arch=gfx1010 \
-// RUN:   --rocm-path=%S/Inputs/rocm \
+// RUN:   --rocm-path=%/S/Inputs/rocm \
 // RUN:   --print-rocm-search-dirs %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=ROCM-ENV,HIP-PATH %s
 
 // Test empty HIP_PATH does not override --rocm-path.
 // RUN: env HIP_PATH= \
 // RUN:   %clang -### -target x86_64-linux-gnu --offload-arch=gfx1010 \
-// RUN:   --rocm-path=%S/Inputs/rocm --print-rocm-search-dirs %s 2>&1 \
+// RUN:   --rocm-path=%/S/Inputs/rocm --print-rocm-search-dirs %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=ROCM-PATH %s
 
 // Test --hip-path option overrides environment variable HIP_PATH.
@@ -70,7 +72,7 @@
 // RUN: mkdir -p %t/myhip_nouse
 // RUN: cp -R %S/Inputs/rocm/bin %t/myhip
 // RUN: cp -R %S/Inputs/rocm/bin %t/myhip_nouse
-// RUN: env ROCM_PATH=%S/Inputs/rocm HIP_PATH=%t/myhip_nouse \
+// RUN: env ROCM_PATH=%/S/Inputs/rocm HIP_PATH=%t/myhip_nouse \
 // RUN:   %clang -### -target x86_64-linux-gnu --offload-arch=gfx1010 --hip-link \
 // RUN:   --hip-path=%t/myhip --print-rocm-search-dirs %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=ROCM-ENV,HIP-PATH %s
@@ -81,7 +83,7 @@
 // RUN: mkdir -p %t/usr/share/hip
 // RUN: mv %t/usr/bin/.hipVersion %t/usr/share/hip/version
 // RUN: mkdir -p %t/usr/local
-// RUN: %clang -### --target=x86_64-linux-gnu --offload-arch=gfx1010 --sysroot=%t \
+// RUN: %clang -### --target=x86_64-linux-gnu --offload-arch=gfx1010 --sysroot=%/t \
 // RUN:   --print-rocm-search-dirs --hip-link %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=USR %s
 
@@ -102,19 +104,19 @@
 
 // ROCM-ENV: ROCm installation search path: [[ROCM_PATH:.*/Inputs/rocm]]
 
-// HIP-PATH: "-mlink-builtin-bitcode" "[[ROCM_PATH]]/amdgcn/bitcode/oclc_isa_version_1010.bc"
-// HIP-PATH: "-idirafter" "[[HIP_PATH:.*/myhip]]/include"
-// HIP-PATH: "[[HIP_PATH]]/lib/libamdhip64.so"
+// HIP-PATH: "-mlink-builtin-bitcode" "[[ROCM_PATH]]{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_isa_version_1010.bc"
+// HIP-PATH: "-idirafter" "[[HIP_PATH:.*/myhip]]{{/|\\\\}}include"
+// HIP-PATH: "[[HIP_PATH]]{{/|\\\\}}lib{{/|\\\\}}libamdhip64.so"
 
 // ROCM-PATH: ROCm installation search path: [[ROCM_PATH:.*/Inputs/rocm]]
-// ROCM-PATH: "-mlink-builtin-bitcode" "[[ROCM_PATH]]/amdgcn/bitcode/oclc_isa_version_1010.bc"
-// ROCM-PATH: "-idirafter" "[[ROCM_PATH]]/include"
-// ROCM-PATH: "[[ROCM_PATH]]/lib/libamdhip64.so"
+// ROCM-PATH: "-mlink-builtin-bitcode" "[[ROCM_PATH]]{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_isa_version_1010.bc"
+// ROCM-PATH: "-idirafter" "[[ROCM_PATH]]{{/|\\\\}}include"
+// ROCM-PATH: "[[ROCM_PATH]]{{/|\\\\}}lib{{/|\\\\}}libamdhip64.so"
 
 // USR: ROCm installation search path: [[ROCM_PATH:.*/usr$]]
-// USR: "-mlink-builtin-bitcode" "[[ROCM_PATH]]/amdgcn/bitcode/oclc_isa_version_1010.bc"
-// USR: "-idirafter" "[[ROCM_PATH]]/include"
-// USR: "[[ROCM_PATH]]/lib/libamdhip64.so"
+// USR: "-mlink-builtin-bitcode" "[[ROCM_PATH]]{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_isa_version_1010.bc"
+// USR: "-idirafter" "[[ROCM_PATH]]{{/|\\\\}}include"
+// USR: "[[ROCM_PATH]]{{/|\\\\}}lib{{/|\\\\}}libamdhip64.so"
 
 // ROCM-REL: ROCm installation search path: {{.*}}/opt/rocm
 // ROCM-REL: ROCm installation search path: {{.*}}/opt/rocm-3.10.0

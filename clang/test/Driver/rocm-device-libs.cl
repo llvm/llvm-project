@@ -1,5 +1,3 @@
-// REQUIRES: !system-windows
-
 // Test flush-denormals-to-zero enabled uses oclc_daz_opt_on
 
 // RUN: %clang -### -target amdgcn-amd-amdhsa \
@@ -163,40 +161,40 @@
 // RUN: 2>&1 | FileCheck  --check-prefixes=NOASAN %s
 
 // COMMON: "-triple" "amdgpu{{[0-9.]+}}-amd-amdhsa"
-// COMMON-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/opencl.bc"
-// ASAN-SAME: "-mlink-bitcode-file" "{{.*}}/amdgcn/bitcode/asanrtl.bc"
-// COMMON-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/ocml.bc"
-// COMMON-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/ockl.bc"
+// COMMON-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}opencl.bc"
+// ASAN-SAME: "-mlink-bitcode-file" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}asanrtl.bc"
+// COMMON-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}ocml.bc"
+// COMMON-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}ockl.bc"
 
 
-// COMMON-DEFAULT-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_unsafe_math_off.bc"
-// COMMON-DEFAULT-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_finite_only_off.bc"
+// COMMON-DEFAULT-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_unsafe_math_off.bc"
+// COMMON-DEFAULT-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_finite_only_off.bc"
 
 
-// COMMON-FINITE-ONLY-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_unsafe_math_off.bc"
-// COMMON-FINITE-ONLY-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_finite_only_on.bc"
+// COMMON-FINITE-ONLY-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_unsafe_math_off.bc"
+// COMMON-FINITE-ONLY-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_finite_only_on.bc"
 
 
-// COMMON-CORRECT-SQRT-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_unsafe_math_off.bc"
-// COMMON-CORRECT-SQRT-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_finite_only_off.bc"
+// COMMON-CORRECT-SQRT-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_unsafe_math_off.bc"
+// COMMON-CORRECT-SQRT-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_finite_only_off.bc"
 
 
-// COMMON-FAST-RELAXED-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_unsafe_math_on.bc"
-// COMMON-FAST-RELAXED-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_finite_only_on.bc"
+// COMMON-FAST-RELAXED-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_unsafe_math_on.bc"
+// COMMON-FAST-RELAXED-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_finite_only_on.bc"
 
 
-// COMMON-UNSAFE-MATH-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_unsafe_math_on.bc"
-// COMMON-UNSAFE-MATH-SAME: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_finite_only_off.bc"
+// COMMON-UNSAFE-MATH-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_unsafe_math_on.bc"
+// COMMON-UNSAFE-MATH-SAME: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_finite_only_off.bc"
 
 // ASAN-SAME: "-fsanitize=address"
 
 // NOASAN-NOT: "-fsanitize=address"
-// NOASAN-NOT: amdgcn/bitcode/asanrtl.bc
+// NOASAN-NOT: amdgcn{{/|\\\\}}bitcode{{/|\\\\}}asanrtl.bc
 
-// WAVE64: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_wavefrontsize64_on.bc"
-// WAVE32: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_wavefrontsize64_off.bc"
+// WAVE64: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_wavefrontsize64_on.bc"
+// WAVE32: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_wavefrontsize64_off.bc"
 
-// GFX900: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_isa_version_900.bc"
-// GFX803: "-mlink-builtin-bitcode" "{{.*}}/amdgcn/bitcode/oclc_isa_version_803.bc"
+// GFX900: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_isa_version_900.bc"
+// GFX803: "-mlink-builtin-bitcode" "{{.*}}{{/|\\\\}}amdgcn{{/|\\\\}}bitcode{{/|\\\\}}oclc_isa_version_803.bc"
 
 kernel void func(void);

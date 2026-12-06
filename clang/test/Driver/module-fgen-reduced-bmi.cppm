@@ -1,7 +1,3 @@
-// It is annoying to handle different slash direction
-// in Windows and Linux. So we disable the test on Windows
-// here.
-// REQUIRES: !system-windows
 // On AIX, the default output for `-c` may be `.s` instead of `.o`,
 // which makes the test fail. So disable the test on AIX.
 // UNSUPPORTED: system-aix

@@ -1,5 +1,3 @@
-# UNSUPPORTED: system-windows
-
 # RUN: %clang --multi-lib-config=%s -no-canonical-prefixes -x c++ %s -### -o %t.out --target=thumbv7em-none-unknown-eabi --sysroot= 2>%t.err
 
 # RUN: FileCheck %s < %t.err --check-prefix=POS
@@ -17,14 +15,14 @@
 # So we expect five of these seven directories to show up in the clang-cc1
 # command line, but not testdir1_exclusive or testdir2_exclusive.
 
-# POS-DAG: "-internal-isystem" "[[SYSROOT:[^"]*]]/bin/../lib/clang-runtimes/testdir1_non_exclusive/include/c++/v1"
-# POS-DAG: "-internal-isystem" "[[SYSROOT]]/bin/../lib/clang-runtimes/testdir2_non_exclusive/include/c++/v1"
-# POS-DAG: "-internal-isystem" "[[SYSROOT]]/bin/../lib/clang-runtimes/testdir3_exclusive/include/c++/v1"
-# POS-DAG: "-internal-isystem" "[[SYSROOT]]/bin/../lib/clang-runtimes/testdir1_own_group/include/c++/v1"
-# POS-DAG: "-internal-isystem" "[[SYSROOT]]/bin/../lib/clang-runtimes/testdir2_own_group/include/c++/v1"
+# POS-DAG: "-internal-isystem" "[[SYSROOT:[^"]*]]{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir1_non_exclusive{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+# POS-DAG: "-internal-isystem" "[[SYSROOT]]{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir2_non_exclusive{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+# POS-DAG: "-internal-isystem" "[[SYSROOT]]{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir3_exclusive{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+# POS-DAG: "-internal-isystem" "[[SYSROOT]]{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir1_own_group{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+# POS-DAG: "-internal-isystem" "[[SYSROOT]]{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir2_own_group{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
 
-# NEG-NOT: "-internal-isystem" "{{[^"]*}}/bin/../lib/clang-runtimes/testdir1_exclusive/include/c++/v1"
-# NEG-NOT: "-internal-isystem" "{{[^"]*}}/bin/../lib/clang-runtimes/testdir2_exclusive/include/c++/v1"
+# NEG-NOT: "-internal-isystem" "{{[^"]*}}{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir1_exclusive{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+# NEG-NOT: "-internal-isystem" "{{[^"]*}}{{/|\\\\}}bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}clang-runtimes/testdir2_exclusive{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
 
 ---
 MultilibVersion: 1.0

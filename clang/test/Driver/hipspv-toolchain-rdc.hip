@@ -1,19 +1,19 @@
-// UNSUPPORTED: system-windows
-
+// Use %/S for the HIP path so that it contains no backslashes on Windows, as
+// -### output escapes them and would not match -DHIP_PATH.
 // RUN: %clang -### -x hip -target x86_64-linux-gnu \
 // RUN:   --offload=spirv64-unknown-chipstar -fgpu-rdc \
-// RUN:   --hip-path=%S/Inputs/hipspv -nohipwrapperinc -no-hip-rt \
+// RUN:   --hip-path=%/S/Inputs/hipspv -nohipwrapperinc -no-hip-rt \
 // RUN:   %S/Inputs/hip_multiple_inputs/a.cu \
 // RUN:   %S/Inputs/hip_multiple_inputs/b.hip \
 // RUN: 2>&1 | FileCheck --check-prefix=NEW \
-// RUN:   -DOFFLOAD_TRIPLE=spirv64-unknown-chipstar -DHIP_PATH=%S/Inputs/hipspv %s
+// RUN:   -DOFFLOAD_TRIPLE=spirv64-unknown-chipstar -DHIP_PATH=%/S/Inputs/hipspv %s
 
 // NEW: [[CLANG:".*clang[^ ]*"]] "-cc1" "-triple" "[[OFFLOAD_TRIPLE]]"
 // NEW-SAME: "-aux-triple" "[[HOST_TRIPLE:[^ ]*]]"
 // NEW-SAME: "-emit-llvm-bc"
 // NEW-SAME: "-fcuda-is-device"
 // NEW-SAME: "-fvisibility=hidden" "-fapply-global-visibility-to-externs"
-// NEW-SAME: "-mlink-builtin-bitcode" "[[HIP_PATH]]/lib/hip-device-lib/hipspv-spirv64-unknown-chipstar.bc"
+// NEW-SAME: "-mlink-builtin-bitcode" "[[HIP_PATH]]{{/|\\\\}}lib{{/|\\\\}}hip-device-lib{{/|\\\\}}hipspv-spirv64-unknown-chipstar.bc"
 // NEW-SAME: "-fgpu-rdc"
 // NEW-SAME: "-o" "[[A_DEV_OBJ:.*o]]" "-x" "hip"
 // NEW-SAME: "[[A_SRC:.*a.cu]]"
@@ -33,7 +33,7 @@
 // NEW-SAME: "-emit-llvm-bc"
 // NEW-SAME: "-fcuda-is-device"
 // NEW-SAME: "-fvisibility=hidden" "-fapply-global-visibility-to-externs"
-// NEW-SAME: "-mlink-builtin-bitcode" "[[HIP_PATH]]/lib/hip-device-lib/hipspv-spirv64-unknown-chipstar.bc"
+// NEW-SAME: "-mlink-builtin-bitcode" "[[HIP_PATH]]{{/|\\\\}}lib{{/|\\\\}}hip-device-lib{{/|\\\\}}hipspv-spirv64-unknown-chipstar.bc"
 // NEW-SAME: "-fgpu-rdc"
 // NEW-SAME: "-o" "[[B_DEV_OBJ:.*o]]" "-x" "hip"
 // NEW-SAME: "[[B_SRC:.*b.hip]]"

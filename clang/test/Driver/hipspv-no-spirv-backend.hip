@@ -3,8 +3,6 @@
 // spirv-registered-target feature, so builders configured without the SPIR-V
 // target (e.g. X86-only bots) exercise it too.
 
-// UNSUPPORTED: system-windows
-
 // The device compilation job layout is a property of the driver, not of the
 // registered targets: an RDC device compile emits bitcode and defers the
 // SPIR-V emission to clang-linker-wrapper.
@@ -23,17 +21,19 @@
 // -fno-integrated-objemitter selects the external llvm-spirv translator, and
 // it is accepted in either configuration.
 
+// Use %/S for the HIP path so that it contains no backslashes on Windows, as
+// -### output escapes them and would not match -DHIP_PATH.
 // RUN: touch %t.o
 // RUN: %clang -### --no-default-config -o %t.img \
-// RUN:   --target=spirv64-unknown-chipstar %t.o --hip-path=%S/Inputs/hipspv \
+// RUN:   --target=spirv64-unknown-chipstar %t.o --hip-path=%/S/Inputs/hipspv \
 // RUN:   -fno-integrated-objemitter \
-// RUN: 2>&1 | FileCheck --check-prefix=XTOR -DHIP_PATH=%S/Inputs/hipspv %s
+// RUN: 2>&1 | FileCheck --check-prefix=XTOR -DHIP_PATH=%/S/Inputs/hipspv %s
 
-//      XTOR: {{".*llvm-link"}}
+//      XTOR: {{".*llvm-link(.exe)?"}}
 // XTOR-SAME: "-o" [[LINK_BC:".*bc"]] "{{[^ ]*.o}}"
 
-//      XTOR: {{".*opt"}} [[LINK_BC]] "-load-pass-plugin"
-// XTOR-SAME: "[[HIP_PATH]]/lib/libLLVMHipSpvPasses.so"
+//      XTOR: {{".*opt(.exe)?"}} [[LINK_BC]] "-load-pass-plugin"
+// XTOR-SAME: "[[HIP_PATH]]{{/|\\\\}}lib{{/|\\\\}}libLLVMHipSpvPasses.so"
 // XTOR-SAME: "-passes=hip-post-link-passes" "-o" [[LOWER_BC:".*bc"]]
 
 //      XTOR: {{".*llvm-spirv.*"}} "--spirv-max-version=1.2"

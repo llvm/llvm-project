@@ -1,5 +1,4 @@
 /// Check the behavior of toolchain for NEC Aurora VE
-/// UNSUPPORTED: system-windows
 
 ///-----------------------------------------------------------------------------
 /// Checking dwarf-version
@@ -20,12 +19,12 @@
 // DEFINC-SAME: "-nostdsysteminc"
 // DEFINC-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // DEFINC-SAME: "-isysroot" "[[SYSROOT:[^"]+]]"
-// DEFINC-SAME: "-internal-isystem" "{{.*}}/bin/../include/ve-unknown-linux-gnu/c++/v1"
-// DEFINC-SAME: "-internal-isystem" "{{.*}}/bin/../include/c++/v1"
-// DEFINC-SAME: "-internal-isystem" "[[RESOURCE_DIR]]/include"
+// DEFINC-SAME: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}c++{{/|\\\\}}v1"
+// DEFINC-SAME: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+// DEFINC-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{/|\\\\}}include"
 // DEFINC-SAME: "-internal-isystem" "[[SYSROOT]]/opt/nec/ve/include"
 // DEFINC: nld"
-// DEFINC-SAME: "-rpath" "[[SYSROOT]]/bin/../lib/ve-unknown-linux-gnu"
+// DEFINC-SAME: "-rpath" "[[SYSROOT]]/bin{{/|\\\\}}..{{/|\\\\}}lib{{/|\\\\}}ve-unknown-linux-gnu"
 
 // RUN: %clangxx -### --target=ve-unknown-linux-gnu \
 // RUN:     --sysroot %S/Inputs/basic_ve_tree %s \
@@ -35,9 +34,9 @@
 // NOSTDLIBINC: "-cc1"
 // NOSTDLIBINC-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // NOSTDLIBINC-SAME: "-isysroot" "[[SYSROOT:[^"]+]]"
-// NOSTDLIBINC-NOT: "-internal-isystem" "{{.*}}/bin/../include/ve-unknown-linux-gnu/c++/v1"
-// NOSTDLIBINC-NOT: "-internal-isystem" "{{.*}}/bin/../include/c++/v1"
-// NOSTDLIBINC-SAME: "-internal-isystem" "[[RESOURCE_DIR]]/include"
+// NOSTDLIBINC-NOT: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOSTDLIBINC-NOT: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOSTDLIBINC-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{/|\\\\}}include"
 // NOSTDLIBINC-NOT: "-internal-isystem" "[[SYSROOT]]/opt/nec/ve/include"
 
 // RUN: %clangxx -### --target=ve-unknown-linux-gnu \
@@ -49,9 +48,9 @@
 // NOBUILTININC-SAME: "-nobuiltininc"
 // NOBUILTININC-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // NOBUILTININC-SAME: "-isysroot" "[[SYSROOT:[^"]+]]"
-// NOBUILTININC-SAME: "-internal-isystem" "{{.*}}/bin/../include/ve-unknown-linux-gnu/c++/v1"
-// NOBUILTININC-SAME: "-internal-isystem" "{{.*}}/bin/../include/c++/v1"
-// NOBUILTININC-NOT: "-internal-isystem" "[[RESOURCE_DIR]]/include"
+// NOBUILTININC-SAME: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOBUILTININC-SAME: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOBUILTININC-NOT: "-internal-isystem" "[[RESOURCE_DIR]]{{/|\\\\}}include"
 // NOBUILTININC-SAME: "-internal-isystem" "[[SYSROOT]]/opt/nec/ve/include"
 
 // RUN: %clangxx -### --target=ve-unknown-linux-gnu \
@@ -63,9 +62,9 @@
 // NOSTDINC-SAME: "-nobuiltininc"
 // NOSTDINC-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // NOSTDINC-SAME: "-isysroot" "[[SYSROOT:[^"]+]]"
-// NOSTDINC-NOT: "-internal-isystem" "{{.*}}/bin/../include/ve-unknown-linux-gnu/c++/v1"
-// NOSTDINC-NOT: "-internal-isystem" "{{.*}}/bin/../include/c++/v1"
-// NOSTDINC-NOT: "-internal-isystem" "[[RESOURCE_DIR]]/include"
+// NOSTDINC-NOT: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOSTDINC-NOT: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOSTDINC-NOT: "-internal-isystem" "[[RESOURCE_DIR]]{{/|\\\\}}include"
 // NOSTDINC-NOT: "-internal-isystem" "[[SYSROOT]]/opt/nec/ve/include"
 
 // RUN: %clangxx -### --target=ve-unknown-linux-gnu \
@@ -77,9 +76,9 @@
 // NOSTDINCXX-SAME: "-nostdinc++"
 // NOSTDINCXX-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // NOSTDINCXX-SAME: "-isysroot" "[[SYSROOT:[^"]+]]"
-// NOSTDINCXX-NOT: "-internal-isystem" "{{.*}}/bin/../include/ve-unknown-linux-gnu/c++/v1"
-// NOSTDINCXX-NOT: "-internal-isystem" "{{.*}}/bin/../include/c++/v1"
-// NOSTDINCXX-SAME: "-internal-isystem" "[[RESOURCE_DIR]]/include"
+// NOSTDINCXX-NOT: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOSTDINCXX-NOT: "-internal-isystem" "{{.*}}/bin{{/|\\\\}}..{{/|\\\\}}include{{/|\\\\}}c++{{/|\\\\}}v1"
+// NOSTDINCXX-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{/|\\\\}}include"
 // NOSTDINCXX-SAME: "-internal-isystem" "[[SYSROOT]]/opt/nec/ve/include"
 
 ///-----------------------------------------------------------------------------
@@ -96,7 +95,7 @@
 // DEFINCENV-SAME: "-resource-dir" "[[RESOURCE_DIR:[^"]+]]"
 // DEFINCENV-SAME: "-isysroot" "[[SYSROOT:[^"]+]]"
 // DEFINCENV-SAME: "-internal-isystem" "/test/test"
-// DEFINCENV-SAME: "-internal-isystem" "[[RESOURCE_DIR]]/include"
+// DEFINCENV-SAME: "-internal-isystem" "[[RESOURCE_DIR]]{{/|\\\\}}include"
 // DEFINCENV-SAME: "-internal-isystem" "[[SYSROOT]]/opt/nec/ve/include"
 
 ///-----------------------------------------------------------------------------
@@ -144,12 +143,12 @@
 // DEF:      nld"
 // DEF-SAME: "--sysroot=[[SYSROOT]]"
 // DEF-SAME: "-dynamic-linker" "/opt/nec/ve/lib/ld-linux-ve.so.1"
-// DEF-SAME: "[[SYSROOT]]/opt/nec/ve/lib/crt1.o"
-// DEF-SAME: "[[SYSROOT]]/opt/nec/ve/lib/crti.o"
+// DEF-SAME: "[[SYSROOT]]/opt/nec/ve/lib{{/|\\\\}}crt1.o"
+// DEF-SAME: "[[SYSROOT]]/opt/nec/ve/lib{{/|\\\\}}crti.o"
 // DEF-SAME: "-z" "max-page-size=0x4000000"
-// DEF-SAME: "[[RESOURCE_DIR]]/lib/ve-unknown-linux-gnu/clang_rt.crtbegin.o"
+// DEF-SAME: "[[RESOURCE_DIR]]{{/|\\\\}}lib{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}clang_rt.crtbegin.o"
 // DEF-SAME: "-lc++" "-lc++abi" "-lunwind" "-lpthread" "-ldl"
-// DEF-SAME: "[[RESOURCE_DIR]]/lib/ve-unknown-linux-gnu/libclang_rt.builtins.a" "-lc"
-// DEF-SAME: "[[RESOURCE_DIR]]/lib/ve-unknown-linux-gnu/libclang_rt.builtins.a"
-// DEF-SAME: "[[RESOURCE_DIR]]/lib/ve-unknown-linux-gnu/clang_rt.crtend.o"
-// DEF-SAME: "[[SYSROOT]]/opt/nec/ve/lib/crtn.o"
+// DEF-SAME: "[[RESOURCE_DIR]]{{/|\\\\}}lib{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}libclang_rt.builtins.a" "-lc"
+// DEF-SAME: "[[RESOURCE_DIR]]{{/|\\\\}}lib{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}libclang_rt.builtins.a"
+// DEF-SAME: "[[RESOURCE_DIR]]{{/|\\\\}}lib{{/|\\\\}}ve-unknown-linux-gnu{{/|\\\\}}clang_rt.crtend.o"
+// DEF-SAME: "[[SYSROOT]]/opt/nec/ve/lib{{/|\\\\}}crtn.o"

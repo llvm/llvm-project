@@ -1,4 +1,3 @@
-// UNSUPPORTED: system-windows
 // A basic clang -cc1 command-line.
 
 // RUN: %clang -### %s --target=avr --sysroot=%S/Inputs/basic_avr_tree -resource-dir=%S/Inputs/resource_dir 2>&1 | FileCheck --check-prefix=CHECK1 %s

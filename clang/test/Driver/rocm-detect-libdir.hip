@@ -1,5 +1,3 @@
-// UNSUPPORTED: system-windows
-
 // Test that /lib64 is used if /lib doesn't exist.
 // RUN: rm -rf %t/*
 // RUN: mkdir -p %t/rocm
@@ -27,16 +25,16 @@
 // RUN:   --rocm-path=%t/rocm --hip-link %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=WIN_LIB %s
 
-// LIB64: "[[ROCM:[^"]+/rocm]]/lib64/libamdhip64.so"
-// LIB64: "-L[[ROCM]]/lib64"
-// LIB64-NOT: "[[ROCM]]/lib/libamdhip64.so"
+// LIB64: "[[ROCM:[^"]+/rocm]]{{/|\\\\}}lib64{{/|\\\\}}libamdhip64.so"
+// LIB64: "-L[[ROCM]]{{/|\\\\}}lib64"
+// LIB64-NOT: "[[ROCM]]{{/|\\\\}}lib{{/|\\\\}}libamdhip64.so"
 
-// LIB: "[[ROCM:[^"]+/rocm]]/lib/libamdhip64.so"
-// LIB: "-L[[ROCM]]/lib"
-// LIB-NOT: "[[ROCM]]/lib64/libamdhip64.so"
+// LIB: "[[ROCM:[^"]+/rocm]]{{/|\\\\}}lib{{/|\\\\}}libamdhip64.so"
+// LIB: "-L[[ROCM]]{{/|\\\\}}lib"
+// LIB-NOT: "[[ROCM]]{{/|\\\\}}lib64{{/|\\\\}}libamdhip64.so"
 
-// WIN_LIB64: "-libpath:{{.*rocm[/\\]lib64}}" "amdhip64.lib"
-// WIN_LIB64-NOT: "-libpath:{{.*rocm[/\\]lib}}" "amdhip64.lib"
+// WIN_LIB64: "-libpath:{{.*rocm(/|\\\\)lib64}}" "amdhip64.lib"
+// WIN_LIB64-NOT: "-libpath:{{.*rocm(/|\\\\)lib}}" "amdhip64.lib"
 
-// WIN_LIB: "-libpath:{{.*rocm[/\\]lib}}" "amdhip64.lib"
-// WIN_LIB-NOT: "-libpath:{{.*rocm[/\\]lib64}}" "amdhip64.lib"
+// WIN_LIB: "-libpath:{{.*rocm(/|\\\\)lib}}" "amdhip64.lib"
+// WIN_LIB-NOT: "-libpath:{{.*rocm(/|\\\\)lib64}}" "amdhip64.lib"

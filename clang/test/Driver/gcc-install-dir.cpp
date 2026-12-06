@@ -1,5 +1,3 @@
-// UNSUPPORTED: system-windows
-
 /// Test native GCC installation on Arch Linux i686.
 // RUN: %clang -### %s --target=i686-linux-gnu --sysroot=%S/Inputs/archlinux_i686_tree -ccc-install-dir %S/Inputs/basic_linux_tree/usr/bin \
 // RUN:   --stdlib=platform --rtlib=platform --unwindlib=platform \

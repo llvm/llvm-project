@@ -1,5 +1,3 @@
-// UNSUPPORTED: system-windows
-
 /// Check default header and linker paths for each supported triple.
 // RUN: %clang -### %s --target=x86_64-unknown-serenity --sysroot=%S/Inputs/serenity_tree \
 // RUN:   -resource-dir=%S/Inputs/resource_dir \
@@ -79,20 +77,20 @@
 // SERENITY_RISCV64: "-cc1" "-triple" "[[TRIPLE:riscv64-unknown-serenity]]"
 
 // DEFAULT_LINKER: "-isysroot" "[[SYSROOT:[^"]+]]"
-// DEFAULT_LINKER: ld.lld"
+// DEFAULT_LINKER: ld.lld{{(.exe)?}}"
 // DEFAULT_LINKER-SAME: "-pie"
 // DEFAULT_LINKER-SAME: "-dynamic-linker" "/usr/lib/Loader.so" "--eh-frame-hdr"
 // DEFAULT_LINKER-SAME: "-o" "a.out"
 // DEFAULT_LINKER-SAME: "-z" "pack-relative-relocs"
-// DEFAULT_LINKER-SAME: "[[SYSROOT]]/usr/lib/crt0.o"
-// DEFAULT_LINKER-SAME: "[[RESOURCE:[^"]+]]/lib/[[TRIPLE]]/clang_rt.crtbegin.o"
-// DEFAULT_LINKER-SAME: "[[RESOURCE]]/lib/[[TRIPLE]]/libclang_rt.builtins.a"
-// DEFAULT_LINKER-SAME: "-lc" "[[RESOURCE]]/lib/[[TRIPLE]]/clang_rt.crtend.o"
+// DEFAULT_LINKER-SAME: "[[SYSROOT]]/usr/lib{{/|\\\\}}crt0.o"
+// DEFAULT_LINKER-SAME: "[[RESOURCE:[^"]+]]{{/|\\\\}}lib{{/|\\\\}}[[TRIPLE]]{{/|\\\\}}clang_rt.crtbegin.o"
+// DEFAULT_LINKER-SAME: "[[RESOURCE]]{{/|\\\\}}lib{{/|\\\\}}[[TRIPLE]]{{/|\\\\}}libclang_rt.builtins.a"
+// DEFAULT_LINKER-SAME: "-lc" "[[RESOURCE]]{{/|\\\\}}lib{{/|\\\\}}[[TRIPLE]]{{/|\\\\}}clang_rt.crtend.o"
 
 /// Check if the sysroot is passed to the linker.
 // RUN: %clang -### %s --target=x86_64-unknown-serenity --sysroot=TestSysroot \
 // RUN:   -static-pie 2>&1 | FileCheck %s --check-prefix=LINKER_SYSROOT
-// LINKER_SYSROOT: ld.lld"
+// LINKER_SYSROOT: ld.lld{{(.exe)?}}"
 // LINKER_SYSROOT-SAME: "--sysroot=TestSysroot"
 
 /// Check that we find crt*.o files in the sysroot, use -static-pie to
@@ -101,9 +99,9 @@
 // RUN:   --sysroot=%S/Inputs/serenity_tree \
 // RUN:   -static-pie 2>&1 | FileCheck %s --check-prefix=CRT_SYSROOT
 // CRT_SYSROOT: "-isysroot" "[[SYSROOT:[^"]+]]"
-// CRT_SYSROOT: "[[SYSROOT]]/usr/lib/crt0.o"
-// CRT_SYSROOT-SAME: "[[SYSROOT]]/usr/lib/crtbeginS.o"
-// CRT_SYSROOT-SAME: "[[SYSROOT]]/usr/lib/crtendS.o"
+// CRT_SYSROOT: "[[SYSROOT]]/usr/lib{{/|\\\\}}crt0.o"
+// CRT_SYSROOT-SAME: "[[SYSROOT]]/usr/lib{{/|\\\\}}crtbeginS.o"
+// CRT_SYSROOT-SAME: "[[SYSROOT]]/usr/lib{{/|\\\\}}crtendS.o"
 
 /// -static-pie suppresses -dynamic-linker.
 // RUN: %clang -### %s --target=x86_64-unknown-serenity --sysroot=%S/Inputs/empty_tree \
@@ -172,7 +170,7 @@
 // NOSTARTFILES-NOT:  crt{{[^./]+}}.o
 // NOSTARTFILES:      "-L
 // NOSTARTFILES-SAME: {{^}}[[SYSROOT]]/usr/lib"
-// NOSTARTFILES:      lib/x86_64-unknown-serenity/libclang_rt.builtins.a"
+// NOSTARTFILES:      lib{{/|\\\\}}x86_64-unknown-serenity{{/|\\\\}}libclang_rt.builtins.a"
 // NOSTARTFILES:      "-lc"
 // NOSTARTFILES-NOT:  crt{{[^./]+}}.o
 
@@ -196,12 +194,12 @@
 // RUN:   2>&1 | FileCheck %s --check-prefix=NOLIBC
 // NOLIBC:      "-isysroot" "[[SYSROOT:[^"]+]]"
 // NOLIBC:      "-internal-isystem"
-// NOLIBC:      "[[SYSROOT]]/usr/lib/crt0.o" "[[SYSROOT]]/usr/lib/crtbeginS.o"
+// NOLIBC:      "[[SYSROOT]]/usr/lib{{/|\\\\}}crt0.o" "[[SYSROOT]]/usr/lib{{/|\\\\}}crtbeginS.o"
 // NOLIBC:      "-L
 // NOLIBC-SAME: {{^}}[[SYSROOT]]/usr/lib"
 // NOLIBC-NOT:  "-lc"
-// NOLIBC:      "[[RESOURCE:[^"]+]]/lib/x86_64-unknown-serenity/libclang_rt.builtins.a"
-// NOLIBC:      "[[SYSROOT]]/usr/lib/crtendS.o"
+// NOLIBC:      "[[RESOURCE:[^"]+]]{{/|\\\\}}lib{{/|\\\\}}x86_64-unknown-serenity{{/|\\\\}}libclang_rt.builtins.a"
+// NOLIBC:      "[[SYSROOT]]/usr/lib{{/|\\\\}}crtendS.o"
 
 /// -fsanitize=undefined redirects to Serenity-custom UBSAN runtime.
 // RUN: %clang -### %s --target=x86_64-unknown-serenity --sysroot=%S/Inputs/serenity_tree \
@@ -269,7 +267,7 @@
 /// Check that parameters are forwarded to the linker.
 // RUN: %clang --target=x86_64-unknown-serenity -### %s -L/foo -u bar -T script.ld -s -t -r 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=LINK
-// LINK: ld.lld"
+// LINK: ld.lld{{(.exe)?}}"
 // LINK-SAME: "-L/foo"
 // LINK-SAME: "-u" "bar"
 // LINK-SAME: "-T" "script.ld"
@@ -279,7 +277,7 @@
 
 // RUN: %clang --target=x86_64-unknown-serenity -### %s -Wl,--compress-debug-sections=zlib 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=COMPRESS
-// COMPRESS: ld.lld"
+// COMPRESS: ld.lld{{(.exe)?}}"
 // COMPRESS: "--compress-debug-sections=zlib"
 
 /// Check LTO.
