@@ -305,10 +305,14 @@ static void insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
     prefetchDescs.push_back(desc.getResult());
   }
 
-  // Prologue: iterations 0 .. distance-1, iteration by iteration.
+  // Prologue: iterations 0 .. distance-1, iteration by iteration. With a
+  // static trip count, iterations the loop does not execute are not
+  // prefetched.
   int64_t maxDistance = 0;
   for (PrefetchCandidate &cand : candidates)
     maxDistance = std::max(maxDistance, cand.distance);
+  if (std::optional<APInt> tripCount = forOp.getStaticTripCount())
+    maxDistance = std::min<uint64_t>(maxDistance, tripCount->getZExtValue());
   for (int64_t j = 0; j < maxDistance; ++j) {
     IterationValues iteration(b, loc, entryValues, incs, j);
     for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs))
@@ -316,10 +320,12 @@ static void insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
         emitPrefetch(b, cand, desc, iteration);
   }
 
-  // Steady state: iteration `iv + distance` at the top of the body.
-  b.setInsertionPointToStart(forOp.getBody());
+  // Steady state: iteration `iv + distance`, right before the load. Loads are
+  // visited in program order, so values materialized for one load dominate
+  // the later loads that reuse them.
   DenseMap<int64_t, std::unique_ptr<IterationValues>> ahead;
   for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs)) {
+    b.setInsertionPoint(cand.load);
     auto &iteration = ahead[cand.distance];
     if (!iteration)
       iteration = std::make_unique<IterationValues>(b, loc, bodyValues, incs,

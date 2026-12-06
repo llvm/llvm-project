@@ -110,7 +110,9 @@ def XeGPUInsertPrefetch : Pass<"xegpu-insert-prefetch"> {
 
     For a loop `for %iv = %lb to %ub step %s`, prefetching distance N emits
       - a prologue before the loop prefetching iterations 0 .. N-1, and
-      - a prefetch at the start of the body for iteration `%iv + N * %s`.
+      - a prefetch right before the load for iteration `%iv + N * %s`.
+    With a static trip count below N, the prologue only prefetches the
+    iterations the loop executes.
 
     Load offsets may be computed from the induction variable, from loop
     invariant values, and from secondary induction variables: iter_args whose
