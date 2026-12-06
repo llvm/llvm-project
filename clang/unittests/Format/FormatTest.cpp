@@ -6221,6 +6221,16 @@ TEST_F(FormatTest, FunctionBodyContainsOnlyPreprocessorDirectives) {
                "#define FOO 1\n"
                "#define BAR 2\n"
                "}");
+
+  auto Style = getLLVMStyle();
+  Style.BreakAdjacentStringLiterals = false;
+  verifyFormat("void f() {\n"
+               "#define FOO \"first\" \"second\"\n"
+               "}",
+               "void f(){\n"
+               "#define FOO \"first\" \"second\"\n"
+               "}",
+               Style);
 }
 
 TEST_F(FormatTest, RespectWhitespaceInMacroDefinitions) {
