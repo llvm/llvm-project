@@ -227,6 +227,11 @@ private:
   bool verifyCopy(const MachineInstr &MI, const MachineRegisterInfo &MRI,
                   StringRef &ErrInfo) const;
 
+  /// Return true if copyPhysReg emits a single 64-bit move instead of
+  /// splitting the copy into per-subregister moves.
+  bool isSingleMoveCopy(const TargetRegisterClass *DstRC,
+                        const TargetRegisterClass *SrcRC) const;
+
   bool resultDependsOnExec(const MachineInstr &MI) const;
 
   MachineInstr *convertToThreeAddressImpl(MachineInstr &MI,
@@ -341,6 +346,8 @@ public:
                    const DebugLoc &DL, Register DestReg, Register SrcReg,
                    bool KillSrc, bool RenamableDest = false,
                    bool RenamableSrc = false) const override;
+
+  bool canCopyPhysReg(MCRegister DestReg, MCRegister SrcReg) const override;
 
 private:
   /// Return the sign extended register bits \p Imm reads as for \p OpType.

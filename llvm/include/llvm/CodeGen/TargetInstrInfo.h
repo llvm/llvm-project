@@ -1122,6 +1122,11 @@ public:
     llvm_unreachable("Target didn't implement TargetInstrInfo::copyPhysReg!");
   }
 
+  /// Return true if copyPhysReg can copy \p SrcReg into \p DestReg.
+  virtual bool canCopyPhysReg(MCRegister DestReg, MCRegister SrcReg) const {
+    return true;
+  }
+
   /// Allow targets to tell MachineVerifier whether a specific register
   /// MachineOperand can be used as part of PC-relative addressing.
   /// PC-relative addressing modes in many CISC architectures contain

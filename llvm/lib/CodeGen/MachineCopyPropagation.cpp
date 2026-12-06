@@ -503,7 +503,8 @@ private:
   void forwardUses(MachineInstr &MI);
   void propagateDefs(MachineInstr &MI);
   bool isForwardableRegClassCopy(const MachineInstr &Copy,
-                                 const MachineInstr &UseI, unsigned UseIdx);
+                                 const MachineInstr &UseI, unsigned UseIdx,
+                                 MCRegister ForwardedReg);
   bool isBackwardPropagatableRegClassCopy(const MachineInstr &Copy,
                                           const MachineInstr &UseI,
                                           unsigned UseIdx);
@@ -700,12 +701,23 @@ bool MachineCopyPropagation::isBackwardPropagatableCopy(
 
 /// Decide whether we should forward the source of \param Copy to its use in
 /// \param UseI based on the physical register class constraints of the opcode
-/// and avoiding introducing more cross-class COPYs.
-bool MachineCopyPropagation::isForwardableRegClassCopy(const MachineInstr &Copy,
-                                                       const MachineInstr &UseI,
-                                                       unsigned UseIdx) {
+/// and avoiding introducing more cross-class COPYs. \param ForwardedReg is the
+/// register that would replace the use operand.
+bool MachineCopyPropagation::isForwardableRegClassCopy(
+    const MachineInstr &Copy, const MachineInstr &UseI, unsigned UseIdx,
+    MCRegister ForwardedReg) {
   DestSourcePair CopyOperands = *isCopyInstr(Copy, *TII, UseCopyInstr);
   MCRegister CopySrc = getSrcMCReg(CopyOperands);
+
+  std::optional<DestSourcePair> UseICopyOperands =
+      isCopyInstr(UseI, *TII, UseCopyInstr);
+  if (UseICopyOperands &&
+      !TII->canCopyPhysReg(getDstMCReg(*UseICopyOperands), ForwardedReg)) {
+    LLVM_DEBUG(dbgs() << "MCP: Target cannot copy "
+                      << printReg(ForwardedReg, TRI) << " into "
+                      << printReg(getDstMCReg(*UseICopyOperands), TRI) << '\n');
+    return false;
+  }
 
   // If the new register meets the opcode register constraints, then allow
   // forwarding.
@@ -713,8 +725,6 @@ bool MachineCopyPropagation::isForwardableRegClassCopy(const MachineInstr &Copy,
           UseI.getRegClassConstraint(UseIdx, TII, TRI))
     return URC->contains(CopySrc);
 
-  std::optional<DestSourcePair> UseICopyOperands =
-      isCopyInstr(UseI, *TII, UseCopyInstr);
   if (!UseICopyOperands)
     return false;
 
@@ -877,7 +887,7 @@ void MachineCopyPropagation::forwardUses(MachineInstr &MI) {
     if (MRI->isReserved(CopySrc) && !MRI->isConstantPhysReg(CopySrc))
       continue;
 
-    if (!isForwardableRegClassCopy(*Copy, MI, OpIdx))
+    if (!isForwardableRegClassCopy(*Copy, MI, OpIdx, ForwardedReg))
       continue;
 
     if (hasImplicitOverlap(MI, MOUse))
