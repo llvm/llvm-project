@@ -1910,6 +1910,7 @@ cc_library(
     srcs = glob(
         include = ["lib/TargetParser/*.cpp"],
         exclude = [
+            "lib/TargetParser/PISATargetParser.cpp",
             "lib/TargetParser/PPCTargetParser.cpp",
             "lib/TargetParser/SparcTargetParser.cpp",
         ],
@@ -1921,10 +1922,15 @@ cc_library(
             "lib/TargetParser/Unix/*.inc",
         ]),
     }),
-    hdrs = glob([
-        "include/llvm/TargetParser/*.h",
-        "lib/TargetParser/*.h",
-    ]),
+    hdrs = glob(
+        [
+            "include/llvm/TargetParser/*.h",
+            "lib/TargetParser/*.h",
+        ],
+        exclude = [
+            "include/llvm/TargetParser/PISATargetParser.h",
+        ],
+    ),
     copts = llvm_copts,
     includes = ["include"],
     textual_hdrs = [
@@ -1932,6 +1938,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/PISATargetParser.h",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
