@@ -10,14 +10,13 @@
 #define LLVM_CODEGEN_LIVERANGESHRINK_H
 
 #include "llvm/CodeGen/MachinePassManager.h"
-#include "llvm/IR/PassManager.h"
 
 namespace llvm {
 
 class LiveRangeShrinkPass : public OptionalPassInfoMixin<LiveRangeShrinkPass> {
 public:
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MF, MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 };
 } // namespace llvm
 

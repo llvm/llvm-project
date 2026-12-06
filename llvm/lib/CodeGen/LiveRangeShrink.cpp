@@ -272,7 +272,6 @@ bool LiveRangeShrinkLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LiveRangeShrinkPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
-
   if (!shrinkLiveRanges(MF))
     return PreservedAnalyses::all();
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
