@@ -308,24 +308,27 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX14 char __hex_to_upper(char __c) {
 
 // Limbs are least-significant first. Conversion can overwrite them.
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result
-__to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count, uint32_t __base) {
+__to_chars_limbs(char* __first, char* __last, __itoa::__limb_t* __limbs, size_t __count, uint32_t __base) {
+  using __itoa::__double_limb_t;
+  using __itoa::__limb_bits;
+  using __itoa::__limb_t;
   while (__count > 1 && __limbs[__count - 1] == 0)
     --__count;
 
   // Power-of-two bases extract fixed-width bit groups, which may span two limbs.
   if ((__base & (__base - 1)) == 0) {
     int __bits_per_digit = std::__countr_zero(__base);
-    size_t __bits        = (__count - 1) * 32 + std::__bit_log2(__limbs[__count - 1] | uint32_t(1)) + 1;
+    size_t __bits = (__count - 1) * __limb_bits + std::__bit_log2(static_cast<__limb_t>(__limbs[__count - 1] | 1)) + 1;
     size_t __digits      = (__bits + __bits_per_digit - 1) / __bits_per_digit;
     if (__digits > static_cast<size_t>(__last - __first))
       return {__last, errc::value_too_large};
     for (size_t __i = __digits; __i != 0; --__i) {
-      size_t __shift      = (__i - 1) * __bits_per_digit;
-      size_t __limb_index = __shift / 32;
-      uint64_t __chunk    = __limbs[__limb_index];
+      size_t __shift          = (__i - 1) * __bits_per_digit;
+      size_t __limb_index     = __shift / __limb_bits;
+      __double_limb_t __chunk = __limbs[__limb_index];
       if (__limb_index + 1 < __count)
-        __chunk |= uint64_t(__limbs[__limb_index + 1]) << 32;
-      *__first++ = "0123456789abcdefghijklmnopqrstuvwxyz"[(__chunk >> (__shift % 32)) & (__base - 1)];
+        __chunk |= __double_limb_t(__limbs[__limb_index + 1]) << __limb_bits;
+      *__first++ = "0123456789abcdefghijklmnopqrstuvwxyz"[(__chunk >> (__shift % __limb_bits)) & (__base - 1)];
     }
     return {__first, {}};
   }
@@ -334,11 +337,11 @@ __to_chars_limbs(char* __first, char* __last, uint32_t* __limbs, size_t __count,
   char* __p         = __first;
   // Long division by base^chunk_digits yields the next least-significant output chunk.
   do {
-    uint64_t __remainder = 0;
+    __limb_t __remainder = 0;
     for (size_t __i = __count; __i != 0; --__i) {
-      uint64_t __value = (__remainder << 32) | __limbs[__i - 1];
-      __limbs[__i - 1] = static_cast<uint32_t>(__value / __chunk_base.__base_power);
-      __remainder      = __value % __chunk_base.__base_power;
+      __double_limb_t __value = (__double_limb_t(__remainder) << __limb_bits) | __limbs[__i - 1];
+      __limbs[__i - 1]        = static_cast<__limb_t>(__value / __chunk_base.__base_power);
+      __remainder             = static_cast<__limb_t>(__value % __chunk_base.__base_power);
     }
     while (__count != 0 && __limbs[__count - 1] == 0)
       --__count;
@@ -366,8 +369,9 @@ __to_chars_bitint(char* __first, char* __last, _Tp __value, uint32_t __base) {
     *__first++  = '-';
     __magnitude = std::__complement(__magnitude);
   }
-  constexpr size_t __count  = (numeric_limits<decltype(__magnitude)>::digits + 31) / 32;
-  uint32_t __limbs[__count] = {};
+  constexpr size_t __count =
+      (numeric_limits<decltype(__magnitude)>::digits + __itoa::__limb_bits - 1) / __itoa::__limb_bits;
+  __itoa::__limb_t __limbs[__count] = {};
   __itoa::__bitint_to_limbs(__magnitude, __limbs);
   return std::__to_chars_limbs(__first, __last, __limbs, __count, __base);
 }

@@ -11,6 +11,7 @@
 
 #include <__config>
 #include <__cstddef/size_t.h>
+#include <__type_traits/conditional.h>
 #include <cstdint>
 #include <limits>
 
@@ -27,36 +28,46 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 namespace __itoa {
 
+#  if _LIBCPP_HAS_INT128
+using __limb_t        = size_t;
+using __double_limb_t = __conditional_t<sizeof(size_t) <= sizeof(uint32_t), uint64_t, __uint128_t>;
+#  else
+// A 64-bit limb needs a 128-bit intermediate, which is not available on every target.
+using __limb_t        = __conditional_t<sizeof(size_t) <= sizeof(uint32_t), size_t, uint32_t>;
+using __double_limb_t = uint64_t;
+#  endif
+inline constexpr size_t __limb_bits = numeric_limits<__limb_t>::digits;
+
 struct _LIBCPP_HIDDEN __base_chunk {
-  uint32_t __base_power;
+  __limb_t __base_power;
   int __digits_per_chunk;
 };
 
-// A chunk groups k digits, using the largest base^k that fits in uint32_t (10^9 for decimal).
-// Limb multiplication and division then need only uint64_t intermediates.
+// A chunk groups k digits, using the largest base^k that fits in one limb.
+// Products and division intermediates then fit in __double_limb_t.
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __base_chunk __make_base_chunk(uint32_t __base) {
-  __base_chunk __result{__base, 1};
-  while (__result.__base_power <= numeric_limits<uint32_t>::max() / __base) {
+  __base_chunk __result{static_cast<__limb_t>(__base), 1};
+  while (__result.__base_power <= numeric_limits<__limb_t>::max() / __base) {
     __result.__base_power *= __base;
     ++__result.__digits_per_chunk;
   }
   return __result;
 }
 
-// Each limb holds 32 value bits. Arithmetic adapters avoid depending on _BitInt padding or byte order.
+// Limbs hold consecutive groups of value bits without depending on _BitInt padding or byte order.
 template <class _Tp, size_t _Np>
-_LIBCPP_CONSTEXPR_SINCE_CXX23 void __bitint_to_limbs(_Tp __value, uint32_t (&__limbs)[_Np]) {
+_LIBCPP_CONSTEXPR_SINCE_CXX23 void __bitint_to_limbs(_Tp __value, __limb_t (&__limbs)[_Np]) {
   for (auto& __limb : __limbs) {
-    __limb = static_cast<uint32_t>(__value);
-    __value >>= 32;
+    __limb = static_cast<__limb_t>(__value);
+    __value >>= __limb_bits;
   }
 }
 
 template <class _Tp, size_t _Np>
-_LIBCPP_CONSTEXPR_SINCE_CXX23 _Tp __bitint_from_limbs(const uint32_t (&__limbs)[_Np]) {
+_LIBCPP_CONSTEXPR_SINCE_CXX23 _Tp __bitint_from_limbs(const __limb_t (&__limbs)[_Np]) {
   _Tp __value = 0;
   for (size_t __i = _Np; __i != 0; --__i) {
-    __value <<= 32;
+    __value <<= __limb_bits;
     __value |= __limbs[__i - 1];
   }
   return __value;
