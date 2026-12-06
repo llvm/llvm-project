@@ -3100,6 +3100,20 @@ unsigned AArch64TargetLowering::ComputeNumSignBitsForTargetNode(
         DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
     return std::min<uint64_t>(Tmp + Op.getConstantOperandVal(1), VTBits);
   }
+  case AArch64ISD::ADDHN: {
+    // Mirroring the logic for ISD::ADD
+    unsigned Tmp =
+        DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    if (Tmp == 1)
+      return 1;
+    unsigned Tmp2 =
+        DAG.ComputeNumSignBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    if (Tmp2 == 1)
+      return 1;
+    unsigned SignBitsOfAdd = std::min(Tmp, Tmp2) - 1;
+    // High half of the sum, which keeps at most VTBits of its sign bits.
+    return std::min(SignBitsOfAdd, VTBits);
+  }
   }
 
   return 1;

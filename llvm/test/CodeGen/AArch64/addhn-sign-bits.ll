@@ -12,8 +12,6 @@ define void @or_cmp_v4i32_live_out(<4 x float> %a, <4 x float> %b, <4 x float> %
 ; CHECK-LE-NEXT:    adrp x8, .LCPI0_0
 ; CHECK-LE-NEXT:    addhn v0.4h, v1.4s, v0.4s
 ; CHECK-LE-NEXT:    ldr d1, [x8, :lo12:.LCPI0_0]
-; CHECK-LE-NEXT:    shl v0.4h, v0.4h, #15
-; CHECK-LE-NEXT:    cmlt v0.4h, v0.4h, #0
 ; CHECK-LE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-LE-NEXT:    addv h0, v0.4h
 ; CHECK-LE-NEXT:    str b0, [x1]
@@ -36,8 +34,6 @@ define void @or_cmp_v4i32_live_out(<4 x float> %a, <4 x float> %b, <4 x float> %
 ; CHECK-BE-NEXT:    fcmgt v0.4s, v2.4s, v0.4s
 ; CHECK-BE-NEXT:    addhn v0.4h, v1.4s, v0.4s
 ; CHECK-BE-NEXT:    ld1 { v1.4h }, [x8]
-; CHECK-BE-NEXT:    shl v0.4h, v0.4h, #15
-; CHECK-BE-NEXT:    cmlt v0.4h, v0.4h, #0
 ; CHECK-BE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-BE-NEXT:    addv h0, v0.4h
 ; CHECK-BE-NEXT:    str b0, [x1]
@@ -65,8 +61,6 @@ define void @or_cmp_v8i16_live_out(<8 x i16> %a, <8 x i16> %b, <8 x i16> %c, i1 
 ; CHECK-LE-NEXT:    adrp x8, .LCPI1_0
 ; CHECK-LE-NEXT:    addhn v0.8b, v1.8h, v0.8h
 ; CHECK-LE-NEXT:    ldr d1, [x8, :lo12:.LCPI1_0]
-; CHECK-LE-NEXT:    shl v0.8b, v0.8b, #7
-; CHECK-LE-NEXT:    cmlt v0.8b, v0.8b, #0
 ; CHECK-LE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-LE-NEXT:    addv b0, v0.8b
 ; CHECK-LE-NEXT:    str b0, [x1]
@@ -89,8 +83,6 @@ define void @or_cmp_v8i16_live_out(<8 x i16> %a, <8 x i16> %b, <8 x i16> %c, i1 
 ; CHECK-BE-NEXT:    cmhi v0.8h, v0.8h, v2.8h
 ; CHECK-BE-NEXT:    addhn v0.8b, v1.8h, v0.8h
 ; CHECK-BE-NEXT:    ld1 { v1.8b }, [x8]
-; CHECK-BE-NEXT:    shl v0.8b, v0.8b, #7
-; CHECK-BE-NEXT:    cmlt v0.8b, v0.8b, #0
 ; CHECK-BE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-BE-NEXT:    addv b0, v0.8b
 ; CHECK-BE-NEXT:    str b0, [x1]
@@ -116,9 +108,7 @@ define void @or_cmp_v2i64_live_out(<2 x i64> %a, <2 x i64> %b, <2 x i64> %c, i1 
 ; CHECK-LE-NEXT:    cmgt v3.2d, v1.2d, v0.2d
 ; CHECK-LE-NEXT:    cmeq v0.2d, v0.2d, v2.2d
 ; CHECK-LE-NEXT:    addhn v0.2s, v3.2d, v0.2d
-; CHECK-LE-NEXT:    ushll v0.2d, v0.2s, #0
-; CHECK-LE-NEXT:    shl v0.2d, v0.2d, #63
-; CHECK-LE-NEXT:    cmlt v0.2d, v0.2d, #0
+; CHECK-LE-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-LE-NEXT:    bsl v0.16b, v1.16b, v2.16b
 ; CHECK-LE-NEXT:    str q0, [x1]
 ; CHECK-LE-NEXT:  .LBB2_2: // %common.ret
@@ -134,9 +124,7 @@ define void @or_cmp_v2i64_live_out(<2 x i64> %a, <2 x i64> %b, <2 x i64> %c, i1 
 ; CHECK-BE-NEXT:    cmgt v3.2d, v1.2d, v0.2d
 ; CHECK-BE-NEXT:    cmeq v0.2d, v0.2d, v2.2d
 ; CHECK-BE-NEXT:    addhn v0.2s, v3.2d, v0.2d
-; CHECK-BE-NEXT:    ushll v0.2d, v0.2s, #0
-; CHECK-BE-NEXT:    shl v0.2d, v0.2d, #63
-; CHECK-BE-NEXT:    cmlt v0.2d, v0.2d, #0
+; CHECK-BE-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-BE-NEXT:    bsl v0.16b, v1.16b, v2.16b
 ; CHECK-BE-NEXT:    st1 { v0.2d }, [x1]
 ; CHECK-BE-NEXT:  .LBB2_2: // %common.ret
@@ -163,8 +151,6 @@ define void @addhn_17_sign_bits(<4 x i32> %a, <4 x i32> %b, i1 %p, ptr %q) {
 ; CHECK-LE-NEXT:    adrp x8, .LCPI3_0
 ; CHECK-LE-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-LE-NEXT:    ldr d1, [x8, :lo12:.LCPI3_0]
-; CHECK-LE-NEXT:    shl v0.4h, v0.4h, #15
-; CHECK-LE-NEXT:    cmlt v0.4h, v0.4h, #0
 ; CHECK-LE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-LE-NEXT:    addv h0, v0.4h
 ; CHECK-LE-NEXT:    str b0, [x1]
@@ -185,8 +171,6 @@ define void @addhn_17_sign_bits(<4 x i32> %a, <4 x i32> %b, i1 %p, ptr %q) {
 ; CHECK-BE-NEXT:    sshr v1.4s, v1.4s, #16
 ; CHECK-BE-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-BE-NEXT:    ld1 { v1.4h }, [x8]
-; CHECK-BE-NEXT:    shl v0.4h, v0.4h, #15
-; CHECK-BE-NEXT:    cmlt v0.4h, v0.4h, #0
 ; CHECK-BE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-BE-NEXT:    addv h0, v0.4h
 ; CHECK-BE-NEXT:    str b0, [x1]
