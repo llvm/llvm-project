@@ -5432,13 +5432,13 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   }
 
   // Check if WidenRecipe is the final result of the reduction. If so, look
-  // through the Select recipe introduced by tail-folding, otherwise look
-  // through any Blend recipe introduced by predication for the block.
+  // through the Select recipe from tail-folding or the original loop, otherwise
+  // look through any Blend recipe introduced by predication for the block.
   VPValue *ExitSearch =
       Link.Blend ? cast<VPValue>(Link.Blend) : cast<VPValue>(WidenRecipe);
 
   VPValue *Cond = nullptr;
-  VPValue *ExitValue = findSingleUser<VPInstruction>(
+  auto *ExitValue = findSingleUser<VPSingleDefRecipe>(
       ExitSearch,
       m_Select(m_VPValue(Cond), m_Specific(ExitSearch), m_Specific(RdxPhi)));
 
@@ -5456,6 +5456,9 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
     Cond = ExitValue ? Builder.createLogicalAnd(Cond, BlendCond,
                                                 WidenRecipe->getDebugLoc())
                      : BlendCond;
+  } else if (ExitValue) {
+    // The condition of ExitValue may be defined after WidenRecipe.
+    Builder.setInsertPoint(ExitValue);
   }
 
   // When folding the tail, the inactive lanes of the reduction update are
@@ -5888,9 +5891,9 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
 
   // Validate chains: check that extends are only used by partial reductions,
   // and that reduction bin ops are only used by other partial reductions with
-  // matching scale factors, are outside the loop region or the select
-  // introduced by tail-folding. Otherwise we would create users of scaled
-  // reductions where the types of the other operands don't match.
+  // matching scale factors, are outside the loop region or the select from
+  // tail-folding or the original loop. Otherwise we would create users of
+  // scaled reductions where the types of the other operands don't match.
   for (auto &[RedPhiR, Chain] : PhiToChain) {
     for (const PartialReductionDescriptor &Link : Chain) {
       if (!all_of(Link.ExtendedOp.ExtendsUser->operands(), ExtendUsersValid)) {
