@@ -653,6 +653,51 @@ def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
+    AllTypesMatch<["x", "result"]>]> {
+  let summary = "Extract the mantissa and exponent from x.";
+
+  let description = [{
+    The mantissa is the return value and the exponent is written to the
+    memory that exp points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The exp operand must be a pointer to a 32-bit integer scalar or vector
+    with the same number of components as x, in the CrossWorkgroup,
+    Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %mant = spirv.CL.frexp %x, %exp : f32, !spirv.ptr<i32, Function> -> f32
+    %mant = spirv.CL.frexp %x, %exp : vector<3xf32>,
+              !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$exp
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $exp `:` type($x) `,` type($exp) `->` type($result)
+  }];
+
+  let hasVerifier = 1;
+}
+
+// -----
+
 def SPIRV_CLHypotOp : SPIRV_CLBinaryArithmeticOp<"hypot", 32, SPIRV_Float> {
   let summary = "Compute the square root of x^2 + y^2.";
 

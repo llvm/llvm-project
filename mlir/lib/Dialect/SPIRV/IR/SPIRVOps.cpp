@@ -2423,6 +2423,35 @@ LogicalResult spirv::GLLdexpOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.frexp
+//===----------------------------------------------------------------------===//
+
+static LogicalResult verifyCLPointerStorageClass(Operation *op, Value ptr,
+                                                 StringRef name) {
+  auto storageClass = cast<spirv::PointerType>(ptr.getType()).getStorageClass();
+  if (!llvm::is_contained(
+          {spirv::StorageClass::CrossWorkgroup, spirv::StorageClass::Workgroup,
+           spirv::StorageClass::Function, spirv::StorageClass::Generic},
+          storageClass))
+    return op->emitOpError()
+           << name
+           << " must point to CrossWorkgroup, Workgroup, Function, or Generic "
+              "storage";
+  return success();
+}
+
+LogicalResult spirv::CLFrexpOp::verify() {
+  if (failed(verifyCLPointerStorageClass(getOperation(), getExp(), "exp")))
+    return failure();
+  Type expType = cast<spirv::PointerType>(getExp().getType()).getPointeeType();
+  if (!getElementTypeOrSelf(expType).isInteger(32) ||
+      failed(verifyCompatibleShape(expType, getX().getType())))
+    return emitOpError("exp must point to a 32-bit integer scalar or vector "
+                       "with the same number of components as x");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.ldexp
 //===----------------------------------------------------------------------===//
 
@@ -2454,15 +2483,7 @@ LogicalResult spirv::CLRootnOp::verify() {
 //===----------------------------------------------------------------------===//
 
 LogicalResult spirv::CLSincosOp::verify() {
-  auto storageClass =
-      cast<spirv::PointerType>(getCosval().getType()).getStorageClass();
-  if (!llvm::is_contained(
-          {spirv::StorageClass::CrossWorkgroup, spirv::StorageClass::Workgroup,
-           spirv::StorageClass::Function, spirv::StorageClass::Generic},
-          storageClass))
-    return emitOpError("cosval must point to CrossWorkgroup, Workgroup, "
-                       "Function, or Generic storage");
-  return success();
+  return verifyCLPointerStorageClass(getOperation(), getCosval(), "cosval");
 }
 
 //===----------------------------------------------------------------------===//
