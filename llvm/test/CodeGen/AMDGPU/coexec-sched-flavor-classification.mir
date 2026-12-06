@@ -36,6 +36,8 @@
   define void @blocking_cycles_pseudo_scalar_trans() #0 { ret void }
   define void @blocking_cycles_dot() #0 { ret void }
   define void @blocking_cycles_dpp() #0 { ret void }
+  define void @blocking_cycles_cvt_scale_pk16() #0 { ret void }
+  define void @blocking_cycles_cvt_scale_pk32() #0 { ret void }
 
 
   attributes #0 = { "amdgpu-waves-per-eu"="1,1" }
@@ -43,7 +45,6 @@
 
 ---
 name: test_flavor_classification
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -92,7 +93,6 @@ body: |
 
 ---
 name: blocking_cycles_arith_i64
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -106,7 +106,6 @@ body: |
 
 ---
 name: blocking_cycles_cvt_scale_pk8
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_256_align2 = IMPLICIT_DEF
@@ -121,7 +120,6 @@ body: |
 
 ---
 name: blocking_cycles_cvt_f64
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -135,7 +133,6 @@ body: |
 
 ---
 name: blocking_cycles_cmp_f64
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -149,7 +146,6 @@ body: |
 
 ---
 name: blocking_cycles_cmp_f64_e32
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -165,7 +161,6 @@ body: |
 
 ---
 name: blocking_cycles_arith_f64
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -179,7 +174,6 @@ body: |
 
 ---
 name: blocking_cycles_shift_64
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -193,7 +187,6 @@ body: |
 
 ---
 name: blocking_cycles_swap
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
@@ -207,7 +200,6 @@ body: |
 
 ---
 name: blocking_cycles_int_mul
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
@@ -221,7 +213,6 @@ body: |
 
 ---
 name: blocking_cycles_arith_f64_pseudo
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -236,7 +227,6 @@ body: |
 
 ---
 name: blocking_cycles_shift_64_pseudo
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -250,7 +240,6 @@ body: |
 
 ---
 name: blocking_cycles_cmp_class_f64
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -265,7 +254,6 @@ body: |
 
 ---
 name: blocking_cycles_cmp_class_f64_e32
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -280,7 +268,6 @@ body: |
 
 ---
 name: blocking_cycles_cmp_i64_e32
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vreg_64_align2 = IMPLICIT_DEF
@@ -294,7 +281,6 @@ body: |
 
 ---
 name: blocking_cycles_pseudo_scalar_trans
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:sreg_32 = IMPLICIT_DEF
@@ -308,7 +294,6 @@ body: |
 
 ---
 name: blocking_cycles_dot
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
@@ -322,11 +307,38 @@ body: |
 
 ---
 name: blocking_cycles_dpp
-tracksRegLiveness: true
 body: |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
     %1:vgpr_32 = V_MOV_B32_dpp %0, %0, 1, 15, 15, 1, implicit $exec
 
     S_ENDPGM 0, implicit %1
+...
+
+# CHECK-LABEL: blocking_cycles_cvt_scale_pk16:
+# CHECK: VALU(Nc): 8 cycles, 1 instrs
+
+---
+name: blocking_cycles_cvt_scale_pk16
+body: |
+  bb.0:
+    %0:vreg_512_align2 = IMPLICIT_DEF
+    %1:vgpr_32 = IMPLICIT_DEF
+    %2:vreg_96_align2 = V_CVT_SCALEF32_PK16_FP6_F32_e64 %0, %1, implicit $mode, implicit $exec
+
+    S_ENDPGM 0, implicit %2
+...
+
+# CHECK-LABEL: blocking_cycles_cvt_scale_pk32:
+# CHECK: VALU(Nc): 16 cycles, 1 instrs
+
+---
+name: blocking_cycles_cvt_scale_pk32
+body: |
+  bb.0:
+    %0:vreg_192_align2 = IMPLICIT_DEF
+    %1:vgpr_32 = IMPLICIT_DEF
+    %2:vreg_1024_align2 = V_CVT_SCALEF32_PK32_F32_FP6_e64 %0, %1, implicit $mode, implicit $exec
+
+    S_ENDPGM 0, implicit %2
 ...

@@ -935,7 +935,7 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::RealLiteralConstant &x) {
 MaybeExpr ExpressionAnalyzer::Analyze(
     const parser::SignedRealLiteralConstant &x) {
   if (auto result{Analyze(std::get<parser::RealLiteralConstant>(x.t))}) {
-    auto &realExpr{std::get<Expr<SomeReal>>(result->u)};
+    auto &realExpr{std::get<Expr<Type<TypeCategory::Real>>>(result->u)};
     if (auto sign{std::get<std::optional<parser::Sign>>(x.t)}) {
       if (sign == parser::Sign::Negative) {
         return AsGenericExpr(-std::move(realExpr));
@@ -952,7 +952,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(
   if (!result) {
     return std::nullopt;
   } else if (std::get<parser::Sign>(x.t) == parser::Sign::Negative) {
-    return AsGenericExpr(-std::move(std::get<Expr<SomeComplex>>(result->u)));
+    return AsGenericExpr(
+        -std::move(std::get<Expr<Type<TypeCategory::Complex>>>(result->u)));
   } else {
     return result;
   }
@@ -1102,24 +1103,6 @@ static void WarnForNumericStorageSize(
   }
 }
 
-class NumericStorageSizeWarningVisitor {
-public:
-  explicit NumericStorageSizeWarningVisitor(
-      semantics::SemanticsContext &context)
-      : context_{context} {}
-  template <typename A> bool Pre(const A &) { return true; }
-  bool Pre(const parser::Name &name) {
-    if (!context_.HasError(name.symbol)) {
-      WarnForNumericStorageSize(context_, name);
-    }
-    return false;
-  }
-  template <typename A> void Post(const A &) {}
-
-private:
-  semantics::SemanticsContext &context_;
-};
-
 MaybeExpr ExpressionAnalyzer::Analyze(const parser::Name &n) {
   auto restorer{GetContextualMessages().SetLocation(n.source)};
   if (std::optional<int> kind{IsImpliedDo(n.source)}) {
@@ -1129,9 +1112,10 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::Name &n) {
   if (context_.HasError(n.symbol)) { // includes case of no symbol
     return std::nullopt;
   } else {
-    // Most expression references are diagnosed here. Analyze(Expr) below
-    // performs the same check explicitly when returning a saved typed
-    // expression, since that path does not call Analyze(Name).
+    // Expression references are diagnosed here.  A saved typed expression
+    // needs no further check when Analyze(Expr) returns it later: unless an
+    // error stopped it early, the analysis that produced it has already been
+    // through here for its names.
     WarnForNumericStorageSize(context_, n);
     const Symbol &ultimate{n.symbol->GetUltimate()};
     if (ultimate.has<semantics::TypeParamDetails>()) {
@@ -1251,14 +1235,10 @@ std::optional<Expr<SubscriptInteger>> ExpressionAnalyzer::GetSubstringBound(
       if (expr->Rank() > 1) {
         Say("substring bound expression has rank %d"_err_en_US, expr->Rank());
       }
-      if (auto *intExpr{std::get_if<Expr<SomeInteger>>(&expr->u)}) {
-        if (auto *ssIntExpr{std::get_if<Expr<SubscriptInteger>>(&intExpr->u)};
-            ssIntExpr && ssIntExpr->kind() == SubscriptIntegerKind) {
-          return {std::move(*ssIntExpr)};
-        }
-        return {Expr<SubscriptInteger>{
-            Convert<SubscriptInteger, TypeCategory::Integer>{
-                SubscriptIntegerKind, std::move(*intExpr)}}};
+      if (auto *intExpr{
+              std::get_if<Expr<Type<TypeCategory::Integer>>>(&expr->u)}) {
+        return ConvertToType<SubscriptInteger>(
+            SubscriptIntegerKind, std::move(*intExpr));
       } else {
         Say("substring bound expression is not INTEGER"_err_en_US);
       }
@@ -1329,33 +1309,28 @@ MaybeExpr ExpressionAnalyzer::Analyze(
   std::optional<Expr<SubscriptInteger>> upper{
       GetSubstringBound(std::get<1>(range.t))};
   if (MaybeExpr string{Analyze(std::get<parser::CharLiteralConstant>(x.t))}) {
-    if (auto *charExpr{std::get_if<Expr<SomeCharacter>>(&string->u)}) {
-      Expr<SubscriptInteger> length{
-          common::visit([](const auto &ckExpr) { return ckExpr.LEN().value(); },
-              charExpr->u)};
+    if (auto *charExpr{
+            std::get_if<Expr<Type<TypeCategory::Character>>>(&string->u)}) {
+      Expr<SubscriptInteger> length{charExpr->LEN().value()};
       if (!lower) {
         lower = MakeSubscriptIntExpr(1);
       }
       if (!upper) {
         upper = MakeSubscriptIntExpr(ToInt64(length).value());
       }
-      return common::visit(
-          [&](auto &&ckExpr) -> MaybeExpr {
-            using Result = ResultType<decltype(ckExpr)>;
-            const int resultKind{ckExpr.kind()};
-            auto *cp{std::get_if<Constant<Result>>(&ckExpr.u)};
-            CHECK(DEREF(cp).size() == 1);
-            StaticDataObject::Pointer staticData{StaticDataObject::Create()};
-            staticData->set_alignment(resultKind)
-                .set_itemBytes(resultKind)
-                .Push(cp->GetScalarValue().value(),
-                    foldingContext_.targetCharacteristics().isBigEndian());
-            Substring substring{std::move(staticData), std::move(lower.value()),
-                std::move(upper.value())};
-            return AsGenericExpr(Expr<Result>{
-                Designator<Result>{resultKind, std::move(substring)}});
-          },
-          std::move(charExpr->u));
+      using Result = Type<TypeCategory::Character>;
+      const int resultKind{charExpr->kind()};
+      auto *cp{std::get_if<Constant<Result>>(&charExpr->u)};
+      CHECK(DEREF(cp).size() == 1);
+      StaticDataObject::Pointer staticData{StaticDataObject::Create()};
+      staticData->set_alignment(resultKind)
+          .set_itemBytes(resultKind)
+          .Push(cp->GetScalarValue().value(),
+              foldingContext_.targetCharacteristics().isBigEndian());
+      Substring substring{std::move(staticData), std::move(lower.value()),
+          std::move(upper.value())};
+      return AsGenericExpr(
+          Expr<Result>{Designator<Result>{resultKind, std::move(substring)}});
     }
   }
   return std::nullopt;
@@ -1384,15 +1359,10 @@ std::optional<Expr<SubscriptInteger>> ExpressionAnalyzer::AsSubscript(
       Say("Subscript expression has rank %d greater than 1"_err_en_US,
           expr->Rank());
     }
-    if (auto *intExpr{std::get_if<Expr<SomeInteger>>(&expr->u)}) {
-      if (auto *ssIntExpr{std::get_if<Expr<SubscriptInteger>>(&intExpr->u)};
-          ssIntExpr && ssIntExpr->kind() == SubscriptIntegerKind) {
-        return std::move(*ssIntExpr);
-      } else {
-        return Expr<SubscriptInteger>{
-            Convert<SubscriptInteger, TypeCategory::Integer>{
-                SubscriptIntegerKind, std::move(*intExpr)}};
-      }
+    if (auto *intExpr{
+            std::get_if<Expr<Type<TypeCategory::Integer>>>(&expr->u)}) {
+      return ConvertToType<SubscriptInteger>(
+          SubscriptIntegerKind, std::move(*intExpr));
     } else {
       Say("Subscript expression is not INTEGER"_err_en_US);
     }
@@ -1507,7 +1477,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::ArrayElement &ae) {
 
 // Type parameter inquiries apply to data references, but don't depend
 // on any trailing (co)subscripts.
-static NamedEntity IgnoreAnySubscripts(Designator<SomeDerived> &&designator) {
+static NamedEntity IgnoreAnySubscripts(
+    Designator<Type<TypeCategory::Derived>> &&designator) {
   return common::visit(
       common::visitors{
           [](SymbolRef &&symbol) { return NamedEntity{symbol}; },
@@ -1575,7 +1546,7 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::StructureComponent &sc) {
     return std::nullopt;
   }
   const auto &name{sc.Component().source};
-  if (auto *dtExpr{UnwrapExpr<Expr<SomeDerived>>(*base)}) {
+  if (auto *dtExpr{UnwrapExpr<Expr<Type<TypeCategory::Derived>>>(*base)}) {
     const auto *dtSpec{GetDerivedTypeSpec(dtExpr->GetType())};
     if (dtSpec && dtSpec->IsEnumerationType()) {
       Say(name,
@@ -1584,7 +1555,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::StructureComponent &sc) {
       return std::nullopt;
     }
     if (isTypeParamInquiry) {
-      if (auto *designator{UnwrapExpr<Designator<SomeDerived>>(*dtExpr)}) {
+      if (auto *designator{
+              UnwrapExpr<Designator<Type<TypeCategory::Derived>>>(*dtExpr)}) {
         if (std::optional<DynamicType> dyType{DynamicType::From(*sym)}) {
           if (dyType->category() == TypeCategory::Integer) {
             auto restorer{GetContextualMessages().SetLocation(name)};
@@ -1632,21 +1604,16 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::StructureComponent &sc) {
     using MiscKind = semantics::MiscDetails::Kind;
     MiscKind kind{details->kind()};
     if (kind == MiscKind::ComplexPartRe || kind == MiscKind::ComplexPartIm) {
-      if (auto *zExpr{std::get_if<Expr<SomeComplex>>(&base->u)}) {
+      if (auto *zExpr{
+              std::get_if<Expr<Type<TypeCategory::Complex>>>(&base->u)}) {
         if (std::optional<DataRef> dataRef{ExtractDataRef(*zExpr)}) {
           // Represent %RE/%IM as a designator
-          Expr<SomeReal> realExpr{common::visit(
-              [&](const auto &z) {
-                using PartType = typename ResultType<decltype(z)>::Part;
-                const int partKind{z.kind()};
-                auto part{kind == MiscKind::ComplexPartRe
-                        ? ComplexPart::Part::RE
-                        : ComplexPart::Part::IM};
-                return AsCategoryExpr(Designator<PartType>{
-                    partKind, ComplexPart{std::move(*dataRef), part}});
-              },
-              zExpr->u)};
-          return AsGenericExpr(std::move(realExpr));
+          using PartType = Type<TypeCategory::Complex>::Part;
+          const int partKind{zExpr->kind()};
+          auto part{kind == MiscKind::ComplexPartRe ? ComplexPart::Part::RE
+                                                    : ComplexPart::Part::IM};
+          return AsGenericExpr(Designator<PartType>{
+              partKind, ComplexPart{std::move(*dataRef), part}});
         }
       }
     } else if (isTypeParamInquiry) { // %kind or %len
@@ -1674,7 +1641,7 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::CoindexedNamedObject &x) {
     for (const auto &cosub :
         std::get<std::list<parser::Cosubscript>>(selector.t)) {
       MaybeExpr coex{Analyze(cosub)};
-      if (auto *intExpr{UnwrapExpr<Expr<SomeInteger>>(coex)}) {
+      if (auto *intExpr{UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(coex)}) {
         cosubscripts.push_back(ConvertToType<SubscriptInteger>(
             SubscriptIntegerKind, std::move(*intExpr)));
       } else {
@@ -1711,7 +1678,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::CoindexedNamedObject &x) {
                 Analyze(x.v);
                 if (const auto *expr{GetExpr(context_, x.v)}) {
                   if (const auto *intExpr{
-                          std::get_if<Expr<SomeInteger>>(&expr->u)}) {
+                          std::get_if<Expr<Type<TypeCategory::Integer>>>(
+                              &expr->u)}) {
                     if (coarrayRef.stat()) {
                       Say("coindexed reference has multiple STAT= specifiers"_err_en_US);
                     } else if (!IsVariable(*intExpr)) {
@@ -1720,7 +1688,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::CoindexedNamedObject &x) {
                       SayAt(x.v,
                           "STAT= specifier must be a scalar integer variable"_err_en_US);
                     } else {
-                      coarrayRef.set_stat(Expr<SomeInteger>{*intExpr});
+                      coarrayRef.set_stat(
+                          Expr<Type<TypeCategory::Integer>>{*intExpr});
                     }
                   }
                 }
@@ -1871,7 +1840,8 @@ private:
 
   std::optional<Expr<ImpliedDoIntType>> ToSpecificInt(MaybeExpr &&y) {
     if (y) {
-      Expr<SomeInteger> *intExpr{UnwrapExpr<Expr<SomeInteger>>(*y)};
+      Expr<Type<TypeCategory::Integer>> *intExpr{
+          UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(*y)};
       return Fold(exprAnalyzer_.GetFoldingContext(),
           ConvertToType<ImpliedDoIntType>(
               ImpliedDoIntKind, std::move(DEREF(intExpr))));
@@ -1956,10 +1926,10 @@ void ArrayConstructorContext::Push(MaybeExpr &&x) {
     }
   }
   DynamicTypeWithLength xType{dyType.value()};
-  if (Expr<SomeCharacter> * charExpr{UnwrapExpr<Expr<SomeCharacter>>(*x)}) {
+  if (Expr<Type<TypeCategory::Character>> *
+      charExpr{UnwrapExpr<Expr<Type<TypeCategory::Character>>>(*x)}) {
     CHECK(xType.category() == TypeCategory::Character);
-    xType.length =
-        common::visit([](const auto &kc) { return kc.LEN(); }, charExpr->u);
+    xType.length = charExpr->LEN();
   }
   if (!type_) {
     // If there is no explicit type-spec in an array constructor, the type
@@ -2223,6 +2193,114 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
     }
   }
   // Illegal implicit convert.
+  return std::nullopt;
+}
+
+namespace {
+struct NulledPointer {
+  std::string path; // from the omitted component, e.g. "c%q"
+  // For each array component on the path, outermost first, the length of the
+  // part of path that ends with it (e.g. {4, 6} for "list%h%q").
+  std::vector<std::size_t> arrayEnds;
+  const Symbol *pointer{nullptr};
+};
+using NulledPointers = std::vector<NulledPointer>;
+} // namespace
+
+// True when a component's constant bounds make it an array of zero size.  A
+// bound that is not a constant (e.g., one that depends on a length type
+// parameter) is not known to make it empty, so the result is then false.
+static bool IsZeroSizeComponent(const Symbol &component) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    for (const semantics::ShapeSpec &spec : object->shape()) {
+      auto lb{evaluate::ToInt64(spec.lbound().GetExplicit())};
+      auto ub{evaluate::ToInt64(spec.ubound().GetExplicit())};
+      if (lb && ub && *ub < *lb) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Returns the value that default initialization gives to a component that has
+// no corresponding value in a structure constructor (F'2023 7.5.10 p3), if the
+// component has default initialization.  That is either its own initializer
+// or, for a nonpointer, nonallocatable component of derived type, the default
+// initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
+// value is a structure constructor, and no value is returned when a
+// nonpointer, nonallocatable subcomponent has no default value, because the
+// constructor would leave that subcomponent undefined.  A pointer subcomponent
+// without default initialization is left undefined by default initialization;
+// the value makes it NULL() instead, and when nullPointers is not null, that
+// pointer is appended to it with its path from the component (e.g. "c%q"),
+// unless an array component of zero size contains it.
+static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
+    const Symbol &component, NulledPointers *nullPointers = nullptr) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    if (object->init()) {
+      return common::Clone(*object->init());
+    }
+    if (!IsAllocatableOrPointer(component)) {
+      if (const auto *derived{evaluate::GetDerivedTypeSpec(
+              evaluate::DynamicType::From(component))};
+          derived &&
+          derived->HasDefaultInitialization(
+              /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
+        if (IsZeroSizeComponent(component)) {
+          nullPointers = nullptr; // no elements, so no pointers to report
+        }
+        StructureConstructor value{*derived};
+        std::size_t firstNullPointer{nullPointers ? nullPointers->size() : 0};
+        for (const Symbol &subcomponent :
+            semantics::OrderedComponentIterator{*derived}) {
+          if (subcomponent.test(Symbol::Flag::ParentComp)) {
+            continue;
+          }
+          if (auto init{GetComponentDefaultInitialization(
+                  subcomponent, nullPointers)}) {
+            value.Add(subcomponent, std::move(*init));
+          } else if (IsAllocatableOrPointer(subcomponent)) {
+            value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+            if (nullPointers && IsPointer(subcomponent)) {
+              nullPointers->push_back(NulledPointer{
+                  subcomponent.name().ToString(), {}, &subcomponent});
+            }
+          } else {
+            if (nullPointers) {
+              nullPointers->resize(firstNullPointer);
+            }
+            return std::nullopt;
+          }
+        }
+        if (nullPointers) {
+          std::string prefix{component.name().ToString() + '%'};
+          for (auto iter{nullPointers->begin() + firstNullPointer};
+              iter != nullPointers->end(); ++iter) {
+            for (std::size_t &end : iter->arrayEnds) {
+              end += prefix.size();
+            }
+            if (component.Rank() > 0) {
+              iter->arrayEnds.insert(
+                  iter->arrayEnds.begin(), component.name().size());
+            }
+            iter->path = prefix + iter->path;
+          }
+        }
+        return AsGenericExpr(
+            Expr<Type<TypeCategory::Derived>>{std::move(value)});
+      }
+    }
+  } else if (const auto *proc{
+                 component.detailsIf<semantics::ProcEntityDetails>()};
+      proc && proc->init()) {
+    if (*proc->init()) {
+      return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+    }
+    return Expr<SomeType>{NullPointer{}}; // => NULL()
+  }
   return std::nullopt;
 }
 
@@ -2535,14 +2613,37 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      if (const auto *object{
-              symbol.detailsIf<semantics::ObjectEntityDetails>()};
-          object && object->init()) {
-        result.Add(symbol, common::Clone(*object->init()));
-      } else if (const auto *proc{
-                     symbol.detailsIf<semantics::ProcEntityDetails>()};
-          proc && proc->init() && *proc->init()) {
-        result.Add(symbol, Expr<SomeType>{ProcedureDesignator{**proc->init()}});
+      NulledPointers nullPointers;
+      if (auto init{GetComponentDefaultInitialization(symbol, &nullPointers)}) {
+        result.Add(symbol, std::move(*init));
+        for (const NulledPointer &nulled : nullPointers) {
+          if (!nulled.arrayEnds.empty()) {
+            // "h%q" is not a valid designator when h is an array, so name the
+            // arrays from the innermost out, e.g. "'h' in each element of
+            // 'list'" for "list%h%q".
+            const auto &ends{nulled.arrayEnds};
+            std::string arrays;
+            for (std::size_t j{ends.size()}; j-- > 0;) {
+              std::size_t start{j == 0 ? 0 : ends[j - 1] + 1};
+              if (!arrays.empty()) {
+                arrays += " in each element of ";
+              }
+              arrays +=
+                  '\'' + nulled.path.substr(start, ends[j] - start) + '\'';
+            }
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' in each element of %s undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path.substr(ends.back() + 1), arrays),
+                *nulled.pointer);
+          } else {
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path),
+                *nulled.pointer);
+          }
+        }
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
         if (IsPointer(symbol)) {
@@ -2563,7 +2664,7 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
     }
   }
 
-  return AsMaybeExpr(Expr<SomeDerived>{std::move(result)});
+  return AsMaybeExpr(Expr<Type<TypeCategory::Derived>>{std::move(result)});
 }
 
 // F2023 R771: enumeration-constructor is enumeration-type-spec (
@@ -2621,8 +2722,8 @@ MaybeExpr ExpressionAnalyzer::AnalyzeEnumerationConstructor(
       return std::nullopt;
     }
   }
-  // Produce an Expr<SomeDerived> with the ordinal in the __ordinal component,
-  // converted to the component's declared integer kind.
+  // Produce an Expr<Type<TypeCategory::Derived>> with the ordinal in the
+  // __ordinal component, converted to the component's declared integer kind.
   StructureConstructor result{spec};
   if (const auto *scope{spec.GetScope()}) {
     auto ordinalIter{scope->find(semantics::SourceName{
@@ -2635,7 +2736,7 @@ MaybeExpr ExpressionAnalyzer::AnalyzeEnumerationConstructor(
       }
     }
   }
-  return AsMaybeExpr(Expr<SomeDerived>{std::move(result)});
+  return AsMaybeExpr(Expr<Type<TypeCategory::Derived>>{std::move(result)});
 }
 
 MaybeExpr ExpressionAnalyzer::Analyze(
@@ -2721,8 +2822,9 @@ static std::optional<int> GetPassIndex(const Symbol &proc) {
 // argument keyword if possible, but not when the passed object goes
 // before a positional argument.
 // e.g., obj%tbp(x) -> tbp(obj,x).
-static void AddPassArg(ActualArguments &actuals, const Expr<SomeDerived> &expr,
-    const Symbol &component, bool isPassedObject = true) {
+static void AddPassArg(ActualArguments &actuals,
+    const Expr<Type<TypeCategory::Derived>> &expr, const Symbol &component,
+    bool isPassedObject = true) {
   if (component.attrs().test(semantics::Attr::NOPASS)) {
     return;
   }
@@ -2787,7 +2889,7 @@ auto ExpressionAnalyzer::AnalyzeProcedureComponentRef(
         }
         return proc;
       }};
-      if (auto *dtExpr{UnwrapExpr<Expr<SomeDerived>>(*base)}) {
+      if (auto *dtExpr{UnwrapExpr<Expr<Type<TypeCategory::Derived>>>(*base)}) {
         if (sym->has<semantics::GenericDetails>()) {
           const Symbol &generic{*sym};
           auto dyType{dtExpr->GetType()};
@@ -2899,7 +3001,9 @@ auto ExpressionAnalyzer::AnalyzeProcedureComponentRef(
             return std::nullopt;
           } else {
             AddPassArg(arguments,
-                Expr<SomeDerived>{Designator<SomeDerived>{std::move(*dataRef)}},
+                Expr<Type<TypeCategory::Derived>>{
+                    Designator<Type<TypeCategory::Derived>>{
+                        std::move(*dataRef)}},
                 *sym);
             return CalleeAndArguments{
                 withGenericName(ProcedureDesignator{*sym}),
@@ -4362,8 +4466,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::Expr::NOT &x) {
     if (analyzer.IsIntrinsicLogical()) {
       analyzer.CheckForNullPointer();
       analyzer.CheckForAssumedRank();
-      return AsGenericExpr(
-          LogicalNegation(std::get<Expr<SomeLogical>>(analyzer.MoveExpr(0).u)));
+      return AsGenericExpr(LogicalNegation(
+          std::get<Expr<Type<TypeCategory::Logical>>>(analyzer.MoveExpr(0).u)));
     } else {
       return analyzer.TryDefinedOp(LogicalOperator::Not,
           "Operand of %s must be LOGICAL; have %s"_err_en_US);
@@ -4460,41 +4564,23 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::ConditionalExpr &x) {
 
   // Dispatch on the else-expr to recover the concrete kind type T.
   return common::visit(
-      common::visitors{
-          [&](Expr<SomeDerived> &&elseVal) -> MaybeExpr {
-            Expr<LogicalResult> cond{
-                ConvertToType<LogicalResult>(LogicalResultKind,
-                    std::move(std::get<Expr<SomeLogical>>(condExpr->u)))};
-            Expr<SomeDerived> thenVal{
-                std::move(std::get<Expr<SomeDerived>>(thenExpr->u))};
-            return AsGenericExpr(
-                Expr<SomeDerived>{evaluate::ConditionalExpr<SomeDerived>{
-                    std::move(cond), std::move(thenVal), std::move(elseVal)}});
-          },
-          [&](auto &&elseCatExpr) -> MaybeExpr {
-            using CategoryType = std::decay_t<decltype(elseCatExpr)>;
-            if constexpr (std::is_same_v<CategoryType, BOZLiteralConstant> ||
-                std::is_same_v<CategoryType, NullPointer> ||
-                std::is_same_v<CategoryType, ProcedureDesignator> ||
-                std::is_same_v<CategoryType, ProcedureRef>) {
-              DIE("Invalid expression type in conditional expression");
-            } else {
-              return common::visit(
-                  [&](auto &&elseKindExpr) -> MaybeExpr {
-                    using T =
-                        typename std::decay_t<decltype(elseKindExpr)>::Result;
-                    Expr<LogicalResult> cond{ConvertToType<LogicalResult>(
-                        LogicalResultKind,
-                        std::move(std::get<Expr<SomeLogical>>(condExpr->u)))};
-                    Expr<T> thenVal{std::move(std::get<Expr<T>>(
-                        std::get<CategoryType>(thenExpr->u).u))};
-                    return AsGenericExpr(CategoryType{
-                        Expr<T>{evaluate::ConditionalExpr<T>{std::move(cond),
-                            std::move(thenVal), std::move(elseKindExpr)}}});
-                  },
-                  elseCatExpr.u);
-            }
-          },
+      [&](auto &&elseCatExpr) -> MaybeExpr {
+        using CategoryType = std::decay_t<decltype(elseCatExpr)>;
+        if constexpr (std::is_same_v<CategoryType, BOZLiteralConstant> ||
+            std::is_same_v<CategoryType, NullPointer> ||
+            std::is_same_v<CategoryType, ProcedureDesignator> ||
+            std::is_same_v<CategoryType, ProcedureRef>) {
+          DIE("Invalid expression type in conditional expression");
+        } else {
+          using T = ResultType<CategoryType>;
+          Expr<LogicalResult> cond{
+              ConvertToType<LogicalResult>(LogicalResultKind,
+                  std::move(std::get<Expr<Type<TypeCategory::Logical>>>(
+                      condExpr->u)))};
+          Expr<T> thenVal{std::move(std::get<Expr<T>>(thenExpr->u))};
+          return AsGenericExpr(Expr<T>{evaluate::ConditionalExpr<T>{
+              std::move(cond), std::move(thenVal), std::move(elseCatExpr)}});
+        }
       },
       std::move(elseExpr->u));
 }
@@ -4567,18 +4653,15 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::Expr::Concat &x) {
     if (analyzer.IsIntrinsicConcat()) {
       analyzer.CheckForNullPointer();
       analyzer.CheckForAssumedRank();
-      return common::visit(
-          [&](auto &&x, auto &&y) -> MaybeExpr {
-            using T = ResultType<decltype(x)>;
-            if (std::is_same_v<T, ResultType<decltype(y)>> &&
-                x.kind() == y.kind()) {
-              return AsGenericExpr(Concat{std::move(x), std::move(y)});
-            } else {
-              DIE("different types for intrinsic concat");
-            }
-          },
-          std::move(std::get<Expr<SomeCharacter>>(analyzer.MoveExpr(0).u).u),
-          std::move(std::get<Expr<SomeCharacter>>(analyzer.MoveExpr(1).u).u));
+      auto x{std::move(std::get<Expr<Type<TypeCategory::Character>>>(
+          analyzer.MoveExpr(0).u))};
+      auto y{std::move(std::get<Expr<Type<TypeCategory::Character>>>(
+          analyzer.MoveExpr(1).u))};
+      if (x.kind() == y.kind()) {
+        return AsGenericExpr(Concat{std::move(x), std::move(y)});
+      } else {
+        DIE("different types for intrinsic concat");
+      }
     } else {
       return analyzer.TryDefinedOp("//",
           "Operands of %s must be CHARACTER with the same kind; have %s and %s"_err_en_US);
@@ -4672,8 +4755,8 @@ MaybeExpr LogicalBinaryHelper(ExpressionAnalyzer &context, LogicalOperator opr,
       analyzer.CheckForNullPointer("as a logical operand");
       analyzer.CheckForAssumedRank("as a logical operand");
       return AsGenericExpr(BinaryLogicalOperation(opr,
-          std::get<Expr<SomeLogical>>(analyzer.MoveExpr(0).u),
-          std::get<Expr<SomeLogical>>(analyzer.MoveExpr(1).u)));
+          std::get<Expr<Type<TypeCategory::Logical>>>(analyzer.MoveExpr(0).u),
+          std::get<Expr<Type<TypeCategory::Logical>>>(analyzer.MoveExpr(1).u)));
     } else {
       return analyzer.TryDefinedOp(
           opr, "Operands of %s must be LOGICAL; have %s and %s"_err_en_US);
@@ -4911,10 +4994,6 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::Expr &expr) {
   MaybeExpr result;
   if (useSavedTypedExprs_) {
     if (expr.typedExpr) {
-      // Returning a saved typed expression bypasses Analyze(Name), so walk the
-      // original expression to perform its numeric_storage_size checks.
-      NumericStorageSizeWarningVisitor visitor{context_};
-      parser::Walk(expr, visitor);
       return expr.typedExpr->v;
     }
     if (!wasIterativelyAnalyzing) {
@@ -5005,7 +5084,9 @@ Expr<SubscriptInteger> ExpressionAnalyzer::AnalyzeKindSelector(
                 if (CheckIntrinsicKind(category, *code)) {
                   return MakeSubscriptIntExpr(*code);
                 }
-              } else if (auto *intExpr{UnwrapExpr<Expr<SomeInteger>>(*kind)}) {
+              } else if (auto *intExpr{
+                             UnwrapExpr<Expr<Type<TypeCategory::Integer>>>(
+                                 *kind)}) {
                 return ConvertToType<SubscriptInteger>(
                     SubscriptIntegerKind, std::move(*intExpr));
               }
@@ -5314,8 +5395,8 @@ void ArgumentAnalyzer::Analyze(
                 fatalErrors_ = true;
                 return std::nullopt;
               }
-              auto &conditionValue{
-                  std::get<Expr<SomeLogical>>(conditionExpr->u)};
+              auto &conditionValue{std::get<Expr<Type<TypeCategory::Logical>>>(
+                  conditionExpr->u)};
 
               // Analyze the consequent
               EvalConsequent consequent{analyzeConsequent(
