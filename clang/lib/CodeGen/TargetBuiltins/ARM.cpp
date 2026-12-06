@@ -1410,8 +1410,14 @@ Value *CodeGenFunction::EmitCommonNeonBuiltinExpr(
       llvm::Type *Tys[2] = {Ty, Ops[0]->getType()};
       return EmitNeonCall(CGM.getIntrinsic(Int, Tys), Ops, "vcvtz");
     }
-    // FIXME: ARM uses plain fptoui/fptosi which have UB on out-of-range
-    // values. These should also use saturating intrinsics.
+    // ARM: likewise, VCVT saturates and converts NaN to 0.
+    if (!Builder.getIsFPConstrained()) {
+      llvm::Type *Tys[2] = {Ty, Ops[0]->getType()};
+      return EmitNeonCall(
+          CGM.getIntrinsic(Usgn ? Intrinsic::fptoui_sat : Intrinsic::fptosi_sat,
+                           Tys),
+          Ops, "vcvt");
+    }
     return Usgn ? Builder.CreateFPToUI(Ops[0], Ty, "vcvt")
                 : Builder.CreateFPToSI(Ops[0], Ty, "vcvt");
   }

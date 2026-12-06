@@ -3506,7 +3506,7 @@ uint32x4_t test_vcvtq_n_u32_f32(float32x4_t a) {
 // CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x float> [[A]] to <2 x i32>
 // CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[TMP0]] to <8 x i8>
 // CHECK-NEXT:    [[TMP2:%.*]] = bitcast <8 x i8> [[TMP1]] to <2 x float>
-// CHECK-NEXT:    [[VCVT_I:%.*]] = fptosi <2 x float> [[TMP2]] to <2 x i32>
+// CHECK-NEXT:    [[VCVT_I:%.*]] = call <2 x i32> @llvm.fptosi.sat.v2i32.v2f32(<2 x float> [[TMP2]])
 // CHECK-NEXT:    ret <2 x i32> [[VCVT_I]]
 //
 int32x2_t test_vcvt_s32_f32(float32x2_t a) {
@@ -3519,7 +3519,7 @@ int32x2_t test_vcvt_s32_f32(float32x2_t a) {
 // CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x float> [[A]] to <4 x i32>
 // CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x i32> [[TMP0]] to <16 x i8>
 // CHECK-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x float>
-// CHECK-NEXT:    [[VCVT_I:%.*]] = fptosi <4 x float> [[TMP2]] to <4 x i32>
+// CHECK-NEXT:    [[VCVT_I:%.*]] = call <4 x i32> @llvm.fptosi.sat.v4i32.v4f32(<4 x float> [[TMP2]])
 // CHECK-NEXT:    ret <4 x i32> [[VCVT_I]]
 //
 int32x4_t test_vcvtq_s32_f32(float32x4_t a) {
@@ -3532,7 +3532,7 @@ int32x4_t test_vcvtq_s32_f32(float32x4_t a) {
 // CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x float> [[A]] to <2 x i32>
 // CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[TMP0]] to <8 x i8>
 // CHECK-NEXT:    [[TMP2:%.*]] = bitcast <8 x i8> [[TMP1]] to <2 x float>
-// CHECK-NEXT:    [[VCVT_I:%.*]] = fptoui <2 x float> [[TMP2]] to <2 x i32>
+// CHECK-NEXT:    [[VCVT_I:%.*]] = call <2 x i32> @llvm.fptoui.sat.v2i32.v2f32(<2 x float> [[TMP2]])
 // CHECK-NEXT:    ret <2 x i32> [[VCVT_I]]
 //
 uint32x2_t test_vcvt_u32_f32(float32x2_t a) {
@@ -3545,7 +3545,7 @@ uint32x2_t test_vcvt_u32_f32(float32x2_t a) {
 // CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x float> [[A]] to <4 x i32>
 // CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x i32> [[TMP0]] to <16 x i8>
 // CHECK-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x float>
-// CHECK-NEXT:    [[VCVT_I:%.*]] = fptoui <4 x float> [[TMP2]] to <4 x i32>
+// CHECK-NEXT:    [[VCVT_I:%.*]] = call <4 x i32> @llvm.fptoui.sat.v4i32.v4f32(<4 x float> [[TMP2]])
 // CHECK-NEXT:    ret <4 x i32> [[VCVT_I]]
 //
 uint32x4_t test_vcvtq_u32_f32(float32x4_t a) {
