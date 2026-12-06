@@ -1,5 +1,4 @@
 ; RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -enable-ipra=0 < %s | FileCheck -check-prefix=GCN %s
-; RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -enable-ipra=0 < %s | FileCheck -check-prefix=GCN %s
 
 ; Functions that don't make calls should have constants as its resource usage as no resource information has to be propagated.
 
@@ -437,17 +436,17 @@ define amdgpu_kernel void @usage_external_recurse() #0 {
 }
 
 ; GCN-LABEL: {{^}}direct_recursion_use_stack:
-; GCN: .set .Ldirect_recursion_use_stack.num_vgpr, 41
+; GCN: .set .Ldirect_recursion_use_stack.num_vgpr, 42
 ; GCN: .set .Ldirect_recursion_use_stack.num_agpr, 0
-; GCN: .set .Ldirect_recursion_use_stack.numbered_sgpr, 36
+; GCN: .set .Ldirect_recursion_use_stack.numbered_sgpr, 34
 ; GCN: .set .Ldirect_recursion_use_stack.private_seg_size, 2064
 ; GCN: .set .Ldirect_recursion_use_stack.uses_vcc, 1
 ; GCN: .set .Ldirect_recursion_use_stack.uses_flat_scratch, 0
 ; GCN: .set .Ldirect_recursion_use_stack.has_dyn_sized_stack, 0
 ; GCN: .set .Ldirect_recursion_use_stack.has_recursion, 1
 ; GCN: .set .Ldirect_recursion_use_stack.has_indirect_call, 0
-; GCN: TotalNumSgprs: 40
-; GCN: NumVgprs: 41
+; GCN: TotalNumSgprs: 38
+; GCN: NumVgprs: 42
 ; GCN: ScratchSize: 2064
 define void @direct_recursion_use_stack(i32 %val) #2 {
   %alloca = alloca [512 x i32], align 4, addrspace(5)
@@ -474,8 +473,8 @@ ret:
 ; GCN:  .set .Lusage_direct_recursion.has_dyn_sized_stack, or(0, .Ldirect_recursion_use_stack.has_dyn_sized_stack)
 ; GCN:  .set .Lusage_direct_recursion.has_recursion, or(1, .Ldirect_recursion_use_stack.has_recursion)
 ; GCN:  .set .Lusage_direct_recursion.has_indirect_call, or(0, .Ldirect_recursion_use_stack.has_indirect_call)
-; GCN: TotalNumSgprs: 42
-; GCN: NumVgprs: 41
+; GCN: TotalNumSgprs: 40
+; GCN: NumVgprs: 42
 ; GCN: ScratchSize: 2064
 define amdgpu_kernel void @usage_direct_recursion(i32 %n) #0 {
   call void @direct_recursion_use_stack(i32 %n)
@@ -496,9 +495,9 @@ define amdgpu_kernel void @usage_direct_recursion(i32 %n) #0 {
 ; GCN: NumVgprs: max(43, .Lmulti_stage_recurse1.num_vgpr)
 ; GCN: ScratchSize: 16+max(.Lmulti_stage_recurse1.private_seg_size)
 ; GCN-LABEL: {{^}}multi_stage_recurse1:
-; GCN: .set .Lmulti_stage_recurse1.num_vgpr, max(48, 43)
-; GCN: .set .Lmulti_stage_recurse1.num_agpr, max(0, 0)
-; GCN: .set .Lmulti_stage_recurse1.numbered_sgpr, max(34, 34)
+; GCN: .set .Lmulti_stage_recurse1.num_vgpr, 48
+; GCN: .set .Lmulti_stage_recurse1.num_agpr, 0
+; GCN: .set .Lmulti_stage_recurse1.numbered_sgpr, 34
 ; GCN: .set .Lmulti_stage_recurse1.private_seg_size, 16
 ; GCN: .set .Lmulti_stage_recurse1.uses_vcc, 1
 ; GCN: .set .Lmulti_stage_recurse1.uses_flat_scratch, 0
@@ -551,14 +550,14 @@ define amdgpu_kernel void @usage_multi_stage_recurse(i32 %n) #0 {
 ; GCN: NumVgprs: max(41, .Lmulti_stage_recurse_noattr1.num_vgpr)
 ; GCN: ScratchSize: 16+max(.Lmulti_stage_recurse_noattr1.private_seg_size)
 ; GCN-LABEL: {{^}}multi_stage_recurse_noattr1:
-; GCN: .set .Lmulti_stage_recurse_noattr1.num_vgpr, max(41, 41)
-; GCN: .set .Lmulti_stage_recurse_noattr1.num_agpr, max(0, 0)
-; GCN: .set .Lmulti_stage_recurse_noattr1.numbered_sgpr, max(57, 54)
+; GCN: .set .Lmulti_stage_recurse_noattr1.num_vgpr, 41
+; GCN: .set .Lmulti_stage_recurse_noattr1.num_agpr, 0
+; GCN: .set .Lmulti_stage_recurse_noattr1.numbered_sgpr, 57
 ; GCN: .set .Lmulti_stage_recurse_noattr1.private_seg_size, 16
 ; GCN: .set .Lmulti_stage_recurse_noattr1.uses_vcc, 1
 ; GCN: .set .Lmulti_stage_recurse_noattr1.uses_flat_scratch, 0
 ; GCN: .set .Lmulti_stage_recurse_noattr1.has_dyn_sized_stack, 0
-; GCN: .set .Lmulti_stage_recurse_noattr1.has_recursion, 0
+; GCN: .set .Lmulti_stage_recurse_noattr1.has_recursion, 1
 ; GCN: .set .Lmulti_stage_recurse_noattr1.has_indirect_call, 0
 ; GCN: TotalNumSgprs: 61
 ; GCN: NumVgprs: 41

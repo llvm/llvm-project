@@ -4606,8 +4606,7 @@ define <3 x float> @stofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-NOFP16-GI-NEXT:    shl v0.4h, v0.4h, #8
 ; CHECK-NOFP16-GI-NEXT:    sshr v0.4h, v0.4h, #8
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    sshll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -4621,8 +4620,7 @@ define <3 x float> @stofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-FP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-FP16-GI-NEXT:    shl v0.4h, v0.4h, #8
 ; CHECK-FP16-GI-NEXT:    sshr v0.4h, v0.4h, #8
-; CHECK-FP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-FP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-FP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-FP16-GI-NEXT:    sshll v0.4s, v0.4h, #0
 ; CHECK-FP16-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-FP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -4661,8 +4659,7 @@ define <3 x float> @utofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-NOFP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -4676,8 +4673,7 @@ define <3 x float> @utofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-FP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-FP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-FP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-FP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-FP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-FP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-FP16-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-FP16-GI-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-FP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -6254,8 +6250,9 @@ entry:
 define <2 x half> @utofp_v2i16_v2f16(<2 x i16> %a) {
 ; CHECK-NOFP16-SD-LABEL: utofp_v2i16_v2f16:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    uzp1 v0.4h, v0.4h, v0.4h
-; CHECK-NOFP16-SD-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NOFP16-SD-NEXT:    movi v1.2d, #0x00ffff0000ffff
+; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NOFP16-SD-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v0.4s, v0.4s
 ; CHECK-NOFP16-SD-NEXT:    fcvtn v0.4h, v0.4s
 ; CHECK-NOFP16-SD-NEXT:    ret
@@ -6620,8 +6617,7 @@ define <3 x half> @stofp_v3i8_v3f16(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-NOFP16-GI-NEXT:    shl v0.4h, v0.4h, #8
 ; CHECK-NOFP16-GI-NEXT:    sshr v0.4h, v0.4h, #8
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    sshll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -6670,8 +6666,7 @@ define <3 x half> @utofp_v3i8_v3f16(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-NOFP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]

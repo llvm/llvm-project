@@ -99,12 +99,15 @@ class MipsInst<dag outs, dag ins, string asmstr, list<dag> pattern,
   bit hasForbiddenSlot = 0; // Instruction has a forbidden slot.
   bit hasFCCRegOperand = 0; // Instruction uses $fcc<X> register and is
                             // present in MIPS-I to MIPS-III.
+  bit isCopMove        = 0; // Instruction moves between a GPR and a
+                            // coprocessor register.
 
   // TSFlags layout should be kept in sync with MCTargetDesc/MipsBaseInfo.h.
   let TSFlags{3-0}   = FormBits;
   let TSFlags{4}     = isCTI;
   let TSFlags{5}     = hasForbiddenSlot;
   let TSFlags{6}     = hasFCCRegOperand;
+  let TSFlags{7}     = isCopMove;
 
   let DecoderNamespace = "Mips";
 }
@@ -195,6 +198,13 @@ class MFC3OP_FM<bits<6> op, bits<5> mfmt, bits<3> guest> : StdArch {
   let Inst{10-8}  = guest;
   let Inst{7-3}   = 0;
   let Inst{2-0}   = sel;
+}
+
+class MFC0OP_FM<bits<5> mfmt, bits<3> guest>
+    : MFC3OP_FM<0x10, mfmt, guest> {
+  bits<10> cop0;
+  let rd = cop0{9-5};
+  let sel = cop0{2-0};
 }
 
 class MFC2OP_FM<bits<6> op, bits<5> mfmt> : StdArch {
@@ -422,15 +432,14 @@ class SYNC_FM : StdArch {
 }
 
 class SYNCI_FM : StdArch {
-  // Produced by the mem_simm16 address as reg << 16 | imm (see getMemEncoding).
-  bits<21> addr;
-  bits<5> rs = addr{20-16};
-  bits<16> offset = addr{15-0};
+  // Base register and signed displacement are encoded separately.
+  bits<5> base;
+  bits<16> offset;
 
   bits<32> Inst;
 
   let Inst{31-26} = 0b000001;
-  let Inst{25-21} = rs;
+  let Inst{25-21} = base;
   let Inst{20-16} = 0b11111;
   let Inst{15-0}  = offset;
 }
@@ -718,14 +727,15 @@ class MFC1_FM<bits<5> funct> : StdArch {
 
 class LW_FM<bits<6> op> : StdArch {
   bits<5> rt;
-  bits<21> addr;
+  bits<5> base;
+  bits<16> offset;
 
   bits<32> Inst;
 
   let Inst{31-26} = op;
-  let Inst{25-21} = addr{20-16};
+  let Inst{25-21} = base;
   let Inst{20-16} = rt;
-  let Inst{15-0}  = addr{15-0};
+  let Inst{15-0}  = offset;
 }
 
 class MADDS_FM<bits<3> funct, bits<3> fmt> : StdArch {
@@ -918,10 +928,9 @@ class COP0_TLB_FM<bits<6> op> : StdArch {
 }
 
 class CACHEOP_FM<bits<6> op> : StdArch {
-  bits<21> addr;
   bits<5> hint;
-  bits<5> base = addr{20-16};
-  bits<16> offset = addr{15-0};
+  bits<5> base;
+  bits<16> offset;
 
   bits<32> Inst;
 

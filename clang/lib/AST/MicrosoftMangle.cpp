@@ -35,7 +35,6 @@
 #include "llvm/Support/CRC.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/StringSaver.h"
-#include "llvm/Support/xxhash.h"
 #include <functional>
 #include <optional>
 
@@ -2169,6 +2168,11 @@ void MicrosoftCXXNameMangler::mangleTemplateArgValue(QualType T,
     Error("template argument (value type: fixed point)");
     return;
   }
+
+  case APValue::Reflection: {
+    Error("template argument (value type: reflection)");
+    return;
+  }
   }
 }
 
@@ -2459,9 +2463,12 @@ void MicrosoftCXXNameMangler::mangleAddressSpaceType(QualType T,
   // In the case of a language specific address space:
   // __clang::struct _AS[language_addr_space]<Type>
   // where:
-  //  <language_addr_space> ::= <OpenCL-addrspace> | <CUDA-addrspace>
+  //  <language_addr_space> ::= <OpenCL-addrspace> | <SYCL-addrspace>
+  //                          | <CUDA-addrspace>
   //    <OpenCL-addrspace> ::= "CL" [ "global" | "local" | "constant" |
   //                                "private"| "generic" | "device" | "host" ]
+  //    <SYCL-addrspace> ::= "SY" [ "global" | "local" | "private" | "generic" |
+  //                                "constant" | "device" | "host" ]
   //    <CUDA-addrspace> ::= "CU" [ "device" | "constant" | "shared" ]
   //    Note that the above were chosen to match the Itanium mangling for this.
   //
@@ -2502,6 +2509,27 @@ void MicrosoftCXXNameMangler::mangleAddressSpaceType(QualType T,
       break;
     case LangAS::opencl_generic:
       Extra.mangleSourceName("_ASCLgeneric");
+      break;
+    case LangAS::sycl_global:
+      Extra.mangleSourceName("_ASSYglobal");
+      break;
+    case LangAS::sycl_global_device:
+      Extra.mangleSourceName("_ASSYdevice");
+      break;
+    case LangAS::sycl_global_host:
+      Extra.mangleSourceName("_ASSYhost");
+      break;
+    case LangAS::sycl_local:
+      Extra.mangleSourceName("_ASSYlocal");
+      break;
+    case LangAS::sycl_private:
+      Extra.mangleSourceName("_ASSYprivate");
+      break;
+    case LangAS::sycl_generic:
+      Extra.mangleSourceName("_ASSYgeneric");
+      break;
+    case LangAS::sycl_constant:
+      Extra.mangleSourceName("_ASSYconstant");
       break;
     case LangAS::cuda_device:
       Extra.mangleSourceName("_ASCUdevice");
@@ -2832,6 +2860,12 @@ void MicrosoftCXXNameMangler::mangleType(const BuiltinType *T, Qualifiers,
     mangleArtificialTagType(TagTypeKind::Struct, #Name);                       \
     break;
 #include "clang/Basic/HLSLIntangibleTypes.def"
+
+#define HLSL_PACKED_TYPE(Name, Id, SingletonId)                                \
+  case BuiltinType::Id:                                                        \
+    mangleArtificialTagType(TagTypeKind::Struct, #Name);                       \
+    break;
+#include "clang/Basic/HLSLPackedTypes.def"
 
   case BuiltinType::SveBool:
     Out << "$_CA";
@@ -3771,6 +3805,27 @@ void MicrosoftCXXNameMangler::mangleType(const ConstantMatrixType *T,
 
   Extra.mangleIntegerLiteral(llvm::APSInt::getUnsigned(T->getNumRows()));
   Extra.mangleIntegerLiteral(llvm::APSInt::getUnsigned(T->getNumColumns()));
+
+  mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
+}
+
+void MicrosoftCXXNameMangler::mangleType(const CooperativeMatrixType *T,
+                                         Qualifiers quals, SourceRange Range) {
+  QualType EltTy = T->getElementType();
+
+  llvm::SmallString<64> TemplateMangling;
+  llvm::raw_svector_ostream Stream(TemplateMangling);
+  MicrosoftCXXNameMangler Extra(Context, Stream);
+
+  Stream << "?$";
+
+  Extra.mangleSourceName("__coop_mat");
+  Extra.mangleType(EltTy, Range, QMM_Escape);
+
+  Extra.mangleIntegerLiteral(llvm::APSInt::getUnsigned(T->getScope()));
+  Extra.mangleIntegerLiteral(llvm::APSInt::getUnsigned(T->getNumRows()));
+  Extra.mangleIntegerLiteral(llvm::APSInt::getUnsigned(T->getNumColumns()));
+  Extra.mangleIntegerLiteral(llvm::APSInt::getUnsigned(T->getUse()));
 
   mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
 }

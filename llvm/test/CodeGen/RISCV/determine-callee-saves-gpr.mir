@@ -34,7 +34,6 @@
 
 ---
 name:            csr_modified
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
@@ -71,6 +70,9 @@ body: |
     ; RV64I-ZCMP-NEXT: $x18 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: $x19 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 8, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: csr_modified
@@ -136,13 +138,13 @@ body: |
     ; RV64I-SR-LABEL: name: csr_modified
     ; RV64I-SR: liveins: $x18, $x19
     ; RV64I-SR-NEXT: {{  $}}
-    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_4, implicit $x2, implicit-def $x2, implicit $x18, implicit $x19
+    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_4, implicit $x2, implicit-def $x2, implicit-def dead $x6, implicit-def dead $x7, implicit $x18, implicit $x19
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 48
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x18, -32
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x19, -40
     ; RV64I-SR-NEXT: $x18 = IMPLICIT_DEF
     ; RV64I-SR-NEXT: $x19 = IMPLICIT_DEF
-    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_4, implicit $x2, implicit-def $x2, implicit-def $x18, implicit-def $x19
+    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_4, implicit-def $x6, implicit-def $x7, implicit $x2, implicit-def $x2, implicit-def $x18, implicit-def $x19
     $x18 = IMPLICIT_DEF
     $x19 = IMPLICIT_DEF
     PseudoRET
@@ -150,7 +152,6 @@ body: |
 
 ---
 name:            csr_not_modified
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
@@ -211,7 +212,6 @@ body: |
 
 ---
 name:            calls_unwind_init
-tracksRegLiveness: true
 callsUnwindInit: true
 frameInfo:
   maxCallFrameSize: 0
@@ -300,6 +300,20 @@ body: |
     ; RV64I-ZCMP-NEXT: frame-setup CFI_INSTRUCTION offset $x26, -16
     ; RV64I-ZCMP-NEXT: frame-setup CFI_INSTRUCTION offset $x27, -8
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 15, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x9
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x20
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x21
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x22
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x23
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x24
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x25
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x26
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: calls_unwind_init
@@ -433,7 +447,7 @@ body: |
     ; RV64I-SR-LABEL: name: calls_unwind_init
     ; RV64I-SR: liveins: $x1, $x8, $x9, $x18, $x19, $x20, $x21, $x22, $x23, $x24, $x25, $x26, $x27
     ; RV64I-SR-NEXT: {{  $}}
-    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_12, implicit $x2, implicit-def $x2, implicit $x1, implicit $x8, implicit $x9, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27
+    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_12, implicit $x2, implicit-def $x2, implicit-def dead $x6, implicit-def dead $x7, implicit $x1, implicit $x8, implicit $x9, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 112
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x1, -8
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -16
@@ -448,13 +462,12 @@ body: |
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x25, -88
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x26, -96
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x27, -104
-    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_12, implicit $x2, implicit-def $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_12, implicit-def $x6, implicit-def $x7, implicit $x2, implicit-def $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
     PseudoRET
 ...
 
 ---
 name:            naked_no_saves
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
@@ -481,7 +494,6 @@ body: |
 
 ---
 name:            noreturn_nounwind_still_saves
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
@@ -532,7 +544,6 @@ body: |
 
 ---
 name:            fp_forces_ra_fp
-tracksRegLiveness: true
 frameInfo:
   isFrameAddressTaken: true
   maxCallFrameSize: 0
@@ -579,6 +590,10 @@ body: |
     ; RV64I-ZCMP-NEXT: $x18 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $x2, 32
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 7, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: fp_forces_ra_fp
@@ -634,7 +649,7 @@ body: |
     ; RV64I-SR-LABEL: name: fp_forces_ra_fp
     ; RV64I-SR: liveins: $x1, $x18
     ; RV64I-SR-NEXT: {{  $}}
-    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_3, implicit $x2, implicit-def $x2, implicit $x1, implicit $x8, implicit $x18
+    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_3, implicit $x2, implicit-def $x2, implicit-def dead $x6, implicit-def dead $x7, implicit $x1, implicit $x8, implicit $x18
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 32
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x1, -8
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -16
@@ -643,14 +658,13 @@ body: |
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa $x8, 0
     ; RV64I-SR-NEXT: $x18 = IMPLICIT_DEF
     ; RV64I-SR-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $x2, 32
-    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_3, implicit $x2, implicit-def $x2, implicit-def $x1, implicit-def $x8, implicit-def $x18
+    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_3, implicit-def $x6, implicit-def $x7, implicit $x2, implicit-def $x2, implicit-def $x1, implicit-def $x8, implicit-def $x18
     $x18 = IMPLICIT_DEF
     PseudoRET
 ...
 
 ---
 name:            bp_saves_x9
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
   maxAlignment: 64
@@ -713,6 +727,11 @@ body: |
     ; RV64I-ZCMP-NEXT: $x2 = frame-destroy ADDI $x8, -64
     ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $x2, 64
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 7, 32, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x9
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: bp_saves_x9
@@ -782,7 +801,7 @@ body: |
     ; RV64I-SR-LABEL: name: bp_saves_x9
     ; RV64I-SR: liveins: $x10, $x1, $x18
     ; RV64I-SR-NEXT: {{  $}}
-    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_3, implicit $x2, implicit-def $x2, implicit $x1, implicit $x8, implicit $x9, implicit $x18
+    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_3, implicit $x2, implicit-def $x2, implicit-def dead $x6, implicit-def dead $x7, implicit $x1, implicit $x8, implicit $x9, implicit $x18
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 32
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x1, -8
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -16
@@ -799,14 +818,13 @@ body: |
     ; RV64I-SR-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $x2, 64
     ; RV64I-SR-NEXT: $x2 = frame-destroy ADDI $x2, 32
     ; RV64I-SR-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 32
-    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_3, implicit $x2, implicit-def $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18
+    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_3, implicit-def $x6, implicit-def $x7, implicit $x2, implicit-def $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18
     $x18 = IMPLICIT_DEF
     PseudoRET
 ...
 
 ---
 name:            zcmp_x26_forces_x27
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
@@ -837,6 +855,9 @@ body: |
     ; RV64I-ZCMP-NEXT: frame-setup CFI_INSTRUCTION offset $x27, -8
     ; RV64I-ZCMP-NEXT: $x26 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 15, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x26
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: zcmp_x26_forces_x27
@@ -892,18 +913,17 @@ body: |
     ; RV64I-SR-LABEL: name: zcmp_x26_forces_x27
     ; RV64I-SR: liveins: $x26
     ; RV64I-SR-NEXT: {{  $}}
-    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_11, implicit $x2, implicit-def $x2, implicit $x26
+    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_11, implicit $x2, implicit-def $x2, implicit-def dead $x6, implicit-def dead $x7, implicit $x26
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 96
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x26, -96
     ; RV64I-SR-NEXT: $x26 = IMPLICIT_DEF
-    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_11, implicit $x2, implicit-def $x2, implicit-def $x26
+    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_11, implicit-def $x6, implicit-def $x7, implicit $x2, implicit-def $x2, implicit-def $x26
     $x26 = IMPLICIT_DEF
     PseudoRET
 ...
 
 ---
 name:            save_restore_libcall
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
@@ -996,6 +1016,17 @@ body: |
     ; RV64I-ZCMP-NEXT: $x26 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: $x27 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 15, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x20
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x21
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x22
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x23
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x24
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x25
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x26
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: save_restore_libcall
@@ -1141,7 +1172,7 @@ body: |
     ; RV64I-SR-LABEL: name: save_restore_libcall
     ; RV64I-SR: liveins: $x18, $x19, $x20, $x21, $x22, $x23, $x24, $x25, $x26, $x27
     ; RV64I-SR-NEXT: {{  $}}
-    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_12, implicit $x2, implicit-def $x2, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27
+    ; RV64I-SR-NEXT: $x5 = frame-setup PseudoCALLReg target-flags(riscv-call) &__riscv_save_12, implicit $x2, implicit-def $x2, implicit-def dead $x6, implicit-def dead $x7, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 112
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x18, -32
     ; RV64I-SR-NEXT: frame-setup CFI_INSTRUCTION offset $x19, -40
@@ -1163,7 +1194,7 @@ body: |
     ; RV64I-SR-NEXT: $x25 = IMPLICIT_DEF
     ; RV64I-SR-NEXT: $x26 = IMPLICIT_DEF
     ; RV64I-SR-NEXT: $x27 = IMPLICIT_DEF
-    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_12, implicit $x2, implicit-def $x2, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-SR-NEXT: frame-destroy PseudoTAIL target-flags(riscv-call) &__riscv_restore_12, implicit-def $x6, implicit-def $x7, implicit $x2, implicit-def $x2, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
     $x18 = IMPLICIT_DEF
     $x19 = IMPLICIT_DEF
     $x20 = IMPLICIT_DEF
@@ -1179,7 +1210,6 @@ body: |
 
 ---
 name:            interrupt_saves_caller_saved
-tracksRegLiveness: true
 frameInfo:
   maxCallFrameSize: 0
 machineFunctionInfo:
