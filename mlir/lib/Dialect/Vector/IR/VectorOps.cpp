@@ -560,11 +560,6 @@ struct VectorInlinerInterface : public DialectInlinerInterface {
 } // namespace
 
 void VectorDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Vector/IR/VectorOps.cpp.inc"
-      >();
-
   addInterfaces<VectorInlinerInterface>();
 
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LoadOp, StoreOp,
@@ -1421,6 +1416,8 @@ ContractionOp::getDefaultUnrollTargetShape() {
 ///    %e = vector.contract %a, %b, %d: ...
 /// ```
 ///
+/// The contract must have the `add` kind.
+///
 /// Return null if the canonicalization does not apply.
 // TODO: This should be a folding of Add into Contract in core but while they
 // live in different dialects, it is not possible without unnatural
@@ -1436,16 +1433,19 @@ struct CanonicalizeContractAdd : public OpRewritePattern<AddOpType> {
       vector::ContractionOp contractionOp =
           dyn_cast_or_null<vector::ContractionOp>(
               maybeContraction.getDefiningOp());
-      if (!contractionOp)
+      if (!contractionOp || !contractionOp.isAddKind())
         return vector::ContractionOp();
       if (auto maybeZero = dyn_cast_or_null<arith::ConstantOp>(
               contractionOp.getAcc().getDefiningOp())) {
         if (maybeZero.getValue() ==
             rewriter.getZeroAttr(contractionOp.getAcc().getType())) {
-          IRMapping bvm;
-          bvm.map(contractionOp.getAcc(), otherOperand);
+          // Replace only the accumulator. An input may use the same zero
+          // value.
           auto newContraction =
-              cast<vector::ContractionOp>(rewriter.clone(*contractionOp, bvm));
+              cast<vector::ContractionOp>(rewriter.clone(*contractionOp));
+          rewriter.modifyOpInPlace(newContraction, [&]() {
+            newContraction.getAccMutable().set(otherOperand);
+          });
           rewriter.replaceOp(addOp, newContraction.getResult());
           return newContraction;
         }
@@ -5266,6 +5266,10 @@ verifyTransferOp(VectorTransferOpInterface op, ShapedType shapedType,
   DataLayout dataLayout = DataLayout::closest(op);
   if (auto vectorElementType = llvm::dyn_cast<VectorType>(elementType)) {
     // Memref or tensor has vector element type.
+    if (vectorElementType.getElementType() != vectorType.getElementType())
+      return op->emitOpError(
+          "requires source and vector element types to match");
+
     unsigned sourceVecSize =
         dataLayout.getTypeSizeInBits(vectorElementType.getElementType()) *
         vectorElementType.getShape().back();
@@ -5292,6 +5296,10 @@ verifyTransferOp(VectorTransferOpInterface op, ShapedType shapedType,
       return op->emitOpError("does not support masks with vector element type");
   } else {
     // Memref or tensor has scalar element type.
+    if (elementType != vectorType.getElementType())
+      return op->emitOpError(
+          "requires source and vector element types to match");
+
     unsigned minorSize =
         vectorType.getRank() == 0 ? 1 : vectorType.getShape().back();
     unsigned resultVecSize =
@@ -6048,7 +6056,8 @@ static LogicalResult foldReadInitWrite(TransferWriteOp write,
   if (read.hasOutOfBoundsDim() || write.hasOutOfBoundsDim())
     return failure();
   // Masked transfers have padding/select semantics and are not identity folds.
-  if (read.getMask() || write.getMask())
+  // This includes a write under an enclosing vector.mask.
+  if (read.getMask() || write.getMask() || write.isMasked())
     return failure();
   // Tensor types must be the same.
   if (read.getBase().getType() != rankedTensorType)
@@ -6691,11 +6700,16 @@ public:
   using Base::Base;
   LogicalResult matchAndRewrite(GatherOp op,
                                 PatternRewriter &rewriter) const override {
-    if (!isa<MemRefType>(op.getBase().getType()))
+    auto memRefTy = dyn_cast<MemRefType>(op.getBase().getType());
+    if (!memRefTy)
       return rewriter.notifyMatchFailure(op, "base must be of memref type");
 
     if (failed(isZeroBasedContiguousSeq(op.getIndices())))
       return failure();
+
+    if (!isValidLoadStoreMemRefLayout(op.getVectorType(), memRefTy))
+      return rewriter.notifyMatchFailure(
+          op, "most minor memref dim must have unit stride");
 
     rewriter.replaceOpWithNewOp<MaskedLoadOp>(op, op.getType(), op.getBase(),
                                               op.getOffsets(), op.getMask(),
@@ -6790,11 +6804,16 @@ public:
                                 PatternRewriter &rewriter) const override {
     // Fold only for memrefs: the replacement uses maskedstore, which does not
     // support tensor bases. Tensor cases intentionally bail out.
-    if (!isa<MemRefType>(op.getBase().getType()))
+    auto memRefTy = dyn_cast<MemRefType>(op.getBase().getType());
+    if (!memRefTy)
       return failure();
 
     if (failed(isZeroBasedContiguousSeq(op.getIndices())))
       return failure();
+
+    if (!isValidLoadStoreMemRefLayout(op.getVectorType(), memRefTy))
+      return rewriter.notifyMatchFailure(
+          op, "most minor memref dim must have unit stride");
 
     rewriter.replaceOpWithNewOp<MaskedStoreOp>(
         op, op.getBase(), op.getOffsets(), op.getMask(), op.getValueToStore());
