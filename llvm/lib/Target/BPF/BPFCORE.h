@@ -74,9 +74,6 @@ public:
     static AmaRelocation decode(StringRef Name);
   };
 
-  /// llvm.bpf.passthrough builtin seq number
-  static uint32_t SeqNum;
-
   /// Insert a bpf passthrough builtin function.
   static Instruction *insertPassThrough(Module *M, BasicBlock *BB,
                                         Instruction *Input,
