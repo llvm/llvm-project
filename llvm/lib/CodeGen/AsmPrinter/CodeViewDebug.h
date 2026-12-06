@@ -115,6 +115,9 @@ private:
 
   const DICompileUnit *TheCU = nullptr;
 
+  DebuggerKind DebuggerTuning = DebuggerKind::Default;
+  bool UseAliasRecords = false;
+
   /// The AsmPrinter used for emitting compiler metadata. When only compiler
   /// info is being emitted, DebugHandlerBase::Asm may be null.
   AsmPrinter *CompilerInfoAsm = nullptr;

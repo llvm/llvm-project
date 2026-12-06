@@ -80,6 +80,10 @@ static cl::opt<bool> UseTagRecord2(
     cl::desc(
         "Use the *2 versions for tag records in CodeView (LF_CLASS2, etc.)"),
     cl::init(false));
+static cl::opt<bool>
+    UseAliasRecordsOpt("use-codeview-alias-records", cl::Hidden,
+                       cl::desc("Use the LF_ALIAS record for typedefs"),
+                       cl::init(false));
 
 namespace {
 class CVMCAdapter : public CodeViewRecordStreamer {
@@ -144,7 +148,10 @@ static CPUType mapArchToCVCPUType(Triple::ArchType Type) {
 }
 
 CodeViewDebug::CodeViewDebug(AsmPrinter *AP)
-    : DebugHandlerBase(AP), OS(*Asm->OutStreamer), TypeTable(Allocator) {}
+    : DebugHandlerBase(AP), OS(*Asm->OutStreamer), TypeTable(Allocator),
+      DebuggerTuning(MMI->getModule()->getDebuggerTuning()),
+      UseAliasRecords(DebuggerTuning == DebuggerKind::LLDB ||
+                      UseAliasRecordsOpt) {}
 
 StringRef CodeViewDebug::getFullFilepath(const DIFile *File) {
   std::string &Filepath = FileToFilepathMap[File];
@@ -1789,10 +1796,14 @@ void CodeViewDebug::addToUDTs(const DIType *Ty) {
   std::string FullyQualifiedName =
       formatNestedName(ParentScopeNames, getPrettyScopeName(Ty));
 
+  const DIType *UnderlyingTy = Ty;
+  if (UnderlyingTy->getTag() == dwarf::DW_TAG_typedef)
+    UnderlyingTy = cast<DIDerivedType>(UnderlyingTy)->getBaseType();
+
   if (ClosestSubprogram == nullptr) {
-    GlobalUDTs.emplace_back(std::move(FullyQualifiedName), Ty);
+    GlobalUDTs.emplace_back(std::move(FullyQualifiedName), UnderlyingTy);
   } else if (ClosestSubprogram == CurrentSubprogram) {
-    LocalUDTs.emplace_back(std::move(FullyQualifiedName), Ty);
+    LocalUDTs.emplace_back(std::move(FullyQualifiedName), UnderlyingTy);
   }
 
   // TODO: What if the ClosestSubprogram is neither null or the current
@@ -1866,6 +1877,12 @@ TypeIndex CodeViewDebug::lowerTypeAlias(const DIDerivedType *Ty) {
   if (UnderlyingTypeIndex == TypeIndex(SimpleTypeKind::UInt16Short) &&
       TypeName == "wchar_t")
     return TypeIndex(SimpleTypeKind::WideCharacter);
+
+  if (UseAliasRecords) {
+    std::string QualName = getFullyQualifiedName(Ty);
+    AliasRecord AR(UnderlyingTypeIndex, QualName);
+    return TypeTable.writeLeafType(AR);
+  }
 
   return UnderlyingTypeIndex;
 }
@@ -2803,7 +2820,13 @@ CodeViewDebug::lowerRecordFieldList(const DICompositeType *Ty) {
 
   // Create nested classes.
   for (const DIType *Nested : Info.NestedTypes) {
-    NestedTypeRecord R(getTypeIndex(Nested), Nested->getName());
+    const DIType *Ty = Nested;
+    // For nested typedefs, use the base type here. This matches what MSVC does
+    // with '/d1typeAliasDebugRecords'.
+    if (Ty->getTag() == dwarf::DW_TAG_typedef)
+      Ty = cast<DIDerivedType>(Ty)->getBaseType();
+
+    NestedTypeRecord R(getTypeIndex(Ty), Nested->getName());
     ContinuationBuilder.writeMemberType(R);
     MemberCount++;
   }
@@ -2878,13 +2901,17 @@ TypeIndex CodeViewDebug::getCompleteTypeIndex(const DIType *Ty) {
   if (!Ty)
     return TypeIndex::Void();
 
-  // Look through typedefs when getting the complete type index. Call
-  // getTypeIndex on the typdef to ensure that any UDTs are accumulated and are
-  // emitted only once.
-  if (Ty->getTag() == dwarf::DW_TAG_typedef)
-    (void)getTypeIndex(Ty);
-  while (Ty->getTag() == dwarf::DW_TAG_typedef)
-    Ty = cast<DIDerivedType>(Ty)->getBaseType();
+  if (Ty->getTag() == dwarf::DW_TAG_typedef) {
+    // In all cases, getTypeIndex needs to be called to emit potential S_UDTs.
+    // When alias records are not used, look through the typedef and return the
+    // complete class record.
+    TypeIndex Idx = getTypeIndex(Ty);
+    if (UseAliasRecords)
+      return Idx;
+
+    while (Ty->getTag() == dwarf::DW_TAG_typedef)
+      Ty = cast<DIDerivedType>(Ty)->getBaseType();
+  }
 
   // If this is a non-record type, the complete type index is the same as the
   // normal type index. Just call getTypeIndex.
@@ -3370,7 +3397,6 @@ void CodeViewDebug::emitDebugInfoForUDTs(
 #endif
   for (const auto &UDT : UDTs) {
     const DIType *T = UDT.second;
-    assert(shouldEmitUdt(T));
     MCSymbol *UDTRecordEnd = beginSymbolRecord(SymbolKind::S_UDT);
     OS.AddComment("Type");
     OS.emitInt32(getCompleteTypeIndex(T).getIndex());
