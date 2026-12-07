@@ -1,0 +1,40 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv79 \
+# RUN:   -mattr=+hvx-length128b,+hvxv79 -run-pass=global-schedV2 \
+# RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s
+#
+# "v8 = vaddw(v0,v6)" reads the load and the low half of "w3 = vcombine(v10,v11)"
+# from the packet before it. The two-load .cur bypass moves the loop-invariant
+# combine into bb.0 (lastChanceGlobalPullup), with a copy at the end of the
+# loop, and pulls the vaddw into the load's packet as a .cur consumer.
+# CHECK-LABEL: name: lcgp_bypass
+# CHECK: bb.0:
+# CHECK: $w3 = V6_vcombine renamable $v10, renamable $v11
+# CHECK: bb.1:
+# CHECK: V6_vL32b_cur_pi
+# CHECK-NEXT: $v8 = V6_vaddw internal killed renamable $v0
+# CHECK: $w3 = V6_vcombine renamable $v10, renamable $v11
+# CHECK-NEXT: ENDLOOP0
+---
+name: lcgp_bypass
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $v10, $v11, $v12, $v13, $p0, $w3, $r31
+    renamable $r8 = A2_tfrsi 8
+    J2_loop0r %bb.1, killed renamable $r8, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+  bb.1:
+    successors: %bb.2(0x04000000), %bb.1(0x7c000000)
+    liveins: $r0, $v10, $v11, $v12, $v13, $r31
+    BUNDLE implicit-def $v0, implicit-def $r0, implicit-def $w3, implicit $r0, implicit $v10, implicit $v11 {
+      renamable $v0, renamable $r0 = V6_vL32b_pi killed renamable $r0, 128 :: (load (s1024))
+      renamable $w3 = V6_vcombine renamable $v10, renamable $v11
+    }
+    renamable $v8 = V6_vaddw killed renamable $v0, renamable $v6
+    renamable $w3 = V6_vcombine renamable $v12, renamable $v13
+    renamable $v9 = V6_vaddw killed renamable $v8, renamable $v7
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit killed $sa0, implicit $lc0
+  bb.2:
+    liveins: $v9, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $v9
+...
