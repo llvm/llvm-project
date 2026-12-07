@@ -92,9 +92,6 @@ inline void GenerateUnsigned(const Descriptor &harvest) {
       UINT next{static_cast<UINT>(GetNextBits())};
       if constexpr (words > 1) {
         // Keep the first word whole and take the low bits of the last one.
-        // Consecutive words are correlated, so truncating the first word, or
-        // taking the high bits of the last, makes values repeat about twice
-        // as often as they should.
         for (std::size_t k{1}; k < words; ++k) {
           int takeBits{k + 1 < words ? rangeBits : lastBits};
           next <<= takeBits;
