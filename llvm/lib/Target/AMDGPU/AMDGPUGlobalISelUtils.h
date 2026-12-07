@@ -26,7 +26,7 @@ class RegisterBankInfo;
 namespace AMDGPU {
 
 bool onlyDivergentPHIUse(Register Reg, const MachineRegisterInfo &MRI,
-                             const MachineUniformityInfo &MUI);
+                         const MachineUniformityInfo &MUI);
 
 /// Return whether div.fmas can use ordinary FMA without changing denormals.
 bool isUnscaledIEEEDivFmas(const MachineInstr &MI,
@@ -59,7 +59,7 @@ void buildReadAnyLane(MachineIRBuilder &B, Register SgprDst, Register VgprSrc,
                       const RegisterBankInfo &RBI);
 void buildReadFirstLane(MachineIRBuilder &B, Register SgprDst, Register VgprSrc,
                         const RegisterBankInfo &RBI);
-}
-}
+} // namespace AMDGPU
+} // namespace llvm
 
 #endif
