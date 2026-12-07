@@ -52,6 +52,7 @@
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
+#include "llvm/CodeGen/MachineFunctionPrinterPass.h"
 #include "llvm/CodeGen/MachineLICM.h"
 #include "llvm/CodeGen/MachineLateInstrsCleanup.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
@@ -72,6 +73,7 @@
 #include "llvm/CodeGen/RegAllocEvictionAdvisor.h"
 #include "llvm/CodeGen/RegAllocFast.h"
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RegUsageInfoCollector.h"
 #include "llvm/CodeGen/RegUsageInfoPropagate.h"
 #include "llvm/CodeGen/RegisterCoalescerPass.h"
@@ -637,9 +639,10 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
   // FinalizeISel.
   addMachineFunctionPass(FinalizeISelPass(), PMW);
 
-  // // Print the instruction selected machine code...
-  // printAndVerify("After Instruction Selection");
-
+  // Print the instruction selected machine code...
+  if (Opt.PrintAfterISel)
+    addMachineFunctionPass(
+        MachineFunctionPrinterPass(dbgs(), "After Instruction Selection"), PMW);
   return Error::success();
 }
 
@@ -906,6 +909,9 @@ Error CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
   // Finally rewrite virtual registers.
   addMachineFunctionPass(VirtRegRewriterPass(), PMW);
 
+  // Regalloc scoring for ML-driven eviction - noop except when learning a new
+  // eviction policy.
+  addMachineFunctionPass(RegAllocScoringPass(), PMW);
   return Error::success();
 }
 

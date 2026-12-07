@@ -496,7 +496,8 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
     if (match(&R,
               m_WideActiveLaneMask(m_VPValue(), m_VPValue(), m_VPValue()))) {
       auto *ALM = cast<VPInstruction>(&R);
-      ALM->setOperand(2, getConstantInt(UF));
+      ALM->setOperand(
+          2, Plan.getConstantInt(ALM->getOperand(2)->getScalarType(), UF));
       continue;
     }
 
@@ -963,8 +964,7 @@ static void replicateReplicateRegionsByVF(VPlan &Plan, ElementCount VF,
 }
 
 void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
-  Type *IdxTy = IntegerType::get(
-      Plan.getScalarHeader()->getIRBasicBlock()->getContext(), 32);
+  Type *IdxTy = Type::getInt64Ty(Plan.getContext());
 
   if (Plan.hasScalarVFOnly()) {
     // When Plan is only unrolled by UF, replicating by VF amounts to dissolving
