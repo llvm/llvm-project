@@ -925,6 +925,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                    InsertVectorEltPred, typeIs(2, sXLen)))
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
+
   LegalityPredicate ExtractVectorEltPred = [=](const LegalityQuery &Query) {
     LLT VecTy = Query.Types[1];
     LLT EltTy = VecTy.getElementType();
@@ -1587,7 +1588,7 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   Register Vec = EVE.getVectorReg();
   Register Idx = EVE.getIndexReg();
   LLT VecTy = MRI.getType(Vec);
-  const LLT XLenTy(STI.getXLenVT());
+  const LLT XLenTy = LLT::integer(STI.getXLen());
 
   // Slide the requested element down to element 0, using a VL of 1 to avoid
   // processing more elements than needed. If the index is 0, the element is
