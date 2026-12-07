@@ -246,15 +246,13 @@ class ProfileAnnotatorImpl final {
   bool allNonColdSelectsHaveProfile() const {
     for (const auto &BB : F) {
       if (getBBInfo(BB).getCount() > 0) {
-        for (const auto &I : BB) {
-          if (const auto *SI = dyn_cast<SelectInst>(&I)) {
-            if (const auto *Inst = CtxProfAnalysis::getSelectInstrumentation(
-                    *const_cast<SelectInst *>(SI))) {
-              auto Index = Inst->getIndex()->getZExtValue();
-              assert(Index < Counters.size());
-              if (Counters[Index] == 0)
-                return false;
-            }
+        for (const SelectInst &SI : make_isa_range<SelectInst>(BB)) {
+          if (const auto *Inst = CtxProfAnalysis::getSelectInstrumentation(
+                  const_cast<SelectInst &>(SI))) {
+            auto Index = Inst->getIndex()->getZExtValue();
+            assert(Index < Counters.size());
+            if (Counters[Index] == 0)
+              return false;
           }
         }
       }
@@ -558,10 +556,10 @@ InstrProfCallsite *CtxProfAnalysis::getCallsiteInstrumentation(CallBase &CB) {
 }
 
 InstrProfIncrementInst *CtxProfAnalysis::getBBInstrumentation(BasicBlock &BB) {
-  for (auto &I : BB)
-    if (auto *Incr = dyn_cast<InstrProfIncrementInst>(&I))
-      if (!isa<InstrProfIncrementInstStep>(&I))
-        return Incr;
+  for (InstrProfIncrementInst &Incr :
+       make_isa_range<InstrProfIncrementInst>(BB))
+    if (!isa<InstrProfIncrementInstStep>(Incr))
+      return &Incr;
   return nullptr;
 }
 
