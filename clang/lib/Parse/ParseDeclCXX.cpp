@@ -17,6 +17,7 @@
 #include "clang/Basic/Attributes.h"
 #include "clang/Basic/CharInfo.h"
 #include "clang/Basic/DiagnosticParse.h"
+#include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/TokenKinds.h"
 #include "clang/Lex/LiteralSupport.h"
@@ -2206,8 +2207,11 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
     // Don't pass down template parameter lists if this is just a tag
     // reference.  For example, we don't need the template parameters here:
     //   template <class T> class A *makeA(T t);
+    // An unnamed class cannot be a class template either.  If a declarator
+    // follows the class body, the template-head belongs to a variable template
+    // and Sema diagnoses the type definition.
     MultiTemplateParamsArg TParams;
-    if (TUK != TagUseKind::Reference && TemplateParams)
+    if (TUK != TagUseKind::Reference && TemplateParams && Name)
       TParams =
           MultiTemplateParamsArg(&(*TemplateParams)[0], TemplateParams->size());
 
@@ -2300,11 +2304,30 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
   //   In a template-declaration which defines a class, no declarator
   //   is permitted.
   //
+  // An unnamed class cannot be a class template.  If a declarator follows, the
+  // class is the type of a variable template and Sema diagnoses the definition;
+  // if there is none, this is an anonymous class template definition.
+  bool AnonymousClassTemplate =
+      TUK == TagUseKind::Definition && !Name && !TemplateId &&
+      TemplateInfo.Kind == ParsedTemplateKind::Template;
+  bool HasFollowingDeclarator = Tok.isOneOf(
+      tok::identifier, tok::star, tok::amp, tok::ampamp, tok::l_paren,
+      tok::annot_cxxscope, tok::kw_const, tok::kw_volatile, tok::kw_restrict);
+  if (AnonymousClassTemplate && !HasFollowingDeclarator) {
+    if (TemplateInfo.TemplateParams && !TemplateInfo.TemplateParams->empty())
+      Diag(TemplateInfo.TemplateParams->front()->getTemplateLoc(),
+           diag::err_template_unnamed_class);
+    DS.SetTypeSpecError();
+    return;
+  }
+
   // After a type-specifier, we don't expect a semicolon. This only happens in
   // C, since definitions are not permitted in this context in C++.
   if (TUK == TagUseKind::Definition &&
+      !(AnonymousClassTemplate && HasFollowingDeclarator) &&
       (getLangOpts().CPlusPlus || !isTypeSpecifier(DSC)) &&
-      (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate || !isValidAfterTypeSpecifier(false))) {
+      (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate ||
+       !isValidAfterTypeSpecifier(false))) {
     if (Tok.isNot(tok::semi)) {
       const PrintingPolicy &PPol = Actions.getASTContext().getPrintingPolicy();
       ExpectAndConsume(tok::semi, diag::err_expected_after,
