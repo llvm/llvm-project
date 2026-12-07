@@ -37,12 +37,70 @@ TEST(ParseNormalizedArchString, RejectsInvalidBaseISA) {
   }
 }
 
+TEST(ParseNormalizedArchString, RejectsConflictingBaseISAs) {
+  for (StringRef Input : {"rv32i2p0_e2p0", "rv64i2p1_m2p0_e2p0"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "conflicting base ISAs 'i' and 'e'");
+  }
+  for (StringRef Input : {"rv32e2p0_i2p0", "rv64e2p0_m2p0_i2p1"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "conflicting base ISAs 'e' and 'i'");
+  }
+  for (StringRef Input : {"rv32y0p911_i2p1", "rv64y0p911_m2p0_i2p1"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "conflicting base ISAs 'y' and 'i'");
+  }
+  for (StringRef Input : {"rv32y0p911_e2p0", "rv64y0p911_m2p0_e2p0"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "conflicting base ISAs 'y' and 'e'");
+  }
+  for (StringRef Input : {"rv32i2p0_y0p911", "rv32i2p0_m2p0_y1p0"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "conflicting base ISAs 'i' and 'y'");
+  }
+  for (StringRef Input : {"rv32e2p0_y0p911", "rv64e2p0_m2p0_y0p911"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "conflicting base ISAs 'e' and 'y'");
+  }
+}
+
 TEST(ParseNormalizedArchString, RejectsMalformedInputs) {
   for (StringRef Input : {"rv64e2p", "rv32i", "rv64ip1"}) {
     EXPECT_EQ(
         toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
         "extension lacks version in expected format");
   }
+
+  for (StringRef Input : {"rv32im2p0", "rv32i2p0_im2p0"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "base ISA 'i' is missing version number");
+  }
+
+  for (StringRef Input : {"rv64ea2p0", "rv32i2p0_em2p0"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "base ISA 'e' is missing version number");
+  }
+
+  for (StringRef Input : {"rv64ya2p0", "rv32i2p0_ym2p0"}) {
+    EXPECT_EQ(
+        toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
+        "base ISA 'y' is missing version number");
+  }
+
+  EXPECT_EQ(toString(RISCVISAInfo::parseNormalizedArchString("rv32i2p0_ma2p0")
+                         .takeError()),
+            "extension 'm' is missing version number");
+  EXPECT_EQ(toString(RISCVISAInfo::parseNormalizedArchString("rv64i2p0_fd2p0")
+                         .takeError()),
+            "extension 'f' is missing version number");
 
   for (StringRef Input : {"rv64i2p0_", "rv32i2p0__a2p0"}) {
     EXPECT_EQ(
@@ -89,6 +147,10 @@ TEST(ParseNormalizedArchString, DuplicateExtension) {
         toString(RISCVISAInfo::parseNormalizedArchString(Input).takeError()),
         "duplicate extension 'a'");
   }
+  EXPECT_EQ(
+      toString(RISCVISAInfo::parseNormalizedArchString("rv64y0p911_y0p911")
+                   .takeError()),
+      "duplicate extension 'y'");
 }
 
 TEST(ParseNormalizedArchString, AcceptsValidBaseISAsAndSetsXLen) {
@@ -108,6 +170,17 @@ TEST(ParseNormalizedArchString, AcceptsValidBaseISAsAndSetsXLen) {
               (RISCVISAUtils::ExtensionVersion{2, 0}));
   EXPECT_EQ(InfoRV32E.getXLen(), 32U);
 
+  auto MaybeRV32Y = RISCVISAInfo::parseNormalizedArchString("rv32y0p911");
+  ASSERT_THAT_EXPECTED(MaybeRV32Y, Succeeded());
+  RISCVISAInfo &InfoRV32Y = **MaybeRV32Y;
+  EXPECT_EQ(InfoRV32Y.getExtensions().size(), 2UL);
+  EXPECT_TRUE(InfoRV32Y.getExtensions().at("i") ==
+              (RISCVISAUtils::ExtensionVersion{2, 1}));
+  EXPECT_TRUE(InfoRV32Y.getExtensions().at("y") ==
+              (RISCVISAUtils::ExtensionVersion{0, 911}));
+  EXPECT_EQ(InfoRV32Y.getXLen(), 32U);
+  EXPECT_EQ(InfoRV32Y.toString(), "rv32y0p911");
+
   auto MaybeRV64I = RISCVISAInfo::parseNormalizedArchString("rv64i2p0");
   ASSERT_THAT_EXPECTED(MaybeRV64I, Succeeded());
   RISCVISAInfo &InfoRV64I = **MaybeRV64I;
@@ -123,6 +196,17 @@ TEST(ParseNormalizedArchString, AcceptsValidBaseISAsAndSetsXLen) {
   EXPECT_TRUE(InfoRV64E.getExtensions().at("e") ==
               (RISCVISAUtils::ExtensionVersion{2, 0}));
   EXPECT_EQ(InfoRV64E.getXLen(), 64U);
+
+  auto MaybeRV64Y = RISCVISAInfo::parseNormalizedArchString("rv64y0p911");
+  ASSERT_THAT_EXPECTED(MaybeRV64Y, Succeeded());
+  RISCVISAInfo &InfoRV64Y = **MaybeRV64Y;
+  EXPECT_EQ(InfoRV64Y.getExtensions().size(), 2UL);
+  EXPECT_TRUE(InfoRV64Y.getExtensions().at("i") ==
+              (RISCVISAUtils::ExtensionVersion{2, 1}));
+  EXPECT_TRUE(InfoRV64Y.getExtensions().at("y") ==
+              (RISCVISAUtils::ExtensionVersion{0, 911}));
+  EXPECT_EQ(InfoRV64Y.getXLen(), 64U);
+  EXPECT_EQ(InfoRV64Y.toString(), "rv64y0p911");
 }
 
 TEST(ParseNormalizedArchString, AcceptsArbitraryExtensionsAndVersions) {
@@ -157,10 +241,10 @@ TEST(ParseNormalizedArchString, UpdatesFLenMinVLenMaxELen) {
 
 TEST(ParseNormalizedArchString, AcceptsUnknownMultiletter) {
   auto MaybeISAInfo = RISCVISAInfo::parseNormalizedArchString(
-      "rv64i2p0_f2p0_d2p0_zicsr2p0_ykk1p0");
+      "rv64i2p0_f2p0_d2p0_zicsr2p0_wkk1p0");
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
   RISCVISAInfo &Info = **MaybeISAInfo;
-  EXPECT_EQ(Info.toString(), "rv64i2p0_f2p0_d2p0_zicsr2p0_ykk1p0");
+  EXPECT_EQ(Info.toString(), "rv64i2p0_f2p0_d2p0_zicsr2p0_wkk1p0");
 }
 
 TEST(ParseArchString, RejectsInvalidChars) {
@@ -201,44 +285,50 @@ TEST(ParseArchString, RejectsInvalidBaseISA) {
         toString(RISCVISAInfo::parseArchString(Input, true, false).takeError()),
         "invalid standard user-level extension 'e'");
   }
-  for (StringRef Input : {"rv32y0p910i", "rv64y0p910i"}) {
+  for (StringRef Input : {"rv32y0p911i", "rv64y0p911i"}) {
     EXPECT_EQ(toString(RISCVISAInfo::parseArchString(Input, true).takeError()),
               "invalid standard user-level extension 'i'");
   }
-  for (StringRef Input : {"rv32y0p910e", "rv64y0p910e"}) {
+  for (StringRef Input : {"rv32y0p911e", "rv64y0p911e"}) {
     EXPECT_EQ(toString(RISCVISAInfo::parseArchString(Input, true).takeError()),
               "invalid standard user-level extension 'e'");
   }
 }
 
 TEST(ParseArchString, RejectsInvalidYPosition) {
-  // y in non-first position is rejected.
+  // 'y' is only allowed as a base ISA ('rv32y' or 'rv64y'). Anything else
+  // should be rejected as an invalid extension.
   for (StringRef Input :
-       {"rv32ey0p910", "rv64ey0p910", "rv32iy0p910", "rv64iy0p910"}) {
+       {"rv32ey0p911", "rv64ey0p911", "rv32iy0p911", "rv64iy0p911",
+        "rv32gy0p911", "rv64gy0p911", "rv32imy0p911", "rv64imy0p911",
+        "rv32i2p1_y0p911", "rv32i_m_y0p911", "rv64y0p911_y0p911"}) {
     EXPECT_EQ(toString(RISCVISAInfo::parseArchString(Input, true).takeError()),
               "invalid standard user-level extension 'y'");
   }
-  for (StringRef Input : {"rv32ey", "rv64ey", "rv32iy", "rv64iy"}) {
+  for (StringRef Input : {"rv32ey", "rv64ey", "rv32iy", "rv64iy", "rv32gy",
+                          "rv64gy", "rv32imy", "rv64imy", "rv32yy", "rv64yy"}) {
     EXPECT_EQ(
         toString(RISCVISAInfo::parseArchString(Input, true, false).takeError()),
         "invalid standard user-level extension 'y'");
   }
 }
 
-TEST(ParseArchString, MissingBaseISA) {
+TEST(ParseArchString, AcceptsRVYBaseISA) {
   // With version check enabled (default), we must specify the version for
   // experimental extension 'y'.
-  auto MaybeRV32Y = RISCVISAInfo::parseArchString("rv32y0p910", true);
+  auto MaybeRV32Y = RISCVISAInfo::parseArchString("rv32y0p911", true);
   ASSERT_THAT_EXPECTED(MaybeRV32Y, Succeeded());
   RISCVISAInfo &InfoRV32Y = **MaybeRV32Y;
   const auto &ExtsRV32Y = InfoRV32Y.getExtensions();
   EXPECT_EQ(ExtsRV32Y.size(), 2UL); // i, y
   EXPECT_TRUE(ExtsRV32Y.at("i") == (RISCVISAUtils::ExtensionVersion{2, 1}));
-  EXPECT_TRUE(ExtsRV32Y.at("y") == (RISCVISAUtils::ExtensionVersion{0, 910}));
+  EXPECT_TRUE(ExtsRV32Y.at("y") == (RISCVISAUtils::ExtensionVersion{0, 911}));
   EXPECT_EQ(InfoRV32Y.getXLen(), 32U);
+  EXPECT_EQ(InfoRV32Y.toString(), "rv32y0p911");
 
-  // rv32y0p910m should succeed and contain i, m, y0p910, zmmul
-  auto MaybeRV32YM = RISCVISAInfo::parseArchString("rv32y0p910m", true);
+  // rv32y0p911m should succeed and contain i, m, y0p911, zmmul, with 'i'
+  // omitted and 'y' ordered before 'm', round-tripping through both parsers.
+  auto MaybeRV32YM = RISCVISAInfo::parseArchString("rv32y0p911m", true);
   ASSERT_THAT_EXPECTED(MaybeRV32YM, Succeeded());
   RISCVISAInfo &InfoRV32YM = **MaybeRV32YM;
   EXPECT_EQ(InfoRV32YM.getExtensions().size(), 4UL); // i, m, y, zmmul
@@ -247,21 +337,30 @@ TEST(ParseArchString, MissingBaseISA) {
   EXPECT_TRUE(InfoRV32YM.getExtensions().at("m") ==
               (RISCVISAUtils::ExtensionVersion{2, 0}));
   EXPECT_TRUE(InfoRV32YM.getExtensions().at("y") ==
-              (RISCVISAUtils::ExtensionVersion{0, 910}));
+              (RISCVISAUtils::ExtensionVersion{0, 911}));
+  std::string RV32YMStr = InfoRV32YM.toString();
+  EXPECT_EQ(RV32YMStr, "rv32y0p911_m2p0_zmmul1p0");
+  auto RoundTripArch = RISCVISAInfo::parseArchString(RV32YMStr, true);
+  ASSERT_THAT_EXPECTED(RoundTripArch, Succeeded());
+  EXPECT_EQ((*RoundTripArch)->toString(), RV32YMStr);
+  auto RoundTripNorm = RISCVISAInfo::parseNormalizedArchString(RV32YMStr);
+  ASSERT_THAT_EXPECTED(RoundTripNorm, Succeeded());
+  EXPECT_EQ((*RoundTripNorm)->toString(), RV32YMStr);
 
   // We can also parse it without version if we disable the version check.
-  auto MaybeRV32YNoVal = RISCVISAInfo::parseArchString("rv32y", true, false);
-  ASSERT_THAT_EXPECTED(MaybeRV32YNoVal, Succeeded());
-  EXPECT_EQ((*MaybeRV32YNoVal)->getExtensions().size(), 2UL);
+  auto MaybeNoVal = RISCVISAInfo::parseArchString("rv32y", true, false);
+  ASSERT_THAT_EXPECTED(MaybeNoVal, Succeeded());
+  EXPECT_EQ((*MaybeNoVal)->getExtensions().size(), 2UL);
 
-  auto MaybeRV64Y = RISCVISAInfo::parseArchString("rv64y0p910", true);
+  auto MaybeRV64Y = RISCVISAInfo::parseArchString("rv64y0p911", true);
   ASSERT_THAT_EXPECTED(MaybeRV64Y, Succeeded());
   RISCVISAInfo &InfoRV64Y = **MaybeRV64Y;
   const auto &ExtsRV64Y = InfoRV64Y.getExtensions();
   EXPECT_EQ(ExtsRV64Y.size(), 2UL); // i, y
   EXPECT_TRUE(ExtsRV64Y.at("i") == (RISCVISAUtils::ExtensionVersion{2, 1}));
-  EXPECT_TRUE(ExtsRV64Y.at("y") == (RISCVISAUtils::ExtensionVersion{0, 910}));
+  EXPECT_TRUE(ExtsRV64Y.at("y") == (RISCVISAUtils::ExtensionVersion{0, 911}));
   EXPECT_EQ(InfoRV64Y.getXLen(), 64U);
+  EXPECT_EQ(InfoRV64Y.toString(), "rv64y0p911");
 }
 
 TEST(ParseArchString, RejectsUnsupportedBaseISA) {
@@ -628,55 +727,55 @@ TEST(ParseArchString, RejectsDuplicateExtensionNames) {
 TEST(ParseArchString,
      RejectsExperimentalExtensionsIfNotEnableExperimentalExtension) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rv64izibi", false).takeError()),
+      toString(RISCVISAInfo::parseArchString("rv64izilx", false).takeError()),
       "requires '-menable-experimental-extensions' for experimental extension "
-      "'zibi'");
+      "'zilx'");
 }
 
 TEST(ParseArchString,
      AcceptsExperimentalExtensionsIfEnableExperimentalExtension) {
-  // Note: If zibi becomes none-experimental, this test will need
+  // Note: If zilx becomes none-experimental, this test will need
   // updating (and unfortunately, it will still pass). The failure of
   // RejectsExperimentalExtensionsIfNotEnableExperimentalExtension will
   // hopefully serve as a reminder to update.
-  auto MaybeISAInfo = RISCVISAInfo::parseArchString("rv64izibi", true, false);
+  auto MaybeISAInfo = RISCVISAInfo::parseArchString("rv64izilx", true, false);
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
   const auto &Exts = (*MaybeISAInfo)->getExtensions();
   EXPECT_EQ(Exts.size(), 2UL);
-  EXPECT_EQ(Exts.count("zibi"), 1U);
-  auto MaybeISAInfo2 = RISCVISAInfo::parseArchString("rv64izibi0p1", true);
+  EXPECT_EQ(Exts.count("zilx"), 1U);
+  auto MaybeISAInfo2 = RISCVISAInfo::parseArchString("rv64izilx0p1", true);
   ASSERT_THAT_EXPECTED(MaybeISAInfo2, Succeeded());
   const auto &Exts2 = (*MaybeISAInfo2)->getExtensions();
   EXPECT_EQ(Exts2.size(), 2UL);
-  EXPECT_EQ(Exts2.count("zibi"), 1U);
+  EXPECT_EQ(Exts2.count("zilx"), 1U);
 }
 
 TEST(ParseArchString,
      RequiresExplicitVersionNumberForExperimentalExtensionByDefault) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rv64izibi", true).takeError()),
-      "experimental extension requires explicit version number `zibi`");
+      toString(RISCVISAInfo::parseArchString("rv64izilx", true).takeError()),
+      "experimental extension requires explicit version number `zilx`");
 }
 
 TEST(ParseArchString,
      AcceptsUnrecognizedVersionIfNotExperimentalExtensionVersionCheck) {
   auto MaybeISAInfo =
-      RISCVISAInfo::parseArchString("rv64izibi9p9", true, false);
+      RISCVISAInfo::parseArchString("rv64izilx9p9", true, false);
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
   const auto &Exts = (*MaybeISAInfo)->getExtensions();
   EXPECT_EQ(Exts.size(), 2UL);
-  EXPECT_TRUE(Exts.at("zibi") == (RISCVISAUtils::ExtensionVersion{9, 9}));
+  EXPECT_TRUE(Exts.at("zilx") == (RISCVISAUtils::ExtensionVersion{9, 9}));
 }
 
 TEST(ParseArchString, RejectsUnrecognizedVersionForExperimentalExtension) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rv64izibi9p9", true).takeError()),
-      "unsupported version number 9.9 for experimental extension 'zibi' "
+      toString(RISCVISAInfo::parseArchString("rv64izilx9p9", true).takeError()),
+      "unsupported version number 9.9 for experimental extension 'zilx' "
       "(this compiler supports 0.1)");
   EXPECT_EQ(
       toString(RISCVISAInfo::parseArchString("rv64y0p97", true).takeError()),
       "unsupported version number 0.97 for experimental extension 'y' "
-      "(this compiler supports 0.910)");
+      "(this compiler supports 0.911)");
 }
 
 TEST(ParseArchString, RejectsExtensionVersionForG) {
@@ -772,35 +871,42 @@ TEST(ParseArchString, RejectsConflictingExtensions) {
   }
   EXPECT_EQ(
       toString(
-          RISCVISAInfo::parseArchString("rv32y0p910_zcf", true).takeError()),
-      "'zcf' is incompatible with rv32y base");
+          RISCVISAInfo::parseArchString("rv32i_zcy0p911", true).takeError()),
+      "'zcy' requires 'y' extension to also be specified");
+  EXPECT_EQ(toString(RISCVISAInfo::parseArchString(
+                         "rv64i_zyhybrid0p911_zcy0p911", true)
+                         .takeError()),
+            "'zcy' requires 'y' extension to also be specified");
   EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv32y0p910_zclsd", true).takeError()),
-      "'zclsd' is incompatible with rv32y base");
+      toString(RISCVISAInfo::parseArchString("rv32y0p911_zcf_zcy0p911", true)
+                   .takeError()),
+      "'zcf' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv64y0p910_zcd", true).takeError()),
-      "'zcd' is incompatible with rv64y base");
+      toString(RISCVISAInfo::parseArchString("rv32y0p911_zclsd_zcy0p911", true)
+                   .takeError()),
+      "'zclsd' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv64y0p910_zcmp", true).takeError()),
-      "'zcmp' is incompatible with rv64y base");
+      toString(RISCVISAInfo::parseArchString("rv64y0p911_zcd_zcy0p911", true)
+                   .takeError()),
+      "'zcd' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv64y0p910_zcmt", true).takeError()),
-      "'zcmt' is incompatible with rv64y base");
+      toString(RISCVISAInfo::parseArchString("rv64y0p911_zcy0p911_zcmp", true)
+                   .takeError()),
+      "'zcmp' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv64y0p910_xqccmp", true).takeError()),
-      "'xqccmp' is incompatible with rv64y base");
-  // RV64Y is incompatible with Zce (because Zce implies Zcmt/Zcmp which overlap
-  // with RV64Y). This behaves exactly the same as enabling Zcd and Zce on a
-  // RVI (conflict via Zcmt).
+      toString(RISCVISAInfo::parseArchString("rv64y0p911_zcy0p911_zcmt", true)
+                   .takeError()),
+      "'zcmt' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
-      toString(
-          RISCVISAInfo::parseArchString("rv64y0p910_zce", true).takeError()),
-      "'zcmt' is incompatible with rv64y base");
+      toString(RISCVISAInfo::parseArchString("rv64y0p911_zcy0p911_xqccmp", true)
+                   .takeError()),
+      "'xqccmp' and 'zcy' extensions are incompatible");
+  // On RV64Y, Zce implies Zcy instead of Zcmp/Zcmt, so explicitly requesting
+  // Zcmt alongside Zce conflicts with Zcy. This behaves the same as enabling
+  // Zcd and Zce on RVI (conflict via Zcmt).
+  EXPECT_EQ(toString(RISCVISAInfo::parseArchString("rv64y0p911_zce_zcmt", true)
+                         .takeError()),
+            "'zcmt' and 'zcy' extensions are incompatible");
   EXPECT_EQ(
       toString(
           RISCVISAInfo::parseArchString("rv64i_zcd_zce", true).takeError()),
@@ -943,12 +1049,6 @@ TEST(ParseArchString,
 TEST(ParseArchString,
      RejectsExperimentalProfilesIfEnableExperimentalExtensionsNotSet) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rva23p1s64", false).takeError()),
-      "requires '-menable-experimental-extensions' for profile 'rva23p1s64'");
-  EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rvb23p1s64", false).takeError()),
-      "requires '-menable-experimental-extensions' for profile 'rvb23p1s64'");
-  EXPECT_EQ(
       toString(RISCVISAInfo::parseArchString("rvm23u32", false).takeError()),
       "requires '-menable-experimental-extensions' for profile 'rvm23u32'");
 }
@@ -1004,10 +1104,11 @@ TEST(OrderedExtensionMap, ExtensionsAreCorrectlyOrdered) {
   for (const auto &Ext : Exts)
     ExtNames.push_back(Ext.first);
 
-  // FIXME: 'l' and 'y' should be ordered after 'i', 'm', 'c'.
+  // FIXME: 'l' should be ordered after 'i', 'm', 'c'.
   EXPECT_THAT(ExtNames,
-              ElementsAre("i", "m", "l", "c", "y", "zicsr", "zmfoo", "zfinx",
-                           "zzfoo", "sbar", "sfoo", "xbar", "xfoo"));
+              ElementsAre("i", "y", "m", "l", "c", "zicsr", "zmfoo", "zfinx",
+                          "zzfoo", "sbar", "sfoo", "xbar", "xfoo"));
+  EXPECT_NE(Exts.find(StringRef("zicsr")), Exts.end());
 }
 
 TEST(ParseArchString, ZceImplication) {
@@ -1103,11 +1204,11 @@ TEST(ParseArchString, ZceImplication) {
   EXPECT_EQ(ExtsRV64IDZce.count("zcmp"), 1U);
   EXPECT_EQ(ExtsRV64IDZce.count("zcmt"), 1U);
 
-  // RV32Y Zce: zcf incompatible, but zcmp/zcmt compatible. zca + y implies c.
-  auto MaybeRV32YZce = RISCVISAInfo::parseArchString("rv32y0p910_zce", true);
+  // RV32Y Zce: implies zcy (and c via zca + zcy), zcmp/zcmt compatible.
+  auto MaybeRV32YZce = RISCVISAInfo::parseArchString("rv32y0p911_zce", true);
   ASSERT_THAT_EXPECTED(MaybeRV32YZce, Succeeded());
   const auto &ExtsRV32YZce = (*MaybeRV32YZce)->getExtensions();
-  EXPECT_EQ(ExtsRV32YZce.size(), 9UL);
+  EXPECT_EQ(ExtsRV32YZce.size(), 10UL);
   EXPECT_EQ(ExtsRV32YZce.count("i"), 1U);
   EXPECT_EQ(ExtsRV32YZce.count("y"), 1U);
   EXPECT_EQ(ExtsRV32YZce.count("c"), 1U);
@@ -1117,12 +1218,13 @@ TEST(ParseArchString, ZceImplication) {
   EXPECT_EQ(ExtsRV32YZce.count("zce"), 1U);
   EXPECT_EQ(ExtsRV32YZce.count("zcmp"), 1U);
   EXPECT_EQ(ExtsRV32YZce.count("zcmt"), 1U);
+  EXPECT_EQ(ExtsRV32YZce.count("zcy"), 1U);
 
-  // RV32Y Zce with F: zcf incompatible, so zcf is not implied.
-  auto MaybeRV32YFZce = RISCVISAInfo::parseArchString("rv32y0p910_f_zce", true);
+  // RV32Y Zce with F: implies zcy rather than zcf.
+  auto MaybeRV32YFZce = RISCVISAInfo::parseArchString("rv32y0p911_f_zce", true);
   ASSERT_THAT_EXPECTED(MaybeRV32YFZce, Succeeded());
   const auto &ExtsRV32YFZce = (*MaybeRV32YFZce)->getExtensions();
-  EXPECT_EQ(ExtsRV32YFZce.size(), 10UL);
+  EXPECT_EQ(ExtsRV32YFZce.size(), 11UL);
   EXPECT_EQ(ExtsRV32YFZce.count("i"), 1U);
   EXPECT_EQ(ExtsRV32YFZce.count("y"), 1U);
   EXPECT_EQ(ExtsRV32YFZce.count("c"), 1U);
@@ -1134,6 +1236,38 @@ TEST(ParseArchString, ZceImplication) {
   EXPECT_EQ(ExtsRV32YFZce.count("zcf"), 0U);
   EXPECT_EQ(ExtsRV32YFZce.count("zcmp"), 1U);
   EXPECT_EQ(ExtsRV32YFZce.count("zcmt"), 1U);
+  EXPECT_EQ(ExtsRV32YFZce.count("zcy"), 1U);
+
+  // RV64Y Zce: implies zca, zcb, and zcy (and c via zca + zcy), but not
+  // zcmp/zcmt since they conflict with zcy (and zcd is not implied by D).
+  for (StringRef Input :
+       {"rv64y0p911_zce", "rv64y0p911_f_zce", "rv64y0p911_f_d_zce"}) {
+    auto ISAInfo = RISCVISAInfo::parseArchString(Input, true);
+    ASSERT_THAT_EXPECTED(ISAInfo, Succeeded()) << Input;
+    const auto &Exts = (*ISAInfo)->getExtensions();
+    EXPECT_EQ(Exts.count("c"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zca"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcb"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zce"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcy"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcmp"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcmt"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcd"), 0U) << Input;
+  }
+
+  // The same applies when enabling Zce via target features.
+  auto MaybeRV64YZceFeatures =
+      RISCVISAInfo::parseFeatures(64, {"+experimental-y", "+zce"});
+  ASSERT_THAT_EXPECTED(MaybeRV64YZceFeatures, Succeeded());
+  EXPECT_TRUE((*MaybeRV64YZceFeatures)->hasExtension("c"));
+  EXPECT_TRUE((*MaybeRV64YZceFeatures)->hasExtension("zcy"));
+  EXPECT_FALSE((*MaybeRV64YZceFeatures)->hasExtension("zcmp"));
+  EXPECT_FALSE((*MaybeRV64YZceFeatures)->hasExtension("zcmt"));
+
+  // Explicitly requesting Zcmp or Zcmt alongside RV64Y + Zce is an error.
+  for (StringRef Input : {"rv64y0p911_zce_zcmp", "rv64y0p911_zce_zcmt"})
+    EXPECT_THAT_EXPECTED(RISCVISAInfo::parseArchString(Input, true), Failed())
+        << Input;
 }
 
 TEST(ParseArchString, ZcaImpliesC) {
@@ -1202,67 +1336,92 @@ TEST(ParseArchString, ZcaImpliesC) {
   EXPECT_EQ(ExtsRV64IDZca.count("c"), 0U);
 }
 
-TEST(ParseArchString, RVYZcaImpliesC) {
-  // RV32Y without D (maybe with F): Zca implies C (Zcf opcodes remapped in Y).
-  for (StringRef Input : {"rv32y_zca", "rv32yf_zca"}) {
+TEST(ParseArchString, RVYZcaZcyImpliesC) {
+  // Without Zcy, Zca (and Zcf/Zclsd/Zcd/Zcmp/Zcmt) on RV32Y/RV64Y are valid
+  // but do not imply C.
+  for (StringRef Input :
+       {"rv32y_zca", "rv32yf_zca", "rv32yf_zca_zcf", "rv32y_zclsd",
+        "rv32yfd_zca_zcd", "rv64y_zca", "rv64yf_zca", "rv64yfd_zca",
+        "rv64yfd_zca_zcd", "rv64y_zca_zcmp", "rv64y_zca_zcmt"}) {
+    auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
+    ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
+    const auto &Exts = (*ISAInfo)->getExtensions();
+    EXPECT_EQ(Exts.count("c"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zca"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcy"), 0U) << Input;
+  }
+
+  // RV32Y without D (maybe with F): Zca + Zcy implies C (Zcy implies Zca).
+  for (StringRef Input :
+       {"rv32y_zca_zcy", "rv32y_zcy", "rv32yf_zca_zcy", "rv32yf_zcy"}) {
     auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
     ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
     const auto &Exts = (*ISAInfo)->getExtensions();
     EXPECT_EQ(Exts.count("c"), 1U);
     EXPECT_EQ(Exts.count("zca"), 1U);
+    EXPECT_EQ(Exts.count("zcy"), 1U);
     EXPECT_EQ(Exts.count("zcf"), 0U);
     EXPECT_EQ(Exts.count("zcd"), 0U);
   }
-  // RV32Y with D: Zca+Zcd implies C (Zcf opcodes remapped in Y)
-  for (StringRef Input : {"rv32yfd_zca_zcd"}) {
+  // RV32Y with D: Zca + Zcy + Zcd implies C.
+  for (StringRef Input : {"rv32yfd_zca_zcd_zcy", "rv32yfd_zcd_zcy"}) {
     auto MaybeRV32YDZcaZcd = RISCVISAInfo::parseArchString(Input, true, false);
     ASSERT_THAT_EXPECTED(MaybeRV32YDZcaZcd, Succeeded());
     const auto &ExtsRV32YDZcaZcd = (*MaybeRV32YDZcaZcd)->getExtensions();
     EXPECT_EQ(ExtsRV32YDZcaZcd.count("c"), 1U);
     EXPECT_EQ(ExtsRV32YDZcaZcd.count("zca"), 1U);
+    EXPECT_EQ(ExtsRV32YDZcaZcd.count("zcy"), 1U);
     EXPECT_EQ(ExtsRV32YDZcaZcd.count("zcf"), 0U);
     EXPECT_EQ(ExtsRV32YDZcaZcd.count("zcd"), 1U);
   }
-  // RV32Y with D but no Zcd: no C
-  for (StringRef Input : {"rv32yfd_zca"}) {
-    auto MaybeRV32YDZcaZcd = RISCVISAInfo::parseArchString(Input, true, false);
-    ASSERT_THAT_EXPECTED(MaybeRV32YDZcaZcd, Succeeded());
-    const auto &ExtsRV32YDZcaZcd = (*MaybeRV32YDZcaZcd)->getExtensions();
-    EXPECT_EQ(ExtsRV32YDZcaZcd.count("c"), 0U);
-    EXPECT_EQ(ExtsRV32YDZcaZcd.count("zca"), 1U);
-    EXPECT_EQ(ExtsRV32YDZcaZcd.count("zcf"), 0U);
-    EXPECT_EQ(ExtsRV32YDZcaZcd.count("zcd"), 0U);
+  // RV32Y with D + Zcy but no Zcd: no C.
+  for (StringRef Input : {"rv32yfd_zca_zcy", "rv32yfd_zcy"}) {
+    auto MaybeRV32YDZca = RISCVISAInfo::parseArchString(Input, true, false);
+    ASSERT_THAT_EXPECTED(MaybeRV32YDZca, Succeeded());
+    const auto &ExtsRV32YDZca = (*MaybeRV32YDZca)->getExtensions();
+    EXPECT_EQ(ExtsRV32YDZca.count("c"), 0U);
+    EXPECT_EQ(ExtsRV32YDZca.count("zca"), 1U);
+    EXPECT_EQ(ExtsRV32YDZca.count("zcy"), 1U);
+    EXPECT_EQ(ExtsRV32YDZca.count("zcf"), 0U);
+    EXPECT_EQ(ExtsRV32YDZca.count("zcd"), 0U);
   }
 
-  // RV64Y: Zca always implies C (regardless of F/D) since Zcf opcodes are
-  // repurposed for 64-bit loads/stores and Zcd for capability loads/stores.
-  for (StringRef Input : {"rv64y_zca", "rv64yf_zca", "rv64yfd_zca"}) {
+  // RV64Y: Zca + Zcy always implies C (regardless of F/D).
+  for (StringRef Input :
+       {"rv64y_zca_zcy", "rv64y_zcy", "rv64yf_zca_zcy", "rv64yfd_zca_zcy"}) {
     auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
     ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
     const auto &Exts = (*ISAInfo)->getExtensions();
     EXPECT_EQ(Exts.count("c"), 1U);
     EXPECT_EQ(Exts.count("zca"), 1U);
+    EXPECT_EQ(Exts.count("zcy"), 1U);
     EXPECT_EQ(Exts.count("zcf"), 0U);
     EXPECT_EQ(Exts.count("zcd"), 0U);
   }
 }
 
 TEST(ParseArchString, RVYFeatureImplicationC) {
-  // rv32y + c + f should not imply zcf
+  // rv32y + c + f should imply zcy, and not zcf
   auto MaybeISAInfo =
       RISCVISAInfo::parseFeatures(32, {"+experimental-y", "+c", "+f"});
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
+  EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zca"));
+  EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zcy"));
   EXPECT_FALSE((*MaybeISAInfo)->hasExtension("zcf"));
-  // rv32y + c + f + d should imply zcd, but not zcf
+  // rv32y + c + f + d should imply zcy and zcd, but not zcf
   MaybeISAInfo =
       RISCVISAInfo::parseFeatures(32, {"+experimental-y", "+c", "+f", "+d"});
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
+  EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zca"));
+  EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zcy"));
   EXPECT_FALSE((*MaybeISAInfo)->hasExtension("zcf"));
   EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zcd"));
-  // rv64y + c + d should not imply zcd
+  // rv64y + c + d should imply zcy, and not zcd
   MaybeISAInfo =
       RISCVISAInfo::parseFeatures(64, {"+experimental-y", "+c", "+d"});
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
+  EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zca"));
+  EXPECT_TRUE((*MaybeISAInfo)->hasExtension("zcy"));
   EXPECT_FALSE((*MaybeISAInfo)->hasExtension("zcd"));
 }
 
@@ -1385,9 +1544,21 @@ TEST(ParseArchString, ZcaZcbZcmpZcmtImpliesZce) {
   EXPECT_EQ(ExtsRV64IFZcaZcbZcmpZcmt.count("zcmp"), 1U);
   EXPECT_EQ(ExtsRV64IFZcaZcbZcmpZcmt.count("zcmt"), 1U);
 
-  // RV32Y Zca+Zcb+Zcmp+Zcmt implies Zce regardless of F (Zcf incompatible)
-  for (StringRef Input : {"rv32y_zca_zcb_zcmp_zcmt", "rv32yf_zca_zcb_zcmp_zcmt",
-                          "rv32yfd_zca_zcb_zcmp_zcmt"}) {
+  // Without Zcy, Zca+Zcb+Zcmp+Zcmt on RV32Y/RV64Y does not imply Zce or C.
+  for (StringRef Input :
+       {"rv32y_zca_zcb_zcmp_zcmt", "rv32yf_zca_zcb_zcmp_zcmt",
+        "rv32yfd_zca_zcb_zcmp_zcmt", "rv64y_zca_zcb_zcmp_zcmt"}) {
+    auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
+    ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
+    const auto &Exts = (*ISAInfo)->getExtensions();
+    EXPECT_EQ(Exts.count("zce"), 0U) << Input;
+    EXPECT_EQ(Exts.count("c"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcy"), 0U) << Input;
+  }
+
+  // RV32Y Zca+Zcy+Zcb+Zcmp+Zcmt implies Zce regardless of F.
+  for (StringRef Input : {"rv32y_zcy_zcb_zcmp_zcmt", "rv32yf_zcy_zcb_zcmp_zcmt",
+                          "rv32yfd_zcy_zcb_zcmp_zcmt"}) {
     auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
     ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
     const auto &Exts = (*ISAInfo)->getExtensions();
@@ -1400,7 +1571,20 @@ TEST(ParseArchString, ZcaZcbZcmpZcmtImpliesZce) {
     EXPECT_EQ(Exts.count("zce"), 1U);
     EXPECT_EQ(Exts.count("zcmp"), 1U);
     EXPECT_EQ(Exts.count("zcmt"), 1U);
-    EXPECT_EQ(Exts.size(), 9UL + Exts.count("f"));
+    EXPECT_EQ(Exts.count("zcy"), 1U);
+    EXPECT_EQ(Exts.size(), 10UL + Exts.count("f"));
+  }
+
+  // RV64Y Zca+Zcb+Zcy implies Zce (Zcmp/Zcmt are not part of Zce on RV64Y).
+  for (StringRef Input :
+       {"rv64y_zca_zcb_zcy", "rv64y_zcb_zcy", "rv64yfd_zcb_zcy"}) {
+    auto ISAInfo = RISCVISAInfo::parseArchString(Input, true, false);
+    ASSERT_THAT_EXPECTED(ISAInfo, Succeeded());
+    const auto &Exts = (*ISAInfo)->getExtensions();
+    EXPECT_EQ(Exts.count("c"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zce"), 1U) << Input;
+    EXPECT_EQ(Exts.count("zcmp"), 0U) << Input;
+    EXPECT_EQ(Exts.count("zcmt"), 0U) << Input;
   }
 }
 
@@ -1441,6 +1625,7 @@ R"(All available -march extensions for RISC-V
     b                    1.0
     v                    1.0
     h                    1.0
+    zibi                 1.0
     zic64b               1.0
     zicbom               1.0
     zicbop               1.0
@@ -1652,6 +1837,7 @@ R"(All available -march extensions for RISC-V
     xsfvfexpa            0.2
     xsfvfexpa64e         0.2
     xsfvfnrclipxfqf      1.0
+    xsfvfofp4min         0.1
     xsfvfwmaccqqq        1.0
     xsfvqmaccdod         1.0
     xsfvqmaccqoq         1.0
@@ -1673,11 +1859,12 @@ R"(All available -march extensions for RISC-V
     xwchc                2.2
 
 Experimental extensions
+    y                    0.911
     p                    0.21
-    y                    0.910
-    zibi                 0.1
     zicfilp              1.0       This is a long dummy description
     zilx                 0.1
+    zyhybrid             0.911
+    zcy                  0.911
     zvabd                0.9
     zvbc32e              0.7
     zvdot4a8i            0.1
@@ -1722,16 +1909,16 @@ Supported Profiles
     rva20u64
     rva22s64
     rva22u64
+    rva23p1s64
     rva23s64
     rva23u64
+    rvb23p1s64
     rvb23s64
     rvb23u64
     rvi20u32
     rvi20u64
 
 Experimental Profiles
-    rva23p1s64
-    rvb23p1s64
     rvm23u32
 
 Use -march to specify the target's extension.

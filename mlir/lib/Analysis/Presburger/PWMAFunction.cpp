@@ -65,7 +65,9 @@ void MultiAffineFunction::print(raw_ostream &os) const {
   output.print(os);
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void MultiAffineFunction::dump() const { print(llvm::errs()); }
+#endif
 
 SmallVector<DynamicAPInt, 8>
 MultiAffineFunction::valueAt(ArrayRef<DynamicAPInt> point) const {
@@ -167,7 +169,7 @@ void MultiAffineFunction::mergeDivs(MultiAffineFunction &other) {
 
     // Merge things in space and output.
     other.space.removeVarRange(VarKind::Local, j, j + 1);
-    other.output.addToColumn(divOffset + i, divOffset + j, 1);
+    other.output.addToColumn(divOffset + j, divOffset + i, 1);
     other.output.removeColumn(divOffset + j);
     return true;
   };
@@ -311,7 +313,9 @@ void PWMAFunction::print(raw_ostream &os) const {
   }
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void PWMAFunction::dump() const { print(llvm::errs()); }
+#endif
 
 PWMAFunction PWMAFunction::unionFunction(
     const PWMAFunction &func,

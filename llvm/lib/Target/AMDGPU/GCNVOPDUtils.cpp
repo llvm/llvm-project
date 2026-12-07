@@ -17,6 +17,7 @@
 #include "GCNSubtarget.h"
 #include "SIInstrInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -170,6 +171,14 @@ static bool canMaterializeVOPDLiterals(const MachineFunction &MF) {
          !MF.getFunction().hasOptSize();
 }
 
+namespace {
+struct VOPDSrcOp {
+  unsigned CompIdx;
+  unsigned SrcIdx;
+  const MachineOperand *Op;
+};
+} // namespace
+
 static bool checkVOPDRegConstraints(
     const SIInstrInfo &TII, const MachineInstr &MIX, const MachineInstr &MIY,
     bool IsVOPD3, bool AllowSameVGPR,
@@ -213,11 +222,9 @@ static bool checkVOPDRegConstraints(
   SmallSet<int32_t, 2> MaterializedLiterals;
   SmallSet<Register, 4> UniqueScalarRegs;
 
-  unsigned EncodingFamily = AMDGPU::getVOPDEncodingFamily(ST);
-  unsigned XOpc = AMDGPU::getVOPDOpcode(MIX.getOpcode(), IsVOPD3);
-  unsigned YOpc = AMDGPU::getVOPDOpcode(MIY.getOpcode(), IsVOPD3);
-  int VOPDOpc = AMDGPU::getVOPDFull(XOpc, YOpc, EncodingFamily, IsVOPD3);
-  assert(VOPDOpc != -1);
+  // Source register class checks need the VOPD opcode. Its lookup is
+  // expensive, so run them only after the cheaper checks have passed.
+  SmallVector<VOPDSrcOp, 6> DeferredSrcs;
 
   auto InstInfo = AMDGPU::getVOPDInstInfo(MIX.getDesc(), MIY.getDesc());
 
@@ -230,8 +237,7 @@ static bool checkVOPDRegConstraints(
 
     const MachineOperand &Src0 = *TII.getNamedOperand(MI, Src0Name);
     if (Src0.isReg()) {
-      if (!isValidVOPDSrc(TII, VOPDOpc, CompIdx, 0, Src0.getReg()))
-        return false;
+      DeferredSrcs.push_back({CompIdx, 0, &Src0});
       if (TII.regUsesConstantBus(Src0, MRI))
         UniqueScalarRegs.insert(Src0.getReg());
     } else if (!TII.isInlineConstant(Src0)) {
@@ -248,16 +254,13 @@ static bool checkVOPDRegConstraints(
         int OpIdx = getNamedOperandIdx(MI.getOpcode(), Src0Name);
         if (TII.getOpSize(MI, OpIdx) != 4)
           return false;
-        const TargetRegisterClass *SlotRC =
-            TRI->getCommonSubClass(getVOPDSrcRegClass(TII, VOPDOpc, CompIdx, 0),
-                                   &AMDGPU::SGPR_32RegClass);
-        if (!SlotRC)
-          return false;
         // Only the low bits reach the register, so two operands which name
         // the same value share one move whichever way they were written.
         int32_t Imm = static_cast<int32_t>(Src0.getImm());
         MaterializedLiterals.insert(Imm);
-        Fixups.push_back({CompIdx, static_cast<unsigned>(OpIdx), Imm, SlotRC});
+        // Set SlotRC once the VOPD opcode is known.
+        Fixups.push_back(
+            {CompIdx, static_cast<unsigned>(OpIdx), Imm, /*SlotRC=*/nullptr});
       }
     }
 
@@ -273,13 +276,10 @@ static bool checkVOPDRegConstraints(
       UniqueScalarRegs.insert(AMDGPU::VCC_LO);
 
     if (const MachineOperand *Src1 = TII.getNamedOperand(MI, Src1Name)) {
-      if (Src1->isReg()) {
-        if (!isValidVOPDSrc(TII, VOPDOpc, CompIdx, 1, Src1->getReg()))
-          return false;
-        assert(TRI->isVectorRegister(MRI, Src1->getReg()));
-      } else if (IsVOPD3) {
+      if (Src1->isReg())
+        DeferredSrcs.push_back({CompIdx, 1, Src1});
+      else if (IsVOPD3)
         return false;
-      }
     }
 
     if (IsVOPD3) {
@@ -292,12 +292,9 @@ static bool checkVOPDRegConstraints(
         } else {
           if (!Src2->isReg())
             return false;
-          if (!isValidVOPDSrc(TII, VOPDOpc, CompIdx, 2, Src2->getReg()))
-            return false;
-          if (TII.regUsesConstantBus(*Src2, MRI)) {
-            assert(MI.getOpcode() == AMDGPU::V_CNDMASK_B32_e64);
+          DeferredSrcs.push_back({CompIdx, 2, Src2});
+          if (TII.regUsesConstantBus(*Src2, MRI))
             UniqueScalarRegs.insert(Src2->getReg());
-          }
         }
       }
       for (auto OpName : {AMDGPU::OpName::clamp, AMDGPU::OpName::omod,
@@ -354,6 +351,31 @@ static bool checkVOPDRegConstraints(
   if (InstInfo.hasInvalidOperand(GetVRegIdx, *TRI, SkipSrc, AllowSameVGPR,
                                  IsVOPD3, ST.hasVOPDInterlockHazard()))
     return false;
+
+  unsigned EncodingFamily = AMDGPU::getVOPDEncodingFamily(ST);
+  unsigned XOpc = AMDGPU::getVOPDOpcode(MIX.getOpcode(), IsVOPD3);
+  unsigned YOpc = AMDGPU::getVOPDOpcode(MIY.getOpcode(), IsVOPD3);
+  int VOPDOpc = AMDGPU::getVOPDFull(XOpc, YOpc, EncodingFamily, IsVOPD3);
+  assert(VOPDOpc != -1);
+
+  for (VOPDLiteralFixup &Fixup : Fixups) {
+    const TargetRegisterClass *SlotRC = TRI->getCommonSubClass(
+        getVOPDSrcRegClass(TII, VOPDOpc, Fixup.CompIdx, 0),
+        &AMDGPU::SGPR_32RegClass);
+    if (!SlotRC)
+      return false;
+    Fixup.SlotRC = SlotRC;
+  }
+
+  for (const VOPDSrcOp &Src : DeferredSrcs) {
+    if (!isValidVOPDSrc(TII, VOPDOpc, Src.CompIdx, Src.SrcIdx,
+                        Src.Op->getReg()))
+      return false;
+    assert(Src.SrcIdx != 1 || TRI->isVectorRegister(MRI, Src.Op->getReg()));
+    assert(Src.SrcIdx != 2 || !TII.regUsesConstantBus(*Src.Op, MRI) ||
+           (Src.CompIdx == VOPD::X ? MIX : MIY).getOpcode() ==
+               AMDGPU::V_CNDMASK_B32_e64);
+  }
 
   LLVM_DEBUG(dbgs() << "VOPD Reg Constraints Passed\n\tX: " << MIX
                     << "\n\tY: " << MIY << "\n");
@@ -480,7 +502,7 @@ static bool shouldScheduleVOPDAdjacent(const TargetInstrInfo &TII,
 /// to the \p Head SU.
 /// \p Visited should allocate enough bits for the number of SUnits, but its
 /// value can otherwise be uninitialized.
-static void collectLoads(SmallPtrSet<SUnit *, 8> &Loads, BitVector &Visited,
+static void collectLoads(SmallSetVector<SUnit *, 8> &Loads, BitVector &Visited,
                          SUnit &Head, bool Forward, bool StopAtLoads) {
   if (Head.isBoundaryNode())
     return;
@@ -518,15 +540,17 @@ static void collectLoads(SmallPtrSet<SUnit *, 8> &Loads, BitVector &Visited,
 /// the corresponding set in \p LoadPredsCache should hold all transitive load
 /// dependencies (via collectLoads with StopAtLoads=false). The \p Scratch
 /// bitvector should allocate enough bits for the number of SUnits.
-static bool loadsMayOverlap(
-    [[maybe_unused]] SUnit &I, const SmallPtrSet<SUnit *, 8> &ILoadSuccs,
-    SUnit &J, BitVector &LoadPredsComputed,
-    SmallVector<SmallPtrSet<SUnit *, 8>> &LoadPredsCache, BitVector &Scratch) {
+static bool
+loadsMayOverlap([[maybe_unused]] SUnit &I,
+                const SmallSetVector<SUnit *, 8> &ILoadSuccs, SUnit &J,
+                BitVector &LoadPredsComputed,
+                SmallVector<SmallSetVector<SUnit *, 8>> &LoadPredsCache,
+                BitVector &Scratch) {
 
   if (ILoadSuccs.empty())
     return false;
 
-  SmallPtrSet<SUnit *, 8> &JLoadPreds = LoadPredsCache[J.NodeNum];
+  SmallSetVector<SUnit *, 8> &JLoadPreds = LoadPredsCache[J.NodeNum];
   if (!LoadPredsComputed.test(J.NodeNum)) {
     collectLoads(JLoadPreds, Scratch, J, /*Forward=*/false,
                  /*StopAtLoads=*/true);
@@ -536,7 +560,7 @@ static bool loadsMayOverlap(
     return false;
 
   for (SUnit *ILoad : ILoadSuccs) {
-    SmallPtrSet<SUnit *, 8> &ILoadDeps = LoadPredsCache[ILoad->NodeNum];
+    SmallSetVector<SUnit *, 8> &ILoadDeps = LoadPredsCache[ILoad->NodeNum];
     if (!LoadPredsComputed.test(ILoad->NodeNum)) {
       collectLoads(ILoadDeps, Scratch, *ILoad, /*Forward=*/false,
                    /*StopAtLoads=*/false);
@@ -584,7 +608,7 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
       return;
     }
 
-    BitVector VOPDCapable(DAG->SUnits.size());
+    BitVector VOPDCapable(static_cast<unsigned>(DAG->SUnits.size()));
     unsigned IIdx = 0;
     // Pre-compute whether each individual instruction can be VOPD
     for (auto ISUI = DAG->SUnits.begin(), E = DAG->SUnits.end(); ISUI != E;
@@ -596,15 +620,15 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
     }
 
     IIdx = 0;
-    SmallPtrSet<SUnit *, 8> ILoadSuccs;
+    SmallSetVector<SUnit *, 8> ILoadSuccs;
 
     // Cache collected load predecessors.
     // For VOPDCapable nodes, this caches collectLoads with StopAtLoads=true
     // For loads, this caches collectLoads with StopAtLoads=false
-    BitVector LoadPredsComputed(DAG->SUnits.size());
-    SmallVector<SmallPtrSet<SUnit *, 8>> LoadPredsCache(DAG->SUnits.size());
+    BitVector LoadPredsComputed(static_cast<unsigned>(DAG->SUnits.size()));
+    SmallVector<SmallSetVector<SUnit *, 8>> LoadPredsCache(DAG->SUnits.size());
 
-    BitVector Scratch(DAG->SUnits.size());
+    BitVector Scratch(static_cast<unsigned>(DAG->SUnits.size()));
     for (auto ISUI = DAG->SUnits.begin(), E = DAG->SUnits.end(); ISUI != E;
          ++ISUI, ++IIdx) {
       if (!VOPDCapable[IIdx])

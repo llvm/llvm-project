@@ -19,6 +19,8 @@
 
 static constexpr llvm::StringRef cudaDeviceModuleName = "cuda_device_mod";
 static constexpr llvm::StringRef cudaSharedMemSuffix = "__shared_mem__";
+/// Part of the name of every kernel generated for a CUF kernel directive.
+static constexpr llvm::StringRef cudaKernelInfix = "_cufk_";
 /// Appended to the name of the device copy of a procedure while it lives in
 /// the host module, where it cannot share the symbol of the original. The dot
 /// keeps it clear of any Fortran or C identifier.
@@ -117,7 +119,11 @@ void remapProcedureSymbols(
 /// smaller than the host one.
 void setDeviceAllocationPolicy(mlir::Operation *func);
 
-void genPointerSync(const mlir::Value box, fir::FirOpBuilder &builder);
+/// Emit a cuf.sync_descriptor when \p box is the descriptor of a registered
+/// CUDA device global. \p loc is the source location of the statement that
+/// may have modified the descriptor.
+void genPointerSync(mlir::Location loc, const mlir::Value box,
+                    fir::FirOpBuilder &builder);
 
 int computeElementByteSize(mlir::Location loc, mlir::Type type,
                            fir::KindMapping &kindMap,

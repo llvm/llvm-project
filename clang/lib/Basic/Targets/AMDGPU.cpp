@@ -186,31 +186,25 @@ bool AMDGPUTargetInfo::initFeatureMap(
 
 void AMDGPUTargetInfo::fillValidCPUList(
     SmallVectorImpl<StringRef> &Values) const {
-  if (getTriple().isAMDGCN())
-    llvm::AMDGPU::fillValidArchListAMDGCN(Values, getTriple().getSubArch());
-  else
-    llvm::AMDGPU::fillValidArchListR600(Values);
+  llvm::AMDGPU::fillValidArchListAMDGCN(Values, getTriple().getSubArch());
 }
 
 AMDGPUTargetInfo::AMDGPUTargetInfo(const llvm::Triple &Triple,
                                    const TargetOptions &Opts)
     : TargetInfo(Triple),
-      GPUKind(Triple.isAMDGCN()
-                  ? (Opts.CPU.empty() ? llvm::AMDGPU::getGPUKindFromSubArch(
-                                            Triple.getSubArch())
-                                      : llvm::AMDGPU::parseArchAMDGCN(Opts.CPU))
-                  : llvm::AMDGPU::parseArchR600(Opts.CPU)) {
+      GPUKind(Opts.CPU.empty()
+                  ? llvm::AMDGPU::getGPUKindFromSubArch(Triple.getSubArch())
+                  : llvm::AMDGPU::parseArchAMDGCN(Opts.CPU)) {
   resetDataLayout();
 
   AddrSpaceMap = &AMDGPUAddrSpaceMap;
   UseAddrSpaceMapMangling = true;
   HasAMDGPUTypes = true;
 
-  if (Triple.isAMDGCN()) {
-    // __bf16 is always available as a load/store only type on AMDGCN.
-    BFloat16Width = BFloat16Align = 16;
-    BFloat16Format = &llvm::APFloat::BFloat();
-  }
+  // __bf16 is always available as a load/store only type on AMDGCN.
+  HasBFloat16 = true;
+  BFloat16Width = BFloat16Align = 16;
+  BFloat16Format = &llvm::APFloat::BFloat();
 
   // TODO: This is not really true for targets without half support, but also
   // should just be assumed true for the dummy target.
@@ -223,39 +217,34 @@ AMDGPUTargetInfo::AMDGPUTargetInfo(const llvm::Triple &Triple,
 
   // Set pointer width and alignment for the generic address space.
   PointerWidth = PointerAlign = getPointerWidthV(LangAS::Default);
-  if (getMaxPointerWidth() == 64) {
-    LongWidth = LongAlign = 64;
-    SizeType = UnsignedLong;
-    PtrDiffType = SignedLong;
-    IntPtrType = SignedLong;
-    Int64Type = SignedLong;
-    IntMaxType = SignedLong;
-  }
+  LongWidth = LongAlign = 64;
+  SizeType = UnsignedLong;
+  PtrDiffType = SignedLong;
+  IntPtrType = SignedLong;
+  Int64Type = SignedLong;
+  IntMaxType = SignedLong;
 
   MaxAtomicPromoteWidth = MaxAtomicInlineWidth = 64;
   CUMode = !llvm::AMDGPU::getFeatureBitset(GPUKind).test(
       llvm::AMDGPU::FEAT_SUPPORTS_WGP);
 
-  for (auto F : {"image-insts", "gws", "vmem-to-lds-load-insts", "supports-wgp",
-                 "supports-wave32", "xnack-support", "sramecc-support",
-                 "xnack-on-off-modes", "sramecc-on-off-modes"}) {
+  for (auto F :
+       {"image-insts", "gws", "vmem-to-lds-load-insts", "supports-wgp",
+        "supports-wave32", "xnack-support", "sramecc-support",
+        "xnack-on-off-modes", "sramecc-on-off-modes", "architected-sgprs"}) {
     if (GPUKind != llvm::AMDGPU::GK_NONE)
       ReadOnlyFeatures.insert(F);
   }
   HalfArgsAndReturns = true;
 
   if (Opts.AMDGPUXnackState != TargetOptions::AMDGPUFeatureState::Any) {
-    XnackSetting =
-        Opts.AMDGPUXnackState == TargetOptions::AMDGPUFeatureState::Enabled
-            ? llvm::AMDGPU::TargetIDSetting::On
-            : llvm::AMDGPU::TargetIDSetting::Off;
+    OffloadArchFeatures["xnack"] =
+        Opts.AMDGPUXnackState == TargetOptions::AMDGPUFeatureState::Enabled;
   }
 
   if (Opts.AMDGPUSramEccState != TargetOptions::AMDGPUFeatureState::Any) {
-    SramEccSetting =
-        Opts.AMDGPUSramEccState == TargetOptions::AMDGPUFeatureState::Enabled
-            ? llvm::AMDGPU::TargetIDSetting::On
-            : llvm::AMDGPU::TargetIDSetting::Off;
+    OffloadArchFeatures["sramecc"] =
+        Opts.AMDGPUSramEccState == TargetOptions::AMDGPUFeatureState::Enabled;
   }
 }
 
@@ -274,24 +263,16 @@ void AMDGPUTargetInfo::getTargetDefines(const LangOptions &Opts,
                                         MacroBuilder &Builder) const {
   Builder.defineMacro("__AMD__");
   Builder.defineMacro("__AMDGPU__");
-
-  if (getTriple().isAMDGCN())
-    Builder.defineMacro("__AMDGCN__");
-  else
-    Builder.defineMacro("__R600__");
+  Builder.defineMacro("__AMDGCN__");
 
   // TODO: __HAS_FMAF__, __HAS_LDEXPF__, __HAS_FP64__ are deprecated and will be
   // removed in the near future.
-  if (hasFMAF())
-    Builder.defineMacro("__HAS_FMAF__");
+  Builder.defineMacro("__HAS_FMAF__");
   if (hasFastFMAF())
     Builder.defineMacro("FP_FAST_FMAF");
-  if (hasLDEXPF())
-    Builder.defineMacro("__HAS_LDEXPF__");
-  if (hasFP64())
-    Builder.defineMacro("__HAS_FP64__");
-  if (hasFastFMA())
-    Builder.defineMacro("FP_FAST_FMA");
+  Builder.defineMacro("__HAS_LDEXPF__");
+  Builder.defineMacro("__HAS_FP64__");
+  Builder.defineMacro("FP_FAST_FMA");
   if (HasFastHalfType)
     Builder.defineMacro("FP_FAST_FMA_HALF");
 
@@ -302,9 +283,7 @@ void AMDGPUTargetInfo::getTargetDefines(const LangOptions &Opts,
   if (GPUKind == llvm::AMDGPU::GK_NONE && !IsHIPHost)
     return;
 
-  llvm::SmallString<16> CanonName =
-      (getTriple().isAMDGCN() ? getArchNameAMDGCN(GPUKind)
-                              : getArchNameR600(GPUKind));
+  llvm::SmallString<16> CanonName = getArchNameAMDGCN(GPUKind);
 
   // Sanitize the name of generic targets, the only names containing '-'.
   // e.g. gfx10-1-generic -> gfx10_1_generic
@@ -312,7 +291,7 @@ void AMDGPUTargetInfo::getTargetDefines(const LangOptions &Opts,
 
   Builder.defineMacro(Twine("__") + Twine(CanonName) + Twine("__"));
   // Emit macros for gfx family e.g. gfx906 -> __GFX9__, gfx1030 -> __GFX10___
-  if (getTriple().isAMDGCN() && !IsHIPHost) {
+  if (!IsHIPHost) {
     assert(StringRef(CanonName).starts_with("gfx") &&
            "Invalid amdgcn canonical name");
     StringRef CanonFamilyName = getArchFamilyNameAMDGCN(GPUKind);
@@ -320,25 +299,22 @@ void AMDGPUTargetInfo::getTargetDefines(const LangOptions &Opts,
                         Twine("__"));
     Builder.defineMacro("__amdgcn_processor__",
                         Twine("\"") + Twine(CanonName) + Twine("\""));
-    llvm::AMDGPU::TargetID TargetID(GPUKind, getTriple(), XnackSetting,
-                                    SramEccSetting);
-    Builder.defineMacro("__amdgcn_target_id__",
-                        Twine("\"") +
-                            Twine(TargetID.getCanonicalTargetIDString()) +
-                            Twine("\""));
-    auto DefineFeatureMacro = [&](StringRef Feature,
-                                  llvm::AMDGPU::TargetIDSetting Setting) {
-      if (Setting == llvm::AMDGPU::TargetIDSetting::On ||
-          Setting == llvm::AMDGPU::TargetIDSetting::Off) {
-        std::string NewF = Feature.str();
+    Builder.defineMacro(
+        "__amdgcn_target_id__",
+        Twine("\"") +
+            Twine(getCanonicalTargetID(getArchNameAMDGCN(GPUKind),
+                                       OffloadArchFeatures)) +
+            Twine("\""));
+    for (auto F : getAllPossibleTargetIDFeatures(getTriple(), CanonName)) {
+      auto Loc = OffloadArchFeatures.find(F);
+      if (Loc != OffloadArchFeatures.end()) {
+        std::string NewF = F.str();
         llvm::replace(NewF, '-', '_');
-        Builder.defineMacro(
-            Twine("__amdgcn_feature_") + Twine(NewF) + Twine("__"),
-            Setting == llvm::AMDGPU::TargetIDSetting::On ? "1" : "0");
+        Builder.defineMacro(Twine("__amdgcn_feature_") + Twine(NewF) +
+                                Twine("__"),
+                            Loc->second ? "1" : "0");
       }
-    };
-    DefineFeatureMacro("xnack", XnackSetting);
-    DefineFeatureMacro("sramecc", SramEccSetting);
+    }
   }
 
   if (Opts.AtomicIgnoreDenormalMode)
