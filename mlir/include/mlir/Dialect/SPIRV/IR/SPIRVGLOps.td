@@ -102,6 +102,12 @@ class SPIRV_GLTernaryArithmeticOp<string mnemonic, int opcode, Type type,
   let hasVerifier = 0;
 }
 
+class SPIRV_GLSquareMatrixOf<Type type> :
+  ConfinedType<SPIRV_MatrixOf<type>, [CPred<
+      "::llvm::cast<::mlir::spirv::MatrixType>($_self).getNumColumns() == "
+      "::llvm::cast<::mlir::spirv::MatrixType>($_self).getNumRows()">],
+      "square " # SPIRV_MatrixOf<type>.summary>;
+
 // -----
 
 def SPIRV_GLFAbsOp : SPIRV_GLUnaryArithmeticOp<"FAbs", 4, SPIRV_Float, [AlwaysSpeculatable]> {
@@ -507,7 +513,7 @@ def SPIRV_GLMatrixInverseOp : SPIRV_GLOp<"MatrixInverse", 34,
   }];
 
   let arguments = (ins
-    SPIRV_MatrixOf<SPIRV_Float>:$matrix
+    SPIRV_GLSquareMatrixOf<SPIRV_Float>:$matrix
   );
 
   let results = (outs
@@ -516,7 +522,7 @@ def SPIRV_GLMatrixInverseOp : SPIRV_GLOp<"MatrixInverse", 34,
 
   let assemblyFormat = "$matrix attr-dict `:` type($matrix)";
 
-  let hasVerifier = 1;
+  let hasVerifier = 0;
 }
 
 // -----
