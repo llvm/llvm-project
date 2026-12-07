@@ -140,45 +140,23 @@ define <2 x i32> @zext_v4i8_to_v2i32_align1(ptr %p) nounwind {
 define i32 @sext_v4i8_extract_elt_var_idx(ptr %p, i32 %idx) nounwind {
 ; CHECK-LE-LABEL: sext_v4i8_extract_elt_var_idx:
 ; CHECK-LE:       // %bb.0:
-; CHECK-LE-NEXT:    sub sp, sp, #16
-; CHECK-LE-NEXT:    ldr s0, [x0]
-; CHECK-LE-NEXT:    mov x8, sp
 ; CHECK-LE-NEXT:    // kill: def $w1 killed $w1 def $x1
-; CHECK-LE-NEXT:    bfi x8, x1, #2, #2
-; CHECK-LE-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-LE-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-LE-NEXT:    str q0, [sp]
-; CHECK-LE-NEXT:    ldr w0, [x8]
-; CHECK-LE-NEXT:    add sp, sp, #16
+; CHECK-LE-NEXT:    and x8, x1, #0x3
+; CHECK-LE-NEXT:    ldrsb w0, [x0, x8]
 ; CHECK-LE-NEXT:    ret
 ;
 ; CHECK-LE-STRICT-LABEL: sext_v4i8_extract_elt_var_idx:
 ; CHECK-LE-STRICT:       // %bb.0:
-; CHECK-LE-STRICT-NEXT:    sub sp, sp, #16
-; CHECK-LE-STRICT-NEXT:    ldr s0, [x0]
-; CHECK-LE-STRICT-NEXT:    mov x8, sp
 ; CHECK-LE-STRICT-NEXT:    // kill: def $w1 killed $w1 def $x1
-; CHECK-LE-STRICT-NEXT:    bfi x8, x1, #2, #2
-; CHECK-LE-STRICT-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-LE-STRICT-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-LE-STRICT-NEXT:    str q0, [sp]
-; CHECK-LE-STRICT-NEXT:    ldr w0, [x8]
-; CHECK-LE-STRICT-NEXT:    add sp, sp, #16
+; CHECK-LE-STRICT-NEXT:    and x8, x1, #0x3
+; CHECK-LE-STRICT-NEXT:    ldrsb w0, [x0, x8]
 ; CHECK-LE-STRICT-NEXT:    ret
 ;
 ; CHECK-BE-LABEL: sext_v4i8_extract_elt_var_idx:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    sub sp, sp, #16
-; CHECK-BE-NEXT:    ldr s0, [x0]
-; CHECK-BE-NEXT:    mov x8, sp
 ; CHECK-BE-NEXT:    // kill: def $w1 killed $w1 def $x1
-; CHECK-BE-NEXT:    rev32 v0.8b, v0.8b
-; CHECK-BE-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-BE-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-BE-NEXT:    st1 { v0.4s }, [x8]
-; CHECK-BE-NEXT:    bfi x8, x1, #2, #2
-; CHECK-BE-NEXT:    ldr w0, [x8]
-; CHECK-BE-NEXT:    add sp, sp, #16
+; CHECK-BE-NEXT:    and x8, x1, #0x3
+; CHECK-BE-NEXT:    ldrsb w0, [x0, x8]
 ; CHECK-BE-NEXT:    ret
   %ld = load <4 x i8>, ptr %p, align 4
   %ext = sext <4 x i8> %ld to <4 x i32>

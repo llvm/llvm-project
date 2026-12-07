@@ -699,35 +699,17 @@ define i32 @nontemporal_zext_v8i16_i32(ptr %p, ptr %out) nounwind {
 define i32 @var_idx_sext_v8i16(ptr %p, i32 %idx) nounwind {
 ; X64-LABEL: var_idx_sext_v8i16:
 ; X64:       # %bb.0:
-; X64-NEXT:    pushq %rbp
-; X64-NEXT:    movq %rsp, %rbp
-; X64-NEXT:    andq $-32, %rsp
-; X64-NEXT:    subq $32, %rsp
 ; X64-NEXT:    # kill: def $esi killed $esi def $rsi
-; X64-NEXT:    vpmovsxwd (%rdi), %ymm0
-; X64-NEXT:    vmovdqa %ymm0, (%rsp)
 ; X64-NEXT:    andl $7, %esi
-; X64-NEXT:    movl (%rsp,%rsi,4), %eax
-; X64-NEXT:    movq %rbp, %rsp
-; X64-NEXT:    popq %rbp
-; X64-NEXT:    vzeroupper
+; X64-NEXT:    movswl (%rdi,%rsi,2), %eax
 ; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: var_idx_sext_v8i16:
 ; X86-AVX2:       # %bb.0:
-; X86-AVX2-NEXT:    pushl %ebp
-; X86-AVX2-NEXT:    movl %esp, %ebp
-; X86-AVX2-NEXT:    andl $-32, %esp
-; X86-AVX2-NEXT:    subl $32, %esp
-; X86-AVX2-NEXT:    movl 12(%ebp), %eax
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-AVX2-NEXT:    andl $7, %eax
-; X86-AVX2-NEXT:    movl 8(%ebp), %ecx
-; X86-AVX2-NEXT:    vpmovsxwd (%ecx), %ymm0
-; X86-AVX2-NEXT:    vmovdqa %ymm0, (%esp)
-; X86-AVX2-NEXT:    movl (%esp,%eax,4), %eax
-; X86-AVX2-NEXT:    movl %ebp, %esp
-; X86-AVX2-NEXT:    popl %ebp
-; X86-AVX2-NEXT:    vzeroupper
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-AVX2-NEXT:    movswl (%ecx,%eax,2), %eax
 ; X86-AVX2-NEXT:    retl
   %v = load <8 x i16>, ptr %p, align 16
   %e = sext <8 x i16> %v to <8 x i32>

@@ -526,7 +526,7 @@ define void @vst3_v2i8(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    .pad #16
 ; CHECK-NEXT:    sub sp, #16
 ; CHECK-NEXT:    ldrb r2, [r0]
-; CHECK-NEXT:    mov r5, sp
+; CHECK-NEXT:    add r5, sp, #8
 ; CHECK-NEXT:    ldrb r3, [r0, #2]
 ; CHECK-NEXT:    vmov.16 q0[0], r2
 ; CHECK-NEXT:    ldrb.w r12, [r0, #1]
@@ -535,17 +535,16 @@ define void @vst3_v2i8(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    ldrb r4, [r0, #5]
 ; CHECK-NEXT:    ldrb r0, [r0, #4]
 ; CHECK-NEXT:    vmov.16 q0[2], r0
-; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vmov.16 q0[3], r12
 ; CHECK-NEXT:    vmov.16 q0[4], lr
 ; CHECK-NEXT:    vmov.16 q0[5], r4
 ; CHECK-NEXT:    vstrb.16 q0, [r5]
+; CHECK-NEXT:    ldrh.w r2, [sp, #12]
 ; CHECK-NEXT:    vstrb.16 q0, [r0]
-; CHECK-NEXT:    vldrh.u32 q0, [r0]
-; CHECK-NEXT:    ldr r2, [sp]
-; CHECK-NEXT:    vmov r0, s2
-; CHECK-NEXT:    strh r0, [r1, #4]
-; CHECK-NEXT:    str r2, [r1]
+; CHECK-NEXT:    ldr r0, [sp]
+; CHECK-NEXT:    str r0, [r1]
+; CHECK-NEXT:    strh r2, [r1, #4]
 ; CHECK-NEXT:    add sp, #16
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
 entry:

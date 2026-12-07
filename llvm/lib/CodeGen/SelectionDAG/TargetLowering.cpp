@@ -15045,38 +15045,60 @@ SDValue TargetLowering::scalarizeExtractedVectorLoad(EVT ResultVT,
   assert(OriginalLoad->isSimple());
 
   EVT VecEltVT = InVecVT.getVectorElementType();
+  ISD::LoadExtType LoadExtTy = OriginalLoad->getExtensionType();
+  bool IsExtLoad = LoadExtTy != ISD::NON_EXTLOAD;
+  EVT MemVecVT = InVecVT;
+  if (IsExtLoad) {
+    if (!InVecVT.isFixedLengthVector() ||
+        InVecVT != OriginalLoad->getValueType(0) || ResultVT.bitsLT(VecEltVT))
+      return SDValue();
+    MemVecVT = OriginalLoad->getMemoryVT();
+    if (ResultVT.isInteger() != MemVecVT.isInteger() ||
+        (!ResultVT.isInteger() && ResultVT != VecEltVT))
+      return SDValue();
+  }
+  EVT MemEltVT = MemVecVT.getVectorElementType();
 
   // If the vector element type is not a multiple of a byte then we are unable
   // to correctly compute an address to load only the extracted element as a
   // scalar.
-  if (!VecEltVT.isByteSized())
+  if (!MemEltVT.isByteSized())
     return SDValue();
 
   ISD::LoadExtType ExtTy =
-      ResultVT.bitsGT(VecEltVT) ? ISD::EXTLOAD : ISD::NON_EXTLOAD;
-  if (!isOperationLegalOrCustom(ISD::LOAD, VecEltVT))
+      IsExtLoad ? LoadExtTy
+                : (ResultVT.bitsGT(MemEltVT) ? ISD::EXTLOAD : ISD::NON_EXTLOAD);
+  if (!IsExtLoad && !isOperationLegalOrCustom(ISD::LOAD, MemEltVT))
     return SDValue();
 
   std::optional<unsigned> ByteOffset;
   Align Alignment = OriginalLoad->getAlign();
   MachinePointerInfo MPI;
   if (auto *ConstEltNo = dyn_cast<ConstantSDNode>(EltNo)) {
-    int Elt = ConstEltNo->getZExtValue();
-    ByteOffset = VecEltVT.getSizeInBits() * Elt / 8;
-    MPI = OriginalLoad->getPointerInfo().getWithOffset(*ByteOffset);
-    Alignment = commonAlignment(Alignment, *ByteOffset);
+    uint64_t Elt = ConstEltNo->getZExtValue();
+    uint64_t Off = MemEltVT.getStoreSize() * Elt;
+    if (isUInt<32>(Off))
+      ByteOffset = Off;
+    MPI = OriginalLoad->getPointerInfo().getWithOffset(Off);
+    Alignment = commonAlignment(Alignment, Off);
   } else {
     // Discard the pointer info except the address space because the memory
     // operand can't represent this new access since the offset is variable.
     MPI = MachinePointerInfo(OriginalLoad->getPointerInfo().getAddrSpace());
-    Alignment = commonAlignment(Alignment, VecEltVT.getSizeInBits() / 8);
+    Alignment = commonAlignment(Alignment, MemEltVT.getStoreSize());
   }
 
-  if (!shouldReduceLoadWidth(OriginalLoad, ExtTy, VecEltVT, ByteOffset))
+  if (IsExtLoad && (!isTypeLegal(ResultVT) ||
+                    !isLoadLegal(ResultVT, MemEltVT, Alignment,
+                                 OriginalLoad->getAddressSpace(), LoadExtTy,
+                                 /*Atomic=*/false)))
+    return SDValue();
+
+  if (!shouldReduceLoadWidth(OriginalLoad, ExtTy, MemEltVT, ByteOffset))
     return SDValue();
 
   unsigned IsFast = 0;
-  if (!allowsMemoryAccess(*DAG.getContext(), DAG.getDataLayout(), VecEltVT,
+  if (!allowsMemoryAccess(*DAG.getContext(), DAG.getDataLayout(), MemEltVT,
                           OriginalLoad->getAddressSpace(), Alignment,
                           OriginalLoad->getMemOperand()->getFlags(), &IsFast) ||
       !IsFast)
@@ -15085,36 +15107,28 @@ SDValue TargetLowering::scalarizeExtractedVectorLoad(EVT ResultVT,
   // The original DAG loaded the entire vector from memory, so arithmetic
   // within it must be inbounds.
   SDValue NewPtr = getInboundsVectorElementPointer(
-      DAG, OriginalLoad->getBasePtr(), InVecVT, EltNo);
+      DAG, OriginalLoad->getBasePtr(), MemVecVT, EltNo);
 
   // We are replacing a vector load with a scalar load. The new load must have
   // identical memory op ordering to the original.
-  SDValue Load;
-  if (ResultVT.bitsGT(VecEltVT)) {
-    // If the result type of vextract is wider than the load, then issue an
-    // extending load instead.
-    ISD::LoadExtType ExtType =
-        isLoadLegal(ResultVT, VecEltVT, Alignment,
-                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD, false)
-            ? ISD::ZEXTLOAD
-            : ISD::EXTLOAD;
-    Load = DAG.getExtLoad(ExtType, DL, ResultVT, OriginalLoad->getChain(),
-                          NewPtr, MPI, VecEltVT, Alignment,
-                          OriginalLoad->getMemOperand()->getFlags(),
-                          OriginalLoad->getMMOMetadataForSubAccess());
-    DAG.makeEquivalentMemoryOrdering(OriginalLoad, Load);
-  } else {
-    // The result type is narrower or the same width as the vector element
-    Load = DAG.getLoad(VecEltVT, DL, OriginalLoad->getChain(), NewPtr, MPI,
-                       Alignment, OriginalLoad->getMemOperand()->getFlags(),
-                       OriginalLoad->getMMOMetadataForSubAccess());
-    DAG.makeEquivalentMemoryOrdering(OriginalLoad, Load);
-    if (ResultVT.bitsLT(VecEltVT))
+  if (!IsExtLoad && ResultVT.bitsGT(MemEltVT) &&
+      isLoadLegal(ResultVT, MemEltVT, Alignment,
+                  OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD,
+                  /*Atomic=*/false))
+    ExtTy = ISD::ZEXTLOAD;
+
+  EVT LoadVT = ExtTy != ISD::NON_EXTLOAD ? ResultVT : MemEltVT;
+  SDValue Load = DAG.getExtLoad(ExtTy, DL, LoadVT, OriginalLoad->getChain(),
+                                NewPtr, MPI, MemEltVT, Alignment,
+                                OriginalLoad->getMemOperand()->getFlags(),
+                                OriginalLoad->getMMOMetadataForSubAccess());
+  DAG.makeEquivalentMemoryOrdering(OriginalLoad, Load);
+  if (ExtTy == ISD::NON_EXTLOAD) {
+    if (ResultVT.bitsLT(MemEltVT))
       Load = DAG.getNode(ISD::TRUNCATE, DL, ResultVT, Load);
     else
       Load = DAG.getBitcast(ResultVT, Load);
   }
-
   return Load;
 }
 

@@ -613,36 +613,17 @@ define ptr @test_vst1_1reg(ptr %ptr.in, ptr %ptr.out) {
 
 ; PR56970
 define void @v3i8store(ptr %p) {
-; CHECK-LE-LABEL: v3i8store:
-; CHECK-LE:       @ %bb.0:
-; CHECK-LE-NEXT:    .pad #4
-; CHECK-LE-NEXT:    sub sp, #4
-; CHECK-LE-NEXT:    movs r1, #0
-; CHECK-LE-NEXT:    mov r2, sp
-; CHECK-LE-NEXT:    str r1, [sp]
-; CHECK-LE-NEXT:    vld1.32 {d16[0]}, [r2:32]
-; CHECK-LE-NEXT:    strb r1, [r0, #2]
-; CHECK-LE-NEXT:    vmovl.u16 q8, d16
-; CHECK-LE-NEXT:    vmov.32 r2, d16[0]
-; CHECK-LE-NEXT:    strh r2, [r0]
-; CHECK-LE-NEXT:    add sp, #4
-; CHECK-LE-NEXT:    bx lr
-;
-; CHECK-BE-LABEL: v3i8store:
-; CHECK-BE:       @ %bb.0:
-; CHECK-BE-NEXT:    .pad #4
-; CHECK-BE-NEXT:    sub sp, #4
-; CHECK-BE-NEXT:    movs r1, #0
-; CHECK-BE-NEXT:    mov r2, sp
-; CHECK-BE-NEXT:    str r1, [sp]
-; CHECK-BE-NEXT:    vld1.32 {d16[0]}, [r2:32]
-; CHECK-BE-NEXT:    strb r1, [r0, #2]
-; CHECK-BE-NEXT:    vrev32.16 d16, d16
-; CHECK-BE-NEXT:    vmovl.u16 q8, d16
-; CHECK-BE-NEXT:    vmov.32 r2, d16[0]
-; CHECK-BE-NEXT:    strh r2, [r0]
-; CHECK-BE-NEXT:    add sp, #4
-; CHECK-BE-NEXT:    bx lr
+; CHECK-LABEL: v3i8store:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .pad #4
+; CHECK-NEXT:    sub sp, #4
+; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    str r1, [sp]
+; CHECK-NEXT:    ldrh.w r2, [sp]
+; CHECK-NEXT:    strb r1, [r0, #2]
+; CHECK-NEXT:    strh r2, [r0]
+; CHECK-NEXT:    add sp, #4
+; CHECK-NEXT:    bx lr
   store <3 x i8> zeroinitializer, ptr %p, align 4
   ret void
 }

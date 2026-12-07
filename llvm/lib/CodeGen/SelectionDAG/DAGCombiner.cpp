@@ -26660,7 +26660,7 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
 
   // extract (vector load $addr), i --> load $addr + i * size
   if (!LegalOperations && !IndexC && VecOp.hasOneUse() &&
-      ISD::isNormalLoad(VecOp.getNode()) &&
+      ISD::isUNINDEXEDLoad(VecOp.getNode()) &&
       !Index->hasPredecessor(VecOp.getNode())) {
     auto *VecLoad = dyn_cast<LoadSDNode>(VecOp);
     if (VecLoad && VecLoad->isSimple()) {
@@ -26688,7 +26688,7 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
   // (vextract (v4f32 shuffle (load $addr), <1,u,u,u>), 0) -> (f32 load $addr)
   int Elt = IndexC->getZExtValue();
   LoadSDNode *LN0 = nullptr;
-  if (ISD::isNormalLoad(VecOp.getNode())) {
+  if (ISD::isUNINDEXEDLoad(VecOp.getNode())) {
     LN0 = cast<LoadSDNode>(VecOp);
   } else if (VecOp.getOpcode() == ISD::SCALAR_TO_VECTOR &&
              VecOp.getOperand(0).getValueType() == ExtVT &&
@@ -26724,7 +26724,7 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
 
       VecOp = VecOp.getOperand(0);
     }
-    if (ISD::isNormalLoad(VecOp.getNode())) {
+    if (ISD::isUNINDEXEDLoad(VecOp.getNode())) {
       LN0 = cast<LoadSDNode>(VecOp);
       Elt = (Idx < (int)NumElts) ? Idx : Idx - (int)NumElts;
       Index = DAG.getConstant(Elt, DL, Index.getValueType());
