@@ -912,6 +912,29 @@ def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysS
 
 // -----
 
+def SPIRV_CLNativeSqrtOp : SPIRV_CLUnaryArithmeticOp<"native_sqrt", 93, SPIRV_Float32> {
+  let summary = "Compute square root of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_sqrt %0 : f32
+    %3 = spirv.CL.native_sqrt %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLPowOp : SPIRV_CLBinaryArithmeticOp<"pow", 48, SPIRV_Float> {
   let summary = "Compute x to the power y.";
 
