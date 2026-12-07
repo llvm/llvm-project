@@ -373,6 +373,12 @@ bool HostInfoBase::ComputeSystemPluginsDirectory(FileSpec &file_spec) {
 }
 
 bool HostInfoBase::ComputeUserHomeDirectory(FileSpec &file_spec) {
+  const char *test_override = getenv("LLDB_TEST_USER_HOME");
+  if (test_override) {
+    file_spec.SetDirectory(test_override);
+    return true;
+  }
+
   FileSpec temp_file("~");
   FileSystem::Instance().Resolve(temp_file);
   file_spec.SetDirectory(temp_file.GetPath());
@@ -381,7 +387,10 @@ bool HostInfoBase::ComputeUserHomeDirectory(FileSpec &file_spec) {
 
 bool HostInfoBase::ComputeUserConfigDirectory(FileSpec &file_spec) {
   llvm::SmallString<256> str;
-  if (!llvm::sys::path::user_config_directory(str))
+  const char *test_override = getenv("LLDB_TEST_USER_CONFIG_ROOT");
+  if (test_override)
+    str += test_override;
+  else if (!llvm::sys::path::user_config_directory(str))
     return false;
   llvm::sys::path::append(str, "lldb");
   FileSpec temp_file(str);

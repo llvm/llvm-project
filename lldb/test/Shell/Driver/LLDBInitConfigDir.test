@@ -1,4 +1,4 @@
-# REQUIRES: python && system-linux
+# REQUIRES: python
 
 # RUN: rm -rf %t.config
 # RUN: rm -rf %t.home
@@ -22,23 +22,23 @@
 
 # RUN: cd %t.root
 
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=HOME-LLDB,CHECK
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,HOME-LLDB,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=HOME-LLDB,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,HOME-LLDB,CHECK
 
 # RUN: rm %t.home/.lldbinit-lldb
 
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=XDG-LLDB,CHECK
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,XDG-LLDB,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=CONFIG-LLDB,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,CONFIG-LLDB,CHECK
 
 # RUN: rm %t.config/lldb/init-lldb
 
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=HOME,CHECK
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,HOME,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=HOME,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,HOME,CHECK
 
 # RUN: rm %t.home/.lldbinit
 
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=XDG,CHECK
-# RUN: env HOME=%t.home XDG_CONFIG_HOME=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,XDG,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init 2>&1 | FileCheck %s -check-prefix=CONFIG,CHECK
+# RUN: env LLDB_TEST_USER_HOME=%t.home LLDB_TEST_USER_CONFIG_ROOT=%t.config %lldb-init -local-lldbinit 2>&1 | FileCheck %s -check-prefix=LOCAL,CONFIG,CHECK
 
 # HOME-LLDB: CFG: .home/.lldbinit-lldb#
 # CHECK-NOT: CFG:
@@ -46,10 +46,10 @@
 # HOME: CFG: .home/.lldbinit#
 # CHECK-NOT: CFG:
 
-# XDG: CFG: .config/lldb/init#
+# CONFIG: CFG: .config/lldb/init#
 # CHECK-NOT: CFG:
 
-# XDG-LLDB: CFG: .config/lldb/init-lldb#
+# CONFIG-LLDB: CFG: .config/lldb/init-lldb#
 # CHECK-NOT: CFG:
 
 # LOCAL: CFG: .root/.lldbinit#
