@@ -112,14 +112,14 @@ define void @store_i16_align1(ptr addrspace(13) inreg %p, i16 %v) {
 ; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s0, 1
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v1, s1, v2, v1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_lshl_b32 s1, s0, 3
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
-; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, 3
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s0, v0
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xff, s0
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s1, v0
+; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xff, s1
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v0, s0, v0, v1
@@ -286,14 +286,14 @@ define void @store_i16_align1_trunc_i32(ptr addrspace(13) inreg %p, i32 %v) {
 ; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s0, 1
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v1, s1, v2, v1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_lshl_b32 s1, s0, 3
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
-; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, 3
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s0, v0
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xff, s0
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s1, v0
+; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xff, s1
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v0, s0, v0, v1
@@ -484,18 +484,19 @@ define void @store_p3_align1(ptr addrspace(13) inreg %p, ptr addrspace(3) %v) {
 ; GFX12-GISEL-NEXT:    s_lshl_b32 s1, 0xff, s2
 ; GFX12-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 24, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v1, s1, v1, v2
+; GFX12-GISEL-NEXT:    s_lshl_b32 s1, s0, 3
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s1, v0
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, 3
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xff, s1
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s0, v0
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xff, s0
-; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v0, s0, v0, v1
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
   store ptr addrspace(3) %v, ptr addrspace(13) %p, align 1
@@ -749,9 +750,7 @@ define void @store_i48(ptr addrspace(13) inreg %p, i48 %v) {
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
 ; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff0000, v0
-; GFX12-GISEL-NEXT:    v_and_or_b32 v0, v1, 0xffff, v0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    v_bfi_b32 v0, 0xffff, v1, v0
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
   store i48 %v, ptr addrspace(13) %p, align 4
@@ -920,17 +919,17 @@ define void @store_f80_align2(ptr addrspace(13) inreg %p, x86_fp80 %v) {
 ; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    v_bfi_b32 v0, s1, v0, v1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_lshl_b32 s1, s0, 3
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
-; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, 3
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v1, s0, v2
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xffff, s0
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s1, v2
+; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, 0xffff, s1
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_bfi_b32 v0, s0, v1, v0
+; GFX12-GISEL-NEXT:    v_bfi_b32 v0, s0, v0, v1
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
   store x86_fp80 %v, ptr addrspace(13) %p, align 2
@@ -995,32 +994,30 @@ define void @memset_7(ptr addrspace(13) inreg %p, i8 %v) {
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_mul_lo_u32 v0, v0, 0x1010101
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
-; GFX12-GISEL-NEXT:    v_bfe_u32 v2, v0, 8, 8
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 24, v0
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v2, v0
+; GFX12-GISEL-NEXT:    v_lshrrev_b32_e32 v3, 16, v0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_and_b32_e32 v1, 0xffffff, v1
-; GFX12-GISEL-NEXT:    v_lshl_or_b32 v1, v0, 24, v1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    v_bfi_b32 v1, 0xff000000, v1, v2
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
-; GFX12-GISEL-NEXT:    v_and_or_b32 v1, v1, 0xffffff00, v2
-; GFX12-GISEL-NEXT:    v_lshrrev_b32_e32 v2, 16, v0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
-; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff00ff, v1
-; GFX12-GISEL-NEXT:    v_and_or_b32 v1, v2, 0xff00, v1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX12-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v2, v0
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX12-GISEL-NEXT:    v_bfi_b32 v1, 0xff, v1, v2
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 8, v3
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
 ; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 24, v0
-; GFX12-GISEL-NEXT:    v_and_b32_e32 v1, 0xff00ffff, v1
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    v_bfi_b32 v1, 0xff00, v2, v1
+; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_lshl_or_b32 v0, v0, 16, v1
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
+; GFX12-GISEL-NEXT:    v_bfi_b32 v0, 0xff0000, v0, v1
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
   call void @llvm.memset.p13.i32(ptr addrspace(13) align 4 %p, i8 %v, i32 7, i1 false)

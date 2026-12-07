@@ -126,20 +126,19 @@ define void @store_i8_optnone(ptr addrspace(13) inreg %p, i8 %v) noinline optnon
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s1, 2
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_lshr_b32 s1, s0, s1
-; GFX12-GISEL-NEXT:    s_mov_b32 s2, 3
+; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, 3
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, s2
-; GFX12-GISEL-NEXT:    s_mov_b32 m0, s1
-; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
-; GFX12-GISEL-NEXT:    s_mov_b32 s2, 0xff
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, s1
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_lshl_b32 s2, s2, s0
 ; GFX12-GISEL-NEXT:    v_lshlrev_b32_e64 v0, s0, v0
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, 0xff
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v2, s2
-; GFX12-GISEL-NEXT:    v_bfi_b32 v0, v2, v0, v1
-; GFX12-GISEL-NEXT:    s_mov_b32 m0, s1
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s1, s0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v1, s0
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v2, v0
+; GFX12-GISEL-NEXT:    v_bfi_b32 v0, v1, v0, v2
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
   store i8 %v, ptr addrspace(13) %p
