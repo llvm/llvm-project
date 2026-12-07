@@ -1170,6 +1170,34 @@ define amdgpu_kernel void @k_musttail_abi(ptr %p, ptr %q) {
   ret void
 }
 
+; llvm.ptr.annotation is assume-like but returns its pointer argument. The
+; kernel calls the annotation's result, which the pass cannot see. Neither call
+; may be promoted, because the function has an escaping use.
+
+declare ptr @llvm.ptr.annotation.p0.p0(ptr, ptr, ptr, i32, ptr)
+
+define internal fastcc void @callee_annot(ptr %p) {
+; CHECK-LABEL: define internal fastcc void @callee_annot(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+
+define amdgpu_kernel void @k_annot(ptr %p) {
+; CHECK-LABEL: define amdgpu_kernel void @k_annot(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[Q:%.*]] = call ptr @llvm.ptr.annotation.p0.p0(ptr @callee_annot, ptr null, ptr null, i32 0, ptr null)
+; CHECK-NEXT:    call fastcc void @callee_annot(ptr [[P]])
+; CHECK-NEXT:    call fastcc void [[Q]](ptr [[P]])
+; CHECK-NEXT:    ret void
+;
+  %q = call ptr @llvm.ptr.annotation.p0.p0(ptr @callee_annot, ptr null, ptr null, i32 0, ptr null)
+  call fastcc void @callee_annot(ptr %p)
+  call fastcc void %q(ptr %p)
+  ret void
+}
+
 attributes #0 = { noinline optnone }
 attributes #1 = { naked }
 attributes #2 = { noipa }

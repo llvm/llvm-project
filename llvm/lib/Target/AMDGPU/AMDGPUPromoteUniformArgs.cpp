@@ -72,11 +72,13 @@ static bool collectDirectCallSites(Function &F,
     return false;
 
   // A use is a call site only when it is the callee of a direct call with this
-  // function type. Assume-like intrinsics can mention F without calling it, so
-  // they are skipped.
+  // function type. An assume-like intrinsic that returns void cannot hand F to
+  // anything else, so its use is skipped. A non-void one, such as
+  // llvm.ptr.annotation, can return F, and then a call through its result is
+  // not visible here, so the whole function is rejected.
   for (Use &U : F.uses()) {
     if (const auto *II = dyn_cast<IntrinsicInst>(U.getUser()))
-      if (II->isAssumeLikeIntrinsic())
+      if (II->isAssumeLikeIntrinsic() && II->getType()->isVoidTy())
         continue;
 
     CallBase *CB = dyn_cast<CallBase>(U.getUser());
