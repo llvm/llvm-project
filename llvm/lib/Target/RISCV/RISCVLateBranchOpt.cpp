@@ -57,15 +57,14 @@ static bool foldSmallImmBranch(MachineBasicBlock &MBB,
 
   // Look past debug instructions and probes for a preceding LI (ADDI from x0).
   auto LI = prev_nodbg(Br, MBB.begin());
-  if (LI->getOpcode() != RISCV::ADDI || LI->getNumImplicitOperands() != 0 ||
-      LI->isBundled() || !LI->getOperand(1).isReg() ||
-      LI->getOperand(1).getReg() != RISCV::X0 || !LI->getOperand(2).isImm())
+  if (!RISCVInstrInfo::isNonZeroLoadImmediate(*LI) ||
+      LI->getNumImplicitOperands() != 0 || LI->isBundled())
     return false;
 
   // Imm must fit C.LI and -Imm must fit C.ADDI. This keeps the sequence
   // size-neutral when the branch target is out of compressed range.
   int64_t Imm = LI->getOperand(2).getImm();
-  if (!Imm || !isInt<6>(Imm) || !isInt<6>(-Imm))
+  if (!isInt<6>(Imm) || !isInt<6>(-Imm))
     return false;
 
   // Either branch operand can hold Imm. The other must be in x8-x15 for
