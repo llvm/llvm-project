@@ -458,14 +458,6 @@ public:
         Candidate.getRootNode().getVectorFactor()));
   }
 
-  /// Returns true if the tree results in one of the reduced bitcasts variants.
-  bool isReducedBitcastRoot() const { return Candidate.isReducedBitcastRoot(); }
-
-  /// Returns true if the tree results in the reduced cmp bitcast root.
-  bool isReducedCmpBitcastRoot() const {
-    return Candidate.isReducedCmpBitcastRoot();
-  }
-
   /// Builds external uses of the vectorized scalars, i.e. the list of
   /// vectorized scalars to be extracted, their lanes and their scalar users. \p
   /// ExternallyUsedValues contains additional list of external uses to handle
@@ -16035,7 +16027,8 @@ void BoUpSLP::transformNodes() {
       // loads from the block of the user node, if the wide load there may
       // cover them.
       BasicBlock *UserBB =
-          E.UserTreeIndex && E.UserTreeIndex.UserTE->hasState()
+          Opts.slp_copyable_elements && E.UserTreeIndex &&
+                  E.UserTreeIndex.UserTE->hasState()
               ? E.UserTreeIndex.UserTE->getMainOp()->getParent()
               : nullptr;
       for (Value *V : E.Scalars) {
@@ -27177,12 +27170,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Value *Src = vectorizeOperand(E, 0);
         SmallVector<int> ThisMask(calculateShufflevectorMask(E->Scalars));
         if (auto *SVSrc = dyn_cast<ShuffleVectorInst>(Src)) {
-          SmallVector<int> NewMask(ThisMask.size());
-          transform(ThisMask, NewMask.begin(), [&SVSrc](int Mask) {
-            return SVSrc->getShuffleMask()[Mask];
-          });
+          for (int &Mask : ThisMask)
+            if (Mask != PoisonMaskElem)
+              Mask = SVSrc->getMaskValue(Mask);
           V = Builder.CreateShuffleVector(SVSrc->getOperand(0),
-                                          SVSrc->getOperand(1), NewMask);
+                                          SVSrc->getOperand(1), ThisMask);
         } else {
           V = Builder.CreateShuffleVector(Src, ThisMask);
         }
@@ -31396,23 +31388,57 @@ void BoUpSLP::computeMinimumValueSizes() {
     return MaxBitWidth;
   };
 
+  // Returns true if any non-demoted downstream integer user (looking through
+  // reduction ops, whose own wrap flags are dropped) has poison-generating
+  // annotations or there are too many users to check.
+  auto HasUnsafePoisonUsers =
+      [&](Instruction *I,
+          function_ref<bool(const Instruction *)> IsDemoted = {}) {
+        SmallVector<Instruction *> Worklist(1, I);
+        SmallPtrSet<Instruction *, 8> Visited;
+        int NumUsers = 0;
+        while (!Worklist.empty()) {
+          for (Instruction *UI : Worklist.pop_back_val()->users()) {
+            if (++NumUsers > UsesLimit)
+              return true;
+            if (!UI->getType()->isIntOrIntVectorTy() ||
+                !Visited.insert(UI).second || (IsDemoted && IsDemoted(UI)))
+              continue;
+            if (UI->hasPoisonGeneratingAnnotations() &&
+                (!isa<OverflowingBinaryOperator>(UI) ||
+                 !Candidate.UserIgnoreSet.contains(UI)))
+              return true;
+            if (!DB->getDemandedBits(UI).isAllOnes())
+              Worklist.push_back(UI);
+          }
+        }
+        return false;
+      };
+
   // If we can truncate the root, we must collect additional values that might
   // be demoted as a result. That is, those seeded by truncations we will
   // modify.
   // Add reduction ops sizes, if any.
   if (Candidate.isReductionTree() &&
       isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
+    const TreeEntry &Root = Candidate.getRootNode();
+    bool IsI1ExtAddReduction =
+        Root.State == TreeEntry::Vectorize &&
+        isa<ZExtInst, SExtInst>(Root.getMainOp()) &&
+        isa<ZExtInst, SExtInst>(Root.getAltOp()) &&
+        cast<CastInst>(Root.getMainOp())->getSrcTy() == Builder.getInt1Ty() &&
+        all_of(
+            make_isa_range<Instruction>(Candidate.UserIgnoreSet),
+            [](Instruction *I) { return I->getOpcode() == Instruction::Add; });
     // Convert vector_reduce_add(ZExt(<n x i1>)) to ZExtOrTrunc(ctpop(bitcast <n
     // x i1> to in)).
-    if (all_of(make_isa_range<Instruction>(Candidate.UserIgnoreSet),
-               [](Instruction *I) {
-                 return I->getOpcode() == Instruction::Add;
-               }) &&
-        Candidate.getRootNode().State == TreeEntry::Vectorize &&
-        Candidate.getRootNode().getOpcode() == Instruction::ZExt &&
-        cast<CastInst>(Candidate.getRootNode().getMainOp())->getSrcTy() ==
-            Builder.getInt1Ty()) {
+    if (IsI1ExtAddReduction && !Root.isAltShuffle() &&
+        Root.getOpcode() == Instruction::ZExt) {
       Candidate.ReductionBitWidth = 1;
+    } else if (IsI1ExtAddReduction && Root.isAltShuffle()) {
+      // Each lane is -1, 0 or 1, so the sum needs the active bits of the vector
+      // factor plus a sign bit.
+      Candidate.ReductionBitWidth = bit_width(Root.getVectorFactor()) + 1;
     } else {
       for (Value *V : make_filter_range(Candidate.UserIgnoreSet, [](Value *V) {
              return !isa<PoisonValue>(V);
@@ -31425,17 +31451,20 @@ void BoUpSLP::computeMinimumValueSizes() {
           ++BitWidth1;
         unsigned BitWidth2 = BitWidth1;
         if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(getRdxKind(V))) {
-          APInt Mask = DB->getDemandedBits(cast<Instruction>(V));
+          auto *I = cast<Instruction>(V);
+          APInt Mask = DB->getDemandedBits(I);
           BitWidth2 = Mask.getBitWidth() - Mask.countl_zero();
+          if (BitWidth2 < BitWidth1 && HasUnsafePoisonUsers(I))
+            BitWidth2 = BitWidth1;
         }
         Candidate.ReductionBitWidth = std::max(std::min(BitWidth1, BitWidth2),
                                                Candidate.ReductionBitWidth);
       }
-      if (Candidate.ReductionBitWidth < 8 && Candidate.ReductionBitWidth > 1)
-        Candidate.ReductionBitWidth = 8;
-
-      Candidate.ReductionBitWidth = bit_ceil(Candidate.ReductionBitWidth);
     }
+    if (Candidate.ReductionBitWidth < 8 && Candidate.ReductionBitWidth > 1)
+      Candidate.ReductionBitWidth = 8;
+
+    Candidate.ReductionBitWidth = bit_ceil(Candidate.ReductionBitWidth);
   }
   bool IsTopRoot = NodeIdx == 0;
   while (NodeIdx < Candidate.VectorizableTree.size() &&
@@ -31517,26 +31546,7 @@ void BoUpSLP::computeMinimumValueSizes() {
           !IsSigned
               ? computeKnownBits(I, *DL, AC, nullptr, DT).countMaxActiveBits()
               : ComputeMaxSignificantBits(I, SimplifyQuery(*DL, DT, AC));
-      if (NumBits <= MaxBitWidth)
-        return false;
-      SmallVector<Instruction *> Worklist(1, I);
-      SmallPtrSet<Instruction *, 8> Visited;
-      int NumUsers = 0;
-      while (!Worklist.empty()) {
-        for (Instruction *UI : Worklist.pop_back_val()->users()) {
-          if (++NumUsers > UsesLimit)
-            return true;
-          if (Candidate.UserIgnoreSet.contains(UI) ||
-              !UI->getType()->isIntOrIntVectorTy() ||
-              !Visited.insert(UI).second || IsDemotedUser(UI))
-            continue;
-          if (UI->hasPoisonGeneratingAnnotations())
-            return true;
-          if (!DB->getDemandedBits(UI).isAllOnes())
-            Worklist.push_back(UI);
-        }
-      }
-      return false;
+      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
@@ -34546,8 +34556,9 @@ public:
                      unsigned Pos, unsigned ReduxWidth, bool OptReusedScalars,
                      bool SameScaleFactor) const {
       if (!Phi || VectorizedTree || HasVectorizedSlices || Pos != 0 ||
-          (OptReusedScalars && SameScaleFactor) || R.isReducedBitcastRoot() ||
-          R.isReducedCmpBitcastRoot() ||
+          (OptReusedScalars && SameScaleFactor) ||
+          R.Candidate.isReducedBitcastRoot() ||
+          R.Candidate.isReducedCmpBitcastRoot() ||
           (NumCalls != 0 && !Root->getType()->isFloatingPointTy()))
         return false;
       if (!all_of(ArrayRef(Candidates).drop_front(ReduxWidth),
@@ -35433,8 +35444,9 @@ public:
 
         // Estimate cost.
         InstructionCost ReductionCost, HorVecCost = 0, RdxOpCost = 0;
-        if (RK == ReductionOrdering::Ordered || V.isReducedBitcastRoot() ||
-            V.isReducedCmpBitcastRoot())
+        if (RK == ReductionOrdering::Ordered ||
+            V.Candidate.isReducedBitcastRoot() ||
+            V.Candidate.isReducedCmpBitcastRoot())
           ReductionCost = 0;
         else
           ReductionCost = getReductionCost(
@@ -35547,8 +35559,9 @@ public:
         // Emit code to correctly handle reused reduced values, if required.
         // The roots, reduced in-tree, produce the scalar result of the or
         // reduction, which is not affected by the reused values.
-        if (OptReusedScalars && !SameScaleFactor && !V.isReducedBitcastRoot() &&
-            !V.isReducedCmpBitcastRoot()) {
+        if (OptReusedScalars && !SameScaleFactor &&
+            !V.Candidate.isReducedBitcastRoot() &&
+            !V.Candidate.isReducedCmpBitcastRoot()) {
           // The reuse counters are stored in the deduplicated candidates
           // order, but the emitted reduction vector lane order is defined by
           // the root node, which may be reordered, split or have copyable
@@ -35635,7 +35648,8 @@ public:
                 ? NarrowedLeafShifts.empty() &&
                       V.Candidate.isSignedMinBitwidthRootNode()
                 : true,
-            V.isReducedBitcastRoot() || V.isReducedCmpBitcastRoot() ||
+            V.Candidate.isReducedBitcastRoot() ||
+                V.Candidate.isReducedCmpBitcastRoot() ||
                 !VectorizedRoot->getType()->isVectorTy(),
             GroupNegated, RootCtx);
         LoopAccVectorized = UseLoopAccForm;

@@ -243,13 +243,13 @@ void get_volatile(V* v) {
 // LLVM:   [[TMP5:%.*]] = or i64 [[TMP4]], 12884901888
 // LLVM:   store volatile i64 [[TMP5]], ptr [[TMP2]], align 4
 
-// OCGC: define dso_local void @get_volatile
-// OCGC:   [[TMP0:%.*]] = alloca ptr, align 8
-// OCGC:   [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// OCGC:   [[TMP2:%.*]] = load volatile i64, ptr [[TMP1]], align 4
-// OCGC:   [[TMP3:%.*]] = and i64 [[TMP2]], -1095216660481
-// OCGC:   [[TMP4:%.*]] = or i64 [[TMP3]], 12884901888
-// OCGC:   store volatile i64 [[TMP4]], ptr [[TMP1]], align 4
+// OGCG: define dso_local void @get_volatile
+// OGCG:   [[TMP0:%.*]] = alloca ptr, align 8
+// OGCG:   [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
+// OGCG:   [[TMP2:%.*]] = load volatile i64, ptr [[TMP1]], align 4
+// OGCG:   [[TMP3:%.*]] = and i64 [[TMP2]], -1095216660481
+// OGCG:   [[TMP4:%.*]] = or i64 [[TMP3]], 12884901888
+// OGCG:   store volatile i64 [[TMP4]], ptr [[TMP1]], align 4
 
 void set_volatile(V* v) {
   v->b = 3;
