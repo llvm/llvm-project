@@ -20,7 +20,7 @@ export namespace std {
   using std::ends;
   using std::flush;
 
-#  if 0
+#  if _LIBCPP_HAS_EXPERIMENTAL_SYNCSTREAM && (defined(_LIBCPP_ABI_SYNCBUF_MANIP_VIRTUAL) || _LIBCPP_HAS_RTTI)
   using std::emit_on_flush;
   using std::flush_emit;
   using std::noemit_on_flush;
