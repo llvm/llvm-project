@@ -71,6 +71,10 @@ private:
     char *Begin = nullptr;
     uint64_t Size = 0;
     int64_t ArgType = 0;
+    /// For a struct member's map, the map of its enclosing struct.  The member
+    /// shares the struct's mapping and leaves the reference count alone, so it
+    /// copies on whichever change the struct's map owns.
+    const TaskGraphArgSlotTy *Parent = nullptr;
   };
 
   /// The ranges being gathered while a plan is built, keyed by host begin.
@@ -151,9 +155,17 @@ static const char *whyNotYetSupported(int64_t ArgType) {
     return "is privatised";
   if (mt::isPresent(ArgType) || mt::isClose(ArgType))
     return "carries a 'present' or 'close' modifier";
-  if (mt::isMemberOf(ArgType))
-    return "is a member of a mapped struct";
   return nullptr;
+}
+
+/// The index of the argument mapping the struct that argument \p ArgType is a
+/// member of, or -1 if it is not a member whose copies follow that struct's
+/// reference count.  A pointer-and-pointee member counts on its pointee, as in
+/// targetDataBegin.
+static int64_t structParentIndex(int64_t ArgType) {
+  if (!mt::isMemberOf(ArgType) || mt::isPtrAndObj(ArgType))
+    return -1;
+  return ((ArgType & OMP_TGT_MAPTYPE_MEMBER_OF) >> 48) - 1;
 }
 
 /// Whether child \p To of an irreducible region can be reached from child
@@ -325,9 +337,10 @@ TaskGraphPlanner::containingRange(MutableArrayRef<TaskGraphRangeTy> Ranges,
 /// that merely abut stay apart, as separate mappings would.
 void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
   TaskGraphRangeTy Merged;
-  Merged.RefDelta = C.Kind == ClaimKindTy::Enter  ? 1
-                    : C.Kind == ClaimKindTy::Exit ? -1
-                                                  : 0;
+  Merged.RefDelta = C.Parent                       ? 0
+                    : C.Kind == ClaimKindTy::Enter ? 1
+                    : C.Kind == ClaimKindTy::Exit  ? -1
+                                                   : 0;
   Merged.MayCreate =
       C.Kind == ClaimKindTy::Balanced || C.Kind == ClaimKindTy::Enter;
   Merged.Deleted = mt::isDelete(C.ArgType);
@@ -716,8 +729,14 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
       Kind = ClaimKindTy::Lookup;
     auto &M = S.emplace<TaskGraphMappedArgTy>();
     M.Size = Size;
+    // A struct's entry precedes its members', so it has been classified.
+    const TaskGraphArgSlotTy *Parent = nullptr;
+    const int64_t P = structParentIndex(ArgType);
+    if (Kind != ClaimKindTy::Lookup && P >= 0 && P < I &&
+        isa<TaskGraphMappedArgTy>(Args[P].get()))
+      Parent = &Args[P];
     Claims.push_back(
-        ClaimTy{Kind, &S, static_cast<char *>(Begin), Size, ArgType});
+        ClaimTy{Kind, &S, static_cast<char *>(Begin), Size, ArgType, Parent});
     return M;
   };
   // A map's copies.  `alloc`, `release` and `delete` move no bytes.
@@ -843,6 +862,16 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
   SmallVector<bool, 8> Borrowed(Plan.Ranges.size(), false);
   for (const ClaimTy &C : Claims) {
     auto *Arg = cast<TaskGraphMappedArgTy>(&C.Arg->get());
+    // A struct member copies on its struct's count change and makes none of
+    // its own.  The runtime processes an exit's members before their struct,
+    // but that is the same decrement to zero.
+    if (C.Parent) {
+      auto *Parent = cast<TaskGraphMappedArgTy>(&C.Parent->get());
+      Arg->In.Perimeter = Parent->In.Perimeter;
+      Arg->Out.Perimeter = Parent->Out.Perimeter;
+      Arg->OwnsBorrowedOut = Parent->OwnsBorrowedOut;
+      continue;
+    }
     int32_t &N = Count[Arg->Range->Id];
     switch (C.Kind) {
     case ClaimKindTy::Balanced:
