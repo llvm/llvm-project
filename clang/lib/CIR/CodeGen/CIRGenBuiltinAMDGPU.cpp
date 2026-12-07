@@ -738,7 +738,7 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     uint64_t imm =
         expr->getArg(2)->EvaluateKnownConstInt(getContext()).getZExtValue();
 
-    cir::FCmpOpKind pred = [imm]() {
+    auto pred = [&]() -> std::optional<cir::FCmpOpKind> {
       switch (imm) {
       case 0x0: // FCMP_FALSE
         return cir::FCmpOpKind::_false;
@@ -773,13 +773,16 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
       case 0xf: // FCMP_TRUE
         return cir::FCmpOpKind::_true;
       default:
-        llvm_unreachable("Unexpected predicate");
+        cgm.errorUnsupported(expr, "__builtin_amdgcn_fcmp predicate");
+        return std::nullopt;
       }
     }();
 
+    if (!pred)
+      return {};
 
     mlir::Location loc = getLoc(expr->getExprLoc());
-    mlir::Value cmp = builder.createFCompare(loc, pred, lhs, rhs);
+    mlir::Value cmp = builder.createFCompare(loc, *pred, lhs, rhs);
     return builder.emitIntrinsicCallOp(loc, "amdgcn.ballot",
                                        convertType(expr->getType()), cmp);
   }
