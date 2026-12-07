@@ -937,37 +937,37 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
   CIRGenBuilderTy &builder = cgm.getBuilder();
   const char *vTableName = vTableClassNameForType(cgm, ty);
 
-  // Check if the alias exists. If it doesn't, then get or create the global.
-  if (cir::usesRelativeVTables(cgm.getModule())) {
-    cgm.errorNYI("buildVTablePointer: isRelativeLayout");
-    return;
+  // Classic codegen declares the vtable as an array of pointers, unless it is
+  // defined in this TU, which is the case when compiling the runtime library
+  // itself, and uses that definition as is.
+  auto vTable =
+      dyn_cast_if_present<cir::GlobalOp>(cgm.getGlobalValue(vTableName));
+  if (!vTable) {
+    mlir::Type vtableGlobalTy =
+        cir::ArrayType::get(builder.getUInt8PtrTy(), /*size=*/0);
+    llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
+    vTable = cgm.createOrReplaceCXXRuntimeVariable(
+        loc, vTableName, vtableGlobalTy,
+        cir::GlobalLinkageKind::ExternalLinkage,
+        CharUnits::fromQuantity(align));
+    // Note: createOrReplaceCXXRuntimeVariable isn't exactly what
+    // classic-codegen does here: it just does a getOrInsertGlobal at the module
+    // level. However, the above function does MOST of what we want, except it
+    // sets the global as constant, when we don't want that.  So set it here
+    // instead.
+    vTable.setConstant(false);
   }
 
-  mlir::Type vtableGlobalTy = builder.getPointerTo(builder.getUInt8PtrTy());
-  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
-  cir::GlobalOp vTable = cgm.createOrReplaceCXXRuntimeVariable(
-      loc, vTableName, vtableGlobalTy, cir::GlobalLinkageKind::ExternalLinkage,
-      CharUnits::fromQuantity(align));
-  // Note: createOrReplaceCXXRuntimeVariable isn't exactly what classic-codegen
-  // does here: it just does a getOrInsertGlobal at the module level. However,
-  // the above function does MOST of what we want, except it sets the global as
-  // constant, when we don't want that.  So set it here instead.
-  vTable.setConstant(false);
-
-  // The vtable address point is 2.
-  mlir::Attribute field{};
-  if (cir::usesRelativeVTables(cgm.getModule())) {
-    cgm.errorNYI("buildVTablePointer: isRelativeLayout");
-  } else {
-    SmallVector<mlir::Attribute, 4> offsets{
-        cgm.getBuilder().getI32IntegerAttr(2)};
-    auto indices = mlir::ArrayAttr::get(builder.getContext(), offsets);
-    field = cgm.getBuilder().getGlobalViewAttr(cgm.getBuilder().getUInt8PtrTy(),
-                                               vTable, indices);
-  }
-
-  assert(field && "expected attribute");
-  fields.push_back(field);
+  // The vtable address point is 2 entries into it. Whatever the type of the
+  // global is, the entries are not what it says in the relative layout, so
+  // address it with an offset in bytes.
+  int64_t addressPoint =
+      2 * cir::getVTableEntrySize(&cgm.getMLIRContext(),
+                                  cgm.getDataLayout().layout);
+  fields.push_back(cir::GlobalOffsetAttr::get(
+      builder.getUInt8PtrTy(),
+      mlir::FlatSymbolRefAttr::get(vTable.getSymNameAttr()), addressPoint,
+      /*inbounds=*/true));
 }
 
 /// Build an abi::__si_class_type_info, used for single inheritance, according

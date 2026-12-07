@@ -214,12 +214,12 @@ void D::y() {}
 
 // RTTI class type info for D
 
-// CIR-RTTI:  cir.global{{.*}} @_ZTVN10__cxxabiv121__vmi_class_type_infoE : !cir.ptr<!cir.ptr<!u8i>>
+// CIR-RTTI:  cir.global{{.*}} @_ZTVN10__cxxabiv121__vmi_class_type_infoE : !cir.array<!cir.ptr<!u8i> x 0>
 
 // CIR-RTTI:  cir.global{{.*}} @_ZTS1D = #cir.const_array<"1D" : !cir.array<!s8i x 2>, trailing_zeros> : !cir.array<!s8i x 3>
 
 // CIR-RTTI:      cir.global{{.*}} @_ZTI1D = #cir.typeinfo<{
-// CIR-RTTI-SAME:   #cir.global_view<@_ZTVN10__cxxabiv121__vmi_class_type_infoE, [2 : i32]> : !cir.ptr<!u8i>,
+// CIR-RTTI-SAME:   #cir.global_offset<@_ZTVN10__cxxabiv121__vmi_class_type_infoE, 16, inbounds true> : !cir.ptr<!u8i>,
 // CIR-RTTI-SAME:   #cir.global_view<@_ZTS1D> : !cir.ptr<!u8i>,
 // CIR-RTTI-SAME:   #cir.int<2> : !u32i, #cir.int<2> : !u32i,
 // CIR-RTTI-SAME:   #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
@@ -229,11 +229,11 @@ void D::y() {}
 
 // CIR-RTTI: cir.global{{.*}} @_ZTV1A : !rec_anon_struct2
 
-// LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global ptr
+// LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global [0 x ptr], align 8
 // LLVM-RTTI: @_ZTS1D = constant [3 x i8] c"1D\00", align 1
 
 // LLVM-RTTI:      @_ZTI1D = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } {
-// LLVM-RTTI-SAME:   ptr getelementptr (i8, ptr @_ZTVN10__cxxabiv121__vmi_class_type_infoE, i64 16),
+// LLVM-RTTI-SAME:   ptr getelementptr inbounds nuw (i8, ptr @_ZTVN10__cxxabiv121__vmi_class_type_infoE, i64 16),
 // LLVM-RTTI-SAME:   ptr @_ZTS1D, i32 2, i32 2, ptr @_ZTI1B, i64 2, ptr @_ZTI1C, i64 4098 }
 
 // OGCG-RTTI:      @_ZTI1D = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } {
