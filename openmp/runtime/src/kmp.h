@@ -2517,6 +2517,13 @@ typedef struct kmp_task { /* GEH: Shouldn't this be aligned somehow? */
 @}
 */
 
+#if OMP_TASKGRAPH_EXPERIMENTAL
+typedef struct kmp_taskgraph_reduce_input_data {
+  void *reduce_data;
+  kmp_int32 reduce_num_data;
+} kmp_taskgraph_reduce_input_data_t;
+#endif
+
 typedef struct kmp_taskgroup {
   std::atomic<kmp_int32> count; // number of allocated and incomplete tasks
   std::atomic<kmp_int32>
@@ -2533,6 +2540,11 @@ typedef struct kmp_taskgroup {
     // The task that encountered the taskgraph construct being recorded, the
     // only one whose constructs are recorded.  Set before RECORDING.
     struct kmp_taskdata *recording_task;
+    // Temporary holding place for input data for reductions for this taskgroup
+    // during taskgraph recording.  This is passed over to the first
+    // kmp_taskgraph_node we encounter inside the taskgroup.  We'll have to
+    // watch out for potential race conditions here.
+    kmp_taskgraph_reduce_input_data_t *reduce_input;
   } taskgraph;
 #endif
 } kmp_taskgroup_t;
@@ -2705,6 +2717,7 @@ typedef struct kmp_taskgraph_node {
   // encountering task until they complete -- e.g. a taskwait without 'nowait'.
   // Everything recorded after one is ordered after it.
   bool undeferred;
+  kmp_taskgraph_reduce_input_data_t *reduce_input;
   kmp_depend_info_t *dep_list;
   kmp_int32 ndeps;
   // This is a control dependency.  If not -1, it is the index of the
@@ -2725,6 +2738,9 @@ typedef struct kmp_taskgraph_region {
   struct kmp_taskgraph_region *alloc_chain;
   struct kmp_bitset *mutexset = nullptr;
   struct kmp_taskgraph_region *mutexset_parent = nullptr;
+  // Pointer to reduction input data for the region.  We only expect to see
+  // this on TASKGRAPH_REGION_PARALLEL regions.
+  kmp_taskgraph_reduce_input_data_t *reduce_input = nullptr;
   enum kmp_taskgraph_region_type type;
   enum kmp_taskgraph_mark mark = TASKGRAPH_UNMARKED;
   kmp_int32 timestamp = 0;

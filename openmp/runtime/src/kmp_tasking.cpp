@@ -2305,7 +2305,30 @@ __kmp_taskgraph_task_recording(kmp_taskdata_t *task) {
 }
 
 void *__kmpc_taskgraph_taskred_init(kmp_int32 gtid, kmp_int32 num, void *data) {
-  // Reductions are not recorded yet.
+  kmp_info_t *thread = __kmp_threads[gtid];
+  kmp_taskgroup_t *taskgroup = thread->th.th_current_task->td_taskgroup;
+  kmp_taskgraph_record_t *rec =
+      __kmp_taskgraph_task_recording(thread->th.th_current_task);
+
+  if (rec) {
+    kmp_taskgraph_status_t status = KMP_ATOMIC_LD_ACQ(&rec->status);
+    if (status == KMP_TDG_RECORDING) {
+      kmp_taskgraph_reduce_input_data_t *input_data =
+          (kmp_taskgraph_reduce_input_data_t *)__kmp_fast_allocate(
+              thread, sizeof(kmp_taskgraph_reduce_input_data_t));
+      // The compiler might build the reduction input data on the stack, so
+      // we must make a copy.
+      input_data->reduce_data =
+          __kmp_fast_allocate(thread, sizeof(kmp_taskred_input_t) * num);
+      KMP_MEMCPY(input_data->reduce_data, data,
+                 sizeof(kmp_taskred_input_t) * num);
+      input_data->reduce_num_data = num;
+      taskgroup->taskgraph.reduce_input = input_data;
+    } else if (status == KMP_TDG_READY)
+      KMP_ASSERT2(
+          false,
+          "unexpected __kmpc_taskgraph_taskred_init with ready taskgraph");
+  }
   return __kmp_task_reduction_init(gtid, num, (kmp_taskred_input_t *)data);
 }
 #endif
@@ -2560,6 +2583,7 @@ void __kmpc_taskgroup(ident_t *loc, int gtid) {
 #if OMP_TASKGRAPH_EXPERIMENTAL
   tg_new->taskgraph.recording = nullptr;
   tg_new->taskgraph.recording_task = nullptr;
+  tg_new->taskgraph.reduce_input = nullptr;
 #endif
   taskdata->td_taskgroup = tg_new;
 
@@ -2716,6 +2740,22 @@ void __kmpc_end_taskgroup(ident_t *loc, int gtid) {
       __kmp_task_reduction_fini(thread, taskgroup);
     }
   }
+
+#if OMP_TASKGRAPH_EXPERIMENTAL
+  // The stash is normally adopted by the next node recorded in this taskgroup,
+  // which then owns it.  It can legitimately still be here: the construct that
+  // left it may have turned out not to be a replayable construct, in which
+  // case no node was recorded for it and nothing will come back for the stash.
+  // (A `replayable` clause whose argument is a compile-time constant is
+  // resolved by the compiler, which routes such a construct to the ordinary
+  // reduction init instead; this covers the non-constant case.)  No node can be
+  // recorded in a taskgroup that is ending, so free it here rather than leak.
+  if (taskgroup->taskgraph.reduce_input) {
+    __kmp_fast_free(thread, taskgroup->taskgraph.reduce_input->reduce_data);
+    __kmp_fast_free(thread, taskgroup->taskgraph.reduce_input);
+    taskgroup->taskgraph.reduce_input = nullptr;
+  }
+#endif
 
   // Restore parent taskgroup for the current task
   taskdata->td_taskgroup = taskgroup->parent;
@@ -4547,6 +4587,7 @@ __kmp_taskgraph_node_alloc(kmp_taskgraph_record_t *rec, kmp_task_t *task,
   new_task->task = task;
   new_task->taskloop_task = false;
   new_task->undeferred = false;
+  new_task->reduce_input = nullptr;
   new_task->ndeps = 0;
   new_task->dep_list = nullptr;
   new_task->cfg_successor = -1;
@@ -4673,6 +4714,11 @@ __kmp_taskloop_linear(ident_t *loc, int gtid, kmp_task_t *task, kmp_uint64 *lb,
       // Record the task in the taskgraph.
       kmp_taskgraph_node_t *node =
           __kmp_taskgraph_node_alloc(taskgraph_rec, next_task, &rec_index);
+      kmp_taskgroup_t *taskgroup = current_task->td_taskgroup;
+      if (taskgroup->taskgraph.reduce_input) {
+        node->reduce_input = taskgroup->taskgraph.reduce_input;
+        taskgroup->taskgraph.reduce_input = nullptr;
+      }
       node->taskloop_task = true;
       next_taskdata->owning_taskgraph = taskgraph_rec;
       // FIXME: These dependency fields might be back-filled by the as-yet
@@ -5411,6 +5457,7 @@ kmp_uint32 __kmpc_taskgraph_task(ident_t *loc_ref, kmp_int32 gtid,
                                  kmp_depend_info_t *dep_list,
                                  kmp_task_relocate_t relocate, void *task_dup) {
   kmp_info_t *thread = __kmp_threads[gtid];
+  kmp_taskgroup_t *taskgroup = thread->th.th_current_task->td_taskgroup;
   kmp_taskgraph_record_t *rec =
       __kmp_taskgraph_task_recording(thread->th.th_current_task);
 
@@ -5432,6 +5479,10 @@ kmp_uint32 __kmpc_taskgraph_task(ident_t *loc_ref, kmp_int32 gtid,
       kmp_task_t *cloned_task = __kmp_taskgraph_clone_task(
           thread, rec, new_task, sizeof_kmp_task_t, sizeof_shareds);
       kmp_taskgraph_node_t *node = __kmp_taskgraph_node_alloc(rec, cloned_task);
+      if (taskgroup->taskgraph.reduce_input) {
+        node->reduce_input = taskgroup->taskgraph.reduce_input;
+        taskgroup->taskgraph.reduce_input = nullptr;
+      }
 #if defined(DEBUG_TASKGRAPH)
       fprintf(stderr, "__kmpc_taskgraph_task: record task here!\n");
       fprintf(stderr, "private size: %d, shared size: %d\n",

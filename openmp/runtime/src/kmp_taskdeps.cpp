@@ -1265,6 +1265,7 @@ static bool __kmp_taskgraph_collapse_par_exclusive(
           par_region);
     kmp_taskgraph_region_dep_t *pred = region->predecessors;
     kmp_int32 level = -1;
+    bool found_reduction_data = false;
     for (kmp_int32 i = 0; pred; pred = pred->next) {
       kmp_taskgraph_region_t *pred_region = pred->region;
       TGDBG("considering pred region: %p\n", pred_region);
@@ -1288,6 +1289,18 @@ static bool __kmp_taskgraph_collapse_par_exclusive(
       pred_region->timestamp = stamp;
       pred_region->parent = par_region;
 
+      // Reduction handling.  The reduction input data is now attached to one
+      // of the tasks participating in the reduction.  Move it to the enclosing
+      // parallel region instead.
+      if (pred_region->type == TASKGRAPH_REGION_NODE &&
+          pred_region->task.node->reduce_input) {
+        // We should only be doing this once per par region.
+        KMP_ASSERT(!par_region->reduce_input);
+        par_region->reduce_input = pred_region->task.node->reduce_input;
+        pred_region->task.node->reduce_input = nullptr;
+        found_reduction_data = true;
+      }
+
       // We expect all the predecessor regions to be at the same level.
       if (level == -1)
         level = pred_region->level;
@@ -1307,6 +1320,13 @@ static bool __kmp_taskgraph_collapse_par_exclusive(
     par_region->level = level;
     par_region->predecessors = par_preds;
     par_region->successors = par_succs;
+
+    if (region->type == TASKGRAPH_REGION_WAIT && !found_reduction_data) {
+      // If we have no reduction data, we will not create a taskgroup for this
+      // parallel region at replay time, so we don't need to terminate/discard
+      // that region when we're done.  Clear the taskloop_task flag.
+      region->task.node->taskloop_task = false;
+    }
 
     // Add the new parallel region to the worklist. FIXME: We're reprocessing
     // the 'region' node here -- we don't need to do that if it's fully
