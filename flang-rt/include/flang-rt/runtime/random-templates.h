@@ -61,6 +61,7 @@ inline void GenerateReal(const Descriptor &harvest) {
   std::size_t elements{harvest.Elements()};
   SubscriptValue at[maxRank];
   harvest.GetLowerBounds(at);
+  const REAL scale{LDEXPTy<REAL>::compute(REAL{1}, -PREC)};
   {
     CriticalSection critical{lock};
     for (std::size_t j{0}; j < elements; ++j) {
@@ -70,8 +71,7 @@ inline void GenerateReal(const Descriptor &harvest) {
         fraction =
             (fraction << takeBits) | (GetNextBits() >> (rangeBits - takeBits));
       }
-      *harvest.Element<REAL>(at) =
-          LDEXPTy<REAL>::compute(static_cast<REAL>(fraction), -PREC);
+      *harvest.Element<REAL>(at) = static_cast<REAL>(fraction) * scale;
       harvest.IncrementSubscripts(at);
     }
   }
@@ -81,6 +81,8 @@ template <typename UINT>
 inline void GenerateUnsigned(const Descriptor &harvest) {
   static constexpr std::size_t words{
       (8 * sizeof(UINT) + rangeBits - 1) / rangeBits};
+  static constexpr int lastBits{
+      static_cast<int>(8 * sizeof(UINT) - (words - 1) * rangeBits)};
   std::size_t elements{harvest.Elements()};
   SubscriptValue at[maxRank];
   harvest.GetLowerBounds(at);
@@ -89,9 +91,14 @@ inline void GenerateUnsigned(const Descriptor &harvest) {
     for (std::size_t j{0}; j < elements; ++j) {
       UINT next{static_cast<UINT>(GetNextBits())};
       if constexpr (words > 1) {
+        // Keep the first word whole and take the low bits of the last one.
+        // Consecutive words are correlated, so truncating the first word, or
+        // taking the high bits of the last, makes values repeat about twice
+        // as often as they should.
         for (std::size_t k{1}; k < words; ++k) {
-          next <<= rangeBits;
-          next |= GetNextBits();
+          int takeBits{k + 1 < words ? rangeBits : lastBits};
+          next <<= takeBits;
+          next |= GetNextBits() & ((GeneratedWord{1} << takeBits) - 1);
         }
       }
       *harvest.Element<UINT>(at) = next;
