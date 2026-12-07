@@ -16,9 +16,9 @@
 ## its file extent derives from the sections.
 # CHECK:      Name: __DWARF
 # CHECK:        vmaddr: 0x0
-# CHECK:        vmsize: 0x0
-# CHECK:        fileoff: 4096
-# CHECK:        filesize: 4096
+# CHECK-NEXT:   vmsize: 0x0
+# CHECK-NEXT:   fileoff: 4096
+# CHECK-NEXT:   filesize: 4096
 
 ## The sections move with the segment, keeping their spacing; their
 ## addresses are declarations and must not be touched.
