@@ -21039,8 +21039,17 @@ Align SITargetLowering::computeKnownAlignForTargetInstr(
 
 Align SITargetLowering::getPrefLoopAlignment(
     MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
-  const Align CacheLineAlign = Align(64);
+  Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
+  if (ML) {
+    // Loop rotation can make the backedge destination a block other than the
+    // LoopInfo header, so prefer the block the caller is actually aligning.
+    if (!BlockToAlign)
+      BlockToAlign = ML->getHeader();
+    // Never lower a user-specified or previously set alignment.
+    PrefAlign = std::max(PrefAlign, BlockToAlign->getAlignment());
+  }
+
+  const Align CacheLineAlign = std::max(PrefAlign, Align(64));
 
   // GFX950: Prevent an 8-byte instruction at the block being aligned from being
   // split by the 32-byte instruction fetch window boundary. This avoids a
@@ -21048,17 +21057,8 @@ Align SITargetLowering::getPrefLoopAlignment(
   // with max padding of 4 bytes (one s_nop), see
   // getMaxPermittedBytesForAlignment().
   if (ML && getSubtarget()->getCLOpts().loop_alignment &&
-      getSubtarget()->hasLoopHeadInstSplitSensitivity()) {
-    // Loop rotation can make the backedge destination a block other than the
-    // LoopInfo header, so prefer the block the caller is actually aligning.
-    if (!BlockToAlign)
-      BlockToAlign = ML->getHeader();
-    // Respect user-specified or previously set alignment.
-    if (BlockToAlign->getAlignment() != PrefAlign)
-      return BlockToAlign->getAlignment();
-    if (needsFetchWindowAlignment(*BlockToAlign))
-      return Align(32);
-  }
+      needsFetchWindowAlignment(*BlockToAlign, PrefAlign))
+    return Align(32);
 
   // Pre-GFX10 target did not benefit from loop alignment
   if (!ML || !getSubtarget()->getCLOpts().loop_alignment ||
@@ -21078,9 +21078,6 @@ Align SITargetLowering::getPrefLoopAlignment(
 
   const SIInstrInfo *TII = getSubtarget()->getInstrInfo();
   const MachineBasicBlock *Header = ML->getHeader();
-  if (Header->getAlignment() != PrefAlign)
-    return Header->getAlignment(); // Already processed.
-
   unsigned LoopSize = 0;
   for (const MachineBasicBlock *MBB : ML->blocks()) {
     // If inner loop block is aligned assume in average half of the alignment
@@ -21136,21 +21133,23 @@ unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
   // GFX950: Limit padding to 4 bytes (one s_nop) for blocks where an 8-byte
   // instruction could be split by the 32-byte fetch window boundary.
   // See getPrefLoopAlignment() for context.
-  if (needsFetchWindowAlignment(*MBB))
+  if (needsFetchWindowAlignment(*MBB, TargetLowering::getPrefLoopAlignment()))
     return 4;
   return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
 }
 
-bool SITargetLowering::needsFetchWindowAlignment(
-    const MachineBasicBlock &MBB) const {
+bool SITargetLowering::needsFetchWindowAlignment(const MachineBasicBlock &MBB,
+                                                 Align PrefAlign) const {
   if (!getSubtarget()->hasLoopHeadInstSplitSensitivity())
     return false;
   const SIInstrInfo *TII = getSubtarget()->getInstrInfo();
   for (const MachineInstr &MI : MBB) {
     if (MI.isMetaInstruction())
       continue;
-    // Instructions larger than 4 bytes can be split by a 32-byte boundary.
-    return TII->getInstSizeInBytes(MI) > 4;
+    // Instructions larger than 4 bytes can be split by a 32-byte boundary,
+    // unless the block is already aligned to at least the instruction size.
+    return TII->getInstSizeInBytes(MI) >
+           std::max<uint64_t>(4, PrefAlign.value());
   }
   return false;
 }
