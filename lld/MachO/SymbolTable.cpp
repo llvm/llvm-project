@@ -47,19 +47,6 @@ std::pair<Symbol *, bool> SymbolTable::insert(CachedHashStringRef name,
   return {sym, p.second};
 }
 
-namespace {
-struct DuplicateSymbolDiag {
-  const InputFile *file1;
-  const InputSection *isec1;
-  uint64_t value1;
-  const InputFile *file2;
-  const InputSection *isec2;
-  uint64_t value2;
-  const Symbol *sym;
-};
-SmallVector<DuplicateSymbolDiag> dupSymDiags;
-} // namespace
-
 // Move local symbols at \p fromOff in \p fromIsec into \p toIsec, unless that
 // symbol is \p skip, in which case we just remove it.
 static void transplantSymbolsAtOffset(InputSection *fromIsec,
@@ -146,8 +133,10 @@ Defined *SymbolTable::addDefined(CachedHashStringRef hashedName,
                                       value);
         }
       } else {
-        dupSymDiags.push_back({defined->getFile(), defined->originalIsec,
-                               defined->value, file, isec, value, defined});
+        shardFor(hashedName)
+            .dupSymDiags.push_back({nextDriverKey(), defined->getFile(),
+                                    defined->originalIsec, defined->value, file,
+                                    isec, value, defined});
       }
 
     } else if (auto *dysym = dyn_cast<DylibSymbol>(s)) {
@@ -468,8 +457,16 @@ struct UndefinedDiag {
 MapVector<const Undefined *, UndefinedDiag> undefs;
 } // namespace
 
-void macho::reportPendingDuplicateSymbols() {
-  for (const auto &duplicate : dupSymDiags) {
+void SymbolTable::reportDuplicateSymbols() {
+  std::vector<DuplicateSymbolDiag> diags;
+  for (Shard &shard : shards) {
+    diags.insert(diags.end(), shard.dupSymDiags.begin(),
+                 shard.dupSymDiags.end());
+    shard.dupSymDiags.clear();
+  }
+  llvm::sort(diags, [](const DuplicateSymbolDiag &a,
+                       const DuplicateSymbolDiag &b) { return a.key < b.key; });
+  for (const auto &duplicate : diags) {
     if (!config->deadStripDuplicates || duplicate.sym->isLive()) {
       StringRef name = duplicate.sym->getName();
       std::string srcLoc1 =
@@ -490,6 +487,10 @@ void macho::reportPendingDuplicateSymbols() {
       error(message + toString(duplicate.file2));
     }
   }
+}
+
+void macho::reportPendingDuplicateSymbols() {
+  symtab->reportDuplicateSymbols();
 }
 
 // Check whether the definition name def is a mangled function name that matches

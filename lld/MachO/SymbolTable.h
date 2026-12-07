@@ -88,6 +88,26 @@ public:
   Symbol *find(llvm::CachedHashStringRef name);
   Symbol *find(StringRef name) { return find(llvm::CachedHashStringRef(name)); }
 
+  using EventKey = uint64_t;
+  static EventKey makeEventKey(uint32_t batch, uint32_t file, uint32_t event) {
+    return (EventKey(batch) << 48) | (EventKey(file) << 24) | event;
+  }
+  void beginBatch() { ++batch; }
+  uint32_t currentBatch() const { return batch; }
+
+  void reportDuplicateSymbols();
+
+  struct DuplicateSymbolDiag {
+    EventKey key;
+    const InputFile *file1;
+    const InputSection *isec1;
+    uint64_t value1;
+    const InputFile *file2;
+    const InputSection *isec2;
+    uint64_t value2;
+    const Symbol *sym;
+  };
+
   static size_t shardIndex(llvm::CachedHashStringRef name) {
     return name.hash() >> (32 - shardBits);
   }
@@ -109,7 +129,9 @@ private:
     // than an index into a list, so that the list order can be defined
     // independently of the map.
     llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> map;
+    std::vector<DuplicateSymbolDiag> dupSymDiags;
   };
+  EventKey nextDriverKey() { return makeEventKey(batch, 0, driverCounter++); }
   std::array<Shard, numShards> shards;
   // Shard by the high bits of the hash: DenseMap picks buckets by the low
   // bits, so those have to stay evenly distributed within each shard.
@@ -117,6 +139,8 @@ private:
     return shards[shardIndex(name)];
   }
 
+  uint32_t batch = 0;
+  uint32_t driverCounter = 0;
   std::vector<Symbol *> symVector;
 };
 
