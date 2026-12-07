@@ -18,8 +18,10 @@
 #include "omptarget.h"
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 
 #include "llvm/ADT/SmallSet.h"
@@ -749,8 +751,57 @@ struct MappingInfoTy {
                      MappingInfoTy::HDTTMapAccessorTy *HDTTMapPtr,
                      const ident_t *Loc = nullptr, const char *Name = nullptr);
 
+  /// \name Taskgraph claims
+  ///
+  /// A taskgraph replay that gives a self-contained range device storage of its
+  /// own makes no mapping-table entry for it.  A claim records that host
+  /// memory for the duration of the replay, so that a lookup or a new mapping
+  /// over it can be warned about.  Claims are diagnostics only: every answer
+  /// they affect is the one an unmapped region gets.
+  ///
+  /// Claims from different replays may overlap, so they are kept as pieces cut
+  /// at every claim boundary, each counting the claims covering it.
+  /// @{
+  bool hasTaskGraphClaims() const {
+    return NumTaskGraphClaims.load(std::memory_order_acquire) != 0;
+  }
+  void addTaskGraphClaim(const void *Begin, int64_t Size);
+  void removeTaskGraphClaim(const void *Begin, int64_t Size);
+
+  /// Whether \p Size bytes at \p Begin, or the one address for a size of zero,
+  /// overlap a claim.  If so, warn once per piece that \p What is answered as
+  /// for unmapped memory.
+  bool warnIfClaimedByTaskGraph(const void *Begin, int64_t Size,
+                                const char *What);
+
+  /// Warn, once per piece, that \p What is creating a mapping over a claim,
+  /// which makes a second device copy of the same bytes.
+  void warnMappingOverTaskGraphClaim(const void *Begin, int64_t Size,
+                                     const char *What);
+  /// @}
+
 private:
   DeviceTy &Device;
+
+  struct TaskGraphClaimTy {
+    uintptr_t Hi = 0;
+    uint32_t Claims = 0;
+  };
+  /// Pieces keyed by their begin.  NumTaskGraphClaims mirrors the size so that
+  /// callers can skip the lock when nothing is claimed.
+  std::map<uintptr_t, TaskGraphClaimTy> TaskGraphClaims;
+  std::atomic<size_t> NumTaskGraphClaims{0};
+  std::mutex TaskGraphClaimsMtx;
+  /// The piece begins each warning has been given for, kept apart from the
+  /// pieces so that a range claimed on every replay is warned about once.
+  std::set<uintptr_t> TaskGraphLookupsWarned;
+  std::set<uintptr_t> TaskGraphMapsWarned;
+
+  /// Make a piece begin at \p Addr, if one spans it.  Lock held.
+  void splitTaskGraphClaim(uintptr_t Addr);
+  /// The first piece reaching past \p Lo.  Lock held.
+  std::map<uintptr_t, TaskGraphClaimTy>::iterator
+  firstTaskGraphClaimAfter(uintptr_t Lo);
 };
 
 #endif // OMPTARGET_OPENMP_MAPPING_H

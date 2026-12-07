@@ -454,6 +454,36 @@ bool TaskGraphPlanner::acquireRange(DeviceTy &Device, TaskGraphRangeTy &Range,
   auto HDTTMap = MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
   LookupResult LR = MappingInfo.lookupMapping(HDTTMap, Range.HostBegin, Size);
 
+  // A self-contained range gets storage of its own unless the program has
+  // since mapped it.  A mapping containing the range is borrowed below, as for
+  // any other range; a partial overlap declines the replay.
+  if (Range.SelfContained && !LR.Flags.IsContained) {
+    const bool Overlaps = LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter;
+    LR.TPR.reset();
+    HDTTMap.destroy();
+    if (Overlaps) {
+      MESSAGE("taskgraph keeps [" DPxMOD ", " DPxMOD
+              ") on the device for itself, and it is now partly mapped "
+              "outside the graph",
+              DPxPTR(Range.HostBegin), DPxPTR(Range.end()));
+      return false;
+    }
+    void *Storage = allocateRangeStorage(Device, Range);
+    if (!Storage) {
+      REPORT() << "taskgraph could not allocate " << Range.Size
+               << " bytes of device memory for [" << Range.HostBegin << ", "
+               << endOf(Range) << ")";
+      return false;
+    }
+    Address = Storage;
+    Inserted = true;
+    Range.StorageHeld = true;
+    // Claimed only for as long as the storage exists: the host address need
+    // not be the program's once the replay ends.
+    MappingInfo.addTaskGraphClaim(Range.HostBegin, Size);
+    return true;
+  }
+
   if (LR.Flags.IsContained) {
     HostDataToTargetTy *Entry = LR.TPR.getEntry();
     // The graph drops one reference to a mapping it found, which removes it
@@ -564,6 +594,16 @@ void TaskGraphPlanner::releaseReference(DeviceTy &Device,
 /// mapping if the graph created it and nothing in the graph asked for it to
 /// stay.
 void TaskGraphPlanner::releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range) {
+  if (Range.StorageHeld) {
+    Range.StorageHeld = false;
+    Range.PlanInserted = false;
+    Device.getMappingInfo().removeTaskGraphClaim(
+        Range.HostBegin, static_cast<int64_t>(Range.Size));
+    if (Device.deleteData(Range.DevicePtr) != OFFLOAD_SUCCESS)
+      REPORT() << "taskgraph could not free its device memory for ["
+               << Range.HostBegin << ", " << endOf(Range) << ")";
+    return;
+  }
   if (!Range.Held)
     return;
   Range.Held = false;
@@ -1255,6 +1295,50 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
     }
   }
 
+  // Decide which ranges the graph owns outright.  A range the graph creates,
+  // whose maps balance, and that nothing outside the graph has mapped needs no
+  // mapping-table entry, so each replay gives it storage of its own.  The
+  // decision is fixed here, against the mapping state the recording left.  A
+  // range that is only partly mapped declines the graph.  Device addresses stay
+  // null until the first replay resolves them.
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  {
+    auto HDTTMap = MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+    for (TaskGraphRangeTy &Range : Plan.Ranges) {
+      if (!Range.Size)
+        continue;
+      LookupResult LR = MappingInfo.lookupMapping(
+          HDTTMap, Range.HostBegin, static_cast<int64_t>(Range.Size));
+      const bool Mapped = LR.Flags.IsContained;
+      const bool Partial = LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter;
+      LR.TPR.reset();
+      if (Partial) {
+        MESSAGE("taskgraph %" PRIu64 " replays on the host: [" DPxMOD
+                ", " DPxMOD ") is only partly mapped outside the graph",
+                static_cast<uint64_t>(Graph.GraphId), DPxPTR(Range.HostBegin),
+                DPxPTR(Range.end()));
+        return false;
+      }
+      Range.SelfContained = !Mapped && Range.MayCreate && !Range.RefDelta &&
+                            !Range.Deleted &&
+                            !hostResidentIfUnmapped(Device, Range);
+    }
+  }
+
+  // A device pointer that outlives the replay must not point into storage that
+  // does not, so an attachment whose pointer is not self-contained demotes its
+  // pointee.  That can demote the pointer of another attachment, hence the
+  // fixpoint.
+  for (bool Changed = true; Changed;) {
+    Changed = false;
+    for (TaskGraphArgSlotTy &S : Plan.Args)
+      if (auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get()))
+        if (A->PteeRange->SelfContained && !A->PtrRange->SelfContained) {
+          A->PteeRange->SelfContained = false;
+          Changed = true;
+        }
+  }
+
   // Private storage is not in the device data environment, so it is allocated
   // once for the graph, at an address lowered kernel arguments can name.
   if (!Plan.PrivateStaging.empty()) {
@@ -1336,6 +1420,20 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
     Range.PlanInserted = Inserted;
     Range.HostResident = HostResident;
   }
+
+  // Borrowing a self-contained range can recreate the shape the build ruled
+  // out: an attachment writing into a mapping that outlives the replay the
+  // address of storage that does not.  Decline such a replay.
+  for (const TaskGraphArgSlotTy &S : Plan.Args)
+    if (auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get()))
+      if (A->PteeRange && A->PtrRange->SelfContained && A->PtrRange->Held &&
+          A->PteeRange->StorageHeld) {
+        MESSAGE("taskgraph borrows [" DPxMOD ", " DPxMOD
+                ") from a mapping outside the graph, which would be left "
+                "pointing at device memory only this replay keeps",
+                DPxPTR(A->PtrRange->HostBegin), DPxPTR(A->PtrRange->end()));
+        return false;
+      }
 
   // An implicit transfer runs only if the graph created this replay's mapping
   // (PlanInserted) and this map is the one whose count change performs it

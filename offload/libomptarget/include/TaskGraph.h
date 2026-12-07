@@ -495,6 +495,19 @@ private:
 
   // Plan-builder state.
 
+  /// The graph owns the range outright: it creates the range, its maps balance,
+  /// and nothing outside the graph had it mapped when the graph was finalized.
+  /// Each replay gives such a range device storage of its own and no
+  /// mapping-table entry; a claim (see MappingInfoTy) records the storage for
+  /// diagnostics.  A replay that finds the range mapped from outside borrows
+  /// that mapping instead, and one that finds it partly mapped declines to the
+  /// host.  Fixed at finalize.
+  bool SelfContained = false;
+
+  /// This replay allocated DevicePtr as a self-contained range's storage, and
+  /// frees it when the replay ends.
+  bool StorageHeld = false;
+
   /// The graph created this replay's mapping of the range, so the graph
   /// performs the range's implicit transfers and removes the mapping again.
   /// False means the range was already mapped when the replay began, and the
