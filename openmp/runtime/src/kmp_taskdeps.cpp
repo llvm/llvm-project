@@ -939,6 +939,22 @@ static bool __kmp_taskgraph_collapse_sequence(
 static const char *
 __kmp_taskgraph_region_type_name(kmp_taskgraph_region_type type);
 
+static void __kmp_taskgraph_region_dfs(kmp_taskgraph_region_t *region,
+                                       kmp_taskgraph_region_t **order,
+                                       kmp_int32 &idx, bool use_preds) {
+  if (order) {
+    region->timestamp = --idx;
+    order[idx] = region;
+  }
+  region->mark = TASKGRAPH_TEMP_MARK;
+  for (kmp_taskgraph_region_dep_t *reg = use_preds ? region->predecessors
+                                                   : region->successors;
+       reg; reg = reg->next) {
+    if (reg->region->mark == TASKGRAPH_UNMARKED)
+      __kmp_taskgraph_region_dfs(reg->region, order, idx, use_preds);
+  }
+}
+
 #if defined(DEBUG_TASKGRAPH) && defined(CHECK_WORKLIST)
 
 static void __kmp_taskgraph_region_gather_deps(
@@ -1028,6 +1044,60 @@ static bool __kmp_taskgraph_region_worklist_check(
   return true;
 }
 #endif
+
+static kmp_taskgraph_region_t *__kmp_taskgraph_region_dom_intersect(
+    kmp_taskgraph_region_t **order, kmp_taskgraph_region_t **doms,
+    kmp_taskgraph_region_t *b1, kmp_taskgraph_region_t *b2) {
+  kmp_int32 finger1 = b1->timestamp;
+  kmp_int32 finger2 = b2->timestamp;
+  while (finger1 != finger2) {
+    while (finger1 < finger2)
+      finger1 = doms[finger1]->timestamp;
+    while (finger2 < finger1)
+      finger2 = doms[finger2]->timestamp;
+  }
+  return order[finger1];
+}
+
+static void __kmp_taskgraph_region_doms(kmp_taskgraph_region_t **order,
+                                        kmp_taskgraph_region_t **doms,
+                                        kmp_int32 worklist_length,
+                                        bool postdom) {
+  bool changed = true;
+  // Set doms[start_node] <- start_node
+  doms[worklist_length - 1] = order[worklist_length - 1];
+  order[worklist_length - 1]->mark = TASKGRAPH_PERMANENT_MARK;
+  while (changed) {
+    changed = false;
+    for (int n = 0; n < worklist_length - 1; n++) {
+      kmp_taskgraph_region_t *b = order[n];
+      kmp_taskgraph_region_t *new_idom = nullptr;
+      for (kmp_taskgraph_region_dep_t *pred = postdom ? b->successors
+                                                      : b->predecessors;
+           pred; pred = pred->next) {
+        if (pred->region->mark == TASKGRAPH_PERMANENT_MARK) {
+          new_idom = pred->region;
+          break;
+        }
+      }
+      for (kmp_taskgraph_region_dep_t *pred = postdom ? b->successors
+                                                      : b->predecessors;
+           pred; pred = pred->next) {
+        if (pred->region == new_idom)
+          continue;
+        if (doms[pred->region->timestamp]) {
+          new_idom = __kmp_taskgraph_region_dom_intersect(
+              order, doms, pred->region, new_idom);
+        }
+      }
+      if (doms[b->timestamp] != new_idom) {
+        doms[b->timestamp] = new_idom;
+        order[b->timestamp]->mark = TASKGRAPH_PERMANENT_MARK;
+        changed = true;
+      }
+    }
+  }
+}
 
 // This function collapses graph regions with forms like this:
 //
@@ -1359,13 +1429,26 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_carve_irreducible(
   return irr;
 }
 
-/// Turn an irreducible taskgraph into a reducible taskgraph.
+/// This function uses several strategies to turn an irreducible taskgraph
+/// into a reducible taskgraph.
 //
-// The residual is not series-parallel (neither the series nor the parallel
-// collapse applies).  For now everything between the entry and the exit
-// becomes a single TASKGRAPH_REGION_IRREDUCIBLE node, which gives up whatever
-// reducible structure surrounds the irreducible part.  See the commentary on
-// __kmp_taskgraph_carve_irreducible.
+// 1. If a node C depends on node B and also node A which dominates C,
+//    and if B also dominates C, then the dependency of C on A can be dropped.
+//    That is, we know B must execute after A, so we can say execution must
+//    proceed A->B->C, and we don't also need to specify the transitive A->C
+//    dependency directly.
+//
+//            A          A
+//           / \         |
+//          B   )   ->   B
+//           \ /         |
+//            C          C
+//
+// 2. Otherwise the residual is genuinely non-series-parallel (no series,
+//    parallel or transitive-drop applies).  For now everything between the
+//    entry and the exit becomes a single TASKGRAPH_REGION_IRREDUCIBLE node,
+//    which gives up whatever reducible structure surrounds the irreducible
+//    part.  See the commentary on __kmp_taskgraph_carve_irreducible.
 
 static bool __kmp_taskgraph_rewrite_irreducible(
     kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
@@ -1392,19 +1475,94 @@ static bool __kmp_taskgraph_rewrite_irreducible(
   kmp_taskgraph_region_t **order =
       (kmp_taskgraph_region_t **)__kmp_fast_allocate(
           thread, worklist_length * sizeof(kmp_taskgraph_region_t *));
+  kmp_taskgraph_region_t **doms =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, worklist_length * sizeof(kmp_taskgraph_region_t *));
+  memset(doms, 0, worklist_length * sizeof(kmp_taskgraph_region_t *));
+  kmp_int32 cursor = worklist_length;
   KMP_ASSERT(entryregion->type == TASKGRAPH_REGION_ENTRY);
+  __kmp_taskgraph_region_dfs(entryregion, order, cursor, false);
+  KMP_ASSERT(cursor == 0);
+  __kmp_taskgraph_region_doms(order, doms, worklist_length, false);
 
-  // Wrap the whole region between the entry and the exit in a single
-  // IRREDUCIBLE region.  The build loop then finishes on its next pass.
+  bool dropped_preds_p = false;
+
+  for (kmp_int32 i = 0; i < worklist_length; i++) {
+    kmp_taskgraph_region_t *region = order[i];
+    if (__kmp_region_deplist_len(region->predecessors) < 2)
+      continue;
+    TGDBG("checking region %p for redundant predecessors\n", region);
+    kmp_taskgraph_region_dep_t **predp = &region->predecessors;
+    while (*predp) {
+      kmp_taskgraph_region_dep_t *pred = *predp;
+
+      bool passes_pred = false;
+      for (kmp_taskgraph_region_dep_t *rest = region->predecessors; rest;
+           rest = rest->next) {
+        if (rest->region == pred->region)
+          continue;
+        kmp_taskgraph_region_t *dom = doms[rest->region->timestamp];
+        TGDBG("pred region: %p, next: %p\n", pred->region, rest->region);
+        while (true) {
+          TGDBG("check against dom: %p\n", dom);
+          if (dom == pred->region) {
+            passes_pred = true;
+            break;
+          } else if (dom == doms[dom->timestamp]) {
+            break;
+          } else {
+            dom = doms[dom->timestamp];
+          }
+        }
+        if (passes_pred)
+          break;
+      }
+
+      if (passes_pred) {
+        // We can drop this predecessor.
+        TGDBG("dropping pred %p from region %p, dom %p\n", pred->region, region,
+              doms[pred->region->timestamp]);
+        kmp_taskgraph_region_dep_t *next = pred->next;
+        kmp_taskgraph_region_dep_t **succp = &pred->region->successors;
+        while (*succp) {
+          kmp_taskgraph_region_dep_t *succ = *succp;
+          if (succ->region == region) {
+            kmp_taskgraph_region_dep_t *nexts = succ->next;
+            __kmp_region_dep_recycle(&taskgraph->recycled_deps, succ);
+            *succp = nexts;
+          } else {
+            succp = &succ->next;
+          }
+        }
+        __kmp_region_dep_recycle(&taskgraph->recycled_deps, pred);
+        *predp = next;
+        dropped_preds_p = true;
+      } else {
+        predp = &pred->next;
+      }
+    }
+  }
+
+  if (dropped_preds_p) {
+    __kmp_fast_free(thread, order);
+    __kmp_fast_free(thread, doms);
+    return true;
+  }
+
+  // Case 2: the transitive drop did not apply, so the residual is genuinely
+  // irreducible.  Wrap all of it, i.e. the whole region between the entry and
+  // the exit, in a single IRREDUCIBLE region.  The build loop then finishes on
+  // its next pass.
   kmp_int32 num_members = 0;
-  for (kmp_taskgraph_region_t *r = entryregion; r; r = r->next)
-    if (r->mark != TASKGRAPH_DELETED && r != entryregion && r != exitregion)
-      order[num_members++] = r;
+  for (kmp_int32 i = 0; i < worklist_length; i++)
+    if (order[i] != entryregion && order[i] != exitregion)
+      order[num_members++] = order[i];
   KMP_ASSERT(num_members > 0);
   __kmp_taskgraph_carve_irreducible(thread, taskgraph, alloc_chain, entryregion,
                                     exitregion, order, num_members);
 
   __kmp_fast_free(thread, order);
+  __kmp_fast_free(thread, doms);
   return true;
 }
 
@@ -1498,8 +1656,9 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_build_regions(
     changed |= __kmp_taskgraph_rewrite_irreducible(
         thread, taskgraph, alloc_chain, &entryregion, exitregion);
 
-    // rewrite_irreducible always makes progress: it wraps the residual in a
-    // single IRREDUCIBLE region, so the loop is guaranteed to terminate.
+    // rewrite_irreducible always makes progress: it either applies a safe
+    // reduction (the transitive drop) or wraps the residual in a single
+    // IRREDUCIBLE region, so the loop is guaranteed to terminate.
     KMP_DEBUG_ASSERT(changed);
     if (!changed)
       return entryregion;

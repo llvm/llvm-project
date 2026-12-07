@@ -46,13 +46,13 @@ int main()
 // regions.
 // CHECK:      Processed taskgraph 0x[[#%x,GRAPHPTR:]] (graph_id 0):
 // CHECK-NEXT: irreducible {
-// CHECK-NEXT: {{^ +}}[0] node: 0x{{[[:xdigit:]]+}} -> 2, 3{{$}}
-// CHECK-NEXT: {{^ +}}[1] node: 0x{{[[:xdigit:]]+}} -> 4, 5{{$}}
-// CHECK-NEXT: {{^ +}}0 -> [2] node: 0x{{[[:xdigit:]]+}} -> 6, 7{{$}}
-// CHECK-NEXT: {{^ +}}0 -> [3] node: 0x{{[[:xdigit:]]+}} -> 7{{$}}
-// CHECK-NEXT: {{^ +}}1 -> [4] node: 0x{{[[:xdigit:]]+}} -> 6{{$}}
-// CHECK-NEXT: {{^ +}}1 -> [5] node: 0x{{[[:xdigit:]]+}} -> 6, 8{{$}}
-// CHECK-NEXT: {{^ +}}5, 4, 2 -> [6] node: 0x{{[[:xdigit:]]+}}{{$}}
-// CHECK-NEXT: {{^ +}}3, 2 -> [7] node: 0x{{[[:xdigit:]]+}}{{$}}
-// CHECK-NEXT: {{^ +}}5 -> [8] node: 0x{{[[:xdigit:]]+}}{{$}}
+// CHECK-NEXT: {{^ +}}3 -> [0] node: 0x{{[[:xdigit:]]+}} -> 1{{$}}
+// CHECK-NEXT: {{^ +}}0, 2 -> [1] node: 0x{{[[:xdigit:]]+}}{{$}}
+// CHECK-NEXT: {{^ +}}3 -> [2] node: 0x{{[[:xdigit:]]+}} -> 6, 1{{$}}
+// CHECK-NEXT: {{^ +}}[3] node: 0x{{[[:xdigit:]]+}} -> 2, 0{{$}}
+// CHECK-NEXT: {{^ +}}5 -> [4] node: 0x{{[[:xdigit:]]+}}{{$}}
+// CHECK-NEXT: {{^ +}}8 -> [5] node: 0x{{[[:xdigit:]]+}} -> 6, 4{{$}}
+// CHECK-NEXT: {{^ +}}5, 7, 2 -> [6] node: 0x{{[[:xdigit:]]+}}{{$}}
+// CHECK-NEXT: {{^ +}}8 -> [7] node: 0x{{[[:xdigit:]]+}} -> 6{{$}}
+// CHECK-NEXT: {{^ +}}[8] node: 0x{{[[:xdigit:]]+}} -> 7, 5{{$}}
 // CHECK-NEXT: }
