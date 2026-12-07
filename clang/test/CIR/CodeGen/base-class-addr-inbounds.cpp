@@ -1,16 +1,20 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR -DBASE_IDX=i64 --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,OGCG -DBASE_IDX=i64 --input-file=%t.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fwrapv-pointer -fclangir -emit-llvm %s -o %t-wrapv-cir.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-wrapv-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR -DBASE_IDX=i64 --input-file=%t-wrapv-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fwrapv-pointer -emit-llvm %s -o %t-wrapv.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t-wrapv.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,OGCG -DBASE_IDX=i64 --input-file=%t-wrapv.ll %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -fclangir -emit-llvm %s -o %t-rel-cir.ll
+// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR -DBASE_IDX=i32 --input-file=%t-rel-cir.ll %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -emit-llvm %s -o %t-rel.ll
+// RUN: FileCheck --check-prefixes=LLVM,OGCG -DBASE_IDX=i32 --input-file=%t-rel.ll %s
 
 // Non-virtual base and derived class adjustments are inbounds byte GEPs, also
-// under -fwrapv-pointer.
+// under -fwrapv-pointer. With relative vtables the base offset is i32.
 
 struct A { int a; };
 struct B { int b; };
@@ -22,7 +26,7 @@ B &toBaseRef(C &c) { return c; }
 // CIR:         cir.base_class_addr nonnull %{{.*}} [4] : !cir.ptr<!rec_C> -> !cir.ptr<!rec_B>
 
 // LLVM-LABEL: define {{.*}} ptr @_Z9toBaseRefR1C(
-// LLVM:         getelementptr inbounds i8, ptr %{{.*}}, i64 4
+// LLVM:         getelementptr inbounds i8, ptr %{{.*}}, [[BASE_IDX]] 4
 
 B *toBasePtr(C *c) { return c; }
 
@@ -34,14 +38,14 @@ B *toBasePtr(C *c) { return c; }
 // LLVM-LABEL: define {{.*}} ptr @_Z9toBasePtrP1C(
 // LLVMCIR:      %[[SRC:.*]] = load ptr, ptr %{{.*}}
 // LLVMCIR:      %[[ISNULL:.*]] = icmp eq ptr %[[SRC]], null
-// LLVMCIR:      %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 4
+// LLVMCIR:      %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], [[BASE_IDX]] 4
 // LLVMCIR:      %[[RES:.*]] = select i1 %[[ISNULL]], ptr %[[SRC]], ptr %[[ADJ]]
 // LLVMCIR:      ret ptr %[[RES]]
 // OGCG:         %[[SRC:.*]] = load ptr, ptr %{{.*}}
 // OGCG:         %[[ISNULL:.*]] = icmp eq ptr %[[SRC]], null
 // OGCG:         br i1 %[[ISNULL]], label %cast.end, label %cast.notnull
 // OGCG:       cast.notnull:
-// OGCG:         %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 4
+// OGCG:         %[[ADJ:.*]] = getelementptr inbounds i8, ptr %[[SRC]], [[BASE_IDX]] 4
 // OGCG:       cast.end:
 // OGCG:         phi ptr [ %[[ADJ]], %cast.notnull ], [ null, %entry ]
 

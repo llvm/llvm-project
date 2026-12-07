@@ -1,0 +1,52 @@
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s --check-prefix=REL
+// RUN: sed 's/relative_cxx_abi_vtables = true/relative_cxx_abi_vtables = false/' %s | cir-opt --cir-to-llvm | FileCheck %s --check-prefix=PTR
+
+// With relative vtables, classic codegen uses an i32 offset for base class
+// adjustments; derived class adjustments always use ptrdiff_t.
+
+!s32i = !cir.int<s, 32>
+!rec_A = !cir.struct<"A" {data !s32i}>
+!rec_B = !cir.struct<"B" {data !s32i}>
+!rec_C = !cir.struct<"C" {data !rec_A, data !rec_B}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
+    no_trapping_math = false, ssp_buffer_size = 0,
+    relative_cxx_abi_vtables = true>} {
+
+  // REL-LABEL: llvm.func @base_nonnull
+  // REL:         %[[OFF:.*]] = llvm.mlir.constant(4 : i32) : i32
+  // REL:         llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i32) -> !llvm.ptr, i8
+  // PTR-LABEL: llvm.func @base_nonnull
+  // PTR:         %[[OFF:.*]] = llvm.mlir.constant(4 : i64) : i64
+  // PTR:         llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  cir.func @base_nonnull(%arg0: !cir.ptr<!rec_C>) -> !cir.ptr<!rec_B> {
+    %0 = cir.base_class_addr nonnull %arg0 [4] : !cir.ptr<!rec_C> -> !cir.ptr<!rec_B>
+    cir.return %0 : !cir.ptr<!rec_B>
+  }
+
+  // REL-LABEL: llvm.func @base_nullable
+  // REL:         %[[OFF:.*]] = llvm.mlir.constant(4 : i32) : i32
+  // REL:         llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i32) -> !llvm.ptr, i8
+  // PTR-LABEL: llvm.func @base_nullable
+  // PTR:         %[[OFF:.*]] = llvm.mlir.constant(4 : i64) : i64
+  // PTR:         llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  cir.func @base_nullable(%arg0: !cir.ptr<!rec_C>) -> !cir.ptr<!rec_B> {
+    %0 = cir.base_class_addr %arg0 [4] : !cir.ptr<!rec_C> -> !cir.ptr<!rec_B>
+    cir.return %0 : !cir.ptr<!rec_B>
+  }
+
+  // REL-LABEL: llvm.func @derived_nonnull
+  // REL:         %[[OFF:.*]] = llvm.mlir.constant(-4 : i64) : i64
+  // REL:         llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  // PTR-LABEL: llvm.func @derived_nonnull
+  // PTR:         %[[OFF:.*]] = llvm.mlir.constant(-4 : i64) : i64
+  // PTR:         llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  cir.func @derived_nonnull(%arg0: !cir.ptr<!rec_B>) -> !cir.ptr<!rec_C> {
+    %0 = cir.derived_class_addr nonnull %arg0 [4] : !cir.ptr<!rec_B> -> !cir.ptr<!rec_C>
+    cir.return %0 : !cir.ptr<!rec_C>
+  }
+}

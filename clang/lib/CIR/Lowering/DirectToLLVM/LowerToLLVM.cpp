@@ -2298,16 +2298,17 @@ mlir::LogicalResult CIRToLLVMGetElementOpLowering::matchAndRewrite(
   return mlir::failure();
 }
 
-// Build a ptrdiff_t-typed constant, matching the byte-offset index type
-// classic codegen uses for base/derived class adjustments.
-static mlir::Value
-createPtrDiffConstant(mlir::ConversionPatternRewriter &rewriter,
-                      mlir::Location loc, mlir::Operation *op, int64_t value) {
-  mlir::DataLayout layout(op->getParentOfType<mlir::ModuleOp>());
-  unsigned width = layout
-                       .getTypeIndexBitwidth(
-                           mlir::LLVM::LLVMPointerType::get(op->getContext()))
-                       .value_or(64);
+// Build the byte-offset constant for a base/derived class adjustment. Classic
+// codegen uses ptrdiff_t, or i32 for base offsets with relative vtables.
+static mlir::Value createClassOffsetConstant(
+    mlir::ConversionPatternRewriter &rewriter, mlir::Location loc,
+    const mlir::DataLayout &dataLayout, int64_t value, bool useI32 = false) {
+  unsigned width = 32;
+  if (!useI32)
+    width = dataLayout
+                .getTypeIndexBitwidth(
+                    mlir::LLVM::LLVMPointerType::get(rewriter.getContext()))
+                .value_or(64);
   mlir::Type indexTy = rewriter.getIntegerType(width);
   return mlir::LLVM::ConstantOp::create(
       rewriter, loc, indexTy, rewriter.getIntegerAttr(indexTy, value));
@@ -2328,9 +2329,10 @@ mlir::LogicalResult CIRToLLVMBaseClassAddrOpLowering::matchAndRewrite(
   }
 
   mlir::Location loc = baseClassOp.getLoc();
-  mlir::Value offset = createPtrDiffConstant(
-      rewriter, loc, baseClassOp,
-      static_cast<int64_t>(adaptor.getOffset().getZExtValue()));
+  mlir::Value offset = createClassOffsetConstant(
+      rewriter, loc, dataLayout,
+      static_cast<int64_t>(adaptor.getOffset().getZExtValue()),
+      relativeVTables);
   mlir::Type byteType = mlir::IntegerType::get(resultType.getContext(), 8,
                                                mlir::IntegerType::Signless);
   if (baseClassOp.getAssumeNotNull()) {
@@ -2368,7 +2370,7 @@ mlir::LogicalResult CIRToLLVMDerivedClassAddrOpLowering::matchAndRewrite(
   }
   mlir::Location loc = derivedClassOp.getLoc();
   mlir::Value offset =
-      createPtrDiffConstant(rewriter, loc, derivedClassOp, offsetVal);
+      createClassOffsetConstant(rewriter, loc, dataLayout, offsetVal);
   mlir::Type byteType = mlir::IntegerType::get(resultType.getContext(), 8,
                                                mlir::IntegerType::Signless);
   if (derivedClassOp.getAssumeNotNull()) {
@@ -6014,6 +6016,9 @@ void ConvertCIRToLLVMPass::runOnOperation() {
 #include "clang/CIR/Dialect/IR/CIRLowering.inc"
 #undef GET_LLVM_LOWERING_PATTERNS_LIST
       >(converter, patterns.getContext(), dl, symbolTables);
+  patterns.add<CIRToLLVMBaseClassAddrOpLowering>(
+      converter, patterns.getContext(), dl, symbolTables,
+      usesRelativeVTables(module));
   // Patterns reading replaced symbols take the pre-conversion type map.
   patterns
       .add<CIRToLLVMVTableAddrPointOpLowering, CIRToLLVMVTTAddrPointOpLowering>(
@@ -7762,7 +7767,6 @@ mlir::LogicalResult CIRToLLVMCpuIdOpLowering::matchAndRewrite(
            << "' module attribute";
 
   mlir::Type i32Ty = rewriter.getI32Type();
-  mlir::Type i64Ty = rewriter.getI64Type();
   mlir::Type i32PtrTy = mlir::LLVM::LLVMPointerType::get(i32Ty.getContext(), 0);
 
   mlir::Type cpuidRetTy = mlir::LLVM::LLVMStructType::getLiteral(
@@ -7798,14 +7802,13 @@ mlir::LogicalResult CIRToLLVMCpuIdOpLowering::matchAndRewrite(
 
   mlir::Value basePtr = adaptor.getCpuInfo();
 
-  mlir::DataLayout layout(op->getParentOfType<mlir::ModuleOp>());
-  unsigned alignment = layout.getTypeABIAlignment(i32Ty);
+  unsigned alignment = dataLayout.getTypeABIAlignment(i32Ty);
   for (unsigned i = 0; i < 4; i++) {
     mlir::Value extracted =
         mlir::LLVM::ExtractValueOp::create(rewriter, op.getLoc(), inlineAsm, i)
             .getResult();
     mlir::Value index = mlir::LLVM::ConstantOp::create(
-        rewriter, op.getLoc(), i64Ty, rewriter.getI64IntegerAttr(i));
+        rewriter, op.getLoc(), i32Ty, rewriter.getI32IntegerAttr(i));
     llvm::SmallVector<mlir::Value, 1> gepIndices = {index};
     mlir::Value storePtr = mlir::LLVM::GEPOp::create(
                                rewriter, op.getLoc(), i32PtrTy, i32Ty, basePtr,

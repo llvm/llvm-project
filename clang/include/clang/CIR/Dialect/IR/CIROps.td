@@ -7627,6 +7627,9 @@ def CIR_BaseClassAddrOp : CIR_ClassCastOp<"base_class_addr"> {
     %3 = cir.base_class_addr nonnull %1 [0] : !cir.ptr<!rec_Derived> -> !cir.ptr<!rec_Base>
     ```
   }];
+
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "bool":$relativeVTables)>;
 }
 
 def CIR_DerivedClassAddrOp : CIR_ClassCastOp<"derived_class_addr"> {
