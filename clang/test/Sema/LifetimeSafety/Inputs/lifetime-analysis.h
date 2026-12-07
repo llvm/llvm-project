@@ -125,10 +125,40 @@ struct vector {
 template<class T>
 void swap( T& a, T& b );
 
+struct piecewise_construct_t {};
+inline constexpr piecewise_construct_t piecewise_construct{};
+
 template<typename A, typename B>
 struct pair {
+  using first_type = A;
+  using second_type = B;
   A first;
   B second;
+  pair() = default;
+  pair(const pair&) = default;
+  pair(pair&&) = default;
+  pair& operator=(const pair&) = default;
+  pair& operator=(pair&&) = default;
+  pair(const A&, const B&);
+  template<typename U, typename V>
+  pair(U&&, V&&);
+  template<typename U, typename V>
+  pair(pair<U, V>&&);
+  template<typename T1, typename T2>
+  pair(piecewise_construct_t, T1&&, T2&&);
+};
+
+template<typename... Ts>
+struct tuple {
+  tuple() = default;
+  tuple(const tuple&) = default;
+  tuple(tuple&&) = default;
+  tuple& operator=(const tuple&) = default;
+  tuple& operator=(tuple&&) = default;
+  template<typename... Us>
+  tuple(Us&&...);
+  template<typename... Us>
+  tuple(tuple<Us...>&&);
 };
 
 template<class Key,class T>
@@ -245,9 +275,6 @@ struct forward_list {
   void emplace_after(const_iterator, Args&&...);
 };
 
-struct piecewise_construct_t {};
-inline constexpr piecewise_construct_t piecewise_construct{};
-
 template<class Key, class T>
 struct multimap {
   using key_type = Key;
@@ -351,10 +378,17 @@ struct shared_ptr {
   T* ptr_;
 };
 
+struct in_place_t {};
+inline constexpr in_place_t in_place{};
+
 template<typename T>
 struct optional {
   using value_type = T;
   optional();
+  optional(const optional&) = default;
+  optional(optional&&) = default;
+  optional& operator=(const optional&) = default;
+  optional& operator=(optional&&) = default;
   optional(const T&);
 
   ~optional();
@@ -364,6 +398,9 @@ struct optional {
 
   template<typename U>
   optional(optional<U>&& __t);
+
+  template<typename... Args>
+  explicit optional(in_place_t, Args&&...);
 
   template<typename... Args>
   T& emplace(Args&&...);

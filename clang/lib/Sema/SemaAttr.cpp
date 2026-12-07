@@ -323,13 +323,13 @@ void Sema::inferLifetimeBoundAttribute(FunctionDecl *FD) {
 namespace {
 
 enum class CaptureMapping {
-  /// All parameters construct `value_type` (insert, push*).
+  /// All parameters construct `value_type` directly (insert, push*).
   Value,
-  /// Forwarded parameters construct `value_type`, or 2-arg `(key_type,
-  /// mapped_type)` for maps (emplace*).
-  EmplaceValueOrPair,
-  /// First parameter is `key_type`, remaining parameters are `mapped_type`
-  /// (try_emplace, insert_or_assign).
+  /// Forwarded parameters construct `value_type`, recursively unpacking nested
+  /// STL wrappers (emplace*; handles maps via `value_type = pair<const K, V>`).
+  ForwardValue,
+  /// First parameter is `key_type`, remaining parameters are `mapped_type`,
+  /// recursively unpacking nested STL wrappers (try_emplace, insert_or_assign).
   KeyAndMapped,
 };
 
@@ -346,14 +346,77 @@ constexpr StdCaptureRule StdCaptureRules[] = {
     {"push", false, CaptureMapping::Value},
     {"push_front", false, CaptureMapping::Value},
     {"push_back", false, CaptureMapping::Value},
-    {"emplace_back", false, CaptureMapping::EmplaceValueOrPair},
-    {"emplace_front", false, CaptureMapping::EmplaceValueOrPair},
-    {"emplace", true, CaptureMapping::EmplaceValueOrPair},
-    {"emplace_after", true, CaptureMapping::EmplaceValueOrPair},
-    {"emplace_hint", true, CaptureMapping::EmplaceValueOrPair},
+    {"emplace_back", false, CaptureMapping::ForwardValue},
+    {"emplace_front", false, CaptureMapping::ForwardValue},
+    {"emplace", true, CaptureMapping::ForwardValue},
+    {"emplace_after", true, CaptureMapping::ForwardValue},
+    {"emplace_hint", true, CaptureMapping::ForwardValue},
     {"try_emplace", true, CaptureMapping::KeyAndMapped},
     {"insert_or_assign", true, CaptureMapping::KeyAndMapped},
 };
+
+enum class WrapperArgsKind { FirstArg, FixedPair, TypePack };
+
+struct StdWrapperRule {
+  StringRef ClassName;
+  WrapperArgsKind ArgsKind;
+  /// True when all forwarded arguments construct a single stored element, with
+  /// an optional leading `std::in_place_t` tag (`std::optional`).
+  bool SingleElementForward;
+};
+
+constexpr StdWrapperRule StdWrapperRules[] = {
+    {"optional", WrapperArgsKind::FirstArg, /*SingleElementForward=*/true},
+    {"pair", WrapperArgsKind::FixedPair, /*SingleElementForward=*/false},
+    {"tuple", WrapperArgsKind::TypePack, /*SingleElementForward=*/false},
+};
+
+const StdWrapperRule *findStdWrapperRule(StringRef ClassName) {
+  const auto *It = llvm::find_if(
+      StdWrapperRules, [&](const auto &R) { return R.ClassName == ClassName; });
+  return It == std::end(StdWrapperRules) ? nullptr : It;
+}
+
+const StdWrapperRule *unpackStdWrapper(QualType QT,
+                                       SmallVectorImpl<QualType> &Elems) {
+  Elems.clear();
+  if (QT.isNull())
+    return nullptr;
+  const auto *CTSD = dyn_cast_if_present<ClassTemplateSpecializationDecl>(
+      QT->getAsCXXRecordDecl());
+  if (!CTSD || !CTSD->isInStdNamespace() || !CTSD->getIdentifier())
+    return nullptr;
+  const StdWrapperRule *Rule = findStdWrapperRule(CTSD->getName());
+  if (!Rule)
+    return nullptr;
+  ArrayRef<TemplateArgument> Args = CTSD->getTemplateArgs().asArray();
+  ArrayRef<TemplateArgument> RawArgs;
+  switch (Rule->ArgsKind) {
+  case WrapperArgsKind::FirstArg:
+    if (Args.empty())
+      return nullptr;
+    RawArgs = Args.take_front(1);
+    break;
+  case WrapperArgsKind::FixedPair:
+    if (Args.size() != 2)
+      return nullptr;
+    RawArgs = Args;
+    break;
+  case WrapperArgsKind::TypePack:
+    if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Pack)
+      return nullptr;
+    RawArgs = Args[0].getPackAsArray();
+    break;
+  }
+  for (const TemplateArgument &Arg : RawArgs) {
+    if (Arg.getKind() != TemplateArgument::Type) {
+      Elems.clear();
+      return nullptr;
+    }
+    Elems.push_back(Arg.getAsType());
+  }
+  return Rule;
+}
 
 QualType lookupMemberType(ASTContext &Context, const CXXRecordDecl *RD,
                           StringRef Name) {
@@ -363,19 +426,87 @@ QualType lookupMemberType(ASTContext &Context, const CXXRecordDecl *RD,
   return QualType();
 }
 
+void addImplicitCaptureByThis(ASTContext &Context, ParmVarDecl *PVD) {
+  int CaptureByThis[] = {LifetimeCaptureByAttr::This};
+  PVD->addAttr(
+      LifetimeCaptureByAttr::CreateImplicit(Context, CaptureByThis, 1));
+}
+
+bool isOwnerOfSameType(ASTContext &Context, QualType OwnerTy,
+                       QualType StoredTy) {
+  const auto *CTSD = dyn_cast_if_present<ClassTemplateSpecializationDecl>(
+      OwnerTy->getAsCXXRecordDecl());
+  if (!CTSD)
+    return false;
+  ArrayRef<TemplateArgument> Args = CTSD->getTemplateArgs().asArray();
+  return !Args.empty() && Args[0].getKind() == TemplateArgument::Type &&
+         Context.hasSameUnqualifiedType(Args[0].getAsType(), StoredTy);
+}
+
 void annotateBorrowingParams(ASTContext &Context, QualType StoredTy,
                              ArrayRef<ParmVarDecl *> Params) {
   if (StoredTy.isNull() || !lifetimes::isGslPointerType(StoredTy))
     return;
-  int CaptureByThis[] = {LifetimeCaptureByAttr::This};
   for (ParmVarDecl *PVD : Params) {
     if (!PVD->getType()->isReferenceType())
       continue;
     QualType ArgTy = PVD->getType().getNonReferenceType();
-    if (lifetimes::isGslPointerType(ArgTy) || lifetimes::isGslOwnerType(ArgTy))
-      PVD->addAttr(
-          LifetimeCaptureByAttr::CreateImplicit(Context, CaptureByThis, 1));
+    if (lifetimes::isGslPointerType(ArgTy) ||
+        (lifetimes::isGslOwnerType(ArgTy) &&
+         !isOwnerOfSameType(Context, ArgTy, StoredTy)))
+      addImplicitCaptureByThis(Context, PVD);
   }
+}
+
+bool wrapperBorrowsFromWrapper(ASTContext &Context, QualType DstTy,
+                               QualType SrcTy) {
+  if (lifetimes::isGslPointerType(DstTy) && lifetimes::isGslOwnerType(SrcTy) &&
+      !isOwnerOfSameType(Context, SrcTy, DstTy))
+    return true;
+  SmallVector<QualType, 4> DstElems, SrcElems;
+  const StdWrapperRule *Rule = unpackStdWrapper(DstTy, DstElems);
+  if (!Rule || unpackStdWrapper(SrcTy, SrcElems) != Rule ||
+      DstElems.size() != SrcElems.size())
+    return false;
+  for (size_t I = 0; I < DstElems.size(); ++I)
+    if (wrapperBorrowsFromWrapper(Context, DstElems[I], SrcElems[I]))
+      return true;
+  return false;
+}
+
+void annotateForStoredType(ASTContext &Context, QualType StoredTy,
+                           ArrayRef<ParmVarDecl *> Params) {
+  if (Params.empty())
+    return;
+  SmallVector<QualType, 4> Elems;
+  const StdWrapperRule *Rule = unpackStdWrapper(StoredTy, Elems);
+  if (!Rule) {
+    annotateBorrowingParams(Context, StoredTy, Params);
+    return;
+  }
+  if (Rule->SingleElementForward) {
+    const auto *FirstRD =
+        Params.front()->getType().getNonReferenceType()->getAsCXXRecordDecl();
+    if (FirstRD && FirstRD->isInStdNamespace() && FirstRD->getIdentifier() &&
+        FirstRD->getName() == "in_place_t") {
+      annotateForStoredType(Context, Elems[0], Params.drop_front());
+      return;
+    }
+  }
+  if (Params.size() == 1 && Params[0]->getType()->isReferenceType()) {
+    SmallVector<QualType, 4> ArgElems;
+    QualType ArgTy = Params[0]->getType().getNonReferenceType();
+    if (unpackStdWrapper(ArgTy, ArgElems) == Rule) {
+      if (wrapperBorrowsFromWrapper(Context, StoredTy, ArgTy))
+        addImplicitCaptureByThis(Context, Params[0]);
+      return;
+    }
+  }
+  if (Rule->SingleElementForward)
+    annotateForStoredType(Context, Elems[0], Params);
+  else if (Params.size() == Elems.size())
+    for (size_t I = 0; I < Elems.size(); ++I)
+      annotateForStoredType(Context, Elems[I], Params[I]);
 }
 
 } // namespace
@@ -396,6 +527,13 @@ void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
   };
 
   if (!MD->getIdentifier()) {
+    if (const auto *CD = dyn_cast<CXXConstructorDecl>(MD)) {
+      if (!CD->isDefaultConstructor() && !CD->isCopyOrMoveConstructor() &&
+          Parent->getIdentifier() && findStdWrapperRule(Parent->getName()))
+        annotateForStoredType(Context, CD->getFunctionObjectParameterType(),
+                              CD->parameters());
+      return;
+    }
     if (MD->getOverloadedOperator() == OO_Subscript &&
         !Lookup("mapped_type").isNull())
       annotateBorrowingParams(Context, Lookup("key_type"), MD->parameters());
@@ -417,23 +555,14 @@ void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
   case CaptureMapping::Value:
     annotateBorrowingParams(Context, Lookup("value_type"), Params);
     return;
-  case CaptureMapping::EmplaceValueOrPair:
-    if (QualType MappedTy = Lookup("mapped_type"); !MappedTy.isNull()) {
-      // map::emplace and map::emplace_hint forward to std::pair's 2-arg
-      // constructor (key, mapped); skip 0/1-arg and 3-arg piecewise_construct.
-      if (Params.size() == 2) {
-        annotateBorrowingParams(Context, Lookup("key_type"), Params[0]);
-        annotateBorrowingParams(Context, MappedTy, Params[1]);
-      }
-      return;
-    }
-    annotateBorrowingParams(Context, Lookup("value_type"), Params);
+  case CaptureMapping::ForwardValue:
+    annotateForStoredType(Context, Lookup("value_type"), Params);
     return;
   case CaptureMapping::KeyAndMapped:
     if (QualType MappedTy = Lookup("mapped_type");
         !MappedTy.isNull() && !Params.empty()) {
-      annotateBorrowingParams(Context, Lookup("key_type"), Params.front());
-      annotateBorrowingParams(Context, MappedTy, Params.drop_front());
+      annotateForStoredType(Context, Lookup("key_type"), Params.front());
+      annotateForStoredType(Context, MappedTy, Params.drop_front());
     }
     return;
   }
