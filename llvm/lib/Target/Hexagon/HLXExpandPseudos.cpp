@@ -23,7 +23,6 @@
 #include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Support/Debug.h"
 
 #define DEBUG_TYPE "hlx-expand-pseudos"
 
@@ -85,6 +84,7 @@ bool HLXExpandPseudos::expandPseudos(MachineInstr &MI) {
     MachineInstr *Start = BuildMI(*MBB, MI, DL, HII->get(LoadOpc), Reg0)
                               .add(Op1)
                               .cloneMemRefs(MI)
+                              .copyImplicitOps(MI)
                               .getInstr();
     MachineInstr *End =
         BuildMI(*MBB, MI, DL, HII->get(AssignOpc), Reg0)
@@ -110,6 +110,7 @@ bool HLXExpandPseudos::expandPseudos(MachineInstr &MI) {
                             .add(Op0)
                             .add(Op1)
                             .cloneMemRefs(MI)
+                            .copyImplicitOps(MI)
                             .getInstr();
     if (IsBundled)
       return true;

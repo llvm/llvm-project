@@ -14,6 +14,7 @@
 #include "Handler/ResponseHandler.h"
 #include "LLDBUtils.h"
 #include "RunInTerminal.h"
+#include "Server.h"
 #include "Transport.h"
 #include "lldb/API/SBDebugger.h"
 #include "lldb/API/SBPlatform.h"
@@ -24,7 +25,6 @@
 #include "lldb/Host/File.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/MainLoop.h"
-#include "lldb/Host/MainLoopBase.h"
 #include "lldb/Host/MemoryMonitor.h"
 #include "lldb/Host/Socket.h"
 #include "lldb/Utility/AnsiTerminal.h"
@@ -35,7 +35,6 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/ArgList.h"
@@ -48,8 +47,6 @@
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/PrettyStackTrace.h"
-#include "llvm/Support/Signals.h"
-#include "llvm/Support/Threading.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstddef>
@@ -57,10 +54,8 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <system_error>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -93,12 +88,9 @@ typedef int socklen_t;
 
 using namespace lldb_dap;
 using lldb_private::File;
-using lldb_private::IOObject;
 using lldb_private::MainLoop;
-using lldb_private::MainLoopBase;
 using lldb_private::NativeFile;
 using lldb_private::Socket;
-using lldb_private::Status;
 
 namespace {
 using namespace llvm::opt;
@@ -118,9 +110,10 @@ public:
 };
 } // anonymous namespace
 
-static void PrintHelp(LLDBDAPOptTable &table, llvm::StringRef tool_name) {
+static void PrintHelp(LLDBDAPOptTable &table, llvm::StringRef tool_name,
+                      bool show_hidden) {
   std::string usage_str = tool_name.str() + " options";
-  table.printHelp(llvm::outs(), usage_str.c_str(), "LLDB DAP", false);
+  table.printHelp(llvm::outs(), usage_str.c_str(), "LLDB DAP", show_hidden);
 
   llvm::outs() << R"___(
 EXAMPLES:
@@ -132,17 +125,22 @@ EXAMPLES:
 
     lldb-dap --connection listen://localhost:<port>
 
-  Passing --wait-for-debugger will pause the process at startup and wait for a
-  debugger to attach to the process.
-
-    lldb-dap -g
-
   You can also use lldb-dap to launch a supported client, for example the
   LLDB-DAP Visual Studio Code extension.
 
     lldb-dap --client vscode -- /path/to/binary <args>
 
 )___";
+
+  if (show_hidden) {
+    llvm::outs()
+        << R"___(  Passing --wait-for-debugger will pause the process at startup and wait for a
+  debugger to attach to the process.
+
+    lldb-dap -g
+
+)___";
+  }
 }
 
 static void PrintVersion() {
@@ -354,10 +352,10 @@ SetupIORedirection(const llvm::SmallVectorImpl<llvm::StringRef> &files) {
 #endif
 
 // If --launch-target is provided, this instance of lldb-dap becomes a
-// runInTerminal launcher. It will ultimately launch the program specified in
-// the --launch-target argument, which is the original program the user wanted
-// to debug. This is done in such a way that the actual debug adapter can
-// place breakpoints at the beginning of the program.
+// runInTerminal launcher. It will ultimately launch the program given after
+// `--`, which is the original program the user wanted to debug. This is done in
+// such a way that the actual debug adapter can place breakpoints at the
+// beginning of the program.
 //
 // The launcher will communicate with the debug adapter using a fifo file in the
 // directory specified in the --comm-file argument.
@@ -367,16 +365,14 @@ SetupIORedirection(const llvm::SmallVectorImpl<llvm::StringRef> &files) {
 // attached by the adapter.
 //
 // Once attached and resumed, the launcher will exec and become the program
-// specified by --launch-target, which is the original target the
-// user wanted to run.
+// passed after `--`, which is the original target the user wanted to run.
 //
 // In case of errors launching the target, a suitable error message will be
 // emitted to the debug adapter.
-static llvm::Expected<int> LaunchRunInTerminalTarget(llvm::opt::Arg &target_arg,
-                                                     llvm::StringRef comm_file,
-                                                     lldb::pid_t debugger_pid,
-                                                     llvm::StringRef stdio,
-                                                     char *argv[], int argc) {
+static llvm::Expected<int>
+LaunchRunInTerminalTarget(llvm::ArrayRef<const char *> target_args,
+                          llvm::StringRef comm_file, lldb::pid_t debugger_pid,
+                          llvm::StringRef stdio) {
   // This env var should be used only for tests.
   const char *timeout_env_var = getenv("LLDB_DAP_RIT_TIMEOUT_IN_MS");
   int timeout_in_ms =
@@ -395,9 +391,8 @@ static llvm::Expected<int> LaunchRunInTerminalTarget(llvm::opt::Arg &target_arg,
 #ifdef _WIN32
   RunInTerminalLauncherCommChannel comm_channel(comm_file);
 
-  llvm::ArrayRef<const char *> args_arr = llvm::ArrayRef(argv, argc);
   auto wcommand_line_or_err =
-      lldb_private::GetFlattenedWindowsCommandStringW(args_arr);
+      lldb_private::GetFlattenedWindowsCommandStringW(target_args);
   if (!wcommand_line_or_err)
     return notifyError(comm_channel, "Failed to process arguments");
 
@@ -533,8 +528,10 @@ static llvm::Expected<int> LaunchRunInTerminalTarget(llvm::opt::Arg &target_arg,
     return err;
   }
 
-  const char *target = target_arg.getValue();
-  execvp(target, argv);
+  // execvp needs a null-terminated argv.
+  std::vector<const char *> exec_args(target_args.begin(), target_args.end());
+  exec_args.push_back(nullptr);
+  ::execvp(exec_args[0], const_cast<char *const *>(exec_args.data()));
 
   return notifyError(comm_channel, std::strerror(errno));
 #endif
@@ -557,56 +554,6 @@ static int DuplicateFileDescriptor(int fd) {
   return ::dup(fd);
 #endif
 }
-
-namespace {
-/// Shutdown the `loop` when there is no connected client and
-/// the timeout has passed. It runs forever if the timeout is zero.
-class IdleShutdownTimer {
-public:
-  IdleShutdownTimer(MainLoop &loop, std::chrono::seconds timeout)
-      : m_loop(loop), m_timeout(timeout) {
-    ScheduleShutdown();
-  }
-
-  void OnClientConnected() {
-    std::scoped_lock<std::mutex> lock(m_mutex);
-    ++m_clients;
-  }
-
-  void OnClientDisconnected() {
-    std::scoped_lock<std::mutex> lock(m_mutex);
-    m_clients--;
-    if (m_clients == 0)
-      ScheduleShutdown();
-  }
-
-private:
-  void ScheduleShutdown() {
-    if (m_timeout.count() == 0)
-      return;
-
-    m_latest_callback_id++;
-    const uint32_t callback_id = m_latest_callback_id;
-
-    m_loop.AddCallback(
-        [this, callback_id](MainLoopBase &loop) {
-          std::scoped_lock<std::mutex> lock(m_mutex);
-
-          // A client may have connected, or a disconnected client added
-          // a callback.
-          if (m_clients == 0 && m_latest_callback_id == callback_id)
-            loop.RequestTermination();
-        },
-        std::chrono::steady_clock::now() + m_timeout);
-  }
-
-  MainLoop &m_loop;
-  std::mutex m_mutex;
-  const std::chrono::seconds m_timeout;
-  uint32_t m_latest_callback_id = 0;
-  uint32_t m_clients = 0;
-};
-} // namespace
 
 static llvm::Expected<std::pair<Socket::SocketProtocol, std::string>>
 validateConnection(llvm::StringRef conn) {
@@ -640,103 +587,6 @@ validateConnection(llvm::StringRef conn) {
   return make_error();
 }
 
-static llvm::Error
-serveConnection(const Socket::SocketProtocol &protocol, llvm::StringRef name,
-                Log &log, const ReplMode default_repl_mode,
-                const std::vector<protocol::String> &pre_init_commands,
-                bool no_lldbinit, std::chrono::seconds connection_timeout) {
-  Status status;
-  static std::unique_ptr<Socket> listener = Socket::Create(protocol, status);
-  if (status.Fail()) {
-    return status.takeError();
-  }
-
-  status = listener->Listen(name, /*backlog=*/5);
-  if (status.Fail()) {
-    return status.takeError();
-  }
-
-  std::string address = llvm::join(listener->GetListeningConnectionURI(), ", ");
-  DAP_LOG(log, "started with connection listeners {0}", address);
-
-  llvm::outs() << "Listening for: " << address << "\n";
-  // Ensure listening address are flushed for calles to retrieve the resolve
-  // address.
-  llvm::outs().flush();
-
-  static MainLoop g_loop;
-  llvm::sys::SetInterruptFunction([]() {
-    g_loop.AddPendingCallback(
-        [](MainLoopBase &loop) { loop.RequestTermination(); });
-  });
-  auto idle_timer =
-      std::make_shared<IdleShutdownTimer>(g_loop, connection_timeout);
-  unsigned int clientCount = 0;
-  auto handle = listener->Accept(g_loop, [=, &log, &clientCount](
-                                             std::unique_ptr<Socket> sock) {
-    // Keep the server alive while this connection is being served.
-    idle_timer->OnClientConnected();
-    const std::string client_name = llvm::formatv("conn{0}", clientCount++);
-    lldb::IOObjectSP io(std::move(sock));
-
-    // Move the client into a background thread to unblock accepting the next
-    // client.
-    std::thread client([=, &log]() {
-      auto notify_disconnected =
-          llvm::scope_exit([&] { idle_timer->OnClientDisconnected(); });
-      llvm::set_thread_name(client_name + ".runloop");
-
-      Log client_log = log.WithPrefix("(" + client_name + ")");
-      DAP_LOG(client_log, "client connected");
-
-      MainLoop loop;
-      Transport transport(client_log, loop, io, io);
-      DAP dap(client_log, default_repl_mode, pre_init_commands, no_lldbinit,
-              client_name, transport, loop);
-
-      if (auto Err = dap.ConfigureIO()) {
-        DAP_LOG(client_log, "error: Failed to configure stdout redirect: {}",
-                llvm::toStringWithoutConsuming(Err));
-        llvm::logAllUnhandledErrors(std::move(Err), llvm::errs(),
-                                    "Failed to configure stdout redirect: ");
-        return;
-      }
-
-      // Register the DAP session with the global manager.
-      DAPSessionManager::GetInstance().RegisterSession(&loop, &dap);
-
-      if (auto Err = dap.Loop()) {
-        DAP_LOG(client_log, "error: {}", llvm::toStringWithoutConsuming(Err));
-        llvm::logAllUnhandledErrors(std::move(Err), llvm::errs(),
-                                    "DAP session (" + client_name +
-                                        ") error: ");
-      }
-
-      DAP_LOG(client_log, "client disconnected");
-      // Unregister the DAP session from the global manager.
-      DAPSessionManager::GetInstance().UnregisterSession(&loop);
-    });
-    client.detach();
-  });
-
-  if (auto Err = handle.takeError()) {
-    return Err;
-  }
-
-  status = g_loop.Run();
-  if (status.Fail()) {
-    return status.takeError();
-  }
-
-  DAP_LOG(log, "server shutting down, disconnecting remaining clients");
-
-  // Disconnect all active sessions using the global manager.
-  DAPSessionManager::GetInstance().DisconnectAllSessions();
-
-  // Wait for all clients to finish disconnecting and return any errors.
-  return DAPSessionManager::GetInstance().WaitForAllSessionsToDisconnect();
-}
-
 int main(int argc, char *argv[]) {
   llvm::InitLLVM IL(argc, argv, /*InstallPipeSignalExitHandler=*/false);
 #if !defined(__APPLE__)
@@ -754,11 +604,12 @@ int main(int argc, char *argv[]) {
 
   LLDBDAPOptTable T;
   unsigned MAI, MAC;
-  llvm::ArrayRef<const char *> ArgsArr = llvm::ArrayRef(argv + 1, argc);
+  llvm::ArrayRef<const char *> ArgsArr = llvm::ArrayRef(argv + 1, argc - 1);
   llvm::opt::InputArgList input_args = T.ParseArgs(ArgsArr, MAI, MAC);
 
-  if (input_args.hasArg(OPT_help)) {
-    PrintHelp(T, llvm::sys::path::filename(argv[0]));
+  if (input_args.hasArg(OPT_help, OPT_help_hidden)) {
+    const llvm::StringRef tool_name = llvm::sys::path::filename(argv[0]);
+    PrintHelp(T, tool_name, input_args.hasArg(OPT_help_hidden));
     return EXIT_SUCCESS;
   }
 
@@ -836,16 +687,16 @@ int main(int argc, char *argv[]) {
     return EXIT_SUCCESS;
   }
 
-  ReplMode default_repl_mode = ReplMode::Auto;
+  SessionOptions options;
   if (input_args.hasArg(OPT_repl_mode)) {
     llvm::opt::Arg *repl_mode = input_args.getLastArg(OPT_repl_mode);
     llvm::StringRef repl_mode_value = repl_mode->getValue();
     if (repl_mode_value == "auto") {
-      default_repl_mode = ReplMode::Auto;
+      options.repl_mode = ReplMode::Auto;
     } else if (repl_mode_value == "variable") {
-      default_repl_mode = ReplMode::Variable;
+      options.repl_mode = ReplMode::Variable;
     } else if (repl_mode_value == "command") {
-      default_repl_mode = ReplMode::Command;
+      options.repl_mode = ReplMode::Command;
     } else {
       llvm::errs() << "'" << repl_mode_value
                    << "' is not a valid option, use 'variable', 'command' or "
@@ -854,7 +705,7 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  if (llvm::opt::Arg *target_arg = input_args.getLastArg(OPT_launch_target)) {
+  if (input_args.hasArg(OPT_launch_target)) {
     if (llvm::opt::Arg *comm_file = input_args.getLastArg(OPT_comm_file)) {
       lldb::pid_t pid = LLDB_INVALID_PROCESS_ID;
       llvm::opt::Arg *debugger_pid = input_args.getLastArg(OPT_debugger_pid);
@@ -867,17 +718,18 @@ int main(int argc, char *argv[]) {
           return EXIT_FAILURE;
         }
       }
-      int target_args_pos = argc;
-      for (int i = 0; i < argc; i++) {
-        if (strcmp(argv[i], "--launch-target") == 0) {
-          target_args_pos = i + 1;
-          break;
-        }
+
+      // Any argument after -- is for the launch target.
+      llvm::ArrayRef<const char *> target_args;
+      if (llvm::opt::Arg *arg = input_args.getLastArgNoClaim(OPT_REM))
+        target_args = arg->getValues();
+      if (target_args.empty()) {
+        llvm::errs() << "\"--launch-target\" requires a target after \"--\"\n";
+        return EXIT_FAILURE;
       }
       llvm::StringRef stdio = input_args.getLastArgValue(OPT_stdio);
       auto return_code_or_err = LaunchRunInTerminalTarget(
-          *target_arg, comm_file->getValue(), pid, stdio,
-          argv + target_args_pos, argc - target_args_pos);
+          target_args, comm_file->getValue(), pid, stdio);
       if (!return_code_or_err) {
         llvm::errs() << llvm::toString(return_code_or_err.takeError()) << '\n';
         return EXIT_FAILURE;
@@ -896,7 +748,7 @@ int main(int argc, char *argv[]) {
     connection.assign(path);
   }
 
-  auto connection_timeout = std::chrono::seconds(0);
+  std::optional<std::chrono::seconds> connection_timeout;
   if (llvm::opt::Arg *connection_timeout_arg =
           input_args.getLastArg(OPT_connection_timeout)) {
     if (!connection.empty()) {
@@ -968,13 +820,12 @@ int main(int argc, char *argv[]) {
     lldb::SBDebugger::Terminate();
   });
 
-  std::vector<protocol::String> pre_init_commands;
   for (const std::string &arg :
        input_args.getAllArgValues(OPT_pre_init_command)) {
-    pre_init_commands.push_back(arg);
+    options.pre_init_commands.push_back(arg);
   }
 
-  bool no_lldbinit = input_args.hasArg(OPT_no_lldbinit);
+  options.load_lldbinit = !input_args.hasArg(OPT_no_lldbinit);
 
   if (!connection.empty()) {
     auto maybeProtoclAndName = validateConnection(connection);
@@ -986,12 +837,9 @@ int main(int argc, char *argv[]) {
       return EXIT_FAILURE;
     }
 
-    Socket::SocketProtocol protocol;
-    std::string name;
-    std::tie(protocol, name) = *maybeProtoclAndName;
-    if (auto Err = serveConnection(protocol, name, log, default_repl_mode,
-                                   pre_init_commands, no_lldbinit,
-                                   connection_timeout)) {
+    auto [protocol, name] = *maybeProtoclAndName;
+    if (auto Err =
+            RunServer(protocol, name, options, log, connection_timeout)) {
       llvm::logAllUnhandledErrors(std::move(Err), llvm::errs(),
                                   "Connection failed: ");
       return EXIT_FAILURE;
@@ -1028,8 +876,7 @@ int main(int argc, char *argv[]) {
   MainLoop loop;
   Log client_log = log.WithPrefix("(stdio)");
   Transport transport(client_log, loop, input, output);
-  DAP dap(client_log, default_repl_mode, pre_init_commands, no_lldbinit,
-          client_name, transport, loop);
+  DAP dap(client_name, std::move(options), client_log, transport, loop);
 
   // stdout/stderr redirection to the IDE's console
   if (auto Err = dap.ConfigureIO(stdout, stderr)) {

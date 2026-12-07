@@ -150,14 +150,6 @@ integers instead of a table when performing floating point conversions. This
 gives the same results as the table, but is very slow at the extreme ends of
 the long double range.
 
-#### LIBC_COPT_FLOAT_TO_STR_NO_TABLE
-
-When set, the float to string decimal conversion algorithm will not use either
-the mega table or the normal table for any conversions. Instead it will set
-algorithmic constants to improve performance when using calculation algorithms.
-If this flag is set without any calculation algorithm flag set, an error will
-occur.
-
 ### Parsing:
 
 When printf encounters an invalid conversion specification, the entire

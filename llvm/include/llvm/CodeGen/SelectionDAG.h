@@ -40,6 +40,7 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FPFold.h"
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/Support/RecyclingAllocator.h"
 #include "llvm/Support/UndefPoison.h"
@@ -59,11 +60,9 @@ class DIExpression;
 class DILabel;
 class DIVariable;
 class Function;
-class Pass;
 class Type;
 template <class GraphType> struct GraphTraits;
 template <typename T, unsigned int N> class SmallSetVector;
-template <typename T, typename Enable> struct FoldingSetTrait;
 class BatchAAResults;
 class BlockAddress;
 class BlockFrequencyInfo;
@@ -71,7 +70,6 @@ class Constant;
 class ConstantFP;
 class ConstantInt;
 class DataLayout;
-struct fltSemantics;
 class FunctionLoweringInfo;
 class FunctionVarLocs;
 class GlobalValue;
@@ -472,9 +470,6 @@ public:
   // Maximum depth for recursive analysis such as computeKnownBits, etc.
   static constexpr unsigned MaxRecursionDepth = 6;
 
-  // Returns the maximum steps for SDNode->hasPredecessor() like searches.
-  LLVM_ABI static unsigned getHasPredecessorMaxSteps();
-
   LLVM_ABI explicit SelectionDAG(const TargetMachine &TM, CodeGenOptLevel);
   SelectionDAG(const SelectionDAG &) = delete;
   SelectionDAG &operator=(const SelectionDAG &) = delete;
@@ -509,6 +504,9 @@ public:
   MachineFunctionAnalysisManager *getMFAM() { return MFAM; }
 
   LLVM_ABI bool hasSwiftErrorArg() const;
+
+  // Returns the maximum steps for SDNode->hasPredecessor() like searches.
+  LLVM_ABI unsigned getHasPredecessorMaxSteps() const;
 
   CodeGenOptLevel getOptLevel() const { return OptLevel; }
   const DataLayout &getDataLayout() const { return MF->getDataLayout(); }
@@ -756,6 +754,9 @@ public:
                                  bool isTarget = false);
   LLVM_ABI SDValue getConstantFP(const APFloat &Val, const SDLoc &DL, EVT VT,
                                  bool isTarget = false);
+  /// Return the folded constant, or an empty SDValue if folding failed.
+  LLVM_ABI SDValue getConstFP(std::optional<FPFoldResult> Result,
+                              const SDLoc &DL, EVT VT, bool isTarget = false);
   LLVM_ABI SDValue getConstantFP(const ConstantFP &V, const SDLoc &DL, EVT VT,
                                  bool isTarget = false);
   SDValue getTargetConstantFP(double Val, const SDLoc &DL, EVT VT) {
@@ -1725,8 +1726,10 @@ public:
                                     unsigned SrcAS, unsigned DestAS,
                                     const SDNodeFlags Flags = SDNodeFlags());
 
-  /// Return a freeze using the SDLoc of the value operand.
-  LLVM_ABI SDValue getFreeze(SDValue V);
+  /// Return a freeze of \p V using the SDLoc of the value operand.
+  /// \p Kind can be used to selectively freeze poison and/or undef bits only.
+  LLVM_ABI SDValue
+  getFreeze(SDValue V, UndefPoisonKind Kind = UndefPoisonKind::UndefOrPoison);
 
   /// Return a freeze of V if any of the demanded elts may be undef or poison.
   /// \p Kind can be used to selectively freeze poison and/or undef bits only.
@@ -1966,6 +1969,10 @@ public:
   /// Replace any uses of From with To, leaving
   /// uses of other values produced by From.getNode() alone.
   LLVM_ABI void ReplaceAllUsesOfValueWith(SDValue From, SDValue To);
+
+  /// Like ReplaceAllUsesOfValueWith, but leave uses in SkipUser unchanged.
+  LLVM_ABI void ReplaceAllOtherUsesOfValueWith(SDValue From, SDValue To,
+                                               SDNode *SkipUser);
 
   /// Like ReplaceAllUsesOfValueWith, but for multiple values at once.
   /// This correctly handles the case where

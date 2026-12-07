@@ -2450,7 +2450,7 @@ static void rematerializeLiveValuesAtUses(
     //   place (first use in block, but after Def) and analyze if there is
     //   statepoint between uses in the block.
     while (!Cand->user_empty()) {
-      Instruction *UserI = cast<Instruction>(*Cand->user_begin());
+      Instruction *UserI = *Cand->user_begin();
       Instruction *RematChain =
           rematerializeChain(Record.ChainToBase, UserI->getIterator(),
                              Record.RootOfChain, PointerToBase[Cand]);

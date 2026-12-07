@@ -18,6 +18,7 @@
 #include "AMDGPUTargetTransformInfo.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
+#include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Analysis/ConstantFolding.h"
@@ -551,12 +552,6 @@ static APInt defaultComponentBroadcast(Value *V) {
 
   return DemandedElts;
 }
-
-static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
-                                                    IntrinsicInst &II,
-                                                    APInt DemandedElts,
-                                                    int DMaskIdx = -1,
-                                                    bool IsLoad = true);
 
 /// Return true if it's legal to contract llvm.amdgcn.rcp(llvm.sqrt)
 static bool canContractSqrtToRsq(const FPMathOperator *SqrtOp) {
@@ -1166,10 +1161,9 @@ tryOptimizeShufflePattern(InstCombiner &IC, IntrinsicInst &II,
 }
 
 /// Try to fold an addition into the accumulator when saturation is disabled.
-static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
-                                              unsigned AccIdx,
-                                              unsigned ClampIdx,
-                                              InstCombiner &IC) {
+static Instruction *foldAddIntoAccumulator(IntrinsicInst &II, unsigned AccIdx,
+                                           unsigned ClampIdx,
+                                           InstCombiner &IC) {
   // Reassociating across a saturating accumulation is not valid.
   if (!match(II.getArgOperand(ClampIdx), m_Zero()) || !II.hasOneUse())
     return nullptr;
@@ -1180,6 +1174,11 @@ static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
 
   auto *AccumUser = dyn_cast<BinaryOperator>(II.user_back());
   if (!AccumUser)
+    return nullptr;
+
+  // The new call is inserted at the user, which must not change the control
+  // dependence of a convergent call.
+  if (II.isConvergent() && AccumUser->getParent() != II.getParent())
     return nullptr;
 
   Value *AccumDelta = nullptr;
@@ -1575,8 +1574,8 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     bool IsCompr = IID == Intrinsic::amdgcn_exp_compr;
     bool Changed = false;
     for (int I = 0; I < (IsCompr ? 2 : 4); ++I) {
-      if ((!IsCompr && (EnBits & (1 << I)) == 0) ||
-          (IsCompr && ((EnBits & (0x3 << (2 * I))) == 0))) {
+      if ((!IsCompr && (EnBits & (1ULL << I)) == 0) ||
+          (IsCompr && ((EnBits & (0x3ULL << (2 * I))) == 0))) {
         Value *Src = II.getArgOperand(I + 2);
         if (!isa<PoisonValue>(Src)) {
           IC.replaceOperand(II, I + 2, PoisonValue::get(Src->getType()));
@@ -1824,6 +1823,40 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     }
     break;
   }
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
+  case Intrinsic::amdgcn_cluster_workgroup_max_flat_id: {
+    const Function &F = *II.getFunction();
+
+    AMDGPU::ClusterDimsAttr ClusterDims = AMDGPU::ClusterDimsAttr::get(F);
+    if (!ClusterDims.isFixedDims())
+      break;
+
+    const auto &Dims = ClusterDims.getDims();
+    if (Dims[0] == 0 || Dims[1] == 0 || Dims[2] == 0)
+      break;
+
+    unsigned MaxID;
+    switch (IID) {
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
+      MaxID = Dims[0] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
+      MaxID = Dims[1] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
+      MaxID = Dims[2] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_flat_id:
+      MaxID = Dims[0] * Dims[1] * Dims[2] - 1;
+      break;
+    default:
+      llvm_unreachable("Unexpected cluster size intrinsic");
+    }
+
+    return IC.replaceInstUsesWith(II, ConstantInt::get(II.getType(), MaxID));
+  }
   case Intrinsic::amdgcn_wavefrontsize: {
     if (ST->isWaveSizeKnown())
       return IC.replaceInstUsesWith(
@@ -1873,10 +1906,17 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     Value *Old = II.getArgOperand(0);
 
     auto *BC = cast<ConstantInt>(II.getArgOperand(5));
-    auto *RM = cast<ConstantInt>(II.getArgOperand(3));
-    auto *BM = cast<ConstantInt>(II.getArgOperand(4));
-    if (BC->isNullValue() || RM->getZExtValue() != 0xF ||
-        BM->getZExtValue() != 0xF || isa<PoisonValue>(Old))
+    // Each row has 16 lanes, so wave32 has only 2 rows.
+    unsigned NumRows = ST->getWavefrontSize() / 16;
+    APInt RM =
+        cast<ConstantInt>(II.getArgOperand(3))->getValue().trunc(NumRows);
+    APInt BM = cast<ConstantInt>(II.getArgOperand(4))->getValue().trunc(4);
+    // No lanes are updated if all rows or all banks are disabled.
+    if (RM.isZero() || BM.isZero())
+      return IC.replaceInstUsesWith(II, Old);
+
+    if (BC->isNullValue() || !RM.isAllOnes() || !BM.isAllOnes() ||
+        isa<PoisonValue>(Old))
       break;
 
     // If bound_ctrl = 1, row mask = bank mask = 0xf we can omit old value.
@@ -2065,7 +2105,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(2));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 2, 3, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 2, 3, IC))
       return I;
 
     break;
@@ -2090,7 +2130,26 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 4, 5, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, 5, IC))
+      return I;
+
+    break;
+  }
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x64_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x128_iu8: {
+    // A * 0 + C == C for integer matrices. Matrix multiplication is not
+    // commutative, so check both A and B.
+    if (match(II.getArgOperand(1), m_Zero()) ||
+        match(II.getArgOperand(3), m_Zero()))
+      return IC.replaceInstUsesWith(II, II.getArgOperand(4));
+
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, II.arg_size() - 1, IC))
       return I;
 
     break;
@@ -2223,11 +2282,8 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     else
       break;
 
-    int DMaskIdx = getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID()) ? 1 : -1;
-    if (simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts, DMaskIdx,
-                                              false)) {
+    if (simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts))
       return IC.eraseInstFromFunction(II);
-    }
 
     break;
   }
@@ -2357,10 +2413,14 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
 /// image and buffer loads.
 /// Note: This only supports non-TFE/LWE image intrinsic calls; those have
 ///       struct returns.
-static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
-                                                    IntrinsicInst &II,
-                                                    APInt DemandedElts,
-                                                    int DMaskIdx, bool IsLoad) {
+Value *GCNTTIImpl::simplifyAMDGCNMemoryIntrinsicDemanded(
+    InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts) const {
+  // Only stores return void here; image stores take the dmask after the
+  // stored value.
+  const bool IsLoad = !II.getType()->isVoidTy();
+  int DMaskIdx = -1;
+  if (getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID()))
+    DMaskIdx = IsLoad ? 0 : 1;
 
   auto *IIVTy = cast<FixedVectorType>(IsLoad ? II.getType()
                                              : II.getOperand(0)->getType());
@@ -2388,40 +2448,56 @@ static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
     DemandedElts = (1 << ActiveBits) - 1;
 
     if (UnusedComponentsAtFront > 0) {
-      static const unsigned InvalidOffsetIdx = 0xf;
+      const AMDGPU::BufferIntrinsicInfo *BufInfo =
+          AMDGPU::lookupBufferIntrinsic(II.getIntrinsicID());
+      // buffer_load_format takes its format from the resource, which is
+      // unknown here.
+      bool CanAdjustOffset = BufInfo &&
+                             (BufInfo->Kind == AMDGPU::BufferKindLoad ||
+                              BufInfo->Kind == AMDGPU::BufferKindSLoad) &&
+                             !BufInfo->isFormatFromRsrc();
+      // If resulting type is vec3, there is no point in trimming the scalar
+      // load with updated offset, as the vec3 would most likely be widened to
+      // vec4 anyway during lowering.
+      if (CanAdjustOffset && BufInfo->Kind == AMDGPU::BufferKindSLoad &&
+          ActiveBits == 4 && UnusedComponentsAtFront == 1)
+        CanAdjustOffset = false;
 
-      unsigned OffsetIdx;
-      switch (II.getIntrinsicID()) {
-      case Intrinsic::amdgcn_raw_buffer_load:
-      case Intrinsic::amdgcn_raw_ptr_buffer_load:
-        OffsetIdx = 1;
-        break;
-      case Intrinsic::amdgcn_s_buffer_load:
-      case Intrinsic::amdgcn_ptr_s_buffer_load:
-        // If resulting type is vec3, there is no point in trimming the
-        // load with updated offset, as the vec3 would most likely be widened to
-        // vec4 anyway during lowering.
-        if (ActiveBits == 4 && UnusedComponentsAtFront == 1)
-          OffsetIdx = InvalidOffsetIdx;
-        else
-          OffsetIdx = 1;
-        break;
-      case Intrinsic::amdgcn_struct_buffer_load:
-      case Intrinsic::amdgcn_struct_ptr_buffer_load:
-        OffsetIdx = 2;
-        break;
-      default:
-        // TODO: handle tbuffer* intrinsics.
-        OffsetIdx = InvalidOffsetIdx;
-        break;
+      // Set for tbuffer loads, whose component size comes from the format.
+      unsigned FormatBitsPerComp = 0;
+      if (CanAdjustOffset && BufInfo->isTyped()) {
+        const unsigned FormatIdx = *BufInfo->getFormatArg();
+        // The format describes the whole element, so also drop the leading
+        // components from it to keep the element ending at the same byte.
+        // Lanes past the end of the format are filled in by the hardware
+        // rather than loaded; leave such loads alone.
+        const AMDGPU::GcnBufferFormatInfo *OldFormat =
+            AMDGPU::getGcnBufferFormatInfo(
+                cast<ConstantInt>(Args[FormatIdx])->getZExtValue(), *ST);
+        const AMDGPU::GcnBufferFormatInfo *NewFormat = nullptr;
+        if (OldFormat && ActiveBits <= OldFormat->NumComponents)
+          NewFormat = AMDGPU::getGcnBufferFormatInfo(
+              OldFormat->BitsPerComp,
+              OldFormat->NumComponents - UnusedComponentsAtFront,
+              OldFormat->NumFormat, *ST);
+        if (NewFormat) {
+          Args[FormatIdx] =
+              ConstantInt::get(Args[FormatIdx]->getType(), NewFormat->Format);
+          FormatBitsPerComp = OldFormat->BitsPerComp;
+        } else {
+          CanAdjustOffset = false;
+        }
       }
 
-      if (OffsetIdx != InvalidOffsetIdx) {
+      if (CanAdjustOffset) {
+        unsigned OffsetIdx = BufInfo->getOffsetArg();
         // Clear demanded bits and update the offset.
         DemandedElts &= ~((1 << UnusedComponentsAtFront) - 1);
         auto *Offset = Args[OffsetIdx];
         uint64_t SingleComponentSizeInBits =
-            IC.getDataLayout().getTypeSizeInBits(EltTy).getFixedValue();
+            FormatBitsPerComp
+                ? FormatBitsPerComp
+                : IC.getDataLayout().getTypeSizeInBits(EltTy).getFixedValue();
         OffsetAdd = UnusedComponentsAtFront * SingleComponentSizeInBits / 8;
         auto *OffsetAddVal = ConstantInt::get(Offset->getType(), OffsetAdd);
         Args[OffsetIdx] = IC.Builder.CreateAdd(Offset, OffsetAddVal);
@@ -2607,27 +2683,15 @@ std::optional<Value *> GCNTTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::amdgcn_readfirstlane:
     SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
     return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, UndefElts);
-  case Intrinsic::amdgcn_raw_buffer_load:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load:
-  case Intrinsic::amdgcn_raw_buffer_load_format:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load_format:
-  case Intrinsic::amdgcn_raw_tbuffer_load:
-  case Intrinsic::amdgcn_raw_ptr_tbuffer_load:
-  case Intrinsic::amdgcn_s_buffer_load:
-  case Intrinsic::amdgcn_ptr_s_buffer_load:
-  case Intrinsic::amdgcn_struct_buffer_load:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load:
-  case Intrinsic::amdgcn_struct_buffer_load_format:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load_format:
-  case Intrinsic::amdgcn_struct_tbuffer_load:
-  case Intrinsic::amdgcn_struct_ptr_tbuffer_load:
-    return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts);
-  default: {
-    if (getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID())) {
-      return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts, 0);
-    }
+  default:
+    if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
+            AMDGPU::lookupBufferIntrinsic(II.getIntrinsicID());
+        BufInfo && (BufInfo->Kind == AMDGPU::BufferKindLoad ||
+                    BufInfo->Kind == AMDGPU::BufferKindSLoad))
+      return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts);
+    if (getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID()))
+      return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts);
     break;
-  }
   }
   return std::nullopt;
 }
