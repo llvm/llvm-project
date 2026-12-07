@@ -1038,10 +1038,10 @@ static TinyPtrVector<DbgVariableRecord *>
 findDbgRecordsThroughLoads(Function &F, Value *Def) {
   static_assert(record_type == DbgVariableRecord::LocationType::Declare ||
                 record_type == DbgVariableRecord::LocationType::DeclareValue);
-  constexpr auto FindFunc =
+  constexpr auto *FindFunc =
       record_type == DbgVariableRecord::LocationType::Declare
-          ? findDVRDeclares
-          : findDVRDeclareValues;
+          ? &findDVRDeclares
+          : &findDVRDeclareValues;
 
   TinyPtrVector<DbgVariableRecord *> Records = FindFunc(Def);
 
