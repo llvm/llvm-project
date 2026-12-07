@@ -19,6 +19,3 @@ define <128 x half> @minnum_const(<128 x half> %x) {
   %m = call <128 x half> @llvm.minnum.v128f16(<128 x half> %x, <128 x half> splat (half 1.0))
   ret <128 x half> %m
 }
-
-declare <128 x half> @llvm.maxnum.v128f16(<128 x half>, <128 x half>)
-declare <128 x half> @llvm.minnum.v128f16(<128 x half>, <128 x half>)
