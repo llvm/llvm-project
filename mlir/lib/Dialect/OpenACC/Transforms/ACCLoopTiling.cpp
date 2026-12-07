@@ -186,7 +186,7 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     return nullptr;
   }
 
-  // Returns the reductions materialized outside of `loop` whose storage the
+  // Returns the reductions associated with the loop whose storage the
   // loop uses, or failure if one of them is used outside of the loop by
   // anything but its combine.
   static FailureOr<SmallVector<OuterReduction>>
@@ -202,11 +202,8 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     for (acc::ReductionInitOp init : inits) {
       Operation *combine = nullptr;
       for (Operation *user : init->getUsers())
-        if (getCombineSource(user) == init.getResult() &&
-            user->getBlock() == loop->getBlock())
+        if (getCombineSource(user) == init.getResult())
           combine = user;
-      if (!combine)
-        return failure();
       for (Operation *user : init->getUsers())
         if (!loop->isAncestor(user) && !combine->isAncestor(user))
           return failure();
@@ -289,6 +286,7 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     if (failed(checkTileSizeTypes(origLoop, tileSizes)))
       return failure();
 
+    // Collect reductions to propagate to the tiled loop
     FailureOr<SmallVector<OuterReduction>> reductions =
         collectOuterReductions(origLoop);
     if (failed(reductions)) {
@@ -311,6 +309,7 @@ struct ACCLoopTilingImpl : public OpRewritePattern<acc::LoopOp> {
     // The utility handles unknown tile sizes (*) by using `defaultTileSize`.
     acc::tileACCLoops(origLoop, tileSizes, defaultTileSize, rewriter);
 
+    // Add reductions to the tiled loop
     acc::LoopOp elementLoop = getElementLoop(origLoop);
     if (!elementLoop.hasSeq())
       for (const OuterReduction &reduction : *reductions)
