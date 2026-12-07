@@ -65,7 +65,7 @@ static bool hasIncompatibleParamAttr(const CallBase &CB, unsigned ArgNo) {
 
 static bool collectDirectCallSites(Function &F,
                                    SmallVectorImpl<CallBase *> &Calls) {
-  if (F.isDeclaration() || !F.canChangeSignature() || !F.hasLocalLinkage())
+  if (!F.canChangeSignature() || !F.hasLocalLinkage())
     return false;
 
   if (!any_of(F.args(), canPromoteArgToInReg))
