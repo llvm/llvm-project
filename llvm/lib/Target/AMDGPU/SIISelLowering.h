@@ -115,7 +115,8 @@ private:
   SDValue lowerBufferAtomicIntrin(SDValue Op, SelectionDAG &DAG,
                                   unsigned NewOpcode) const;
 
-  SDValue lowerWaveID(SelectionDAG &DAG, SDValue Op) const;
+  SDValue lowerArchitectedSGPRRead(SelectionDAG &DAG, SDValue Op, Register Reg,
+                                   unsigned LowBit, unsigned Width) const;
   SDValue lowerConstHwRegRead(SelectionDAG &DAG, SDValue Op,
                               AMDGPU::Hwreg::Id HwReg, unsigned LowBit,
                               unsigned Width) const;

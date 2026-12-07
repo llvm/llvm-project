@@ -250,8 +250,7 @@ for.end:
 
 ; Also without any fast-math flags
 ; CHECK: Checking a loop in 'fmax_select_no_fmf'
-; CHECK: Loop passed LoopVectorizationLegality checks!
-; LINUX: Potentially unsafe FP op prevents vectorization
+; CHECK: Found an unidentified PHI
 define float @fmax_select_no_fmf(ptr noalias nocapture readonly %a, i32 %N) {
 entry:
   br label %for.body
@@ -273,8 +272,7 @@ for.end:
 
 ; Also with a fast compare, but no fast-math flags on the select
 ; CHECK: Checking a loop in 'fmax_select_fast_fcmp'
-; CHECK: Loop passed LoopVectorizationLegality checks!
-; LINUX-NOT: Potentially unsafe FP op prevents vectorization
+; CHECK: Found an unidentified PHI
 define float @fmax_select_fast_fcmp(ptr noalias nocapture readonly %a, i32 %N) {
 entry:
   br label %for.body

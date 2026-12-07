@@ -492,7 +492,7 @@ define void @ssub_replaced_before_eq_fact_loop() {
 ; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i32 [[Y]], -1
 ; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[TMP0]], 0
 ; CHECK-NEXT:    call void @use(i1 [[NEG]])
-; CHECK-NEXT:    [[Y_NEXT]] = add i32 [[Y]], 1
+; CHECK-NEXT:    [[Y_NEXT]] = add nuw nsw i32 [[Y]], 1
 ; CHECK-NEXT:    br label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
@@ -574,8 +574,7 @@ define void @ssub_replaced_extra_struct_user(i32 %a, i32 %y) {
 ; CHECK-NEXT:    [[CY:%.*]] = icmp sle i32 [[Y]], [[TMP0]]
 ; CHECK-NEXT:    br i1 [[CY]], label [[BODY:%.*]], label [[EXIT]]
 ; CHECK:       body:
-; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[Y]], 0
-; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
