@@ -33,8 +33,8 @@
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCTargetOptions.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/CodeGen.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/TargetParser/ARMTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
@@ -47,27 +47,8 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_CTOR
 #include "ARMGenSubtargetInfo.inc"
 
-static cl::opt<bool>
-UseFusedMulOps("arm-use-mulops",
-               cl::init(true), cl::Hidden);
-
-enum ITMode {
-  DefaultIT,
-  RestrictedIT
-};
-
-static cl::opt<ITMode>
-    IT(cl::desc("IT block support"), cl::Hidden, cl::init(DefaultIT),
-       cl::values(clEnumValN(DefaultIT, "arm-default-it",
-                             "Generate any type of IT block"),
-                  clEnumValN(RestrictedIT, "arm-restrict-it",
-                             "Disallow complex IT blocks")));
-
-/// ForceFastISel - Use the fast-isel, even for subtargets where it is not
-/// currently supported (for testing only).
-static cl::opt<bool>
-ForceFastISel("arm-force-fast-isel",
-               cl::init(false), cl::Hidden);
+#define OPTIONS_STRUCT_DEFS
+#include "ARMOptions.inc"
 
 /// initializeSubtargetDependencies - Initializes using a CPU and feature string
 /// so that we can use initializer lists for subtarget initialization.
@@ -89,12 +70,12 @@ ARMFrameLowering *ARMSubtarget::initializeFrameLowering(StringRef CPU,
 ARMSubtarget::ARMSubtarget(const Triple &TT, const std::string &CPU,
                            const std::string &FS,
                            const ARMBaseTargetMachine &TM, bool IsLittle,
-                           FloatABI::ABIType FloatABI, bool MinSize,
-                           DenormalMode DM)
-    : ARMGenSubtargetInfo(TT, CPU, /*TuneCPU*/ CPU, FS),
-      UseMulOps(UseFusedMulOps), CPUString(CPU), OptMinSize(MinSize),
-      IsLittle(IsLittle), DM(DM), TargetTriple(TT), Options(TM.Options), TM(TM),
-      FloatABIType(FloatABI), FrameLowering(initializeFrameLowering(CPU, FS)),
+                           FloatABI::ABIType FloatABI, ARM::ARMABI ABI,
+                           bool MinSize, DenormalMode DM)
+    : ARMGenSubtargetInfo(TT, CPU, /*TuneCPU*/ CPU, FS), CLOpts(TM.getCLOpts()),
+      CPUString(CPU), OptMinSize(MinSize), IsLittle(IsLittle), DM(DM),
+      TargetTriple(TT), Options(TM.Options), TM(TM), FloatABIType(FloatABI),
+      ABI(ABI), FrameLowering(initializeFrameLowering(CPU, FS)),
       // At this point initializeSubtargetDependencies has been called so
       // we can query directly.
       InstrInfo(isThumb1Only() ? (ARMBaseInstrInfo *)new Thumb1InstrInfo(*this)
@@ -333,9 +314,9 @@ void ARMSubtarget::initSubtargetFeatures(StringRef CPU, StringRef FS) {
   if (isTargetWindows())
     NoARM = true;
 
-  if (TM.isAAPCS_ABI())
+  if (isAAPCS_ABI())
     stackAlignment = Align(8);
-  if (TM.isAAPCS16_ABI())
+  if (isAAPCS16_ABI())
     stackAlignment = Align(16);
 
   // FIXME: Completely disable sibcall for Thumb1 since ThumbRegisterInfo::
@@ -357,15 +338,6 @@ void ARMSubtarget::initSubtargetFeatures(StringRef CPU, StringRef FS) {
   // case.
 
   SupportsTailCall = !isThumb1Only() || hasV8MBaselineOps();
-
-  switch (IT) {
-  case DefaultIT:
-    RestrictIT = false;
-    break;
-  case RestrictedIT:
-    RestrictIT = true;
-    break;
-  }
 
   // NEON f32 ops are non-IEEE 754 compliant. Darwin is ok with it by default.
   const FeatureBitset &Bits = getFeatureBits();
@@ -541,7 +513,7 @@ bool ARMSubtarget::useMovt() const {
 
 bool ARMSubtarget::useFastISel() const {
   // Enable fast-isel for any target, for testing only.
-  if (ForceFastISel)
+  if (CLOpts.force_fast_isel)
     return true;
 
   // Limit fast-isel to the targets that are or have been tested.
@@ -601,7 +573,6 @@ void ARMSubtarget::getCSRAllocationOrderMask(const MachineFunction &MF,
 
 ARMSubtarget::PushPopSplitVariation
 ARMSubtarget::getPushPopSplitVariation(const MachineFunction &MF) const {
-  const Function &F = MF.getFunction();
   const MachineFrameInfo &MFI = MF.getFrameInfo();
 
   // Thumb1 always splits the pushes at R7, because the Thumb1 push instruction
@@ -612,8 +583,7 @@ ARMSubtarget::getPushPopSplitVariation(const MachineFunction &MF) const {
   // If R7 is the frame pointer, we must split at R7 to ensure that the
   // previous frame pointer (R7) and return address (LR) are adjacent on the
   // stack, to form a valid frame record.
-  if (getFramePointerReg() == ARM::R7 &&
-      MF.getTarget().Options.FramePointerIsReserved(MF))
+  if (getFramePointerReg() == ARM::R7 && MF.framePointerIsReserved())
     return SplitR7;
 
   // Returns SplitR11WindowsSEH when the stack pointer needs to be
@@ -621,8 +591,7 @@ ARMSubtarget::getPushPopSplitVariation(const MachineFunction &MF) const {
   // This stack unwinding cannot be expressed with SEH unwind opcodes when done
   // with a single push, making it necessary to split the push into r4-r10, and
   // another containing r11+lr.
-  if (MF.getTarget().getMCAsmInfo().usesWindowsCFI() &&
-      F.needsUnwindTableEntry() &&
+  if (MF.needsWinCFI() &&
       (MFI.hasVarSizedObjects() || getRegisterInfo()->hasStackRealignment(MF)))
     return SplitR11WindowsSEH;
 
@@ -630,8 +599,7 @@ ARMSubtarget::getPushPopSplitVariation(const MachineFunction &MF) const {
   // and LR to be adjacent on the stack, and branch signing is enabled,
   // requiring R12 to be on the stack.
   if (MF.getInfo<ARMFunctionInfo>()->shouldSignReturnAddress() &&
-      getFramePointerReg() == ARM::R11 &&
-      MF.getTarget().Options.FramePointerIsReserved(MF))
+      getFramePointerReg() == ARM::R11 && MF.framePointerIsReserved())
     return SplitR11AAPCSSignRA;
   return NoSplit;
 }
