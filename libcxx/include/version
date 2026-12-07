@@ -424,7 +424,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_chrono                               201611L
 # define __cpp_lib_clamp                                201603L
 # define __cpp_lib_enable_shared_from_this              201603L
-// # define __cpp_lib_execution                            201603L
+# if _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#   define __cpp_lib_execution                          201603L
+# endif
 # if _LIBCPP_HAS_FILESYSTEM
 #   define __cpp_lib_filesystem                         201703L
 # endif
@@ -449,7 +451,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_nonmember_container_access           201411L
 # define __cpp_lib_not_fn                               201603L
 # define __cpp_lib_optional                             201606L
-// # define __cpp_lib_parallel_algorithm                   201603L
+# if _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#   define __cpp_lib_parallel_algorithm                 201603L
+# endif
 # define __cpp_lib_raw_memory_algorithms                201606L
 # define __cpp_lib_sample                               201603L
 # if _LIBCPP_HAS_THREADS
@@ -514,8 +518,10 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # endif
 # define __cpp_lib_endian                               201907L
 # define __cpp_lib_erase_if                             202002L
-# undef  __cpp_lib_execution
-// # define __cpp_lib_execution                            201902L
+# if _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#   undef  __cpp_lib_execution
+#   define __cpp_lib_execution                          201902L
+# endif
 # if _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
 #   define __cpp_lib_format                             202110L
 # endif

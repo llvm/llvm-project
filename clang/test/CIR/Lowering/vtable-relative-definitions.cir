@@ -228,8 +228,9 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0>,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
     dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
   // CHECK-DAG: llvm.mlir.global external constant @_ZTV1A() {{.*}} : !llvm.struct<(array<4 x i32>, array<3 x i32>)>
   cir.global "private" constant external @_ZTV1A : !rec_anon_struct1 align(4)
@@ -246,8 +247,9 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0>} {
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>} {
   // CHECK-DAG: llvm.mlir.global external constant @_ZTV1C() {{.*}} : !llvm.struct<(array<4 x ptr>, array<3 x ptr>)>
   cir.global "private" constant external @_ZTV1C : !rec_anon_struct1 align(8)
   // CHECK-DAG: llvm.mlir.global external constant @_ZTV1D() {{.*}} : !llvm.struct<(array<3 x ptr>)>
@@ -269,8 +271,9 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0>,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
     dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
   // CHECK-DAG: llvm.mlir.global external @_ZTVN10__cxxabiv117__class_type_infoE() {{.*}} : !llvm.array<0 x ptr>
   cir.global "private" external @_ZTVN10__cxxabiv117__class_type_infoE : !cir.array<!ptr x 0> align(8)
