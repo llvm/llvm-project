@@ -55,6 +55,8 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %hypot = spirv.CL.hypot %arg0, %arg0 : f32
     // CHECK: {{%.*}} = spirv.CL.log1p {{%.*}} : f32
     %log1p = spirv.CL.log1p %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_sqrt {{%.*}} : f32
+    %native_sqrt = spirv.CL.native_sqrt %arg0 : f32
     spirv.Return
   }
 
@@ -83,6 +85,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
   spirv.func @fma(%arg0 : f32, %arg1 : f32, %arg2 : f32) "None" {
     // CHECK: spirv.CL.fma {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
     %13 = spirv.CL.fma %arg0, %arg1, %arg2 : f32
+    spirv.Return
+  }
+
+  spirv.func @mad(%arg0 : f32, %arg1 : f32, %arg2 : f32) "None" {
+    // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+    %0 = spirv.CL.mad %arg0, %arg1, %arg2 : f32
     spirv.Return
   }
 

@@ -30,9 +30,9 @@ void Mother::MotherKey() {}
 void Father::FatherKey() {}
 void Child::MotherKey() {}
 
-// CIR-DAG: [[MOTHER_VTABLE_TYPE:.*]] = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 4>}>
-// CIR-DAG: [[FATHER_VTABLE_TYPE:.*]] = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
-// CIR-DAG: [[CHILD_VTABLE_TYPE:.*]] = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 3>}>
+// CIR-DAG: [[MOTHER_VTABLE_TYPE:.*]] = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>}>
+// CIR-DAG: [[FATHER_VTABLE_TYPE:.*]] = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
+// CIR-DAG: [[CHILD_VTABLE_TYPE:.*]] = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 3>}>
 // CIR-DAG: !rec_Father = !cir.struct<class "Father" {data !cir.vptr}
 // CIR-DAG: !rec_Mother = !cir.struct<class "Mother" {data !cir.vptr}
 // CIR-DAG: !rec_Child = !cir.struct<class "Child" {data !rec_Mother, data !rec_Father}
@@ -41,16 +41,16 @@ void Child::MotherKey() {}
 
 // CIR:      cir.global constant external unnamed_addr @_ZTV5Child = #cir.vtable<{
 // CIR-SAME:     #cir.const_array<[
-// CIR-SAME:         #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.global_view<@_ZN5Child9MotherKeyEv> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.global_view<@_ZN6Mother12MotherNonKeyEv> : !cir.ptr<!u8i>
-// CIR-SAME:     ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-SAME:         #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:         #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:         #cir.global_view<@_ZN5Child9MotherKeyEv> : !cir.vtable_entry,
+// CIR-SAME:         #cir.global_view<@_ZN6Mother12MotherNonKeyEv> : !cir.vtable_entry
+// CIR-SAME:     ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-SAME:     #cir.const_array<[
-// CIR-SAME:         #cir.ptr<-8 : i64> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.global_view<@_ZN6Father9FatherKeyEv> : !cir.ptr<!u8i>
-// CIR-SAME:     ]> : !cir.array<!cir.ptr<!u8i> x 3>
+// CIR-SAME:         #cir.vtable_offset<-8> : !cir.vtable_entry,
+// CIR-SAME:         #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:         #cir.global_view<@_ZN6Father9FatherKeyEv> : !cir.vtable_entry
+// CIR-SAME:     ]> : !cir.array<!cir.vtable_entry x 3>
 // CIR-SAME: }, address_points = [#cir.address_point<index = 0, offset = 2>, #cir.address_point<index = 1, offset = 2>]> : [[CHILD_VTABLE_TYPE]]
 
 // LLVM:      @_ZTV5Child = unnamed_addr constant { [4 x ptr], [3 x ptr] } {
@@ -85,11 +85,11 @@ void Child::MotherKey() {}
 
 // CIR:      cir.global constant external unnamed_addr @_ZTV6Mother = #cir.vtable<{
 // CIR-SAME:      #cir.const_array<[
-// CIR-SAME:          #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:          #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:          #cir.global_view<@_ZN6Mother9MotherKeyEv> : !cir.ptr<!u8i>,
-// CIR-SAME:          #cir.global_view<@_ZN6Mother12MotherNonKeyEv> : !cir.ptr<!u8i>
-// CIR-SAME:      ]> : !cir.array<!cir.ptr<!u8i> x 4>
+// CIR-SAME:          #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:          #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:          #cir.global_view<@_ZN6Mother9MotherKeyEv> : !cir.vtable_entry,
+// CIR-SAME:          #cir.global_view<@_ZN6Mother12MotherNonKeyEv> : !cir.vtable_entry
+// CIR-SAME:      ]> : !cir.array<!cir.vtable_entry x 4>
 // CIR-SAME: }, address_points = [#cir.address_point<index = 0, offset = 2>]> : [[MOTHER_VTABLE_TYPE]]
 
 // LLVM:      @_ZTV6Mother = unnamed_addr constant { [4 x ptr] } {
@@ -114,10 +114,10 @@ void Child::MotherKey() {}
 
 // CIR:      cir.global constant external unnamed_addr @_ZTV6Father = #cir.vtable<{
 // CIR-SAME:     #cir.const_array<[
-// CIR-SAME:         #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-SAME:         #cir.global_view<@_ZN6Father9FatherKeyEv> : !cir.ptr<!u8i>
-// CIR-SAME:     ]> : !cir.array<!cir.ptr<!u8i> x 3>
+// CIR-SAME:         #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:         #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-SAME:         #cir.global_view<@_ZN6Father9FatherKeyEv> : !cir.vtable_entry
+// CIR-SAME:     ]> : !cir.array<!cir.vtable_entry x 3>
 // CIR-SAME: }, address_points = [#cir.address_point<index = 0, offset = 2>]> : [[FATHER_VTABLE_TYPE]]
 
 // LLVM:      @_ZTV6Father = unnamed_addr constant { [3 x ptr] } {
