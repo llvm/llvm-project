@@ -191,10 +191,8 @@ Expected<std::unique_ptr<IFSStub>> ifs::readIFSFromBuffer(StringRef Buf) {
     return createStringError(Err, "YAML failed reading as IFS");
   }
 
-  if (Stub->IfsVersion > IFSVersionCurrent)
-    return make_error<StringError>(
-        "IFS version " + Stub->IfsVersion.getAsString() + " is unsupported.",
-        std::make_error_code(std::errc::invalid_argument));
+  if (Error E = validateIFSVersion(*Stub, Stub->IfsVersion))
+    return std::move(E);
   if (Stub->Target.ArchString) {
     uint16_t eMachine =
         ELF::convertArchNameToEMachine(*Stub->Target.ArchString);
@@ -218,6 +216,8 @@ Expected<std::unique_ptr<IFSStub>> ifs::readIFSFromBuffer(StringRef Buf) {
 }
 
 Error ifs::writeIFSToOutputStream(raw_ostream &OS, const IFSStub &Stub) {
+  if (Error E = validateIFSVersion(Stub, Stub.IfsVersion))
+    return E;
   for (const IFSSymbol &Item : Stub.Symbols) {
     if (Item.Weak && Item.Unique)
       return createStringError(
@@ -309,6 +309,24 @@ Error ifs::validateIFSTarget(IFSStub &Stub, bool ParseTriple) {
       return make_error<StringError>(
           "Endianness is not defined in the text stub", ValidationEC);
     }
+  }
+  return Error::success();
+}
+
+Error ifs::validateIFSVersion(const IFSStub &Stub,
+                              const VersionTuple &Version) {
+  if (Version > IFSVersionCurrent)
+    return make_error<StringError>(
+        "IFS version " + Version.getAsString() + " is unsupported.",
+        std::make_error_code(std::errc::invalid_argument));
+  for (const IFSSymbol &Item : Stub.Symbols) {
+    if (Item.Unique && Version < VersionTuple(3, 1))
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol '" + Item.Name +
+              "' uses Unique binding, which requires IFS version 3.1 or later "
+              "(got " +
+              Version.getAsString() + ")");
   }
   return Error::success();
 }

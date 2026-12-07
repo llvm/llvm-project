@@ -107,6 +107,14 @@ Specify the output file for ELF shared object stub.
 Specify the output file for text IFS.
 :::
 
+:::{option} --output-ifs-version=<major>.<minor>
+Specify the IFS version to emit for text IFS output (for example, `3.0`).
+By default, {program}`llvm-ifs` emits the latest supported IFS version.
+If the output stub uses features that require a newer IFS version than the
+requested version (such as `Unique: true`, which requires IFS 3.1 or later),
+an error is reported.
+:::
+
 :::{option} --output-tbd=<output-filename>
 Specify the output file for Apple TAPI tbd.
 :::

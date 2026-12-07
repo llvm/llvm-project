@@ -52,6 +52,10 @@ overrideIFSTarget(IFSStub &Stub, std::optional<IFSArch> OverrideArch,
 /// Validate the target platform inforation in the text stub.
 LLVM_ABI Error validateIFSTarget(IFSStub &Stub, bool ParseTriple);
 
+/// Validate that the text stub is compatible with the specified IFS version.
+LLVM_ABI Error validateIFSVersion(const IFSStub &Stub,
+                                  const VersionTuple &Version);
+
 /// Strips target platform information from the text stub.
 LLVM_ABI void stripIFSTarget(IFSStub &Stub, bool StripTriple, bool StripArch,
                              bool StripEndianness, bool StripBitWidth);

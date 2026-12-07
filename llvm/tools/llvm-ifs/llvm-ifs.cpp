@@ -93,6 +93,7 @@ struct DriverConfig {
   std::optional<std::string> Output;
   std::optional<std::string> OutputElf;
   std::optional<std::string> OutputIfs;
+  std::optional<VersionTuple> OutputIfsVersion;
   std::optional<std::string> OutputTbd;
 
   bool WriteIfChanged = false;
@@ -265,6 +266,34 @@ static Error writeIFS(StringRef FilePath, IFSStub &Stub, bool WriteIfChanged) {
   return Error::success();
 }
 
+static void emitIFSOutput(StringRef OutputPath, IFSStub &Stub,
+                          const DriverConfig &Config,
+                          const VersionTuple &OutputIfsVersion) {
+  Stub.IfsVersion = OutputIfsVersion;
+  if (*Config.InputFormat == FileFormat::ELF && Config.HintIfsTarget) {
+    std::error_code HintEC(1, std::generic_category());
+    IFSTarget HintTarget = parseTriple(*Config.HintIfsTarget);
+    if (*Stub.Target.Arch != *HintTarget.Arch)
+      fatalError(make_error<StringError>(
+          "Triple hint does not match the actual architecture", HintEC));
+    if (*Stub.Target.Endianness != *HintTarget.Endianness)
+      fatalError(make_error<StringError>(
+          "Triple hint does not match the actual endianness", HintEC));
+    if (*Stub.Target.BitWidth != *HintTarget.BitWidth)
+      fatalError(make_error<StringError>(
+          "Triple hint does not match the actual bit width", HintEC));
+
+    stripIFSTarget(Stub, true, false, false, false);
+    Stub.Target.Triple = *Config.HintIfsTarget;
+  } else {
+    stripIFSTarget(Stub, Config.StripIfsTarget, Config.StripIfsArch,
+                   Config.StripIfsEndianness, Config.StripIfsBitwidth);
+  }
+  Error IFSWriteError = writeIFS(OutputPath, Stub, Config.WriteIfChanged);
+  if (IFSWriteError)
+    fatalError(std::move(IFSWriteError));
+}
+
 static DriverConfig parseArgs(int argc, char *const *argv) {
   BumpPtrAllocator A;
   StringSaver Saver(A);
@@ -359,6 +388,21 @@ static DriverConfig parseArgs(int argc, char *const *argv) {
     Config.OutputElf = A->getValue();
   if (const opt::Arg *A = Args.getLastArg(OPT_output_ifs_EQ))
     Config.OutputIfs = A->getValue();
+  if (const opt::Arg *A = Args.getLastArg(OPT_output_ifs_version_EQ)) {
+    StringRef Val = A->getValue();
+    VersionTuple Version;
+    if (Version.tryParse(Val) || !Version.getMinor() || Version.getSubminor() ||
+        Version.getAsString() != Val)
+      fatalError(Twine("invalid IFS version '") + Val +
+                 "'; expected '<major>.<minor>'");
+    VersionTuple MinVersion(IfsVersionCurrent.getMajor(), 0);
+    if (Version.getMajor() != IfsVersionCurrent.getMajor() ||
+        Version > IfsVersionCurrent)
+      fatalError(Twine("unsupported IFS version '") + Val +
+                 "'; supported versions are " + MinVersion.getAsString() +
+                 " through " + IfsVersionCurrent.getAsString());
+    Config.OutputIfsVersion = Version;
+  }
   if (const opt::Arg *A = Args.getLastArg(OPT_output_tbd_EQ))
     Config.OutputTbd = A->getValue();
   Config.WriteIfChanged = Args.hasArg(OPT_write_if_changed);
@@ -511,6 +555,12 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
                           "'--output-{FILE_FORMAT}' options at the same time";
     return -1;
   }
+  const VersionTuple OutputIfsVersion =
+      Config.OutputIfsVersion.value_or(IfsVersionCurrent);
+  if (Config.OutputIfs || Config.OutputFormat == FileFormat::IFS) {
+    if (Error VersionError = validateIFSVersion(Stub, OutputIfsVersion))
+      fatalError(std::move(VersionError));
+  }
   if (Config.OutputFormat) {
     // TODO: Remove OutputFormat flag in the next revision.
     WithColor::warning() << "--output-format option is deprecated, please use "
@@ -533,30 +583,7 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
                           "TBD", Out);
     }
     case FileFormat::IFS: {
-      Stub.IfsVersion = IfsVersionCurrent;
-      if (*Config.InputFormat == FileFormat::ELF && Config.HintIfsTarget) {
-        std::error_code HintEC(1, std::generic_category());
-        IFSTarget HintTarget = parseTriple(*Config.HintIfsTarget);
-        if (*Stub.Target.Arch != *HintTarget.Arch)
-          fatalError(make_error<StringError>(
-              "Triple hint does not match the actual architecture", HintEC));
-        if (*Stub.Target.Endianness != *HintTarget.Endianness)
-          fatalError(make_error<StringError>(
-              "Triple hint does not match the actual endianness", HintEC));
-        if (*Stub.Target.BitWidth != *HintTarget.BitWidth)
-          fatalError(make_error<StringError>(
-              "Triple hint does not match the actual bit width", HintEC));
-
-        stripIFSTarget(Stub, true, false, false, false);
-        Stub.Target.Triple = *Config.HintIfsTarget;
-      } else {
-        stripIFSTarget(Stub, Config.StripIfsTarget, Config.StripIfsArch,
-                       Config.StripIfsEndianness, Config.StripIfsBitwidth);
-      }
-      Error IFSWriteError =
-          writeIFS(*Config.Output, Stub, Config.WriteIfChanged);
-      if (IFSWriteError)
-        fatalError(std::move(IFSWriteError));
+      emitIFSOutput(*Config.Output, Stub, Config, OutputIfsVersion);
       break;
     }
     case FileFormat::ELF: {
@@ -581,32 +608,8 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
       if (BinaryWriteError)
         fatalError(std::move(BinaryWriteError));
     }
-    if (Config.OutputIfs) {
-      Stub.IfsVersion = IfsVersionCurrent;
-      if (*Config.InputFormat == FileFormat::ELF && Config.HintIfsTarget) {
-        std::error_code HintEC(1, std::generic_category());
-        IFSTarget HintTarget = parseTriple(*Config.HintIfsTarget);
-        if (*Stub.Target.Arch != *HintTarget.Arch)
-          fatalError(make_error<StringError>(
-              "Triple hint does not match the actual architecture", HintEC));
-        if (*Stub.Target.Endianness != *HintTarget.Endianness)
-          fatalError(make_error<StringError>(
-              "Triple hint does not match the actual endianness", HintEC));
-        if (*Stub.Target.BitWidth != *HintTarget.BitWidth)
-          fatalError(make_error<StringError>(
-              "Triple hint does not match the actual bit width", HintEC));
-
-        stripIFSTarget(Stub, true, false, false, false);
-        Stub.Target.Triple = *Config.HintIfsTarget;
-      } else {
-        stripIFSTarget(Stub, Config.StripIfsTarget, Config.StripIfsArch,
-                       Config.StripIfsEndianness, Config.StripIfsBitwidth);
-      }
-      Error IFSWriteError =
-          writeIFS(*Config.OutputIfs, Stub, Config.WriteIfChanged);
-      if (IFSWriteError)
-        fatalError(std::move(IFSWriteError));
-    }
+    if (Config.OutputIfs)
+      emitIFSOutput(*Config.OutputIfs, Stub, Config, OutputIfsVersion);
     if (Config.OutputTbd) {
       std::error_code SysErr;
       raw_fd_ostream Out(*Config.OutputTbd, SysErr);
