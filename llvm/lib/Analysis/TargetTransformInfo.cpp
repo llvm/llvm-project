@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/LoopIterator.h"
@@ -28,10 +29,6 @@ using namespace llvm;
 using namespace PatternMatch;
 
 #define DEBUG_TYPE "tti"
-
-static cl::opt<bool> EnableReduxCost("costmodel-reduxcost", cl::init(false),
-                                     cl::Hidden,
-                                     cl::desc("Recognize reduction patterns."));
 
 static cl::opt<unsigned> CacheLineSize(
     "cache-line-size", cl::init(0), cl::Hidden,
@@ -179,11 +176,7 @@ bool HardwareLoopInfo::isHardwareLoopCandidate(ScalarEvolution &SE,
       continue;
 
     // Make sure this blocks ends with a conditional branch.
-    Instruction *TI = BB->getTerminator();
-    if (!TI)
-      continue;
-
-    if (CondBrInst *BI = dyn_cast<CondBrInst>(TI))
+    if (CondBrInst *BI = dyn_cast<CondBrInst>(BB->getTerminator()))
       ExitBranch = BI;
     else
       continue;
@@ -295,6 +288,8 @@ ValueUniformity
 llvm::TargetTransformInfo::getValueUniformity(const Value *V) const {
   ValueUniformity VU = TTIImpl->getValueUniformity(V);
   if (const auto *Call = dyn_cast<CallBase>(V)) {
+    if (Call->hasFnAttr(Attribute::AlwaysUniform))
+      return ValueUniformity::AlwaysUniform;
     if (VU == ValueUniformity::NeverUniform &&
         Call->hasFnAttr(Attribute::NoDivergenceSource))
       return ValueUniformity::Default;
@@ -434,6 +429,11 @@ bool TargetTransformInfo::isLegalAddScalableImmediate(int64_t Imm) const {
 
 bool TargetTransformInfo::isLegalICmpImmediate(int64_t Imm) const {
   return TTIImpl->isLegalICmpImmediate(Imm);
+}
+
+bool TargetTransformInfo::preferLoopExitWithEqualityComparison(
+    const ICmpInst &Cond, const APInt &PostIncExitValue) const {
+  return TTIImpl->preferLoopExitWithEqualityComparison(Cond, PostIncExitValue);
 }
 
 bool TargetTransformInfo::isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV,
@@ -688,11 +688,53 @@ TargetTransformInfo::getVectorInstrContextHint(const Instruction *I) {
 }
 
 TargetTransformInfo::VectorInstrContext
+TargetTransformInfo::getVectorInstrContextHint(ArrayRef<Value *> VL,
+                                               const APInt &DemandedElts) {
+  VectorInstrContext VIC = VectorInstrContext::None;
+  for (unsigned I : seq(VL.size())) {
+    if (!DemandedElts[I])
+      continue;
+    Value *V = VL[I];
+    if (isa<UndefValue>(V))
+      continue;
+    auto *Inst = dyn_cast<Instruction>(V);
+    if (!Inst)
+      return VectorInstrContext::None;
+    VectorInstrContext IVIC = getVectorInstrContextHint(Inst);
+    if (VIC == VectorInstrContext::None) {
+      VIC = IVIC;
+      continue;
+    }
+    if (VIC != IVIC)
+      return VectorInstrContext::None;
+  }
+  return VIC;
+}
+
+TargetTransformInfo::VectorInstrContext
 TargetTransformInfo::getBuildVectorContextHint(
     ArrayRef<int> Mask, ArrayRef<Value *> Scalars,
     function_ref<bool(SmallVectorImpl<BuildVectorUseOp> &)> GatherUseOps)
     const {
   return TTIImpl->getBuildVectorContextHint(Mask, Scalars, GatherUseOps);
+}
+
+bool TargetTransformInfo::isSplatFolded(
+    ArrayRef<Value *> Scalars,
+    function_ref<bool(SmallVectorImpl<BuildVectorUseOp> &)> GatherUseOps)
+    const {
+  Value *Splat = nullptr;
+  SmallVector<int> Mask(Scalars.size(), PoisonMaskElem);
+  for (auto [I, V] : enumerate(Scalars)) {
+    if (isa<PoisonValue>(V))
+      continue;
+    if (isa<Constant>(V) || (Splat && V != Splat))
+      return false;
+    Splat = V;
+    Mask[I] = 0;
+  }
+  return Splat && getBuildVectorContextHint(Mask, Scalars, GatherUseOps) ==
+                      VectorInstrContext::SplatOpFolded;
 }
 
 InstructionCost TargetTransformInfo::getScalarizationOverhead(
@@ -762,11 +804,6 @@ TargetTransformInfo::allowsMisalignedMemoryAccesses(LLVMContext &Context,
                                                  AddressSpace, Alignment, Fast);
 }
 
-TargetTransformInfo::PopcntSupportKind
-TargetTransformInfo::getPopcntSupport(unsigned IntTyWidthInBit) const {
-  return TTIImpl->getPopcntSupport(IntTyWidthInBit);
-}
-
 bool TargetTransformInfo::haveFastSqrt(Type *Ty) const {
   return TTIImpl->haveFastSqrt(Ty);
 }
@@ -786,6 +823,10 @@ InstructionCost TargetTransformInfo::getFPOpCost(Type *Ty) const {
   return Cost;
 }
 
+// Prefer constant folding to use IEEE by default, and ignore the
+// denormal_fpenv function attribute. Targets may override this to return DM
+// unmodified to match denormal_fpenv where possible when folding, or may
+// provide custom rules for specific input types / operations.
 InstructionCost TargetTransformInfo::getIntImmCodeSizeCost(unsigned Opcode,
                                                            unsigned Idx,
                                                            const APInt &Imm,
@@ -869,8 +910,8 @@ std::optional<unsigned> TargetTransformInfo::getVScaleForTuning() const {
 }
 
 bool TargetTransformInfo::shouldMaximizeVectorBandwidth(
-    TargetTransformInfo::RegisterKind K) const {
-  return TTIImpl->shouldMaximizeVectorBandwidth(K);
+    TargetTransformInfo::VectorKind K, Type *ElementTy) const {
+  return TTIImpl->shouldMaximizeVectorBandwidth(K, ElementTy);
 }
 
 ElementCount TargetTransformInfo::getMinimumVF(unsigned ElemWidth,
@@ -1076,9 +1117,9 @@ InstructionCost TargetTransformInfo::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     OperandValueInfo Op1Info, OperandValueInfo Op2Info,
     ArrayRef<const Value *> Args, const Instruction *CtxI,
-    const TargetLibraryInfo *TLibInfo) const {
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
-  // Use call cost for frem intructions that have platform specific vector math
+  // Use call cost for frem instructions that have platform specific vector math
   // functions, as those will be replaced with calls later by SelectionDAG or
   // ReplaceWithVecLib pass.
   if (TLibInfo && Opcode == Instruction::FRem) {
@@ -1091,7 +1132,7 @@ InstructionCost TargetTransformInfo::getArithmeticInstrCost(
   }
 
   InstructionCost Cost = TTIImpl->getArithmeticInstrCost(
-      Opcode, Ty, CostKind, Op1Info, Op2Info, Args, CtxI);
+      Opcode, Ty, CostKind, Op1Info, Op2Info, Args, CtxI, TLibInfo, Scalars);
   assert(Cost >= 0 && "TTI should not produce negative costs!");
   return Cost;
 }
@@ -1260,7 +1301,8 @@ InstructionCost TargetTransformInfo::getVectorInstrCost(
 
 InstructionCost TargetTransformInfo::getVectorInstrCost(
     unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert((Opcode == Instruction::InsertElement ||
           Opcode == Instruction::ExtractElement) &&
@@ -1298,6 +1340,30 @@ InstructionCost TargetTransformInfo::getInsertExtractValueCost(
           Opcode == Instruction::ExtractValue) &&
          "Expecting Opcode to be insertvalue/extractvalue.");
   InstructionCost Cost = TTIImpl->getInsertExtractValueCost(Opcode, CostKind);
+  assert(Cost >= 0 && "TTI should not produce negative costs!");
+  return Cost;
+}
+
+InstructionCost TargetTransformInfo::getBitInsertCost(
+    Type *Base, Type *Val, TTI::TargetCostKind CostKind,
+    OperandValueInfo OffsetInfo, ArrayRef<const Value *> Args,
+    const Instruction *CtxI) const {
+  assert((CtxI == nullptr || CtxI->getOpcode() == Instruction::BitInsert) &&
+         "Opcode should reflect passed instruction.");
+  InstructionCost Cost =
+      TTIImpl->getBitInsertCost(Base, Val, CostKind, OffsetInfo, Args, CtxI);
+  assert(Cost >= 0 && "TTI should not produce negative costs!");
+  return Cost;
+}
+
+InstructionCost TargetTransformInfo::getBitExtractCost(
+    Type *Dst, Type *Src, TTI::TargetCostKind CostKind,
+    OperandValueInfo OffsetInfo, ArrayRef<const Value *> Args,
+    const Instruction *CtxI) const {
+  assert((CtxI == nullptr || CtxI->getOpcode() == Instruction::BitExtract) &&
+         "Opcode should reflect passed instruction.");
+  InstructionCost Cost =
+      TTIImpl->getBitExtractCost(Dst, Src, CostKind, OffsetInfo, Args, CtxI);
   assert(Cost >= 0 && "TTI should not produce negative costs!");
   return Cost;
 }
@@ -1380,6 +1446,10 @@ InstructionCost TargetTransformInfo::getMemcpyCost(const Instruction *I) const {
 
 uint64_t TargetTransformInfo::getMaxMemIntrinsicInlineSizeThreshold() const {
   return TTIImpl->getMaxMemIntrinsicInlineSizeThreshold();
+}
+
+uint64_t TargetTransformInfo::getMaxBoundedMemSetInlineSize() const {
+  return TTIImpl->getMaxBoundedMemSetInlineSize();
 }
 
 InstructionCost TargetTransformInfo::getArithmeticReductionCost(
@@ -1618,8 +1688,9 @@ bool TargetTransformInfo::hasActiveVectorLength() const {
 }
 
 bool TargetTransformInfo::isProfitableToSinkOperands(
-    Instruction *I, SmallVectorImpl<Use *> &OpsToSink) const {
-  return TTIImpl->isProfitableToSinkOperands(I, OpsToSink);
+    Instruction *I, SmallVectorImpl<Use *> &OpsToSink,
+    const LoopInfo *LI) const {
+  return TTIImpl->isProfitableToSinkOperands(I, OpsToSink, LI);
 }
 
 bool TargetTransformInfo::isVectorShiftByScalarCheap(Type *Ty) const {

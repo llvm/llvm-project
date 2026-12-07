@@ -36,7 +36,8 @@ mlir::Value CIRGenBuilderTy::getArrayElement(mlir::Location arrayLocBegin,
                                              mlir::Location arrayLocEnd,
                                              mlir::Value arrayPtr,
                                              mlir::Type eltTy, mlir::Value idx,
-                                             bool shouldDecay) {
+                                             bool shouldDecay,
+                                             cir::PtrOffsetFlags flags) {
   auto arrayPtrTy = mlir::dyn_cast<cir::PointerType>(arrayPtr.getType());
   assert(arrayPtrTy && "expected pointer type");
   // If the array pointer is not decayed, emit a GetElementOp.
@@ -49,16 +50,17 @@ mlir::Value CIRGenBuilderTy::getArrayElement(mlir::Location arrayLocBegin,
   if (shouldDecay && arrayTy && arrayTy == eltTy) {
     auto eltPtrTy =
         getPointerTo(arrayTy.getElementType(), arrayPtrTy.getAddrSpace());
-    return cir::GetElementOp::create(*this, arrayLocEnd, eltPtrTy, arrayPtr,
-                                     idx);
+    return cir::GetElementOp::create(
+        *this, arrayLocEnd, eltPtrTy, arrayPtr, idx,
+        any(flags & cir::PtrOffsetFlags::InBounds),
+        any(flags & cir::PtrOffsetFlags::NoUnsignedWrap));
   }
 
   // If we don't have sufficient type information, emit a PtrStrideOp.
   mlir::Value basePtr = arrayPtr;
   if (shouldDecay)
     basePtr = maybeBuildArrayDecay(arrayLocBegin, arrayPtr, eltTy);
-  const mlir::Type flatPtrTy = basePtr.getType();
-  return cir::PtrStrideOp::create(*this, arrayLocEnd, flatPtrTy, basePtr, idx);
+  return createPtrStride(arrayLocEnd, basePtr, idx, flags);
 }
 
 cir::ConstantOp CIRGenBuilderTy::getConstInt(mlir::Location loc,
@@ -90,7 +92,7 @@ clang::CIRGen::CIRGenBuilderTy::getConstFP(mlir::Location loc, mlir::Type t,
 }
 
 bool CIRGenBuilderTy::computeGlobalViewIndicesFromFlatOffset(
-    int64_t offset, mlir::Type ty, cir::CIRDataLayout layout,
+    int64_t offset, mlir::Type ty, const cir::CIRDataLayout &layout,
     llvm::SmallVectorImpl<int64_t> &indices) {
   if (!offset)
     return true;
@@ -193,6 +195,10 @@ uint64_t CIRGenBuilderTy::computeOffsetFromGlobalViewIndices(
       offset += layout.getTypeAllocSize(ty) * idx;
     } else if (mlir::isa<cir::IntType>(ty)) {
       // Integer element type: the index is a flat element count.
+      offset += (int64_t)layout.getTypeAllocSize(ty).getFixedValue() * idx;
+    } else if (mlir::isa<cir::PointerType>(ty)) {
+      // A global declared as a pointer, such as the vtable of a runtime class,
+      // is viewed as an array of pointers.
       offset += (int64_t)layout.getTypeAllocSize(ty).getFixedValue() * idx;
     } else {
       llvm_unreachable("unexpected type");

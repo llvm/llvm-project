@@ -400,7 +400,12 @@ struct AllocaScopeOpLowering
                   ConversionPatternRewriter &rewriter) const override {
     OpBuilder::InsertionGuard guard(rewriter);
     Location loc = allocaScopeOp.getLoc();
+    SmallVector<Type> convertedTypes;
+    if (failed(getTypeConverter()->convertTypes(allocaScopeOp.getResultTypes(),
+                                                convertedTypes))) {
 
+      return failure();
+    }
     // Split the current block before the AllocaScopeOp to create the inlining
     // point.
     auto *currentBlock = rewriter.getInsertionBlock();
@@ -411,9 +416,8 @@ struct AllocaScopeOpLowering
       continueBlock = remainingOpsBlock;
     } else {
       continueBlock = rewriter.createBlock(
-          remainingOpsBlock, allocaScopeOp.getResultTypes(),
-          SmallVector<Location>(allocaScopeOp->getNumResults(),
-                                allocaScopeOp.getLoc()));
+          remainingOpsBlock, convertedTypes,
+          SmallVector<Location>(convertedTypes.size(), loc));
       LLVM::BrOp::create(rewriter, loc, ValueRange(), remainingOpsBlock);
     }
 
@@ -432,8 +436,15 @@ struct AllocaScopeOpLowering
     rewriter.setInsertionPointToEnd(afterBody);
     auto returnOp =
         cast<memref::AllocaScopeReturnOp>(afterBody->getTerminator());
+
+    SmallVector<Value> returningOps;
+    if (failed(
+            rewriter.getRemappedValues(returnOp.getResults(), returningOps))) {
+      return failure();
+    }
+
     auto branchOp = rewriter.replaceOpWithNewOp<LLVM::BrOp>(
-        returnOp, returnOp.getResults(), continueBlock);
+        returnOp, returningOps, continueBlock);
 
     // Insert stack restore before jumping out the body of the region.
     rewriter.setInsertionPoint(branchOp);
@@ -548,8 +559,11 @@ public:
     Value allocatedPtr;
     if (auto unrankedTy =
             llvm::dyn_cast<UnrankedMemRefType>(op.getMemref().getType())) {
-      auto elementPtrTy = LLVM::LLVMPointerType::get(
-          rewriter.getContext(), unrankedTy.getMemorySpaceAsInt());
+      FailureOr<unsigned> maybeAddressSpace =
+          getTypeConverter()->getMemRefAddressSpace(unrankedTy);
+      assert(succeeded(maybeAddressSpace) && "unsupported address space");
+      auto elementPtrTy =
+          LLVM::LLVMPointerType::get(rewriter.getContext(), *maybeAddressSpace);
       allocatedPtr = UnrankedMemRefDescriptor::allocatedPtr(
           rewriter, op.getLoc(),
           UnrankedMemRefDescriptor(adaptor.getMemref())
@@ -559,6 +573,12 @@ public:
       allocatedPtr = MemRefDescriptor(adaptor.getMemref())
                          .allocatedPtr(rewriter, op.getLoc());
     }
+    // `free` takes a pointer in the default address space. Undo the cast that
+    // the alloc lowering inserts for memrefs in another address space.
+    Type freeArgTy = getPtrType();
+    if (allocatedPtr.getType() != freeArgTy)
+      allocatedPtr = LLVM::AddrSpaceCastOp::create(rewriter, op.getLoc(),
+                                                   freeArgTy, allocatedPtr);
     rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, freeFunc.value(),
                                               allocatedPtr);
     return success();
@@ -771,11 +791,9 @@ struct GenericAtomicRMWOpLowering
       mapping.map(nestedOp.getResults(), clone->getResults());
     }
 
+    // Values defined outside the region are not in the mapping.
     Value result =
-        mapping.lookupOrNull(entryBlock.getTerminator()->getOperand(0));
-    if (!result) {
-      return atomicOp.emitError("result not defined in region");
-    }
+        mapping.lookupOrDefault(entryBlock.getTerminator()->getOperand(0));
     if (needsBitcast)
       result = LLVM::BitcastOp::create(rewriter, loc, cmpxchgType, result);
 
@@ -2009,8 +2027,11 @@ public:
       MemRefDescriptor desc(adaptor.getSource());
       alignedPtr = desc.alignedPtr(rewriter, extractOp->getLoc());
     } else {
-      auto elementPtrTy = LLVM::LLVMPointerType::get(
-          rewriter.getContext(), sourceTy.getMemorySpaceAsInt());
+      FailureOr<unsigned> maybeAddressSpace =
+          getTypeConverter()->getMemRefAddressSpace(sourceTy);
+      assert(succeeded(maybeAddressSpace) && "unsupported address space");
+      auto elementPtrTy =
+          LLVM::LLVMPointerType::get(rewriter.getContext(), *maybeAddressSpace);
 
       UnrankedMemRefDescriptor desc(adaptor.getSource());
       Value descPtr = desc.memRefDescPtr(rewriter, extractOp->getLoc());
