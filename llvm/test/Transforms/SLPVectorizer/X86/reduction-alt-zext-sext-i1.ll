@@ -5,7 +5,7 @@
 define i32 @mixed_zext_sext_const() {
 ; CHECK-LABEL: @mixed_zext_sext_const(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    ret i32 1
+; CHECK-NEXT:    ret i32 -1
 ;
 entry:
   %v3 = icmp ugt i16 0, 0
@@ -22,32 +22,17 @@ entry:
 }
 
 define i32 @mixed_zext_nneg_sext(i16 %a, i16 %b, i16 %c, i16 %d) {
-; AVX2-LABEL: @mixed_zext_nneg_sext(
-; AVX2-NEXT:  entry:
-; AVX2-NEXT:    [[TMP0:%.*]] = insertelement <4 x i16> poison, i16 [[A:%.*]], i64 0
-; AVX2-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> [[TMP0]], i16 [[C:%.*]], i64 1
-; AVX2-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[D:%.*]], i64 2
-; AVX2-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[B:%.*]], i64 3
-; AVX2-NEXT:    [[TMP4:%.*]] = icmp ugt <4 x i16> [[TMP3]], <i16 10, i16 30, i16 40, i16 20>
-; AVX2-NEXT:    [[TMP5:%.*]] = bitcast <4 x i1> [[TMP4]] to i4
-; AVX2-NEXT:    [[TMP6:%.*]] = call i4 @llvm.ctpop.i4(i4 [[TMP5]])
-; AVX2-NEXT:    [[TMP7:%.*]] = sext i4 [[TMP6]] to i32
-; AVX2-NEXT:    ret i32 [[TMP7]]
-;
-; SSE2-LABEL: @mixed_zext_nneg_sext(
-; SSE2-NEXT:  entry:
-; SSE2-NEXT:    [[C0:%.*]] = icmp ugt i16 [[A:%.*]], 10
-; SSE2-NEXT:    [[E0:%.*]] = zext nneg i1 [[C0]] to i32
-; SSE2-NEXT:    [[C1:%.*]] = icmp ugt i16 [[B:%.*]], 20
-; SSE2-NEXT:    [[E1:%.*]] = sext i1 [[C1]] to i32
-; SSE2-NEXT:    [[S1:%.*]] = add i32 [[E0]], [[E1]]
-; SSE2-NEXT:    [[C2:%.*]] = icmp ugt i16 [[C:%.*]], 30
-; SSE2-NEXT:    [[E2:%.*]] = zext nneg i1 [[C2]] to i32
-; SSE2-NEXT:    [[S2:%.*]] = add i32 [[S1]], [[E2]]
-; SSE2-NEXT:    [[C3:%.*]] = icmp ugt i16 [[D:%.*]], 40
-; SSE2-NEXT:    [[E3:%.*]] = zext nneg i1 [[C3]] to i32
-; SSE2-NEXT:    [[S3:%.*]] = add i32 [[S2]], [[E3]]
-; SSE2-NEXT:    ret i32 [[S3]]
+; CHECK-LABEL: @mixed_zext_nneg_sext(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i16> poison, i16 [[A:%.*]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> [[TMP0]], i16 [[C:%.*]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[D:%.*]], i64 2
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[B:%.*]], i64 3
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp ugt <4 x i16> [[TMP3]], <i16 10, i16 30, i16 40, i16 20>
+; CHECK-NEXT:    [[TMP5:%.*]] = sext <4 x i1> [[TMP4]] to <4 x i8>
+; CHECK-NEXT:    [[TMP6:%.*]] = call i8 @llvm.vector.reduce.add.v4i8(<4 x i8> [[TMP5]])
+; CHECK-NEXT:    [[TMP7:%.*]] = sext i8 [[TMP6]] to i32
+; CHECK-NEXT:    ret i32 [[TMP7]]
 ;
 entry:
   %c0 = icmp ugt i16 %a, 10
@@ -65,26 +50,16 @@ entry:
 }
 
 define i32 @sext_demanded_bit0_nsw_user(ptr %p, i32 %x) {
-; AVX2-LABEL: @sext_demanded_bit0_nsw_user(
-; AVX2-NEXT:  entry:
-; AVX2-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
-; AVX2-NEXT:    [[TMP1:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
-; AVX2-NEXT:    [[TMP2:%.*]] = bitcast <4 x i1> [[TMP1]] to i4
-; AVX2-NEXT:    [[TMP3:%.*]] = call i4 @llvm.ctpop.i4(i4 [[TMP2]])
-; AVX2-NEXT:    [[TMP4:%.*]] = sext i4 [[TMP3]] to i32
-; AVX2-NEXT:    [[MUL:%.*]] = mul nsw i32 [[TMP4]], [[X:%.*]]
-; AVX2-NEXT:    [[M:%.*]] = and i32 [[MUL]], 1
-; AVX2-NEXT:    ret i32 [[M]]
-;
-; SSE2-LABEL: @sext_demanded_bit0_nsw_user(
-; SSE2-NEXT:  entry:
-; SSE2-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
-; SSE2-NEXT:    [[TMP1:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
-; SSE2-NEXT:    [[TMP2:%.*]] = zext <4 x i1> [[TMP1]] to <4 x i32>
-; SSE2-NEXT:    [[TMP3:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[TMP2]])
-; SSE2-NEXT:    [[MUL:%.*]] = mul nsw i32 [[TMP3]], [[X:%.*]]
-; SSE2-NEXT:    [[M:%.*]] = and i32 [[MUL]], 1
-; SSE2-NEXT:    ret i32 [[M]]
+; CHECK-LABEL: @sext_demanded_bit0_nsw_user(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
+; CHECK-NEXT:    [[TMP2:%.*]] = sext <4 x i1> [[TMP1]] to <4 x i8>
+; CHECK-NEXT:    [[TMP3:%.*]] = call i8 @llvm.vector.reduce.add.v4i8(<4 x i8> [[TMP2]])
+; CHECK-NEXT:    [[TMP4:%.*]] = sext i8 [[TMP3]] to i32
+; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[TMP4]], [[X:%.*]]
+; CHECK-NEXT:    [[M:%.*]] = and i32 [[MUL]], 1
+; CHECK-NEXT:    ret i32 [[M]]
 ;
 entry:
   %p1 = getelementptr inbounds i16, ptr %p, i64 1
@@ -188,24 +163,16 @@ entry:
 }
 
 define i1 @mixed_plain_zext_sext_trunc_nuw(ptr %p) {
-; AVX2-LABEL: @mixed_plain_zext_sext_trunc_nuw(
-; AVX2-NEXT:  entry:
-; AVX2-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
-; AVX2-NEXT:    [[TMP1:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
-; AVX2-NEXT:    [[TMP2:%.*]] = bitcast <4 x i1> [[TMP1]] to i4
-; AVX2-NEXT:    [[TMP3:%.*]] = call i4 @llvm.ctpop.i4(i4 [[TMP2]])
-; AVX2-NEXT:    [[TMP4:%.*]] = sext i4 [[TMP3]] to i32
-; AVX2-NEXT:    [[T:%.*]] = trunc nuw i32 [[TMP4]] to i1
-; AVX2-NEXT:    ret i1 [[T]]
-;
-; SSE2-LABEL: @mixed_plain_zext_sext_trunc_nuw(
-; SSE2-NEXT:  entry:
-; SSE2-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
-; SSE2-NEXT:    [[TMP1:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
-; SSE2-NEXT:    [[TMP2:%.*]] = zext <4 x i1> [[TMP1]] to <4 x i32>
-; SSE2-NEXT:    [[TMP3:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[TMP2]])
-; SSE2-NEXT:    [[T:%.*]] = trunc nuw i32 [[TMP3]] to i1
-; SSE2-NEXT:    ret i1 [[T]]
+; CHECK-LABEL: @mixed_plain_zext_sext_trunc_nuw(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
+; CHECK-NEXT:    [[TMP2:%.*]] = zext <4 x i1> [[TMP1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = sext <4 x i1> [[TMP1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> [[TMP3]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[TMP4]])
+; CHECK-NEXT:    [[T:%.*]] = trunc nuw i32 [[TMP5]] to i1
+; CHECK-NEXT:    ret i1 [[T]]
 ;
 entry:
   %p1 = getelementptr inbounds i16, ptr %p, i64 1
@@ -239,9 +206,10 @@ define i32 @or_disjoint_mixed_zext_sext_const_neg2(ptr %p, ptr %q) {
 ; AVX2-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i16> [[TMP0]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; AVX2-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i16> [[TMP1]], <4 x i16> [[TMP0]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; AVX2-NEXT:    [[TMP5:%.*]] = icmp ugt <8 x i16> [[TMP4]], <i16 10, i16 20, i16 30, i16 40, i16 10, i16 20, i16 30, i16 40>
-; AVX2-NEXT:    [[TMP6:%.*]] = sext <8 x i1> [[TMP5]] to <8 x i8>
-; AVX2-NEXT:    [[TMP7:%.*]] = call i8 @llvm.vector.reduce.or.v8i8(<8 x i8> [[TMP6]])
-; AVX2-NEXT:    [[TMP9:%.*]] = sext i8 [[TMP7]] to i32
+; AVX2-NEXT:    [[TMP6:%.*]] = sext <8 x i1> [[TMP5]] to <8 x i32>
+; AVX2-NEXT:    [[TMP7:%.*]] = zext <8 x i1> [[TMP5]] to <8 x i32>
+; AVX2-NEXT:    [[TMP8:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP7]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+; AVX2-NEXT:    [[TMP9:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[TMP8]])
 ; AVX2-NEXT:    [[OP_RDX:%.*]] = or disjoint i32 [[TMP9]], -2
 ; AVX2-NEXT:    ret i32 [[OP_RDX]]
 ;
@@ -250,13 +218,13 @@ define i32 @or_disjoint_mixed_zext_sext_const_neg2(ptr %p, ptr %q) {
 ; SSE2-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
 ; SSE2-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr [[Q:%.*]], align 2
 ; SSE2-NEXT:    [[TMP2:%.*]] = icmp ugt <4 x i16> [[TMP0]], <i16 10, i16 20, i16 30, i16 40>
+; SSE2-NEXT:    [[TMP3:%.*]] = zext <4 x i1> [[TMP2]] to <4 x i32>
 ; SSE2-NEXT:    [[TMP4:%.*]] = icmp ugt <4 x i16> [[TMP1]], <i16 10, i16 20, i16 30, i16 40>
-; SSE2-NEXT:    [[TMP10:%.*]] = shufflevector <4 x i1> [[TMP4]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; SSE2-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i1> [[TMP2]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; SSE2-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i1> [[TMP10]], <8 x i1> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
-; SSE2-NEXT:    [[TMP7:%.*]] = sext <8 x i1> [[TMP6]] to <8 x i8>
-; SSE2-NEXT:    [[TMP8:%.*]] = call i8 @llvm.vector.reduce.or.v8i8(<8 x i8> [[TMP7]])
-; SSE2-NEXT:    [[TMP9:%.*]] = sext i8 [[TMP8]] to i32
+; SSE2-NEXT:    [[TMP5:%.*]] = sext <4 x i1> [[TMP4]] to <4 x i32>
+; SSE2-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SSE2-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SSE2-NEXT:    [[TMP8:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP7]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; SSE2-NEXT:    [[TMP9:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[TMP8]])
 ; SSE2-NEXT:    [[OP_RDX:%.*]] = or disjoint i32 [[TMP9]], -2
 ; SSE2-NEXT:    ret i32 [[OP_RDX]]
 ;
