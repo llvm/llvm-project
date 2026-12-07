@@ -63,7 +63,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAOptimizeRedundantCopiesLegacyPass(PR);
   initializePISAOptimizeSubregAccessLegacyPass(PR);
   initializePISAInsertLifetimeStartPass(PR);
-  initializePISAMarkConvergentNoMergePass(PR);
+  initializePISAMarkConvergentNoMergeLegacyPass(PR);
   initializePISAScopeSelectorLegacyPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
   initializePISALayoutLegacyPass(PR);
@@ -280,7 +280,7 @@ void PISAPassConfig::addPostRegAlloc() {
     addPass(createPISAOptimizeSubregAccessLegacyPass());
     addPass(createPISAOptimizeRedundantCopiesLegacyPass());
   }
-  addPass(createPISAMarkConvergentNoMerge());
+  addPass(createPISAMarkConvergentNoMergeLegacyPass());
   // The machine block placement pass is able to rearrange blocks in a way that
   // breaks control flow for kernels with disabled IFP.
   disablePass(&MachineBlockPlacementID);
