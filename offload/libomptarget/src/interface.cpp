@@ -14,25 +14,34 @@
 #include "OpenMP/OMPT/Interface.h"
 #include "Helpers.h"
 #include "OffloadPolicy.h"
+#include "OpenMP/Mapping.h"
 #include "OpenMP/OMPT/Callback.h"
 #include "OpenMP/OffloadRTL.h"
 #include "OpenMP/omp.h"
+#include "PluginManager.h"
+#include "device.h"
 #include "omptarget.h"
 
 #include "Profile.h"
 #include "Shared/EnvironmentVar.h"
+#include "TaskGraph.h"
+#include "TaskGraphBuilder.h"
 
 #include "Utils/ExponentialBackoff.h"
 
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
+#include "llvm/Support/Casting.h"
 #include "llvm/Support/MathExtras.h"
 
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <mutex>
+#include <new>
 #include <vector>
 
 #ifdef OMPT_SUPPORT
@@ -676,6 +685,247 @@ EXTERN void *__tgt_get_mapped_ptr(int64_t DeviceId, const void *HostPtr) {
   return TargetPtr;
 }
 
+//===----------------------------------------------------------------------===//
+// Taskgraph transmission (libomp -> libomptarget)
+//
+// The taskgraph is transmitted twice by libomp: the first time to measure the
+// total needed size, the second to do the transfer into a single allocated
+// block of that size.
+//===----------------------------------------------------------------------===//
+
+using llvm::omp::target::TaskGraphBuilder;
+using llvm::omp::target::TaskGraphEdge;
+using llvm::omp::target::TaskGraphElement;
+using llvm::omp::target::TaskGraphExclRegion;
+using llvm::omp::target::TaskGraphIrreducibleRegion;
+using llvm::omp::target::TaskGraphNode;
+using llvm::omp::target::TaskGraphParRegion;
+using llvm::omp::target::TaskGraphRegion;
+using llvm::omp::target::TaskGraphSeqRegion;
+using llvm::omp::target::TaskGraphTargetDataNode;
+using llvm::omp::target::TaskGraphTargetEnterDataNode;
+using llvm::omp::target::TaskGraphTargetExitDataNode;
+using llvm::omp::target::TaskGraphTargetNode;
+using llvm::omp::target::TaskGraphTargetUpdateDataNode;
+using llvm::omp::target::TaskGraphTy;
+using llvm::omp::target::TGKind;
+
+namespace {
+
+/// Resolve the (possibly default) device id used to host a graph.
+static int64_t resolveGraphDevice(int64_t DeviceId) {
+  return DeviceId == OFFLOAD_DEVICE_DEFAULT ? omp_get_default_device()
+                                            : DeviceId;
+}
+
+/// Append a target enter/exit/update data leaf to the graph.
+template <class NodeT>
+static void emitTaskGraphData(void *Graph, int64_t DeviceId, int32_t ArgNum,
+                              void **ArgsBase, void **Args, int64_t *ArgSizes,
+                              int64_t *ArgTypes, void **ArgNames,
+                              void **ArgMappers) {
+  TaskGraphBuilder B(*static_cast<TaskGraphTy *>(Graph));
+  NodeT *N = B.makeLeaf<NodeT>();
+  if (!N)
+    return;
+  N->DeviceId = DeviceId;
+  N->ArgNum = ArgNum;
+  N->ArgsBase = ArgsBase;
+  N->Args = Args;
+  N->ArgSizes = ArgSizes;
+  N->ArgTypes = ArgTypes;
+  N->ArgNames = ArgNames;
+  N->ArgMappers = ArgMappers;
+  B.linkChild(N);
+}
+
+/// Open a region of \p NodeCount children: the measuring pass sizes it and its
+/// child array, the build pass constructs it and fills it with the children
+/// that follow.
+template <class RegionT>
+static void startRegion(void *Graph, int32_t NodeCount) {
+  TaskGraphBuilder B(*static_cast<TaskGraphTy *>(Graph));
+  if (auto *R = B.makeRegion<RegionT>(NodeCount))
+    B.pushRegion(R);
+}
+
+/// Close the region being filled.
+static void endRegion(void *Graph) {
+  TaskGraphBuilder B(*static_cast<TaskGraphTy *>(Graph));
+  if (B.building())
+    B.popRegion();
+}
+
+} // namespace
+
+EXTERN void *__tgt_taskgraph_start(int64_t DeviceId, uintptr_t GraphId,
+                                   size_t ByteSize) {
+  assert(PM && "Runtime not initialized");
+  // ByteSize == 0 is the measuring pass (accumulate size only); ByteSize > 0 is
+  // the build pass.
+  return TaskGraphBuilder::start(DeviceId, GraphId, ByteSize);
+}
+
+EXTERN void __tgt_taskgraph_start_parallel(void *Graph, int32_t NodeCount) {
+  startRegion<TaskGraphParRegion>(Graph, NodeCount);
+}
+EXTERN void __tgt_taskgraph_end_parallel(void *Graph) { endRegion(Graph); }
+EXTERN void __tgt_taskgraph_start_sequential(void *Graph, int32_t NodeCount) {
+  startRegion<TaskGraphSeqRegion>(Graph, NodeCount);
+}
+EXTERN void __tgt_taskgraph_end_sequential(void *Graph) { endRegion(Graph); }
+EXTERN void __tgt_taskgraph_start_exclusive(void *Graph, int32_t NodeCount) {
+  startRegion<TaskGraphExclRegion>(Graph, NodeCount);
+}
+EXTERN void __tgt_taskgraph_end_exclusive(void *Graph) { endRegion(Graph); }
+EXTERN void __tgt_taskgraph_start_irreducible(void *Graph, int32_t NodeCount,
+                                              int32_t EdgeCount) {
+  TaskGraphBuilder B(*static_cast<TaskGraphTy *>(Graph));
+  // The edges, filled by the emit_edge calls that follow the children.
+  if (auto *R = B.makeIrreducibleRegion(NodeCount, EdgeCount))
+    B.pushRegion(R);
+}
+EXTERN void __tgt_taskgraph_end_irreducible(void *Graph) { endRegion(Graph); }
+EXTERN void __tgt_taskgraph_emit_edge(void *Graph, int32_t SrcChild,
+                                      int32_t DstChild) {
+  // Edges are sized up front with the region's edge array (start_irreducible),
+  // so the measuring pass has nothing to do here.  On the build pass they land
+  // in the enclosing irreducible region, which the cursor is currently filling.
+  TaskGraphBuilder B(*static_cast<TaskGraphTy *>(Graph));
+  if (B.building())
+    B.addEdge(SrcChild, DstChild);
+}
+
+EXTERN void __tgt_taskgraph_emit_target(void *Graph, int64_t DeviceId,
+                                        int32_t NumTeams, int32_t ThreadLimit,
+                                        void *HostPtr, void *KernelArgs) {
+  TaskGraphBuilder B(*static_cast<TaskGraphTy *>(Graph));
+  auto *N = B.makeLeaf<TaskGraphTargetNode>();
+  if (!N)
+    return;
+  N->DeviceId = DeviceId;
+  N->NumTeams = NumTeams;
+  N->ThreadLimit = ThreadLimit;
+  N->HostPtr = HostPtr;
+  N->KernelArgs = KernelArgs;
+  B.linkChild(N);
+}
+
+EXTERN void __tgt_taskgraph_emit_target_enter_data(
+    void *Graph, int64_t DeviceId, int32_t ArgNum, void **ArgsBase, void **Args,
+    int64_t *ArgSizes, int64_t *ArgTypes, void **ArgNames, void **ArgMappers) {
+  emitTaskGraphData<TaskGraphTargetEnterDataNode>(
+      Graph, DeviceId, ArgNum, ArgsBase, Args, ArgSizes, ArgTypes, ArgNames,
+      ArgMappers);
+}
+
+EXTERN void __tgt_taskgraph_emit_target_exit_data(
+    void *Graph, int64_t DeviceId, int32_t ArgNum, void **ArgsBase, void **Args,
+    int64_t *ArgSizes, int64_t *ArgTypes, void **ArgNames, void **ArgMappers) {
+  emitTaskGraphData<TaskGraphTargetExitDataNode>(
+      Graph, DeviceId, ArgNum, ArgsBase, Args, ArgSizes, ArgTypes, ArgNames,
+      ArgMappers);
+}
+
+EXTERN void __tgt_taskgraph_emit_target_update(
+    void *Graph, int64_t DeviceId, int32_t ArgNum, void **ArgsBase, void **Args,
+    int64_t *ArgSizes, int64_t *ArgTypes, void **ArgNames, void **ArgMappers) {
+  emitTaskGraphData<TaskGraphTargetUpdateDataNode>(
+      Graph, DeviceId, ArgNum, ArgsBase, Args, ArgSizes, ArgTypes, ArgNames,
+      ArgMappers);
+}
+
+EXTERN size_t __tgt_taskgraph_end(void *Graph) {
+  auto *G = static_cast<TaskGraphTy *>(Graph);
+  TaskGraphBuilder B(*G);
+  const bool Measuring = !B.building();
+  size_t Bytes = B.finish();
+  // The measuring pass exists only to compute the block size: libomp feeds it
+  // back to __tgt_taskgraph_start and re-streams the graph on a build pass, so
+  // this throwaway handle is discarded here.  The build pass keeps the handle:
+  // its block is fully built, ready to be lowered for a device.
+  if (Measuring)
+    delete G;
+  return Bytes;
+}
+
+/// Why \p G cannot be offloaded to \p DeviceId, or null if it can, settling
+/// what every backend would otherwise check for itself.  Also resolves the
+/// default device across the tree, and settles each recorded launch's
+/// configuration as targetKernel does.
+static const char *whyNotOffloadable(TaskGraphTy &G, int64_t DeviceId) {
+  if (const char *Why = TaskGraphBuilder::whyMalformed(G))
+    return Why;
+
+  // Safe to do in place: finalize runs once, on the build-pass handle, before
+  // anything reads the leaves.
+  G.DeviceId = DeviceId;
+  for (TaskGraphNode *N : G.leaves()) {
+    if (N->DeviceId == OFFLOAD_DEVICE_DEFAULT)
+      N->DeviceId = DeviceId;
+    // The graph is lowered for the one device it is offered on.
+    if (N->DeviceId != DeviceId)
+      return "its leaves target more than one device";
+
+    auto *K = llvm::dyn_cast<TaskGraphTargetNode>(N);
+    if (!K)
+      continue;
+    // The recording is libomp's own copy, and host replay goes through
+    // targetKernel, which makes the same adjustments again.
+    auto *KA = static_cast<KernelArgsTy *>(K->KernelArgs);
+    if (!KA)
+      return "a target leaf with no recorded kernel arguments";
+    // Version 3 put the launch environment first, with no slot recorded for
+    // it, which only upgradeKernelArgs's per-launch copy straightens out.
+    if (KA->Version <= OMP_KERNEL_ARG_MIN_VERSION_WITH_DYN_PTR)
+      return "a target leaf built for an older kernel-argument ABI";
+    if (K->NumTeams == -1)
+      KA->UserNumBlocks[0] = 1;
+    correctMultiDim(*KA);
+  }
+  return nullptr;
+}
+
+EXTERN int __tgt_taskgraph_finalize(void *Graph) {
+  auto *G = static_cast<TaskGraphTy *>(Graph);
+  int64_t ResolvedDevice = resolveGraphDevice(G->DeviceId);
+  auto DeviceOrErr = PM->getDevice(ResolvedDevice);
+  if (!DeviceOrErr) {
+    consumeError(DeviceOrErr.takeError());
+    return OFFLOAD_FAIL;
+  }
+  DeviceTy &Device = *DeviceOrErr;
+
+  if (const char *Why = whyNotOffloadable(*G, ResolvedDevice)) {
+    INFO(OMP_INFOTYPE_ALL, Device.DeviceID,
+         "taskgraph %" PRIu64 " replays on the host: %s\n",
+         static_cast<uint64_t>(G->GraphId), Why);
+    return OFFLOAD_FAIL;
+  }
+
+  // Nothing replays a graph on a device yet, so libomp keeps the graph and
+  // replays it on the host.
+  return OFFLOAD_FAIL;
+}
+
+EXTERN void __tgt_taskgraph_begin_replay(void *Graph) {
+  // Nothing a graph holds yet depends on when the replay started.
+  assert(static_cast<TaskGraphTy *>(Graph)->Backend &&
+         "replaying a graph that was not lowered");
+}
+
+EXTERN int __tgt_taskgraph_replay(void *Graph) {
+  assert(static_cast<TaskGraphTy *>(Graph)->Backend &&
+         "replaying a graph that was not lowered");
+  // Nothing replays a graph on a device yet.  Declining leaves libomp to issue
+  // the graph's target constructs itself.
+  return OFFLOAD_FAIL;
+}
+
+EXTERN void __tgt_taskgraph_destroy(void *Graph) {
+  delete static_cast<TaskGraphTy *>(Graph);
+}
+
 EXTERN void __tgt_taskgraph_dup_kernel_args(void *Dst, void *Src,
                                             size_t *AllocSize) {
   // Deep-copy a kernel-arguments blob into a single caller-provided block, so
@@ -787,6 +1037,7 @@ EXTERN void __tgt_taskgraph_dup_data_args(void *Dst, int32_t ArgNum,
   // that size, which is when the in-out array parameters are repointed into it.
   bool SizeOnly = (Dst == nullptr);
   size_t N = ArgNum;
+  namespace mt = omptarget::maptype;
   // Copying the arrays is not enough on its own for a non-contiguous update.
   // Its args[i] is a pointer to a stride descriptor rather than to mapped
   // data, and clang emits that descriptor into the encountering function's
@@ -798,9 +1049,7 @@ EXTERN void __tgt_taskgraph_dup_data_args(void *Dst, int32_t ArgNum,
   // rewrite.  arg_sizes[i] is the dimension count for such an entry, not a
   // byte size.
   auto NonContigDims = [&](size_t Idx) -> size_t {
-    return ((*ArgTypes)[Idx] & OMP_TGT_MAPTYPE_NON_CONTIG)
-               ? (size_t)(*ArgSizes)[Idx]
-               : 0;
+    return mt::isNonContig((*ArgTypes)[Idx]) ? (size_t)(*ArgSizes)[Idx] : 0;
   };
   // ArgNames and ArgMappers are optional; a construct with neither debug names
   // nor user-defined mappers leaves them null, and the copy has to preserve
