@@ -15,7 +15,6 @@ is discoverable with the following command:
 LIBC_CONFIGURE_COMMON_OPTIONS = [
     # Documentation in libc/docs/dev/printf_behavior.rst
     # "LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD",
-    # "LIBC_COPT_FLOAT_TO_STR_NO_TABLE",
     # "LIBC_COPT_FLOAT_TO_STR_USE_DYADIC_FLOAT",
     # "LIBC_COPT_FLOAT_TO_STR_USE_DYADIC_FLOAT_LD",
     # "LIBC_COPT_FLOAT_TO_STR_USE_INT_CALC",
@@ -66,6 +65,9 @@ LIBC_CONFIGURE_OVERLAY_OPTIONS = [
 LIBC_CONFIGURE_FULL_BUILD_OPTIONS = [
     # Documentation in libc/src/__support/libc_errno.h
     "LIBC_ERRNO_MODE=LIBC_ERRNO_MODE_THREAD_LOCAL",
+
+    # Provide GNU-compatible aliases (e.g. __errno_location).
+    "LIBC_COPT_PROVIDE_GNU_ALIASES",
 
     # Defined for targets which support threads.
     "LIBC_COPT_SUPPORT_THREADS",

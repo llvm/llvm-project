@@ -18,11 +18,13 @@
 #include "flang/Utils/OpenMP.h"
 #include "mlir/Analysis/SliceAnalysis.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
+#include "llvm/Support/CheckedArithmetic.h"
 
 namespace flangomp {
 #define GEN_PASS_DEF_DOCONCURRENTCONVERSIONPASS
@@ -117,7 +119,7 @@ using InductionVariableInfos = llvm::SmallVector<InductionVariableInfo>;
 void collectLoopLiveIns(fir::DoConcurrentLoopOp loop,
                         llvm::SmallVectorImpl<mlir::Value> &liveIns) {
   llvm::SmallDenseSet<mlir::Value> seenValues;
-  llvm::SmallPtrSet<mlir::Operation *, 8> seenOps;
+  llvm::SmallPtrSet<mlir::Operation *, 8> seenDeclares;
 
   for (auto [lb, ub, st] : llvm::zip_equal(
            loop.getLowerBound(), loop.getUpperBound(), loop.getStep())) {
@@ -128,15 +130,18 @@ void collectLoopLiveIns(fir::DoConcurrentLoopOp loop,
 
   mlir::visitUsedValuesDefinedAbove(
       loop.getRegion(), [&](mlir::OpOperand *operand) {
-        if (!seenValues.insert(operand->get()).second)
+        mlir::Value value = operand->get();
+        if (!seenValues.insert(value).second)
           return;
 
-        mlir::Operation *definingOp = operand->get().getDefiningOp();
-        // We want to collect ops corresponding to live-ins only once.
-        if (definingOp && !seenOps.insert(definingOp).second)
-          return;
+        // Both results of an `hlfir.declare` are views of the same variable,
+        // which is mapped once. Results of other multi-result ops (e.g.
+        // `fir.box_dims`) are independent values and each must be mapped.
+        if (auto declareOp = value.getDefiningOp<hlfir::DeclareOp>())
+          if (!seenDeclares.insert(declareOp).second)
+            return;
 
-        liveIns.push_back(operand->get());
+        liveIns.push_back(value);
       });
 
   for (mlir::Value local : loop.getLocalVars())
@@ -202,6 +207,105 @@ void collectLoopLocalValues(fir::DoConcurrentLoopOp loop,
 static void localizeLoopLocalValue(mlir::Value local, mlir::Region &allocRegion,
                                    mlir::ConversionPatternRewriter &rewriter) {
   rewriter.moveOpBefore(local.getDefiningOp(), &allocRegion.front().front());
+}
+
+/// Quick check whether the innermost loop of \p loop is likely to be vectorized
+/// when kept as a serial loop: the body has no calls, no ops with regions other
+/// than `fir.if` and no operations on whole arrays or array sections, and the
+/// innermost index is the first subscript of some array element access that is
+/// contiguous in its first dimension, and never a later subscript.
+static bool isInnermostLoopVectorizable(fir::DoConcurrentLoopOp loop,
+                                        const InductionVariableInfos &ivInfos) {
+  mlir::Value iv = loop.getLoopInductionVars()->back();
+  mlir::Operation *ivMemDef = ivInfos.back().iterVarMemDef;
+
+  // Whether `index` is the innermost index, possibly converted between
+  // integer types.
+  auto isIV = [&](mlir::Value index) {
+    while (auto convert = index.getDefiningOp<fir::ConvertOp>()) {
+      if (!convert.getValue().getType().isIntOrIndex() ||
+          !convert.getType().isIntOrIndex())
+        return false;
+      index = convert.getValue();
+    }
+    if (auto load = index.getDefiningOp<fir::LoadOp>())
+      return load.getMemref().getDefiningOp() == ivMemDef;
+    return index == iv;
+  };
+
+  bool hasContiguousAccess = false;
+  mlir::WalkResult result = loop.getRegion().walk([&](mlir::Operation *op) {
+    if (mlir::isa<fir::CallOp, fir::DispatchOp>(op) ||
+        (op->getNumRegions() != 0 && !mlir::isa<fir::IfOp>(op)))
+      return mlir::WalkResult::interrupt();
+    auto designate = mlir::dyn_cast<hlfir::DesignateOp>(op);
+    if (!designate) {
+      // Operations on whole arrays, such as array expressions or
+      // transformational intrinsics like SUM or DOT_PRODUCT, do their own
+      // array-sized work on every iteration. Loading the descriptor of an
+      // allocatable or pointer array is not such work.
+      auto isArrayData = [](mlir::Type type) {
+        return hlfir::isFortranArrayObject(type) &&
+               !hlfir::isBoxAddressOrValueType(type);
+      };
+      if (llvm::any_of(op->getOperandTypes(), hlfir::isFortranArrayObject) ||
+          llvm::any_of(op->getResultTypes(), isArrayData))
+        return mlir::WalkResult::interrupt();
+      return mlir::WalkResult::advance();
+    }
+    // An array section: its indices hold triplets, so they do not map one to
+    // one to the dimensions.
+    if (hlfir::isFortranArrayObject(designate.getType()))
+      return mlir::WalkResult::interrupt();
+    if (designate.getIndices().empty())
+      return mlir::WalkResult::advance();
+    // Fortran arrays are column-major: only the first subscript walks
+    // consecutive elements in memory. The innermost index in a later subscript
+    // means a strided access on every iteration.
+    if (llvm::any_of(designate.getIndices().drop_front(), isIV))
+      return mlir::WalkResult::interrupt();
+    if (isIV(designate.getIndices().front())) {
+      if (!hlfir::isSimplyContiguous(designate.getMemref(),
+                                     /*checkWhole=*/false))
+        return mlir::WalkResult::interrupt();
+      hasContiguousAccess = true;
+    }
+    return mlir::WalkResult::advance();
+  });
+  return !result.wasInterrupted() && hasContiguousAccess;
+}
+
+/// Whether the loops of \p loop other than the innermost one are known to run
+/// too few iterations to keep the threads busy once the innermost loop is left
+/// out of the collapse. Only compile-time constant bounds are considered.
+static bool hasFewOuterIterations(fir::DoConcurrentLoopOp loop) {
+  constexpr int64_t minOuterIterations = 64;
+  auto getConstant = [](mlir::Value value) {
+    if (auto convert = value.getDefiningOp<fir::ConvertOp>())
+      value = convert.getValue();
+    return mlir::getConstantIntValue(value);
+  };
+  int64_t numIterations = 1;
+  for (auto [lb, ub, st] : llvm::drop_end(llvm::zip_equal(
+           loop.getLowerBound(), loop.getUpperBound(), loop.getStep()))) {
+    std::optional<int64_t> lbCst = getConstant(lb), ubCst = getConstant(ub),
+                           stCst = getConstant(st);
+    if (!lbCst || !ubCst || !stCst || *stCst == 0)
+      return false;
+    std::optional<int64_t> span = llvm::checkedSub(*ubCst, *lbCst);
+    if (span)
+      span = llvm::checkedAdd(*span, *stCst);
+    if (!span)
+      return false;
+    int64_t tripCount = std::max<int64_t>(*span / *stCst, 0);
+    // Also keeps the product below from overflowing.
+    if (tripCount >= minOuterIterations)
+      return false;
+    numIterations *= tripCount;
+    if (numIterations >= minOuterIterations)
+      return false;
+  }
+  return true;
 }
 
 /// Holds information needed to inline a LOCAL_INIT copy_region into the
@@ -324,6 +428,14 @@ inlineCopyRegionToLoopBody(mlir::ConversionPatternRewriter &rewriter,
 
 } // namespace looputils
 
+/// Returns true if \p value is an integer constant, possibly wrapped in
+/// `fir.convert` ops.
+static bool isIntConstant(mlir::Value value) {
+  while (auto convertOp = value.getDefiningOp<fir::ConvertOp>())
+    value = convertOp.getValue();
+  return fir::getIntIfConstant(value).has_value();
+}
+
 class DoConcurrentConversion
     : public mlir::OpConversionPattern<fir::DoConcurrentOp> {
 private:
@@ -346,27 +458,31 @@ private:
       if (!shape)
         return;
 
-      auto shapeOp =
-          mlir::dyn_cast_if_present<fir::ShapeOp>(shape.getDefiningOp());
-      auto shapeShiftOp =
-          mlir::dyn_cast_if_present<fir::ShapeShiftOp>(shape.getDefiningOp());
+      mlir::Operation *shapeDefOp = shape.getDefiningOp();
 
-      if (!shapeOp && !shapeShiftOp)
-        TODO(liveIn.getLoc(),
-             "Shapes not defined by `fir.shape` or `fir.shape_shift` op's are"
-             "not supported yet.");
-
-      if (shapeShiftOp != nullptr)
+      if (auto shapeOp = mlir::dyn_cast_if_present<fir::ShapeOp>(shapeDefOp)) {
+        extents.assign(shapeOp.getExtents().begin(),
+                       shapeOp.getExtents().end());
+      } else if (auto shapeShiftOp =
+                     mlir::dyn_cast_if_present<fir::ShapeShiftOp>(shapeDefOp)) {
         startIndices = shapeShiftOp.getOrigins();
-
-      extents = shapeOp != nullptr
-                    ? std::vector<mlir::Value>(shapeOp.getExtents().begin(),
-                                               shapeOp.getExtents().end())
-                    : shapeShiftOp.getExtents();
+        extents = shapeShiftOp.getExtents();
+      } else if (auto shiftOp =
+                     mlir::dyn_cast_if_present<fir::ShiftOp>(shapeDefOp)) {
+        startIndices.assign(shiftOp.getOrigins().begin(),
+                            shiftOp.getOrigins().end());
+      }
     }
 
-    bool isShapedValue() const { return !extents.empty(); }
-    bool isShapeShiftedValue() const { return !startIndices.empty(); }
+    bool isShapedValue() const {
+      return !extents.empty() || !startIndices.empty();
+    }
+    bool isShapeShiftedValue() const {
+      return !startIndices.empty() && !extents.empty();
+    }
+    bool isShiftedValue() const {
+      return !startIndices.empty() && extents.empty();
+    }
   };
 
   using LiveInShapeInfoMap =
@@ -423,7 +539,8 @@ public:
               .getIsTargetDevice();
 
       mlir::omp::TargetExtOperands targetClauseOps;
-      genLoopNestClauseOps(doLoop.getLoc(), rewriter, loop, loopNestClauseOps,
+      genLoopNestClauseOps(doLoop.getLoc(), rewriter, loop, ivInfos,
+                           loopNestClauseOps,
                            isTargetDevice ? nullptr : &targetClauseOps);
 
       LiveInShapeInfoMap liveInShapeInfoMap;
@@ -465,7 +582,8 @@ public:
     parallelOp.setCombined(!mapToDevice);
 
     if (!mapToDevice)
-      genLoopNestClauseOps(doLoop.getLoc(), rewriter, loop, loopNestClauseOps);
+      genLoopNestClauseOps(doLoop.getLoc(), rewriter, loop, ivInfos,
+                           loopNestClauseOps);
 
     for (mlir::Value local : locals)
       looputils::localizeLoopLocalValue(local, parallelOp.getRegion(),
@@ -634,6 +752,7 @@ private:
   void genLoopNestClauseOps(
       mlir::Location loc, mlir::ConversionPatternRewriter &rewriter,
       fir::DoConcurrentLoopOp loop,
+      const looputils::InductionVariableInfos &ivInfos,
       mlir::omp::LoopNestOperands &loopNestClauseOps,
       mlir::omp::TargetExtOperands *targetClauseOps = nullptr) const {
     assert(loopNestClauseOps.loopLowerBounds.empty() &&
@@ -662,8 +781,22 @@ private:
     }
 
     loopNestClauseOps.loopInclusive = rewriter.getUnitAttr();
+    auto computeNumCollapse = [&]() -> int64_t {
+      int64_t numLoops = loopNestClauseOps.loopLowerBounds.size();
+      // On the host, keep a vectorizable innermost loop out of the collapse:
+      // collapsing it requires recomputing every index from the collapsed
+      // iteration number on each iteration and prevents its vectorization.
+      // Collapse it anyway when the outer loops alone are too short to keep
+      // the threads busy.
+      if (!mapToDevice && numLoops > 1 &&
+          !looputils::hasFewOuterIterations(loop) &&
+          looputils::isInnermostLoopVectorizable(loop, ivInfos))
+        return numLoops - 1;
+      return numLoops;
+    };
+
     loopNestClauseOps.collapseNumLoops =
-        rewriter.getI64IntegerAttr(loopNestClauseOps.loopLowerBounds.size());
+        rewriter.getI64IntegerAttr(computeNumCollapse());
   }
 
   std::pair<mlir::omp::LoopNestOp, mlir::omp::WsloopOp>
@@ -866,11 +999,16 @@ private:
           mapper.map(hostValue, deviceValue);
       };
 
-      mapHostValueToDevice(mappedVar, liveInDeclare.getOriginalBase());
-
+      // Only one result of a host `hlfir.declare` is collected as a live-in,
+      // but the loop may use both, so map both regardless of which one it is.
       if (auto origDeclareOp = mlir::dyn_cast_if_present<hlfir::DeclareOp>(
-              mappedVar.getDefiningOp()))
+              mappedVar.getDefiningOp())) {
+        mapHostValueToDevice(origDeclareOp.getOriginalBase(),
+                             liveInDeclare.getOriginalBase());
         mapHostValueToDevice(origDeclareOp.getBase(), liveInDeclare.getBase());
+      } else {
+        mapHostValueToDevice(mappedVar, liveInDeclare.getOriginalBase());
+      }
     }
 
     for (auto [arg, hostEval] : llvm::zip_equal(argIface.getHostEvalBlockArgs(),
@@ -909,6 +1047,36 @@ private:
     if (fir::isa_ref_type(liveInType))
       liveInType = fir::unwrapRefType(liveInType);
 
+    // Constants are left for `cloneOrMapRegionOutsiders` to rematerialize
+    // inside the target region instead of being mapped through a temporary.
+    auto mapShapeValue = [&](mlir::Value value, llvm::StringRef kind,
+                             size_t dim) -> mlir::Value {
+      if (isIntConstant(value))
+        return value;
+      return Fortran::utils::openmp::mapTemporaryValue(
+          builder, targetOp, value,
+          liveInName + "." + kind.str() + ".dim" + std::to_string(dim));
+    };
+
+    if (targetShapeCreationInfo.isShiftedValue()) {
+      // A `fir.shift` is only valid on a box value. Box live-ins are mapped
+      // through a temporary, so load the box before re-declaring it.
+      assert(fir::isa_ref_type(liveInArg.getType()) &&
+             "expected a box live-in mapped through a temporary");
+      mlir::Value box =
+          fir::LoadOp::create(builder, liveInArg.getLoc(), liveInArg);
+      llvm::SmallVector<mlir::Value> origins;
+      for (auto [idx, startIndex] :
+           llvm::enumerate(targetShapeCreationInfo.startIndices))
+        origins.push_back(mapShapeValue(startIndex, "start_idx", idx));
+      auto shiftType =
+          fir::ShiftType::get(builder.getContext(), origins.size());
+      mlir::Value shift =
+          fir::ShiftOp::create(builder, liveInArg.getLoc(), shiftType, origins);
+      return hlfir::DeclareOp::create(builder, liveInArg.getLoc(), box,
+                                      liveInName, shift);
+    }
+
     mlir::Value shape = [&]() -> mlir::Value {
       if (!targetShapeCreationInfo.isShapedValue())
         return {};
@@ -921,13 +1089,9 @@ private:
              llvm::zip_equal(targetShapeCreationInfo.startIndices,
                              targetShapeCreationInfo.extents)) {
           shapeShiftOperands.push_back(
-              Fortran::utils::openmp::mapTemporaryValue(
-                  builder, targetOp, startIndex,
-                  liveInName + ".start_idx.dim" + std::to_string(shapeIdx)));
+              mapShapeValue(startIndex, "start_idx", shapeIdx));
           shapeShiftOperands.push_back(
-              Fortran::utils::openmp::mapTemporaryValue(
-                  builder, targetOp, extent,
-                  liveInName + ".extent.dim" + std::to_string(shapeIdx)));
+              mapShapeValue(extent, "extent", shapeIdx));
           ++shapeIdx;
         }
 
@@ -940,9 +1104,7 @@ private:
       llvm::SmallVector<mlir::Value> shapeOperands;
       size_t shapeIdx = 0;
       for (auto extent : targetShapeCreationInfo.extents) {
-        shapeOperands.push_back(Fortran::utils::openmp::mapTemporaryValue(
-            builder, targetOp, extent,
-            liveInName + ".extent.dim" + std::to_string(shapeIdx)));
+        shapeOperands.push_back(mapShapeValue(extent, "extent", shapeIdx));
         ++shapeIdx;
       }
 

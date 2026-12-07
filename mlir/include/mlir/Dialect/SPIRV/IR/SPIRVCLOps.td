@@ -888,6 +888,30 @@ def SPIRV_CLLog1pOp : SPIRV_CLUnaryArithmeticOp<"log1p", 40, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLMadOp : SPIRV_CLTernaryArithmeticOp<"mad", 42, SPIRV_Float, [AlwaysSpeculatable]> {
+  let summary = "Compute a * b + c, possibly with reduced accuracy.";
+
+  let description = [{
+    mad may compute a * b + c with reduced accuracy in the embedded profile.
+    On some hardware it may be faster than the expanded computation.
+
+    Result Type, a, b and c must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.CL.mad %a, %b, %c : f32
+    %1 = spirv.CL.mad %a, %b, %c : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Returns the linear blend of x & y implemented as: x + (y - x) * a";
 
@@ -906,6 +930,29 @@ def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysS
     ```mlir
     %0 = spirv.CL.mix %a, %b, %c : f32
     %1 = spirv.CL.mix %a, %b, %c : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeSqrtOp : SPIRV_CLUnaryArithmeticOp<"native_sqrt", 93, SPIRV_Float32> {
+  let summary = "Compute square root of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_sqrt %0 : f32
+    %3 = spirv.CL.native_sqrt %1 : vector<4xf32>
     ```
   }];
 }
@@ -1103,6 +1150,54 @@ def SPIRV_CLSAbsOp : SPIRV_CLUnaryArithmeticOp<"s_abs", 141, SPIRV_Integer> {
 
 // -----
 
+def SPIRV_CLSAddSatOp : SPIRV_CLBinaryArithmeticOp<"s_add_sat", 143, SPIRV_Integer> {
+  let summary = "Saturating addition of two signed integer operands";
+
+  let description = [{
+    Returns the saturated value of x + y, where x and y are treated as
+    signed integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.s_add_sat %0, %1 : i32
+    %3 = spirv.CL.s_add_sat %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLUAddSatOp : SPIRV_CLBinaryArithmeticOp<"u_add_sat", 144, SPIRV_Integer> {
+  let summary = "Saturating addition of two unsigned integer operands";
+
+  let description = [{
+    Returns the saturated value of x + y, where x and y are treated as
+    unsigned integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.u_add_sat %0, %1 : i32
+    %3 = spirv.CL.u_add_sat %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLSClampOp : SPIRV_CLTernaryArithmeticOp<"s_clamp", 149, SPIRV_Integer> {
   let summary = "Clamp x between min and max values.";
 
@@ -1237,6 +1332,54 @@ def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer> {
     ```mlir
     %2 = spirv.CL.s_min %0, %1 : i32
     %3 = spirv.CL.s_min %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLSSubSatOp : SPIRV_CLBinaryArithmeticOp<"s_sub_sat", 162, SPIRV_Integer> {
+  let summary = "Saturating subtraction of two signed integer operands";
+
+  let description = [{
+    Returns the saturated value of x - y, where x and y are treated as
+    signed integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.s_sub_sat %0, %1 : i32
+    %3 = spirv.CL.s_sub_sat %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLUSubSatOp : SPIRV_CLBinaryArithmeticOp<"u_sub_sat", 163, SPIRV_Integer> {
+  let summary = "Saturating subtraction of two unsigned integer operands";
+
+  let description = [{
+    Returns the saturated value of x - y, where x and y are treated as
+    unsigned integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.u_sub_sat %0, %1 : i32
+    %3 = spirv.CL.u_sub_sat %0, %1 : vector<3xi16>
     ```
   }];
 }
@@ -1487,12 +1630,15 @@ def SPIRV_CLPrintfOp : SPIRV_CLOp<"printf", 184, []> {
   }];
 
   let arguments = (ins
-    SPIRV_AnyPtr:$format,
+    Type<And<[SPIRV_IsPtrType,
+              CPred<"::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                    ".getPointeeType().isInteger(8)">]>,
+         "pointer to 8-bit integer">:$format,
     Variadic<SPIRV_Type>:$arguments
   );
   
    let results = (outs
-    SPIRV_Integer:$result
+    SPIRV_Int32:$result
   );
 
   let assemblyFormat = [{
