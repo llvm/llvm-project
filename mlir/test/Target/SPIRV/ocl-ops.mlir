@@ -88,6 +88,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     spirv.Return
   }
 
+  spirv.func @mad(%arg0 : f32, %arg1 : f32, %arg2 : f32) "None" {
+    // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+    %0 = spirv.CL.mad %arg0, %arg1, %arg2 : f32
+    spirv.Return
+  }
+
   spirv.func @float_int_insts(%arg0 : f32, %arg1 : i32) "None" {
     // CHECK: {{%.*}} = spirv.CL.ldexp {{%.*}}, {{%.*}} : f32, i32 -> f32
     %0 = spirv.CL.ldexp %arg0, %arg1 : f32, i32 -> f32

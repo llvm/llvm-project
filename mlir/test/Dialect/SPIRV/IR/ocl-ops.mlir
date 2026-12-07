@@ -489,6 +489,34 @@ func.func @fma(%a : vector<3xf32>, %b : vector<3xf32>, %c : vector<3xf32>) -> ()
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.mad
+//===----------------------------------------------------------------------===//
+
+func.func @mad(%a : f32, %b : f32, %c : f32) -> () {
+  // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+  %0 = spirv.CL.mad %a, %b, %c : f32
+  return
+}
+
+// -----
+
+func.func @mad(%a : vector<3xf16>, %b : vector<3xf16>, %c : vector<3xf16>) -> () {
+  // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : vector<3xf16>
+  %0 = spirv.CL.mad %a, %b, %c : vector<3xf16>
+  return
+}
+
+// -----
+
+func.func @mad(%a : i32, %b : i32, %c : i32) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.mad %a, %b, %c : i32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.mix
 //===----------------------------------------------------------------------===//
 
