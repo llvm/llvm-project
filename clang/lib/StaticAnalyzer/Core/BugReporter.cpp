@@ -2131,11 +2131,7 @@ void BugType::anchor() {}
 
 LLVM_ATTRIBUTE_USED static bool
 isDependency(const CheckerRegistryData &Registry, StringRef CheckerName) {
-  for (const std::pair<StringRef, StringRef> &Pair : Registry.Dependencies) {
-    if (Pair.second == CheckerName)
-      return true;
-  }
-  return false;
+  return is_contained(make_second_range(Registry.Dependencies), CheckerName);
 }
 
 LLVM_ATTRIBUTE_USED static bool isHidden(const CheckerRegistryData &Registry,
@@ -2174,6 +2170,30 @@ PathSensitiveBugReport::PathSensitiveBugReport(
                     bt.getCheckerName())) &&
          "Hidden checkers musn't emit diagnostics as they are by definition "
          "non-user facing!");
+}
+
+void PathSensitiveBugReport::markInvalid(const void *Tag, const void *Data) {
+  Invalidations.insert(std::make_pair(Tag, Data));
+}
+
+void PathSensitiveBugReport::addCallStackHint(
+    PathDiagnosticPieceRef Piece,
+    std::unique_ptr<StackHintGenerator> StackHint) {
+  StackHints[Piece] = std::move(StackHint);
+}
+
+bool PathSensitiveBugReport::hasCallStackHint(
+    PathDiagnosticPieceRef Piece) const {
+  return StackHints.count(Piece) > 0;
+}
+
+std::string
+PathSensitiveBugReport::getCallStackMessage(PathDiagnosticPieceRef Piece,
+                                            const ExplodedNode *N) const {
+  auto I = StackHints.find(Piece);
+  if (I != StackHints.end())
+    return I->second->getMessage(N);
+  return "";
 }
 
 void PathSensitiveBugReport::addVisitor(
@@ -2714,8 +2734,7 @@ BugPathInfo *BugPathGetter::getNextBugPath() {
 
     // Find the next predeccessor node.  We choose the node that is marked
     // with the lowest BFS number.
-    OrigN = *std::min_element(OrigN->pred_begin(), OrigN->pred_end(),
-                              PriorityCompare<false>(PriorityMap));
+    OrigN = *min_element(OrigN->preds(), PriorityCompare<false>(PriorityMap));
   }
 
   CurrentBugPath.BugPath = std::move(GNew);
@@ -3297,18 +3316,18 @@ BugReporter::generateDiagnosticForConsumerMap(
 
 static PathDiagnosticCallPiece *
 getFirstStackedCallToHeaderFile(PathDiagnosticCallPiece *CP,
-                                const SourceManager &SMgr) {
+                                const AnalysisManager &AMgr) {
   SourceLocation CallLoc = CP->callEnter.asLocation();
 
   // If the call is within a macro, don't do anything (for now).
   if (CallLoc.isMacroID())
     return nullptr;
 
-  assert(AnalysisManager::isInCodeFile(CallLoc, SMgr) &&
+  assert(AMgr.isInCodeFile(CallLoc) &&
          "The call piece should not be in a header file.");
 
   // Check if CP represents a path through a function outside of the main file.
-  if (!AnalysisManager::isInCodeFile(CP->callEnterWithin.asLocation(), SMgr))
+  if (!AMgr.isInCodeFile(CP->callEnterWithin.asLocation()))
     return CP;
 
   const PathPieces &Path = CP->path;
@@ -3318,24 +3337,24 @@ getFirstStackedCallToHeaderFile(PathDiagnosticCallPiece *CP,
   // Check if the last piece in the callee path is a call to a function outside
   // of the main file.
   if (auto *CPInner = dyn_cast<PathDiagnosticCallPiece>(Path.back().get()))
-    return getFirstStackedCallToHeaderFile(CPInner, SMgr);
+    return getFirstStackedCallToHeaderFile(CPInner, AMgr);
 
   // Otherwise, the last piece is in the main file.
   return nullptr;
 }
 
-static void resetDiagnosticLocationToMainFile(PathDiagnostic &PD) {
+static void resetDiagnosticLocationToMainFile(PathDiagnostic &PD,
+                                              const AnalysisManager &AMgr) {
   if (PD.path.empty())
     return;
 
   PathDiagnosticPiece *LastP = PD.path.back().get();
   assert(LastP);
-  const SourceManager &SMgr = LastP->getLocation().getManager();
 
   // We only need to check if the report ends inside headers, if the last piece
   // is a call piece.
   if (auto *CP = dyn_cast<PathDiagnosticCallPiece>(LastP)) {
-    CP = getFirstStackedCallToHeaderFile(CP, SMgr);
+    CP = getFirstStackedCallToHeaderFile(CP, AMgr);
     if (CP) {
       // Mark the piece.
        CP->setAsLastInMainSourceFile();
@@ -3391,7 +3410,7 @@ PathSensitiveBugReporter::generateDiagnosticForConsumerMap(
   const AnalyzerOptions &Opts = getAnalyzerOptions();
   for (auto const &P : *Out)
     if (Opts.ShouldReportIssuesInMainSourceFile && !Opts.AnalyzeAll)
-      resetDiagnosticLocationToMainFile(*P.second);
+      resetDiagnosticLocationToMainFile(*P.second, Eng.getAnalysisManager());
 
   return Out;
 }

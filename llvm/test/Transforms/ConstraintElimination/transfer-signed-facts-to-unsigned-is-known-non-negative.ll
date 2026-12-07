@@ -143,8 +143,10 @@ exit.1:
   ret void
 }
 
-define void @iv_may_signed_wrap_variable_trip_count(i8 %N) {
-; CHECK-LABEL: @iv_may_signed_wrap_variable_trip_count(
+; TODO: The slt exit keeps %iv from wrapping, so the signed facts could be
+; transferred to the unsigned system.
+define void @iv_nuw_only_slt_variable_trip_count(i8 %N) {
+; CHECK-LABEL: @iv_nuw_only_slt_variable_trip_count(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP_HEADER:%.*]]
 ; CHECK:       loop.header:
@@ -281,7 +283,6 @@ loop.latch:
 exit.1:
   ret void
 }
-
 
 define void @iv_known_non_negative_iv_variable_trip_count_sgt_ops_flipped(i8 %N) {
 ; CHECK-LABEL: @iv_known_non_negative_iv_variable_trip_count_sgt_ops_flipped(
