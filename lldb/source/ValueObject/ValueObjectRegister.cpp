@@ -318,6 +318,16 @@ bool ValueObjectRegister::UpdateValue() {
   return false;
 }
 
+/// Point \p reg_ctx_sp at the current register context of \p valobj's frame,
+/// if that frame still exists, so that a write goes through the context that
+/// UpdateValue() reads through.
+static void UseFrameRegisterContext(ValueObject &valobj,
+                                    RegisterContextSP &reg_ctx_sp) {
+  ExecutionContext exe_ctx(valobj.GetExecutionContextRef());
+  if (StackFrame *frame = exe_ctx.GetFramePtr())
+    reg_ctx_sp = frame->GetRegisterContext();
+}
+
 bool ValueObjectRegister::SetValueFromCString(const char *value_str,
                                               Status &error) {
   // The new value will be in the m_data.  Copy that into our register value.
@@ -326,7 +336,8 @@ bool ValueObjectRegister::SetValueFromCString(const char *value_str,
   if (!error.Success())
     return false;
 
-  if (!m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
+  UseFrameRegisterContext(*this, m_reg_ctx_sp);
+  if (!m_reg_ctx_sp || !m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
     error = Status::FromErrorString("unable to write back to register");
     return false;
   }
@@ -340,7 +351,8 @@ bool ValueObjectRegister::SetData(DataExtractor &data, Status &error) {
   if (!error.Success())
     return false;
 
-  if (!m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
+  UseFrameRegisterContext(*this, m_reg_ctx_sp);
+  if (!m_reg_ctx_sp || !m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
     error = Status::FromErrorString("unable to write back to register");
     return false;
   }

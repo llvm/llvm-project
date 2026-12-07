@@ -44,7 +44,7 @@ class TestRegisterWriteUpdatesValues(GDBRemoteTestBase):
     @skipIfXmlSupportMissing
     def test(self):
         self.server.responder = RegisterResponder()
-        target = self.dbg.CreateTarget("")
+        target = self.createTarget("a.yaml")
         process = self.connect(target)
         frame = process.GetThreadAtIndex(0).GetFrameAtIndex(0)
 
@@ -58,3 +58,9 @@ class TestRegisterWriteUpdatesValues(GDBRemoteTestBase):
         self.assertEqual(kept.GetValueAsUnsigned(), 0x33)
         self.runCmd("register write rax 0x44")
         self.assertEqual(kept.GetValueAsUnsigned(), 0x44)
+        # Moving a module also gives the thread a new register context, and
+        # the kept value is not updated before the write that follows.
+        self.assertSuccess(target.SetModuleLoadAddress(target.modules[0], 0x10000))
+        self.assertEqual(frame.FindRegister("rax").GetValueAsUnsigned(), 0x44)
+        self.assertTrue(kept.SetValueFromCString("0x55"))
+        self.assertEqual(frame.FindRegister("rax").GetValueAsUnsigned(), 0x55)
