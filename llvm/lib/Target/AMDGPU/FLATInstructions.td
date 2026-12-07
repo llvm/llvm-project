@@ -92,9 +92,27 @@ class FLAT_Pseudo<string opName, dag outs, dag ins,
   let FlatScratch = is_flat_scratch;
 }
 
+// Whether a global or scratch load has an LDS DMA variant, e.g.,
+// GLOBAL_LOAD_LDS_DWORD_SADDR for GLOBAL_LOAD_DWORD_SADDR.
+class FLATHasLDSVariant<FLAT_Pseudo ps> {
+  defvar LDSName = !foldl(!cast<string>(ps), ["GLOBAL_LOAD_", "SCRATCH_LOAD_"],
+                          Name, Prefix, !subst(Prefix, Prefix # "LDS_", Name));
+  bit ret = !and(!not(ps.lds), !ne(LDSName, !cast<string>(ps)),
+                 !exists<FLAT_Pseudo>(LDSName));
+}
+
 class FLAT_Real <bits<7> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, opName # ps.AsmOperands, []>,
   Enc64 {
+
+  // Whether the instruction has the lds modifier. The LDS DMA instructions
+  // that spell it have it, and so do the loads that have LDS DMA variants.
+  bit HasLDSOp = 0;
+  string LDSAsm = !if(HasLDSOp, "$lds", "");
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)));
+  let AsmString = opName # ps.AsmOperands # LDSAsm;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -1256,6 +1274,17 @@ defm GLOBAL_LOAD_ASYNC_TO_LDS_B64      :  FLAT_Global_Load_LDS_Pseudo<"global_lo
 defm GLOBAL_LOAD_ASYNC_TO_LDS_B128     :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b128",  1>;
 } // End SubtargetPredicate = HasAsyncLoadToLDSInsts, WaveSizePredicate = isWave32
 
+// Distinguish the workaround's dummy from ordinary loads in the same function.
+// MC emission wraps only this load in an EXEC save, clear, and restore.
+// Keep the load's flags and named operands for wait counts and VGPR encoding.
+def GLOBAL_LOAD_ASYNC_TO_LDS_B8_replay :
+    FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b8", 0, 1> {
+  let SubtargetPredicate = HasAsyncLoadToLDSInsts;
+  let WaveSizePredicate = isWave32;
+  let hasSideEffects = 1;
+  let isConvergent = 1;
+}
+
 let SubtargetPredicate = HasAsyncStoreFromLDSInsts in {
 defm GLOBAL_STORE_ASYNC_FROM_LDS_B8    :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b8">;
 defm GLOBAL_STORE_ASYNC_FROM_LDS_B32   :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b32">;
@@ -1297,7 +1326,7 @@ defm SCRATCH_LOAD_LDS_USHORT : FLAT_Scratch_Load_LDS_Pseudo <"scratch_load_lds_u
 defm SCRATCH_LOAD_LDS_SSHORT : FLAT_Scratch_Load_LDS_Pseudo <"scratch_load_lds_sshort">;
 defm SCRATCH_LOAD_LDS_DWORD  : FLAT_Scratch_Load_LDS_Pseudo <"scratch_load_lds_dword">;
 
-let SubtargetPredicate = isGFX125xOnly in {
+let SubtargetPredicate = HasLoadMonitorInsts in {
 defm FLAT_LOAD_MONITOR_B32    : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b32",  VGPROp_32>;
 defm FLAT_LOAD_MONITOR_B64    : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b64",  VGPROp_64>;
 defm FLAT_LOAD_MONITOR_B128   : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b128", VGPROp_128>;
@@ -1305,7 +1334,7 @@ defm FLAT_LOAD_MONITOR_B128   : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b128",
 defm GLOBAL_LOAD_MONITOR_B32  : FLAT_Global_Load_Pseudo <"global_load_monitor_b32",  VGPROp_32>;
 defm GLOBAL_LOAD_MONITOR_B64  : FLAT_Global_Load_Pseudo <"global_load_monitor_b64",  VGPROp_64>;
 defm GLOBAL_LOAD_MONITOR_B128 : FLAT_Global_Load_Pseudo <"global_load_monitor_b128", VGPROp_128>;
-} // End SubtargetPredicate = isGFX125xOnly
+} // End SubtargetPredicate = HasLoadMonitorInsts
 
 let SubtargetPredicate = isGFX1250Plus, WaveSizePredicate = isWave32 in {
 let Uses = [M0, EXEC] in { // Use M0 for broadcast workgroup mask.
@@ -2371,7 +2400,7 @@ let WaveSizePredicate = isWave32,  OtherPredicates = [HasTransposeLoadF4F6Insts]
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_TR6_B96, int_amdgcn_global_load_tr6_b96, v3i32>;
 }
 
-let OtherPredicates = [isGFX125xOnly] in {
+let SubtargetPredicate = HasLoadMonitorInsts in {
   def  : FlatLoadPat <FLAT_LOAD_MONITOR_B32,  AMDGPUflat_load_monitor,  i32>;
   def  : FlatLoadPat <FLAT_LOAD_MONITOR_B64,  AMDGPUflat_load_monitor,  v2i32>;
   def  : FlatLoadPat <FLAT_LOAD_MONITOR_B128, AMDGPUflat_load_monitor, v4i32>;
@@ -2379,7 +2408,7 @@ let OtherPredicates = [isGFX125xOnly] in {
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_MONITOR_B32,  AMDGPUglobal_load_monitor,  i32>;
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_MONITOR_B64,  AMDGPUglobal_load_monitor,  v2i32>;
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_MONITOR_B128, AMDGPUglobal_load_monitor, v4i32>;
-} // End SubtargetPredicate = isGFX125xOnly
+} // End SubtargetPredicate = HasLoadMonitorInsts
 
 let OtherPredicates = [isGFX1250Plus] in {
   defm : GlobalFLATLoadPats_M0 <CLUSTER_LOAD_B32,  int_amdgcn_cluster_load_b32,  i32>;
@@ -2679,14 +2708,12 @@ defm FLAT_ATOMIC_FMAX_X2       : FLAT_Real_Atomics_ci <0x60, "FLAT_ATOMIC_MAX_F6
 //===----------------------------------------------------------------------===//
 
 class FLAT_Real_vi <bits<7> op, FLAT_Pseudo ps, bit has_sccb = ps.has_sccb> :
-  FLAT_Real <op, ps>,
-  SIMCInstr <ps.PseudoInstr, SIEncodingFamily.VI> {
-  let AssemblerPredicate = isGFX8GFX9;
-  let DecoderNamespace = "GFX8";
-
+  FLAT_Real <op, ps>, Select_vi <ps.PseudoInstr> {
+  let HasLDSOp = FLATHasLDSVariant<ps>.ret;
   let Inst{25} = !if(has_sccb, cpol{CPolBit.SCC}, ps.sccbValue);
   let AsmString = ps.Mnemonic #
-                  !subst("$sccb", !if(has_sccb, "$sccb",""), ps.AsmOperands);
+                  !subst("$sccb", !if(has_sccb, "$sccb",""), ps.AsmOperands) #
+                  LDSAsm;
 }
 
 multiclass FLAT_Real_AllAddr_vi<bits<7> op,
@@ -2725,10 +2752,12 @@ multiclass FLAT_Real_AllAddr_LDS<bits<7> op, bits<7> pre_gfx940_op,
 
   let OtherPredicates = [isGFX8GFX9NotGFX940] in {
     def _vi : FLAT_Real_vi<pre_gfx940_op, !cast<FLAT_Pseudo>(NAME), has_sccb> {
-      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME).AsmOperands # " lds";
+      let HasLDSOp = 1;
+      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME).AsmOperands # "$lds";
     }
     def _SADDR_vi : FLAT_Real_vi<pre_gfx940_op, !cast<FLAT_Pseudo>(NAME#"_SADDR"), has_sccb> {
-      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # " lds";
+      let HasLDSOp = 1;
+      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # "$lds";
     }
   }
 
@@ -2961,10 +2990,8 @@ let AssemblerPredicate = isGFX940Plus in {
 //===----------------------------------------------------------------------===//
 
 class FLAT_Real_gfx10<bits<7> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
-    FLAT_Real<op, ps, opName>, SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX10> {
-  let AssemblerPredicate = isGFX10Only;
-  let DecoderNamespace = "GFX10";
-
+    FLAT_Real<op, ps, opName>, Select <GFX10Gen, ps.PseudoInstr> {
+  let HasLDSOp = FLATHasLDSVariant<ps>.ret;
   let Inst{11-0}  = offset{11-0};
   let Inst{12}    = !if(ps.has_dlc, cpol{CPolBit.DLC}, ps.dlcValue);
   let Inst{54-48} = !cond(ps.enabled_saddr : saddr,
@@ -3029,10 +3056,12 @@ multiclass FLAT_Real_ScratchAllAddr_gfx10<bits<7> op> :
 
 multiclass FLAT_Real_AllAddr_LDS_gfx10<bits<7> op,
   string opname = !subst("_lds", "", !cast<FLAT_Pseudo>(NAME).Mnemonic)> {
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME).AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME).AsmOperands # "$lds" in
   defm "" : FLAT_Real_Base_gfx10<op>;
 
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # "$lds" in
   defm "" : FLAT_Real_SADDR_gfx10<op>;
 }
 
@@ -3040,7 +3069,8 @@ multiclass FLAT_Real_ScratchAllAddr_LDS_gfx10<bits<7> op,
   string opname = !subst("_lds", "", !cast<FLAT_Pseudo>(NAME).Mnemonic)> {
   defm "" : FLAT_Real_AllAddr_LDS_gfx10<op>;
 
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_ST").AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_ST").AsmOperands # "$lds" in
   defm "" : FLAT_Real_ST_gfx10<op>;
 }
 
@@ -3207,11 +3237,7 @@ class get_FLAT_ps<string name> {
 multiclass FLAT_Real_gfx11 <bits<7> op,
                             string name = get_FLAT_ps<NAME>.Mnemonic> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
-  def _gfx11 : FLAT_Real <op, ps, name>,
-               SIMCInstr <ps.PseudoInstr, SIEncodingFamily.GFX11> {
-    let AssemblerPredicate = isGFX11Only;
-    let DecoderNamespace = "GFX11";
-
+  def _gfx11 : FLAT_Real <op, ps, name>, Select <GFX11Gen, ps.PseudoInstr> {
     let Inst{13}    = !if(ps.has_dlc, cpol{CPolBit.DLC}, ps.dlcValue);
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glcValue);
     let Inst{15}    = cpol{CPolBit.SLC};
@@ -3402,11 +3428,7 @@ defm SCRATCH_STORE_SHORT_D16_HI : SCRATCH_Real_AllAddr_gfx11<0x25, "scratch_stor
 
 multiclass VFLAT_Real_gfx12 <bits<8> op, string name = get_FLAT_ps<NAME>.Mnemonic> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
-  def _gfx12 : VFLAT_Real <op, ps, name>,
-               SIMCInstr <ps.PseudoInstr, SIEncodingFamily.GFX12> {
-    let AssemblerPredicate = isGFX12Only;
-    let DecoderNamespace = "GFX12";
-
+  def _gfx12 : VFLAT_Real <op, ps, name>, Select <GFX12Gen, ps.PseudoInstr> {
     let Inst{25-24} = {ps.is_flat_global, ps.is_flat_scratch};
     let Inst{48} = cpol{CPolBit.SCAL}; // scale offset
   }
@@ -3632,11 +3654,7 @@ defm SCRATCH_STORE_BLOCK           : VSCRATCH_Real_AllAddr_gfx12<0x54>;
 multiclass VFLAT_Real_gfx1250<bits<8> op,
                               string name = get_FLAT_ps<NAME>.Mnemonic> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
-  def _gfx1250 : VFLAT_Real<op, ps, name>,
-                 SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX1250> {
-    let AssemblerPredicate = isGFX125xOnly;
-    let DecoderNamespace = "GFX1250";
-
+  def _gfx1250 : VFLAT_Real<op, ps, name>, Select <GFX1250Gen, ps.PseudoInstr> {
     let Inst{25-24} = {ps.is_flat_global, ps.is_flat_scratch};
     let Inst{48} = cpol{CPolBit.SCAL}; // scale offset
   }
@@ -3724,11 +3742,7 @@ defm GLOBAL_ATOMIC_MAX_F64            : VFLAT_Real_Atomics_gfx1250<0x05c, "globa
 //===----------------------------------------------------------------------===//
 
 class VFLAT_Real_Base_gfx13 <bits<8> op, FLAT_Pseudo ps, string opName = ps.Mnemonic>
- : VFLAT_Real <op, ps, opName>,
-   SIMCInstr <ps.PseudoInstr, SIEncodingFamily.GFX13> {
-  let AssemblerPredicate = isGFX13Only;
-  let DecoderNamespace = "GFX13";
-
+ : VFLAT_Real <op, ps, opName>, Select <GFX13Gen, ps.PseudoInstr> {
   let Inst{9-8} = cpol{8-7}; // cache fill size
   let Inst{48} = cpol{CPolBit.SCAL}; // scale offset
 }

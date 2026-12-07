@@ -31,9 +31,9 @@ This document describes the AMDGPU target-specific builtins available in Clang.
 Most of these builtins provide direct access to AMDGPU hardware instructions
 and intrinsics.
 
-All AMDGPU builtins use the ``__builtin_amdgcn_`` prefix (or ``__builtin_r600_``
-for R600 targets). Some arguments must be compile-time constant expressions;
-this is noted in the descriptions where applicable.
+All AMDGPU builtins use the ``__builtin_amdgcn_`` prefix. Some arguments must
+be compile-time constant expressions. This is noted in the descriptions where
+applicable.
 
 .. warning::
 
@@ -281,6 +281,18 @@ def DocABIGridSizeZ : Documentation {
   let Category = DocCatAMDGPUABI;
   let Content = [{
 Returns the total grid size in the Z dimension.
+}];
+}
+
+def DocABIWaveId : Documentation {
+  let Category = DocCatAMDGPUABI;
+  let Content = [{
+Returns the wave ID of the current wave in the workgroup.
+This has the property that `lane_id + wave_size * wave_id` is equal to the flattened
+form of the lane's flattened workitem ID
+`(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))`.
+
+Only available on targets that support architected SGPRs (currently gfx12+).
 }];
 }
 
@@ -614,28 +626,40 @@ Requires target feature ``wmma-f4-insts`` and wave32.
 
 def DocCatAVLoadStore : DocumentationCategory<"Available/Visible Memory Access Builtins"> {
   let Content = [{
-These builtins perform 128-bit global or flat memory loads and stores with
-available/visible (AV) semantics.
+These builtins perform global or flat memory loads and
+stores with available/visible (AV) semantics.
 }];
 }
 
-def DocAVLoadB128 : Documentation {
+class DocAVLoadBase<string width> : Documentation {
   let Category = DocCatAVLoadStore;
-  let Content = [{
-Loads 128 bits (4 x i32) from the pointer ``ptr``. The pointer must be in
-the global or generic address space. The ``scope`` argument specifies the
-synchronization scope using a ``__MEMORY_SCOPE_*`` constant.
-}];
+  let Content = !strconcat("\nLoads ", width, [{ bits from the pointer ``ptr``.
+The pointer must be in the global or generic address space. The ``scope``
+argument specifies the synchronization scope using a ``__MEMORY_SCOPE_*``
+constant.
+}]);
 }
 
-def DocAVStoreB128 : Documentation {
+def DocAVLoadB8   : DocAVLoadBase<"8">;
+def DocAVLoadB16  : DocAVLoadBase<"16">;
+def DocAVLoadB32  : DocAVLoadBase<"32">;
+def DocAVLoadB64  : DocAVLoadBase<"64">;
+def DocAVLoadB128 : DocAVLoadBase<"128">;
+
+class DocAVStoreBase<string width> : Documentation {
   let Category = DocCatAVLoadStore;
-  let Content = [{
-Stores 128 bits (4 x i32) of ``data`` to the pointer ``ptr``. The pointer
-must be in the global or generic address space. The ``scope`` argument
-specifies the synchronization scope using a ``__MEMORY_SCOPE_*`` constant.
-}];
+  let Content = !strconcat("\nStores ", width, [{ bits of ``data`` to the pointer
+``ptr``. The pointer must be in the global or generic address space. The
+``scope`` argument specifies the synchronization scope using a
+``__MEMORY_SCOPE_*`` constant.
+}]);
 }
+
+def DocAVStoreB8   : DocAVStoreBase<"8">;
+def DocAVStoreB16  : DocAVStoreBase<"16">;
+def DocAVStoreB32  : DocAVStoreBase<"32">;
+def DocAVStoreB64  : DocAVStoreBase<"64">;
+def DocAVStoreB128 : DocAVStoreBase<"128">;
 
 //===----------------------------------------------------------------------===//
 // Wave Data Exchange Builtins
@@ -1036,5 +1060,26 @@ def DocPrefetchInst_GFX12 : Documentation {
 Prefetch instructions into I-Cache from the address given by ``ptr`` pointing
 to instruction memory, with the length specified by ``len``, which should be
 0-31 (1-32 chunks, units of 128 bytes).
+}];
+}
+
+//===----------------------------------------------------------------------===//
+// Wait Builtins
+//===----------------------------------------------------------------------===//
+
+def DocCatAMDGPUWait : DocumentationCategory<"Wait Builtins"> {
+  let Content = [{
+These builtins ensure that the specified outstanding operations have completed.
+}];
+}
+
+def DocSWaitIdle : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Ensures that all of the wave's dependency and memory counters have reached zero,
+i.e., all of its outstanding operations have completed.
+
+This builtin is not a memory fence and must not be used to establish
+synchronization or memory ordering.
 }];
 }
