@@ -543,6 +543,10 @@ public:
                       const TaskGraphKernelParamTy &Param,
                       void *LaunchEnvironment) const;
 
+  /// The last acquisition declined its replay for a reason it has reported
+  /// itself, so the caller need not.
+  bool declineReported() const { return DeclineReported; }
+
 private:
   friend class TaskGraphPlanner;
   friend class TaskGraphDebugDump;
@@ -559,6 +563,23 @@ private:
   std::vector<void *> LaunchAllocations;
   /// The graph holds its mappings for a replay in flight.
   bool MappingsHeld = false;
+
+  /// A range that one leaf may copy while another leaf, which the region tree
+  /// does not order with it, uses the range.  Found when the plan is built; a
+  /// replay in which the copier does copy the range is declined to the host.
+  struct CopyConflictTy {
+    uint32_t Range;
+    uint32_t Copier;
+    uint32_t User;
+  };
+  std::vector<CopyConflictTy> CopyConflicts;
+
+  /// The previous replay was declined for a copy conflict, so another is not
+  /// reported again.
+  bool ConflictDeclined = false;
+
+  /// See declineReported().  Cleared at the start of each acquisition.
+  bool DeclineReported = false;
 };
 
 llvm::ArrayRef<TaskGraphOpTy> TaskGraphNode::ops() const {

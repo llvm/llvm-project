@@ -94,6 +94,7 @@ private:
                                bool UseHoldRefCount, bool ForceDelete,
                                bool MayRemove);
   static void releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range);
+  static bool copiesThisReplay(TaskGraphNode *Node, uint32_t Range);
   static bool buildOpsAndParams(TaskGraphTy &Graph);
 };
 
@@ -148,6 +149,72 @@ static const char *whyNotYetSupported(int64_t ArgType) {
   if (mt::isMemberOf(ArgType))
     return "is a member of a mapped struct";
   return nullptr;
+}
+
+/// Whether child \p To of an irreducible region can be reached from child
+/// \p From along the region's edges.
+static bool reaches(const TaskGraphIrreducibleRegion &Region, uint32_t From,
+                    uint32_t To) {
+  SmallVector<bool, 16> Seen(Region.NumChildren, false);
+  SmallVector<uint32_t, 16> Work = {From};
+  Seen[From] = true;
+  while (!Work.empty()) {
+    const uint32_t Child = Work.pop_back_val();
+    for (const TaskGraphEdge &E : Region.edges()) {
+      if (E.Src != static_cast<int32_t>(Child) || E.Dst < 0 ||
+          static_cast<uint32_t>(E.Dst) >= Region.NumChildren)
+        continue;
+      if (static_cast<uint32_t>(E.Dst) == To)
+        return true;
+      if (!Seen[E.Dst]) {
+        Seen[E.Dst] = true;
+        Work.push_back(E.Dst);
+      }
+    }
+  }
+  return false;
+}
+
+/// Whether the region tree orders leaves \p A and \p B one way or the other, so
+/// that they never run at the same time.  It does if their lowest common region
+/// is sequential, or is irreducible and has a path between the children leading
+/// to them.  It also does for an exclusive region: its children are lowered in
+/// child order, the order the plan's reference-count walk assumes.  A parallel
+/// region's children are unordered.
+static bool areOrdered(const TaskGraphElement &A, const TaskGraphElement &B) {
+  auto depth = [](const TaskGraphElement *E) {
+    uint32_t Depth = 0;
+    for (; E->Parent; E = E->Parent)
+      ++Depth;
+    return Depth;
+  };
+  // Lift the deeper one to the other's depth, then both until their parents
+  // meet: the parent is then the lowest common region, and each is its child
+  // leading to the leaf.
+  const TaskGraphElement *X = &A, *Y = &B;
+  uint32_t DepthX = depth(X), DepthY = depth(Y);
+  for (; DepthX > DepthY; --DepthX)
+    X = X->Parent;
+  for (; DepthY > DepthX; --DepthY)
+    Y = Y->Parent;
+  while (X->Parent != Y->Parent) {
+    X = X->Parent;
+    Y = Y->Parent;
+  }
+  assert(X != Y && X->Parent && "two distinct leaves of one graph");
+
+  switch (X->Parent->getKind()) {
+  case TGKind::SeqRegion:
+  case TGKind::ExclRegion:
+    return true;
+  case TGKind::IrreducibleRegion: {
+    const auto &Region = *cast<TaskGraphIrreducibleRegion>(X->Parent);
+    return reaches(Region, X->ChildIndex, Y->ChildIndex) ||
+           reaches(Region, Y->ChildIndex, X->ChildIndex);
+  }
+  default:
+    return false;
+  }
 }
 
 /// Whether \p Range uses the host memory directly when nothing has mapped it:
@@ -423,6 +490,22 @@ void TaskGraphPlanner::releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range) {
   Range.PlanInserted = false;
 }
 
+/// Whether \p Node moves bytes into or out of the range numbered \p Range in
+/// the replay being acquired, whose enablement has been settled.
+bool TaskGraphPlanner::copiesThisReplay(TaskGraphNode *Node, uint32_t Range) {
+  for (const TaskGraphArgSlotTy &S : argsOf(Node)) {
+    if (const auto *A = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
+      if (A->Range->Id != Range)
+        continue;
+      if (A->In.Requested && A->In.Enabled)
+        return true;
+      if (A->Out.Requested && A->Out.Enabled)
+        return true;
+    }
+  }
+  return false;
+}
+
 /// How many argument entries a leaf's plan has: one per recorded map argument,
 /// for the leaves that carry map arrays.
 static uint32_t numPlanArgs(const TaskGraphNode *Node) {
@@ -695,6 +778,74 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
     }
   }
 
+  // Outside a graph, whichever construct maps a range first copies it, and a
+  // construct that finds the range mapped waits for that copy to land, so a
+  // map is atomic as OpenMP requires.  Here the walk above settled who copies
+  // in leaf order, and only the region tree orders one leaf against another:
+  // a leaf the tree leaves unordered with a range's copier could use the range
+  // mid-copy, or before it.  Record each such pair, so that a replay in which
+  // the copy does run is declined to the host rather than ordered.  A replay
+  // that finds the range mapped outside the graph copies nothing, and keeps the
+  // device graph.
+  //
+  // Two leaves that each copy the range in for themselves and write nothing
+  // back are exempt: each kernel follows its own copy, and the other's copy
+  // writes the same bytes, since the host data cannot change meanwhile without
+  // a race in the program.  That is a shared input read by concurrent tasks.
+  {
+    struct UseTy {
+      uint32_t Leaf;
+      /// Some argument of the leaf moves bytes into or out of the range.
+      bool Copies = false;
+      /// It copies the range in itself, as the owner of the copy.
+      bool OwnsIn = false;
+      /// It moves bytes some other way: a copy out, an attachment, or a copy
+      /// regardless of ownership.
+      bool Writes = false;
+    };
+    std::vector<SmallVector<UseTy, 2>> Uses(Plan.Ranges.size());
+    for (uint32_t L = 0; L < Graph.leaves().size(); ++L)
+      for (const TaskGraphArgSlotTy &S : argsOf(Graph.leaves()[L])) {
+        if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
+          SmallVector<UseTy, 2> &RangeUses = Uses[M->Range->Id];
+          if (RangeUses.empty() || RangeUses.back().Leaf != L)
+            RangeUses.push_back({L});
+          UseTy &Use = RangeUses.back();
+          const bool Forced =
+              (M->In.Requested || M->Out.Requested) && M->Always;
+          const bool OwnsIn = M->In.Requested && M->In.Perimeter;
+          const bool OwnsOut = M->Out.Requested && M->Out.Perimeter;
+          Use.Copies |= Forced || OwnsIn || OwnsOut;
+          Use.OwnsIn |= OwnsIn;
+          Use.Writes |= Forced || OwnsOut;
+        }
+      }
+    auto readsOwnCopy = [](const UseTy &Use) {
+      return Use.OwnsIn && !Use.Writes;
+    };
+
+    for (const TaskGraphRangeTy &Range : Plan.Ranges) {
+      ArrayRef<UseTy> RangeUses = Uses[Range.Id];
+      for (const UseTy &Copier : RangeUses) {
+        if (!Copier.Copies)
+          continue;
+        // Every copier gets its own entry, since a replay may run the copies of
+        // one and not the other's.
+        for (const UseTy &Other : RangeUses) {
+          if (Other.Leaf == Copier.Leaf)
+            continue;
+          if ((readsOwnCopy(Copier) && readsOwnCopy(Other)) ||
+              areOrdered(*Graph.leaves()[Copier.Leaf],
+                         *Graph.leaves()[Other.Leaf]))
+            continue;
+          // One unordered user is enough to name.
+          Plan.CopyConflicts.push_back({Range.Id, Copier.Leaf, Other.Leaf});
+          break;
+        }
+      }
+    }
+  }
+
   // A backend launches each kernel many times from one lowering, so what a
   // launch outside a graph works out every time -- the geometry, the dynamic
   // group memory and the launch environment -- is calculated once, here, and
@@ -733,6 +884,7 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
   // libomp holds the record's map_lock for the whole of a replay, so a graph is
   // never acquired twice at once.
   assert(!Plan.MappingsHeld && "taskgraph replay entered twice");
+  Plan.DeclineReported = false;
 
   // The ranges were gathered where the maps recorded their data, and nothing
   // moves them yet, so a replay whose relocation has moved a capture is
@@ -778,6 +930,30 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
              M->Out.Enabled);
     }
   }
+
+  // A range a leaf copies while a leaf nothing orders with it uses the range
+  // has to go to the host, but only when the copy runs: a range mapped outside
+  // the graph has none of its implicit copies this replay.
+  for (const TaskGraphDataPlanTy::CopyConflictTy &C : Plan.CopyConflicts) {
+    if (!copiesThisReplay(Graph.leaves()[C.Copier], C.Range))
+      continue;
+    // Reported when it starts happening, not on every replay it goes on for,
+    // and only under LIBOMPTARGET_INFO: unlike the other declines here, this
+    // one is the plan working as intended.
+    Plan.DeclineReported = true;
+    if (!Plan.ConflictDeclined) {
+      const TaskGraphRangeTy &Range = Plan.Ranges[C.Range];
+      INFO(OMP_INFOTYPE_ALL, Device.DeviceID,
+           "taskgraph %" PRIu64 " replays on the host: leaf %" PRIu32
+           " copies [" DPxMOD ", " DPxMOD ") and leaf %" PRIu32
+           " uses it, and nothing orders the two\n",
+           static_cast<uint64_t>(Graph.GraphId), C.Copier,
+           DPxPTR(Range.HostBegin), DPxPTR(Range.end()), C.User);
+    }
+    Plan.ConflictDeclined = true;
+    return false;
+  }
+  Plan.ConflictDeclined = false;
 
   return true;
 }

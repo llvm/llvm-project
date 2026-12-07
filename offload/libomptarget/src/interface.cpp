@@ -1003,13 +1003,17 @@ EXTERN int __tgt_taskgraph_replay(void *Graph) {
   // is declined: libomp runs its target constructs itself instead.  The guard
   // gives back whatever was acquired.
   auto decline = [&](const char *Why) {
-    MESSAGE("taskgraph %" PRIu64 " replays on the host this time: %s",
-            static_cast<uint64_t>(G->GraphId), Why);
+    if (Why)
+      MESSAGE("taskgraph %" PRIu64 " replays on the host this time: %s",
+              static_cast<uint64_t>(G->GraphId), Why);
     return OFFLOAD_FAIL;
   };
   TaskGraphMappingsGuard Mappings(Device, *G);
   if (!acquireTaskGraphMappings(Device, *G))
-    return decline("it cannot be replayed against the current mapping state");
+    return decline(G->Plan.declineReported()
+                       ? nullptr
+                       : "it cannot be replayed against the current mapping "
+                         "state");
 
   if (dumpTaskGraphPlans()) {
     llvm::errs() << "Target graph pre-replay:\n";
