@@ -7,11 +7,10 @@
 ; The full-width store keeps the original load wide, while the return keeps its
 ; value live across an inline asm that clobbers every allocatable GPR. The stack
 ; reload can then narrow directly to LB or LBU.
-define i32 @sext_b_spilled_reload(ptr %p) {
+define i32 @sext_b_spilled_reload(ptr %p) nounwind {
 ; RV32-LABEL: sext_b_spilled_reload:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    addi sp, sp, -64
-; RV32-NEXT:    .cfi_def_cfa_offset 64
 ; RV32-NEXT:    sw ra, 60(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s0, 56(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s1, 52(sp) # 4-byte Folded Spill
@@ -25,19 +24,6 @@ define i32 @sext_b_spilled_reload(ptr %p) {
 ; RV32-NEXT:    sw s9, 20(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s10, 16(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s11, 12(sp) # 4-byte Folded Spill
-; RV32-NEXT:    .cfi_offset ra, -4
-; RV32-NEXT:    .cfi_offset s0, -8
-; RV32-NEXT:    .cfi_offset s1, -12
-; RV32-NEXT:    .cfi_offset s2, -16
-; RV32-NEXT:    .cfi_offset s3, -20
-; RV32-NEXT:    .cfi_offset s4, -24
-; RV32-NEXT:    .cfi_offset s5, -28
-; RV32-NEXT:    .cfi_offset s6, -32
-; RV32-NEXT:    .cfi_offset s7, -36
-; RV32-NEXT:    .cfi_offset s8, -40
-; RV32-NEXT:    .cfi_offset s9, -44
-; RV32-NEXT:    .cfi_offset s10, -48
-; RV32-NEXT:    .cfi_offset s11, -52
 ; RV32-NEXT:    lui a1, %hi(sink)
 ; RV32-NEXT:    lw a0, 0(a0)
 ; RV32-NEXT:    sw a0, 8(sp) # 4-byte Folded Spill
@@ -58,27 +44,12 @@ define i32 @sext_b_spilled_reload(ptr %p) {
 ; RV32-NEXT:    lw s9, 20(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s10, 16(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s11, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    .cfi_restore ra
-; RV32-NEXT:    .cfi_restore s0
-; RV32-NEXT:    .cfi_restore s1
-; RV32-NEXT:    .cfi_restore s2
-; RV32-NEXT:    .cfi_restore s3
-; RV32-NEXT:    .cfi_restore s4
-; RV32-NEXT:    .cfi_restore s5
-; RV32-NEXT:    .cfi_restore s6
-; RV32-NEXT:    .cfi_restore s7
-; RV32-NEXT:    .cfi_restore s8
-; RV32-NEXT:    .cfi_restore s9
-; RV32-NEXT:    .cfi_restore s10
-; RV32-NEXT:    .cfi_restore s11
 ; RV32-NEXT:    addi sp, sp, 64
-; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: sext_b_spilled_reload:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    addi sp, sp, -112
-; RV64-NEXT:    .cfi_def_cfa_offset 112
 ; RV64-NEXT:    sd ra, 104(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s0, 96(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s1, 88(sp) # 8-byte Folded Spill
@@ -92,19 +63,6 @@ define i32 @sext_b_spilled_reload(ptr %p) {
 ; RV64-NEXT:    sd s9, 24(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s10, 16(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s11, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    .cfi_offset ra, -8
-; RV64-NEXT:    .cfi_offset s0, -16
-; RV64-NEXT:    .cfi_offset s1, -24
-; RV64-NEXT:    .cfi_offset s2, -32
-; RV64-NEXT:    .cfi_offset s3, -40
-; RV64-NEXT:    .cfi_offset s4, -48
-; RV64-NEXT:    .cfi_offset s5, -56
-; RV64-NEXT:    .cfi_offset s6, -64
-; RV64-NEXT:    .cfi_offset s7, -72
-; RV64-NEXT:    .cfi_offset s8, -80
-; RV64-NEXT:    .cfi_offset s9, -88
-; RV64-NEXT:    .cfi_offset s10, -96
-; RV64-NEXT:    .cfi_offset s11, -104
 ; RV64-NEXT:    lui a1, %hi(sink)
 ; RV64-NEXT:    lw a0, 0(a0)
 ; RV64-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
@@ -125,21 +83,7 @@ define i32 @sext_b_spilled_reload(ptr %p) {
 ; RV64-NEXT:    ld s9, 24(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    ld s10, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    ld s11, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    .cfi_restore ra
-; RV64-NEXT:    .cfi_restore s0
-; RV64-NEXT:    .cfi_restore s1
-; RV64-NEXT:    .cfi_restore s2
-; RV64-NEXT:    .cfi_restore s3
-; RV64-NEXT:    .cfi_restore s4
-; RV64-NEXT:    .cfi_restore s5
-; RV64-NEXT:    .cfi_restore s6
-; RV64-NEXT:    .cfi_restore s7
-; RV64-NEXT:    .cfi_restore s8
-; RV64-NEXT:    .cfi_restore s9
-; RV64-NEXT:    .cfi_restore s10
-; RV64-NEXT:    .cfi_restore s11
 ; RV64-NEXT:    addi sp, sp, 112
-; RV64-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-NEXT:    ret
 entry:
   %wide = load i32, ptr %p, align 4
@@ -150,11 +94,10 @@ entry:
   ret i32 %ext
 }
 
-define i32 @zext_b_spilled_reload(ptr %p) {
+define i32 @zext_b_spilled_reload(ptr %p) nounwind {
 ; RV32-LABEL: zext_b_spilled_reload:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    addi sp, sp, -64
-; RV32-NEXT:    .cfi_def_cfa_offset 64
 ; RV32-NEXT:    sw ra, 60(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s0, 56(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s1, 52(sp) # 4-byte Folded Spill
@@ -168,19 +111,6 @@ define i32 @zext_b_spilled_reload(ptr %p) {
 ; RV32-NEXT:    sw s9, 20(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s10, 16(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s11, 12(sp) # 4-byte Folded Spill
-; RV32-NEXT:    .cfi_offset ra, -4
-; RV32-NEXT:    .cfi_offset s0, -8
-; RV32-NEXT:    .cfi_offset s1, -12
-; RV32-NEXT:    .cfi_offset s2, -16
-; RV32-NEXT:    .cfi_offset s3, -20
-; RV32-NEXT:    .cfi_offset s4, -24
-; RV32-NEXT:    .cfi_offset s5, -28
-; RV32-NEXT:    .cfi_offset s6, -32
-; RV32-NEXT:    .cfi_offset s7, -36
-; RV32-NEXT:    .cfi_offset s8, -40
-; RV32-NEXT:    .cfi_offset s9, -44
-; RV32-NEXT:    .cfi_offset s10, -48
-; RV32-NEXT:    .cfi_offset s11, -52
 ; RV32-NEXT:    lui a1, %hi(sink)
 ; RV32-NEXT:    lw a0, 0(a0)
 ; RV32-NEXT:    sw a0, 8(sp) # 4-byte Folded Spill
@@ -201,27 +131,12 @@ define i32 @zext_b_spilled_reload(ptr %p) {
 ; RV32-NEXT:    lw s9, 20(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s10, 16(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s11, 12(sp) # 4-byte Folded Reload
-; RV32-NEXT:    .cfi_restore ra
-; RV32-NEXT:    .cfi_restore s0
-; RV32-NEXT:    .cfi_restore s1
-; RV32-NEXT:    .cfi_restore s2
-; RV32-NEXT:    .cfi_restore s3
-; RV32-NEXT:    .cfi_restore s4
-; RV32-NEXT:    .cfi_restore s5
-; RV32-NEXT:    .cfi_restore s6
-; RV32-NEXT:    .cfi_restore s7
-; RV32-NEXT:    .cfi_restore s8
-; RV32-NEXT:    .cfi_restore s9
-; RV32-NEXT:    .cfi_restore s10
-; RV32-NEXT:    .cfi_restore s11
 ; RV32-NEXT:    addi sp, sp, 64
-; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: zext_b_spilled_reload:
 ; RV64:       # %bb.0: # %entry
 ; RV64-NEXT:    addi sp, sp, -112
-; RV64-NEXT:    .cfi_def_cfa_offset 112
 ; RV64-NEXT:    sd ra, 104(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s0, 96(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s1, 88(sp) # 8-byte Folded Spill
@@ -235,19 +150,6 @@ define i32 @zext_b_spilled_reload(ptr %p) {
 ; RV64-NEXT:    sd s9, 24(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s10, 16(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    sd s11, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    .cfi_offset ra, -8
-; RV64-NEXT:    .cfi_offset s0, -16
-; RV64-NEXT:    .cfi_offset s1, -24
-; RV64-NEXT:    .cfi_offset s2, -32
-; RV64-NEXT:    .cfi_offset s3, -40
-; RV64-NEXT:    .cfi_offset s4, -48
-; RV64-NEXT:    .cfi_offset s5, -56
-; RV64-NEXT:    .cfi_offset s6, -64
-; RV64-NEXT:    .cfi_offset s7, -72
-; RV64-NEXT:    .cfi_offset s8, -80
-; RV64-NEXT:    .cfi_offset s9, -88
-; RV64-NEXT:    .cfi_offset s10, -96
-; RV64-NEXT:    .cfi_offset s11, -104
 ; RV64-NEXT:    lui a1, %hi(sink)
 ; RV64-NEXT:    lw a0, 0(a0)
 ; RV64-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
@@ -268,21 +170,7 @@ define i32 @zext_b_spilled_reload(ptr %p) {
 ; RV64-NEXT:    ld s9, 24(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    ld s10, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    ld s11, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    .cfi_restore ra
-; RV64-NEXT:    .cfi_restore s0
-; RV64-NEXT:    .cfi_restore s1
-; RV64-NEXT:    .cfi_restore s2
-; RV64-NEXT:    .cfi_restore s3
-; RV64-NEXT:    .cfi_restore s4
-; RV64-NEXT:    .cfi_restore s5
-; RV64-NEXT:    .cfi_restore s6
-; RV64-NEXT:    .cfi_restore s7
-; RV64-NEXT:    .cfi_restore s8
-; RV64-NEXT:    .cfi_restore s9
-; RV64-NEXT:    .cfi_restore s10
-; RV64-NEXT:    .cfi_restore s11
 ; RV64-NEXT:    addi sp, sp, 112
-; RV64-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-NEXT:    ret
 entry:
   %wide = load i32, ptr %p, align 4
@@ -296,7 +184,7 @@ entry:
 ; Keeping the load and its narrowing use in separate blocks prevents
 ; SelectionDAG from folding the extension into the load. The machine peephole
 ; can still fold the full-width load into a byte load in the use block.
-define i32 @sext_b_load(ptr %p, i1 %c) {
+define i32 @sext_b_load(ptr %p, i1 %c) nounwind {
 ; RV32-LABEL: sext_b_load:
 ; RV32:       # %bb.0: # %entry
 ; RV32-NEXT:    andi a1, a1, 1
@@ -365,7 +253,7 @@ other:
 
 ; A volatile load must keep its original access width when folding an
 ; extension into a load is considered.
-define i32 @volatile_rvi_load(ptr %p, i1 %c) {
+define i32 @volatile_rvi_load(ptr %p, i1 %c) nounwind {
 ; RV32-LABEL: volatile_rvi_load:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    lw a0, 0(a0)
@@ -401,7 +289,7 @@ other:
 
 ; An unordered atomic load still has to be a single atomic word access. The
 ; unordered ordering needs no fence on RISC-V.
-define i32 @atomic_rvi_load(ptr %p, i1 %c) {
+define i32 @atomic_rvi_load(ptr %p, i1 %c) nounwind {
 ; RV32-LABEL: atomic_rvi_load:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    andi a1, a1, 1

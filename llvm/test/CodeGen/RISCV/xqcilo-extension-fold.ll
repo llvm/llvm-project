@@ -4,7 +4,7 @@
 ; The load is kept in the predecessor block so instruction selection first
 ; chooses qc.e.lw. The extension fold in the use block must retain the Xqcilo
 ; opcode and its simm26 offset when narrowing that load.
-define i32 @sext_b(ptr %p, i1 %c) {
+define i32 @sext_b(ptr %p, i1 %c) nounwind {
 ; CHECK-LABEL: sext_b:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a1, a1, 1
@@ -26,7 +26,7 @@ other:
   ret i32 0
 }
 
-define i32 @zext_b(ptr %p, i1 %c) {
+define i32 @zext_b(ptr %p, i1 %c) nounwind {
 ; CHECK-LABEL: zext_b:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a1, a1, 1
@@ -48,7 +48,7 @@ other:
   ret i32 0
 }
 
-define i32 @sext_h(ptr %p, i1 %c) {
+define i32 @sext_h(ptr %p, i1 %c) nounwind {
 ; CHECK-LABEL: sext_h:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a1, a1, 1
@@ -70,7 +70,7 @@ other:
   ret i32 0
 }
 
-define i32 @zext_h(ptr %p, i1 %c) {
+define i32 @zext_h(ptr %p, i1 %c) nounwind {
 ; CHECK-LABEL: zext_h:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a1, a1, 1
@@ -93,7 +93,7 @@ other:
 }
 
 ; Keep an Xqcilo load wider than its narrowing use when it is volatile.
-define i32 @volatile_xqcilo_load(ptr %p, i1 %c) {
+define i32 @volatile_xqcilo_load(ptr %p, i1 %c) nounwind {
 ; CHECK-LABEL: volatile_xqcilo_load:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    qc.e.lw a0, 50000(a0)
