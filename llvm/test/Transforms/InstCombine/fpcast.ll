@@ -117,6 +117,157 @@ define <2 x half> @unary_fneg_fptrunc_vec(<2 x float> %a) {
   ret <2 x half> %c
 }
 
+; A denormal result flushed to +0 would become -0 if the fneg moved after the
+; fptrunc.
+define half @unary_fneg_fptrunc_output_positivezero(float %a) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @unary_fneg_fptrunc_output_positivezero(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+define half @fneg_fptrunc_output_positivezero(float %a) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @fneg_fptrunc_output_positivezero(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fsub float -0.0, %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+define <2 x half> @unary_fneg_fptrunc_vec_output_positivezero(<2 x float> %a) denormal_fpenv(positivezero|ieee) {
+; CHECK-LABEL: @unary_fneg_fptrunc_vec_output_positivezero(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc <2 x float> [[A:%.*]] to <2 x half>
+; CHECK-NEXT:    [[C:%.*]] = fneg <2 x half> [[TMP1]]
+; CHECK-NEXT:    ret <2 x half> [[C]]
+;
+  %b = fneg <2 x float> %a
+  %c = fptrunc <2 x float> %b to <2 x half>
+  ret <2 x half> %c
+}
+
+define half @unary_fneg_fptrunc_output_dynamic(float %a) denormal_fpenv(dynamic|ieee) {
+; CHECK-LABEL: @unary_fneg_fptrunc_output_dynamic(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+; A denormal input treated as +0 would become -0 if the fneg moved after the
+; fptrunc.
+define half @unary_fneg_fptrunc_input_positivezero(float %a) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @unary_fneg_fptrunc_input_positivezero(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+define half @unary_fneg_fptrunc_input_dynamic(float %a) denormal_fpenv(ieee|dynamic) {
+; CHECK-LABEL: @unary_fneg_fptrunc_input_dynamic(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+; Only the source type's input mode and the destination type's output mode
+; matter.
+define float @unary_fneg_fptrunc_f64_output_positivezero_f32(double %a) denormal_fpenv(float: positivezero|ieee) {
+; CHECK-LABEL: @unary_fneg_fptrunc_f64_output_positivezero_f32(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc double [[A:%.*]] to float
+; CHECK-NEXT:    [[C:%.*]] = fneg float [[TMP1]]
+; CHECK-NEXT:    ret float [[C]]
+;
+  %b = fneg double %a
+  %c = fptrunc double %b to float
+  ret float %c
+}
+
+define float @unary_fneg_fptrunc_f64_input_positivezero(double %a) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @unary_fneg_fptrunc_f64_input_positivezero(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc double [[A:%.*]] to float
+; CHECK-NEXT:    [[C:%.*]] = fneg float [[TMP1]]
+; CHECK-NEXT:    ret float [[C]]
+;
+  %b = fneg double %a
+  %c = fptrunc double %b to float
+  ret float %c
+}
+
+define float @unary_fneg_fptrunc_f64_input_positivezero_f32_only(double %a) denormal_fpenv(float: ieee|positivezero) {
+; CHECK-LABEL: @unary_fneg_fptrunc_f64_input_positivezero_f32_only(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc double [[A:%.*]] to float
+; CHECK-NEXT:    [[C:%.*]] = fneg float [[TMP1]]
+; CHECK-NEXT:    ret float [[C]]
+;
+  %b = fneg double %a
+  %c = fptrunc double %b to float
+  ret float %c
+}
+
+define half @unary_fneg_fptrunc_output_positivezero_f32_only(float %a) denormal_fpenv(float: positivezero|ieee) {
+; CHECK-LABEL: @unary_fneg_fptrunc_output_positivezero_f32_only(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+define half @unary_fneg_fptrunc_input_positivezero_f32(float %a) denormal_fpenv(float: ieee|positivezero) {
+; CHECK-LABEL: @unary_fneg_fptrunc_input_positivezero_f32(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
+; The sign of a zero result does not matter with nsz.
+define half @unary_fneg_fptrunc_nsz_positivezero(float %a) denormal_fpenv(positivezero|positivezero) {
+; CHECK-LABEL: @unary_fneg_fptrunc_nsz_positivezero(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc nsz float %b to half
+  ret half %c
+}
+
+; Flushing that keeps the sign is fine.
+define half @unary_fneg_fptrunc_preservesign(float %a) denormal_fpenv(preservesign|preservesign) {
+; CHECK-LABEL: @unary_fneg_fptrunc_preservesign(
+; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc float [[A:%.*]] to half
+; CHECK-NEXT:    [[C:%.*]] = fneg half [[TMP1]]
+; CHECK-NEXT:    ret half [[C]]
+;
+  %b = fneg float %a
+  %c = fptrunc float %b to half
+  ret half %c
+}
+
 define half @test4-fast(float %a) {
 ; CHECK-LABEL: @test4-fast(
 ; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc fast float [[A:%.*]] to half
