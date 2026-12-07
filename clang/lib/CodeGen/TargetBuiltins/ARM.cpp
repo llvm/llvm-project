@@ -6896,8 +6896,7 @@ Value *CodeGenFunction::EmitAArch64BuiltinExpr(unsigned BuiltinID,
   }
   case NEON::BI__builtin_neon_vstnq_x2_v: {
     auto *VecTy = cast<llvm::FixedVectorType>(Ops[1]->getType());
-    const unsigned NumElts = VecTy->getNumElements() * 2;
-    SmallVector<int, 32> ConcatMask(NumElts);
+    SmallVector<int, 32> ConcatMask(VecTy->getNumElements() * 2);
     std::iota(ConcatMask.begin(), ConcatMask.end(), 0);
     Value *WideValue = Builder.CreateShuffleVector(Ops[1], Ops[2], ConcatMask);
     StoreInst *Store = Builder.CreateAlignedStore(WideValue, Ops[0], Align(16));
