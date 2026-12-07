@@ -4231,7 +4231,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       Value *CurrCond = II->getArgOperand(0);
 
       // Remove a guard that it is immediately preceded by an identical guard.
-      // Otherwise canonicalize guard(a); guard(b) -> guard(a & b).
+      // Otherwise canonicalize guard(a); guard(b) -> guard(a && b). This has
+      // to be a logical and: if a is false, b may be poison.
       if (CurrCond != NextCond) {
         Instruction *MoveI = II->getNextNode();
         while (MoveI != NextInst) {
@@ -4239,7 +4240,7 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateAnd(CurrCond, NextCond));
+        replaceOperand(*II, 0, Builder.CreateLogicalAnd(CurrCond, NextCond));
       }
       eraseInstFromFunction(*NextInst);
       return II;
