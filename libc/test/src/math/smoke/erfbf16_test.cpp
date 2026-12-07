@@ -17,6 +17,7 @@
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/libc_errno.h"
 #include "src/math/erfbf16.h"
 #include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/FPMatcher.h"
@@ -105,7 +106,7 @@ TEST_F(LlvmLibcErfbf16UnderflowTest, SubnormalUnderflowAndErrno) {
         bfloat16 x = Bits(static_cast<uint16_t>(bits | sign)).get_val();
 
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        LIBC_NAMESPACE::libc_errno = 0;
+        libc_errno = 0;
 
         bfloat16 result = LIBC_NAMESPACE::erfbf16(x);
 
@@ -141,7 +142,7 @@ TEST_F(LlvmLibcErfbf16UnderflowTest, SubnormalInputNormalResult) {
       bfloat16 x = Bits(bits).get_val();
 
       LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-      LIBC_NAMESPACE::libc_errno = 0;
+      libc_errno = 0;
 
       bfloat16 result = LIBC_NAMESPACE::erfbf16(x);
 
