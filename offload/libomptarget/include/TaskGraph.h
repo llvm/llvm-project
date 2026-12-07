@@ -177,7 +177,14 @@ class TaskGraphRangeTy;
 /// offset, so it sees the range's current addresses without any update.
 class TaskGraphArgBaseTy {
 public:
-  enum class KindTy : uint8_t { None, Literal, Mapped, FirstPrivate };
+  enum class KindTy : uint8_t {
+    None,
+    Literal,
+    Mapped,
+    Attach,
+    NoTargetAttach,
+    FirstPrivate
+  };
   KindTy getKind() const { return Kind; }
 
 protected:
@@ -243,6 +250,49 @@ public:
   }
 };
 
+class TaskGraphAttachArgTy : public TaskGraphArgBaseTy {
+public:
+  TaskGraphAttachArgTy() : TaskGraphArgBaseTy(KindTy::Attach) {}
+  TaskGraphAttachArgTy(TaskGraphRangeTy *PtrRange, uint64_t Offset,
+                       uint64_t Size)
+      : TaskGraphArgBaseTy(KindTy::Attach), PtrRange(PtrRange), Offset(Offset),
+        Size(Size) {}
+
+  /// A pointer attachment: the device copy of the pointer, at Offset in
+  /// PtrRange, is made to point at the device copy of the pointee.  The bytes
+  /// written come from staging the plan fills each replay.  The write is
+  /// unconditional, unlike outside a graph, because the device copy of the
+  /// pointer may have been made by a different replay.
+  TaskGraphRangeTy *PtrRange = nullptr;
+  uint64_t Offset = 0;
+  uint64_t Size = 0;
+
+  // Per-replay enabled flag.
+  bool Enabled = false;
+
+  TaskGraphRangeTy *PteeRange = nullptr;
+  int64_t PteeOffset = 0;
+
+  // Offset of attachment's bytes in AttachStaging and AttachHostBytes.
+  uint64_t StagingOffset = 0;
+
+  static bool classof(const TaskGraphArgBaseTy *A) {
+    return A->getKind() == KindTy::Attach;
+  }
+};
+
+// This is a no-op: keeping it as a distinct value (from e.g. "None") for
+// self-documentation and debug dumps, etc.
+
+class TaskGraphNoTargetAttachArgTy : public TaskGraphArgBaseTy {
+public:
+  TaskGraphNoTargetAttachArgTy() : TaskGraphArgBaseTy(KindTy::NoTargetAttach) {}
+
+  static bool classof(const TaskGraphArgBaseTy *A) {
+    return A->getKind() == KindTy::NoTargetAttach;
+  }
+};
+
 class TaskGraphFirstPrivateArgTy : public TaskGraphArgBaseTy {
 public:
   TaskGraphFirstPrivateArgTy() : TaskGraphArgBaseTy(KindTy::FirstPrivate) {}
@@ -288,7 +338,9 @@ public:
 
 using TaskGraphArgSlotTy =
     TaskGraphArgSlotBaseTy<TaskGraphNoneArgTy, TaskGraphLiteralArgTy,
-                           TaskGraphMappedArgTy, TaskGraphFirstPrivateArgTy>;
+                           TaskGraphMappedArgTy, TaskGraphAttachArgTy,
+                           TaskGraphNoTargetAttachArgTy,
+                           TaskGraphFirstPrivateArgTy>;
 
 //===----------------------------------------------------------------------===//
 // Leaves (nodes)
@@ -516,6 +568,8 @@ struct TaskGraphOpTy {
     CopyIn,
     /// Copy a Mapped argument from the device to the host.
     CopyOut,
+    /// Write an Attach argument's staged pointer into the device copy.
+    Attach,
     /// Write a Private argument's staged initial value into its storage.
     PrivateInit,
     /// Launch the target leaf's kernel.
@@ -585,9 +639,10 @@ public:
     return static_cast<uint32_t>(&A - Args.data());
   }
 
-  /// The host image of the private block.  Refilled in place each replay, at
-  /// an address fixed for the graph's lifetime, so a backend may lower a copy
-  /// from it once.
+  /// The bytes every attachment writes and the host image of the private
+  /// block.  Refilled in place each replay, at addresses fixed for the
+  /// graph's lifetime, so a backend may lower a copy from them once.
+  llvm::ArrayRef<char> attachStaging() const { return AttachStaging; }
   llvm::ArrayRef<char> privateStaging() const { return PrivateStaging; }
   /// Device storage for every private copy in the graph, allocated when the
   /// plan is built and freed with it.  Not in the mapping table.
@@ -612,6 +667,9 @@ private:
   friend class TaskGraphPlanner;
   friend class TaskGraphDebugDump;
 
+  const char *attachStagingFor(const TaskGraphAttachArgTy &A) const {
+    return AttachStaging.data() + A.StagingOffset;
+  }
   const char *privateStagingFor(const TaskGraphFirstPrivateArgTy &F) const {
     return PrivateStaging.data() + F.StagingOffset;
   }
@@ -622,6 +680,12 @@ private:
   std::vector<TaskGraphRangeTy> Ranges;
   /// Never resized after the plan is built, so pointers into it are stable.
   std::vector<TaskGraphArgSlotTy> Args;
+  std::vector<char> AttachStaging;
+  /// What each attached pointer held on the host when the replay started, at
+  /// the same offsets as AttachStaging.  A `from` copy of the range holding
+  /// the pointer brings the device value back, so the host value is restored
+  /// when the replay ends, as the runtime does at the end of a data region.
+  std::vector<char> AttachHostBytes;
   std::vector<char> PrivateStaging;
   void *PrivateBlock = nullptr;
   /// Every leaf's operations, end to end; each leaf's OpPlan spans its own.
@@ -689,6 +753,14 @@ TaskGraphDataPlanTy::transfer(const TaskGraphNode &Leaf,
     T.Src = T.ToDevice ? Host : Device;
     T.Size = M->Size;
     T.Enabled = T.ToDevice ? M->In.Enabled : M->Out.Enabled;
+    break;
+  }
+  case KindTy::Attach: {
+    const auto *A = cast<TaskGraphAttachArgTy>(Arg);
+    T.Dst = maybeOffset(A->PtrRange->DevicePtr, A->Offset);
+    T.Src = attachStagingFor(*A);
+    T.Size = A->Size;
+    T.Enabled = A->Enabled;
     break;
   }
   case KindTy::PrivateInit: {

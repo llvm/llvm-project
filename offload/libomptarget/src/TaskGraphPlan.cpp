@@ -41,7 +41,8 @@ class TaskGraphPlanner {
 public:
   static bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
   static bool acquireTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
-  static void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
+  static void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph,
+                                       bool Replayed = true);
   static void beginTaskGraphReplay(TaskGraphTy &Graph);
   static void releaseTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
@@ -104,6 +105,11 @@ private:
                                bool UseHoldRefCount, bool ForceDelete,
                                bool MayRemove);
   static void releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range);
+  static bool pointeeDeviceBase(const TaskGraphRangeTy &Pointee,
+                                int64_t PointeeOffset, char *HstPteeBase,
+                                char *HstPteeBegin, char *&TgtPteeBase);
+  static bool stageTaskGraphAttachments(DeviceTy &Device, TaskGraphTy &Graph);
+  static void restoreTaskGraphAttachments(TaskGraphTy &Graph);
   static bool copiesThisReplay(TaskGraphNode *Node, uint32_t Range);
   static bool buildOpsAndParams(TaskGraphTy &Graph);
 };
@@ -145,15 +151,6 @@ static bool isAttachment(int64_t ArgType) {
 /// Whether an argument is privatised: storage for the construct alone, which
 /// the graph provides rather than maps.
 static bool isPrivatised(int64_t ArgType) { return mt::isPrivate(ArgType); }
-
-/// Why the plan cannot place an argument yet, or null if it can.  Each case
-/// goes with the patch that teaches the plan about it, and the last of them
-/// takes the function with it.
-static const char *whyNotYetSupported(int64_t ArgType) {
-  if (isAttachment(ArgType))
-    return "is a pointer attachment";
-  return nullptr;
-}
 
 /// The index of the argument mapping the struct that argument \p ArgType is a
 /// member of, or -1 if it is not a member whose copies follow that struct's
@@ -309,6 +306,16 @@ static char *argBegin(TaskGraphNode *Node, uint32_t Arg) {
     return static_cast<char *>(
         static_cast<KernelArgsTy *>(TargetNode->KernelArgs)->ArgPtrs[Arg]);
   return static_cast<char *>(cast<TaskGraphTargetDataNode>(Node)->Args[Arg]);
+}
+
+/// Where a leaf's argument \p Arg has its base, which for an attach entry is
+/// the pointer object.
+static char *argBase(TaskGraphNode *Node, uint32_t Arg) {
+  if (auto *TargetNode = dyn_cast<TaskGraphTargetNode>(Node))
+    return static_cast<char *>(
+        static_cast<KernelArgsTy *>(TargetNode->KernelArgs)->ArgBasePtrs[Arg]);
+  return static_cast<char *>(
+      cast<TaskGraphTargetDataNode>(Node)->ArgsBase[Arg]);
 }
 
 /// Whether two host extents have to share a range.  Overlap is strict, so
@@ -585,6 +592,100 @@ void TaskGraphPlanner::releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range) {
   Range.PlanInserted = false;
 }
 
+/// Compute in \p TgtPteeBase the device address a pointer must hold, for an
+/// entry whose base is the pointer object and whose begin is its pointee, given
+/// the pointer's value \p HstPteeBase.  Null if the pointee has no device copy
+/// this replay.  Returns false if the pointee moved within its range, which the
+/// fixed grouping cannot follow.
+bool TaskGraphPlanner::pointeeDeviceBase(const TaskGraphRangeTy &Pointee,
+                                         int64_t PointeeOffset,
+                                         char *HstPteeBase, char *HstPteeBegin,
+                                         char *&TgtPteeBase) {
+  TgtPteeBase = nullptr;
+
+  if (HstPteeBegin != Pointee.begin() + PointeeOffset) {
+    REPORT() << "taskgraph replay found the pointee at " << HstPteeBegin
+             << " where the recording had it "
+             << static_cast<void *>(Pointee.begin() + PointeeOffset)
+             << ", inside the region [" << Pointee.HostBegin << ", "
+             << endOf(Pointee)
+             << "); a graph's mapped topology is fixed when it is recorded";
+    return false;
+  }
+  if (!Pointee.DevicePtr || Pointee.HostResident)
+    return true;
+
+  // The device pointer holds the device counterpart of the pointee's base, not
+  // of its begin: `map(s.p[10:n])` maps from `&s.p[10]`, but `s.p` points at
+  // `s.p[0]`.
+  TgtPteeBase = reinterpret_cast<char *>(Pointee.DevicePtr) + PointeeOffset -
+                (HstPteeBegin - HstPteeBase);
+  return true;
+}
+
+/// Fill in the bytes every attachment writes, for a replay about to start.
+/// Restaged every replay, since the pointee's device address depends on the
+/// current mapping state and on relocation.
+bool TaskGraphPlanner::stageTaskGraphAttachments(DeviceTy &Device,
+                                                 TaskGraphTy &Graph) {
+  TaskGraphDataPlanTy &Plan = Graph.Plan;
+  constexpr uint64_t VoidPtrSize = sizeof(void *);
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+
+  for (TaskGraphNode *Node : Graph.leaves()) {
+    for (auto [I, S] : llvm::enumerate(argsOf(Node))) {
+      auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get());
+      if (!A)
+        continue;
+      A->Enabled = false;
+      const TaskGraphRangeTy &Pointer = *A->PtrRange;
+      // A pointer with no device copy of its own needs no correction.
+      if (!Pointer.DevicePtr || Pointer.HostResident)
+        continue;
+
+      const uint32_t Arg = static_cast<uint32_t>(I);
+      char *HstPtrAddr = argBase(Node, Arg);
+      char *HstPteeBegin = argBegin(Node, Arg);
+
+      char *TgtPteeBase = nullptr;
+      if (!pointeeDeviceBase(*A->PteeRange, A->PteeOffset,
+                             *reinterpret_cast<char **>(HstPtrAddr),
+                             HstPteeBegin, TgtPteeBase))
+        return false;
+      if (!TgtPteeBase)
+        continue;
+
+      char *Staging = Plan.AttachStaging.data() + A->StagingOffset;
+      std::memcpy(Plan.AttachHostBytes.data() + A->StagingOffset, HstPtrAddr,
+                  A->Size);
+      // The rest of a Fortran descriptor is the same on the device.
+      auto stage = [&](uint64_t Offset, const void *Bytes, uint64_t Size) {
+        std::memcpy(Staging + Offset, Bytes, Size);
+      };
+      stage(0, &TgtPteeBase, VoidPtrSize);
+      if (A->Size > VoidPtrSize)
+        stage(VoidPtrSize, HstPtrAddr + VoidPtrSize, A->Size - VoidPtrSize);
+
+      // Record the shadow pointer on the pointer's mapping, as the runtime
+      // does, so that a `from` copy of the enclosing mapping does not hand the
+      // host a device address.
+      void *TgtPtrAddr =
+          reinterpret_cast<char *>(Pointer.DevicePtr) + A->Offset;
+      TargetPointerResultTy TPR = MappingInfo.getTgtPtrBegin(
+          HstPtrAddr, static_cast<int64_t>(A->Size), /*UpdateRefCount=*/false,
+          /*UseHoldRefCount=*/false, /*MustContain=*/true);
+      if (TPR.getEntry())
+        TPR.getEntry()->addShadowPointer(
+            ShadowPtrInfoTy{reinterpret_cast<void **>(HstPtrAddr),
+                            reinterpret_cast<void **>(TgtPtrAddr), TgtPteeBase,
+                            static_cast<int64_t>(A->Size)});
+
+      A->Enabled = true;
+    }
+  }
+  return true;
+}
+
 /// Take the initial value of every privatised argument, when a replay of the
 /// taskgraph begins, and mark those whose device copy is out of date.
 ///
@@ -616,6 +717,31 @@ void TaskGraphPlanner::beginTaskGraphReplay(TaskGraphTy &Graph) {
   }
 }
 
+/// Put back the host value of every attached pointer whose range a copy brought
+/// back from the device, for a replay that has finished.  The runtime does the
+/// same at the end of a data region.  Pointers in ranges no copy brought back
+/// are left as the program has them.
+void TaskGraphPlanner::restoreTaskGraphAttachments(TaskGraphTy &Graph) {
+  TaskGraphDataPlanTy &Plan = Graph.Plan;
+  if (Plan.AttachStaging.empty())
+    return;
+
+  SmallVector<bool, 8> CopiedBack(Plan.Ranges.size(), false);
+  for (const TaskGraphArgSlotTy &S : Plan.Args) {
+    if (auto *A = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
+      if (A->Out.Requested && A->Out.Enabled)
+        CopiedBack[A->Range->Id] = true;
+    }
+  }
+
+  for (TaskGraphNode *Node : Graph.leaves())
+    for (auto [I, S] : llvm::enumerate(argsOf(Node)))
+      if (auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get()))
+        if (A->Enabled && CopiedBack[A->PtrRange->Id])
+          std::memcpy(argBase(Node, static_cast<uint32_t>(I)),
+                      Plan.AttachHostBytes.data() + A->StagingOffset, A->Size);
+}
+
 /// Whether \p Node moves bytes into or out of the range numbered \p Range in
 /// the replay being acquired, whose enablement has been settled.
 bool TaskGraphPlanner::copiesThisReplay(TaskGraphNode *Node, uint32_t Range) {
@@ -626,6 +752,11 @@ bool TaskGraphPlanner::copiesThisReplay(TaskGraphNode *Node, uint32_t Range) {
       if (A->In.Requested && A->In.Enabled)
         return true;
       if (A->Out.Requested && A->Out.Enabled)
+        return true;
+    } else if (const auto *T = dyn_cast<TaskGraphAttachArgTy>(&S.get())) {
+      if (T->PtrRange->Id != Range)
+        continue;
+      if (T->Enabled)
         return true;
     }
   }
@@ -673,9 +804,13 @@ bool TaskGraphPlanner::buildOpsAndParams(TaskGraphTy &Graph) {
           Plan.Ops.push_back({In ? OpKindTy::CopyIn : OpKindTy::CopyOut, I});
       });
     };
-    // Filling privatised storage follows the leaf's mapping and precedes the
-    // kernel.
+    // Attachments follow the leaf's mapping and precede anything following the
+    // pointer; so does filling privatised storage, a private pointer
+    // initialised to a device address being an attachment in all but name.
     auto attachments = [&]() {
+      each(ArgKindTy::Attach, [&](uint32_t I, const TaskGraphArgSlotTy &) {
+        Plan.Ops.push_back({OpKindTy::Attach, I});
+      });
       each(ArgKindTy::FirstPrivate,
            [&](uint32_t I, const TaskGraphArgSlotTy &) {
              Plan.Ops.push_back({OpKindTy::PrivateInit, I});
@@ -736,6 +871,8 @@ bool TaskGraphPlanner::buildOpsAndParams(TaskGraphTy &Graph) {
           break;
         }
         case ArgKindTy::None:
+        case ArgKindTy::Attach:
+        case ArgKindTy::NoTargetAttach:
           assert(false && "kernel parameter with no place in the plan");
           return false;
         }
@@ -791,6 +928,16 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
          ") %s, which the graph cannot lower onto the device\n",
          static_cast<uint64_t>(Graph.GraphId), Arg, Leaf, DPxPTR(Begin), Why);
     return false;
+  };
+  // An attachment's pointer and pointee are mapped by other maps, so both are
+  // looked up once the ranges are settled.
+  auto noteAttach = [&](TaskGraphArgSlotTy &S, uint64_t Size) {
+    auto &A = S.emplace<TaskGraphAttachArgTy>();
+    A.Kind = TaskGraphArgBaseTy::KindTy::Attach;
+    A.Size = Size;
+    A.StagingOffset = Plan.AttachStaging.size();
+    Plan.AttachStaging.resize(A.StagingOffset + Size);
+    Plan.AttachHostBytes.resize(A.StagingOffset + Size);
   };
   // A privatised argument gets a slot in the private block, laid out here and
   // allocated once the whole graph has been walked.  The staging bytes share
@@ -853,13 +1000,16 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
       const bool IsEnter = isa<TaskGraphTargetEnterDataNode>(DataNode);
       const bool IsExit = isa<TaskGraphTargetExitDataNode>(DataNode);
       for (int32_t I = 0; I < DataNode->ArgNum; ++I) {
+        TaskGraphArgSlotTy &S = Args[I];
         const int64_t ArgType = DataNode->ArgTypes[I];
         // A data leaf has no kernel to hand privatised storage to, so the
         // runtime's data paths skip these entries too.
         if (mt::isLiteral(ArgType) || isPrivatised(ArgType))
           continue;
-        if (const char *Why = whyNotYetSupported(ArgType))
-          return decline(L, I, DataNode->Args[I], Why);
+        if (isAttachment(ArgType)) {
+          noteAttach(S, static_cast<uint64_t>(DataNode->ArgSizes[I]));
+          continue;
+        }
         if (const char *Why = whyUnlowerable(
                 ArgType,
                 DataNode->ArgMappers ? DataNode->ArgMappers[I] : nullptr))
@@ -893,8 +1043,6 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
           S.emplace<TaskGraphLiteralArgTy>();
         continue;
       }
-      if (const char *Why = whyNotYetSupported(ArgType))
-        return decline(L, I, KA->ArgPtrs[I], Why);
       if (isPrivatised(ArgType)) {
         // We aren't expecting to see a 'PRIVATE | ATTACH' entry from current
         // Clang.  If we do see one, decline: if we need this later for some
@@ -912,6 +1060,10 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
                     /*HstPtrBase=*/KA->ArgBasePtrs[I],
                     static_cast<uint64_t>(KA->ArgSizes[I]),
                     /*Initialized=*/mt::isTo(ArgType), mt::isSaved(ArgType));
+        continue;
+      }
+      if (isAttachment(ArgType)) {
+        noteAttach(S, static_cast<uint64_t>(KA->ArgSizes[I]));
         continue;
       }
       if (const char *Why = whyUnlowerable(
@@ -949,6 +1101,22 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
         M->Range = containingRange(Plan.Ranges, Begin, M->Size);
         assert(M->Range && "a gathered map outside every range");
         M->Offset = Begin - M->Range->begin();
+      } else if (auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get())) {
+        // The pointee is looked up with zero extent, since its own map says
+        // how much of it there is.
+        char *Pointer = argBase(Node, Arg);
+        char *Pointee = argBegin(Node, Arg);
+        A->PtrRange = containingRange(Plan.Ranges, Pointer, A->Size);
+        A->PteeRange = containingRange(Plan.Ranges, Pointee, 0);
+        // An attachment missing either end is dropped, as the runtime drops it
+        // when a lookup comes back absent.  The usual case is `map(p[0:n])` on
+        // a plain pointer, where `p` is privatised and has no device copy.
+        if (!A->PtrRange || !A->PteeRange) {
+          S.emplace<TaskGraphNoTargetAttachArgTy>();
+        } else {
+          A->Offset = Pointer - A->PtrRange->begin();
+          A->PteeOffset = Pointee - A->PteeRange->begin();
+        }
       }
     }
   }
@@ -1038,7 +1206,15 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
     std::vector<SmallVector<UseTy, 2>> Uses(Plan.Ranges.size());
     for (uint32_t L = 0; L < Graph.leaves().size(); ++L)
       for (const TaskGraphArgSlotTy &S : argsOf(Graph.leaves()[L])) {
-        if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
+        if (const auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get())) {
+          SmallVector<UseTy, 2> &RangeUses = Uses[A->PtrRange->Id];
+          if (RangeUses.empty() || RangeUses.back().Leaf != L)
+            RangeUses.push_back({L});
+          UseTy &Use = RangeUses.back();
+          // An attachment's write is unconditional.
+          Use.Copies = true;
+          Use.Writes = true;
+        } else if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
           SmallVector<UseTy, 2> &RangeUses = Uses[M->Range->Id];
           if (RangeUses.empty() || RangeUses.back().Leaf != L)
             RangeUses.push_back({L});
@@ -1134,11 +1310,16 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
   // moves them yet, so a replay whose relocation has moved a capture is
   // declined.
   for (TaskGraphNode *Node : Graph.leaves())
-    for (auto [I, S] : llvm::enumerate(argsOf(Node)))
-      if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get()))
-        if (argBegin(Node, static_cast<uint32_t>(I)) !=
-            M->Range->begin() + M->Offset)
+    for (auto [I, S] : llvm::enumerate(argsOf(Node))) {
+      const uint32_t Arg = static_cast<uint32_t>(I);
+      if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
+        if (argBegin(Node, Arg) != M->Range->begin() + M->Offset)
           return false;
+      } else if (const auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get())) {
+        if (argBase(Node, Arg) != A->PtrRange->begin() + A->Offset)
+          return false;
+      }
+    }
 
   // Set before acquiring anything, so that the ranges acquired before a failure
   // are released.
@@ -1181,6 +1362,9 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
     }
   }
 
+  if (!stageTaskGraphAttachments(Device, Graph))
+    return false;
+
   // A range a leaf copies while a leaf nothing orders with it uses the range
   // has to go to the host, but only when the copy runs: a range mapped outside
   // the graph has none of its implicit copies this replay.
@@ -1209,10 +1393,15 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
 }
 
 void TaskGraphPlanner::releaseTaskGraphMappings(DeviceTy &Device,
-                                                TaskGraphTy &Graph) {
+                                                TaskGraphTy &Graph,
+                                                bool Replayed) {
   if (!Graph.Plan.MappingsHeld)
     return;
   Graph.Plan.MappingsHeld = false;
+  // A declined replay may not have reached staging, so it has no host bytes
+  // to restore.
+  if (Replayed)
+    restoreTaskGraphAttachments(Graph);
   for (TaskGraphRangeTy &Range : Graph.Plan.Ranges)
     releaseRange(Device, Range);
 }
@@ -1251,8 +1440,9 @@ bool llvm::omp::target::acquireTaskGraphMappings(DeviceTy &Device,
 }
 
 void llvm::omp::target::releaseTaskGraphMappings(DeviceTy &Device,
-                                                 TaskGraphTy &Graph) {
-  TaskGraphPlanner::releaseTaskGraphMappings(Device, Graph);
+                                                 TaskGraphTy &Graph,
+                                                 bool Replayed) {
+  TaskGraphPlanner::releaseTaskGraphMappings(Device, Graph, Replayed);
 }
 
 void llvm::omp::target::beginTaskGraphReplay(TaskGraphTy &Graph) {

@@ -79,6 +79,21 @@ class TaskGraphDebugDump {
       OS << ")\n";
       break;
     }
+    case TaskGraphArgBaseTy::KindTy::Attach: {
+      const auto *A = cast<TaskGraphAttachArgTy>(Arg);
+      OS << "attach (ptr-range: " << A->PtrRange->getId()
+         << ", offset: " << A->Offset << ", size: " << A->Size
+         << ", ptee-range: " << A->PteeRange->getId()
+         << ", ptee-offset: " << A->PteeOffset
+         << ", staging-offset: " << A->StagingOffset;
+      if (Resolved)
+        OS << (A->Enabled ? ", enabled" : ", disabled");
+      OS << ")\n";
+      break;
+    }
+    case TaskGraphArgBaseTy::KindTy::NoTargetAttach:
+      OS << "no-target-attach\n";
+      break;
     case TaskGraphArgBaseTy::KindTy::FirstPrivate: {
       const auto *F = cast<TaskGraphFirstPrivateArgTy>(Arg);
       OS << "firstprivate (base-offset: " << F->BaseOffset
@@ -98,6 +113,9 @@ class TaskGraphDebugDump {
   void dumpOp(size_t I, const TaskGraphOpTy &Op, int Indent = 0) {
     OS.indent(Indent) << I << ": ";
     switch (Op.Kind) {
+    case TaskGraphOpTy::KindTy::Attach:
+      OS << "attach";
+      break;
     case TaskGraphOpTy::KindTy::PrivateInit:
       OS << "private-init";
       break;
@@ -193,6 +211,8 @@ public:
     if (Resolved)
       OS << ", device ptr: " << G.Plan.getPrivateBlock();
     OS << "\n\n";
+    OS << "attach staging buffer size: " << G.Plan.attachStaging().size()
+       << "\n\n";
     OS << "Graph " << (void *)&G << ":\n";
     dumpLeaf(G.Plan, G.getRoot());
   }

@@ -58,7 +58,10 @@ bool acquireTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
 
 /// Drop the hold references acquireTaskGraphMappings took, and remove the
 /// mappings the graph created that its maps did not ask to outlive it.
-void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
+/// \p Replayed is false for a declined replay, which moved no data and so has
+/// no attached pointers to restore.
+void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph,
+                              bool Replayed = true);
 
 /// Releases a graph's mappings unless the acquisition reaches the point of
 /// handing the graph to the backend, which then releases them once the graph
@@ -69,7 +72,7 @@ public:
       : Device(Device), Graph(Graph) {}
   ~TaskGraphMappingsGuard() {
     if (Armed)
-      releaseTaskGraphMappings(Device, Graph);
+      releaseTaskGraphMappings(Device, Graph, /*Replayed=*/false);
   }
 
   /// Hand the hold to the replay.
