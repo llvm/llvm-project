@@ -1921,7 +1921,8 @@ PreservedAnalyses PGOInstrumentationGen::run(Module &M,
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA = PreservedAnalyses::none();
-  // GlobalsAA is only invalidated when explicitly abandoned.
+  // GlobalsAA is only invalidated when explicitly abandoned, because it's
+  // stateless and survives PreservedAnalyses::none().
   PA.abandon<GlobalsAA>();
   return PA;
 }
