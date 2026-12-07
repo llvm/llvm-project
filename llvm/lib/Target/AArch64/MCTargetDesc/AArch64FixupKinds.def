@@ -6,9 +6,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-// Note: no include guard desired
+// Note: no include guard desired.
 
 // AARCH64_FIXUP_KIND(Name, Def, Offset, BitSize)
+// Def is used as optional initializer for the enum value and is only used to
+// set the value of the first kind to FirstTargetFixupKind.
 
 // A 21-bit pc-relative immediate inserted into an ADR instruction.
 AARCH64_FIXUP_KIND(pcrel_adr_imm21, = FirstTargetFixupKind, 0, 32)
@@ -32,7 +34,7 @@ AARCH64_FIXUP_KIND(ldst_imm12_scale16,, 10, 12)
 // generates relocations directly when necessary.
 AARCH64_FIXUP_KIND(ldr_pcrel_imm19,, 5, 19)
 
-// FIXME: comment
+// The 16-bit immediate of a movz, movn, or movk instruction.
 AARCH64_FIXUP_KIND(movw,, 5, 16)
 
 // The high 9 bits of a 11-bit pc-relative immediate.
