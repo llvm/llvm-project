@@ -1096,44 +1096,44 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  6      12    0.50    *      *            adcq	%rsi, (%rax)
 # CHECK-NEXT:  6      12    0.50    *      *            lock		adcq	%rsi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   adcq	(%rax), %rdi
-# CHECK-NEXT:  1      1     0.33                        addb	$7, %al
-# CHECK-NEXT:  1      1     0.33                        addb	$7, %dil
+# CHECK-NEXT:  1      1     0.17                        addb	$7, %al
+# CHECK-NEXT:  1      1     0.17                        addb	$7, %dil
 # CHECK-NEXT:  4      13    0.50    *      *            addb	$7, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		addb	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        addb	%sil, %dil
+# CHECK-NEXT:  1      1     0.17                        addb	%sil, %dil
 # CHECK-NEXT:  4      13    0.50    *      *            addb	%sil, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		addb	%sil, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   addb	(%rax), %dil
-# CHECK-NEXT:  1      1     0.33                        addw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        addw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        addw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        addw	$511, %di
 # CHECK-NEXT:  4      12    0.67    *      *            addw	$511, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addw	$511, (%rax)
-# CHECK-NEXT:  1      1     0.33                        addw	$7, %di
+# CHECK-NEXT:  1      1     0.17                        addw	$7, %di
 # CHECK-NEXT:  4      12    0.67    *      *            addw	$7, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addw	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        addw	%si, %di
+# CHECK-NEXT:  1      1     0.17                        addw	%si, %di
 # CHECK-NEXT:  4      12    0.67    *      *            addw	%si, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addw	%si, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   addw	(%rax), %di
-# CHECK-NEXT:  1      1     0.33                        addl	$665536, %eax
-# CHECK-NEXT:  1      1     0.33                        addl	$665536, %edi
+# CHECK-NEXT:  1      1     0.17                        addl	$665536, %eax
+# CHECK-NEXT:  1      1     0.17                        addl	$665536, %edi
 # CHECK-NEXT:  4      12    0.67    *      *            addl	$665536, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addl	$665536, (%rax)
-# CHECK-NEXT:  1      1     0.33                        addl	$7, %edi
+# CHECK-NEXT:  1      1     0.17                        addl	$7, %edi
 # CHECK-NEXT:  4      12    0.67    *      *            addl	$7, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addl	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        addl	%esi, %edi
+# CHECK-NEXT:  1      1     0.17                        addl	%esi, %edi
 # CHECK-NEXT:  4      12    0.67    *      *            addl	%esi, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addl	%esi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   addl	(%rax), %edi
-# CHECK-NEXT:  1      1     0.33                        addq	$665536, %rax
-# CHECK-NEXT:  1      1     0.33                        addq	$665536, %rdi
+# CHECK-NEXT:  1      1     0.17                        addq	$665536, %rax
+# CHECK-NEXT:  1      1     0.17                        addq	$665536, %rdi
 # CHECK-NEXT:  4      12    0.67    *      *            addq	$665536, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addq	$665536, (%rax)
 # CHECK-NEXT:  0      1     0.00                        addq	$7, %rdi
 # CHECK-NEXT:  4      12    0.67    *      *            addq	$7, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addq	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        addq	%rsi, %rdi
+# CHECK-NEXT:  1      1     0.17                        addq	%rsi, %rdi
 # CHECK-NEXT:  4      12    0.67    *      *            addq	%rsi, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		addq	%rsi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   addq	(%rax), %rdi
@@ -1145,8 +1145,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  4      13    0.50    *      *            andb	%sil, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		andb	%sil, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   andb	(%rax), %dil
-# CHECK-NEXT:  1      1     0.33                        andw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        andw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        andw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        andw	$511, %di
 # CHECK-NEXT:  4      12    0.67    *      *            andw	$511, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		andw	$511, (%rax)
 # CHECK-NEXT:  1      2     0.17                        andw	$7, %di
@@ -1266,35 +1266,35 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  1      1     0.33                        cqto
 # CHECK-NEXT:  0      1     0.00                  U     clc
 # CHECK-NEXT:  2      3     0.33                  U     cld
-# CHECK-NEXT:  1      1     0.33                  U     cmc
-# CHECK-NEXT:  1      1     0.33                        cmpb	$7, %al
-# CHECK-NEXT:  1      1     0.33                        cmpb	$7, %dil
+# CHECK-NEXT:  1      1     0.17                  U     cmc
+# CHECK-NEXT:  1      1     0.17                        cmpb	$7, %al
+# CHECK-NEXT:  1      1     0.17                        cmpb	$7, %dil
 # CHECK-NEXT:  2      6     0.33    *                   cmpb	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpb	%sil, %dil
+# CHECK-NEXT:  1      1     0.17                        cmpb	%sil, %dil
 # CHECK-NEXT:  2      6     0.33    *                   cmpb	%sil, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   cmpb	(%rax), %dil
-# CHECK-NEXT:  1      1     0.33                        cmpw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        cmpw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        cmpw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        cmpw	$511, %di
 # CHECK-NEXT:  2      6     0.33    *                   cmpw	$511, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpw	$7, %di
+# CHECK-NEXT:  1      1     0.17                        cmpw	$7, %di
 # CHECK-NEXT:  2      6     0.33    *                   cmpw	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpw	%si, %di
+# CHECK-NEXT:  1      1     0.17                        cmpw	%si, %di
 # CHECK-NEXT:  2      6     0.33    *                   cmpw	%si, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   cmpw	(%rax), %di
-# CHECK-NEXT:  1      1     0.33                        cmpl	$665536, %eax
-# CHECK-NEXT:  1      1     0.33                        cmpl	$665536, %edi
+# CHECK-NEXT:  1      1     0.17                        cmpl	$665536, %eax
+# CHECK-NEXT:  1      1     0.17                        cmpl	$665536, %edi
 # CHECK-NEXT:  2      6     0.33    *                   cmpl	$665536, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpl	$7, %edi
+# CHECK-NEXT:  1      1     0.17                        cmpl	$7, %edi
 # CHECK-NEXT:  2      6     0.33    *                   cmpl	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpl	%esi, %edi
+# CHECK-NEXT:  1      1     0.17                        cmpl	%esi, %edi
 # CHECK-NEXT:  2      6     0.33    *                   cmpl	%esi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   cmpl	(%rax), %edi
-# CHECK-NEXT:  1      1     0.33                        cmpq	$665536, %rax
-# CHECK-NEXT:  1      1     0.33                        cmpq	$665536, %rdi
+# CHECK-NEXT:  1      1     0.17                        cmpq	$665536, %rax
+# CHECK-NEXT:  1      1     0.17                        cmpq	$665536, %rdi
 # CHECK-NEXT:  2      6     0.33    *                   cmpq	$665536, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpq	$7, %rdi
+# CHECK-NEXT:  1      1     0.17                        cmpq	$7, %rdi
 # CHECK-NEXT:  2      6     0.33    *                   cmpq	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        cmpq	%rsi, %rdi
+# CHECK-NEXT:  1      1     0.17                        cmpq	%rsi, %rdi
 # CHECK-NEXT:  2      6     0.33    *                   cmpq	%rsi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   cmpq	(%rax), %rdi
 # CHECK-NEXT:  7      6     0.83    *             U     cmpsb	%es:(%rdi), (%rsi)
@@ -1314,13 +1314,13 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  6      12    0.67    *      *            cmpxchgq	%rcx, (%rbx)
 # CHECK-NEXT:  6      12    0.67    *      *            lock		cmpxchgq	%rcx, (%rbx)
 # CHECK-NEXT:  26     18    6.00                  U     cpuid
-# CHECK-NEXT:  1      1     0.33                        decb	%dil
+# CHECK-NEXT:  1      1     0.17                        decb	%dil
 # CHECK-NEXT:  4      13    0.50    *      *            decb	(%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		decb	(%rax)
-# CHECK-NEXT:  1      1     0.33                        decw	%di
+# CHECK-NEXT:  1      1     0.17                        decw	%di
 # CHECK-NEXT:  4      12    0.67    *      *            decw	(%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		decw	(%rax)
-# CHECK-NEXT:  1      1     0.33                        decl	%edi
+# CHECK-NEXT:  1      1     0.17                        decl	%edi
 # CHECK-NEXT:  4      12    0.67    *      *            decl	(%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		decl	(%rax)
 # CHECK-NEXT:  0      1     0.00                        decq	%rdi
@@ -1377,13 +1377,13 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  1      100   0.17                  U     inw	%dx, %ax
 # CHECK-NEXT:  1      100   0.17                  U     inl	$7, %eax
 # CHECK-NEXT:  1      100   0.17                  U     inl	%dx, %eax
-# CHECK-NEXT:  1      1     0.33                        incb	%dil
+# CHECK-NEXT:  1      1     0.17                        incb	%dil
 # CHECK-NEXT:  4      13    0.50    *      *            incb	(%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		incb	(%rax)
-# CHECK-NEXT:  1      1     0.33                        incw	%di
+# CHECK-NEXT:  1      1     0.17                        incw	%di
 # CHECK-NEXT:  4      12    0.67    *      *            incw	(%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		incw	(%rax)
-# CHECK-NEXT:  1      1     0.33                        incl	%edi
+# CHECK-NEXT:  1      1     0.17                        incl	%edi
 # CHECK-NEXT:  4      12    0.67    *      *            incl	(%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		incl	(%rax)
 # CHECK-NEXT:  0      1     0.00                        incq	%rdi
@@ -1395,7 +1395,7 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  1      100   0.17    *      *      U     int	$7
 # CHECK-NEXT:  1      100   0.17                  U     invlpg	(%rax)
 # CHECK-NEXT:  1      100   0.17                  U     invlpga
-# CHECK-NEXT:  1      1     0.33    *                   leave
+# CHECK-NEXT:  1      1     0.17    *                   leave
 # CHECK-NEXT:  1      100   0.17    *             U     lodsb	(%rsi), %al
 # CHECK-NEXT:  1      100   0.17    *             U     lodsw	(%rsi), %ax
 # CHECK-NEXT:  1      100   0.17    *             U     lodsl	(%rsi), %eax
@@ -1410,27 +1410,27 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  7      7     0.67    *      *      U     movsw	(%rsi), %es:(%rdi)
 # CHECK-NEXT:  7      7     0.67    *      *      U     movsl	(%rsi), %es:(%rdi)
 # CHECK-NEXT:  7      7     0.67    *      *      U     movsq	(%rsi), %es:(%rdi)
-# CHECK-NEXT:  1      1     0.33                        movsbw	%al, %di
-# CHECK-NEXT:  1      1     0.33                        movzbw	%al, %di
+# CHECK-NEXT:  1      1     0.17                        movsbw	%al, %di
+# CHECK-NEXT:  1      1     0.17                        movzbw	%al, %di
 # CHECK-NEXT:  2      6     0.33    *                   movsbw	(%rax), %di
 # CHECK-NEXT:  2      6     0.33    *                   movzbw	(%rax), %di
-# CHECK-NEXT:  1      1     0.33                        movsbl	%al, %edi
+# CHECK-NEXT:  1      1     0.17                        movsbl	%al, %edi
 # CHECK-NEXT:  1      0     0.17                        movzbl	%al, %edi
 # CHECK-NEXT:  1      6     0.33    *                   movsbl	(%rax), %edi
 # CHECK-NEXT:  1      4     0.33    *                   movzbl	(%rax), %edi
-# CHECK-NEXT:  1      1     0.33                        movsbq	%al, %rdi
+# CHECK-NEXT:  1      1     0.17                        movsbq	%al, %rdi
 # CHECK-NEXT:  1      0     0.17                        movzbq	%al, %rdi
 # CHECK-NEXT:  1      6     0.33    *                   movsbq	(%rax), %rdi
 # CHECK-NEXT:  1      4     0.33    *                   movzbq	(%rax), %rdi
-# CHECK-NEXT:  1      1     0.33                        movswl	%ax, %edi
-# CHECK-NEXT:  1      1     0.33                        movzwl	%ax, %edi
+# CHECK-NEXT:  1      1     0.17                        movswl	%ax, %edi
+# CHECK-NEXT:  1      1     0.17                        movzwl	%ax, %edi
 # CHECK-NEXT:  1      6     0.33    *                   movswl	(%rax), %edi
 # CHECK-NEXT:  1      4     0.33    *                   movzwl	(%rax), %edi
-# CHECK-NEXT:  1      1     0.33                        movswq	%ax, %rdi
-# CHECK-NEXT:  1      1     0.33                        movzwq	%ax, %rdi
+# CHECK-NEXT:  1      1     0.17                        movswq	%ax, %rdi
+# CHECK-NEXT:  1      1     0.17                        movzwq	%ax, %rdi
 # CHECK-NEXT:  1      6     0.33    *                   movswq	(%rax), %rdi
 # CHECK-NEXT:  1      4     0.33    *                   movzwq	(%rax), %rdi
-# CHECK-NEXT:  1      1     0.33                        movslq	%eax, %rdi
+# CHECK-NEXT:  1      1     0.17                        movslq	%eax, %rdi
 # CHECK-NEXT:  1      6     0.33    *                   movslq	(%rax), %rdi
 # CHECK-NEXT:  1      3     0.33                        mulb	%dil
 # CHECK-NEXT:  2      7     0.33    *                   mulb	(%rax)
@@ -1440,16 +1440,16 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  4      8     0.33    *                   mull	(%rax)
 # CHECK-NEXT:  2      4     0.33                        mulq	%rcx
 # CHECK-NEXT:  3      8     0.33    *                   mulq	(%rax)
-# CHECK-NEXT:  1      1     0.33                        negb	%dil
+# CHECK-NEXT:  1      1     0.17                        negb	%dil
 # CHECK-NEXT:  4      13    0.50    *      *            negb	(%r8)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		negb	(%r8)
-# CHECK-NEXT:  1      1     0.33                        negw	%si
+# CHECK-NEXT:  1      1     0.17                        negw	%si
 # CHECK-NEXT:  4      12    0.67    *      *            negw	(%r9)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		negw	(%r9)
-# CHECK-NEXT:  1      1     0.33                        negl	%edx
+# CHECK-NEXT:  1      1     0.17                        negl	%edx
 # CHECK-NEXT:  4      12    0.67    *      *            negl	(%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		negl	(%rax)
-# CHECK-NEXT:  1      1     0.33                        negq	%rcx
+# CHECK-NEXT:  1      1     0.17                        negq	%rcx
 # CHECK-NEXT:  4      12    0.67    *      *            negq	(%r10)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		negq	(%r10)
 # CHECK-NEXT:  0      1     0.00                        nop
@@ -1459,16 +1459,16 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  0      1     0.00                        nopl	(%r8)
 # CHECK-NEXT:  0      1     0.00                        nopq	%rdx
 # CHECK-NEXT:  0      1     0.00                        nopq	(%r9)
-# CHECK-NEXT:  1      1     0.33                        notb	%dil
+# CHECK-NEXT:  1      1     0.17                        notb	%dil
 # CHECK-NEXT:  4      13    0.50    *      *            notb	(%r8)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		notb	(%r8)
-# CHECK-NEXT:  1      1     0.33                        notw	%si
+# CHECK-NEXT:  1      1     0.17                        notw	%si
 # CHECK-NEXT:  4      12    0.67    *      *            notw	(%r9)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		notw	(%r9)
-# CHECK-NEXT:  1      1     0.33                        notl	%edx
+# CHECK-NEXT:  1      1     0.17                        notl	%edx
 # CHECK-NEXT:  4      12    0.67    *      *            notl	(%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		notl	(%rax)
-# CHECK-NEXT:  1      1     0.33                        notq	%rcx
+# CHECK-NEXT:  1      1     0.17                        notq	%rcx
 # CHECK-NEXT:  4      12    0.67    *      *            notq	(%r10)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		notq	(%r10)
 # CHECK-NEXT:  1      2     0.17                        orb	$7, %al
@@ -1479,8 +1479,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  4      13    0.50    *      *            orb	%sil, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		orb	%sil, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   orb	(%rax), %dil
-# CHECK-NEXT:  1      1     0.33                        orw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        orw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        orw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        orw	$511, %di
 # CHECK-NEXT:  4      12    0.67    *      *            orw	$511, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		orw	$511, (%rax)
 # CHECK-NEXT:  1      2     0.17                        orw	$7, %di
@@ -1812,50 +1812,50 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  1      3     0.33                        shrdq	$7, %rsi, %rdi
 # CHECK-NEXT:  5      12    0.50    *      *            shldq	$7, %rsi, (%rax)
 # CHECK-NEXT:  5      12    0.50    *      *            shrdq	$7, %rsi, (%rax)
-# CHECK-NEXT:  1      1     0.33                  U     stc
+# CHECK-NEXT:  1      1     0.17                  U     stc
 # CHECK-NEXT:  2      6     0.33                  U     std
 # CHECK-NEXT:  4      8     0.50           *      U     stosb	%al, %es:(%rdi)
 # CHECK-NEXT:  4      7     0.50           *      U     stosw	%ax, %es:(%rdi)
 # CHECK-NEXT:  4      7     0.50           *      U     stosl	%eax, %es:(%rdi)
 # CHECK-NEXT:  4      7     0.50           *      U     stosq	%rax, %es:(%rdi)
-# CHECK-NEXT:  1      1     0.33                        subb	$7, %al
-# CHECK-NEXT:  1      1     0.33                        subb	$7, %dil
+# CHECK-NEXT:  1      1     0.17                        subb	$7, %al
+# CHECK-NEXT:  1      1     0.17                        subb	$7, %dil
 # CHECK-NEXT:  4      13    0.50    *      *            subb	$7, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		subb	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        subb	%sil, %dil
+# CHECK-NEXT:  1      1     0.17                        subb	%sil, %dil
 # CHECK-NEXT:  4      13    0.50    *      *            subb	%sil, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		subb	%sil, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   subb	(%rax), %dil
-# CHECK-NEXT:  1      1     0.33                        subw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        subw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        subw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        subw	$511, %di
 # CHECK-NEXT:  4      12    0.67    *      *            subw	$511, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subw	$511, (%rax)
-# CHECK-NEXT:  1      1     0.33                        subw	$7, %di
+# CHECK-NEXT:  1      1     0.17                        subw	$7, %di
 # CHECK-NEXT:  4      12    0.67    *      *            subw	$7, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subw	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        subw	%si, %di
+# CHECK-NEXT:  1      1     0.17                        subw	%si, %di
 # CHECK-NEXT:  4      12    0.67    *      *            subw	%si, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subw	%si, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   subw	(%rax), %di
-# CHECK-NEXT:  1      1     0.33                        subl	$665536, %eax
-# CHECK-NEXT:  1      1     0.33                        subl	$665536, %edi
+# CHECK-NEXT:  1      1     0.17                        subl	$665536, %eax
+# CHECK-NEXT:  1      1     0.17                        subl	$665536, %edi
 # CHECK-NEXT:  4      12    0.67    *      *            subl	$665536, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subl	$665536, (%rax)
-# CHECK-NEXT:  1      1     0.33                        subl	$7, %edi
+# CHECK-NEXT:  1      1     0.17                        subl	$7, %edi
 # CHECK-NEXT:  4      12    0.67    *      *            subl	$7, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subl	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        subl	%esi, %edi
+# CHECK-NEXT:  1      1     0.17                        subl	%esi, %edi
 # CHECK-NEXT:  4      12    0.67    *      *            subl	%esi, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subl	%esi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   subl	(%rax), %edi
-# CHECK-NEXT:  1      1     0.33                        subq	$665536, %rax
-# CHECK-NEXT:  1      1     0.33                        subq	$665536, %rdi
+# CHECK-NEXT:  1      1     0.17                        subq	$665536, %rax
+# CHECK-NEXT:  1      1     0.17                        subq	$665536, %rdi
 # CHECK-NEXT:  4      12    0.67    *      *            subq	$665536, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subq	$665536, (%rax)
 # CHECK-NEXT:  0      1     0.00                        subq	$7, %rdi
 # CHECK-NEXT:  4      12    0.67    *      *            subq	$7, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subq	$7, (%rax)
-# CHECK-NEXT:  1      1     0.33                        subq	%rsi, %rdi
+# CHECK-NEXT:  1      1     0.17                        subq	%rsi, %rdi
 # CHECK-NEXT:  4      12    0.67    *      *            subq	%rsi, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		subq	%rsi, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   subq	(%rax), %rdi
@@ -1864,10 +1864,10 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  2      7     0.33    *                   testb	$7, (%rax)
 # CHECK-NEXT:  1      2     0.17                        testb	%sil, %dil
 # CHECK-NEXT:  2      7     0.33    *                   testb	%sil, (%rax)
-# CHECK-NEXT:  1      1     0.33                        testw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        testw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        testw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        testw	$511, %di
 # CHECK-NEXT:  2      7     0.33    *                   testw	$511, (%rax)
-# CHECK-NEXT:  1      1     0.33                        testw	$7, %di
+# CHECK-NEXT:  1      1     0.17                        testw	$7, %di
 # CHECK-NEXT:  2      7     0.33    *                   testw	$7, (%rax)
 # CHECK-NEXT:  1      2     0.17                        testw	%si, %di
 # CHECK-NEXT:  2      7     0.33    *                   testw	%si, (%rax)
@@ -1923,8 +1923,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  4      13    0.50    *      *            xorb	%sil, (%rax)
 # CHECK-NEXT:  4      13    0.50    *      *            lock		xorb	%sil, (%rax)
 # CHECK-NEXT:  2      6     0.33    *                   xorb	(%rax), %dil
-# CHECK-NEXT:  1      1     0.33                        xorw	$511, %ax
-# CHECK-NEXT:  1      1     0.33                        xorw	$511, %di
+# CHECK-NEXT:  1      1     0.17                        xorw	$511, %ax
+# CHECK-NEXT:  1      1     0.17                        xorw	$511, %di
 # CHECK-NEXT:  4      12    0.67    *      *            xorw	$511, (%rax)
 # CHECK-NEXT:  4      12    0.67    *      *            lock		xorw	$511, (%rax)
 # CHECK-NEXT:  1      2     0.17                        xorw	$7, %di
@@ -1980,7 +1980,7 @@ xorq (%rax), %rdi
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]
-# CHECK-NEXT: 270.67 357.67 266.67 314.67 266.67 314.67 194.00 194.00 225.67 225.67 225.67 127.67 127.67 127.67  -     12.25  12.25  13.75  13.75
+# CHECK-NEXT: 283.67 344.67 279.67 301.67 279.67 301.67 194.00 194.00 225.67 225.67 225.67 127.67 127.67 127.67  -     12.25  12.25  13.75  13.75
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   Instructions:
@@ -2041,44 +2041,44 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.67   0.33   0.67   0.33   0.67   0.33   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     adcq	%rsi, (%rax)
 # CHECK-NEXT: 0.67   0.33   0.67   0.33   0.67   0.33   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		adcq	%rsi, (%rax)
 # CHECK-NEXT: 0.33    -     0.33    -     0.33    -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     adcq	(%rax), %rdi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addb	$7, %al
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addb	$7, %dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addb	$7, %al
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addb	$7, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     addb	$7, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		addb	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addb	%sil, %dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addb	%sil, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     addb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		addb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     addb	(%rax), %dil
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	$511, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addw	$511, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addw	$511, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	$7, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	$7, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addw	$7, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addw	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	%si, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addw	%si, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addw	%si, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addw	%si, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     addw	(%rax), %di
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	$665536, %eax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	$665536, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	$665536, %eax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	$665536, %edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addl	$665536, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addl	$665536, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	$7, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	$7, %edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addl	$7, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addl	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	%esi, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addl	%esi, %edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addl	%esi, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addl	%esi, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     addl	(%rax), %edi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addq	$665536, %rax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addq	$665536, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addq	$665536, %rax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addq	$665536, %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addq	$665536, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addq	$665536, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     addq	$7, %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addq	$7, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addq	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     addq	%rsi, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     addq	%rsi, %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     addq	%rsi, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		addq	%rsi, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     addq	(%rax), %rdi
@@ -2090,8 +2090,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     andb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		andb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     andb	(%rax), %dil
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     andw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     andw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     andw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     andw	$511, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     andw	$511, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		andw	$511, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     andw	$7, %di
@@ -2211,35 +2211,35 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -      -     cqto
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     clc
 # CHECK-NEXT: 0.50   0.17   0.50   0.17   0.50   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cld
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmc
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpb	$7, %al
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpb	$7, %dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmc
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpb	$7, %al
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpb	$7, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpb	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpb	%sil, %dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpb	%sil, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpb	(%rax), %dil
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	$511, %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpw	$511, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	$7, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	$7, %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpw	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	%si, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpw	%si, %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpw	%si, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpw	(%rax), %di
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	$665536, %eax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	$665536, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	$665536, %eax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	$665536, %edi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpl	$665536, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	$7, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	$7, %edi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpl	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	%esi, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpl	%esi, %edi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpl	%esi, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpl	(%rax), %edi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	$665536, %rax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	$665536, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	$665536, %rax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	$665536, %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpq	$665536, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	$7, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	$7, %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpq	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	%rsi, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	%rsi, %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpq	%rsi, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     cmpq	(%rax), %rdi
 # CHECK-NEXT: 0.83   0.83   0.83   0.83   0.83   0.83    -      -     0.67   0.67   0.67    -      -      -      -      -      -      -      -     cmpsb	%es:(%rdi), (%rsi)
@@ -2259,13 +2259,13 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.83   0.17   0.83   0.17   0.83   0.17   0.50   0.50   0.67   0.67   0.67    -      -      -      -      -      -      -      -     cmpxchgq	%rcx, (%rbx)
 # CHECK-NEXT: 0.83   0.17   0.83   0.17   0.83   0.17   0.50   0.50   0.67   0.67   0.67    -      -      -      -      -      -      -      -     lock		cmpxchgq	%rcx, (%rbx)
 # CHECK-NEXT: 5.33   7.67   3.33   1.67   3.33   1.67   0.50   0.50    -      -      -     0.33   0.33   0.33    -     0.50   0.50    -      -     cpuid
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     decb	%dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     decb	%dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     decb	(%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		decb	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     decw	%di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     decw	%di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     decw	(%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		decw	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     decl	%edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     decl	%edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     decl	(%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		decl	(%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     decq	%rdi
@@ -2322,13 +2322,13 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     inw	%dx, %ax
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     inl	$7, %eax
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     inl	%dx, %eax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     incb	%dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     incb	%dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     incb	(%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		incb	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     incw	%di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     incw	%di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     incw	(%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		incw	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     incl	%edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     incl	%edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     incl	(%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		incl	(%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     incq	%rdi
@@ -2340,7 +2340,7 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     int	$7
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     invlpg	(%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     invlpga
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     leave
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     leave
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     lodsb	(%rsi), %al
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     lodsw	(%rsi), %ax
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     lodsl	(%rsi), %eax
@@ -2355,27 +2355,27 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.67   0.67   0.67   0.67   0.67   0.67   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     movsw	(%rsi), %es:(%rdi)
 # CHECK-NEXT: 0.67   0.67   0.67   0.67   0.67   0.67   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     movsl	(%rsi), %es:(%rdi)
 # CHECK-NEXT: 0.67   0.67   0.67   0.67   0.67   0.67   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     movsq	(%rsi), %es:(%rdi)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movsbw	%al, %di
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movzbw	%al, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movsbw	%al, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movzbw	%al, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movsbw	(%rax), %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movzbw	(%rax), %di
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movsbl	%al, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movsbl	%al, %edi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movzbl	%al, %edi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movsbl	(%rax), %edi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movzbl	(%rax), %edi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movsbq	%al, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movsbq	%al, %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movzbq	%al, %rdi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movsbq	(%rax), %rdi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movzbq	(%rax), %rdi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movswl	%ax, %edi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movzwl	%ax, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movswl	%ax, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movzwl	%ax, %edi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movswl	(%rax), %edi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movzwl	(%rax), %edi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movswq	%ax, %rdi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movzwq	%ax, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movswq	%ax, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movzwq	%ax, %rdi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movswq	(%rax), %rdi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movzwq	(%rax), %rdi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     movslq	%eax, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     movslq	%eax, %rdi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     movslq	(%rax), %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     mulb	%dil
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     mulb	(%rax)
@@ -2385,16 +2385,16 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     mull	(%rax)
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     mulq	%rcx
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     mulq	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     negb	%dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     negb	%dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     negb	(%r8)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		negb	(%r8)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     negw	%si
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     negw	%si
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     negw	(%r9)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		negw	(%r9)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     negl	%edx
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     negl	%edx
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     negl	(%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		negl	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     negq	%rcx
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     negq	%rcx
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     negq	(%r10)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		negq	(%r10)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     nop
@@ -2404,16 +2404,16 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     nopl	(%r8)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     nopq	%rdx
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     nopq	(%r9)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     notb	%dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     notb	%dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     notb	(%r8)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		notb	(%r8)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     notw	%si
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     notw	%si
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     notw	(%r9)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		notw	(%r9)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     notl	%edx
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     notl	%edx
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     notl	(%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		notl	(%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     notq	%rcx
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     notq	%rcx
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     notq	(%r10)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		notq	(%r10)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     orb	$7, %al
@@ -2424,8 +2424,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     orb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		orb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     orb	(%rax), %dil
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     orw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     orw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     orw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     orw	$511, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     orw	$511, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		orw	$511, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     orw	$7, %di
@@ -2757,50 +2757,50 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     shrdq	$7, %rsi, %rdi
 # CHECK-NEXT: 0.17   0.50   0.17   0.50   0.17   0.50   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     shldq	$7, %rsi, (%rax)
 # CHECK-NEXT: 0.17   0.50   0.17   0.50   0.17   0.50   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     shrdq	$7, %rsi, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     stc
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     stc
 # CHECK-NEXT: 0.50   0.17   0.50   0.17   0.50   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     std
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33   0.50   0.50    -      -      -     0.33   0.33   0.33    -      -      -      -      -     stosb	%al, %es:(%rdi)
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33   0.50   0.50    -      -      -     0.33   0.33   0.33    -      -      -      -      -     stosw	%ax, %es:(%rdi)
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33   0.50   0.50    -      -      -     0.33   0.33   0.33    -      -      -      -      -     stosl	%eax, %es:(%rdi)
 # CHECK-NEXT: 0.33   0.33   0.33   0.33   0.33   0.33   0.50   0.50    -      -      -     0.33   0.33   0.33    -      -      -      -      -     stosq	%rax, %es:(%rdi)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subb	$7, %al
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subb	$7, %dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subb	$7, %al
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subb	$7, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     subb	$7, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		subb	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subb	%sil, %dil
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subb	%sil, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     subb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		subb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     subb	(%rax), %dil
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	$511, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subw	$511, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subw	$511, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	$7, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	$7, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subw	$7, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subw	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	%si, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subw	%si, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subw	%si, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subw	%si, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     subw	(%rax), %di
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	$665536, %eax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	$665536, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	$665536, %eax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	$665536, %edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subl	$665536, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subl	$665536, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	$7, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	$7, %edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subl	$7, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subl	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	%esi, %edi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subl	%esi, %edi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subl	%esi, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subl	%esi, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     subl	(%rax), %edi
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subq	$665536, %rax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subq	$665536, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subq	$665536, %rax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subq	$665536, %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subq	$665536, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subq	$665536, (%rax)
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     subq	$7, %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subq	$7, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subq	$7, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     subq	%rsi, %rdi
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     subq	%rsi, %rdi
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     subq	%rsi, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		subq	%rsi, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     subq	(%rax), %rdi
@@ -2809,10 +2809,10 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     testb	$7, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     testb	%sil, %dil
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     testb	%sil, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	$511, %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     testw	$511, (%rax)
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	$7, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	$7, %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     testw	$7, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     testw	%si, %di
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     testw	%si, (%rax)
@@ -2868,8 +2868,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     xorb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17   0.50   0.50   0.33   0.33   0.33   0.33   0.33   0.33    -      -      -      -      -     lock		xorb	%sil, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -     0.33   0.33   0.33    -      -      -      -      -      -      -      -     xorb	(%rax), %dil
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     xorw	$511, %ax
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     xorw	$511, %di
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     xorw	$511, %ax
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     xorw	$511, %di
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     xorw	$511, (%rax)
 # CHECK-NEXT:  -     0.33    -     0.33    -     0.33   0.50   0.50   0.67   0.67   0.67   0.33   0.33   0.33    -      -      -      -      -     lock		xorw	$511, (%rax)
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     xorw	$7, %di

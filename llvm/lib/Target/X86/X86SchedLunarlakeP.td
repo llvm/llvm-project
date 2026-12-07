@@ -156,7 +156,7 @@ def : WriteRes<WriteAESDecEnc, [LNLPVPort00_01]> {
 defm : X86WriteRes<WriteAESDecEncLd, [LNLPVPort00_01, LNLPPort20_21_22], 11, [4, 7], 2>;
 defm : X86WriteResPairUnsupported<WriteAESIMC>;
 defm : X86WriteResPairUnsupported<WriteAESKeyGen>;
-def  : WriteRes<WriteALU, [LNLPPort01_03_05]>;
+def  : WriteRes<WriteALU, [LNLPPort00_01_02_03_04_05]>;
 def  : WriteRes<WriteALULd, [LNLPPort01_03_05, LNLPPort20_21_22]> {
   let Latency = 11;
 }
