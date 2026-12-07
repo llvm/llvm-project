@@ -45,6 +45,8 @@ from the [LLVM releases web site](https://llvm.org/releases/).
   `/debug /debugtype:cv,fixup` or `/debug /profile`. The stream is present even
   when there are no fixup records, and can be inspected with
   `llvm-pdbutil dump --fixups`.
+  The stream includes linker-generated import and export tables, delay-load
+  thunks and dispatchers, and x64 delay-dispatcher unwind table references.
 
 ### MinGW Improvements
 
