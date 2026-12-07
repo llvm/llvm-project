@@ -1,101 +1,96 @@
-.. title:: clang-tidy - modernize-use-scoped-lock
+```{title} clang-tidy - modernize-use-scoped-lock
+```
 
-modernize-use-scoped-lock
-=========================
+# modernize-use-scoped-lock
 
-Finds uses of ``std::lock_guard`` and suggests replacing them with C++17's
-alternative ``std::scoped_lock``.
+Finds uses of `std::lock_guard` and suggests replacing them with C++17's
+alternative `std::scoped_lock`.
 
-Fix-its are provided for single declarations of ``std::lock_guard`` and warning
-is emitted for multiple declarations of ``std::lock_guard`` or ``std::scoped_lock``
-that can be replaced with a single declaration of ``std::scoped_lock``.
+Fix-its are provided for single declarations of `std::lock_guard` and warning
+is emitted for multiple declarations of `std::lock_guard` or `std::scoped_lock`
+that can be replaced with a single declaration of `std::scoped_lock`.
 
-Examples
---------
+## Examples
 
-Single ``std::lock_guard`` declaration:
+Single `std::lock_guard` declaration:
 
-.. code-block:: c++
-
-  std::mutex M;
-  std::lock_guard<std::mutex> L(M);
-
+```c++
+std::mutex M;
+std::lock_guard<std::mutex> L(M);
+```
 
 Transforms to:
 
-.. code-block:: c++
+```c++
+std::mutex M;
+std::scoped_lock L(M);
+```
 
-  std::mutex M;
-  std::scoped_lock L(M);
+Single `std::lock_guard` declaration with `std::adopt_lock`:
 
-Single ``std::lock_guard`` declaration with ``std::adopt_lock``:
-
-.. code-block:: c++
-
-  std::mutex M;
-  std::lock(M);
-  std::lock_guard<std::mutex> L(M, std::adopt_lock);
-
+```c++
+std::mutex M;
+std::lock(M);
+std::lock_guard<std::mutex> L(M, std::adopt_lock);
+```
 
 Transforms to:
 
-.. code-block:: c++
-
-  std::mutex M;
-  std::lock(M);
-  std::scoped_lock L(std::adopt_lock, M);
+```c++
+std::mutex M;
+std::lock(M);
+std::scoped_lock L(std::adopt_lock, M);
+```
 
 Multiple consecutive lock declarations only emit warnings:
 
-.. code-block:: c++
+```c++
+std::mutex M1, M2;
+std::lock(M1, M2);
+std::lock_guard Lock1(M1, std::adopt_lock); // warning: use single 'std::scoped_lock' instead of multiple locks
+std::scoped_lock<std::mutex> Lock2(M2, std::adopt_lock); // note: additional 'std::scoped_lock' declared here
+```
 
-  std::mutex M1, M2;
-  std::lock(M1, M2);
-  std::lock_guard Lock1(M1, std::adopt_lock); // warning: use single 'std::scoped_lock' instead of multiple locks
-  std::scoped_lock<std::mutex> Lock2(M2, std::adopt_lock); // note: additional 'std::scoped_lock' declared here
+## Limitations
 
+The check will not emit warnings if `std::lock_guard` is used implicitly via
+`template` parameter:
 
-Limitations
------------
+```c++
+template <template <typename> typename Lock>
+void TemplatedLock() {
+  std::mutex M;
+  Lock<std::mutex> L(M); // no warning
+}
 
-The check will not emit warnings if ``std::lock_guard`` is used implicitly via
-``template`` parameter:
+void instantiate() {
+  TemplatedLock<std::lock_guard>();
+}
+```
 
-.. code-block:: c++
+## Options
 
-  template <template <typename> typename Lock>
-  void TemplatedLock() {
-    std::mutex M;
-    Lock<std::mutex> L(M); // no warning
-  }
+```{option} WarnOnSingleLocks
+When `true`, the check will warn on single `std::lock_guard` declarations.
+Set this option to `false` if you want to get warnings only on multiple
+`std::lock_guard` declarations that can be replaced with a single
+`std::scoped_lock`. Default is `true`.
+```
 
-  void instantiate() {
-    TemplatedLock<std::lock_guard>();
-  }
+````{option} WarnOnUsingAndTypedef
+When `true`, the check will emit warnings if `std::lock_guard` is used
+in `using` or `typedef` context.
 
+```c++
+template <typename T>
+using Lock = std::lock_guard<T>; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
 
-Options
--------
+using LockMutex = std::lock_guard<std::mutex>; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
 
-.. option:: WarnOnSingleLocks
+typedef std::lock_guard<std::mutex> LockDef; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
 
-  When `true`, the check will warn on single ``std::lock_guard`` declarations.
-  Set this option to `false` if you want to get warnings only on multiple
-  ``std::lock_guard`` declarations that can be replaced with a single
-  ``std::scoped_lock``. Default is `true`.
+using std::lock_guard; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
+```
 
-.. option:: WarnOnUsingAndTypedef
-
-  When `true`, the check will emit warnings if ``std::lock_guard`` is used
-  in ``using`` or ``typedef`` context. Default is `true`.
-
-  .. code-block:: c++
-
-    template <typename T>
-    using Lock = std::lock_guard<T>; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
-
-    using LockMutex = std::lock_guard<std::mutex>; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
-
-    typedef std::lock_guard<std::mutex> LockDef; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
-
-    using std::lock_guard; // warning: use 'std::scoped_lock' instead of 'std::lock_guard'
+Default is `true`.
+````
