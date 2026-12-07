@@ -66,6 +66,9 @@ static void __kmp_init_node(kmp_depnode_t *node, bool on_stack) {
 #ifdef KMP_SUPPORT_GRAPH_OUTPUT
   node->dn.id = KMP_ATOMIC_INC(&kmp_node_id_seed);
 #endif
+#if OMP_TASKGRAPH_EXPERIMENTAL
+  node->dn.set_membership = nullptr;
+#endif
 #if USE_ITT_BUILD && USE_ITT_NOTIFY
   __itt_sync_create(node, "OMP task dep node", NULL, 0);
 #endif
@@ -177,7 +180,12 @@ static kmp_dephash_t *__kmp_dephash_create(kmp_info_t *thread,
 
 static kmp_dephash_entry *__kmp_dephash_find(kmp_info_t *thread,
                                              kmp_dephash_t **hash,
-                                             kmp_intptr_t addr) {
+                                             kmp_intptr_t addr
+#if OMP_TASKGRAPH_EXPERIMENTAL
+                                             ,
+                                             bool taskgraph_p
+#endif
+) {
   kmp_dephash_t *h = *hash;
   if (h->nelements != 0 && h->nconflicts / h->size >= 1) {
     *hash = __kmp_dephash_extend(thread, h);
@@ -207,7 +215,12 @@ static kmp_dephash_entry *__kmp_dephash_find(kmp_info_t *thread,
     entry->last_set = NULL;
     entry->prev_set = NULL;
     entry->last_flag = 0;
-    entry->mtx_lock = NULL;
+#if OMP_TASKGRAPH_EXPERIMENTAL
+    if (taskgraph_p)
+      entry->set_num = -1;
+    else
+#endif
+      entry->mtx_lock = NULL;
     entry->next_in_bucket = h->buckets[bucket];
     h->buckets[bucket] = entry;
     h->nelements++;
@@ -479,7 +492,7 @@ static inline kmp_int32
 __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
                    bool dep_barrier, kmp_int32 ndeps,
                    kmp_depend_info_t *dep_list, kmp_task_t *task,
-                   bool filter = true) {
+                   kmp_int32 &next_mutex_set, bool filter = true) {
   KA_TRACE(30, ("__kmp_process_deps<%s>: T#%d processing %d dependences : "
                 "dep_barrier = %d, filter = %d\n",
                 T::name, gtid, ndeps, dep_barrier, filter));
@@ -492,8 +505,13 @@ __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
     if (filter && dep->base_addr == 0)
       continue; // skip filtered entries
 
+#if OMP_TASKGRAPH_EXPERIMENTAL
+    kmp_dephash_entry_t *info =
+        __kmp_dephash_find(thread, hash, dep->base_addr, !T::rc);
+#else
     kmp_dephash_entry_t *info =
         __kmp_dephash_find(thread, hash, dep->base_addr);
+#endif
     kmp_depnode_t *last_out = info->last_out;
     kmp_depnode_list_t *last_set = info->last_set;
     kmp_depnode_list_t *prev_set = info->prev_set;
@@ -557,7 +575,7 @@ __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
       }
       // check if we are processing MTX dependency
       if (dep->flag == KMP_DEP_MTX) {
-        T::mutex_dep(thread, info, node);
+        T::mutex_dep(thread, info, node, next_mutex_set);
       }
     }
   }
@@ -579,7 +597,7 @@ struct normal_deps {
   static kmp_depnode_t *ref(kmp_depnode_t *node);
   static void deref(kmp_info_t *thread, kmp_depnode_t *node);
   static void mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
-                        kmp_depnode_t *node);
+                        kmp_depnode_t *node, kmp_int32 &next_mutex_set);
 };
 
 kmp_int32 normal_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
@@ -603,7 +621,7 @@ void normal_deps::deref(kmp_info_t *thread, kmp_depnode_t *node) {
 }
 
 void normal_deps::mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
-                            kmp_depnode_t *node) {
+                            kmp_depnode_t *node, kmp_int32 &next_mutex_set) {
   if (info->mtx_lock == NULL) {
     info->mtx_lock = (kmp_lock_t *)__kmp_allocate(sizeof(kmp_lock_t));
     __kmp_init_lock(info->mtx_lock);
@@ -640,9 +658,8 @@ struct taskgraph_deps {
                                   kmp_depnode_list_t *plist);
   static kmp_depnode_t *ref(kmp_depnode_t *node) { return node; }
   static void deref(kmp_info_t *thread, kmp_depnode_t *node) {}
-  // Mutually exclusive sets are not recorded yet.
   static void mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
-                        kmp_depnode_t *node) {}
+                        kmp_depnode_t *node, kmp_int32 &next_mutex_set);
 };
 
 kmp_int32 taskgraph_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
@@ -656,6 +673,17 @@ kmp_int32 taskgraph_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
                                          kmp_task_t *task, kmp_depnode_t *node,
                                          kmp_depnode_list_t *plist) {
   return __kmp_taskgraph_add_dep(thread, node, plist);
+}
+
+void taskgraph_deps::mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
+                               kmp_depnode_t *node, kmp_int32 &next_mutex_set) {
+  if (info->set_num == -1) {
+    info->set_num = next_mutex_set++;
+  }
+  if (!node->dn.set_membership) {
+    node->dn.set_membership = __kmp_bitset_alloc(thread, 64);
+  }
+  __kmp_bitset_set(node->dn.set_membership, info->set_num);
 }
 
 #endif
@@ -860,6 +888,7 @@ __kmp_taskgraph_free_built_region_deps(kmp_info_t *thread,
   switch (region->type) {
   case TASKGRAPH_REGION_PARALLEL:
   case TASKGRAPH_REGION_SEQUENTIAL:
+  case TASKGRAPH_REGION_EXCLUSIVE:
   case TASKGRAPH_REGION_IRREDUCIBLE:
     for (kmp_int32 k = 0; k < region->inner.num_children; k++)
       __kmp_taskgraph_free_built_region_deps(thread, region->inner.children[k]);
@@ -1115,6 +1144,12 @@ static void __kmp_taskgraph_region_doms(kmp_taskgraph_region_t **order,
   }
 }
 
+static bool __kmp_taskgraph_region_mutex_p(kmp_taskgraph_region_t *reg) {
+  if (reg->type == TASKGRAPH_REGION_NODE)
+    return reg->mutexset != nullptr;
+  return false;
+}
+
 // This function collapses graph regions with forms like this:
 //
 //  1.    A(pp)    2.        A               3.     A(pp)
@@ -1198,6 +1233,7 @@ static bool __kmp_taskgraph_collapse_par_exclusive(
     kmp_taskgraph_region_dep_t *par_succs = nullptr;
     kmp_taskgraph_region_dep_t *par_preds = nullptr;
     kmp_int32 preds_for_pp = 0;
+    bool any_mutex_p = false;
     for (kmp_taskgraph_region_dep_t *pred = region->predecessors; pred;
          pred = pred->next) {
       kmp_taskgraph_region_t *pred_region = pred->region;
@@ -1210,17 +1246,23 @@ static bool __kmp_taskgraph_collapse_par_exclusive(
         continue;
       TGDBG("counting pred region: %p (%s)\n", pred_region,
             __kmp_taskgraph_region_type_name(pred_region->type));
-      if (pred_region->predecessors->region == pp->region)
+      if (pred_region->predecessors->region == pp->region) {
         ++preds_for_pp;
+        if (__kmp_taskgraph_region_mutex_p(pred_region))
+          any_mutex_p = true;
+      }
     }
     TGDBG("found %d preds for pp region %p\n", preds_for_pp, pp->region);
     if (preds_for_pp < 2)
       continue;
+    kmp_taskgraph_region_type region_type =
+        any_mutex_p ? TASKGRAPH_REGION_EXCLUSIVE : TASKGRAPH_REGION_PARALLEL;
     auto *par_region = __kmp_taskgraph_region_alloc(
-        thread, taskgraph, alloc_chain, TASKGRAPH_REGION_PARALLEL, preds_for_pp,
-        parent);
+        thread, taskgraph, alloc_chain, region_type, preds_for_pp, parent);
     changed = true;
-    TGDBG("allocated parallel region: %p\n", par_region);
+    TGDBG("allocated %s region: %p\n",
+          region_type == TASKGRAPH_REGION_EXCLUSIVE ? "exclusive" : "parallel",
+          par_region);
     kmp_taskgraph_region_dep_t *pred = region->predecessors;
     kmp_int32 level = -1;
     for (kmp_int32 i = 0; pred; pred = pred->next) {
@@ -1867,6 +1909,7 @@ static bool __kmp_taskgraph_rewrite_irreducible(
         kmp_taskgraph_region_dep_t *equal_deps_chain = nullptr;
 
         kmp_int32 same_preds_and_succs = 1;
+        bool any_mutex_p = __kmp_taskgraph_region_mutex_p(region);
         // Twins share a signature and so share a bucket, and a bucket lists
         // its members in increasing order, so starting at bucket_next[i]
         // visits exactly the candidates worth comparing, rather than every
@@ -1883,12 +1926,17 @@ static bool __kmp_taskgraph_rewrite_irreducible(
             same_preds_and_succs++;
             equal_deps_chain = __kmp_region_deplist_add(
                 thread, &taskgraph->recycled_deps, order[j], equal_deps_chain);
+            if (__kmp_taskgraph_region_mutex_p(order[j]))
+              any_mutex_p = true;
           }
         }
         if (same_preds_and_succs > 1) {
+          kmp_taskgraph_region_type region_type =
+              any_mutex_p ? TASKGRAPH_REGION_EXCLUSIVE
+                          : TASKGRAPH_REGION_PARALLEL;
           auto *par_region = __kmp_taskgraph_region_alloc(
-              thread, taskgraph, alloc_chain, TASKGRAPH_REGION_PARALLEL,
-              same_preds_and_succs, nullptr);
+              thread, taskgraph, alloc_chain, region_type, same_preds_and_succs,
+              nullptr);
           par_region->inner.children[0] = region;
           region->mark = TASKGRAPH_COMBINED;
           region->parent = par_region;
@@ -2112,6 +2160,310 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_build_regions(
   return entryregion;
 }
 
+/// Give every container region the union of its children's mutex sets, so that
+/// __kmp_taskgraph_find_exclusive_regions can ask what the members of an
+/// EXCLUSIVE region hold between them.  BITSIZE is the number of mutex sets in
+/// the graph, i.e. the width of the sets built here.
+
+static void __kmp_taskgraph_gather_mutex_sets(kmp_info_t *thread,
+                                              kmp_taskgraph_region_t *region,
+                                              kmp_size_t bitsize) {
+  switch (region->type) {
+  case TASKGRAPH_REGION_ENTRY:
+  case TASKGRAPH_REGION_EXIT:
+  case TASKGRAPH_REGION_WAIT:
+  case TASKGRAPH_REGION_NODE:
+    // A task node already carries its recorded set membership, and has no
+    // children to recurse into.
+    return;
+  // Every kind of container folds the same way: what its members hold between
+  // them does not depend on how it orders them, only on which of them there
+  // are.
+  case TASKGRAPH_REGION_SEQUENTIAL:
+  case TASKGRAPH_REGION_PARALLEL:
+  case TASKGRAPH_REGION_EXCLUSIVE:
+  case TASKGRAPH_REGION_IRREDUCIBLE: {
+    KMP_DEBUG_ASSERT(!region->mutexset);
+    kmp_bitset_t *combined = __kmp_bitset_alloc(thread, bitsize);
+    __kmp_bitset_clearall(combined);
+    for (kmp_int32 child = 0; child < region->inner.num_children; child++) {
+      __kmp_taskgraph_gather_mutex_sets(thread, region->inner.children[child],
+                                        bitsize);
+      if (region->inner.children[child]->mutexset)
+        __kmp_bitset_or(combined, combined,
+                        region->inner.children[child]->mutexset);
+    }
+    region->mutexset = combined;
+    return;
+  }
+  }
+}
+
+static int __kmp_popcount_cmp(const void *a, const void *b) {
+  const kmp_taskgraph_region_t *reg_a = *(kmp_taskgraph_region_t **)a;
+  const kmp_taskgraph_region_t *reg_b = *(kmp_taskgraph_region_t **)b;
+  kmp_int32 popc_a = 0, popc_b = 0;
+  if (reg_a->mutexset)
+    popc_a = __kmp_bitset_popcount(reg_a->mutexset);
+  if (reg_b->mutexset)
+    popc_b = __kmp_bitset_popcount(reg_b->mutexset);
+  if (popc_a > popc_b)
+    return -1;
+  else if (popc_a < popc_b)
+    return 1;
+  return 0;
+}
+
+/// Find "mutexinoutset" regions that can be represented without explicit
+// mutexes, i.e. using "TASKGRAPH_REGION_EXCLUSIVE".
+
+static void __kmp_taskgraph_find_exclusive_regions(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t **region_p) {
+  kmp_taskgraph_region_t *region = *region_p;
+  switch (region->type) {
+  case TASKGRAPH_REGION_ENTRY:
+  case TASKGRAPH_REGION_EXIT:
+  case TASKGRAPH_REGION_NODE:
+  case TASKGRAPH_REGION_WAIT:
+    break;
+  case TASKGRAPH_REGION_SEQUENTIAL:
+  case TASKGRAPH_REGION_PARALLEL:
+  // A carved irreducible region is a structural container: it has no mutex set
+  // of its own, but its children may, so recurse like the other containers.
+  case TASKGRAPH_REGION_IRREDUCIBLE: {
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      __kmp_taskgraph_find_exclusive_regions(thread, taskgraph, alloc_chain,
+                                             &region->inner.children[c]);
+    }
+    break;
+  }
+  case TASKGRAPH_REGION_EXCLUSIVE: {
+    qsort(region->inner.children, region->inner.num_children,
+          sizeof(kmp_taskgraph_region_t *), __kmp_popcount_cmp);
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      TGDBG("building tree: region mutexset = 0x%llx\n",
+            (unsigned long long)region->inner.children[c]->mutexset
+                ? region->inner.children[c]->mutexset->bits[0]
+                : 0);
+      region->inner.children[c]->mark = TASKGRAPH_UNMARKED;
+    }
+    kmp_bitset_t *conflicts =
+        __kmp_bitset_alloc(thread, region->mutexset->bitsize);
+    kmp_bitset_t *subsets_cover =
+        __kmp_bitset_alloc(thread, region->mutexset->bitsize);
+    __kmp_bitset_copy(conflicts, region->mutexset);
+    bool irregular = false;
+    kmp_int32 combined_children = 0;
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      kmp_bitset_t *candidate = region->inner.children[c]->mutexset;
+      if (__kmp_bitset_empty_p(candidate))
+        continue;
+      __kmp_bitset_clearall(subsets_cover);
+      bool found_subset = false;
+      bool other_overlaps = false;
+      for (kmp_int32 d = c + 1; d < region->inner.num_children; d++) {
+        // This could test for a subset in some cases, but that adds
+        // complication for later processing.  Maybe revisit later if it
+        // seems worthwhile.
+        // E.g. if we have deps like this:
+        //
+        // #pragma omp task depend(mutexinoutset: deps[0], deps[1]) { /*a*/ }
+        // #pragma omp task depend(mutexinoutset: deps[0]) { /*b*/ }
+        // #pragma omp task depend(mutexinoutset: deps[1]) { /*c*/ }
+        //
+        // This could be represented as:
+        //
+        // exclusive {
+        //   node: a
+        //   parallel {
+        //     node: b
+        //     node: c
+        //   }
+        // }
+        //
+        // We're not doing that yet though.
+        if (__kmp_bitset_equal(candidate,
+                               region->inner.children[d]->mutexset)) {
+          found_subset = true;
+          __kmp_bitset_or(subsets_cover, subsets_cover,
+                          region->inner.children[d]->mutexset);
+        } else if (__kmp_bitset_intersect_p(
+                       candidate, region->inner.children[d]->mutexset)) {
+          other_overlaps = true;
+          break;
+        }
+      }
+      if (!found_subset || other_overlaps)
+        continue;
+      if (!__kmp_bitset_equal(subsets_cover, candidate)) {
+        TGDBG("subsets cover: 0x%llx, candidate: 0x%llx\n",
+              (unsigned long long)subsets_cover->bits[0],
+              (unsigned long long)candidate->bits[0]);
+        irregular = true;
+        break;
+      }
+      for (kmp_int32 d = c + 1; d < region->inner.num_children; d++) {
+        if (region->inner.children[d]->mutexset_parent)
+          continue;
+        // As above wrt. subsets.
+        if (__kmp_bitset_equal(candidate,
+                               region->inner.children[d]->mutexset)) {
+          TGDBG("set index %d's parent to index %d\n", d, c);
+          region->inner.children[d]->mutexset_parent =
+              region->inner.children[c];
+          combined_children++;
+          __kmp_bitset_and_not(conflicts, conflicts, candidate);
+        }
+      }
+    }
+    TGDBG("irregular: %s\n", irregular ? "true" : "false");
+    TGDBG("final conflicts: 0x%llx\n", (unsigned long long)conflicts->bits[0]);
+    __kmp_bitset_free(thread, subsets_cover);
+    region->type = TASKGRAPH_REGION_PARALLEL;
+    if (!irregular && __kmp_bitset_empty_p(conflicts)) {
+      TGDBG("transforming exclusive region %p\n", region);
+      TGDBG("orig region children: %d\n", region->inner.num_children);
+      TGDBG("combined children: %d\n", combined_children);
+      if (region->inner.num_children == combined_children + 1) {
+        region->type = TASKGRAPH_REGION_EXCLUSIVE;
+      } else {
+        kmp_int32 par_elems = region->inner.num_children - combined_children;
+        auto *new_par = __kmp_taskgraph_region_alloc(
+            thread, taskgraph, alloc_chain, TASKGRAPH_REGION_PARALLEL,
+            par_elems, nullptr);
+        for (kmp_int32 c = region->inner.num_children - 1; c >= 0; c--) {
+          kmp_taskgraph_region_t *child = region->inner.children[c];
+          // Make mutex set into a circular list.
+          if (child->mutexset_parent && child->mark != TASKGRAPH_TEMP_MARK) {
+            if (!child->mutexset_parent->mutexset_parent) {
+              // child <-> parent
+              child->mutexset_parent->mutexset_parent = child;
+              child->mutexset_parent->mark = TASKGRAPH_TEMP_MARK;
+            } else {
+              kmp_taskgraph_region_t *parent = child->mutexset_parent;
+              child->mutexset_parent = parent->mutexset_parent;
+              parent->mutexset_parent = child;
+              parent->mark = TASKGRAPH_TEMP_MARK;
+            }
+          }
+        }
+        kmp_int32 idx = 0;
+        for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+          kmp_taskgraph_region_t *child = region->inner.children[c];
+          TGDBG("process child: %p\n", child);
+          if (child->mutexset_parent && child->mark != TASKGRAPH_COMBINED) {
+            kmp_int32 elems = 0;
+            kmp_taskgraph_region_t *next = child;
+            do {
+              elems++;
+              next = next->mutexset_parent;
+            } while (next != child);
+            TGDBG("make exclusive region with %d children\n", elems);
+            auto *excl_region = __kmp_taskgraph_region_alloc(
+                thread, taskgraph, alloc_chain, TASKGRAPH_REGION_EXCLUSIVE,
+                elems, nullptr);
+            kmp_int32 excl_child = 0;
+            next = child;
+            do {
+              excl_region->inner.children[excl_child++] = next;
+              next->mark = TASKGRAPH_COMBINED;
+              next = next->mutexset_parent;
+            } while (next != child);
+            KMP_ASSERT(excl_child == excl_region->inner.num_children);
+            new_par->inner.children[idx++] = excl_region;
+          } else if (!child->mutexset_parent) {
+            new_par->inner.children[idx++] = child;
+          }
+        }
+        TGDBG("idx=%d, supposed to be %d\n", idx, new_par->inner.num_children);
+        KMP_ASSERT(idx == new_par->inner.num_children);
+        *region_p = new_par;
+        region->mark = TASKGRAPH_DELETED;
+      }
+    }
+    __kmp_bitset_free(thread, conflicts);
+    break;
+  }
+  default:
+    KMP_ASSERT2(false, "unreachable");
+  }
+}
+
+/// Strip mutex sets from taskgraph region, except those needed at runtime.
+
+static kmp_int32
+__kmp_taskgraph_strip_mutex_sets(kmp_info_t *thread,
+                                 kmp_taskgraph_region_t *region,
+                                 bool in_exclusive = false) {
+  kmp_int32 mutexes_needed = 0;
+  switch (region->type) {
+  case TASKGRAPH_REGION_ENTRY:
+  case TASKGRAPH_REGION_EXIT:
+  case TASKGRAPH_REGION_WAIT:
+    KMP_ASSERT(!region->mutexset);
+    break;
+  case TASKGRAPH_REGION_NODE:
+    if (region->mutexset) {
+      if (in_exclusive) {
+        __kmp_bitset_free(thread, region->mutexset);
+        region->mutexset = nullptr;
+      } else {
+        // FIXME: This might be pessimistic -- the remaining mutex sets might
+        // have holes or duplicates.  We could compact them.
+        kmp_int32 m = region->mutexset->bitsize;
+        mutexes_needed = std::max(mutexes_needed, m);
+      }
+    }
+    break;
+  case TASKGRAPH_REGION_EXCLUSIVE: {
+    if (region->mutexset) {
+      __kmp_bitset_free(thread, region->mutexset);
+      region->mutexset = nullptr;
+    }
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      kmp_int32 m = __kmp_taskgraph_strip_mutex_sets(
+          thread, region->inner.children[c], true);
+      mutexes_needed = std::max(mutexes_needed, m);
+    }
+    break;
+  }
+  default: {
+    if (region->mutexset) {
+      __kmp_bitset_free(thread, region->mutexset);
+      region->mutexset = nullptr;
+    }
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      kmp_int32 m = __kmp_taskgraph_strip_mutex_sets(
+          thread, region->inner.children[c], in_exclusive);
+      mutexes_needed = std::max(mutexes_needed, m);
+    }
+  }
+  }
+  return mutexes_needed;
+}
+
+static void __kmp_taskgraph_exclusive_regions(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t **region_p,
+    kmp_int32 max_mutex) {
+  // No dependence in the graph was a mutexinoutset, so no node carries a mutex
+  // set and there is nothing here to do.  The gather would give each container
+  // an empty set only for the strip to free it again; no EXCLUSIVE region can
+  // exist to be rewritten, since one is built only where
+  // __kmp_taskgraph_region_mutex_p holds and that needs a node set; and the
+  // mutex count comes out zero either way.  Skipping is what keeps recording a
+  // wide graph off the gather's per-container walk.
+  if (max_mutex == 0) {
+    taskgraph->num_mutexes = 0;
+    return;
+  }
+  __kmp_taskgraph_gather_mutex_sets(thread, *region_p, max_mutex);
+  __kmp_taskgraph_find_exclusive_regions(thread, taskgraph, alloc_chain,
+                                         region_p);
+  taskgraph->num_mutexes = __kmp_taskgraph_strip_mutex_sets(thread, *region_p);
+}
+
 static const char *
 __kmp_taskgraph_region_type_name(kmp_taskgraph_region_type type) {
   switch (type) {
@@ -2125,6 +2477,8 @@ __kmp_taskgraph_region_type_name(kmp_taskgraph_region_type type) {
     return "wait";
   case TASKGRAPH_REGION_PARALLEL:
     return "parallel";
+  case TASKGRAPH_REGION_EXCLUSIVE:
+    return "exclusive";
   case TASKGRAPH_REGION_SEQUENTIAL:
     return "sequential";
   case TASKGRAPH_REGION_IRREDUCIBLE:
@@ -2184,13 +2538,27 @@ static void __kmp_dump_taskgraph_regions(FILE *f,
     fprintf(f, "%s node\n", __kmp_taskgraph_region_type_name(region->type));
     break;
   case TASKGRAPH_REGION_NODE:
-  case TASKGRAPH_REGION_WAIT:
-    fprintf(f, "%s: %p", __kmp_taskgraph_region_type_name(region->type),
-            region->task.node);
+  case TASKGRAPH_REGION_WAIT: {
+    char set_membership[40];
+    if (region->mutexset)
+      sprintf(set_membership, " [sets: 0x%llx]",
+              (unsigned long long)region->mutexset->bits[0]);
+    else
+      strcpy(set_membership, "");
+    fprintf(f, "%s: %p%s", __kmp_taskgraph_region_type_name(region->type),
+            region->task.node, set_membership);
     __kmp_dump_taskgraph_successors(f, parent, region);
     break;
+  }
   default: {
-    fprintf(f, "%s {\n", __kmp_taskgraph_region_type_name(region->type));
+    char set_membership[40];
+    if (region->mutexset)
+      sprintf(set_membership, " [sets: 0x%llx]",
+              (unsigned long long)region->mutexset->bits[0]);
+    else
+      strcpy(set_membership, "");
+    fprintf(f, "%s%s {\n", __kmp_taskgraph_region_type_name(region->type),
+            set_membership);
     for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
       __kmp_dump_taskgraph_regions(f, region->inner.children[c], indent + 2,
                                    region);
@@ -2237,6 +2605,7 @@ static void __kmp_dump_raw_taskgraph_regions(FILE *f, kmp_info *thd,
     int children = 0;
     if (region[r].type == TASKGRAPH_REGION_PARALLEL ||
         region[r].type == TASKGRAPH_REGION_SEQUENTIAL ||
+        region[r].type == TASKGRAPH_REGION_EXCLUSIVE ||
         region[r].type == TASKGRAPH_REGION_IRREDUCIBLE)
       children = region[r].inner.num_children;
     fprintf(
@@ -2427,6 +2796,59 @@ bool __kmp_taskgraph_trace() {
 //
 // This is particularly important for reductions, which won't work with the
 // "unstructured" irreducible region.
+//
+// The final region type is "exclusive", which arises for "mutexinoutset"
+// dependencies that are able to be abstracted away (we can't do this in all
+// cases: when we can't, we still use explicit mutexes).
+//
+// An example of this:
+//
+// #pragma omp taskgraph
+// {
+//   #pragma omp task depend(mutexinoutset: deps[0])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[1])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[0])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[1])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[0])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[1])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[0])
+//   { }
+//   #pragma omp task depend(mutexinoutset: deps[1])
+//   { }
+// }
+//
+// Results in this structure:
+//
+// parallel {
+//   exclusive {
+//     node: 0x5c0c5c571120
+//     node: 0x5c0c5c5710d0
+//     node: 0x5c0c5c571080
+//     node: 0x5c0c5c571030
+//   }
+//   exclusive {
+//     node: 0x5c0c5c5710f8
+//     node: 0x5c0c5c5710a8
+//     node: 0x5c0c5c571058
+//     node: 0x5c0c5c571008
+//   }
+// }
+//
+// The meaning of "exclusive" here is for each of the child regions (task
+// nodes in this case) to be executed in some unspecified order, one at a
+// time relative to the other regions in the structure.  E.g. a GPU
+// implementation could try to dynamically schedule tasks such that they fit
+// instantaneously-available execution resources.
+//
+// In cases where mutexes cannot be abstracted, each affected task node is
+// annotated with a set of mutexes that must be held while executing the task.
+// (Shown with [sets: 0xN] in dump output).
 
 kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
                                 kmp_taskdata_t *current_taskdata,
@@ -2460,6 +2882,7 @@ kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
   kmp_depnode_t *all_depnodes =
       (kmp_depnode_t *)((((intptr_t)all_depnodes_misaligned) + CACHE_LINE - 1) &
                         ~(CACHE_LINE - 1));
+  kmp_int32 next_mutex_set = 0;
 
   for (kmp_int32 i = 0; i < numnodes; i++) {
     int n_mtxs = 0;
@@ -2474,7 +2897,7 @@ kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
     if (!dep_all) {
       __kmp_process_deps<taskgraph_deps>(gtid, node, &hash, dep_barrier,
                                          nodes[i].ndeps, nodes[i].dep_list,
-                                         nodes[i].task);
+                                         nodes[i].task, next_mutex_set);
     } else {
       __kmp_process_dep_all<taskgraph_deps>(gtid, node, hash, dep_barrier,
                                             nodes[i].task);
@@ -2503,6 +2926,7 @@ kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
       initial_regions[i].next = nullptr;
     }
     kmp_depnode_t *depnode = &all_depnodes[i];
+    initial_regions[i].mutexset = depnode->dn.set_membership;
     for (kmp_depnode_list_t *succ = depnode->dn.successors; succ;
          succ = succ->next) {
       kmp_int32 succ_idx = succ->node - all_depnodes;
@@ -2629,6 +3053,9 @@ kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
       thread, taskgraph, alloc_chain, &initial_regions[entryregion],
       &initial_regions[exitregion]);
 
+  __kmp_taskgraph_exclusive_regions(thread, taskgraph, alloc_chain,
+                                    &root_region, next_mutex_set);
+
   *alloc_chain = nullptr;
 
   taskgraph->root = root_region;
@@ -2718,13 +3145,14 @@ static bool __kmp_check_deps(kmp_int32 gtid, kmp_depnode_t *node,
   // used to pack all npredecessors additions into a single atomic operation at
   // the end
   int npredecessors;
+  kmp_int32 next_mutex = 0;
 
   if (!dep_all) { // regular dependences
     npredecessors = __kmp_process_deps<normal_deps>(
-        gtid, node, hash, dep_barrier, ndeps, dep_list, task);
+        gtid, node, hash, dep_barrier, ndeps, dep_list, task, next_mutex);
     npredecessors += __kmp_process_deps<normal_deps>(
         gtid, node, hash, dep_barrier, ndeps_noalias, noalias_dep_list, task,
-        false);
+        next_mutex, false);
   } else { // omp_all_memory dependence
     npredecessors = __kmp_process_dep_all<normal_deps>(gtid, node, *hash,
                                                        dep_barrier, task);

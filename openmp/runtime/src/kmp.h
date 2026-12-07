@@ -2590,6 +2590,8 @@ struct kmp_depnode_list {
 struct kmp_taskgraph_node;
 struct kmp_taskgraph_region;
 struct kmp_taskgraph_record;
+
+struct kmp_bitset;
 #endif
 
 typedef struct kmp_base_depnode {
@@ -2603,6 +2605,9 @@ typedef struct kmp_base_depnode {
 #endif
   std::atomic<kmp_int32> npredecessors;
   std::atomic<kmp_int32> nrefs;
+#if OMP_TASKGRAPH_EXPERIMENTAL
+  struct kmp_bitset *set_membership;
+#endif
 } kmp_base_depnode_t;
 
 union KMP_ALIGN_CACHE kmp_depnode {
@@ -2617,7 +2622,14 @@ struct kmp_dephash_entry {
   kmp_depnode_list_t *last_set;
   kmp_depnode_list_t *prev_set;
   kmp_uint8 last_flag;
+#if OMP_TASKGRAPH_EXPERIMENTAL
+  union {
+    kmp_lock_t *mtx_lock; /* is referenced by depnodes w/mutexinoutset dep */
+    kmp_int32 set_num;
+  };
+#else
   kmp_lock_t *mtx_lock; /* is referenced by depnodes w/mutexinoutset dep */
+#endif
   kmp_dephash_entry_t *next_in_bucket;
 };
 
@@ -2681,6 +2693,7 @@ enum kmp_taskgraph_region_type {
   TASKGRAPH_REGION_NODE,
   TASKGRAPH_REGION_WAIT,
   TASKGRAPH_REGION_PARALLEL,
+  TASKGRAPH_REGION_EXCLUSIVE,
   TASKGRAPH_REGION_SEQUENTIAL,
   TASKGRAPH_REGION_IRREDUCIBLE
 };
@@ -2710,6 +2723,8 @@ typedef struct kmp_taskgraph_region {
   kmp_taskgraph_region_dep_t *predecessors = nullptr;
   // The next allocated block.
   struct kmp_taskgraph_region *alloc_chain;
+  struct kmp_bitset *mutexset = nullptr;
+  struct kmp_taskgraph_region *mutexset_parent = nullptr;
   enum kmp_taskgraph_region_type type;
   enum kmp_taskgraph_mark mark = TASKGRAPH_UNMARKED;
   kmp_int32 timestamp = 0;
@@ -2756,6 +2771,7 @@ typedef struct kmp_taskgraph_record {
   kmp_taskgraph_region_t *root = nullptr;
   kmp_taskgraph_region_t *alloc_root = nullptr;
   kmp_taskgraph_region_dep_t *recycled_deps = nullptr;
+  kmp_int32 num_mutexes = 0;
   // We need a taskgroup structure to keep track of recorded tasks.  This is
   // set to TRUE if the user requested "nogroup" on the taskgraph directive
   // (then we can avoid blocking at the end of the taskgraph region on replay,
