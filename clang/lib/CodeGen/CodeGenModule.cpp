@@ -3243,24 +3243,17 @@ CodeGenModule::getMostBaseClasses(const CXXRecordDecl *RD) {
 }
 
 namespace {
-/// Finds whether the template arguments of a function template instantiation,
-/// or of the class and function templates it is nested in, name an entity
-/// (class, enum, lambda closure type, function or template) defined in the
-/// main source file. Such an instantiation (ignoring unusual setups, and ODR
-/// equivalent definitions in multiple main files) can't be referenced or
-/// emitted by any other translation unit.
+/// Scan a template instantiation's arguments (direct and nested), detect
+/// whether they name an entity defined in the main source file. For the purpose
+/// of emitting `likely_module_local` hint on linkonce_odr linkage functions.
 class MainFileTemplateArgFinder {
   const SourceManager &SM;
   // Bound the walk over deeply nested template arguments.
   unsigned Budget = 128;
 
-  // Whether D is defined in the main file. A declaration alone (e.g.
-  // `struct Impl;` or `int f();`) doesn't count: the entity is defined
-  // elsewhere, and that translation unit can emit the same instantiations.
-  // A header declaring it first is fine, e.g. in the pimpl idiom other
-  // translation units see the class incomplete, so instantiations that need
-  // it complete (e.g. the destructor of std::unique_ptr<Impl>) are emitted
-  // only here.
+  // Whether D is defined in the main file. A forward declaration alone doesn't
+  // count, but a header declaration followed by main-file definition (pimpl
+  // pattern) does.
   bool inMainFile(const Decl *D) {
     if (const auto *TD = dyn_cast_if_present<TemplateDecl>(D))
       D = TD->getTemplatedDecl();
