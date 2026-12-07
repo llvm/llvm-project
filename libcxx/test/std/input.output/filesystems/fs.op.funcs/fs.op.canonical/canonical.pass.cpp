@@ -10,6 +10,9 @@
 // UNSUPPORTED: c++03, c++11, c++14
 // UNSUPPORTED: no-filesystem
 
+// canonical("") only reports an error since https://llvm.org/PR77170, and the fix lives in the dylib.
+// XFAIL: using-built-library-before-llvm-24
+
 // <filesystem>
 
 // path canonical(const path& p);
