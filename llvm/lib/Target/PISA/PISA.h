@@ -33,7 +33,7 @@ public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
 };
 
-ModulePass *createPISALegalizeCallsPass();
+ModulePass *createPISALegalizeCallsLegacyPass();
 ModulePass *createPISAVerifierPass();
 
 class PISAKernelByValArgsLoweringPass
