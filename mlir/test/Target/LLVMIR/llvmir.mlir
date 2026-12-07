@@ -1111,20 +1111,27 @@ llvm.func @ops(%arg0: f32, %arg1: f32, %arg2: i32, %arg3: i32) -> !llvm.struct<(
   llvm.return %10 : !llvm.struct<(f32, i32)>
 }
 
-// CHECK-LABEL: @gep
+// CHECK-LABEL: define void @gep(
+// CHECK-SAME: ptr %[[PTR:[0-9]+]], i64 %[[IDX:[0-9]+]], ptr %[[PTR2:[0-9]+]])
 llvm.func @gep(%ptr: !llvm.ptr, %idx: i64,
                %ptr2: !llvm.ptr) {
-  // CHECK: = getelementptr [12 x i8], ptr %{{.*}}, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP1:.*]] = getelementptr [12 x i8], ptr %[[PTR]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr i8, ptr %[[GEP1]], i64 4
   llvm.getelementptr %ptr[%idx, 1, 0] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(i32, struct<(i32, f32)>)>
-  // CHECK: = getelementptr inbounds [40 x i8], ptr %{{.*}}, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP2:.*]] = getelementptr inbounds [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr inbounds [4 x i8], ptr %[[GEP2]], i64 %[[IDX]]
   llvm.getelementptr inbounds %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr inbounds nuw [40 x i8], ptr %{{.*}}, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP3:.*]] = getelementptr inbounds nuw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr inbounds nuw [4 x i8], ptr %[[GEP3]], i64 %[[IDX]]
   llvm.getelementptr inbounds | nuw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr nusw [40 x i8], ptr %{{.*}}, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP4:.*]] = getelementptr nusw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr nusw [4 x i8], ptr %[[GEP4]], i64 %[[IDX]]
   llvm.getelementptr nusw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr nusw nuw [40 x i8], ptr %{{.*}}, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP5:.*]] = getelementptr nusw nuw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr nusw nuw [4 x i8], ptr %[[GEP5]], i64 %[[IDX]]
   llvm.getelementptr nusw | nuw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr nuw [40 x i8], ptr %{{.*}}, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP6:.*]] = getelementptr nuw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr nuw [4 x i8], ptr %[[GEP6]], i64 %[[IDX]]
   llvm.getelementptr nuw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
   llvm.return
 }
