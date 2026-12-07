@@ -506,9 +506,11 @@ enum class EmissionContext {
   /// the code computing their shapes) and constants, and the computations the
   /// loop depends on (typically its bounds) do not read memory (see
   /// `canEmitTeamsInTarget`). Generates the same nest as `NewDeviceTarget`
-  /// but *inside the existing target*, without creating a new one:
+  /// but *inside the existing target*, without creating a new one, and turns
+  /// the user's target into an SPMD kernel. The two modules differ in where
+  /// the loop bounds are computed. In the device module (the GPU kernel):
   ///
-  ///   omp.target kernel_type(generic) ... { // user's op, marked omp.combined
+  ///   omp.target kernel_type(spmd) map_entries(...) {  // user's op, combined
   ///     ...declarations (and code computing their shapes), constants...
   ///     omp.teams reduction(...) {          // omp.combined
   ///       omp.parallel private(...) {       // omp.composite
@@ -519,6 +521,25 @@ enum class EmissionContext {
   ///             omp.loop_nest (...) { ... }
   ///   } } } } }
   ///
+  /// In the host module (the host fallback, and the kernel launch), the bound
+  /// computations are repeated before the target and passed in as `host_eval`
+  /// operands, which the loop nest uses directly
+  /// (see hostEvaluateLoopBounds):
+  ///
+  ///   %lb, %ub, %step = ...                // cloned from the target body
+  ///   omp.target kernel_type(spmd) host_eval(%lb -> %hlb, %ub -> %hub,
+  ///                                          %step -> %hstep : ...)
+  ///                                map_entries(...) {
+  ///     ...
+  ///     omp.teams ... { omp.parallel ... { omp.distribute { omp.wsloop {
+  ///       omp.loop_nest (%i) = (%hlb) to (%hub) inclusive step (%hstep) {...}
+  ///
+  /// This is the form lowering produces for hand-written `!$omp target` +
+  /// `!$omp teams distribute parallel do`: `host_eval` exists only in the host
+  /// module, where translation computes the loop's trip count from it for
+  /// the kernel launch and passes the values to the host fallback; the GPU
+  /// kernel computes the bounds from its own data environment.
+  ///
   /// Why not just create a nested `omp.target`? OpenMP does not allow a target
   /// construct to be encountered inside a target region (unspecified in 4.5 /
   /// 5.0, prohibited since 5.1 except for reverse offload), and in practice the
@@ -526,15 +547,19 @@ enum class EmissionContext {
   ///
   /// The user's target op gets the `omp.combined` marker (a target whose only
   /// construct is a teams region must have it, as lowering does for
-  /// `!$omp target` + nested `!$omp teams`), but keeps its kernel type.
+  /// `!$omp target` + nested `!$omp teams`) and the `spmd` kernel type.
   ///
-  /// Why keep the user's target `generic` instead of upgrading it to `spmd`?
-  /// An `spmd` kernel needs host-evaluated loop bounds, but here the bounds
-  /// are computed inside the target region. LLVM's OpenMPOpt pass converts
-  /// such generic kernels to "Generic-SPMD" at -O1 and above, and the runtime
-  /// launches many teams because of the `omp.teams` op (number of compute
-  /// units x a per-mode factor) even without a host trip count. Measured,
-  /// this is as fast as the fully combined form.
+  /// Why an SPMD kernel rather than the user's (normally `generic`) kernel
+  /// type?
+  ///  - The kernel launch is sized from the loop's trip count, which the host
+  ///    computes from the `host_eval` bounds, like for the hand-written
+  ///    construct. A generic kernel gets a fixed number of teams instead.
+  ///  - In an SPMD kernel the OpenMPIRBuilder passes values computed before
+  ///    omp.parallel to the parallel region in private stack slots. In a
+  ///    generic kernel it uses `__kmpc_alloc_shared`, and OpenMPOpt's
+  ///    conversion of such a kernel to SPMD can leave those allocations
+  ///    unguarded while guarding the stores into them, so that threads read
+  ///    uninitialized values.
   ///
   /// No live-in mapping is needed: the new ops are created inside the user's
   /// target region, where every value the loop uses is already a device value.
@@ -727,6 +752,81 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
   return ops;
 }
 
+/// Returns, in program order, the ops in \p targetOp's body that compute the
+/// bounds and steps of \p loop, provided those computations can be repeated
+/// on the host, before \p targetOp. Returns std::nullopt otherwise.
+///
+/// For a loop alone in a user target, the pass emits the target as an SPMD
+/// kernel. In the host module an SPMD target must receive its loop bounds as
+/// `host_eval` operands, computed before the target (see
+/// DoConcurrentConversion::hostEvaluateLoopBounds). The ops returned here
+/// are the ones cloned there. For `do concurrent (i = 1:100)` they are, e.g.:
+///
+///   %c1_i32   = arith.constant 1 : i32
+///   %lb       = fir.convert %c1_i32 : (i32) -> index
+///   %c100_i32 = arith.constant 100 : i32
+///   %ub       = fir.convert %c100_i32 : (i32) -> index
+///   %st       = arith.constant 1 : index
+///
+/// A computation can be repeated on the host if every value it uses is
+///  - computed by another op directly in the target's body that can itself be
+///    repeated on the host, or
+///  - an entry block argument of the target that comes from a `map` clause:
+///    on the host it is replaced by the mapped host variable (the map's
+///    `var_ptr`).
+/// Declarations, ops with regions, values defined inside the
+/// `fir.do_concurrent` wrapper, and any other entry block argument (e.g. a
+/// private copy) cannot be repeated on the host. canEmitTeamsInTarget
+/// (condition 6) falls back to `parallel do` in that case, so the host and
+/// device modules always make the same decision.
+static std::optional<llvm::SmallVector<mlir::Operation *>>
+collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
+                                      mlir::omp::TargetOp targetOp) {
+  auto loopOp = mlir::cast<fir::DoConcurrentLoopOp>(
+      loop.getRegion().back().getTerminator());
+  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
+  llvm::ArrayRef<mlir::BlockArgument> mapArgs = argIface.getMapBlockArgs();
+
+  llvm::SetVector<mlir::Operation *> ops;
+  llvm::SmallVector<mlir::Value> worklist;
+  for (auto bounds :
+       {loopOp.getLowerBound(), loopOp.getUpperBound(), loopOp.getStep()})
+    worklist.append(bounds.begin(), bounds.end());
+
+  while (!worklist.empty()) {
+    mlir::Value value = worklist.pop_back_val();
+
+    // An entry block argument of the target: only map block arguments have a
+    // host counterpart (the map's `var_ptr`).
+    if (auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(value)) {
+      if (blockArg.getOwner()->getParentOp() == targetOp.getOperation() &&
+          llvm::is_contained(mapArgs, blockArg))
+        continue;
+      return std::nullopt;
+    }
+
+    // Only ops directly in the target's body can be cloned before the
+    // target. A value computed inside the `fir.do_concurrent` wrapper (or in
+    // any other nested region) is not available there.
+    mlir::Operation *def = value.getDefiningOp();
+    if (def->getParentOp() != targetOp.getOperation())
+      return std::nullopt;
+    if (mlir::isa<hlfir::DeclareOp, fir::DeclareOp>(def) ||
+        def->getNumRegions() != 0)
+      return std::nullopt;
+    if (!ops.insert(def))
+      continue;
+    worklist.append(def->getOperands().begin(), def->getOperands().end());
+  }
+
+  // Program order, so that operands precede their users when cloned.
+  llvm::SmallVector<mlir::Operation *> ordered(ops.begin(), ops.end());
+  llvm::sort(ordered, [](mlir::Operation *a, mlir::Operation *b) {
+    return a->isBeforeInBlock(b);
+  });
+  return ordered;
+}
+
 /// Decides whether a `teams distribute parallel do` nest may be emitted for
 /// \p loop inside the user-written target region \p targetOp.
 ///
@@ -777,18 +877,23 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
 ///      fallback;
 ///   5. ops in the `fir.do_concurrent` wrapper other than the loop variables'
 ///      storage have no memory effects (or are declarations) and do not use
-///      that storage, so they can be moved into omp.parallel.
+///      that storage, so they can be moved into omp.parallel;
+///   6. the computations of the loop's bounds and steps can be repeated on
+///      the host, before the target (collectHostEvaluableBoundComputations).
+///      The target is emitted as an SPMD kernel, which in the host module
+///      needs its loop bounds as `host_eval` operands.
 ///
 /// Condition 3 makes the rewrite equivalent, in source terms, to turning a
 /// target region that contains only the `do concurrent` into one that
 /// contains only a `teams distribute parallel do` construct, which is legal
 /// OpenMP. After the conversion, the code left in the target body before
 /// omp.teams is only declarations, constants and shape computations, the
-/// same as lowering produces for the hand-written construct (the loop's own
-/// computations are re-evaluated in omp.parallel and the originals erased;
-/// see cloneTargetBodyValuesIntoParallel). Shape computations that read
-/// memory may remain only for declarations the loop does not use
-/// (condition 4).
+/// same as lowering produces for the hand-written construct. The loop's own
+/// computations are re-evaluated in omp.parallel in the device module
+/// (cloneTargetBodyValuesIntoParallel) and computed before the target as
+/// `host_eval` operands in the host module (hostEvaluateLoopBounds); the
+/// originals are erased. Shape computations that read memory may remain only
+/// for declarations the loop does not use (condition 4).
 static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
                                  mlir::omp::TargetOp targetOp) {
   if (loop->getParentOp() != targetOp.getOperation())
@@ -877,30 +982,29 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
   // omp.teams, and is not re-evaluated. Its inputs are not a race: for an
   // explicit-shape dummy `a(n, m)` the loads read by-copy snapshots of `n`
   // and `m` taken on entry to the procedure, which the loop cannot change.
-  // But values computed before omp.teams and used inside omp.parallel (here
-  // the extents of `a`, which give the stride between its columns) are
-  // miscompiled by the GPU device link when the device code is not
-  // optimized beforehand, which is the case for flang without a -O flag:
+  // The pass still falls back when a declaration the loop uses depends on a
+  // memory read, e.g. here, where the extents of `a` give the stride between
+  // its columns and are computed before omp.teams but used inside
+  // omp.parallel:
   //
   //   !$omp target map(tofrom: a) map(to: n, m)
   //   do concurrent (j = 1:4000)      ! constant bounds: (a) does not apply
   //     a(1, j) = real(j)             ! uses the extent `n` as the stride
   //   end do
   //
-  // OpenMPIRBuilder passes such values to the parallel region in memory from
-  // __kmpc_alloc_shared. OpenMPOpt then turns the generic kernel into an SPMD
+  // The restriction is conservative. It guards against a miscompilation of
+  // *generic* kernels by the GPU device link when the device code is not
+  // optimized beforehand (flang without a -O flag): there the OpenMPIRBuilder
+  // passes such values to the parallel region in memory from
+  // __kmpc_alloc_shared, and OpenMPOpt turns the generic kernel into an SPMD
   // kernel but leaves those allocations unguarded while guarding the stores
   // into them, so every thread except thread 0 reads an uninitialized
-  // extent: only one column per team is written correctly. Hand-written
-  // OpenMP with a statement inside `!$omp teams` before
-  // `!$omp distribute parallel do` is miscompiled the same way, so this is
-  // not specific to this pass; the `parallel do` fallback produces correct
-  // results for the same programs. Values that are constants (e.g. the
-  // shape of `a(100)`) are not affected, and are allowed. So the pass falls
-  // back when a declaration the loop uses depends on a memory read. An SPMD
-  // target kernel would not have the problem, because the OpenMPIRBuilder
-  // passes such values to the parallel region in private stack slots there,
-  // not through __kmpc_alloc_shared.
+  // extent. Hand-written OpenMP with a statement inside `!$omp teams` before
+  // `!$omp distribute parallel do` is miscompiled the same way. This pass
+  // emits the user's target as an SPMD kernel (see TeamsInUserTarget), where
+  // the OpenMPIRBuilder passes such values in private stack slots instead,
+  // so the problem does not arise for the nests built here. Values that are
+  // constants (e.g. the shape of `a(100)`) are allowed.
   for (mlir::Operation *dep : collectTargetBodyDependencies(
            loop, targetOp, /*lookThroughDeclarations=*/true))
     if (!mlir::isMemoryEffectFree(dep))
@@ -950,6 +1054,17 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
       if (ivStorage.contains(operand.getDefiningOp()))
         return false;
   }
+
+  // Condition 6: the loop's bounds and steps can be computed on the host,
+  // before the target. The target is emitted as an SPMD kernel (see
+  // TeamsInUserTarget), and the verifier of an SPMD `omp.target` in the host
+  // module requires the bounds of its captured loop to be `host_eval` block
+  // arguments, i.e. values computed before the target. The device module
+  // computes them inside the target instead, but both modules must make the
+  // same decision, so a loop whose bound computations cannot be repeated on
+  // the host falls back to `parallel do` in both.
+  if (!collectHostEvaluableBoundComputations(loop, targetOp))
+    return false;
 
   return true;
 }
@@ -1133,15 +1248,23 @@ public:
       // without a teams construct: it still computes the right result, but
       // the host requests a single team (the runtime's "no teams" value, -1),
       // so the whole loop runs on one compute unit. With it, the runtime
-      // chooses the number of teams (e.g. 624 = 104 CUs x 6 on gfx90a for a
-      // Generic-SPMD kernel).
+      // chooses the number of teams (for the SPMD kernel, from the loop's
+      // trip count: e.g. 416 teams of 256 threads on gfx90a for 1000000
+      // iterations).
       //
-      // The user's kernel type is kept (normally `generic`): the loop bounds
-      // are computed inside the region, so they cannot be host-evaluated as an
-      // `spmd` kernel would require, and OpenMPOpt promotes the generic kernel
-      // to Generic-SPMD at -O1 and above anyway.
-      if (ctx == EmissionContext::TeamsInUserTarget)
-        doLoop->getParentOfType<mlir::omp::TargetOp>().setCombined(true);
+      // The user's target also becomes an SPMD kernel, in both modules (see
+      // TeamsInUserTarget for why). Its region now holds exactly the shape
+      // of an SPMD kernel: declarations and constants, then
+      // `teams distribute parallel do`. In the host module, the SPMD kernel
+      // type additionally requires the loop bounds to be `host_eval`
+      // operands; hostEvaluateLoopBounds, called below, provides them.
+      if (ctx == EmissionContext::TeamsInUserTarget) {
+        auto userTargetOp = doLoop->getParentOfType<mlir::omp::TargetOp>();
+        rewriter.modifyOpInPlace(userTargetOp, [&] {
+          userTargetOp.setCombined(true);
+          userTargetOp.setKernelType(mlir::omp::TargetExecMode::spmd);
+        });
+      }
     }
 
     // Collects info about LOCAL_INIT variables that need per-iteration copy
@@ -1154,13 +1277,34 @@ public:
     mlir::omp::ParallelOp parallelOp =
         genParallelOp(rewriter, loop, ivInfos, mapper, localInitCopies, ctx);
 
-    // Evaluate the computations the loop depends on inside omp.parallel, as
-    // lowering does (see cloneTargetBodyValuesIntoParallel).
+    // For a loop in the user's target region, decide where the computations
+    // the loop depends on (its bounds, mostly) are evaluated. Lowering does
+    // the same for hand-written `!$omp target` + `!$omp teams distribute
+    // parallel do`, and the two modules differ:
+    //  - device module (the GPU kernel): every thread evaluates them inside
+    //    omp.parallel, from the kernel's own data environment
+    //    (cloneTargetBodyValuesIntoParallel);
+    //  - host module: the bounds are evaluated on the host, before the
+    //    target, and passed in as `host_eval` operands, from which the kernel
+    //    launch's trip count is computed and which the host fallback uses as
+    //    its bounds (hostEvaluateLoopBounds).
+    // In both cases the mapper sends each original bound to its replacement;
+    // genLoopNestClauseOps' results are looked up in it below. The returned
+    // originals are erased once the loop is gone.
     llvm::SmallVector<mlir::Operation *> clonedTargetBodyOps;
-    if (ctx == EmissionContext::TeamsInUserTarget)
-      clonedTargetBodyOps = cloneTargetBodyValuesIntoParallel(
-          rewriter, doLoop, doLoop->getParentOfType<mlir::omp::TargetOp>(),
-          mapper);
+    if (ctx == EmissionContext::TeamsInUserTarget) {
+      auto userTargetOp = doLoop->getParentOfType<mlir::omp::TargetOp>();
+      mlir::ModuleOp module = doLoop->getParentOfType<mlir::ModuleOp>();
+      bool isTargetDevice =
+          llvm::cast<mlir::omp::OffloadModuleInterface>(*module)
+              .getIsTargetDevice();
+      if (isTargetDevice)
+        clonedTargetBodyOps = cloneTargetBodyValuesIntoParallel(
+            rewriter, doLoop, userTargetOp, mapper);
+      else
+        clonedTargetBodyOps =
+            hostEvaluateLoopBounds(rewriter, doLoop, userTargetOp, mapper);
+    }
 
     // Only set as composite when part of `distribute parallel do`, and only set
     // as combined when part of `parallel do`.
@@ -1173,9 +1317,10 @@ public:
     if (!createsTargetRegion(ctx)) {
       genLoopNestClauseOps(doLoop.getLoc(), rewriter, loop, ivInfos, ctx,
                            loopNestClauseOps);
-      // Bounds computed in the user's target body may have been cloned into
-      // the parallel region (see cloneTargetBodyValuesIntoParallel); use the
-      // clones.
+      // Bounds computed in the user's target body have replacements: clones
+      // in the parallel region (cloneTargetBodyValuesIntoParallel, device
+      // module) or `host_eval` block arguments of the target
+      // (hostEvaluateLoopBounds, host module). Use them.
       for (auto *bounds :
            {&loopNestClauseOps.loopLowerBounds,
             &loopNestClauseOps.loopUpperBounds, &loopNestClauseOps.loopSteps})
@@ -1345,10 +1490,11 @@ public:
     rewriter.eraseOp(doLoop);
 
     // The originals of the target-body computations that were re-evaluated in
-    // omp.parallel were only used by the (now erased) loop. Erase them, users
-    // before definitions, so that the code before omp.teams is the same as
-    // lowering produces for `!$omp target` + `!$omp teams distribute parallel
-    // do`. An original that still has users is kept.
+    // omp.parallel (device module) or before the target (host module) were
+    // only used by the (now erased) loop. Erase them, users before
+    // definitions, so that the code before omp.teams is the same as lowering
+    // produces for `!$omp target` + `!$omp teams distribute parallel do`. An
+    // original that still has users is kept.
     for (mlir::Operation *op : llvm::reverse(clonedTargetBodyOps))
       if (op->use_empty())
         rewriter.eraseOp(op);
@@ -1416,6 +1562,110 @@ private:
     for (mlir::Operation *op : ordered)
       rewriter.clone(*op, mapper);
     return ordered;
+  }
+
+  /// For a loop converted inside the user's target region (TeamsInUserTarget)
+  /// in the host module, compute the loop's bounds and steps on the host and
+  /// pass them into \p targetOp as `host_eval` operands. Each original bound
+  /// value in the target body is mapped in \p mapper to the new `host_eval`
+  /// entry block argument, which the omp.loop_nest then uses.
+  ///
+  /// Why: the user's target is emitted as an SPMD kernel, and in the host
+  /// module the verifier requires the loop bounds of an SPMD target to be
+  /// `host_eval` block arguments. Translation to LLVM IR computes the trip
+  /// count for the kernel launch from the `host_eval` operands, and the host
+  /// fallback receives them as parameters. The device module has no
+  /// `host_eval` operands: there the GPU kernel computes its bounds itself
+  /// (cloneTargetBodyValuesIntoParallel). This matches what lowering
+  /// produces for hand-written `!$omp target` + `!$omp teams distribute
+  /// parallel do`.
+  ///
+  /// For `do concurrent (i = 1:100)` in a user target, the target body
+  ///
+  ///   omp.target kernel_type(spmd) map_entries(%m -> %arg0 : ...) {
+  ///     %c1_i32 = arith.constant 1 : i32
+  ///     %lb = fir.convert %c1_i32 : (i32) -> index
+  ///     ...
+  ///     omp.teams { ... omp.loop_nest (%i) = (%lb) to (%ub) ... }
+  ///
+  /// becomes (the originals are erased by the caller once the loop is gone):
+  ///
+  ///   %c1_i32 = arith.constant 1 : i32
+  ///   %lb = fir.convert %c1_i32 : (i32) -> index
+  ///   ...
+  ///   omp.target kernel_type(spmd)
+  ///       host_eval(%lb -> %hlb, %ub -> %hub, %st -> %hst : ...)
+  ///       map_entries(%m -> %arg0 : ...) {
+  ///     omp.teams { ... omp.loop_nest (%i) = (%hlb) to (%hub) ... }
+  ///
+  /// The ops to clone come from collectHostEvaluableBoundComputations; an
+  /// operand that is a map entry block argument is replaced by the mapped
+  /// host variable (the `var_ptr` of the map's `omp.map.info`). Condition 6
+  /// of canEmitTeamsInTarget guarantees that this succeeds.
+  ///
+  /// Re-evaluating the bounds on the host before the target does not change
+  /// their values: the ops cloned here run on the host before the region,
+  /// and the original ops would have run at the start of the region, before
+  /// any statement of the loop, on data the map clauses copied from the same
+  /// host variables. (canEmitTeamsInTarget's condition 4 further restricts
+  /// these computations to ones without memory effects.)
+  ///
+  /// Returns the original ops in the target body that were cloned, in
+  /// program order, for the caller to erase when unused.
+  llvm::SmallVector<mlir::Operation *> hostEvaluateLoopBounds(
+      mlir::ConversionPatternRewriter &rewriter, fir::DoConcurrentOp doLoop,
+      mlir::omp::TargetOp targetOp, mlir::IRMapping &mapper) const {
+    std::optional<llvm::SmallVector<mlir::Operation *>> boundOps =
+        collectHostEvaluableBoundComputations(doLoop, targetOp);
+    assert(boundOps && "canEmitTeamsInTarget (condition 6) checked that the "
+                       "bounds can be computed on the host");
+
+    auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
+
+    // Clone the bound computations before the target. Inside the target a
+    // map entry block argument stands for the mapped variable; on the host
+    // the variable itself (the map's `var_ptr`) is used instead.
+    mlir::IRMapping hostMapper;
+    for (auto [mapVar, mapArg] :
+         llvm::zip_equal(targetOp.getMapVars(), argIface.getMapBlockArgs()))
+      hostMapper.map(
+          mapArg,
+          mlir::cast<mlir::omp::MapInfoOp>(mapVar.getDefiningOp()).getVarPtr());
+    {
+      mlir::OpBuilder::InsertionGuard guard(rewriter);
+      rewriter.setInsertionPoint(targetOp);
+      for (mlir::Operation *op : *boundOps)
+        rewriter.clone(*op, hostMapper);
+    }
+
+    // Collect the distinct bound values, in the order lower bounds, upper
+    // bounds, steps (a value used for several bounds, e.g. the constant 1 as
+    // lower bound and step, is passed once).
+    auto loop = mlir::cast<fir::DoConcurrentLoopOp>(
+        doLoop.getRegion().back().getTerminator());
+    llvm::SetVector<mlir::Value> bounds;
+    for (auto values :
+         {loop.getLowerBound(), loop.getUpperBound(), loop.getStep()})
+      bounds.insert(values.begin(), values.end());
+
+    // Append them to the target's `host_eval` operands, together with the
+    // matching entry block arguments. The `host_eval` block arguments come
+    // first in the entry block (before map, private, ... arguments), so the
+    // new ones are inserted right after the existing `host_eval` ones.
+    unsigned insertAt =
+        argIface.getHostEvalBlockArgsStart() + argIface.numHostEvalBlockArgs();
+    llvm::SmallVector<mlir::Value> hostValues;
+    for (mlir::Value bound : bounds)
+      hostValues.push_back(hostMapper.lookup(bound));
+    rewriter.modifyOpInPlace(targetOp, [&] {
+      targetOp.getHostEvalVarsMutable().append(hostValues);
+    });
+    mlir::Region &region = targetOp.getRegion();
+    for (auto [i, bound] : llvm::enumerate(bounds))
+      mapper.map(bound, region.insertArgument(insertAt + i, bound.getType(),
+                                              bound.getLoc()));
+
+    return *boundOps;
   }
 
   mlir::omp::ParallelOp genParallelOp(

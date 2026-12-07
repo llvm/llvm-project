@@ -20,10 +20,16 @@
 // with extra ops inserted before the loop; such ops cannot be written in
 // Fortran without a statement (which the rule would reject anyway).
 //
-// When the teams nest is emitted, the code left before omp.teams is only
-// constants, shapes and declarations (the loop's bound computations are
-// re-evaluated inside omp.parallel and the originals erased). Reads remain
-// there only if they feed declarations that the loop does not use.
+// When the teams nest is emitted, the user's target becomes an SPMD kernel
+// (`kernel_type(spmd)`), and the code left before omp.teams is only
+// constants, shapes and declarations. The inputs are host modules: there the
+// loop's bound computations are cloned before the target and passed in as
+// `host_eval` operands, which omp.loop_nest uses, and the originals are
+// erased. (For the device module, where the bounds are re-evaluated inside
+// omp.parallel instead, see in_target_teams.f90.) Reads remain before
+// omp.teams only if they feed declarations that the loop does not use. When
+// the pass falls back to `parallel do`, the user's target keeps its kernel
+// type (`generic`) and gets no `host_eval` operands.
 
 // RUN: fir-opt --omp-do-concurrent-conversion="map-to=device" %s | FileCheck %s
 
@@ -72,13 +78,21 @@ module attributes {omp.is_target_device = false} {
   }
 
 // CHECK-LABEL: func.func @only_loop
-// CHECK:         omp.target kernel_type(generic)
+// CHECK:         %[[C1:.*]] = arith.constant 1 : i32
+// CHECK-NEXT:    %[[H_LB:.*]] = fir.convert %[[C1]] : (i32) -> index
+// CHECK-NEXT:    %[[C100:.*]] = arith.constant 100 : i32
+// CHECK-NEXT:    %[[H_UB:.*]] = fir.convert %[[C100]] : (i32) -> index
+// CHECK-NEXT:    %[[H_ST:.*]] = arith.constant 1 : index
+// CHECK-NEXT:    omp.target kernel_type(spmd) host_eval(%[[H_LB]] -> %[[LB:.*]], %[[H_UB]] -> %[[UB:.*]], %[[H_ST]] -> %[[ST:.*]] : index, index, index) map_entries(
 // CHECK-NOT:       fir.load
 // CHECK-NOT:       fir.alloca
 // CHECK-NOT:       fir.convert
 // CHECK:           omp.teams {
 // CHECK-NEXT:        omp.parallel {
+// CHECK-NOT:           fir.convert
 // CHECK:               omp.distribute {
+// CHECK-NEXT:            omp.wsloop {
+// CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%[[LB]]) to (%[[UB]]) inclusive step (%[[ST]]) {
 // CHECK:           } {omp.combined}
 // CHECK:           omp.terminator
 // CHECK-NEXT:    } {omp.combined}
@@ -128,6 +142,8 @@ module attributes {omp.is_target_device = false} {
 
 // CHECK-LABEL: func.func @unused_read
 // CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
 // CHECK-NOT:       omp.teams
 // CHECK-NOT:       omp.distribute
 // CHECK:           omp.parallel {
@@ -182,6 +198,8 @@ module attributes {omp.is_target_device = false} {
 
 // CHECK-LABEL: func.func @read_feeding_unused_op
 // CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
 // CHECK-NOT:       omp.teams
 // CHECK-NOT:       omp.distribute
 // CHECK:           omp.parallel {
@@ -236,6 +254,8 @@ module attributes {omp.is_target_device = false} {
 
 // CHECK-LABEL: func.func @store
 // CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
 // CHECK-NOT:       omp.teams
 // CHECK-NOT:       omp.distribute
 // CHECK:           omp.parallel {
@@ -292,6 +312,8 @@ module attributes {omp.is_target_device = false} {
 
 // CHECK-LABEL: func.func @bound_reads_memory
 // CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
 // CHECK-NOT:       omp.teams
 // CHECK:           omp.parallel {
 // CHECK:             omp.wsloop {
@@ -303,7 +325,6 @@ module attributes {omp.is_target_device = false} {
 // than the loop variable's storage, used by the loop body. The converted body
 // still uses it, so it must not be erased with the wrapper: being free of
 // memory effects, it is moved into omp.parallel and the teams nest is kept.
-// (Previously this crashed with "expected that op has no uses".)
   func.func @wrapper_constant_used_by_body(%arg0: !fir.ref<!fir.array<100xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<f32> {fir.bindc_name = "m"}) {
     %0 = fir.dummy_scope : !fir.dscope
     %c100 = arith.constant 100 : index
@@ -348,11 +369,13 @@ module attributes {omp.is_target_device = false} {
   }
 
 // CHECK-LABEL: func.func @wrapper_constant_used_by_body
-// CHECK:         omp.target kernel_type(generic)
+// CHECK:         omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[LB:.*]], %{{.*}} -> %[[UB:.*]], %{{.*}} -> %[[ST:.*]] : index, index, index) map_entries(
 // CHECK:           omp.teams {
 // CHECK-NEXT:        omp.parallel {
 // CHECK-NEXT:          %[[W:.*]] = arith.constant 7.000000e+00 : f32
 // CHECK:               omp.distribute {
+// CHECK-NEXT:            omp.wsloop {
+// CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%[[LB]]) to (%[[UB]]) inclusive step (%[[ST]]) {
 // CHECK:                 hlfir.assign %[[W]] to
 // CHECK:           } {omp.combined}
 
@@ -403,6 +426,8 @@ module attributes {omp.is_target_device = false} {
 
 // CHECK-LABEL: func.func @wrapper_load_used_by_body
 // CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
 // CHECK-NOT:       omp.teams
 // CHECK:           omp.parallel {
 // CHECK:             omp.wsloop {
@@ -412,11 +437,9 @@ module attributes {omp.is_target_device = false} {
 
 // The loop's bounds are constants, but the loop uses an explicit-shape array
 // whose extent is loaded in the target body (`a(n)`). The declaration stays
-// before omp.teams, and values computed there and used in omp.parallel are
-// miscompiled by the device link when the device code is not optimized
-// beforehand (flang without -O: OpenMPOpt's SPMD conversion leaves the
-// allocations that carry them to the parallel region unguarded). So the pass
-// falls back to `parallel do`.
+// before omp.teams, so a value computed from a memory read there would be
+// used inside omp.parallel. canEmitTeamsInTarget conservatively rejects this
+// (see its condition 4), so the pass falls back to `parallel do`.
   func.func @declare_shape_reads_memory(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
     %0 = fir.alloca i32
     %1 = fir.dummy_scope : !fir.dscope
@@ -474,6 +497,8 @@ module attributes {omp.is_target_device = false} {
 
 // CHECK-LABEL: func.func @declare_shape_reads_memory(
 // CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
 // CHECK:           fir.load
 // CHECK:           fir.shape
 // CHECK:           hlfir.declare {{.*}}uniq_name("_QFdeclare_shape_reads_memoryEa")
@@ -554,13 +579,14 @@ module attributes {omp.is_target_device = false} {
   }
 
 // CHECK-LABEL: func.func @declare_shape_reads_memory_unused(
-// CHECK:         omp.target kernel_type(generic)
+// CHECK:         omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[LB:.*]], %{{.*}} -> %[[UB:.*]], %{{.*}} -> %[[ST:.*]] : index, index, index) map_entries(
 // CHECK:           fir.load
 // CHECK:           hlfir.declare {{.*}}uniq_name("_QFdeclare_shape_reads_memory_unusedEb")
 // CHECK:           omp.teams {
 // CHECK-NEXT:        omp.parallel {
 // CHECK:               omp.distribute {
 // CHECK-NEXT:            omp.wsloop {
+// CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%[[LB]]) to (%[[UB]]) inclusive step (%[[ST]]) {
 // CHECK:           } {omp.combined}
 // CHECK:           omp.terminator
 // CHECK-NEXT:    } {omp.combined}
