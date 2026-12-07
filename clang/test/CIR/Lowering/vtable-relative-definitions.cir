@@ -250,3 +250,31 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   // CHECK-DAG: llvm.mlir.global external constant @_ZTV1D() {{.*}} : !llvm.struct<(array<3 x ptr>)>
   cir.global "private" constant external @_ZTV1D : !rec_anon_struct2 align(8)
 }
+
+// -----
+
+// A type_info refers to the address point of the vtable of the runtime with an
+// offset in bytes from its symbol, which is declared as the array of pointers
+// that classic codegen declares it as. The offset is that of two entries of the
+// layout.
+
+!u8i = !cir.int<u, 8>
+!ptr = !cir.ptr<!u8i>
+!rec_anon_struct = !cir.struct<{data !ptr, data !ptr}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
+    no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  // CHECK-DAG: llvm.mlir.global external @_ZTVN10__cxxabiv117__class_type_infoE() {{.*}} : !llvm.array<0 x ptr>
+  cir.global "private" external @_ZTVN10__cxxabiv117__class_type_infoE : !cir.array<!ptr x 0> align(8)
+  cir.global "private" constant external @_ZTS3Foo : !u8i
+  // CHECK-LABEL: llvm.mlir.global external constant @_ZTI3Foo()
+  // CHECK: %[[VTABLE:.*]] = llvm.mlir.addressof @_ZTVN10__cxxabiv117__class_type_infoE : !llvm.ptr
+  // CHECK: %[[OFFSET:.*]] = llvm.mlir.constant(8 : i64) : i64
+  // CHECK: llvm.getelementptr inbounds %[[VTABLE]][%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  cir.global constant external @_ZTI3Foo = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8, inbounds true> : !ptr, #cir.global_view<@_ZTS3Foo> : !ptr}> : !rec_anon_struct align(8)
+}
