@@ -2785,25 +2785,32 @@ void LoweringPreparePass::lowerStdOp(cir::StdOpInterface typedOp) {
   op->erase();
 }
 
-/// Rewrites `cir.ternary(cir.not x, a, b)` as `cir.ternary(x, b, a)`, so the
-/// conditional branch it flattens into tests `x` rather than its negation.
-/// Only the outermost cir.not is removed: this relies on CIRCanonicalize,
-/// which runs before this pass, having folded chains of cir.not.
+/// If `cond` is the result of a chain of cir.not ops, sets it to the input of
+/// the innermost cir.not, erasing each cir.not left without uses.  Returns true
+/// if the chain has an odd length, which inverts the condition.
+static bool stripNotsFromCondition(mlir::OpOperand &cond) {
+  bool inverted = false;
+  while (auto notOp = cond.get().getDefiningOp<cir::NotOp>()) {
+    cond.set(notOp.getInput());
+    if (notOp->use_empty())
+      notOp.erase();
+    inverted = !inverted;
+  }
+  return inverted;
+}
+
+/// Swaps the bodies of `a` and `b`.  std::swap on the block lists does not
+/// update each block's parent region, so the bodies move with takeBody.
+static void swapRegions(mlir::Region &a, mlir::Region &b) {
+  mlir::Region aBody;
+  aBody.takeBody(a);
+  a.takeBody(b);
+  b.takeBody(aBody);
+}
+
 void LoweringPreparePass::lowerTernaryOp(cir::TernaryOp op) {
-  auto notOp = op.getCond().getDefiningOp<cir::NotOp>();
-  if (!notOp)
-    return;
-
-  op.getCondMutable().set(notOp.getInput());
-  if (notOp.use_empty())
-    notOp.erase();
-
-  // Swapping the block lists directly would leave each block's parent region
-  // stale, so the bodies move with takeBody.
-  mlir::Region trueBody;
-  trueBody.takeBody(op.getTrueRegion());
-  op.getTrueRegion().takeBody(op.getFalseRegion());
-  op.getFalseRegion().takeBody(trueBody);
+  if (stripNotsFromCondition(op.getCondMutable()))
+    swapRegions(op.getTrueRegion(), op.getFalseRegion());
 }
 
 void LoweringPreparePass::runOnOp(mlir::Operation *op) {
