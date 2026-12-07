@@ -4699,9 +4699,21 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
         if (HLV->isDefinedWithin(MII->getIterator(), DstBB->instr_end(), UseP,
                                  DefUseP))
           return false;
-        // We have to check the immediate part also!
         if (MMO->isVolatile() || !MMO->getValue() ||
             !QII->getBaseAndOffsetPosition(*MII, BaseP, OffP))
+          continue;
+        // The bytes MI accesses must be within the bytes MII accesses, at an
+        // offset that is a multiple of MI's size. MII's address is aligned to
+        // its size, so MI's address is then aligned too, e.g. memb(r0+#1) or
+        // memh(r0+#2) within memw(r0+#0).
+        const MachineOperand &MIOff = MI->getOperand(OffR);
+        const MachineOperand &MIIOff = MII->getOperand(OffP);
+        if (!MIOff.isImm() || !MIIOff.isImm())
+          continue;
+        int64_t Delta = MIOff.getImm() - MIIOff.getImm();
+        int64_t Size = QII->getMemAccessSize(*MI);
+        if (Delta < 0 || Delta % Size != 0 ||
+            Delta + Size > QII->getMemAccessSize(*MII))
           continue;
         // Cannot safely speculate a load with a stricter alignment
         // requirement.
