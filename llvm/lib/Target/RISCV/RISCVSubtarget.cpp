@@ -79,8 +79,11 @@ RISCVSubtarget::initializeSubtargetDependencies(const Triple &TT, StringRef CPU,
   // Re-sync the flags.
   HasStdExtZcd = hasFeature(RISCV::FeatureStdExtZcd);
   HasStdExtZcf = hasFeature(RISCV::FeatureStdExtZcf);
+  HasStdExtZcy = hasFeature(RISCV::FeatureStdExtZcy);
   HasStdExtC = hasFeature(RISCV::FeatureStdExtC);
   HasStdExtZce = hasFeature(RISCV::FeatureStdExtZce);
+  HasStdExtZcmp = hasFeature(RISCV::FeatureStdExtZcmp);
+  HasStdExtZcmt = hasFeature(RISCV::FeatureStdExtZcmt);
 
   // Can't be fatal: per-function subtargets mean this one may just be the
   // module-level default with no matching function, e.g. -target-abi ilp32f
@@ -181,9 +184,9 @@ unsigned RISCVSubtarget::getMaxBuildIntsCost() const {
   // instruction. Usually, address calculation and instructions used for
   // building integers (addi, slli, etc.) can be done in one cycle, so here we
   // set the default cost to (LoadLatency + 1) if no threshold is provided.
-  return CLOpts.max_build_ints_cost == 0
-             ? getLoadLatency() + 1
-             : std::max<unsigned>(2, CLOpts.max_build_ints_cost);
+  return CLOpts.max_build_ints_cost
+             ? std::max<unsigned>(2, *CLOpts.max_build_ints_cost)
+             : getLoadLatency() + 1;
 }
 
 unsigned RISCVSubtarget::getMispredictionPenalty() const {

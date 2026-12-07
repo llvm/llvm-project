@@ -230,6 +230,26 @@ gpu.module @tensormap_replace_sm90 [#nvvm.target<chip = "sm_90">] {
 
 // -----
 
+gpu.module @tensormap_replace_alloc_class_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @tensormap_replace_alloc_class_sm90(%addr: !llvm.ptr<1>) {
+    // expected-error @below {{'nvvm.tensormap.replace.alloc_class' op is not supported on sm_90}}
+    nvvm.tensormap.replace.alloc_class large in %addr : !llvm.ptr<1>
+    return
+  }
+}
+
+// -----
+
+gpu.module @tensormap_query_alloc_class_large_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @tensormap_query_alloc_class_large_sm90(%addr: !llvm.ptr<1>) {
+    // expected-error @below {{'nvvm.tensormap.query.alloc_class_large' op is not supported on sm_90}}
+    %res = nvvm.tensormap.query.alloc_class_large %addr : !llvm.ptr<1> -> i1
+    return
+  }
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // mbarrier
 //===----------------------------------------------------------------------===//
@@ -430,6 +450,47 @@ gpu.module @mbarrier_try_wait_parity_sm80 [#nvvm.target<chip = "sm_80">] {
   func.func @mbarrier_try_wait_parity_sm80(%addr: !llvm.ptr, %phase: i32, %ticks: i32) {
     // expected-error @below {{'nvvm.mbarrier.try_wait.parity' op is not supported on sm_80}}
     nvvm.mbarrier.try_wait.parity %addr, %phase, %ticks : !llvm.ptr, i32, i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_barrier_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @cluster_barrier_sm90() {
+    nvvm.cluster.arrive
+    nvvm.cluster.arrive.relaxed
+    nvvm.cluster.wait
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_arrive_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_arrive_sm80() {
+    // expected-error @below {{'nvvm.cluster.arrive' op is not supported on sm_80}}
+    nvvm.cluster.arrive
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_arrive_relaxed_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_arrive_relaxed_sm80() {
+    // expected-error @below {{'nvvm.cluster.arrive.relaxed' op is not supported on sm_80}}
+    nvvm.cluster.arrive.relaxed
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_wait_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_wait_sm80() {
+    // expected-error @below {{'nvvm.cluster.wait' op is not supported on sm_80}}
+    nvvm.cluster.wait
     return
   }
 }

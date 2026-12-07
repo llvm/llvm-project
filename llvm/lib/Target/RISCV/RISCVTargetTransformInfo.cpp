@@ -271,6 +271,12 @@ InstructionCost RISCVTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
     // One more or less than a power of 2 can use SLLI+ADD/SUB.
     if ((Imm + 1).isPowerOf2() || (Imm - 1).isPowerOf2())
       return TTI::TCC_Free;
+    // 2 * XLEN with single bit set in each half. Can use shift by immediates in
+    // place of the MUL and MULHU.
+    if (Imm.getBitWidth() == (2 * ST->getXLen()) &&
+        Imm.extractBits(ST->getXLen(), 0).isPowerOf2() &&
+        Imm.extractBits(ST->getXLen(), ST->getXLen()).isPowerOf2())
+      return TTI::TCC_Free;
     // FIXME: There is no MULI instruction.
     Takes12BitImm = true;
     break;
@@ -334,12 +340,6 @@ RISCVTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
 
 bool RISCVTTIImpl::hasActiveVectorLength() const {
   return ST->hasVInstructions();
-}
-
-TargetTransformInfo::PopcntSupportKind
-RISCVTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return ST->hasCPOPLike() ? TTI::PSK_FastHardware : TTI::PSK_Software;
 }
 
 InstructionCost RISCVTTIImpl::getPartialReductionCost(
@@ -1723,6 +1723,27 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
       return LT.first * 8;
     break;
   }
+  case Intrinsic::minimum:
+  case Intrinsic::maximum: {
+    // Without Zfa, scalar fminimum/fmaximum are lowered to fmin/fmax plus a
+    // NaN check and select.
+    auto LT = getTypeLegalizationCost(RetTy);
+    if (!LT.second.isVector() && LT.second.isFloatingPoint() &&
+        !TLI->isOperationLegal(ISD::FMINIMUM, LT.second) &&
+        TLI->isOperationLegal(ISD::FMINIMUMNUM, LT.second)) {
+      Type *ScalarTy = RetTy->getScalarType();
+      InstructionCost Cost = 1;
+      if (!ICA.getFlags().noNaNs()) {
+        Type *CondTy = Type::getInt1Ty(RetTy->getContext());
+        Cost += getCmpSelInstrCost(Instruction::FCmp, ScalarTy, CondTy,
+                                   CmpInst::FCMP_UNO, CostKind) +
+                getCmpSelInstrCost(Instruction::Select, ScalarTy, CondTy,
+                                   CmpInst::BAD_FCMP_PREDICATE, CostKind);
+      }
+      return Cost * LT.first;
+    }
+    break;
+  }
   case Intrinsic::umin:
   case Intrinsic::umax:
   case Intrinsic::smin:
@@ -2620,12 +2641,11 @@ InstructionCost RISCVTTIImpl::getExtendedReductionCost(
 
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
 
-  if (IsUnsigned && Opcode == Instruction::Add &&
-      LT.second.isFixedLengthVectorOf(MVT::i1)) {
-    // Represent vector_reduce_add(ZExt(<n x i1>)) as
-    // ZExtOrTrunc(ctpop(bitcast <n x i1> to in)).
-    return LT.first *
-           getRISCVInstructionCost(RISCV::VCPOP_M, LT.second, CostKind);
+  if (IsUnsigned && Opcode == Instruction::Add && LT.first == 1 &&
+      LT.second.isVectorOf(MVT::i1)) {
+    // Represent vector_reduce_add(ZExt(<i1 vector>)) as
+    // ZExtOrTrunc(ctpop(bitcast <i1 vector> to in)).
+    return getRISCVInstructionCost(RISCV::VCPOP_M, LT.second, CostKind);
   }
 
   if (ResTy->getScalarSizeInBits() != 2 * LT.second.getScalarSizeInBits())
@@ -3091,21 +3111,22 @@ RISCVTTIImpl::getCombinedArithmeticInstructionCost(
 InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   // TODO: Handle more cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (isa<FixedVectorType>(Ty) && !ST->useRVVForFixedLengthVectors())
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   // Skip if scalar size of Ty is bigger than ELEN.
   if (isa<VectorType>(Ty) && Ty->getScalarSizeInBits() > ST->getELen())
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (std::optional<InstructionCost> CombinedCost =
           getCombinedArithmeticInstructionCost(Opcode, Ty, CostKind, Op1Info,
@@ -3135,7 +3156,7 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
         return Entry->Cost * LT.first;
 
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
   }
 
   // f16 with zvfhmin and bf16 will be promoted to f32.
@@ -3228,7 +3249,7 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
     // differentiate them.
     return CastCost + ConstantMatCost +
            BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
   }
 
   InstructionCost InstrCost = getRISCVInstructionCost(Op, LT.second, CostKind);
@@ -3294,9 +3315,20 @@ void RISCVTTIImpl::getUnrollingPreferences(
   // TODO: More tuning on benchmarks and metrics with changes as needed
   //       would apply to all settings below to enable performance.
 
-
   if (ST->enableDefaultUnroll())
     return BasicTTIImplBase::getUnrollingPreferences(L, SE, UP, ORE);
+
+  // Unrolling an outer loop duplicates its inner loops while removing only
+  // the outer backedge. Use the smaller code-growth budget for these loops,
+  // even when aggressive full unrolling is enabled at O3.
+  if (!L->isInnermost()) {
+    UP.Threshold = std::min(UP.Threshold, UP.PartialThreshold);
+    // If the loop cannot be fully unrolled within that budget, do not
+    // partially unroll it either, as that would still duplicate the inner
+    // loops. Loops with an unknown trip count are left unchanged.
+    if (SE.getSmallConstantTripCount(L))
+      UP.PartialThreshold = 0;
+  }
 
   // Enable Upper bound unrolling universally, not dependent upon the conditions
   // below.
@@ -4018,8 +4050,91 @@ RISCVTTIImpl::enableMemCmpExpansion(bool OptSize, bool IsZeroCmp) const {
   return Options;
 }
 
+static bool hasCheapBranchlessSelect(const SelectInst &SI,
+                                     const RISCVSubtarget &ST,
+                                     const RISCVTargetLowering &TLI,
+                                     const DataLayout &DL) {
+  Type *Ty = SI.getType();
+  if (!Ty->isIntOrPtrTy())
+    return false;
+
+  MVT XLenVT = ST.getXLenVT();
+  // RISC-V makes all four scalar integer min/max operations legal together.
+  bool HasMinMax = TLI.isOperationLegal(ISD::UMIN, XLenVT);
+  bool HasZicond = ST.hasStdExtZicond();
+  if (!HasMinMax && !HasZicond)
+    return false;
+
+  // Accept values that fit one GPR after promotion. Ordinary null pointers
+  // are zero; wider capability pointers are excluded here.
+  auto [Action, LegalVT] =
+      TLI.getTypeConversion(SI.getContext(), TLI.getValueType(DL, Ty));
+  if (LegalVT != XLenVT || (Action != TargetLowering::TypeLegal &&
+                            Action != TargetLowering::TypePromoteInteger))
+    return false;
+
+  // Preserve integer min/max idioms for SelectionDAGBuilder's matcher.
+  if (HasMinMax && Ty->isIntegerTy()) {
+    const Value *LHS = nullptr, *RHS = nullptr;
+    switch (matchSelectPattern(&SI, LHS, RHS).Flavor) {
+    case SPF_SMIN:
+    case SPF_SMAX:
+    case SPF_UMIN:
+    case SPF_UMAX:
+      return true;
+    default:
+      break;
+    }
+  }
+
+  bool ZeroOnTrue = match(SI.getTrueValue(), m_Zero());
+  if (!ZeroOnTrue && !match(SI.getFalseValue(), m_Zero()))
+    return false;
+  const Value *V = ZeroOnTrue ? SI.getFalseValue() : SI.getTrueValue();
+
+  // Keep the conditional subtract intact for SelectionDAG to fold:
+  // x - (x <u y ? 0 : y) -> minu(x, x - y).
+  const Value *X;
+  if (HasMinMax && SI.hasOneUse() &&
+      match(*SI.user_begin(), m_Sub(m_Value(X), m_Specific(&SI)))) {
+    auto Pred = ZeroOnTrue ? ICmpInst::ICMP_ULT : ICmpInst::ICMP_UGE;
+    if (match(SI.getCondition(),
+              m_SpecificICmp(Pred, m_Specific(X), m_Specific(V))))
+      return true;
+  }
+
+  // One zero arm needs only one czero. Favor it when the branch would skip
+  // at most one simple ALU operation, not a more expensive operand slice.
+  if (!HasZicond)
+    return false;
+
+  auto IsCheapOperand = [](const Value *V) {
+    if (const auto *C = dyn_cast<ConstantInt>(V))
+      return C->getValue().isSignedIntN(12);
+    // Branching cannot skip a value that is also used elsewhere.
+    if (const auto *I = dyn_cast<Instruction>(V))
+      return !I->hasOneUse();
+    return isa<Argument>(V);
+  };
+  if (IsCheapOperand(V))
+    return true;
+
+  const auto *BO = dyn_cast<BinaryOperator>(V);
+  return BO &&
+         (BO->getOpcode() == Instruction::Add ||
+          BO->getOpcode() == Instruction::Sub || BO->isBitwiseLogicOp()) &&
+         IsCheapOperand(BO->getOperand(0)) && IsCheapOperand(BO->getOperand(1));
+}
+
 bool RISCVTTIImpl::shouldTreatInstructionLikeSelect(
     const Instruction *I) const {
+  // Leave shared conditions and selects with branch weights to the usual
+  // profitability heuristics.
+  if (const auto *SI = dyn_cast<SelectInst>(I);
+      SI && SI->getCondition()->hasOneUse() && !hasBranchWeightMD(*SI) &&
+      hasCheapBranchlessSelect(*SI, *ST, *TLI, DL))
+    return false;
+
   if (ST->getCLOpts().or_like_select) {
     // For the binary operators (e.g. or) we need to be more careful than
     // selects, here we only transform them if they are already at a natural
@@ -4046,18 +4161,6 @@ bool RISCVTTIImpl::shouldCopyAttributeWhenOutliningFrom(
     return false;
 
   return BaseT::shouldCopyAttributeWhenOutliningFrom(Caller, Attr);
-}
-
-bool RISCVTTIImpl::areInlineCompatible(const Function *Caller,
-                                       const Function *Callee) const {
-  // riscv_new is the only function that can be called in an non-attributed
-  // function, we need to prevent inlining this kind of function in case any
-  // compiler generated non-attributed call in attributed function is inlined so
-  // it passes the check silently.
-  if (Callee->hasFnAttribute("riscv_new"))
-    return false;
-
-  return BaseT::areInlineCompatible(Caller, Callee);
 }
 
 std::optional<Instruction *>

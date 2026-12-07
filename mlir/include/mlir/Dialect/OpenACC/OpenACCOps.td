@@ -348,6 +348,7 @@ class OpenACC_Attr<string name, string attrMnemonic,
                    list<Trait> traits = [],
                    string baseCppClass = "::mlir::Attribute">
     : AttrDef<OpenACC_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["mlir/Dialect/OpenACC/OpenACC.h"];
   let mnemonic = attrMnemonic;
 }
 
@@ -1819,12 +1820,12 @@ def OpenACC_ParallelOp
       OptionalAttr<DeviceTypeArrayAttr>:$waitOperandsDeviceType,
       OptionalAttr<BoolArrayAttr>:$hasWaitDevnum,
       OptionalAttr<DeviceTypeArrayAttr>:$waitOnly,
-      Variadic<IntOrIndex>:$numGangs,
+      Variadic<AnySignlessIntegerOrIndex>:$numGangs,
       OptionalAttr<DenseI32ArrayAttr>:$numGangsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$numGangsDeviceType,
-      Variadic<IntOrIndex>:$numWorkers,
+      Variadic<AnySignlessIntegerOrIndex>:$numWorkers,
       OptionalAttr<DeviceTypeArrayAttr>:$numWorkersDeviceType,
-      Variadic<IntOrIndex>:$vectorLength,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorLength,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorLengthDeviceType,
       Optional<I1>:$ifCond,
       Optional<I1>:$selfCond,
@@ -2180,12 +2181,12 @@ def OpenACC_KernelsOp
       OptionalAttr<DeviceTypeArrayAttr>:$waitOperandsDeviceType,
       OptionalAttr<BoolArrayAttr>:$hasWaitDevnum,
       OptionalAttr<DeviceTypeArrayAttr>:$waitOnly,
-      Variadic<IntOrIndex>:$numGangs,
+      Variadic<AnySignlessIntegerOrIndex>:$numGangs,
       OptionalAttr<DenseI32ArrayAttr>:$numGangsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$numGangsDeviceType,
-      Variadic<IntOrIndex>:$numWorkers,
+      Variadic<AnySignlessIntegerOrIndex>:$numWorkers,
       OptionalAttr<DeviceTypeArrayAttr>:$numWorkersDeviceType,
-      Variadic<IntOrIndex>:$vectorLength,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorLength,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorLengthDeviceType,
       Optional<I1>:$ifCond, Optional<I1>:$selfCond, UnitAttr:$selfAttr,
       Variadic<OpenACC_AnyPointerOrMappableType>:$reductionOperands,
@@ -2742,13 +2743,13 @@ def OpenACC_LoopOp
       OptionalAttr<DenseBoolArrayAttr>:$inclusiveUpperbound,
       OptionalAttr<I64ArrayAttr>:$collapse,
       OptionalAttr<DeviceTypeArrayAttr>:$collapseDeviceType,
-      Variadic<IntOrIndex>:$gangOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$gangOperands,
       OptionalAttr<GangArgTypeArrayAttr>:$gangOperandsArgType,
       OptionalAttr<DenseI32ArrayAttr>:$gangOperandsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$gangOperandsDeviceType,
-      Variadic<IntOrIndex>:$workerNumOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$workerNumOperands,
       OptionalAttr<DeviceTypeArrayAttr>:$workerNumOperandsDeviceType,
-      Variadic<IntOrIndex>:$vectorOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorOperands,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorOperandsDeviceType,
       OptionalAttr<DeviceTypeArrayAttr>:$seq,
       OptionalAttr<DeviceTypeArrayAttr>:$independent,
@@ -3866,12 +3867,6 @@ def OpenACC_OnDeviceOp : OpenACC_Op<"on_device"> {
     Represents a call to the OpenACC `acc_on_device` runtime function
     (OpenACC 3.4, section 3.2.15). The result indicates whether execution is
     on the given device type.
-
-    The call is evaluated at compile time only when device specialization
-    runs and the call is inside the code being specialized. On that path, a
-    compile-time constant device type folds to a constant result. Otherwise
-    the call remains a runtime call. The device type must be one of the
-    defined accelerator types.
 
     Example:
 

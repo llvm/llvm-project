@@ -15,7 +15,6 @@
 #include "MCTargetDesc/RISCVMatInt.h"
 #include "RISCV.h"
 #include "RISCVMachineFunctionInfo.h"
-#include "RISCVStateAttributes.h"
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -860,6 +859,13 @@ std::optional<unsigned> getFoldedOpcode(MachineFunction &MF, MachineInstr &MI,
   case RISCV::ZEXT_H_RV32:
   case RISCV::ZEXT_H_RV64:
     return RISCV::LHU;
+  // A GPR reload feeding an int->FP move can be an FP load from the slot.
+  case RISCV::FMV_H_X:
+    return RISCV::FLH;
+  case RISCV::FMV_W_X:
+    return RISCV::FLW;
+  case RISCV::FMV_D_X:
+    return RISCV::FLD;
   }
 
   switch (RISCV::getRVVMCOpcode(MI.getOpcode())) {
@@ -1709,7 +1715,7 @@ bool RISCVInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
   // The incorrect case for signed would be INT_MAX, but isFromLoadImm can't
   // return that.
   if (isFromLoadImm(MRI, LHS, C0) && C0 != 0 && LHS.getReg().isVirtual() &&
-      MRI.hasOneUse(LHS.getReg()) && (IsSigned || C0 != -1)) {
+      MRI.hasOneNonDBGUse(LHS.getReg()) && (IsSigned || C0 != -1)) {
     assert((isInt<12>(C0) || C0 == 2048) && "Unexpected immediate");
     if (Register RegZ = searchConst(C0 + 1)) {
       BuildMI(*MBB, MI, MI.getDebugLoc(), get(NewOpc))
@@ -1727,7 +1733,7 @@ bool RISCVInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
   // The incorrect case for signed would be INT_MIN, but isFromLoadImm can't
   // return that.
   if (isFromLoadImm(MRI, RHS, C0) && C0 != 0 && RHS.getReg().isVirtual() &&
-      MRI.hasOneUse(RHS.getReg())) {
+      MRI.hasOneNonDBGUse(RHS.getReg())) {
     assert((isInt<12>(C0) || C0 == 2048) && "Unexpected immediate");
     if (Register RegZ = searchConst(C0 - 1)) {
       BuildMI(*MBB, MI, MI.getDebugLoc(), get(NewOpc))
@@ -3136,6 +3142,8 @@ bool RISCVInstrInfo::verifyInstruction(const MachineInstr &MI,
         CASE_OPERAND_UIMM_LSB_ZEROS(8, 00)
         CASE_OPERAND_UIMM_LSB_ZEROS(8, 000)
         CASE_OPERAND_UIMM_LSB_ZEROS(9, 000)
+        CASE_OPERAND_UIMM_LSB_ZEROS(9, 0000)
+        CASE_OPERAND_UIMM_LSB_ZEROS(10, 0000)
         // clang-format on
         case RISCVOp::OPERAND_UIMM4_PLUS1:
           Ok = Imm >= 1 && Imm <= 16;

@@ -19,9 +19,10 @@
 #include "llvm/DebugInfo/PDB/PDBTypes.h"
 
 #include "CompileUnitIndex.h"
-#include "PdbIndex.h"
 #include "PdbAstBuilder.h"
+#include "PdbIndex.h"
 #include <optional>
+#include <set>
 
 namespace clang {
 class TagDecl;
@@ -111,7 +112,7 @@ public:
 
   size_t ParseVariablesForContext(const SymbolContext &sc) override;
 
-  void AddSymbols(Symtab &symtab) override;
+  bool AddOrModifySymbols(Symtab &symtab) override;
 
   CompilerDecl GetDeclForUID(lldb::user_id_t uid) override;
   CompilerDeclContext GetDeclContextForUID(lldb::user_id_t uid) override;
@@ -191,6 +192,8 @@ private:
       return lhs.file_addr < rhs.file_addr;
     }
   };
+  using LineSet =
+      std::set<lldb_private::LineTable::Entry, LineTableEntryComparator>;
 
   // From address range relative to function base to source line number.
   using RangeSourceLineVector =
@@ -205,6 +208,9 @@ private:
   };
 
   void BuildParentMap();
+
+  static void MarkPrologueAndEpilogue(LineSet &line_set, lldb::addr_t func_addr,
+                                      const llvm::codeview::ProcSym &proc);
 
   uint32_t CalculateNumCompileUnits() override;
 
