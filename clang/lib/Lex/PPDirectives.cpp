@@ -864,7 +864,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           // looked up, etc, inside the #elif expression.
           assert(CurPPLexer->LexingRawMode && "We have to be skipping here!");
           CurPPLexer->LexingRawMode = false;
-          IdentifierInfo *IfNDefMacro = nullptr;
+          IdentifierLoc IfNDefMacro;
           DirectiveEvalResult DER = EvaluateDirectiveExpression(IfNDefMacro);
           // Stop if Lexer became invalid after hitting code completion token.
           if (!CurPPLexer)
@@ -3583,9 +3583,10 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
   ++NumIf;
 
   // Parse and evaluate the conditional expression.
-  IdentifierInfo *IfNDefMacro = nullptr;
+  IdentifierLoc IfNDefMacro;
   const DirectiveEvalResult DER = EvaluateDirectiveExpression(IfNDefMacro);
   const bool ConditionalTrue = DER.Conditional;
+  const IdentifierInfo *IfNDefMacroInfo = IfNDefMacro.getIdentifierInfo();
   // Lexer might become invalid if we hit code completion point while evaluating
   // expression.
   if (!CurPPLexer)
@@ -3594,9 +3595,9 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
   // If this condition is equivalent to #ifndef X, and if this is the first
   // directive seen, handle it for the multiple-include optimization.
   if (CurPPLexer->getConditionalStackDepth() == 0) {
-    if (!ReadAnyTokensBeforeDirective && IfNDefMacro && ConditionalTrue)
-      // FIXME: Pass in the location of the macro name, not the 'if' token.
-      CurPPLexer->MIOpt.EnterTopLevelIfndef(IfNDefMacro, IfToken.getLocation());
+    if (!ReadAnyTokensBeforeDirective && IfNDefMacroInfo && ConditionalTrue)
+      CurPPLexer->MIOpt.EnterTopLevelIfndef(IfNDefMacroInfo,
+                                            IfNDefMacro.getLoc());
     else
       CurPPLexer->MIOpt.EnterTopLevelConditional();
   }
@@ -3854,7 +3855,7 @@ Preprocessor::LexEmbedParameters(Token &CurTok, bool ForHasEmbed) {
 
     // We do not consume the ( because EvaluateDirectiveExpression will lex
     // the next token for us.
-    IdentifierInfo *ParameterIfNDef = nullptr;
+    IdentifierLoc ParameterIfNDef;
     bool EvaluatedDefined;
     DirectiveEvalResult LimitEvalResult = EvaluateDirectiveExpression(
         ParameterIfNDef, CurTok, EvaluatedDefined, /*CheckForEOD=*/false);
@@ -3876,6 +3877,8 @@ Preprocessor::LexEmbedParameters(Token &CurTok, bool ForHasEmbed) {
     // expression.
     if (EvaluatedDefined) {
       Diag(CurTok, diag::err_defined_in_pp_embed);
+      if (!CurTok.isOneOf(EndTokenKind, tok::eod))
+        DiscardUntilEndOfDirective(CurTok);
       return std::nullopt;
     }
 
@@ -3884,7 +3887,7 @@ Preprocessor::LexEmbedParameters(Token &CurTok, bool ForHasEmbed) {
       if (Result.isNegative()) {
         Diag(CurTok, diag::err_requires_positive_value)
             << toString(Result, 10) << /*positive*/ 0;
-        if (CurTok.isNot(EndTokenKind))
+        if (!CurTok.isOneOf(EndTokenKind, tok::eod))
           DiscardUntilEndOfDirective(CurTok);
         return std::nullopt;
       }
@@ -4086,11 +4089,9 @@ void Preprocessor::HandleEmbedDirectiveImpl(
 void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
                                         Token &EmbedTok) {
   // Give the usual extension/compatibility warnings.
-  if (LangOpts.C23)
-    Diag(EmbedTok, diag::warn_compat_pp_embed_directive);
-  else
-    Diag(EmbedTok, diag::ext_pp_embed_directive)
-        << (LangOpts.CPlusPlus ? /*Clang*/ 1 : /*C23*/ 0);
+  DiagCompat(EmbedTok, LangOpts.CPlusPlus
+                           ? diag_compat::cxx26_pp_embed_directive
+                           : diag_compat::c23_pp_embed_directive);
 
   // Parse the filename header
   Token FilenameTok;
@@ -4136,9 +4137,10 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
       this->LookupEmbedFile(Filename, isAngled, /*OpenFile=*/true);
   if (!MaybeFileRef) {
     // could not find file
-    if (Callbacks && Callbacks->EmbedFileNotFound(Filename)) {
+    if (Callbacks && Callbacks->EmbedFileNotFound(Filename))
       return;
-    }
+    if (SuppressIncludeNotFoundError)
+      return;
     Diag(FilenameTok, diag::err_pp_file_not_found) << Filename;
     return;
   }
@@ -4158,23 +4160,12 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
   }
   StringRef BinaryContents = MaybeFile->getBuffer();
 
-  // The order is important between 'offset' and 'limit'; we want to offset
-  // first and then limit second; otherwise we may reduce the notional resource
-  // size to something too small to offset into.
-  if (Params->MaybeOffsetParam) {
-    // FIXME: just like with the limit() and if_empty() parameters, this loses
-    // source fidelity in the AST; it has no idea that there was an offset
-    // involved.
-    // offsets all the way to the end of the file make for an empty file.
-    BinaryContents = BinaryContents.substr(Params->MaybeOffsetParam->Offset);
-  }
-
-  if (Params->MaybeLimitParam) {
-    // FIXME: just like with the clang::offset() and if_empty() parameters,
-    // this loses source fidelity in the AST; it has no idea there was a limit
-    // involved.
-    BinaryContents = BinaryContents.substr(0, Params->MaybeLimitParam->Limit);
-  }
+  // Apply the 'offset' and 'limit' parameters.
+  // FIXME: just like with the if_empty() parameter, this loses source fidelity
+  // in the AST; it has no idea that there was an offset or limit involved.
+  auto [Offset, Size] =
+      Params->getEffectiveOffsetAndSize(BinaryContents.size());
+  BinaryContents = BinaryContents.substr(Offset, Size);
 
   if (Callbacks)
     Callbacks->EmbedDirective(HashLoc, Filename, isAngled, MaybeFileRef,

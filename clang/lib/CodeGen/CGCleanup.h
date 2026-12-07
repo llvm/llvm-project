@@ -312,8 +312,8 @@ class alignas(8) EHCleanupScope : public EHScope {
                      llvm::SetVector<llvm::Instruction *> &Uses) {
       if (!I || !Uses.insert(I))
         return;
-      for (auto *User : I->users())
-        CollectUses(cast<llvm::Instruction>(User), Uses);
+      for (llvm::Instruction *User : I->users())
+        CollectUses(User, Uses);
     }
   };
   mutable struct AuxillaryAllocas *AuxAllocas;

@@ -10,6 +10,7 @@
 #include "MCTargetDesc/AArch64MCAsmInfo.h"
 #include "MCTargetDesc/AArch64MCTargetDesc.h"
 #include "Utils/AArch64BaseInfo.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAssembler.h"
@@ -43,26 +44,10 @@ public:
 
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override {
     const static MCFixupKindInfo Infos[AArch64::NumTargetFixupKinds] = {
-        // This table *must* be in the order that the fixup_* kinds are defined
-        // in AArch64FixupKinds.h.
-        //
-        // Name                           Offset (bits) Size (bits)     Flags
-        {"fixup_aarch64_pcrel_adr_imm21", 0, 32, 0},
-        {"fixup_aarch64_pcrel_adrp_imm21", 0, 32, 0},
-        {"fixup_aarch64_add_imm12", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale1", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale2", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale4", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale8", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale16", 10, 12, 0},
-        {"fixup_aarch64_ldr_pcrel_imm19", 5, 19, 0},
-        {"fixup_aarch64_movw", 5, 16, 0},
-        {"fixup_aarch64_pcrel_branch9", 5, 9, 0},
-        {"fixup_aarch64_pcrel_branch14", 5, 14, 0},
-        {"fixup_aarch64_pcrel_branch16", 5, 16, 0},
-        {"fixup_aarch64_pcrel_branch19", 5, 19, 0},
-        {"fixup_aarch64_pcrel_branch26", 0, 26, 0},
-        {"fixup_aarch64_pcrel_call26", 0, 26, 0}};
+#define AARCH64_FIXUP_KIND(Name, Def, Off, BitSize)                            \
+  {"fixup_aarch64_" #Name, Off, BitSize, 0},
+#include "AArch64FixupKinds.def"
+    };
 
     // Fixup kinds from raw relocation types and .reloc directives force
     // relocations and do not need these fields.
@@ -347,18 +332,19 @@ AArch64AsmBackend::getFixupKind(StringRef Name) const {
   if (!TheTriple.isOSBinFormatELF())
     return std::nullopt;
 
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y)  .Case(#X, Y)
+  constexpr llvm::EnumStringDef<uint16_t> TypesDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/AArch64.def"
 #undef ELF_RELOC
-                      .Case("BFD_RELOC_NONE", ELF::R_AARCH64_NONE)
-                      .Case("BFD_RELOC_16", ELF::R_AARCH64_ABS16)
-                      .Case("BFD_RELOC_32", ELF::R_AARCH64_ABS32)
-                      .Case("BFD_RELOC_64", ELF::R_AARCH64_ABS64)
-                      .Default(-1u);
-  if (Type == -1u)
-    return std::nullopt;
-  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
+      {{"BFD_RELOC_NONE"}, ELF::R_AARCH64_NONE},
+      {{"BFD_RELOC_16"}, ELF::R_AARCH64_ABS16},
+      {{"BFD_RELOC_32"}, ELF::R_AARCH64_ABS32},
+      {{"BFD_RELOC_64"}, ELF::R_AARCH64_ABS64},
+  };
+  static constexpr auto Types = BUILD_ENUM_STRINGS(TypesDefs);
+  if (const auto *E = llvm::EnumStrings(Types).fromString(Name))
+    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + E->value());
+  return std::nullopt;
 }
 
 /// getFixupKindContainereSizeInBytes - The number of bytes of the

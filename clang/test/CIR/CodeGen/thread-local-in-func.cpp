@@ -201,7 +201,7 @@ void test_dtor(int param) {
 // CIR-BEFORE-LPP:   %[[GET_TLS_DEL:.*]] = cir.get_global thread_local static_local @_ZZ9test_dtoriE10const_init : !cir.ptr<!rec_Dtor>
 // CIR-BEFORE-LPP:   cir.call @_ZN4DtorD1Ev(%[[GET_TLS_DEL]]) : (!cir.ptr<!rec_Dtor>) -> ()
 // CIR-BEFORE-LPP:   cir.yield
-// CIR-BEFORE_LLP: }
+// CIR-BEFORE-LPP: }
 //
 // CIR: %[[GUARD:.*]] = cir.get_global thread_local @_ZGVZ9test_dtoriE10const_init : !cir.ptr<!s8i>
 // CIR: %[[GUARD_LOAD:.*]] = cir.load {{.*}}%[[GUARD]] : !cir.ptr<!s8i>, !s8i
@@ -249,7 +249,7 @@ void test_ctordtor(int param) {
 // CIR-BOTH: %[[PARAM_ALLOCA:.*]] = cir.alloca "param" {{.*}} init : !cir.ptr<!s32i>
 // CIR-BOTH: [[LOCAL_ALLOCA:.*]] = cir.alloca "local" {{.*}} : !cir.ptr<!s32i>
 // CIR-BOTH: %[[GET_CONST_TLS:.*]] = cir.get_global thread_local static_local @_ZZ13test_ctordtoriE10const_init : !cir.ptr<!rec_CtorDtor>
-// CIR-BEFORE-LLP: cir.local_init thread_local @_ZZ13test_ctordtoriE10const_init ctor {
+// CIR-BEFORE-LPP: cir.local_init thread_local @_ZZ13test_ctordtoriE10const_init ctor {
 // CIR-BEFORE-LPP:   %[[GET_CONST_TLS_INIT:.*]] = cir.get_global thread_local static_local @_ZZ13test_ctordtoriE10const_init : !cir.ptr<!rec_CtorDtor>
 // CIR-BEFORE-LPP:   %[[FIVE:.*]] = cir.const #cir.int<5> : !s32i
 // CIR-BEFORE-LPP:   cir.call @_ZN8CtorDtorC1Ei(%[[GET_CONST_TLS_INIT]], %[[FIVE:.*]]) : (!cir.ptr<!rec_CtorDtor> {{.*}}) -> ()

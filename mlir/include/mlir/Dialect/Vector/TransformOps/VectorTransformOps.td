@@ -14,6 +14,7 @@ include "mlir/Dialect/Transform/Interfaces/TransformInterfaces.td"
 include "mlir/Dialect/Vector/Transforms/VectorTransformsBase.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "mlir/IR/OpBase.td"
+include "mlir/Dialect/Transform/IR/TransformTypes.td"
 
 def ApplyVectorToLLVMConversionPatternsOp : Op<Transform_Dialect,
     "apply_conversion_patterns.vector.vector_to_llvm",
@@ -216,17 +217,6 @@ def ApplyLowerCreateMaskPatternsOp : Op<Transform_Dialect,
     "apply_patterns.vector.lower_create_mask",
     [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
   let description = [{
-    Indicates that vector create_mask-like operations should be lowered to
-    finer-grained vector primitives.
-  }];
-
-  let assemblyFormat = "attr-dict";
-}
-
-def ApplyLowerMasksPatternsOp : Op<Transform_Dialect,
-    "apply_patterns.vector.lower_masks",
-    [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
-  let description = [{
     Indicates that vector.create_mask and vector.constant_mask operations
     should be lowered to finer-grained vector primitives.
 
@@ -369,6 +359,27 @@ def ApplyUnrollFromElementsPatternsOp : Op<Transform_Dialect,
   let assemblyFormat = "attr-dict";
 }
 
+def ApplyUnrollContractPatternsOp : Op<Transform_Dialect,
+    "apply_patterns.vector.unroll_contract",
+    [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
+  let description = [{
+    Apply unroll patterns for `vector.contract` using the given shapes as the
+    target shape. If no `vector.contract` Op is present in the target block, no
+    unrolling takes place.
+
+    This op assumes that the target `vector.contract` Op models a matrix
+    multiplication. Generalising this Op to other cases is left as a TODO.
+  }];
+
+  let arguments = (ins I64Attr:$m,
+                       I64Attr:$n,
+                       I64Attr:$k);
+
+  let assemblyFormat = [{
+    `[` $m `,` $n `,` $k `]` attr-dict
+  }];
+}
+
 def ApplyUnrollToElementsPatternsOp : Op<Transform_Dialect,
     "apply_patterns.vector.unroll_to_elements",
     [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
@@ -468,6 +479,17 @@ def ApplyLowerTransposePatternsOp : Op<Transform_Dialect,
   }];
 }
 
+def ApplyLowerTransposeToInterleavePatternsOp : Op<Transform_Dialect,
+    "apply_patterns.vector.lower_transpose_to_interleave",
+    [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
+  let description = [{
+    Collects patterns that lower fixed-size rank-2 `vector.transpose`
+    operations to fixed-size `vector.interleave` or `vector.deinterleave`
+    operations. One of the transposed dimensions must be exactly 2.
+  }];
+  let assemblyFormat = "attr-dict";
+}
+
 def ApplyLowerInterleavePatternsOp : Op<Transform_Dialect,
     "apply_patterns.vector.lower_interleave",
     [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
@@ -524,7 +546,7 @@ def ApplySplitTransferFullPartialPatternsOp : Op<Transform_Dialect,
 
   let arguments = (ins
      DefaultValuedAttr<VectorTransferSplitAttr,
-       "vector::VectorTransferSplit::LinalgCopy">:$split_transfer_strategy
+       "vector::VectorTransferSplit::MemRefCopy">:$split_transfer_strategy
   );
 
   let assemblyFormat = [{
