@@ -90,6 +90,7 @@ static mlir::LogicalResult emitStmtWithResult(CIRGenFunction &cgf,
   if (cgf.hasAggregateEvaluationKind(exprTy)) {
     cgf.emitAggExpr(e, slot);
   } else {
+    assert(lastValue && "Expected lastValue for non-aggregate StmtExpr");
     // We can't return an RValue here because there might be cleanups at
     // the end of the StmtExpr.  Because of that, we have to emit the result
     // here into a temporary alloca.
@@ -100,16 +101,18 @@ static mlir::LogicalResult emitStmtWithResult(CIRGenFunction &cgf,
   return mlir::success();
 }
 
-mlir::LogicalResult CIRGenFunction::emitCompoundStmtWithoutScope(
-    const CompoundStmt &s, Address *lastValue, AggValueSlot slot) {
+mlir::LogicalResult
+CIRGenFunction::emitCompoundStmtWithoutScope(const CompoundStmt &s,
+                                             Address *lastValue,
+                                             AggValueSlot slot, bool getLast) {
   mlir::LogicalResult result = mlir::success();
   const Stmt *exprResult = s.body_back();
-  assert((!lastValue || (lastValue && exprResult)) &&
-         "If lastValue is not null then the CompoundStmt must have a "
+  assert(((!lastValue && !getLast) || exprResult) &&
+         "If lastValue or getLast is set then the CompoundStmt must have a "
          "StmtExprResult");
 
   for (const Stmt *curStmt : s.body()) {
-    const bool saveResult = lastValue && exprResult == curStmt;
+    const bool saveResult = (getLast || lastValue) && exprResult == curStmt;
     if (saveResult) {
       if (emitStmtWithResult(*this, exprResult, slot, lastValue).failed())
         result = mlir::failure();
@@ -192,7 +195,8 @@ CIRGenFunction::emitAttributedStmt(const AttributedStmt &s) {
 
 mlir::LogicalResult CIRGenFunction::emitCompoundStmt(const CompoundStmt &s,
                                                      Address *lastValue,
-                                                     AggValueSlot slot) {
+                                                     AggValueSlot slot,
+                                                     bool getLast) {
   // Add local scope to track new declared variables.
   SymTableScopeTy varScope(symbolTable);
   mlir::Location scopeLoc = getLoc(s.getSourceRange());
@@ -205,7 +209,7 @@ mlir::LogicalResult CIRGenFunction::emitCompoundStmt(const CompoundStmt &s,
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.restoreInsertionPoint(scopeInsPt);
   LexicalScope lexScope(*this, scopeLoc, builder.getInsertionBlock());
-  return emitCompoundStmtWithoutScope(s, lastValue, slot);
+  return emitCompoundStmtWithoutScope(s, lastValue, slot, getLast);
 }
 
 void CIRGenFunction::emitStopPoint(const Stmt *s) {

@@ -226,7 +226,6 @@ int test3() { return ({ struct S s = {1}; s; }).x; }
 // CIR: cir.func {{.*}} @test3() -> !s32i
 // CIR:   %[[RETVAL:.+]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR:   %[[REF_TMP0:.+]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_S>
-// CIR:   %[[TMP:.+]] = cir.alloca "tmp" {{.*}} : !cir.ptr<!rec_S>
 // CIR:   cir.scope {
 // CIR:     %[[S:.+]] = cir.alloca "s" {{.*}} init : !cir.ptr<!rec_S>
 // CIR:     %[[CONST:.*]] = cir.get_global @[[TEST3_S]] : !cir.ptr<!rec_S>
@@ -241,7 +240,6 @@ int test3() { return ({ struct S s = {1}; s; }).x; }
 
 // LLVM: define dso_local i32 @test3()
 // LLVM:   %[[VAR3:.+]] = alloca %struct.S, 
-// LLVM:   %[[VAR4:.+]] = alloca %struct.S, 
 // LLVM:   %[[VAR1:.+]] = alloca %struct.S, 
 // LLVM:   br label %[[LBL5:.+]]
 // LLVM: [[LBL5]]:

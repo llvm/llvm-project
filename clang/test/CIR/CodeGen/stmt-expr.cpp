@@ -22,7 +22,6 @@ void test1() {
 
 // CIR: cir.func {{.*}} @_Z5test1v()
 // CIR:   %[[REF_TMP0:.+]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_A>
-// CIR:   %[[TMP:.+]]      = cir.alloca "tmp" {{.*}} : !cir.ptr<!rec_A>
 // CIR:   cir.scope {
 // CIR:     %[[A:.+]] = cir.alloca "a" {{.*}} init : !cir.ptr<!rec_A>
 // CIR:     cir.call @_ZN1AC2Ev(%[[A]]) : (!cir.ptr<!rec_A> {{.*}}) -> ()
@@ -33,7 +32,6 @@ void test1() {
 
 // LLVM: define dso_local void @_Z5test1v()
 // LLVM:   %[[REF_TMP:.+]] = alloca %class.A, 
-// LLVM:   %[[TMP:.+]] = alloca %class.A, 
 // LLVM:   %[[A:.+]] = alloca %class.A, 
 // LLVM:   br label %[[LBL4:.+]]
 // LLVM: [[LBL4]]:

@@ -67,7 +67,6 @@ int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
 // CIR:  %[[LOAD_FLAG:.*]] = cir.load{{.*}} %[[FLAG]] : !cir.ptr<!s32i>, !s32i
 // CIR:  %[[COND:.*]] = cir.cast int_to_bool %[[LOAD_FLAG]] : !s32i -> !cir.bool
 // CIR:  cir.if %[[COND]] {
-// CIR:    %[[STMT_TMP:.*]] = cir.alloca "tmp" {{.*}} : !cir.ptr<!rec_s6>
 // CIR:    cir.scope {
 // CIR:      %[[T:.*]] = cir.alloca "t" {{.*}} init : !cir.ptr<!rec_s6>
 // CIR:      cir.copy %[[A1]] align(4) to %[[T]] align(4) : !cir.ptr<!rec_s6>
