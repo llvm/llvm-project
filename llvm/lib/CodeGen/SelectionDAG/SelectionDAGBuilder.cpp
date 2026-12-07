@@ -3669,8 +3669,8 @@ void SelectionDAGBuilder::visitCallBr(const CallBrInst &I) {
     assert(!I.hasOperandBundles() &&
            "Can't have operand bundles for intrinsics");
     visitCallBrIntrinsic(I);
+    CopyToExportRegsIfNeeded(&I);
   }
-  CopyToExportRegsIfNeeded(&I);
 
   // Retrieve successors.
   SmallPtrSet<BasicBlock *, 8> Dests;
@@ -11054,50 +11054,67 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
   SmallVector<SDValue, 1> OutputValues;
   SmallVector<SDValue, 8> OutChains;
 
-  // The indirect targets of a callbr read its outputs again, from the
-  // registers that the INLINEASM_BR defines them in.
+  // The successors of a callbr read its outputs, with the
+  // 'llvm.callbr.landingpad' intrinsics, from the registers that the
+  // INLINEASM_BR defines them in.
   SmallVectorImpl<CallBrOutput> *CallBrOuts =
       IsCallBr ? &CallBrOutputs[cast<CallBrInst>(&Call)] : nullptr;
 
+  // The callbr itself gets no value, so InlineAsmPrepare must have replaced
+  // its other uses with landingpads.
+  assert((!IsCallBr || all_of(Call.users(),
+                              [](const User *U) {
+                                const auto *II = dyn_cast<IntrinsicInst>(U);
+                                return II && II->getIntrinsicID() ==
+                                                 Intrinsic::callbr_landingpad;
+                              })) &&
+         "callbr output used outside an 'llvm.callbr.landingpad'");
+
   // Deal with output operands.
   for (SDISelAsmOperandInfo &OpInfo : Info.ConstraintOperands) {
-    if (OpInfo.Type == InlineAsm::isOutput) {
-      // Skip trivial output operands.
-      if (OpInfo.AssignedRegs.Regs.empty())
-        continue;
+    if (OpInfo.Type != InlineAsm::isOutput)
+      continue;
 
-      SDValue Val = getInlineAsmOutput(OpInfo, OpInfo.AssignedRegs, Call, Chain,
-                                       Glue, getCurSDLoc(), FuncInfo, DAG);
+    // Skip trivial output operands.
+    if (OpInfo.AssignedRegs.Regs.empty())
+      continue;
 
-      // Indirect output manifest as stores. Record output chains.
+    // An INLINEASM_BR is a terminator, so nothing may follow it in its block.
+    // Record where each output is, and let the landingpads read it.
+    if (CallBrOuts) {
+      // InlineAsmPrepare makes the register outputs it knows how to make
+      // direct. The rest would need a store after the asm, which has nowhere
+      // to go.
       if (OpInfo.isIndirect) {
-        // The store is only on the path to a callbr's default target, since
-        // the asm can branch to an indirect target before it.
-        if (IsCallBr && cast<CallBrInst>(Call).getNumIndirectDests()) {
-          DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
-              Call, "callbr cannot store indirect output for constraint '" +
-                        Twine(OpInfo.ConstraintCode) +
-                        "' on its indirect paths"));
-        }
-
-        const Value *Ptr = OpInfo.CallOperandVal;
-        assert(Ptr && "Expected value CallOperandVal for indirect asm operand");
-        SDValue Store = DAG.getStore(Chain, getCurSDLoc(), Val, getValue(Ptr),
-                                     MachinePointerInfo(Ptr));
-        OutChains.push_back(Store);
-      } else {
-        // generate CopyFromRegs to associated registers.
-        assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
-        OutputValues.push_back(Val);
-        if (CallBrOuts) {
-          // Nothing reads OpInfo after this, so move what the indirect targets
-          // need instead of copying it.
-          RegsForValue &Regs = OpInfo.AssignedRegs;
-          assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
-          CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
-                                 Regs.RegVTs.front(), Regs.ValueVTs.front()});
-        }
+        DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
+            Call, "callbr cannot store indirect output for constraint '" +
+                      Twine(OpInfo.ConstraintCode) + "'"));
+        continue;
       }
+
+      // Nothing reads OpInfo after this, so move what the landingpads need
+      // instead of copying it.
+      RegsForValue &Regs = OpInfo.AssignedRegs;
+      assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
+      CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
+                             Regs.RegVTs.front(), Regs.ValueVTs.front()});
+      continue;
+    }
+
+    SDValue Val = getInlineAsmOutput(OpInfo, OpInfo.AssignedRegs, Call, Chain,
+                                     Glue, getCurSDLoc(), FuncInfo, DAG);
+
+    // Indirect output manifest as stores. Record output chains.
+    if (OpInfo.isIndirect) {
+      const Value *Ptr = OpInfo.CallOperandVal;
+      assert(Ptr && "Expected value CallOperandVal for indirect asm operand");
+      SDValue Store = DAG.getStore(Chain, getCurSDLoc(), Val, getValue(Ptr),
+                                   MachinePointerInfo(Ptr));
+      OutChains.push_back(Store);
+    } else {
+      // generate CopyFromRegs to associated registers.
+      assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
+      OutputValues.push_back(Val);
     }
   }
 
@@ -13339,11 +13356,6 @@ void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
       cast<CallBrInst>(I.getParent()->getUniquePredecessor()->getTerminator());
   auto It = CallBrOutputs.find(CBR);
   assert(It != CallBrOutputs.end() && "callbr asm wasn't lowered");
-
-  if (I.getParent() == CBR->getDefaultDest()) {
-    setValue(&I, getValue(CBR));
-    return;
-  }
 
   SDValue Chain = DAG.getRoot();
   SmallVector<SDValue, 8> OutputValues;

@@ -299,6 +299,12 @@ bool MachineBasicBlock::hasInlineAsmBr() const {
   });
 }
 
+bool MachineBasicBlock::isInlineAsmBrSuccessor() const {
+  return llvm::any_of(predecessors(), [](const MachineBasicBlock *MBB) {
+    return MBB->hasInlineAsmBr();
+  });
+}
+
 bool MachineBasicBlock::isEntryBlock() const {
   return getParent()->begin() == getIterator();
 }

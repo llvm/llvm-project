@@ -732,6 +732,9 @@ public:
   /// Returns true if this block has an INLINEASM_BR.
   LLVM_ABI bool hasInlineAsmBr() const;
 
+  /// Returns true if any predecessor contains an 'INLINEASM_BR'.
+  LLVM_ABI bool isInlineAsmBrSuccessor() const;
+
   /// Returns true if this is the indirect dest of an INLINEASM_BR.
   bool isInlineAsmBrIndirectTarget() const {
     return IsInlineAsmBrIndirectTarget;

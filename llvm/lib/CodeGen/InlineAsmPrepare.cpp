@@ -162,19 +162,6 @@ static bool splitCriticalEdges(CallBrInst *CBR, DominatorTree *DT) {
   return Changed;
 }
 
-/// Return the landingpad in \p LandingPads whose block dominates \p BB, or
-/// nullptr if there's none, as at a join that several successors reach. After
-/// the split, each successor has the callbr's block as its only predecessor, so
-/// at most one landingpad dominates a given block.
-static CallInst *findDominatingLandingPad(const DominatorTree &DT,
-                                          ArrayRef<CallInst *> LandingPads,
-                                          const BasicBlock *BB) {
-  for (CallInst *LP : LandingPads)
-    if (DT.dominates(LP->getParent(), BB))
-      return LP;
-  return nullptr;
-}
-
 /// Create a separate SSA definition in each indirect target (via
 /// llvm.callbr.landingpad). This may require splitting critical edges so we
 /// have a location to place the intrinsic. Then remap users of the original
@@ -216,22 +203,20 @@ static bool insertIntrinsicCalls(CallBrInst *CBR, DominatorTree &DT) {
 
     findDbgUsers(CBR, DVRs);
     for (DbgVariableRecord *DVR : DVRs) {
-      if (CallInst *LP =
-              findDominatingLandingPad(DT, LandingPads, DVR->getParent()))
-        DVR->replaceVariableLocationOp(CBR, LP);
+      // After the split, each successor has the callbr's block as its only
+      // predecessor, so at most one landingpad dominates a given block.
+      auto LP = llvm::find_if(LandingPads, [&](CallInst *LP) {
+        return DT.dominates(LP->getParent(), DVR->getParent());
+      });
+
+      if (LP != LandingPads.end())
+        DVR->replaceVariableLocationOp(CBR, *LP);
       else
         DVR->setKillLocation(); // A join: no single value without a PHI.
     }
   }
 
   return Changed;
-}
-
-/// Return true if \p Code names a register without naming a target-specific
-/// register class: "r", or a specific register such as "{eax}".
-static bool isGenericRegisterCode(StringRef Code) {
-  return Code == "r" ||
-         (Code.size() > 2 && Code.front() == '{' && Code.back() == '}');
 }
 
 /// Return true if \p CI is an indirect output whose constraint only allows a
@@ -243,9 +228,14 @@ static bool isGenericRegisterCode(StringRef Code) {
 /// Without TargetLowering, only target-independent register codes are
 /// recognized. A target-specific register class ("=*w") is left as it is.
 static bool isIndirectRegisterOutput(const InlineAsm::ConstraintInfo &CI) {
-  return CI.Type == InlineAsm::isOutput && CI.isIndirect &&
-         !CI.isMultipleAlternative && !CI.Codes.empty() &&
-         all_of(CI.Codes, isGenericRegisterCode);
+  if (CI.Type != InlineAsm::isOutput || !CI.isIndirect ||
+      CI.isMultipleAlternative || CI.Codes.empty())
+    return false;
+
+  return all_of(CI.Codes, [](StringRef Code) {
+    return Code == "r" || (Code.size() > 2 && Code.front() == '{' &&
+                           Code.back() == '}');
+  });
 }
 
 static bool hasIndirectRegisterOutput(const CallBrInst *CBR) {

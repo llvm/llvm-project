@@ -738,9 +738,9 @@ MachineVerifier::visitMachineBasicBlockBefore(const MachineBasicBlock *MBB) {
     for (const auto &LI : MBB->liveins()) {
       if (isAllocatable(LI.PhysReg) && !MBB->isEHPad() &&
           MBB->getIterator() != MBB->getParent()->begin() &&
-          !MBB->isInlineAsmBrIndirectTarget()) {
+          !MBB->isInlineAsmBrSuccessor()) {
         report("MBB has allocatable live-in, but isn't entry, landing-pad, or "
-               "inlineasm-br-indirect-target.",
+               "INLINEASM_BR successor.",
                MBB);
         report_context(LI.PhysReg);
       }

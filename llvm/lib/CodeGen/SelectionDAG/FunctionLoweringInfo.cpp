@@ -47,12 +47,24 @@ using namespace llvm;
 /// PHI nodes or outside of the basic block that defines it, or used by a
 /// switch or atomic instruction, which may expand to multiple basic blocks.
 static bool isUsedOutsideOfDefiningBlock(const Instruction *I) {
-  if (I->use_empty()) return false;
-  if (isa<PHINode>(I)) return true;
+  if (I->use_empty())
+    return false;
+
+  if (isa<PHINode>(I))
+    return true;
+
   const BasicBlock *BB = I->getParent();
-  for (const Instruction *U : I->users())
+  for (const Instruction *U : I->users()) {
+    // Don't count a use by a 'llvm.callbr.landingpad' intrinsic. It reads the
+    // callbr's outputs from the registers the INLINEASM_BR defines them in, so
+    // the callbr's value doesn't have to be exported to the landingpad's block.
+    if (const auto *II = dyn_cast<IntrinsicInst>(U);
+        II && II->getIntrinsicID() == Intrinsic::callbr_landingpad)
+      continue;
+
     if (U->getParent() != BB || isa<PHINode>(U))
       return true;
+  }
 
   return false;
 }
