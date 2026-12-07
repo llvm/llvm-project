@@ -3548,9 +3548,15 @@ bool GVNPassImpl::propagateEquality(
     // LHS always has at least one use that is not dominated by Root, this will
     // never do anything if LHS has only one use.
     if (!LHS->hasOneUse()) {
-      // Create a callback that captures the DL.
-      auto CanReplacePointersCallBack = [&DL](const Use &U, const Value *To) {
-        return canReplacePointersInUseIfEqual(U, To, DL);
+      SmallSetVector<MemoryUseOrDef *, 4> RewrittenAccesses;
+      auto CanReplacePointersCallBack = [&](const Use &U, const Value *To) {
+        if (!canReplacePointersInUseIfEqual(U, To, DL))
+          return false;
+        if (MSSAU)
+          if (auto *MA = MSSAU->getMemorySSA()->getMemoryAccess(
+                  cast<Instruction>(U.getUser())))
+            RewrittenAccesses.insert(MA);
+        return true;
       };
       unsigned NumReplacements;
       if (const BasicBlockEdge *Edge = std::get_if<BasicBlockEdge>(&Root))
@@ -3567,6 +3573,11 @@ bool GVNPassImpl::propagateEquality(
         // Cached information for anything that uses LHS will be invalid.
         if (MD)
           MD->invalidateCachedPointerInfo(LHS);
+        for (MemoryUseOrDef *MA : RewrittenAccesses) {
+          MA->resetOptimized();
+          if (isa<MemoryUse>(MA))
+            MSSAU->getMemorySSA()->getWalker()->getClobberingMemoryAccess(MA);
+        }
       }
     }
 
