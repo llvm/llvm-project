@@ -1363,7 +1363,7 @@ static std::vector<MachO::data_in_code_entry> collectDataInCodeEntries() {
     for (const Section *section : objFile->sections) {
       for (const Subsection &subsec : section->subsections) {
         const InputSection *isec = subsec.isec;
-        if (!isCodeSection(isec))
+        if (!isCodeSection(*isec))
           continue;
         if (cast<ConcatInputSection>(isec)->shouldOmitFromOutput())
           continue;
@@ -1406,30 +1406,49 @@ FunctionStartsSection::FunctionStartsSection()
     : LinkEditSection(segment_names::linkEdit, section_names::functionStarts) {}
 
 void FunctionStartsSection::finalizeContents() {
-  raw_svector_ostream os{contents};
-  std::vector<uint64_t> addrs;
-  for (const InputFile *file : inputFiles) {
-    if (auto *objFile = dyn_cast<ObjFile>(file)) {
-      for (const Symbol *sym : objFile->symbols) {
-        if (const auto *defined = dyn_cast_or_null<Defined>(sym)) {
-          if (!defined->isec() || !isCodeSection(defined->isec()) ||
-              !defined->isLive())
+  // Walk the function symbols in ascending VA order.
+  uint64_t addr = in.header->addr;
+  for (const OutputSegment *seg : outputSegments) {
+    for (const OutputSection *osec : seg->getSections()) {
+      const auto *concatOsec = dyn_cast<ConcatOutputSection>(osec);
+      if (!concatOsec)
+        continue;
+      const uint64_t osecAddr = concatOsec->addr;
+      const Section *lastSec = nullptr;
+      bool isCode = false;
+      for (const ConcatInputSection *isec : concatOsec->inputs) {
+        // Subsections created from the same section are generally contiguous in
+        // the output. Order files can change this, but they usually apply to
+        // only a small fraction of the subsections. We take advantage of this
+        // property to cache isCodeSection().
+        if (&isec->section != lastSec) {
+          lastSec = &isec->section;
+          isCode = isCodeSection(*lastSec);
+        }
+        if (!isCode)
+          continue;
+        const uint64_t isecVA = osecAddr + isec->outSecOff;
+        for (const Defined *d : isec->symbols) {
+          // Skip linker-synthesized symbols (e.g., personality placeholders,
+          // ICF thunk targets) and symbols replaced in-place by an absolute or
+          // bitcode override that left them in the coalesced section's list.
+          if (!d->isLive() || !d->getFile() ||
+              (d->originalIsec != isec && d->isec() != isec))
             continue;
-          addrs.push_back(defined->getVA());
+          uint64_t nextAddr = isecVA + d->value;
+          if (nextAddr <= addr) {
+            if (nextAddr < addr)
+              error(toString(d->getFile()) + ": symbol " + d->getName() +
+                    " is out of address order");
+            continue;
+          }
+          appendLEB128<LEB128Sign::Unsigned>(contents, nextAddr - addr);
+          addr = nextAddr;
         }
       }
     }
   }
-  llvm::sort(addrs);
-  uint64_t addr = in.header->addr;
-  for (uint64_t nextAddr : addrs) {
-    uint64_t delta = nextAddr - addr;
-    if (delta == 0)
-      continue;
-    encodeULEB128(delta, os);
-    addr = nextAddr;
-  }
-  os << '\0';
+  contents.push_back('\0');
 }
 
 void FunctionStartsSection::writeTo(uint8_t *buf) const {
@@ -1581,7 +1600,7 @@ void SymtabSection::emitStabs() {
       symStab.value = defined->getVA();
     }
 
-    if (isCodeSection(isec)) {
+    if (isCodeSection(*isec)) {
       symStab.type = N_FUN;
       stabs.emplace_back(std::move(symStab));
       // For the end function marker in STABS, we need to use the size of the

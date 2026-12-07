@@ -2412,13 +2412,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
   mlir::Value begin, end;
   if (isDynamic) {
     begin = addr;
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements,
+                                   /*in_bounds=*/true);
   } else {
     mlir::Value endOffsetVal =
         builder.getUnsignedInt(loc, arrayLen, sizeTypeSize);
     begin = cir::CastOp::create(builder, loc, eltTy,
                                 cir::CastKind::array_to_ptrdecay, addr);
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal,
+                                   /*in_bounds=*/true);
   }
 
   mlir::Value start = isCtor ? begin : end;
@@ -2502,13 +2504,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
           if (isCtor) {
             cloneRegionBodyInto(bodyBlock, currentElement);
             mlir::Value stride = builder.getUnsignedInt(loc, 1, sizeTypeSize);
-            auto nextElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto nextElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, nextElement, tmpAddr);
           } else {
             mlir::Value stride = builder.getSignedInt(loc, -1, sizeTypeSize);
-            auto prevElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto prevElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, prevElement, tmpAddr);
             cloneRegionBodyInto(bodyBlock, prevElement);
           }
@@ -2547,8 +2551,8 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
                       auto el = cir::LoadOp::create(b, loc, eltTy, tmpAddr);
                       mlir::Value negOne =
                           builder.getSignedInt(loc, -1, sizeTypeSize);
-                      auto prev = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                           el, negOne);
+                      auto prev = cir::PtrStrideOp::create(
+                          builder, loc, eltTy, el, negOne, /*in_bounds=*/true);
                       builder.createStore(loc, prev, tmpAddr);
                       cloneRegionBodyInto(partialDtorBlock, prev);
                       builder.createYield(loc);
@@ -2879,6 +2883,17 @@ static std::string addUnderscoredPrefix(llvm::StringRef prefix,
   return ("__" + prefix + name).str();
 }
 
+/// Exclude a compiler-generated global from sanitizer instrumentation.
+static void disableSanitizerForGlobal(cir::GlobalOp gv,
+                                      const clang::SanitizerSet &sanitize) {
+  bool noAddress = sanitize.hasOneOf(clang::SanitizerKind::Address |
+                                     clang::SanitizerKind::KernelAddress);
+  bool noHWAddress = sanitize.has(clang::SanitizerKind::HWAddress);
+  if (noAddress || noHWAddress)
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        gv.getContext(), noAddress, noHWAddress));
+}
+
 /// Creates a global constructor function for the module:
 ///
 /// For CUDA:
@@ -2973,6 +2988,7 @@ void LoweringPreparePass::buildCUDAModuleCtor() {
       builder, loc, fatbinWrapperName, fatbinWrapperType,
       /*isConstant=*/true, {}, GlobalLinkageKind::PrivateLinkage);
   fatbinWrapper.setSection(fatbinSectionName);
+  disableSanitizerForGlobal(fatbinWrapper, getLangOpts().Sanitize);
 
   constexpr unsigned cudaFatMagic = 0x466243b1;
   constexpr unsigned hipFatMagic = 0x48495046;
