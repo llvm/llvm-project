@@ -1143,6 +1143,8 @@ the representational differences between SPIR-V dialect and binary format:
     section for types, constants, and global variables.
 *   `spirv.Constant`s are unified and placed in the SPIR-V binary module section
     for types, constants, and global variables.
+*   `spirv.CompositeConstruct`s used in `spirv.Variable` initializers are
+    emitted as `OpConstantComposite` in the same section.
 *   Attributes on ops, if not part of the op's binary encoding, are emitted as
     `OpDecorate*` instructions in the SPIR-V binary module section for
     decorations.
@@ -1165,7 +1167,7 @@ Similarly, a few transformations are performed during deserialization:
 *   `OpConstantComposite` vectors, arrays, and structs with `OpUndef`
     constituents are materialized as `spirv.CompositeConstruct` once in each
     block that uses them, since `spirv.Constant` cannot hold undefined values.
-    Such composites are not supported as variable initializers or
+    Such composites are not supported as module-level variable initializers or
     `OpSpecConstantOp` operands.
 *   `OpVariable` instructions will be converted to `spirv.GlobalVariable` ops if
     in module-level; otherwise they will be converted into `spirv.Variable` ops.

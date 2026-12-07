@@ -630,6 +630,23 @@ spirv.module Logical GLSL450 {
 
 // -----
 
+// CHECK-LABEL: @variable_init_composite_construct
+func.func @variable_init_composite_construct() -> () {
+  %0 = spirv.Constant 1.0 : f32
+  %1 = spirv.Undef : f32
+  // CHECK: %[[VEC:.*]] = spirv.CompositeConstruct
+  %2 = spirv.CompositeConstruct %0, %1 : (f32, f32) -> vector<2xf32>
+  // CHECK: spirv.Variable init(%[[VEC]]) : !spirv.ptr<vector<2xf32>, Function>
+  %3 = spirv.Variable init(%2) : !spirv.ptr<vector<2xf32>, Function>
+  // CHECK: %[[ARR:.*]] = spirv.CompositeConstruct %[[VEC]], %[[VEC]]
+  %4 = spirv.CompositeConstruct %2, %2 : (vector<2xf32>, vector<2xf32>) -> !spirv.array<2 x vector<2xf32>>
+  // CHECK: spirv.Variable init(%[[ARR]]) : !spirv.ptr<!spirv.array<2 x vector<2xf32>>, Function>
+  %5 = spirv.Variable init(%4) : !spirv.ptr<!spirv.array<2 x vector<2xf32>>, Function>
+  return
+}
+
+// -----
+
 func.func @variable_ptr_physical_buffer() -> () {
   %0 = spirv.Variable {aliased_pointer} :
     !spirv.ptr<!spirv.ptr<f32, PhysicalStorageBuffer>, Function>
@@ -721,6 +738,36 @@ func.func @expect_ptr_result_type(%arg0: f32) -> () {
 func.func @variable_init(%arg0: f32) -> () {
   // expected-error @+1 {{op initializer must be the result of a constant or spirv.GlobalVariable op}}
   %0 = spirv.Variable init(%arg0) : !spirv.ptr<f32, Function>
+  return
+}
+
+// -----
+
+func.func @variable_init_composite_construct_non_constant(%arg0: f32) -> () {
+  %0 = spirv.Undef : f32
+  %1 = spirv.CompositeConstruct %arg0, %0 : (f32, f32) -> vector<2xf32>
+  // expected-error @+1 {{op initializer must be the result of a constant or spirv.GlobalVariable op}}
+  %2 = spirv.Variable init(%1) : !spirv.ptr<vector<2xf32>, Function>
+  return
+}
+
+// -----
+
+func.func @variable_init_composite_construct_vector_concat() -> () {
+  %0 = spirv.Constant dense<1.0> : vector<2xf32>
+  %1 = spirv.Undef : vector<2xf32>
+  %2 = spirv.CompositeConstruct %0, %1 : (vector<2xf32>, vector<2xf32>) -> vector<4xf32>
+  // expected-error @+1 {{op initializer must be the result of a constant or spirv.GlobalVariable op}}
+  %3 = spirv.Variable init(%2) : !spirv.ptr<vector<4xf32>, Function>
+  return
+}
+
+// -----
+
+func.func @variable_init_undef() -> () {
+  %0 = spirv.Undef : f32
+  // expected-error @+1 {{op initializer must be the result of a constant or spirv.GlobalVariable op}}
+  %1 = spirv.Variable init(%0) : !spirv.ptr<f32, Function>
   return
 }
 
