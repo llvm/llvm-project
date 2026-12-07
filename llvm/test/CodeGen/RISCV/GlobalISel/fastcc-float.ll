@@ -63,8 +63,6 @@ define float @caller([32 x float] %A) nounwind {
 ; CHECK-NEXT:    sw t2, 40(sp)
 ; CHECK-NEXT:    sw t3, 44(sp)
 ; CHECK-NEXT:    call callee
-; CHECK-NEXT:    fmv.w.x fa5, a0
-; CHECK-NEXT:    fmv.x.w a0, fa5
 ; CHECK-NEXT:    lw ra, 60(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    addi sp, sp, 64
 ; CHECK-NEXT:    ret
