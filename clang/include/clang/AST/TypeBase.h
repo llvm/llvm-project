@@ -6815,8 +6815,9 @@ public:
   QualType desugar() const { return getCanonicalTypeInternal(); }
 
   static bool classof(const Type *T) {
-    return T->getTypeClass() == Enum || T->getTypeClass() == Record ||
-           T->getTypeClass() == InjectedClassName;
+    return T->getTypeClass() == Type::Enum ||
+           T->getTypeClass() == Type::Record ||
+           T->getTypeClass() == Type::InjectedClassName;
   }
 };
 
@@ -6874,7 +6875,9 @@ public:
   /// is declared const, return true. Otherwise, return false.
   bool hasConstFields() const;
 
-  static bool classof(const Type *T) { return T->getTypeClass() == Record; }
+  static bool classof(const Type *T) {
+    return T->getTypeClass() == Type::Record;
+  }
 };
 
 /// A helper class that allows the use of isa/cast/dyncast
