@@ -125,7 +125,7 @@ static LogicalResult embedBinaryImpl(StringRef moduleName,
       optLevel = optAttr.getValue();
     // Check if there are JIT options embedded in the object.
     if (auto optionsAttr =
-            dyn_cast_or_null<StringAttr>(objectProps.get(gpu::jitOptionsName)))
+            dyn_cast_or_null<StringAttr>(objectProps.get(gpu::kJitOptionsName)))
       jitOptions = optionsAttr.getValue();
   }
 

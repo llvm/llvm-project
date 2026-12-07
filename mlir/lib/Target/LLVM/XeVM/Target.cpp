@@ -723,7 +723,7 @@ XeVMTargetAttrImpl::createObject(Attribute attribute, Operation *module,
         options.tokenizeCmdOptions();
     if (!cmdOpts.second.empty())
       properties.push_back(builder.getNamedAttr(
-          gpu::jitOptionsName,
+          gpu::kJitOptionsName,
           builder.getStringAttr(llvm::join(cmdOpts.second, " "))));
   }
 
