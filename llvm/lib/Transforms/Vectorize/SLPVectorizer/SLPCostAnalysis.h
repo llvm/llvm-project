@@ -247,6 +247,11 @@ struct PoorThroughputOpCache {
   SmallDenseSet<const Function *> CheapCallees;
 };
 
+/// Return true if this call is only used by select instructions, and only in
+/// one or both of the select arms (not as the condition).
+/// Vector library calls may take a slow path on inputs discarded by a select.
+bool isCallUsedOnlyAsSelectArm(const CallInst &CI);
+
 /// Returns true if \p I is an expensive scalar op whose vector form is cheaper
 /// per lane (e.g. fdiv, frem, fsqrt). If \p MaxVecRegSize is non-zero, the
 /// widest vector fitting into it is checked too.

@@ -3930,6 +3930,12 @@ CmpInst::Predicate CmpInst::getSwappedPredicate(Predicate pred) {
   }
 }
 
+CmpInst::Predicate CmpInst::getNormalizedPredicate(Predicate Pred) {
+  Predicate Inverse = getInversePredicate(Pred);
+  return std::min(
+      {Pred, getSwappedPredicate(Pred), Inverse, getSwappedPredicate(Inverse)});
+}
+
 bool CmpInst::isNonStrictPredicate(Predicate pred) {
   switch (pred) {
   case ICMP_SGE:

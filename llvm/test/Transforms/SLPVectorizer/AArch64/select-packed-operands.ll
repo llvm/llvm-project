@@ -87,13 +87,10 @@ define <4 x float> @permuted_mask(<4 x float> %a, <4 x float> %b, <4 x float> %x
 define <2 x double> @scalar_conditions(<2 x double> %a, <2 x double> %x, <2 x double> %y) {
 ; CHECK-LABEL: define <2 x double> @scalar_conditions(
 ; CHECK-SAME: <2 x double> [[A:%.*]], <2 x double> [[X:%.*]], <2 x double> [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[A0:%.*]] = extractelement <2 x double> [[A]], i32 0
-; CHECK-NEXT:    [[A1:%.*]] = extractelement <2 x double> [[A]], i32 1
-; CHECK-NEXT:    [[C0:%.*]] = fcmp oeq double [[A0]], 0.000000e+00
-; CHECK-NEXT:    [[C1:%.*]] = fcmp une double [[A1]], 0.000000e+00
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i1> poison, i1 [[C0]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i1> [[TMP1]], i1 [[C1]], i64 1
-; CHECK-NEXT:    [[TMP4:%.*]] = select <2 x i1> [[TMP2]], <2 x double> [[X]], <2 x double> [[Y]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fcmp oeq <2 x double> [[A]], zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x double> [[X]], <2 x double> [[Y]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x double> [[Y]], <2 x double> [[X]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP4:%.*]] = select <2 x i1> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]]
 ; CHECK-NEXT:    ret <2 x double> [[TMP4]]
 ;
   %a0 = extractelement <2 x double> %a, i32 0

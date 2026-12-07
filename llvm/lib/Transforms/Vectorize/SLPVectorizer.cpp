@@ -193,6 +193,62 @@ static std::pair<size_t, size_t> generateKeySubkey(
 
 struct SLPGraphView;
 
+/// Match select condition \p V as a direct comparison or a lane extracted from
+/// a vector comparison. Return {Cmp, IsInverted}, where IsInverted is true if
+/// a constant XOR mask flips the extracted lane. Cmp is null on failure.
+static std::pair<CmpInst *, bool> getSelectConditionCmp(Value *V) {
+  if (auto *Cmp = dyn_cast<CmpInst>(V))
+    return {Cmp, false};
+
+  Value *Mask;
+  uint64_t Lane;
+  if (!match(V, m_ExtractElt(m_Value(Mask), m_ConstantInt(Lane))))
+    return {nullptr, false};
+
+  // An earlier SLP tree may have used an XOR to restore the original scalar
+  // predicates before extracting lanes from its vector comparison.
+  Constant *FlipMask;
+  Value *Uniform;
+  if (match(Mask, m_Xor(m_Value(Uniform), m_Constant(FlipMask)))) {
+    auto *Ty = dyn_cast<FixedVectorType>(Mask->getType());
+    if (!Ty || Lane >= Ty->getNumElements())
+      return {nullptr, false};
+    auto *Bit =
+        dyn_cast_or_null<ConstantInt>(FlipMask->getAggregateElement(Lane));
+    if (!Bit || !Bit->getType()->isIntegerTy(1))
+      return {nullptr, false};
+    return {dyn_cast<CmpInst>(Uniform), Bit->isOne()};
+  }
+
+  return {dyn_cast<CmpInst>(Mask), false};
+}
+
+namespace {
+/// Track state for select operand alignment.
+struct SelectOperandAlignment {
+  /// Scalar conditions whose selects exchanged their true and false operands.
+  /// Key by value so this decision follows each condition through reordering.
+  SmallPtrSet<Value *, 4> InvertedConditions;
+
+  /// Map \p OpIdx between scalar select \p SI and the aligned operand columns.
+  /// If its arms were swapped, indices 1 (true) and 2 (false) map to each
+  /// other in either direction.
+  unsigned getSelectOperandIndex(const SelectInst &SI, unsigned OpIdx) const {
+    if (OpIdx != 0 && InvertedConditions.contains(SI.getCondition()))
+      return 3 - OpIdx;
+    return OpIdx;
+  }
+
+  Constant *getInversionMask(ArrayRef<Value *> Conditions) const {
+    return ConstantVector::get(
+        map_to_vector(Conditions, [&](Value *V) -> Constant * {
+          return ConstantInt::getBool(V->getContext(),
+                                      InvertedConditions.contains(V));
+        }));
+  }
+};
+} // namespace
+
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
   class TreeEntry;
@@ -2480,6 +2536,11 @@ private:
   /// Get the loop nest for the given loop \p L.
   ArrayRef<const Loop *> getLoopNest(const Loop *L);
 
+  /// Return the predicate seen by the aligned select (unknown for a shuffled
+  /// or gathered mask) and the cost of correcting its condition's polarity.
+  std::pair<CmpInst::Predicate, InstructionCost>
+  getAlignedSelectConditionCost(const TreeEntry &E, Type *MaskTy) const;
+
   /// \returns the cost of the vectorizable entry.
   InstructionCost getEntryCost(const TreeEntry *E,
                                ArrayRef<Value *> VectorizedVals,
@@ -2779,6 +2840,9 @@ private:
   static std::pair<CmpInst::Predicate, Constant *>
   getBitTestCompare(const TreeEntry &TE, Type *EltTy);
 
+  /// Whether the root and its OR reduction users permit a scalar mask bitcast.
+  bool isSelectOfBitsRoot(const TreeEntry &TE) const;
+
   /// Checks if the tree is reduction or of bit selects, like select %cmp, <1,
   /// 2, 4, 8, ..>, zeroinitializer, which can be reduced just to a bitcast %cmp
   /// to in.
@@ -2945,6 +3009,15 @@ private:
       InversedBitTest,
     };
     CombinedOpcode CombinedOp = NotCombinedOp;
+
+    /// For an aligned select bundle, record the scalar conditions for which
+    /// we swapped the true and false operands.
+    std::unique_ptr<SelectOperandAlignment> SelectAlignment;
+
+    /// For an alternate comparison bundle feeding aligned selects, record the
+    /// predicate to use for the single vector comparison, given this entry's
+    /// operand order.
+    std::optional<CmpInst::Predicate> UniformCmpPredicate;
 
     /// Does this sequence require some shuffling?
     SmallVector<int, 4> ReuseShuffleIndices;
@@ -4873,7 +4946,11 @@ private:
                 continue;
               return false;
             }
-            EdgeInfo EI(TE, U.getOperandNo());
+            unsigned OpIdx = U.getOperandNo();
+            if (const auto &Alignment = TE->SelectAlignment)
+              OpIdx = Alignment->getSelectOperandIndex(cast<SelectInst>(*User),
+                                                       OpIdx);
+            EdgeInfo EI(TE, OpIdx);
             if (getScheduleCopyableData(EI, Op))
               continue;
             return false;
@@ -5012,8 +5089,12 @@ private:
             It = find(make_range(std::next(It), Op.end()), I);
             continue;
           }
+          unsigned ScalarOpIdx = EI.EdgeIdx;
+          if (const auto &Alignment = EI.UserTE->SelectAlignment)
+            ScalarOpIdx = Alignment->getSelectOperandIndex(
+                cast<SelectInst>(*In), ScalarOpIdx);
           ScheduleCopyableDataMapByInstUser
-              .try_emplace(std::make_pair(std::make_pair(In, EI.EdgeIdx), I))
+              .try_emplace(std::make_pair(std::make_pair(In, ScalarOpIdx), I))
               .first->getSecond()
               .push_back(CD);
           ScheduleCopyableDataMapByUsers.try_emplace(I)
@@ -5084,8 +5165,12 @@ private:
               continue;
             }
             HadSelfUse |= In == I;
+            unsigned ScalarOpIdx = EI.EdgeIdx;
+            if (const auto &Alignment = EI.UserTE->SelectAlignment)
+              ScalarOpIdx = Alignment->getSelectOperandIndex(
+                  cast<SelectInst>(*In), ScalarOpIdx);
             auto ByUserIt = ScheduleCopyableDataMapByInstUser.find(
-                std::make_pair(std::make_pair(In, EI.EdgeIdx), I));
+                std::make_pair(std::make_pair(In, ScalarOpIdx), I));
             assert(ByUserIt != ScheduleCopyableDataMapByInstUser.end() &&
                    is_contained(ByUserIt->getSecond(), CD) &&
                    "copyable data is not registered for the user");
@@ -12844,6 +12929,109 @@ getReassocColumnsQuality(ArrayRef<BoUpSLP::ValueList> Columns, const BoUpSLP &R,
                          NumBroadcastOrConstCols, -NumUniqueValues);
 }
 
+/// Check whether the mask is available as a vector and both select arms
+/// are already packed in a common lane order. Swapping arms would mix two
+/// source vectors in each arm, even when only the mask needs a shuffle.
+static bool hasPackedSelectOperands(ArrayRef<BoUpSLP::ValueList> Operands) {
+  Value *Sources[3];
+  for (auto [Column, Src] : zip_equal(Operands, Sources)) {
+    auto *Ext = dyn_cast<ExtractElementInst>(Column.front());
+    if (!Ext || Ext->getVectorOperandType()->getElementCount() !=
+                    ElementCount::getFixed(Column.size()))
+      return false;
+    Src = Ext->getVectorOperand();
+  }
+  for (auto [Cond, T, F] : zip_equal(Operands[0], Operands[1], Operands[2])) {
+    uint64_t Idx;
+    if (!match(Cond, m_ExtractElt(m_Specific(Sources[0]), m_Value())) ||
+        !match(T, m_ExtractElt(m_Specific(Sources[1]), m_ConstantInt(Idx))) ||
+        !match(F, m_ExtractElt(m_Specific(Sources[2]), m_SpecificInt(Idx))))
+      return false;
+  }
+  return true;
+}
+
+/// Normalize the select arms in \p Operands to a common predicate before
+/// building their SLP subtrees. An OEQ/UNE bundle uses OEQ regardless of how
+/// many UNE lanes need their arms swapped.
+/// Return the conditions whose arms were swapped, or nullptr if the operands
+/// are already aligned or cannot be aligned.
+static std::unique_ptr<SelectOperandAlignment>
+alignSelectOperands(ArrayRef<Value *> VL,
+                    MutableArrayRef<BoUpSLP::ValueList> Operands,
+                    const TargetTransformInfo &TTI,
+                    TargetTransformInfo::TargetCostKind CostKind) {
+  if (!all_of(VL, IsaPred<SelectInst>))
+    return nullptr;
+
+  const auto &Conditions = Operands[0];
+  auto &TrueVals = Operands[1];
+  auto &FalseVals = Operands[2];
+  auto *FirstLaneCmp = getSelectConditionCmp(Conditions.front()).first;
+  if (!FirstLaneCmp || !Conditions.front()->getType()->isIntegerTy(1) ||
+      VL.front()->getType()->isVectorTy())
+    return nullptr;
+
+  CmpInst::Predicate NormP = FirstLaneCmp->getNormalizedPredicate();
+  CmpInst::Predicate SwappedPred = CmpInst::getSwappedPredicate(NormP);
+  CmpInst::Predicate InversePred = CmpInst::getInversePredicate(NormP);
+  CmpInst::Predicate SwappedInverse = CmpInst::getSwappedPredicate(InversePred);
+  SmallBitVector InvertLane(VL.size());
+  for (auto [I, Cond] : enumerate(Conditions)) {
+    auto [Cmp, IsInverted] = getSelectConditionCmp(Cond);
+    if (!Cmp || Cmp->getParent() != FirstLaneCmp->getParent() ||
+        Cmp->getOperand(0)->getType()->getScalarType() !=
+            FirstLaneCmp->getOperand(0)->getType()->getScalarType())
+      return nullptr;
+    CmpInst::Predicate Pred =
+        IsInverted ? Cmp->getInversePredicate() : Cmp->getPredicate();
+    if (Pred == NormP || Pred == SwappedPred)
+      continue;
+    if (Pred != InversePred && Pred != SwappedInverse)
+      return nullptr;
+    InvertLane.set(I);
+  }
+  if (InvertLane.none() || InvertLane.all() ||
+      canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic ||
+      hasPackedSelectOperands(Operands))
+    return nullptr;
+
+  // As with poor-throughput call seeding, a vector library routine can take
+  // its slow path on inputs discarded by the selects. Cheap native intrinsics
+  // do not need this safeguard.
+  for (auto Arm : {ArrayRef(TrueVals), ArrayRef(FalseVals)})
+    for (CallInst *CI : make_isa_range<CallInst>(Arm))
+      if (isCallUsedOnlyAsSelectArm(*CI) &&
+          TTI.getInstructionCost(CI, CostKind) >= TTI::TCC_Expensive)
+        return nullptr;
+
+  auto Alignment = std::make_unique<SelectOperandAlignment>();
+  for (unsigned I : InvertLane.set_bits()) {
+    std::swap(TrueVals[I], FalseVals[I]);
+    Alignment->InvertedConditions.insert(Conditions[I]);
+  }
+  return Alignment;
+}
+
+/// A select of the successive bit positions against zero packs its condition
+/// as the bits of an OR reduction.
+static bool hasSelectOfBitsOperands(ArrayRef<Value *> TrueVals,
+                                    ArrayRef<Value *> FalseVals,
+                                    bool AllowReordering) {
+  if (!TrueVals.front()->getType()->isIntegerTy() ||
+      !all_of(FalseVals, [](Value *V) { return match(V, m_ZeroInt()); }))
+    return false;
+  uint64_t Bits = 0;
+  for (auto [Lane, V] : enumerate(TrueVals)) {
+    uint64_t Bit;
+    if (!match(V, m_ConstantInt(Bit)) || !isPowerOf2_64(Bit) ||
+        (!AllowReordering && Log2_64(Bit) != Lane))
+      return false;
+    Bits |= Bit;
+  }
+  return static_cast<unsigned>(llvm::countr_one(Bits)) == TrueVals.size();
+}
+
 void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
                            const EdgeInfo &UserTreeIdx,
                            unsigned InterleaveFactor) {
@@ -13619,7 +13807,14 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
           ReassocScalars.clear();
         }
       }
-      if (!ReassocScalars.empty())
+      // Keep the original mask when it already selects the bits of the OR
+      // reduction. The tree can still reorder them into bit-position order.
+      if (isa<SelectInst>(VL0) && !TE->hasCopyableElements() &&
+          !(isSelectOfBitsRoot(*TE) &&
+            hasSelectOfBitsOperands(Operands[1], Operands[2],
+                                    /*AllowReordering=*/true))) {
+        TE->SelectAlignment = alignSelectOperands(VL, Operands, *TTI, CostKind);
+      } else if (!ReassocScalars.empty())
         RegisterReassocScalars(TE);
       else if (isa<BinaryOperator>(VL0) && isCommutative(VL0)) {
         VLOperands Ops(VL, Operands, S, *this);
@@ -13725,8 +13920,20 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
             TE->dump());
       }
 
-      // Reorder operands if reordering would enable vectorization.
       auto *CI = dyn_cast<CmpInst>(VL0);
+      if (CI && UserTreeIdx && UserTreeIdx.EdgeIdx == 0 &&
+          UserTreeIdx.UserTE->SelectAlignment) {
+        const auto &Inverted =
+            UserTreeIdx.UserTE->SelectAlignment->InvertedConditions;
+        // Keep the main comparison's operand order. If the select swapped
+        // its arms for this condition, emit the inverse predicate.
+        bool InvertMain = Inverted.contains(CI);
+        if (InvertMain != Inverted.contains(S.getAltOp()))
+          TE->UniformCmpPredicate =
+              InvertMain ? CI->getInversePredicate() : CI->getPredicate();
+      }
+
+      // Reorder operands if reordering would enable vectorization.
       if (CI && any_of(make_isa_range<CmpInst>(VL),
                        [](CmpInst *Cmp) { return !Cmp->isCommutative(); })) {
         auto *MainCI = cast<CmpInst>(S.getMainOp());
@@ -13735,6 +13942,11 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         CmpInst::Predicate AltP = AltCI->getPredicate();
         assert(MainP != AltP &&
                "Expected different main/alternate predicates.");
+        // A normalized select uses one compare for both classes. For example,
+        // an sle lane needs its operands swapped to spell the inverse of slt
+        // (sge), before its select arms can be exchanged.
+        if (TE->UniformCmpPredicate)
+          AltP = CmpInst::getInversePredicate(MainP);
         // Collect operands - commute if it uses the swapped predicate or
         // alternate operation.
         for (auto [Idx, V] :
@@ -15153,21 +15365,19 @@ BoUpSLP::getBitTestCompare(const TreeEntry &TE, Type *EltTy) {
           ConstantVector::get(Consts)};
 }
 
+bool BoUpSLP::isSelectOfBitsRoot(const TreeEntry &TE) const {
+  return TE.Idx == 0 && Candidate.isReductionTree() && !DL->isBigEndian() &&
+         TE.isInOrder() &&
+         all_of(TE.Scalars,
+                [&](Value *V) { return hasSingleReductionUse(V); }) &&
+         all_of(Candidate.UserIgnoreSet,
+                [](Value *V) { return match(V, m_Or(m_Value(), m_Value())); });
+}
+
 bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
   assert(SelectTE.hasState() && SelectTE.getOpcode() == Instruction::Select &&
          "Expected select node.");
-  if (DL->isBigEndian())
-    return false;
-  if (!SelectTE.isInOrder())
-    return false;
-  if (!Candidate.isReductionTree() || SelectTE.Idx != 0)
-    return false;
-  if (any_of(SelectTE.Scalars,
-             [&](Value *V) { return !hasSingleReductionUse(V); }))
-    return false;
-  // Check that all reduction operands are or instructions.
-  if (any_of(Candidate.UserIgnoreSet,
-             [](Value *V) { return !match(V, m_Or(m_Value(), m_Value())); }))
+  if (!isSelectOfBitsRoot(SelectTE))
     return false;
   const TreeEntry *Op1TE = getOperandEntry(&SelectTE, 1);
   const TreeEntry *Op2TE = getOperandEntry(&SelectTE, 2);
@@ -15176,20 +15386,11 @@ bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
   // No need to check for zeroes reordering.
   if (!Op1TE->isInOrder() || !Op2TE->ReuseShuffleIndices.empty())
     return false;
-  Type *ScalarTy = Op1TE->Scalars.front()->getType();
-  if (!ScalarTy->isIntegerTy())
-    return false;
-  // Check that second operand is all zeroes.
-  if (any_of(Op2TE->Scalars, [](Value *V) { return !match(V, m_ZeroInt()); }))
-    return false;
-  // Check that first operand is 1,2,4,...
-  if (any_of(enumerate(Op1TE->Scalars), [](const auto &P) {
-        uint64_t V;
-        return !(match(P.value(), m_ConstantInt(V)) && isPowerOf2_64(V) &&
-                 Log2_64(V) == P.index());
-      }))
+  if (!hasSelectOfBitsOperands(Op1TE->Scalars, Op2TE->Scalars,
+                               /*AllowReordering=*/false))
     return false;
   // Check if bitcast is cheaper than select.
+  Type *ScalarTy = Op1TE->Scalars.front()->getType();
   auto *DstTy = IntegerType::getIntNTy(ScalarTy->getContext(),
                                        SelectTE.getVectorFactor());
   Type *OpTy = getWidenedType(DstTy, SelectTE.getVectorFactor());
@@ -15757,7 +15958,7 @@ void BoUpSLP::transformNodes() {
       break;
     }
     case Instruction::Select: {
-      if (E.State != TreeEntry::Vectorize)
+      if (E.State != TreeEntry::Vectorize || E.SelectAlignment)
         break;
       auto [MinMaxID, SelectOnly] = canConvertToMinOrMaxIntrinsic(E.Scalars);
       if (MinMaxID != Intrinsic::not_intrinsic) {
@@ -15777,8 +15978,9 @@ void BoUpSLP::transformNodes() {
       auto *Op1TE = getOperandEntry(&E, 1);
       auto *Op2TE = getOperandEntry(&E, 2);
       SmallBitVector InversedCmpsIndices(CmpTE->Scalars.size());
-      if (matchesInversedBitTestSelect(E, InversedCmpsIndices) ||
-          matchesInversedZExtSelect(E, InversedCmpsIndices)) {
+      if (!CmpTE->UniformCmpPredicate &&
+          (matchesInversedBitTestSelect(E, InversedCmpsIndices) ||
+           matchesInversedZExtSelect(E, InversedCmpsIndices))) {
         // State now is uniform, not alternate opcode, or the trunc lanes of
         // the bit tests are inversed.
         if (CmpTE->isAltShuffle())
@@ -17599,6 +17801,57 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   return Cost;
 }
 
+/// Return the vector whose elements appear in order across all lanes.
+static Value *getFullWidthExtractSource(ArrayRef<Value *> Lanes) {
+  auto *Ext = dyn_cast<ExtractElementInst>(Lanes.front());
+  if (!Ext)
+    return nullptr;
+  Value *Src = Ext->getVectorOperand();
+  auto *Ty = dyn_cast<FixedVectorType>(Src->getType());
+  if (!Ty || Ty->getNumElements() != Lanes.size() ||
+      any_of(enumerate(Lanes), [&](const auto &P) {
+        return !match(P.value(),
+                      m_ExtractElt(m_Specific(Src), m_SpecificInt(P.index())));
+      }))
+    return nullptr;
+  return Src;
+}
+
+static Value *lookThroughSelectInversion(Value *Cond, Constant *FlipMask) {
+  Value *Uniform;
+  if (match(Cond, m_Xor(m_Value(Uniform), m_Specific(FlipMask))))
+    return Uniform;
+  return nullptr;
+}
+
+std::pair<CmpInst::Predicate, InstructionCost>
+BoUpSLP::getAlignedSelectConditionCost(const TreeEntry &E, Type *MaskTy) const {
+  assert(E.SelectAlignment && "Expected an aligned select");
+  const TreeEntry *Cond = getOperandEntry(&E, 0);
+  if (Cond->State == TreeEntry::Vectorize &&
+      !Shared.TransformedToGatherNodes.contains(Cond)) {
+    // The select cancels the polarity correction applied after the compare's
+    // final shuffle. Only an unshuffled comparison reaches the select directly.
+    if (Cond->UniformCmpPredicate)
+      return {Cond->isInOrder() ? *Cond->UniformCmpPredicate
+                                : CmpInst::BAD_ICMP_PREDICATE,
+              0};
+    // An in-order extract bundle can reuse the same corrected mask from an
+    // earlier tree. Look through the XOR exactly as vectorizeTree does.
+    if (Cond->getOpcode() == Instruction::ExtractElement && Cond->isInOrder() &&
+        !Cond->hasCopyableElements()) {
+      if (Value *Cmp = lookThroughSelectInversion(
+              Cond->getSingleOperand(0),
+              E.SelectAlignment->getInversionMask(E.getOperand(0))))
+        return {cast<CmpInst>(Cmp)->getPredicate(), 0};
+    }
+  }
+  return {CmpInst::BAD_ICMP_PREDICATE,
+          TTI->getArithmeticInstrCost(
+              Instruction::Xor, MaskTy, CostKind, {},
+              {TTI::OK_NonUniformConstantValue, TTI::OP_None})};
+}
+
 InstructionCost
 BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                       SmallPtrSetImpl<Value *> &CheckedExtracts) {
@@ -18261,21 +18514,10 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     VecTy = getWidenedType(ScalarTy, VL.size());
     [[fallthrough]];
   case Instruction::Select: {
-    const CmpInst *CondCmp = [&]() -> const CmpInst * {
-      if (ShuffleOrOp != Instruction::Select)
-        return nullptr;
-      ArrayRef<Value *> Cond = E->getOperand(0);
-      auto *Ext = dyn_cast<ExtractElementInst>(Cond.front());
-      auto *Cmp = Ext ? dyn_cast<CmpInst>(Ext->getVectorOperand()) : nullptr;
-      if (!Cmp || isa<ScalableVectorType>(Cmp->getType()) ||
-          getNumElements(Cmp->getType()) != Cond.size() ||
-          any_of(enumerate(Cond), [&](const auto &P) {
-            return !match(P.value(), m_ExtractElt(m_Specific(Cmp),
-                                                  m_SpecificInt(P.index())));
-          }))
-        return nullptr;
-      return Cmp;
-    }();
+    const CmpInst *CondCmp = nullptr;
+    if (ShuffleOrOp == Instruction::Select && !E->SelectAlignment)
+      CondCmp = dyn_cast_if_present<CmpInst>(
+          getFullWidthExtractSource(E->getOperand(0)));
     CmpPredicate VecPred, SwappedVecPred;
     auto MatchCmp = m_Cmp(VecPred, m_Value(), m_Value());
     if (CondCmp)
@@ -18398,6 +18640,11 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                              : VL0->getType(),
           VL.size()));
 
+      if (E->SelectAlignment) {
+        auto [Pred, MaskCost] = getAlignedSelectConditionCost(*E, MaskTy);
+        VecPred = Pred;
+        CommonCost += MaskCost;
+      }
       InstructionCost VecCost = InstructionCost::getInvalid();
       if (ShuffleOrOp == Instruction::Select) {
         ArrayRef<Value *> Cond = E->getOperand(0);
@@ -19046,7 +19293,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
         if (TE.get() == E)
           break;
-        if (TE->hasState() && TE->isAltShuffle() &&
+        if (TE->hasState() && TE->isAltShuffle() && !TE->UniformCmpPredicate &&
             ((TE->getOpcode() == E->getOpcode() &&
               TE->getAltOpcode() == E->getAltOpcode()) ||
              (TE->getOpcode() == E->getAltOpcode() &&
@@ -19104,7 +19351,38 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     };
     // Need to clear CommonCost since the final shuffle cost is included into
     // vector cost.
-    auto GetVectorCost = [&, &TTIRef = *TTI](InstructionCost) {
+    auto GetVectorCost = [&, &TTIRef = *TTI](InstructionCost CommonCost) {
+      if (auto P = E->UniformCmpPredicate) {
+        Type *CmpTy = getWidenedType(VL0->getOperand(0)->getType(), VL.size());
+        Type *MaskTy = getWidenedType(Builder.getInt1Ty(), VL.size());
+        InstructionCost Cost =
+            CommonCost + TTIRef.getCmpSelInstrCost(
+                             E->getOpcode(), CmpTy, MaskTy, *P, CostKind,
+                             TTI::getOperandInfo(E->getOperand(0)),
+                             TTI::getOperandInfo(E->getOperand(1)), VL0);
+        // A user needing the original per-lane meanings also needs a mask
+        // XOR. Normalized selects consume the uniform compare directly.
+        auto NeedsOriginalMask = [&](const Use &U) {
+          auto *SI = dyn_cast<SelectInst>(U.getUser());
+          if (!SI || U.getOperandNo() != 0)
+            return true;
+          ArrayRef<TreeEntry *> Users = getTreeEntries(SI);
+          return Users.empty() || any_of(Users, [&](const TreeEntry *User) {
+                   return Shared.TransformedToGatherNodes.contains(User) ||
+                          !User->SelectAlignment ||
+                          Shared.OperandsToTreeEntry.lookup({User, 0}) != E;
+                 });
+        };
+        if (any_of(make_isa_range<CmpInst>(VL), [&](CmpInst *CI) {
+              return Shared.ExternalUsesWithNonUsers.contains(CI) ||
+                     CI->hasNUsesOrMore(UsesLimit) ||
+                     any_of(CI->uses(), NeedsOriginalMask);
+            }))
+          Cost += TTIRef.getArithmeticInstrCost(
+              Instruction::Xor, getWidenedType(Builder.getInt1Ty(), EntryVF),
+              CostKind, {}, {TTI::OK_NonUniformConstantValue, TTI::OP_None});
+        return Cost;
+      }
       // VecCost is equal to sum of the cost of creating 2 vectors
       // and the cost of creating shuffle.
       InstructionCost VecCost = 0;
@@ -26425,6 +26703,13 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       setInsertPointAfterBundle(E);
 
       Value *Cond = vectorizeOperand(E, 0);
+      if (E->SelectAlignment) {
+        Constant *Mask = E->SelectAlignment->getInversionMask(E->getOperand(0));
+        if (Value *Uniform = lookThroughSelectInversion(Cond, Mask))
+          Cond = Uniform;
+        else
+          Cond = Builder.CreateXor(Cond, Mask);
+      }
       Value *True = vectorizeOperand(E, 1);
       Value *False = vectorizeOperand(E, 2);
       if (True->getType() != VecTy || False->getType() != VecTy) {
@@ -26456,8 +26741,15 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       }
       assert(getNumElements(Cond->getType()) == TrueNumElements &&
              "Cannot vectorize Instruction::Select");
-      Value *V =
-          Builder.CreateSelectWithUnknownProfile(Cond, True, False, DEBUG_TYPE);
+      FMFSource Flags;
+      if (E->SelectAlignment && isa<FPMathOperator>(VL0)) {
+        FastMathFlags Common = FastMathFlags::getFast();
+        for (SelectInst *SI : make_isa_range<SelectInst>(E->Scalars))
+          Common &= SI->getFastMathFlags();
+        Flags = Common;
+      }
+      Value *V = Builder.CreateSelectFMFWithUnknownProfile(Cond, True, False,
+                                                           Flags, DEBUG_TYPE);
       V = FinalShuffle(V, E);
 
       E->VectorizedValue = V;
@@ -27213,14 +27505,15 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         // vector operation and build the lane-select mask.
         ValueList OpScalars, AltScalars;
         SmallVector<int> Mask;
-        E->buildAltOpShuffleMask(
-            [E, this](Instruction *I) {
-              assert(E->getMatchingMainOpOrAltOp(I) &&
-                     "Unexpected main/alternate opcode");
-              return isAlternateInstruction(I, E->getMainOp(), E->getAltOp(),
-                                            *TLI);
-            },
-            Mask, &OpScalars, &AltScalars);
+        if (!E->UniformCmpPredicate)
+          E->buildAltOpShuffleMask(
+              [E, this](Instruction *I) {
+                assert(E->getMatchingMainOpOrAltOp(I) &&
+                       "Unexpected main/alternate opcode");
+                return isAlternateInstruction(I, E->getMainOp(), E->getAltOp(),
+                                              *TLI);
+              },
+              Mask, &OpScalars, &AltScalars);
         if (auto *VecTy = dyn_cast<FixedVectorType>(ScalarTy)) {
           assert(Opts.slp_revec && "FixedVectorType is not expected.");
           transformScalarShuffleIndiciesToVector(VecTy->getNumElements(), Mask);
@@ -27325,6 +27618,28 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           auto *AltCI = cast<CmpInst>(E->getAltOp());
           CmpInst::Predicate AltPred = AltCI->getPredicate();
           ExtendNarrowedCmpOperands({CI0->getPredicate(), AltPred}, LHS, RHS);
+          if (auto P = E->UniformCmpPredicate) {
+            // Keep VectorizedValue in the original scalar polarity for
+            // external extracts and users of the mixed mask. A normalized
+            // select cancels the XOR with its matching operand mask.
+            V = PropagateIRFlags(Builder.CreateCmp(*P, LHS, RHS));
+            V = FinalShuffle(V, E);
+            const auto &Inverted =
+                E->UserTreeIndex.UserTE->SelectAlignment->InvertedConditions;
+            E->buildAltOpShuffleMask(
+                [&](Instruction *I) { return Inverted.contains(I); }, Mask);
+            auto Bits = map_to_vector(Mask, [&](int M) -> Constant * {
+              return Builder.getInt1(M >= static_cast<int>(E->Scalars.size()));
+            });
+            V = Builder.CreateXor(V, ConstantVector::get(Bits));
+            if (auto *I = dyn_cast<Instruction>(V)) {
+              GatherShuffleExtractSeq.insert(I);
+              CSEBlocks.insert(I->getParent());
+            }
+            E->VectorizedValue = V;
+            ++NumVectorInstructions;
+            return V;
+          }
           V0 = Builder.CreateCmp(CI0->getPredicate(), LHS, RHS);
           V1 = Builder.CreateCmp(AltPred, LHS, RHS);
         } else {
@@ -29224,6 +29539,14 @@ void BoUpSLP::optimizeGatherSequence() {
     for (Instruction &In : llvm::make_early_inc_range(*BB)) {
       if (isDeleted(&In))
         continue;
+      // Normalized selects bypass their producer's original-polarity mask.
+      // Remove the correction after all other vector and scalar uses have
+      // been materialized.
+      if (In.getOpcode() == Instruction::Xor && In.use_empty() &&
+          GatherShuffleExtractSeq.contains(&In)) {
+        eraseInstruction(&In);
+        continue;
+      }
       if (!isa<InsertElementInst, ExtractElementInst, ShuffleVectorInst>(&In) &&
           !GatherShuffleExtractSeq.contains(&In))
         continue;
@@ -30836,7 +31159,7 @@ bool BoUpSLP::collectValuesToDemote(
     return FinalAnalysis();
 
   if (any_of(E.Scalars, [&](Value *V) {
-        return !isa<Constant>(V) && !all_of(V->users(), [=](User *U) {
+        return !isa<Constant>(V) && !all_of(V->users(), [&](User *U) {
           return isVectorized(U) ||
                  (E.Idx == 0 && Candidate.UserIgnoreSet.contains(U)) ||
                  (!isa<CmpInst>(U) && U->getType()->isSized() &&
