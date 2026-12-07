@@ -44,17 +44,12 @@ namespace {
 /// Arbitrary reverse postorder is not sufficient.
 /// Whenever it is possible, we want to layout blocks in such way
 /// that the we can recognize the control-flow structures.
-class PISALayout : public FunctionPass {
+class PISALayoutImpl {
 public:
-  static char ID;
-  PISALayout() : FunctionPass(ID) {}
+  PISALayoutImpl(PostDominatorTree &PDT, DominatorTree &DT)
+      : PDT(&PDT), DT(&DT) {}
 
-  virtual void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-  /// @brief Provides name of pass
-  virtual StringRef getPassName() const override { return DEBUG_NAME; }
-
-  virtual bool runOnFunction(Function &F) override;
+  bool run(Function &F, LoopInfo &LI);
 
 private:
   BasicBlock *getLastReturnBlock(Function &F);
@@ -73,13 +68,23 @@ private:
   PostDominatorTree *PDT = nullptr;
   DominatorTree *DT = nullptr;
 };
+
+class PISALayoutLegacy : public FunctionPass {
+public:
+  static char ID;
+  PISALayoutLegacy() : FunctionPass(ID) {}
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override;
+  StringRef getPassName() const override { return DEBUG_NAME; }
+  bool runOnFunction(Function &F) override;
+};
 } // namespace
 
-char PISALayout::ID = 0;
-INITIALIZE_PASS_BEGIN(PISALayout, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISALayoutLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(PISALayoutLegacy, DEBUG_TYPE, DEBUG_NAME, false, false)
 INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(PostDominatorTreeWrapperPass)
-INITIALIZE_PASS_END(PISALayout, DEBUG_TYPE, DEBUG_NAME, false, false)
+INITIALIZE_PASS_END(PISALayoutLegacy, DEBUG_TYPE, DEBUG_NAME, false, false)
 
 constexpr unsigned BreakBlockSizeLimit = 3;
 
@@ -100,7 +105,7 @@ inline static size_t sizeWithoutDebug(const BasicBlock *BB) {
   return BB->size();
 }
 
-void PISALayout::getAnalysisUsage(AnalysisUsage &AU) const {
+void PISALayoutLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   // Doesn't change the IR at all, it just move the blocks so no changes in the
   // IR
   AU.setPreservesAll();
@@ -109,10 +114,7 @@ void PISALayout::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<DominatorTreeWrapperPass>();
 }
 
-bool PISALayout::runOnFunction(Function &Func) {
-  PDT = &getAnalysis<PostDominatorTreeWrapperPass>().getPostDomTree();
-  DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
-  LoopInfo &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+bool PISALayoutImpl::run(Function &Func, LoopInfo &LI) {
   if (LI.empty())
     layoutBlocks(Func);
   else
@@ -121,8 +123,16 @@ bool PISALayout::runOnFunction(Function &Func) {
   return true;
 }
 
+bool PISALayoutLegacy::runOnFunction(Function &Func) {
+  PostDominatorTree &PDT =
+      getAnalysis<PostDominatorTreeWrapperPass>().getPostDomTree();
+  DominatorTree &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
+  LoopInfo &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+  return PISALayoutImpl(PDT, DT).run(Func, LI);
+}
+
 // check if the instruction is atomic write (xchg or cmpxchng)
-bool PISALayout::isAtomicWrite(Instruction *Inst, bool OnlyLocalMem) {
+bool PISALayoutImpl::isAtomicWrite(Instruction *Inst, bool OnlyLocalMem) {
   std::function<bool()> MemCond = [Inst, OnlyLocalMem]() {
     Value *Ptr = Inst->getOperand(0);
     bool IsLocalMem = Ptr->getType()->getPointerAddressSpace() ==
@@ -150,7 +160,7 @@ bool PISALayout::isAtomicWrite(Instruction *Inst, bool OnlyLocalMem) {
 }
 
 // check if the instruction is atomic read (ATOMIC_OR with src == 0)
-bool PISALayout::isAtomicRead(Instruction *Inst, bool OnlyLocalMem) {
+bool PISALayoutImpl::isAtomicRead(Instruction *Inst, bool OnlyLocalMem) {
   std::function<bool()> LocalMemCond = [Inst, OnlyLocalMem]() {
     return !OnlyLocalMem ||
            Inst->getOperand(0)->getType()->getPointerAddressSpace() ==
@@ -168,7 +178,7 @@ bool PISALayout::isAtomicRead(Instruction *Inst, bool OnlyLocalMem) {
 }
 
 // get memory operand for atomic read or write
-Value *PISALayout::getMemoryOperand(Instruction *Inst, bool OnlyLocalMem) {
+Value *PISALayoutImpl::getMemoryOperand(Instruction *Inst, bool OnlyLocalMem) {
   if (!isAtomicRead(Inst, OnlyLocalMem) && !isAtomicWrite(Inst, OnlyLocalMem))
     return nullptr;
 
@@ -179,7 +189,7 @@ Value *PISALayout::getMemoryOperand(Instruction *Inst, bool OnlyLocalMem) {
   return DstAddr;
 }
 
-bool PISALayout::isReturnBlock(BasicBlock *BB) {
+bool PISALayoutImpl::isReturnBlock(BasicBlock *BB) {
   return isa<ReturnInst>(BB->getTerminator());
 }
 
@@ -189,7 +199,8 @@ bool PISALayout::isReturnBlock(BasicBlock *BB) {
 // chain if it is either single predecessor or it is a previous node in current
 // layout.
 //
-bool PISALayout::tryMovingWrite(Instruction *Write, Loop *LP, LoopInfo &LI) {
+bool PISALayoutImpl::tryMovingWrite(Instruction *Write, Loop *LP,
+                                    LoopInfo &LI) {
   SmallVector<BasicBlock *> BlocksToMove;
 
   if (Loop *WritingLoop = LI.getLoopFor(Write->getParent())) {
@@ -284,8 +295,8 @@ bool PISALayout::tryMovingWrite(Instruction *Write, Loop *LP, LoopInfo &LI) {
 // makes "if (!pred(Load A))" checking useless and doesn't allow to perform
 // early break based on the condition.
 //
-void PISALayout::moveAtomicWrites2Loop(Function &F, LoopInfo &LI,
-                                       bool OnlyLocalMem) {
+void PISALayoutImpl::moveAtomicWrites2Loop(Function &F, LoopInfo &LI,
+                                           bool OnlyLocalMem) {
   SmallVector<Instruction *> Writes;
   SmallVector<Instruction *> Reads;
   for (Instruction &I : instructions(F)) {
@@ -335,7 +346,7 @@ static bool hasThreadGroupBarrierInBlock(BasicBlock *BB) {
   return false;
 }
 
-BasicBlock *PISALayout::getLastReturnBlock(Function &F) {
+BasicBlock *PISALayoutImpl::getLastReturnBlock(Function &F) {
   // If Func has any return BB, return the last return BB (may have multiple);
   // otherwise, return the last BB that has no succ;
   //     or nullptr if every BB has Succ (infinite looping)
@@ -365,9 +376,10 @@ BasicBlock *PISALayout::getLastReturnBlock(Function &F) {
 // Condition SelectNoInstBlk: If SelectNoInstBlk is true, select an empty
 // block, if it is false, select non-empty block.
 //
-BasicBlock *PISALayout::selectSucc(BasicBlock *CurrBlk, bool SelectNoInstBlk,
-                                   const LoopInfo &LI,
-                                   const SmallSet<BasicBlock *, 8> &VisitSet) {
+BasicBlock *
+PISALayoutImpl::selectSucc(BasicBlock *CurrBlk, bool SelectNoInstBlk,
+                           const LoopInfo &LI,
+                           const SmallSet<BasicBlock *, 8> &VisitSet) {
   SmallVector<BasicBlock *, 4> Succs;
   for (succ_iterator SI = succ_begin(CurrBlk), SE = succ_end(CurrBlk); SI != SE;
        ++SI) {
@@ -422,7 +434,7 @@ BasicBlock *PISALayout::selectSucc(BasicBlock *CurrBlk, bool SelectNoInstBlk,
   return Suc0;
 }
 
-void PISALayout::layoutBlocks(Function &F, LoopInfo &LI) {
+void PISALayoutImpl::layoutBlocks(Function &F, LoopInfo &LI) {
   SmallVector<BasicBlock *> VisitVec;
   SmallSet<BasicBlock *, 8> VisitSet;
   // Insertion Position per loop header
@@ -551,7 +563,7 @@ void PISALayout::layoutBlocks(Function &F, LoopInfo &LI) {
   }
 }
 
-void PISALayout::layoutBlocks(Function &F) {
+void PISALayoutImpl::layoutBlocks(Function &F) {
   SmallVector<BasicBlock *> VisitVec;
   SmallSet<BasicBlock *, 8> VisitSet;
   // Reorder basic block to allow more fall-through
@@ -586,4 +598,13 @@ void PISALayout::layoutBlocks(Function &F) {
   }
 }
 
-FunctionPass *llvm::createPISALayoutPass() { return new PISALayout(); }
+FunctionPass *llvm::createPISALayoutPass() { return new PISALayoutLegacy(); }
+
+PreservedAnalyses PISALayoutPass::run(Function &F,
+                                      FunctionAnalysisManager &FAM) {
+  PostDominatorTree &PDT = FAM.getResult<PostDominatorTreeAnalysis>(F);
+  DominatorTree &DT = FAM.getResult<DominatorTreeAnalysis>(F);
+  LoopInfo &LI = FAM.getResult<LoopAnalysis>(F);
+  PISALayoutImpl(PDT, DT).run(F, LI);
+  return PreservedAnalyses::all();
+}
