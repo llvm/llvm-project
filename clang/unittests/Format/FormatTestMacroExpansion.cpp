@@ -633,6 +633,40 @@ TEST_F(FormatTestMacroExpansion, RawStringLiteralInMacroArg) {
   verifyFormat(Code3, Code3, Style);
 }
 
+TEST_F(FormatTestMacroExpansion, NamespaceEndCommentAfterMultiLineExpansion) {
+  FormatStyle Style = getLLVMStyle();
+  Style.BreakBeforeBraces = FormatStyle::BS_Linux;
+  Style.Macros.push_back("XXXX(action)=default: action");
+  // The expansion of XXXX spans more lines than the macro call. The closing
+  // brace of g() must not be taken for the end of the namespace.
+  verifyFormat("void f(int x)\n"
+               "{\n"
+               "  switch (x) {\n"
+               "  XXXX(\n"
+               "      (void)x;\n"
+               "      break);\n"
+               "  }\n"
+               "}\n"
+               "namespace n\n"
+               "{\n"
+               "void g() {}\n"
+               "} // namespace n",
+               "void f(int x)\n"
+               "{\n"
+               "    switch (x) {\n"
+               "        XXXX(\n"
+               "            (void)x;\n"
+               "            break);\n"
+               "    }\n"
+               "}\n"
+               "namespace n {\n"
+               "    void g()\n"
+               "    {\n"
+               "    }\n"
+               "}",
+               Style);
+}
+
 } // namespace
 } // namespace test
 } // namespace format
