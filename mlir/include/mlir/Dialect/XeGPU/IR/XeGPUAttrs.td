@@ -189,9 +189,25 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
     InterfaceMethod<"Get the effective LaneData of the layout attribute as integer array",
                     "SmallVector<int64_t>",
                     "getEffectiveLaneDataAsInt">,
-    InterfaceMethod<"Get the effective order of the layout attribute as integer array",
+    InterfaceMethod<[{Get the effective order of the layout attribute as integer array.
+                      For a SliceAttr this is the parent order with the sliced dims
+                      removed, which loses where the sliced dims sit in the order; see
+                      `isEffectiveOrderExact`.}],
                     "SmallVector<int64_t>",
                     "getEffectiveOrderAsInt">,
+    InterfaceMethod<[{Check whether the effective fields (`getEffective*AsInt`) at `kind`
+                      level, combined with `getEffectiveOrderAsInt`, distribute ids to
+                      coordinates exactly like this layout does. Always true for a
+                      LayoutAttr. A SliceAttr is exact iff, in the parent order, every
+                      sliced dim with a non-unit extent at `kind` level is slower than
+                      every kept dim with a non-unit extent: the ids freed by slicing then
+                      wrap around like the ids a plain layout does not cover.
+                      Example: slice<lane_layout = [4, 2], dims = [1]> (default order)
+                      maps lane `l` to row `l / 2`, while its effective layout
+                      lane_layout = [4] maps lane `l` to row `l % 4`, so it is not exact.}],
+                    "bool",
+                    "isEffectiveOrderExact",
+                    (ins "xegpu::LayoutKind": $kind)>,
     InterfaceMethod<"Derive a new layout by dropping sgLayout and sgData",
                     "xegpu::DistributeLayoutAttr",
                     "dropSgLayoutAndData">,
@@ -646,6 +662,9 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other) { return false; }
 
+    /// The effective order of a LayoutAttr is always exact.
+    bool isEffectiveOrderExact(xegpu::LayoutKind kind) const { return true; }
+
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);
 
@@ -707,6 +726,9 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
       return getParent().getNumSubgroups();
     }
 
+    /// Note: returns the order of the flattened parent, whose rank is the
+    /// parent rank, not getRank(). Use getEffectiveOrderAsInt() for an order
+    /// over this layout's dims.
     DenseI32ArrayAttr getOrder() const {
       SliceAttr attr = flatten();
       auto parent = dyn_cast<LayoutAttr>(attr.getParent());
@@ -889,6 +911,10 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
 
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other);
+
+    /// Check whether the sliced effective order describes this layout's
+    /// distribution exactly at `kind` level.
+    bool isEffectiveOrderExact(xegpu::LayoutKind kind) const;
 
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);

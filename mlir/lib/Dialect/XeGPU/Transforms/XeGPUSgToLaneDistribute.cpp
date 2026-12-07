@@ -1849,6 +1849,10 @@ struct SgToLaneConvertLayout
       return success();
     }
 
+    bool hasExactEffectiveOrders =
+        inputLayout.isEffectiveOrderExact(xegpu::LayoutKind::Lane) &&
+        targetLayout.isEffectiveOrderExact(xegpu::LayoutKind::Lane);
+
     // Handle the special case where the conversion redistributes a value
     // across a fraction of the subgroup: the lane_layout shrinks along the
     // outer (distributed) dimension while lane_data stays the same. Only a
@@ -1856,7 +1860,12 @@ struct SgToLaneConvertLayout
     // lane_layout must be unit (making the outer dim the only distributed one)
     // and the outer lane_layout must be genuinely distributed (> 1), which
     // also rules out the degenerate [1, 1] layout.
-    if (inputLayout.getEffectiveOrderAsInt() ==
+    //
+    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, which the
+    // effective layout and order of a slice only guarantee when they are
+    // exact, see `isEffectiveOrderExact`.
+    if (hasExactEffectiveOrders &&
+        inputLayout.getEffectiveOrderAsInt() ==
             targetLayout.getEffectiveOrderAsInt() &&
         inputLayout.getRank() == 2 && targetLayout.getRank() == 2) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
@@ -1883,7 +1892,10 @@ struct SgToLaneConvertLayout
     // lane are unchanged, but their assignment to lanes is not, so the data is
     // moved across lanes with `xegpu.lane_shuffle`. The changed dimension must
     // be one of the two innermost ones, since sg-to-lane distribution is 2D.
-    if (inputLayout.getEffectiveOrderAsInt() ==
+    // Like above, this relies on the effective layout and order describing the
+    // lane assignment exactly.
+    if (hasExactEffectiveOrders &&
+        inputLayout.getEffectiveOrderAsInt() ==
             targetLayout.getEffectiveOrderAsInt() &&
         inputLayout.getEffectiveLaneLayoutAsInt() ==
             targetLayout.getEffectiveLaneLayoutAsInt()) {
