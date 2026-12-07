@@ -1150,7 +1150,7 @@ define <8 x i16> @test_compress_v8i16(<8 x i16> %vec, <8 x i1> %mask, <8 x i16> 
 ; AVX2-NEXT:    vpextrw $1, %xmm1, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
 ; AVX2-NEXT:    leaq (%rcx,%rax), %rsi
-; AVX2-NEXT:    movzwl %si, %edx
+; AVX2-NEXT:    movl %esi, %edx
 ; AVX2-NEXT:    vpextrw $2, %xmm0, -24(%rsp,%rdx,2)
 ; AVX2-NEXT:    vpsraw $15, %xmm3, %xmm3
 ; AVX2-NEXT:    vpextrw $2, %xmm3, %edx
