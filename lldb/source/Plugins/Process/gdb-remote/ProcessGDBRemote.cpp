@@ -537,12 +537,14 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         llvm::StringRef name;
         llvm::StringRef value;
         DynamicRegisterInfo::Register reg_info;
+        // A skipped register must not renumber the registers after it.
+        reg_info.regnum_remote = reg_num;
 
         while (response.GetNameColonValue(name, value)) {
           if (name == "name") {
-            reg_info.name.SetString(value);
+            reg_info.name = value.str();
           } else if (name == "alt-name") {
-            reg_info.alt_name.SetString(value);
+            reg_info.alt_name = value.str();
           } else if (name == "bitsize") {
             if (!value.getAsInteger(BASE_10, reg_info.byte_size))
               reg_info.byte_size /= CHAR_BIT;
@@ -599,7 +601,7 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
                       .Case("float128", eFormatFloat128)
                       .Default(eFormatInvalid);
           } else if (name == "set") {
-            reg_info.set_name.SetString(value);
+            reg_info.set_name = value.str();
           } else if (name == "gcc" || name == "ehframe") {
             value.getAsInteger(BASE_AUTOSENSE, reg_info.regnum_ehframe);
           } else if (name == "dwarf") {
@@ -614,7 +616,10 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         }
 
         assert(reg_info.byte_size != 0);
-        registers.push_back(reg_info);
+        if (reg_info.byte_size > RegisterValue::kMaxRegisterByteSize)
+          LLDB_LOG(log, "Skipping oversized register {0}", reg_info.name);
+        else
+          registers.push_back(reg_info);
       } else {
         // Only warn if we were offered Target XML and could not use it, and
         // the qRegisterInfo fallback failed. This is something a user could
@@ -3007,6 +3012,22 @@ void ProcessGDBRemote::WillPublicStop() {
 }
 
 // Process Memory
+
+/// Returns the error for a failed memory access. Includes the error string if
+/// the stub sent one.
+static Status MemoryAccessError(llvm::StringRef access, lldb::addr_t addr,
+                                StringExtractorGDBRemote &response) {
+  // The error string is hex encoded after "Exx;".
+  std::string error_string;
+  response.SetFilePos(4);
+  response.GetHexByteString(error_string);
+  if (error_string.empty())
+    return Status::FromErrorStringWithFormatv("memory {0} failed for {1:x}",
+                                              access, addr);
+  return Status::FromErrorStringWithFormatv("memory {0} failed for {1:x}: {2}",
+                                            access, addr, error_string);
+}
+
 size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
                                       void *buf, size_t size, Status &error) {
   using xPacketState = GDBRemoteCommunicationClient::xPacketState;
@@ -3094,8 +3115,7 @@ size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
             llvm::MutableArrayRef<uint8_t>((uint8_t *)buf, size), '\xdd');
       }
     } else if (response.IsErrorResponse())
-      error = Status::FromErrorStringWithFormat(
-          "memory read failed for 0x%" PRIx64, addr);
+      error = MemoryAccessError("read", addr, response);
     else if (response.IsUnsupportedResponse())
       error = Status::FromErrorStringWithFormat(
           "GDB server does not support reading memory");
@@ -3475,8 +3495,7 @@ size_t ProcessGDBRemote::DoWriteMemory(addr_t addr, const void *buf,
       error.Clear();
       return size;
     } else if (response.IsErrorResponse())
-      error = Status::FromErrorStringWithFormat(
-          "memory write failed for 0x%" PRIx64, addr);
+      error = MemoryAccessError("write", addr, response);
     else if (response.IsUnsupportedResponse())
       error = Status::FromErrorStringWithFormat(
           "GDB server does not support writing memory");
@@ -3507,8 +3526,8 @@ bool ProcessGDBRemote::DoCanAllocateMemory() {
   options.include_symbols = true;
   options.include_inlines = false;
   SymbolContextList sc_list;
-  GetTarget().GetImages().FindFunctions(
-      ConstString("mmap"), eFunctionNameTypeFull, options, sc_list);
+  GetTarget().GetImages().FindFunctions("mmap", eFunctionNameTypeFull, options,
+                                        sc_list);
   return !sc_list.IsEmpty();
 }
 
@@ -3703,6 +3722,24 @@ llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
   }
   SetBreakpointSiteEnabled(bp_site, false);
   return llvm::Error::success();
+}
+
+Process::InferiorInterruptGuard ProcessGDBRemote::InterruptInferior() {
+  if (!StateIsRunningState(GetPrivateState()))
+    return {};
+
+  struct Guard {
+    Guard(ProcessGDBRemote &remote)
+        : process(remote.shared_from_this()),
+          lock(remote.m_gdb_comm, remote.GetInterruptTimeout()) {}
+
+    // The lock references the process's transport. Keep it alive until the
+    // lock is destroyed.
+    ProcessSP process;
+    GDBRemoteClientBase::Lock lock;
+  };
+
+  return std::make_shared<Guard>(*this);
 }
 
 Status ProcessGDBRemote::EnableBreakpointSite(BreakpointSite *bp_site) {
@@ -4615,7 +4652,7 @@ bool ProcessGDBRemote::AcceleratorBreakpointHit(
   for (size_t i = 0; i < symbol_names.size(); ++i) {
     args.symbol_values[i].name = symbol_names[i];
     SymbolContextList sc_list;
-    target.GetImages().FindSymbolsWithNameAndType(ConstString(symbol_names[i]),
+    target.GetImages().FindSymbolsWithNameAndType(symbol_names[i],
                                                   eSymbolTypeAny, sc_list);
     for (const SymbolContext &sc : sc_list) {
       if (!sc.symbol)
@@ -5122,7 +5159,7 @@ typedef std::vector<std::string> stringVec;
 
 typedef std::vector<struct GdbServerRegisterInfo> GDBServerRegisterVec;
 struct RegisterSetInfo {
-  ConstString name;
+  std::string name;
 };
 
 typedef std::map<uint32_t, RegisterSetInfo> RegisterSetMap;
@@ -5800,7 +5837,8 @@ static void ParseCompositeTypes(
 bool ParseRegisters(
     XMLNode feature_node, GdbServerTargetInfo &target_info,
     std::vector<DynamicRegisterInfo::Register> &registers,
-    std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+    std::vector<std::unique_ptr<RegisterType>> &owned_register_types,
+    uint32_t &next_regnum) {
   if (!feature_node)
     return false;
 
@@ -5836,7 +5874,7 @@ bool ParseRegisters(
 
   feature_node.ForEachChildElementWithName(
       "reg",
-      [&target_info, &registers, &feature_register_types,
+      [&target_info, &registers, &feature_register_types, &next_regnum,
        log](const XMLNode &reg_node) -> bool {
         std::string gdb_group;
         std::string gdb_type;
@@ -5850,7 +5888,7 @@ bool ParseRegisters(
                                    log](const llvm::StringRef &name,
                                         const llvm::StringRef &value) -> bool {
           if (name == "name") {
-            reg_info.name.SetString(value);
+            reg_info.name = value.str();
           } else if (name == "bitsize") {
             if (llvm::to_integer(value, reg_info.byte_size))
               reg_info.byte_size =
@@ -5864,7 +5902,7 @@ bool ParseRegisters(
           } else if (name == "offset") {
             llvm::to_integer(value, reg_info.byte_offset);
           } else if (name == "altname") {
-            reg_info.alt_name.SetString(value);
+            reg_info.alt_name = value.str();
           } else if (name == "encoding") {
             encoding_set = true;
             reg_info.encoding = Args::StringToEncoding(value, eEncodingUint);
@@ -5912,6 +5950,12 @@ bool ParseRegisters(
           }
           return true; // Keep iterating through all attributes
         });
+
+        // A register without a regnum is numbered one past the previous
+        // register, even when that register is skipped below.
+        if (reg_info.regnum_remote == LLDB_INVALID_REGNUM)
+          reg_info.regnum_remote = next_regnum;
+        next_regnum = reg_info.regnum_remote + 1;
 
         if (!gdb_type.empty()) {
           // gdb_type could reference a type defined in this feature.
@@ -6030,19 +6074,22 @@ bool ParseRegisters(
         // Only update the register set name if we didn't get a "reg_set"
         // attribute. "set_name" will be empty if we didn't have a "reg_set"
         // attribute.
-        if (!reg_info.set_name) {
+        if (reg_info.set_name.empty()) {
           if (!gdb_group.empty()) {
-            reg_info.set_name.SetCString(gdb_group.c_str());
+            reg_info.set_name = gdb_group;
           } else {
             // If no register group name provided anywhere,
             // we'll create a 'general' register set
-            reg_info.set_name.SetCString("general");
+            reg_info.set_name = "general";
           }
         }
 
         if (reg_info.byte_size == 0) {
           LLDB_LOG(log,
                    "ProcessGDBRemote::{0} Skipping zero bitsize register {1}",
+                   __FUNCTION__, reg_info.name);
+        } else if (reg_info.byte_size > RegisterValue::kMaxRegisterByteSize) {
+          LLDB_LOG(log, "ProcessGDBRemote::{0} Skipping oversized register {1}",
                    __FUNCTION__, reg_info.name);
         } else
           registers.push_back(reg_info);
@@ -6061,7 +6108,8 @@ bool ParseRegisters(
 // to fetch and parse an xml file.
 bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
     ArchSpec &arch_to_use, std::string xml_filename,
-    std::vector<DynamicRegisterInfo::Register> &registers) {
+    std::vector<DynamicRegisterInfo::Register> &registers,
+    uint32_t &next_regnum) {
   // request the target xml file
   llvm::Expected<std::string> raw = m_gdb_comm.ReadExtFeature("features", xml_filename);
   if (errorToBool(raw.takeError()))
@@ -6103,7 +6151,7 @@ bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
                       if (name == "id")
                         llvm::to_integer(value, set_id);
                       if (name == "name")
-                        set_info.name = ConstString(value);
+                        set_info.name = value.str();
                       return true; // Keep iterating through all attributes
                     });
 
@@ -6157,12 +6205,13 @@ bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
 
     if (arch_to_use.IsValid()) {
       for (auto &feature_node : feature_nodes) {
-        ParseRegisters(feature_node, target_info, registers, m_register_types);
+        ParseRegisters(feature_node, target_info, registers, m_register_types,
+                       next_regnum);
       }
 
       for (const auto &include : target_info.includes) {
-        GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, include,
-                                              registers);
+        GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, include, registers,
+                                              next_regnum);
       }
     }
   } else {
@@ -6228,8 +6277,9 @@ llvm::Error ProcessGDBRemote::GetGDBServerRegisterInfo(ArchSpec &arch_to_use) {
         "have XML parsing enabled (check LLLDB_ENABLE_LIBXML2)");
 
   std::vector<DynamicRegisterInfo::Register> registers;
+  uint32_t next_regnum = 0;
   if (GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, "target.xml",
-                                            registers) &&
+                                            registers, next_regnum) &&
       // Target XML is not required to include register information.
       !registers.empty())
     AddRemoteRegisters(registers, arch_to_use);

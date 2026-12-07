@@ -53,6 +53,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.pwd.getpwuid_r
     libc.src.pwd.setpwent
 
+    # sched.h entrypoints
+    libc.src.sched.unshare
+
     # string.h entrypoints
     libc.src.string.memccpy
     libc.src.string.memchr
@@ -229,6 +232,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     # sys/ioctl.h entrypoints
     libc.src.sys.ioctl.ioctl
 
+    # sys/klog.h entrypoints
+    libc.src.sys.klog.klogctl
+
     # sys/mman.h entrypoints
     libc.src.sys.mman.memfd_create
     libc.src.sys.mman.mmap
@@ -241,6 +247,10 @@ set(TARGET_LIBC_ENTRYPOINTS
 
     # sys/prctl.h entrypoints
     libc.src.sys.prctl.prctl
+
+    # sys/swap.h entrypoints
+    libc.src.sys.swap.swapoff
+    libc.src.sys.swap.swapon
 
     # sys/sysinfo.h entrypoints
     # Disabled due to QEMU test failures.
@@ -751,6 +761,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.hypotbf16
   libc.src.math.ilogbbf16
   libc.src.math.iscanonicalbf16
+  libc.src.math.isnanbf16
   libc.src.math.issignalingbf16
   libc.src.math.ldexpbf16
   libc.src.math.llogbbf16
@@ -780,6 +791,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.sinbf16
   libc.src.math.sinhbf16
   libc.src.math.sqrtbf16
+  libc.src.math.rsqrtbf16
   libc.src.math.tanbf16
   libc.src.math.truncbf16
   libc.src.math.totalorderbf16

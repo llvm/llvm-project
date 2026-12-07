@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "RISCV.h"
-#include "../Clang.h"
 #include "clang/Basic/DiagnosticDriver.h"
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Driver.h"
@@ -176,6 +175,14 @@ void riscv::getRISCVTargetFeatures(const Driver &D, const llvm::Triple &Triple,
     }
   } else if (CPUFastVectorUnaligned || Triple.isAndroid()) {
     Features.push_back("+unaligned-vector-mem");
+  }
+
+  if (const Arg *A = Args.getLastArg(options::OPT_mfix_sifive_mal_9174,
+                                     options::OPT_mno_fix_sifive_mal_9174)) {
+    if (A->getOption().matches(options::OPT_mfix_sifive_mal_9174))
+      Features.push_back("+fix-sifive-mal-9174");
+    else
+      Features.push_back("-fix-sifive-mal-9174");
   }
 
   if (Triple.isRISCV32()) {
