@@ -1587,14 +1587,17 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
   if (!I) return nullptr;        // Only analyze instructions.
 
   bool MadeChange = false;
-  auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum,
-                              APInt Demanded, APInt &Undef) {
+  // returns whether the last recursive call made changes
+  auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum, APInt Demanded,
+                              APInt &Undef) {
     auto *II = dyn_cast<IntrinsicInst>(Inst);
     Value *Op = II ? II->getArgOperand(OpNum) : Inst->getOperand(OpNum);
     if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
       replaceOperand(*Inst, OpNum, V);
       MadeChange = true;
+      return true;
     }
+    return false;
   };
 
   APInt PoisonElts2(VWidth, 0);
@@ -2010,12 +2013,11 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
           if (isVectorIntrinsicWithScalarOpAtArg(IID, OpNo, /*TTI=*/nullptr))
             continue;
           APInt OpPoisonElts(VWidth, 0);
-          if (II->paramHasAttr(OpNo, Attribute::NoUndef))
-            // noundef attribute is treated as if all lanes are demanded,
-            // otherwise poison might be introduced.
-            simplifyAndSetOp(II, OpNo, EltMask, OpPoisonElts);
-          else
-            simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts);
+          if (simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts) &&
+              II->paramHasAttr(OpNo, Attribute::NoUndef))
+            // changes may introduce poison for undemanded lanes, conservatively
+            // assume this happens and drop noundef
+            II->removeParamAttr(OpNo, Attribute::NoUndef);
           PoisonEltsAcc |= OpPoisonElts;
         }
         // A result lane is poison if any operand lane is poison, but only for
