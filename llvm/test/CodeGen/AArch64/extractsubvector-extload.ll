@@ -6,18 +6,18 @@
 define <2 x i32> @zext_v4i8_to_v2i32_hi(ptr %p) nounwind {
 ; CHECK-LE-LABEL: zext_v4i8_to_v2i32_hi:
 ; CHECK-LE:       // %bb.0:
-; CHECK-LE-NEXT:    ldr s0, [x0]
+; CHECK-LE-NEXT:    ldr h0, [x0, #2]
 ; CHECK-LE-NEXT:    ushll v0.8h, v0.8b, #0
 ; CHECK-LE-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-LE-NEXT:    mov d0, v0.d[1]
+; CHECK-LE-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-LE-NEXT:    ret
 ;
 ; CHECK-LE-STRICT-LABEL: zext_v4i8_to_v2i32_hi:
 ; CHECK-LE-STRICT:       // %bb.0:
-; CHECK-LE-STRICT-NEXT:    ldr s0, [x0]
+; CHECK-LE-STRICT-NEXT:    ldr h0, [x0, #2]
 ; CHECK-LE-STRICT-NEXT:    ushll v0.8h, v0.8b, #0
 ; CHECK-LE-STRICT-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-LE-STRICT-NEXT:    mov d0, v0.d[1]
+; CHECK-LE-STRICT-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-LE-STRICT-NEXT:    ret
 ;
 ; CHECK-BE-LABEL: zext_v4i8_to_v2i32_hi:
@@ -38,18 +38,18 @@ define <2 x i32> @zext_v4i8_to_v2i32_hi(ptr %p) nounwind {
 define <2 x i32> @sext_v4i8_to_v2i32_hi(ptr %p) nounwind {
 ; CHECK-LE-LABEL: sext_v4i8_to_v2i32_hi:
 ; CHECK-LE:       // %bb.0:
-; CHECK-LE-NEXT:    ldr s0, [x0]
+; CHECK-LE-NEXT:    ldr h0, [x0, #2]
 ; CHECK-LE-NEXT:    sshll v0.8h, v0.8b, #0
 ; CHECK-LE-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-LE-NEXT:    mov d0, v0.d[1]
+; CHECK-LE-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-LE-NEXT:    ret
 ;
 ; CHECK-LE-STRICT-LABEL: sext_v4i8_to_v2i32_hi:
 ; CHECK-LE-STRICT:       // %bb.0:
-; CHECK-LE-STRICT-NEXT:    ldr s0, [x0]
+; CHECK-LE-STRICT-NEXT:    ldr h0, [x0, #2]
 ; CHECK-LE-STRICT-NEXT:    sshll v0.8h, v0.8b, #0
 ; CHECK-LE-STRICT-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-LE-STRICT-NEXT:    mov d0, v0.d[1]
+; CHECK-LE-STRICT-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-LE-STRICT-NEXT:    ret
 ;
 ; CHECK-BE-LABEL: sext_v4i8_to_v2i32_hi:
@@ -106,10 +106,10 @@ define <2 x i32> @sext_v4i8_to_v2i32_multiuse(ptr %p, ptr %out) nounwind {
 define <2 x i32> @zext_v4i8_to_v2i32_align1(ptr %p) nounwind {
 ; CHECK-LE-LABEL: zext_v4i8_to_v2i32_align1:
 ; CHECK-LE:       // %bb.0:
-; CHECK-LE-NEXT:    ldr s0, [x0]
+; CHECK-LE-NEXT:    ldr h0, [x0, #2]
 ; CHECK-LE-NEXT:    ushll v0.8h, v0.8b, #0
 ; CHECK-LE-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-LE-NEXT:    mov d0, v0.d[1]
+; CHECK-LE-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-LE-NEXT:    ret
 ;
 ; CHECK-LE-STRICT-LABEL: zext_v4i8_to_v2i32_align1:

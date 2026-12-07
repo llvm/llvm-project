@@ -273,24 +273,10 @@ define <2 x i64> @sext_load_v8i32_v2i64_ofs6(ptr %val) nounwind {
 ; X64-SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
 ; X64-SSE-NEXT:    retq
 ;
-; X64-AVX1-LABEL: sext_load_v8i32_v2i64_ofs6:
-; X64-AVX1:       # %bb.0:
-; X64-AVX1-NEXT:    vpmovsxdq 24(%rdi), %xmm0
-; X64-AVX1-NEXT:    retq
-;
-; X64-AVX2-LABEL: sext_load_v8i32_v2i64_ofs6:
-; X64-AVX2:       # %bb.0:
-; X64-AVX2-NEXT:    vpmovsxdq 16(%rdi), %ymm0
-; X64-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-AVX2-NEXT:    vzeroupper
-; X64-AVX2-NEXT:    retq
-;
-; X64-AVX512-LABEL: sext_load_v8i32_v2i64_ofs6:
-; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    vpmovsxdq (%rdi), %zmm0
-; X64-AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; X64-AVX512-NEXT:    vzeroupper
-; X64-AVX512-NEXT:    retq
+; X64-AVX-LABEL: sext_load_v8i32_v2i64_ofs6:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vpmovsxdq 24(%rdi), %xmm0
+; X64-AVX-NEXT:    retq
   %ld = load <8 x i32>, ptr %val, align 4
   %ext = sext <8 x i32> %ld to <8 x i64>
   %sub = shufflevector <8 x i64> %ext, <8 x i64> poison, <2 x i32> <i32 6, i32 7>
@@ -313,24 +299,10 @@ define <4 x i32> @sext_load_v8i16_v4i32_ofs4(ptr %val) nounwind {
 ; X64-SSE-NEXT:    psrad $16, %xmm0
 ; X64-SSE-NEXT:    retq
 ;
-; X64-AVX1-LABEL: sext_load_v8i16_v4i32_ofs4:
-; X64-AVX1:       # %bb.0:
-; X64-AVX1-NEXT:    vpmovsxwd 8(%rdi), %xmm0
-; X64-AVX1-NEXT:    retq
-;
-; X64-AVX2-LABEL: sext_load_v8i16_v4i32_ofs4:
-; X64-AVX2:       # %bb.0:
-; X64-AVX2-NEXT:    vpmovsxwd (%rdi), %ymm0
-; X64-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-AVX2-NEXT:    vzeroupper
-; X64-AVX2-NEXT:    retq
-;
-; X64-AVX512-LABEL: sext_load_v8i16_v4i32_ofs4:
-; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    vpmovsxwd (%rdi), %ymm0
-; X64-AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-AVX512-NEXT:    vzeroupper
-; X64-AVX512-NEXT:    retq
+; X64-AVX-LABEL: sext_load_v8i16_v4i32_ofs4:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vpmovsxwd 8(%rdi), %xmm0
+; X64-AVX-NEXT:    retq
   %ld = load <8 x i16>, ptr %val, align 2
   %ext = sext <8 x i16> %ld to <8 x i32>
   %sub = shufflevector <8 x i32> %ext, <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
@@ -472,21 +444,10 @@ define <4 x double> @fpext_load_v8f32_v4f64_ofs4(ptr %val) nounwind {
 ; X64-SSE-NEXT:    cvtps2pd 24(%rdi), %xmm1
 ; X64-SSE-NEXT:    retq
 ;
-; X64-AVX1-LABEL: fpext_load_v8f32_v4f64_ofs4:
-; X64-AVX1:       # %bb.0:
-; X64-AVX1-NEXT:    vcvtps2pd 16(%rdi), %ymm0
-; X64-AVX1-NEXT:    retq
-;
-; X64-AVX2-LABEL: fpext_load_v8f32_v4f64_ofs4:
-; X64-AVX2:       # %bb.0:
-; X64-AVX2-NEXT:    vcvtps2pd 16(%rdi), %ymm0
-; X64-AVX2-NEXT:    retq
-;
-; X64-AVX512-LABEL: fpext_load_v8f32_v4f64_ofs4:
-; X64-AVX512:       # %bb.0:
-; X64-AVX512-NEXT:    vcvtps2pd (%rdi), %zmm0
-; X64-AVX512-NEXT:    vextractf64x4 $1, %zmm0, %ymm0
-; X64-AVX512-NEXT:    retq
+; X64-AVX-LABEL: fpext_load_v8f32_v4f64_ofs4:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vcvtps2pd 16(%rdi), %ymm0
+; X64-AVX-NEXT:    retq
   %ld = load <8 x float>, ptr %val, align 4
   %ext = fpext <8 x float> %ld to <8 x double>
   %sub = shufflevector <8 x double> %ext, <8 x double> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
