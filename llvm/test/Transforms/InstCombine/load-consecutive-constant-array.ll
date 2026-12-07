@@ -13,8 +13,10 @@ target datalayout = "p1:32:32"
 
 define i8 @load_i8_wrap(i64 %x) {
 ; CHECK-LABEL: @load_i8_wrap(
-; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X:%.*]] to i8
-; CHECK-NEXT:    [[V:%.*]] = add i8 [[TMP1]], -2
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i8
+; CHECK-NEXT:    [[V:%.*]] = add nsw i8 [[TMP2]], -2
 ; CHECK-NEXT:    ret i8 [[V]]
 ;
   %p = getelementptr inbounds i8, ptr @i8_wrap, i64 %x
@@ -24,7 +26,9 @@ define i8 @load_i8_wrap(i64 %x) {
 
 define i32 @load_i32_narrow_index(i32 %x) {
 ; CHECK-LABEL: @load_i32_narrow_index(
-; CHECK-NEXT:    [[V:%.*]] = add i32 [[X:%.*]], 5
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i32 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[V:%.*]] = add nuw nsw i32 [[X]], 5
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %p = getelementptr inbounds [4 x i8], ptr @i32_table, i32 %x
@@ -34,8 +38,11 @@ define i32 @load_i32_narrow_index(i32 %x) {
 
 define i16 @load_i16_offsets(i64 %x) {
 ; CHECK-LABEL: @load_i16_offsets(
-; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X:%.*]] to i16
-; CHECK-NEXT:    [[V:%.*]] = add i16 [[TMP1]], -2
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X:%.*]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i64 [[TMP1]], 6
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc nuw nsw i64 [[TMP1]] to i16
+; CHECK-NEXT:    [[V:%.*]] = add nsw i16 [[TMP3]], -3
 ; CHECK-NEXT:    ret i16 [[V]]
 ;
   %base = getelementptr inbounds i8, ptr @i16_table, i64 4
@@ -47,7 +54,9 @@ define i16 @load_i16_offsets(i64 %x) {
 
 define i64 @load_i64_index_narrower_than_element(i32 %x) {
 ; CHECK-LABEL: @load_i64_index_narrower_than_element(
-; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[X:%.*]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i32 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
+; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[X]] to i64
 ; CHECK-NEXT:    [[V:%.*]] = add nsw i64 [[TMP1]], -1
 ; CHECK-NEXT:    ret i64 [[V]]
 ;
@@ -58,10 +67,12 @@ define i64 @load_i64_index_narrower_than_element(i32 %x) {
 
 define i8 @load_i8_gep_multi_use(i64 %x, ptr %out) {
 ; CHECK-LABEL: @load_i8_gep_multi_use(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @i8_wrap, i64 [[X:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw i8, ptr @i8_wrap, i64 [[X:%.*]]
 ; CHECK-NEXT:    store ptr [[P]], ptr [[OUT:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X]] to i8
-; CHECK-NEXT:    [[V:%.*]] = add i8 [[TMP1]], -2
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i8
+; CHECK-NEXT:    [[V:%.*]] = add nsw i8 [[TMP2]], -2
 ; CHECK-NEXT:    ret i8 [[V]]
 ;
   %p = getelementptr inbounds i8, ptr @i8_wrap, i64 %x
@@ -72,8 +83,10 @@ define i8 @load_i8_gep_multi_use(i64 %x, ptr %out) {
 
 define i8 @load_nusw(i64 %x) {
 ; CHECK-LABEL: @load_nusw(
-; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X:%.*]] to i8
-; CHECK-NEXT:    [[V:%.*]] = add i8 [[TMP1]], -2
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i8
+; CHECK-NEXT:    [[V:%.*]] = add nsw i8 [[TMP2]], -2
 ; CHECK-NEXT:    ret i8 [[V]]
 ;
   %p = getelementptr nusw i8, ptr @i8_wrap, i64 %x
@@ -83,14 +96,73 @@ define i8 @load_nusw(i64 %x) {
 
 define i32 @load_scaled_index(i64 %x) {
 ; CHECK-LABEL: @load_scaled_index(
-; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[X:%.*]] to i32
-; CHECK-NEXT:    [[V:%.*]] = add i32 [[TMP1]], 5
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i32
+; CHECK-NEXT:    [[V:%.*]] = add nuw nsw i32 [[TMP2]], 5
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %i = shl nsw i64 %x, 2
   %p = getelementptr inbounds i8, ptr @i32_table, i64 %i
   %v = load i32, ptr %p
   ret i32 %v
+}
+
+define i1 @load_icmp_always_true(i64 %x) {
+; CHECK-LABEL: @load_icmp_always_true(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    ret i1 true
+;
+  %p = getelementptr inbounds i8, ptr @i8_wrap, i64 %x
+  %v = load i8, ptr %p
+  %c = icmp slt i8 %v, 2
+  ret i1 %c
+}
+
+define i8 @load_icmp_and_other_use(i64 %x, ptr %out) {
+; CHECK-LABEL: @load_icmp_and_other_use(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i8
+; CHECK-NEXT:    [[V:%.*]] = add nsw i8 [[TMP2]], -2
+; CHECK-NEXT:    store i1 true, ptr [[OUT:%.*]], align 1
+; CHECK-NEXT:    ret i8 [[V]]
+;
+  %p = getelementptr inbounds i8, ptr @i8_wrap, i64 %x
+  %v = load i8, ptr %p
+  %c = icmp slt i8 %v, 2
+  store i1 %c, ptr %out
+  ret i8 %v
+}
+
+define i1 @load_icmp_large_offset(i64 %x) {
+; CHECK-LABEL: @load_icmp_large_offset(
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X:%.*]], 2
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i64 [[TMP1]], 6
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i64 [[TMP1]], 4
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %p = getelementptr inbounds [1 x i16], ptr @i16_table, i64 2, i64 %x
+  %v = load i16, ptr %p
+  %c = icmp slt i16 %v, 1
+  ret i1 %c
+}
+
+define i1 @load_icmp_variable(i64 %x, i8 %y) {
+; CHECK-LABEL: @load_icmp_variable(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i8
+; CHECK-NEXT:    [[V:%.*]] = add nsw i8 [[TMP2]], -2
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i8 [[V]], [[Y:%.*]]
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %p = getelementptr inbounds i8, ptr @i8_wrap, i64 %x
+  %v = load i8, ptr %p
+  %c = icmp slt i8 %v, %y
+  ret i1 %c
 }
 
 define i8 @load_volatile(i64 %x) {

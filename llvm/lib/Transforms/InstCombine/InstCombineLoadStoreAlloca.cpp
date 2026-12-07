@@ -1181,11 +1181,14 @@ static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI,
       !Expr.Flags.hasNoUnsignedSignedWrap() || Expr.Offset.srem(Stride) != 0)
     return nullptr;
 
-  // That element holds First + Offset / Stride + Index in the element type.
-  APInt Bias =
-      First + Expr.Offset.sdiv(Stride).sextOrTrunc(First.getBitWidth());
-  Value *Index = IC.Builder.CreateSExtOrTrunc(Expr.Index, Ty);
-  return IC.Builder.CreateAdd(Index, ConstantInt::get(Ty, Bias));
+  // That element Elt holds First + Elt. The load implied Elt < NumElts; keep it
+  // as an assume so later users still know the value is a table entry.
+  IRBuilderBase &B = IC.Builder;
+  Type *IdxTy = Expr.Index->getType();
+  Value *Elt = B.CreateAdd(Expr.Index,
+                           ConstantInt::get(IdxTy, Expr.Offset.sdiv(Stride)));
+  B.CreateAssumption(B.CreateICmpULT(Elt, ConstantInt::get(IdxTy, NumElts)));
+  return B.CreateAdd(B.CreateSExtOrTrunc(Elt, Ty), ConstantInt::get(Ty, First));
 }
 
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
