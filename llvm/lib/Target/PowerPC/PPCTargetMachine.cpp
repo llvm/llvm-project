@@ -425,7 +425,8 @@ bool PPCPassConfig::addILPOpts() {
 
 bool PPCPassConfig::addInstSelector() {
   // Install an instruction selector.
-  addPass(createPPCISelDag(getPPCTargetMachine(), getOptLevel()));
+  addPass(
+      createPPCDAGToDAGISelLegacyPass(getPPCTargetMachine(), getOptLevel()));
 
 #ifndef NDEBUG
   if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
