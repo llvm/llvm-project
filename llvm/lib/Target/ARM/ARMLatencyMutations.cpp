@@ -18,6 +18,7 @@
 #include "llvm/CodeGen/ScheduleDAG.h"
 #include "llvm/CodeGen/ScheduleDAGMutation.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/Support/ManagedStatic.h"
 #include <algorithm>
 #include <array>
 #include <initializer_list>
@@ -62,36 +63,38 @@ protected:
 
 public:
   // Always available information
-  unsigned getAddressOpMask(unsigned Op) { return Info[Op].AddressOpMask; }
-  bool hasBRegAddr(unsigned Op) { return Info[Op].HasBRegAddr; }
-  bool hasBRegAddrShift(unsigned Op) { return Info[Op].HasBRegAddrShift; }
-  bool isDivide(unsigned Op) { return Info[Op].IsDivide; }
-  bool isInlineShiftALU(unsigned Op) { return Info[Op].IsInlineShiftALU; }
-  bool isMultiply(unsigned Op) { return Info[Op].IsMultiply; }
-  bool isMVEIntMAC(unsigned Op) { return Info[Op].IsMVEIntMAC; }
-  bool isNonSubwordLoad(unsigned Op) { return Info[Op].IsNonSubwordLoad; }
-  bool isRev(unsigned Op) { return Info[Op].IsRev; }
-  bool isShift(unsigned Op) { return Info[Op].IsShift; }
+  unsigned getAddressOpMask(unsigned Op) const {
+    return Info[Op].AddressOpMask;
+  }
+  bool hasBRegAddr(unsigned Op) const { return Info[Op].HasBRegAddr; }
+  bool hasBRegAddrShift(unsigned Op) const { return Info[Op].HasBRegAddrShift; }
+  bool isDivide(unsigned Op) const { return Info[Op].IsDivide; }
+  bool isInlineShiftALU(unsigned Op) const { return Info[Op].IsInlineShiftALU; }
+  bool isMultiply(unsigned Op) const { return Info[Op].IsMultiply; }
+  bool isMVEIntMAC(unsigned Op) const { return Info[Op].IsMVEIntMAC; }
+  bool isNonSubwordLoad(unsigned Op) const { return Info[Op].IsNonSubwordLoad; }
+  bool isRev(unsigned Op) const { return Info[Op].IsRev; }
+  bool isShift(unsigned Op) const { return Info[Op].IsShift; }
 
   // information available if markDPConsumers is called.
-  bool producesQP(unsigned Op) { return Info[Op].ProducesQP; }
-  bool producesDP(unsigned Op) { return Info[Op].ProducesDP; }
-  bool producesSP(unsigned Op) { return Info[Op].ProducesSP; }
-  bool consumesQP(unsigned Op) { return Info[Op].ConsumesQP; }
-  bool consumesDP(unsigned Op) { return Info[Op].ConsumesDP; }
-  bool consumesSP(unsigned Op) { return Info[Op].ConsumesSP; }
+  bool producesQP(unsigned Op) const { return Info[Op].ProducesQP; }
+  bool producesDP(unsigned Op) const { return Info[Op].ProducesDP; }
+  bool producesSP(unsigned Op) const { return Info[Op].ProducesSP; }
+  bool consumesQP(unsigned Op) const { return Info[Op].ConsumesQP; }
+  bool consumesDP(unsigned Op) const { return Info[Op].ConsumesDP; }
+  bool consumesSP(unsigned Op) const { return Info[Op].ConsumesSP; }
 
-  bool isMVEIntMACMatched(unsigned SrcOp, unsigned DstOp) {
+  bool isMVEIntMACMatched(unsigned SrcOp, unsigned DstOp) const {
     return SrcOp == DstOp || Info[DstOp].MVEIntMACMatched == SrcOp;
   }
 
-  InstructionInformation(const ARMBaseInstrInfo *TII);
+  InstructionInformation();
 
 protected:
-  void markDPProducersConsumers(const ARMBaseInstrInfo *TII);
+  void markDPProducersConsumers();
 };
 
-InstructionInformation::InstructionInformation(const ARMBaseInstrInfo *TII) {
+InstructionInformation::InstructionInformation() {
   using namespace ARM;
 
   std::initializer_list<unsigned> hasBRegAddrList = {
@@ -423,11 +426,11 @@ InstructionInformation::InstructionInformation(const ARMBaseInstrInfo *TII) {
   }
 }
 
-void InstructionInformation::markDPProducersConsumers(
-    const ARMBaseInstrInfo *TII) {
+void InstructionInformation::markDPProducersConsumers() {
+  ArrayRef<MCInstrDesc> MCIDs = ARM_MC::getMCInstrDescs();
   // Learn about all instructions which have FP source/dest registers
   for (unsigned MI = 0; MI < ARM::INSTRUCTION_LIST_END; ++MI) {
-    const MCInstrDesc &MID = TII->get(MI);
+    const MCInstrDesc &MID = MCIDs[MI];
     auto Operands = MID.operands();
     for (unsigned OI = 0, OIE = MID.getNumOperands(); OI != OIE; ++OI) {
       bool MarkQP = false, MarkDP = false, MarkSP = false;
@@ -584,20 +587,18 @@ bool ARMOverrideBypasses::memoryRAWHazard(SUnit &ISU, SDep &Dep,
 
 namespace {
 
-std::unique_ptr<InstructionInformation> II;
-
 class CortexM7InstructionInformation : public InstructionInformation {
 public:
-  CortexM7InstructionInformation(const ARMBaseInstrInfo *TII)
-      : InstructionInformation(TII) {}
+  static ManagedStatic<CortexM7InstructionInformation> Instance;
 };
+
+ManagedStatic<CortexM7InstructionInformation>
+    CortexM7InstructionInformation::Instance;
 
 class CortexM7Overrides : public ARMOverrideBypasses {
 public:
   CortexM7Overrides(const ARMBaseInstrInfo *TII, AAResults *AA)
       : ARMOverrideBypasses(TII, AA) {
-    if (!II)
-      II.reset(new CortexM7InstructionInformation(TII));
   }
 
   void modifyBypasses(SUnit &) override;
@@ -606,6 +607,7 @@ public:
 void CortexM7Overrides::modifyBypasses(SUnit &ISU) {
   const MachineInstr *SrcMI = ISU.getInstr();
   unsigned SrcOpcode = SrcMI->getOpcode();
+  const auto *II = &*CortexM7InstructionInformation::Instance;
   bool isNSWload = II->isNonSubwordLoad(SrcOpcode);
 
   // Walk the successors looking for latency overrides that are needed
@@ -698,18 +700,17 @@ void CortexM7Overrides::modifyBypasses(SUnit &ISU) {
 
 class M85InstructionInformation : public InstructionInformation {
 public:
-  M85InstructionInformation(const ARMBaseInstrInfo *t)
-      : InstructionInformation(t) {
-    markDPProducersConsumers(t);
-  }
+  static ManagedStatic<M85InstructionInformation> Instance;
+
+  M85InstructionInformation() { markDPProducersConsumers(); }
 };
+
+ManagedStatic<M85InstructionInformation> M85InstructionInformation::Instance;
 
 class M85Overrides : public ARMOverrideBypasses {
 public:
   M85Overrides(const ARMBaseInstrInfo *t, AAResults *a)
       : ARMOverrideBypasses(t, a) {
-    if (!II)
-      II.reset(new M85InstructionInformation(t));
   }
 
   void modifyBypasses(SUnit &) override;
@@ -749,6 +750,7 @@ signed M85Overrides::modifyMixedWidthFP(const MachineInstr *SrcMI,
                                         const MachineInstr *DstMI,
                                         unsigned RegID,
                                         const MCSchedClassDesc *SCD) {
+  const auto *II = &*M85InstructionInformation::Instance;
 
   if (!II->producesSP(SrcMI->getOpcode()) &&
       !II->producesDP(SrcMI->getOpcode()) &&
@@ -856,6 +858,7 @@ signed M85Overrides::modifyMixedWidthFP(const MachineInstr *SrcMI,
 void M85Overrides::modifyBypasses(SUnit &ISU) {
   const MachineInstr *SrcMI = ISU.getInstr();
   unsigned SrcOpcode = SrcMI->getOpcode();
+  const auto *II = &*M85InstructionInformation::Instance;
   bool isNSWload = II->isNonSubwordLoad(SrcOpcode);
 
   // Walk the successors looking for latency overrides that are needed

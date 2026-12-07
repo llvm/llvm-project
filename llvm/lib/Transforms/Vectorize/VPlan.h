@@ -54,7 +54,6 @@
 namespace llvm {
 
 class BasicBlock;
-class DominatorTree;
 struct VPTransformState;
 class raw_ostream;
 class SCEV;
@@ -982,6 +981,12 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
+  /// Set the fast-math flags to \p FMFs.
+  void setFastMathFlags(FastMathFlags FMFs) {
+    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
+    getFMFsRef() = FMFs;
+  }
+
   bool hasNoUnsignedWrap() const {
     switch (OpType) {
     case OperationType::OverflowingBinOp:
@@ -1126,8 +1131,6 @@ struct VPRecipeWithIRFlags : public VPSingleDefRecipe, public VPIRFlags {
   static inline bool classof(const VPSingleDefRecipe *R) {
     return classof(static_cast<const VPRecipeBase *>(R));
   }
-
-  void execute(VPTransformState &State) override = 0;
 
   /// Compute the cost for this recipe for \p VF, using \p Opcode and \p Ctx.
   InstructionCost getCostForRecipeWithOpcode(unsigned Opcode, ElementCount VF,
@@ -2507,9 +2510,6 @@ public:
     return isa<VPHeaderPHIRecipe>(static_cast<const VPRecipeBase *>(R));
   }
 
-  /// Generate the phi nodes.
-  void execute(VPTransformState &State) override = 0;
-
   /// Return the cost of this header phi recipe.
   InstructionCost computeCost(ElementCount VF,
                               VPCostContext &Ctx) const override;
@@ -2539,13 +2539,6 @@ public:
            "backedge value must have the same type as the start value");
     VPUser::addOperand(V);
   }
-
-protected:
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  /// Print the recipe.
-  void printRecipe(raw_ostream &O, const Twine &Indent,
-                   VPSlotTracker &SlotTracker) const override = 0;
-#endif
 };
 
 /// Base class for widened induction (VPWidenIntOrFpInductionRecipe and
@@ -2589,8 +2582,6 @@ public:
   static inline bool classof(const VPSingleDefRecipe *R) {
     return classof(static_cast<const VPRecipeBase *>(R));
   }
-
-  void execute(VPTransformState &State) override = 0;
 
   /// Returns the step value of the induction.
   VPValue *getStepValue() { return getOperand(1); }
@@ -3203,10 +3194,6 @@ public:
   const InterleaveGroup<Instruction> *getInterleaveGroup() const { return IG; }
 
   Instruction *getInsertPos() const { return IG->getInsertPos(); }
-
-  void execute(VPTransformState &State) override {
-    llvm_unreachable("VPInterleaveBase should not be instantiated.");
-  }
 
   /// Return the cost of this recipe.
   InstructionCost computeCost(ElementCount VF,

@@ -1405,6 +1405,16 @@ void ExtractOp::getAsmResultNames(
   setNameFn(getResult(), "extracted");
 }
 
+void ExtractOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                  SetIntRangeFn setResultRanges) {
+  if (!getResult().getType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges.front());
+}
+
 LogicalResult ExtractOp::verify() {
   // Verify the # indices match if we have a ranked type.
   auto tensorType = llvm::cast<RankedTensorType>(getTensor().getType());
@@ -1500,6 +1510,21 @@ void mlir::tensor::populateFoldCollapseExtractPatterns(
 void FromElementsOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "from_elements");
+}
+
+void FromElementsOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                       SetIntRangeFn setResultRanges) {
+  // Empty tensors have no element ranges to union, and non-integer/index
+  // elements (e.g., vectors) may differ in storage bitwidth from the tensor.
+  if (argRanges.empty() || !getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  ConstantIntRanges result = argRanges.front();
+  for (const ConstantIntRanges &range : argRanges.drop_front())
+    result = result.rangeUnion(range);
+  setResultRanges(getResult(), result);
 }
 
 void FromElementsOp::build(OpBuilder &builder, OperationState &result,
@@ -1679,6 +1704,16 @@ OpFoldResult GatherOp::fold(FoldAdaptor adaptor) {
 void InsertOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "inserted");
+}
+
+void InsertOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                 SetIntRangeFn setResultRanges) {
+  if (!getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges[0].rangeUnion(argRanges[1]));
 }
 
 LogicalResult InsertOp::verify() {
@@ -3815,6 +3850,23 @@ struct FoldConsecutiveConstantPadding : public OpRewritePattern<tensor::PadOp> {
           "cannot fold PadOps with different or non-constant padding values");
     }
 
+    // Constant paddings are added up and folded into the attribute, which
+    // must be non-negative. A negative constant padding is only valid as an
+    // SSA operand, so do not merge such ops.
+    auto hasNegativeConstant = [](ArrayRef<OpFoldResult> paddings) {
+      return llvm::any_of(paddings, [](OpFoldResult padding) {
+        std::optional<int64_t> cst = getConstantIntValue(padding);
+        return cst && *cst < 0;
+      });
+    };
+    for (tensor::PadOp pad : {padOp, producerPad}) {
+      if (hasNegativeConstant(pad.getMixedLowPad()) ||
+          hasNegativeConstant(pad.getMixedHighPad())) {
+        return rewriter.notifyMatchFailure(
+            padOp, "cannot fold PadOps with negative constant padding");
+      }
+    }
+
     Location loc = padOp.getLoc();
     AffineExpr d0, d1;
     bindDims(rewriter.getContext(), d0, d1);
@@ -4096,6 +4148,16 @@ void SplatOp::build(OpBuilder &builder, OperationState &result, Value element,
 void SplatOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "splat");
+}
+
+void SplatOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                SetIntRangeFn setResultRanges) {
+  if (!getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges.front());
 }
 
 LogicalResult SplatOp::verify() {

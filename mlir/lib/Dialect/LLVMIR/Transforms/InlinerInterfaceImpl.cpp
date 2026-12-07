@@ -576,6 +576,25 @@ handleMemProfMetadata(Operation *call,
   }
 }
 
+static void
+handleInlinedLocations(Operation *call,
+                       iterator_range<Region::iterator> inlinedBlocks) {
+  if (!isa<UnknownLoc>(call->getLoc()))
+    return;
+  auto func = call->getParentOfType<FunctionOpInterface>();
+  if (!func ||
+      !func->getLoc()->findInstanceOf<FusedLocWith<LLVM::DISubprogramAttr>>())
+    return;
+
+  // LLVM requires a callsite location in the caller's debug scope.
+  Location callSiteLoc =
+      FileLineColLoc::get(call->getContext(), "<unknown>", 0, 0);
+  for (Block &block : inlinedBlocks)
+    block.walk([&](Operation *op) {
+      op->setLoc(CallSiteLoc::get(op->getLoc(), callSiteLoc));
+    });
+}
+
 /// Updates locations inside loop annotations to reflect that they were inlined.
 static void
 handleLoopAnnotations(Operation *call,
@@ -776,7 +795,6 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
             StringAttr::get(dialect->getContext(), "noduplicate"),
             StringAttr::get(dialect->getContext(), "presplitcoroutine"),
             StringAttr::get(dialect->getContext(), "returns_twice"),
-            StringAttr::get(dialect->getContext(), "strictfp"),
         }) {}
 
   bool isLegalToInline(Operation *call, Operation *callable,
@@ -799,6 +817,10 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     }
     if (funcOp.isNoInline()) {
       LDBG() << "Cannot inline: function is marked no_inline";
+      return false;
+    }
+    if (funcOp.getStrictfp()) {
+      LDBG() << "Cannot inline: function is marked strictfp";
       return false;
     }
     if (funcOp.isVarArg()) {
@@ -939,6 +961,7 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     handleAliasScopes(call, inlinedBlocks);
     handleAccessGroups(call, inlinedBlocks);
     handleMemProfMetadata(call, inlinedBlocks);
+    handleInlinedLocations(call, inlinedBlocks);
     handleLoopAnnotations(call, inlinedBlocks);
   }
 

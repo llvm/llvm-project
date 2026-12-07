@@ -22,6 +22,7 @@
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/IR/PatternMatch.h"
@@ -1067,4 +1068,88 @@ LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
   }
 
   return Expr;
+}
+
+std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
+  if (LI->isVolatile())
+    return std::nullopt;
+
+  const DataLayout &DL = LI->getDataLayout();
+  LinearExpression Expr =
+      decomposeLinearExpression(DL, LI->getPointerOperand());
+
+  auto *GV = dyn_cast<GlobalVariable>(Expr.BasePtr);
+  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
+    return std::nullopt;
+
+  Type *EltTy = LI->getType();
+  TypeSize EltSize = DL.getTypeStoreSize(EltTy);
+  if (EltSize.isScalable())
+    return std::nullopt;
+
+  if (!Expr.Index || Expr.BasePtr != GV || Expr.Offset.getBitWidth() > 64)
+    return std::nullopt;
+
+  Constant *Init = GV->getInitializer();
+  TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
+
+  const APInt &Stride = Expr.Scale;
+  const APInt &ConstOffset = Expr.Offset;
+
+  // Allow an additional context offset, but only within the stride.
+  if (!ConstOffset.ult(Stride))
+    return std::nullopt;
+
+  // Don't handle overlapping loads for now.
+  if (!Stride.uge(EltSize.getFixedValue()))
+    return std::nullopt;
+
+  // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
+  // - With nusw: `Idx * Stride` does not wrap as signed, and the following
+  //   enumeration over ArrayElementCount is valid so long as the stride is
+  //   positive.
+  // - Without nusw or nuw: `Idx * Stride` is computed modulo 2^N (see
+  //   getIndex), and the masking we may do in buildCanonicalIndex is only
+  //   exact when the stride is a power of two.
+  bool StrideIsValid =
+      Expr.Flags.hasNoUnsignedWrap() ||
+      (Expr.Flags.hasNoUnsignedSignedWrap() ? !Stride.isNegative()
+                                            : Stride.isPowerOf2());
+  if (!StrideIsValid)
+    return std::nullopt;
+
+  uint64_t ArrayElementCount =
+      divideCeil((GlobalSize.getFixedValue() - ConstOffset.getZExtValue()),
+                 Stride.getZExtValue());
+
+  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
+}
+
+Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
+  assert(Idx < ElementCount);
+  APInt Offset = Expr.Offset + (Expr.Scale * Idx);
+  GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
+  return ConstantFoldLoadFromConst(GV->getInitializer(), EltTy, Offset,
+                                   GV->getDataLayout());
+}
+
+Value *ConstGlobalLoad::buildCanonicalIndex(IRBuilderBase &Builder) const {
+  // If neither nusw (implied by inbounds) nor nuw is present, `Idx * Stride`
+  // can wrap, so multiple index values can address the same offset in the
+  // global. E.g. with a stride of 2, both 0x00..00 and 0x80..00 address offset
+  // 0.
+  //
+  // To be able to compare the index against known element indices with a
+  // single test like `icmp eq CanonicalIdx, 0`, we map all such index values
+  // to one canonical value: the smallest one, obtained by clearing the highest
+  // `countr_zero(Stride)` bits of `Idx`. Since `fromLoadInst` only accepts
+  // power-of-two strides in this case, `CanonicalIdx * Stride` doesn't wrap.
+  Value *Idx = Expr.Index;
+  unsigned Shift = Expr.Scale.countr_zero();
+  if (Expr.Flags.hasNoUnsignedWrap() || Expr.Flags.hasNoUnsignedSignedWrap() ||
+      Shift == 0)
+    return Idx;
+  unsigned BitWidth = Expr.Scale.getBitWidth();
+  APInt Mask = APInt::getLowBitsSet(BitWidth, BitWidth - Shift);
+  return Builder.CreateAnd(Idx, ConstantInt::get(Idx->getType(), Mask));
 }

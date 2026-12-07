@@ -14,7 +14,6 @@
 #include "clang/AST/SYCLKernelInfo.h"
 #include "clang/AST/StmtSYCL.h"
 #include "clang/AST/SubobjectVisitor.h"
-#include "clang/AST/TypeOrdering.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Sema/Attr.h"
 #include "clang/Sema/ParsedAttr.h"
@@ -717,12 +716,22 @@ public:
         SemaSYCLRef(SR) {}
 
   void checkParameter(const ParmVarDecl *PVD) {
+    QualType ParamTy = PVD->getType();
+    if (PVD->isInvalidDecl() ||
+        (ParamTy->isReferenceType() &&
+         SemaSYCLRef.SemaRef.RequireCompleteType(
+             PVD->getLocation(), ParamTy.getNonReferenceType(),
+             diag::err_typecheck_decl_incomplete_type))) {
+      IsValid = false;
+      return;
+    }
+
     ObjectAccessPath.push_back(PVD);
     // Check the immediate type of the parameter.
-    if (checkType(PVD->getType())) {
+    if (checkType(ParamTy)) {
       // If type checking wasn't short circuited, visit subobjects to check
       // them.
-      visit(PVD->getType());
+      visit(ParamTy);
     }
     ObjectAccessPath.pop_back();
     assert(ObjectAccessPath.empty());

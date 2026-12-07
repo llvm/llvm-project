@@ -94,6 +94,7 @@ add_unittest_framework_library(
   HDRS
     LibcTest.h
     Test.h
+    TestFilePath.h
     TestLogger.h
   COMPILE_OPTIONS
     ${test_logger_compile_options}

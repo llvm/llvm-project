@@ -38,6 +38,7 @@ class Target;
 class Triple;
 
 namespace ARM_MC {
+ArrayRef<MCInstrDesc> getMCInstrDescs();
 std::string ParseARMTriple(const Triple &TT, StringRef CPU);
 void initLLVMToCVRegMapping(MCRegisterInfo *MRI);
 
