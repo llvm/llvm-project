@@ -12,6 +12,7 @@ add_library(omptarget SHARED
 
   src/API.cpp
   src/TaskGraphPlan.cpp
+  src/TaskGraphSchedule.cpp
   src/InteropAPI.cpp
   src/OMPT/Callback.cpp
 
