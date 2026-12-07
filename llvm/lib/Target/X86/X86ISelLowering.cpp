@@ -19619,6 +19619,62 @@ SDValue X86TargetLowering::LowerINSERT_VECTOR_ELT(SDValue Op,
   return SDValue();
 }
 
+// Try to lower FLDEXP of f16/vXf16 using AVX512-FP16
+static SDValue LowerFLDEXPWithFP16(SDValue Op, const X86Subtarget &Subtarget,
+                                   SelectionDAG &DAG) {
+  SDLoc DL(Op);
+  SDValue X = Op.getOperand(0);
+  MVT XTy = X.getSimpleValueType();
+  SDValue Exp = Op.getOperand(1);
+  assert(XTy.getScalarType() == MVT::f16 && Subtarget.hasFP16() &&
+         "Expected f16 FLDEXP and hasFP16()");
+
+  // f16 has the unique issue that an i32 exponent can fall out of the
+  // valid range +-65,504, so ensure the converted exponent stays finite
+  SDValue RZ = DAG.getTargetConstant(X86::STATIC_ROUNDING::TO_ZERO |
+                                         X86::STATIC_ROUNDING::NO_EXC,
+                                     DL, MVT::i32);
+
+  if (XTy == MVT::f16) {  // scalar
+    if (Exp.getValueSizeInBits() < 32)
+      Exp = DAG.getSExtOrTrunc(Exp, DL, MVT::i32);
+    SDValue VX = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v8f16, X);
+    SDValue VExp = DAG.getNode(X86ISD::SCALAR_SINT_TO_FP_RND, DL, MVT::v8f16,
+                               DAG.getUNDEF(MVT::v8f16), Exp, RZ);
+    SDValue Scalefs = DAG.getNode(X86ISD::SCALEFS, DL, MVT::v8f16, VX, VExp);
+    return DAG.getExtractVectorElt(DL, XTy, Scalefs, 0);
+  }
+
+  if (XTy != MVT::v8f16 && XTy != MVT::v16f16 && XTy != MVT::v32f16)
+    return SDValue();
+
+  bool HasNativeWidth = XTy.is512BitVector() || Subtarget.hasVLX();
+  SDValue ExpFp;
+  if (Exp.getScalarValueSizeInBits() > 16) {
+    // Only 512-bit insns take the embedded rounding mode
+    SDValue WideExp =
+        widenSubVector(Exp, /*ZeroNewElements=*/false, Subtarget, DAG, DL, 512);
+    MVT CvtVT = MVT::getVectorVT(
+        MVT::f16, WideExp.getSimpleValueType().getVectorNumElements());
+    assert(CvtVT.getVectorNumElements() >= XTy.getVectorNumElements() &&
+           "Unexpected exponent type");
+    ExpFp = DAG.getNode(X86ISD::SINT_TO_FP_RND, DL, CvtVT, WideExp, RZ);
+    ExpFp = extractSubVector(ExpFp, 0, DAG, DL, XTy.getSizeInBits());
+  } else {
+    if (!HasNativeWidth)
+      return SDValue();
+    ExpFp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
+  }
+
+  if (HasNativeWidth)
+    return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, ExpFp);
+  SDValue WideX = widenSubVector(X, true, Subtarget, DAG, DL, 512);
+  SDValue WideExpFp = widenSubVector(ExpFp, false, Subtarget, DAG, DL, 512);
+  SDValue Scalef =
+      DAG.getNode(X86ISD::SCALEF, DL, WideX.getValueType(), WideX, WideExpFp);
+  return DAG.getExtractSubvector(DL, XTy, Scalef, 0);
+}
+
 static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
                            SelectionDAG &DAG) {
   SDLoc DL(Op);
@@ -19626,12 +19682,15 @@ static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
   MVT XTy = X.getSimpleValueType();
   SDValue Exp = Op.getOperand(1);
 
+  if (XTy.getScalarType() == MVT::f16 && Subtarget.hasFP16())
+    if (SDValue R = LowerFLDEXPWithFP16(Op, Subtarget, DAG))
+      return R;
+
   switch (XTy.SimpleTy) {
   default:
     return SDValue();
   case MVT::f16:
-    if (!Subtarget.hasFP16())
-      X = DAG.getFPExtendOrRound(X, DL, MVT::f32);
+    X = DAG.getFPExtendOrRound(X, DL, MVT::f32);
     [[fallthrough]];
   case MVT::f32:
   case MVT::f64: {
@@ -19657,22 +19716,13 @@ static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
     break;
   case MVT::v8f16:
   case MVT::v16f16:
-    if (Subtarget.hasFP16()) {
-      if (Subtarget.hasVLX()) {
-        Exp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
-        return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, Exp);
-      }
+    if (Subtarget.hasFP16())
       break;
-    }
     X = DAG.getFPExtendOrRound(X, DL, XTy.changeVectorElementType(MVT::f32));
     Exp = DAG.getSExtOrTrunc(Exp, DL,
                              X.getSimpleValueType().changeTypeToInteger());
     break;
   case MVT::v32f16:
-    if (Subtarget.hasFP16()) {
-      Exp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
-      return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, Exp);
-    }
     return splitVectorOp(Op, DAG, DL);
   }
   SDValue WideX = widenSubVector(X, true, Subtarget, DAG, DL, 512);

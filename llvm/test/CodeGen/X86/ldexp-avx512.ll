@@ -15,7 +15,7 @@ define half @test_half(half %x, i32 %exp) nounwind {
 ;
 ; AVX512FP16-LABEL: test_half:
 ; AVX512FP16:       # %bb.0: # %entry
-; AVX512FP16-NEXT:    vcvtsi2sh %edi, %xmm31, %xmm1
+; AVX512FP16-NEXT:    vcvtsi2sh %edi, {rz-sae}, %xmm15, %xmm1
 ; AVX512FP16-NEXT:    vscalefsh %xmm1, %xmm0, %xmm0
 ; AVX512FP16-NEXT:    retq
 ;
@@ -29,7 +29,7 @@ define half @test_half(half %x, i32 %exp) nounwind {
 ;
 ; AVX512VLFP16-LABEL: test_half:
 ; AVX512VLFP16:       # %bb.0: # %entry
-; AVX512VLFP16-NEXT:    vcvtsi2sh %edi, %xmm31, %xmm1
+; AVX512VLFP16-NEXT:    vcvtsi2sh %edi, {rz-sae}, %xmm15, %xmm1
 ; AVX512VLFP16-NEXT:    vscalefsh %xmm1, %xmm0, %xmm0
 ; AVX512VLFP16-NEXT:    retq
 entry:
@@ -368,6 +368,180 @@ define <1 x float> @test_ldexp_v1f32_v1i1(<1 x float> %x, <1 x i1> %e) nounwind 
   ret <1 x float> %r
 }
 declare <1 x float> @llvm.ldexp.v1f32.v1i1(<1 x float>, <1 x i1>)
+
+define <8 x half> @test_ldexp_8xhalf_i32(<8 x half> %x, <8 x i32> %exp) nounwind {
+; AVX512F-LABEL: test_ldexp_8xhalf_i32:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    vcvtph2ps %xmm0, %ymm0
+; AVX512F-NEXT:    vmovaps %ymm1, %ymm1
+; AVX512F-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512F-NEXT:    vscalefps %zmm1, %zmm0, %zmm0
+; AVX512F-NEXT:    vcvtps2ph $4, %ymm0, %xmm0
+; AVX512F-NEXT:    vzeroupper
+; AVX512F-NEXT:    retq
+;
+; AVX512FP16-LABEL: test_ldexp_8xhalf_i32:
+; AVX512FP16:       # %bb.0:
+; AVX512FP16-NEXT:    # kill: def $ymm1 killed $ymm1 def $zmm1
+; AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
+; AVX512FP16-NEXT:    vinsertf32x4 $0, %xmm0, %zmm2, %zmm0
+; AVX512FP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm1, %ymm1
+; AVX512FP16-NEXT:    vscalefph %zmm1, %zmm0, %zmm0
+; AVX512FP16-NEXT:    # kill: def $xmm0 killed $xmm0 killed $zmm0
+; AVX512FP16-NEXT:    vzeroupper
+; AVX512FP16-NEXT:    retq
+;
+; AVX512VL-LABEL: test_ldexp_8xhalf_i32:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vcvtph2ps %xmm0, %ymm0
+; AVX512VL-NEXT:    vmovaps %ymm1, %ymm1
+; AVX512VL-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512VL-NEXT:    vscalefps %zmm1, %zmm0, %zmm0
+; AVX512VL-NEXT:    vcvtps2ph $4, %ymm0, %xmm0
+; AVX512VL-NEXT:    vzeroupper
+; AVX512VL-NEXT:    retq
+;
+; AVX512VLFP16-LABEL: test_ldexp_8xhalf_i32:
+; AVX512VLFP16:       # %bb.0:
+; AVX512VLFP16-NEXT:    # kill: def $ymm1 killed $ymm1 def $zmm1
+; AVX512VLFP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm1, %ymm1
+; AVX512VLFP16-NEXT:    vscalefph %xmm1, %xmm0, %xmm0
+; AVX512VLFP16-NEXT:    vzeroupper
+; AVX512VLFP16-NEXT:    retq
+  %r = call <8 x half> @llvm.ldexp.v8f16.v8i32(<8 x half> %x, <8 x i32> %exp)
+  ret <8 x half> %r
+}
+
+define <8 x half> @test_ldexp_8xhalf_i64(<8 x half> %x, <8 x i64> %exp) nounwind {
+; AVX512F-LABEL: test_ldexp_8xhalf_i64:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    vcvtph2ps %xmm0, %ymm0
+; AVX512F-NEXT:    vpmovqd %zmm1, %ymm1
+; AVX512F-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512F-NEXT:    vscalefps %zmm1, %zmm0, %zmm0
+; AVX512F-NEXT:    vcvtps2ph $4, %ymm0, %xmm0
+; AVX512F-NEXT:    vzeroupper
+; AVX512F-NEXT:    retq
+;
+; AVX512FP16-LABEL: test_ldexp_8xhalf_i64:
+; AVX512FP16:       # %bb.0:
+; AVX512FP16-NEXT:    vcvtqq2ph {rz-sae}, %zmm1, %xmm1
+; AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
+; AVX512FP16-NEXT:    vinsertf32x4 $0, %xmm0, %zmm2, %zmm0
+; AVX512FP16-NEXT:    vscalefph %zmm1, %zmm0, %zmm0
+; AVX512FP16-NEXT:    # kill: def $xmm0 killed $xmm0 killed $zmm0
+; AVX512FP16-NEXT:    vzeroupper
+; AVX512FP16-NEXT:    retq
+;
+; AVX512VL-LABEL: test_ldexp_8xhalf_i64:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vcvtph2ps %xmm0, %ymm0
+; AVX512VL-NEXT:    vpmovqd %zmm1, %ymm1
+; AVX512VL-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512VL-NEXT:    vscalefps %zmm1, %zmm0, %zmm0
+; AVX512VL-NEXT:    vcvtps2ph $4, %ymm0, %xmm0
+; AVX512VL-NEXT:    vzeroupper
+; AVX512VL-NEXT:    retq
+;
+; AVX512VLFP16-LABEL: test_ldexp_8xhalf_i64:
+; AVX512VLFP16:       # %bb.0:
+; AVX512VLFP16-NEXT:    vcvtqq2ph {rz-sae}, %zmm1, %xmm1
+; AVX512VLFP16-NEXT:    vscalefph %xmm1, %xmm0, %xmm0
+; AVX512VLFP16-NEXT:    vzeroupper
+; AVX512VLFP16-NEXT:    retq
+  %r = call <8 x half> @llvm.ldexp.v8f16.v8i64(<8 x half> %x, <8 x i64> %exp)
+  ret <8 x half> %r
+}
+
+define <16 x half> @test_ldexp_16xhalf_i32(<16 x half> %x, <16 x i32> %exp) nounwind {
+; AVX512F-LABEL: test_ldexp_16xhalf_i32:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512F-NEXT:    vcvtph2ps %ymm0, %zmm0
+; AVX512F-NEXT:    vscalefps %zmm1, %zmm0, %zmm0
+; AVX512F-NEXT:    vcvtps2ph $4, %zmm0, %ymm0
+; AVX512F-NEXT:    retq
+;
+; AVX512FP16-LABEL: test_ldexp_16xhalf_i32:
+; AVX512FP16:       # %bb.0:
+; AVX512FP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm1, %ymm1
+; AVX512FP16-NEXT:    vxorps %xmm2, %xmm2, %xmm2
+; AVX512FP16-NEXT:    vinsertf64x4 $0, %ymm0, %zmm2, %zmm0
+; AVX512FP16-NEXT:    vscalefph %zmm1, %zmm0, %zmm0
+; AVX512FP16-NEXT:    # kill: def $ymm0 killed $ymm0 killed $zmm0
+; AVX512FP16-NEXT:    retq
+;
+; AVX512VL-LABEL: test_ldexp_16xhalf_i32:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512VL-NEXT:    vcvtph2ps %ymm0, %zmm0
+; AVX512VL-NEXT:    vscalefps %zmm1, %zmm0, %zmm0
+; AVX512VL-NEXT:    vcvtps2ph $4, %zmm0, %ymm0
+; AVX512VL-NEXT:    retq
+;
+; AVX512VLFP16-LABEL: test_ldexp_16xhalf_i32:
+; AVX512VLFP16:       # %bb.0:
+; AVX512VLFP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm1, %ymm1
+; AVX512VLFP16-NEXT:    vscalefph %ymm1, %ymm0, %ymm0
+; AVX512VLFP16-NEXT:    retq
+  %r = call <16 x half> @llvm.ldexp.v16f16.v16i32(<16 x half> %x, <16 x i32> %exp)
+  ret <16 x half> %r
+}
+
+define <32 x half> @test_ldexp_32xhalf_i32(<32 x half> %x, <32 x i32> %exp) nounwind {
+; AVX512F-LABEL: test_ldexp_32xhalf_i32:
+; AVX512F:       # %bb.0:
+; AVX512F-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512F-NEXT:    vcvtph2ps %ymm0, %zmm3
+; AVX512F-NEXT:    vscalefps %zmm1, %zmm3, %zmm1
+; AVX512F-NEXT:    vcvtps2ph $4, %zmm1, %ymm1
+; AVX512F-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; AVX512F-NEXT:    vextractf64x4 $1, %zmm0, %ymm0
+; AVX512F-NEXT:    vcvtph2ps %ymm0, %zmm0
+; AVX512F-NEXT:    vscalefps %zmm2, %zmm0, %zmm0
+; AVX512F-NEXT:    vcvtps2ph $4, %zmm0, %ymm0
+; AVX512F-NEXT:    vinsertf64x4 $1, %ymm0, %zmm1, %zmm0
+; AVX512F-NEXT:    retq
+;
+; AVX512FP16-LABEL: test_ldexp_32xhalf_i32:
+; AVX512FP16:       # %bb.0:
+; AVX512FP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm1, %ymm1
+; AVX512FP16-NEXT:    vxorps %xmm3, %xmm3, %xmm3
+; AVX512FP16-NEXT:    vinsertf64x4 $0, %ymm0, %zmm3, %zmm4
+; AVX512FP16-NEXT:    vscalefph %zmm1, %zmm4, %zmm1
+; AVX512FP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm2, %ymm2
+; AVX512FP16-NEXT:    vextractf64x4 $1, %zmm0, %ymm0
+; AVX512FP16-NEXT:    vinsertf64x4 $0, %ymm0, %zmm3, %zmm0
+; AVX512FP16-NEXT:    vscalefph %zmm2, %zmm0, %zmm0
+; AVX512FP16-NEXT:    vinsertf64x4 $1, %ymm0, %zmm1, %zmm0
+; AVX512FP16-NEXT:    retq
+;
+; AVX512VL-LABEL: test_ldexp_32xhalf_i32:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; AVX512VL-NEXT:    vcvtph2ps %ymm0, %zmm3
+; AVX512VL-NEXT:    vscalefps %zmm1, %zmm3, %zmm1
+; AVX512VL-NEXT:    vcvtps2ph $4, %zmm1, %ymm1
+; AVX512VL-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; AVX512VL-NEXT:    vextractf64x4 $1, %zmm0, %ymm0
+; AVX512VL-NEXT:    vcvtph2ps %ymm0, %zmm0
+; AVX512VL-NEXT:    vscalefps %zmm2, %zmm0, %zmm0
+; AVX512VL-NEXT:    vcvtps2ph $4, %zmm0, %ymm0
+; AVX512VL-NEXT:    vinsertf64x4 $1, %ymm0, %zmm1, %zmm0
+; AVX512VL-NEXT:    retq
+;
+; AVX512VLFP16-LABEL: test_ldexp_32xhalf_i32:
+; AVX512VLFP16:       # %bb.0:
+; AVX512VLFP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm2, %ymm2
+; AVX512VLFP16-NEXT:    vextractf64x4 $1, %zmm0, %ymm3
+; AVX512VLFP16-NEXT:    vscalefph %ymm2, %ymm3, %ymm2
+; AVX512VLFP16-NEXT:    vcvtdq2ph {rz-sae}, %zmm1, %ymm1
+; AVX512VLFP16-NEXT:    vscalefph %ymm1, %ymm0, %ymm0
+; AVX512VLFP16-NEXT:    vinsertf64x4 $1, %ymm2, %zmm0, %zmm0
+; AVX512VLFP16-NEXT:    retq
+  %r = call <32 x half> @llvm.ldexp.v32f16.v32i32(<32 x half> %x, <32 x i32> %exp)
+  ret <32 x half> %r
+}
 
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; AVX512VLF: {{.*}}
