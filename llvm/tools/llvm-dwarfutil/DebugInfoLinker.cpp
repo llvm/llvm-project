@@ -47,7 +47,10 @@ collectAddressRanges(const object::ELFObjectFileBase &File) {
     const uint64_t StartAddr = Sect.getAddress();
     if (Sect.isText())
       Ranges.Text.insert({StartAddr, StartAddr + Size});
-    if (object::ELFSectionRef(Sect).getFlags() & ELF::SHF_ALLOC)
+    const uint64_t Flags = object::ELFSectionRef(Sect).getFlags();
+    // Skip TLS sections to avoid interfering with other alloc sections
+    // (no live addresses can point to those sections).
+    if ((Flags & ELF::SHF_ALLOC) && !(Flags & ELF::SHF_TLS))
       Ranges.Alloc.insert({StartAddr, StartAddr + Size});
   }
   return Ranges;

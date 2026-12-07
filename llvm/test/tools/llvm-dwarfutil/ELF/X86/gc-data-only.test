@@ -1,5 +1,6 @@
-## A file with no CU code ranges can still contain live variables. Both direct
-## and indexed locations must survive, while tombstoned variables are removed.
+## A file with only dead code ranges can still contain live variables. Both
+## direct and indexed locations must survive, while tombstoned variables are
+## removed.
 
 # RUN: yaml2obj %s -o %t
 # RUN: llvm-dwarfutil %t %t.out
@@ -17,7 +18,7 @@
 # RUN: llvm-dwarfutil --linker=parallel --tombstone=maxpc %t.maxpc %t.out
 # RUN: llvm-dwarfdump --debug-info %t.out | FileCheck %s
 
-## Even with no live variables, per-DIE GC must still discard dead locations.
+## With nothing live, no DIE is emitted, as when such files were skipped.
 # RUN: yaml2obj %s -DDIRECT=0 -DINDEXED=0 -o %t.dead
 # RUN: llvm-dwarfutil %t.dead %t.out
 # RUN: llvm-dwarfdump --debug-info %t.out | FileCheck %s --check-prefix=DEAD
@@ -31,10 +32,10 @@
 # CHECK: DW_TAG_variable
 # CHECK: DW_AT_name ("bss")
 # CHECK: DW_AT_location (DW_OP_addr 0x3000)
-# CHECK-NOT: DW_TAG_variable
+# CHECK-NOT: DW_TAG
 # VERIFY: No errors.
 # DEAD: .debug_info contents:
-# DEAD-NOT: DW_TAG_variable
+# DEAD-NOT: DW_TAG
 
 --- !ELF
 FileHeader:
@@ -61,6 +62,10 @@ DWARF:
           Attributes:
             - Attribute: DW_AT_name
               Form: DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form: DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form: DW_FORM_data4
             - Attribute: DW_AT_addr_base
               Form: DW_FORM_sec_offset
         - Tag: DW_TAG_variable
@@ -70,6 +75,15 @@ DWARF:
               Form: DW_FORM_string
             - Attribute: DW_AT_location
               Form: DW_FORM_exprloc
+        - Tag: DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form: DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form: DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form: DW_FORM_data4
   debug_info:
     - Version: 5
       UnitType: DW_UT_compile
@@ -77,6 +91,8 @@ DWARF:
         - AbbrCode: 1
           Values:
             - CStr: data.c
+            - Value: '[[DEAD=0]]'
+            - Value: 0x10
             - Value: 8
         - AbbrCode: 2
           Values:
@@ -90,6 +106,11 @@ DWARF:
           Values:
             - CStr: dead
             - BlockData: [ 0xa1, 1 ]
+        - AbbrCode: 3
+          Values:
+            - CStr: func
+            - Value: '[[DEAD=0]]'
+            - Value: 0x10
         - AbbrCode: 0
   debug_addr:
     - Version: 5

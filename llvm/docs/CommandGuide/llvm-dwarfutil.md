@@ -100,9 +100,10 @@ following set of commands:
 - `universal`: both `bfd` and `maxpc`.
 - `exec`: match functions to executable and variables to allocated sections.
 
-The value `universal` is used by default. TLS variables are conservatively
-retained because TLS offsets do not reliably indicate whether a variable
-is live.
+The value `universal` is used by default.
+
+TLS variables are conservatively retained because TLS offsets do not reliably indicate
+whether a variable is live.
 :::
 
 :::{option} --verbose

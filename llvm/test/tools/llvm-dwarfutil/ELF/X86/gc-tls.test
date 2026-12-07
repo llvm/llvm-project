@@ -1,5 +1,7 @@
 ## Conservatively retain TLS locations, including zero, offsets outside
 ## sections, and values resembling tombstones.
+## Non-TLS DW_OP_constx cannot be told apart from a TLS one, so it is retained
+## too, even with a tombstone in .debug_addr.
 
 # RUN: yaml2obj %s -o %t
 # RUN: llvm-dwarfutil %t %t.out 2> %t.err
@@ -64,6 +66,12 @@
 # CHECK: DW_TAG_variable
 # CHECK: DW_AT_name ("constx_max")
 # CHECK: DW_AT_location (DW_OP_const8u {{.*}}, DW_OP_form_tls_address)
+# CHECK: DW_TAG_variable
+# CHECK: DW_AT_name ("constx_non_tls_zero")
+# CHECK: DW_AT_location (DW_OP_const8u 0x0){{$}}
+# CHECK: DW_TAG_variable
+# CHECK: DW_AT_name ("constx_non_tls_max")
+# CHECK: DW_AT_location (DW_OP_const8u 0xffffffffffffffff){{$}}
 
 --- !ELF
 FileHeader:
@@ -143,6 +151,15 @@ DWARF:
           Values:
             - CStr: constx_max
             - BlockData: [ 0xa2, 0x2, 0x9b ]
+        ## Non-TLS DW_OP_constx pointing at the bfd and maxpc tombstones.
+        - AbbrCode: 2
+          Values:
+            - CStr: constx_non_tls_zero
+            - BlockData: [ 0xa2, 0x0 ]
+        - AbbrCode: 2
+          Values:
+            - CStr: constx_non_tls_max
+            - BlockData: [ 0xa2, 0x2 ]
         - AbbrCode: 0
   debug_addr:
     - Version: 5
