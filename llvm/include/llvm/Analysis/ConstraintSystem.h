@@ -64,16 +64,18 @@ private:
   /// negated row has no solution.
   std::optional<bool> tryTrivialImplication(RowTy &R) const;
 
-#ifndef NDEBUG
+#if LLVM_ENABLE_ABI_BREAKING_CHECKS
   bool Consumed = false;
 #endif
 
   void assertNotConsumed() const {
+#if LLVM_ENABLE_ABI_BREAKING_CHECKS
     assert(!Consumed && "system was consumed by an in-place solve");
+#endif
   }
 
   void markConsumed() {
-#ifndef NDEBUG
+#if LLVM_ENABLE_ABI_BREAKING_CHECKS
     Consumed = true;
 #endif
   }
