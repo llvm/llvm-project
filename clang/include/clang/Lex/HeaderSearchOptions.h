@@ -307,6 +307,11 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned LazyLoadModuleMaps : 1;
 
+  /// Whether to list each directory that the header search looks into once,
+  /// and not to ask the file system for a header that is not in the list.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned CacheDirectoryListings : 1;
+
   HeaderSearchOptions(StringRef _Sysroot = "/")
       : Sysroot(_Sysroot), ModuleFormat("raw"), DisableModuleHash(false),
         ImplicitModuleMaps(false), ModuleMapFileHomeIsCwd(false),
@@ -327,7 +332,8 @@ public:
         ModulesPruneNonAffectingModuleMaps(true), ModulesHashContent(false),
         ModulesSerializeOnlyPreprocessor(false),
         ModulesStrictContextHash(false), ModulesIncludeVFSUsage(false),
-        AllowModuleMapSubdirectorySearch(false), LazyLoadModuleMaps(false) {}
+        AllowModuleMapSubdirectorySearch(false), LazyLoadModuleMaps(false),
+        CacheDirectoryListings(false) {}
 
   /// AddPath - Add the \p Path path to the specified \p Group list.
   void AddPath(StringRef Path, frontend::IncludeDirGroup Group,

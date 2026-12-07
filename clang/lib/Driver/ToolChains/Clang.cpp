@@ -7122,6 +7122,19 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
           Args.MakeArgString(Twine(getBaseInputStem(Args, Inputs)) + ".su"));
   }
 
+  // On by default where the compiler runs on Windows: asking it for a file
+  // that does not exist is expensive there, and a header search with many
+  // directories does little else.
+#ifdef _WIN32
+  const bool CacheDirectoryListingsByDefault = true;
+#else
+  const bool CacheDirectoryListingsByDefault = false;
+#endif
+  if (Args.hasFlag(options::OPT_fcache_directory_listings,
+                   options::OPT_fno_cache_directory_listings,
+                   CacheDirectoryListingsByDefault))
+    CmdArgs.push_back("-fcache-directory-listings");
+
   CmdArgs.push_back("-ferror-limit");
   if (Arg *A = Args.getLastArg(options::OPT_ferror_limit_EQ))
     CmdArgs.push_back(A->getValue());

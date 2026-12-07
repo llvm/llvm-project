@@ -5636,6 +5636,15 @@ def iwithsysroot : JoinedOrSeparate<["-"], "iwithsysroot">, Group<clang_i_Group>
 def ivfsoverlay : JoinedOrSeparate<["-"], "ivfsoverlay">, Group<clang_i_Group>,
   Visibility<[ClangOption, CC1Option]>,
   HelpText<"Overlay the virtual filesystem described by file over the real file system">;
+defm cache_directory_listings : BoolFOption<"cache-directory-listings",
+  HeaderSearchOpts<"CacheDirectoryListings">, DefaultFalse,
+  PosFlag<SetTrue, [], [],
+          "List each directory that the header search looks into once, and "
+          "do not ask the file system for a header that is not in the list">,
+  NegFlag<SetFalse, [], [],
+          "Ask the file system for every header that the header search "
+          "looks for">,
+  BothFlags<[], [ClangOption, CLOption, CC1Option]>>;
 def vfsoverlay : JoinedOrSeparate<["-", "--"], "vfsoverlay">,
   Visibility<[ClangOption, CC1Option, CLOption, DXCOption]>,
   HelpText<"Overlay the virtual filesystem described by file over the real file system. "

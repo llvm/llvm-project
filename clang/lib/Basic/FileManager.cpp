@@ -654,6 +654,11 @@ std::error_code FileManager::getStatValue(StringRef Path,
   return std::error_code();
 }
 
+bool FileManager::hasSeenFile(StringRef Filename) const {
+  auto It = SeenFileEntries.find(Filename);
+  return It != SeenFileEntries.end() && It->second;
+}
+
 StringRef FileManager::getCanonicalName(DirectoryEntryRef Dir) {
   return getCanonicalName(Dir, Dir.getName());
 }

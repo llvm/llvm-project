@@ -434,6 +434,11 @@ createScanCompilerInvocation(const CompilerInvocation &Invocation,
       true;
   ScanInvocation->getHeaderSearchOpts().ModulesForceValidateUserHeaders = false;
 
+  // The file system of a scan remembers what was not found for all the
+  // translation units it scans: listing the directories for each of them would
+  // only add work. The commands that the scan reports keep the option.
+  ScanInvocation->getHeaderSearchOpts().CacheDirectoryListings = false;
+
   // FIXME: Do this even with PCHs by marking the option as something like
   // "preprocessor benign" in LangOptions.def so that it passes the
   // compatibility checks in ASTReader.
