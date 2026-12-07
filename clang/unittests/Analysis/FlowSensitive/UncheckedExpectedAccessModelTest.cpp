@@ -1840,6 +1840,19 @@ TEST_P(UncheckedExpectedAccessTest, Transform) {
       return *e.transform([] { return 1; });
     }
   )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      auto r = e.transform(add_one);
+      if (!r)
+        return 0;
+      return *e;
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, TransformToVoid) {
@@ -1888,6 +1901,18 @@ TEST_P(UncheckedExpectedAccessTest, TransformUnchecked) {
       return *e.transform([] { return 1; }); // [[unsafe]]
     }
   )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      auto r = e.transform(add_one);
+      e = 5;
+      return *r; // [[unsafe]]
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, TransformError) {
@@ -1925,6 +1950,19 @@ TEST_P(UncheckedExpectedAccessTest, TransformError) {
       if (e)
         return 0;
       return e.transform_error(add_one).error();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    constexpr auto add_one = [](int v) { return v + 1; };
+
+    int target($ns::expected<int, int> e) {
+      auto r = e.transform_error(add_one);
+      if (r)
+        return 0;
+      return e.error();
     }
   )");
 }
@@ -2049,6 +2087,36 @@ TEST_P(UncheckedExpectedAccessTest, Forward) {
       return std::forward<$ns::expected<int, int> &>(e).error();
     }
   )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &e) {
+      if (!std::forward<$ns::expected<int, int> &>(e))
+        return 0;
+      return *e;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &e) {
+      std::forward<$ns::expected<int, int> &>(e).emplace(1);
+      return *e;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      $ns::expected<int, int> r = std::forward<$ns::expected<int, int>>(e);
+      return *r;
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, ForwardUnchecked) {
@@ -2077,6 +2145,15 @@ TEST_P(UncheckedExpectedAccessTest, ForwardUnchecked) {
       if (!e)
         return 0;
       return std::forward<$ns::expected<int, int> &>(e).error(); // [[unsafe:error]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      $ns::expected<int, int> r = std::forward<$ns::expected<int, int>>(e);
+      return *r; // [[unsafe]]
     }
   )");
 }
@@ -2109,6 +2186,23 @@ TEST_P(UncheckedExpectedAccessTest, CallThroughFunctionPointer) {
       return 0;
     }
   )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    struct S {};
+
+    int target(S s, $ns::expected<int, int> (S::*mp)(), bool cond) {
+      auto e = (s.*mp)();
+      if (cond) {
+        if (!e)
+          return 0;
+      }
+      if (cond)
+        return *e;
+      return 0;
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, CallThroughFunctionPointerUnchecked) {
@@ -2130,6 +2224,16 @@ TEST_P(UncheckedExpectedAccessTest, CallThroughFunctionPointerUnchecked) {
           return 0;
       }
       return *e; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    struct S {};
+
+    int target(S s, $ns::expected<int, int> (S::*mp)()) {
+      return *(s.*mp)(); // [[unsafe]]
     }
   )");
 }
@@ -2180,6 +2284,57 @@ TEST_P(UncheckedExpectedAccessTest, CallReturningReferenceUnchecked) {
         if (!e)
           return 0;
       }
+      return *e; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &(*fp)()) {
+      return *fp(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &(*fp)()) {
+      if (!fp())
+        return 0;
+      return *fp(); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, CallReturningReferenceBinding) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &(*fp)()) {
+      auto &e = fp();
+      if (!e)
+        return 0;
+      return *e;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target(const $ns::expected<int, int> &(*fp)()) {
+      const auto &e = fp();
+      if (!e)
+        return 0;
+      return *e;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> &(*fp)()) {
+      auto &e = fp();
       return *e; // [[unsafe]]
     }
   )");
