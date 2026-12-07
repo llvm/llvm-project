@@ -12,11 +12,8 @@ define void @foo(<4 x float> %vec, float %val, ptr %ptr) {
 ; X86-NEXT:    [[TMP4:%.*]] = shufflevector <4 x float> [[TMP3]], <4 x float> poison, <4 x i32> <i32 poison, i32 poison, i32 0, i32 0>
 ; X86-NEXT:    [[TMP5:%.*]] = shufflevector <4 x float> [[TMP2]], <4 x float> [[TMP4]], <4 x i32> <i32 0, i32 1, i32 6, i32 7>
 ; X86-NEXT:    [[TMP6:%.*]] = fadd <4 x float> [[TMP1]], [[TMP5]]
-; X86-NEXT:    [[TMP7:%.*]] = shufflevector <4 x float> [[VEC]], <4 x float> poison, <2 x i32> <i32 3, i32 poison>
-; X86-NEXT:    [[TMP8:%.*]] = insertelement <2 x float> [[TMP7]], float [[VAL]], i64 1
-; X86-NEXT:    [[TMP9:%.*]] = shufflevector <2 x float> [[TMP8]], <2 x float> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 1>
-; X86-NEXT:    [[TMP10:%.*]] = fmul <4 x float> [[TMP6]], [[TMP9]]
-; X86-NEXT:    store <4 x float> [[TMP10]], ptr [[GEP0]], align 4
+; X86-NEXT:    [[TMP7:%.*]] = fmul <4 x float> [[TMP6]], [[TMP5]]
+; X86-NEXT:    store <4 x float> [[TMP7]], ptr [[GEP0]], align 4
 ; X86-NEXT:    ret void
 ;
 ; AARCH64-LABEL: define void @foo

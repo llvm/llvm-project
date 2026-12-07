@@ -2307,7 +2307,9 @@ SDValue SparcTargetLowering::makeAddress(SDValue Op, SelectionDAG &DAG) const {
     // abs64.
     SDValue Hi = makeHiLoPair(Op, ELF::R_SPARC_HH22, ELF::R_SPARC_HM10, DAG);
     Hi = DAG.getNode(ISD::SHL, DL, VT, Hi, DAG.getConstant(32, DL, MVT::i32));
-    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10, DAG);
+    // As in GCC, use %lm for the low 32 bits. %hi would fail to link for an
+    // address above 4 GiB, as R_SPARC_HI22 checks that it fits in 32 bits.
+    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10, DAG);
     return DAG.getNode(ISD::ADD, DL, VT, Hi, Lo);
   }
   }
@@ -4223,6 +4225,17 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     char RegIndex = '0' + (RegNo % 8);
     char Tmp[] = {'{', RegType, RegIndex, '}', 0};
     return getRegForInlineAsmConstraint(TRI, Tmp, VT);
+  }
+
+  // %f32-%f62 exist only as the double registers D16-D31, whose names are
+  // d16-d31. A clobber has no value type, so map its even %f32-%f62 names to
+  // those registers here.
+  if (VT == MVT::Other && RegName[0] == 'f' &&
+      !RegName.drop_front().getAsInteger(10, RegNo) && RegNo >= 32) {
+    if (RegNo > 62 || RegNo % 2 != 0)
+      return std::make_pair(0U, nullptr);
+    return getRegForInlineAsmConstraint(
+        TRI, StringRef("{d" + utostr(RegNo / 2) + "}"), VT);
   }
 
   // Rewrite the fN constraint according to the value type if needed.
