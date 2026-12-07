@@ -1598,6 +1598,16 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
   bool IsAtStartOfLine = Tok.isAtStartOfLine();
   bool HasLeadingSpace = Tok.hasLeadingSpace();
 
+  auto EvaluateTargetCheck = [&](auto CheckTarget) {
+    EvaluateFeatureLikeBuiltinMacro(
+        OS, Tok, II, *this, /*ExpandArgs=*/false,
+        [this, CheckTarget](Token &ArgTok, bool &) -> int {
+          IdentifierInfo *Arg = ExpectFeatureIdentifierInfo(
+              ArgTok, *this, diag::err_feature_check_malformed);
+          return Arg && CheckTarget(getTargetInfo(), Arg);
+        });
+  };
+
   if (II == Ident__LINE__) {
     // C99 6.10.8: "__LINE__: The presumed line number (within the current
     // source file) of the current source line (an integer constant)".  This can
@@ -2008,53 +2018,17 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
     }
     return;
   } else if (II == Ident__is_target_arch) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetArch(getTargetInfo(), II);
-        });
+    EvaluateTargetCheck(isTargetArch);
   } else if (II == Ident__is_target_vendor) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVendor(getTargetInfo(), II);
-        });
+    EvaluateTargetCheck(isTargetVendor);
   } else if (II == Ident__is_target_os) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetOS(getTargetInfo(), II);
-        });
+    EvaluateTargetCheck(isTargetOS);
   } else if (II == Ident__is_target_environment) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetEnvironment(getTargetInfo(), II);
-        });
+    EvaluateTargetCheck(isTargetEnvironment);
   } else if (II == Ident__is_target_variant_os) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVariantOS(getTargetInfo(), II);
-        });
+    EvaluateTargetCheck(isTargetVariantOS);
   } else if (II == Ident__is_target_variant_environment) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVariantEnvironment(getTargetInfo(), II);
-        });
+    EvaluateTargetCheck(isTargetVariantEnvironment);
   } else {
     llvm_unreachable("Unknown identifier!");
   }
