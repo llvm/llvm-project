@@ -515,11 +515,10 @@ private:
   Value *lookupNonLocalPointerDepVisited(BasicBlock *BB) const;
   bool getNonLocalPointerDepFromBB(Instruction *QueryInst,
                                    const PHITransAddr &Pointer,
-                                   const MemoryLocation &Loc, bool isLoad,
+                                   MemoryLocation Loc, bool isLoad,
                                    BasicBlock *BB,
                                    SmallVectorImpl<NonLocalDepResult> &Result,
-                                   bool SkipFirstBlock = false,
-                                   bool IsIncomplete = false);
+                                   bool SkipFirstBlock = false);
   MemDepResult getNonLocalInfoForBlock(Instruction *QueryInst,
                                        const MemoryLocation &Loc, bool isLoad,
                                        BasicBlock *BB, NonLocalDepInfo *Cache,
