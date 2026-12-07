@@ -176,29 +176,41 @@ FixupLEAsImpl::postRAConvertToLEA(MachineBasicBlock &MBB,
   const X86Subtarget &ST = MBB.getParent()->getSubtarget<X86Subtarget>();
   switch (MI.getOpcode()) {
   case X86::MOV32rr:
+    if (ST.is64Bit()) {
+      const MachineOperand &Src = MI.getOperand(1);
+      const MachineOperand &Dest = MI.getOperand(0);
+      // In 64-bit mode the address registers of a LEA are 64-bit, so a 32-bit
+      // copy becomes LEA64_32r on the 64-bit super-register; LEA32r is only
+      // valid in 32-bit mode.
+      MachineInstrBuilder MIB =
+          BuildMI(MBB, MBBI, MI.getDebugLoc(), TII->get(X86::LEA64_32r))
+              .add(Dest)
+              .addReg(getX86SubSuperRegister(Src.getReg(), 64),
+                      getKillRegState(Src.isKill()))
+              .addReg(Src.getReg(), RegState::Implicit)
+              .addImm(1)
+              .addReg(0)
+              .addImm(0)
+              .addReg(0);
+      for (const MachineOperand &MO : MI.implicit_operands())
+        MIB.add(MO);
+      return MIB.getInstr();
+    }
+    [[fallthrough]];
   case X86::MOV64rr: {
     const MachineOperand &Src = MI.getOperand(1);
     const MachineOperand &Dest = MI.getOperand(0);
-    // In 64-bit mode the address registers of a LEA are 64-bit, so a 32-bit
-    // copy becomes LEA64_32r on the 64-bit super-register; LEA32r is only valid
-    // in 32-bit mode.
-    unsigned Opc = MI.getOpcode() == X86::MOV64rr ? X86::LEA64r
-                   : ST.is64Bit()                 ? X86::LEA64_32r
-                                                  : X86::LEA32r;
-    MachineInstrBuilder MIB =
-        BuildMI(MBB, MBBI, MI.getDebugLoc(), TII->get(Opc)).add(Dest);
-    if (Opc == X86::LEA64_32r) {
-      MIB.addReg(getX86SubSuperRegister(Src.getReg(), 64),
-                 getKillRegState(Src.isKill()));
-      MIB.addReg(Src.getReg(), RegState::Implicit);
-    } else {
-      MIB.add(Src);
-    }
-    MIB.addImm(1).addReg(0).addImm(0).addReg(0);
-    // Copy the original mov implicit operands in the new LEA.
-    for (const MachineOperand &MO : MI.implicit_operands())
-      MIB.add(MO);
-    return MIB.getInstr();
+    MachineInstr *NewMI =
+        BuildMI(MBB, MBBI, MI.getDebugLoc(),
+                TII->get(MI.getOpcode() == X86::MOV32rr ? X86::LEA32r
+                                                        : X86::LEA64r))
+            .add(Dest)
+            .add(Src)
+            .addImm(1)
+            .addReg(0)
+            .addImm(0)
+            .addReg(0);
+    return NewMI;
   }
   }
 

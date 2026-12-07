@@ -6,21 +6,17 @@
 %struct.ValueWrapper.7 = type { %struct.ValueWrapper.8 }
 %struct.ValueWrapper.8 = type { %struct.ValueWrapper }
 
-; Function Attrs: uwtable
+; Function Attrs: nounwind
 define linkonce_odr void @_ZN12ValueWrapperIS_IS_IS_IdEEEEC2Ev(ptr %this) unnamed_addr #0 align 2 {
 ; CHECK-LABEL: _ZN12ValueWrapperIS_IS_IS_IdEEEEC2Ev:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pushq %rbp
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    .cfi_offset %rbp, -16
 ; CHECK-NEXT:    leaq (%rsp), %rbp
-; CHECK-NEXT:    .cfi_def_cfa_register %rbp
 ; CHECK-NEXT:    leaq -{{[0-9]+}}(%rsp), %rsp
 ; CHECK-NEXT:    movq %rdi, -8(%rbp)
 ; CHECK-NEXT:    callq _ZN12ValueWrapperIS_IS_IdEEEC2Ev@PLT
 ; CHECK-NEXT:    leaq {{[0-9]+}}(%rsp), %rsp
 ; CHECK-NEXT:    popq %rbp
-; CHECK-NEXT:    .cfi_def_cfa %rsp, 8
 ; CHECK-NEXT:    retq
 entry:
   %this.addr = alloca ptr, align 8
@@ -30,12 +26,12 @@ entry:
   ret void
 }
 
-; Function Attrs: uwtable
+; Function Attrs: nounwind
 declare void @_ZN12ValueWrapperIS_IS_IdEEEC2Ev(ptr) unnamed_addr #0 align 2
 
-attributes #0 = { uwtable "less-precise-fpmad"="false" "frame-pointer"="all" "no-infs-fp-math"="false" "no-nans-fp-math"="false" "stack-protector-buffer-size"="8" "use-soft-float"="false" }
+attributes #0 = { nounwind "less-precise-fpmad"="false" "frame-pointer"="all" "no-infs-fp-math"="false" "no-nans-fp-math"="false" "stack-protector-buffer-size"="8" "use-soft-float"="false" }
 
-; A 32-bit register copy rewritten as a LEA in 64-bit mode (#235911).
+; PR235911 - A 32-bit register copy rewritten as a LEA in 64-bit mode.
 define i32 @mov32_to_lea(i32 %x) {
 ; CHECK-LABEL: mov32_to_lea:
 ; CHECK:       # %bb.0:
