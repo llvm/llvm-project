@@ -28,11 +28,8 @@
 #define GET_INSTRINFO_OPERAND_ENUM
 #include "AMDGPUGenInstrInfo.inc"
 
-struct amd_kernel_code_t;
-
 namespace llvm {
 
-struct Align;
 class Argument;
 class Function;
 class GlobalValue;
@@ -106,10 +103,31 @@ struct GcnBufferFormatInfo {
   unsigned DataFormat;
 };
 
+/// Normalized MFMA or SMFMAC family, selects co-execution rules.
+enum class MFMAVariant {
+  Unknown = 0,
+  DGEMM_4Pass,
+  DGEMM_16x16x4, // 8 passes on gfx942, 16 on gfx950.
+  SGEMM_2Pass,
+  SGEMM_8Pass,
+  SGEMM_16Pass,
+  SMFMAC2x_4Pass,
+  SMFMAC2x_8Pass,
+  SMFMAC_4Pass,
+  SMFMAC_8Pass,
+  XDL2x_4Pass,
+  XDL2x_8Pass,
+  XDL2x_F8_8Pass,
+  XDL2x_F8_16Pass,
+  XDL_2Pass,
+  XDL_4Pass,
+  XDL_8Pass,
+  XDL_16Pass,
+};
+
 struct MAIInstInfo {
   uint32_t Opcode;
-  bool is_dgemm;
-  bool is_gfx940_xdl;
+  MFMAVariant Variant;
 };
 
 struct MFMA_F8F6F4_Info {
@@ -144,6 +162,14 @@ struct WMMAInstInfo {
   WMMAVariant CoExecVariant;
 };
 
+struct VOPCoexecClassInfo {
+  uint32_t Opcode;
+  uint8_t CoexecYounger;
+  uint8_t CoexecOlder;
+  uint8_t CoexecYounger64BitAndMul32;
+  uint8_t CoexecOlder64BitAndMul32;
+};
+
 #define GET_MIMGBaseOpcode_DECL
 #define GET_MIMGDim_DECL
 #define GET_MIMGEncoding_DECL
@@ -155,6 +181,7 @@ struct WMMAInstInfo {
 #define GET_isCvtScaleF32_F32F16ToF8F4Table_DECL
 #define GET_True16D16Table_DECL
 #define GET_WMMAInstInfoTable_DECL
+#define GET_VOPCoexecClassTable_DECL
 #include "AMDGPUGenSearchableTables.inc"
 
 using TargetIDSetting = AMDGPU::TargetIDSetting;
@@ -287,9 +314,9 @@ unsigned getNumWavesPerEUWithNumVGPRs(unsigned NumVGPRs, unsigned Granule,
 bool isSGPROccupancyLimited(const MCSubtargetInfo &STI);
 
 /// \returns SGPR-limited occupancy (waves per EU) for subtarget \p STI: the
-/// inverse of getMaxNumSGPRs(). Unlike getMaxNumSGPRs() the budget is not
-/// clamped to the addressable count, since the allocated count callers pass in
-/// can exceed it.
+/// inverse of getMaxNumSGPRs(). \p SGPRs can include VCC, FLAT_SCRATCH and
+/// XNACK_MASK, so it can exceed the addressable count. Counts above the
+/// maximum allocatable count (e.g. pre-RA pressure) saturate at that count.
 unsigned getOccupancyWithNumSGPRs(const MCSubtargetInfo &STI, unsigned SGPRs);
 
 /// \returns SGPR-limited occupancy computed from explicit budget parameters
@@ -473,6 +500,20 @@ struct MIMGInfo {
 
 LLVM_READONLY
 const MIMGInfo *getMIMGInfo(unsigned Opc);
+
+struct VLdStIdxOpcodeInfo {
+  unsigned Opcode;
+  uint16_t BitWidth;
+  bool IsStore;
+  bool IsGPRIdx;
+};
+
+LLVM_READONLY
+const VLdStIdxOpcodeInfo *getVLdStIdxOpcodeInfoByOpcode(unsigned Opc);
+
+LLVM_READONLY
+const VLdStIdxOpcodeInfo *
+getVLdStIdxOpcodeInfoByKey(unsigned BitWidth, bool IsStore, bool IsGPRIdx);
 
 LLVM_READONLY
 int getMTBUFBaseOpcode(unsigned Opc);
@@ -1553,7 +1594,8 @@ bool hasPrivateApertureRegs(const MCSubtargetInfo &STI);
 bool hasVOPD(const MCSubtargetInfo &STI);
 bool hasDPPSrc1SGPR(const MCSubtargetInfo &STI);
 
-int getTotalNumVGPRs(bool has90AInsts, int32_t ArgNumAGPR, int32_t ArgNumVGPR);
+uint32_t getTotalNumVGPRs(bool has90AInsts, uint32_t ArgNumAGPR,
+                          uint32_t ArgNumVGPR);
 unsigned hasKernargPreload(const MCSubtargetInfo &STI);
 bool hasSMRDSignedImmOffset(const MCSubtargetInfo &ST);
 
@@ -1674,8 +1716,8 @@ bool isInlinableLiteral64(int64_t Literal, bool HasInv2Pi);
 LLVM_READNONE
 bool isInlinableLiteral32(int32_t Literal, bool HasInv2Pi);
 
-LLVM_READNONE
-bool isInlinableLiteralBF16(int16_t Literal, bool HasInv2Pi);
+bool isInlinableLiteralBF16(int16_t Literal, bool HasInv2Pi,
+                            bool *IsBF16 = nullptr);
 
 LLVM_READNONE
 bool isInlinableLiteralFP16(int16_t Literal, bool HasInv2Pi);
@@ -1782,14 +1824,36 @@ bool isDPALU_DPP32BitOpc(unsigned Opc);
 bool isDPALU_DPP(const MCInstrDesc &OpDesc, const MCInstrInfo &MII,
                  const MCSubtargetInfo &ST);
 
+/// \returns true if an instruction is a VOP3 DPP REV-type where DPP applies to
+/// src1, so it must be a VGPR even on targets with FeatureDPPSrc1SGPR.
+bool isVOP3DPPSrc1RevOpc(const MCSubtargetInfo &STI, unsigned Opc);
+
 /// \returns true if the intrinsic is divergent
 bool isIntrinsicSourceOfDivergence(unsigned IntrID);
 
 /// \returns true if the intrinsic is uniform
 bool isIntrinsicAlwaysUniform(unsigned IntrID);
 
+/// Return true if we can easily prove that \p V is uniform at \p CtxI.
+bool isTriviallyUniform(const Value *V, const Instruction *CtxI);
+
+/// Return true if we can easily prove that use \p U is uniform.
+bool isTriviallyUniform(const Use &U);
+
 /// \returns true if the intrinsic executes an LDSDMA operation
 bool isLDSDMAIntrinsic(unsigned IntrID);
+
+/// \returns the index of the f32 scale argument of a V_CVT_SCALEF32_*
+/// conversion to a narrow format, or std::nullopt for any other intrinsic.
+/// These instructions only read the bits of the scale given by
+/// getExponentOnlyScaleDemandedBits().
+std::optional<unsigned> getExponentOnlyScaleArgIdx(unsigned IntrID);
+
+/// \returns the bits of an exponent-only scale argument that are read: the
+/// exponent field of the f32 value.
+inline APInt getExponentOnlyScaleDemandedBits() {
+  return APInt::getBitsSet(32, 23, 31);
+}
 
 /// \returns a register class for the physical register \p Reg if it is a VGPR
 /// or nullptr otherwise.

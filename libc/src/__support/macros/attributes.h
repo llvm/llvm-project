@@ -33,6 +33,12 @@
 #define LIBC_INLINE_ASM __asm__ __volatile__
 #define LIBC_UNUSED [[maybe_unused]]
 
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) && defined(__linux__)
+#define LIBC_VECTOR_PCS __attribute__((aarch64_vector_pcs))
+#else
+#define LIBC_VECTOR_PCS
+#endif
+
 #if __has_attribute(always_inline)
 #define LIBC_ALWAYS_INLINE LIBC_INLINE __attribute__((always_inline))
 #elif defined(LIBC_COMPILER_IS_MSVC) || defined(_MSC_VER)
@@ -190,6 +196,12 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_NO_UNIQUE_ADDRESS [[no_unique_address]]
 #else
 #define LIBC_NO_UNIQUE_ADDRESS
+#endif
+
+#if __has_cpp_attribute(clang::lifetimebound)
+#define LIBC_LIFETIMEBOUND [[clang::lifetimebound]]
+#else
+#define LIBC_LIFETIMEBOUND
 #endif
 
 #if __has_attribute(trivial_abi)
