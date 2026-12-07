@@ -54,8 +54,7 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r0
-    ; CHECK-NEXT: ST_D [[COPY1]], [[COPY]], 0 :: (store (s64))
+    ; CHECK-NEXT: ST_D $r0, [[COPY]], 0 :: (store (s64))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = COPY $r0
@@ -75,9 +74,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ADDI_D:%[0-9]+]]:gpr = ADDI_D $r0, 19
-    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D [[COPY]], [[ADDI_D]]
-    ; CHECK-NEXT: $r4 = COPY [[ADD_D]]
+    ; CHECK-NEXT: [[ADDI_D:%[0-9]+]]:gpr = ADDI_D [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[ADDI_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ADDI_D $r0, 19
@@ -98,9 +96,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ADDI_W:%[0-9]+]]:gpr = ADDI_W $r0, 19
-    ; CHECK-NEXT: [[ADD_W:%[0-9]+]]:gpr = ADD_W [[COPY]], [[ADDI_W]]
-    ; CHECK-NEXT: $r4 = COPY [[ADD_W]]
+    ; CHECK-NEXT: [[ADDI_W:%[0-9]+]]:gpr = ADDI_W [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[ADDI_W]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ADDI_W $r0, 19
@@ -121,9 +118,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D [[ORI]], [[COPY]]
-    ; CHECK-NEXT: $r4 = COPY [[ADD_D]]
+    ; CHECK-NEXT: [[ADDI_D:%[0-9]+]]:gpr = ADDI_D [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[ADDI_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -144,10 +140,9 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D [[COPY]], [[ORI]]
-    ; CHECK-NEXT: [[ADD_D1:%[0-9]+]]:gpr = ADD_D [[ADD_D]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[ADD_D1]]
+    ; CHECK-NEXT: [[ADDI_D:%[0-9]+]]:gpr = ADDI_D [[COPY]], 19
+    ; CHECK-NEXT: [[ADDI_D1:%[0-9]+]]:gpr = ADDI_D [[ADDI_D]], 19
+    ; CHECK-NEXT: $r4 = COPY [[ADDI_D1]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -169,9 +164,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[ADD_W:%[0-9]+]]:gpr = ADD_W [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[ADD_W]]
+    ; CHECK-NEXT: [[ADDI_W:%[0-9]+]]:gpr = ADDI_W [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[ADDI_W]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -192,9 +186,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 255
-    ; CHECK-NEXT: [[AND:%[0-9]+]]:gpr = AND [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[AND]]
+    ; CHECK-NEXT: [[ANDI:%[0-9]+]]:gpr = ANDI [[COPY]], 255
+    ; CHECK-NEXT: $r4 = COPY [[ANDI]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 255
@@ -215,9 +208,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 255
-    ; CHECK-NEXT: [[OR:%[0-9]+]]:gpr = OR [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[OR]]
+    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI [[COPY]], 255
+    ; CHECK-NEXT: $r4 = COPY [[ORI]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 255
@@ -238,9 +230,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 255
-    ; CHECK-NEXT: [[XOR:%[0-9]+]]:gpr = XOR [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[XOR]]
+    ; CHECK-NEXT: [[XORI:%[0-9]+]]:gpr = XORI [[COPY]], 255
+    ; CHECK-NEXT: $r4 = COPY [[XORI]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 255
@@ -261,9 +252,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[SLT:%[0-9]+]]:gpr = SLT [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[SLT]]
+    ; CHECK-NEXT: [[SLTI:%[0-9]+]]:gpr = SLTI [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[SLTI]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -284,9 +274,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[SLTU:%[0-9]+]]:gpr = SLTU [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[SLTU]]
+    ; CHECK-NEXT: [[SLTUI:%[0-9]+]]:gpr = SLTUI [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[SLTUI]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -307,9 +296,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[SLL_D:%[0-9]+]]:gpr = SLL_D [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[SLL_D]]
+    ; CHECK-NEXT: [[SLLI_D:%[0-9]+]]:gpr = SLLI_D [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[SLLI_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -330,9 +318,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 19
-    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY]], [[ORI]]
-    ; CHECK-NEXT: $r4 = COPY [[SLL_W]]
+    ; CHECK-NEXT: [[SLLI_W:%[0-9]+]]:gpr = SLLI_W [[COPY]], 19
+    ; CHECK-NEXT: $r4 = COPY [[SLLI_W]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 19
@@ -353,8 +340,7 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r0
-    ; CHECK-NEXT: [[SLL_D:%[0-9]+]]:gpr = SLL_D [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: [[SLL_D:%[0-9]+]]:gpr = SLL_D [[COPY]], $r0
     ; CHECK-NEXT: $r4 = COPY [[SLL_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
@@ -376,9 +362,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
-    ; CHECK-NEXT: [[LDX_D:%[0-9]+]]:gpr = LDX_D [[COPY]], [[ORI]] :: (load (s64))
-    ; CHECK-NEXT: $r4 = COPY [[LDX_D]]
+    ; CHECK-NEXT: [[LD_D:%[0-9]+]]:gpr = LD_D [[COPY]], 16 :: (load (s64))
+    ; CHECK-NEXT: $r4 = COPY [[LD_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -399,8 +384,7 @@ body:                |
     ; CHECK: liveins: $r4, $r5
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
-    ; CHECK-NEXT: STX_D $r5, [[COPY]], [[ORI]] :: (store (s64))
+    ; CHECK-NEXT: ST_D $r5, [[COPY]], 16 :: (store (s64))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -420,8 +404,7 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
-    ; CHECK-NEXT: [[FLDX_D:%[0-9]+]]:fpr64 = FLDX_D [[COPY]], [[ORI]] :: (load (s64))
+    ; CHECK-NEXT: [[FLD_D:%[0-9]+]]:fpr64 = FLD_D [[COPY]], 16 :: (load (s64))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -441,9 +424,8 @@ body:                |
     ; CHECK: liveins: $r4, $f0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr64 = COPY $f0
-    ; CHECK-NEXT: FSTX_D [[COPY1]], [[COPY]], [[ORI]] :: (store (s64))
+    ; CHECK-NEXT: FST_D [[COPY1]], [[COPY]], 16 :: (store (s64))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -464,8 +446,7 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
-    ; CHECK-NEXT: [[VLDX:%[0-9]+]]:lsx128 = VLDX [[COPY]], [[ORI]] :: (load (s128))
+    ; CHECK-NEXT: [[VLD:%[0-9]+]]:lsx128 = VLD [[COPY]], 16 :: (load (s128))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -485,9 +466,8 @@ body:                |
     ; CHECK: liveins: $r4, $vr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:lsx128 = COPY $vr0
-    ; CHECK-NEXT: VSTX [[COPY1]], [[COPY]], [[ORI]] :: (store (s128))
+    ; CHECK-NEXT: VST [[COPY1]], [[COPY]], 16 :: (store (s128))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -508,8 +488,7 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
-    ; CHECK-NEXT: [[XVLDX:%[0-9]+]]:lasx256 = XVLDX [[COPY]], [[ORI]] :: (load (s256))
+    ; CHECK-NEXT: [[XVLD:%[0-9]+]]:lasx256 = XVLD [[COPY]], 16 :: (load (s256))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -529,9 +508,8 @@ body:                |
     ; CHECK: liveins: $r4, $xr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 16
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:lasx256 = COPY $xr0
-    ; CHECK-NEXT: XVSTX [[COPY1]], [[COPY]], [[ORI]] :: (store (s256))
+    ; CHECK-NEXT: XVST [[COPY1]], [[COPY]], 16 :: (store (s256))
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 16
@@ -552,9 +530,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ORI:%[0-9]+]]:gpr = ORI $r0, 2047
-    ; CHECK-NEXT: [[LDX_D:%[0-9]+]]:gpr = LDX_D [[COPY]], [[ORI]] :: (load (s64))
-    ; CHECK-NEXT: $r4 = COPY [[LDX_D]]
+    ; CHECK-NEXT: [[LD_D:%[0-9]+]]:gpr = LD_D [[COPY]], 2047 :: (load (s64))
+    ; CHECK-NEXT: $r4 = COPY [[LD_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ORI $r0, 2047
@@ -575,9 +552,8 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[ADDI_D:%[0-9]+]]:gpr = ADDI_D $r0, -2048
-    ; CHECK-NEXT: [[LDX_D:%[0-9]+]]:gpr = LDX_D [[COPY]], [[ADDI_D]] :: (load (s64))
-    ; CHECK-NEXT: $r4 = COPY [[LDX_D]]
+    ; CHECK-NEXT: [[LD_D:%[0-9]+]]:gpr = LD_D [[COPY]], -2048 :: (load (s64))
+    ; CHECK-NEXT: $r4 = COPY [[LD_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
     %1:gpr = ADDI_D $r0, -2048
@@ -598,8 +574,7 @@ body:                |
     ; CHECK: liveins: $r4
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r0
-    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D [[COPY1]], $r0
+    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D $r0, $r0
     ; CHECK-NEXT: $r4 = COPY [[ADD_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
@@ -622,7 +597,7 @@ body:                |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r0
-    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D [[COPY1]], [[COPY1]]
+    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D $r0, $r0
     ; CHECK-NEXT: $r4 = COPY [[ADD_D]]
     ; CHECK-NEXT: PseudoRET implicit $r4
     %0:gpr = COPY $r4
