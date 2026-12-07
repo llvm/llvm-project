@@ -428,11 +428,25 @@ private:
 
   // Plan-builder state.
 
+  /// The graph created this replay's mapping of the range, so the graph
+  /// performs the range's implicit transfers and removes the mapping again.
+  /// False means the range was already mapped when the replay began, and the
+  /// transfers and the lifetime belong to whoever mapped it.
+  bool PlanInserted = false;
+
   /// Some leaf may bring the range into the device data environment: an
   /// enter-data map or a `target` region's map.  A range named only by
   /// `target update` is never created by the graph; its transfers are switched
   /// off while it is absent.
   bool MayCreate = false;
+
+  /// The device uses the host memory directly this replay, under unified
+  /// shared memory or automatic zero-copy, so there is nothing to copy.
+  bool HostResident = false;
+
+  /// The graph holds a hold reference on the range's mapping until the replay
+  /// ends, so the mapping cannot be removed while the graph uses it.
+  bool Held = false;
 };
 
 llvm::ArrayRef<TaskGraphArgSlotTy> TaskGraphNode::argPlan() const {
@@ -543,6 +557,8 @@ private:
   /// Device memory the cached launches own: launch environments, reduction
   /// buffers and global-memory fallbacks for dynamic group memory.
   std::vector<void *> LaunchAllocations;
+  /// The graph holds its mappings for a replay in flight.
+  bool MappingsHeld = false;
 };
 
 llvm::ArrayRef<TaskGraphOpTy> TaskGraphNode::ops() const {

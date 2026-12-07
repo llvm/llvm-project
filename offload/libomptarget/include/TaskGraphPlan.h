@@ -32,6 +32,53 @@ namespace target {
 /// graph has not been claimed yet, so libomp then replays it on the host.
 bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
+/// Resolve every one of \p Graph's ranges against the device's mapping table
+/// for a replay about to start.
+///
+/// A range the graph brings into the device data environment and finds absent
+/// is mapped, so that a `target enter data` in a graph behaves as it does
+/// outside one, including leaving the mapping behind when the graph's maps do
+/// not balance.  A self-contained range gets storage of its own instead.  Every
+/// range is then held with a hold reference until the replay ends.
+///
+/// Only addresses, ownership and transfer enablement are re-derived; the
+/// grouping and extents are fixed, so a backend never has to change the shape
+/// of a lowered graph.
+///
+/// Must be paired with releaseTaskGraphMappings even when it returns false,
+/// since a partial acquisition still holds what it took; TaskGraphMappingsGuard
+/// does that.  Returns false for a mapping state the plan cannot express, which
+/// declines this replay to the host.
+bool acquireTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
+
+/// Drop the hold references acquireTaskGraphMappings took, and remove the
+/// mappings the graph created that its maps did not ask to outlive it.
+void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
+
+/// Releases a graph's mappings unless the acquisition reaches the point of
+/// handing the graph to the backend, which then releases them once the graph
+/// has run.
+class TaskGraphMappingsGuard {
+public:
+  TaskGraphMappingsGuard(DeviceTy &Device, TaskGraphTy &Graph)
+      : Device(Device), Graph(Graph) {}
+  ~TaskGraphMappingsGuard() {
+    if (Armed)
+      releaseTaskGraphMappings(Device, Graph);
+  }
+
+  /// Hand the hold to the replay.
+  void release() { Armed = false; }
+
+  TaskGraphMappingsGuard(const TaskGraphMappingsGuard &) = delete;
+  TaskGraphMappingsGuard &operator=(const TaskGraphMappingsGuard &) = delete;
+
+private:
+  DeviceTy &Device;
+  TaskGraphTy &Graph;
+  bool Armed = true;
+};
+
 /// Release everything the plan holds for \p Graph, for teardown.
 void releaseTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 

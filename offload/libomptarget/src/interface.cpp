@@ -28,6 +28,7 @@
 #include "TaskGraph.h"
 #include "TaskGraphBuilder.h"
 #include "TaskGraphDebugDump.h"
+#include "TaskGraphReplay.h"
 
 #include "Utils/ExponentialBackoff.h"
 
@@ -695,6 +696,7 @@ EXTERN void *__tgt_get_mapped_ptr(int64_t DeviceId, const void *HostPtr) {
 // block of that size.
 //===----------------------------------------------------------------------===//
 
+using llvm::omp::target::acquireTaskGraphMappings;
 using llvm::omp::target::buildTaskGraphPlan;
 using llvm::omp::target::releaseTaskGraphPlan;
 using llvm::omp::target::TaskGraphBuilder;
@@ -703,6 +705,7 @@ using llvm::omp::target::TaskGraphEdge;
 using llvm::omp::target::TaskGraphElement;
 using llvm::omp::target::TaskGraphExclRegion;
 using llvm::omp::target::TaskGraphIrreducibleRegion;
+using llvm::omp::target::TaskGraphMappingsGuard;
 using llvm::omp::target::TaskGraphNode;
 using llvm::omp::target::TaskGraphParRegion;
 using llvm::omp::target::TaskGraphRegion;
@@ -946,6 +949,11 @@ EXTERN int __tgt_taskgraph_finalize(void *Graph) {
   }
   DeviceTy &Device = *DeviceOrErr;
 
+  // Lets a program, or a test, have its graphs replayed on the host.
+  static BoolEnvar Enabled("LIBOMPTARGET_TASKGRAPH", true);
+  if (!Enabled)
+    return OFFLOAD_FAIL;
+
   if (const char *Why = whyNotOffloadable(*G, ResolvedDevice)) {
     INFO(OMP_INFOTYPE_ALL, Device.DeviceID,
          "taskgraph %" PRIu64 " replays on the host: %s\n",
@@ -953,14 +961,23 @@ EXTERN int __tgt_taskgraph_finalize(void *Graph) {
     return OFFLOAD_FAIL;
   }
 
-  // Work out where the graph's mapped data lives.  Nothing replays a graph on a
-  // device yet, so libomp keeps the graph and replays it on the host.
-  if (buildTaskGraphPlan(Device, *G) && dumpTaskGraphPlans()) {
-    llvm::errs() << "Target graph plan:\n";
-    TaskGraphDebugDump(*G, llvm::errs()).dumpDataPlan(/*ForReplay=*/false);
+  // Work out where the graph's mapped data lives, then lower the graph onto
+  // the device's queues.  A graph either step cannot express stays with libomp,
+  // which replays it on the host.
+  std::unique_ptr<llvm::omp::target::TaskGraphBackendTy> Backend;
+  if (buildTaskGraphPlan(Device, *G)) {
+    if (dumpTaskGraphPlans()) {
+      llvm::errs() << "Target graph plan:\n";
+      TaskGraphDebugDump(*G, llvm::errs()).dumpDataPlan(/*ForReplay=*/false);
+    }
+    Backend = lowerTaskGraphOntoQueues(Device, *G);
   }
-  releaseTaskGraphPlan(Device, *G);
-  return OFFLOAD_FAIL;
+  if (!Backend) {
+    releaseTaskGraphPlan(Device, *G);
+    return OFFLOAD_FAIL;
+  }
+  G->Backend = Backend.release();
+  return OFFLOAD_SUCCESS;
 }
 
 EXTERN void __tgt_taskgraph_begin_replay(void *Graph) {
@@ -970,15 +987,65 @@ EXTERN void __tgt_taskgraph_begin_replay(void *Graph) {
 }
 
 EXTERN int __tgt_taskgraph_replay(void *Graph) {
-  assert(static_cast<TaskGraphTy *>(Graph)->Backend &&
-         "replaying a graph that was not lowered");
-  // Nothing replays a graph on a device yet.  Declining leaves libomp to issue
-  // the graph's target constructs itself.
-  return OFFLOAD_FAIL;
+  auto *G = static_cast<TaskGraphTy *>(Graph);
+  assert(G->Backend && "replaying a graph that was not lowered");
+
+  auto DeviceOrErr = PM->getDevice(G->DeviceId);
+  if (!DeviceOrErr)
+    FATAL_MESSAGE(G->DeviceId, "%s", toString(DeviceOrErr.takeError()).c_str());
+  DeviceTy &Device = *DeviceOrErr;
+
+  // Resolve every range against the mapping table as it stands now, mapping
+  // the ones the graph is responsible for and holding all of them until the
+  // graph has run.
+  //
+  // Until the handover nothing has been issued, so a graph that cannot be run
+  // is declined: libomp runs its target constructs itself instead.  The guard
+  // gives back whatever was acquired.
+  auto decline = [&](const char *Why) {
+    MESSAGE("taskgraph %" PRIu64 " replays on the host this time: %s",
+            static_cast<uint64_t>(G->GraphId), Why);
+    return OFFLOAD_FAIL;
+  };
+  TaskGraphMappingsGuard Mappings(Device, *G);
+  if (!acquireTaskGraphMappings(Device, *G))
+    return decline("it cannot be replayed against the current mapping state");
+
+  if (dumpTaskGraphPlans()) {
+    llvm::errs() << "Target graph pre-replay:\n";
+    TaskGraphDebugDump TGD(*G, llvm::errs());
+    TGD.dumpDataPlan();
+  }
+
+  llvm::omp::target::TaskGraphBackendTy &Backend = *G->Backend;
+  if (!Backend.prepare(Device, *G))
+    return decline("the device could not take the graph as it now stands");
+  Mappings.release();
+
+  // Past this point part of the graph may have been issued, so a failure
+  // cannot fall back to the host.
+  if (!Backend.replay(Device, *G))
+    FATAL_MESSAGE(G->DeviceId, "%s", "taskgraph replay failed");
+
+  // The graph has run, so its hold on the mappings can go.
+  releaseTaskGraphMappings(Device, *G);
+  return OFFLOAD_SUCCESS;
 }
 
 EXTERN void __tgt_taskgraph_destroy(void *Graph) {
-  delete static_cast<TaskGraphTy *>(Graph);
+  auto *G = static_cast<TaskGraphTy *>(Graph);
+  if (G->Backend) {
+    delete G->Backend;
+    G->Backend = nullptr;
+    // DeviceId was resolved to a concrete device by finalize, which is also the
+    // only thing that can set Backend.
+    auto DeviceOrErr = PM->getDevice(G->DeviceId);
+    if (DeviceOrErr)
+      releaseTaskGraphPlan(*DeviceOrErr, *G);
+    else
+      consumeError(DeviceOrErr.takeError());
+  }
+  delete G;
 }
 
 EXTERN void __tgt_taskgraph_dup_kernel_args(void *Dst, void *Src,

@@ -40,6 +40,8 @@ namespace target {
 class TaskGraphPlanner {
 public:
   static bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
+  static bool acquireTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
+  static void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
   static void releaseTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
 private:
@@ -73,10 +75,25 @@ private:
     return {Node->ArgPlan, Node->NumArgPlans};
   }
 
+  static bool hostResidentIfUnmapped(const DeviceTy &Device,
+                                     const TaskGraphRangeTy &Range);
+  static void reportUnresolvable(DeviceTy &Device,
+                                 const TaskGraphRangeTy &Range);
   static TaskGraphRangeTy *
   containingRange(MutableArrayRef<TaskGraphRangeTy> Ranges, char *Begin,
                   uint64_t Size);
   static void gatherClaim(RangeMapTy &Ranges, const ClaimTy &C);
+  static void *allocateRangeStorage(DeviceTy &Device,
+                                    const TaskGraphRangeTy &Range);
+  static bool publishRange(DeviceTy &Device,
+                           MappingInfoTy::HDTTMapAccessorTy &HDTTMap,
+                           const TaskGraphRangeTy &Range, void *Storage);
+  static bool acquireRange(DeviceTy &Device, TaskGraphRangeTy &Range,
+                           void *&Address, bool &Inserted, bool &HostResident);
+  static void releaseReference(DeviceTy &Device, TaskGraphRangeTy &Range,
+                               bool UseHoldRefCount, bool ForceDelete,
+                               bool MayRemove);
+  static void releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range);
   static bool buildOpsAndParams(TaskGraphTy &Graph);
 };
 
@@ -131,6 +148,45 @@ static const char *whyNotYetSupported(int64_t ArgType) {
   if (mt::isMemberOf(ArgType))
     return "is a member of a mapped struct";
   return nullptr;
+}
+
+/// Whether \p Range uses the host memory directly when nothing has mapped it:
+/// under `unified_shared_memory` and under automatic zero-copy.  The same rule
+/// getTargetPointer applies.
+bool TaskGraphPlanner::hostResidentIfUnmapped(const DeviceTy &Device,
+                                              const TaskGraphRangeTy &Range) {
+  return Device.PM->getRequirements() &
+         (OMP_REQ_UNIFIED_SHARED_MEMORY | OMPX_REQ_AUTO_ZERO_COPY);
+}
+
+/// A range's end as a void *, so that a report stream prints it as an address
+/// rather than as a string.
+static void *endOf(const TaskGraphRangeTy &Range) { return Range.end(); }
+
+/// Say why a range could not be resolved.  Looks the range up again, which
+/// only the failing path pays for.
+void TaskGraphPlanner::reportUnresolvable(DeviceTy &Device,
+                                          const TaskGraphRangeTy &Range) {
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  auto HDTTMap = MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+  LookupResult LR = MappingInfo.lookupMapping(HDTTMap, Range.HostBegin,
+                                              static_cast<int64_t>(Range.Size));
+  const bool Partial = LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter;
+  LR.TPR.reset();
+  HDTTMap.destroy();
+
+  if (Partial) {
+    // Outside a graph an explicit map of this shape is refused too.  An
+    // implicit one may borrow the existing entry, but a range gathered from
+    // several maps has no single map's implicitness to go on.
+    REPORT() << "taskgraph maps [" << Range.HostBegin << ", " << endOf(Range)
+             << ") which partially overlaps a region mapped outside the graph, "
+                "leaving it with neither a device address to share nor one it "
+                "can map without aliasing";
+    return;
+  }
+  REPORT() << "taskgraph could not map " << Range.Size << " bytes for ["
+           << Range.HostBegin << ", " << endOf(Range) << ")";
 }
 
 /// Where a leaf's argument \p Arg currently begins, after relocation.
@@ -204,6 +260,167 @@ void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
   Merged.HostBegin = Lo;
   Merged.Size = Hi - Lo;
   Ranges.emplace(Lo, Merged);
+}
+
+/// Device storage for a range the graph maps and finds absent.
+void *TaskGraphPlanner::allocateRangeStorage(DeviceTy &Device,
+                                             const TaskGraphRangeTy &Range) {
+  return Device.allocData(static_cast<int64_t>(Range.Size), Range.HostBegin);
+}
+
+/// Publish \p Storage as the mapping of \p Range, found absent under
+/// \p HDTTMap, holding the graph's hold reference.
+bool TaskGraphPlanner::publishRange(DeviceTy &Device,
+                                    MappingInfoTy::HDTTMapAccessorTy &HDTTMap,
+                                    const TaskGraphRangeTy &Range,
+                                    void *Storage) {
+  const uintptr_t Tgt = reinterpret_cast<uintptr_t>(Storage);
+  HostDataToTargetTy *Entry = Device.getMappingInfo().insertMapping(
+      HDTTMap, /*HstPtrBase=*/Range.HostBegin, Range.HostBegin,
+      static_cast<int64_t>(Range.Size), /*TgtAllocBegin=*/Tgt,
+      /*TgtPtrBegin=*/Tgt, /*UseHoldRefCount=*/true, /*HstPtrName=*/nullptr);
+  if (!Entry)
+    return false;
+  return true;
+}
+
+/// Resolve one range against the mapping table for a replay about to start,
+/// mapping it if the graph brings it into the device data environment, and
+/// take a hold reference so the mapping cannot be removed while the replay
+/// runs.  A mapping the graph creates starts with its hold count at one, which
+/// is that reference.
+///
+/// Sets \p Address to the range's device address for this replay, or null if
+/// it is absent and the graph does not map it; \p Inserted if the graph created
+/// the mapping or the storage; and \p HostResident if the device uses the host
+/// memory directly.
+bool TaskGraphPlanner::acquireRange(DeviceTy &Device, TaskGraphRangeTy &Range,
+                                    void *&Address, bool &Inserted,
+                                    bool &HostResident) {
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  Address = nullptr;
+  Inserted = false;
+  HostResident = false;
+
+  const int64_t Size = static_cast<int64_t>(Range.Size);
+
+  // The exclusive accessor is held until the range is borrowed or published, so
+  // no other thread can map the range in between.  A range of no extent only
+  // ever borrows; lookupMapping finds an entry for it by the entry's extended
+  // range, so a section starting before the mapped bytes is still found.
+  auto HDTTMap = MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+  LookupResult LR = MappingInfo.lookupMapping(HDTTMap, Range.HostBegin, Size);
+
+  if (LR.Flags.IsContained) {
+    HostDataToTargetTy *Entry = LR.TPR.getEntry();
+    Entry->incRefCount(/*UseHoldRefCount=*/true);
+    Address = reinterpret_cast<void *>(
+        Entry->TgtPtrBegin +
+        (reinterpret_cast<uintptr_t>(Range.HostBegin) - Entry->HstPtrBegin));
+    Range.Held = true;
+    HDTTMap.destroy();
+    // Whoever mapped the range may still be copying its contents in, and the
+    // graph's first reader must not overtake that.
+    if (void *Event = Entry->getEvent()) {
+      AsyncInfoTy AsyncInfo(Device);
+      if (Device.waitEvent(Event, AsyncInfo) != OFFLOAD_SUCCESS ||
+          AsyncInfo.synchronize() != OFFLOAD_SUCCESS)
+        return false;
+    }
+    return true;
+  }
+
+  // A partial overlap can be neither borrowed nor mapped.
+  if (LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter) {
+    LR.TPR.reset();
+    HDTTMap.destroy();
+    reportUnresolvable(Device, Range);
+    return false;
+  }
+  LR.TPR.reset();
+
+  if (hostResidentIfUnmapped(Device, Range)) {
+    HostResident = true;
+    Address = Range.HostBegin;
+    return true;
+  }
+
+  // A range the graph does not map is left absent, and its updates are
+  // no-ops.
+  if (!Range.Size || !Range.MayCreate)
+    return true;
+
+  void *Storage = allocateRangeStorage(Device, Range);
+  if (!Storage) {
+    REPORT() << "taskgraph could not map " << Range.Size << " bytes for ["
+             << Range.HostBegin << ", " << endOf(Range) << ")";
+    return false;
+  }
+  if (!publishRange(Device, HDTTMap, Range, Storage)) {
+    HDTTMap.destroy();
+    REPORT() << "taskgraph could not publish its mapping of ["
+             << Range.HostBegin << ", " << endOf(Range) << ")";
+    return false;
+  }
+  Inserted = true;
+  Address = Storage;
+  Range.Held = true;
+  return true;
+}
+
+/// Drop one reference to the mapping covering \p Range and, if that was the
+/// last and \p MayRemove is set, remove it.  Follows the protocol of
+/// postProcessingTargetDataEnd, so that only the last of several concurrent
+/// releasers frees the entry.
+void TaskGraphPlanner::releaseReference(DeviceTy &Device,
+                                        TaskGraphRangeTy &Range,
+                                        bool UseHoldRefCount, bool ForceDelete,
+                                        bool MayRemove) {
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  const int64_t Size = static_cast<int64_t>(Range.Size);
+
+  TargetPointerResultTy TPR = MappingInfo.getTgtPtrBegin(
+      Range.HostBegin, Size, /*UpdateRefCount=*/true, UseHoldRefCount,
+      /*MustContain=*/true, ForceDelete, /*FromDataEnd=*/true);
+  if (!TPR.isPresent() || !TPR.getEntry())
+    return;
+
+  bool DelEntry = MayRemove && TPR.Flags.IsLast && !TPR.isHostPointer();
+  HostDataToTargetTy *Entry = TPR.getEntry();
+
+  Entry->unlock();
+  MappingInfoTy::HDTTMapAccessorTy HDTTMap =
+      MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+  Entry->lock();
+  const bool NotLastUser = Entry->decDataEndThreadCount() != 0;
+  if (DelEntry && (Entry->getTotalRefCount() != 0 || NotLastUser))
+    DelEntry = false;
+  TPR.setEntry(nullptr);
+  if (!DelEntry)
+    return;
+
+  int Ret = MappingInfo.eraseMapEntry(HDTTMap, Entry, Size);
+  HDTTMap.destroy();
+  Ret |= MappingInfo.deallocTgtPtrAndEntry(Entry, Size);
+  if (Ret != OFFLOAD_SUCCESS)
+    REPORT() << "taskgraph could not release its mapping of ["
+             << Range.HostBegin << ", " << endOf(Range) << ")";
+}
+
+/// Drop the hold reference acquireRange took on one range, and remove the
+/// mapping if the graph created it and nothing in the graph asked for it to
+/// stay.
+void TaskGraphPlanner::releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range) {
+  if (!Range.Held)
+    return;
+  Range.Held = false;
+
+  // A mapping the graph created and whose maps balance goes with the hold
+  // reference, which was its only reference.
+  releaseReference(Device, Range, /*UseHoldRefCount=*/true,
+                   /*ForceDelete=*/false,
+                   /*MayRemove=*/Range.PlanInserted);
+  Range.PlanInserted = false;
 }
 
 /// How many argument entries a leaf's plan has: one per recorded map argument,
@@ -510,8 +727,78 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
   return true;
 }
 
+bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
+                                                TaskGraphTy &Graph) {
+  TaskGraphDataPlanTy &Plan = Graph.Plan;
+  // libomp holds the record's map_lock for the whole of a replay, so a graph is
+  // never acquired twice at once.
+  assert(!Plan.MappingsHeld && "taskgraph replay entered twice");
+
+  // The ranges were gathered where the maps recorded their data, and nothing
+  // moves them yet, so a replay whose relocation has moved a capture is
+  // declined.
+  for (TaskGraphNode *Node : Graph.leaves())
+    for (auto [I, S] : llvm::enumerate(argsOf(Node)))
+      if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get()))
+        if (argBegin(Node, static_cast<uint32_t>(I)) !=
+            M->Range->begin() + M->Offset)
+          return false;
+
+  // Set before acquiring anything, so that the ranges acquired before a failure
+  // are released.
+  Plan.MappingsHeld = true;
+
+  for (TaskGraphRangeTy &Range : Plan.Ranges) {
+    void *Address = nullptr;
+    bool Inserted = false;
+    bool HostResident = false;
+    if (!acquireRange(Device, Range, Address, Inserted, HostResident))
+      return false;
+
+    Range.DevicePtr = Address;
+    Range.PlanInserted = Inserted;
+    Range.HostResident = HostResident;
+  }
+
+  // An implicit transfer runs only if the graph created this replay's mapping
+  // (PlanInserted) and this map is the one whose count change performs it.
+  // `always` transfers regardless.  A host-resident range has nothing to copy.
+  for (TaskGraphArgSlotTy &S : Plan.Args) {
+    if (auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
+      const TaskGraphRangeTy &Range = *M->Range;
+      const bool Resolved = !Range.HostResident && Range.DevicePtr;
+      auto enable = [&](bool Copies, bool Owns, bool &Enabled) {
+        if (!Copies)
+          return;
+        Enabled = Resolved && (Owns || M->Always);
+      };
+      enable(M->In.Requested, Range.PlanInserted && M->In.Perimeter,
+             M->In.Enabled);
+      enable(M->Out.Requested, Range.PlanInserted && M->Out.Perimeter,
+             M->Out.Enabled);
+    }
+  }
+
+  return true;
+}
+
+void TaskGraphPlanner::releaseTaskGraphMappings(DeviceTy &Device,
+                                                TaskGraphTy &Graph) {
+  if (!Graph.Plan.MappingsHeld)
+    return;
+  Graph.Plan.MappingsHeld = false;
+  for (TaskGraphRangeTy &Range : Graph.Plan.Ranges)
+    releaseRange(Device, Range);
+}
+
 void TaskGraphPlanner::releaseTaskGraphPlan(DeviceTy &Device,
                                             TaskGraphTy &Graph) {
+  // A graph is never destroyed mid-replay, but hold references left behind
+  // could never be released, so do not rely on it.
+  releaseTaskGraphMappings(Device, Graph);
+  for (TaskGraphRangeTy &Range : Graph.Plan.Ranges)
+    Range.DevicePtr = nullptr;
+
   for (void *Ptr : Graph.Plan.LaunchAllocations)
     if (Error Err = Device.freeCtxMem(Ptr))
       REPORT() << "taskgraph could not release the device memory of a cached "
@@ -523,6 +810,16 @@ void TaskGraphPlanner::releaseTaskGraphPlan(DeviceTy &Device,
 bool llvm::omp::target::buildTaskGraphPlan(DeviceTy &Device,
                                            TaskGraphTy &Graph) {
   return TaskGraphPlanner::buildTaskGraphPlan(Device, Graph);
+}
+
+bool llvm::omp::target::acquireTaskGraphMappings(DeviceTy &Device,
+                                                 TaskGraphTy &Graph) {
+  return TaskGraphPlanner::acquireTaskGraphMappings(Device, Graph);
+}
+
+void llvm::omp::target::releaseTaskGraphMappings(DeviceTy &Device,
+                                                 TaskGraphTy &Graph) {
+  TaskGraphPlanner::releaseTaskGraphMappings(Device, Graph);
 }
 
 void llvm::omp::target::releaseTaskGraphPlan(DeviceTy &Device,

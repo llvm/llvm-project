@@ -292,6 +292,15 @@ struct DeviceTy {
                                 CachedKernelLaunchTy &Launch,
                                 llvm::SmallVectorImpl<void *> &Allocations);
 
+  /// Launch the kernel \p TgtEntryPtr on \p AsyncInfo's queue with the launch
+  /// parameters cacheKernelLaunch calculated, and the value of each of the
+  /// kernel's parameters in \p Params.  A launch made this way is not seen by
+  /// kernel record and replay.
+  int32_t launchCachedKernel(void *TgtEntryPtr,
+                             const CachedKernelLaunchTy &Launch,
+                             llvm::MutableArrayRef<uint64_t> Params,
+                             AsyncInfoTy &AsyncInfo);
+
   /// Synchronize device/queue/event based on \p AsyncInfo and return
   /// OFFLOAD_SUCCESS/OFFLOAD_FAIL when succeeds/fails.
   int32_t synchronize(AsyncInfoTy &AsyncInfo);
@@ -315,6 +324,9 @@ struct DeviceTy {
   /// event such that corresponding operations shall only start once the event
   /// is fulfilled.
   int32_t waitEvent(void *Event, AsyncInfoTy &AsyncInfo);
+
+  /// Wait for every event in \p Events, as waitEvent does for one.
+  int32_t waitEvents(llvm::ArrayRef<void *> Events, AsyncInfoTy &AsyncInfo);
 
   /// Synchronize the event. It is expected to block the thread.
   int32_t syncEvent(void *Event);

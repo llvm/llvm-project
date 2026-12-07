@@ -1616,6 +1616,38 @@ DeviceTy::cacheKernelLaunch(void *TgtEntryPtr, const KernelArgsTy &KernelArgs,
   return llvm::Error::success();
 }
 
+int32_t DeviceTy::launchCachedKernel(void *TgtEntryPtr,
+                                     const CachedKernelLaunchTy &Launch,
+                                     llvm::MutableArrayRef<uint64_t> Params,
+                                     AsyncInfoTy &AsyncInfo) {
+  const auto &NumGroups = Launch.Size.NumGroups;
+  const auto &GroupSize = Launch.Size.GroupSize;
+  INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceID,
+       "Launching kernel %s with [%zu,%zu,%zu] blocks and [%zu,%zu,%zu] "
+       "threads, as cached\n",
+       getKernelLaunchInfo(TgtEntryPtr).Name, size_t(NumGroups.x),
+       size_t(NumGroups.y), size_t(NumGroups.z), size_t(GroupSize.x),
+       size_t(GroupSize.y), size_t(GroupSize.z));
+
+  // Every parameter is a pointer-sized value.
+  llvm::SmallVector<void *, 16> Args;
+  for (uint64_t &Param : Params)
+    Args.push_back(&Param);
+
+  if (auto Res = issueKernelLaunch(AsyncInfo.getQueue(), DeviceHandle,
+                                   static_cast<ol_symbol_handle_t>(TgtEntryPtr),
+                                   Launch.Size, Launch.Cooperative, Args.size(),
+                                   Args.empty() ? nullptr : Args.data(),
+                                   /*ArgSizes=*/nullptr)) {
+    REPORT() << "Failure to run target region "
+             << getKernelLaunchInfo(TgtEntryPtr).Name << " in device "
+             << DeviceID << ": " << Res->Details;
+    return OFFLOAD_FAIL;
+  }
+  return OFFLOAD_SUCCESS;
+}
+
+// Run region on device
 int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
                                ptrdiff_t *TgtOffsets, KernelArgsTy &KernelArgs,
                                KernelReplayOutcomeTy *ReplayOutcome,
@@ -1766,6 +1798,20 @@ int32_t DeviceTy::waitEvent(void *Event, AsyncInfoTy &AsyncInfo) {
   ol_event_handle_t E = static_cast<ol_event_handle_t>(Event);
   if (auto Res = olWaitEvents(AsyncInfo.getQueue(), &E, 1)) {
     REPORT() << "Failure to wait for event " << Event << ": " << Res->Details;
+    return OFFLOAD_FAIL;
+  }
+  return OFFLOAD_SUCCESS;
+}
+
+int32_t DeviceTy::waitEvents(llvm::ArrayRef<void *> Events,
+                             AsyncInfoTy &AsyncInfo) {
+  llvm::SmallVector<ol_event_handle_t, 8> Handles;
+  for (void *Event : Events)
+    Handles.push_back(static_cast<ol_event_handle_t>(Event));
+  if (auto Res =
+          olWaitEvents(AsyncInfo.getQueue(), Handles.data(), Handles.size())) {
+    REPORT() << "Failure to wait for " << Handles.size()
+             << " events: " << Res->Details;
     return OFFLOAD_FAIL;
   }
   return OFFLOAD_SUCCESS;
