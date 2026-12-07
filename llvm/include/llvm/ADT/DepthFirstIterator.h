@@ -279,12 +279,14 @@ public:
 };
 
 // Provide global constructors that automatically figure out correct types...
-//
+
+/// Consider using depth_first, which is more efficient.
 template <class T>
 df_iterator<T> df_begin(const T& G) {
   return df_iterator<T>::begin(G);
 }
 
+/// Consider using depth_first, which is more efficient.
 template <class T>
 df_iterator<T> df_end(const T& G) {
   return df_iterator<T>::end(G);
