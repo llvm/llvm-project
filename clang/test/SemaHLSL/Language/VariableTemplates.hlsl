@@ -3,12 +3,13 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -finclude-default-header -std=hlsl202y -fsyntax-only -verify %s
 
 #if __HLSL_VERSION < 2028
-// expected-warning@*{{support for HLSL language version hlsl2021 is incomplete, recommend using hlsl202x instead}}
 // expected-warning@#pi{{variable templates are a HLSL 202x extension}}
 // expected-warning@#zero{{variable templates are a HLSL 202x extension}}
 // expected-warning@#arr{{variable templates are a HLSL 202x extension}}
 // expected-warning@#max{{variable templates are a HLSL 202x extension}}
 #endif
+
+using namespace hlsl;
 
 template <typename T> static const T Pi = T(3.14159265); // #pi
 template <> const int Pi<int> = 3;
