@@ -104,6 +104,7 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK-NEXT: SRL_I64 = 8,
 // CHECK-NEXT: };
 // CHECK-NEXT: constexpr size_t NumLibcalls = 9;
+// CHECK-NEXT: constexpr size_t NumEmittableLibcalls = 9;
 // CHECK-EMPTY:
 // CHECK-NEXT:enum LibcallImpl : unsigned short {
 // CHECK-NEXT:  Unsupported = 0,
@@ -117,6 +118,7 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK-NEXT:  sqrtl_f80 = 8, // sqrtl
 // CHECK-NEXT: };
 // CHECK-NEXT: constexpr size_t NumLibcallImpls = 9;
+// CHECK-NEXT: constexpr size_t NumRuntimeSymbols = 9;
 // CHECK-EMPTY:
 // CHECK-NEXT:enum FuncArgTypeID : char {
 // CHECK-NEXT:  NoFuncArgType = 0,
@@ -240,7 +242,7 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK-NEXT:   5,
 // CHECK-NEXT: };
 // CHECK-EMPTY:
-// CHECK-NEXT: const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumLibcallImpls] = {
+// CHECK-NEXT: const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumRuntimeSymbols] = {
 // CHECK-NEXT: RTLIB::UNKNOWN_LIBCALL, // RTLIB::Unsupported
 // CHECK-NEXT: RTLIB::MEMCPY, // RTLIB::impl____memcpy
 // CHECK-NEXT: RTLIB::MEMSET, // RTLIB::impl____memset
@@ -269,7 +271,8 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK-NEXT: return static_cast<uint32_t>(xxh3_64bits(Str));
 // CHECK-NEXT: }
 
-// CHECK: iota_range<RTLIB::LibcallImpl> RTLIB::RuntimeLibcallsInfo::lookupLibcallImplNameImpl(StringRef Name) {
+// CHECK: LLVM_ATTRIBUTE_ALWAYS_INLINE
+// CHECK-NEXT: RTLIB::RuntimeSymbolRange RTLIB::RuntimeLibcallsInfo::lookupSymbolRange(StringRef Name) {
 // CHECK: static constexpr uint16_t HashTableNameToEnum[16] = {
 // CHECK: 2,
 // CHECK: 0,
@@ -281,7 +284,7 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK: for (int I = 0; I != 2; ++I) {
 // CHECK: return libcallImplNameHit(Entry, StrOffset);
 
-// CHECK: return enum_seq(RTLIB::Unsupported, RTLIB::Unsupported);
+// CHECK: return RTLIB::runtime_symbols(0, 0);
 // CHECK-NEXT: }
 
 // CHECK:#ifdef GET_INIT_RUNTIME_LIBCALL_SIGNATURES

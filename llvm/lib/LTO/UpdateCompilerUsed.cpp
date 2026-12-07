@@ -78,7 +78,7 @@ private:
       if (Lowering && TLSet.insert(Lowering).second)
         // TargetLowering has info on library calls that CodeGen expects to be
         // available, both from the C runtime and compiler-rt.
-        for (RTLIB::Libcall LC : RTLIB::libcalls())
+        for (RTLIB::Libcall LC : RTLIB::emittable_libcalls())
           if (const char *Name = Lowering->getLibcallName(LC))
             Libcalls.insert(Name);
     }

@@ -1557,8 +1557,6 @@ Error LTO::runRegularLTO(AddStreamFn AddStream) {
 SmallVector<const char *> LTO::getRuntimeLibcallSymbols(const Triple &TT) {
   RTLIB::RuntimeLibcallsInfo Libcalls(TT);
   SmallVector<const char *> LibcallSymbols;
-  LibcallSymbols.reserve(Libcalls.getNumAvailableLibcallImpls());
-
   for (RTLIB::LibcallImpl Impl : RTLIB::libcall_impls()) {
     if (Libcalls.isAvailable(Impl))
       LibcallSymbols.push_back(Libcalls.getLibcallImplName(Impl).data());
