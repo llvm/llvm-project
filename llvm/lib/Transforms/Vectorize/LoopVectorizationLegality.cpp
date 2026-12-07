@@ -1833,7 +1833,10 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   bool HasSideEffects = false;
   for (auto *BB : TheLoop->blocks())
     for (auto &I : *BB) {
-      if (isa<PseudoProbeInst>(I))
+      // FIXME: We should probably use `isAssumeLikeIntrinsic` check here, but
+      // it currently lists several intrinsics that Vectorizer does not model
+      // yet.
+      if (isa<PseudoProbeInst>(I) || isa<AssumeInst>(I))
         continue;
       if (I.mayWriteToMemory()) {
         if (isa<StoreInst>(&I) && cast<StoreInst>(&I)->isSimple()) {

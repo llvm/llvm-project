@@ -1265,6 +1265,9 @@ bool VPlanTransforms::areAllLoadsDereferenceable(VPBasicBlock *HeaderVPBB,
       // such loops as read-only.
       if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
         continue;
+      // Assumes are also modelled similarly to pseudo-probes.
+      if (match(&R, m_Intrinsic<Intrinsic::assume>()))
+        continue;
       auto *VPI = dyn_cast<VPInstruction>(&R);
       if (!VPI || VPI->getOpcode() != Instruction::Load) {
         assert(!R.mayReadFromMemory() && "unexpected recipe reading memory");
