@@ -16099,16 +16099,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
     }
     VisitedBlocks.insert(Pair.second);
 
-    // Taking a switch default edge implies cond != 0 if one of the cases is 0
-    // and no case leads to the same successor. The switch itself is queued as
-    // the term.
+    // Taking a switch edge implies cond != 0 if the value 0 leads to a
+    // different successor. The switch itself is queued as the term.
     if (const auto *SI = dyn_cast<SwitchInst>(Pair.first->getTerminator())) {
-      if (SI->getDefaultDest() != Pair.second ||
-          none_of(SI->cases(),
-                  [](const auto &C) { return C.getCaseValue()->isZero(); }) ||
-          any_of(SI->cases(), [&](const auto &C) {
-            return C.getCaseSuccessor() == Pair.second;
-          }))
+      auto *Zero =
+          ConstantInt::get(cast<IntegerType>(SI->getCondition()->getType()), 0);
+      if (SI->findCaseValue(Zero)->getCaseSuccessor() == Pair.second)
         continue;
       Terms.emplace_back(const_cast<SwitchInst *>(SI), false);
     } else if (const auto *LoopEntryPredicate =

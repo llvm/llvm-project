@@ -124,3 +124,27 @@ loop:
 exit:
   ret void
 }
+
+define void @switch_case_edges_ne_zero(i8 %n) {
+; CHECK-LABEL: 'switch_case_edges_ne_zero'
+; CHECK-NEXT:  Determining loop execution counts for: @switch_case_edges_ne_zero
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %n)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 -2
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %n)
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  switch i8 %n, label %exit [
+    i8 3, label %loop
+    i8 4, label %loop
+  ]
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop ], [ 0, %entry ]
+  %iv.next = add nuw i8 %iv, 1
+  %c = icmp ult i8 %iv.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
