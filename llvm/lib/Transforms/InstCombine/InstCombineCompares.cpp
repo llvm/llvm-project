@@ -1730,6 +1730,9 @@ Instruction *InstCombinerImpl::foldICmpAndShift(ICmpInst &Cmp,
       if (Cmp.getPredicate() == ICmpInst::ICMP_NE)
         return replaceInstUsesWith(Cmp, ConstantInt::getTrue(Cmp.getType()));
     } else {
+      // Only fold when both the shift and AND become dead.
+      if (!Shift->hasOneUse() || !And->hasOneUse())
+        return nullptr;
       Value *NewAnd = Builder.CreateAnd(
           Shift->getOperand(0), ConstantInt::get(And->getType(), NewAndCst));
       return new ICmpInst(Cmp.getPredicate(), NewAnd,
