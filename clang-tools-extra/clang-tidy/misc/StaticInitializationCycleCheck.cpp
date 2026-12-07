@@ -232,6 +232,8 @@ public:
         VD->isCanonicalDecl()) {
       if (VarDecl *InitD = VD->getInitializingDeclaration()) {
         VarUseNode *N = G.addNode(VD);
+        // TODO: Avoid ParentMapContext in shouldIgnoreRef() so initializers
+        // outside clangd's traversal scope are still checked.
         ParentMapContext &PMC = VD->getASTContext().getParentMapContext();
         if (PMC.getParents(*InitD).empty())
           return true;

@@ -313,8 +313,8 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`misc-static-initialization-cycle
   <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a
-  crash while using it with clangd when the initializer of a variable is
-  defined in an included file.
+  crash while using it with {program}`clangd` when the initializer of a
+  variable is defined in an included file.
 
 - Fixed false positive in {doc}`modernize-make-unique
   <clang-tidy/checks/modernize/make-unique>` in presence of private, protected

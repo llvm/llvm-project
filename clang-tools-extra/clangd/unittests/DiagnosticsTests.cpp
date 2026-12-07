@@ -451,23 +451,19 @@ TEST(DiagnosticsTest, ClangTidyEOF) {
 }
 
 TEST(DiagnosticsTest, ClangTidyStaticInitializationCycleInitInInclude) {
-  Annotations Main(R"cpp(
+  auto TU = TestTU::withCode(R"cpp(
     extern int X;
-    int $a[[A]] = A;
+    int A = X;
     #include "init.inc"
   )cpp");
-  auto TU = TestTU::withCode(Main.code());
-  TU.AdditionalFiles["init.inc"] = "int X = X;";
+  TU.AdditionalFiles["init.inc"] = "int X = A;";
   TU.ClangTidyProvider = addTidyChecks("misc-static-initialization-cycle");
   Config Cfg;
   Cfg.Diagnostics.ClangTidy.FastCheckFilter = Config::FastCheckPolicy::None;
   WithContextValue WithCfg(Config::Key, std::move(Cfg));
-  EXPECT_THAT(TU.build().getDiagnostics(),
-              ifTidyChecks(ElementsAre(AllOf(
-                  Diag(Main.range("a"), "static variable initialization cycle "
-                                        "detected involving 'A'"),
-                  diagSource(Diag::ClangTidy),
-                  diagName("misc-static-initialization-cycle")))));
+  // TODO: Report the cross-file cycle X -> A -> X once the check no longer
+  // depends on ParentMapContext.
+  EXPECT_THAT(TU.build().getDiagnostics(), IsEmpty());
 }
 
 TEST(DiagnosticTest, TemplatesInHeaders) {
