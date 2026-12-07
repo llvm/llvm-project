@@ -1396,10 +1396,31 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
         .getValue();
   case AMDGPU::BI__builtin_amdgcn_permlane16_swap:
   case AMDGPU::BI__builtin_amdgcn_permlane32_swap: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
+    // The intrinsic returns a pair, the builtin returns a vector.
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    llvm::SmallVector<mlir::Value, 4> args;
+    for (const Expr *arg : expr->arguments())
+      args.push_back(emitScalarExpr(arg));
+
+    mlir::Type eltTy = args[0].getType();
+    mlir::Type resMembers[] = {eltTy, eltTy};
+    cir::RecordType resTy =
+        builder.getAnonRecordTy(resMembers, /*packed=*/false,
+                                cir::RecordType::getAllDataKinds(resMembers));
+    llvm::StringRef intrinsicName =
+        builtinId == AMDGPU::BI__builtin_amdgcn_permlane16_swap
+            ? "amdgcn.permlane16.swap"
+            : "amdgcn.permlane32.swap";
+    mlir::Value pair =
+        cir::LLVMIntrinsicCallOp::create(
+            builder, loc, builder.getStringAttr(intrinsicName), resTy, args)
+            .getResult();
+
+    mlir::Value elts[] = {
+        cir::ExtractMemberOp::create(builder, loc, eltTy, pair, 0),
+        cir::ExtractMemberOp::create(builder, loc, eltTy, pair, 1)};
+    return cir::VecCreateOp::create(builder, loc, convertType(expr->getType()),
+                                    elts);
   }
   case AMDGPU::BI__builtin_amdgcn_bitop3_b32:
   case AMDGPU::BI__builtin_amdgcn_bitop3_b16:
