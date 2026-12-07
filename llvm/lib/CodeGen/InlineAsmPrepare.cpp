@@ -233,8 +233,8 @@ static bool isIndirectRegisterOutput(const InlineAsm::ConstraintInfo &CI) {
     return false;
 
   return all_of(CI.Codes, [](StringRef Code) {
-    return Code == "r" || (Code.size() > 2 && Code.front() == '{' &&
-                           Code.back() == '}');
+    return Code == "r" ||
+           (Code.size() > 2 && Code.front() == '{' && Code.back() == '}');
   });
 }
 
