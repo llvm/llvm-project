@@ -144,7 +144,7 @@ Error PISACodeGenPassBuilder::addGlobalInstructionSelect(
     addMachineFunctionPass(MachineCSEPass(), PMW);
 
   addMachineFunctionPass(InstructionSelectPass(getOptLevel()), PMW);
-  // TODO(boomanaiden154): Add PISAScopeSelectorPass
+  addMachineFunctionPass(PISAScopeSelectorPass(), PMW);
   // TODO(boomanaiden154): Add PISACacheHintSelectorPass
   // G_BUILD_VECTOR will produce IMPLICIT_DEFS that must be removed.
   if (getOptLevel() == CodeGenOptLevel::None)

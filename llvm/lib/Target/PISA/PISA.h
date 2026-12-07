@@ -117,7 +117,14 @@ public:
 
 MachineFunctionPass *createPISALegalizePredicatesLegacyPass();
 MachineFunctionPass *createPISACacheHintSelectorPass();
-MachineFunctionPass *createPISAScopeSelectorPass();
+
+class PISAScopeSelectorPass
+    : public RequiredPassInfoMixin<PISAScopeSelectorPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+MachineFunctionPass *createPISAScopeSelectorLegacyPass();
 
 InstructionSelector *
 createPISAInstructionSelector(const PISATargetMachine &TM,
@@ -146,7 +153,7 @@ void initializePISAPostLegalizerCombinerLegacyPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
 void initializePISAReplaceIntrinsicsLegacyPass(PassRegistry &);
-void initializePISAScopeSelectorPass(PassRegistry &);
+void initializePISAScopeSelectorLegacyPass(PassRegistry &);
 void initializePISAVerifierLegacyPass(PassRegistry &);
 void initializePISALayoutLegacyPass(PassRegistry &);
 
