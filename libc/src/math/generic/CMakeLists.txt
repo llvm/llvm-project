@@ -1449,6 +1449,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  pownbf16
+  SRCS
+    pownbf16.cpp
+  HDRS
+    ../pownbf16.h
+  DEPENDS
+    libc.src.__support.math.pownbf16
+)
+
+add_entrypoint_object(
   pow
   SRCS
     pow.cpp

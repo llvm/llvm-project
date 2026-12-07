@@ -912,6 +912,7 @@ alias(
         "nextupbf16",
         "pow",
         "powf",
+        "pownbf16",
         "remainder",
         "remainderbf16",
         "remainderf",
