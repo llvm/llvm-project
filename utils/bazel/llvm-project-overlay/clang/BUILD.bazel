@@ -3252,9 +3252,11 @@ cc_library(
         ":MLIRCIRTypeConstraintsIncGen",
         ":cir_dialect",
         "//llvm:Support",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:OpenACCDialect",
         "//mlir:OpenACCOpsIncGen",
+        "//mlir:OpenACCUtils",
     ],
 )
 
