@@ -854,3 +854,21 @@ define i1 @ssub_negative_minus_negative_constant(i64 %x) {
   %ovf = extractvalue { i64, i1 } %op, 1
   ret i1 %ovf
 }
+
+define i8 @low_bit() {
+; CHECK-LABEL: @low_bit(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[V:%.*]] = and i8 undef, -128
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[STABLE:%.*]] = freeze i8 [[TMP0]]
+; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[STABLE]], 1
+; CHECK-NEXT:    ret i8 [[LOW]]
+;
+entry:
+  %v = and i8 undef, -128
+  %pair = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %v, i8 %v)
+  %r = extractvalue { i8, i1 } %pair, 0
+  %stable = freeze i8 %r
+  %low = and i8 %stable, 1
+  ret i8 %low
+}
