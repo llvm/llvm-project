@@ -64,11 +64,9 @@ Defined::Defined(StringRef name, InputFile *file, InputSection *isec,
       interposable(interposable), weakDefCanBeHidden(isWeakDefCanBeHidden),
       cold(cold), branchExtensionThunk(false), weakDef(isWeakDef),
       external(isExternal), originalIsec(isec), value(value), size(size) {
-  if (isec && !deferIsecRegistration)
+  if (isec)
     registerWithIsec();
 }
-
-bool Defined::deferIsecRegistration = false;
 
 void Defined::registerWithIsec() {
   InputSection *isec = originalIsec;
