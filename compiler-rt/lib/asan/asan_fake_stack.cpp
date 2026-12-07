@@ -113,7 +113,7 @@ ALWAYS_INLINE USED
     FakeFrame* FakeStack::Allocate(uptr stack_size_log, uptr class_id,
                                    uptr real_stack) {
   CHECK_LT(class_id, kNumberOfSizeClasses);
-  if (needs_gc_)
+  if (UNLIKELY(needs_gc_))
     GC(real_stack);
   uptr& hint_position = hint_position_[class_id];
   const int num_iter = NumberOfFrames(stack_size_log, class_id);
@@ -276,11 +276,11 @@ static FakeStack* GetFakeStackFastAlways() {
 
 static ALWAYS_INLINE uptr OnMalloc(uptr class_id, uptr size) {
   FakeStack* fs = GetFakeStackFast();
-  if (!fs)
+  if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
       fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
-  if (!ff)
+  if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
   SetShadow(ptr, size, class_id, 0);
@@ -289,11 +289,11 @@ static ALWAYS_INLINE uptr OnMalloc(uptr class_id, uptr size) {
 
 static ALWAYS_INLINE uptr OnMallocAlways(uptr class_id, uptr size) {
   FakeStack* fs = GetFakeStackFastAlways();
-  if (!fs)
+  if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
       fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
-  if (!ff)
+  if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
   SetShadow(ptr, size, class_id, 0);
