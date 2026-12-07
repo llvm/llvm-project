@@ -31640,7 +31640,7 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::URem || Op == Instruction::Shl ||
       Op == Instruction::LShr || Op == Instruction::AShr ||
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
-      Op == Instruction::SExt)
+      Op == Instruction::SExt || Op == Instruction::ExtractElement)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
