@@ -554,6 +554,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Attribute Changes in Clang
 
+- Clang now supports `[[gnu::structural_type]]`
+  (and `__attribute__((structural_type))`), which exempt a class from the C++20
+  requirement that every base and non-static data member of a structural type
+  is public. Other structural-type rules are unchanged. This is the compiler
+  support for [P3861R1](https://wg21.link/p3861r1).
+
 - Clang now properly propagates attributes on class and variable templates to their redeclarations, which will result in redeclarations not interfering with diagnostics. (#GH209812)
 
 - Clang now recognizes the `[[gnu::flag_enum]]` attribute and treats it equivalent to `[[clang::flag_enum]]`
