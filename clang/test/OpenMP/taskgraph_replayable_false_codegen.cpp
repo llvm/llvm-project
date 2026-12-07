@@ -149,4 +149,140 @@ void taskwait_replayable_false() {
   }
 }
 
+// --- target -----------------------------------------------------------------
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}target_defaultv
+void target_default() {
+  int x = 0;
+  // CHECK: call i32 @__kmpc_taskgraph_target(
+  // CHECK-NOT: call i32 @__tgt_target_kernel(
+#pragma omp taskgraph
+  {
+#pragma omp target map(tofrom : x)
+    { x++; }
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}target_replayable_falsev
+void target_replayable_false() {
+  int x = 0;
+  // CHECK: call i32 @__tgt_target_kernel(
+  // CHECK-NOT: call i32 @__kmpc_taskgraph_target(
+#pragma omp taskgraph
+  {
+#pragma omp target map(tofrom : x) replayable(false)
+    { x++; }
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}target_replayable_dyni
+void target_replayable_dyn(int c) {
+  int x = 0;
+  // CHECK: br i1
+  // CHECK-DAG: call i32 @__kmpc_taskgraph_target(
+  // CHECK-DAG: call i32 @__tgt_target_kernel(
+#pragma omp taskgraph
+  {
+#pragma omp target map(tofrom : x) replayable(c)
+    { x++; }
+  }
+}
+
+// A recorded target forwards its dependences to __kmpc_taskgraph_target, which
+// satisfies them synchronously, so it needs no hidden helper task.  One that
+// opts out needs the helper task back: it takes the ordinary launch path, where
+// the depend clause has nothing else to satisfy it.
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}target_depend_defaultv
+void target_depend_default() {
+  int x = 0, d = 0;
+  // CHECK-NOT: @__kmpc_omp_task_alloc(
+  // CHECK: call i32 @__kmpc_taskgraph_target(ptr {{[^,]*}}, i32 {{[^,]*}}, i32 1, ptr
+#pragma omp taskgraph
+  {
+#pragma omp target map(tofrom : x) depend(inout : d)
+    { x++; }
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}target_depend_replayable_falsev
+void target_depend_replayable_false() {
+  int x = 0, d = 0;
+  // CHECK: call ptr @__kmpc_omp_task_alloc(
+  // CHECK: call void @__kmpc_omp_taskwait_deps_51(
+  // CHECK-NOT: call i32 @__kmpc_taskgraph_target(
+#pragma omp taskgraph
+  {
+#pragma omp target map(tofrom : x) depend(inout : d) replayable(false)
+    { x++; }
+  }
+}
+
+// --- target enter/exit data, target update ----------------------------------
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}enter_data_defaultv
+void enter_data_default() {
+  int x = 0;
+  // CHECK: call void @__kmpc_taskgraph_target_enter_data(
+  // CHECK-NOT: call void @__tgt_target_data_begin_mapper(
+#pragma omp taskgraph
+  {
+#pragma omp target enter data map(to : x)
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}enter_data_replayable_falsev
+void enter_data_replayable_false() {
+  int x = 0;
+  // CHECK: call void @__tgt_target_data_begin_mapper(
+  // CHECK-NOT: call void @__kmpc_taskgraph_target_enter_data(
+#pragma omp taskgraph
+  {
+#pragma omp target enter data map(to : x) replayable(false)
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}exit_data_defaultv
+void exit_data_default() {
+  int x = 0;
+  // CHECK: call void @__kmpc_taskgraph_target_exit_data(
+  // CHECK-NOT: call void @__tgt_target_data_end_mapper(
+#pragma omp taskgraph
+  {
+#pragma omp target exit data map(from : x)
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}exit_data_replayable_falsev
+void exit_data_replayable_false() {
+  int x = 0;
+  // CHECK: call void @__tgt_target_data_end_mapper(
+  // CHECK-NOT: call void @__kmpc_taskgraph_target_exit_data(
+#pragma omp taskgraph
+  {
+#pragma omp target exit data map(from : x) replayable(false)
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}update_defaultv
+void update_default() {
+  int x = 0;
+  // CHECK: call void @__kmpc_taskgraph_target_update(
+  // CHECK-NOT: call void @__tgt_target_data_update_mapper(
+#pragma omp taskgraph
+  {
+#pragma omp target update to(x)
+  }
+}
+
+// CHECK-LABEL: define {{.*}} @_Z{{[0-9]+}}update_replayable_falsev
+void update_replayable_false() {
+  int x = 0;
+  // CHECK: call void @__tgt_target_data_update_mapper(
+  // CHECK-NOT: call void @__kmpc_taskgraph_target_update(
+#pragma omp taskgraph
+  {
+#pragma omp target update to(x) replayable(false)
+  }
+}
+
 #endif

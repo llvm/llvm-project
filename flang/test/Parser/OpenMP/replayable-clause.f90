@@ -58,3 +58,51 @@ end
 !PARSE-TREE: | | LiteralConstant -> LogicalLiteralConstant
 !PARSE-TREE: | | | bool = 'false'
 !PARSE-TREE: | Flags = {}
+
+
+! The compound target directives take the clause too.
+subroutine f03(x)
+  implicit none
+  integer :: x
+  !$omp target teams map(tofrom: x) replayable(.true.)
+  x = x + 1
+  !$omp end target teams
+end
+
+!UNPARSE: SUBROUTINE f03 (x)
+!UNPARSE:  IMPLICIT NONE
+!UNPARSE:  INTEGER x
+!UNPARSE: !$OMP TARGET TEAMS MAP(TOFROM: x) REPLAYABLE(.true._4)
+!UNPARSE: !$OMP END TARGET TEAMS
+!UNPARSE: END SUBROUTINE
+
+!PARSE-TREE: ExecutionPartConstruct -> ExecutableConstruct -> OpenMPConstruct -> OmpBlockConstruct
+!PARSE-TREE: | OmpBeginDirective
+!PARSE-TREE: | | OmpDirectiveName -> llvm::omp::Directive = target teams
+!PARSE-TREE: | | OmpClauseList -> OmpClause -> Map -> OmpMapClause
+!PARSE-TREE: | | OmpClause -> Replayable -> OmpReplayableClause -> Scalar -> Logical -> Constant -> Expr = '.true._4'
+!PARSE-TREE: | | | LiteralConstant -> LogicalLiteralConstant
+!PARSE-TREE: | | | | bool = 'true'
+!PARSE-TREE: | | Flags = {}
+
+
+subroutine f04(x, n)
+  implicit none
+  integer :: n, i
+  integer :: x(n)
+  !$omp target teams distribute parallel do map(tofrom: x) replayable
+  do i = 1, n
+    x(i) = x(i) + 1
+  end do
+end
+
+!UNPARSE: SUBROUTINE f04 (x, n)
+!UNPARSE: !$OMP TARGET TEAMS DISTRIBUTE PARALLEL DO MAP(TOFROM: x) REPLAYABLE
+!UNPARSE: END SUBROUTINE
+
+!PARSE-TREE: ExecutionPartConstruct -> ExecutableConstruct -> OpenMPConstruct -> OpenMPLoopConstruct
+!PARSE-TREE: | OmpBeginDirective
+!PARSE-TREE: | | OmpDirectiveName -> llvm::omp::Directive = target teams distribute parallel do
+!PARSE-TREE: | | OmpClauseList -> OmpClause -> Map -> OmpMapClause
+!PARSE-TREE: | | OmpClause -> Replayable ->
+!PARSE-TREE: | | Flags = {}
