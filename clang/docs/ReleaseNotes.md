@@ -1697,11 +1697,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA/HIP Language Changes
 
-- HIP compilations now add the `include/libhipcxx` directory from the selected
-  ROCm installation to the header search path when it exists. This allows
-  libhipcxx headers to be included with paths such as `<cuda/std/atomic>`.
-  The `-nogpuinc` option disables this path together with the other HIP include
-  paths.
+- HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
+  ROCm installation when those directories exist. This allows headers such
+  as `<cuda/std/atomic>` to be found in either layout. Use `-nogpuinc` to omit
+  these SDK search paths.
 
 - Clang now rejects RTTI operations (`typeid` and `dynamic_cast`) in HIP and
   CUDA device code. Previously these were silently ignored, potentially causing
