@@ -34,7 +34,13 @@ public:
 };
 
 ModulePass *createPISALegalizeCallsLegacyPass();
-ModulePass *createPISAVerifierPass();
+
+class PISAVerifierPass : public RequiredPassInfoMixin<PISAVerifierPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
+ModulePass *createPISAVerifierLegacyPass();
 
 class PISAKernelByValArgsLoweringPass
     : public RequiredPassInfoMixin<PISAKernelByValArgsLoweringPass> {
@@ -82,7 +88,7 @@ void initializePISAPreLegalizerCombinerPass(PassRegistry &);
 void initializePISAPropagateNullPointersPass(PassRegistry &);
 void initializePISAReplaceIntrinsicsPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
-void initializePISAVerifierPass(PassRegistry &);
+void initializePISAVerifierLegacyPass(PassRegistry &);
 void initializePISALayoutPass(PassRegistry &);
 
 namespace PISA {

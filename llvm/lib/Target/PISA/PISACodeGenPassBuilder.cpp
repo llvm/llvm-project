@@ -72,7 +72,8 @@ protected:
 } // namespace
 
 void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAVerifierPass
+  flushFPMsToMPM(PMW);
+  addModulePass(PISAVerifierPass(), PMW);
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation

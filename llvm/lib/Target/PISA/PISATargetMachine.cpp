@@ -59,7 +59,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAReplaceIntrinsicsPass(PR);
   initializePISAPropagateNullPointersPass(PR);
   initializePISACacheHintSelectorPass(PR);
-  initializePISAVerifierPass(PR);
+  initializePISAVerifierLegacyPass(PR);
   initializePISAOptimizeRedundantCopiesPass(PR);
   initializePISAOptimizeSubregAccessPass(PR);
   initializePISAInsertLifetimeStartPass(PR);
@@ -190,7 +190,7 @@ public:
 } // namespace
 
 void PISAPassConfig::addIRPasses() {
-  addPass(createPISAVerifierPass());
+  addPass(createPISAVerifierLegacyPass());
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation
