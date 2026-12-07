@@ -416,14 +416,12 @@ private:
 
 #if defined(__OpenBSD__)
 void PlatformFutexWait(int* addr, int expect) {
-  constexpr int WAIT = 0;
-  futex(reinterpret_cast<volatile uint32_t*>(addr), WAIT, expect, NULL, NULL);
+  futex(reinterpret_cast<volatile uint32_t*>(addr), FUTEX_WAIT, expect, NULL, NULL);
   __tsan_acquire(addr);
 }
 void PlatformFutexWake(int* addr) {
-  constexpr int WAKE = 1;
   __tsan_release(addr);
-  futex(reinterpret_cast<volatile uint32_t*>(addr), WAKE, INT_MAX, NULL, NULL);
+  futex(reinterpret_cast<volatile uint32_t*>(addr), FUTEX_WAKE, INT_MAX, NULL, NULL);
 }
 #elif defined(__linux__) && (defined(SYS_futex) || defined(SYS_futex_time64))
 // On 32-bit architectures with 64-bit time_t, SYS_futex is replaced by SYS_futex_time64.
