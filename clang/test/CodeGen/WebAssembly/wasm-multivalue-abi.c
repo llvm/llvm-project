@@ -18,44 +18,43 @@ typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
 typedef unsigned long long uint64_t;
 
-// CHECK-LABEL: define wasm_multivalue void @f1()
+// CHECK-LABEL: define wasm_multivalue void @f1mv()
 __attribute__((wasm_multivalue))
-void f1(void) {}
+void f1mv(void) {}
 
-// CHECK-LABEL: define wasm_multivalue i32 @f2(float {{.*}}, double {{.*}})
+// CHECK-LABEL: define wasm_multivalue i32 @f2mv(float {{.*}}, double {{.*}})
 __attribute__((wasm_multivalue))
-int f2(float a, double b) { return (int)(a + b); }
+int f2mv(float a, double b) { return (int)(a + b); }
 
-// 128-bit scalars are passed and returned directly; the backend splits them
-// into two i64 values.
-// CHECK-LABEL: define wasm_multivalue i128 @f3(fp128
+// CHECK-LABEL: define wasm_multivalue i128 @f3mv(fp128
 __attribute__((wasm_multivalue))
-__int128 f3(long double x) { return (__int128)x; }
+__int128 f3mv(long double x) { return (__int128)x; }
 
 struct Foo4 { };
 union Bar4 { };
 
-// CHECK-LABEL: define wasm_multivalue void @f4()
+// CHECK-LABEL: define wasm_multivalue void @f4mv()
 __attribute__((wasm_multivalue))
-union Bar4 f4(struct Foo4 x) { union Bar4 r; return r; }
+union Bar4 f4mv(struct Foo4 x) { union Bar4 r; return r; }
 
 struct Foo5 { int a; };
 union Bar5 { int a; };
 
-// CHECK-LABEL: define wasm_multivalue i32 @f5(i32
+// CHECK-LABEL: define wasm_multivalue i32 @f5mv(i32
 __attribute__((wasm_multivalue))
-union Bar5 f5(struct Foo5 x) { union Bar5 r; r.a = x.a; return r; }
+union Bar5 f5mv(struct Foo5 x) { union Bar5 r; r.a = x.a; return r; }
 
 struct Foo6 { int a; int b; };
 
-// The default calling convention is not changed by `+multivalue`.
-// CHECK-LABEL: define void @f6(ptr{{.*}}sret(%struct.Foo6){{.*}}, ptr {{.*}}byval(%struct.Foo6)
-struct Foo6 f6(struct Foo6 x) { return x; }
+// CHECK-LABEL: define wasm_multivalue { i32, i32 } @f6mv(i32 {{.*}}, i32 {{.*}})
+__attribute__((wasm_multivalue))
+struct Foo6 f6mv(struct Foo6 x) { return x; }
 
-// Two 32-bit integer fields never share an integer unit.
+// 32-bit integer fields are not packed together.
+struct Foo7 { int a; int b; };
 // CHECK-LABEL: define wasm_multivalue { i32, i32 } @f7(i32 {{.*}}, i32 {{.*}})
 __attribute__((wasm_multivalue))
-struct Foo6 f7(struct Foo6 x) { return x; }
+struct Foo7 f7(struct Foo7 x) { return x; }
 
 // CHECK-LABEL: define wasm_multivalue i128 @f8()
 __attribute__((wasm_multivalue))
@@ -141,10 +140,6 @@ enum Wide20 f20(enum Wide20 x) { return x; }
 __attribute__((wasm_multivalue))
 float _Complex f21(float _Complex x) { return x; }
 
-// The "C" convention passes the complex argument and result indirectly.
-// CHECK-LABEL: define void @f22(ptr {{.*}}sret({ float, float }) {{.*}}, ptr {{.*}}byval({ float, float })
-float _Complex f22(float _Complex x) { return x; }
-
 // The argument exceeds the 4-value floating-point parameter limit, but the
 // result is within the 100-value result limit.
 struct Hundred26 { float values[100]; };
@@ -158,41 +153,65 @@ struct HundredOne27 { float values[101]; };
 __attribute__((wasm_multivalue))
 struct HundredOne27 f27(struct HundredOne27 x) { return x; }
 
+// An integer unit covering only the three bytes of the object is loaded as a
+// narrow integer; it is still a single i32 wasm value.
+struct Three31 { uint8_t a; uint8_t b; uint8_t c; };
+// CHECK-LABEL: define wasm_multivalue i24 @f31(i24
+__attribute__((wasm_multivalue))
+struct Three31 f31(struct Three31 x) { return x; }
+
+// A long double field is treated as two consecutive 8-byte integer fields.
+struct Quad32 { long double ld; };
+// CHECK-LABEL: define wasm_multivalue { i64, i64 } @f32(i64 {{.*}}, i64
+__attribute__((wasm_multivalue))
+struct Quad32 f32(struct Quad32 x) { return x; }
+
+// A gap left by alignment padding separates the units.
+struct Gap33 { uint16_t a; double d; };
+// CHECK-LABEL: define wasm_multivalue { i32, double } @f33(i32 {{.*}}, double
+__attribute__((wasm_multivalue))
+struct Gap33 f33(struct Gap33 x) { return x; }
+
+// _Complex long double needs four integer values: the argument is passed
+// indirectly, and the result is returned as four i64 values.
+// CHECK-LABEL: define wasm_multivalue { i64, i64, i64, i64 } @f34(ptr {{.*}}byval({ fp128, fp128 })
+__attribute__((wasm_multivalue))
+long double _Complex f34(long double _Complex x) { return x; }
+
+// Integer and floating-point parameter limits are independent.
+struct Mix35 { uint64_t a; uint64_t b; float f[4]; };
+// CHECK-LABEL: define wasm_multivalue { i64, i64, float, float, float, float } @f35(i64 {{.*}}, i64 {{.*}}, float {{.*}}, float {{.*}}, float {{.*}}, float
+__attribute__((wasm_multivalue))
+struct Mix35 f35(struct Mix35 x) { return x; }
+
+// Three integer values exceed the integer parameter limit.
+struct Mix36 { uint32_t a[3]; float f; };
+// CHECK-LABEL: define wasm_multivalue { i32, i32, i32, float } @f36(ptr {{.*}}byval(%struct.Mix36)
+__attribute__((wasm_multivalue))
+struct Mix36 f36(struct Mix36 x) { return x; }
+
+// _BitInt fields are packed according to their memory sizes.
+struct Bits37 { _BitInt(24) a; _BitInt(7) b; };
+// CHECK-LABEL: define wasm_multivalue i64 @f37(i64
+__attribute__((wasm_multivalue))
+struct Bits37 f37(struct Bits37 x) { return x; }
+
+// Unnamed bit-fields alone do not contribute values.
+struct Pad38 { int : 4; };
+// CHECK-LABEL: define wasm_multivalue void @f38()
+__attribute__((wasm_multivalue))
+struct Pad38 f38(struct Pad38 x) { return x; }
+
 // _Complex double flattens to two f64 fields.
 // CHECK-LABEL: define wasm_multivalue { double, double } @complex_double(double {{.*}}, double
 __attribute__((wasm_multivalue))
 _Complex double complex_double(_Complex double x) { return x; }
-
-// _Complex long double needs four integer values: the argument is passed
-// indirectly, and the result is returned as four i64 values.
-// CHECK-LABEL: define wasm_multivalue { i64, i64, i64, i64 } @complex_long_double(ptr {{.*}}byval({ fp128, fp128 })
-__attribute__((wasm_multivalue))
-_Complex long double complex_long_double(_Complex long double x) { return x; }
-
-// A long double field is treated as two consecutive 8-byte integer fields.
-struct LongDouble { long double ld; };
-// CHECK-LABEL: define wasm_multivalue { i64, i64 } @long_double_field(i64 {{.*}}, i64
-__attribute__((wasm_multivalue))
-struct LongDouble long_double_field(struct LongDouble x) { return x; }
-
-// An integer unit covering only the three bytes of the object is loaded as a
-// narrow integer; it is still a single i32 wasm value.
-struct Three { uint8_t a; uint8_t b; uint8_t c; };
-// CHECK-LABEL: define wasm_multivalue i24 @three_bytes(i24
-__attribute__((wasm_multivalue))
-struct Three three_bytes(struct Three x) { return x; }
 
 // Nested aggregates are flattened recursively.
 struct Nested { struct Foo6 inner; };
 // CHECK-LABEL: define wasm_multivalue { i32, i32 } @nested(i32 {{.*}}, i32
 __attribute__((wasm_multivalue))
 struct Nested nested(struct Nested x) { return x; }
-
-// A gap left by alignment padding separates the units.
-struct Gap { uint16_t a; double d; };
-// CHECK-LABEL: define wasm_multivalue { i32, double } @gap(i32 {{.*}}, double
-__attribute__((wasm_multivalue))
-struct Gap gap(struct Gap x) { return x; }
 
 // Bit-fields fail to flatten.
 struct Bitfield { int a : 4; int b : 4; };

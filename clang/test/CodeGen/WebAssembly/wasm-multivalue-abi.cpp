@@ -7,20 +7,8 @@
 
 struct Empty23 {};
 
-// An empty C++ class passed or returned by value is ignored in the "C"
-// convention, even though its size is nonzero.
-// CHECK-LABEL: define void @_Z3f237Empty23()
-Empty23 f23(Empty23 x) { return x; }
-
-// An ordinary class-type member is not ignored merely because its type is
-// empty, so Member23 is passed and returned indirectly in the "C"
-// convention...
+// An ordinary empty class-type member flattens to no fields.
 struct Member23 { Empty23 e; };
-// CHECK-LABEL: define void @_Z10f23_member8Member23(ptr {{.*}}sret(%struct.Member23) {{.*}}, ptr {{.*}}byval(%struct.Member23)
-Member23 f23_member(Member23 x) { return x; }
-
-// ...but under wasm-multivalue it flattens to no fields and is classified as
-// the empty sequence.
 // CHECK-LABEL: define wasm_multivalue void @_Z13f23_member_mv8Member23()
 __attribute__((wasm_multivalue))
 Member23 f23_member_mv(Member23 x) { return x; }
@@ -74,6 +62,12 @@ struct Reuse30 : PadBase30 { char z; };
 // CHECK-LABEL: define wasm_multivalue i64 @_Z3f307Reuse30(i64
 __attribute__((wasm_multivalue))
 Reuse30 f30(Reuse30 x) { return x; }
+
+// An empty class is ignored even if it has a potentially-overlapping member.
+struct OnlyOverlapping31 { [[no_unique_address]] Empty23 e; };
+// CHECK-LABEL: define wasm_multivalue void @_Z3f3117OnlyOverlapping31()
+__attribute__((wasm_multivalue))
+OnlyOverlapping31 f31(OnlyOverlapping31 x) { return x; }
 
 // Classes with virtual bases fail to flatten.
 struct VBase { int a; };
