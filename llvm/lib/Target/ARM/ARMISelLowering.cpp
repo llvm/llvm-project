@@ -4657,38 +4657,48 @@ SDValue ARMTargetLowering::getARMCmp(SDValue LHS, SDValue RHS, ISD::CondCode CC,
 
   if (ConstantSDNode *RHSC = dyn_cast<ConstantSDNode>(RHS.getNode())) {
     unsigned C = RHSC->getZExtValue();
-    if (!isLegalICmpImmediate((int32_t)C)) {
-      // Constant does not fit, try adjusting it by one.
-      switch (CC) {
-      default: break;
-      case ISD::SETLT:
-      case ISD::SETGE:
-        if (C != 0x80000000 && isLegalICmpImmediate(C-1)) {
-          CC = (CC == ISD::SETLT) ? ISD::SETLE : ISD::SETGT;
-          RHS = DAG.getConstant(C - 1, dl, MVT::i32);
-        }
-        break;
-      case ISD::SETULT:
-      case ISD::SETUGE:
-        if (C != 0 && isLegalICmpImmediate(C-1)) {
-          CC = (CC == ISD::SETULT) ? ISD::SETULE : ISD::SETUGT;
-          RHS = DAG.getConstant(C - 1, dl, MVT::i32);
-        }
-        break;
-      case ISD::SETLE:
-      case ISD::SETGT:
-        if (C != 0x7fffffff && isLegalICmpImmediate(C+1)) {
-          CC = (CC == ISD::SETLE) ? ISD::SETLT : ISD::SETGE;
-          RHS = DAG.getConstant(C + 1, dl, MVT::i32);
-        }
-        break;
-      case ISD::SETULE:
-      case ISD::SETUGT:
-        if (C != 0xffffffff && isLegalICmpImmediate(C+1)) {
-          CC = (CC == ISD::SETULE) ? ISD::SETULT : ISD::SETUGE;
-          RHS = DAG.getConstant(C + 1, dl, MVT::i32);
-        }
-        break;
+    // Check if constant can be adjusted by 1.
+    unsigned AltC = 0;
+    ISD::CondCode AltCC = ISD::SETCC_INVALID;
+    switch (CC) {
+    default:
+      break;
+    case ISD::SETLT:
+    case ISD::SETGE:
+      if (C != 0x80000000) {
+        AltCC = (CC == ISD::SETLT) ? ISD::SETLE : ISD::SETGT;
+        AltC = C - 1;
+      }
+      break;
+    case ISD::SETULT:
+    case ISD::SETUGE:
+      if (C != 0) {
+        AltCC = (CC == ISD::SETULT) ? ISD::SETULE : ISD::SETUGT;
+        AltC = C - 1;
+      }
+      break;
+    case ISD::SETLE:
+    case ISD::SETGT:
+      if (C != 0x7fffffff) {
+        AltCC = (CC == ISD::SETLE) ? ISD::SETLT : ISD::SETGE;
+        AltC = C + 1;
+      }
+      break;
+    case ISD::SETULE:
+    case ISD::SETUGT:
+      if (C != 0xffffffff) {
+        AltCC = (CC == ISD::SETULE) ? ISD::SETULT : ISD::SETUGE;
+        AltC = C + 1;
+      }
+      break;
+    }
+    if (AltCC != ISD::SETCC_INVALID) {
+      // Prefer the constant with smaller cost. If both immediates are
+      // illegal, break ties with the constant materialization cost only
+      // if the constant is not already materialized by another instruction.
+      if (hasLowerICmpImmediateCost(AltC, C, RHS.hasOneUse())) {
+        CC = AltCC;
+        RHS = DAG.getConstant(AltC, dl, MVT::i32);
       }
     }
   }
@@ -20201,6 +20211,69 @@ bool ARMTargetLowering::isLegalAddressingMode(const DataLayout &DL,
     }
   }
   return true;
+}
+
+/// Get the effective cost of an immediate, used to prefer smaller encodings
+/// or avoid implicit barrel shifter usage.
+unsigned ARMTargetLowering::getICmpImmediateCost(uint32_t Imm) const {
+  // CMP of a single byte always has lowest cost due to direct Thumb encoding.
+  if (Imm <= 255)
+    return 0;
+
+  // Thumb2 and ARM modes can use CMN for negative immediates.
+  if (!Subtarget->isThumb()) {
+    // CMN of a single byte is the same cost as CMP.
+    if (Imm >= -(uint32_t)255)
+      return 0;
+    // Increased cost for barrel shifter usage.
+    if (ARM_AM::getSOImmVal(Imm) != -1 || ARM_AM::getSOImmVal(-Imm) != -1)
+      return 1;
+  } else {
+    // Increased cost for CMN of a value between 1-7 (larger encoding, but
+    // may be converted to three-operand ADDS).
+    if (Imm >= -(uint32_t)7)
+      return 1;
+    // Increased cost for CMN of a value between 8-255 (larger encoding, but
+    // may be converted to two-operand ADDS).
+    if (Imm >= -(uint32_t)255)
+      return 2;
+    if (Subtarget->hasThumb2()) {
+      // Increased cost for splat immediate (always larger encoding).
+      if (ARM_AM::getT2SOImmValSplatVal(Imm) != -1 ||
+          ARM_AM::getT2SOImmValSplatVal(-Imm) != -1)
+        return 3;
+      // Further increased cost for rotated immediate (takes penalty cycle for
+      // barrel shifter usage on some architectures like Cortex-M33).
+      if (ARM_AM::getT2SOImmValRotateVal(Imm) != -1 ||
+          ARM_AM::getT2SOImmValRotateVal(-Imm) != -1)
+        return 4;
+    }
+  }
+  // Not a valid immediate.
+  return UINT_MAX;
+}
+
+/// Returns true if Imm1 has a lower icmp immediate cost than Imm2.
+/// If neither immediate is legal and TieBreak is true, breaks ties
+/// with the lower ConstantMaterializationCost between the immediates.
+bool ARMTargetLowering::hasLowerICmpImmediateCost(uint32_t Imm1, uint32_t Imm2,
+                                                  bool TieBreak) const {
+  unsigned Cost1 = getICmpImmediateCost(Imm1);
+  unsigned Cost2 = getICmpImmediateCost(Imm2);
+
+  // If not breaking ties or at least one immediate is legal, compare the
+  // costs directly.
+  if (!TieBreak || Cost1 != UINT_MAX || Cost2 != UINT_MAX)
+    return Cost1 < Cost2;
+
+  // Compare the constant materialization costs, after choosing the better of
+  // each immediate and its negation.
+  if (HasLowerConstantMaterializationCost(-Imm1, Imm1, Subtarget))
+    Imm1 = -Imm1;
+  if (HasLowerConstantMaterializationCost(-Imm2, Imm2, Subtarget))
+    Imm2 = -Imm2;
+
+  return HasLowerConstantMaterializationCost(Imm1, Imm2, Subtarget);
 }
 
 /// isLegalICmpImmediate - Return true if the specified immediate is legal
