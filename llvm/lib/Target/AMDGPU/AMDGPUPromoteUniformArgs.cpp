@@ -44,8 +44,10 @@ STATISTIC(NumPromotedInRegFuncs,
 static bool canPromoteArgToInReg(const Argument &A) {
   if (A.hasInRegAttr())
     return false;
-  // inreg is mutually exclusive with byval, inalloca, preallocated, byref,
-  // sret, and nest. The first five are covered by hasPointeeInMemoryValueAttr.
+  // The verifier rejects inreg together with byval, inalloca, preallocated,
+  // byref, and nest. It allows inreg with sret, but sret is left unpromoted to
+  // stay conservative. hasPointeeInMemoryValueAttr covers byval, inalloca,
+  // preallocated, byref, and sret.
   if (A.hasPointeeInMemoryValueAttr() || A.hasNestAttr())
     return false;
   return true;

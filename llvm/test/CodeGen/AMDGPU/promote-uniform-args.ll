@@ -1068,7 +1068,8 @@ define amdgpu_kernel void @k_assume_cast(ptr %p) {
 }
 
 ; A call site may carry parameter attributes the callee's declaration does not.
-; inreg is mutually exclusive with them
+; inreg cannot be combined with byval or nest. sret is allowed with inreg, but
+; is left unpromoted to stay conservative.
 
 define internal fastcc void @callee_cs_byval(ptr %p) {
 ; CHECK-LABEL: define internal fastcc void @callee_cs_byval(
