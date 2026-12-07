@@ -1162,22 +1162,24 @@ static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
 void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
-  // The target triple is attached to the module as the "cir.triple"
-  // attribute. If it is absent (e.g. a CIR module parsed from text without a
-  // triple) we cannot determine the ABI and must skip the pass.
-  auto tripleAttr = mlir::dyn_cast_if_present<mlir::StringAttr>(
-      mod->getAttr(cir::CIRDialect::getTripleAttrName()));
-  if (!tripleAttr) {
-    mod.emitError("Module has no target triple");
+  // The triple selects the ABI, so it is only needed if there is EH to lower.
+  std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
+  if (!triple) {
+    mlir::WalkResult result = mod.walk([](cir::EhInitiateOp op) {
+      op.emitOpError() << "requires a '" << cir::CIRDialect::getTripleAttrName()
+                       << "' module attribute";
+      return mlir::WalkResult::interrupt();
+    });
+    if (result.wasInterrupted())
+      signalPassFailure();
     return;
   }
 
   // Select the ABI-specific lowering handler from the triple. The Microsoft
   // C++ ABI targets a Windows MSVC environment; everything else uses Itanium.
   // Extend this when Microsoft ABI lowering is added.
-  llvm::Triple triple(tripleAttr.getValue());
   std::unique_ptr<EHABILowering> lowering;
-  if (triple.isWindowsMSVCEnvironment()) {
+  if (triple->isWindowsMSVCEnvironment()) {
     mod.emitError(
         "EH ABI lowering is not yet implemented for the Microsoft ABI");
     return signalPassFailure();

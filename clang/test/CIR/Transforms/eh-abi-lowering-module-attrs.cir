@@ -1,0 +1,29 @@
+// RUN: cir-opt %s -cir-eh-abi-lowering -verify-diagnostics -split-input-file
+// RUN: not cir-opt %s -cir-eh-abi-lowering -split-input-file 2>/dev/null \
+// RUN:   | FileCheck %s --implicit-check-not=cir.func
+
+// Missing cir.triple with EH ops.
+
+module {
+  cir.func private @_Z8mayThrowv()
+  cir.func @missing_triple_eh() {
+    cir.try_call @_Z8mayThrowv() ^bb1, ^bb2 : () -> ()
+  ^bb1:
+    cir.return
+  ^bb2:
+    // expected-error @below {{'cir.eh.initiate' op requires a 'cir.triple' module attribute}}
+    %0 = cir.eh.initiate cleanup : !cir.eh_token
+    cir.resume %0 : !cir.eh_token
+  }
+}
+
+// -----
+
+// Missing cir.triple without EH ops is not diagnosed.
+
+module {
+  // CHECK-LABEL: cir.func @missing_triple_no_eh(
+  cir.func @missing_triple_no_eh() {
+    cir.return
+  }
+}
