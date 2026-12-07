@@ -1587,7 +1587,6 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
   if (!I) return nullptr;        // Only analyze instructions.
 
   bool MadeChange = false;
-  // returns whether the last recursive call made changes
   auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum, APInt Demanded,
                               APInt &Undef) {
     auto *II = dyn_cast<IntrinsicInst>(Inst);
@@ -1595,9 +1594,7 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
     if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
       replaceOperand(*Inst, OpNum, V);
       MadeChange = true;
-      return true;
     }
-    return false;
   };
 
   APInt PoisonElts2(VWidth, 0);
@@ -2007,19 +2004,23 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
       Intrinsic::ID IID = II->getIntrinsicID();
       if (isTriviallyVectorizable(IID)) {
         APInt PoisonEltsAcc(VWidth, 0);
+        bool MadeChangePrev = MadeChange;
+        MadeChange = false;
         for (Use &Arg : II->args()) {
           unsigned OpNo = Arg.getOperandNo();
           // Scalar operands do not carry per-lane demand.
           if (isVectorIntrinsicWithScalarOpAtArg(IID, OpNo, /*TTI=*/nullptr))
             continue;
           APInt OpPoisonElts(VWidth, 0);
-          if (simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts) &&
-              II->paramHasAttr(OpNo, Attribute::NoUndef))
-            // changes may introduce poison for undemanded lanes, conservatively
-            // assume this happens and drop noundef
-            II->removeParamAttr(OpNo, Attribute::NoUndef);
+          simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts);
           PoisonEltsAcc |= OpPoisonElts;
         }
+        // Changes may introduce poison for undemanded lanes, conservatively
+        // assume this happens and drop attributes that would turn poison
+        // into UB.
+        if (MadeChange)
+          II->dropUBImplyingAttrsAndMetadata();
+        MadeChange |= MadeChangePrev;
         // A result lane is poison if any operand lane is poison, but only for
         // intrinsics that are known to propagate poison elementwise.
         if (intrinsicPropagatesPoison(IID))

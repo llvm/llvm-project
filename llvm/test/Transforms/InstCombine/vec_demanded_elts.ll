@@ -1412,3 +1412,17 @@ define i32 @smax_noundef_operand_unchanged(<4 x i32> %a0, <4 x i32> %x) {
   %e = extractelement <4 x i32> %s, i32 0
   ret i32 %e
 }
+
+; noundef on the call's return value dropped when undemanded lanes of an
+; operand are simplified
+define i32 @smax_noundef_return_operand_changed(<4 x i32> %a0) {
+; CHECK-LABEL: @smax_noundef_return_operand_changed(
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> <i32 31, i32 poison, i32 poison, i32 poison>)
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
+; CHECK-NEXT:    ret i32 [[E]]
+;
+  %s = call noundef <4 x i32> @llvm.smax.v4i32(<4 x i32> %a0, <4 x i32> splat (i32 31))
+  %v = insertelement <4 x i32> %s, i32 42, i32 2
+  %e = extractelement <4 x i32> %v, i32 0
+  ret i32 %e
+}
