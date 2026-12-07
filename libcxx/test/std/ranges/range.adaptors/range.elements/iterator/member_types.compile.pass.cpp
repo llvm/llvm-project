@@ -70,6 +70,58 @@ static_assert(std::ranges::random_access_range<Generator>);
 static_assert(std::same_as<ElementsIter<Generator>::iterator_category, //
                            std::input_iterator_tag>);
 
+struct RvalueTupleIterator {
+  using iterator_concept  = std::random_access_iterator_tag;
+  using iterator_category = std::random_access_iterator_tag;
+  using value_type        = std::tuple<int, short>;
+  using difference_type   = std::ptrdiff_t;
+
+  std::tuple<int, short>* ptr;
+
+  constexpr std::tuple<int, short>&& operator*() const { return std::move(*ptr); }
+  constexpr std::tuple<int, short>&& operator[](difference_type n) const { return std::move(ptr[n]); }
+  constexpr RvalueTupleIterator& operator++() { ++ptr; return *this; }
+  constexpr RvalueTupleIterator operator++(int) { return RvalueTupleIterator{ptr++}; }
+  constexpr RvalueTupleIterator& operator--() { --ptr; return *this; }
+  constexpr RvalueTupleIterator operator--(int) { return RvalueTupleIterator{ptr--}; }
+  constexpr RvalueTupleIterator& operator+=(difference_type n) { ptr += n; return *this; }
+  constexpr RvalueTupleIterator& operator-=(difference_type n) { ptr -= n; return *this; }
+
+  friend constexpr RvalueTupleIterator operator+(RvalueTupleIterator iter, difference_type n) {
+    return RvalueTupleIterator{iter.ptr + n};
+  }
+  friend constexpr RvalueTupleIterator operator+(difference_type n, RvalueTupleIterator iter) {
+    return iter + n;
+  }
+  friend constexpr RvalueTupleIterator operator-(RvalueTupleIterator iter, difference_type n) {
+    return RvalueTupleIterator{iter.ptr - n};
+  }
+  friend constexpr difference_type operator-(RvalueTupleIterator lhs, RvalueTupleIterator rhs) {
+    return lhs.ptr - rhs.ptr;
+  }
+  friend constexpr bool operator==(RvalueTupleIterator lhs, RvalueTupleIterator rhs) {
+    return lhs.ptr == rhs.ptr;
+  }
+  friend constexpr bool operator<(RvalueTupleIterator lhs, RvalueTupleIterator rhs) { return lhs.ptr < rhs.ptr; }
+  friend constexpr bool operator>(RvalueTupleIterator lhs, RvalueTupleIterator rhs) { return lhs.ptr > rhs.ptr; }
+  friend constexpr bool operator<=(RvalueTupleIterator lhs, RvalueTupleIterator rhs) { return lhs.ptr <= rhs.ptr; }
+  friend constexpr bool operator>= (RvalueTupleIterator lhs, RvalueTupleIterator rhs) { return lhs.ptr >= rhs.ptr; }
+};
+
+struct RvalueTupleView : std::ranges::view_base {
+  std::tuple<int, short>* ptr;
+
+  constexpr RvalueTupleView(std::tuple<int, short>* ptr = nullptr) : ptr(ptr) {}
+  constexpr RvalueTupleIterator begin() const { return RvalueTupleIterator{ptr}; }
+  constexpr RvalueTupleIterator end() const { return RvalueTupleIterator{ptr + 1}; }
+};
+
+static_assert(std::ranges::random_access_range<RvalueTupleView>);
+static_assert(std::same_as<std::ranges::range_reference_t<RvalueTupleView>, std::tuple<int, short>&&>);
+
+static_assert(std::same_as<ElementsIter<RvalueTupleView>::iterator_category, //
+                           std::random_access_iterator_tag>);
+
 // using value_type = remove_cvref_t<tuple_element_t<N, range_value_t<Base>>>;
 static_assert(std::same_as<ElementsIter<Range<std::tuple<int, long>*>, 0>::value_type, int>);
 

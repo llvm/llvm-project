@@ -139,47 +139,10 @@ private:
   _LIBCPP_NO_UNIQUE_ADDRESS _View __base_ = _View();
 };
 
-template <class, size_t>
-struct __elements_view_iterator_category_base {};
-
-template <forward_range _Base, size_t _Np>
-struct __elements_view_iterator_category_base<_Base, _Np> {
-  static consteval auto __get_iterator_category() {
-    using _Result = decltype(std::get<_Np>(*std::declval<iterator_t<_Base>>()));
-    using _Cat    = typename iterator_traits<iterator_t<_Base>>::iterator_category;
-
-    if constexpr (!is_lvalue_reference_v<_Result>) {
-      return input_iterator_tag{};
-    } else if constexpr (derived_from<_Cat, random_access_iterator_tag>) {
-      return random_access_iterator_tag{};
-    } else {
-      return _Cat{};
-    }
-  }
-
-  using iterator_category = decltype(__get_iterator_category());
-};
-
-template <input_range _View, size_t _Np>
-  requires view<_View> && __has_tuple_element<range_value_t<_View>, _Np> &&
-           __has_tuple_element<remove_reference_t<range_reference_t<_View>>, _Np> &&
-           __returnable_element<range_reference_t<_View>, _Np>
-template <bool _Const>
-class elements_view<_View, _Np>::__iterator
-    : public __elements_view_iterator_category_base<__maybe_const<_Const, _View>, _Np> {
-  friend class elements_view<_View, _Np>;
-
-  template <bool>
-  friend class __iterator;
-
-  template <bool>
-  friend class __sentinel;
-
+template <input_range _View, size_t _Np, bool _Const>
+class __elements_view_iterator_base {
+protected:
   using _Base _LIBCPP_NODEBUG = __maybe_const<_Const, _View>;
-
-  iterator_t<_Base> __current_ = iterator_t<_Base>();
-
-  constexpr explicit __iterator(iterator_t<_Base> __current) : __current_(std::move(__current)) {}
 
   static constexpr decltype(auto) __get_element(const iterator_t<_Base>& __i) {
     if constexpr (is_reference_v<range_reference_t<_Base>>) {
@@ -189,6 +152,58 @@ class elements_view<_View, _Np>::__iterator
       return static_cast<_Element>(std::get<_Np>(*__i));
     }
   }
+};
+
+template <input_range _View, size_t _Np, bool _Const>
+class __elements_view_iterator_category : public __elements_view_iterator_base<_View, _Np, _Const> {
+protected:
+  using __elements_view_iterator_base<_View, _Np, _Const>::__get_element;
+};
+
+template <forward_range _View, size_t _Np, bool _Const>
+class __elements_view_iterator_category<_View, _Np, _Const> : public __elements_view_iterator_base<_View, _Np, _Const> {
+protected:
+  using __elements_view_iterator_base<_View, _Np, _Const>::__get_element;
+
+  using _Base _LIBCPP_NODEBUG = typename __elements_view_iterator_base<_View, _Np, _Const>::_Base;
+
+  static consteval auto __get_iterator_category() {
+    using _Result = decltype(__get_element(std::declval<iterator_t<_Base>>()));
+    using _Cat    = typename iterator_traits<iterator_t<_Base>>::iterator_category;
+
+    if constexpr (!is_reference_v<_Result>) {
+      return input_iterator_tag{};
+    } else if constexpr (derived_from<_Cat, random_access_iterator_tag>) {
+      return random_access_iterator_tag{};
+    } else {
+      return _Cat{};
+    }
+  }
+
+public:
+  using iterator_category = decltype(__get_iterator_category());
+};
+
+template <input_range _View, size_t _Np>
+  requires view<_View> && __has_tuple_element<range_value_t<_View>, _Np> &&
+           __has_tuple_element<remove_reference_t<range_reference_t<_View>>, _Np> &&
+           __returnable_element<range_reference_t<_View>, _Np>
+template <bool _Const>
+class elements_view<_View, _Np>::__iterator : public __elements_view_iterator_category<_View, _Np, _Const> {
+  friend class elements_view<_View, _Np>;
+
+  template <bool>
+  friend class __iterator;
+
+  template <bool>
+  friend class __sentinel;
+
+  using __elements_view_iterator_category<_View, _Np, _Const>::__get_element;
+  using _Base _LIBCPP_NODEBUG = __elements_view_iterator_category<_View, _Np, _Const>::_Base;
+
+  iterator_t<_Base> __current_ = iterator_t<_Base>();
+
+  constexpr explicit __iterator(iterator_t<_Base> __current) : __current_(std::move(__current)) {}
 
   static consteval auto __get_iterator_concept() {
     if constexpr (random_access_range<_Base>) {
