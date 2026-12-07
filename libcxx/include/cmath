@@ -168,7 +168,7 @@ floating_point cbrt (arithmetic x);
 float          cbrtf(float x);
 long double    cbrtl(long double x);
 
-floating_point copysign (arithmetic x, arithmetic y);
+floating_point copysign (arithmetic x, arithmetic y); // constexpr since C++23
 float          copysignf(float x, float y);
 long double    copysignl(long double x, long double y);
 
