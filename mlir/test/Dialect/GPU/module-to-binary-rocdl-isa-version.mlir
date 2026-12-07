@@ -1,5 +1,5 @@
 // REQUIRES: asserts, host-supports-amdgpu
-// RUN: mlir-opt %s --gpu-module-to-binary="format=llvm toolkit=%S/Inputs/rocm" \
+// RUN: mlir-opt %s --gpu-module-to-binary="format=llvm toolkit=%S/StubInputs/rocm" \
 // RUN:   -debug-only=serialize-to-llvm -o /dev/null 2>&1 | FileCheck %s
 
 // Check the `__oclc_ISA_version` control variable in the offload LLVM IR. The
