@@ -453,12 +453,20 @@ private:
   /// off while it is absent.
   bool MayCreate = false;
 
+  /// Some map naming the range carried `present`.
+  bool RequiresPresent = false;
+
   /// An exit-data map named the range with `delete`.
   bool Deleted = false;
 
   /// Some map naming the range carried `ompx_hold`, so the reference an
   /// unbalanced graph leaves behind goes on the hold count.  Unrelated to Held.
   bool Holds = false;
+
+  /// Some map naming the range carried `close`, so under unified shared memory
+  /// the range gets device memory rather than using the host allocation.  The
+  /// range is one device copy, so one map asking is enough.
+  bool Close = false;
 
   /// The device uses the host memory directly this replay, under unified
   /// shared memory or automatic zero-copy, so there is nothing to copy.

@@ -153,8 +153,6 @@ static const char *whyNotYetSupported(int64_t ArgType) {
     return "is a pointer attachment";
   if (isPrivatised(ArgType))
     return "is privatised";
-  if (mt::isPresent(ArgType) || mt::isClose(ArgType))
-    return "carries a 'present' or 'close' modifier";
   return nullptr;
 }
 
@@ -235,12 +233,13 @@ static bool areOrdered(const TaskGraphElement &A, const TaskGraphElement &B) {
 }
 
 /// Whether \p Range uses the host memory directly when nothing has mapped it:
-/// under `unified_shared_memory` and under automatic zero-copy.  The same rule
-/// getTargetPointer applies.
+/// under `unified_shared_memory` unless a map asked for `close`, and always
+/// under automatic zero-copy.  The same rule getTargetPointer applies.
 bool TaskGraphPlanner::hostResidentIfUnmapped(const DeviceTy &Device,
                                               const TaskGraphRangeTy &Range) {
-  return Device.PM->getRequirements() &
-         (OMP_REQ_UNIFIED_SHARED_MEMORY | OMPX_REQ_AUTO_ZERO_COPY);
+  return ((Device.PM->getRequirements() & OMP_REQ_UNIFIED_SHARED_MEMORY) &&
+          !Range.Close) ||
+         (Device.PM->getRequirements() & OMPX_REQ_AUTO_ZERO_COPY);
 }
 
 /// A range's end as a void *, so that a report stream prints it as an address
@@ -255,6 +254,7 @@ void TaskGraphPlanner::reportUnresolvable(DeviceTy &Device,
   auto HDTTMap = MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
   LookupResult LR = MappingInfo.lookupMapping(HDTTMap, Range.HostBegin,
                                               static_cast<int64_t>(Range.Size));
+  const bool Contained = LR.Flags.IsContained;
   const bool Partial = LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter;
   LR.TPR.reset();
   HDTTMap.destroy();
@@ -267,6 +267,11 @@ void TaskGraphPlanner::reportUnresolvable(DeviceTy &Device,
              << ") which partially overlaps a region mapped outside the graph, "
                 "leaving it with neither a device address to share nor one it "
                 "can map without aliasing";
+    return;
+  }
+  if (Range.RequiresPresent && !Contained) {
+    REPORT() << "taskgraph requires [" << Range.HostBegin << ", "
+             << endOf(Range) << ") to be present, and it is not";
     return;
   }
   REPORT() << "taskgraph could not map " << Range.Size << " bytes for ["
@@ -341,10 +346,15 @@ void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
                     : C.Kind == ClaimKindTy::Enter ? 1
                     : C.Kind == ClaimKindTy::Exit  ? -1
                                                    : 0;
+  Merged.RequiresPresent = mt::isPresent(C.ArgType);
+  // A `present` map never creates the mapping.  Another map in the graph may,
+  // in which case the range is present by the time the `present` map runs.
   Merged.MayCreate =
-      C.Kind == ClaimKindTy::Balanced || C.Kind == ClaimKindTy::Enter;
+      (C.Kind == ClaimKindTy::Balanced || C.Kind == ClaimKindTy::Enter) &&
+      !Merged.RequiresPresent;
   Merged.Deleted = mt::isDelete(C.ArgType);
   Merged.Holds = mt::isOmpxHold(C.ArgType);
+  Merged.Close = mt::isClose(C.ArgType);
 
   char *Lo = C.Begin;
   char *Hi = C.Begin + C.Size;
@@ -362,8 +372,10 @@ void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
     Hi = std::max(Hi, R.end());
     Merged.RefDelta += R.RefDelta;
     Merged.MayCreate |= R.MayCreate;
+    Merged.RequiresPresent |= R.RequiresPresent;
     Merged.Deleted |= R.Deleted;
     Merged.Holds |= R.Holds;
+    Merged.Close |= R.Close;
     It = Ranges.erase(It);
   }
   Merged.HostBegin = Lo;
@@ -464,10 +476,15 @@ bool TaskGraphPlanner::acquireRange(DeviceTy &Device, TaskGraphRangeTy &Range,
     return true;
   }
 
-  // A range the graph does not map is left absent, and its updates are
-  // no-ops.
-  if (!Range.Size || !Range.MayCreate)
-    return true;
+  // `present` is only enforced on a range the graph does not map; one it does
+  // map is brought in here, before any of the graph runs.
+  if (!Range.Size || !Range.MayCreate) {
+    if (!Range.RequiresPresent)
+      return true; // absent, and not ours to map: its updates are no-ops.
+    HDTTMap.destroy();
+    reportUnresolvable(Device, Range);
+    return false;
+  }
 
   void *Storage = allocateRangeStorage(Device, Range);
   if (!Storage) {
