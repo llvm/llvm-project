@@ -4843,8 +4843,8 @@ void CGDebugInfo::collectVarDeclProps(const VarDecl *VD, llvm::DIFile *&Unit,
     TemplateParameters = nullptr;
   }
 
-  // Get context for static locals (that are technically globals) similar way
-  // we do for local types -- by using recorded lexical block.
+  // Get context for static locals (that are technically globals) the same way
+  // as for local types -- by using the recorded lexical block.
   if (VD->isStaticLocal()) {
     if (llvm::DIScope *S = LexicalBlockMap.lookup(VD)) {
       VDContext = S;
