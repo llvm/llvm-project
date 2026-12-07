@@ -3370,7 +3370,7 @@ static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
                                        const VFSelectionContext &Config,
                                        OptimizationRemarkEmitter *ORE) {
   VPlan &Plan = *Header->getPlan();
-  auto IsMaskableLoadOrStore = [&](VPRecipeBase &R) {
+  auto IsUnmaskableLoadOrStore = [&](VPRecipeBase &R) {
     auto *MemI = dyn_cast<VPInstruction>(&R);
     if (!MemI || !is_contained({Instruction::Load, Instruction::Store},
                                MemI->getOpcode())) {
@@ -3378,16 +3378,16 @@ static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
               match(&R, m_Intrinsic<Intrinsic::pseudoprobe>())) &&
              "legality only accepts loads, stores and pseudo probes accessing "
              "memory");
-      return true;
+      return false;
     }
     // Compressed accesses are always conditional, so they cannot be in the
     // header or latch.
-    return Config.canMaskAccess(*MemI);
+    return !Config.canMaskAccess(*MemI);
   };
   // If all loads/stores can be masked, prefer masking.
-  if (all_of(concat<VPRecipeBase>(make_range(AfterExitCond, Header->end()),
-                                  *Latch),
-             IsMaskableLoadOrStore)) {
+  if (none_of(concat<VPRecipeBase>(make_range(AfterExitCond, Header->end()),
+                                   *Latch),
+              IsUnmaskableLoadOrStore)) {
     reportVectorizationInfo(
         "Target supports masking all memory operations in early exit loop; "
         "masking with the early-exit mask",

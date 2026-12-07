@@ -403,8 +403,9 @@ void VPPredicator::convertPhisToBlends(VPBasicBlock *VPBB) {
 }
 
 void VPPredicator::run() {
-  VPBasicBlock *Header = Plan.getVectorLoopRegion()->getEntryBasicBlock();
-  VPBasicBlock *Latch = Plan.getVectorLoopRegion()->getExitingBasicBlock();
+  VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
+  VPBasicBlock *Header = LoopRegion->getEntryBasicBlock();
+  VPBasicBlock *Latch = LoopRegion->getExitingBasicBlock();
 
   // Predicate and linearize the single-entry single-exit region from Entry to
   // Exit, by default the whole loop body. A uniform branch on !AnyOf in the
