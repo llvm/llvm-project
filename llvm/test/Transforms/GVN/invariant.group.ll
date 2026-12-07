@@ -566,7 +566,7 @@ define void @reconstruct_after_lifetime_start(i1 %c1, i1 %c2, i1 %c3) {
 ; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
 ; CHECK-NEXT:    br i1 [[C3]], label %[[USE:.*]], label %[[EXIT]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    call void @foo(ptr undef)
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE]])
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -612,7 +612,7 @@ define void @reconstruct_after_store(i1 %c1, i1 %c2, i1 %c3) {
 ; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
 ; CHECK-NEXT:    br i1 [[C3]], label %[[USE:.*]], label %[[EXIT]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    call void @foo(ptr null)
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE]])
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -656,8 +656,9 @@ define void @reused_local_dep(i1 %c1, i1 %c2) {
 ; CHECK-NEXT:    br i1 [[C2]], label %[[CONSTRUCT:.*]], label %[[EXIT]]
 ; CHECK:       [[CONSTRUCT]]:
 ; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    [[VTABLE2:%.*]] = load atomic ptr, ptr [[OBJ]] unordered, align 8, !invariant.group [[META0]]
 ; CHECK-NEXT:    call void @foo(ptr [[VFN1]])
-; CHECK-NEXT:    call void @foo(ptr null)
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE2]])
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
