@@ -5,9 +5,9 @@
 
 ; q <=u z - y and z >=u y, so q + y <=u z does not wrap and the compare is
 ; true.
-define i1 @add_of_udiv_of_sub(i64 %z, i64 %y, i64 %n) {
+define i1 @add_of_udiv_of_sub(i64 %z, i64 noundef %y, i64 %n) {
 ; CHECK-LABEL: define i1 @add_of_udiv_of_sub(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]], i64 [[N:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[N_POS:%.*]] = icmp ne i64 [[N]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[N_POS]])
 ; CHECK-NEXT:    [[GE:%.*]] = icmp uge i64 [[Z]], [[Y]]
@@ -28,9 +28,9 @@ define i1 @add_of_udiv_of_sub(i64 %z, i64 %y, i64 %n) {
   ret i1 %c
 }
 
-define i1 @add_of_lshr_of_sub_commuted(i64 %z, i64 %y) {
+define i1 @add_of_lshr_of_sub_commuted(i64 %z, i64 noundef %y) {
 ; CHECK-LABEL: define i1 @add_of_lshr_of_sub_commuted(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]]) {
 ; CHECK-NEXT:    [[GE:%.*]] = icmp uge i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[GE]])
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
@@ -47,9 +47,9 @@ define i1 @add_of_lshr_of_sub_commuted(i64 %z, i64 %y) {
   ret i1 %c
 }
 
-define i1 @add_of_sdiv_of_nonneg_sub(i64 %z, i64 %y) {
+define i1 @add_of_sdiv_of_nonneg_sub(i64 %z, i64 noundef %y) {
 ; CHECK-LABEL: define i1 @add_of_sdiv_of_nonneg_sub(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]]) {
 ; CHECK-NEXT:    [[Y_NONNEG:%.*]] = icmp sge i64 [[Y]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NONNEG]])
 ; CHECK-NEXT:    [[GE:%.*]] = icmp sge i64 [[Z]], [[Y]]
@@ -70,9 +70,9 @@ define i1 @add_of_sdiv_of_nonneg_sub(i64 %z, i64 %y) {
   ret i1 %c
 }
 
-define i1 @add_of_sdiv_of_sub_sign_unknown(i64 %z, i64 %y) {
+define i1 @add_of_sdiv_of_sub_sign_unknown(i64 %z, i64 noundef %y) {
 ; CHECK-LABEL: define i1 @add_of_sdiv_of_sub_sign_unknown(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]]) {
 ; CHECK-NEXT:    [[GE:%.*]] = icmp uge i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[GE]])
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
@@ -91,9 +91,9 @@ define i1 @add_of_sdiv_of_sub_sign_unknown(i64 %z, i64 %y) {
 }
 
 ; Negative: z >=u y is not known, so z - y may wrap.
-define i1 @add_of_ashr_of_sub(i64 %z, i64 %y, i64 %n) {
+define i1 @add_of_ashr_of_sub(i64 %z, i64 noundef %y, i64 %n) {
 ; CHECK-LABEL: define i1 @add_of_ashr_of_sub(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]], i64 [[N:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[GE:%.*]] = icmp uge i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[GE]])
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
@@ -111,9 +111,9 @@ define i1 @add_of_ashr_of_sub(i64 %z, i64 %y, i64 %n) {
   ret i1 %c
 }
 
-define i1 @add_of_sdiv_of_nonneg_sub_negative_divisor(i64 %z, i64 %y) {
+define i1 @add_of_sdiv_of_nonneg_sub_negative_divisor(i64 %z, i64 noundef %y) {
 ; CHECK-LABEL: define i1 @add_of_sdiv_of_nonneg_sub_negative_divisor(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]]) {
 ; CHECK-NEXT:    [[Y_NONNEG:%.*]] = icmp sge i64 [[Y]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NONNEG]])
 ; CHECK-NEXT:    [[GE:%.*]] = icmp sge i64 [[Z]], [[Y]]
@@ -135,9 +135,9 @@ define i1 @add_of_sdiv_of_nonneg_sub_negative_divisor(i64 %z, i64 %y) {
   ret i1 %c
 }
 
-define i1 @add_of_sdiv_of_nonneg_sub_variable_divisor(i64 %z, i64 %y, i64 %n) {
+define i1 @add_of_sdiv_of_nonneg_sub_variable_divisor(i64 %z, i64 noundef %y, i64 %n) {
 ; CHECK-LABEL: define i1 @add_of_sdiv_of_nonneg_sub_variable_divisor(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]], i64 [[N:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[Y_NONNEG:%.*]] = icmp sge i64 [[Y]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NONNEG]])
 ; CHECK-NEXT:    [[GE:%.*]] = icmp sge i64 [[Z]], [[Y]]
@@ -159,9 +159,9 @@ define i1 @add_of_sdiv_of_nonneg_sub_variable_divisor(i64 %z, i64 %y, i64 %n) {
   ret i1 %c
 }
 
-define i1 @add_of_udiv_of_sub_no_order(i64 %z, i64 %y, i64 %n) {
+define i1 @add_of_udiv_of_sub_no_order(i64 %z, i64 noundef %y, i64 %n) {
 ; CHECK-LABEL: define i1 @add_of_udiv_of_sub_no_order(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]], i64 [[N:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[N_POS:%.*]] = icmp ne i64 [[N]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[N_POS]])
 ; CHECK-NEXT:    [[D:%.*]] = sub i64 [[Z]], [[Y]]
@@ -180,9 +180,9 @@ define i1 @add_of_udiv_of_sub_no_order(i64 %z, i64 %y, i64 %n) {
 }
 
 ; Negative: the sub's subtrahend is not the other add operand.
-define i1 @add_of_udiv_of_sub_other_operand(i64 %z, i64 %y, i64 %x, i64 %n) {
+define i1 @add_of_udiv_of_sub_other_operand(i64 %z, i64 noundef %y, i64 %x, i64 %n) {
 ; CHECK-LABEL: define i1 @add_of_udiv_of_sub_other_operand(
-; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]], i64 [[X:%.*]], i64 [[N:%.*]]) {
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]], i64 [[X:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[N_POS:%.*]] = icmp ne i64 [[N]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[N_POS]])
 ; CHECK-NEXT:    [[GE:%.*]] = icmp uge i64 [[Z]], [[Y]]
@@ -204,9 +204,9 @@ define i1 @add_of_udiv_of_sub_other_operand(i64 %z, i64 %y, i64 %x, i64 %n) {
   ret i1 %c
 }
 
-define i32 @mid_plus_one_bounded_by_load(i32 %lo, i32 %hi) {
+define i32 @mid_plus_one_bounded_by_load(i32 noundef %lo, i32 %hi) {
 ; CHECK-LABEL: define i32 @mid_plus_one_bounded_by_load(
-; CHECK-SAME: i32 [[LO:%.*]], i32 [[HI:%.*]]) {
+; CHECK-SAME: i32 noundef [[LO:%.*]], i32 [[HI:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i32 [[LO]], [[HI]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[BODY:.*]], label %[[EXIT:.*]]
@@ -247,7 +247,7 @@ define i64 @add_nsw_of_lshr_of_sub_nuw_maybe_undef(i64 %z, i64 %y) {
 ; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    [[Q:%.*]] = lshr i64 [[D]], 1
-; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i64 [[Q]], [[Y]]
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[Q]], [[Y]]
 ; CHECK-NEXT:    ret i64 [[A]]
 ;
   %d = sub nuw i64 %z, %y

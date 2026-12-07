@@ -616,6 +616,10 @@ static bool isBoundedByNoWrapSub(Value *X, Value *Y, ConstraintInfo &Info) {
                  m_Value(SDiv, m_SDiv(BoundingSub, m_StrictlyPositive())))))
     return false;
 
+  // Each use of an undef Y may see a different value.
+  if (!isGuaranteedNotToBeUndef(Y))
+    return false;
+
   if (!isKnownNoWrap(D, Info, /*Signed=*/false))
     return false;
 
