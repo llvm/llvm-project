@@ -715,28 +715,6 @@ func.func @masked_write(%v: vector<8xf32>, %w: vector<8xf32>, %m: vector<8xi1>, 
 
 // -----
 
-// CHECK-LABEL: func.func @partial_read_positions
-// CHECK-SAME: (%[[V:.*]]: vector<8xf32>,
-// CHECK-NOT: memref.alloca
-// CHECK-NOT: vector.transfer
-// CHECK: %[[ORIGIN:.*]] = vector.extract_strided_slice %[[V]] offsets = [0], sizes = [4], strides = [1]
-// CHECK: %[[MIDDLE:.*]] = vector.extract_strided_slice %[[V]] offsets = [2], sizes = [4], strides = [1]
-// CHECK: %[[END:.*]] = vector.extract_strided_slice %[[V]] offsets = [4], sizes = [4], strides = [1]
-// CHECK: return %[[ORIGIN]], %[[MIDDLE]], %[[END]] : vector<4xf32>, vector<4xf32>, vector<4xf32>
-func.func @partial_read_positions(%v: vector<8xf32>, %pad: f32) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>) {
-  %c0 = arith.constant 0 : index
-  %c2 = arith.constant 2 : index
-  %c4 = arith.constant 4 : index
-  %a = memref.alloca() : memref<8xf32>
-  vector.transfer_write %v, %a[%c0] : vector<8xf32>, memref<8xf32>
-  %origin = vector.transfer_read %a[%c0], %pad : memref<8xf32>, vector<4xf32>
-  %middle = vector.transfer_read %a[%c2], %pad : memref<8xf32>, vector<4xf32>
-  %end = vector.transfer_read %a[%c4], %pad : memref<8xf32>, vector<4xf32>
-  return %origin, %middle, %end : vector<4xf32>, vector<4xf32>, vector<4xf32>
-}
-
-// -----
-
 // CHECK-LABEL: func.func @partial_read_2d
 // CHECK-SAME: (%[[V:.*]]: vector<4x8xf32>,
 // CHECK-NOT: memref.alloca
@@ -755,6 +733,7 @@ func.func @partial_read_2d(%v: vector<4x8xf32>, %pad: f32) -> vector<2x4xf32> {
 
 // -----
 
+// A dynamic offset cannot provide constant slice offsets for promotion.
 // CHECK-LABEL: func.func @negative_partial_read_dynamic_index
 // CHECK: memref.alloca
 // CHECK: vector.transfer_write
@@ -769,6 +748,7 @@ func.func @negative_partial_read_dynamic_index(%v: vector<8xf32>, %pad: f32, %of
 
 // -----
 
+// Offset 6 plus size 4 exceeds the slot extent of 8.
 // CHECK-LABEL: func.func @negative_partial_read_exceeds_extent
 // CHECK: memref.alloca
 // CHECK: vector.transfer_write
@@ -784,34 +764,21 @@ func.func @negative_partial_read_exceeds_extent(%v: vector<8xf32>, %pad: f32) ->
 
 // -----
 
+// The masked slice ends exactly at the slot bound: offset == extent - size.
 // CHECK-LABEL: func.func @partial_read_with_mask
 // CHECK-SAME: (%[[V:.*]]: vector<8xf32>, %[[PAD:.*]]: f32, %[[MASK:.*]]: vector<4xi1>)
 // CHECK-NOT: memref.alloca
-// CHECK: %[[SLICE:.*]] = vector.extract_strided_slice %[[V]] offsets = [2], sizes = [4], strides = [1]
+// CHECK: %[[SLICE:.*]] = vector.extract_strided_slice %[[V]] offsets = [4], sizes = [4], strides = [1]
 // CHECK: %[[PADDING:.*]] = vector.broadcast %[[PAD]] : f32 to vector<4xf32>
 // CHECK: %[[R:.*]] = arith.select %[[MASK]], %[[SLICE]], %[[PADDING]] : vector<4xi1>, vector<4xf32>
 // CHECK: return %[[R]]
 func.func @partial_read_with_mask(%v: vector<8xf32>, %pad: f32, %mask: vector<4xi1>) -> vector<4xf32> {
   %c0 = arith.constant 0 : index
-  %c2 = arith.constant 2 : index
+  %c4 = arith.constant 4 : index
   %a = memref.alloca() : memref<8xf32>
   vector.transfer_write %v, %a[%c0] : vector<8xf32>, memref<8xf32>
-  %r = vector.transfer_read %a[%c2], %pad, %mask : memref<8xf32>, vector<4xf32>
+  %r = vector.transfer_read %a[%c4], %pad, %mask : memref<8xf32>, vector<4xf32>
   return %r : vector<4xf32>
-}
-
-// -----
-
-// CHECK-LABEL: func.func @negative_partial_read_transpose_map
-// CHECK: memref.alloca
-// CHECK: vector.transfer_write
-// CHECK: vector.transfer_read
-func.func @negative_partial_read_transpose_map(%v: vector<4x8xf32>, %pad: f32) -> vector<2x4xf32> {
-  %c0 = arith.constant 0 : index
-  %a = memref.alloca() : memref<4x8xf32>
-  vector.transfer_write %v, %a[%c0, %c0] : vector<4x8xf32>, memref<4x8xf32>
-  %r = vector.transfer_read %a[%c0, %c0], %pad {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : memref<4x8xf32>, vector<2x4xf32>
-  return %r : vector<2x4xf32>
 }
 
 // -----

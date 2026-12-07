@@ -187,13 +187,13 @@ func.func @write_dyn_subview_in_scf_if(%v: vector<8x16xf32>, %w: vector<8x16xf32
 // -----
 
 // A dynamic subview's slot value represents its parent, not its runtime shape.
-// CHECK-LABEL: func.func @subview_dynamic_partial_read
+// CHECK-LABEL: func.func @partial_read_dyn_subview
 // CHECK-SAME: (%[[V:.*]]: vector<8xf32>, %[[PAD:.*]]: f32, %[[SIZE:.*]]: index)
 // CHECK-NOT: memref.alloca
 // CHECK-NOT: memref.subview
 // CHECK: %[[SLICE:.*]] = vector.extract_strided_slice %[[V]] offsets = [0], sizes = [4], strides = [1]
 // CHECK: return %[[SLICE]]
-func.func @subview_dynamic_partial_read(%v: vector<8xf32>, %pad: f32, %size: index) -> vector<4xf32> {
+func.func @partial_read_dyn_subview(%v: vector<8xf32>, %pad: f32, %size: index) -> vector<4xf32> {
   %c0 = arith.constant 0 : index
   %a = memref.alloca() : memref<8xf32>
   vector.transfer_write %v, %a[%c0] {in_bounds = [true]} : vector<8xf32>, memref<8xf32>
