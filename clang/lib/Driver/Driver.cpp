@@ -4193,7 +4193,7 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
     for (Arg *A : Args.filtered(options::OPT_Xarch__)) {
       StringRef XArchName = A->getValue(0);
       OffloadArch XArch = StringToOffloadArch(XArchName);
-      if (A->isClaimed() || !XArch.isIntelGPU())
+      if (A->isClaimed() || !XArch.isIntelGPUPhysicalDevice())
         continue;
       StringRef IGCATarget = OffloadArchToVirtualArchString(XArch);
       if (!Archs.contains(IGCATarget))
