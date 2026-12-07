@@ -366,6 +366,9 @@ public:
   /// Returns the result type, which may be an explicit vector type.
   Type *getResultType() const { return Ty; }
 
+  /// Set the concrete result type when specializing a plan to a single VF.
+  void setResultType(Type *ResultTy) { Ty = ResultTy; }
+
   static bool classof(const VPValue *V) {
     return V->getVPValueID() == VPVMultiDefValueSC ||
            V->getVPValueID() == VPVSingleDefValueSC;

@@ -6052,6 +6052,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
           Instruction *I = VPI->getUnderlyingInstr();
           bool IsLoad = VPI->getOpcode() == Instruction::Load;
           if (RecipeBuilder.isPredicatedInst(I) || !IsLoad ||
+              I->getType()->isVectorTy() ||
               !vputils::isUsedByLoadStoreAddress(VPI))
             return false;
 
@@ -6081,18 +6082,23 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         Instruction *I = VPI->getUnderlyingInstr();
         bool IsLoad = VPI->getOpcode() == Instruction::Load;
         VPValue *Ptr = VPI->getOperand(!IsLoad);
-        Type *ScalarTy =
-            IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
+        Type *ScalarTy = getLoadStoreType(I);
         std::optional<int64_t> Stride =
             vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
         if (Stride != 1 && Stride != -1)
           return false;
         bool Reverse = Stride == -1;
+        // TODO-REVEC: Reversing sub-vectors requires ReverseSegments.
+        if (Reverse && ScalarTy->isVectorTy())
+          return false;
 
         // A predicated access can only be widened (rather than scalarized) if
         // the target supports a masked load/store for it.
         // TODO: Determine if a load/store needs predication directly in VPlan.
         bool IsPredicated = RecipeBuilder.isPredicatedInst(I);
+        // TODO-REVEC: Support segment-predicated operations
+        if (ScalarTy->isVectorTy() && IsPredicated)
+          return false;
         Align Alignment = getLoadStoreAlignment(I);
         if (IsPredicated &&
             !CostCtx.Config.isLegalMaskedLoadOrStore(

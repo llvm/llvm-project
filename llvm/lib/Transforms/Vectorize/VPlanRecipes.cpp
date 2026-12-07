@@ -601,13 +601,6 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
     return Op1Ty;
   }
   case Instruction::GetElementPtr:
-    if (Op0Ty->isVectorTy())
-      return Op0Ty;
-    // getelementptr semantics guarantee that all vectors of indices (if any)
-    // have the same element count.
-    for (VPValue *Index : drop_begin(Operands))
-      if (auto *IndexTy = dyn_cast<VectorType>(Index->getScalarType()))
-        return VectorType::get(Op0Ty, IndexTy->getElementCount());
     return Op0Ty;
   case VPInstruction::PtrAdd:
   case VPInstruction::WidePtrAdd:
@@ -1540,9 +1533,9 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
                         getOperand(0)->isDefinedOutsideLoopRegions();
 
     // TODO-REVEC: Support all kinds of InitialCondTy
-    if (ScalarTy->isVectorTy() &&
-        (!IsScalarCond &&
-         getElementCount(ScalarTy) != getElementCount(InitialCondTy)))
+    if (getWideningVF(VF) != VF && !IsScalarCond &&
+        getElementCount(getWideType(VF)) !=
+            getElementCount(getOperand(0)->getWideType(VF)))
       return InstructionCost::getInvalid();
 
     VPValue *Op0, *Op1;
@@ -1730,10 +1723,6 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   case VPInstruction::Reverse: {
     assert(VF.isVector() && "Reverse operation must be vector type");
     Type *EltTy = this->getScalarType();
-    // TODO-REVEC: Reversing vector segments instead of elements is not yet
-    // supported.
-    if (EltTy->isVectorTy())
-      return InstructionCost::getInvalid();
     // Skip the reverse operation cost for the mask.
     // FIXME: Remove this once redundant mask reverse operations can be
     // eliminated by VPlanTransforms::cse before cost computation.
@@ -3279,12 +3268,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
   }
   case Instruction::Select: {
     VPValue *CondOp = getOperand(0);
-    Type *InitialCondTy = CondOp->getScalarType();
-    // REVEC: The initial CondOp might be a vector, so be sure we either
-    // generate a single i1 condition, or an i1 vector with the same EC as the
-    // data inputs.
-    bool BuildScalarCond =
-        vputils::isSingleScalar(CondOp) && InitialCondTy->isIntegerTy(1);
+    bool BuildScalarCond = vputils::isSingleScalar(CondOp);
     Value *Cond = State.get(CondOp, BuildScalarCond);
     Value *Op0 = State.get(getOperand(1));
     Value *Op1 = State.get(getOperand(2));

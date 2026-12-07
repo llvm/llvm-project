@@ -795,12 +795,11 @@ void VPlanTransforms::materializeBroadcasts(VPlan &Plan, bool OnlySegments) {
 
     VPBuilder Builder(HoistPoint);
     VPSingleDefRecipe *Broadcast;
-    // VF specialization will set the repeated vector type later.
     if (auto *SegmentTy = dyn_cast<FixedVectorType>(VPV->getResultType()))
       Broadcast = Builder.createNaryOp(
           VPInstruction::RepeatSegment,
           {VPV, Plan.getConstantInt(32, SegmentTy->getNumElements())},
-          SegmentTy);
+          toVectorizedTy(SegmentTy, Plan.getSingleVF()));
     else
       Broadcast = Builder.createNaryOp(VPInstruction::Broadcast, {VPV});
     VPV->replaceUsesWithIf(Broadcast, [Broadcast, &NeedsBroadcast](VPUser *U) {

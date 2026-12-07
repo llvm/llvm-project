@@ -5810,6 +5810,11 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
   assert((VPI->getOpcode() == Instruction::Load ||
           VPI->getOpcode() == Instruction::Store) &&
          "Must be called with either a load or store");
+  // REVEC: Skip the legacy model and build memory recipes only through
+  // the VPlan-based decisions.
+  if (Legal->LoopContainsVectors)
+    return nullptr;
+
   Instruction *I = VPI->getUnderlyingInstr();
 
   auto WillWiden = [&](ElementCount VF) -> bool {
@@ -6326,6 +6331,11 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
   auto MaxVFTimes2 = MaxVF * 2;
   for (ElementCount VF = MinVF; ElementCount::isKnownLT(VF, MaxVFTimes2);) {
     VFRange SubRange = {VF, MaxVFTimes2};
+    if (Legal->LoopContainsVectors) {
+      // REVEC needs one VF per plan for concrete result types. VFRange is
+      // half-open with power-of-two steps, so [VF, 2 * VF) contains only VF.
+      SubRange.End = VF * 2;
+    }
     auto Plan = tryToBuildVPlan(std::unique_ptr<VPlan>(VPlan1.duplicate()),
                                 SubRange, PlanCM);
     VF = SubRange.End;
@@ -6379,6 +6389,21 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
+  }
+
+  if (Legal->LoopContainsVectors) {
+    Plan->addVF(Range.Start);
+    // Give the original instructions their planned types before replacing
+    // them, so users also have concrete types during recipe conversion.
+    for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+             vp_depth_first_deep(Plan->getEntry())))
+      for (VPInstruction &VPI : make_isa_range<VPInstruction>(*VPBB)) {
+        if (auto *I = dyn_cast_or_null<Instruction>(VPI.getUnderlyingValue());
+            I && I->getType()->isVectorTy())
+          VPI.setResultType(toVectorizedTy(I->getType(), Range.Start));
+        else if (VPI.getOpcode() == VPInstruction::ExtractLastPart)
+          VPI.setResultType(VPI.getOperand(0)->getResultType());
+      }
   }
 
   using namespace llvm::VPlanPatternMatch;

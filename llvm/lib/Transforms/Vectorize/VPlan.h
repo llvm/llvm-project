@@ -4000,6 +4000,8 @@ struct LLVM_ABI_FOR_TEST VPWidenLoadRecipe final : public VPSingleDefRecipe,
       : VPSingleDefRecipe(VPRecipeBase::VPWidenLoadSC, {Addr},
                           ResultTy ? ResultTy : Load.getType(), &Load, DL),
         VPWidenMemoryRecipe(Load, Alignment, Consecutive, Metadata) {
+    assert((!Load.getType()->isVectorTy() || (Consecutive && !Mask)) &&
+           "segmented gathers and masked loads need WidenSegmentLoad");
     setMask(Mask);
   }
 
@@ -4107,6 +4109,9 @@ struct LLVM_ABI_FOR_TEST VPWidenStoreRecipe final : public VPRecipeBase,
                      const VPIRMetadata &Metadata, DebugLoc DL)
       : VPRecipeBase(VPRecipeBase::VPWidenStoreSC, {Addr, StoredVal}, DL),
         VPWidenMemoryRecipe(Store, Alignment, Consecutive, Metadata) {
+    assert((!Store.getValueOperand()->getType()->isVectorTy() ||
+            (Consecutive && !Mask)) &&
+           "segmented scatters and masked stores need WidenSegmentStore");
     setMask(Mask);
   }
 
