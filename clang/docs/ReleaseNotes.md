@@ -1422,6 +1422,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   whose parameter type uses pack indexing, and makes such valid matches
   succeed instead of being rejected. (#GH232220)
 
+- Improved concept subsumption checking performance. (#GH248700)
+
 - Fixed missing destructor cleanups and incorrect initialization for lambda
   init-captures in default member initializers used during aggregate
   initialization. (#GH196469)
