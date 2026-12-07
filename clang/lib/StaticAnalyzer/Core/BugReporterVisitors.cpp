@@ -916,7 +916,12 @@ public:
                 bool Suppressed, AnalyzerOptions &Options,
                 bugreporter::TrackingKind TKind)
       : TrackingBugReporterVisitor(ParentTracker), CalleeSF(Frame),
-        EnableNullFPSuppression(Suppressed), Options(Options), TKind(TKind) {}
+        EnableNullFPSuppression(Suppressed), Options(Options), TKind(TKind) {
+    // Without that option, InlinedFunctionCallHandler invalidates the report
+    // instead of adding this visitor.
+    assert(!EnableNullFPSuppression ||
+           Options.ShouldAvoidSuppressingNullArgumentPaths);
+  }
 
   static void *getTag() {
     static int Tag = 0;
@@ -991,8 +996,7 @@ public:
         // If we have counter-suppression enabled, make sure we keep visiting
         // future nodes. We want to emit a path note as well, in case
         // the report is resurrected as valid later on.
-        if (EnableNullFPSuppression &&
-            Options.ShouldAvoidSuppressingNullArgumentPaths)
+        if (EnableNullFPSuppression)
           Mode = MaybeUnsuppress;
 
         if (RetE->getType()->isObjCObjectPointerType()) {
@@ -2349,7 +2353,7 @@ public:
 };
 
 /// Adds a ReturnVisitor if the given statement represents a call that was
-/// inlined.
+/// inlined, or suppresses the report if that call returned null.
 ///
 /// This will search back through the ExplodedGraph, starting from the given
 /// node, looking for when the given statement was processed. If it turns out
@@ -2432,6 +2436,15 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
         EnableNullFPSuppression = State->isNull(*RetLoc).isConstrainedTrue();
 
     PathSensitiveBugReport &Report = getParentTracker().getReport();
+
+    // Only the ReturnVisitor's MaybeUnsuppress mode could clear the
+    // suppression. Without it, nothing on the path can save the report.
+    if (EnableNullFPSuppression &&
+        !Options.ShouldAvoidSuppressingNullArgumentPaths) {
+      Report.markInvalid(ReturnVisitor::getTag(), CalleeSF);
+      return {true};
+    }
+
     Report.addVisitor<ReturnVisitor>(&getParentTracker(), CalleeSF,
                                      EnableNullFPSuppression, Options,
                                      Opts.Kind);
