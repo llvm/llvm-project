@@ -11,7 +11,7 @@ multiclass Eq<string name, string help> {
 
 def all : FF<"all", "Silently ignored. Present for GNU strings compatibility">;
 defm bytes : Eq<"bytes", "Print sequences of the specified length">;
-defm encoding : Eq<"encoding", "Select the character encoding of the strings to find: s (ASCII), S (default), utf8 (UTF-8)">;
+defm encoding : Eq<"encoding", "Select the character encoding of the strings to find: s (ASCII), S (default), utf8 (UTF-8), b/l (big/little endian UTF-16), B/L (big/little endian UTF-32)">;
 def help : FF<"help", "Display this help">;
 def print_file_name : Flag<["--"], "print-file-name">, HelpText<"Print the name of the file before each string">;
 defm radix : Eq<"radix", "Print the offset within the file with the specified radix: o (octal), d (decimal), x (hexadecimal)">, MetaVarName<"<radix>">;
