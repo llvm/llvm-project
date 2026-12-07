@@ -1824,8 +1824,8 @@ def offload_EQ : CommaJoined<["--"], "offload=">, Flags<[NoXarchOption]>, Alias<
 
 // This flag is only here so we can test the named loops implementation
 // in C++ modes before C++29 and in C language modes before C2y to make sure it
-// actually works; it should be removed once the syntax of the feature is stable
-// enough to backport it to earlier language modes.
+// actually works; it should be removed once the feature is stable enough to
+// backport it to earlier language modes.
 defm named_loops
     : BoolFOption<
           "named-loops", LangOpts<"NamedLoops">, DefaultFalse,
