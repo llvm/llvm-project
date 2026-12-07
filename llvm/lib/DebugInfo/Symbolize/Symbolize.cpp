@@ -807,8 +807,8 @@ LLVMSymbolizer::getOrCreateModuleInfo(StringRef ModuleName) {
 
   if (!Context && CoffObject) {
     // Use DWARF if there're DWARF sections.
-    bool HasDwarf =
-        llvm::any_of(Objects.second->sections(), [](SectionRef Section) -> bool {
+    bool HasDwarf = llvm::any_of(
+        Objects.second->sections(), [](SectionRef Section) -> bool {
           if (Expected<StringRef> SectionName = Section.getName())
             return SectionName.get() == ".debug_info";
           return false;

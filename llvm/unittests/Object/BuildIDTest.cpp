@@ -143,8 +143,7 @@ protected:
   static constexpr size_t SecondPayloadOffset = 64;
   static constexpr uint32_t InitialPDBAge = 1;
   static constexpr uint32_t PayloadRVA = 0x2000;
-  static constexpr uint32_t SecondPayloadRVA =
-      PayloadRVA + SecondPayloadOffset;
+  static constexpr uint32_t SecondPayloadRVA = PayloadRVA + SecondPayloadOffset;
 
   SmallString<0> Storage;
   size_t DebugOffset = 0;
@@ -319,7 +318,8 @@ TEST_F(COFFBuildIDTest, ConsistentDebugDirectoryAddressAndPointer) {
 
 TEST_F(COFFBuildIDTest, StaleDebugDirectoryPointerIgnored) {
   ASSERT_NO_FATAL_FAILURE(init());
-  write32(DebugOffset + offsetof(debug_directory, PointerToRawData), UINT32_MAX);
+  write32(DebugOffset + offsetof(debug_directory, PointerToRawData),
+          UINT32_MAX);
   ASSERT_NO_FATAL_FAILURE(expectGuid(GUID));
 }
 
@@ -328,8 +328,7 @@ TEST_F(COFFBuildIDTest, ConflictingDebugDirectoryPointerIgnored) {
   ASSERT_LE(PayloadOffset + SecondPayloadOffset, UINT32_MAX);
   memcpy(Storage.data() + PayloadOffset + SecondPayloadOffset,
          Storage.data() + PayloadOffset, TestRSDS::CompleteRecordSize);
-  Storage[PayloadOffset + SecondPayloadOffset + TestRSDS::GuidOffset] =
-      '\x7f';
+  Storage[PayloadOffset + SecondPayloadOffset + TestRSDS::GuidOffset] = '\x7f';
   write32(DebugOffset + offsetof(debug_directory, PointerToRawData),
           static_cast<uint32_t>(PayloadOffset + SecondPayloadOffset));
 
@@ -359,7 +358,8 @@ TEST_F(COFFBuildIDTest, InvalidAddressDoesNotUseDebugDirectoryPointer) {
   ASSERT_LE(PayloadOffset, UINT32_MAX);
   write32(DebugOffset + offsetof(debug_directory, PointerToRawData),
           static_cast<uint32_t>(PayloadOffset));
-  write32(DebugOffset + offsetof(debug_directory, AddressOfRawData), UINT32_MAX);
+  write32(DebugOffset + offsetof(debug_directory, AddressOfRawData),
+          UINT32_MAX);
   ASSERT_NO_FATAL_FAILURE(expectMalformed());
 }
 
@@ -375,8 +375,7 @@ TEST_F(COFFBuildIDTest, FirstCodeViewRecord) {
           SecondPayloadRVA);
   memcpy(Storage.data() + PayloadOffset + SecondPayloadOffset,
          Storage.data() + PayloadOffset, TestRSDS::CompleteRecordSize);
-  Storage[PayloadOffset + SecondPayloadOffset + TestRSDS::GuidOffset] =
-      '\x7f';
+  Storage[PayloadOffset + SecondPayloadOffset + TestRSDS::GuidOffset] = '\x7f';
   auto Obj = object();
   ASSERT_THAT_EXPECTED(Obj, Succeeded());
   EXPECT_EQ(getBuildID(Obj->get()), ArrayRef(GUID));
