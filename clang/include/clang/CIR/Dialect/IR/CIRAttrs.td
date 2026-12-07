@@ -917,8 +917,7 @@ def CIR_FenvAttr : CIR_Attr<"Fenv", "fenv"> {
   let description = [{
     The `#cir.fenv` attribute describes constraints on the floating-point
     handling of a floating-point operation. It is attached to floating-point
-    operations to capture rounding and exception behavior. All of its
-    parameters are optional.
+    operations to capture rounding and exception behavior.
 
     - `dynamic_rounding_mode`: the known dynamic rounding mode at the point the
       instruction is executed. Otherwise the behavior is undefined.
@@ -929,56 +928,42 @@ def CIR_FenvAttr : CIR_Attr<"Fenv", "fenv"> {
       This means the FP status is written non-deterministically, and, if
       exceptions are unmasked, the instruction traps non-deterministically.
 
-    An absent `dynamic_rounding_mode` defaults to `unknown`, an absent
-    `except_mode` defaults to `masked`, and an absent `strict_except` defaults
-    to `false`.
+    Each parameter defaults to its value in the default floating-point
+    environment: `dynamic_rounding_mode` to `tonearest`, `except_mode` to
+    `masked`, and `strict_except` to `false`. A parameter that has its default
+    value is not printed, so `#cir.fenv<>` is the default environment.
+
+    An operation without the attribute is not constrained. An operation that
+    carries it is constrained, even when the attribute is `#cir.fenv<>`: it is
+    modelled as reading and writing the floating-point environment, so
+    transformations that respect memory effects do not move it across
+    operations that change the environment or read the status flags.
 
     Example:
     ```
-    #cir.fenv<dynamic_rounding_mode = tonearest, except_mode = unknown,
+    #cir.fenv<dynamic_rounding_mode = upward, except_mode = unknown,
               strict_except = true>
     ```
   }];
 
   let parameters = (ins
-    OptionalParameter<
-        "std::optional<cir::FPDynamicRoundingMode>">:$dynamic_rounding_mode,
-    OptionalParameter<"std::optional<cir::FPExceptionMode>">:$except_mode,
-    OptionalParameter<"mlir::BoolAttr">:$strict_except);
+    DefaultValuedParameter<"cir::FPDynamicRoundingMode",
+                           "cir::FPDynamicRoundingMode::ToNearest">
+        :$dynamic_rounding_mode,
+    DefaultValuedParameter<"cir::FPExceptionMode",
+                           "cir::FPExceptionMode::Masked">:$except_mode,
+    DefaultValuedParameter<"bool", "false">:$strict_except);
 
   let assemblyFormat = [{
     `<` struct($dynamic_rounding_mode, $except_mode, $strict_except) `>`
   }];
 
   let extraClassDeclaration = [{
-    static constexpr cir::FPDynamicRoundingMode
-    getDefaultDynamicRoundingMode() {
-      return cir::FPDynamicRoundingMode::Unknown;
-    }
-
-    static constexpr cir::FPExceptionMode getDefaultExceptionMode() {
-      return cir::FPExceptionMode::Masked;
-    }
-
-    cir::FPDynamicRoundingMode getDynamicRoundingModeOrDefault() const {
-      return getDynamicRoundingMode().value_or(
-          getDefaultDynamicRoundingMode());
-    }
-
-    cir::FPExceptionMode getExceptionModeOrDefault() const {
-      return getExceptMode().value_or(getDefaultExceptionMode());
-    }
-
-    bool getStrictExceptOrDefault() const {
-      mlir::BoolAttr strictExcept = getStrictExcept();
-      return strictExcept && strictExcept.getValue();
-    }
-
     /// Whether exceptions are masked and not strict. The operation then
     /// cannot trap and need not raise its exception flags.
     bool canIgnoreExceptions() const {
-      return getExceptionModeOrDefault() == cir::FPExceptionMode::Masked &&
-             !getStrictExceptOrDefault();
+      return getExceptMode() == cir::FPExceptionMode::Masked &&
+             !getStrictExcept();
     }
   }];
 
@@ -1191,6 +1176,31 @@ def CIR_OverflowFlags : CIR_I32BitEnum<
   CIR_OFNone, CIR_OFNoUnsignedWrap, CIR_OFNoSignedWrap
 ]> {
   let separator = " ";
+}
+
+//===----------------------------------------------------------------------===//
+// VTableOffsetAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableOffsetAttr : CIR_ValueLikeAttr<"VTableOffset", "vtable_offset"> {
+  let summary = "Holds an offset for a vtable entry";
+  let parameters = (ins
+    AttributeSelfTypeParameter<"", "::cir::VTableEntryType">:$type,
+    "int64_t":$value);
+  let description = [{
+    A `#cir.vtable_offset` is a vtable entry that is not a reference to a symbol
+    because it is an offset, such as the offset to top or the offset of a
+    virtual base.  It can also be 0 for an entry that is unused.
+
+    Example:
+
+    ```
+    #cir.vtable_offset<-8> : !cir.vtable_entry
+    ```
+  }];
+  let assemblyFormat = [{
+    `<` $value `>`
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -1623,6 +1633,33 @@ def CIR_BitIntSpecAttr : CIR_Attr<"BitIntSpec", "bitint_spec"> {
   let parameters = (ins "uint32_t":$max_align);
   let assemblyFormat = "`<` struct(params) `>`";
   let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VTableKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableKind : CIR_I32Enum<"VTableKind", "layout of the C++ vtables", [
+    I32EnumCase<"Standard", 0, "standard">,
+    I32EnumCase<"Relative", 1, "relative">
+]>;
+
+def CIR_VTableKindAttr : CIR_Attr<"VTableKind", "vtable_kind"> {
+  let summary = "!cir.vtable_entry data layout spec";
+  let description = [{
+    The layout kind of a vtable at a module level.  A `standard` layout vtable
+    entry is a pointer, and a `relative` layout is a 32-bit offset from the
+    address point of the vtable. If not specified, this defaults to `standard`.
+
+    Used as the value of the `!cir.vtable_entry`-keyed data-layout entry.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+    ```
+  }];
+  let parameters = (ins EnumParameter<CIR_VTableKind>:$kind);
+  let assemblyFormat = "`<` $kind `>`";
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -2837,9 +2874,6 @@ def CIR_LoweringOptionsAttr
     (see `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine
     within a single toolchain. `no_trapping_math` is true when
     `LangOptions::getDefaultExceptionMode()` is `FPE_Ignore`.
-    `relative_cxx_abi_vtables` mirrors `LangOptions::RelativeCXXABIVTables`
-    (`-fexperimental-relative-c++-abi-vtables`), which selects the layout of the
-    C++ vtables that lowering emits and reads. It is omitted when false.
 
     The following fields come from `CodeGenOptions`.
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
@@ -2880,8 +2914,7 @@ def CIR_LoweringOptionsAttr
     "int32_t":$long_double_size,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
-    "uint32_t":$ssp_buffer_size,
-    DefaultValuedParameter<"bool", "false">:$relative_cxx_abi_vtables
+    "uint32_t":$ssp_buffer_size
   );
 
   let assemblyFormat = [{
@@ -2889,7 +2922,7 @@ def CIR_LoweringOptionsAttr
                $hlsl, $sycl_is_device, $gpu_rdc, $openmp,
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
                $enable_noundef_attrs, $no_trapping_math,
-               $ssp_buffer_size, $relative_cxx_abi_vtables) `>`
+               $ssp_buffer_size) `>`
   }];
 
   let canHaveIllegalCXXABIType = 0;
