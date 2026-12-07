@@ -8,8 +8,7 @@
 ! RUN: %flang -### --target=x86_64-unknown-linux-gnu -fno-asynchronous-unwind-tables -funwind-tables %s 2>&1 | FileCheck %s --check-prefix=SYNC
 ! RUN: %flang -### --target=x86_64-unknown-linux-gnu -fno-asynchronous-unwind-tables -fasynchronous-unwind-tables %s 2>&1 | FileCheck %s --check-prefix=ASYNC
 
-! -fno-unwind-tables does not disable asynchronous unwind tables, as in clang
-! and GCC.
+! -fno-unwind-tables does not disable asynchronous unwind tables, as in clang.
 ! RUN: %flang -### --target=x86_64-unknown-linux-gnu -fno-unwind-tables %s 2>&1 | FileCheck %s --check-prefix=ASYNC
 ! RUN: %flang -### --target=x86_64-unknown-linux-gnu -fasynchronous-unwind-tables -funwind-tables %s 2>&1 | FileCheck %s --check-prefix=ASYNC
 
@@ -18,6 +17,7 @@
 ! RUN: %flang -### --target=aarch64-none-elf -funwind-tables %s 2>&1 | FileCheck %s --check-prefix=SYNC
 ! RUN: %flang -### --target=aarch64-none-elf -fasynchronous-unwind-tables %s 2>&1 | FileCheck %s --check-prefix=ASYNC
 
+! No flag is reported as unused, even one that does not decide the level.
 ! ASYNC-NOT: warning:
 ! ASYNC: "-fc1"{{.*}} "-funwind-tables=2"
 ! SYNC-NOT: warning:
