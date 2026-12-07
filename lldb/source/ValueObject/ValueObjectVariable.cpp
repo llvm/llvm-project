@@ -63,7 +63,7 @@ ValueObjectVariable::ValueObjectVariable(ExecutionContextScope *exe_scope,
     : ValueObject(exe_scope, manager), m_variable_sp(var_sp) {
   // Do not attempt to construct one of these objects with no variable!
   assert(m_variable_sp.get() != nullptr);
-  m_name = var_sp->GetName();
+  m_name = var_sp->GetName().GetString();
 }
 
 ValueObjectVariable::~ValueObjectVariable() = default;

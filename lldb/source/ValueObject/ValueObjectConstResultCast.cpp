@@ -21,10 +21,10 @@ class ValueObject;
 using namespace lldb_private;
 
 ValueObjectConstResultCast::ValueObjectConstResultCast(
-    ValueObject &parent, ConstString name, const CompilerType &cast_type,
+    ValueObject &parent, std::string name, const CompilerType &cast_type,
     lldb::addr_t live_address)
     : ValueObjectCast(parent, name, cast_type), m_impl(this, live_address) {
-  m_name = name;
+  m_name = std::move(name);
 }
 
 ValueObjectConstResultCast::~ValueObjectConstResultCast() = default;
@@ -35,8 +35,9 @@ lldb::ValueObjectSP ValueObjectConstResultCast::Dereference(Status &error) {
 
 lldb::ValueObjectSP ValueObjectConstResultCast::GetSyntheticChildAtOffset(
     uint32_t offset, const CompilerType &type, bool can_create,
-    llvm::StringRef name) {
-  return m_impl.GetSyntheticChildAtOffset(offset, type, can_create, name);
+    std::string name) {
+  return m_impl.GetSyntheticChildAtOffset(offset, type, can_create,
+                                          std::move(name));
 }
 
 lldb::ValueObjectSP ValueObjectConstResultCast::AddressOf(Status &error) {

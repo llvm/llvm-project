@@ -60,7 +60,7 @@ ValueObjectRegisterSet::ValueObjectRegisterSet(ExecutionContextScope *exe_scope,
   assert(reg_ctx);
   m_reg_set = reg_ctx->GetRegisterSet(m_reg_set_idx);
   if (m_reg_set) {
-    m_name.SetCString(m_reg_set->name);
+    m_name = llvm::StringRef(m_reg_set->name).str();
   }
 }
 
@@ -103,7 +103,7 @@ bool ValueObjectRegisterSet::UpdateValue() {
         m_reg_ctx_sp.reset();
       else if (m_reg_set != reg_set) {
         SetValueDidChange(true);
-        m_name.SetCString(reg_set->name);
+        m_name = llvm::StringRef(reg_set->name).str();
       }
     }
   }
@@ -185,9 +185,9 @@ void ValueObjectRegister::ConstructObject(const RegisterInfo *reg_info) {
   if (reg_info) {
     m_reg_info = *reg_info;
     if (reg_info->name)
-      m_name.SetCString(reg_info->name);
+      m_name = reg_info->name;
     else if (reg_info->alt_name)
-      m_name.SetCString(reg_info->alt_name);
+      m_name = reg_info->alt_name;
   }
 }
 
