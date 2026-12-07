@@ -646,7 +646,7 @@ Makes programs 10x faster by doing Special New Thing.
   memory-backed files rather than shm_open. This means subprocess mode now
   requires Linux 3.17 or newer.
 
-* llvm-ml now supports `-showIncludes` to report files read via `INCLUDE` in a
+* llvm-ml now supports `--show-includes` to report files read via `INCLUDE` in a
   format compatible with Ninja's `deps = msvc` mode.
 
 ### Changes to LLDB

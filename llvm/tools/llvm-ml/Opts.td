@@ -45,14 +45,14 @@ def output_att_asm : LLVMFlag<"output-att-asm">,
                      HelpText<"Use ATT syntax for output assembly">;
 def show_encoding : LLVMFlag<"show-encoding">,
                     HelpText<"Show instruction encodings in output assembly">;
+def show_includes : LLVMFlag<"show-includes">,
+                    HelpText<"Print cl.exe-style include information to "
+                             "stderr">;
 def show_inst : LLVMFlag<"show-inst">,
                 HelpText<"Show internal instruction representation in output "
                          "assembly">;
 def show_inst_operands : LLVMFlag<"show-inst-operands">,
                          HelpText<"Show instructions operands as parsed">;
-def show_includes : LLVMFlag<"showIncludes">,
-                    HelpText<"Print cl.exe-style include information to "
-                             "stderr">;
 def print_imm_hex : LLVMFlag<"print-imm-hex">,
                     HelpText<"Prefer hex format for immediate values in output "
                              "assembly">;

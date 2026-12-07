@@ -67,7 +67,7 @@ public:
 
 /// Reports each file read through the SourceMgr (e.g. via INCLUDE) in
 /// cl.exe's /showIncludes format. The main input is read directly rather
-/// than through the SourceMgr, so it is not reported, matching cl.exe
+/// than through the SourceMgr, so it is not reported, matching cl.exe.
 class ShowIncludesFileSystem : public vfs::ProxyFileSystem {
 public:
   using ProxyFileSystem::ProxyFileSystem;
@@ -80,8 +80,12 @@ public:
     // On POSIX, opening a directory succeeds and only reading it fails, so
     // only report files that SourceMgr will actually read.
     auto Status = (*FileOrErr)->status();
-    if (Status && Status->isRegularFile())
-      errs() << "Note: including file: " << Path << '\n';
+    if (Status && Status->isRegularFile()) {
+      SmallString<128> AbsPath;
+      Path.toVector(AbsPath);
+      makeAbsolute(AbsPath);
+      errs() << "Note: including file: " << AbsPath << '\n';
+    }
     return FileOrErr;
   }
 };
