@@ -5,7 +5,7 @@ define fastcc void @foo.resume_musttail(ptr %FramePtr) {
 ; CHECK-LABEL: define fastcc void @foo.resume_musttail(
 ; CHECK-SAME: ptr [[A0:%.*]]) {
 ; CHECK-NEXT:  [[BB15160:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = tail call token @llvm.coro.id(i32 0, ptr null, ptr null, ptr null)
+; CHECK-NEXT:    [[TMP0:%.*]] = tail call token @llvm.coro.id.p0(i32 0, ptr null, ptr null, ptr null)
 ; CHECK-NEXT:    musttail call fastcc void undef(ptr null)
 ; CHECK-NEXT:    ret void
 ;
