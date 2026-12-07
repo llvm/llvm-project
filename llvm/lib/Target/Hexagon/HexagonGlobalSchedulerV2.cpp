@@ -998,6 +998,8 @@ collectRegmaskMOs(const MachineBasicBlock &MBB) {
 // Check if MI is invariant in a single-block loop.
 // 1) All its uses are loop invariant
 // 2) It's not redefined
+// 3) If it is a load, the loop has no stores, calls or ordered memory accesses
+//    (as in MachineLICM), unless it is an invariant load.
 // Call-clobbered registers are found from the regmask operands in the block.
 bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   auto *MBB = MI.getParent();
@@ -1005,6 +1007,11 @@ bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   if (!Loop)
     return true;
   if (!isSuperblockLoop(Loop))
+    return false;
+  if (MI.mayLoad() && !MI.isDereferenceableInvariantLoad() &&
+      any_of(MBB->instrs(), [](const MachineInstr &I) {
+        return I.mayStore() || I.isCall() || I.hasOrderedMemoryRef();
+      }))
     return false;
   MICInstIterType DefUseR = MBB->instr_end();
 
