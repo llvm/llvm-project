@@ -358,7 +358,7 @@ getConstantVRegValWithLookThrough(Register VReg, const MachineRegisterInfo &MRI,
     case TargetOpcode::G_ZEXT:
       SeenOpcodes.push_back(std::make_pair(
           MI->getOpcode(),
-          MRI.getType(MI->getOperand(0).getReg()).getSizeInBits()));
+          MRI.getType(MI->getOperand(0).getReg()).getScalarSizeInBits()));
       VReg = MI->getOperand(1).getReg();
       break;
     case TargetOpcode::COPY:
