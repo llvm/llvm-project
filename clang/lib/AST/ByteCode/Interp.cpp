@@ -355,7 +355,7 @@ bool CheckBCPResult(InterpState &S, const Pointer &Ptr) {
     return true;
 
   if (const Expr *Base = Ptr.getRootExpr())
-    return isa<StringLiteral>(Base) && Ptr.getIndex() == 0;
+    return isa<StringLiteral>(Base) && Ptr.isIndexZero();
   return false;
 }
 
@@ -1559,7 +1559,7 @@ bool Free(InterpState &S, CodePtr OpPC, bool DeleteIsArrayForm,
     }
 
     if (!Ptr.isRoot() || (Ptr.isOnePastEnd() && !Ptr.isZeroSizeArray()) ||
-        (Ptr.isArrayElement() && Ptr.getIndex() != 0)) {
+        (Ptr.isArrayElement() && !Ptr.isIndexZero())) {
       const SourceInfo &Loc = S.Current->getSource(OpPC);
       S.FFDiag(Loc, diag::note_constexpr_delete_subobject)
           << Ptr.toDiagnosticString(S.getASTContext()) << Ptr.isOnePastEnd();
@@ -2931,7 +2931,7 @@ bool CheckNewTypeMismatch(InterpState &S, CodePtr OpPC, const Expr *E,
   }
 
   if (AllocType->isArrayType() && Ptr.isArrayElement() &&
-      Ptr.expand().getIndex() == 0) {
+      Ptr.expand().isIndexZero()) {
     // The destination of placement new is pointing to the first element
     // of an array.  There's a special case in [expr.const]: "[...] if T is an
     // array type, to the first element of such an object [...]".  Handle
