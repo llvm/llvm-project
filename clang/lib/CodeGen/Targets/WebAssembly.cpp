@@ -423,10 +423,10 @@ classifyMVFields(ArrayRef<MVField> Fields) {
       return;
     // An integer unit whose fields all lie within the 4 bytes starting at
     // its base is an i32 value; any other integer unit is an i64 value.
-    Result.Values.push_back({UnitBase,
-                             UnitEnd - UnitBase <= CharUnits::fromQuantity(4)
-                                 ? MVValue::ValueKind::I32
-                                 : MVValue::ValueKind::I64});
+    Result.Values.push_back(
+        {UnitBase, UnitEnd - UnitBase <= CharUnits::fromQuantity(4)
+                       ? MVValue::ValueKind::I32
+                       : MVValue::ValueKind::I64});
     ++Result.NumInt;
     InUnit = false;
   };
@@ -518,14 +518,15 @@ static ABIArgInfo getMVCoerceAndExpand(ArrayRef<MVValue> Values,
   return ABIArgInfo::getCoerceAndExpand(CoerceTy, UnpaddedTy);
 }
 
-/// Classify an aggregate type according to the wasm-multivalue, in phases: flatten
-/// the aggregate into its leaf scalar fields, map the fields onto a sequence
-/// of WebAssembly values, apply the positional limits, and build the
+/// Classify an aggregate type according to the wasm-multivalue, in phases:
+/// flatten the aggregate into its leaf scalar fields, map the fields onto a
+/// sequence of WebAssembly values, apply the positional limits, and build the
 /// coerce-and-expand lowering. A parameter whose classification needs more
 /// than 2 integer values or more than 4 floating-point values, and a result
 /// whose classification needs more than 100 values, is passed indirectly.
-ABIArgInfo WebAssemblyABIInfo::classifyMultivalueAggregate(QualType Ty,
-                                                           bool IsReturn) const {
+ABIArgInfo
+WebAssemblyABIInfo::classifyMultivalueAggregate(QualType Ty,
+                                                bool IsReturn) const {
   ASTContext &Ctx = getContext();
   unsigned AS = getDataLayout().getAllocaAddrSpace();
 
