@@ -297,10 +297,9 @@ static void collectNoReturnFlags(mlir::Region &cleanup,
     return;
   for (IfOp ifOp : cleanup.front().getOps<IfOp>()) {
     auto load = ifOp.getCondition().getDefiningOp<LoadOp>();
-    mlir::Region &thenRegion = ifOp.getThenRegion();
+    // The call is in the entry block, which runs whole.
     if (load && load.getAddr().getDefiningOp<AllocaOp>() &&
-        thenRegion.hasOneBlock() &&
-        llvm::any_of(thenRegion.front(),
+        llvm::any_of(ifOp.getThenRegion().front(),
                      [](mlir::Operation &op) { return isNoReturnCall(&op); }))
       flags.push_back(load.getAddr());
   }
