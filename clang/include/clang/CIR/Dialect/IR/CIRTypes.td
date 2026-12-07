@@ -447,6 +447,48 @@ def CIR_VPtrType : CIR_Type<"VPtr", "vptr", [
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_VTableEntryType
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableEntryType : CIR_Type<"VTableEntry", "vtable_entry", [
+    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface,
+        ["areCompatible", "verifyEntries"]>
+]> {
+  let summary = "CIR type of one entry of a vtable";
+  let description = [{
+    `!cir.vtable_entry` is the element type of the arrays that make up a
+    vtable. An entry is a function pointer, a pointer to the RTTI, or an offset.
+    How it is represented depends on the layout of the vtables of the module. In
+    the `standard` layout an entry is a pointer. In the `relative` layout it is
+    a 32-bit offset from the address point of the vtable.
+
+    The module records the layout in its data layout, with an entry keyed on
+    this type whose value is a `#cir.vtable_kind`, and the size of the type
+    comes from it. A module without the entry has `standard` vtables.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+    ```
+
+    The entries of a vtable are initialized with `#cir.vtable_offset` and
+    `#cir.global_view` attributes of this type.
+
+    Example:
+
+    ```
+    !rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>}>
+    ```
+  }];
+
+  let extraClassDeclaration = [{
+    /// Whether \p entries, the data layout entries for this type, say that the
+    /// vtables have the relative layout.
+    static bool usesRelativeLayout(mlir::DataLayoutEntryListRef entries);
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // CUDADeviceSurfaceType
 //===----------------------------------------------------------------------===//
 
@@ -1448,7 +1490,8 @@ def CIR_AnyType : AnyTypeOf<[
   CIR_VoidType, CIR_BoolType, CIR_ArrayType, CIR_VectorType, CIR_SveCountType,
   CIR_MatrixType, CIR_IntType, CIR_AnyFloatType, CIR_AnyOpaqueFloatType,
   CIR_PointerType, CIR_FuncType, CIR_StructType, CIR_UnionType,
-  CIR_BitFieldType, CIR_ComplexType, CIR_VPtrType, CIR_CUDADeviceSurfaceType,
+  CIR_BitFieldType, CIR_ComplexType, CIR_VPtrType, CIR_VTableEntryType,
+  CIR_CUDADeviceSurfaceType,
   CIR_CUDADeviceTextureType,
   CIR_DataMemberType, CIR_MethodType,
   CIR_EhTokenType, CIR_CleanupTokenType, CIR_CatchTokenType

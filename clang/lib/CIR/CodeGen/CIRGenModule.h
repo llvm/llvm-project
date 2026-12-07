@@ -647,7 +647,7 @@ public:
   std::vector<cir::CIRGlobalValueInterface> llvmUsed;
   std::vector<cir::CIRGlobalValueInterface> llvmCompilerUsed;
 
-  mlir::Type getVTableComponentType();
+  cir::VTableEntryType getVTableComponentType();
   CIRGenVTables &getVTables() { return vtables; }
 
   ItaniumVTableContext &getItaniumVTableContext() {
