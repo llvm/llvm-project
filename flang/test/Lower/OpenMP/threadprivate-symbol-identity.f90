@@ -1,6 +1,7 @@
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp %s -o - | FileCheck %s
 
-! Ensure a module and local variable with the same name generate separate references.
+! Ensure a module and local variable with the same name generate two separate
+! threadprivate references in the parallel region.
 ! CHECK-LABEL: func.func private @_QMthreadprivate_symbol_identityFouterPinner()
 ! CHECK: omp.parallel
 ! CHECK: %[[LOCAL:.*]] = omp.threadprivate
