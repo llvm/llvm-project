@@ -31,15 +31,15 @@
 ; SHOW: DataAccessProfiles:
 ; SHOW-NEXT: ---
 ; SHOW-NEXT: SampledRecords:
+; SHOW-NEXT:   - Hash:            101010
+; SHOW-NEXT:     AccessCount:     200
+; SHOW-NEXT:   - Symbol:          global_arr
+; SHOW-NEXT:     AccessCount:     100
 ; SHOW-NEXT:   - Symbol:          global_var
 ; SHOW-NEXT:     AccessCount:     42
 ; SHOW-NEXT:     Locations:
 ; SHOW-NEXT:       - FileName:        file.c
 ; SHOW-NEXT:         Line:            10
-; SHOW-NEXT:   - Symbol:          global_arr
-; SHOW-NEXT:     AccessCount:     100
-; SHOW-NEXT:   - Hash:            101010
-; SHOW-NEXT:     AccessCount:     200
 ; SHOW-NEXT: KnownColdSymbols:
 ; SHOW-NEXT:   - cold_var
 ; SHOW-NEXT: KnownColdStrHashes: [ 999 ]
@@ -50,15 +50,15 @@
 ; TEXT: [DataAccessProfiles]
 ; TEXT-NEXT: ---
 ; TEXT-NEXT: SampledRecords:
+; TEXT-NEXT:   - Hash:            101010
+; TEXT-NEXT:     AccessCount:     200
+; TEXT-NEXT:   - Symbol:          global_arr
+; TEXT-NEXT:     AccessCount:     100
 ; TEXT-NEXT:   - Symbol:          global_var
 ; TEXT-NEXT:     AccessCount:     42
 ; TEXT-NEXT:     Locations:
 ; TEXT-NEXT:       - FileName:        file.c
 ; TEXT-NEXT:         Line:            10
-; TEXT-NEXT:   - Symbol:          global_arr
-; TEXT-NEXT:     AccessCount:     100
-; TEXT-NEXT:   - Hash:            101010
-; TEXT-NEXT:     AccessCount:     200
 ; TEXT-NEXT: KnownColdSymbols:
 ; TEXT-NEXT:   - cold_var
 ; TEXT-NEXT: KnownColdStrHashes: [ 999 ]
@@ -69,6 +69,10 @@
 ; MERGE: [DataAccessProfiles]
 ; MERGE-NEXT: ---
 ; MERGE-NEXT: SampledRecords:
+; MERGE-NEXT:   - Hash:            101010
+; MERGE-NEXT:     AccessCount:     300
+; MERGE-NEXT:   - Symbol:          global_arr
+; MERGE-NEXT:     AccessCount:     100
 ; MERGE-NEXT:   - Symbol:          global_var
 ; MERGE-NEXT:     AccessCount:     50
 ; MERGE-NEXT:     Locations:
@@ -76,15 +80,11 @@
 ; MERGE-NEXT:         Line:            10
 ; MERGE-NEXT:       - FileName:        other.c
 ; MERGE-NEXT:         Line:            20
-; MERGE-NEXT:   - Symbol:          global_arr
-; MERGE-NEXT:     AccessCount:     100
-; MERGE-NEXT:   - Hash:            101010
-; MERGE-NEXT:     AccessCount:     300
 ; MERGE-NEXT:   - Symbol:          cold_var
 ; MERGE-NEXT:     AccessCount:     20
 ; MERGE-NEXT: KnownColdSymbols:
 ; MERGE-NEXT:   - cold_var2
-; MERGE-NEXT: KnownColdStrHashes: [ 999, 888 ]
+; MERGE-NEXT: KnownColdStrHashes: [ 888, 999 ]
 ; MERGE-NEXT: ...
 
 ; UNSUPPORTED-FORMAT: warning: data access profiles are not supported by the output format and will be dropped

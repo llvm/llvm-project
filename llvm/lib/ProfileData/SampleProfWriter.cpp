@@ -942,18 +942,7 @@ std::error_code SampleProfileWriterText::writeDataAccessProfiles() {
   OS << "[DataAccessProfiles]\n";
   LineCount++;
 
-  memprof::YamlDataAccessProfData YamlData;
-  for (const auto &[SymHandleRef, RecordRef] :
-       DataAccessProfileData->getRecords())
-    YamlData.Records.emplace_back(SymHandleRef, RecordRef.AccessCount,
-                                  RecordRef.Locations);
-
-  for (StringRef ColdSymbol : DataAccessProfileData->getKnownColdSymbols())
-    YamlData.KnownColdSymbols.push_back(ColdSymbol.str());
-
-  for (uint64_t Hash : DataAccessProfileData->getKnownColdHashes())
-    YamlData.KnownColdStrHashes.push_back(Hash);
-
+  memprof::YamlDataAccessProfData YamlData = DataAccessProfileData->toYaml();
   yaml::Output Yout(OS);
   Yout << YamlData;
 
@@ -1048,15 +1037,11 @@ std::error_code SampleProfileWriterExtBinaryBase::writeDataAccessProfiles() {
   if (!DataAccessProfileData || DataAccessProfileData->empty())
     return sampleprof_error::success;
 
-  std::string SerializedData;
-  raw_string_ostream OS(SerializedData);
-  ProfOStream POS(OS);
-  if (Error E = DataAccessProfileData->serialize(POS)) {
+  if (Error E = DataAccessProfileData->serialize(*OutputStream)) {
     consumeError(std::move(E));
     return sampleprof_error::unsupported_writing_format;
   }
 
-  *OutputStream << SerializedData;
   return sampleprof_error::success;
 }
 

@@ -86,18 +86,7 @@ void SampleProfileReader::dump(raw_ostream &OS) {
     return;
 
   OS << "DataAccessProfiles:\n";
-  memprof::YamlDataAccessProfData YamlData;
-  for (const auto &[SymHandleRef, RecordRef] :
-       DataAccessProfileData->getRecords())
-    YamlData.Records.emplace_back(SymHandleRef, RecordRef.AccessCount,
-                                  RecordRef.Locations);
-
-  for (StringRef ColdSymbol : DataAccessProfileData->getKnownColdSymbols())
-    YamlData.KnownColdSymbols.push_back(ColdSymbol.str());
-
-  for (uint64_t Hash : DataAccessProfileData->getKnownColdHashes())
-    YamlData.KnownColdStrHashes.push_back(Hash);
-
+  memprof::YamlDataAccessProfData YamlData = DataAccessProfileData->toYaml();
   yaml::Output Yout(OS);
   Yout << YamlData;
 }
@@ -574,32 +563,12 @@ SampleProfileReaderText::readDataAccessProfiles(line_iterator &LI) {
   if (Yin.error())
     return sampleprof_error::malformed;
 
-  DataAccessProfileData = std::make_unique<memprof::DataAccessProfData>();
-  for (const auto &Record : YamlData.Records) {
-    memprof::SymbolHandleRef SymRef =
-        std::holds_alternative<std::string>(Record.SymHandle)
-            ? memprof::SymbolHandleRef(std::get<std::string>(Record.SymHandle))
-            : memprof::SymbolHandleRef(std::get<uint64_t>(Record.SymHandle));
-    if (Error E = DataAccessProfileData->setDataAccessProfile(
-            SymRef, Record.AccessCount, Record.Locations)) {
-      reportError(LI.line_number(), toString(std::move(E)));
-      return sampleprof_error::malformed;
-    }
+  auto DataOrErr = memprof::DataAccessProfData::fromYaml(YamlData);
+  if (!DataOrErr) {
+    reportError(LI.line_number(), toString(DataOrErr.takeError()));
+    return sampleprof_error::malformed;
   }
-
-  for (const uint64_t Hash : YamlData.KnownColdStrHashes) {
-    if (Error E = DataAccessProfileData->addKnownSymbolWithoutSamples(Hash)) {
-      reportError(LI.line_number(), toString(std::move(E)));
-      return sampleprof_error::malformed;
-    }
-  }
-
-  for (const std::string &Sym : YamlData.KnownColdSymbols) {
-    if (Error E = DataAccessProfileData->addKnownSymbolWithoutSamples(Sym)) {
-      reportError(LI.line_number(), toString(std::move(E)));
-      return sampleprof_error::malformed;
-    }
-  }
+  DataAccessProfileData = std::move(*DataOrErr);
 
   return sampleprof_error::success;
 }
