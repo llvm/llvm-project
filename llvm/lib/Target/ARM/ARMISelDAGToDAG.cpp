@@ -571,9 +571,8 @@ bool ARMDAGToDAGISel::canExtractShiftFromMul(const SDValue &N,
   // Only optimise if the new cost is better
   unsigned NewMulConstVal = MulConstVal / (1 << PowerOfTwo);
   NewMulConst = CurDAG->getConstant(NewMulConstVal, SDLoc(N), MVT::i32);
-  unsigned OldCost = ConstantMaterializationCost(MulConstVal, Subtarget);
-  unsigned NewCost = ConstantMaterializationCost(NewMulConstVal, Subtarget);
-  return NewCost < OldCost;
+  return HasLowerConstantMaterializationCost(NewMulConstVal, MulConstVal,
+                                             Subtarget);
 }
 
 void ARMDAGToDAGISel::replaceDAGValue(const SDValue &N, SDValue M) {
@@ -3899,8 +3898,7 @@ void ARMDAGToDAGISel::Select(SDNode *N) {
       bool PreferImmediateEncoding =
         Subtarget->hasThumb2() && (is_t2_so_imm(Imm) || is_t2_so_imm_not(Imm));
       if (!PreferImmediateEncoding &&
-          ConstantMaterializationCost(Imm, Subtarget) >
-              ConstantMaterializationCost(~Imm, Subtarget)) {
+          HasLowerConstantMaterializationCost(~Imm, Imm, Subtarget)) {
         // The current immediate costs more to materialize than a negated
         // immediate, so negate the immediate and use a BIC.
         SDValue NewImm = CurDAG->getConstant(~Imm, dl, MVT::i32);
