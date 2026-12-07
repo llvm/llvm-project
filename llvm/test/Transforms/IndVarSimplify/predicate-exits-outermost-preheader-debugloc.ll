@@ -11,7 +11,7 @@ define void @outermost_two_level_debugloc(ptr %p, i64 %n, i64 %m, i64 %k) !dbg !
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[M]], i64 1), !dbg [[DBG8:![0-9]+]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = freeze i64 [[TMP0]], !dbg [[DBG8]]
 ; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP1]], i64 [[K]]), !dbg [[DBG8]]
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i64 [[K]], [[UMIN]], !dbg [[DBG8]]
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i64 [[K]], [[UMIN]]
 ; CHECK-NEXT:    br label %[[OUTER:.*]], !dbg [[DBG8]]
 ; CHECK:       [[OUTER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[TARGET_OUTER_PREHEADER]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], !dbg [[DBG9:![0-9]+]]

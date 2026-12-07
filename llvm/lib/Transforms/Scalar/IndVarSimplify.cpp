@@ -1978,6 +1978,7 @@ bool IndVarSimplify::predicateLoopExits(Loop *L, SCEVExpander &Rewriter) {
   Instruction *InsertPt = findOutermostInvariantInsertPt(L, Exprs, Rewriter);
   Rewriter.setInsertPoint(InsertPt);
   IRBuilder<> B(InsertPt);
+  B.SetCurrentDebugLocation(DebugLoc::getDropped());
   Value *ExactBTCV = nullptr; // Lazily generated if needed.
   for (BasicBlock *ExitingBB : ExitingBlocks) {
     const SCEV *ExitCount = SE->getExitCount(L, ExitingBB);
