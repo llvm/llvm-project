@@ -4,6 +4,17 @@
 
 ! UNSUPPORTED: system-windows
 
+! Test that flang forwards -fdiagnostics-absolute-paths to flang -fc1 as
+! expected.
+
+! RUN: %flang -### -fdiagnostics-absolute-paths %s  2>&1 \
+! RUN:   | FileCheck %s --check-prefix=AP
+! AP: "-fc1"{{.*}} "-fdiagnostics-absolute-paths"
+
+! RUN: %flang -### %s 2>&1 \
+! RUN:   | FileCheck %s --check-prefix=NO-AP
+! NO-AP-NOT: "-fdiagnostics-absolute-paths"
+
 ! RUN: rm -rf %t && split-file %s %t
 ! RUN: cd %t && not %flang_fc1 -fsyntax-only -Iinc main.f90 2>&1 \
 ! RUN:   | FileCheck %s --check-prefix=RELATIVE
@@ -29,14 +40,3 @@ end program
 
 !--- inc/inc.h
   y = 1
-
-! Test that flang forwards -fdiagnostics-absolute-paths to flang -fc1 as
-! expected.
-
-! RUN: %flang -### -fdiagnostics-absolute-paths %s  2>&1 \
-! RUN:   | FileCheck %s --check-prefix=CHECK-AP
-! CHECK-AP: "-fc1"{{.*}} "-fdiagnostics-absolute-paths"
-
-! RUN: %flang -### %s 2>&1 \
-! RUN:   | FileCheck %s --check-prefix=CHECK-NO-AP
-! CHECK-NO-AP-NOT: "-fc1"{{.*}} "-fdiagnostics-absolute-paths"
