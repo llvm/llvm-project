@@ -3283,7 +3283,7 @@ TEST_CONSTEXPR_CXX26 void format_tests_constexpr(TestFunction check, ExceptionTe
 
   // *** Storing a non-constexpr-formattable argument is constexpr. ***
   check(SV("42"), SV("{}"), 42, 3.0);
-  check(SV("42"), SV("{}"), 42, nullptr);
+  check(SV("42"), SV("{}"), 42, static_cast<const void*>(nullptr));
 
   // *** No arguments. ***
   check(SV("hello"), SV("hello"));
