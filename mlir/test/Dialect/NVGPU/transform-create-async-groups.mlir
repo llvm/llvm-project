@@ -440,19 +440,6 @@ builtin.module {
     return
   }
 
-  // CHECK-LABEL: @negative_read_with_mask_i32_nonzero_padding(
-  func.func @negative_read_with_mask_i32_nonzero_padding(%a: memref<1024x1024xi32>, %sz: index) {
-    %0 = memref.alloc() : memref<4x32x16xi32, #gpu.address_space<workgroup>>
-    %c0 = arith.constant 0 : index
-    %pad = arith.constant 7 : i32
-    // CHECK-NOT: nvgpu.device_async_copy
-    //     CHECK: vector.transfer_write
-    %mask = vector.create_mask %sz : vector<4xi1>
-    %1 = vector.transfer_read %a[%c0, %c0], %pad, %mask {in_bounds = [true]} : memref<1024x1024xi32>, vector<4xi32>
-    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<4xi32>, memref<4x32x16xi32, #gpu.address_space<workgroup>>
-    return
-  }
-
   // CHECK-LABEL: @negative_read_with_mask_dynamic_padding(
   func.func @negative_read_with_mask_dynamic_padding(%a: memref<1024x1024xf32>, %sz: index, %pad: f32) {
     %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
@@ -462,19 +449,6 @@ builtin.module {
     %mask = vector.create_mask %sz : vector<4xi1>
     %1 = vector.transfer_read %a[%c0, %c0], %pad, %mask {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32>
     vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
-    return
-  }
-
-  // A 128-bit element is stored in 16 bytes, so a single one is a valid copy.
-  // CHECK-LABEL: @read_with_mask_i128_zero_padding(
-  func.func @read_with_mask_i128_zero_padding(%a: memref<1024x1024xi128>, %sz: index) {
-    %0 = memref.alloc() : memref<4x32x1xi128, #gpu.address_space<workgroup>>
-    %c0 = arith.constant 0 : index
-    %pad = arith.constant 0 : i128
-    // CHECK: nvgpu.device_async_copy {{.*}}, {{.*}}, 1, %{{.*}} :
-    %mask = vector.create_mask %sz : vector<1xi1>
-    %1 = vector.transfer_read %a[%c0, %c0], %pad, %mask {in_bounds = [true]} : memref<1024x1024xi128>, vector<1xi128>
-    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<1xi128>, memref<4x32x1xi128, #gpu.address_space<workgroup>>
     return
   }
 

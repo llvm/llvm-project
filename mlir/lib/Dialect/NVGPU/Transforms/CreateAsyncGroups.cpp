@@ -221,7 +221,7 @@ void nvgpu::createAsyncGroups(RewriterBase &rewriter, Operation *op,
     if (auto transferRead = dyn_cast<vector::TransferReadOp>(readOp)) {
       if (Value mask = transferRead.getMask()) {
         // The async copy zero-fills the elements that it does not read, so
-        // the padding must be zero or poison.
+        // the padding must be all-zero bits (integer 0 or +0.0) or poison.
         Value padding = transferRead.getPadding();
         if (!matchPattern(padding, m_Zero()) &&
             !matchPattern(padding, m_PosZeroFloat()) &&
