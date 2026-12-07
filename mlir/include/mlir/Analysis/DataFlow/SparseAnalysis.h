@@ -40,13 +40,13 @@ public:
   Value getAnchor() const { return cast<Value>(AnalysisState::getAnchor()); }
 
   /// Join the information contained in 'rhs' into this lattice. Returns
-  /// if the value of the lattice changed.
+  /// whether the value of the lattice changed.
   virtual ChangeResult join(const AbstractSparseLattice &rhs) {
     return ChangeResult::NoChange;
   }
 
   /// Meet (intersect) the information in this lattice with 'rhs'. Returns
-  /// if the value of the lattice changed.
+  /// whether the value of the lattice changed.
   virtual ChangeResult meet(const AbstractSparseLattice &rhs) {
     return ChangeResult::NoChange;
   }
@@ -99,19 +99,19 @@ public:
   using LatticeT = Lattice<ValueT>;
 
   /// Join the information contained in the 'rhs' lattice into this
-  /// lattice. Returns if the state of the current lattice changed.
+  /// lattice. Returns whether the state of the current lattice changed.
   ChangeResult join(const AbstractSparseLattice &rhs) override {
     return join(static_cast<const LatticeT &>(rhs).getValue());
   }
 
   /// Meet (intersect) the information contained in the 'rhs' lattice with
-  /// this lattice. Returns if the state of the current lattice changed.
+  /// this lattice. Returns whether the state of the current lattice changed.
   ChangeResult meet(const AbstractSparseLattice &rhs) override {
     return meet(static_cast<const LatticeT &>(rhs).getValue());
   }
 
   /// Join the information contained in the 'rhs' value into this
-  /// lattice. Returns if the state of the current lattice changed.
+  /// lattice. Returns whether the state of the current lattice changed.
   ChangeResult join(const ValueT &rhs) {
     // Otherwise, join rhs with the current optimistic value.
     ValueT newValue = ValueT::join(value, rhs);
@@ -137,7 +137,7 @@ public:
   using lattice_has_meet = llvm::is_detected<has_meet, T>;
 
   /// Meet (intersect) the information contained in the 'rhs' value with this
-  /// lattice. Returns if the state of the current lattice changed.  If the
+  /// lattice. Returns whether the state of the current lattice changed.  If the
   /// lattice elements don't have a `meet` method, this is a no-op.
   template <typename VT>
   ChangeResult meet(const VT &rhs) {
@@ -179,7 +179,7 @@ private:
 ///
 /// Visit a program point in sparse forward data-flow analysis will invoke the
 /// transfer function of the operation preceding the program point iterator.
-/// Visit a program point at the begining of block will visit the block itself.
+/// Visit a program point at the beginning of block will visit the block itself.
 class AbstractSparseForwardDataFlowAnalysis : public DataFlowAnalysis {
 public:
   /// Initialize the analysis by visiting every owner of an SSA value: all
@@ -187,7 +187,7 @@ public:
   LogicalResult initialize(Operation *top) override;
 
   /// Visit a program point. If this is at beginning of block and all
-  /// control-flow predecessors or callsites are known, then the arguments
+  /// control-flow predecessors or call sites are known, then the arguments
   /// lattices are propagated from them. If this is after call operation or an
   /// operation with region control-flow, then its result lattices are set
   /// accordingly.  Otherwise, the operation transfer function is invoked.
@@ -268,7 +268,7 @@ private:
   /// Visit a block to compute the lattice values of its arguments. If this is
   /// an entry block, then the argument values are determined from the block's
   /// "predecessors" as set by `PredecessorState`. The predecessors can be
-  /// region terminators or callable callsites. Otherwise, the values are
+  /// region terminators or callable call sites. Otherwise, the values are
   /// determined from block predecessors.
   void visitBlock(Block *block);
 
@@ -455,11 +455,11 @@ protected:
   virtual void visitCallOperand(OpOperand &operand) = 0;
 
   /// Set the given lattice element(s) at control flow exit point(s) and
-  /// propagate the update if it chaned.
+  /// propagate the update if it changed.
   virtual void setToExitState(AbstractSparseLattice *lattice) = 0;
 
   /// Set the given lattice element(s) at control flow exit point(s) and
-  /// propagate the update if it chaned.
+  /// propagate the update if it changed.
   void setAllToExitStates(ArrayRef<AbstractSparseLattice *> lattices);
 
   /// Get the lattice element for a value.
@@ -531,7 +531,7 @@ private:
 ///
 /// Visit a program point in sparse backward data-flow analysis will invoke the
 /// transfer function of the operation preceding the program point iterator.
-/// Visit a program point at the begining of block will visit the block itself.
+/// Visit a program point at the beginning of block will visit the block itself.
 template <typename StateT>
 class SparseBackwardDataFlowAnalysis
     : public AbstractSparseBackwardDataFlowAnalysis {
