@@ -322,61 +322,197 @@ void Sema::inferLifetimeBoundAttribute(FunctionDecl *FD) {
 
 namespace {
 
-enum class CaptureMapping {
-  /// All parameters construct `value_type` directly (insert, push*).
-  Value,
-  /// Forwarded parameters construct `value_type`, recursively unpacking nested
-  /// STL wrappers (emplace*; handles maps via `value_type = pair<const K, V>`).
-  ForwardValue,
-  /// First parameter is `key_type`, remaining parameters are `mapped_type`,
-  /// recursively unpacking nested STL wrappers (try_emplace, insert_or_assign).
-  KeyAndMapped,
+struct WrapperShape {
+  StringRef ClassName;
+  /// Expected template type arity, or std::nullopt for a variadic pack.
+  std::optional<unsigned> FixedArity;
 };
 
-struct StdCaptureRule {
-  StringRef MethodName;
-  /// Drop a leading non-reference parameter such as an iterator position/hint
-  /// (e.g. vector::emplace, forward_list::emplace_after, map::emplace_hint,
-  /// hinted try_emplace/insert_or_assign) or `std::initializer_list`
+constexpr WrapperShape StdWrapperShapes[] = {
+    {"optional", 1},
+    {"pair", 2},
+    {"tuple", std::nullopt},
+};
+
+enum class TargetKind { Constructor, Subscript, Method };
+
+struct ParamRange {
+  unsigned Start = 0;
+  /// std::nullopt means open-ended (`Start..end`).
+  std::optional<unsigned> Count;
+};
+
+constexpr ParamRange arg(unsigned I) { return {I, 1}; }
+constexpr ParamRange argsFrom(unsigned I) { return {I, std::nullopt}; }
+
+enum class GuardKind {
+  Any,
+  /// Parameter 0 is passed by value, such as an iterator position/hint (e.g.
+  /// vector::emplace, forward_list::emplace_after, map::emplace_hint, hinted
+  /// try_emplace/insert_or_assign) or `std::initializer_list`
   /// (optional::emplace). Assumes the stored value/key is never passed by value
   /// in position 0 (emplace forwards via `Args&&...` and
   /// try_emplace/insert_or_assign take `key_type` by reference).
-  bool SkipLeadingByVal;
-  CaptureMapping Mapping;
+  LeadingByVal,
+  /// Parameter 0 (ignoring references) is `std::<TagName>`.
+  LeadingStdTag,
+  /// Single reference parameter whose type is the same `StdWrapperShapes`
+  /// template as the target type (converting wrapper constructor).
+  SingleSameWrapperRef,
+  /// Parameter count equals `Arity`.
+  ExactArity,
+  /// Parameter count matches the target wrapper's unpacked element count.
+  MatchesWrapperArity,
 };
 
-constexpr StdCaptureRule StdCaptureRules[] = {
-    {"insert", false, CaptureMapping::Value},
-    {"push", false, CaptureMapping::Value},
-    {"push_front", false, CaptureMapping::Value},
-    {"push_back", false, CaptureMapping::Value},
-    {"emplace_back", false, CaptureMapping::ForwardValue},
-    {"emplace_front", false, CaptureMapping::ForwardValue},
-    {"emplace", true, CaptureMapping::ForwardValue},
-    {"emplace_after", true, CaptureMapping::ForwardValue},
-    {"emplace_hint", true, CaptureMapping::ForwardValue},
-    {"try_emplace", true, CaptureMapping::KeyAndMapped},
-    {"insert_or_assign", true, CaptureMapping::KeyAndMapped},
+struct RuleGuard {
+  GuardKind Kind = GuardKind::Any;
+  StringRef RequiredMember;
+  StringRef TagName;
+  unsigned Arity = 0;
 };
 
-struct StdWrapperRule {
+constexpr RuleGuard anyArgs(StringRef ReqMember = {}) {
+  return {GuardKind::Any, ReqMember, {}, 0};
+}
+constexpr RuleGuard leadingByVal(StringRef ReqMember = {}) {
+  return {GuardKind::LeadingByVal, ReqMember, {}, 0};
+}
+constexpr RuleGuard leadingStdTag(StringRef Tag) {
+  return {GuardKind::LeadingStdTag, {}, Tag, 0};
+}
+constexpr RuleGuard singleSameWrapperRef() {
+  return {GuardKind::SingleSameWrapperRef, {}, {}, 0};
+}
+constexpr RuleGuard exactArity(unsigned N) {
+  return {GuardKind::ExactArity, {}, {}, N};
+}
+constexpr RuleGuard matchesWrapperArity() {
+  return {GuardKind::MatchesWrapperArity, {}, {}, 0};
+}
+
+enum class SlotKind { MemberType, TemplateArg };
+
+struct TypeSlot {
+  SlotKind Kind = SlotKind::MemberType;
+  StringRef Name;
+  unsigned Index = 0;
+};
+
+constexpr TypeSlot memberType(StringRef Name) {
+  return {SlotKind::MemberType, Name, 0};
+}
+constexpr TypeSlot templateArg(unsigned I) {
+  return {SlotKind::TemplateArg, {}, I};
+}
+
+enum class ActionKind {
+  None,
+  /// Directly annotate borrowing reference params against a single stored type.
+  Capture,
+  /// Recursively apply wrapper constructor rules, or `Capture` at leaves.
+  Forward,
+  /// Annotate param if converting from a same-kind wrapper holding an Owner.
+  ConvertWrapper,
+  /// Positionally `Forward` each param in the range to the matching element.
+  ZipForward,
+};
+
+struct ParamAction {
+  ActionKind Kind = ActionKind::None;
+  ParamRange Params;
+  TypeSlot Slot;
+};
+
+constexpr ParamAction capture(ParamRange P, TypeSlot S) {
+  return {ActionKind::Capture, P, S};
+}
+constexpr ParamAction forward(ParamRange P, TypeSlot S) {
+  return {ActionKind::Forward, P, S};
+}
+constexpr ParamAction convertWrapper(ParamRange P) {
+  return {ActionKind::ConvertWrapper, P, {}};
+}
+constexpr ParamAction zipForward(ParamRange P) {
+  return {ActionKind::ZipForward, P, {}};
+}
+
+struct StdCaptureRule {
+  TargetKind Target;
+  /// Empty matches any `std::` class (filtered by `Guard` / typedef lookup).
   StringRef ClassName;
-  /// Expected template type arity, or std::nullopt for a variadic pack (tuple).
-  std::optional<unsigned> FixedArity;
-  /// Optional leading `std::` tag that forwards remaining arguments straight to
-  /// element 0 (`std::in_place_t` for `std::optional`). Requires a non-empty
-  /// element list.
-  StringRef LeadingTag;
-  /// True when all forwarded arguments construct element 0 (`std::optional`);
-  /// false for positional 1-to-1 element construction (`std::pair`,
-  /// `std::tuple`).
-  bool ForwardAllToFirst;
+  StringRef MethodName;
+  RuleGuard Guard;
+  /// Up to two parameter-range actions applied in order when `Guard` matches.
+  ParamAction Actions[2] = {};
 };
 
-constexpr StdWrapperRule StdWrapperRules[] = {
-    {"optional", 1, "in_place_t", /*ForwardAllToFirst=*/true},
-    {"pair", 2, "", /*ForwardAllToFirst=*/false},
-    {"tuple", std::nullopt, "", /*ForwardAllToFirst=*/false},
+constexpr StdCaptureRule ctorRule(StringRef ClassName, RuleGuard Guard,
+                                  ParamAction A0, ParamAction A1 = {}) {
+  return {TargetKind::Constructor, ClassName, {}, Guard, {A0, A1}};
+}
+constexpr StdCaptureRule subscriptRule(RuleGuard Guard, ParamAction A0) {
+  return {TargetKind::Subscript, {}, {}, Guard, {A0, {}}};
+}
+constexpr StdCaptureRule methodRule(StringRef MethodName, RuleGuard Guard,
+                                    ParamAction A0, ParamAction A1 = {}) {
+  return {TargetKind::Method, {}, MethodName, Guard, {A0, A1}};
+}
+
+constexpr TypeSlot ValueType = memberType("value_type");
+constexpr TypeSlot KeyType = memberType("key_type");
+constexpr TypeSlot MappedType = memberType("mapped_type");
+
+// Ordered inference rules (first matching rule wins). Wrapper constructor rules
+// also drive recursive `forward()` matching for container `emplace*` methods.
+constexpr StdCaptureRule StdCaptureRules[] = {
+    // std::optional constructors
+    ctorRule("optional", leadingStdTag("in_place_t"),
+             forward(argsFrom(1), templateArg(0))),
+    ctorRule("optional", singleSameWrapperRef(), convertWrapper(arg(0))),
+    ctorRule("optional", anyArgs(), forward(argsFrom(0), templateArg(0))),
+
+    // std::pair constructors
+    ctorRule("pair", singleSameWrapperRef(), convertWrapper(arg(0))),
+    ctorRule("pair", exactArity(2), forward(arg(0), templateArg(0)),
+             forward(arg(1), templateArg(1))),
+
+    // std::tuple constructors
+    ctorRule("tuple", singleSameWrapperRef(), convertWrapper(arg(0))),
+    ctorRule("tuple", matchesWrapperArity(), zipForward(argsFrom(0))),
+
+    // Infer for map's operator[]:
+    //   std::map<string_view, ...> m;
+    //   m[ReturnString(...)] = ...; // dangling key reference in m.
+    subscriptRule(anyArgs("mapped_type"), capture(argsFrom(0), KeyType)),
+
+    // Direct value insertion methods.
+    methodRule("insert", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("push", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("push_front", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("push_back", anyArgs(), capture(argsFrom(0), ValueType)),
+
+    // Forwarding emplace methods (handles maps via `value_type = pair<const K,
+    // V>`).
+    methodRule("emplace_back", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace_front", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace", leadingByVal(), forward(argsFrom(1), ValueType)),
+    methodRule("emplace", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace_after", leadingByVal(),
+               forward(argsFrom(1), ValueType)),
+    methodRule("emplace_after", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace_hint", leadingByVal(), forward(argsFrom(1), ValueType)),
+    methodRule("emplace_hint", anyArgs(), forward(argsFrom(0), ValueType)),
+
+    // Map key + mapped forwarding methods.
+    methodRule("try_emplace", leadingByVal("mapped_type"),
+               forward(arg(1), KeyType), forward(argsFrom(2), MappedType)),
+    methodRule("try_emplace", anyArgs("mapped_type"), forward(arg(0), KeyType),
+               forward(argsFrom(1), MappedType)),
+    methodRule("insert_or_assign", leadingByVal("mapped_type"),
+               forward(arg(1), KeyType), forward(argsFrom(2), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type"),
+               forward(arg(0), KeyType), forward(argsFrom(1), MappedType)),
 };
 
 StringRef getStdClassName(const CXXRecordDecl *RD) {
@@ -385,30 +521,27 @@ StringRef getStdClassName(const CXXRecordDecl *RD) {
   return RD->getName();
 }
 
-const StdWrapperRule *findStdWrapperRule(StringRef ClassName) {
-  if (ClassName.empty())
-    return nullptr;
-  const auto *It = llvm::find_if(
-      StdWrapperRules, [&](const auto &R) { return R.ClassName == ClassName; });
-  return It == std::end(StdWrapperRules) ? nullptr : It;
-}
-
-const StdWrapperRule *unpackStdWrapper(QualType QT,
-                                       SmallVectorImpl<QualType> &Elems) {
+const WrapperShape *unpackStdWrapper(QualType QT,
+                                     SmallVectorImpl<QualType> &Elems) {
   Elems.clear();
   if (QT.isNull())
     return nullptr;
   const auto *CTSD = dyn_cast_if_present<ClassTemplateSpecializationDecl>(
       QT->getAsCXXRecordDecl());
-  const StdWrapperRule *Rule = findStdWrapperRule(getStdClassName(CTSD));
-  if (!Rule)
+  StringRef ClassName = getStdClassName(CTSD);
+  if (ClassName.empty())
+    return nullptr;
+  const auto *Shape = llvm::find_if(StdWrapperShapes, [&](const auto &S) {
+    return S.ClassName == ClassName;
+  });
+  if (Shape == std::end(StdWrapperShapes))
     return nullptr;
   ArrayRef<TemplateArgument> Args = CTSD->getTemplateArgs().asArray();
-  if (!Rule->FixedArity) {
+  if (!Shape->FixedArity) {
     if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Pack)
       return nullptr;
     Args = Args[0].getPackAsArray();
-  } else if (Args.size() != *Rule->FixedArity) {
+  } else if (Args.size() != *Shape->FixedArity) {
     return nullptr;
   }
   for (const TemplateArgument &Arg : Args) {
@@ -418,7 +551,7 @@ const StdWrapperRule *unpackStdWrapper(QualType QT,
     }
     Elems.push_back(Arg.getAsType());
   }
-  return Rule;
+  return Shape;
 }
 
 QualType lookupMemberType(ASTContext &Context, const CXXRecordDecl *RD,
@@ -478,8 +611,8 @@ bool wrapperBorrowsFromWrapper(ASTContext &Context, QualType DstTy,
   if (borrowsFromOwner(Context, DstTy, SrcTy))
     return true;
   SmallVector<QualType, 4> DstElems, SrcElems;
-  const StdWrapperRule *Rule = unpackStdWrapper(DstTy, DstElems);
-  if (!Rule || unpackStdWrapper(SrcTy, SrcElems) != Rule ||
+  const WrapperShape *Shape = unpackStdWrapper(DstTy, DstElems);
+  if (!Shape || unpackStdWrapper(SrcTy, SrcElems) != Shape ||
       DstElems.size() != SrcElems.size())
     return false;
   for (size_t I = 0; I < DstElems.size(); ++I)
@@ -488,38 +621,127 @@ bool wrapperBorrowsFromWrapper(ASTContext &Context, QualType DstTy,
   return false;
 }
 
-void annotateForStoredType(ASTContext &Context, QualType StoredTy,
-                           ArrayRef<ParmVarDecl *> Params) {
-  if (Params.empty())
+ArrayRef<ParmVarDecl *> sliceParams(ArrayRef<ParmVarDecl *> Params,
+                                    ParamRange Range) {
+  if (Range.Start >= Params.size())
+    return {};
+  ArrayRef<ParmVarDecl *> Tail = Params.drop_front(Range.Start);
+  return Range.Count ? Tail.take_front(*Range.Count) : Tail;
+}
+
+QualType resolveSlot(ASTContext &Context, const CXXRecordDecl *RD,
+                     ArrayRef<QualType> Elems, TypeSlot Slot) {
+  switch (Slot.Kind) {
+  case SlotKind::MemberType:
+    return lookupMemberType(Context, RD, Slot.Name);
+  case SlotKind::TemplateArg:
+    assert(Slot.Index < Elems.size() && "TemplateArg index out of bounds");
+    return Elems[Slot.Index];
+  }
+  llvm_unreachable("unhandled SlotKind");
+}
+
+bool matchesGuard(ASTContext &Context, const CXXRecordDecl *RD,
+                  const WrapperShape *Shape, ArrayRef<QualType> Elems,
+                  ArrayRef<ParmVarDecl *> Params, RuleGuard Guard) {
+  if (!Guard.RequiredMember.empty() &&
+      lookupMemberType(Context, RD, Guard.RequiredMember).isNull())
+    return false;
+  switch (Guard.Kind) {
+  case GuardKind::Any:
+    return true;
+  case GuardKind::LeadingByVal:
+    return !Params.front()->getType()->isReferenceType();
+  case GuardKind::LeadingStdTag:
+    return getStdClassName(Params.front()
+                               ->getType()
+                               .getNonReferenceType()
+                               ->getAsCXXRecordDecl()) == Guard.TagName;
+  case GuardKind::SingleSameWrapperRef: {
+    if (Params.size() != 1 || !Params[0]->getType()->isReferenceType())
+      return false;
+    SmallVector<QualType, 4> ArgElems;
+    return unpackStdWrapper(Params[0]->getType().getNonReferenceType(),
+                            ArgElems) == Shape;
+  }
+  case GuardKind::ExactArity:
+    return Params.size() == Guard.Arity;
+  case GuardKind::MatchesWrapperArity:
+    return Params.size() == Elems.size();
+  }
+  llvm_unreachable("unhandled GuardKind");
+}
+
+void applyCaptureRules(ASTContext &Context, TargetKind Target,
+                       const CXXRecordDecl *RD, QualType TargetTy,
+                       StringRef MethodName, ArrayRef<ParmVarDecl *> Params);
+
+void forwardToStoredType(ASTContext &Context, QualType StoredTy,
+                         ArrayRef<ParmVarDecl *> Params) {
+  if (Params.empty() || StoredTy.isNull())
     return;
   SmallVector<QualType, 4> Elems;
-  const StdWrapperRule *Rule = unpackStdWrapper(StoredTy, Elems);
-  if (!Rule) {
+  if (!unpackStdWrapper(StoredTy, Elems)) {
     annotateBorrowingParams(Context, StoredTy, Params);
     return;
   }
-  if (!Rule->LeadingTag.empty()) {
-    const auto *FirstRD =
-        Params.front()->getType().getNonReferenceType()->getAsCXXRecordDecl();
-    if (getStdClassName(FirstRD) == Rule->LeadingTag) {
-      annotateForStoredType(Context, Elems[0], Params.drop_front());
+  applyCaptureRules(Context, TargetKind::Constructor,
+                    StoredTy->getAsCXXRecordDecl(), StoredTy, "", Params);
+}
+
+void applyCaptureRules(ASTContext &Context, TargetKind Target,
+                       const CXXRecordDecl *RD, QualType TargetTy,
+                       StringRef MethodName, ArrayRef<ParmVarDecl *> Params) {
+  if (Params.empty())
+    return;
+  SmallVector<QualType, 4> Elems;
+  const WrapperShape *Shape = nullptr;
+  if (Target == TargetKind::Constructor) {
+    Shape = unpackStdWrapper(TargetTy, Elems);
+    if (!Shape)
       return;
-    }
   }
-  if (Params.size() == 1 && Params[0]->getType()->isReferenceType()) {
-    SmallVector<QualType, 4> ArgElems;
-    QualType ArgTy = Params[0]->getType().getNonReferenceType();
-    if (unpackStdWrapper(ArgTy, ArgElems) == Rule) {
-      if (wrapperBorrowsFromWrapper(Context, StoredTy, ArgTy))
-        addImplicitCaptureByThis(Context, Params[0]);
-      return;
+  StringRef ClassName = getStdClassName(RD);
+  for (const StdCaptureRule &Rule : StdCaptureRules) {
+    if (Rule.Target != Target)
+      continue;
+    if (!Rule.ClassName.empty() && Rule.ClassName != ClassName)
+      continue;
+    if (Target == TargetKind::Method && Rule.MethodName != MethodName)
+      continue;
+    if (!matchesGuard(Context, RD, Shape, Elems, Params, Rule.Guard))
+      continue;
+    for (const ParamAction &Action : Rule.Actions) {
+      if (Action.Kind == ActionKind::None)
+        continue;
+      ArrayRef<ParmVarDecl *> Slice = sliceParams(Params, Action.Params);
+      if (Slice.empty())
+        continue;
+      switch (Action.Kind) {
+      case ActionKind::None:
+        llvm_unreachable("handled above");
+      case ActionKind::Capture:
+        annotateBorrowingParams(
+            Context, resolveSlot(Context, RD, Elems, Action.Slot), Slice);
+        break;
+      case ActionKind::Forward:
+        forwardToStoredType(
+            Context, resolveSlot(Context, RD, Elems, Action.Slot), Slice);
+        break;
+      case ActionKind::ConvertWrapper:
+        for (ParmVarDecl *PVD : Slice)
+          if (wrapperBorrowsFromWrapper(Context, TargetTy,
+                                        PVD->getType().getNonReferenceType()))
+            addImplicitCaptureByThis(Context, PVD);
+        break;
+      case ActionKind::ZipForward:
+        for (size_t I = 0; I < Slice.size() && I < Elems.size(); ++I)
+          forwardToStoredType(Context, Elems[I], Slice[I]);
+        break;
+      }
     }
+    return;
   }
-  if (Rule->ForwardAllToFirst)
-    annotateForStoredType(Context, Elems[0], Params);
-  else if (Params.size() == Elems.size())
-    for (size_t I = 0; I < Elems.size(); ++I)
-      annotateForStoredType(Context, Elems[I], Params[I]);
 }
 
 } // namespace
@@ -535,52 +757,17 @@ void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
     return;
 
   const CXXRecordDecl *Parent = MD->getParent();
-  auto Lookup = [&](StringRef Name) {
-    return lookupMemberType(Context, Parent, Name);
-  };
-
-  if (!MD->getIdentifier()) {
-    if (const auto *CD = dyn_cast<CXXConstructorDecl>(MD)) {
-      if (!CD->isDefaultConstructor() && !CD->isCopyOrMoveConstructor() &&
-          findStdWrapperRule(getStdClassName(Parent)))
-        annotateForStoredType(Context, CD->getFunctionObjectParameterType(),
-                              CD->parameters());
-      return;
-    }
-    // Infer for map's operator[]:
-    //   std::map<string_view, ...> m;
-    //   m[ReturnString(...)] = ...; // dangling key reference in m.
-    if (MD->getOverloadedOperator() == OO_Subscript &&
-        !Lookup("mapped_type").isNull())
-      annotateBorrowingParams(Context, Lookup("key_type"), MD->parameters());
-    return;
-  }
-
-  const auto *Rule = llvm::find_if(StdCaptureRules, [&](const auto &R) {
-    return R.MethodName == MD->getName();
-  });
-  if (Rule == std::end(StdCaptureRules))
-    return;
-
-  ArrayRef<ParmVarDecl *> Params = MD->parameters();
-  if (Rule->SkipLeadingByVal && !Params.empty() &&
-      !Params.front()->getType()->isReferenceType())
-    Params = Params.drop_front();
-
-  switch (Rule->Mapping) {
-  case CaptureMapping::Value:
-    annotateBorrowingParams(Context, Lookup("value_type"), Params);
-    return;
-  case CaptureMapping::ForwardValue:
-    annotateForStoredType(Context, Lookup("value_type"), Params);
-    return;
-  case CaptureMapping::KeyAndMapped:
-    if (QualType MappedTy = Lookup("mapped_type");
-        !MappedTy.isNull() && !Params.empty()) {
-      annotateForStoredType(Context, Lookup("key_type"), Params.front());
-      annotateForStoredType(Context, MappedTy, Params.drop_front());
-    }
-    return;
+  if (const auto *CD = dyn_cast<CXXConstructorDecl>(MD)) {
+    if (!CD->isDefaultConstructor() && !CD->isCopyOrMoveConstructor())
+      applyCaptureRules(Context, TargetKind::Constructor, Parent,
+                        CD->getFunctionObjectParameterType(), "",
+                        CD->parameters());
+  } else if (MD->getOverloadedOperator() == OO_Subscript) {
+    applyCaptureRules(Context, TargetKind::Subscript, Parent, QualType(), "",
+                      MD->parameters());
+  } else if (MD->getIdentifier()) {
+    applyCaptureRules(Context, TargetKind::Method, Parent, QualType(),
+                      MD->getName(), MD->parameters());
   }
 }
 
