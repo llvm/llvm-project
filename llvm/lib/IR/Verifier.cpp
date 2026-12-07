@@ -2836,6 +2836,10 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
                AllocFnKind::Aligned)) != AllocFnKind::Unknown))
       CheckFailed("'allockind(\"free\")' doesn't allow uninitialized, zeroed, "
                   "or aligned modifiers.");
+    if (Type == AllocFnKind::Free && !FT->getReturnType()->isVoidTy() &&
+        !FT->getReturnType()->isIntegerTy())
+      CheckFailed("'allockind(\"free\")' requires a void or integer return "
+                  "type");
     AllocFnKind ZeroedUninit = AllocFnKind::Uninitialized | AllocFnKind::Zeroed;
     if ((K & ZeroedUninit) == ZeroedUninit)
       CheckFailed("'allockind()' can't be both zeroed and uninitialized");
@@ -6755,8 +6759,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   case Intrinsic::experimental_memset_pattern: {
     const auto Memset = cast<MemSetPatternInst>(&Call);
-    Check(Memset->getValue()->getType()->isSized(),
+    Type *PatternTy = Memset->getValue()->getType();
+    Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
+    Check(DL.getTypeStoreSize(PatternTy) == DL.getTypeAllocSize(PatternTy),
+          "memset pattern type must have equal store and allocation sizes",
+          Call);
     break;
   }
   case Intrinsic::memcpy_element_unordered_atomic:

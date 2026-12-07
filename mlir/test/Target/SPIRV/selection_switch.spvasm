@@ -20,7 +20,7 @@
 ; CHECK:            spirv.Branch ^[[bb:.+]]({{%.*}}: vector<3xf32>)
 ; CHECK-NEXT:     ^[[bb:.+]]({{%.*}}: vector<3xf32>):
 ; CHECK-NEXT:       spirv.mlir.merge %8 : vector<3xf32>
-; CHECK-NEXT      }
+; CHECK-NEXT:     }
 ; CHECK:          spirv.Return
 ; CHECK-NEXT:   }
 ; CHECK:      }

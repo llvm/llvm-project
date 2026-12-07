@@ -2293,6 +2293,19 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsAssertAlign) {
 
    %assert_align16:_(s64) = G_ASSERT_ALIGN %val, 16
    %copy_assert_maxalign:_(s64) = COPY %assert_align16
+
+   %four:_(s64) = G_CONSTANT i64 4
+   %shl:_(s64) = G_SHL %val, %four
+   %assert_align_shl:_(s64) = G_ASSERT_ALIGN %shl, 4
+   %copy_assert_align_shl:_(s64) = COPY %assert_align_shl
+
+   %assert_align_nested:_(s64) = G_ASSERT_ALIGN %assert_align16, 4
+   %copy_assert_align_nested:_(s64) = COPY %assert_align_nested
+
+   %mask:_(s64) = G_CONSTANT i64 65534
+   %and:_(s64) = G_AND %val, %mask
+   %assert_align_and:_(s64) = G_ASSERT_ALIGN %and, 16
+   %copy_assert_align_and:_(s64) = COPY %assert_align_and
 )MIR";
   setUp(MIRString);
   if (!TM)
@@ -2321,6 +2334,19 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsAssertAlign) {
   CheckBits(3, NumSetupCopies + 2);
   CheckBits(4, NumSetupCopies + 3);
   CheckBits(5, NumSetupCopies + 4);
+
+  // Source is a G_SHL by 4 with more known low zeros than align 4 (4 > 2).
+  Res = GetKB(NumSetupCopies + 5);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+
+  // Source is a G_ASSERT_ALIGN with a larger alignment (16 > 4).
+  Res = GetKB(NumSetupCopies + 6);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+
+  // Source has fewer known low zeros (1 < 4), and its known high bits are kept.
+  Res = GetKB(NumSetupCopies + 7);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+  EXPECT_EQ(48u, Res.Zero.countl_one());
 }
 
 TEST_F(AArch64GISelMITest, TestKnownBitsUADDO) {
