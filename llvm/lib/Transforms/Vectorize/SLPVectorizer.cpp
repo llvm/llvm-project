@@ -23351,19 +23351,6 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
                             VecTy, CostKind, Mask);
     };
     InstructionCost ShuffleCost = GetShuffleCost(SubMask, Entries, VecTy);
-    auto GetInsertCost = [&](const APInt &DemandedElts) {
-      return getScalarizationOverhead(*TTI, Opts.slp_revec,
-                                      VL.front()->getType(), MaskVecTy,
-                                      DemandedElts, /*Insert=*/true,
-                                      /*Extract=*/false, CostKind);
-    };
-    auto GetVectorizedScalarsCost = [&](const APInt &DemandedElts,
-                                        bool ForPoisonSrc) -> InstructionCost {
-      if (Candidate.MinBWs.contains(TE))
-        return TTI::TCC_Free;
-      return getVectorizedScalarsShuffleCost(
-          VL, DemandedElts, ForPoisonSrc, VL.front()->getType(), GetInsertCost);
-    };
     InstructionCost FirstShuffleCost = 0;
     SmallVector<int> FirstMask(SubMask.begin(), SubMask.end());
     if (Entries.size() == 1 || !Entries[0]->isGather()) {
@@ -23383,9 +23370,10 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       }
       if (!IsIdentity)
         FirstShuffleCost = GetShuffleCost(FirstMask, Entries.front(), VecTy);
-      FirstShuffleCost += GetInsertCost(DemandedElts);
       FirstShuffleCost +=
-          GetVectorizedScalarsCost(DemandedElts, /*ForPoisonSrc=*/false);
+          getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
+                                   MaskVecTy, DemandedElts, /*Insert=*/true,
+                                   /*Extract=*/false, CostKind);
     }
     InstructionCost SecondShuffleCost = 0;
     SmallVector<int> SecondMask(SubMask.begin(), SubMask.end());
@@ -23408,17 +23396,19 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       }
       if (!IsIdentity)
         SecondShuffleCost = GetShuffleCost(SecondMask, Entries[1], VecTy);
-      SecondShuffleCost += GetInsertCost(DemandedElts);
       SecondShuffleCost +=
-          GetVectorizedScalarsCost(DemandedElts, /*ForPoisonSrc=*/false);
+          getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
+                                   MaskVecTy, DemandedElts, /*Insert=*/true,
+                                   /*Extract=*/false, CostKind);
     }
     APInt DemandedElts = APInt::getAllOnes(SubMask.size());
     for (auto [I, Idx] : enumerate(SubMask))
       if (Idx == PoisonMaskElem)
         DemandedElts.clearBit(I);
-    InstructionCost BuildVectorCost = GetInsertCost(DemandedElts);
-    BuildVectorCost +=
-        GetVectorizedScalarsCost(DemandedElts, /*ForPoisonSrc=*/true);
+    InstructionCost BuildVectorCost =
+        getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
+                                 MaskVecTy, DemandedElts, /*Insert=*/true,
+                                 /*Extract=*/false, CostKind);
     std::optional<unsigned> BestEntry;
     if (FirstShuffleCost < ShuffleCost) {
       BestEntry = 0;
