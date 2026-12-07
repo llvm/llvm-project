@@ -279,8 +279,8 @@ define void @trunc_iv_nonzero_start_plus_variable_epilogue(ptr %dst, i64 %n, i64
 ; CHECK:       vector.ph:
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 7
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 10, [[N_VEC]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 10, [[OFF_V]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 10, [[N_VEC]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = trunc i64 [[TMP2]] to i8
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <8 x i8> poison, i8 [[TMP3]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <8 x i8> [[BROADCAST_SPLATINSERT]], <8 x i8> poison, <8 x i32> zeroinitializer
@@ -306,8 +306,8 @@ define void @trunc_iv_nonzero_start_plus_variable_epilogue(ptr %dst, i64 %n, i64
 ; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[TMP1]], [[VEC_EPILOG_ITER_CHECK]] ], [ 10, [[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-NEXT:    [[TMP6:%.*]] = and i64 [[N]], 3
 ; CHECK-NEXT:    [[N_VEC4:%.*]] = sub i64 [[N]], [[TMP6]]
-; CHECK-NEXT:    [[TMP7:%.*]] = add i64 10, [[N_VEC4]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i64 10, [[OFF_V]]
+; CHECK-NEXT:    [[TMP7:%.*]] = add i64 10, [[N_VEC4]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = sub i64 [[TMP8]], 10
 ; CHECK-NEXT:    [[TMP10:%.*]] = add i64 [[BC_RESUME_VAL]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = trunc i64 [[TMP10]] to i8

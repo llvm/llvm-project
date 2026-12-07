@@ -24,12 +24,12 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[TMP20:%.*]] = and i32 [[TMP7]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP7]], [[TMP20]]
-; CHECK-NEXT:    [[TMP21:%.*]] = shl i32 [[N_VEC]], 2
-; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP15]], i32 [[TMP21]]
 ; CHECK-NEXT:    [[TMP23:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP11]], i64 0
 ; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP12]], i64 0
 ; CHECK-NEXT:    [[TMP25:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP13]], i64 0
 ; CHECK-NEXT:    [[TMP26:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP14]], i64 0
+; CHECK-NEXT:    [[TMP110:%.*]] = shl i32 [[N_VEC]], 2
+; CHECK-NEXT:    [[TMP161:%.*]] = getelementptr i8, ptr [[TMP15]], i32 [[TMP110]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -137,7 +137,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; CHECK-NEXT:    [[BC_MERGE_RDX10:%.*]] = phi i32 [ [[TMP107]], %[[MIDDLE_BLOCK]] ], [ [[TMP12]], %[[DOTPREHEADER]] ]
 ; CHECK-NEXT:    [[BC_MERGE_RDX11:%.*]] = phi i32 [ [[TMP108]], %[[MIDDLE_BLOCK]] ], [ [[TMP13]], %[[DOTPREHEADER]] ]
 ; CHECK-NEXT:    [[BC_MERGE_RDX12:%.*]] = phi i32 [ [[TMP109]], %[[MIDDLE_BLOCK]] ], [ [[TMP14]], %[[DOTPREHEADER]] ]
-; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi ptr [ [[TMP22]], %[[MIDDLE_BLOCK]] ], [ [[TMP15]], %[[DOTPREHEADER]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi ptr [ [[TMP161]], %[[MIDDLE_BLOCK]] ], [ [[TMP15]], %[[DOTPREHEADER]] ]
 ; CHECK-NEXT:    [[BC_RESUME_VAL13:%.*]] = phi i32 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[DOTPREHEADER]] ]
 ; CHECK-NEXT:    br label %[[BB110:.*]]
 ; CHECK:       [[BB110]]:
@@ -238,12 +238,12 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; MAXIMIZE:       [[VECTOR_PH]]:
 ; MAXIMIZE-NEXT:    [[TMP20:%.*]] = and i32 [[TMP7]], 15
 ; MAXIMIZE-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP7]], [[TMP20]]
-; MAXIMIZE-NEXT:    [[TMP21:%.*]] = shl i32 [[N_VEC]], 2
-; MAXIMIZE-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP15]], i32 [[TMP21]]
 ; MAXIMIZE-NEXT:    [[TMP23:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP11]], i64 0
 ; MAXIMIZE-NEXT:    [[TMP24:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP12]], i64 0
 ; MAXIMIZE-NEXT:    [[TMP25:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP13]], i64 0
 ; MAXIMIZE-NEXT:    [[TMP26:%.*]] = insertelement <4 x i32> zeroinitializer, i32 [[TMP14]], i64 0
+; MAXIMIZE-NEXT:    [[TMP258:%.*]] = shl i32 [[N_VEC]], 2
+; MAXIMIZE-NEXT:    [[TMP259:%.*]] = getelementptr i8, ptr [[TMP15]], i32 [[TMP258]]
 ; MAXIMIZE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; MAXIMIZE:       [[VECTOR_BODY]]:
 ; MAXIMIZE-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -507,7 +507,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; MAXIMIZE-NEXT:    [[BC_MERGE_RDX17:%.*]] = phi i32 [ [[TMP255]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP12]], %[[ITER_CHECK]] ]
 ; MAXIMIZE-NEXT:    [[BC_MERGE_RDX18:%.*]] = phi i32 [ [[TMP256]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP13]], %[[ITER_CHECK]] ]
 ; MAXIMIZE-NEXT:    [[BC_MERGE_RDX19:%.*]] = phi i32 [ [[TMP257]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP14]], %[[ITER_CHECK]] ]
-; MAXIMIZE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi ptr [ [[TMP22]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP15]], %[[ITER_CHECK]] ]
+; MAXIMIZE-NEXT:    [[BC_RESUME_VAL:%.*]] = phi ptr [ [[TMP259]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP15]], %[[ITER_CHECK]] ]
 ; MAXIMIZE-NEXT:    [[BC_RESUME_VAL20:%.*]] = phi i32 [ [[N_VEC]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ 0, %[[ITER_CHECK]] ]
 ; MAXIMIZE-NEXT:    br label %[[BB348:.*]]
 ; MAXIMIZE:       [[BB348]]:
