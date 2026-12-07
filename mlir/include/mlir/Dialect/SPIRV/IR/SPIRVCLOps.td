@@ -31,6 +31,14 @@ class SPIRV_CLOp<string mnemonic, int opcode, list<Trait> traits = []> :
   ];
 }
 
+class SPIRV_StorageClassIs<string operand, list<string> values> : PredOpTrait<
+  "`" # operand # "` points to " # !interleave(values, " or ") # " storage",
+  CPred<"::llvm::is_contained({::mlir::spirv::StorageClass::" #
+          !interleave(values, ", ::mlir::spirv::StorageClass::") # "}, "
+        "::llvm::cast<::mlir::spirv::PointerType>($" # operand #
+          ".getType()).getStorageClass())">
+>;
+
 // Base class for OpenCL unary ops.
 class SPIRV_CLUnaryOp<string mnemonic, int opcode, Type resultType,
                       Type operandType, list<Trait> traits = []> :
@@ -654,7 +662,9 @@ def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
 // -----
 
 def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
-    AllTypesMatch<["x", "result"]>]> {
+    AllTypesMatch<["x", "result"]>,
+    SPIRV_StorageClassIs<"exp", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
   let summary = "Extract the mantissa and exponent from x.";
 
   let description = [{
@@ -1410,7 +1420,9 @@ def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
     TypesMatchWith<"`x` type matches pointee type of `cosval`",
                    "cosval", "x",
                    "::llvm::cast<::mlir::spirv::PointerType>($_self)"
-                     ".getPointeeType()">]> {
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"cosval", ["CrossWorkgroup", "Workgroup", "Function",
+                                    "Generic"]>]> {
   let summary = "Compute sine and cosine of x radians.";
 
   let description = [{
@@ -1448,7 +1460,7 @@ def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
     attr-dict $x `,` $cosval `:` type($x) `,` type($cosval) `->` type($result)
   }];
 
-  let hasVerifier = 1;
+  let hasVerifier = 0;
 }
 
 // -----

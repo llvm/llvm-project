@@ -977,7 +977,7 @@ func.func @frexp_wrong_pointee_count(%arg0 : vector<3xf32>, %arg1 : !spirv.ptr<v
 // -----
 
 func.func @frexp_invalid_UniformConstant(%arg0 : f32, %arg1 : !spirv.ptr<i32, UniformConstant>) -> () {
-  // expected-error @+1 {{op exp must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `exp` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, UniformConstant> -> f32
   return
 }
@@ -1397,7 +1397,7 @@ func.func @sincos_Generic(%x: f32, %p: !spirv.ptr<f32, Generic>) {
 // -----
 
 func.func @sincos_invalid_UniformConstant(%x: f32, %p: !spirv.ptr<f32, UniformConstant>) {
-  // expected-error @+1 {{cosval must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `cosval` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, UniformConstant> -> f32
   return
 }
@@ -1405,7 +1405,7 @@ func.func @sincos_invalid_UniformConstant(%x: f32, %p: !spirv.ptr<f32, UniformCo
 // -----
 
 func.func @sincos_invalid_Private(%x: f32, %p: !spirv.ptr<f32, Private>) {
-  // expected-error @+1 {{cosval must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `cosval` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, Private> -> f32
   return
 }
