@@ -2030,8 +2030,11 @@ def generalize_check_lines(
                 name = ginfo.get_name_from_match(m)
                 nameless_value = ginfo.get_nameless_value_from_match(m)
                 prefix, suffix = nameless_value.get_affixes_from_match(m)
-                if may_clash_with_default_check_prefix_name(
-                    nameless_value.check_prefix, name
+                if (
+                    not _prefix_filecheck_ir_name
+                    and may_clash_with_default_check_prefix_name(
+                        nameless_value.check_prefix, name
+                    )
                 ):
                     warn(
                         "Change IR value name '%s' or use --prefix-filecheck-ir-name to prevent possible conflict"
