@@ -11989,18 +11989,15 @@ SDValue PPCTargetLowering::LowerPartialReduce64(SDValue Op,
 
   auto getSum32 = [&]() {
     SDValue ZeroAcc = DAG.getConstant(0, dl, MVT::v4i32);
-    SDValue Sum32 =
-        DAG.getNode(ReducOp, dl, MVT::v4i32, ZeroAcc, Left, Right);
+    SDValue Sum32 = DAG.getNode(ReducOp, dl, MVT::v4i32, ZeroAcc, Left, Right);
     return Sum32;
   };
 
   auto getSum64 = [&]() {
-    SDValue SumLo =
-        BuildIntrinsicOp(Intrinsic::ppc_altivec_vupklsw, Sum32, DAG, dl,
-                         MVT::v2i64);
-    SDValue SumHi =
-        BuildIntrinsicOp(Intrinsic::ppc_altivec_vupkhsw, Sum32, DAG, dl,
-                         MVT::v2i64);
+    SDValue SumLo = BuildIntrinsicOp(Intrinsic::ppc_altivec_vupklsw, Sum32, DAG,
+                                     dl, MVT::v2i64);
+    SDValue SumHi = BuildIntrinsicOp(Intrinsic::ppc_altivec_vupkhsw, Sum32, DAG,
+                                     dl, MVT::v2i64);
     SDValue Temp = DAG.getNode(ISD::ADD, dl, MVT::v2i64, Acc, SumLo);
     return DAG.getNode(ISD::ADD, dl, MVT::v2i64, Temp, SumHi);
   };
@@ -12013,11 +12010,11 @@ SDValue PPCTargetLowering::LowerPartialReduce64(SDValue Op,
   if (Op1Opc == ISD::SIGN_EXTEND || Op1Opc == ISD::ZERO_EXTEND) {
     EVT SmallerVT = getSmallerVT(Op1);
     if (SmallerVT == MVT::Other)
-      return SDValue(); 
+      return SDValue();
     Left = DAG.getNode(Op1.getOpcode(), dl, SmallerVT, Op1.getOperand(0));
     Right = DAG.getConstant(1, dl, Left.getValueType());
-    ReducOp = SmallerVT == MVT::v16i32 ? ISD::PARTIAL_REDUCE_UMLA :
-                                         getReducOp(Op1Opc, Op1Opc);
+    ReducOp = SmallerVT == MVT::v16i32 ? ISD::PARTIAL_REDUCE_UMLA
+                                       : getReducOp(Op1Opc, Op1Opc);
     Sum32 = getSum32();
     return getSum64();
   }
@@ -12047,7 +12044,7 @@ SDValue PPCTargetLowering::LowerPartialReduce64(SDValue Op,
     Sum32 = getSum32();
     return getSum64();
   }
-  
+
   Left = Ext0.getOperand(0);
   Right = Ext1.getOperand(0);
   Sum32 = getSum32();
