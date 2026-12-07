@@ -2790,11 +2790,11 @@ static llvm::Error SetInstrumentationRuntimeEnabledInProcess(
   // plugin instance.
 
   // FIXME: Halting the process and then resuming it below is potentially racy.
-  // `Process::Halt()` will halt but it intentionally doesn't check it stoped
-  // due to our request. It's possible our request to stop might race with some
-  // other legitimate stop event (e.g. a thread crashes, a user breakpoint or
-  // watchpoint is hit). If this happens we might accidentally resume execution
-  // when in fact we should've stopped.
+  // `Process::Halt()` will halt but it intentionally doesn't check if it
+  // stopped due to our request. It's possible our request to stop might race
+  // with some other legitimate stop event (e.g. a thread crashes, a user
+  // breakpoint or watchpoint is hit). If this happens we might accidentally
+  // resume execution when in fact we should've stopped.
   if (Status halt_error = process.Halt(); halt_error.Fail())
     return llvm::createStringErrorV("failed to halt process {0}: {1}",
                                     process.GetID(), halt_error.AsCString());
@@ -2896,7 +2896,12 @@ llvm::Error PluginManager::SetInstrumentationRuntimePluginEnabled(
     return errors;
   }
   case lldb::ePluginDomainKindDebugger: {
-    // Deliberately don't update the global enablement flag here.
+    // FIXME: The implementation isn't really ideal. We should really be setting
+    // the the plugin enablement for the launch of new target's under this
+    // debugger (similar to what `ePluginDomainKindGlobal` does). However,
+    // there's no per debugger instance equivalent of
+    // `PluginInstances::SetInstanceEnabled` we can use so the best we can do
+    // here is set enablement for all the targets running under this debugger.
     auto instrumentation_runtime_ty = GetInstrumentationRuntimeTy();
     if (auto E = instrumentation_runtime_ty.takeError())
       return E;
