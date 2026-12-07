@@ -1090,9 +1090,11 @@ define void @as6_i56_odd_divergent(ptr addrspace(6) %p, ptr addrspace(1) %out) {
 ; GFX1250-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v6, s2
 ; GFX1250-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_dual_mov_b32 v6, s2 :: v_dual_mov_b32 v0, s0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX1250-NEXT:    s_clause 0x1
 ; GFX1250-NEXT:    global_store_b32 v[2:3], v0, off
 ; GFX1250-NEXT:    global_store_b16 v[2:3], v6, off offset:4
