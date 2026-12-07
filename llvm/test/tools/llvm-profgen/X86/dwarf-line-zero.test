@@ -2,28 +2,19 @@
 # RUN: split-file %s %t
 # RUN: yaml2obj %t/binary.yaml -o %t/dwarf-line-zero.exe
 
-## 1. Disassembly with source locations in DWARF mode:
-##    - Line == 0 and StartLine == 0 omit the invalid :65xxx / :Line suffix.
-##    - Intermediate inline frame with Line == 0 stops at that frame (mid @ outer:2).
-##    - Legitimate offset 0 (Line == StartLine > 0) and negative #include offset
-##      (Line > 0 && StartLine > 0 && Line < StartLine) are preserved.
+## 1. DWARF disassembly omits invalid Line == 0 / StartLine == 0 suffixes and
+##    preserves offset 0 and negative #include offsets.
 # RUN: llvm-profgen --show-disassembly-only --show-source-locations \
 # RUN:   --binary=%t/dwarf-line-zero.exe --output=/dev/null \
 # RUN:   | FileCheck %s --check-prefix=DISASM-DWARF
 
-## 2. Disassembly in pseudo-probe mode (UseProbeDiscriminator == true):
-##    - Line == 0 with a pseudo-probe discriminator still emits the probe index.
+## 2. Pseudo-probe mode preserves Line == 0 entries with probe discriminators.
 # RUN: llvm-profgen --show-disassembly-only --show-source-locations \
 # RUN:   --show-pseudo-probe --binary=%t/dwarf-line-zero.exe --output=/dev/null \
 # RUN:   | FileCheck %s --check-prefix=DISASM-PROBE
 
-## 3. Non-CS DWARF profile:
-##    - Leaf Line == 0 body & called-target samples are dropped while
-##      TotalSamples and callee HeadSamples are preserved.
-##    - StartLine == 0 body samples are dropped while TotalSamples is preserved.
-##    - Intermediate inline Line == 0 stops traversal at mid, crediting
-##      TotalSamples to outer and mid without emitting 65xxx or inner.
-##    - Legitimate negative #include offset (65531) is preserved.
+## 3. Non-CS DWARF profile drops invalid body/call-target samples while keeping
+##    TotalSamples, callee HeadSamples, and negative #include offsets.
 # RUN: llvm-profgen --format=text --unsymbolized-profile=%t/noncs.raw.prof \
 # RUN:   --use-offset=0 --profile-summary-cold-count=0 \
 # RUN:   --binary=%t/dwarf-line-zero.exe --output=%t/noncs.prof
@@ -31,10 +22,7 @@
 # RUN:   --implicit-check-not=65516 --implicit-check-not=65336 \
 # RUN:   --implicit-check-not=inner
 
-## 4. Non-CS vtable type samples:
-##    - Vtable sample at Line == 0 is dropped; sample at a valid line is kept.
-##    - Use extbinary format so every entry in VirtualCallsiteTypeCounts would
-##      be serialized even without a corresponding BodySamples entry.
+## 4. Non-CS vtable type samples (extbinary serializes all type counts).
 # RUN: llvm-profgen --format=extbinary --extbinary-write-vtable-type-prof \
 # RUN:   --perfscript=%t/lbr.perfscript \
 # RUN:   --data-access-perftrace=%t/dap.perftrace --pid=1234 \
@@ -44,14 +32,7 @@
 # RUN: llvm-profdata show --sample --function=leaf_zero %t/vtable.prof \
 # RUN:   | FileCheck %s --check-prefix=VTABLE --implicit-check-not=65516
 
-## 5. Context-sensitive DWARF profile:
-##    - Leaf Line == 0 body & called-target samples are dropped while
-##      TotalSamples is preserved.
-##    - Non-leaf call frame at Line == 0 truncates caller prefix so callee
-##      body and HeadSamples attach to top-level [callee] (no [leaf_zero:0 @ callee]
-##      or [leaf_zero:65516 @ callee]).
-##    - Intermediate inline frame with Line == 0 keeps samples in [outer:2 @ mid]
-##      without emitting 65xxx or [outer:2 @ mid:65336 @ inner].
+## 5. CS DWARF profile preserves TotalSamples and truncates invalid callsites.
 # RUN: llvm-profgen --format=text --perfscript=%t/cs.perfscript \
 # RUN:   --profile-summary-cold-count=0 --csspgo-preinliner=0 \
 # RUN:   --gen-cs-nested-profile=0 \
@@ -60,9 +41,7 @@
 # RUN:   --implicit-check-not=65516 --implicit-check-not=65336 \
 # RUN:   --implicit-check-not=inner --implicit-check-not="leaf_zero:"
 
-## 6. CS pre-inliner (computeInlinedContextSizeForRange):
-##    - Verifies BinarySizeContextTracker handles leaf and intermediate
-##      Line == 0 frames cleanly without asserting or emitting 65xxx contexts.
+## 6. CS pre-inliner context size tracking with leaf/intermediate Line == 0.
 # RUN: llvm-profgen --format=text --perfscript=%t/cs.perfscript \
 # RUN:   --profile-summary-cold-count=0 --csspgo-preinliner=1 \
 # RUN:   --gen-cs-nested-profile=0 \

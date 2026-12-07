@@ -346,8 +346,7 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
     // processing
     if (ExpandedContext.Frames.empty())
       return SampleContextFrameVector();
-    // Truncate the caller prefix when a non-leaf stack frame has an invalid
-    // callsite line location (e.g., Line == 0 or StartLine == 0).
+    // Truncate the caller prefix at an invalid non-leaf callsite location.
     if (I + 1 < E && !ExpandedContext.HasValidLeafLoc) {
       ContextVec.clear();
       continue;
@@ -1195,11 +1194,9 @@ FrameLocationStack ProfiledBinary::symbolize(const InstructionPointer &IP,
       continue;
     }
 
-    // In DWARF line-based mode, Line == 0 marks compiler-synthesized or merged
-    // instructions with no single source line, and StartLine == 0 indicates
-    // missing function start line info. Keep the frame so enclosing functions
-    // still account for total samples and byte sizes, but mark the leaf
-    // location invalid and stop descending into inlined callees.
+    // Line == 0 or StartLine == 0 has no valid relative line offset. Keep the
+    // frame so enclosing functions still account for total samples and byte
+    // sizes, and stop descending into inlined callees.
     if (CallerFrame.Line == 0 || CallerFrame.StartLine == 0) {
       CallStack.Frames.emplace_back(FuncId, LineLocation(0, 0));
       CallStack.HasValidLeafLoc = false;

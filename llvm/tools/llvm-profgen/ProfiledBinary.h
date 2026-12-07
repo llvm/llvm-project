@@ -123,11 +123,8 @@ struct FuncRange {
 /// Symbolized inline frame stack for a single instruction address.
 struct FrameLocationStack {
   SampleContextFrameVector Frames;
-  /// True when Frames is non-empty and the innermost frame has a valid line
-  /// location (always true in pseudo-probe mode; false in DWARF line-based mode
-  /// when the leaf or an intermediate inline frame has Line == 0 or
-  /// StartLine == 0 and inline traversal stops there). All frames before
-  /// Frames.back() are guaranteed to have valid locations.
+  /// True if Frames is non-empty and Frames.back() has a valid line location.
+  /// Earlier frames are always valid.
   bool HasValidLeafLoc = false;
 };
 
