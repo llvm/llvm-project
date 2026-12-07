@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/StructuralHash.h"
+#include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/InstrTypes.h"
@@ -53,12 +54,46 @@ class StructuralHashImpl {
   /// Assign a unique ID to each Value in the order they are first seen.
   DenseMap<const Value *, int> ValueToId;
 
-  static stable_hash hashType(Type *ValueType) {
+  DenseMap<Type *, stable_hash> HashedTypeCache;
+
+  stable_hash hashType(Type *ValueType) {
     SmallVector<stable_hash> Hashes;
     Hashes.emplace_back(ValueType->getTypeID());
-    if (ValueType->isIntegerTy())
-      Hashes.emplace_back(ValueType->getIntegerBitWidth());
-    return stable_hash_combine(Hashes);
+    // A provisional hash terminates cycles in unfinished type graphs.
+    auto [It, WasInserted] =
+        HashedTypeCache.try_emplace(ValueType, stable_hash_combine(Hashes));
+    if (!WasInserted)
+      return It->second;
+
+    if (auto *Ty = dyn_cast<IntegerType>(ValueType)) {
+      Hashes.emplace_back(Ty->getBitWidth());
+    } else if (auto *Ty = dyn_cast<PointerType>(ValueType)) {
+      Hashes.emplace_back(Ty->getAddressSpace());
+    } else if (auto *Ty = dyn_cast<VectorType>(ValueType)) {
+      Hashes.emplace_back(Ty->getElementCount().getKnownMinValue());
+      Hashes.emplace_back(Ty->getElementCount().isScalable());
+      Hashes.emplace_back(hashType(Ty->getElementType()));
+    } else if (auto *Ty = dyn_cast<ArrayType>(ValueType)) {
+      Hashes.emplace_back(Ty->getNumElements());
+      Hashes.emplace_back(hashType(Ty->getElementType()));
+    } else if (auto *Ty = dyn_cast<StructType>(ValueType)) {
+      Hashes.emplace_back(Ty->isOpaque());
+      if (!Ty->isOpaque()) {
+        Hashes.emplace_back(Ty->isPacked());
+        Hashes.emplace_back(Ty->getNumElements());
+        for (Type *ElementType : Ty->elements())
+          Hashes.emplace_back(hashType(ElementType));
+      }
+    } else if (auto *Ty = dyn_cast<FunctionType>(ValueType)) {
+      Hashes.emplace_back(Ty->isVarArg());
+      Hashes.emplace_back(hashType(Ty->getReturnType()));
+      Hashes.emplace_back(Ty->getNumParams());
+      for (Type *ParamType : Ty->params())
+        Hashes.emplace_back(hashType(ParamType));
+    }
+    stable_hash Result = stable_hash_combine(Hashes);
+    HashedTypeCache[ValueType] = Result;
+    return Result;
   }
 
 public:
@@ -271,7 +306,8 @@ public:
   // sequence. Because this hash currently does not look at the operands, it is
   // insensitive to things such as the target of calls and the constants used in
   // the function, which makes it useful when possibly merging functions which
-  // are the same modulo constants and call targets.
+  // are the same modulo constants and call targets. Detailed hashing also
+  // considers the function type, instruction types, and operands.
   //
   // Note that different users of StructuralHash will want different behavior
   // out of it (i.e., MergeFunctions will want something different from PM
@@ -289,6 +325,8 @@ public:
 
     Hashes.emplace_back(F.isVarArg());
     Hashes.emplace_back(F.arg_size());
+    if (DetailedHash)
+      Hashes.emplace_back(hashType(F.getFunctionType()));
 
     SmallVector<const BasicBlock *, 8> BBs;
     SmallPtrSet<const BasicBlock *, 16> VisitedBBs;
