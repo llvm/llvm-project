@@ -3,7 +3,7 @@
 
 // REQUIRES: has_sancovcc,stable-runtime,linux,x86_64-target-arch
 // android_run.py does not copy files created on the device back to the host.
-// UNSUPPORTED: android
+// UNSUPPORTED: rtsan
 
 /// In glibc 2.39+, fprintf has a nonnull attribute. Disable nonnull-attribute,
 /// which would increase counters for ubsan.
