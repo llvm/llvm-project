@@ -23,12 +23,21 @@
 #   THEROCK_COMPILER_RT_DEBUG
 #       Optional. COMPILER_RT_DEBUG on Windows. BUILTINS_<triple>_COMPILER_RT_DEBUG
 #       and RUNTIMES_<triple>_COMPILER_RT_DEBUG elsewhere.
+#   THEROCK_ENABLE_CLANG_CIR
+#       Optional. Sets CLANG_ENABLE_CIR. ROCm.cmake reads it to choose where the
+#       MLIR distribution goes, so it is set before ROCm.cmake is included.
 
 if(NOT LLVM_EXTERNAL_SPIRV_LLVM_TRANSLATOR_SOURCE_DIR)
   message(FATAL_ERROR "LLVM_EXTERNAL_SPIRV_LLVM_TRANSLATOR_SOURCE_DIR must point to the SPIR-V translator source")
 endif()
 
 get_filename_component(_THEROCK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+
+# FORCE so a reconfigure with a different THEROCK_ENABLE_CLANG_CIR replaces
+# the cached value. Only the superbuild passes this variable.
+if(DEFINED THEROCK_ENABLE_CLANG_CIR)
+  set(CLANG_ENABLE_CIR "${THEROCK_ENABLE_CLANG_CIR}" CACHE BOOL "" FORCE)
+endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/ROCm.cmake)
 
