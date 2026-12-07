@@ -30,7 +30,7 @@ static cl::opt<unsigned> TopFunctionsForProfileQualityCheck(
     cl::desc("number of hottest functions to print aggregated "
              "profile quality stats of."),
     cl::init(1000), cl::Hidden, cl::cat(BoltOptCategory));
-static cl::opt<unsigned> PercentileForProfileQualityCheck(
+cl::opt<unsigned> PercentileForProfileQualityCheck(
     "percentile-for-profile-quality-check",
     cl::desc("Percentile of profile quality distributions over hottest "
              "functions to report."),
@@ -92,8 +92,9 @@ void printDistribution(raw_ostream &OS, std::vector<T> &values,
   printLine("MIN", 100);
 }
 
-void printCFGContinuityStats(raw_ostream &OS,
-                             iterator_range<function_iterator> &Functions) {
+/// The print*Stats functions return the values they print.
+double printCFGContinuityStats(raw_ostream &OS,
+                               iterator_range<function_iterator> &Functions) {
   // Given a perfect profile, every positive-execution-count BB should be
   // connected to an entry of the function through a positive-execution-count
   // directed path in the control flow graph.
@@ -193,9 +194,10 @@ void printCFGContinuityStats(raw_ostream &OS,
           "POS BBs))] per function\n";
     printDistribution(OS, FractionECUnreachables, /*Fraction=*/true);
   }
+  return FractionECUnreachables[Rank];
 }
 
-void printCallGraphFlowConservationStats(
+double printCallGraphFlowConservationStats(
     raw_ostream &OS, iterator_range<function_iterator> &Functions,
     FlowInfo &TotalFlowMap) {
   std::vector<double> CallGraphGaps;
@@ -282,11 +284,13 @@ void printCallGraphFlowConservationStats(
     OS << "\ndistribution of function entry flow conservation gaps\n";
     printDistribution(OS, CallGraphGaps, /*Fraction=*/true);
   }
+  return CallGraphGaps[Rank];
 }
 
-void printCFGFlowConservationStats(const BinaryContext &BC, raw_ostream &OS,
-                                   iterator_range<function_iterator> &Functions,
-                                   FlowInfo &TotalFlowMap) {
+std::pair<double, double>
+printCFGFlowConservationStats(const BinaryContext &BC, raw_ostream &OS,
+                              iterator_range<function_iterator> &Functions,
+                              FlowInfo &TotalFlowMap) {
   std::vector<double> CFGGapsWeightedAvg;
   std::vector<double> CFGGapsWorst;
   std::vector<uint64_t> CFGGapsWorstAbs;
@@ -402,10 +406,12 @@ void printCFGFlowConservationStats(const BinaryContext &BC, raw_ostream &OS,
     llvm::sort(CFGGapsWorstAbs);
     printDistribution(OS, CFGGapsWorstAbs, /*Fraction=*/false);
   }
+  return {CFGGapsWeightedAvg[RankWA], CFGGapsWorst[RankW]};
 }
 
-void printExceptionHandlingStats(const BinaryContext &BC, raw_ostream &OS,
-                                 iterator_range<function_iterator> &Functions) {
+std::pair<double, double>
+printExceptionHandlingStats(const BinaryContext &BC, raw_ostream &OS,
+                            iterator_range<function_iterator> &Functions) {
   std::vector<double> LPCountFractionsOfTotalBBEC;
   std::vector<double> LPCountFractionsOfTotalInvokeEC;
   for (const BinaryFunction *Function : Functions) {
@@ -470,6 +476,8 @@ void printExceptionHandlingStats(const BinaryContext &BC, raw_ostream &OS,
           "InvokeEC of each function\n";
     printDistribution(OS, LPCountFractionsOfTotalInvokeEC, /*Fraction=*/true);
   }
+  return {LPCountFractionsOfTotalBBEC[RankBBEC],
+          LPCountFractionsOfTotalInvokeEC[RankInvoke]};
 }
 
 void computeFlowMappings(const BinaryContext &BC, FlowInfo &TotalFlowMap) {
@@ -627,10 +635,15 @@ void printAll(BinaryContext &BC, FunctionListType &ValidFunctions,
                       "functions (reporting top %zu%% values): ",
                       RealNumTopFunctions,
                       100 - opts::PercentileForProfileQualityCheck);
-  printCFGContinuityStats(BC.outs(), Functions);
-  printCallGraphFlowConservationStats(BC.outs(), Functions, TotalFlowMap);
-  printCFGFlowConservationStats(BC, BC.outs(), Functions, TotalFlowMap);
-  printExceptionHandlingStats(BC, BC.outs(), Functions);
+  BinaryContext::BinaryStats::ProfileQualityStats &PQ = BC.Stats.ProfileQuality;
+  PQ.NumFunctions = RealNumTopFunctions;
+  PQ.CFGDiscontinuity = printCFGContinuityStats(BC.outs(), Functions);
+  PQ.CallGraphFlowGap =
+      printCallGraphFlowConservationStats(BC.outs(), Functions, TotalFlowMap);
+  std::tie(PQ.CFGFlowGap, PQ.CFGFlowGapWorst) =
+      printCFGFlowConservationStats(BC, BC.outs(), Functions, TotalFlowMap);
+  std::tie(PQ.EHUsageBBEC, PQ.EHUsageInvokeEC) =
+      printExceptionHandlingStats(BC, BC.outs(), Functions);
   // Print more detailed bucketed stats if requested.
   if (opts::Verbosity >= 1 && RealNumTopFunctions >= 5) {
     const size_t PerBucketSize = RealNumTopFunctions / 5;

@@ -56,6 +56,46 @@ void local_in_target(int n) {
 // CIR-NEXT:      omp.terminator
 // CIR-NEXT:    }
 
+// Same for a master region.
+void local_in_master(int n) {
+#pragma omp master
+  {
+    int x = n;
+    use(x);
+  }
+}
+
+// CIR-LABEL: cir.func{{.*}}@local_in_master
+// CIR:         omp.master {
+// CIR:           %[[X:.*]] = cir.alloca "x"
+// CIR:           cir.lifetime.start %[[X]]
+// CIR:           cir.cleanup.scope {
+// CIR:           } cleanup normal {
+// CIR:             cir.lifetime.end %[[X]]
+// CIR:           }
+// CIR-NEXT:      omp.terminator
+// CIR-NEXT:    }
+
+// Same for a single region.
+void local_in_single(int n) {
+#pragma omp single
+  {
+    int x = n;
+    use(x);
+  }
+}
+
+// CIR-LABEL: cir.func{{.*}}@local_in_single
+// CIR:         omp.single {
+// CIR:           %[[X:.*]] = cir.alloca "x"
+// CIR:           cir.lifetime.start %[[X]]
+// CIR:           cir.cleanup.scope {
+// CIR:           } cleanup normal {
+// CIR:             cir.lifetime.end %[[X]]
+// CIR:           }
+// CIR-NEXT:      omp.terminator
+// CIR-NEXT:    }
+
 // A local declared before the construct puts the omp.parallel inside the
 // local's cleanup scope, which must still be flattened.
 int local_before_parallel(void) {
@@ -138,3 +178,27 @@ void local_in_parallel_for(int *a, int n) {
 
 // LLVM-LABEL: define{{.*}} void @local_in_parallel_for(
 // LLVM:         call void {{.*}}@__kmpc_fork_call(
+
+// A local in the teams region is ended inside the region, before its
+// terminator.
+void local_in_teams(void) {
+#pragma omp target teams
+  {
+    int t = 2;
+    use(t);
+  }
+}
+
+// CIR-LABEL: cir.func{{.*}}@local_in_teams
+// CIR:         omp.target
+// CIR:           omp.teams {
+// CIR:             %[[T:.*]] = cir.alloca "t"
+// CIR:             cir.lifetime.start %[[T]]
+// CIR:             cir.cleanup.scope {
+// CIR:             } cleanup normal {
+// CIR:               cir.lifetime.end %[[T]]
+// CIR:             }
+// CIR-NEXT:        omp.terminator
+
+// LLVM-LABEL: define{{.*}} void @local_in_teams(
+// LLVM:         call void {{.*}}@__kmpc_fork_teams(
