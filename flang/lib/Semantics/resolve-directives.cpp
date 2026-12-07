@@ -2771,6 +2771,8 @@ void OmpAttributeVisitor::CreateImplicitSymbols(
   for (int dirDepth{0}; dirDepth < (int)dirContext_.size(); ++dirDepth) {
     DirContext &dirContext = dirContext_[dirDepth];
     Symbol::Flags dsa;
+    std::optional<Symbol::Flag> defaultDSA =
+        DefaultDSAForSymbol(dirContext, *symbol);
 
     Scope &scope{context_.FindScope(dirContext.directiveSource)};
     // Skip constructs that enclose the symbol declaration (e.g. in a nested
@@ -2870,7 +2872,7 @@ void OmpAttributeVisitor::CreateImplicitSymbols(
       }
     }
     if (dsa.none() && crayPtrDSA.none() &&
-        DefaultDSAForSymbol(dirContext, *symbol) == Symbol::Flag::OmpNone) {
+        defaultDSA == Symbol::Flag::OmpNone) {
       checkDefaultNone = true;
     }
     bool hasDefaultNoneError{false};
@@ -2943,19 +2945,17 @@ void OmpAttributeVisitor::CreateImplicitSymbols(
     //      Ideally, lowering should be changed and all implicit symbols
     //      should be marked with OmpImplicit.
 
-    if (DefaultDSAForSymbol(dirContext, *symbol) == Symbol::Flag::OmpPrivate ||
-        DefaultDSAForSymbol(dirContext, *symbol) ==
-            Symbol::Flag::OmpFirstPrivate ||
-        DefaultDSAForSymbol(dirContext, *symbol) == Symbol::Flag::OmpShared ||
-        (DefaultDSAForSymbol(dirContext, *symbol) == Symbol::Flag::OmpNone &&
-            !hasDefaultNoneError)) {
+    if (defaultDSA == Symbol::Flag::OmpPrivate ||
+        defaultDSA == Symbol::Flag::OmpFirstPrivate ||
+        defaultDSA == Symbol::Flag::OmpShared ||
+        (defaultDSA == Symbol::Flag::OmpNone && !hasDefaultNoneError)) {
       // 1) default
       // Allowed only with parallel, teams and task generating constructs.
       if (!parallelDir && !taskGenDir && !teamsDir) {
         return;
       }
-      dsa = {DefaultDSAForSymbol(dirContext, *symbol).value()};
-      if (DefaultDSAForSymbol(dirContext, *symbol) != Symbol::Flag::OmpNone) {
+      dsa = {defaultDSA.value()};
+      if (defaultDSA != Symbol::Flag::OmpNone) {
         makeSymbol(dsa);
       }
       PRINT_IMPLICIT_RULE("1) default");

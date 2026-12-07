@@ -146,13 +146,13 @@ bool VariableCategoryMatchesSymbol(
   using VarCat = parser::OmpVariableCategory::Value;
   switch (category) {
   case VarCat::Scalar:
-    return IsOpenMPScalar(symbol);
+    return IsOpenMPScalar(symbol.GetUltimate());
   case VarCat::Allocatable:
-    return IsAllocatable(symbol);
+    return IsAllocatable(symbol.GetUltimate());
   case VarCat::Aggregate:
-    return IsOpenMPAggregate(symbol);
+    return IsOpenMPAggregate(symbol.GetUltimate());
   case VarCat::Pointer:
-    return IsOpenMPPointer(symbol);
+    return IsOpenMPPointer(symbol.GetUltimate());
   case VarCat::All:
     return true;
   }

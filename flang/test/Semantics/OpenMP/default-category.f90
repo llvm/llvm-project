@@ -78,4 +78,21 @@ program omp_default_category
     scalar = 1
     darray = 1
   !$omp end parallel
+
+  !$omp parallel default(private:pointer)
+    !CHECK: ptr (OmpPrivate): HostAssoc
+    !$omp task firstprivate(ptr)
+      ptr = 1
+    !$omp end task
+    ptr = 2
+  !$omp end parallel
+
+  !$omp parallel default(private:allocatable)
+    !CHECK: darray (OmpPrivate): HostAssoc
+    !$omp task firstprivate(darray)
+      darray = 1
+    !$omp end task
+    darray = 2
+  !$omp end parallel
+
 end program omp_default_category
