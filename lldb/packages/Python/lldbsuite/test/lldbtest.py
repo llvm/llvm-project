@@ -2014,7 +2014,7 @@ class Base(unittest.TestCase):
         If target is given then the command is run with target as its
         execution context. Otherwise the selected target is used.
         """
-        assert domain in {"global", "debugger", "target"}
+        self.assertIn(domain, {"global", "debugger", "target"})
         if debugger is None:
             debugger = self.dbg
         interp = debugger.GetCommandInterpreter()
@@ -2025,8 +2025,9 @@ class Base(unittest.TestCase):
         else:
             exe_ctx = lldb.SBExecutionContext(target)
             interp.HandleCommand(cmd, exe_ctx, result)
-        if not result.Succeeded():
-            raise Exception(f'Failed to run "{cmd}": {result.GetError()}')
+        self.assertTrue(
+            result.Succeeded(), f'Failed to run "{cmd}": {result.GetError()}'
+        )
         output = result.GetOutput()
         # Parse output like
         # {
@@ -2038,20 +2039,17 @@ class Base(unittest.TestCase):
         #   ]
         # }
         parsed_json = json.loads(output)
-        if not isinstance(parsed_json, dict):
-            raise TypeError(f"{parsed_json} is not a dict")
+        self.assertIsInstance(parsed_json, dict)
         namespace_data = parsed_json.get(namespace)
-        if not isinstance(namespace_data, list):
-            raise TypeError(f"{namespace_data} is not a list")
+        self.assertIsInstance(namespace_data, list)
         for entry in namespace_data:
             if not isinstance(entry, dict):
                 continue
             if entry.get("name") == name:
                 enabled = entry.get("enabled")
-                if not isinstance(enabled, bool):
-                    raise TypeError("not bool")
+                self.assertIsInstance(enabled, bool)
                 return enabled
-        raise Exception(f'Plugin "{namespace}.{name}" not found in output of "{cmd}"')
+        self.fail(f'Plugin "{namespace}.{name}" not found in output of "{cmd}"')
 
 
 # Metaclass for TestBase to change the list of test metods when a new TestCase is loaded.
