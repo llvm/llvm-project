@@ -7,18 +7,18 @@
 ; CHECK:          {{%.*}} = spirv.Constant 1.000000e+00 : f32
 ; CHECK-NEXT:     {{%.*}} = spirv.Undef : vector<3xf32>
 ; CHECK-NEXT:     {{%.*}} = spirv.CompositeInsert {{%.*}}, {{%.*}}[0 : i32] : f32 into vector<3xf32>
-; CHECK-NEXT:     spirv.Branch ^[[bb:.+]]
-; CHECK-NEXT:   ^[[bb:.+]]:
+; CHECK-NEXT:     spirv.Branch ^[[HEADER:.+]]
+; CHECK-NEXT:   ^[[HEADER]]:
 ; CHECK-NEXT:     {{%.*}} = spirv.mlir.selection -> vector<3xf32> {
 ; CHECK-NEXT:     spirv.Switch {{%.*}} : si32, [
-; CHECK-NEXT:       default: ^[[bb:.+]]({{%.*}}: vector<3xf32>),
-; CHECK-NEXT:       0: ^[[bb:.+]]({{%.*}}: vector<3xf32>),
-; CHECK-NEXT:       1: ^[[bb:.+]]({{%.*}}: vector<3xf32>)
-; CHECK:          ^[[bb:.+]]({{%.*}}: vector<3xf32>):
-; CHECK:            spirv.Branch ^[[bb:.+]]({{%.*}}: vector<3xf32>)
-; CHECK-NEXT:     ^[[bb:.+]]({{%.*}}: vector<3xf32>):
-; CHECK:            spirv.Branch ^[[bb:.+]]({{%.*}}: vector<3xf32>)
-; CHECK-NEXT:     ^[[bb:.+]]({{%.*}}: vector<3xf32>):
+; CHECK-NEXT:       default: ^[[MERGE:.+]]({{%.*}}: vector<3xf32>),
+; CHECK-NEXT:       0: ^[[CASE0:.+]]({{%.*}}: vector<3xf32>),
+; CHECK-NEXT:       1: ^[[CASE1:.+]]({{%.*}}: vector<3xf32>)
+; CHECK:          ^[[CASE0]]({{%.*}}: vector<3xf32>):
+; CHECK:            spirv.Branch ^[[MERGE]]({{%.*}}: vector<3xf32>)
+; CHECK-NEXT:     ^[[CASE1]]({{%.*}}: vector<3xf32>):
+; CHECK:            spirv.Branch ^[[MERGE]]({{%.*}}: vector<3xf32>)
+; CHECK-NEXT:     ^[[MERGE]]({{%.*}}: vector<3xf32>):
 ; CHECK-NEXT:       spirv.mlir.merge %8 : vector<3xf32>
 ; CHECK-NEXT:     }
 ; CHECK:          spirv.Return
