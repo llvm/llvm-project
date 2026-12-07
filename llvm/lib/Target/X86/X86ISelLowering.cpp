@@ -32324,7 +32324,7 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
     R = DAG.getFreeze(R);
     Amt = DAG.getFreeze(Amt);
     SDValue Zero = DAG.getConstant(0, dl, VT);
-    SDValue BlendMask = DAG.getTargetConstant(0xaa, dl, MVT::i8);
+    SDValue BlendMask = DAG.getTargetConstant(0xAA, dl, MVT::i8);
 
     SDValue AmtEven = DAG.getBitcast(
         ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Amt, Zero, BlendMask));
