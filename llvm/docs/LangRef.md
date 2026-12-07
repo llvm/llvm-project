@@ -1402,9 +1402,10 @@ Currently, only the following parameter attributes are defined:
 
     During the execution of the function, memory accessed through pointer
     values {ref}`based <pointeraliasing>` on the argument must lie within the
-    allocation size of the type, starting at the argument; otherwise the
-    behavior is undefined. The argument may point into a larger object: this
-    restricts only accesses based on the argument.
+    allocation size of the type, or within the number of bytes given by
+    `dereferenceable` if that is larger, starting at the argument; otherwise
+    the behavior is undefined. The argument may point into a larger object:
+    this restricts only accesses based on the argument.
 
     It is not generally permissible to introduce a write to a
     `byref` pointer. The pointer may have any address space and may
@@ -1444,6 +1445,13 @@ Currently, only the following parameter attributes are defined:
     site. If the alignment is not specified, then the code generator
     makes a target-specific assumption.
 
+    During the execution of the function, memory accessed through pointer
+    values {ref}`based <pointeraliasing>` on the argument must lie within the
+    allocation size of the type, or within the number of bytes given by
+    `dereferenceable` if that is larger, starting at the argument; otherwise
+    the behavior is undefined. The argument may point into a larger object:
+    this restricts only accesses based on the argument.
+
 (attr_inalloca)=
 
 `inalloca(<ty>)`
@@ -1469,6 +1477,13 @@ Currently, only the following parameter attributes are defined:
     must be cleared off with {ref}`llvm.stackrestore
     <int_stackrestore>`.
 
+    During the execution of the function, memory accessed through pointer
+    values {ref}`based <pointeraliasing>` on the argument must lie within the
+    allocation size of the type, or within the number of bytes given by
+    `dereferenceable` if that is larger, starting at the argument; otherwise
+    the behavior is undefined. The argument may point into a larger object:
+    this restricts only accesses based on the argument.
+
     The `inalloca` attribute requires a type argument.
 
     See {doc}`InAlloca` for more information on how to use this
@@ -1481,12 +1496,14 @@ Currently, only the following parameter attributes are defined:
     loads and stores to the structure may be assumed by the callee not
     to trap and to be properly aligned.
 
-    The sret type argument specifies the in-memory type. During the execution
-    of the function, memory accessed through pointer values
-    {ref}`based <pointeraliasing>` on the argument must lie within the
-    allocation size of this type, starting at the argument; otherwise the
-    behavior is undefined. The argument may point into a larger object: this
-    restricts only accesses based on the argument.
+    The sret type argument specifies the in-memory type.
+
+    During the execution of the function, memory accessed through pointer
+    values {ref}`based <pointeraliasing>` on the argument must lie within the
+    allocation size of the type, or within the number of bytes given by
+    `dereferenceable` if that is larger, starting at the argument; otherwise
+    the behavior is undefined. The argument may point into a larger object:
+    this restricts only accesses based on the argument.
 
     A function that accepts an `sret` argument must return `void`.
     A return value may not be `sret`.
