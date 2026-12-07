@@ -119,17 +119,17 @@ This check requires C++11 or higher to run.
 
 ```{option} ContainersWithPushBack
 Semicolon-separated list of class names of custom containers that support
-`push_back`. Default is `::std::vector; ::std::list; ::std::deque`.
+`push_back`. Default is `::std::vector;::std::list;::std::deque`.
 ```
 
 ```{option} ContainersWithPush
 Semicolon-separated list of class names of custom containers that support
-`push`. Default is `::std::stack; ::std::queue; ::std::priority_queue`.
+`push`. Default is `::std::stack;::std::queue;::std::priority_queue`.
 ```
 
 ```{option} ContainersWithPushFront
 Semicolon-separated list of class names of custom containers that support
-`push_front`. Default is `::std::forward_list; ::std::list; ::std::deque`.
+`push_front`. Default is `::std::forward_list;::std::list;::std::deque`.
 ```
 
 ````{option} IgnoreImplicitConstructors
@@ -148,18 +148,18 @@ Default is `false`.
 
 ```{option} SmartPointers
 Semicolon-separated list of class names of custom smart pointers. Default is
-`::std::shared_ptr; ::std::unique_ptr; ::std::auto_ptr; ::std::weak_ptr`.
+`::std::shared_ptr;::std::unique_ptr;::std::auto_ptr;::std::weak_ptr`.
 ```
 
 ```{option} TupleTypes
 Semicolon-separated list of `std::tuple`-like class names. Default is
-`::std::pair; ::std::tuple`.
+`::std::pair;::std::tuple`.
 ```
 
 ```{option} TupleMakeFunctions
 Semicolon-separated list of `std::make_tuple`-like function names. Those
 function calls will be removed from `push_back` calls and turned into
-`emplace_back`. Default is `::std::make_pair; ::std::make_tuple`.
+`emplace_back`. Default is `::std::make_pair;::std::make_tuple`.
 ```
 
 ```{option} EmplacyFunctions

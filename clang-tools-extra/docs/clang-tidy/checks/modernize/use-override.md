@@ -35,7 +35,10 @@ that are part of template instantiations. Default is `false`.
 If set to `true`, this check will not diagnose `override` as redundant
 with `final`. This is useful when code will be compiled by a compiler with
 warning/error checking flags requiring `override` explicitly on overridden
-members, such as `gcc -Wsuggest-override`/`gcc -Werror=suggest-override`.
+members, such as GCC's
+[`-Wsuggest-override`](https://gcc.gnu.org/onlinedocs/gcc/C_002b_002b-Dialect-Options.html#index-Wsuggest-override)
+or
+[`-Werror=suggest-override`](https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html#index-Werror_003d).
 Default is `false`.
 ```
 
