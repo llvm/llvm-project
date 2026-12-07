@@ -425,9 +425,13 @@ llvm::DIScope *CGDebugInfo::getContextDescriptor(const Decl *Context,
   return Default;
 }
 
-void CGDebugInfo::recordDeclarationLexicalScope(const Decl &D) {
-  if (LexicalBlockStack.empty())
+void CGDebugInfo::recordDeclarationLexicalScope(const CodeGenFunction &CGF,
+                                                const Decl &D) {
+  // Only record the scope when emitting an entity in its own declaration
+  // context.
+  if (CGF.CurCodeDecl != cast<Decl>(D.getDeclContext()))
     return;
+  assert(!LexicalBlockStack.empty() && "Region stack mismatch, stack empty!");
   LexicalBlockMap[D.getCanonicalDecl()].reset(LexicalBlockStack.back());
 }
 

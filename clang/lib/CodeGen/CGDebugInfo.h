@@ -657,7 +657,7 @@ public:
   llvm::DIType *getOrCreateInterfaceType(QualType Ty, SourceLocation Loc);
 
   /// Map AST declaration to its lexical block scope if available.
-  void recordDeclarationLexicalScope(const Decl &D);
+  void recordDeclarationLexicalScope(const CodeGenFunction &CGF, const Decl &D);
 
   /// Get lexical scope of AST declaration.
   llvm::DIScope *getDeclarationLexicalScope(const Decl *D);
