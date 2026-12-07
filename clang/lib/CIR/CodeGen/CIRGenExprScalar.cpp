@@ -317,8 +317,8 @@ public:
   }
 
   mlir::Value VisitMatrixSubscriptExpr(MatrixSubscriptExpr *e) {
-    mlir::Value rowIdx = cgf.emitScalarExpr(e->getRowIdx());
-    mlir::Value columnIdx = cgf.emitScalarExpr(e->getColumnIdx());
+    mlir::Value rowIdx = cgf.emitMatrixIndexExpr(e->getRowIdx());
+    mlir::Value columnIdx = cgf.emitMatrixIndexExpr(e->getColumnIdx());
     mlir::Value matrix = Visit(e->getBase());
     mlir::Location loc = cgf.getLoc(e->getSourceRange());
     assert(!cir::MissingFeatures::emitMatrixIndexAssumption());
@@ -326,7 +326,7 @@ public:
   }
 
   mlir::Value VisitMatrixSingleSubscriptExpr(MatrixSingleSubscriptExpr *e) {
-    mlir::Value rowIdx = cgf.emitScalarExpr(e->getRowIdx());
+    mlir::Value rowIdx = cgf.emitMatrixIndexExpr(e->getRowIdx());
     assert(!cir::MissingFeatures::emitMatrixIndexAssumption());
     mlir::Value matrix = Visit(e->getBase());
     mlir::Location loc = cgf.getLoc(e->getSourceRange());
@@ -785,15 +785,21 @@ public:
         mlir::Value numElts = cgf.getVLASize(vla).numElts;
         if (!e->isIncrementOp())
           numElts = cgf.getBuilder().createNeg(loc, numElts, /*nsw=*/true);
-        assert(!cir::MissingFeatures::sanitizers());
-        value = cgf.getBuilder().createPtrStride(loc, value, numElts);
+        assert(!cir::MissingFeatures::emitCheckedInBoundsGEP());
+        value = cgf.getBuilder().createPtrStride(
+            loc, value, numElts,
+            cgf.getPtrOffsetFlags(value, /*signedIndices=*/false,
+                                  !e->isIncrementOp()));
       } else {
         // For everything else, we can just do a simple increment.
         mlir::Location loc = cgf.getLoc(e->getSourceRange());
         int amount = e->isIncrementOp() ? 1 : -1;
         mlir::Value amt = builder.getSInt32(amount, loc);
-        assert(!cir::MissingFeatures::sanitizers());
-        value = builder.createPtrStride(loc, value, amt);
+        assert(!cir::MissingFeatures::emitCheckedInBoundsGEP());
+        value = builder.createPtrStride(
+            loc, value, amt,
+            cgf.getPtrOffsetFlags(value, /*signedIndices=*/false,
+                                  !e->isIncrementOp()));
       }
     } else if (type->isVectorType()) {
       if (type->hasIntegerRepresentation()) {
@@ -2086,6 +2092,7 @@ mlir::Value CIRGenFunction::emitPointerArithmetic(
   assert(mlir::isa<cir::PointerType>(pointer.getType()) &&
          "Need a pointer operand");
   assert(mlir::isa<cir::IntType>(index.getType()) && "Need an integer operand");
+  bool isSigned = indexOperand->getType()->isSignedIntegerOrEnumerationType();
 
   // Some versions of glibc and gcc use idioms (particularly in their malloc
   // routines) that add a pointer-sized integer (known to be a pointer value)
@@ -2138,14 +2145,16 @@ mlir::Value CIRGenFunction::emitPointerArithmetic(
                                            ? cir::OverflowFlags::None
                                            : cir::OverflowFlags::NoSignedWrap;
     index = builder.createMul(loc, index, numElements, overflowFlags);
-    assert(!cir::MissingFeatures::sanitizers());
-    return cir::PtrStrideOp::create(builder, loc, pointer.getType(), pointer,
-                                    index);
+    assert(!cir::MissingFeatures::emitCheckedInBoundsGEP());
+    return builder.createPtrStride(
+        loc, pointer, index,
+        getPtrOffsetFlags(pointer, isSigned, isSubtraction));
   }
 
-  assert(!cir::MissingFeatures::sanitizers());
-  return cir::PtrStrideOp::create(builder, getLoc(expr->getExprLoc()),
-                                  pointer.getType(), pointer, index);
+  assert(!cir::MissingFeatures::emitCheckedInBoundsGEP());
+  return builder.createPtrStride(
+      getLoc(expr->getExprLoc()), pointer, index,
+      getPtrOffsetFlags(pointer, isSigned, isSubtraction));
 }
 
 static bool isIntegerVectorBinOp(mlir::Type ty) {
@@ -3048,10 +3057,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
       return builder.createVecShuffle(loc, matrix, resultTy, mask);
     }
 
-    cgf.getCIRGenModule().errorNYI(subExpr->getSourceRange(),
-                                   "ScalarExprEmitter::VisitCastExpr: HLSL "
-                                   "Matrix truncation with non-matrix dest");
-    return {};
+    cir::ConstantOp zero = builder.getNullValue(cgf.sizeTy, loc);
+    return builder.createMatrixExtract(loc, matrix, zero, zero);
   }
   default:
     cgf.getCIRGenModule().errorNYI(subExpr->getSourceRange(),

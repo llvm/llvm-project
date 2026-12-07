@@ -813,20 +813,15 @@ SmallBitVector isUndefVector(const Value *V, const SmallBitVector &UseMask) {
         if (isa<T>(II->getOperand(1)))
           continue;
         std::optional<unsigned> Idx = getElementIndex(II);
-        if (!Idx) {
-          Res.reset();
-          return Res;
-        }
+        if (!Idx)
+          return UseMask;
         if (*Idx < UseMask.size() && !UseMask.test(*Idx))
           Res.reset(*Idx);
       }
       // TODO: Add analysis for shuffles here too.
-      if (V == Base) {
-        Res.reset();
-      } else {
-        SmallBitVector SubMask(UseMask.size(), false);
-        Res &= isUndefVector<IsPoisonOnly>(Base, SubMask);
-      }
+      if (V == Base)
+        return UseMask;
+      Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
     } else {
       Res.reset();
     }
