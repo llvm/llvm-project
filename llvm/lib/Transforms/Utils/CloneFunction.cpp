@@ -164,7 +164,7 @@ BasicBlock *llvm::CloneBasicBlock(const BasicBlock *BB, ValueToValueMapTy &VMap,
         mapAtomInstance(DL.get(), VMap);
     }
 
-    if (isa<CallInst>(I)) {
+    if (isa<CallBase>(I)) {
       hasCalls = true;
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_memprof);
       hasMemProfMetadata |= I.hasMetadata(LLVMContext::MD_callsite);
@@ -447,7 +447,6 @@ struct PruningFunctionCloner {
   const Function *OldFunc;
   ValueToValueMapTy &VMap;
   ValueMapper &Remapper;
-  bool ModuleLevelChanges;
   const char *NameSuffix;
   ClonedCodeInfo &CodeInfo;
   bool HostFuncIsStrictFP;
@@ -457,11 +456,9 @@ struct PruningFunctionCloner {
 public:
   PruningFunctionCloner(Function *newFunc, const Function *oldFunc,
                         ValueToValueMapTy &valueMap, ValueMapper &remapper,
-                        bool moduleLevelChanges, const char *nameSuffix,
-                        ClonedCodeInfo &codeInfo)
+                        const char *nameSuffix, ClonedCodeInfo &codeInfo)
       : NewFunc(newFunc), OldFunc(oldFunc), VMap(valueMap), Remapper(remapper),
-        ModuleLevelChanges(moduleLevelChanges), NameSuffix(nameSuffix),
-        CodeInfo(codeInfo) {
+        NameSuffix(nameSuffix), CodeInfo(codeInfo) {
     HostFuncIsStrictFP =
         newFunc->getAttributes().hasFnAttr(Attribute::StrictFP);
   }
@@ -709,8 +706,8 @@ void PruningFunctionCloner::CloneBlock(
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
 
-    if (const AllocaInst *AI = dyn_cast<AllocaInst>(II)) {
-      if (isa<ConstantInt>(AI->getArraySize()))
+    if (const AllocaInst *AI = dyn_cast<AllocaInst>(NewInst)) {
+      if (isa<ConstantInt>(AI->getArraySize()) && !AI->isUsedWithInAlloca())
         hasStaticAllocas = true;
       else
         hasDynamicAllocas = true;
@@ -741,6 +738,9 @@ void PruningFunctionCloner::CloneBlock(
 
     CodeInfo.OrigVMap[OldTI] = NewInst;
     if (auto *CB = dyn_cast<CallBase>(OldTI)) {
+      hasCalls = true;
+      if (CB->isIndirectCall())
+        CodeInfo.OriginallyIndirectCalls.insert(NewInst);
       if (CB->hasOperandBundles())
         CodeInfo.OperandBundleCallSites.push_back(NewInst);
       if (!hasMemProfMetadata) {
@@ -865,8 +865,8 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
   ValueMapper Mapper(VMap,
                      ModuleLevelChanges ? RF_None : RF_NoModuleLevelChanges,
                      TypeMapper, Materializer);
-  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, ModuleLevelChanges,
-                            NameSuffix, CodeInfo);
+  PruningFunctionCloner PFC(NewFunc, OldFunc, VMap, Mapper, NameSuffix,
+                            CodeInfo);
   const BasicBlock *StartingBB;
   if (StartingInst)
     StartingBB = StartingInst->getParent();

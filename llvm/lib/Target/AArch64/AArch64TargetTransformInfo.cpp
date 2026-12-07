@@ -5018,8 +5018,8 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return false;
 
     if (Scalar) {
-      unsigned EC = cast<FixedVectorType>(Ty)->getNumElements();
-      assert(Index < EC && "Extract with index outside of vector");
+      assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
+             "Extract with index outside of vector");
       DenseMap<User *, unsigned> UserToExtractIdx;
       for (auto *U : Scalar->users()) {
         if (!IsUserFMulScalarTy(U))
@@ -8025,7 +8025,8 @@ bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
-        I->getOpcode() == Instruction::Sub)
+        I->getOpcode() == Instruction::Sub ||
+        I->getOpcode() == Instruction::GetElementPtr)
       return true;
   }
   return BaseT::shouldTreatInstructionLikeSelect(I);

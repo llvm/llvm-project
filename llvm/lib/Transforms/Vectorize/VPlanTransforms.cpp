@@ -952,10 +952,16 @@ getOptimizableIVOf(VPValue *VPV, PredicatedScalarEvolution &PSE) {
              !isa<SCEVCouldNotCompute>(StepSCEV) &&
              IVStepSCEV == SE.getNegativeSCEV(StepSCEV);
     }
-    default:
+    default: {
+      // The pointer induction step is in bytes, so only an i8 GEP of the IV
+      // by the step is an increment.
+      Type *SrcElemTy;
+      ArrayRef<VPValue *> Ops;
       return ID.getKind() == InductionDescriptor::IK_PtrInduction &&
-             match(VPV, m_GetElementPtr(m_Specific(WideIV),
-                                        m_Specific(WideIV->getStepValue())));
+             match(VPV, m_GetElementPtr(SrcElemTy, Ops)) &&
+             SrcElemTy->isIntegerTy(8) && Ops.size() == 2 &&
+             Ops[0] == WideIV && Ops[1] == IVStep;
+    }
     }
     llvm_unreachable("should have been covered by switch above");
   };
@@ -1367,6 +1373,13 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
   if (!Plan.isUnrolled())
     return nullptr;
 
+  // After unrolling, ExtractPenultimateElement extracts from a single part, so
+  // all lanes of a single-scalar operand are the same.
+  if (match(Def, m_ExtractPenultimateElement(m_VPValue(A))) &&
+      isa<VPIRValue, VPInstruction, VPReplicateRecipe>(A) &&
+      vputils::isSingleScalar(A))
+    return A;
+
   // Simplify extracts of the same single-scalar.
   if (match(Def, m_VPInstruction<VPInstruction::ExtractLane>()) &&
       all_equal(drop_begin(Def->operands())) &&
@@ -1397,14 +1410,23 @@ static bool isAvailableAtEndOf(VPValue *V, const VPBasicBlock *VPBB) {
 
 namespace {
 /// Inserter for VPBuilderBase which appends all created VPSingleDefRecipes to a
-/// worklist, so they get combined as well.
+/// worklist, as well as operands to erased recipes, so they get combined as
+/// well.
 struct VPCombineInserter {
-  SmallVectorImpl<VPSingleDefRecipe *> &Worklist;
+  using WorklistTy =
+      SetVector<VPSingleDefRecipe *, SmallVector<VPSingleDefRecipe *, 256>>;
+  WorklistTy &Worklist;
 
   void insertHelper(VPRecipeBase *R, VPBasicBlock::iterator It) {
     R->insertBefore(It);
     if (auto *Def = dyn_cast<VPSingleDefRecipe>(R))
-      Worklist.push_back(Def);
+      Worklist.insert(Def);
+  }
+
+  void eraseRecipe(VPRecipeBase *R) {
+    SmallVector<VPValue *> Ops(R->operands());
+    R->eraseFromParent();
+    Worklist.insert_range(make_isa_range<VPSingleDefRecipe>(Ops));
   }
 };
 
@@ -1763,13 +1785,13 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 }
 
 void VPlanTransforms::combineRecipes(VPlan &Plan) {
-  SmallVector<VPSingleDefRecipe *, 256> Worklist;
+  VPCombineInserter::WorklistTy Worklist;
   PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
       Plan.getEntry());
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT))
     for (VPSingleDefRecipe &Def :
          make_isa_range<VPSingleDefRecipe>(reverse(*VPBB)))
-      Worklist.push_back(&Def);
+      Worklist.insert(&Def);
 
   [[maybe_unused]] unsigned InitWorklistSize = Worklist.size();
 
@@ -1778,6 +1800,10 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     assert(Worklist.size() < InitWorklistSize * 2 &&
            "Worklist is growing large, possible cycle?");
     VPSingleDefRecipe *Def = Worklist.pop_back_val();
+    if (vputils::isDeadRecipe(*Def)) {
+      Builder.eraseRecipe(Def);
+      continue;
+    }
     Builder.setInsertPoint(Def);
     VPSingleDefRecipe *New = combineRecipe(Plan, Def, Builder);
     if (!New)
@@ -1785,11 +1811,11 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     if (New != Def) {
       // Replace the recipe with a new one.
       Def->replaceAllUsesWith(New);
-      Def->eraseFromParent();
-      // TODO: Append users to the worklist (might need a setvector)
+      Builder.eraseRecipe(Def);
+      // TODO: Append users to the worklist.
     } else if (vputils::isDeadRecipe(*Def)) {
       // Recipe was modified - it may be dead now.
-      Def->eraseFromParent();
+      Builder.eraseRecipe(Def);
     }
   }
 }
@@ -1889,7 +1915,8 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       auto IntroducesBCastOf = [](const VPValue *Op) {
         return [Op](const VPUser *U) {
           if (auto *VPI = dyn_cast<VPInstruction>(U)) {
-            if (is_contained({VPInstruction::ExtractLastLane,
+            if (is_contained({VPInstruction::ExtractLane,
+                              VPInstruction::ExtractLastLane,
                               VPInstruction::ExtractLastPart,
                               VPInstruction::ExtractPenultimateElement},
                              VPI->getOpcode()))
@@ -5424,13 +5451,13 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   }
 
   // Check if WidenRecipe is the final result of the reduction. If so, look
-  // through the Select recipe introduced by tail-folding, otherwise look
-  // through any Blend recipe introduced by predication for the block.
+  // through the Select recipe from tail-folding or the original loop, otherwise
+  // look through any Blend recipe introduced by predication for the block.
   VPValue *ExitSearch =
       Link.Blend ? cast<VPValue>(Link.Blend) : cast<VPValue>(WidenRecipe);
 
   VPValue *Cond = nullptr;
-  VPValue *ExitValue = findSingleUser<VPInstruction>(
+  auto *ExitValue = findSingleUser<VPSingleDefRecipe>(
       ExitSearch,
       m_Select(m_VPValue(Cond), m_Specific(ExitSearch), m_Specific(RdxPhi)));
 
@@ -5448,6 +5475,9 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
     Cond = ExitValue ? Builder.createLogicalAnd(Cond, BlendCond,
                                                 WidenRecipe->getDebugLoc())
                      : BlendCond;
+  } else if (ExitValue) {
+    // The condition of ExitValue may be defined after WidenRecipe.
+    Builder.setInsertPoint(ExitValue);
   }
 
   // When folding the tail, the inactive lanes of the reduction update are
@@ -5880,9 +5910,9 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
 
   // Validate chains: check that extends are only used by partial reductions,
   // and that reduction bin ops are only used by other partial reductions with
-  // matching scale factors, are outside the loop region or the select
-  // introduced by tail-folding. Otherwise we would create users of scaled
-  // reductions where the types of the other operands don't match.
+  // matching scale factors, are outside the loop region or the select from
+  // tail-folding or the original loop. Otherwise we would create users of
+  // scaled reductions where the types of the other operands don't match.
   for (auto &[RedPhiR, Chain] : PhiToChain) {
     for (const PartialReductionDescriptor &Link : Chain) {
       if (!all_of(Link.ExtendedOp.ExtendsUser->operands(), ExtendUsersValid)) {
