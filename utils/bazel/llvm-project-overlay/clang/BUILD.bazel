@@ -3186,6 +3186,7 @@ cc_library(
         "//llvm:Support",
         "//mlir:CallOpInterfaces",
         "//mlir:ControlFlowInterfaces",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:LoopLikeInterface",
         "//mlir:Support",
