@@ -1,5 +1,5 @@
 ; RUN: opt -S -passes=sink < %s | FileCheck %s --check-prefixes=CHECK,DEFAULT
-; RUN: opt -S -passes='sink<avoid-postdominators>' < %s | FileCheck %s --check-prefixes=CHECK,AVOID
+; RUN: opt -S -passes='sink<avoid-post-dominators>' < %s | FileCheck %s --check-prefixes=CHECK,AVOID
 
 ; %m is only used after the diamond. Sinking it into the merge block saves no
 ; execution and keeps both operands live across the diamond.

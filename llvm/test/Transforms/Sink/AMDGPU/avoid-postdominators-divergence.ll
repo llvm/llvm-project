@@ -1,4 +1,4 @@
-; RUN: opt -S -mtriple=amdgcn -passes='sink<avoid-postdominators>' < %s | FileCheck %s
+; RUN: opt -S -mtriple=amdgpu12.00 -passes='sink<avoid-post-dominators>' < %s | FileCheck %s
 
 ; On targets with divergent branches, only divergent values are counted.
 

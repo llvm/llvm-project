@@ -150,8 +150,8 @@ static bool isLiveInto(Value *Op, Instruction *Inst, BasicBlock *Dest,
 /// Return true if sinking \p Inst into \p Dest would keep more bits live than
 /// it frees: the operands that are not otherwise live into \p Dest would have
 /// their live ranges extended, while only the result's live range shrinks.
-/// With \p UI, only divergent values are counted, since uniform values are
-/// kept in scalar registers and do not add to per-lane register pressure.
+/// With \p UI, only divergent values are counted, since uniform values are the
+/// same for all threads and do not add to per-thread register pressure.
 static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
                               DominatorTree &DT, LoopInfo &LI,
                               const UniformityInfo *UI) {
@@ -349,7 +349,7 @@ void SinkingPass::printPipeline(
   static_cast<PassInfoMixin<SinkingPass> *>(this)->printPipeline(
       OS, MapClassName2PassName);
   if (AvoidPostDominators)
-    OS << "<avoid-postdominators>";
+    OS << "<avoid-post-dominators>";
 }
 
 namespace {

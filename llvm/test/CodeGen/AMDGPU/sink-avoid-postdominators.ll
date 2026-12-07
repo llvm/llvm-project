@@ -1,6 +1,6 @@
-; RUN: llc -mtriple=amdgcn -mcpu=gfx1200 -stop-after=sink < %s | FileCheck %s
+; RUN: llc -mtriple=amdgpu12.00 -stop-after=sink < %s | FileCheck %s
 
-; AMDGPU runs the pre-ISel sink with avoid-postdominators. %m is only used
+; AMDGPU runs the pre-ISel sink with avoid-post-dominators. %m is only used
 ; after the diamond, so sinking it into %merge would keep %a and %b live across
 ; the diamond without saving any execution.
 

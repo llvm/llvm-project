@@ -1,5 +1,5 @@
-; RUN: opt -S -passes='sink<avoid-postdominators>' < %s | FileCheck %s --check-prefixes=CHECK,SCAN
-; RUN: opt -S -passes='sink<avoid-postdominators>' -sink-max-uses-to-scan=2 < %s | FileCheck %s --check-prefixes=CHECK,LIMIT
+; RUN: opt -S -passes='sink<avoid-post-dominators>' < %s | FileCheck %s --check-prefixes=CHECK,SCAN
+; RUN: opt -S -passes='sink<avoid-post-dominators>' -sink-max-uses-to-scan=2 < %s | FileCheck %s --check-prefixes=CHECK,LIMIT
 
 ; %x has more uses than the limit, so it is assumed to be live into %merge and
 ; only %y counts as extended, which does not outweigh freeing %m.

@@ -972,7 +972,7 @@ Expected<bool> parseEarlyCSEPassOptions(StringRef Params) {
 }
 
 Expected<bool> parseSinkingPassOptions(StringRef Params) {
-  return PassBuilder::parseSinglePassOption(Params, "avoid-postdominators",
+  return PassBuilder::parseSinglePassOption(Params, "avoid-post-dominators",
                                             "SinkingPass");
 }
 
