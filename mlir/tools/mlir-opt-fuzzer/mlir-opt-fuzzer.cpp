@@ -46,6 +46,12 @@ static llvm::cl::opt<std::string> PipelineSlug(
     "pipeline", llvm::cl::desc("Pipeline slug from MlirOptFuzzerPipelines.def"),
     llvm::cl::init(""));
 
+static llvm::cl::opt<bool> VerifyFailureAsFinding(
+    "verify-failure-as-finding",
+    llvm::cl::desc(
+        "Treat post-pipeline verification failure as a finding (crash)"),
+    llvm::cl::init(true));
+
 static void handleLLVMFatalError(void *, const char *Message, bool) {
   llvm::dbgs() << "LLVM ERROR: " << Message << "\n"
                << "Aborting to trigger fuzzer exit handling.\n";
@@ -135,7 +141,11 @@ extern "C" LLVM_ATTRIBUTE_USED int LLVMFuzzerTestOneInput(const uint8_t *data,
   // Check that the pipeline resulted in a valid module.
   if (failed(verify(*module))) {
     llvm::errs() << "mlir-opt-fuzzer: post-pipeline verification failed\n";
-    abort();
+    // A verification failure is a finding only under
+    // --verify-failure-as-finding; otherwise report and keep fuzzing.
+    if (VerifyFailureAsFinding)
+      abort();
+    return 0;
   }
 
   return 0;
