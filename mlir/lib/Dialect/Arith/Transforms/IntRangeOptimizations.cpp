@@ -631,15 +631,8 @@ struct NarrowLoopBounds final : OpInterfaceRewritePattern<LoopLikeOpInterface> {
         if (castKind == CastKind::None)
           continue;
 
-        // Check if lower bound and upper bound can overflow.
-        ConstantIntRanges lowerUpperBoundRange(
-            lbRange.smin().sadd_sat(ubRange.smin()),
-            lbRange.smax().sadd_sat(ubRange.smax()),
-            lbRange.umin().uadd_sat(ubRange.umin()),
-            lbRange.umax().uadd_sat(ubRange.umax()));
-
-        if (checkTruncatability(lowerUpperBoundRange, targetBitwidth) !=
-            CastKind::Both)
+        if (checkTruncatability(lbRange, targetBitwidth) != CastKind::Both ||
+            checkTruncatability(ubRange, targetBitwidth) != CastKind::Both)
           continue;
 
         // Check if indVar + step fits in the narrowed type.
