@@ -309,21 +309,23 @@ static bool flattenMVFields(ASTContext &Ctx, QualType Ty, CharUnits Offset,
     if (!CAT)
       return false;
     QualType Elt = CAT->getElementType();
+    uint64_t N = CAT->getZExtSize();
     SmallVector<MVField, 8> EltFields;
-    if (!flattenMVFields(Ctx, Elt, CharUnits::Zero(), EltFields))
+    if (!flattenMVFields(Ctx, Elt, N ? Offset : CharUnits::Zero(), EltFields))
       return false;
     if (EltFields.empty())
       return true;
-    uint64_t N = CAT->getZExtSize();
     // Checking N by itself keeps the multiplication in the second comparison
     // from overflowing.
     if (N > MaxMVFlattenedFields ||
         Fields.size() + N * EltFields.size() > MaxMVFlattenedFields)
       return false;
     CharUnits EltSize = Ctx.getTypeSizeInChars(Elt);
-    for (uint64_t I = 0; I != N; ++I)
-      for (const MVField &F : EltFields)
-        Fields.push_back({Offset + EltSize * I + F.Offset, F.Kind, F.Size});
+    if (N != 0)
+      Fields.append(EltFields.begin(), EltFields.end());
+    for (uint64_t I = 1; I < N; ++I)
+      if (!flattenMVFields(Ctx, Elt, Offset + EltSize * I, Fields))
+        return false;
     return true;
   }
 

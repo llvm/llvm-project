@@ -225,6 +225,36 @@ struct __attribute__((packed)) Packed { uint8_t a; uint32_t b; };
 __attribute__((wasm_multivalue))
 struct Packed packed(struct Packed x) { return x; }
 
+struct __attribute__((packed)) PackedArray { uint8_t c; uint32_t a[1]; };
+// CHECK-LABEL: define wasm_multivalue void @packed_array(ptr {{.*}}sret(%struct.PackedArray) {{.*}}, ptr {{.*}}byval(%struct.PackedArray)
+__attribute__((wasm_multivalue))
+struct PackedArray packed_array(struct PackedArray x) { return x; }
+
+struct __attribute__((packed)) PackedElement { uint8_t c; uint32_t i; };
+struct __attribute__((packed)) AlignedArrayElement {
+  uint8_t pad[3];
+  struct PackedElement a[1];
+};
+// CHECK-LABEL: define wasm_multivalue i64 @aligned_array_element(i64
+__attribute__((wasm_multivalue))
+struct AlignedArrayElement aligned_array_element(struct AlignedArrayElement x) { return x; }
+
+struct __attribute__((packed)) MisalignedLaterElement {
+  uint8_t pad[3];
+  struct PackedElement a[2];
+};
+// CHECK-LABEL: define wasm_multivalue void @misaligned_later_element(ptr {{.*}}sret(%struct.MisalignedLaterElement) {{.*}}, ptr {{.*}}byval(%struct.MisalignedLaterElement)
+__attribute__((wasm_multivalue))
+struct MisalignedLaterElement misaligned_later_element(struct MisalignedLaterElement x) { return x; }
+
+struct __attribute__((packed)) PackedUnionArray {
+  uint8_t c;
+  union Bits13 a[1];
+};
+// CHECK-LABEL: define wasm_multivalue i40 @packed_union_array(i40
+__attribute__((wasm_multivalue))
+struct PackedUnionArray packed_union_array(struct PackedUnionArray x) { return x; }
+
 // Packing that leaves every field naturally aligned still flattens.
 struct __attribute__((packed)) PackedPair { uint16_t a; uint16_t b; };
 // CHECK-LABEL: define wasm_multivalue i32 @packed_pair(i32
