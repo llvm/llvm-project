@@ -1029,6 +1029,224 @@ static bool __kmp_taskgraph_region_worklist_check(
 }
 #endif
 
+// This function collapses graph regions with forms like this:
+//
+//  1.    A(pp)    2.        A               3.     A(pp)
+//       / \              /     \                 /   \
+//      B   C           B(pp)    E(pp)           B(pp)  E
+//       \ /           / \       / \            / \    /
+//       D(*)         C   D     F   G           C  D  /
+//                     \   \   /   /             \ | /
+//                      `---H(*)--'               F(*)
+//
+// We look for a node with more than one predecessor (*), where each of those
+// predecessors has a single successor and a single predecessor (pp).  We group
+// nodes by which pp (predecessor-predecessor) they have: for (1), nodes B & C
+// share a pp; for (2), C & D share a pp, and F & G share a pp; for (3), C & D
+// share a pp, and E has a separate pp.
+//
+// We choose the pp with the highest level ("furthest down the graph"), and
+// collapse the subgraph into a parallel region.
+
+static bool __kmp_taskgraph_collapse_par_exclusive(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t **region_p,
+    kmp_taskgraph_region_t *parent, kmp_int32 &stamp) {
+  kmp_taskgraph_region_t *region = *region_p;
+  kmp_int32 num_predecessors = __kmp_region_deplist_len(region->predecessors);
+
+  TGDBG("predecessors %d, successors %d\n",
+        __kmp_region_deplist_len(region->predecessors),
+        __kmp_region_deplist_len(region->successors));
+
+  if (num_predecessors <= 1)
+    return false;
+
+  TGDBG("found multiple predecessors, creating parallel/unordered region\n");
+  kmp_taskgraph_region_dep_t *pred_preds = nullptr;
+  kmp_int32 highest_level = -1;
+
+  for (kmp_taskgraph_region_dep_t *pred = region->predecessors; pred;
+       pred = pred->next) {
+    TGDBG("consider predecessor: %p\n", pred->region);
+    TGDBG("-- successors %d, predecessors %d\n",
+          __kmp_region_deplist_len(pred->region->successors),
+          __kmp_region_deplist_len(pred->region->predecessors));
+    if (highest_level == -1 || pred->region->level > highest_level)
+      highest_level = pred->region->level;
+    kmp_taskgraph_region_t *pred_region = pred->region;
+    if (__kmp_region_deplist_len(pred_region->successors) != 1)
+      continue;
+    if (__kmp_region_deplist_len(pred_region->predecessors) != 1)
+      continue;
+    bool in_list = false;
+    TGDBG("pp region: %p (%s)\n", pred_region->predecessors->region,
+          __kmp_taskgraph_region_type_name(
+              pred_region->predecessors->region->type));
+    kmp_taskgraph_region_t *pp_region = pred_region->predecessors->region;
+    for (kmp_taskgraph_region_dep_t *pp = pred_preds; pp; pp = pp->next) {
+      if (pp->region == pp_region) {
+        in_list = true;
+        break;
+      }
+    }
+    if (!in_list) {
+      pred_preds = __kmp_region_deplist_add(thread, &taskgraph->recycled_deps,
+                                            pp_region, pred_preds);
+      TGDBG("add %p to list: len(pred_preds)=%d\n", pp_region,
+            __kmp_region_deplist_len(pred_preds));
+    }
+  }
+
+  kmp_int32 num_pps = __kmp_region_deplist_len(pred_preds);
+  if (num_pps == 0) {
+    TGDBG("no collapsible regions, bailing out\n");
+    return false;
+  }
+  TGDBG("found %d predecessor-predecessors\n", num_pps);
+  TGDBG("highest pred level: %d\n", highest_level);
+
+  bool changed = false;
+
+  for (kmp_taskgraph_region_dep_t *pp = pred_preds; pp; pp = pp->next) {
+    kmp_taskgraph_region_dep_t *par_succs = nullptr;
+    kmp_taskgraph_region_dep_t *par_preds = nullptr;
+    kmp_int32 preds_for_pp = 0;
+    for (kmp_taskgraph_region_dep_t *pred = region->predecessors; pred;
+         pred = pred->next) {
+      kmp_taskgraph_region_t *pred_region = pred->region;
+      if (!pred_region->predecessors)
+        continue;
+      if (pred_region->level < highest_level)
+        continue;
+      if (__kmp_region_deplist_len(pred_region->predecessors) != 1 ||
+          __kmp_region_deplist_len(pred_region->successors) != 1)
+        continue;
+      TGDBG("counting pred region: %p (%s)\n", pred_region,
+            __kmp_taskgraph_region_type_name(pred_region->type));
+      if (pred_region->predecessors->region == pp->region)
+        ++preds_for_pp;
+    }
+    TGDBG("found %d preds for pp region %p\n", preds_for_pp, pp->region);
+    if (preds_for_pp < 2)
+      continue;
+    auto *par_region = __kmp_taskgraph_region_alloc(
+        thread, taskgraph, alloc_chain, TASKGRAPH_REGION_PARALLEL, preds_for_pp,
+        parent);
+    changed = true;
+    TGDBG("allocated parallel region: %p\n", par_region);
+    kmp_taskgraph_region_dep_t *pred = region->predecessors;
+    kmp_int32 level = -1;
+    for (kmp_int32 i = 0; pred; pred = pred->next) {
+      kmp_taskgraph_region_t *pred_region = pred->region;
+      TGDBG("considering pred region: %p\n", pred_region);
+      if (!pred_region->predecessors) {
+        TGDBG("bailing (no predecessors)\n");
+        continue;
+      }
+      if (pred_region->predecessors->region != pp->region) {
+        TGDBG("bailing (wrong pp region)\n");
+        continue;
+      }
+      if (__kmp_region_deplist_len(pred_region->predecessors) != 1 ||
+          __kmp_region_deplist_len(pred_region->successors) != 1) {
+        TGDBG("bailing (non-unit pred/succ list length)\n");
+        continue;
+      }
+      TGDBG("process region %p (%d/%d), level %d\n", pred->region, i + 1,
+            preds_for_pp, pred_region->level);
+      par_region->inner.children[i] = pred_region;
+      pred_region->mark = TASKGRAPH_COMBINED;
+      pred_region->timestamp = stamp;
+      pred_region->parent = par_region;
+
+      // We expect all the predecessor regions to be at the same level.
+      if (level == -1)
+        level = pred_region->level;
+      else
+        KMP_ASSERT(level == pred_region->level);
+      if (!par_succs) {
+        // Copy one list of predecessors/successors for the predecessor region.
+        // We know these are of length one by checks above.  We'll re-use them
+        // for the created parallel region.
+        par_preds = pred_region->predecessors;
+        par_succs = pred_region->successors;
+        pred_region->predecessors = nullptr;
+        pred_region->successors = nullptr;
+      }
+      i++;
+    }
+    par_region->level = level;
+    par_region->predecessors = par_preds;
+    par_region->successors = par_succs;
+
+    // Add the new parallel region to the worklist. FIXME: We're reprocessing
+    // the 'region' node here -- we don't need to do that if it's fully
+    // consumed.)
+    par_region->next = region->next;
+    region->next = par_region;
+  }
+
+#ifdef DEBUG_TASKGRAPH
+  TGDBG("before pred fixup:\n");
+  for (kmp_taskgraph_region_dep_t *pred = region->predecessors; pred;
+       pred = pred->next) {
+    TGDBG("region %p, pred region: %p\n", region, pred->region);
+  }
+#endif
+
+  // Now, fix up predecessor list for 'region', and successor lists for each
+  // predecessor-predecessor.
+  kmp_taskgraph_region_dep_t **dep_p = &region->predecessors;
+  while (*dep_p) {
+    kmp_taskgraph_region_dep_t *dep = *dep_p;
+    if (dep->region->mark == TASKGRAPH_COMBINED) {
+      if (!dep->region->successors) {
+        dep->region = dep->region->parent;
+        dep_p = &dep->next;
+      } else {
+        kmp_taskgraph_region_dep_t *next = dep->next;
+        __kmp_region_dep_recycle(&taskgraph->recycled_deps, dep);
+        *dep_p = next;
+      }
+    } else {
+      dep_p = &dep->next;
+    }
+  }
+
+#ifdef DEBUG_TASKGRAPH
+  TGDBG("after pred fixup:\n");
+  for (kmp_taskgraph_region_dep_t *pred = region->predecessors; pred;
+       pred = pred->next) {
+    TGDBG("region %p, pred region: %p\n", region, pred->region);
+  }
+#endif
+
+  for (kmp_taskgraph_region_dep_t *pp = pred_preds; pp; pp = pp->next) {
+    kmp_taskgraph_region_t *pp_region = pp->region;
+    dep_p = &pp_region->successors;
+    while (*dep_p) {
+      kmp_taskgraph_region_dep_t *dep = *dep_p;
+      if (dep->region->mark == TASKGRAPH_COMBINED) {
+        if (!dep->region->predecessors) {
+          dep->region = dep->region->parent;
+          dep_p = &dep->next;
+        } else {
+          kmp_taskgraph_region_dep_t *next = dep->next;
+          __kmp_region_dep_recycle(&taskgraph->recycled_deps, dep);
+          *dep_p = next;
+        }
+      } else {
+        dep_p = &dep->next;
+      }
+    }
+  }
+
+  __kmp_region_deplist_recycle(&taskgraph->recycled_deps, pred_preds);
+
+  return changed;
+}
+
 [[maybe_unused]] static void
 __kmp_taskgraph_region_dot(kmp_taskgraph_region_t *region, const char *name) {
   fprintf(stderr, "digraph %s {\n", name);
@@ -1195,8 +1413,10 @@ static bool __kmp_taskgraph_rewrite_irreducible(
 // The algorithm proceeds by alternating two phases until a single top-level
 // node is reached.  Briefly, and glossing over some details:
 //
-// 1. Serial decomposition.  Chains of single-successor, single-predecessor
-//    nodes are collapsed into a "sequential" region.
+// 1. Serial-parallel decomposition.  Chains of single-successor,
+//    single-predecessor nodes are collapsed into a "sequential" region, and
+//    nodes with >1 predecessor, where each predecessor has a single
+//    predecessor and a single successor, are collapsed into "parallel" regions.
 //
 // 2. Irreducible-graph processing.  Several techniques are used to turn graphs
 //    not handled by step (1) into graphs that can be handled by that step.
@@ -1239,6 +1459,24 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_build_regions(
       __kmp_taskgraph_region_chain_prune(&entryregion);
       __kmp_taskgraph_region_worklist_check(thread, taskgraph, entryregion,
                                             "after seq collapse");
+      TGDBG("starting par/unordered pass\n");
+      for (kmp_taskgraph_region_t **par_head = &entryregion; *par_head;
+           par_head = &(*par_head)->next) {
+        TGDBG("consider %s region: %p\n",
+              __kmp_taskgraph_region_type_name((*par_head)->type), *par_head);
+        if ((*par_head)->mark == TASKGRAPH_COMBINED) {
+          TGDBG("already combined\n");
+          continue;
+        }
+        changed |= __kmp_taskgraph_collapse_par_exclusive(
+            thread, taskgraph, alloc_chain, par_head, /*parent=*/nullptr,
+            phase);
+        TGDBG("changed: %s\n", changed ? "true" : "false");
+      }
+      ++phase;
+      __kmp_taskgraph_region_chain_prune(&entryregion);
+      __kmp_taskgraph_region_worklist_check(thread, taskgraph, entryregion,
+                                            "after par collapse");
     } while (changed);
 
     if (entryregion->type == TASKGRAPH_REGION_ENTRY) {
@@ -1292,27 +1530,69 @@ __kmp_taskgraph_region_type_name(kmp_taskgraph_region_type type) {
   }
 }
 
+// The children of an irreducible region keep the dependences between them,
+// which name a child by its position in the region.  Print the children of
+// PARENT in the list DEPS, with BEFORE and AFTER around them if there are any.
+static void __kmp_dump_taskgraph_edges(FILE *f, kmp_taskgraph_region_t *parent,
+                                       kmp_taskgraph_region_dep_t *deps,
+                                       const char *before, const char *after) {
+  if (!parent || parent->type != TASKGRAPH_REGION_IRREDUCIBLE)
+    return;
+  bool any = false;
+  for (kmp_taskgraph_region_dep_t *dep = deps; dep; dep = dep->next) {
+    if (dep->region->parent != parent)
+      continue;
+    kmp_int32 c = 0;
+    while (c < parent->inner.num_children &&
+           parent->inner.children[c] != dep->region)
+      c++;
+    fprintf(f, "%s%d", any ? ", " : before, c);
+    any = true;
+  }
+  if (any)
+    fputs(after, f);
+}
+
+// Print the children of PARENT that depend on REGION, and end the line.
+static void __kmp_dump_taskgraph_successors(FILE *f,
+                                            kmp_taskgraph_region_t *parent,
+                                            kmp_taskgraph_region_t *region) {
+  __kmp_dump_taskgraph_edges(f, parent, region->successors, " -> ", "");
+  fputc('\n', f);
+}
+
 static void __kmp_dump_taskgraph_regions(FILE *f,
                                          kmp_taskgraph_region_t *region,
-                                         int indent = 0) {
+                                         int indent = 0,
+                                         kmp_taskgraph_region_t *parent =
+                                             nullptr) {
+  fprintf(f, "%*s", indent, "");
+  if (parent && parent->type == TASKGRAPH_REGION_IRREDUCIBLE) {
+    // The children REGION depends on, then its own position.
+    __kmp_dump_taskgraph_edges(f, parent, region->predecessors, "", " -> ");
+    for (kmp_int32 c = 0; c < parent->inner.num_children; c++)
+      if (parent->inner.children[c] == region)
+        fprintf(f, "[%d] ", c);
+  }
   switch (region->type) {
   case TASKGRAPH_REGION_ENTRY:
   case TASKGRAPH_REGION_EXIT:
-    fprintf(f, "%*s%s node\n", indent, "",
-            __kmp_taskgraph_region_type_name(region->type));
+    fprintf(f, "%s node\n", __kmp_taskgraph_region_type_name(region->type));
     break;
   case TASKGRAPH_REGION_NODE:
   case TASKGRAPH_REGION_WAIT:
-    fprintf(f, "%*s%s: %p\n", indent, "",
-            __kmp_taskgraph_region_type_name(region->type), region->task.node);
+    fprintf(f, "%s: %p", __kmp_taskgraph_region_type_name(region->type),
+            region->task.node);
+    __kmp_dump_taskgraph_successors(f, parent, region);
     break;
   default: {
-    fprintf(f, "%*s%s {\n", indent, "",
-            __kmp_taskgraph_region_type_name(region->type));
+    fprintf(f, "%s {\n", __kmp_taskgraph_region_type_name(region->type));
     for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
-      __kmp_dump_taskgraph_regions(f, region->inner.children[c], indent + 2);
+      __kmp_dump_taskgraph_regions(f, region->inner.children[c], indent + 2,
+                                   region);
     }
-    fprintf(f, "%*s}\n", indent, "");
+    fprintf(f, "%*s}", indent, "");
+    __kmp_dump_taskgraph_successors(f, parent, region);
   }
   }
 }
@@ -1393,6 +1673,156 @@ bool __kmp_taskgraph_trace() {
 
 /// Build a nested region structure from a "raw" recorded taskgraph, and mark
 /// the taskgraph ready for replay.
+//
+// The input to this function consists of tasks with *data* dependencies
+// between them.  The output of the function is a nested tree structure: the
+// dependencies between tasks implicitly become *control* dependencies.  In
+// the common case, these ought to map straightforwardly to hardware-provided
+// execution primitives (e.g. on a GPU), or to runtime-provided primitives (for
+// the CPU).
+//
+// Here is an example taskgraph:
+//
+// #pragma omp taskgraph
+// {
+//   #pragma omp task depend(out: deps[2])
+//   { }
+//   #pragma omp task depend(out: deps[0], deps[1])
+//   { }
+//   #pragma omp task depend(inout: deps[0])
+//   { }
+//   #pragma omp task depend(inout: deps[1])
+//   { }
+//   #pragma omp task depend(inout: deps[2])
+//   { }
+//   #pragma omp task depend(in: deps[0], deps[1], deps[2])
+//   { }
+// }
+//
+// This dependency graph is "reducible", and the resulting tree looks like this:
+//
+// sequential {
+//   parallel {
+//     sequential {
+//       node: 0x588aa11021b0
+//       node: 0x588aa1102250
+//     }
+//     sequential {
+//       node: 0x588aa11021d8
+//       parallel {
+//         node: 0x588aa1102228
+//         node: 0x588aa1102200
+//       }
+//     }
+//   }
+//   node: 0x588aa1102278
+// }
+//
+// Each node represents a task, and the containing parallel and sequential
+// regions represent sub-regions that can be executed in parallel, or
+// one-at-a-time, in order.
+//
+// In some cases, the data-dependency graph may not be trivially reducible to
+// parallel and sequential regions.  In this case, several techniques are used
+// to produce a reducible graph from an irreducible graph (see
+// __kmp_taskgraph_rewrite_irreducible).
+//
+// For example in this graph:
+//
+// #pragma omp taskgraph
+// {
+//   #pragma omp task depend(out: deps[0], deps[1])
+//   { }
+//   #pragma omp task depend(out: deps[2], deps[3])
+//   { }
+//   #pragma omp task depend(inout: deps[0])
+//   { }
+//   #pragma omp task depend(inout: deps[1])
+//   { }
+//   #pragma omp task depend(inout: deps[2])
+//   { }
+//   #pragma omp task depend(inout: deps[3])
+//   { }
+//   #pragma omp task depend(in: deps[0], deps[1], deps[2], deps[3])
+//   { }
+//   #pragma omp task depend(in: deps[1], deps[2])
+//   { }
+// }
+//
+// The final two tasks overlap data dependencies in such a way that the
+// resulting dependency graph cannot be trivially decomposed to parallel and
+// sequential regions.  In this case the whole graph is reduced to an
+// irreducible region:
+//
+// irreducible {
+//   2 -> [0] node: 0x754c380fbd08 -> 5, 4
+//   2 -> [1] node: 0x754c380fbcd0 -> 5
+//   [2] node: 0x754c380fbc60 -> 1, 0
+//   7 -> [3] node: 0x754c380fbd78 -> 5
+//   6, 0 -> [4] node: 0x754c380fbde8
+//   3, 6, 0, 1 -> [5] node: 0x754c380fbdb0
+//   7 -> [6] node: 0x754c380fbd40 -> 5, 4
+//   [7] node: 0x754c380fbc98 -> 6, 3
+// }
+//
+// The children of an irreducible region keep the dependences between them, so
+// each is printed with its position in the region, in square brackets.  The
+// positions of the children it depends on come before that, and the positions
+// of the children that depend on it come last.
+//
+// If *part* of the graph is reducible, it should still be handled without
+// falling back to an irreducible region.  If we chnage the input as follows:
+//
+// #pragma omp taskgraph
+// {
+//   #pragma omp task depend(out: deps[0], deps[1])
+//   { }
+//   #pragma omp task depend(out: deps[2], deps[3])
+//   { }
+//   #pragma omp task depend(inout: deps[0])
+//   { }
+//   #pragma omp task depend(inout: deps[1])
+//   { }
+//   #pragma omp task depend(inout: deps[2])
+//   { }
+//   #pragma omp task depend(inout: deps[3])
+//   { }
+//   #pragma omp task depend(in: deps[0], deps[1], deps[2], deps[3])
+//   { }
+//   #pragma omp task depend(in: deps[1], deps[2])
+//   { }
+//   int res = 0;
+//   #pragma omp taskloop reduction(+: res) num_tasks(4)
+//   {
+//     for (int i = 0; i < 16; i++)
+//       res += i;
+//   }
+// }
+//
+// We will now see:
+//
+// irreducible {
+//   2 -> [0] node: 0x72c0e80f8f10 -> 5, 4
+//   2 -> [1] node: 0x72c0e80f8ed8 -> 5
+//   [2] node: 0x72c0e80f8e68 -> 1, 0
+//   7 -> [3] node: 0x72c0e80f8f80 -> 5
+//   6, 0 -> [4] node: 0x72c0e80f8ff0
+//   3, 6, 0, 1 -> [5] node: 0x72c0e80f8fb8
+//   7 -> [6] node: 0x72c0e80f8f48 -> 5, 4
+//   [7] node: 0x72c0e80f8ea0 -> 6, 3
+//   [8] sequential {
+//     parallel {
+//       node: 0x72c0e80f90d0
+//       node: 0x72c0e80f9098
+//       node: 0x72c0e80f9060
+//       node: 0x72c0e80f9028
+//     }
+//     wait: 0x72c0e80f9108
+//   }
+// }
+//
+// This is particularly important for reductions, which won't work with the
+// "unstructured" irreducible region.
 
 kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
                                 kmp_taskdata_t *current_taskdata,
