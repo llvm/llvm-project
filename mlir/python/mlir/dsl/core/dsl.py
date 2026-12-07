@@ -254,39 +254,58 @@ class BaseDSL:
         self, sig: inspect.Signature, bound_args: inspect.BoundArguments
     ) -> None:
         """Convert the value of each parameter annotated with a DSL type to
-        that type, so that every function argument is a DSL value."""
+        that type, so that every function argument is a DSL value. The
+        annotation of ``*args`` or ``**kwargs`` applies to each value."""
         for name, arg in bound_args.arguments.items():
             param = sig.parameters[name]
             dtype = param.annotation
-            if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
-                continue  # the value is a tuple or dict, not a scalar
-            if not isinstance(dtype, t.NumericMeta) or isinstance(arg, dtype):
+            if not isinstance(dtype, t.NumericMeta):
                 continue
-            cause = None
-            # A family (`Integer`) names no dtype to convert a number to.
-            if not dtype.is_abstract:
-                try:
-                    value = dtype(arg)
-                except (DSLUserCodeError, ValueError, OverflowError) as e:
-                    cause = e
-                else:
-                    # A Python int must fit an integer dtype other than Boolean;
-                    # only an explicit `Int32(2**40)` wraps.
-                    changed = isinstance(arg, int) and value.value != arg
-                    if changed and issubclass(dtype, t.Integer) and dtype.width > 1:
-                        raise DSLUserCodeError(
-                            DiagId.TYPE_INT_LITERAL_OUT_OF_RANGE,
-                            value=arg,
-                            type=dtype.__name__,
-                        )
-                    bound_args.arguments[name] = value
-                    continue
-            raise DSLUserCodeError(
-                DiagId.ARG_ANNOTATION_MISMATCH,
-                arg_name=name,
-                expected=f"a `{dtype.__name__}`",
-                got=f"a `{type(arg).__name__}`",
-            ) from cause
+            if param.kind is param.VAR_POSITIONAL:
+                arg = tuple(self.convert_annotated_arg(name, dtype, a) for a in arg)
+            elif param.kind is param.VAR_KEYWORD:
+                arg = {
+                    key: self.convert_annotated_arg(key, dtype, a)
+                    for key, a in arg.items()
+                }
+            else:
+                arg = self.convert_annotated_arg(name, dtype, arg)
+            bound_args.arguments[name] = arg
+
+    def convert_annotated_arg(self, name: str, dtype: Any, arg: Any) -> Any:
+        """Convert ``arg`` to the DSL type ``dtype`` of its annotation. A DSL
+        overrides this to change the rule, such as to truncate a float."""
+        if isinstance(arg, dtype):
+            return arg
+        cause = None
+        # A family (`Integer`) names no dtype to convert a number to, and a
+        # Python float is not an integer: only an explicit `Int32(2.5)`
+        # truncates. A Boolean truncates nothing (a number is true when not zero).
+        truncates = (
+            isinstance(arg, float) and issubclass(dtype, t.Integer) and dtype.width > 1
+        )
+        if not dtype.is_abstract and not truncates:
+            try:
+                value = dtype(arg)
+            except (DSLUserCodeError, ValueError, OverflowError) as e:
+                cause = e
+            else:
+                # A Python int must fit an integer dtype other than Boolean;
+                # only an explicit `Int32(2**40)` wraps.
+                changed = isinstance(arg, int) and value.value != arg
+                if changed and issubclass(dtype, t.Integer) and dtype.width > 1:
+                    raise DSLUserCodeError(
+                        DiagId.TYPE_INT_LITERAL_OUT_OF_RANGE,
+                        value=arg,
+                        type=dtype.__name__,
+                    )
+                return value
+        raise DSLUserCodeError(
+            DiagId.ARG_ANNOTATION_MISMATCH,
+            arg_name=name,
+            expected=f"a `{dtype.__name__}`",
+            got=f"a `{type(arg).__name__}`",
+        ) from cause
 
     def _canonicalize_args(
         self, bound_args: inspect.BoundArguments
@@ -363,7 +382,7 @@ class BaseDSL:
 
     def _return_values(self, result: Any, sig: inspect.Signature) -> list[ir.Value]:
         """The values the function returns for the body's result: None or one
-        DSL scalar."""
+        DSL scalar, of the DSL type the function declares if it declares one."""
         declared = sig.return_annotation
         if result is None:
             if declared not in (inspect.Signature.empty, None, type(None)):
@@ -377,6 +396,12 @@ class BaseDSL:
             raise DSLUserCodeError(
                 DiagId.TYPE_RETURN_MISMATCH,
                 got=f"a `{type(result).__name__}` from the body",
+            )
+        if isinstance(declared, t.NumericMeta) and not isinstance(result, declared):
+            raise DSLUserCodeError(
+                DiagId.TYPE_RETURN_MISMATCH,
+                got=f"a `{type(result).__name__}` while it declares the return "
+                f"type `{declared.__name__}`",
             )
         return [result.ir_value()]
 

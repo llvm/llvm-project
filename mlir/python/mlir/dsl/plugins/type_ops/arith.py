@@ -6,8 +6,9 @@
 
 The functions take ``ir.Value`` operands of one type, since type promotion
 runs in ``types/typing.py`` before the call, and return the ``ir.Value`` of
-the op they emit. Values carry no signedness, so the caller passes it as
-``signed``; every integer dtype is signed so far, and ``i1`` reads as 0 or 1.
+the op they emit. Values carry no signedness, so the caller passes that of
+the dtype as ``signed``; ``None`` (a float, or unknown) reads as signed.
+``i1`` is unsigned whatever ``signed`` says: arith reads its 1 as -1.
 """
 
 from typing import Any
@@ -18,6 +19,10 @@ from ....dialects import arith
 
 def _is_float_value(v: ir.Value) -> bool:
     return isinstance(v.type, ir.FloatType)
+
+
+def _is_unsigned(signed: bool | None, int_type: ir.Type) -> bool:
+    return signed is False or int_type.width == 1
 
 
 def const(value: Any, ty: Any) -> ir.Value:
@@ -64,12 +69,11 @@ _CMP_PREDICATES = {
 def cmp(
     pred: str, lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None
 ) -> ir.Value:
-    """Compare two values into ``i1``; ``pred`` is a key of ``_CMP_PREDICATES``.
-    ``i1`` orders unsigned (true is 1, not -1)."""
+    """Compare two values into ``i1``; ``pred`` is a key of ``_CMP_PREDICATES``."""
     fpred, spred, upred = _CMP_PREDICATES[pred]
     if _is_float_value(lhs):
         return arith.cmpf(fpred, lhs, rhs)
-    return arith.cmpi(upred if lhs.type.width == 1 else spred, lhs, rhs)
+    return arith.cmpi(upred if _is_unsigned(signed, lhs.type) else spred, lhs, rhs)
 
 
 def cvtf(src: ir.Value, res_elem_type: ir.Type) -> ir.Value:
@@ -80,13 +84,15 @@ def cvtf(src: ir.Value, res_elem_type: ir.Type) -> ir.Value:
 
 
 def fptoi(src: ir.Value, signed: bool | None, res_elem_type: ir.Type) -> ir.Value:
-    """Convert a float to an integer type."""
+    """Convert a float to an integer type of the signedness ``signed``."""
+    if _is_unsigned(signed, res_elem_type):
+        return arith.fptoui(res_elem_type, src)
     return arith.fptosi(res_elem_type, src)
 
 
 def itofp(src: ir.Value, signed: bool | None, res_elem_type: ir.Type) -> ir.Value:
-    """Convert an integer to a float type; ``i1`` is unsigned (true is 1)."""
-    if src.type.width == 1:
+    """Convert an integer of the signedness ``signed`` to a float type."""
+    if _is_unsigned(signed, src.type):
         return arith.uitofp(res_elem_type, src)
     return arith.sitofp(res_elem_type, src)
 
@@ -94,11 +100,13 @@ def itofp(src: ir.Value, signed: bool | None, res_elem_type: ir.Type) -> ir.Valu
 def int_to_int(
     a: ir.Value, dst_elem_type: Any, *, src_signed: bool | None = None
 ) -> ir.Value:
-    """Convert an integer to the integer dtype ``dst_elem_type`` of another
-    width; ``i1`` zero-extends (true is 1)."""
+    """Convert an integer of the signedness ``src_signed`` to the integer
+    dtype ``dst_elem_type``."""
     dst_mlir_type = dst_elem_type.mlir_type
+    if dst_elem_type.width == a.type.width:
+        return a
     if dst_elem_type.width < a.type.width:
         return arith.trunci(dst_mlir_type, a)
-    if a.type.width == 1:
+    if _is_unsigned(src_signed, a.type):
         return arith.extui(dst_mlir_type, a)
     return arith.extsi(dst_mlir_type, a)

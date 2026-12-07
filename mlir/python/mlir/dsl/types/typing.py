@@ -18,7 +18,7 @@ from typing import Any
 
 from ... import ir
 from ...extras import types as T
-from ..core.common import DSLUserCodeError
+from ..core.common import DSLRuntimeError, DSLUserCodeError
 from ..core.diagnostics import DiagId
 from ..core.mlir_op import current_emitter as _emitter
 
@@ -36,6 +36,13 @@ class DslType(type):
         new_cls = super().__new__(cls, name, bases, attrs)
         new_cls.is_abstract = is_abstract
         return new_cls
+
+    def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+        if cls.is_abstract:
+            raise DSLRuntimeError(
+                f"`{cls.__name__}` is a family of types: use one of its types"
+            )
+        return super().__call__(*args, **kwargs)
 
 
 class NumericMeta(DslType):
@@ -286,8 +293,10 @@ def _payload(x: Any, ty: type) -> Any:
 
 
 class Integer(Numeric, metaclass=IntegerMeta, is_abstract=True):
-    """A signed integer. A Python number truncates toward zero and wraps to
-    the width; a runtime scalar converts through the type ops."""
+    """An integer. ``signed`` chooses the ops of a runtime value; every dtype
+    wider than one bit is signed so far, and so are a Python payload and the
+    value passed to compiled code. A Python number truncates toward zero and
+    wraps to the width; a runtime scalar converts through the type ops."""
 
     def __init__(self, x: Any) -> None:
         ty = type(self)
@@ -318,8 +327,9 @@ class Float(Numeric, is_abstract=True):
         super().__init__(x)
 
 
-class Boolean(Integer, width=1, mlir_type=T.bool):
-    """A truth value: a number is true when it is not zero."""
+class Boolean(Integer, width=1, signed=False, mlir_type=T.bool):
+    """A truth value, unsigned (true is 1): a number is true when it is not
+    zero."""
 
     def __init__(self, a: Any) -> None:
         a = _payload(a, Boolean)

@@ -6,6 +6,7 @@
 """Trace typed scalar parameters and results through a type_ops plugin."""
 
 from mlir.dialects import emitc
+from mlir.extras import types as T
 from mlir.dsl import (
     BaseDSL,
     DSLRuntimeError,
@@ -150,6 +151,48 @@ def casts(a: Int32, w: Int64, x: Float64) -> Float32:
 casts(1, 2, 3.0)
 
 
+class Bit(Integer, width=1, mlir_type=T.bool):
+    ...
+
+
+@jit
+def truth(flag: Boolean, bit: Bit, x: Float64):
+    flag < bit
+    Float32(bit)
+    Bit(x)
+    return Int32(flag) + Int32(bit)
+
+
+# A float for a Boolean is its truth; the ops read `i1` as unsigned (true is
+# 1), also for a one-bit dtype declared signed.
+# CHECK-LABEL: func.func @truth(
+# CHECK-SAME: %[[FLAG:.+]]: i1, %[[BIT:.+]]: i1, %[[X:.+]]: f64) -> i32
+# CHECK: arith.cmpi ult, %[[FLAG]], %[[BIT]] : i1
+# CHECK: arith.uitofp %[[BIT]] : i1 to f32
+# CHECK: arith.fptoui %[[X]] : f64 to i1
+# CHECK: arith.extui %[[FLAG]] : i1 to i32
+# CHECK: arith.extui %[[BIT]] : i1 to i32
+truth(0.5, 1, 2.0)
+
+
+@jit
+def unsigned(a: Int32, x: Float64):
+    arith.cmp("lt", a.value, a.value, signed=False)
+    arith.fptoi(x.value, False, Int32.mlir_type)
+    arith.itofp(a.value, False, Float32.mlir_type)
+    arith.int_to_int(a.value, Int64, src_signed=False)
+
+
+# The type ops emit the unsigned op for an unsigned operand.
+# CHECK-LABEL: func.func @unsigned(
+# CHECK-SAME: %[[A:.+]]: i32, %[[X:.+]]: f64)
+# CHECK: arith.cmpi ult, %[[A]], %[[A]] : i32
+# CHECK: arith.fptoui %[[X]] : f64 to i32
+# CHECK: arith.uitofp %[[A]] : i32 to f32
+# CHECK: arith.extui %[[A]] : i32 to i64
+unsigned(1, 2.0)
+
+
 @jit
 def scale(a: Int32, factor, *, bias: Float32, offset=1):
     return (a * factor + offset) * bias + Float32(a)
@@ -198,10 +241,14 @@ def variadic(*xs: Int64, scale: Int32 = 2, **named: Float32):
 # CHECK: arith.sitofp %[[MUL]] : i64 to f64
 # CHECK: arith.extf %[[BIAS]] : f32 to f64
 variadic(Int64(1), bias=Float32(0.5))
+# The annotation of `*args` and `**kwargs` converts each Python value.
+# CHECK-LABEL: func.func @variadic(
+# CHECK-SAME: %{{.+}}: i64, %{{.+}}: i32, %{{.+}}: f32) -> f64
+variadic(1, bias=0.5)
 
 
 @jit
-def family(a: Integer):
+def family(a: Integer) -> Integer:
     return a + 1
 
 
@@ -335,6 +382,11 @@ def python_result(a: Int32):
     return 7
 
 
+@jit
+def wrong_result(a: Int32) -> Int64:
+    return a
+
+
 def expect_error(label, fn):
     try:
         fn()
@@ -349,12 +401,17 @@ def expect_error(label, fn):
 expect_error("ANNOTATION", lambda: int_ops("2", 3))
 expect_error("FAMILY", lambda: family(1))
 expect_error("NAN", lambda: int_ops(float("nan"), 3))
+expect_error("FLOAT_TO_INT", lambda: int_ops(2.5, 3))
+expect_error("VARIADIC", lambda: variadic("1", bias=0.5))
+expect_error("VARIADIC_KEYWORD", lambda: variadic(1, bias="0.5"))
+expect_error("ABSTRACT", lambda: Integer(1))
 expect_error("ARG_RANGE", lambda: int_ops(2**31, 3))
 expect_error("LITERAL_RANGE", lambda: Int32(1) + 2**64)
 expect_error("NOT_NUMERIC", lambda: Int32("2"))
 expect_error("BRANCH", lambda: branch(1))
 expect_error("NO_RESULT", lambda: no_result(1))
 expect_error("PYTHON_RESULT", lambda: python_result(1))
+expect_error("WRONG_RESULT", lambda: wrong_result(1))
 expect_error("OUTSIDE", lambda: Int32.mlir_type)
 expect_error("NO_TYPE_OPS", lambda: NoTypeOpsDSL.jit(add)(2, 3))
 expect_error("REPLACED", lambda: ReplacedDSL.jit(add)(2, 3))
@@ -364,12 +421,17 @@ expect_error("NOT_TYPE_OPS", lambda: PluginSet(type_ops=func.Jit()))
 # CHECK: ANNOTATION ARG_ANNOTATION_MISMATCH
 # CHECK-NEXT: FAMILY ARG_ANNOTATION_MISMATCH
 # CHECK-NEXT: NAN ARG_ANNOTATION_MISMATCH
+# CHECK-NEXT: FLOAT_TO_INT ARG_ANNOTATION_MISMATCH
+# CHECK-NEXT: VARIADIC ARG_ANNOTATION_MISMATCH
+# CHECK-NEXT: VARIADIC_KEYWORD ARG_ANNOTATION_MISMATCH
+# CHECK-NEXT: ABSTRACT DSLRuntimeError
 # CHECK-NEXT: ARG_RANGE TYPE_INT_LITERAL_OUT_OF_RANGE
 # CHECK-NEXT: LITERAL_RANGE TYPE_INT_LITERAL_OUT_OF_RANGE
 # CHECK-NEXT: NOT_NUMERIC ARG_NOT_NUMERIC
 # CHECK-NEXT: BRANCH PHASE_DYNAMIC_TO_STATIC_BOOL
 # CHECK-NEXT: NO_RESULT TYPE_RETURN_MISMATCH
 # CHECK-NEXT: PYTHON_RESULT TYPE_RETURN_MISMATCH
+# CHECK-NEXT: WRONG_RESULT TYPE_RETURN_MISMATCH
 # CHECK-NEXT: OUTSIDE CALL_OUTSIDE_JIT
 # CHECK-NEXT: NO_TYPE_OPS DSLRuntimeError
 # CHECK-NEXT: REPLACED DSLRuntimeError

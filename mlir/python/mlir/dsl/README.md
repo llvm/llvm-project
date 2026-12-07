@@ -55,10 +55,12 @@ one; an integer beside a float converts to the float of the wider width
 (`Int64 + Float32` is `Float64`). Operands that are both Python values fold in
 Python, a `Float32` at double precision.
 
-An annotation converts the argument at a call from Python, where a Python
-integer that does not fit an integer type is an error. A decorated function
-called inside a trace is inlined and receives its arguments unchanged. A return
-annotation is not applied to the result.
+An annotation converts the argument at a call from Python; the annotation of
+`*args` or `**kwargs` converts each value. A Python integer that does not fit
+an integer type, or a Python float for one, is an error. A return
+annotation of a DSL type must match the type of the result. A decorated
+function called inside a trace is inlined: it receives its arguments unchanged
+and its annotations are not applied.
 
 The core names no dialect: a DSL with another `type_ops` plugin emits other ops
 for the same Python function. Without a compiler plugin the call only traces

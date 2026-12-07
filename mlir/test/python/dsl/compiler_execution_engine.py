@@ -77,12 +77,13 @@ print("FLOAT:", result, type(result).__name__)
 
 
 @jit
-def affine(a: Int32, factor, *, bias: Int64) -> Int64:
+def affine(a: Int32, factor, *, bias: Int64):
     return a * factor + bias
 
 
-# A Python argument specializes the trace; the typed ones are marshalled in the
-# order of the function arguments, a keyword-only one included.
+# A Python argument specializes the trace, the result type included; the typed
+# ones are marshalled in the order of the function arguments, a keyword-only
+# one included.
 # CHECK-LABEL: func.func @"affine_-3"(%{{.+}}: i32, %{{.+}}: i64) -> i64
 # CHECK: AFFINE: 88
 print("AFFINE:", affine(4, -3, bias=100))
