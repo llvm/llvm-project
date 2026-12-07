@@ -554,6 +554,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Attribute Changes in Clang
 
+- Clang now supports `[[gnu::structural_type]]`
+  (and `__attribute__((structural_type))`), which exempt a class from the C++20
+  requirement that every base and non-static data member of a structural type
+  is public. Other structural-type rules are unchanged. This is the compiler
+  support for [P3861R1](https://wg21.link/p3861r1).
+
 - Clang now properly propagates attributes on class and variable templates to their redeclarations, which will result in redeclarations not interfering with diagnostics. (#GH209812)
 
 - Clang now recognizes the `[[gnu::flag_enum]]` attribute and treats it equivalent to `[[clang::flag_enum]]`
@@ -790,6 +796,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Lifetime safety analysis is now enabled for C by default. The `-fexperimental-lifetime-safety-c`
   flag is renamed to `-flifetime-safety-c`. Use `-fno-lifetime-safety-c` to disable it.
+
+- Clang now infers `[[clang::lifetime_capture_by(this)]]` for standard library
+  container `emplace` methods (`emplace`, `emplace_after`, `emplace_back`,
+  `emplace_front`, `emplace_hint`, `try_emplace`) and `insert_or_assign` when
+  storing `[[gsl::Pointer]]` elements, keys, or mapped values.
 
 - Improved `-Wassign-enum` performance by caching enum enumerator values. (#GH176454)
 

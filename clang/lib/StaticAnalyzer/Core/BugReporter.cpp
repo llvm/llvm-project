@@ -16,6 +16,7 @@
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclBase.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
@@ -2832,6 +2833,94 @@ static void CompactMacroExpandedPieces(PathPieces &path,
   llvm::append_range(path, Pieces);
 }
 
+/// Suppress reports that might lead to known false positives.
+///
+/// Currently this suppresses reports based on locations of bugs. It only
+/// inspects the error node and the report, so it doesn't need to walk the path.
+static void suppressLikelyFalsePositives(const ExplodedNode *N,
+                                         BugReporterContext &BRC,
+                                         PathSensitiveBugReport &BR) {
+  static int Tag = 0;
+  void *const FalsePositiveSuppressionTag = &Tag;
+  // Here we suppress false positives coming from system headers. This list is
+  // based on known issues.
+  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
+  const Decl *D = N->getStackFrame()->getDecl();
+
+  if (AnalysisDeclContext::isInStdNamespace(D)) {
+    // Skip reports within the 'std' namespace. Although these can sometimes be
+    // the user's fault, we currently don't report them very well, and
+    // Note that this will not help for any other data structure libraries, like
+    // TR1, Boost, or llvm/ADT.
+    if (Options.ShouldSuppressFromCXXStandardLibrary) {
+      BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
+      return;
+    } else {
+      // If the complete 'std' suppression is not enabled, suppress reports
+      // from the 'std' namespace that are known to produce false positives.
+
+      // The analyzer issues a false use-after-free when std::list::pop_front
+      // or std::list::pop_back are called multiple times because we cannot
+      // reason about the internal invariants of the data structure.
+      if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
+        const CXXRecordDecl *CD = MD->getParent();
+        if (CD->getName() == "list") {
+          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
+          return;
+        }
+      }
+
+      // The analyzer issues a false positive when the constructor of
+      // std::__independent_bits_engine from algorithms is used.
+      if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
+        const CXXRecordDecl *CD = MD->getParent();
+        if (CD->getName() == "__independent_bits_engine") {
+          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
+          return;
+        }
+      }
+
+      for (const StackFrame &SF : N->stackframes()) {
+        const auto *MD = dyn_cast<CXXMethodDecl>(SF.getDecl());
+        if (!MD)
+          continue;
+
+        const CXXRecordDecl *CD = MD->getParent();
+        // The analyzer issues a false positive on
+        //   std::basic_string<uint8_t> v; v.push_back(1);
+        // and
+        //   std::u16string s; s += u'a';
+        // because we cannot reason about the internal invariants of the
+        // data structure.
+        if (CD->getName() == "basic_string") {
+          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
+          return;
+        }
+
+        // The analyzer issues a false positive on
+        //    std::shared_ptr<int> p(new int(1)); p = nullptr;
+        // because it does not reason properly about temporary destructors.
+        if (CD->getName() == "shared_ptr") {
+          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
+          return;
+        }
+      }
+    }
+  }
+
+  // Skip reports within the sys/queue.h macros as we do not have the ability to
+  // reason about data structure shapes.
+  const SourceManager &SM = BRC.getSourceManager();
+  FullSourceLoc Loc = BR.getLocation().asLocation();
+  while (Loc.isMacroID()) {
+    Loc = Loc.getSpellingLoc();
+    if (SM.getFilename(Loc).ends_with("sys/queue.h")) {
+      BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
+      return;
+    }
+  }
+}
+
 /// Generate notes from all visitors.
 /// Notes associated with @c ErrorNode are generated using
 /// @c getEndPath, and the rest are generated with @c VisitNode.
@@ -2905,16 +2994,17 @@ std::optional<PathDiagnosticBuilder> PathDiagnosticBuilder::findValidReport(
     assert(R->isValid() && "Report selected by trimmed graph marked invalid.");
     const ExplodedNode *ErrorNode = BugPath->ErrorNode;
 
-    // Register refutation visitors first, if they mark the bug invalid no
-    // further analysis is required
-    R->addVisitor<LikelyFalsePositiveSuppressionBRVisitor>();
+    BugReporterContext BRC(Reporter);
+
+    // Suppress the report before walking the path if possible.
+    suppressLikelyFalsePositives(ErrorNode, BRC, *R);
+    if (!R->isValid())
+      continue;
 
     // Register additional node visitors.
     R->addVisitor<NilReceiverBRVisitor>();
     R->addVisitor<ConditionBRVisitor>();
     R->addVisitor<TagVisitor>();
-
-    BugReporterContext BRC(Reporter);
 
     // Run all visitors on a given graph, once.
     std::unique_ptr<VisitorsDiagnosticsTy> visitorNotes =

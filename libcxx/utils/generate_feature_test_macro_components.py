@@ -2148,8 +2148,7 @@ def produce_macros_definition_for_std(std):
             result += "# if %s\n" % tc["libcxx_guard"]
             inner_indent += 2
         if get_value_before(tc["values"], std) is not None:
-            assert "test_suite_guard" not in tc.keys()
-            result += "# undef  %s\n" % tc["name"]
+            result += "#%sundef  %s\n" % ((" " * inner_indent), tc["name"])
         line = "#%sdefine %s" % ((" " * inner_indent), tc["name"])
         line += " " * (indent - len(line))
         line += " %sL" % tc["values"][std]
