@@ -209,36 +209,30 @@ void IntegerRangeAnalysis::visitNonControlFlowArguments(
         if (max.isZero())
           continue;
         max -= 1;
-        if (max.uge(min)) {
-          IntegerValueRangeLattice *ivEntry = getLatticeElement(iv);
-          auto ivRange = ConstantIntRanges::fromUnsigned(min, max);
-          propagateIfChanged(ivEntry,
-                             ivEntry->join(IntegerValueRange{ivRange}));
-        }
-        continue;
-      }
-
-      // Assume positivity for uniscoverable steps by way of getUpper = true.
-      APInt stepVal = getLoopBoundFromFold(step, iv.getType(),
-                                           /*getUpper=*/true,
-                                           /*isUnsigned=*/false);
-
-      if (stepVal.isNegative()) {
-        std::swap(min, max);
       } else {
-        // Correct the upper bound by subtracting 1 so that it becomes a <=
-        // bound, because loops do not generally include their upper bound.
-        if (max.isMinSignedValue())
-          continue;
-        max -= 1;
+        // Assume positivity for undiscoverable steps by way of getUpper = true.
+        APInt stepVal = getLoopBoundFromFold(step, iv.getType(),
+                                             /*getUpper=*/true,
+                                             /*isUnsigned=*/false);
+
+        if (stepVal.isNegative()) {
+          std::swap(min, max);
+        } else {
+          // Correct the upper bound by subtracting 1 so that it becomes a <=
+          // bound, because loops do not generally include their upper bound.
+          if (max.isMinSignedValue())
+            continue;
+          max -= 1;
+        }
       }
 
       // If we infer the lower bound to be larger than the upper bound, the
       // resulting range is meaningless and should not be used in further
       // inferences.
-      if (max.sge(min)) {
+      if (isUnsigned ? max.uge(min) : max.sge(min)) {
         IntegerValueRangeLattice *ivEntry = getLatticeElement(iv);
-        auto ivRange = ConstantIntRanges::fromSigned(min, max);
+        auto ivRange = isUnsigned ? ConstantIntRanges::fromUnsigned(min, max)
+                                  : ConstantIntRanges::fromSigned(min, max);
         propagateIfChanged(ivEntry, ivEntry->join(IntegerValueRange{ivRange}));
       }
     }
