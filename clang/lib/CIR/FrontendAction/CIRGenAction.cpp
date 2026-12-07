@@ -69,11 +69,11 @@ getBackendActionFromOutputType(CIRGenAction::OutputType Action) {
 static std::unique_ptr<llvm::Module> lowerFromCIRToLLVMIR(
     mlir::ModuleOp MLIRModule, llvm::LLVMContext &LLVMCtx, bool EnableOpenMP,
     llvm::StringRef mlirSaveTempsOutFile = {},
-    llvm::vfs::FileSystem *fs = nullptr, bool enableOptimizations = false,
+    llvm::vfs::FileSystem *fs = nullptr, OptimizationFlags opts = {},
     bool disableVerification = false) {
-  return direct::lowerDirectlyFromCIRToLLVMIR(
-      MLIRModule, LLVMCtx, EnableOpenMP, mlirSaveTempsOutFile, fs,
-      enableOptimizations, disableVerification);
+  return direct::lowerDirectlyFromCIRToLLVMIR(MLIRModule, LLVMCtx, EnableOpenMP,
+                                              mlirSaveTempsOutFile, fs, opts,
+                                              disableVerification);
 }
 
 // Print \p MLIRModule the way -emit-cir does, so that CIR emitted from source
@@ -193,13 +193,18 @@ static void emitCIRModuleOutput(
     // sandbox.
     LLVMCtx.setVirtualFileSystem(CI.getVirtualFileSystemPtr());
 
-    // Enable the llvm-simplify-cfg pass when optimizations are on
-    // (-O1 and up); at -O0 the lowered IR keeps its raw shape.
-    std::unique_ptr<llvm::Module> LLVMModule =
-        lowerFromCIRToLLVMIR(MlirModule, LLVMCtx, EnableOpenMP,
-                             mlirSaveTempsOutFile, &CI.getVirtualFileSystem(),
-                             /*enableOptimizations=*/CGO.OptimizationLevel > 0,
-                             /*disableVerification=*/!CGO.VerifyModule);
+    // Enable the optional optimizations at -O1 and up, minus the ones whose
+    // -fclangir-* flag is off; at -O0 the lowered IR keeps its raw shape.
+    OptimizationFlags Opts = OptimizationFlags::None;
+    if (CGO.OptimizationLevel > 0) {
+      Opts = OptimizationFlags::All;
+      if (!CI.getFrontendOpts().ClangIREnableMem2Reg)
+        Opts &= ~OptimizationFlags::Mem2Reg;
+    }
+    std::unique_ptr<llvm::Module> LLVMModule = lowerFromCIRToLLVMIR(
+        MlirModule, LLVMCtx, EnableOpenMP, mlirSaveTempsOutFile,
+        &CI.getVirtualFileSystem(), Opts,
+        /*disableVerification=*/!CGO.VerifyModule);
     if (!LLVMModule) {
       // Lowering errors are already routed through the MLIR diagnostic
       // handler. Only emit the generic error if nothing was reported.

@@ -5,6 +5,7 @@ add_clang_library(MLIRCIRTransforms
   CIRCanonicalize.cpp
   CIRFoldEmptyBranches.cpp
   CIRForwardReturnSlot.cpp
+  CIRMem2Reg.cpp
   CIRSimplify.cpp
   CIRTransformUtils.cpp
   CXXABILowering.cpp
@@ -40,6 +41,7 @@ add_clang_library(MLIRCIRTransforms
   MLIRIR
   MLIRPass
   MLIRTransformUtils
+  MLIRTransforms
 
   MLIRCIR
   MLIRCIRInterfaces

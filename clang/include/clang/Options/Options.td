@@ -3559,6 +3559,12 @@ defm clangir_call_conv_lowering : BoolFOption<"clangir-call-conv-lowering",
           "Do not run the ClangIR calling-convention lowering pass">,
   BothFlags<[], [ClangOption, CC1Option], " (x86_64 only)">>;
 
+defm clangir_mem2reg : BoolFOption<"clangir-mem2reg",
+  FrontendOpts<"ClangIREnableMem2Reg">, DefaultFalse,
+  PosFlag<SetTrue, [], [], "Run">, NegFlag<SetFalse, [], [], "Do not run">,
+  BothFlags<[], [CC1Option],
+            " mem2reg on flat ClangIR (optimized compiles only)">>;
+
 def clangir_lib_opt_EQ : Joined<["-"], "clangir-lib-opt=">,
   Visibility<[ClangOption, CC1Option]>, Group<f_Group>, Values<"all">,
   HelpText<"Enable C/C++ library based optimizations (with options)">,

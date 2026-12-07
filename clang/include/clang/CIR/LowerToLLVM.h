@@ -12,6 +12,7 @@
 #ifndef CLANG_CIR_LOWERTOLLVM_H
 #define CLANG_CIR_LOWERTOLLVM_H
 
+#include "clang/CIR/OptimizationFlags.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
 #include <memory>
@@ -34,7 +35,7 @@ namespace direct {
 std::unique_ptr<llvm::Module> lowerDirectlyFromCIRToLLVMIR(
     mlir::ModuleOp mlirModule, llvm::LLVMContext &llvmCtx, bool enableOpenMP,
     llvm::StringRef mlirSaveTempsOutFile = {},
-    llvm::vfs::FileSystem *fs = nullptr, bool enableOptimizations = false,
+    llvm::vfs::FileSystem *fs = nullptr, OptimizationFlags opts = {},
     bool disableVerification = false);
 } // namespace direct
 } // namespace cir

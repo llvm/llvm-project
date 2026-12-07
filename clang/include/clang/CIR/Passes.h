@@ -14,6 +14,7 @@
 #define CLANG_CIR_PASSES_H
 
 #include "mlir/Pass/Pass.h"
+#include "clang/CIR/OptimizationFlags.h"
 
 #include <memory>
 
@@ -26,11 +27,10 @@ std::unique_ptr<mlir::Pass> createConvertCIRToLLVMPass();
 void registerCIRToLLVMPasses();
 
 /// Adds passes that fully lower CIR to the LLVMIR dialect. When enableOpenMP
-/// is set (-fopenmp), the OpenMP lowering passes are also added. When
-/// enableOptimizations is set, the llvm-simplify-cfg pass runs after
-/// conversion, before translation.
+/// is set (-fopenmp), the OpenMP lowering passes are also added.
+/// \p opts selects the optional optimization passes.
 void populateCIRToLLVMPasses(mlir::OpPassManager &pm, bool enableOpenMP,
-                             bool enableOptimizations = false);
+                             OptimizationFlags opts = {});
 
 } // namespace direct
 } // end namespace cir

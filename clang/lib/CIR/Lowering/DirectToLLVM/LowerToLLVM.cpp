@@ -8146,8 +8146,8 @@ void registerCIRToLLVMPasses() {
 }
 
 void populateCIRToLLVMPasses(mlir::OpPassManager &pm, bool enableOpenMP,
-                             bool enableOptimizations) {
-  mlir::populateCIRPreLoweringPasses(pm);
+                             OptimizationFlags opts) {
+  mlir::populateCIRPreLoweringPasses(pm, opts);
   if (enableOpenMP)
     pm.addPass(mlir::omp::createMarkDeclareTargetPass());
   pm.addPass(createConvertCIRToLLVMPass());
@@ -8156,21 +8156,22 @@ void populateCIRToLLVMPasses(mlir::OpPassManager &pm, bool enableOpenMP,
     pm.nest<mlir::LLVM::LLVMFuncOp>().addPass(
         mlir::omp::createStackToSharedPass());
   }
-  if (enableOptimizations)
+  if (any(opts & OptimizationFlags::SimplifyCFG))
     pm.nest<mlir::LLVM::LLVMFuncOp>().addPass(
         mlir::LLVM::createLLVMSimplifyCFGPass());
 }
 
-std::unique_ptr<llvm::Module> lowerDirectlyFromCIRToLLVMIR(
-    mlir::ModuleOp mlirModule, LLVMContext &llvmCtx, bool enableOpenMP,
-    StringRef mlirSaveTempsOutFile, llvm::vfs::FileSystem *fs,
-    bool enableOptimizations, bool disableVerification) {
+std::unique_ptr<llvm::Module>
+lowerDirectlyFromCIRToLLVMIR(mlir::ModuleOp mlirModule, LLVMContext &llvmCtx,
+                             bool enableOpenMP, StringRef mlirSaveTempsOutFile,
+                             llvm::vfs::FileSystem *fs, OptimizationFlags opts,
+                             bool disableVerification) {
   llvm::TimeTraceScope scope("lower from CIR to LLVM directly");
 
   mlir::MLIRContext *mlirCtx = mlirModule.getContext();
 
   mlir::PassManager pm(mlirCtx);
-  populateCIRToLLVMPasses(pm, enableOpenMP, enableOptimizations);
+  populateCIRToLLVMPasses(pm, enableOpenMP, opts);
 
   (void)mlir::applyPassManagerCLOptions(pm);
 
