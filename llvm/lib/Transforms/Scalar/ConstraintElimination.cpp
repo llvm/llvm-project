@@ -2146,6 +2146,8 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
   if (D.sub(decompose(B, Info, /*IsSigned=*/true, DL)))
     return false;
 
+  const auto &Value2Index = Info.getValue2Index(/*Signed=*/true);
+
   SmallPtrSet<Value *, 4> TriedMinMax;
   for (const DecompEntry &E : D.Vars) {
     auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
@@ -2168,7 +2170,6 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
       if (Side.mul(Coefficient) || Side.add(Rest) || Side.mul(-1))
         return false;
       SmallVector<Value *> NewVariables;
-      const auto &Value2Index = Info.getValue2Index(/*Signed=*/true);
       RowTy R = getRowForLessEqual(Decomposition(Pred == CmpInst::ICMP_SLT),
                                    Side, Value2Index, NewVariables);
       return !R.empty() && R.back().Id <= Value2Index.size() &&
