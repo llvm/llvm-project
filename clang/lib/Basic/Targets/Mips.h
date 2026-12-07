@@ -42,6 +42,8 @@ class LLVM_LIBRARY_VISIBILITY MipsTargetInfo : public TargetInfo {
   // to 6 for MIPS32 and MIPS64 and 0 for the older ISAs.
   unsigned ISALevel = 0;
   unsigned ISARev = 0;
+  // MIPS I and the R5900 have no ll and sc.
+  bool HasLLSC = true;
 
 protected:
   enum FPModeEnum { FPXX, FP32, FP64 } FPMode;
@@ -393,6 +395,11 @@ public:
       NoOddSpreg = true;
       Features.push_back("+nooddspreg");
     }
+
+    // Without ll and sc, the backend uses libcalls for atomic operations.
+    HasLLSC = ISALevel != 1 && !IsR5900;
+    if (!HasLLSC)
+      MaxAtomicInlineWidth = 0;
 
     resetDataLayout();
 
