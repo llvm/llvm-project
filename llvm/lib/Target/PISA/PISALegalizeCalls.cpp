@@ -508,7 +508,7 @@ bool PISALegalizeCallsImpl::run(Module &M) {
   return !(Calls.empty() && Returns.empty() && Funcs.empty());
 }
 
-ModulePass *llvm::createPISALegalizeCallsPass() {
+ModulePass *llvm::createPISALegalizeCallsLegacyPass() {
   return new PISALegalizeCallsLegacy();
 }
 
