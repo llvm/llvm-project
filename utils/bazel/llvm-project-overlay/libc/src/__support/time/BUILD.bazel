@@ -27,6 +27,8 @@ libc_support_library(
         "//libc/src/__support:error_or",
         "//libc/src/__support:libc_assert",
         "//libc/src/__support/CPP:expected",
+        "//libc/src/__support/CPP:optional",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
     ],
 )
@@ -41,6 +43,8 @@ libc_support_library(
     deps = [
         ":clock_gettime",
         ":time",
+        "//libc/src/__support/CPP:optional",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
     ],
 )
