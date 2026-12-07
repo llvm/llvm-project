@@ -9870,7 +9870,7 @@ LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
   auto [DstReg, DstTy, Src0Reg, Src0Ty, Src1Reg, Src1Ty] =
       MI.getFirst3RegLLTs();
-  LLT IdxTy = LLT::scalar(32);
+  LLT IdxTy = LLT::integer(32);
 
   ArrayRef<int> Mask = MI.getOperand(3).getShuffleMask();
   Register Undef;

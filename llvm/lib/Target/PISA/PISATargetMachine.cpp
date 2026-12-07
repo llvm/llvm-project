@@ -65,7 +65,6 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAInsertLifetimeStartPass(PR);
   initializePISAMarkConvergentNoMergePass(PR);
   initializePISAScopeSelectorPass(PR);
-  initializePISAVerifyTypesPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
   initializePISALayoutPass(PR);
 }
@@ -236,7 +235,6 @@ void PISAPassConfig::addISelPrepare() {
 
 bool PISAPassConfig::addIRTranslator() {
   addPass(new IRTranslatorLegacy(getOptLevel()));
-  addPass(createPISAVerifyTypesPass());
   addPass(createPISAReplaceIntrinsicsPass());
   return false;
 }
@@ -245,13 +243,11 @@ void PISAPassConfig::addPreLegalizeMachineIR() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(createPISALegalizePredicatesPass());
     addPass(createPISAPreLegalizerCombiner());
-    addPass(createPISAVerifyTypesPass());
   }
 }
 
 bool PISAPassConfig::addLegalizeMachineIR() {
   addPass(new LegalizerLegacy());
-  addPass(createPISAVerifyTypesPass());
   return false;
 }
 
@@ -259,7 +255,6 @@ void PISAPassConfig::addPreRegBankSelect() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(&MachineCSELegacyID);
     addPass(createPISAPostLegalizerCombiner());
-    addPass(createPISAVerifyTypesPass());
   }
 }
 
@@ -275,7 +270,6 @@ bool PISAPassConfig::addGlobalInstructionSelect() {
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(&MachineCSELegacyID);
 
-  addPass(createPISAVerifyTypesPass());
   addPass(new InstructionSelectLegacy(getOptLevel()));
   addPass(createPISAScopeSelectorPass());
   addPass(createPISACacheHintSelectorPass());
