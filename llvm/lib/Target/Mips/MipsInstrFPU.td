@@ -49,6 +49,13 @@ def SDT_MipsMTC1_D64 : SDTypeProfile<1, 1, [SDTCisVT<0, f64>,
 
 // Floating Point Compare
 def MipsFPCmp : SDNode<"MipsISD::FPCmp", SDT_MipsFPCmp, [SDNPOutGlue]>;
+def MipsStrictFPCmp : SDNode<"MipsISD::STRICT_FPCmp", SDT_MipsFPCmp,
+                             [SDNPHasChain, SDNPOutGlue]> {
+  let IsStrictFP = true;
+}
+def MipsAnyFPCmp : PatFrags<(ops node:$lhs, node:$rhs, node:$cond),
+                            [(MipsStrictFPCmp node:$lhs, node:$rhs, node:$cond),
+                             (MipsFPCmp node:$lhs, node:$rhs, node:$cond)]>;
 
 // Floating Point Conditional Moves
 def MipsCMovFP_T : SDNode<"MipsISD::CMovFP_T", SDT_MipsCMovFP, [SDNPInGlue]>;
@@ -60,6 +67,13 @@ def MipsFPBrcond : SDNode<"MipsISD::FPBrcond", SDT_MipsFPBrcond,
 
 // FP-to-int truncation node.
 def MipsTruncIntFP : SDNode<"MipsISD::TruncIntFP", SDT_MipsTruncIntFP>;
+def MipsStrictTruncIntFP : SDNode<"MipsISD::STRICT_TruncIntFP",
+                                  SDT_MipsTruncIntFP, [SDNPHasChain]> {
+  let IsStrictFP = true;
+}
+def MipsAnyTruncIntFP : PatFrags<(ops node:$src),
+                                 [(MipsStrictTruncIntFP node:$src),
+                                  (MipsTruncIntFP node:$src)]>;
 
 def MipsBuildPairF64 : SDNode<"MipsISD::BuildPairF64", SDT_MipsBuildPairF64>;
 def : GINodeEquiv<G_MERGE_VALUES, MipsBuildPairF64>;
@@ -187,6 +201,7 @@ class MFC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
   InstSE<(outs DstRC:$rt), (ins SrcRC:$fs), !strconcat(opstr, "\t$rt, $fs"),
          [(set DstRC:$rt, (OpNode SrcRC:$fs))], FrmFR, opstr>, HARDFLOAT {
   let isMoveReg = 1;
+  let isCopMove = 1;
 }
 
 class MTC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
@@ -194,6 +209,7 @@ class MTC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
   InstSE<(outs DstRC:$fs), (ins SrcRC:$rt), !strconcat(opstr, "\t$rt, $fs"),
          [(set DstRC:$fs, (OpNode SrcRC:$rt))], FrmFR, opstr>, HARDFLOAT {
   let isMoveReg = 1;
+  let isCopMove = 1;
 }
 
 class MTC1_64_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC> :
@@ -299,6 +315,9 @@ class CEQS_FT<string typestr, RegisterClass RC,
   let Defs = [FCC0];
   let isCodeGenOnly = 1;
   let hasFCCRegOperand = 1;
+  // All conditions signal invalid on a signaling NaN, and those with cond<3>
+  // set also signal on a quiet NaN.
+  let mayRaiseFPException = 1;
 }
 
 
@@ -470,21 +489,21 @@ let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FC
 let DecoderNamespace = "MipsFP64", mayRaiseFPException = 1 in {
   let AdditionalPredicates = [NotInMicroMips] in {
   def ROUND_L_S : ABSS_FT<"round.l.s", FGR64Opnd, FGR32Opnd>,
-                  ABSS_FM<0x8, 16>, ISA_MIPS2, FGR_64;
+                  ABSS_FM<0x8, 16>, INSN_MIPS3_32R2, FGR_64;
   def ROUND_L_D64 : ABSS_FT<"round.l.d", FGR64Opnd, FGR64Opnd>,
-                    ABSS_FM<0x8, 17>, INSN_MIPS3_32, FGR_64;
+                    ABSS_FM<0x8, 17>, INSN_MIPS3_32R2, FGR_64;
   def TRUNC_L_S : ABSS_FT<"trunc.l.s", FGR64Opnd, FGR32Opnd>,
-                  ABSS_FM<0x9, 16>, ISA_MIPS2, FGR_64;
+                  ABSS_FM<0x9, 16>, INSN_MIPS3_32R2, FGR_64;
   def TRUNC_L_D64 : ABSS_FT<"trunc.l.d", FGR64Opnd, FGR64Opnd>,
-                    ABSS_FM<0x9, 17>, INSN_MIPS3_32, FGR_64;
+                    ABSS_FM<0x9, 17>, INSN_MIPS3_32R2, FGR_64;
   def CEIL_L_S  : ABSS_FT<"ceil.l.s", FGR64Opnd, FGR32Opnd>,
-                  ABSS_FM<0xa, 16>, ISA_MIPS2, FGR_64;
+                  ABSS_FM<0xa, 16>, INSN_MIPS3_32R2, FGR_64;
   def CEIL_L_D64 : ABSS_FT<"ceil.l.d", FGR64Opnd, FGR64Opnd>,
-                   ABSS_FM<0xa, 17>, INSN_MIPS3_32, FGR_64;
+                   ABSS_FM<0xa, 17>, INSN_MIPS3_32R2, FGR_64;
   def FLOOR_L_S : ABSS_FT<"floor.l.s", FGR64Opnd, FGR32Opnd>,
-                  ABSS_FM<0xb, 16>, ISA_MIPS2, FGR_64;
+                  ABSS_FM<0xb, 16>, INSN_MIPS3_32R2, FGR_64;
   def FLOOR_L_D64 : ABSS_FT<"floor.l.d", FGR64Opnd, FGR64Opnd>,
-                    ABSS_FM<0xb, 17>, INSN_MIPS3_32, FGR_64;
+                    ABSS_FM<0xb, 17>, INSN_MIPS3_32R2, FGR_64;
   }
 }
 
@@ -572,7 +591,10 @@ let DecoderNamespace = "MipsFP64", mayRaiseFPException = 1, Uses = [FCR31] in {
   }
 }
 
-let isPseudo = 1, isCodeGenOnly = 1 in {
+// These expand to an MTC1 or DMTC1 and a CVT, which uses the rounding mode
+// and may raise an exception.
+let isPseudo = 1, isCodeGenOnly = 1, mayRaiseFPException = 1,
+    Uses = [FCR31] in {
   def PseudoCVT_S_W : ABSS_FT<"", FGR32Opnd, GPR32Opnd>;
   let Predicates = [IsNotSingleFloat] in {
     def PseudoCVT_D32_W : ABSS_FT<"", AFGR64Opnd, GPR32Opnd>;
@@ -602,8 +624,13 @@ let AdditionalPredicates = [NotInMicroMips] in {
 
 let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FCR31] in {
   def FSQRT_S : MMRel, StdMMR6Rel, ABSS_FT<"sqrt.s", FGR32Opnd, FGR32Opnd,
-                any_fsqrt>, ABSS_FM<0x4, 16>, ISA_MIPS2;
+                any_fsqrt>, ABSS_FM<0x4, 16>, ISA_MIPS2_NOT_R5900;
   defm FSQRT : ABSS_M<"sqrt.d", any_fsqrt>, ABSS_FM<0x4, 17>, ISA_MIPS2;
+
+  // The R5900 sqrt.s reads its operand from the ft field.
+  let DecoderNamespace = "R5900" in
+  def FSQRT_S_R5900 : ABSS_FT<"sqrt.s", FGR32Opnd, FGR32Opnd, any_fsqrt>,
+                      SQRT_S_R5900_FM, ISA_R5900;
 }
 
 // The odd-numbered registers are only referenced when doing loads,
@@ -820,7 +847,7 @@ let AdditionalPredicates = [NotInMicroMips] in {
               BC1F_FM<1, 1>, ISA_MIPS2_NOT_32R6_64R6;
 
 /// Floating Point Compare
-  def FCMP_S32 : MMRel, CEQS_FT<"s", FGR32, MipsFPCmp>, CEQS_FM<16>,
+  def FCMP_S32 : MMRel, CEQS_FT<"s", FGR32, MipsAnyFPCmp>, CEQS_FM<16>,
                  ISA_MIPS1_NOT_32R6_64R6 {
 
   // FIXME: This is a required to work around the fact that these instructions
@@ -828,7 +855,7 @@ let AdditionalPredicates = [NotInMicroMips] in {
   //        fcc register set is used directly.
   bits<3> fcc = 0;
   }
-  def FCMP_D32 : MMRel, CEQS_FT<"d", AFGR64, MipsFPCmp>, CEQS_FM<17>,
+  def FCMP_D32 : MMRel, CEQS_FT<"d", AFGR64, MipsAnyFPCmp>, CEQS_FM<17>,
                  ISA_MIPS1_NOT_32R6_64R6, FGR_32 {
   // FIXME: This is a required to work around the fact that these instructions
   //        only use $fcc0. Ideally, MipsFPCmp nodes could be removed and the
@@ -837,7 +864,7 @@ let AdditionalPredicates = [NotInMicroMips] in {
   }
 }
 let DecoderNamespace = "MipsFP64" in
-def FCMP_D64 : CEQS_FT<"d", FGR64, MipsFPCmp>, CEQS_FM<17>,
+def FCMP_D64 : CEQS_FT<"d", FGR64, MipsAnyFPCmp>, CEQS_FM<17>,
                ISA_MIPS1_NOT_32R6_64R6, FGR_64 {
   // FIXME: This is a required to work around the fact that thiese instructions
   //        only use $fcc0. Ideally, MipsFPCmp nodes could be removed and the
@@ -1056,12 +1083,12 @@ def : MipsPat<(f32 fpimm0neg), (FNEG_S (MTC1 R0))>, ISA_MIPS1;
 def : MipsPat<(f32 (any_sint_to_fp GPR32Opnd:$src)),
               (PseudoCVT_S_W GPR32Opnd:$src)>;
 let Predicates = [IsR5900] in {
-  def : MipsPat<(MipsTruncIntFP FGR32Opnd:$src),
+  def : MipsPat<(MipsAnyTruncIntFP FGR32Opnd:$src),
                 (CVT_W_S FGR32Opnd:$src)>, ISA_MIPS1;
 }
-def : MipsPat<(MipsTruncIntFP FGR32Opnd:$src),
+def : MipsPat<(MipsAnyTruncIntFP FGR32Opnd:$src),
               (TRUNC_W_S FGR32Opnd:$src)>, ISA_MIPS2;
-def : MipsPat<(MipsTruncIntFP FGR32Opnd:$src),
+def : MipsPat<(MipsAnyTruncIntFP FGR32Opnd:$src),
               (PseudoTRUNC_W_S_M1 FGR32Opnd:$src)>, ISA_MIPS1_NOT_MIPS2;
 
 def : MipsPat<(MipsMTC1_D64 GPR32Opnd:$src),
@@ -1078,9 +1105,9 @@ def : MipsPat<(setlt (i32 (bitconvert (f32 (fpround FGR64Opnd:$src)))), 0),
 def : MipsPat<(f64 (any_sint_to_fp GPR32Opnd:$src)),
               (PseudoCVT_D32_W GPR32Opnd:$src)>, FGR_32;
 let AdditionalPredicates = [NotInMicroMips] in {
-  def : MipsPat<(MipsTruncIntFP AFGR64Opnd:$src),
+  def : MipsPat<(MipsAnyTruncIntFP AFGR64Opnd:$src),
                 (TRUNC_W_D32 AFGR64Opnd:$src)>, ISA_MIPS2, FGR_32;
-  def : MipsPat<(MipsTruncIntFP AFGR64Opnd:$src),
+  def : MipsPat<(MipsAnyTruncIntFP AFGR64Opnd:$src),
                 (PseudoTRUNC_W_D32_M1 AFGR64Opnd:$src)>, ISA_MIPS1_NOT_MIPS2,
         FGR_32;
   def : MipsPat<(f32 (any_fpround AFGR64Opnd:$src)),
@@ -1110,12 +1137,12 @@ def : MipsPat<(f32 (any_sint_to_fp GPR64Opnd:$src)),
 def : MipsPat<(f64 (any_sint_to_fp GPR64Opnd:$src)),
               (PseudoCVT_D64_L GPR64Opnd:$src)>, FGR_64;
 
-def : MipsPat<(MipsTruncIntFP FGR64Opnd:$src),
+def : MipsPat<(MipsAnyTruncIntFP FGR64Opnd:$src),
               (TRUNC_W_D64 FGR64Opnd:$src)>, ISA_MIPS2, FGR_64;
-def : MipsPat<(MipsTruncIntFP FGR32Opnd:$src),
-              (TRUNC_L_S FGR32Opnd:$src)>, ISA_MIPS2, FGR_64;
-def : MipsPat<(MipsTruncIntFP FGR64Opnd:$src),
-              (TRUNC_L_D64 FGR64Opnd:$src)>, ISA_MIPS2, FGR_64;
+def : MipsPat<(MipsAnyTruncIntFP FGR32Opnd:$src),
+              (TRUNC_L_S FGR32Opnd:$src)>, INSN_MIPS3_32R2, FGR_64;
+def : MipsPat<(MipsAnyTruncIntFP FGR64Opnd:$src),
+              (TRUNC_L_D64 FGR64Opnd:$src)>, INSN_MIPS3_32R2, FGR_64;
 
 let AdditionalPredicates = [NotInMicroMips] in {
   def : MipsPat<(f32 (any_fpround FGR64Opnd:$src)),

@@ -11,36 +11,36 @@ body:             |
   ; RV64I: bb.0:
   ; RV64I-NEXT:   liveins: $x10, $x11, $x12
   ; RV64I-NEXT: {{  $}}
-  ; RV64I-NEXT:   [[COPY:%[0-9]+]]:gprb(s64) = COPY $x10
-  ; RV64I-NEXT:   [[COPY1:%[0-9]+]]:gprb(s64) = COPY $x11
-  ; RV64I-NEXT:   [[COPY2:%[0-9]+]]:gprb(s64) = COPY $x12
-  ; RV64I-NEXT:   [[C:%[0-9]+]]:gprb(s64) = G_CONSTANT i64 1
-  ; RV64I-NEXT:   [[AND:%[0-9]+]]:gprb(s64) = G_AND [[COPY]], [[C]]
-  ; RV64I-NEXT:   G_BRCOND [[AND]](s64), %bb.2
+  ; RV64I-NEXT:   [[COPY:%[0-9]+]]:gprb(i64) = COPY $x10
+  ; RV64I-NEXT:   [[COPY1:%[0-9]+]]:gprb(i64) = COPY $x11
+  ; RV64I-NEXT:   [[COPY2:%[0-9]+]]:gprb(i64) = COPY $x12
+  ; RV64I-NEXT:   [[C:%[0-9]+]]:gprb(i64) = G_CONSTANT i64 1
+  ; RV64I-NEXT:   [[AND:%[0-9]+]]:gprb(i64) = G_AND [[COPY]], [[C]]
+  ; RV64I-NEXT:   G_BRCOND [[AND]](i64), %bb.2
   ; RV64I-NEXT:   G_BR %bb.1
   ; RV64I-NEXT: {{  $}}
   ; RV64I-NEXT: bb.1:
   ; RV64I-NEXT: {{  $}}
   ; RV64I-NEXT: bb.2:
-  ; RV64I-NEXT:   [[PHI:%[0-9]+]]:gprb(s64) = G_PHI [[COPY2]](s64), %bb.1, [[COPY1]](s64), %bb.0
-  ; RV64I-NEXT:   $x10 = COPY [[PHI]](s64)
+  ; RV64I-NEXT:   [[PHI:%[0-9]+]]:gprb(i64) = G_PHI [[COPY2]](i64), %bb.1, [[COPY1]](i64), %bb.0
+  ; RV64I-NEXT:   $x10 = COPY [[PHI]](i64)
   ; RV64I-NEXT:   PseudoRET implicit $x10
   bb.0:
     liveins: $x10, $x11, $x12
 
-    %3:_(s64) = COPY $x10
-    %1:_(s64) = COPY $x11
-    %2:_(s64) = COPY $x12
-    %6:_(s64) = G_CONSTANT i64 1
-    %5:_(s64) = G_AND %3, %6
-    G_BRCOND %5(s64), %bb.2
+    %3:_(i64) = COPY $x10
+    %1:_(i64) = COPY $x11
+    %2:_(i64) = COPY $x12
+    %6:_(i64) = G_CONSTANT i64 1
+    %5:_(i64) = G_AND %3, %6
+    G_BRCOND %5(i64), %bb.2
     G_BR %bb.1
 
   bb.1:
 
   bb.2:
-    %4:_(s64) = G_PHI %2(s64), %bb.1, %1(s64), %bb.0
-    $x10 = COPY %4(s64)
+    %4:_(i64) = G_PHI %2(i64), %bb.1, %1(i64), %bb.0
+    $x10 = COPY %4(i64)
     PseudoRET implicit $x10
 
 ...
@@ -52,12 +52,12 @@ body:             |
   ; RV64I: bb.0:
   ; RV64I-NEXT:   liveins: $x10, $x11, $x12
   ; RV64I-NEXT: {{  $}}
-  ; RV64I-NEXT:   [[COPY:%[0-9]+]]:gprb(s64) = COPY $x10
+  ; RV64I-NEXT:   [[COPY:%[0-9]+]]:gprb(i64) = COPY $x10
   ; RV64I-NEXT:   [[COPY1:%[0-9]+]]:gprb(p0) = COPY $x11
   ; RV64I-NEXT:   [[COPY2:%[0-9]+]]:gprb(p0) = COPY $x12
-  ; RV64I-NEXT:   [[C:%[0-9]+]]:gprb(s64) = G_CONSTANT i64 1
-  ; RV64I-NEXT:   [[AND:%[0-9]+]]:gprb(s64) = G_AND [[COPY]], [[C]]
-  ; RV64I-NEXT:   G_BRCOND [[AND]](s64), %bb.2
+  ; RV64I-NEXT:   [[C:%[0-9]+]]:gprb(i64) = G_CONSTANT i64 1
+  ; RV64I-NEXT:   [[AND:%[0-9]+]]:gprb(i64) = G_AND [[COPY]], [[C]]
+  ; RV64I-NEXT:   G_BRCOND [[AND]](i64), %bb.2
   ; RV64I-NEXT:   G_BR %bb.1
   ; RV64I-NEXT: {{  $}}
   ; RV64I-NEXT: bb.1:
@@ -69,12 +69,12 @@ body:             |
   bb.0:
     liveins: $x10, $x11, $x12
 
-    %3:_(s64) = COPY $x10
+    %3:_(i64) = COPY $x10
     %1:_(p0) = COPY $x11
     %2:_(p0) = COPY $x12
-    %6:_(s64) = G_CONSTANT i64 1
-    %5:_(s64) = G_AND %3, %6
-    G_BRCOND %5(s64), %bb.2
+    %6:_(i64) = G_CONSTANT i64 1
+    %5:_(i64) = G_AND %3, %6
+    G_BRCOND %5(i64), %bb.2
     G_BR %bb.1
 
   bb.1:

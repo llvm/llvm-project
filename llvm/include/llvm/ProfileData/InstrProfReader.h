@@ -365,6 +365,7 @@ private:
   // the header of next profile data (if exists)
   const uint8_t *ValueDataStart;
   uint32_t CurValueDataSize;
+  bool HasValueProfData = true;
   std::vector<llvm::object::BuildID> BinaryIds;
 
   std::function<void(Error)> Warn;
