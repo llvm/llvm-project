@@ -18,9 +18,9 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include <cstring>
 #include <memory>
 #include <optional>
+#include <string.h>
 using namespace clang;
 
 /// HashHMapKey - This is the 'well known' hash function required by the file

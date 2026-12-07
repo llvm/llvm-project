@@ -887,6 +887,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.hypotbf16
   libc.src.math.ilogbbf16
   libc.src.math.iscanonicalbf16
+  libc.src.math.isnanbf16
   libc.src.math.issignalingbf16
   libc.src.math.ldexpbf16
   libc.src.math.llogbbf16
@@ -916,6 +917,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.sinbf16
   libc.src.math.sinhbf16
   libc.src.math.sqrtbf16
+  libc.src.math.rsqrtbf16
   libc.src.math.tanbf16
   libc.src.math.truncbf16
   libc.src.math.totalorderbf16
@@ -960,12 +962,12 @@ if(LIBC_COMPILER_HAS_FIXED_POINT)
     libc.src.stdfix.roundulk
     libc.src.stdfix.roundulr
     libc.src.stdfix.roundur
-    libc.src.stdfix.sqrtuhk
     libc.src.stdfix.sqrtuhr
-    libc.src.stdfix.sqrtuk
     libc.src.stdfix.sqrtur
-    # libc.src.stdfix.sqrtulk
     libc.src.stdfix.sqrtulr
+    libc.src.stdfix.sqrtuhk
+    libc.src.stdfix.sqrtuk
+    libc.src.stdfix.sqrtulk
     libc.src.stdfix.uhksqrtus
     libc.src.stdfix.uksqrtui
     libc.src.stdfix.hrbits
