@@ -476,6 +476,13 @@ tileAndFuseConsumerOfSlices(RewriterBase &rewriter,
 /// The transformation looks for operands in the `consumer` that are defined
 /// by the outermost loop of the loop nest in `loops`. The nested loop is
 /// expected to have the structure of the loops generated through tiling.
+/// If other values that the `consumer` uses are not defined before the first
+/// user of the loop nest, their defining operations and the operations these
+/// depend on are moved before that user. All moved operations must be pure and
+/// must not depend on the loop nest. Fusion fails if the loop nest or the
+/// `consumer` has memory effects and would move across another operation with
+/// memory effects. Conflicts between the loop body and the `consumer` are not
+/// checked.
 ///
 /// When the consumer is a `linalg.pack`/`linalg.unpack`, `fn` (if non-null) is
 /// invoked with the `consumer` and the fused slices to obtain the inner-tile
