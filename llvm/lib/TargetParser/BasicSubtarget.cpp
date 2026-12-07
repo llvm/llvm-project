@@ -16,6 +16,18 @@
 
 using namespace llvm;
 
+/// Find KV in array using binary search.
+static const BasicSubtargetSubTypeKV *
+find(StringRef S, ArrayRef<BasicSubtargetSubTypeKV> A) {
+  // Binary search the array
+  const BasicSubtargetSubTypeKV *F = llvm::lower_bound(A, S);
+  // If not found then return NULL
+  if (F == A.end() || StringRef(F->Key) != S)
+    return nullptr;
+  // Return the found array item
+  return F;
+}
+
 /// For each feature that is (transitively) implied by this feature, set it.
 static void setImpliedBits(FeatureBitset &Bits, const FeatureBitset &Implies,
                            ArrayRef<BasicSubtargetFeatureKV> FeatureTable) {
@@ -28,14 +40,12 @@ static void setImpliedBits(FeatureBitset &Bits, const FeatureBitset &Implies,
 }
 
 std::optional<llvm::StringMap<bool>> llvm::getCPUDefaultTargetFeatures(
-    StringRef CPU, StringTable StrTab,
-    ArrayRef<BasicSubtargetSubTypeKV> ProcDesc,
+    StringRef CPU, ArrayRef<BasicSubtargetSubTypeKV> ProcDesc,
     ArrayRef<BasicSubtargetFeatureKV> ProcFeatures) {
   if (CPU.empty())
     return std::nullopt;
 
-  const BasicSubtargetSubTypeKV *CPUEntry =
-      findInBasicSubtargetKV(CPU, StrTab, ProcDesc);
+  const BasicSubtargetSubTypeKV *CPUEntry = ::find(CPU, ProcDesc);
   if (!CPUEntry)
     return std::nullopt;
 
@@ -48,7 +58,7 @@ std::optional<llvm::StringMap<bool>> llvm::getCPUDefaultTargetFeatures(
   for (const BasicSubtargetFeatureKV &FE : ProcFeatures) {
     assert(FE.Value < BitSize && "Target Feature is out of range");
     if (Bits[FE.Value])
-      DefaultFeatures[StrTab[FE.KeyOff]] = true;
+      DefaultFeatures[FE.Key] = true;
   }
   return DefaultFeatures;
 }

@@ -17,7 +17,6 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/StringTable.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
 #include <optional>
@@ -25,34 +24,30 @@
 namespace llvm {
 
 struct BasicSubtargetFeatureKV {
-  StringTable::Offset KeyOff; ///< K-V key string
-  unsigned Value;             ///< K-V integer value
-  FeatureBitArray Implies;    ///< K-V bit mask
+  const char *Key;         ///< K-V key string
+  unsigned Value;          ///< K-V integer value
+  FeatureBitArray Implies; ///< K-V bit mask
+
+  /// Compare routine for std::lower_bound
+  bool operator<(StringRef S) const { return StringRef(Key) < S; }
 };
 
 /// Used to provide key value pairs for feature and CPU bit flags.
 struct BasicSubtargetSubTypeKV {
-  StringTable::Offset KeyOff; ///< K-V key string
-  FeatureBitArray Implies;    ///< K-V bit mask
+  const char *Key;         ///< K-V key string
+  FeatureBitArray Implies; ///< K-V bit mask
+
+  /// Compare routine for std::lower_bound
+  bool operator<(StringRef S) const { return StringRef(Key) < S; }
+
+  /// Compare routine for std::is_sorted.
+  bool operator<(const BasicSubtargetSubTypeKV &Other) const {
+    return StringRef(Key) < StringRef(Other.Key);
+  }
 };
 
-/// Find KV in array using binary search.
-template <typename T>
-static const T *findInBasicSubtargetKV(StringRef S, StringTable StrTab,
-                                       ArrayRef<T> A) {
-  // Binary search the array
-  const T *F = llvm::lower_bound(A, S, [StrTab](const T &LHS, StringRef RHS) {
-    return StrTab[LHS.KeyOff] < RHS;
-  });
-  // If not found then return NULL
-  if (F == A.end() || StrTab[F->KeyOff] != S)
-    return nullptr;
-  // Return the found array item
-  return F;
-}
-
 std::optional<llvm::StringMap<bool>>
-getCPUDefaultTargetFeatures(StringRef CPU, StringTable StrTab,
+getCPUDefaultTargetFeatures(StringRef CPU,
                             ArrayRef<BasicSubtargetSubTypeKV> ProcDesc,
                             ArrayRef<BasicSubtargetFeatureKV> ProcFeatures);
 } // namespace llvm

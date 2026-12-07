@@ -23,13 +23,14 @@ namespace llvm {
 namespace Sparc {
 
 bool isValidCPU(StringRef CPU) {
-  return findInBasicSubtargetKV(CPU, BasicFeatureStrTab,
-                                ArrayRef(BasicSparcSubTypeKV));
+  ArrayRef<BasicSubtargetSubTypeKV> A = BasicSparcSubTypeKV;
+  const BasicSubtargetSubTypeKV *P = llvm::lower_bound(A, CPU);
+  return P != A.end() && StringRef(P->Key) == CPU;
 }
 
 void fillValidCPUList(SmallVectorImpl<StringRef> &Values) {
   for (const BasicSubtargetSubTypeKV &P : BasicSparcSubTypeKV)
-    Values.emplace_back(BasicFeatureStrTab[P.KeyOff]);
+    Values.emplace_back(P.Key);
 }
 
 StringRef getNormalizedSparcTargetCPU(const Triple &T, StringRef CPUName) {
@@ -39,13 +40,14 @@ StringRef getNormalizedSparcTargetCPU(const Triple &T, StringRef CPUName) {
 }
 
 std::optional<StringMap<bool>> getSparcDefaultTargetFeatures(StringRef CPU) {
-  return getCPUDefaultTargetFeatures(CPU, BasicFeatureStrTab,
-                                     BasicSparcSubTypeKV, BasicSparcFeatureKV);
+  return getCPUDefaultTargetFeatures(CPU, BasicSparcSubTypeKV,
+                                     BasicSparcFeatureKV);
 }
 
 bool isValidFeatureName(StringRef Name) {
-  return findInBasicSubtargetKV(Name, BasicFeatureStrTab,
-                                ArrayRef(BasicSparcFeatureKV));
+  ArrayRef<BasicSubtargetFeatureKV> A = BasicSparcFeatureKV;
+  const BasicSubtargetFeatureKV *F = llvm::lower_bound(A, Name);
+  return F != A.end() && StringRef(F->Key) == Name;
 }
 
 } // namespace Sparc
