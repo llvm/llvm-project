@@ -1202,7 +1202,7 @@ let MinVersion = CL20 in {
     defvar extension_fp16 = !cast<FunctionExtension>("FuncExtFloatAtomicsFp16" # addrspace # "LoadStore");
 
     defm : BuiltinAtomicExplicit<"atomic_store",
-        [Void, PointerType<VolatileType<AtomicHalf>, addrspace>, AtomicHalf], extension_fp16>;
+        [Void, PointerType<VolatileType<AtomicHalf>, addrspace>, Half], extension_fp16>;
     defm : BuiltinAtomicExplicit<"atomic_load",
         [Half, PointerType<VolatileType<AtomicHalf>, addrspace>], extension_fp16>;
     defm : BuiltinAtomicExplicit<"atomic_exchange",
