@@ -1469,15 +1469,13 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
   };
   auto AddConstOffset = [&](Constant *C) {
     // Don't try to combine scalar and vector offsets.
-    if (PendingConst && PendingConst->getType() != C->getType())
-      FlushPendingConst();
-
-    if (!PendingConst) {
-      PendingConst = C;
+    if (PendingConst && PendingConst->getType() == C->getType()) {
+      PendingConst = ConstantExpr::getAdd(PendingConst, C);
       return;
     }
 
-    PendingConst = ConstantExpr::getAdd(PendingConst, C);
+    FlushPendingConst();
+    PendingConst = C;
   };
 
   auto GTI = gep_type_begin(Ty, IdxList), GTE = gep_type_end(Ty, IdxList);
