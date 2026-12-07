@@ -334,7 +334,7 @@ static bool AlignBlocks(MachineFunction *MF, const ARMSubtarget *STI) {
     return false;
 
   auto *TLI = STI->getTargetLowering();
-  const Align Alignment = TLI->getPrefLoopAlignment();
+  const Align Alignment = TLI->getPrefLoopAlignment(*MF);
   if (Alignment < 4)
     return false;
 

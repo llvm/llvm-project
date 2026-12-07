@@ -4949,8 +4949,9 @@ void AsmPrinter::emitBasicBlockStart(const MachineBasicBlock &MBB) {
   for (auto &Handler : Handlers)
     Handler->beginCodeAlignment(MBB);
 
-  // Emit an alignment directive for this block, if needed.
-  const Align Alignment = MBB.getAlignment();
+  // Emit an alignment directive for this block, if needed. Block alignment is
+  // only a preference, so clamp it to the largest alignment assemblers accept.
+  const Align Alignment = std::min(MBB.getAlignment(), Align(1ULL << 31));
   if (Alignment != Align(1))
     emitAlignment(Alignment, nullptr, MBB.getMaxBytesForAlignment());
 

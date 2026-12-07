@@ -2508,6 +2508,11 @@ static void getTrivialDefaultFunctionAttributes(
       FuncAttrs.addAttribute("prefer-vector-width",
                              CodeGenOpts.PreferVectorWidth);
 
+    if (CodeGenOpts.LoopAlignment) {
+      FuncAttrs.addAttribute("align-loops",
+                             llvm::utostr(CodeGenOpts.LoopAlignment));
+    }
+
     if (CodeGenOpts.StackRealignment)
       FuncAttrs.addAttribute("stackrealign");
     if (CodeGenOpts.Backchain)

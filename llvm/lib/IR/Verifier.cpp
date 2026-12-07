@@ -2899,6 +2899,19 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
       CheckFailed("invalid value for 'frame-pointer' attribute: " + FP, V);
   }
 
+  if (Attribute A = Attrs.getFnAttr("align-loops"); A.isValid()) {
+    StringRef S = A.getValueAsString();
+    uint64_t N;
+    if (S.getAsInteger(10, N) || !isPowerOf2_64(N)) {
+      CheckFailed("\"align-loops\" must be a power of two: " + S, V);
+    } else if (N > Value::MaximumAlignment) {
+      CheckFailed("\"align-loops\" is larger than the implementation defined "
+                  "limit: " +
+                      S,
+                  V);
+    }
+  }
+
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-to-size", V);
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-value", V);
   checkUnsignedBaseTenFuncAttr(Attrs, "patchable-function-prefix", V);
