@@ -129,7 +129,7 @@ define void @f2(ptr noundef %x) #0 {
 ; RV32-GISEL:    .word .Ltmp7-.Ltmp8
 ; RV32-GISEL:    .text
 ; RV32-GISEL:  .Ltmp6:
-; RV32-GISEL:    jalr ra, 0(a0)
+; RV32-GISEL:    jalr zero, 0(a0)
 ;
 ; RV64-GISEL-LABEL: f2:
 ; RV64-GISEL:  # %bb.0:
@@ -146,7 +146,7 @@ define void @f2(ptr noundef %x) #0 {
 ; RV64-GISEL:    .word .Ltmp7-.Ltmp8
 ; RV64-GISEL:    .text
 ; RV64-GISEL:  .Ltmp6:
-; RV64-GISEL:    jalr ra, 0(a0)
+; RV64-GISEL:    jalr zero, 0(a0)
   tail call void %x() [ "kcfi"(i32 12345678) ]
   ret void
 }

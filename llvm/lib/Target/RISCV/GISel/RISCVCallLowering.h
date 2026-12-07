@@ -43,6 +43,17 @@ public:
                  CallLoweringInfo &Info) const override;
 
 private:
+  bool isEligibleForTailCallOptimization(
+      MachineIRBuilder &MIRBuilder, CallLoweringInfo &Info,
+      const SmallVectorImpl<ArgInfo> &SplitArgInfos,
+      const SmallVectorImpl<CCValAssign> &ArgLocs,
+      const CCState &ArgCCInfo) const;
+
+  bool lowerTailCall(MachineIRBuilder &MIRBuilder, CallLoweringInfo &Info,
+                     SmallVectorImpl<ArgInfo> &SplitArgInfos,
+                     SmallVectorImpl<CCValAssign> &ArgLocs,
+                     CCState &ArgCCInfo) const;
+
   void saveVarArgRegisters(MachineIRBuilder &MIRBuilder,
                            CallLowering::IncomingValueHandler &Handler,
                            IncomingValueAssigner &Assigner,

@@ -987,12 +987,7 @@ define i64 @fptosi_i64(fp128 %x) nounwind {
 ;
 ; RV64-LABEL: fptosi_i64:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    call __fixtfdi
-; RV64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    addi sp, sp, 16
-; RV64-NEXT:    ret
+; RV64-NEXT:    tail __fixtfdi
   %a = fptosi fp128 %x to i64
   ret i64 %a
 }
@@ -1369,12 +1364,7 @@ define i64 @fptoui_i64(fp128 %x) nounwind {
 ;
 ; RV64-LABEL: fptoui_i64:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    call __fixunstfdi
-; RV64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    addi sp, sp, 16
-; RV64-NEXT:    ret
+; RV64-NEXT:    tail __fixunstfdi
   %a = fptoui fp128 %x to i64
   ret i64 %a
 }

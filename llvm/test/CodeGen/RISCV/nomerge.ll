@@ -39,10 +39,9 @@ define void @foo(i32 %i) nounwind {
 ; GISEL-NEXT:  .LBB0_3: # %if.then2
 ; GISEL-NEXT:    call bar
 ; GISEL-NEXT:  .LBB0_4: # %if.end3
-; GISEL-NEXT:    call bar
 ; GISEL-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; GISEL-NEXT:    addi sp, sp, 16
-; GISEL-NEXT:    ret
+; GISEL-NEXT:    tail bar
 entry:
   switch i32 %i, label %if.end3 [
     i32 5, label %if.then
@@ -74,20 +73,13 @@ define void @foo_tail(i1 %i) nounwind {
 ;
 ; GISEL-LABEL: foo_tail:
 ; GISEL:       # %bb.0: # %entry
-; GISEL-NEXT:    addi sp, sp, -16
-; GISEL-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; GISEL-NEXT:    xori a0, a0, 1
 ; GISEL-NEXT:    andi a0, a0, 1
 ; GISEL-NEXT:    bnez a0, .LBB1_2
 ; GISEL-NEXT:  # %bb.1: # %if.then
-; GISEL-NEXT:    call bar
-; GISEL-NEXT:    j .LBB1_3
+; GISEL-NEXT:    tail bar
 ; GISEL-NEXT:  .LBB1_2: # %if.else
-; GISEL-NEXT:    call bar
-; GISEL-NEXT:  .LBB1_3: # %if.then
-; GISEL-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; GISEL-NEXT:    addi sp, sp, 16
-; GISEL-NEXT:    ret
+; GISEL-NEXT:    tail bar
 entry:
   br i1 %i, label %if.then, label %if.else
 

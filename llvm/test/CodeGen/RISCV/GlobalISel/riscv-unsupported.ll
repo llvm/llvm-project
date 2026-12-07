@@ -28,3 +28,13 @@ define i128 @inline_asm_multi_reg_tied_input(i128 %x) {
   %r = call i128 asm sideeffect "/* $0 $1 */", "=&r,0"(i128 %x)
   ret i128 %r
 }
+
+declare void @vararg_callee(i32, ...)
+
+define void @musttail_vararg(i32 %x, ...) {
+; CHECK: remark: {{.*}} unable to translate instruction: call
+; CHECK-LABEL: warning: Instruction selection used fallback path for musttail_vararg
+  musttail call void (i32, ...) @vararg_callee(i32 %x, ...)
+  ret void
+}
+
