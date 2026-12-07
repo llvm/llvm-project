@@ -731,8 +731,7 @@ static mlir::Value buildDynamicCastAfterNullCheck(cir::DynamicCastOp op,
   cir::CallOp dynCastCall = cir::CallOp::create(builder, loc, dynCastFuncRef,
                                                 voidPtrTy, dynCastFuncArgs);
   // Like classic codegen, which emits a nounwind runtime call.
-  dynCastCall->setAttr(cir::CIRDialect::getNoUnwindAttrName(),
-                       builder.getUnitAttr());
+  dynCastCall.setNounwind(true);
   mlir::Value castedPtr = dynCastCall.getResult();
 
   assert(mlir::isa<cir::PointerType>(castedPtr.getType()) &&

@@ -46,23 +46,25 @@ Derived *ptr_cast(Base *b) {
 // LLVM:   %[[IS_NOT_NULL:.*]] = icmp ne ptr %[[PTR:.*]], null
 // LLVM:   br i1 %[[IS_NOT_NULL]], label %[[NOT_NULL:.*]], label %[[NULL:.*]]
 // LLVM: [[NOT_NULL]]:
-// LLVM:   %[[RESULT:.*]] = call ptr @__dynamic_cast(ptr %[[PTR]], ptr @_ZTI4Base, ptr @_ZTI7Derived, i64 0)
+// LLVM:   %[[RESULT:.*]] = call ptr @__dynamic_cast(ptr %[[PTR]], ptr @_ZTI4Base, ptr @_ZTI7Derived, i64 0) [[CALL_ATTRS:#[0-9]+]]
 // LLVM:   br label %[[DONE:.*]]
 // LLVM: [[NULL]]:
 // LLVM:   br label %[[DONE]]
 // LLVM: [[DONE]]:
 // LLVM:   %[[RET:.*]] = phi ptr [ null, %[[NULL]] ], [ %[[RESULT]], %[[NOT_NULL]] ]
+// LLVM: declare{{.*}} ptr @__dynamic_cast(ptr, ptr, ptr, i64) [[FN_ATTRS:#[0-9]+]]
 
 // OGCG: define {{.*}} @_Z8ptr_castP4Base
 // OGCG:   %[[IS_NULL:.*]] = icmp eq ptr %[[PTR:.*]], null
 // OGCG:   br i1 %[[IS_NULL]], label %[[NULL:.*]], label %[[NOT_NULL:.*]]
 // OGCG: [[NOT_NULL]]:
-// OGCG:   %[[RESULT:.*]] = call ptr @__dynamic_cast(ptr %[[PTR]], ptr @_ZTI4Base, ptr @_ZTI7Derived, i64 0)
+// OGCG:   %[[RESULT:.*]] = call ptr @__dynamic_cast(ptr %[[PTR]], ptr @_ZTI4Base, ptr @_ZTI7Derived, i64 0) [[CALL_ATTRS:#[0-9]+]]
 // OGCG:   br label %[[DONE:.*]]
 // OGCG: [[NULL]]:
 // OGCG:   br label %[[DONE]]
 // OGCG: [[DONE]]:
 // OGCG:   %[[RET:.*]] = phi ptr [ %[[RESULT]], %[[NOT_NULL]] ], [ null, %[[NULL]] ]
+// OGCG: declare{{.*}} ptr @__dynamic_cast(ptr, ptr, ptr, i64) [[FN_ATTRS:#[0-9]+]]
 
 
 Derived &ref_cast(Base &b) {
@@ -194,6 +196,9 @@ const Derived &const_ref_cast(const Base &b) {
 // OGCG:   call ptr @__dynamic_cast(ptr %{{.*}}, ptr @_ZTI4Base, ptr @_ZTI7Derived, i64 0)
 
 // The runtime function is known not to unwind, to return and to only read
+:xa
 // memory.
-// LLVM: attributes #{{[0-9]+}} = { nounwind willreturn memory(read) }
-// OGCG: attributes #{{[0-9]+}} = { nounwind willreturn memory(read) }
+// LLVM: attributes [[FN_ATTRS]] = { nounwind willreturn memory(read) }
+// LLVM: attributes [[CALL_ATTRS]] = { nounwind }
+// OGCG: attributes [[FN_ATTRS]] = { nounwind willreturn memory(read) }
+// OGCG: attributes [[CALL_ATTRS]] = { nounwind }
