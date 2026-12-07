@@ -41,17 +41,21 @@ RegisterClassInfo::RegisterClassInfo() = default;
 
 void RegisterClassInfo::runOnMachineFunction(const MachineFunction &mf,
                                              bool Rev) {
-  bool Update = false;
   MF = &mf;
 
   auto &STI = MF->getSubtarget();
+  const TargetRegisterInfo *NewTRI = STI.getRegisterInfo();
+  unsigned NumPSets = NewTRI->getNumRegPressureSets();
+  bool TRIChanged = NewTRI != TRI;
+  if (TRIChanged) {
+    TRI = NewTRI;
+    PSetLimits.reset(new unsigned[NumPSets]);
+  }
 
-  // Allocate new array the first time we see a new target.
-  if (STI.getRegisterInfo() != TRI || Reverse != Rev) {
+  bool Update = TRIChanged || Reverse != Rev;
+  if (Update) {
     Reverse = Rev;
-    TRI = STI.getRegisterInfo();
     RegClass.reset(new RCInfo[TRI->getNumRegClasses()]);
-    Update = true;
   }
 
   // Test if CSRs have changed from the previous function.
@@ -110,13 +114,9 @@ void RegisterClassInfo::runOnMachineFunction(const MachineFunction &mf,
     Reserved = RR;
   }
 
-  unsigned NumPSets = TRI->getNumRegPressureSets();
-
   // Invalidate cached register class information from the previous function.
-  if (Update) {
-    PSetLimits.reset(new unsigned[NumPSets]);
+  if (Update)
     ++Tag;
-  }
 
   // Target pressure limits may depend on function-specific state that is not
   // reflected in the register class information above. Always invalidate these
