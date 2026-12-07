@@ -2883,12 +2883,6 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
     return S.Diag(PtrArg->getExprLoc(), diag::err_attribute_invalid_vector_type)
            << PointeeTy;
 
-  if (const auto *BIT = PointeeTy->getAs<BitIntType>();
-      BIT && !llvm::isPowerOf2_32(BIT->getNumBits()))
-    return S.Diag(PtrArg->getExprLoc(),
-                  diag::err_attribute_invalid_bitint_vector_type)
-           << /* vector */ false;
-
   return false;
 }
 
