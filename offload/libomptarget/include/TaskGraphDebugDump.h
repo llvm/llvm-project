@@ -72,6 +72,8 @@ class TaskGraphDebugDump {
          << ", size: " << M->Size;
       dumpCopy("in", M->In);
       dumpCopy("out", M->Out);
+      if (M->OwnsBorrowedOut)
+        OS << ", owns-borrowed-out";
       if (M->Always)
         OS << ", always";
       OS << ")\n";

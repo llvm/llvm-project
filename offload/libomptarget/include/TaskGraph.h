@@ -239,6 +239,7 @@ public:
 
   TaskGraphCopyTy In;
   TaskGraphCopyTy Out;
+  bool OwnsBorrowedOut = false;
   bool Always = false;
 
   static bool classof(const TaskGraphArgBaseTy *A) {
@@ -431,14 +432,33 @@ private:
   /// The graph created this replay's mapping of the range, so the graph
   /// performs the range's implicit transfers and removes the mapping again.
   /// False means the range was already mapped when the replay began, and the
-  /// transfers and the lifetime belong to whoever mapped it.
+  /// transfers and the lifetime belong to whoever mapped it, unless the graph
+  /// drops its last reference (DropsLast).
   bool PlanInserted = false;
+
+  /// The range was already mapped when the replay began, and the reference the
+  /// graph's exit-data maps drop is that mapping's last, so the graph removes
+  /// the mapping and performs the copy out it implies.
+  bool DropsLast = false;
+
+  /// The graph's enter-data and exit-data maps' net effect on the range's
+  /// reference count: +1 for each enter and -1 for each exit, not counting a
+  /// struct member's map, which shares its struct's reference.  See persists()
+  /// and releases().
+  int32_t RefDelta = 0;
 
   /// Some leaf may bring the range into the device data environment: an
   /// enter-data map or a `target` region's map.  A range named only by
   /// `target update` is never created by the graph; its transfers are switched
   /// off while it is absent.
   bool MayCreate = false;
+
+  /// An exit-data map named the range with `delete`.
+  bool Deleted = false;
+
+  /// Some map naming the range carried `ompx_hold`, so the reference an
+  /// unbalanced graph leaves behind goes on the hold count.  Unrelated to Held.
+  bool Holds = false;
 
   /// The device uses the host memory directly this replay, under unified
   /// shared memory or automatic zero-copy, so there is nothing to copy.
@@ -447,6 +467,13 @@ private:
   /// The graph holds a hold reference on the range's mapping until the replay
   /// ends, so the mapping cannot be removed while the graph uses it.
   bool Held = false;
+
+  /// A mapping the graph creates for the range outlives the replay, as one
+  /// made by an unbalanced `target enter data` does.
+  bool persists() const { return RefDelta > 0 && !Deleted; }
+  /// The replay ends one reference down on the mapping it found, as an
+  /// unbalanced `target exit data` does.
+  bool releases() const { return RefDelta < 0; }
 };
 
 llvm::ArrayRef<TaskGraphArgSlotTy> TaskGraphNode::argPlan() const {

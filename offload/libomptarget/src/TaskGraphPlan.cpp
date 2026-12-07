@@ -52,8 +52,13 @@ private:
     /// region and gives it back, so one map both creates the mapping and
     /// removes it.
     Balanced,
-    /// A map of no extent, which only looks memory up.  The reference count
-    /// is not its business.
+    /// `target enter data`: takes a reference and keeps it.
+    Enter,
+    /// `target exit data`: gives one back.
+    Exit,
+    /// `target update`, or a map naming a region the graph does not map itself.
+    /// It copies explicitly or not at all, and either way the count is not its
+    /// business.
     Lookup,
   };
 
@@ -256,6 +261,21 @@ void TaskGraphPlanner::reportUnresolvable(DeviceTy &Device,
            << Range.HostBegin << ", " << endOf(Range) << ")";
 }
 
+/// The direction a data leaf transfers an argument in.  A `target data` region
+/// records its enter and exit actions with one shared map array, so a `tofrom`
+/// map asks for both directions on both; the enter action only copies in and
+/// the exit action only copies out.  A map naming neither direction, such as
+/// `alloc` or `release`, transfers nothing.
+static mt::TransferDir directionFor(const TaskGraphTargetDataNode *DataNode,
+                                    int64_t ArgType) {
+  mt::TransferDir Dir = mt::transferDir(ArgType);
+  if (isa<TaskGraphTargetEnterDataNode>(DataNode))
+    return mt::isTo(ArgType) ? mt::TransferDir::H2D : mt::TransferDir::None;
+  if (isa<TaskGraphTargetExitDataNode>(DataNode))
+    return mt::isFrom(ArgType) ? mt::TransferDir::D2H : mt::TransferDir::None;
+  return Dir;
+}
+
 /// Where a leaf's argument \p Arg currently begins, after relocation.
 static char *argBegin(TaskGraphNode *Node, uint32_t Arg) {
   if (auto *TargetNode = dyn_cast<TaskGraphTargetNode>(Node))
@@ -305,7 +325,13 @@ TaskGraphPlanner::containingRange(MutableArrayRef<TaskGraphRangeTy> Ranges,
 /// that merely abut stay apart, as separate mappings would.
 void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
   TaskGraphRangeTy Merged;
-  Merged.MayCreate = C.Kind == ClaimKindTy::Balanced;
+  Merged.RefDelta = C.Kind == ClaimKindTy::Enter  ? 1
+                    : C.Kind == ClaimKindTy::Exit ? -1
+                                                  : 0;
+  Merged.MayCreate =
+      C.Kind == ClaimKindTy::Balanced || C.Kind == ClaimKindTy::Enter;
+  Merged.Deleted = mt::isDelete(C.ArgType);
+  Merged.Holds = mt::isOmpxHold(C.ArgType);
 
   char *Lo = C.Begin;
   char *Hi = C.Begin + C.Size;
@@ -321,7 +347,10 @@ void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
     const TaskGraphRangeTy &R = It->second;
     Lo = std::min(Lo, R.begin());
     Hi = std::max(Hi, R.end());
+    Merged.RefDelta += R.RefDelta;
     Merged.MayCreate |= R.MayCreate;
+    Merged.Deleted |= R.Deleted;
+    Merged.Holds |= R.Holds;
     It = Ranges.erase(It);
   }
   Merged.HostBegin = Lo;
@@ -336,7 +365,9 @@ void *TaskGraphPlanner::allocateRangeStorage(DeviceTy &Device,
 }
 
 /// Publish \p Storage as the mapping of \p Range, found absent under
-/// \p HDTTMap, holding the graph's hold reference.
+/// \p HDTTMap, holding the graph's hold reference.  A range the graph leaves
+/// mapped also gets the reference an unbalanced `target enter data` leaves: on
+/// the hold count under `ompx_hold`, and on the dynamic count otherwise.
 bool TaskGraphPlanner::publishRange(DeviceTy &Device,
                                     MappingInfoTy::HDTTMapAccessorTy &HDTTMap,
                                     const TaskGraphRangeTy &Range,
@@ -348,6 +379,8 @@ bool TaskGraphPlanner::publishRange(DeviceTy &Device,
       /*TgtPtrBegin=*/Tgt, /*UseHoldRefCount=*/true, /*HstPtrName=*/nullptr);
   if (!Entry)
     return false;
+  if (Range.persists())
+    Entry->incRefCount(/*UseHoldRefCount=*/Range.Holds);
   return true;
 }
 
@@ -368,6 +401,7 @@ bool TaskGraphPlanner::acquireRange(DeviceTy &Device, TaskGraphRangeTy &Range,
   Address = nullptr;
   Inserted = false;
   HostResident = false;
+  Range.DropsLast = false;
 
   const int64_t Size = static_cast<int64_t>(Range.Size);
 
@@ -380,6 +414,11 @@ bool TaskGraphPlanner::acquireRange(DeviceTy &Device, TaskGraphRangeTy &Range,
 
   if (LR.Flags.IsContained) {
     HostDataToTargetTy *Entry = LR.TPR.getEntry();
+    // The graph drops one reference to a mapping it found, which removes it
+    // only if it is the last -- and one with a hold reference is not removed
+    // by a dynamic one at all.
+    Range.DropsLast = Range.releases() && Entry->getHoldRefCount() == 0 &&
+                      Entry->getDynRefCount() == 1;
     Entry->incRefCount(/*UseHoldRefCount=*/true);
     Address = reinterpret_cast<void *>(
         Entry->TgtPtrBegin +
@@ -486,7 +525,23 @@ void TaskGraphPlanner::releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range) {
   // reference, which was its only reference.
   releaseReference(Device, Range, /*UseHoldRefCount=*/true,
                    /*ForceDelete=*/false,
-                   /*MayRemove=*/Range.PlanInserted);
+                   /*MayRemove=*/Range.PlanInserted && !Range.persists());
+
+  // `delete` acts on the dynamic count, which `ompx_hold` survives, so it is a
+  // separate release.
+  if (Range.Deleted) {
+    releaseReference(Device, Range, /*UseHoldRefCount=*/false,
+                     /*ForceDelete=*/true, /*MayRemove=*/true);
+    Range.PlanInserted = false;
+    return;
+  }
+
+  // An unbalanced exit-data map drops a reference the graph did not take, on a
+  // mapping the graph found rather than made.
+  if (Range.releases() && !Range.PlanInserted)
+    releaseReference(Device, Range, /*UseHoldRefCount=*/false,
+                     /*ForceDelete=*/false, /*MayRemove=*/true);
+
   Range.PlanInserted = false;
 }
 
@@ -679,14 +734,34 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
     TaskGraphNode *Node = Graph.leaves()[L];
     MutableArrayRef<TaskGraphArgSlotTy> Args = argsOf(Node);
 
-    // Nothing in the plan performs a data-mapping construct yet.
-    if (isa<TaskGraphTargetDataNode>(Node)) {
-      INFO(OMP_INFOTYPE_ALL, Device.DeviceID,
-           "taskgraph %" PRIu64 " replays on the host: leaf %" PRIu32
-           " is a data-mapping construct, which the graph cannot lower onto "
-           "the device\n",
-           static_cast<uint64_t>(Graph.GraphId), L);
-      return false;
+    if (auto *DataNode = dyn_cast<TaskGraphTargetDataNode>(Node)) {
+      // `target update` transfers whoever mapped the region; enter and exit
+      // maps transfer only on the reference-count change that owns the copy.
+      const bool IsUpdate = isa<TaskGraphTargetUpdateDataNode>(DataNode);
+      const bool IsEnter = isa<TaskGraphTargetEnterDataNode>(DataNode);
+      const bool IsExit = isa<TaskGraphTargetExitDataNode>(DataNode);
+      for (int32_t I = 0; I < DataNode->ArgNum; ++I) {
+        const int64_t ArgType = DataNode->ArgTypes[I];
+        // A data leaf has no kernel to hand privatised storage to, so the
+        // runtime's data paths skip these entries too.
+        if (mt::isLiteral(ArgType) || isPrivatised(ArgType))
+          continue;
+        if (const char *Why = whyNotYetSupported(ArgType))
+          return decline(L, I, DataNode->Args[I], Why);
+        if (const char *Why = whyUnlowerable(
+                ArgType,
+                DataNode->ArgMappers ? DataNode->ArgMappers[I] : nullptr))
+          return decline(L, I, DataNode->Args[I], Why);
+        auto &M =
+            noteClaim(Args, I, DataNode->Args[I],
+                      static_cast<uint64_t>(DataNode->ArgSizes[I]), ArgType,
+                      IsEnter  ? ClaimKindTy::Enter
+                      : IsExit ? ClaimKindTy::Exit
+                               : ClaimKindTy::Lookup);
+        noteCopies(M, directionFor(DataNode, ArgType));
+        M.Always = IsUpdate || mt::isAlways(ArgType);
+      }
+      continue;
     }
 
     auto *TargetNode = cast<TaskGraphTargetNode>(Node);
@@ -757,11 +832,15 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
 
   // Decide which map over each range performs its implicit copies.  Outside a
   // graph a map copies in on the reference-count increment that creates the
-  // mapping and out on the decrement that removes it.  Walk the recorded maps
-  // in order with a simulated count starting at zero; a range the graph did not
-  // create is borrowed, and its implicit copies are switched off per replay
-  // instead.
+  // mapping and out on the decrement that removes it, so `target enter data
+  // map(alloc:)` followed by a `target` region mapping the same data `tofrom`
+  // copies in neither direction.  Walk the recorded maps in order with a
+  // simulated count starting at zero; a range the graph did not create is
+  // borrowed, and its implicit copies are switched off per replay instead --
+  // except the copy out of an exit that drops the borrowed mapping's last
+  // reference, which a replay can only tell once it finds the mapping.
   SmallVector<int32_t, 8> Count(Plan.Ranges.size(), 0);
+  SmallVector<bool, 8> Borrowed(Plan.Ranges.size(), false);
   for (const ClaimTy &C : Claims) {
     auto *Arg = cast<TaskGraphMappedArgTy>(&C.Arg->get());
     int32_t &N = Count[Arg->Range->Id];
@@ -772,6 +851,18 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
         Arg->In.Perimeter = true;
       if (--N == 0)
         Arg->Out.Perimeter = true;
+      break;
+    case ClaimKindTy::Enter:
+      if (++N == 1)
+        Arg->In.Perimeter = true;
+      break;
+    case ClaimKindTy::Exit:
+      // The copy-out happens on the decrement to zero.
+      if (N == 1)
+        Arg->Out.Perimeter = true;
+      else if (N == 0 && !Borrowed[Arg->Range->Id])
+        Arg->OwnsBorrowedOut = Borrowed[Arg->Range->Id] = true;
+      N = std::max(0, N - 1);
       break;
     case ClaimKindTy::Lookup:
       break;
@@ -814,7 +905,8 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
           const bool Forced =
               (M->In.Requested || M->Out.Requested) && M->Always;
           const bool OwnsIn = M->In.Requested && M->In.Perimeter;
-          const bool OwnsOut = M->Out.Requested && M->Out.Perimeter;
+          const bool OwnsOut =
+              M->Out.Requested && (M->Out.Perimeter || M->OwnsBorrowedOut);
           Use.Copies |= Forced || OwnsIn || OwnsOut;
           Use.OwnsIn |= OwnsIn;
           Use.Writes |= Forced || OwnsOut;
@@ -913,8 +1005,12 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
   }
 
   // An implicit transfer runs only if the graph created this replay's mapping
-  // (PlanInserted) and this map is the one whose count change performs it.
-  // `always` transfers regardless.  A host-resident range has nothing to copy.
+  // (PlanInserted) and this map is the one whose count change performs it
+  // (OwnsIn or OwnsOut), or the graph removes a mapping it found (DropsLast)
+  // and this is the exit that drops it (OwnsBorrowedOut).  `always` and
+  // `target update` transfer regardless.  A host-resident range has nothing to
+  // copy.  A toggle is reported when the resulting enablement changes, not
+  // when its inputs do.
   for (TaskGraphArgSlotTy &S : Plan.Args) {
     if (auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
       const TaskGraphRangeTy &Range = *M->Range;
@@ -926,7 +1022,9 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
       };
       enable(M->In.Requested, Range.PlanInserted && M->In.Perimeter,
              M->In.Enabled);
-      enable(M->Out.Requested, Range.PlanInserted && M->Out.Perimeter,
+      enable(M->Out.Requested,
+             (Range.PlanInserted && M->Out.Perimeter) ||
+                 (Range.DropsLast && M->OwnsBorrowedOut),
              M->Out.Enabled);
     }
   }
