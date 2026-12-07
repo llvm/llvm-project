@@ -2010,7 +2010,12 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
           if (isVectorIntrinsicWithScalarOpAtArg(IID, OpNo, /*TTI=*/nullptr))
             continue;
           APInt OpPoisonElts(VWidth, 0);
-          simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts);
+          if (II->paramHasAttr(OpNo, Attribute::NoUndef))
+            // noundef attribute is treated as if all lanes are demanded,
+            // otherwise poison might be introduced.
+            simplifyAndSetOp(II, OpNo, EltMask, OpPoisonElts);
+          else
+            simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts);
           PoisonEltsAcc |= OpPoisonElts;
         }
         // A result lane is poison if any operand lane is poison, but only for

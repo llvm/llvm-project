@@ -1377,7 +1377,7 @@ define <4 x i1> @is_fpclass_undemanded_elt(<4 x float> %a, float %x) {
 ; negative test: noundef blocks undemanded lane -> poison
 define i32 @smax_noundef_const_operand(<4 x i32> %a0) {
 ; CHECK-LABEL: @smax_noundef_const_operand(
-; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> noundef <i32 31, i32 poison, i32 poison, i32 poison>)
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> noundef splat (i32 31))
 ; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
@@ -1390,7 +1390,8 @@ define i32 @smax_noundef_const_operand(<4 x i32> %a0) {
 ; negative test: noundef blocks undemanded lane -> poison
 define i32 @smax_noundef_insert_extract_operand(<4 x i32> %a0, <4 x i32> %x) {
 ; CHECK-LABEL: @smax_noundef_insert_extract_operand(
-; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> noundef [[X:%.*]])
+; CHECK-NEXT:    [[X:%.*]] = shufflevector <4 x i32> [[X1:%.*]], <4 x i32> <i32 poison, i32 31, i32 31, i32 31>, <4 x i32> <i32 0, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> noundef [[X]])
 ; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
 ; CHECK-NEXT:    ret i32 [[E]]
 ;
