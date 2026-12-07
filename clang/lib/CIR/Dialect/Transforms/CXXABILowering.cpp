@@ -23,7 +23,6 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/TypeSwitch.h"
 
