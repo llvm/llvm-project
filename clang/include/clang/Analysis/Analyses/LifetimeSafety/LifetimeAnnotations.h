@@ -61,12 +61,15 @@ getImplicitObjectParamLifetimeBoundAttr(const FunctionDecl *FD);
 
 /// Returns true if the implicit object parameter (this) should be considered
 /// lifetimebound, either due to an explicit lifetimebound attribute on the
-/// method or because it's a normal assignment operator.
+/// method, because it's a normal assignment operator, or because the method
+/// is a [[clang::coro_lifetimebound]] call (see isCoroLifetimeBoundCall()).
 bool implicitObjectParamIsLifetimeBound(const FunctionDecl *FD);
 
 /// Returns true if \p PVD should be considered lifetimebound, either due to an
-/// explicit lifetimebound attribute or because it is a constructor parameter
-/// marked `lifetime_capture_by(this)`, which has the same meaning.
+/// explicit lifetimebound attribute, because it is a parameter of a
+/// [[clang::coro_lifetimebound]] call (see isCoroLifetimeBoundCall()), or
+/// because it is a constructor parameter marked `lifetime_capture_by(this)`,
+/// which has the same meaning.
 bool paramIsLifetimeBound(const ParmVarDecl &PVD);
 
 /// Check if a function has a lifetime_capture_by attribute on its declaration
@@ -138,6 +141,15 @@ bool isGslPointerType(QualType QT);
 // Tells whether the type is annotated with [[gsl::Owner]].
 bool isGslOwnerType(QualType QT);
 bool isGslOwnerType(const CXXRecordDecl *RD);
+
+// Tells whether the type is a coroutine return type annotated with both
+// [[clang::coro_return_type]] and [[clang::coro_lifetimebound]].
+bool isCoroLifetimeBoundType(QualType QT);
+
+// Returns true if calls to \p FD return a [[clang::coro_return_type,
+// clang::coro_lifetimebound]] type and \p FD is not annotated with
+// [[clang::coro_disable_lifetimebound]].
+bool isCoroLifetimeBoundCall(const FunctionDecl *FD);
 
 // Tells whether the given constructor belongs to an Owner type and the
 // parameter is of pointer type. This is useful to disable inference on owning

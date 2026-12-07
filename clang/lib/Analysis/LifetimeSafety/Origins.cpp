@@ -137,7 +137,8 @@ private:
 } // namespace
 
 bool OriginManager::hasOrigins(QualType QT, bool IntrinsicOnly) const {
-  if (QT->isPointerOrReferenceType() || isGslPointerType(QT))
+  if (QT->isPointerOrReferenceType() || isGslPointerType(QT) ||
+      isCoroLifetimeBoundType(QT))
     return true;
   if (!IntrinsicOnly &&
       LifetimeAnnotatedOriginTypes.contains(QT.getCanonicalType().getTypePtr()))
