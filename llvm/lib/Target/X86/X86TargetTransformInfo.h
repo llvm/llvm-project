@@ -58,6 +58,11 @@ public:
   TypeSize
   getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const override;
   unsigned getLoadStoreVecRegBitWidth(unsigned AS) const override;
+  bool shouldMaximizeVectorBandwidth(TargetTransformInfo::VectorKind K,
+                                     Type *ElementTy) const override {
+    // Widening i1 masks to fill a register only adds packing and unpacking.
+    return !(ElementTy && ElementTy->isIntegerTy(1));
+  }
   unsigned getMaxInterleaveFactor(ElementCount VF,
                                   bool HasUnorderedReductions) const override;
   InstructionCost getArithmeticInstrCost(

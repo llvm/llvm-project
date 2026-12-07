@@ -52,7 +52,7 @@ define void @test_consecutive_store(ptr, ptr, ptr nocapture) {
 ;       p[i][y] = (int*) (1 + q[i]);
 ;     }
 ; CHECK: test_nonconsecutive_store
-; CHECK: LV: The smallest and widest types: 16 / 64 bits (smallest type for maximizing bandwidth: 64 bits)
+; CHECK: LV: The smallest and widest types: 16 / 64 bits (smallest type for maximizing bandwidth: 16 bits)
 ; CHECK: LV: Selecting VF: 1
 define void @test_nonconsecutive_store() {
   br label %1
@@ -95,8 +95,8 @@ define void @test_nonconsecutive_store() {
 ;; Now we check the same rules for loads. We should take consecutive loads of
 ;; pointer types into account.
 ; CHECK: test_consecutive_ptr_load
-; CHECK: LV: The smallest and widest types: 8 / 64 bits (smallest type for maximizing bandwidth: 64 bits)
-; CHECK: LV: Selecting VF: 4
+; CHECK: LV: The smallest and widest types: 8 / 64 bits (smallest type for maximizing bandwidth: 8 bits)
+; CHECK: LV: Selecting VF: 16
 define i8 @test_consecutive_ptr_load() readonly {
   br label %1
 
@@ -120,8 +120,8 @@ define i8 @test_consecutive_ptr_load() readonly {
 
 ;; However, we should not take unconsecutive loads of pointers into account.
 ; CHECK: test_nonconsecutive_ptr_load
-; CHECK: LV: The smallest and widest types: 16 / 64 bits (smallest type for maximizing bandwidth: 64 bits)
-; CHECK: LV: Selecting VF: 1
+; CHECK: LV: The smallest and widest types: 16 / 64 bits (smallest type for maximizing bandwidth: 16 bits)
+; CHECK: LV: Selecting VF: 16
 define void @test_nonconsecutive_ptr_load() {
   br label %1
 
