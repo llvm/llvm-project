@@ -180,24 +180,23 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     index += 2;
   }
 
+  if (spirv::bitEnumContainsAll(attr.getValue(),
+                                spirv::ImageOperands::SignExtend |
+                                    spirv::ImageOperands::ZeroExtend))
+    return imageOp->emitError(
+        "it is invalid to set both the sign extend and zero extend operands");
+
   if (spirv::bitEnumContainsAny(attr.getValue(),
                                 spirv::ImageOperands::SignExtend |
                                     spirv::ImageOperands::ZeroExtend)) {
-    if (spirv::bitEnumContainsAll(attr.getValue(),
-                                  spirv::ImageOperands::SignExtend |
-                                      spirv::ImageOperands::ZeroExtend))
-      return imageOp->emitError(
-          "it is invalid to set both the sign extend and zero extend operands");
-
     mlir::Type texelValueTy;
     // TODO : Support sparse images when the relevant ops are added. Per spec
     // "for sparse images, the texel value type is the second member of the
     // result type."
-    if (auto imgWriteOp = dyn_cast<spirv::ImageWriteOp>(imageOp)) {
+    if (auto imgWriteOp = dyn_cast<spirv::ImageWriteOp>(imageOp))
       texelValueTy = imgWriteOp.getTexel().getType();
-    } else {
+    else
       texelValueTy = imageOp->getResult(0).getType();
-    }
 
     mlir::Type elemTy = texelValueTy;
     if (auto vecTy = dyn_cast<mlir::VectorType>(texelValueTy))
