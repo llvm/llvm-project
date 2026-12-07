@@ -9,21 +9,13 @@ define i32 @chain(ptr %a, i32 %idx) {
 ; CHECK-LABEL: define i32 @chain(
 ; CHECK-SAME: ptr [[A:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 0
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S2]]
-; CHECK-NEXT:    [[TMP5:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S0]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[IDX_FR]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq <4 x i32> [[TMP2]], <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP3]], <4 x i32> [[TMP0]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
 ; CHECK-NEXT:    ret i32 [[TMP5]]
 ;
 entry:
@@ -49,21 +41,12 @@ define i32 @chain_noundef(ptr %a, i32 noundef %idx) {
 ; CHECK-LABEL: define i32 @chain_noundef(
 ; CHECK-SAME: ptr [[A:%.*]], i32 noundef [[IDX:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 0
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S2]]
-; CHECK-NEXT:    [[TMP5:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S0]]
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[IDX]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP1]], <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr [[A]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i32> [[TMP3]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
 ; CHECK-NEXT:    ret i32 [[TMP5]]
 ;
 entry:
@@ -89,25 +72,17 @@ define i32 @chain_leftover(ptr %a, i32 %idx) {
 ; CHECK-LABEL: define i32 @chain_leftover(
 ; CHECK-SAME: ptr [[A:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
 ; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 16
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[V4:%.*]] = load i32, ptr [[P4]], align 4
 ; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[C4:%.*]] = icmp eq i32 [[IDX]], 4
-; CHECK-NEXT:    [[S4:%.*]] = select i1 [[C4]], i32 [[V4]], i32 0
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 [[S4]]
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S2]]
-; CHECK-NEXT:    [[OP_RDX:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[IDX_FR]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq <4 x i32> [[TMP2]], <i32 1, i32 2, i32 3, i32 4>
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P1]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP3]], <4 x i32> [[TMP0]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
+; CHECK-NEXT:    [[OP_RDX:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[TMP5]]
 ; CHECK-NEXT:    ret i32 [[OP_RDX]]
 ;
 entry:
@@ -137,22 +112,13 @@ define i32 @or_root(ptr %a, i32 %idx) {
 ; CHECK-LABEL: define i32 @or_root(
 ; CHECK-SAME: ptr [[A:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 0
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 0
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S0]]
-; CHECK-NEXT:    [[TMP5:%.*]] = or i32 [[S1]], [[S2]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[IDX_FR]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq <4 x i32> [[TMP2]], <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP3]], <4 x i32> [[TMP0]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
 ; CHECK-NEXT:    ret i32 [[TMP5]]
 ;
 entry:
@@ -456,9 +422,10 @@ define i32 @true_value_in_other_group(ptr %a, i32 noundef %idx, i32 %y, i32 %m) 
 ; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
 ; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0
-; CHECK-NEXT:    [[OP_RDX1:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP0]])
-; CHECK-NEXT:    [[OP_RDX:%.*]] = or i32 [[TMP1]], [[M]]
+; CHECK-NEXT:    [[TMP2:%.*]] = select i1 [[C0]], i32 [[V0]], i32 0
+; CHECK-NEXT:    [[OP_RDX:%.*]] = or i32 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[OP_RDX1:%.*]] = or i32 [[S1]], [[M]]
 ; CHECK-NEXT:    [[OP_RDX2:%.*]] = or i32 [[OP_RDX]], [[OP_RDX1]]
 ; CHECK-NEXT:    ret i32 [[OP_RDX2]]
 ;
@@ -515,14 +482,15 @@ define i32 @not_merged_with_other_group(ptr %p, i32 noundef %idx, i32 %y, i1 %b0
 ; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
 ; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[C0]], i32 [[W0]], i32 [[S1]]
 ; CHECK-NEXT:    [[T0:%.*]] = select i1 [[B0]], i32 [[W0]], i32 5
 ; CHECK-NEXT:    [[T1:%.*]] = select i1 [[B1]], i32 [[W1]], i32 6
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP1]])
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[C0]], i32 [[W0]], i32 0
 ; CHECK-NEXT:    [[OP_RDX:%.*]] = or i32 [[TMP2]], [[T0]]
 ; CHECK-NEXT:    [[OP_RDX1:%.*]] = or i32 [[T1]], [[TMP3]]
 ; CHECK-NEXT:    [[OP_RDX3:%.*]] = or i32 [[OP_RDX]], [[OP_RDX1]]
-; CHECK-NEXT:    ret i32 [[OP_RDX3]]
+; CHECK-NEXT:    [[OP_RDX4:%.*]] = or i32 [[OP_RDX3]], [[S1]]
+; CHECK-NEXT:    ret i32 [[OP_RDX4]]
 ;
 entry:
   %p1 = getelementptr inbounds nuw i8, ptr %p, i64 4
@@ -560,14 +528,15 @@ define i32 @linear_not_merged_with_other_group(ptr %p, i32 noundef %idx, i32 %y,
 ; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
 ; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[Y]], i32 0
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[C0]], i32 [[W0]], i32 [[S1]]
 ; CHECK-NEXT:    [[T0:%.*]] = select i1 [[B0]], i32 [[W0]], i32 5
 ; CHECK-NEXT:    [[T1:%.*]] = select i1 [[B1]], i32 [[W1]], i32 6
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP1]])
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[C0]], i32 [[W0]], i32 0
 ; CHECK-NEXT:    [[OP_RDX:%.*]] = or i32 [[TMP2]], [[TMP3]]
-; CHECK-NEXT:    [[OP_RDX1:%.*]] = or i32 [[T0]], [[T1]]
+; CHECK-NEXT:    [[OP_RDX1:%.*]] = or i32 [[S1]], [[T0]]
 ; CHECK-NEXT:    [[OP_RDX3:%.*]] = or i32 [[OP_RDX]], [[OP_RDX1]]
-; CHECK-NEXT:    ret i32 [[OP_RDX3]]
+; CHECK-NEXT:    [[OP_RDX4:%.*]] = or i32 [[OP_RDX3]], [[T1]]
+; CHECK-NEXT:    ret i32 [[OP_RDX4]]
 ;
 entry:
   %p1 = getelementptr inbounds nuw i8, ptr %p, i64 4
@@ -602,40 +571,14 @@ define i32 @not_merged_with_zext_group(ptr %p, ptr %q, i32 noundef %idx) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[Q]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = trunc <8 x i8> [[TMP0]] to <8 x i1>
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 12
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 16
-; CHECK-NEXT:    [[V4:%.*]] = load i32, ptr [[P4]], align 4
-; CHECK-NEXT:    [[C4:%.*]] = icmp eq i32 [[IDX]], 4
-; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 20
-; CHECK-NEXT:    [[V5:%.*]] = load i32, ptr [[P5]], align 4
-; CHECK-NEXT:    [[C5:%.*]] = icmp eq i32 [[IDX]], 5
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 24
-; CHECK-NEXT:    [[V6:%.*]] = load i32, ptr [[P6]], align 4
-; CHECK-NEXT:    [[C6:%.*]] = icmp eq i32 [[IDX]], 6
-; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 28
-; CHECK-NEXT:    [[V7:%.*]] = load i32, ptr [[P7]], align 4
-; CHECK-NEXT:    [[C7:%.*]] = icmp eq i32 [[IDX]], 7
-; CHECK-NEXT:    [[S7:%.*]] = select i1 [[C7]], i32 [[V7]], i32 0
-; CHECK-NEXT:    [[S6:%.*]] = select i1 [[C6]], i32 [[V6]], i32 [[S7]]
-; CHECK-NEXT:    [[S5:%.*]] = select i1 [[C5]], i32 [[V5]], i32 [[S6]]
-; CHECK-NEXT:    [[S4:%.*]] = select i1 [[C4]], i32 [[V4]], i32 [[S5]]
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 [[S4]]
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S2]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <8 x i32> poison, i32 [[IDX]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <8 x i32> [[TMP2]], <8 x i32> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq <8 x i32> [[TMP3]], <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP6:%.*]] = select <8 x i1> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP7:%.*]] = zext <8 x i1> [[TMP1]] to <8 x i32>
-; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[TMP7]])
-; CHECK-NEXT:    [[TMP8:%.*]] = or i32 [[TMP3]], [[S0]]
+; CHECK-NEXT:    [[RDX_OP:%.*]] = or <8 x i32> [[TMP7]], [[TMP6]]
+; CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[RDX_OP]])
 ; CHECK-NEXT:    ret i32 [[TMP8]]
 ;
 entry:
@@ -716,21 +659,13 @@ define i32 @shared_cond_two_chains(ptr %a, i32 %idx) {
 ; CHECK-LABEL: define i32 @shared_cond_two_chains(
 ; CHECK-SAME: ptr [[A:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[SHARED:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 0
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[SHARED]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 0
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[SHARED]], i32 [[V1]], i32 [[S0]]
-; CHECK-NEXT:    [[TMP5:%.*]] = or i32 [[S1]], [[S2]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[IDX_FR]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP1]], <i32 0, i32 1, i32 1, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr [[A]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i32> [[TMP3]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
 ; CHECK-NEXT:    ret i32 [[TMP5]]
 ;
 entry:
@@ -798,23 +733,15 @@ define i32 @root_cond_extra_use_noundef(ptr %a, i32 noundef %idx, ptr %q) {
 ; CHECK-LABEL: define i32 @root_cond_extra_use_noundef(
 ; CHECK-SAME: ptr [[A:%.*]], i32 noundef [[IDX:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[IDX]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP1]], <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
 ; CHECK-NEXT:    [[Z:%.*]] = zext i1 [[C1]] to i32
 ; CHECK-NEXT:    store i32 [[Z]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 0
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S2]]
-; CHECK-NEXT:    [[TMP5:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S0]]
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i32> [[TMP3]], <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
 ; CHECK-NEXT:    ret i32 [[TMP5]]
 ;
 entry:
@@ -842,42 +769,19 @@ define i32 @inner_link_extra_use_noundef(ptr %a, i32 noundef %idx, ptr %q) {
 ; CHECK-LABEL: define i32 @inner_link_extra_use_noundef(
 ; CHECK-SAME: ptr [[A:%.*]], i32 noundef [[IDX:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 16
-; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 20
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 24
-; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 28
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 32
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[V4:%.*]] = load i32, ptr [[P4]], align 4
-; CHECK-NEXT:    [[V5:%.*]] = load i32, ptr [[P5]], align 4
-; CHECK-NEXT:    [[V6:%.*]] = load i32, ptr [[P6]], align 4
-; CHECK-NEXT:    [[V7:%.*]] = load i32, ptr [[P7]], align 4
 ; CHECK-NEXT:    [[V8:%.*]] = load i32, ptr [[P8]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
-; CHECK-NEXT:    [[C4:%.*]] = icmp eq i32 [[IDX]], 4
-; CHECK-NEXT:    [[C5:%.*]] = icmp eq i32 [[IDX]], 5
-; CHECK-NEXT:    [[C6:%.*]] = icmp eq i32 [[IDX]], 6
-; CHECK-NEXT:    [[C7:%.*]] = icmp eq i32 [[IDX]], 7
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <8 x i32> poison, i32 [[IDX]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i32> [[TMP0]], <8 x i32> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <8 x i32> [[TMP1]], <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    [[C8:%.*]] = icmp eq i32 [[IDX]], 8
 ; CHECK-NEXT:    [[S8:%.*]] = select i1 [[C8]], i32 [[V8]], i32 0
-; CHECK-NEXT:    [[TMP6:%.*]] = select i1 [[C7]], i32 [[V7]], i32 [[S8]]
+; CHECK-NEXT:    [[TMP3:%.*]] = load <8 x i32>, ptr [[A]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <8 x i32> <i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 poison>, i32 [[S8]], i64 7
+; CHECK-NEXT:    [[TMP5:%.*]] = select <8 x i1> [[TMP2]], <8 x i32> [[TMP3]], <8 x i32> [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <8 x i32> [[TMP5]], i64 7
 ; CHECK-NEXT:    store i32 [[TMP6]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[S6:%.*]] = select i1 [[C6]], i32 [[V6]], i32 [[TMP6]]
-; CHECK-NEXT:    [[S5:%.*]] = select i1 [[C5]], i32 [[V5]], i32 [[S6]]
-; CHECK-NEXT:    [[S4:%.*]] = select i1 [[C4]], i32 [[V4]], i32 [[S5]]
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 [[S4]]
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S2]]
-; CHECK-NEXT:    [[TMP7:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S1]]
+; CHECK-NEXT:    [[TMP7:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[TMP5]])
 ; CHECK-NEXT:    ret i32 [[TMP7]]
 ;
 entry:
@@ -924,62 +828,26 @@ define i64 @extracted_fields_size2_unfrozen(ptr %a, ptr %b, i16 %src) {
 ; CHECK-LABEL: define i64 @extracted_fields_size2_unfrozen(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i16 [[SRC:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 16
-; CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 24
-; CHECK-NEXT:    [[A4:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 32
-; CHECK-NEXT:    [[A5:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 40
-; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
-; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 16
-; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 24
-; CHECK-NEXT:    [[B4P:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 32
-; CHECK-NEXT:    [[B5P:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 40
-; CHECK-NEXT:    [[LA0:%.*]] = load i64, ptr [[A]], align 8
-; CHECK-NEXT:    [[LA1:%.*]] = load i64, ptr [[A1]], align 8
-; CHECK-NEXT:    [[LA2:%.*]] = load i64, ptr [[A2]], align 8
-; CHECK-NEXT:    [[LA3:%.*]] = load i64, ptr [[A3]], align 8
-; CHECK-NEXT:    [[LA4:%.*]] = load i64, ptr [[A4]], align 8
-; CHECK-NEXT:    [[LA5:%.*]] = load i64, ptr [[A5]], align 8
-; CHECK-NEXT:    [[LB0:%.*]] = load i64, ptr [[B]], align 8
-; CHECK-NEXT:    [[LB1:%.*]] = load i64, ptr [[B1P]], align 8
-; CHECK-NEXT:    [[LB2:%.*]] = load i64, ptr [[B2P]], align 8
-; CHECK-NEXT:    [[LB3:%.*]] = load i64, ptr [[B3P]], align 8
-; CHECK-NEXT:    [[LB4:%.*]] = load i64, ptr [[B4P]], align 8
-; CHECK-NEXT:    [[LB5:%.*]] = load i64, ptr [[B5P]], align 8
-; CHECK-NEXT:    [[U0:%.*]] = add i64 [[LA0]], [[LB0]]
-; CHECK-NEXT:    [[U1:%.*]] = add i64 [[LA1]], [[LB1]]
-; CHECK-NEXT:    [[U2:%.*]] = add i64 [[LA2]], [[LB2]]
-; CHECK-NEXT:    [[U3:%.*]] = add i64 [[LA3]], [[LB3]]
-; CHECK-NEXT:    [[U4:%.*]] = add i64 [[LA4]], [[LB4]]
-; CHECK-NEXT:    [[U5:%.*]] = add i64 [[LA5]], [[LB5]]
-; CHECK-NEXT:    [[W0:%.*]] = xor i64 [[U0]], [[LB0]]
-; CHECK-NEXT:    [[W1:%.*]] = xor i64 [[U1]], [[LB1]]
-; CHECK-NEXT:    [[W2:%.*]] = xor i64 [[U2]], [[LB2]]
-; CHECK-NEXT:    [[W3:%.*]] = xor i64 [[U3]], [[LB3]]
-; CHECK-NEXT:    [[W4:%.*]] = xor i64 [[U4]], [[LB4]]
-; CHECK-NEXT:    [[W5:%.*]] = xor i64 [[U5]], [[LB5]]
-; CHECK-NEXT:    [[Z0:%.*]] = sub i64 [[W0]], [[LA0]]
-; CHECK-NEXT:    [[Z1:%.*]] = sub i64 [[W1]], [[LA1]]
-; CHECK-NEXT:    [[Z2:%.*]] = sub i64 [[W2]], [[LA2]]
-; CHECK-NEXT:    [[Z3:%.*]] = sub i64 [[W3]], [[LA3]]
-; CHECK-NEXT:    [[Z4:%.*]] = sub i64 [[W4]], [[LA4]]
-; CHECK-NEXT:    [[Z5:%.*]] = sub i64 [[W5]], [[LA5]]
 ; CHECK-NEXT:    [[T0:%.*]] = trunc i16 [[SRC]] to i8
 ; CHECK-NEXT:    [[F0:%.*]] = zext i8 [[T0]] to i16
+; CHECK-NEXT:    [[F0_FR:%.*]] = freeze i16 [[F0]]
 ; CHECK-NEXT:    [[F1:%.*]] = lshr i16 [[SRC]], 8
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i16 [[F0]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i16 [[F0]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i16 [[F0]], 10
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i16 [[F1]], 0
-; CHECK-NEXT:    [[C4:%.*]] = icmp eq i16 [[F1]], 1
-; CHECK-NEXT:    [[C5:%.*]] = icmp ugt i16 [[F1]], 10
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i64 [[Z2]], i64 0
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i64 [[Z1]], i64 [[S2]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i64 [[Z0]], i64 [[S1]]
-; CHECK-NEXT:    [[S5:%.*]] = select i1 [[C5]], i64 [[Z5]], i64 0
-; CHECK-NEXT:    [[S4:%.*]] = select i1 [[C4]], i64 [[Z4]], i64 [[S5]]
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i64 [[Z3]], i64 [[S4]]
-; CHECK-NEXT:    [[O:%.*]] = or i64 [[S0]], [[S3]]
+; CHECK-NEXT:    [[F1_FR:%.*]] = freeze i16 [[F1]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <6 x i64>, ptr [[A]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <6 x i64>, ptr [[B]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = add <6 x i64> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = xor <6 x i64> [[TMP2]], [[TMP1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = sub <6 x i64> [[TMP3]], [[TMP0]]
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i16> poison, i16 [[F0_FR]], i64 0
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x i16> [[TMP5]], i16 [[F1_FR]], i64 1
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i16> [[TMP6]], <4 x i16> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 1>
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq <4 x i16> [[TMP7]], <i16 1, i16 0, i16 1, i16 0>
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x i16> [[TMP6]], <4 x i16> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP10:%.*]] = icmp ugt <2 x i16> [[TMP9]], splat (i16 10)
+; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <2 x i1> [[TMP10]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i1> [[TMP8]], <4 x i1> [[TMP11]], <6 x i32> <i32 1, i32 0, i32 4, i32 3, i32 2, i32 5>
+; CHECK-NEXT:    [[TMP13:%.*]] = select <6 x i1> [[TMP12]], <6 x i64> [[TMP4]], <6 x i64> zeroinitializer
+; CHECK-NEXT:    [[O:%.*]] = call i64 @llvm.vector.reduce.or.v6i64(<6 x i64> [[TMP13]])
 ; CHECK-NEXT:    ret i64 [[O]]
 ;
 entry:
@@ -1046,40 +914,30 @@ define i32 @splat_undef_reuse_unfrozen(i32 %idx, i32 %idx2, i32 %idx3, <4 x i32>
 ; CHECK-LABEL: define i32 @splat_undef_reuse_unfrozen(
 ; CHECK-SAME: i32 [[IDX:%.*]], i32 [[IDX2:%.*]], i32 [[IDX3:%.*]], <4 x i32> [[VEC:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[BB0:.*:]]
-; CHECK-NEXT:    [[E0:%.*]] = extractelement <4 x i32> [[VEC]], i64 0
-; CHECK-NEXT:    [[U0:%.*]] = sub i32 [[E0]], 1
-; CHECK-NEXT:    [[U1:%.*]] = sub i32 [[IDX]], 2
-; CHECK-NEXT:    [[U2:%.*]] = sub i32 [[IDX]], 3
-; CHECK-NEXT:    [[U3:%.*]] = sub i32 [[IDX]], 4
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> <i32 poison, i32 undef>, i32 [[IDX]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = sub <2 x i32> [[TMP0]], <i32 5, i32 7>
-; CHECK-NEXT:    [[TMP2:%.*]] = sub <2 x i32> [[TMP0]], <i32 6, i32 8>
-; CHECK-NEXT:    [[V0:%.*]] = and i32 [[U0]], 1
-; CHECK-NEXT:    [[V1:%.*]] = and i32 [[U1]], 2
-; CHECK-NEXT:    [[V2:%.*]] = and i32 [[U2]], 4
-; CHECK-NEXT:    [[V3:%.*]] = and i32 [[U3]], 8
-; CHECK-NEXT:    [[TMP3:%.*]] = and <2 x i32> [[TMP1]], zeroinitializer
-; CHECK-NEXT:    [[TMP4:%.*]] = and <2 x i32> [[TMP2]], zeroinitializer
+; CHECK-NEXT:    [[IDX2_FR:%.*]] = freeze i32 [[IDX2]]
+; CHECK-NEXT:    [[IDX3_FR:%.*]] = freeze i32 [[IDX3]]
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i32> [[VEC]], <4 x i32> poison, <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <8 x i32> poison, i32 [[IDX_FR]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i32> [[TMP1]], <8 x i32> poison, <4 x i32> <i32 0, i32 0, i32 0, i32 poison>
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> [[TMP2]], <4 x i32> <i32 4, i32 5, i32 6, i32 3>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 0, i32 3, i32 0, i32 2, i32 0, i32 0>
+; CHECK-NEXT:    [[TMP5:%.*]] = sub <8 x i32> [[TMP4]], <i32 5, i32 7, i32 2, i32 1, i32 6, i32 8, i32 4, i32 3>
+; CHECK-NEXT:    [[TMP6:%.*]] = and <8 x i32> [[TMP5]], <i32 0, i32 0, i32 2, i32 1, i32 0, i32 0, i32 8, i32 4>
 ; CHECK-NEXT:    br label %[[BB1:.*]]
 ; CHECK:       [[BB1]]:
-; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x i32> poison, i32 [[IDX2]], i64 0
-; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <2 x i32> [[TMP5]], i32 [[IDX3]], i64 1
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq <2 x i32> [[TMP6]], splat (i32 2)
-; CHECK-NEXT:    [[TMP8:%.*]] = icmp ult <2 x i32> [[TMP6]], splat (i32 1)
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 1
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 2
-; CHECK-NEXT:    [[C3:%.*]] = icmp ult i32 [[IDX]], 1
-; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[IDX]], 10
-; CHECK-NEXT:    [[TMP9:%.*]] = select <2 x i1> [[TMP8]], <2 x i32> [[TMP4]], <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP10:%.*]] = select <2 x i1> [[TMP7]], <2 x i32> [[TMP3]], <2 x i32> [[TMP9]]
-; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i32 [[V2]], i32 0
-; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 [[S2]]
-; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[V1]], i32 [[S3]]
-; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S1]]
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <2 x i32> [[TMP10]], i64 0
-; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <2 x i32> [[TMP10]], i64 1
-; CHECK-NEXT:    [[O0:%.*]] = or i32 [[TMP11]], [[TMP12]]
-; CHECK-NEXT:    [[TMP18:%.*]] = or i32 [[O0]], [[S0]]
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <4 x i32> <i32 poison, i32 poison, i32 0, i32 0>
+; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <4 x i32> [[TMP7]], i32 [[IDX2_FR]], i64 0
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x i32> [[TMP8]], i32 [[IDX3_FR]], i64 1
+; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq <4 x i32> [[TMP9]], <i32 2, i32 2, i32 2, i32 1>
+; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <4 x i32> [[TMP9]], <4 x i32> <i32 poison, i32 poison, i32 poison, i32 10>, <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <4 x i32> <i32 1, i32 1, i32 1, i32 poison>, i32 [[IDX_FR]], i64 3
+; CHECK-NEXT:    [[TMP13:%.*]] = icmp ult <4 x i32> [[TMP11]], [[TMP12]]
+; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <4 x i1> [[TMP10]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <4 x i1> [[TMP13]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <8 x i1> [[TMP14]], <8 x i1> [[TMP15]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    [[TMP17:%.*]] = select <8 x i1> [[TMP16]], <8 x i32> [[TMP6]], <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP18:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[TMP17]])
 ; CHECK-NEXT:    ret i32 [[TMP18]]
 ;
 entry:
