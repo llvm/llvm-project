@@ -25,6 +25,7 @@
 ; O0-NEXT:   pisa-expand-intrinsics
 ; O0-NEXT: pisa-legalize-calls
 ; O0-NEXT: function
+; O0-NEXT:   pisa-layout
 ; O0-NEXT:   lower-invoke
 ; O0-NEXT:   unreachableblockelim
 ; O0-NEXT:   inline-asm-prepare
@@ -83,6 +84,7 @@
 ; O2-NEXT: pisa-legalize-calls
 ; O2-NEXT: function
 ; O2-NEXT:   load-store-vectorizer
+; O2-NEXT:   pisa-layout
 ; O2-NEXT:   codegenprepare
 ; O2-NEXT:   lower-invoke
 ; O2-NEXT:   unreachableblockelim

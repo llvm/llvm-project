@@ -66,7 +66,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAMarkConvergentNoMergePass(PR);
   initializePISAScopeSelectorPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
-  initializePISALayoutPass(PR);
+  initializePISALayoutLegacyPass(PR);
 }
 
 MachineFunctionInfo *PISATargetMachine::createMachineFunctionInfo(
@@ -208,7 +208,7 @@ void PISAPassConfig::addIRPasses() {
     addPass(createLoadStoreVectorizerPass());
 
   // A temporary solution to prevent divergent barrier calls.
-  addPass(createPISALayoutPass());
+  addPass(createPISALayoutLegacyPass());
 
   // Disable post-RA passes not desired by PISA.
   disablePass(&PrologEpilogCodeInserterID);

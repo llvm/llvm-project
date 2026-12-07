@@ -27,4 +27,5 @@ MODULE_PASS("pisa-verifier", PISAVerifierPass())
 #define FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
 FUNCTION_PASS("pisa-expand-intrinsics", PISAExpandIntrinsicsPass(*this))
+FUNCTION_PASS("pisa-layout", PISALayoutPass())
 #undef FUNCTION_PASS
