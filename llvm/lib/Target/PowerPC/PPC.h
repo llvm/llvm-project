@@ -48,13 +48,13 @@ class ModulePass;
   FunctionPass *createPPCBranchSelectionPass();
   FunctionPass *createPPCBranchCoalescingPass();
 
-  class PPCDAGToDAGISelPass : public SelectionDAGISelPass {
+  class PPCISelDAGToDAGPass : public SelectionDAGISelPass {
   public:
-    PPCDAGToDAGISelPass(PPCTargetMachine &TM, CodeGenOptLevel OptLevel);
+    PPCISelDAGToDAGPass(PPCTargetMachine &TM, CodeGenOptLevel OptLevel);
   };
 
-  FunctionPass *createPPCDAGToDAGISelLegacyPass(PPCTargetMachine &TM,
-                                                CodeGenOptLevel OL);
+  FunctionPass *createPPCISelDagLegacyPass(PPCTargetMachine &TM,
+                                           CodeGenOptLevel OL);
   FunctionPass *createPPCTLSDynamicCallPass();
   FunctionPass *createPPCBoolRetToIntPass();
   FunctionPass *createPPCPreEmitPeepholePass();

@@ -7929,14 +7929,14 @@ void PPCDAGToDAGISel::PeepholePPC64() {
   }
 }
 
-PPCDAGToDAGISelPass::PPCDAGToDAGISelPass(PPCTargetMachine &TM,
+PPCISelDAGToDAGPass::PPCISelDAGToDAGPass(PPCTargetMachine &TM,
                                          CodeGenOptLevel OptLevel)
     : SelectionDAGISelPass(std::make_unique<PPCDAGToDAGISel>(TM, OptLevel)) {}
 
-/// createPPCISelDag - This pass converts a legalized DAG into a
+/// createPPCISelDagLegacyPass - This pass converts a legalized DAG into a
 /// PowerPC-specific DAG, ready for instruction scheduling.
 ///
-FunctionPass *llvm::createPPCDAGToDAGISelLegacyPass(PPCTargetMachine &TM,
-                                                    CodeGenOptLevel OptLevel) {
+FunctionPass *llvm::createPPCISelDagLegacyPass(PPCTargetMachine &TM,
+                                               CodeGenOptLevel OptLevel) {
   return new PPCDAGToDAGISelLegacy(TM, OptLevel);
 }
