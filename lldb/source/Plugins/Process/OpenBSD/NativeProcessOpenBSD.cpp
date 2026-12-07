@@ -663,9 +663,10 @@ NativeProcessOpenBSD::GetAuxvData() const {
   if (io.piod_len < 1)
     return std::error_code(ECANCELED, std::generic_category());
 
-  // AuxInfo has a 32-bit au_id even on 64-bit platforms, but the auxv that
-  // LLDB parses has a word-sized type, like Elf64_auxv_t. These differ on
-  // big-endian 64-bit platforms, so convert what the kernel filled in.
+  // On 64-bit platforms, each AuxInfo is two 64-bit words, but au_id is a
+  // 32-bit value in the first 4 bytes of the first word, followed by 4 bytes
+  // of padding. The auxv that LLDB parses has the id fill the whole word, like
+  // Elf64_auxv_t, so convert what the kernel filled in.
   size_t count = io.piod_len / sizeof(AuxInfo);
   std::unique_ptr<WritableMemoryBuffer> auxv =
       llvm::WritableMemoryBuffer::getNewMemBuffer(count * 2 *

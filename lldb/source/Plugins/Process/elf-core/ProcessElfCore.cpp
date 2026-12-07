@@ -1004,9 +1004,11 @@ llvm::Error ProcessElfCore::parseNetBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   return llvm::Error::success();
 }
 
-/// OpenBSD's auxv entries have a 32-bit id even on 64-bit platforms, but
-/// AuxVector expects a word-sized type, like Elf64_auxv_t. These differ on
-/// big-endian 64-bit platforms, so convert the entries.
+/// On 64-bit platforms, each OpenBSD auxv entry is two 64-bit words, but the
+/// id is a 32-bit value in the first 4 bytes of the first word, followed by 4
+/// bytes of padding. AuxVector reads the id as the whole 64-bit word, like
+/// Elf64_auxv_t, which only gives the right value on little-endian platforms,
+/// so convert the entries.
 static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
   if (data.GetAddressByteSize() != 8)
     return DataExtractor(data);
