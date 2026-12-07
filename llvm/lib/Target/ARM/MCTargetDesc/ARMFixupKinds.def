@@ -6,11 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-// Note: no include guard desired
+// Note: no include guard desired.
 
 // ARM_FIXUP_KIND(Name, Def, OffLE, OffBE, BitSize)
+// Def is used as optional initializer for the enum value and is only used to
+// set the value of the first kind to FirstTargetFixupKind.
 
-// 12-bit PC relative relocation for symbol addresses
+// 12-bit PC relative relocation for symbol addresses.
 ARM_FIXUP_KIND(arm_ldst_pcrel_12, = FirstTargetFixupKind, 0, 0, 32)
 
 // Equivalent to fixup_arm_ldst_pcrel_12, with the 16-bit halfwords reordered.
@@ -88,23 +90,23 @@ ARM_FIXUP_KIND(arm_thumb_cp,, 0, 8, 8)
 // Fixup for Thumb conditional branching instructions.
 ARM_FIXUP_KIND(arm_thumb_bcc,, 0, 8, 8)
 
-// The next two are for the movt/movw pair
-// the 16bit imm field are split into imm{15-12} and imm{11-0}
+// The next two are for the movt/movw pair,
+// the 16bit imm field are split into imm{15-12} and imm{11-0}.
 ARM_FIXUP_KIND(arm_movt_hi16,, 0, 12, 20) // :upper16:
 ARM_FIXUP_KIND(arm_movw_lo16,, 0, 12, 20) // :lower16:
 ARM_FIXUP_KIND(t2_movt_hi16,, 0, 12, 20)  // :upper16:
 ARM_FIXUP_KIND(t2_movw_lo16,, 0, 12, 20)  // :lower16:
 
-// Fixup for Thumb movs (enc T1) and adds (enc T2) 8-bit immediate field (7-0)
+// Fixup for Thumb movs (enc T1) and adds (enc T2) 8-bit immediate field (7-0).
 ARM_FIXUP_KIND(arm_thumb_upper_8_15,, 0, 24, 8) // :upper8_15:
 ARM_FIXUP_KIND(arm_thumb_upper_0_7,, 0, 24, 8)  // :upper0_7:
 ARM_FIXUP_KIND(arm_thumb_lower_8_15,, 0, 24, 8) // :lower8_15:
 ARM_FIXUP_KIND(arm_thumb_lower_0_7,, 0, 24, 8)  // :lower0_7:
 
-// Fixup for mod_imm
+// Fixup for mod_imm.
 ARM_FIXUP_KIND(arm_mod_imm,, 0, 20, 12)
 
-// Fixup for Thumb2 8-bit rotated operand
+// Fixup for Thumb2 8-bit rotated operand.
 ARM_FIXUP_KIND(t2_so_imm,, 0, 26, 26)
 
 // Fixups for Branch Future.
