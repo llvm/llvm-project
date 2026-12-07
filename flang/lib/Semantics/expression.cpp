@@ -3524,7 +3524,11 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
   const Symbol *nonElemental{nullptr}; // matching non-elemental specific
   const auto *genericDetails{ultimate.detailsIf<semantics::GenericDetails>()};
   if (genericDetails) {
-    std::optional<CudaMatchingDistance> crtMatchingDistance;
+    struct Match {
+      const Symbol *specific;
+      CudaMatchingDistance distance;
+    };
+    std::vector<Match> elementalMatches, nonElementalMatches;
     bool inHostCode{
         context_.languageFeatures().IsEnabled(common::LanguageFeature::CUDA) &&
         !GetContextualMessages().at().empty() &&
@@ -3565,42 +3569,63 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
                   *procedure, localActuals, foldingContext_)) {
             CudaMatchingDistance d{ComputeCudaMatchingDistance(
                 context_, *procedure, localActuals)};
-            if ((procedure->IsElemental() && elemental) ||
-                (!procedure->IsElemental() && nonElemental)) {
-              if (crtMatchingDistance) {
-                int cmp{CompareCudaMatchingDistance(d, *crtMatchingDistance)};
-                if (cmp > 0) {
-                  continue;
-                }
-                if (cmp == 0) {
-                  // 16.9.144(6): a bare NULL() is not allowed as an actual
-                  // argument to a generic procedure if the specific procedure
-                  // cannot be unambiguously distinguished
-                  // Underspecified external procedure actual arguments can
-                  // also lead to ambiguity.
-                  return {
-                      nullptr, true /* due to ambiguity */, std::move(tried)};
-                }
-                // Matching distance is smaller than the previously matched
-                // specific. Let it go through so the current procedure is
-                // picked.
-              }
-            }
-            if (!procedure->IsElemental()) {
-              // takes priority over elemental match
-              nonElemental = specific;
-            } else {
-              elemental = specific;
-            }
-            crtMatchingDistance = std::move(d);
+            auto &matches{procedure->IsElemental() ? elementalMatches
+                                                   : nonElementalMatches};
+            matches.push_back({specific, std::move(d)});
           }
         }
       }
-      if (!skipDeviceOnly || nonElemental || elemental) {
+      if (!skipDeviceOnly || !nonElementalMatches.empty() ||
+          !elementalMatches.empty()) {
         break;
       }
       skipDeviceOnly = false;
       tried.erase(tried.begin() + triedBefore, tried.end());
+    }
+    // A non-elemental specific is preferred to an elemental one (F2023 15.5.5.2
+    // and 15.5.6 p2), whatever their distances, so rank only the non-elemental
+    // matches when there are any. All the matches are collected first so that
+    // an early tie cannot hide a better match found later, and the result does
+    // not depend on the order of the specifics.
+    const auto &matches{
+        nonElementalMatches.empty() ? elementalMatches : nonElementalMatches};
+    // The best match is one that no other match beats, and the call is
+    // ambiguous when another match ties with it. Comparing every pair, rather
+    // than each match with the best so far, keeps the result independent of the
+    // order of the specifics: a PASS and a NOPASS candidate can tie without the
+    // ties being transitive.
+    const Match *best{nullptr};
+    for (const Match &match : matches) {
+      if (std::none_of(matches.begin(), matches.end(), [&](const Match &other) {
+            return CompareCudaMatchingDistance(other.distance, match.distance) <
+                0;
+          })) {
+        best = &match;
+        break;
+      }
+    }
+    // The comparison has no cycles, so there is a best match whenever there are
+    // matches.
+    CHECK(matches.empty() || best);
+    bool ambiguous{best &&
+        std::any_of(matches.begin(), matches.end(), [&](const Match &other) {
+          return &other != best &&
+              CompareCudaMatchingDistance(other.distance, best->distance) == 0;
+        })};
+    if (ambiguous) {
+      // F2023 16.9.155 p6: a bare NULL() is not allowed as an actual
+      // argument to a generic procedure if the specific procedure
+      // cannot be unambiguously distinguished
+      // Underspecified external procedure actual arguments can
+      // also lead to ambiguity.
+      return {nullptr, true /* due to ambiguity */, std::move(tried)};
+    }
+    if (best) {
+      if (nonElementalMatches.empty()) {
+        elemental = best->specific;
+      } else {
+        nonElemental = best->specific;
+      }
     }
   }
   // Is there a derived type of the same name?
