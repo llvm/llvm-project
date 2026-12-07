@@ -557,12 +557,8 @@ define <2 x iXLen> @lrint_v2f64(<2 x double> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v2f64:
 ; CHECK-i32:       // %bb.0:
 ; CHECK-i32-NEXT:    frintx v0.2d, v0.2d
-; CHECK-i32-NEXT:    mov d1, v0.d[1]
-; CHECK-i32-NEXT:    fcvtzs w8, d0
-; CHECK-i32-NEXT:    fcvtzs w9, d1
-; CHECK-i32-NEXT:    fmov s0, w8
-; CHECK-i32-NEXT:    mov v0.s[1], w9
-; CHECK-i32-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-i32-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-i32-NEXT:    xtn v0.2s, v0.2d
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v2f64:
@@ -581,14 +577,10 @@ define <4 x iXLen> @lrint_v4f64(<4 x double> %x) nounwind {
 ; CHECK-i32-NEXT:    ptrue p0.d, vl2
 ; CHECK-i32-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-i32-NEXT:    // kill: def $q1 killed $q1 def $z1
-; CHECK-i32-NEXT:    mov z2.d, #0xffffffff80000000
 ; CHECK-i32-NEXT:    splice z0.d, p0, z0.d, z1.d
 ; CHECK-i32-NEXT:    ptrue p0.d, vl4
-; CHECK-i32-NEXT:    mov z1.d, #0x7fffffff
 ; CHECK-i32-NEXT:    frintx z0.d, p0/m, z0.d
 ; CHECK-i32-NEXT:    fcvtzs z0.d, p0/m, z0.d
-; CHECK-i32-NEXT:    smin z0.d, p0/m, z0.d, z1.d
-; CHECK-i32-NEXT:    smax z0.d, p0/m, z0.d, z2.d
 ; CHECK-i32-NEXT:    uzp1 z0.s, z0.s, z0.s
 ; CHECK-i32-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-i32-NEXT:    ret
@@ -623,18 +615,12 @@ define <8 x iXLen> @lrint_v8f64(<8 x double> %x) nounwind {
 ; CHECK-i32-NEXT:    splice z2.d, p0, z2.d, z3.d
 ; CHECK-i32-NEXT:    splice z0.d, p0, z0.d, z1.d
 ; CHECK-i32-NEXT:    ptrue p0.d, vl4
-; CHECK-i32-NEXT:    mov z1.d, #0x7fffffff
-; CHECK-i32-NEXT:    mov z3.d, #0xffffffff80000000
 ; CHECK-i32-NEXT:    frintx z0.d, p0/m, z0.d
 ; CHECK-i32-NEXT:    frintx z2.d, p0/m, z2.d
 ; CHECK-i32-NEXT:    fcvtzs z0.d, p0/m, z0.d
 ; CHECK-i32-NEXT:    fcvtzs z2.d, p0/m, z2.d
-; CHECK-i32-NEXT:    smin z0.d, p0/m, z0.d, z1.d
-; CHECK-i32-NEXT:    smin z1.d, p0/m, z1.d, z2.d
-; CHECK-i32-NEXT:    smax z0.d, p0/m, z0.d, z3.d
-; CHECK-i32-NEXT:    smax z1.d, p0/m, z1.d, z3.d
 ; CHECK-i32-NEXT:    uzp1 z0.s, z0.s, z0.s
-; CHECK-i32-NEXT:    uzp1 z1.s, z1.s, z1.s
+; CHECK-i32-NEXT:    uzp1 z1.s, z2.s, z2.s
 ; CHECK-i32-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-i32-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-i32-NEXT:    ret
@@ -684,8 +670,6 @@ define <16 x iXLen> @lrint_v16f64(<16 x double> %x) nounwind {
 ; CHECK-i32-NEXT:    splice z4.d, p0, z4.d, z5.d
 ; CHECK-i32-NEXT:    splice z2.d, p0, z2.d, z3.d
 ; CHECK-i32-NEXT:    ptrue p0.d, vl4
-; CHECK-i32-NEXT:    mov z1.d, #0x7fffffff
-; CHECK-i32-NEXT:    mov z3.d, #0xffffffff80000000
 ; CHECK-i32-NEXT:    frintx z0.d, p0/m, z0.d
 ; CHECK-i32-NEXT:    frintx z4.d, p0/m, z4.d
 ; CHECK-i32-NEXT:    frintx z6.d, p0/m, z6.d
@@ -694,22 +678,14 @@ define <16 x iXLen> @lrint_v16f64(<16 x double> %x) nounwind {
 ; CHECK-i32-NEXT:    fcvtzs z4.d, p0/m, z4.d
 ; CHECK-i32-NEXT:    fcvtzs z6.d, p0/m, z6.d
 ; CHECK-i32-NEXT:    fcvtzs z2.d, p0/m, z2.d
-; CHECK-i32-NEXT:    smin z0.d, p0/m, z0.d, z1.d
-; CHECK-i32-NEXT:    smin z4.d, p0/m, z4.d, z1.d
-; CHECK-i32-NEXT:    smin z2.d, p0/m, z2.d, z1.d
-; CHECK-i32-NEXT:    smin z1.d, p0/m, z1.d, z6.d
-; CHECK-i32-NEXT:    smax z0.d, p0/m, z0.d, z3.d
-; CHECK-i32-NEXT:    smax z4.d, p0/m, z4.d, z3.d
-; CHECK-i32-NEXT:    smax z2.d, p0/m, z2.d, z3.d
-; CHECK-i32-NEXT:    smax z3.d, p0/m, z3.d, z1.d
 ; CHECK-i32-NEXT:    uzp1 z0.s, z0.s, z0.s
+; CHECK-i32-NEXT:    uzp1 z3.s, z6.s, z6.s
 ; CHECK-i32-NEXT:    uzp1 z1.s, z2.s, z2.s
 ; CHECK-i32-NEXT:    uzp1 z2.s, z4.s, z4.s
-; CHECK-i32-NEXT:    uzp1 z3.s, z3.s, z3.s
 ; CHECK-i32-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-i32-NEXT:    // kill: def $q3 killed $q3 killed $z3
 ; CHECK-i32-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-i32-NEXT:    // kill: def $q2 killed $q2 killed $z2
-; CHECK-i32-NEXT:    // kill: def $q3 killed $q3 killed $z3
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v16f64:
@@ -776,21 +752,19 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i32-NEXT:    splice z0.d, p0, z0.d, z1.d
 ; CHECK-i32-NEXT:    splice z6.d, p0, z6.d, z7.d
 ; CHECK-i32-NEXT:    splice z16.d, p0, z16.d, z17.d
-; CHECK-i32-NEXT:    ldp q17, q18, [sp, #64]
+; CHECK-i32-NEXT:    ldp q18, q17, [sp, #64]
 ; CHECK-i32-NEXT:    ldp q3, q1, [sp, #32]
 ; CHECK-i32-NEXT:    splice z20.d, p0, z20.d, z19.d
 ; CHECK-i32-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-i32-NEXT:    mov z5.d, #0xffffffff80000000
-; CHECK-i32-NEXT:    splice z17.d, p0, z17.d, z18.d
+; CHECK-i32-NEXT:    splice z18.d, p0, z18.d, z17.d
 ; CHECK-i32-NEXT:    splice z3.d, p0, z3.d, z1.d
 ; CHECK-i32-NEXT:    ptrue p0.d, vl4
-; CHECK-i32-NEXT:    mov z1.d, #0x7fffffff
 ; CHECK-i32-NEXT:    frintx z0.d, p0/m, z0.d
 ; CHECK-i32-NEXT:    frintx z2.d, p0/m, z2.d
 ; CHECK-i32-NEXT:    frintx z4.d, p0/m, z4.d
 ; CHECK-i32-NEXT:    frintx z6.d, p0/m, z6.d
 ; CHECK-i32-NEXT:    frintx z20.d, p0/m, z20.d
-; CHECK-i32-NEXT:    frintx z17.d, p0/m, z17.d
+; CHECK-i32-NEXT:    frintx z18.d, p0/m, z18.d
 ; CHECK-i32-NEXT:    frintx z3.d, p0/m, z3.d
 ; CHECK-i32-NEXT:    frintx z16.d, p0/m, z16.d
 ; CHECK-i32-NEXT:    fcvtzs z0.d, p0/m, z0.d
@@ -798,34 +772,17 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i32-NEXT:    fcvtzs z4.d, p0/m, z4.d
 ; CHECK-i32-NEXT:    fcvtzs z6.d, p0/m, z6.d
 ; CHECK-i32-NEXT:    fcvtzs z20.d, p0/m, z20.d
-; CHECK-i32-NEXT:    fcvtzs z17.d, p0/m, z17.d
-; CHECK-i32-NEXT:    fcvtzs z3.d, p0/m, z3.d
+; CHECK-i32-NEXT:    fcvtzs z18.d, p0/m, z18.d
+; CHECK-i32-NEXT:    movprfx z5, z3
+; CHECK-i32-NEXT:    fcvtzs z5.d, p0/m, z3.d
 ; CHECK-i32-NEXT:    fcvtzs z16.d, p0/m, z16.d
-; CHECK-i32-NEXT:    smin z0.d, p0/m, z0.d, z1.d
-; CHECK-i32-NEXT:    smin z2.d, p0/m, z2.d, z1.d
-; CHECK-i32-NEXT:    smin z4.d, p0/m, z4.d, z1.d
-; CHECK-i32-NEXT:    smin z6.d, p0/m, z6.d, z1.d
-; CHECK-i32-NEXT:    smin z20.d, p0/m, z20.d, z1.d
-; CHECK-i32-NEXT:    smin z17.d, p0/m, z17.d, z1.d
-; CHECK-i32-NEXT:    smin z3.d, p0/m, z3.d, z1.d
-; CHECK-i32-NEXT:    smin z1.d, p0/m, z1.d, z16.d
-; CHECK-i32-NEXT:    smax z0.d, p0/m, z0.d, z5.d
-; CHECK-i32-NEXT:    smax z2.d, p0/m, z2.d, z5.d
-; CHECK-i32-NEXT:    smax z4.d, p0/m, z4.d, z5.d
-; CHECK-i32-NEXT:    smax z6.d, p0/m, z6.d, z5.d
-; CHECK-i32-NEXT:    smax z20.d, p0/m, z20.d, z5.d
-; CHECK-i32-NEXT:    smax z17.d, p0/m, z17.d, z5.d
-; CHECK-i32-NEXT:    movprfx z7, z3
-; CHECK-i32-NEXT:    smax z7.d, p0/m, z7.d, z5.d
-; CHECK-i32-NEXT:    movprfx z16, z1
-; CHECK-i32-NEXT:    smax z16.d, p0/m, z16.d, z5.d
 ; CHECK-i32-NEXT:    uzp1 z0.s, z0.s, z0.s
 ; CHECK-i32-NEXT:    uzp1 z1.s, z2.s, z2.s
 ; CHECK-i32-NEXT:    uzp1 z2.s, z4.s, z4.s
 ; CHECK-i32-NEXT:    uzp1 z3.s, z6.s, z6.s
 ; CHECK-i32-NEXT:    uzp1 z4.s, z20.s, z20.s
-; CHECK-i32-NEXT:    uzp1 z6.s, z17.s, z17.s
-; CHECK-i32-NEXT:    uzp1 z5.s, z7.s, z7.s
+; CHECK-i32-NEXT:    uzp1 z6.s, z18.s, z18.s
+; CHECK-i32-NEXT:    uzp1 z5.s, z5.s, z5.s
 ; CHECK-i32-NEXT:    uzp1 z7.s, z16.s, z16.s
 ; CHECK-i32-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-i32-NEXT:    // kill: def $q1 killed $q1 killed $z1
@@ -839,7 +796,7 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ;
 ; CHECK-i64-LABEL: lrint_v32f64:
 ; CHECK-i64:       // %bb.0:
-; CHECK-i64-NEXT:    ldp q17, q16, [sp, #96]
+; CHECK-i64-NEXT:    ldp q16, q17, [sp, #96]
 ; CHECK-i64-NEXT:    ptrue p0.d, vl2
 ; CHECK-i64-NEXT:    ldp q19, q18, [sp, #64]
 ; CHECK-i64-NEXT:    ptrue p1.d, vl4
@@ -852,17 +809,17 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i64-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-i64-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-i64-NEXT:    mov x9, #28 // =0x1c
-; CHECK-i64-NEXT:    splice z17.d, p0, z17.d, z16.d
-; CHECK-i64-NEXT:    ldp q20, q16, [sp, #32]
+; CHECK-i64-NEXT:    splice z16.d, p0, z16.d, z17.d
+; CHECK-i64-NEXT:    ldp q20, q17, [sp, #32]
 ; CHECK-i64-NEXT:    splice z19.d, p0, z19.d, z18.d
 ; CHECK-i64-NEXT:    ldp q21, q18, [sp]
 ; CHECK-i64-NEXT:    splice z6.d, p0, z6.d, z7.d
 ; CHECK-i64-NEXT:    splice z4.d, p0, z4.d, z5.d
 ; CHECK-i64-NEXT:    splice z2.d, p0, z2.d, z3.d
-; CHECK-i64-NEXT:    splice z20.d, p0, z20.d, z16.d
+; CHECK-i64-NEXT:    splice z20.d, p0, z20.d, z17.d
 ; CHECK-i64-NEXT:    splice z0.d, p0, z0.d, z1.d
 ; CHECK-i64-NEXT:    splice z21.d, p0, z21.d, z18.d
-; CHECK-i64-NEXT:    frintx z17.d, p1/m, z17.d
+; CHECK-i64-NEXT:    frintx z16.d, p1/m, z16.d
 ; CHECK-i64-NEXT:    frintx z19.d, p1/m, z19.d
 ; CHECK-i64-NEXT:    frintx z6.d, p1/m, z6.d
 ; CHECK-i64-NEXT:    frintx z4.d, p1/m, z4.d
@@ -870,7 +827,7 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i64-NEXT:    frintx z20.d, p1/m, z20.d
 ; CHECK-i64-NEXT:    frintx z0.d, p1/m, z0.d
 ; CHECK-i64-NEXT:    frintx z21.d, p1/m, z21.d
-; CHECK-i64-NEXT:    fcvtzs z17.d, p1/m, z17.d
+; CHECK-i64-NEXT:    fcvtzs z16.d, p1/m, z16.d
 ; CHECK-i64-NEXT:    fcvtzs z19.d, p1/m, z19.d
 ; CHECK-i64-NEXT:    fcvtzs z6.d, p1/m, z6.d
 ; CHECK-i64-NEXT:    fcvtzs z4.d, p1/m, z4.d
@@ -878,7 +835,7 @@ define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i64-NEXT:    fcvtzs z20.d, p1/m, z20.d
 ; CHECK-i64-NEXT:    fcvtzs z0.d, p1/m, z0.d
 ; CHECK-i64-NEXT:    fcvtzs z21.d, p1/m, z21.d
-; CHECK-i64-NEXT:    st1d { z17.d }, p1, [x8, x9, lsl #3]
+; CHECK-i64-NEXT:    st1d { z16.d }, p1, [x8, x9, lsl #3]
 ; CHECK-i64-NEXT:    mov x9, #24 // =0x18
 ; CHECK-i64-NEXT:    st1d { z19.d }, p1, [x8, x9, lsl #3]
 ; CHECK-i64-NEXT:    mov x9, #20 // =0x14
