@@ -29,6 +29,15 @@ using namespace VPlanPatternMatch;
 /// Verify that the explicit vector types of a recipe's results and of operands
 /// it uses as vectors have matching element counts.
 static bool verifyWideningVF(const VPRecipeBase &R) {
+  // Replicated segment instructions preserve the original IR types, which can
+  // have different element counts (e.g. shufflevector).
+  if (isa<VPReplicateSegmentRecipe>(&R))
+    return true;
+  if (auto *VPI = dyn_cast<VPInstruction>(&R))
+    if (VPI->isVectorToScalar() ||
+        VPI->getOpcode() == VPInstruction::ExtractLastSegment ||
+        VPI->getOpcode() == VPInstruction::RepeatSegment)
+      return true;
   for (const VPRecipeValue *Def : R.definedValues()) {
     auto *WideTy = dyn_cast_if_present<VectorType>(Def->getResultType());
     if (!WideTy)

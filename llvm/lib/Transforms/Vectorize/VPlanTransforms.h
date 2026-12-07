@@ -472,8 +472,10 @@ struct VPlanTransforms {
                                             PredicatedScalarEvolution &PSE,
                                             const Loop *L);
 
-  /// Add explicit broadcasts for live-ins and VPValues defined in \p Plan's entry block if they are used as vectors.
-  static void materializeBroadcasts(VPlan &Plan);
+  /// Add explicit broadcasts for live-ins and VPValues defined in \p Plan's
+  /// entry block if they are used as vectors. With OnlySegments, materialize
+  /// vector repeats during REVEC plan creation.
+  static void materializeBroadcasts(VPlan &Plan, bool OnlySegments);
 
   /// Hoist predicated loads from the same address to the loop entry block, if
   /// they are guaranteed to execute on both paths (i.e., in replicate regions

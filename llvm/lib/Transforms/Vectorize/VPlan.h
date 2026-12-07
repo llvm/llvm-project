@@ -25,6 +25,7 @@
 #define LLVM_TRANSFORMS_VECTORIZE_VPLAN_H
 
 #include "VPlanValue.h"
+#include "VectorizeUtils.h"
 #include "llvm/ADT/Bitfields.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
@@ -68,6 +69,7 @@ class VPDominatorTree;
 class VPRegionBlock;
 class VPlan;
 class VPReplicateRecipe;
+class VPReplicateSegmentRecipe;
 class Value;
 class LoopVectorizationCostModel;
 
@@ -423,6 +425,7 @@ public:
     VPReductionEVLSC,
     VPReductionSC,
     VPReplicateSC,
+    VPReplicateSegmentSC,
     VPScalarIVStepsSC,
     VPVectorPointerSC,
     VPVectorEndPointerSC,
@@ -621,6 +624,7 @@ public:
     case VPRecipeBase::VPReductionEVLSC:
     case VPRecipeBase::VPReductionSC:
     case VPRecipeBase::VPReplicateSC:
+    case VPRecipeBase::VPReplicateSegmentSC:
     case VPRecipeBase::VPScalarIVStepsSC:
     case VPRecipeBase::VPVectorPointerSC:
     case VPRecipeBase::VPVectorEndPointerSC:
@@ -1109,6 +1113,7 @@ struct VPRecipeWithIRFlags : public VPSingleDefRecipe, public VPIRFlags {
            R->getVPRecipeID() == VPRecipeBase::VPReductionSC ||
            R->getVPRecipeID() == VPRecipeBase::VPReductionEVLSC ||
            R->getVPRecipeID() == VPRecipeBase::VPReplicateSC ||
+           R->getVPRecipeID() == VPRecipeBase::VPReplicateSegmentSC ||
            R->getVPRecipeID() == VPRecipeBase::VPVectorEndPointerSC ||
            R->getVPRecipeID() == VPRecipeBase::VPVectorPointerSC ||
            R->getVPRecipeID() == VPRecipeBase::VPWidenCanonicalIVSC ||
@@ -1372,6 +1377,9 @@ public:
     // 0 or successor 1 based on condition 0.
     BranchOnTwoConds,
     Broadcast,
+    // Repeats the fixed-vector segment in operand 0 to fill the explicit result
+    // type. Operand 1 is the constant segment length in elements.
+    RepeatSegment,
     /// Creates a fixed-width vector containing all operands. The number of
     /// operands matches the vector element count.
     BuildVector,
@@ -1387,6 +1395,9 @@ public:
     ExtractLastPart,
     // Extracts the last lane of its vector operand, per part.
     ExtractLastLane,
+    // Extracts the last fixed-vector segment from its vector operand, per part.
+    // The segment type is the explicit result type, including for <1 x T>.
+    ExtractLastSegment,
     // Extracts the second-to-last lane from its operand or the second-to-last
     // part if it is scalar. In the latter case, the recipe will be removed
     // during unrolling.
@@ -1897,9 +1908,8 @@ protected:
   bool usesFirstLaneOnly(const VPValue *Op) const override {
     assert(is_contained(operands(), Op) &&
            "Op must be an operand of the recipe");
-    // TODO-REVEC: The IR value might be of vector type!
     return Opcode == Instruction::Select && Op == getOperand(0) &&
-           isa<VPIRValue>(Op);
+           isa<VPIRValue>(Op) && !Op->hasConcreteResultType();
   }
 };
 
@@ -3495,6 +3505,57 @@ protected:
 #endif
 };
 
+/// Replicate an original vector instruction. Only unpredicated VF=1 execution
+/// is implemented; other forms have invalid costs.
+class LLVM_ABI_FOR_TEST VPReplicateSegmentRecipe final
+    : public VPRecipeWithIRFlags,
+      public VPIRMetadata {
+  bool IsPredicated;
+
+public:
+  VPReplicateSegmentRecipe(Instruction *I, ArrayRef<VPValue *> Operands,
+                           const VPIRFlags &Flags = {},
+                           VPIRMetadata Metadata = {},
+                           DebugLoc DL = DebugLoc::getUnknown(),
+                           Type *ResultTy = nullptr, VPValue *Mask = nullptr)
+      : VPRecipeWithIRFlags(VPReplicateSegmentSC, Operands,
+                            ResultTy ? ResultTy : I->getType(), Flags, DL),
+        VPIRMetadata(Metadata), IsPredicated(Mask) {
+    assert(operatesOnVectors(*I) && "expected vector segments");
+    setUnderlyingValue(I);
+    if (Mask)
+      addOperand(Mask);
+  }
+
+  VP_CLASSOF_IMPL(VPRecipeBase::VPReplicateSegmentSC)
+
+  VPReplicateSegmentRecipe *clone() override {
+    return new VPReplicateSegmentRecipe(
+        getUnderlyingInstr(), drop_end(operands(), IsPredicated ? 1 : 0), *this,
+        *this, getDebugLoc(), getResultType(), getMask());
+  }
+
+  unsigned getOpcode() const { return getUnderlyingInstr()->getOpcode(); }
+
+  VPValue *getMask() const { return IsPredicated ? getLastOperand() : nullptr; }
+
+  bool isSupported(ElementCount VF) const {
+    return VF.isScalar() && !IsPredicated;
+  }
+
+  bool usesScalars(const VPValue *Op) const override { return false; }
+
+  void execute(VPTransformState &State) override;
+  InstructionCost computeCost(ElementCount VF,
+                              VPCostContext &Ctx) const override;
+
+protected:
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  void printRecipe(raw_ostream &O, const Twine &Indent,
+                   VPSlotTracker &SlotTracker) const override;
+#endif
+};
+
 /// VPReplicateRecipe replicates a given instruction producing multiple scalar
 /// copies of the original scalar type, one per lane, instead of producing a
 /// single copy of widened type for all lanes. If the instruction is known to be
@@ -3516,6 +3577,8 @@ public:
                             computeScalarType(I, Operands), Flags, DL),
         VPIRMetadata(Metadata), IsSingleScalar(IsSingleScalar),
         IsPredicated(Mask) {
+    assert(!operatesOnVectors(*I) &&
+           "use ReplicateSegment for vector segments");
     assert((!IsSingleScalar || !I->isCast()) &&
            "Single-scalar casts should use VPInstruction");
     setUnderlyingValue(I);
@@ -4523,10 +4586,10 @@ struct CastInfo<VPWidenMemoryRecipe, const VPSingleDefRecipe *>
 /// Support casting from VPRecipeBase -> VPIRMetadata.
 template <>
 struct CastInfo<VPIRMetadata, VPRecipeBase *>
-    : vpdetail::CastInfoMixinImpl<VPIRMetadata, VPInstruction, VPWidenRecipe,
-                                  VPWidenCastRecipe, VPWidenIntrinsicRecipe,
-                                  VPWidenCallRecipe, VPReplicateRecipe,
-                                  VPInterleaveBase, VPWidenMemoryRecipe,
+    : vpdetail::CastInfoMixinImpl<
+          VPIRMetadata, VPInstruction, VPWidenRecipe, VPWidenCastRecipe,
+          VPWidenIntrinsicRecipe, VPWidenCallRecipe, VPReplicateRecipe,
+          VPReplicateSegmentRecipe, VPInterleaveBase, VPWidenMemoryRecipe,
                                   VPHistogramRecipe, VPBranchOnMaskRecipe> {};
 
 template <>

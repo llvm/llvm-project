@@ -25,6 +25,7 @@
 
 #include "VPlan.h"
 #include "VPlanUtils.h"
+#include "VectorizeUtils.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Support/InstructionCost.h"
@@ -498,6 +499,8 @@ public:
                        VPValue *Mask, const VPIRFlags &Flags,
                        const VPIRMetadata &Metadata, DebugLoc DL,
                        Type *ResultTy, Instruction *UV) {
+    assert(!operatesOnVectors(*UV) &&
+           "segment replication must be handled separately");
     if (Instruction::isCast(Opcode)) {
       assert(!Mask && "Cast cannot be predicated");
       auto *VPI = new VPInstruction(Opcode, Operands, Flags, Metadata, DL,

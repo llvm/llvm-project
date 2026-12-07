@@ -93,7 +93,8 @@ public:
 
   /// Build a replicating or single-scalar recipe for \p VPI. If it is
   /// predicated, add the mask as last operand. Range.End may be decreased to
-  /// ensure same recipe behavior  from \p Range.Start to \p Range.End.
+  /// ensure same recipe behavior from \p Range.Start to \p Range.End.
+  /// Unsupported segment replication is represented with an invalid cost.
   VPSingleDefRecipe *handleReplication(VPInstruction *VPI, VFRange &Range);
 };
 } // end namespace llvm

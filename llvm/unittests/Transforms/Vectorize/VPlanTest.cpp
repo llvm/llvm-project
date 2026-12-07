@@ -38,6 +38,81 @@ namespace {
 using VPInstructionTest = VPlanTestBase;
 using VPlanSCEVTest = VPlanTestIRBase;
 
+// Extract the final segment for fixed and scalable VFs, including <1 x T>.
+TEST_F(VPInstructionTest, ExtractLastSegment) {
+  VPlan &Plan = getPlan();
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  AssumptionCache AC(*F);
+  IRBuilder<> Builder(ScalarHeader->getTerminator());
+  for (unsigned Width : {1u, 4u}) {
+    auto *SegmentTy = FixedVectorType::get(Type::getInt32Ty(C), Width);
+    for (ElementCount VF :
+         {ElementCount::getFixed(1), ElementCount::getFixed(2),
+          ElementCount::getScalable(1), ElementCount::getScalable(2)}) {
+      auto *WideTy = cast<VectorType>(toVectorizedTy(SegmentTy, VF));
+      VPInstruction Wide(Instruction::Freeze, {Plan.getPoison(WideTy)}, {}, {},
+                         {}, "", WideTy);
+      VPInstruction Extract(VPInstruction::ExtractLastSegment, {&Wide}, {}, {},
+                            {}, "", SegmentTy);
+      VPTransformState State(nullptr, VF, &LI, &DT, &AC, Builder, &Plan,
+                             nullptr);
+      Value *Input = Builder.CreateFreeze(PoisonValue::get(WideTy));
+      State.set(&Wide, Input);
+      Extract.execute(State);
+      Value *Result = State.get(&Extract);
+      EXPECT_EQ(SegmentTy, Result->getType());
+      if (VF.isScalar()) {
+        EXPECT_EQ(Input, Result);
+      } else {
+        auto *ExtractCall = cast<IntrinsicInst>(Result);
+        EXPECT_EQ(Intrinsic::vector_extract, ExtractCall->getIntrinsicID());
+        EXPECT_EQ(WideTy, ExtractCall->getArgOperand(0)->getType());
+        auto *Index = cast<ConstantInt>(ExtractCall->getArgOperand(1));
+        EXPECT_EQ(VF.isScalable() ? 0u : Width, Index->getZExtValue());
+        if (VF.isScalable()) {
+          auto *Splice = cast<IntrinsicInst>(ExtractCall->getArgOperand(0));
+          EXPECT_EQ(Intrinsic::vector_splice_right, Splice->getIntrinsicID());
+        }
+      }
+    }
+  }
+}
+
+// Repeat whole segments for fixed/scalable VFs, including VF=1.
+TEST_F(VPInstructionTest, RepeatSegment) {
+  VPlan &Plan = getPlan();
+  Type *Int32Ty = Type::getInt32Ty(C);
+  Constant *Segment =
+      ConstantDataVector::get(C, ArrayRef<uint32_t>{0, 1, 2, 3});
+  Constant *Repeated =
+      ConstantDataVector::get(C, ArrayRef<uint32_t>{0, 1, 2, 3, 0, 1, 2, 3});
+  VPValue *Vector = Plan.getOrAddLiveIn(Segment);
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  AssumptionCache AC(*F);
+  IRBuilder<> Builder(ScalarHeader->getTerminator());
+
+  VPValue *Length = Plan.getConstantInt(32, 4);
+  for (ElementCount VF :
+       {ElementCount::getFixed(1), ElementCount::getFixed(2),
+        ElementCount::getScalable(1), ElementCount::getScalable(2)}) {
+    auto *ResultTy = VectorType::get(Int32Ty, VF * 4);
+    VPInstruction Repeat(VPInstruction::RepeatSegment, {Vector, Length}, {}, {},
+                         {}, "", ResultTy);
+    VPTransformState State(nullptr, VF, &LI, &DT, &AC, Builder, &Plan, nullptr);
+    Repeat.execute(State);
+    Value *Result = State.get(&Repeat);
+    EXPECT_EQ(ResultTy, Result->getType());
+    if (VF.isScalable()) {
+      auto *RepeatCall = cast<IntrinsicInst>(Result);
+      EXPECT_EQ(Intrinsic::vector_repeat, RepeatCall->getIntrinsicID());
+      Result = RepeatCall->getArgOperand(0);
+    }
+    EXPECT_EQ(VF.getKnownMinValue() == 1 ? Segment : Repeated, Result);
+  }
+}
+
 // Preserve concrete vector types through cloning and result type inference.
 TEST_F(VPInstructionTest, ConcreteVectorResultTypes) {
   Type *Int32Ty = Type::getInt32Ty(C);
