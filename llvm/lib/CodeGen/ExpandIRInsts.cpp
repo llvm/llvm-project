@@ -887,6 +887,8 @@ static void expandIToFP(Instruction *IToFP) {
 
   unsigned BitWidth = IntVal->getType()->getIntegerBitWidth();
   Type *Ty = IToFP->getType();
+  assert((Ty->isIEEELikeFPTy() || Ty->isX86_FP80Ty()) &&
+         "unsupported floating-point format");
   // The result's bit pattern is assembled directly at its own precision so
   // that the integer is rounded exactly once. Every format is a sign, a biased
   // exponent and a fraction, except x87 extended precision, which stores the
@@ -1047,7 +1049,7 @@ static void expandIToFP(Instruction *IToFP) {
   Value *PosOrNeg = Builder.CreateICmpEQ(A3, Builder.getIntN(BitWidth, 0));
   Value *ExtractT60 = Builder.CreateTrunc(Shr18, Builder.getIntNTy(FloatWidth));
   Value *ExtractT64 = nullptr;
-  // x87 assemblies the full-width significand and does not use a second word.
+  // x87 assembles the full-width significand and does not use a second word.
   if (!HasExplicitIntBit) {
     if (FloatWidth > 80)
       ExtractT64 = Builder.CreateTrunc(Sub2, Builder.getInt64Ty());
@@ -1112,7 +1114,7 @@ static void expandIToFP(Instruction *IToFP) {
   AAddr1Off0->addIncoming(ExtractT60, SwEpilog);
   AAddr1Off0->addIncoming(ExtractT61, IfElse);
   PHINode *AAddr1Off32 = nullptr;
-  // x87 assemblies the full-width significand and does not use a second word.
+  // x87 assembles the full-width significand and does not use a second word.
   if (FloatWidth > 32 && !HasExplicitIntBit) {
     AAddr1Off32 =
         Builder.CreatePHI(Builder.getIntNTy(FloatWidth > 80 ? 64 : 32), 3);
