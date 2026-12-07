@@ -162,7 +162,7 @@ void PISACodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(PISALegalizeSubregAccessPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None) {
     addMachineFunctionPass(PISAOptimizeSubregAccessPass(), PMW);
-    // TODO(boomanaiden154): Add PISAOptimizeRedundantCopiesPass
+    addMachineFunctionPass(PISAOptimizeRedundantCopiesPass(), PMW);
   }
   // TODO(boomanaiden154): Add PISAMarkConvergentNoMergePass
   // The machine block placement pass is able to rearrange blocks in a way that

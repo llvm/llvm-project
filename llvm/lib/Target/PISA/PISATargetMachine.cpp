@@ -60,7 +60,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAPropagateNullPointersLegacyPass(PR);
   initializePISACacheHintSelectorLegacyPass(PR);
   initializePISAVerifierLegacyPass(PR);
-  initializePISAOptimizeRedundantCopiesPass(PR);
+  initializePISAOptimizeRedundantCopiesLegacyPass(PR);
   initializePISAOptimizeSubregAccessLegacyPass(PR);
   initializePISAInsertLifetimeStartPass(PR);
   initializePISAMarkConvergentNoMergePass(PR);
@@ -278,7 +278,7 @@ void PISAPassConfig::addPostRegAlloc() {
   addPass(createPISALegalizeSubregAccessLegacyPass());
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(createPISAOptimizeSubregAccessLegacyPass());
-    addPass(createPISAOptimizeRedundantCopies());
+    addPass(createPISAOptimizeRedundantCopiesLegacyPass());
   }
   addPass(createPISAMarkConvergentNoMerge());
   // The machine block placement pass is able to rearrange blocks in a way that
