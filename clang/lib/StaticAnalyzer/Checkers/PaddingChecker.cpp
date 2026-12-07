@@ -180,7 +180,6 @@ public:
       QualType Ty = FD->getType();
       if (Ty->isIncompleteArrayType())
         return true;
-
       return false;
     };
 
