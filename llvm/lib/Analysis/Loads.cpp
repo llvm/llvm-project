@@ -1074,19 +1074,21 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (LI->isVolatile())
     return std::nullopt;
 
-  const DataLayout &DL = LI->getDataLayout();
-  LinearExpression Expr =
-      decomposeLinearExpression(DL, LI->getPointerOperand());
-
-  auto *GV = dyn_cast<GlobalVariable>(Expr.BasePtr);
+  // `decomposeLinearExpression` can be expensive, check the underlying object
+  // before `decomposeLinearExpression` to bail out quickly in the common cases.
+  Value *Ptr = LI->getPointerOperand();
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
   if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
     return std::nullopt;
+
+  const DataLayout &DL = LI->getDataLayout();
 
   Type *EltTy = LI->getType();
   TypeSize EltSize = DL.getTypeStoreSize(EltTy);
   if (EltSize.isScalable())
     return std::nullopt;
 
+  LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
   if (!Expr.Index || Expr.BasePtr != GV || Expr.Offset.getBitWidth() > 64)
     return std::nullopt;
 

@@ -895,16 +895,15 @@ void HexagonSubtarget::restoreLatency(SUnit *Src, SUnit *Dst) const {
     for (unsigned OpNum = 0; OpNum < DstI->getNumOperands(); OpNum++) {
       const MachineOperand &MO = DstI->getOperand(OpNum);
       if (MO.isReg() && MO.isUse() && MO.getReg() == DepR) {
-        std::optional<unsigned> Latency = InstrInfo.getOperandLatency(
+        std::optional<unsigned> OpLatency = InstrInfo.getOperandLatency(
             &InstrItins, *SrcI, DefIdx, *DstI, OpNum);
 
         // For some instructions (ex: COPY), we might end up with < 0 latency
         // as they don't have any Itinerary class associated with them.
-        if (!Latency)
-          Latency = 0;
         bool IsArtificial = I.isArtificial();
-        Latency = updateLatency(*SrcI, *DstI, IsArtificial, *Latency);
-        I.setLatency(*Latency);
+        int Latency =
+            updateLatency(*SrcI, *DstI, IsArtificial, OpLatency.value_or(0));
+        I.setLatency(Latency);
       }
     }
 

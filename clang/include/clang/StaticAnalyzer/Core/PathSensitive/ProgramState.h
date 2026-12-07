@@ -507,7 +507,6 @@ private:
 
   EnvironmentManager                   EnvMgr;
   std::unique_ptr<StoreManager>        StoreMgr;
-  std::unique_ptr<ConstraintManager>   ConstraintMgr;
 
   ProgramState::GenericDataMap::Factory     GDMFactory;
 
@@ -551,6 +550,11 @@ private:
 
   /// A vector of ProgramStates that we can reuse.
   std::vector<ProgramState *> freeStates;
+
+  /// Declared last, so that it is destroyed first. A constraint manager may
+  /// cache ProgramStateRefs, and releasing a state needs the members above
+  /// (the state set, the allocator, the GDM contexts, ...) to still be alive.
+  std::unique_ptr<ConstraintManager> ConstraintMgr;
 
   /// Called when the reference count of \p State drops to zero.
   void freeState(ProgramState *State);

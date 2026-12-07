@@ -1094,6 +1094,8 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   // Core in Vulkan 1.1 and earlier.
   addAvailableCaps({Capability::Int64,
                     Capability::Geometry,
+                    Capability::MultiViewport,
+                    Capability::CullDistance,
                     Capability::Float16,
                     Capability::Float64,
                     Capability::GroupNonUniform,
@@ -1127,8 +1129,8 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   // Became core in Vulkan 1.2
   if (ST.isAtLeastSPIRVVer(VersionTuple(1, 5))) {
     addAvailableCaps(
-        {Capability::Int64Atomics, Capability::ShaderNonUniformEXT,
-         Capability::RuntimeDescriptorArrayEXT,
+        {Capability::Int64Atomics, Capability::ShaderLayer,
+         Capability::ShaderNonUniformEXT, Capability::RuntimeDescriptorArrayEXT,
          Capability::InputAttachmentArrayDynamicIndexingEXT,
          Capability::UniformTexelBufferArrayDynamicIndexingEXT,
          Capability::StorageTexelBufferArrayDynamicIndexingEXT,
@@ -1171,6 +1173,53 @@ static void addCoreInSPIRV13Capability(SPIRV::RequirementHandler &Reqs,
   Reqs.addExtension(Ext);
 }
 
+// Returns true if the target of an OpDecorate is an OpFDiv or an OpenCL.std
+// sqrt extended instruction, i.e. an instruction whose FPRoundingMode
+// decoration requires SPV_INTEL_rounded_divide_sqrt.
+static bool isRoundedDivideSqrtTarget(const MachineInstr &MI) {
+  const MachineInstr *Def =
+      MI.getMF()->getRegInfo().getVRegDef(MI.getOperand(0).getReg());
+  if (!Def)
+    return false;
+  switch (Def->getOpcode()) {
+  case SPIRV::OpFDivS:
+  case SPIRV::OpFDivV:
+  case SPIRV::OpStrictFDivS:
+  case SPIRV::OpStrictFDivV:
+    return true;
+  case SPIRV::OpExtInst:
+    return Def->getOperand(2).getImm() == SPIRV::InstructionSet::OpenCL_std &&
+           Def->getOperand(3).getImm() == SPIRV::OpenCLExtInst::sqrt;
+  default:
+    return false;
+  }
+}
+
+// Returns true if the decorated target of \p MI is an Output variable.
+static bool isDecoratingOutputVariable(const MachineInstr &MI) {
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  const MachineInstr *Def = MRI.getVRegDef(MI.getOperand(0).getReg());
+  return Def && Def->getOpcode() == SPIRV::OpVariable &&
+         static_cast<SPIRV::StorageClass::StorageClass>(
+             Def->getOperand(2).getImm()) == SPIRV::StorageClass::Output;
+}
+
+// Returns true if the module containing MI has an HLSL vertex, hull or
+// domain shader entry point. Outputs of these stages need
+// ShaderViewportIndexLayerEXT (or ShaderLayer for Layer from SPIR-V 1.5) to
+// write ViewportIndex or Layer, while a geometry shader writes them with the
+// base MultiViewport or Geometry capability.
+static bool hasVertexOrTessellationEntryPoint(const MachineInstr &MI) {
+  return llvm::any_of(
+      *MI.getMF()->getFunction().getParent(), [](const Function &F) {
+        Attribute Stage = F.getFnAttribute("hlsl.shader");
+        if (!Stage.isValid())
+          return false;
+        StringRef Name = Stage.getValueAsString();
+        return Name == "vertex" || Name == "hull" || Name == "domain";
+      });
+}
+
 // Add the required capabilities from a decoration instruction (including
 // BuiltIns).
 static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
@@ -1204,6 +1253,12 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
           "DeviceBarrierExecutionValidINTEL built-in requires the following "
           "SPIR-V extension: SPV_INTEL_device_barrier",
           false);
+    if (BuiltIn == SPIRV::BuiltIn::FullyCoveredEXT &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_EXT_fragment_fully_covered))
+      report_fatal_error(
+          "FullyCoveredEXT requires the following SPIR-V extension: "
+          "SPV_EXT_fragment_fully_covered",
+          false);
     switch (BuiltIn) {
     case SPIRV::BuiltIn::BaseVertex:
     case SPIRV::BuiltIn::BaseInstance:
@@ -1214,6 +1269,34 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
     case SPIRV::BuiltIn::ViewIndex:
       addCoreInSPIRV13Capability(Reqs, ST, SPIRV::Capability::MultiView,
                                  SPIRV::Extension::SPV_KHR_multiview);
+      break;
+    case SPIRV::BuiltIn::ViewportIndex:
+    case SPIRV::BuiltIn::Layer:
+      // Only vertex and tessellation outputs need the extension. Geometry
+      // outputs and fragment inputs use the base MultiViewport (ViewportIndex)
+      // or Geometry (Layer) capability.
+      if (isDecoratingOutputVariable(MI) &&
+          hasVertexOrTessellationEntryPoint(MI)) {
+        // SPIR-V 1.5 promoted writing Layer from these stages to the core
+        // ShaderLayer capability, which does not need the extension.
+        if (BuiltIn == SPIRV::BuiltIn::Layer &&
+            ST.isAtLeastSPIRVVer(VersionTuple(1, 5))) {
+          Reqs.addCapability(SPIRV::Capability::ShaderLayer);
+          break;
+        }
+        if (!ST.canUseExtension(
+                SPIRV::Extension::SPV_EXT_shader_viewport_index_layer))
+          report_fatal_error(
+              "Writing ViewportIndex or Layer requires the following SPIR-V "
+              "extension: SPV_EXT_shader_viewport_index_layer",
+              false);
+        Reqs.addCapability(SPIRV::Capability::ShaderViewportIndexLayerEXT);
+        Reqs.addExtension(
+            SPIRV::Extension::SPV_EXT_shader_viewport_index_layer);
+        break;
+      }
+      Reqs.addRequirements(getSymbolicOperandRequirements(
+          SPIRV::OperandCategory::BuiltInOperand, BuiltIn, ST, Reqs));
       break;
     default:
       Reqs.addRequirements(getSymbolicOperandRequirements(
@@ -1248,6 +1331,12 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
     if (ST.canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2)) {
       Reqs.addRequirements(SPIRV::Capability::FloatControls2);
       Reqs.addExtension(SPIRV::Extension::SPV_KHR_float_controls2);
+    }
+  } else if (Dec == SPIRV::Decoration::FPRoundingMode) {
+    if (ST.canUseExtension(SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) &&
+        isRoundedDivideSqrtTarget(MI)) {
+      Reqs.addRequirements(SPIRV::Capability::RoundedDivideSqrtINTEL);
+      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt);
     }
   }
 }
@@ -2373,17 +2462,6 @@ void addInstrRequirements(const MachineInstr &MI,
     if (MI.getNumOperands() != MulAddMaxSize)
       break;
     const int64_t CoopOperands = MI.getOperand(MulAddMaxSize - 1).getImm();
-    if (CoopOperands &
-        SPIRV::CooperativeMatrixOperands::MatrixAAndBTF32ComponentsINTEL) {
-      if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_joint_matrix))
-        report_fatal_error("MatrixAAndBTF32ComponentsINTEL type interpretation "
-                           "require the following SPIR-V extension: "
-                           "SPV_INTEL_joint_matrix",
-                           false);
-      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_joint_matrix);
-      Reqs.addCapability(
-          SPIRV::Capability::CooperativeMatrixTF32ComponentTypeINTEL);
-    }
     if (CoopOperands & SPIRV::CooperativeMatrixOperands::
                            MatrixAAndBBFloat16ComponentsINTEL ||
         CoopOperands &

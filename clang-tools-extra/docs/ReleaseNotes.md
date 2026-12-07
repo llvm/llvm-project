@@ -67,6 +67,11 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### Inlay hints
 
+- Structured bindings to data members now show which member each binding
+  refers to, e.g. `auto [.name=n, .age=a] = person;`. The hint is omitted when
+  the binding has the same name as the member. It is controlled by the
+  `InlayHints.Designators` configuration option.
+
 #### Diagnostics
 
 - Query-based custom clang-tidy checks can now be enabled with the
@@ -289,6 +294,10 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Fixed a crash in {doc}`llvmlibc-callee-namespace
+  <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
+  declared global allocation or deallocation functions without a source location.
+
 - Improved {doc}`misc-const-correctness
   <clang-tidy/checks/misc/const-correctness>` check:
 
@@ -386,6 +395,8 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Kept diagnostics but suppressed unsafe fix-its when no safe
     result-preserving rewrite is available.
+
+  - Fixed incorrect fix-its for raw pointers to containers.
 
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer
