@@ -3481,6 +3481,10 @@ static void __kmp_taskgraph_relocate_nodes(kmp_taskgraph_record_t *taskgraph) {
       // frame, which need not be the one the graph was recorded from, and
       // reads the initial values of the task's firstprivates from it.
       node->relocate(node->task, taskgraph_args);
+    } else if (node->task->shareds != NULL) {
+      // A missing relocation callback is only fatal when there is a non-empty
+      // shareds payload that may contain by-reference captures needing remap.
+      KMP_FATAL(OmpTaskgraphBadCapture);
     }
   }
 }
@@ -3492,10 +3496,8 @@ static void __kmp_taskgraph_destroy_initial(kmp_int32 gtid, kmp_task_t *task,
   kmp_taskdata_t *taskdata = KMP_TASK_TO_TASKDATA(task);
   if (!taskdata->td_flags.destructors_thunk)
     return;
-  // A compiler that does not yet emit the three-argument thunk leaves the
-  // flag clear, and its thunk cannot destroy a part of the initial values.
-  if (!taskdata->td_flags.taskgraph_destructors)
-    return;
+  // Only a task that may be recorded can be, and its thunk takes WHICH.
+  KMP_DEBUG_ASSERT(taskdata->td_flags.taskgraph_destructors);
   __kmp_task_run_destructors(gtid, task, which);
 }
 
