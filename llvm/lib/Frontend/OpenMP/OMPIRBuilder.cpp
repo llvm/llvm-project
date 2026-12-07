@@ -8756,9 +8756,8 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
 
   // Manifest the launch configuration in the metadata matching the kernel
   // environment.
-  if (Attrs.MinTeams.front() > 1 || Attrs.MaxTeams.front() > 0)
-    writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
-                        Attrs.MaxTeams.front());
+  writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
+                      Attrs.MaxTeams.front());
 
   // Don't derive or write thread bounds for Bare kernels.
   int32_t MaxThreadsVal = Attrs.MaxThreads.front();
@@ -8995,7 +8994,11 @@ void OpenMPIRBuilder::writeTeamsForKernel(const Triple &T, Function &Kernel,
       Kernel.addFnAttr("amdgpu-max-num-workgroups", llvm::utostr(UB) + ",1,1");
   }
 
-  Kernel.addFnAttr("omp_target_num_teams", std::to_string(LB));
+  // Do not include the OpenMP-specific attribute if the lower and upper bounds
+  // are different or unknown. Runtime-call folding using this value is not
+  // valid in such cases.
+  if (UB == LB && LB > 0)
+    Kernel.addFnAttr("omp_target_num_teams", std::to_string(LB));
 }
 
 void OpenMPIRBuilder::setOutlinedTargetRegionFunctionAttributes(
