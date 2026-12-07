@@ -13,10 +13,12 @@
 /// S_WAITCNT instructions when we want to access any of their results or
 /// overwrite any register that's used asynchronously.
 ///
-/// TODO: This pass currently keeps one timeline per hardware counter. A more
-/// finely-grained approach that keeps one timeline per event type could
-/// sometimes get away with generating weaker s_waitcnt instructions. For
-/// example, when both SMEM and LDS are in flight and we need to wait for
+/// TODO: This pass keeps two timelines for these events: one for LDS and GDS,
+/// the other for SMEM and messages. That matches GFX12, and is one more than
+/// the single LGKMcnt counter before GFX12, which allows finer-grained waits
+/// there. A more finely-grained approach that keeps one timeline per event type
+/// could sometimes get away with generating weaker s_waitcnt instructions. For
+/// example, when both GDS and LDS are in flight and we need to wait for
 /// the i-th-last LDS instruction, then an lgkmcnt(i) is actually sufficient,
 /// but the pass will currently generate a conservative lgkmcnt(0) because
 /// multiple event types are in flight.
@@ -29,6 +31,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -244,15 +247,16 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS |
               HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
           // DS_CNT
-          HWEvents::SMEM_ACCESS | HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS |
-              HWEvents::SQ_MESSAGE,
+          HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS,
           // EXP_CNT
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
               HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS,
+          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
+          // KM_CNT
+          HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE, HWEvents::NONE,
           HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
-          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
-          HWEvents::NONE, HWEvents::NONE};
+          HWEvents::NONE};
 
   // Hardware with VScnt has non-empty STORE_CNT wait events.
   static constexpr const HWEvents
@@ -261,15 +265,16 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
           HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_SAMPLER_READ_ACCESS |
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS,
           // DS_CNT
-          HWEvents::SMEM_ACCESS | HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS |
-              HWEvents::SQ_MESSAGE,
+          HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS,
           // EXP_CNT
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
               HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS,
           // STORE_CNT
           HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
-          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
+          HWEvents::NONE, HWEvents::NONE,
+          // KM_CNT
+          HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE, HWEvents::NONE,
           HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
           HWEvents::NONE};
 
@@ -391,6 +396,10 @@ public:
   const MachineRegisterInfo &MRI;
   AMDGPU::InstCounterType SmemAccessCounter;
   AMDGPU::InstCounterType MaxCounter;
+  // For each counter, the other timelines whose events it also waits for.
+  // Filled once in run() from getWaitCounter.
+  SmallVector<AMDGPU::InstCounterType, 1>
+      SharedTimelines[AMDGPU::NUM_INST_CNTS];
   bool IsExpertMode = false;
   const bool TgSplit;
 
@@ -441,6 +450,15 @@ public:
   AMDGPU::InstCounterType getCounterFromEvent(HWEvents E) const {
     return WCG->getCounterFromEvent(E);
   }
+
+  /// \returns the Waitcnt slot whose hardware field waits for timeline \p T.
+  /// Before GFX12 the encoder reads the DS_CNT slot as lgkmcnt, so a KM_CNT
+  /// wait is written there.
+  AMDGPU::InstCounterType getWaitCounter(AMDGPU::InstCounterType T) const {
+    if (T == AMDGPU::KM_CNT && !ST.hasExtendedWaitCounts())
+      return AMDGPU::DS_CNT;
+    return T;
+  }
 };
 
 // This objects maintains the current score brackets of each wait counter, and
@@ -482,8 +500,12 @@ public:
     return T == Context->SmemAccessCounter || T == AMDGPU::X_CNT;
   }
 
+  // Upper bound on the hardware counter that a wait on \p T is compared to.
   unsigned getOutstanding(AMDGPU::InstCounterType T) const {
-    return ScoreUBs[T] - ScoreLBs[T];
+    unsigned Outstanding = getScoreRange(T);
+    for (AMDGPU::InstCounterType K : Context->SharedTimelines[T])
+      Outstanding += getScoreRange(K);
+    return Outstanding;
   }
 
   bool hasPendingVMEM(VMEMID ID, AMDGPU::InstCounterType T) const {
@@ -1342,10 +1364,9 @@ void WaitcntBrackets::simplifyWaitcnt(const AMDGPU::Waitcnt &CheckWait,
 
 void WaitcntBrackets::simplifyWaitcnt(AMDGPU::InstCounterType T,
                                       unsigned &Count) const {
-  // The number of outstanding events for this type, T, can be calculated
-  // as (UB - LB). If the current Count is greater than or equal to the number
-  // of outstanding events, then the wait for this counter is redundant.
-  if (Count >= getScoreRange(T))
+  // If the current Count is greater than or equal to the number of outstanding
+  // events that T counts, then the wait for this counter is redundant.
+  if (Count >= getOutstanding(T))
     Count = ~0u;
 }
 
@@ -1442,7 +1463,7 @@ unsigned WaitcntBrackets::getWaitForScore(AMDGPU::InstCounterType T,
     }
     // If a counter has been maxed out avoid overflow by waiting for
     // MAX(CounterType) - 1 instead.
-    return std::min(UB - ScoreToWait, getLimit(T) - 1);
+    return std::min(UB - ScoreToWait, getLimit(Context->getWaitCounter(T)) - 1);
   }
   return ~0u;
 }
@@ -1450,7 +1471,7 @@ unsigned WaitcntBrackets::getWaitForScore(AMDGPU::InstCounterType T,
 void WaitcntBrackets::determineWaitForScore(AMDGPU::InstCounterType T,
                                             unsigned ScoreToWait,
                                             AMDGPU::Waitcnt &Wait) const {
-  Wait.add(T, getWaitForScore(T, ScoreToWait));
+  Wait.add(Context->getWaitCounter(T), getWaitForScore(T, ScoreToWait));
 }
 
 void WaitcntBrackets::determineWaitForVAVDSTWrite(VMEMID ID,
@@ -1629,6 +1650,10 @@ void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait) {
 }
 
 void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
+  // A wait on T also bounds the other timelines that T counts.
+  for (AMDGPU::InstCounterType K : Context->SharedTimelines[T])
+    applyWaitcnt(K, Count);
+
   const unsigned UB = getScoreUB(T);
   if (Count >= UB)
     return;
@@ -1911,6 +1936,8 @@ bool WaitcntGeneratorPreGFX12::createNewWaitcnt(
     MachineBasicBlock &Block, MachineBasicBlock::instr_iterator It,
     AMDGPU::Waitcnt Wait, const WaitcntBrackets &ScoreBrackets) {
   assert(isNormalMode(MaxCounter));
+  assert(Wait.get(AMDGPU::KM_CNT) == ~0u &&
+         "KM_CNT events are waited for through DS_CNT");
 
   bool Modified = false;
   const DebugLoc &DL = Block.findDebugLoc(It);
@@ -1923,7 +1950,8 @@ bool WaitcntGeneratorPreGFX12::createNewWaitcnt(
       // Check if any of the counters to be waited on are out-of-order.
       // If so, fall back to normal (non-expanded) behavior since expansion
       // would provide misleading profiling information.
-      bool AnyOutOfOrder = false;
+      bool AnyOutOfOrder = Wait.get(AMDGPU::DS_CNT) != ~0u &&
+                           ScoreBrackets.hasPendingEvent(AMDGPU::KM_CNT);
       for (auto CT : {AMDGPU::LOAD_CNT, AMDGPU::DS_CNT, AMDGPU::EXP_CNT}) {
         unsigned WaitCnt = Wait.get(CT);
         if (WaitCnt != ~0u && ScoreBrackets.counterOutOfOrder(CT)) {
@@ -2542,7 +2570,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
         const Value *Ptr = Memop->getValue();
         if (Memop->isStore()) {
           if (auto It = SLoadAddresses.find(Ptr); It != SLoadAddresses.end()) {
-            Wait.add(SmemAccessCounter, 0);
+            Wait.add(getWaitCounter(SmemAccessCounter), 0);
             if (PDT.dominates(MI.getParent(), It->second))
               SLoadAddresses.erase(It);
           }
@@ -3616,13 +3644,17 @@ bool SIInsertWaitcnts::run() {
     WCG = std::make_unique<WaitcntGeneratorGFX12Plus>(MF, MaxCounter, Limits,
                                                       IsExpertMode);
   } else {
-    MaxCounter = AMDGPU::NUM_NORMAL_INST_CNTS;
+    // KM_CNT is tracked too; waits for it are emitted on DS_CNT.
+    MaxCounter = static_cast<AMDGPU::InstCounterType>(AMDGPU::KM_CNT + 1);
     // Initialize WCG per MF. It contains state that depends on MF attributes.
     WCG = std::make_unique<WaitcntGeneratorPreGFX12>(
         MF, AMDGPU::NUM_NORMAL_INST_CNTS, Limits);
   }
 
   SmemAccessCounter = getCounterFromEvent(HWEvents::SMEM_ACCESS);
+  for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types(MaxCounter))
+    if (getWaitCounter(T) != T)
+      SharedTimelines[getWaitCounter(T)].push_back(T);
 
   bool Modified = false;
 
