@@ -18,7 +18,7 @@
 // => B = COPY A
 // => C = COPY A
 //
-// Subsequent DCE will eliminate 'B = COPY A' if B is no longer used.
+// Dead COPYs such as 'B = COPY A' are eliminated after propagation.
 //===----------------------------------------------------------------------===//
 
 #include "PISA.h"
@@ -131,6 +131,7 @@ PISAOptimizeRedundantCopies::PISAOptimizeRedundantCopies()
 }
 
 bool PISAOptimizeRedundantCopies::runOnMachineFunction(MachineFunction &MF) {
+  MachineRegisterInfo &MRI = MF.getRegInfo();
   bool Changed = false;
   for (MachineBasicBlock &MBB : MF) {
     RegMapTy RegMap;
@@ -158,6 +159,20 @@ bool PISAOptimizeRedundantCopies::runOnMachineFunction(MachineFunction &MF) {
       RegMap[DKey] = {Opnd.getReg(), Opnd.getSubReg()};
     }
   }
+
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : make_early_inc_range(reverse(MBB))) {
+      if (!MI.isCopy())
+        continue;
+
+      Register DstReg = MI.getOperand(0).getReg();
+      if (DstReg.isVirtual() && MRI.use_nodbg_empty(DstReg)) {
+        MI.eraseFromParent();
+        Changed = true;
+      }
+    }
+  }
+
   return Changed;
 }
 
