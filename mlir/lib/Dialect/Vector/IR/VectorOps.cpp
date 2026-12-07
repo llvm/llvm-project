@@ -8744,7 +8744,47 @@ bool isRegionReachable(RegionBranchOpInterface branch, Region *target,
   return false;
 }
 
-/// Infer a reduction's value only when the opposite value cannot reach the use.
+/// Find a select operand that is valid throughout the target region.
+Value getSelectReductionReplacement(arith::SelectOp select,
+                                    RegionBranchOpInterface branch,
+                                    Region *target, Builder &builder) {
+  Operation *parent = branch.getOperation();
+  for (Value operand : parent->getOperands()) {
+    auto reduction = operand.getDefiningOp<ReductionOp>();
+    if (!reduction || reduction.getAcc() || reduction.isMasked() ||
+        reduction.getVector() != select.getCondition())
+      continue;
+
+    // AND being true proves all lanes true; OR being false proves all false.
+    bool value;
+    if (reduction.getKind() == CombiningKind::AND)
+      value = true;
+    else if (reduction.getKind() == CombiningKind::OR)
+      value = false;
+    else
+      continue;
+
+    SmallVector<Attribute> knownOperands(parent->getNumOperands());
+    // Every occurrence of this SSA value must have the same constant.
+    for (auto [i, v] : llvm::enumerate(parent->getOperands()))
+      if (v == operand)
+        knownOperands[i] = builder.getBoolAttr(!value);
+    // The opposite value must not reach the region, including via backedges.
+    if (isRegionReachable(branch, target, knownOperands))
+      continue;
+    for (auto [i, v] : llvm::enumerate(parent->getOperands()))
+      if (v == operand)
+        knownOperands[i] = builder.getBoolAttr(value);
+    // Also require reachability with the useful value; unreachable regions do
+    // not establish a useful reduction predicate.
+    if (!isRegionReachable(branch, target, knownOperands))
+      continue;
+    return value ? select.getTrueValue() : select.getFalseValue();
+  }
+  return {};
+}
+
+/// Refine individual uses without changing the select's outside uses.
 struct SelectReductionBranch : OpRewritePattern<arith::SelectOp> {
   using OpRewritePattern::OpRewritePattern;
   LogicalResult matchAndRewrite(arith::SelectOp select,
@@ -8761,38 +8801,11 @@ struct SelectReductionBranch : OpRewritePattern<arith::SelectOp> {
         if (!branch)
           continue;
         Region *useRegion = child->getParentRegion();
+        // Cache both successful replacements and failed proofs per region.
         auto [it, inserted] = replacements.try_emplace(useRegion);
-        if (inserted) {
-          for (Value operand : parent->getOperands()) {
-            auto reduction = operand.getDefiningOp<ReductionOp>();
-            if (!reduction || reduction.getAcc() || reduction.isMasked() ||
-                reduction.getVector() != select.getCondition())
-              continue;
-            bool value;
-            if (reduction.getKind() == CombiningKind::AND)
-              value = true;
-            else if (reduction.getKind() == CombiningKind::OR)
-              value = false;
-            else
-              continue;
-            SmallVector<Attribute> knownOperands(parent->getNumOperands());
-            // Every occurrence of this SSA value must have the same constant.
-            for (auto [i, v] : llvm::enumerate(parent->getOperands()))
-              if (v == operand)
-                knownOperands[i] = rewriter.getBoolAttr(!value);
-            if (isRegionReachable(branch, useRegion, knownOperands))
-              continue;
-            for (auto [i, v] : llvm::enumerate(parent->getOperands()))
-              if (v == operand)
-                knownOperands[i] = rewriter.getBoolAttr(value);
-            if (!isRegionReachable(branch, useRegion, knownOperands))
-              continue;
-            Value replacement =
-                value ? select.getTrueValue() : select.getFalseValue();
-            it->second = replacement;
-            break;
-          }
-        }
+        if (inserted)
+          it->second = getSelectReductionReplacement(select, branch, useRegion,
+                                                     rewriter);
         if (Value replacement = it->second) {
           rewriter.modifyOpInPlace(use.getOwner(),
                                    [&] { use.set(replacement); });
