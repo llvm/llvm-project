@@ -85,6 +85,17 @@ class FixupLEAsImpl {
                      bool UseLEAForSP) const;
 
   /// Look for and transform the sequence
+  ///     mov reg1, reg2
+  ///     add reg3, reg2
+  /// to
+  ///     lea (reg1, reg3), reg2
+  /// when the flags of the add are dead. The add may also be an add or sub of
+  /// an immediate, or an inc or dec. Live range splitting leaves such copies
+  /// in front of two-address instructions.
+  bool optCopyALUToLEA(MachineBasicBlock::iterator &I,
+                       MachineBasicBlock &MBB) const;
+
+  /// Look for and transform the sequence
   ///     lea (reg1, reg2), reg3
   ///     sub reg3, reg4
   /// to
@@ -253,6 +264,9 @@ bool FixupLEAsImpl::runOnMachineFunction(MachineFunction &MF) {
     bool OptIncDecPerBB =
         OptIncDec || llvm::shouldOptimizeForSize(&MBB, PSI, MBFI);
     for (MachineBasicBlock::iterator I = MBB.begin(); I != MBB.end(); ++I) {
+      if (!IsSlowLEA && !LEAUsesAG && optCopyALUToLEA(I, MBB))
+        continue;
+
       if (!isLEA(I->getOpcode()))
         continue;
 
@@ -662,6 +676,119 @@ bool FixupLEAsImpl::optTwoAddrLEA(MachineBasicBlock::iterator &I,
   MBB.getParent()->substituteDebugValuesForInst(*I, *NewMI, 1);
   MBB.erase(I);
   I = NewMI;
+  return true;
+}
+
+bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
+                                    MachineBasicBlock &MBB) const {
+  MachineInstr &Copy = *I;
+  if (Copy.getOpcode() != X86::MOV32rr && Copy.getOpcode() != X86::MOV64rr)
+    return false;
+
+  MachineBasicBlock::iterator AluI = next_nodbg(I, MBB.end());
+  if (AluI == MBB.end())
+    return false;
+  MachineInstr &Alu = *AluI;
+
+  switch (Alu.getOpcode()) {
+  default:
+    return false;
+  case X86::ADD64ri32:
+  case X86::ADD64ri32_DB:
+  case X86::ADD32ri:
+  case X86::ADD32ri_DB:
+  case X86::SUB64ri32:
+  case X86::SUB32ri:
+    if (!Alu.getOperand(2).isImm())
+      return false;
+    break;
+  case X86::ADD64rr:
+  case X86::ADD64rr_DB:
+  case X86::ADD32rr:
+  case X86::ADD32rr_DB:
+  case X86::INC64r:
+  case X86::INC32r:
+  case X86::DEC64r:
+  case X86::DEC32r:
+    break;
+  }
+
+  Register Dest = Copy.getOperand(0).getReg();
+  const MachineOperand &Src = Copy.getOperand(1);
+  if (Alu.getOperand(0).getReg() != Dest ||
+      Alu.getOperand(1).getReg() != Dest || Src.getReg() == Dest ||
+      Src.isUndef())
+    return false;
+
+  // Leave the stack pointer and the prologue and epilogue alone.
+  if (Dest == X86::RSP || Dest == X86::ESP ||
+      Copy.getFlag(MachineInstr::FrameSetup) ||
+      Copy.getFlag(MachineInstr::FrameDestroy) ||
+      Alu.getFlag(MachineInstr::FrameSetup) ||
+      Alu.getFlag(MachineInstr::FrameDestroy))
+    return false;
+
+  // The LEA cannot carry implicit operands other than the dead flags.
+  if (Copy.getNumOperands() != 2 ||
+      any_of(Alu.implicit_operands(), [](const MachineOperand &MO) {
+        return !MO.isReg() || MO.getReg() != X86::EFLAGS;
+      }))
+    return false;
+
+  // This fails if the flags are live.
+  MachineInstr *LEA = TII->convertToThreeAddress(Alu, /*LIS=*/nullptr);
+  if (!LEA)
+    return false;
+
+  // The LEA reads the destination of the copy. Make it read the source. An
+  // LEA64_32r names the 64-bit registers in its address and the 32-bit ones
+  // as implicit uses.
+  Register Dest64 = Dest, Src64 = Src.getReg();
+  if (LEA->getOpcode() == X86::LEA64_32r) {
+    Dest64 = getX86SubSuperRegister(Dest, 64);
+    Src64 = getX86SubSuperRegister(Src.getReg(), 64);
+  }
+  for (MachineOperand &MO : LEA->all_uses()) {
+    if (MO.getReg() != Dest && MO.getReg() != Dest64)
+      continue;
+    MO.setReg(MO.getReg() == Dest ? Src.getReg() : Src64);
+    MO.setIsKill(Src.isKill());
+  }
+
+  // The stack pointer cannot be the index, and RBP or R13 as the base need a
+  // displacement, which is slow on some targets. Swap them where that helps.
+  MachineOperand &Base = LEA->getOperand(1 + X86::AddrBaseReg);
+  MachineOperand &Index = LEA->getOperand(1 + X86::AddrIndexReg);
+  auto IsSP = [](Register Reg) { return Reg == X86::RSP || Reg == X86::ESP; };
+  if (IsSP(Index.getReg()) || (hasInefficientLEABaseReg(Base, Index) &&
+                               !isInefficientLEAReg(Index.getReg()))) {
+    Register BaseReg = Base.getReg();
+    bool BaseKill = Base.isKill();
+    Base.setReg(Index.getReg());
+    Base.setIsKill(Index.isKill());
+    Index.setReg(BaseReg);
+    Index.setIsKill(BaseKill);
+  }
+  if (IsSP(Index.getReg()) ||
+      (MBB.getParent()->getSubtarget<X86Subtarget>().slow3OpsLEA() &&
+       hasInefficientLEABaseReg(Base, Index))) {
+    LEA->eraseFromParent();
+    return false;
+  }
+
+  LLVM_DEBUG(dbgs() << "FixLEA: Candidate to replace:"; Copy.dump(); Alu.dump();
+             dbgs() << "FixLEA: Replaced by: "; LEA->dump(););
+  // A debug value between the two describes the copy, which is gone.
+  for (MachineInstr &DbgMI :
+       make_range(std::next(I), MachineBasicBlock::iterator(LEA)))
+    for (MachineOperand &MO : DbgMI.operands())
+      if (MO.isReg() && MO.getReg() == Dest)
+        MO.setReg(Src.getReg());
+  MBB.getParent()->substituteDebugValuesForInst(Alu, *LEA, 1);
+  Copy.eraseFromParent();
+  Alu.eraseFromParent();
+  I = LEA;
+  ++NumLEAs;
   return true;
 }
 

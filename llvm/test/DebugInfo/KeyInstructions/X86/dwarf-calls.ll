@@ -14,22 +14,21 @@
 ; OBJ-NEXT:  b:       movl    (%rax), %ebp
 ; OBJ-NEXT:  d:       callq   0x12 <fun+0x12>
 ; OBJ-NEXT: 12:       callq   0x17 <fun+0x17>
-; OBJ-NEXT: 17:       movl    %eax, %ebx
-; OBJ-NEXT: 19:       addl    %ebp, %ebx
-; OBJ-NEXT: 1b:       movq    (%rip), %r14
-; OBJ-NEXT: 22:       movl    $0x1, (%r14)
-; OBJ-NEXT: 29:       callq   0x2e <fun+0x2e>
-; OBJ-NEXT: 2e:       movl    $0x2, (%r14)
-; OBJ-NEXT: 35:       callq   0x3a <fun+0x3a>
-; OBJ-NEXT: 3a:       movl    $0x3, (%r14)
-; OBJ-NEXT: 41:       callq   0x46 <fun+0x46>
-; OBJ-NEXT: 46:       movl    $0x4, (%r14)
-; OBJ-NEXT: 4d:       callq   0x52 <fun+0x52>
-; OBJ-NEXT: 52:       movl    %ebx, %eax
-; OBJ-NEXT: 54:       popq    %rbx
-; OBJ-NEXT: 55:       popq    %r14
-; OBJ-NEXT: 57:       popq    %rbp
-; OBJ-NEXT: 58:       retq
+; OBJ-NEXT: 17:       leal    (%rax,%rbp), %ebx
+; OBJ-NEXT: 1a:       movq    (%rip), %r14
+; OBJ-NEXT: 21:       movl    $0x1, (%r14)
+; OBJ-NEXT: 28:       callq   0x2d <fun+0x2d>
+; OBJ-NEXT: 2d:       movl    $0x2, (%r14)
+; OBJ-NEXT: 34:       callq   0x39 <fun+0x39>
+; OBJ-NEXT: 39:       movl    $0x3, (%r14)
+; OBJ-NEXT: 40:       callq   0x45 <fun+0x45>
+; OBJ-NEXT: 45:       movl    $0x4, (%r14)
+; OBJ-NEXT: 4c:       callq   0x51 <fun+0x51>
+; OBJ-NEXT: 51:       movl    %ebx, %eax
+; OBJ-NEXT: 53:       popq    %rbx
+; OBJ-NEXT: 54:       popq    %r14
+; OBJ-NEXT: 56:       popq    %rbp
+; OBJ-NEXT: 57:       retq
 
 ; DBG:      Address            Line   Column File   ISA Discriminator OpIndex Flags
 ; DBG-NEXT: ------------------ ------ ------ ------ --- ------------- ------- -------------
@@ -46,29 +45,28 @@
 ;; is_stmt applied.
 ;; There are two is_stmt line 4 entries because we don't float
 ;; is_stmts up on the same line past other key instructions. The call is
-;; key, so the add's is_stmt floats up to the movl on the same line, but
-;; not past the call.
+;; key, so the is_stmt of the add, which is an leal, does not float past it.
 ; DBG-NEXT: 0x0000000000000012      4      0      0   0             0       0  is_stmt
 ; DBG-NEXT: 0x0000000000000017      4      0      0   0             0       0  is_stmt
 
 ;; Test C:
-;; Check that is_stmt floats up from the call (0x29) to the store (0x1b).
-; DBG-NEXT: 0x000000000000001b      5      0      0   0             0       0  is_stmt
+;; Check that is_stmt floats up from the call (0x28) to the store (0x1a).
+; DBG-NEXT: 0x000000000000001a      5      0      0   0             0       0  is_stmt
 
 ;; Test D:
-;; Check the is_stmt is not applied to the lower ranking instruction (0x2e).
-; DBG-NEXT: 0x000000000000002e      6      0      0   0             0       0
-; DBG-NEXT: 0x0000000000000035      7      0      0   0             0       0  is_stmt
+;; Check the is_stmt is not applied to the lower ranking instruction (0x2d).
+; DBG-NEXT: 0x000000000000002d      6      0      0   0             0       0
+; DBG-NEXT: 0x0000000000000034      7      0      0   0             0       0  is_stmt
 
 ;; Test E:
 ;; Check the is_stmt floats up to an instruction in the same group of the same
-;; or lower precedence (from call, 0x41, to `store 3`, 0x3a).
-; DBG-NEXT: 0x000000000000003a      8      0      0   0             0       0  is_stmt
-; DBG-NEXT: 0x0000000000000046      9      0      0   0             0       0  is_stmt
+;; or lower precedence (from call, 0x40, to `store 3`, 0x39).
+; DBG-NEXT: 0x0000000000000039      8      0      0   0             0       0  is_stmt
+; DBG-NEXT: 0x0000000000000045      9      0      0   0             0       0  is_stmt
 
-; DBG-NEXT: 0x0000000000000052     10      0      0   0             0       0
-; DBG-NEXT: 0x0000000000000054     10      0      0   0             0       0  epilogue_begin
-; DBG-NEXT: 0x0000000000000059     10      0      0   0             0       0  end_sequence
+; DBG-NEXT: 0x0000000000000051     10      0      0   0             0       0
+; DBG-NEXT: 0x0000000000000053     10      0      0   0             0       0  epilogue_begin
+; DBG-NEXT: 0x0000000000000058     10      0      0   0             0       0  end_sequence
 
 target triple = "x86_64-unknown-linux-gnu"
 

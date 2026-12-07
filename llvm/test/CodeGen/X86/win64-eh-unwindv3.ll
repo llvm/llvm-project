@@ -56,8 +56,7 @@ define dso_local i32 @stack_alloc_and_pushes(i32 %x) local_unnamed_addr {
 ; CHECK-NEXT:    movl %eax, %edi
 ; CHECK-NEXT:    movl %esi, %ecx
 ; CHECK-NEXT:    callq c
-; CHECK-NEXT:    movl %eax, %ebx
-; CHECK-NEXT:    addl %edi, %ebx
+; CHECK-NEXT:    leal (%rax,%rdi), %ebx
 ; CHECK-NEXT:    movl %esi, %ecx
 ; CHECK-NEXT:    callq c
 ; CHECK-NEXT:    movl %eax, %ecx

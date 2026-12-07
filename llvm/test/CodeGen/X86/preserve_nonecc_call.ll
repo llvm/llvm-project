@@ -312,8 +312,7 @@ define preserve_nonecc i64 @preserve_none_varargs_callee(i64 %fixed, ...) nounwi
 ; CHECK-NEXT:    jmp .LBB11_3
 ; CHECK-NEXT:  .LBB11_2:
 ; CHECK-NEXT:    movq -{{[0-9]+}}(%rsp), %rcx
-; CHECK-NEXT:    movq %rcx, %rdx
-; CHECK-NEXT:    addq $8, %rdx
+; CHECK-NEXT:    leaq 8(%rcx), %rdx
 ; CHECK-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:  .LBB11_3:
 ; CHECK-NEXT:    addq (%rcx), %rax
