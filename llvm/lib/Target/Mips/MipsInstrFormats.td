@@ -712,6 +712,21 @@ class ABSS_FM<bits<6> funct, bits<5> fmt> : StdArch {
   let Inst{5-0}   = funct;
 }
 
+// The R5900 sqrt.s has its operand in the ft field and fs = 0.
+class SQRT_S_R5900_FM : StdArch {
+  bits<5> fd;
+  bits<5> fs;
+
+  bits<32> Inst;
+
+  let Inst{31-26} = 0x11;
+  let Inst{25-21} = 16;
+  let Inst{20-16} = fs;
+  let Inst{15-11} = 0;
+  let Inst{10-6}  = fd;
+  let Inst{5-0}   = 0x4;
+}
+
 class MFC1_FM<bits<5> funct> : StdArch {
   bits<5> rt;
   bits<5> fs;

@@ -5627,7 +5627,6 @@ buildCallOperands(SmallVectorImpl<SDValue> &Ops,
                   SmallVector<std::pair<unsigned, SDValue>, 8> &RegsToPass,
                   SDValue Glue, SDValue Chain, SDValue &Callee, int SPDiff,
                   const PPCSubtarget &Subtarget) {
-  const bool IsPPC64 = Subtarget.isPPC64();
   // MVT for a general purpose register.
   const MVT RegVT = Subtarget.getScalarIntVT();
 
@@ -5669,10 +5668,13 @@ buildCallOperands(SmallVectorImpl<SDValue> &Ops,
       Ops.push_back(DAG.getRegister(Subtarget.getEnvironmentPointerRegister(),
                                     RegVT));
 
-
-    // Add CTR register as callee so a bctr can be emitted later.
-    if (CFlags.IsTailCall)
-      Ops.push_back(DAG.getRegister(IsPPC64 ? PPC::CTR8 : PPC::CTR, RegVT));
+    // For tail calls, pass the callee address. It is only moved into CTR
+    // after ISel, see TCRETURNri_GPR.
+    if (CFlags.IsTailCall) {
+      assert(!Subtarget.usesFunctionDescriptors() &&
+             "Indirect tail calls through function descriptors unsupported");
+      Ops.push_back(Callee);
+    }
   }
 
   // If this is a tail call add stack pointer delta.
@@ -5735,7 +5737,9 @@ SDValue PPCTargetLowering::FinishCall(
       prepareDescriptorIndirectCall(DAG, Callee, Glue, Chain, CallSeqStart, CB,
                                     dl, CFlags.HasNest, Subtarget);
     }
-  } else {
+  } else if (!CFlags.IsTailCall) {
+    // Indirect tail calls take the callee address in a GPR. The move into CTR
+    // is only emitted after ISel, see TCRETURNri_GPR.
     prepareIndirectCall(DAG, Callee, Glue, Chain, dl);
   }
 
@@ -5760,6 +5764,8 @@ SDValue PPCTargetLowering::FinishCall(
     // PC Relative calls also use TC_RETURN as the way to mark tail calls.
     assert(CallOpc == PPCISD::TC_RETURN &&
            "Unexpected call opcode for a tail call.");
+    if (CFlags.IsIndirect)
+      CallOpc = PPCISD::TC_RETURN_INDIRECT;
     DAG.getMachineFunction().getFrameInfo().setHasTailCall();
     SDValue Ret = DAG.getNode(CallOpc, dl, MVT::Other, Ops);
     DAG.addNoMergeSiteInfo(Ret.getNode(), CFlags.NoMerge);
@@ -15024,6 +15030,20 @@ PPCTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
         .addReg(Ptr);
     break;
   }
+  case PPC::TCRETURNri_GPR:
+  case PPC::TCRETURNri8_GPR: {
+    // Now that ISel is done, move the callee address into CTR and switch to
+    // the regular CTR-based tail call pseudo. Importantly, this happens after
+    // stack protector splitting.
+    bool Is64 = MI.getOpcode() == PPC::TCRETURNri8_GPR;
+    BuildMI(*BB, MI, MI.getDebugLoc(),
+            TII->get(Is64 ? PPC::MTCTR8 : PPC::MTCTR))
+        .add(MI.getOperand(0));
+    MI.setDesc(TII->get(Is64 ? PPC::TCRETURNri8 : PPC::TCRETURNri));
+    MI.getOperand(0).ChangeToRegister(Is64 ? PPC::CTR8 : PPC::CTR,
+                                      /*isDef=*/false);
+    return BB;
+  }
   default:
     llvm_unreachable("Unexpected instr type to insert");
   }
@@ -18937,14 +18957,20 @@ PPCTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                                                 StringRef Constraint,
                                                 MVT VT) const {
   if (Constraint.size() == 1) {
+    // On a 64-bit target, an i64 takes a 64-bit register, and an integer wider
+    // than that, such as an i128, takes one for each 64 bits of it. 32-bit
+    // registers would hold only half of it.
+    bool Use64BitGPRs =
+        Subtarget.isPPC64() && VT.isScalarInteger() && VT.getSizeInBits() >= 64;
+
     // GCC RS6000 Constraint Letters
     switch (Constraint[0]) {
     case 'b':   // R1-R31
-      if (VT == MVT::i64 && Subtarget.isPPC64())
+      if (Use64BitGPRs)
         return std::make_pair(0U, &PPC::G8RC_NOX0RegClass);
       return std::make_pair(0U, &PPC::GPRC_NOR0RegClass);
     case 'r':   // R0-R31
-      if (VT == MVT::i64 && Subtarget.isPPC64())
+      if (Use64BitGPRs)
         return std::make_pair(0U, &PPC::G8RCRegClass);
       return std::make_pair(0U, &PPC::GPRCRegClass);
     // 'd' and 'f' constraints are both defined to be "the floating point

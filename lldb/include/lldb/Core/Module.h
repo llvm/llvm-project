@@ -1085,7 +1085,8 @@ public:
   enum LLDBIndexType {
     eLLDBIndexTypeSymtab,
     eLLDBIndexTypeDwarfIndex,
-    eLLDBIndexTypeMemoryModuleSymtab
+    eLLDBIndexTypeMemoryModuleSymtab,
+    eLLDBIndexTypeMemoryModuleHeaderBytes
   };
 
   /// Get the global index file cache.
