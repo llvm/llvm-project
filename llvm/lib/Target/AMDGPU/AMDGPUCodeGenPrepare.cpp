@@ -997,13 +997,13 @@ unsigned AMDGPUCodeGenPrepareImpl::getDivNumBits(BinaryOperator &I, Value *Num,
          Den->getType()->getScalarSizeInBits());
   unsigned SSBits = Num->getType()->getScalarSizeInBits();
   if (IsSigned) {
-    unsigned RHSSignBits = computeNumSignBits(Den, SQ.DL, SQ.AC, &I, SQ.DT);
+    unsigned RHSSignBits = computeNumSignBits(Den, SQ.getWithInstruction(&I));
     // A sign bit needs to be reserved for shrinking.
     unsigned DivBits = SSBits - RHSSignBits + 1;
     if (DivBits > MaxDivBits)
       return SSBits;
 
-    unsigned LHSSignBits = computeNumSignBits(Num, SQ.DL, SQ.AC, &I);
+    unsigned LHSSignBits = computeNumSignBits(Num, SQ.getWithInstruction(&I));
 
     unsigned SignBits = std::min(LHSSignBits, RHSSignBits);
     DivBits = SSBits - SignBits + 1;
