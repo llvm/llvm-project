@@ -1403,6 +1403,11 @@ alias(
 )
 
 alias(
+    name = "strverscmp",
+    actual = "//libc/src/string:strverscmp",
+)
+
+alias(
     name = "strsep",
     actual = "//libc/src/string:strsep",
 )
