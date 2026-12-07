@@ -1,7 +1,7 @@
-.. title:: clang-tidy - performance-for-range-copy
+```{title} clang-tidy - performance-for-range-copy
+```
 
-performance-for-range-copy
-==========================
+# performance-for-range-copy
 
 Finds C++11 for ranges where the loop variable is copied in each iteration but
 it would suffice to obtain it by const reference.
@@ -18,20 +18,18 @@ following heuristic is employed:
    invoked on it, or it is used as const reference or value argument in
    constructors or function calls.
 
-Options
--------
+## Options
 
-.. option:: WarnOnAllAutoCopies
+```{option} WarnOnAllAutoCopies
+When `true`, warns on any use of `auto` as the type of the range-based for
+loop variable. Default is `false`.
+```
 
-   When `true`, warns on any use of ``auto`` as the type of the range-based for
-   loop variable. Default is `false`.
-
-.. option:: AllowedTypes
-
-   A semicolon-separated list of names of types allowed to be copied in each
-   iteration. Regular expressions are accepted, e.g. ``[Rr]ef(erence)?$``
-   matches every type with suffix ``Ref``, ``ref``, ``Reference`` and
-   ``reference``. The default is empty. If a name in the list contains the
-   sequence `::`, it is matched against the qualified type name
-   (i.e. ``namespace::Type``), otherwise it is matched against only the
-   type name (i.e. ``Type``).
+```{option} AllowedTypes
+A semicolon-separated list of names of types allowed to be copied in each
+iteration. Regular expressions are accepted, e.g. `[Rr]ef(erence)?$`
+matches every type with suffix `Ref`, `ref`, `Reference` and
+`reference`. If a name in the list contains the sequence `::`, it is matched
+against the qualified type name (i.e. `namespace::Type`), otherwise it is
+matched against only the type name (i.e. `Type`). Default is an empty string.
+```
