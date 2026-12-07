@@ -3262,7 +3262,7 @@ class MainFileTemplateArgFinder {
     else if (const auto *FD = dyn_cast_if_present<FunctionDecl>(D))
       D = FD->getDefinition();
     else if (const auto *VD = dyn_cast_if_present<VarDecl>(D))
-      D = VD->getDefinition();
+      D = VD->getDefinition(); // variable as template argument, e.g. tmpl<&var>
     return D && SM.isInMainFile(D->getLocation());
   }
 

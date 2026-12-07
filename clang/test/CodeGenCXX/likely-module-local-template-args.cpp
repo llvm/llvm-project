@@ -10,6 +10,7 @@ template <class T> int hdr_size(T) { return sizeof(T); }
 template <class T> int hdr_ty() { return 1; }
 template <class F> int hdr_call(F f) { return f(); }
 template <int (*F)()> int hdr_callp() { return F(); }
+template <int *P> int hdr_varp() { return *P; }
 template <template <class> class C> int hdr_tt() { return sizeof(C<int>); }
 template <class... Ts> int hdr_pack(Ts...) { return sizeof...(Ts); }
 template <class T> int hdr_inner(T) {
@@ -145,6 +146,13 @@ int test_hdr_declared() {
 }
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI11HdrDeclaredEiv() #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z9hdr_callpIXadL_Z15hdr_declared_fnvEEEiv() #[[ON]]
+
+// A variable as a template argument: declared only -> no hint, defined -> hint.
+extern int fwd_var;
+int local_var = 2;
+int test_var() { return hdr_varp<&fwd_var>() + hdr_varp<&local_var>(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_varpIXadL_Z7fwd_varEEEiv() #[[OFF]]
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_varpIXadL_Z9local_varEEEiv() #[[ON]]
 
 // Defined after use, or an uninstantiated main.cpp specialization -> hint.
 struct Later;
