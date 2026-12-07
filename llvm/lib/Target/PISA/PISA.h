@@ -92,7 +92,14 @@ public:
 };
 
 FunctionPass *createPISAReplaceIntrinsicsLegacyPass();
-MachineFunctionPass *createPISALegalizePredicatesPass();
+
+class PISALegalizePredicatesPass
+    : public OptionalPassInfoMixin<PISALegalizePredicatesPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+MachineFunctionPass *createPISALegalizePredicatesLegacyPass();
 MachineFunctionPass *createPISACacheHintSelectorPass();
 MachineFunctionPass *createPISAScopeSelectorPass();
 
@@ -118,7 +125,7 @@ void initializePISALegalizeSubregAccessPass(PassRegistry &);
 void initializePISAMarkConvergentNoMergePass(PassRegistry &);
 void initializePISAOptimizeRedundantCopiesPass(PassRegistry &);
 void initializePISAOptimizeSubregAccessPass(PassRegistry &);
-void initializePISALegalizePredicatesPass(PassRegistry &);
+void initializePISALegalizePredicatesLegacyPass(PassRegistry &);
 void initializePISAPostLegalizerCombinerPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerPass(PassRegistry &);
 void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);

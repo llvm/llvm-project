@@ -99,6 +99,7 @@
 ; O2-NEXT:   machine-function
 ; O2-NEXT:     ir-translator
 ; O2-NEXT:     pisa-replace-intrinsics
+; O2-NEXT:     pisa-legalize-predicates
 ; O2-NEXT:     legalizer
 ; O2-NEXT:     machine-cse
 ; O2-NEXT:     reg-bank-select
