@@ -650,9 +650,7 @@ entry:
 
 define i1 @icmp_samesign_ult_sub_nsw_common_rhs(i8 %a, i8 %b, i8 %c) {
 ; CHECK-LABEL: @icmp_samesign_ult_sub_nsw_common_rhs(
-; CHECK-NEXT:    [[X:%.*]] = sub nsw i8 [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = sub nsw i8 [[C:%.*]], [[B]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[A:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = sub nsw i8 %a, %b
@@ -663,9 +661,7 @@ define i1 @icmp_samesign_ult_sub_nsw_common_rhs(i8 %a, i8 %b, i8 %c) {
 
 define i1 @icmp_samesign_ugt_sub_nsw_common_lhs(i8 %a, i8 %b, i8 %d) {
 ; CHECK-LABEL: @icmp_samesign_ugt_sub_nsw_common_lhs(
-; CHECK-NEXT:    [[X:%.*]] = sub nsw i8 [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = sub nsw i8 [[A]], [[D:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ugt i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sgt i8 [[D:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = sub nsw i8 %a, %b

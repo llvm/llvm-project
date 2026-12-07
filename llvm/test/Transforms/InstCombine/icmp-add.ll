@@ -3608,9 +3608,7 @@ entry:
 
 define i1 @icmp_samesign_ult_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
 ; CHECK-LABEL: @icmp_samesign_ult_add_nsw_common_op(
-; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = add nsw i8 [[B:%.*]], [[C]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = add nsw i8 %a, %c
@@ -3621,9 +3619,7 @@ define i1 @icmp_samesign_ult_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
 
 define i1 @icmp_samesign_ule_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
 ; CHECK-LABEL: @icmp_samesign_ule_add_nsw_common_op(
-; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = add nsw i8 [[B:%.*]], [[C]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ule i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i8 [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = add nsw i8 %a, %c
@@ -3634,9 +3630,7 @@ define i1 @icmp_samesign_ule_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
 
 define i1 @icmp_samesign_ugt_add_nsw_common_op_commuted(i8 %a, i8 %b, i8 %c) {
 ; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_common_op_commuted(
-; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = add nsw i8 [[C]], [[B:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ugt i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sgt i8 [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = add nsw i8 %a, %c
@@ -3647,9 +3641,7 @@ define i1 @icmp_samesign_ugt_add_nsw_common_op_commuted(i8 %a, i8 %b, i8 %c) {
 
 define i1 @icmp_samesign_uge_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
 ; CHECK-LABEL: @icmp_samesign_uge_add_nsw_common_op(
-; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = add nsw i8 [[B:%.*]], [[C]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign uge i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sge i8 [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = add nsw i8 %a, %c
@@ -3660,9 +3652,7 @@ define i1 @icmp_samesign_uge_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
 
 define i1 @icmp_samesign_ugt_add_nsw_common_const(i64 %a, i64 %b) {
 ; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_common_const(
-; CHECK-NEXT:    [[X:%.*]] = add nsw i64 [[A:%.*]], -1
-; CHECK-NEXT:    [[Y:%.*]] = add nsw i64 [[B:%.*]], -1
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ugt i64 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sgt i64 [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %x = add nsw i64 %a, -1
@@ -3673,9 +3663,7 @@ define i1 @icmp_samesign_ugt_add_nsw_common_const(i64 %a, i64 %b) {
 
 define <2 x i1> @icmp_samesign_ult_add_nsw_common_op_vec(<2 x i8> %a, <2 x i8> %b, <2 x i8> %c) {
 ; CHECK-LABEL: @icmp_samesign_ult_add_nsw_common_op_vec(
-; CHECK-NEXT:    [[X:%.*]] = add nsw <2 x i8> [[A:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = add nsw <2 x i8> [[B:%.*]], [[C]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult <2 x i8> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i8> [[A:%.*]], [[B:%.*]]
 ; CHECK-NEXT:    ret <2 x i1> [[R]]
 ;
   %x = add nsw <2 x i8> %a, %c
@@ -3734,9 +3722,7 @@ define i1 @icmp_samesign_ugt_add_nsw_smax_dom_cond(i64 %n) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N]], 2
 ; CHECK-NEXT:    br i1 [[C]], label [[F:%.*]], label [[T:%.*]]
 ; CHECK:       t:
-; CHECK-NEXT:    [[B:%.*]] = add nsw i64 [[N]], -1
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ugt i64 [[A]], [[B]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 false
 ; CHECK:       f:
 ; CHECK-NEXT:    ret i1 false
 ;

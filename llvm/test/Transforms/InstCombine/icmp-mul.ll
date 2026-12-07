@@ -1741,9 +1741,7 @@ define i1 @icmp_samesign_ult_mul_nsw_common_pos(i8 %a, i8 %c, i8 %z) {
 ; CHECK-LABEL: @icmp_samesign_ult_mul_nsw_common_pos(
 ; CHECK-NEXT:    [[ZPOS:%.*]] = icmp sgt i8 [[Z:%.*]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[ZPOS]])
-; CHECK-NEXT:    [[X:%.*]] = mul nsw i8 [[A:%.*]], [[Z]]
-; CHECK-NEXT:    [[Y:%.*]] = mul nsw i8 [[C:%.*]], [[Z]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[A:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %zpos = icmp sgt i8 %z, 0
@@ -1758,9 +1756,7 @@ define i1 @icmp_samesign_ult_mul_nsw_common_neg(i8 %a, i8 %c, i8 %z) {
 ; CHECK-LABEL: @icmp_samesign_ult_mul_nsw_common_neg(
 ; CHECK-NEXT:    [[ZNEG:%.*]] = icmp slt i8 [[Z:%.*]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[ZNEG]])
-; CHECK-NEXT:    [[X:%.*]] = mul nsw i8 [[A:%.*]], [[Z]]
-; CHECK-NEXT:    [[Y:%.*]] = mul nsw i8 [[C:%.*]], [[Z]]
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[C:%.*]], [[A:%.*]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %zneg = icmp slt i8 %z, 0
