@@ -29,77 +29,98 @@ template <class T> struct HdrWrap {};
 
 struct Local {};
 enum class LocalEnum { A };
-int local_fn() { return 1; }
 template <class T> struct LocalBox { T t; };
-inline int main_inline() { return hdr_call([] { return 2; }); }
-
-int use() {
-  return hdr_size(Local()) + hdr_size((Local *)nullptr) +
-         hdr_size(HdrBox<Local>()) + main_inline() + hdr_callp<local_fn>() +
-         hdr_tt<LocalBox>() + hdr_pack(1, Local()) + HdrBox<Local>().get() +
-         hdr_size(HdrStruct()) + HdrBox<int>().get();
-}
-
-int use_more() {
-  return
-      // Types looked through: enum, array, reference, function, member
-      // pointer, and nested class template specializations.
-      hdr_ty<LocalEnum>() + hdr_ty<Local[2]>() + hdr_ty<Local &>() +
-      hdr_ty<int(Local)>() + hdr_ty<int Local::*>() +
-      hdr_ty<Local HdrStruct::*>() + hdr_ty<HdrWrap<HdrBox<Local>>>() +
-      // A lambda and a nested class's member in a header template instantiated
-      // with a main-file class.
-      hdr_inner(Local()) + HdrBox<Local>::Inner().f() +
-      // Header-only arguments, never marked.
-      hdr_ty<HdrEnum>() + hdr_ty<int HdrStruct::*>() +
-      hdr_ty<HdrWrap<HdrBox<int>>>() +
-      hdr_inner(HdrStruct()) + HdrBox<int>::Inner().f();
-}
 
 // A plain function, never marked.
+int local_fn() { return 1; }
 // CHECK: define {{.*}} @_Z8local_fnv() #[[OFF:[0-9]+]]
 
-// The inline function defined in main.cpp is marked either way.
+// An inline function defined in main.cpp is marked regardless of template
+// arguments, and so is a header template instantiated with its lambda.
+inline int main_inline() { return hdr_call([] { return 2; }); }
+int test_lambda() { return main_inline(); }
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z11main_inlinev() #[[ON:[0-9]+]]
-
-// Templates defined in hdr.h, instantiated with an entity from main.cpp: a
-// class type, a pointer to one, a header class template specialized with one,
-// a lambda closure type, a function, a class template, and a pack element.
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeI5LocalEiT_({{.*}}) #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeIP5LocalEiT_({{.*}}) #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeI6HdrBoxI5LocalEEiT_({{.*}}) #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_callIZ11main_inlinevEUlvE_EiT_({{.*}}) #[[ON]]
+
+// Templates defined in hdr.h, instantiated with an entity from main.cpp, are
+// marked. The same templates instantiated with only header and builtin
+// arguments are not.
+
+// A class type.
+int test_class() { return hdr_size(Local()) + hdr_size(HdrStruct()); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeI5LocalEiT_({{.*}}) #[[ON]]
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeI9HdrStructEiT_({{.*}}) #[[OFF]]
+
+// A pointer to a class.
+int test_pointer() { return hdr_size((Local *)nullptr); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeIP5LocalEiT_({{.*}}) #[[ON]]
+
+// A header class template specialized with a main.cpp class.
+int test_hdr_specialization() { return hdr_size(HdrBox<Local>()); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeI6HdrBoxI5LocalEEiT_({{.*}}) #[[ON]]
+
+// A function as a non-type argument.
+int test_function() { return hdr_callp<local_fn>(); }
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z9hdr_callpIXadL_Z8local_fnvEEEiv() #[[ON]]
+
+// A class template as a template template argument.
+int test_template() { return hdr_tt<LocalBox>(); }
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_ttI8LocalBoxEiv() #[[ON]]
+
+// A pack element.
+int test_pack() { return hdr_pack(1, Local()); }
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_packIJi5LocalEEiDpT_({{.*}}) #[[ON]]
 
-// A member function of a header class template specialized with a main.cpp
-// class.
+// A member function of a header class template specialization.
+int test_member() { return HdrBox<Local>().get() + HdrBox<int>().get(); }
 // CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxI5LocalE3getEv({{.*}}) #[[ON]]
-
-// Instantiations with only header and builtin types are never marked.
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_sizeI9HdrStructEiT_({{.*}}) #[[OFF]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxIiE3getEv({{.*}}) #[[OFF]]
 
-// Explicit type arguments from main.cpp, looked through compound types.
+// An enum.
+int test_enum() { return hdr_ty<LocalEnum>() + hdr_ty<HdrEnum>(); }
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI9LocalEnumEiv() #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIA2_5LocalEiv() #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIR5LocalEiv() #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIFi5LocalEEiv() #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIM5LocaliEiv() #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIM9HdrStruct5LocalEiv() #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI7HdrWrapI6HdrBoxI5LocalEEEiv() #[[ON]]
-
-// A lambda inside, and a nested class's member of, a header template
-// instantiated with a main.cpp class.
-// CHECK-DAG: define linkonce_odr {{.*}} @_ZZ9hdr_innerI5LocalEiT_ENKUlvE_clEv({{.*}}) #[[ON]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxI5LocalE5Inner1fEv({{.*}}) #[[ON]]
-
-// The same shapes with only header and builtin arguments.
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI7HdrEnumEiv() #[[OFF]]
+
+// An array element type.
+int test_array() { return hdr_ty<Local[2]>(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIA2_5LocalEiv() #[[ON]]
+
+// A reference.
+int test_reference() { return hdr_ty<Local &>(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIR5LocalEiv() #[[ON]]
+
+// A function type's parameter.
+int test_function_type() { return hdr_ty<int(Local)>(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIFi5LocalEEiv() #[[ON]]
+
+// A member pointer's class.
+int test_member_pointer_class() {
+  return hdr_ty<int Local::*>() + hdr_ty<int HdrStruct::*>();
+}
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIM5LocaliEiv() #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIM9HdrStructiEiv() #[[OFF]]
+
+// A member pointer's pointee type.
+int test_member_pointer_pointee() { return hdr_ty<Local HdrStruct::*>(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIM9HdrStruct5LocalEiv() #[[ON]]
+
+// Nested class template specializations.
+int test_nested_specialization() {
+  return hdr_ty<HdrWrap<HdrBox<Local>>>() + hdr_ty<HdrWrap<HdrBox<int>>>();
+}
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI7HdrWrapI6HdrBoxI5LocalEEEiv() #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI7HdrWrapI6HdrBoxIiEEEiv() #[[OFF]]
+
+// A lambda inside a header function template.
+int test_inner_lambda() { return hdr_inner(Local()) + hdr_inner(HdrStruct()); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_ZZ9hdr_innerI5LocalEiT_ENKUlvE_clEv({{.*}}) #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_ZZ9hdr_innerI9HdrStructEiT_ENKUlvE_clEv({{.*}}) #[[OFF]]
+
+// A member function of a class nested in a header class template.
+int test_nested_class() {
+  return HdrBox<Local>::Inner().f() + HdrBox<int>::Inner().f();
+}
+// CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxI5LocalE5Inner1fEv({{.*}}) #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxIiE5Inner1fEv({{.*}}) #[[OFF]]
 
 // CHECK: attributes #[[OFF]] = {
