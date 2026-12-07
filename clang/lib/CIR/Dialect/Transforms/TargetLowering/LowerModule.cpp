@@ -99,9 +99,10 @@ std::unique_ptr<LowerModule> createLowerModule(mlir::ModuleOp module) {
                           loweringLangOpts.getSanitizeKernelAddress());
     langOpts.Sanitize.set(clang::SanitizerKind::HWAddress,
                           loweringLangOpts.getSanitizeHwaddress());
-    langOpts.RelativeCXXABIVTables =
-        loweringLangOpts.getRelativeCxxAbiVtables();
   }
+  // The layout of the vtables is in the data layout of the module, not in the
+  // lowering options.
+  langOpts.RelativeCXXABIVTables = cir::usesRelativeVTables(module);
   // Some langopts are still not lowered.
   assert(!cir::MissingFeatures::lowerModuleLangOpts());
 

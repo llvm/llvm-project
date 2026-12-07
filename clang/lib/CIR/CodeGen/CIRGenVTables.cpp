@@ -51,19 +51,17 @@ static void setThunkProperties(CIRGenModule &cgm, const ThunkInfo &thunk,
     thunkFn.setSelfComdat();
 }
 
-mlir::Type CIRGenModule::getVTableComponentType() {
-  mlir::Type ptrTy = builder.getUInt8PtrTy();
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  return ptrTy;
+cir::VTableEntryType CIRGenModule::getVTableComponentType() {
+  return cir::VTableEntryType::get(&getMLIRContext());
 }
 
-mlir::Type CIRGenVTables::getVTableComponentType() {
+cir::VTableEntryType CIRGenVTables::getVTableComponentType() {
   return cgm.getVTableComponentType();
 }
 
 cir::RecordType CIRGenVTables::getVTableType(const VTableLayout &layout) {
   SmallVector<mlir::Type, 4> tys;
-  mlir::Type componentType = getVTableComponentType();
+  cir::VTableEntryType componentType = getVTableComponentType();
   for (unsigned i = 0, e = layout.getNumVTables(); i != e; ++i)
     tys.push_back(cir::ArrayType::get(componentType, layout.getVTableSize(i)));
 
@@ -142,30 +140,38 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
   const VTableComponent &component = layout.vtable_components()[componentIndex];
 
   CIRGenBuilderTy &builder = cgm.getBuilder();
-
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  mlir::MLIRContext *mlirContext = &cgm.getMLIRContext();
+  cir::VTableEntryType entryType = cgm.getVTableComponentType();
 
   switch (component.getKind()) {
   case VTableComponent::CK_UnusedFunctionPointer:
-    return builder.getConstNullPtrAttr(builder.getUInt8PtrTy());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
 
   case VTableComponent::CK_VCallOffset:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getVCallOffset().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getVCallOffset().getQuantity());
 
   case VTableComponent::CK_VBaseOffset:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getVBaseOffset().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getVBaseOffset().getQuantity());
 
   case VTableComponent::CK_OffsetToTop:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getOffsetToTop().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getOffsetToTop().getQuantity());
 
   case VTableComponent::CK_RTTI:
-    assert((mlir::isa<cir::GlobalViewAttr>(rtti) ||
-            mlir::isa<cir::ConstPtrAttr>(rtti)) &&
-           "expected GlobalViewAttr or ConstPtrAttr");
-    return rtti;
+    // getAddrOfRTTIDescriptor describes the RTTI as a pointer, as the other
+    // users of it need, but an entry of a vtable has its own type: the entry
+    // refers to the same symbol under that type.
+    if (auto view = mlir::dyn_cast<cir::GlobalViewAttr>(rtti)) {
+      assert(!view.getIndices() && "expected no indirection");
+      return cir::GlobalViewAttr::get(entryType, view.getSymbol());
+    }
+    // When RTTI is disabled, getAddrOfRTTIDescriptor returns a null pointer
+    // instead of a descriptor, and the entry is zero.
+    assert(mlir::cast<cir::ConstPtrAttr>(rtti).isNullValue() &&
+           "expected GlobalViewAttr or null ConstPtrAttr");
+    return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
 
   case VTableComponent::CK_FunctionPointer:
   case VTableComponent::CK_CompleteDtorPointer:
@@ -192,7 +198,7 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
       if (!canEmitMethod) {
         if (isThunk)
           nextVTableThunkIndex++;
-        return builder.getConstNullPtrAttr(builder.getUInt8PtrTy());
+        return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
       }
       // Method is acceptable, continue processing as usual.
     }
@@ -253,8 +259,7 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
     }
 
     return cir::GlobalViewAttr::get(
-        builder.getUInt8PtrTy(),
-        mlir::FlatSymbolRefAttr::get(fnPtr.getSymNameAttr()));
+        entryType, mlir::FlatSymbolRefAttr::get(fnPtr.getSymNameAttr()));
   }
   }
 
@@ -265,7 +270,7 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
                                             const clang::VTableLayout &layout,
                                             mlir::Attribute rtti,
                                             bool vtableHasLocalLinkage) {
-  mlir::Type componentType = getVTableComponentType();
+  cir::VTableEntryType componentType = getVTableComponentType();
 
   const llvm::SmallVectorImpl<unsigned> &addressPoints =
       layout.getAddressPointIndices();
@@ -340,12 +345,7 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   if (linkage == cir::GlobalLinkageKind::AvailableExternallyLinkage)
     linkage = cir::GlobalLinkageKind::InternalLinkage;
 
-  // The entries of a relative vtable are 32 bits, whatever the type of the
-  // pointers that stand for them in the vtable's type, so this is not the ABI
-  // alignment of that type.
-  llvm::Align align = cgm.getLangOpts().RelativeCXXABIVTables
-                          ? llvm::Align(4)
-                          : cgm.getDataLayout().getABITypeAlign(vtType);
+  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtType);
   mlir::Location loc = cgm.getLoc(rd->getSourceRange());
 
   // Create the variable that will hold the construction vtable.
