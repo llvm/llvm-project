@@ -29,8 +29,7 @@ class ProcessAttachTestCase(TestBase):
         self.build()
         exe = self.getBuildArtifact(exe_name)
 
-        # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = lldbutil.spawn_process_for_attach(self, exe)
 
         self.runCmd("process attach -p " + str(popen.pid))
 
@@ -45,8 +44,7 @@ class ProcessAttachTestCase(TestBase):
         self.build()
         exe = self.getBuildArtifact(exe_name)
 
-        # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = lldbutil.spawn_process_for_attach(self, exe)
 
         # Don't wait for the continue to finish.
         self.setAsync(True)
@@ -87,8 +85,7 @@ class ProcessAttachTestCase(TestBase):
         exe = os.path.join(newdir, "proc_attach")
         self.buildProgram("main.cpp", exe)
 
-        # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = lldbutil.spawn_process_for_attach(self, exe)
 
         os.chdir(newdir)
         sourcedir = self.getSourceDir()
@@ -105,8 +102,7 @@ class ProcessAttachTestCase(TestBase):
         self.build()
         exe = self.getBuildArtifact(exe_name)
 
-        # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = lldbutil.spawn_process_for_attach(self, exe)
 
         self.runCmd("process attach -n " + exe_name)
 
@@ -131,7 +127,9 @@ class ProcessAttachTestCase(TestBase):
         os.chdir(self.getBuildDir())
         sourcedir = self.getSourceDir()
         self.addTearDownHook(lambda: os.chdir(sourcedir))
-        popen = self.spawnSubprocess(os.path.join(os.curdir, os.path.basename(exe)))
+        popen = lldbutil.spawn_process_for_attach(
+            self, os.path.join(os.curdir, os.path.basename(exe))
+        )
 
         self.runCmd("process attach -p " + str(popen.pid))
 

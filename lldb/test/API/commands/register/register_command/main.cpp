@@ -1,6 +1,7 @@
 #include "attach.h"
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <thread>
 
 long double outermost_return_long_double (long double my_long_double);
@@ -17,6 +18,9 @@ int main (int argc, char const *argv[])
     if (argc > 1)
     {
         volatile int wait_for_attach=1;
+        // On Linux, the helper appends the readiness file.
+        if (argc > 2)
+          std::ofstream(argv[argc - 1]).close();
         while (wait_for_attach)
             std::this_thread::sleep_for(std::chrono::microseconds(1));
     }

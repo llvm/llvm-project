@@ -534,8 +534,8 @@ class RegisterCommandsTestCase(TestBase):
         """Test convenience registers after a 'process attach'."""
         exe = self.getBuildArtifact("a.out")
 
-        # Spawn a new process
-        pid = self.spawnSubprocess(exe, ["wait_for_attach"]).pid
+        proc = lldbutil.spawn_process_for_attach(self, exe, ["wait_for_attach"])
+        pid = proc.pid
 
         if self.TraceOn():
             print("pid of spawned process: %d" % pid)
@@ -721,7 +721,8 @@ class RegisterCommandsTestCase(TestBase):
         """Check that all register commands error when the process is not stopped."""
         self.build()
         exe = self.getBuildArtifact("a.out")
-        pid = self.spawnSubprocess(exe, ["wait_for_attach"]).pid
+        proc = lldbutil.spawn_process_for_attach(self, exe, ["wait_for_attach"])
+        pid = proc.pid
         # Async so we can enter commands while the process is running.
         self.setAsync(True)
         self.runCmd("process attach --continue -p %d" % pid)

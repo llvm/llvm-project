@@ -28,7 +28,7 @@ class AttachResumeTestCase(TestBase):
 
         exe = self.getBuildArtifact(exe_name)
 
-        popen = self.spawnSubprocess(exe)
+        popen = lldbutil.spawn_process_for_attach(self, exe)
 
         self.runCmd("process attach -p " + str(popen.pid))
 

@@ -15,6 +15,7 @@ import socket
 import sys
 import subprocess
 import time
+import uuid
 from typing import Dict, Tuple
 
 # LLDB modules
@@ -1868,6 +1869,24 @@ def wait_for_file_on_target(testcase, file_path: str):
         time.sleep(sleep_interval_seconds)
 
     testcase.fail(f"File {file_path} not found after {timeout_seconds} seconds.")
+
+
+def spawn_process_for_attach(testcase, executable, args=None):
+    """Spawn an inferior and wait for its readiness file on Linux.
+
+    On Linux, append the readiness file to args. The inferior must create
+    that file after calling lldb_enable_attach().
+    """
+    if testcase.getPlatform() != "linux":
+        return testcase.spawnSubprocess(executable, args)
+
+    # Under Yama, wait for the inferior to enable attach before we try it.
+    sync_file_path = append_to_process_working_directory(
+        testcase, f"process_ready_{uuid.uuid4().hex}"
+    )
+    process = testcase.spawnSubprocess(executable, [*(args or []), sync_file_path])
+    wait_for_file_on_target(testcase, sync_file_path)
+    return process
 
 
 def packetlog_get_process_info(log):

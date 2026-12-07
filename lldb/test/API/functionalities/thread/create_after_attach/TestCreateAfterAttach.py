@@ -26,13 +26,11 @@ class CreateAfterAttachTestCase(TestBase):
         self.build()
         exe = self.getBuildArtifact("a.out")
 
-        # Spawn a new process
         # use realpath to workaround llvm.org/pr48376
-        popen = self.spawnSubprocess(os.path.realpath(exe))
-        pid = popen.pid
+        popen = lldbutil.spawn_process_for_attach(self, os.path.realpath(exe))
 
         # Attach to the spawned process
-        self.runCmd("process attach -p " + str(pid))
+        self.runCmd("process attach -p " + str(popen.pid))
 
         target = self.dbg.GetSelectedTarget()
 
