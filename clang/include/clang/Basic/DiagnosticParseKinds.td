@@ -107,7 +107,7 @@ defm binding_pack : CXX26Compat<"structured binding packs are">;
 
 // C++29 compatibility with C++26 and earlier.
 defm cxx_labeled_break_continue : CXX29Compat<
-  "named %select{'break'|'continue'}0 statement is">;
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 def err_asm_qualifier_ignored : Error<
   "expected 'volatile', 'inline', 'goto', or '('">, CatInlineAsm;
