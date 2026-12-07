@@ -2534,11 +2534,11 @@ bool ObjCMethListSection::isMethodList(const ConcatInputSection *isec) {
       continue;
     for (const char *prefix : symPrefixes) {
       if (def->getName().starts_with(prefix)) {
-        assert(def->size == isec->data.size() &&
-               "Invalid ObjC method list symbol size: expected symbol size to "
-               "match isec size");
-        assert(def->value == 0 &&
-               "Offset of ObjC method list symbol must be 0");
+        // An object file without MH_SUBSECTIONS_VIA_SYMBOLS keeps all of a
+        // section in one input section, so the section can hold several method
+        // lists. Only a section that is exactly one list can be converted.
+        if (def->value != 0 || def->size != isec->data.size())
+          return false;
         return true;
       }
     }
