@@ -7210,7 +7210,9 @@ TypeSystemClang::GetDirectNestedTypeWithName(lldb::opaque_compiler_type_t type,
         return GetType(getASTContext().getCanonicalTagType(tag_decl));
       if (auto *typedef_decl = dyn_cast<clang::TypedefNameDecl>(decl))
         return GetType(getASTContext().getTypedefType(
-            ElaboratedTypeKeyword::None, /*Qualifier=*/std::nullopt,
+            ElaboratedTypeKeyword::None,
+            clang::TypeName::getFullyQualifiedDeclaredContext(getASTContext(),
+                                                              typedef_decl),
             typedef_decl));
     }
     break;
