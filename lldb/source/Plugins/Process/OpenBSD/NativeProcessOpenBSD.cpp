@@ -508,20 +508,19 @@ Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
   if (!m_mem_region_cache.empty())
     return Status();
 
-  // KERN_PROC_VMMAP returns the entries starting at the address passed in the
-  // first entry's kve_start, and ENOMEM if they did not all fit; continue from
-  // the end of the last entry returned.  Only root may read the map of
-  // another process.
+  // KERN_PROC_VMMAP fills the buffer with the entries starting at the address
+  // passed in the first entry's kve_start.  A full buffer may mean there are
+  // more entries, so continue from the end of the last entry returned.  Only
+  // root may read the map of another process.
   int mib[3] = {CTL_KERN, KERN_PROC_VMMAP, static_cast<int>(GetID())};
   std::vector<struct kinfo_vmentry> entries(256);
   u_long next_start = 0;
   while (true) {
     entries[0].kve_start = next_start;
     size_t len = entries.size() * sizeof(struct kinfo_vmentry);
-    int ret = ::sysctl(mib, 3, entries.data(), &len, nullptr, 0);
-    int saved_errno = errno;
 
-    if (ret != 0 && saved_errno != ENOMEM) {
+    if (::sysctl(mib, 3, entries.data(), &len, nullptr, 0) != 0) {
+      int saved_errno = errno;
       m_mem_region_cache.clear();
       m_supports_mem_region = eLazyBoolNo;
       LLDB_LOG(log, "sysctl(KERN_PROC_VMMAP) failed for pid {0}: {1}", GetID(),
@@ -549,7 +548,7 @@ Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
       m_mem_region_cache.emplace_back(info, FileSpec());
     }
 
-    if (ret == 0 || count == 0)
+    if (count < entries.size())
       break;
 
     next_start = entries[count - 1].kve_end;
