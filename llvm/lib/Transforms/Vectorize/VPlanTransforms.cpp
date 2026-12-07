@@ -1410,14 +1410,23 @@ static bool isAvailableAtEndOf(VPValue *V, const VPBasicBlock *VPBB) {
 
 namespace {
 /// Inserter for VPBuilderBase which appends all created VPSingleDefRecipes to a
-/// worklist, so they get combined as well.
+/// worklist, as well as operands to erased recipes, so they get combined as
+/// well.
 struct VPCombineInserter {
-  SmallVectorImpl<VPSingleDefRecipe *> &Worklist;
+  using WorklistTy =
+      SetVector<VPSingleDefRecipe *, SmallVector<VPSingleDefRecipe *, 256>>;
+  WorklistTy &Worklist;
 
   void insertHelper(VPRecipeBase *R, VPBasicBlock::iterator It) {
     R->insertBefore(It);
     if (auto *Def = dyn_cast<VPSingleDefRecipe>(R))
-      Worklist.push_back(Def);
+      Worklist.insert(Def);
+  }
+
+  void eraseRecipe(VPRecipeBase *R) {
+    SmallVector<VPValue *> Ops(R->operands());
+    R->eraseFromParent();
+    Worklist.insert_range(make_isa_range<VPSingleDefRecipe>(Ops));
   }
 };
 
@@ -1776,13 +1785,13 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 }
 
 void VPlanTransforms::combineRecipes(VPlan &Plan) {
-  SmallVector<VPSingleDefRecipe *, 256> Worklist;
+  VPCombineInserter::WorklistTy Worklist;
   PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
       Plan.getEntry());
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT))
     for (VPSingleDefRecipe &Def :
          make_isa_range<VPSingleDefRecipe>(reverse(*VPBB)))
-      Worklist.push_back(&Def);
+      Worklist.insert(&Def);
 
   [[maybe_unused]] unsigned InitWorklistSize = Worklist.size();
 
@@ -1791,6 +1800,10 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     assert(Worklist.size() < InitWorklistSize * 2 &&
            "Worklist is growing large, possible cycle?");
     VPSingleDefRecipe *Def = Worklist.pop_back_val();
+    if (vputils::isDeadRecipe(*Def)) {
+      Builder.eraseRecipe(Def);
+      continue;
+    }
     Builder.setInsertPoint(Def);
     VPSingleDefRecipe *New = combineRecipe(Plan, Def, Builder);
     if (!New)
@@ -1798,11 +1811,11 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     if (New != Def) {
       // Replace the recipe with a new one.
       Def->replaceAllUsesWith(New);
-      Def->eraseFromParent();
-      // TODO: Append users to the worklist (might need a setvector)
+      Builder.eraseRecipe(Def);
+      // TODO: Append users to the worklist.
     } else if (vputils::isDeadRecipe(*Def)) {
       // Recipe was modified - it may be dead now.
-      Def->eraseFromParent();
+      Builder.eraseRecipe(Def);
     }
   }
 }
