@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "PISA.h"
+#include "PISAAsmPrinter.h"
 #include "PISATargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/GCMetadata.h"
@@ -178,15 +179,15 @@ void PISACodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
 }
 
 void PISACodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAAsmPrinterBeginPass
+  addModulePass(PISAAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void PISACodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAAsmPrinterPass
+  addMachineFunctionPass(PISAAsmPrinterPass(), PMW);
 }
 
 void PISACodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAAsmPrinterEndPass
+  addModulePass(PISAAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 void PISATargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){
