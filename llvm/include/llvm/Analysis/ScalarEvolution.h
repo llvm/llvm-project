@@ -1283,10 +1283,7 @@ public:
   LLVM_ABI bool isKnownNonZero(const SCEV *S);
 
   /// Returns true if \p Op is guaranteed to not be poison.
-  LLVM_ABI static bool isGuaranteedNotToBePoison(const SCEV *Op);
-
-  /// Returns true if \p Op is guaranteed not to cause immediate UB.
-  LLVM_ABI bool isGuaranteedNotToCauseUB(const SCEV *Op);
+  LLVM_ABI bool isGuaranteedNotToBePoison(const SCEV *Op);
 
   /// Test if the given expression is known to be a power of 2.  OrNegative
   /// allows matching negative power of 2s, and OrZero allows matching 0.

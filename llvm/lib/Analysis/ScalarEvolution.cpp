@@ -3993,20 +3993,24 @@ static bool scevUnconditionallyPropagatesPoisonFromOperands(SCEVTypes Kind) {
 }
 
 namespace {
-// The only way poison may be introduced in a SCEV expression is from a
-// poison SCEVUnknown (ConstantExprs are also represented as SCEVUnknown,
-// not SCEVConstant). Notably, SCEVFlags on SCEV nodes can *not*
-// introduce poison -- they encode guaranteed, non-speculated knowledge. The
-// flags of a SCEVUse can, as they only hold where it is used.
+// Poison may be introduced in three ways:
+//  * Via poison SCEVUnknown (ConstantExprs are also represented as SCEVUnknown,
+//    not SCEVConstant)
+//  * SCEVUDiv with zero divisor.
+//  * SCEVUse flags. Notably, flags on the SCEV nodes themselves can *not*
+//    introduce poison -- they encode guaranteed, non-speculated knowledge.
+//    We assume that SCEVUse flags are already handled outside this visitor.
 //
 // Additionally, all SCEV nodes propagate poison from inputs to outputs,
 // with the notable exception of umin_seq, where only poison from the first
 // operand is (unconditionally) propagated.
 struct SCEVPoisonCollector {
+  ScalarEvolution &SE;
   bool LookThroughMaybePoisonBlocking;
-  SmallPtrSet<const SCEVUnknown *, 4> MaybePoison;
-  SCEVPoisonCollector(bool LookThroughMaybePoisonBlocking)
-      : LookThroughMaybePoisonBlocking(LookThroughMaybePoisonBlocking) {}
+  SmallPtrSet<const SCEV *, 4> MaybePoison;
+  SCEVPoisonCollector(ScalarEvolution &SE, bool LookThroughMaybePoisonBlocking)
+      : SE(SE), LookThroughMaybePoisonBlocking(LookThroughMaybePoisonBlocking) {
+  }
 
   bool follow(const SCEV *S) {
     if (!LookThroughMaybePoisonBlocking &&
@@ -4017,6 +4021,11 @@ struct SCEVPoisonCollector {
       if (!isGuaranteedNotToBePoison(SU->getValue()))
         MaybePoison.insert(SU);
     }
+
+    if (auto *UDiv = dyn_cast<SCEVUDivExpr>(S))
+      if (!SE.isKnownNonZero(UDiv->getOperand(1)))
+        MaybePoison.insert(UDiv);
+
     return true;
   }
   bool isDone() const { return false; }
@@ -4024,7 +4033,8 @@ struct SCEVPoisonCollector {
 } // namespace
 
 /// Return true if S is poison given that AssumedPoison is already poison.
-static bool impliesPoison(SCEVUse AssumedPoison, const SCEV *S) {
+static bool impliesPoison(ScalarEvolution &SE, SCEVUse AssumedPoison,
+                          const SCEV *S) {
   // AssumedPoison may be poison due to its use flags alone.
   if (!AssumedPoison.isCanonical())
     return false;
@@ -4033,7 +4043,7 @@ static bool impliesPoison(SCEVUse AssumedPoison, const SCEV *S) {
   // We need to look through potentially poison-blocking operations here,
   // because we want to find all SCEVs that *might* result in poison, not only
   // those that are *required* to.
-  SCEVPoisonCollector PC1(/* LookThroughMaybePoisonBlocking */ true);
+  SCEVPoisonCollector PC1(SE, /* LookThroughMaybePoisonBlocking */ true);
   visitAll(AssumedPoison, PC1);
 
   // AssumedPoison is never poison. As the assumption is false, the implication
@@ -4044,7 +4054,7 @@ static bool impliesPoison(SCEVUse AssumedPoison, const SCEV *S) {
   // Collect all SCEVs in S that, if poison, *will* result in S being poison
   // as well. We cannot look through potentially poison-blocking operations
   // here, as their arguments only *may* make the result poison.
-  SCEVPoisonCollector PC2(/* LookThroughMaybePoisonBlocking */ false);
+  SCEVPoisonCollector PC2(SE, /* LookThroughMaybePoisonBlocking */ false);
   visitAll(S, PC2);
 
   // Make sure that no matter which SCEV in PC1.MaybePoison is actually poison,
@@ -4054,10 +4064,11 @@ static bool impliesPoison(SCEVUse AssumedPoison, const SCEV *S) {
 
 void ScalarEvolution::getPoisonGeneratingValues(
     SmallPtrSetImpl<const Value *> &Result, const SCEV *S) {
-  SCEVPoisonCollector PC(/* LookThroughMaybePoisonBlocking */ false);
+  SCEVPoisonCollector PC(*this, /* LookThroughMaybePoisonBlocking */ false);
   visitAll(S, PC);
-  for (const SCEVUnknown *SU : PC.MaybePoison)
-    Result.insert(SU->getValue());
+  for (const SCEV *S : PC.MaybePoison)
+    if (auto *SU = dyn_cast<SCEVUnknown>(S))
+      Result.insert(SU->getValue());
 }
 
 bool ScalarEvolution::canReuseInstruction(
@@ -4192,12 +4203,10 @@ ScalarEvolution::getSequentialMinMaxExpr(SCEVTypes Kind,
   }
 
   for (unsigned i = 1, e = Ops.size(); i != e; ++i) {
-    if (!isGuaranteedNotToCauseUB(Ops[i]))
-      continue;
     // We can replace %x umin_seq %y with %x umin %y if either:
     //  * %y being poison implies %x is also poison.
     //  * %x cannot be the saturating value (e.g. zero for umin).
-    if (::impliesPoison(Ops[i], Ops[i - 1]) ||
+    if (::impliesPoison(*this, Ops[i], Ops[i - 1]) ||
         isKnownViaNonRecursiveReasoning(ICmpInst::ICMP_NE, Ops[i - 1],
                                         SaturationPoint)) {
       SmallVector<SCEVUse, 2> SeqOps = {Ops[i - 1], Ops[i]};
@@ -5789,7 +5798,7 @@ const SCEV *ScalarEvolution::createAddRecFromPHI(PHINode *PN) {
     const SCEV *Shifted = SCEVShiftRewriter::rewrite(BEValue, L, *this);
     const SCEV *Start = SCEVInitRewriter::rewrite(Shifted, L, *this, false);
     if (Shifted != getCouldNotCompute() && Start != getCouldNotCompute() &&
-        isGuaranteedNotToCauseUB(Shifted) && ::impliesPoison(Shifted, Start)) {
+        ::impliesPoison(*this, Shifted, Start)) {
       const SCEV *StartVal = getSCEV(StartValueV);
       if (Start == StartVal) {
         // Okay, for the entire analysis of this edge we assumed the PHI
@@ -7308,19 +7317,9 @@ bool ScalarEvolution::isGuaranteedNotToBePoison(const SCEV *Op) {
   // elsewhere if it or any of its operands carries them.
   if (Op->getCanonical() != Op)
     return false;
-  SCEVPoisonCollector PC(/* LookThroughMaybePoisonBlocking */ true);
+  SCEVPoisonCollector PC(*this, /* LookThroughMaybePoisonBlocking */ true);
   visitAll(Op, PC);
   return PC.MaybePoison.empty();
-}
-
-bool ScalarEvolution::isGuaranteedNotToCauseUB(const SCEV *Op) {
-  return !SCEVExprContains(Op, [this](const SCEV *S) {
-    const SCEV *Op1;
-    bool M = match(S, m_scev_UDiv(m_SCEV(), m_SCEV(Op1)));
-    // The UDiv may be UB if the divisor is poison or zero. Unless the divisor
-    // is a non-zero constant, we have to assume the UDiv may be UB.
-    return M && (!isKnownNonZero(Op1) || !isGuaranteedNotToBePoison(Op1));
-  });
 }
 
 bool ScalarEvolution::isSCEVExprNeverPoison(const Instruction *I) {

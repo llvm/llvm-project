@@ -290,6 +290,7 @@ public:
 };
 
 /// This class represents a binary unsigned division operation.
+/// If the RHS is zero, the result is poison, not UB.
 class SCEVUDivExpr : public SCEV {
   friend class ScalarEvolution;
 
@@ -498,8 +499,7 @@ public:
 /// Note that their fundamental difference from SCEVMinMaxExpr's is that they
 /// are early-returning upon reaching saturation point.
 /// I.e. given `0 umin_seq poison`, the result will be `0`, while the result of
-/// `0 umin poison` is `poison`. When returning early, later expressions are not
-/// executed, so `0 umin_seq (%x u/ 0)` does not result in undefined behavior.
+/// `0 umin poison` is `poison`.
 class SCEVSequentialMinMaxExpr : public SCEVNAryExpr {
   friend class ScalarEvolution;
 
