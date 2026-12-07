@@ -2623,7 +2623,7 @@ static void GetHomeOrConfigFile(FileSpec &file, llvm::StringRef name) {
     return;
   }
   bool ok = name.consume_front(".lldb");
-  assert(ok);
+  assert(ok && "config file names should always start with .lldb");
   file = config_dir.CopyByAppendingPathComponent(name);
 }
 
@@ -2740,7 +2740,8 @@ void CommandInterpreter::SourceInitFileHome(CommandReturnObject &result,
 
   if (!m_skip_app_init_files) {
     FileSpec program_file_spec = HostInfo::GetProgramFileSpec();
-    llvm::StringRef program_name = program_file_spec.GetFilename();
+    llvm::StringRef program_name =
+        program_file_spec.GetFileNameStrippingExtension();
     FileSpec program_init_file;
     GetHomeInitFile(program_init_file, program_name);
     if (FileSystem::Instance().Exists(program_init_file))
