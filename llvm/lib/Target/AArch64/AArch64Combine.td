@@ -526,6 +526,17 @@ def trunc_or_to_addhn : GICombineRule<
   (apply (G_ADDHN $dst, $src1, $src2))
 >;
 
+def concat_type_matchdata : GIDefMatchData<"LLT">;
+def hoist_bitcast_from_concat : GICombineRule<
+  (defs root:$root, concat_type_matchdata:$concat_ty),
+  (match (G_BITCAST $cast_high, $high),
+         (G_CONCAT_VECTORS $dst, $low, $cast_high):$root,
+         [{ return matchHoistBitcastFromConcat(*${root}, ${high}.getReg(),
+                                               Helper, MRI, ${concat_ty}); }]),
+  (apply [{ applyHoistBitcastFromConcat(*${root}, ${high}.getReg(), B,
+                                        ${concat_ty}); }])
+>;
+
 // Post-legalization combines which should happen at all optimization levels.
 // (E.g. ones that facilitate matching for the selector) For example, matching
 // pseudos.
@@ -574,7 +585,7 @@ def AArch64PostLegalizerCombiner
                         ptr_add_immed_chain, shift_immed_chain, overlapping_and,
                         split_store_zero_128, undef_combines,
                         select_to_minmax, or_to_bsp, trunc_or_to_addhn,
-                        combine_concat_vector,
+                        combine_concat_vector, hoist_bitcast_from_concat,
                         combine_build_vector_of_bitcast,
                         commute_constant_to_rhs, extract_vec_elt_combines,
                         push_freeze_to_prevent_poison_from_propagating,
