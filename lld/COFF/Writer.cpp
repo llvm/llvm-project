@@ -826,9 +826,25 @@ void Writer::run() {
     setECSymbols();
     createSymbolAndStringTable();
 
-    if (fileSize > UINT32_MAX)
-      Fatal(ctx) << "image size (" << fileSize << ") "
-                 << "exceeds maximum allowable size (" << UINT32_MAX << ")";
+    if (fileSize > UINT32_MAX) {
+      Err(ctx) << "image size (" << fileSize << ") "
+               << "exceeds maximum allowable size (" << UINT32_MAX << ")";
+      return;
+    }
+
+    if (sizeOfImage > UINT32_MAX) {
+      Err(ctx) << "SizeOfImage (" << sizeOfImage << ") "
+               << "exceeds maximum allowable size (" << UINT32_MAX << ")";
+      return;
+    }
+
+    // The PE format limits image size to 2 GiB, and the Windows loader rejects
+    // images whose SizeOfImage exceeds this limit.
+    constexpr uint64_t maxWindowsImageSize = 1ULL << 31;
+    if (sizeOfImage > maxWindowsImageSize && ctx.config.warnLargeImage)
+      Warn(ctx) << "SizeOfImage (" << sizeOfImage << ") exceeds 2 GiB ("
+                << maxWindowsImageSize
+                << "); image may not run on Windows [largeimage]";
 
     openFile(ctx.config.outputFile);
     if (ctx.config.is64()) {
