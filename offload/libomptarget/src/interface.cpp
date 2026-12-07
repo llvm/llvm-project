@@ -19,6 +19,7 @@
 #include "OpenMP/OffloadRTL.h"
 #include "OpenMP/omp.h"
 #include "PluginManager.h"
+#include "TaskGraphPlan.h"
 #include "device.h"
 #include "omptarget.h"
 
@@ -693,6 +694,7 @@ EXTERN void *__tgt_get_mapped_ptr(int64_t DeviceId, const void *HostPtr) {
 // block of that size.
 //===----------------------------------------------------------------------===//
 
+using llvm::omp::target::buildTaskGraphPlan;
 using llvm::omp::target::TaskGraphBuilder;
 using llvm::omp::target::TaskGraphEdge;
 using llvm::omp::target::TaskGraphElement;
@@ -941,8 +943,9 @@ EXTERN int __tgt_taskgraph_finalize(void *Graph) {
     return OFFLOAD_FAIL;
   }
 
-  // Nothing replays a graph on a device yet, so libomp keeps the graph and
-  // replays it on the host.
+  // Work out where the graph's mapped data lives.  Nothing replays a graph on a
+  // device yet, so libomp keeps the graph and replays it on the host.
+  buildTaskGraphPlan(Device, *G);
   return OFFLOAD_FAIL;
 }
 

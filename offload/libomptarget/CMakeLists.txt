@@ -11,6 +11,7 @@ add_library(omptarget SHARED
   src/LegacyAPI.cpp
 
   src/API.cpp
+  src/TaskGraphPlan.cpp
   src/InteropAPI.cpp
   src/OMPT/Callback.cpp
 

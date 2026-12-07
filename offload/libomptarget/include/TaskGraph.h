@@ -27,12 +27,15 @@
 #include "omptarget.h"
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/Support/AlignOf.h"
 #include "llvm/Support/Casting.h"
 
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
 #include <new>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace llvm {
@@ -66,6 +69,10 @@ enum class TGKind : uint8_t {
 };
 
 struct TaskGraphRegion;
+class TaskGraphArgBaseTy;
+struct TaskGraphOpTy;
+struct TaskGraphKernelParamTy;
+class TaskGraphPlanner;
 class TaskGraphBackendTy;
 
 /// Common base for every taskgraph element.
@@ -161,6 +168,112 @@ struct TaskGraphIrreducibleRegion : TaskGraphRegion {
   }
 };
 
+class TaskGraphRangeTy;
+
+/// What the plan does with one argument of one leaf.
+///
+/// Every leaf with map arrays has one entry per recorded argument, indexed like
+/// the map arrays.  An entry names its range directly, with a range-relative
+/// offset, so it sees the range's current addresses without any update.
+class TaskGraphArgBaseTy {
+public:
+  enum class KindTy : uint8_t {
+    None,
+    Literal,
+    Mapped,
+  };
+  KindTy getKind() const { return Kind; }
+
+protected:
+  explicit TaskGraphArgBaseTy(KindTy K) : Kind(K) {}
+
+private:
+  friend class TaskGraphPlanner;
+  friend class TaskGraphDataPlanTy;
+
+  KindTy Kind = KindTy::None;
+};
+
+class TaskGraphNoneArgTy : public TaskGraphArgBaseTy {
+public:
+  TaskGraphNoneArgTy() : TaskGraphArgBaseTy(KindTy::None) {}
+
+  static bool classof(const TaskGraphArgBaseTy *A) {
+    return A->getKind() == KindTy::None;
+  }
+};
+
+/// A kernel argument passed by value.  The value is read from the leaf's
+/// recorded arguments, which libomp brings up to date for each replay.
+class TaskGraphLiteralArgTy : public TaskGraphArgBaseTy {
+public:
+  TaskGraphLiteralArgTy() : TaskGraphArgBaseTy(KindTy::Literal) {}
+
+  static bool classof(const TaskGraphArgBaseTy *A) {
+    return A->getKind() == KindTy::Literal;
+  }
+};
+
+struct TaskGraphCopyTy {
+  // TRUE if this copy kind was implied or present in a clause
+  bool Requested = false;
+  // TRUE if a static walk over the graph at finalize time showed that this is
+  // the construct that should perform the copy (moving the ref count to or
+  // from zero).  Only takes effect when the mapping is created by the graph,
+  // i.e. not for data that is already present on the device when a replay
+  // starts executing.
+  bool Perimeter = false;
+  // TRUE if this copy is enabled for a given replay.
+  bool Enabled = true;
+};
+
+class TaskGraphMappedArgTy : public TaskGraphArgBaseTy {
+public:
+  TaskGraphMappedArgTy() : TaskGraphArgBaseTy(KindTy::Mapped) {}
+
+  /// The argument lies in Range at Offset.
+  TaskGraphRangeTy *Range = nullptr;
+  uint64_t Offset = 0;
+  uint64_t Size = 0;
+
+  TaskGraphCopyTy In;
+  TaskGraphCopyTy Out;
+  bool Always = false;
+
+  static bool classof(const TaskGraphArgBaseTy *A) {
+    return A->getKind() == KindTy::Mapped;
+  }
+};
+
+/// Container for any of the argument types above -- we want to be able to store
+/// them as values in an array, so we need to know the largest size.  This
+/// allows us to do that.
+
+template <typename... ArgTys> class TaskGraphArgSlotBaseTy {
+  static_assert((std::is_trivially_copyable_v<ArgTys> && ...),
+                "non-trivial argument type");
+  llvm::AlignedCharArrayUnion<ArgTys...> Storage;
+
+public:
+  TaskGraphArgSlotBaseTy() { emplace<TaskGraphNoneArgTy>(); }
+  template <typename T, typename... As> T &emplace(As &&...Args) {
+    static_assert((std::is_same_v<T, ArgTys> || ...), "not a slot kind");
+    return *new (Storage.buffer) T(std::forward<As>(Args)...);
+  }
+  TaskGraphArgBaseTy &get() {
+    return *std::launder(
+        reinterpret_cast<TaskGraphArgBaseTy *>(Storage.buffer));
+  }
+  const TaskGraphArgBaseTy &get() const {
+    return *std::launder(
+        reinterpret_cast<const TaskGraphArgBaseTy *>(Storage.buffer));
+  }
+};
+
+using TaskGraphArgSlotTy =
+    TaskGraphArgSlotBaseTy<TaskGraphNoneArgTy, TaskGraphLiteralArgTy,
+                           TaskGraphMappedArgTy>;
+
 //===----------------------------------------------------------------------===//
 // Leaves (nodes)
 //===----------------------------------------------------------------------===//
@@ -169,6 +282,12 @@ struct TaskGraphIrreducibleRegion : TaskGraphRegion {
 struct TaskGraphNode : TaskGraphElement {
   int64_t DeviceId = OFFLOAD_DEVICE_DEFAULT;
 
+  /// The leaf's share of the data plan, one entry per recorded map argument
+  /// and indexed like the map arrays; empty for a leaf with no map arrays.
+  inline llvm::ArrayRef<TaskGraphArgSlotTy> argPlan() const;
+  /// The operations the leaf performs, in order.
+  inline llvm::ArrayRef<TaskGraphOpTy> ops() const;
+
   static bool classof(const TaskGraphElement *E) {
     return E->getKind() >= TGKind::TargetNode &&
            E->getKind() <= TGKind::TargetUpdateDataNode;
@@ -176,6 +295,15 @@ struct TaskGraphNode : TaskGraphElement {
 
 protected:
   explicit TaskGraphNode(TGKind K) : TaskGraphElement(K) {}
+
+private:
+  friend class TaskGraphPlanner;
+
+  // Set when the plan is built.
+  TaskGraphArgSlotTy *ArgPlan = nullptr;
+  uint32_t NumArgPlans = 0;
+  TaskGraphOpTy *OpPlan = nullptr;
+  uint32_t NumOps = 0;
 };
 
 /// A target kernel launch.  KernelArgs is an opaque KernelArgsTy*, deep-copied
@@ -185,11 +313,20 @@ struct TaskGraphTargetNode : TaskGraphNode {
   int32_t ThreadLimit = 0;
   void *HostPtr = nullptr;
   void *KernelArgs = nullptr;
+  /// The kernel's explicit parameters, in the kernel's order.
+  inline llvm::ArrayRef<TaskGraphKernelParamTy> kernelParams() const;
 
   TaskGraphTargetNode() : TaskGraphNode(TGKind::TargetNode) {}
   static bool classof(const TaskGraphElement *E) {
     return E->getKind() == TGKind::TargetNode;
   }
+
+private:
+  friend class TaskGraphPlanner;
+
+  // Set when the plan is built.
+  TaskGraphKernelParamTy *Params = nullptr;
+  uint32_t NumParams = 0;
 };
 
 /// Base for target enter/exit/update data ops.  The specific op is encoded by
@@ -237,6 +374,233 @@ struct TaskGraphTargetUpdateDataNode : TaskGraphTargetDataNode {
 };
 
 //===----------------------------------------------------------------------===//
+// The data plan: where a graph's mapped data lives
+//
+// Built when the graph is finalized and kept current across replays, so that
+// every way of lowering the graph for a device -- a backend -- lowers the same
+// decisions about which host bytes have which device copy.  Backends differ
+// only in how they perform the transfers the plan describes.
+//===----------------------------------------------------------------------===//
+
+/// One host range the graph maps, after the maps sharing host memory have been
+/// gathered into one.  Gathering keeps each host byte to a single device copy.
+///
+/// The grouping and the extents are fixed when the graph is finalized; only the
+/// addresses are re-derived.  A backend lowers the graph once and is only
+/// told what changes afterwards, so the set of ranges has to be an invariant
+/// of the graph.
+///
+/// A range lives in TaskGraphDataPlanTy::Ranges for the graph's lifetime and
+/// never moves in memory, so argument entries and backend side tables may hold
+/// its address or index by its Id.
+class TaskGraphRangeTy {
+public:
+  /// The range's index in the plan's ranges(), which is in host-address order
+  /// when the plan is built.  What a backend indexes a side table by.
+  uint32_t getId() const { return Id; }
+
+  /// The host range.  The begin follows relocation; the extent is fixed.
+  void *getHostBegin() const { return HostBegin; }
+  uint64_t getSize() const { return Size; }
+  char *begin() const { return static_cast<char *>(HostBegin); }
+  char *end() const { return begin() + Size; }
+
+  /// The device address for this replay: the graph's own storage for a
+  /// self-contained range, and otherwise that of the mapping-table entry
+  /// covering the range.  Null while the range is absent.
+  void *getDevicePtr() const { return DevicePtr; }
+
+private:
+  friend class TaskGraphPlanner;
+  friend class TaskGraphDataPlanTy;
+
+  uint32_t Id = 0;
+  void *HostBegin = nullptr;
+  uint64_t Size = 0;
+  void *DevicePtr = nullptr;
+
+  // Plan-builder state.
+
+  /// Some leaf may bring the range into the device data environment: an
+  /// enter-data map or a `target` region's map.  A range named only by
+  /// `target update` is never created by the graph; its transfers are switched
+  /// off while it is absent.
+  bool MayCreate = false;
+};
+
+llvm::ArrayRef<TaskGraphArgSlotTy> TaskGraphNode::argPlan() const {
+  return {ArgPlan, NumArgPlans};
+}
+
+/// One operation of a leaf.  A leaf's operations run in the order ops() lists
+/// them, which for a target leaf is its copy-ins, its attachments and private
+/// initialisations, the kernel, and its copy-outs, and for a data leaf its
+/// copies in argument order, a to/from argument's copy-in first, followed by
+/// its attachments.
+///
+/// Every copy-like operation is listed whether or not the current replay
+/// performs it; see TaskGraphDataPlanTy::transfer.
+struct TaskGraphOpTy {
+  enum class KindTy : uint8_t {
+    /// Copy a Mapped argument from the host to the device.
+    CopyIn,
+    /// Copy a Mapped argument from the device to the host.
+    CopyOut,
+    /// Launch the target leaf's kernel.
+    Launch,
+  };
+  KindTy Kind;
+  /// The argument entry performed, as an index into the leaf's argPlan().
+  /// Unused for Launch.
+  uint32_t Arg = 0;
+
+  bool isCopyLike() const { return Kind != KindTy::Launch; }
+};
+
+/// One explicit parameter of a target leaf's kernel.
+struct TaskGraphKernelParamTy {
+  enum class KindTy : uint8_t {
+    /// The device address of a Mapped argument, at Offset from its range's.
+    Mapped,
+    /// A Literal argument's value.
+    Literal,
+    /// The kernel launch environment, which the backend provides.
+    LaunchEnvironment,
+  };
+  KindTy Kind;
+  /// The recorded argument, as an index into the leaf's argPlan().  Unused
+  /// for LaunchEnvironment.
+  uint32_t Arg = 0;
+  /// The kernel is handed a base address, which for a struct member or a
+  /// pointer-and-pointee map lies before the mapped begin, so this can be
+  /// negative.  The distance is a property of the map's shape and is fixed
+  /// for the graph.
+  int64_t Offset = 0;
+};
+
+/// Where a copy-like operation moves its bytes this replay.
+struct TaskGraphTransferTy {
+  /// Either end is null while it cannot be resolved, such as the device end
+  /// of a range absent this replay; the operation is then disabled.
+  void *Dst = nullptr;
+  const void *Src = nullptr;
+  /// The range the host end lies in, or null when the host end is the plan's
+  /// own staging.  A backend that registers or pins host memory per range
+  /// finds the host end's buffer here.
+  const TaskGraphRangeTy *HostRange = nullptr;
+  uint64_t Size = 0;
+  bool ToDevice = true;
+  /// This replay performs the operation.
+  bool Enabled = false;
+};
+
+/// Where a graph's mapped data lives.  libomptarget builds it and keeps it
+/// current; a backend reads it through the members below.
+class TaskGraphDataPlanTy {
+public:
+  /// The ranges, indexed by Id.  They never overlap, and ranges that merely
+  /// abut are kept apart.  Fixed in number when the plan is built, so a
+  /// backend may hold a range's address.
+  llvm::ArrayRef<TaskGraphRangeTy> ranges() const { return Ranges; }
+
+  /// Every leaf's argument entries, end to end, as an update names them.
+  size_t getNumArgs() const { return Args.size(); }
+  const TaskGraphArgSlotTy &getArg(uint32_t Index) const { return Args[Index]; }
+  /// \p A's index among the entries, which is what an update names it by.
+  uint32_t argIndex(const TaskGraphArgSlotTy &A) const {
+    return static_cast<uint32_t>(&A - Args.data());
+  }
+
+  /// Where \p Op, a copy-like operation of \p Leaf, moves its bytes this
+  /// replay.  The size and direction are fixed for the graph.
+  TaskGraphTransferTy transfer(const TaskGraphNode &Leaf,
+                               const TaskGraphOpTy &Op) const;
+
+  /// The value \p Leaf's kernel is handed for \p Param this replay, given the
+  /// backend's launch environment \p LaunchEnvironment.
+  uint64_t paramValue(const TaskGraphTargetNode &Leaf,
+                      const TaskGraphKernelParamTy &Param,
+                      void *LaunchEnvironment) const;
+
+private:
+  friend class TaskGraphPlanner;
+
+  std::vector<TaskGraphRangeTy> Ranges;
+  /// Never resized after the plan is built, so pointers into it are stable.
+  std::vector<TaskGraphArgSlotTy> Args;
+  /// Every leaf's operations, end to end; each leaf's OpPlan spans its own.
+  std::vector<TaskGraphOpTy> Ops;
+  /// Every target leaf's kernel parameters, end to end.
+  std::vector<TaskGraphKernelParamTy> KernelParams;
+};
+
+llvm::ArrayRef<TaskGraphOpTy> TaskGraphNode::ops() const {
+  return {OpPlan, NumOps};
+}
+
+llvm::ArrayRef<TaskGraphKernelParamTy>
+TaskGraphTargetNode::kernelParams() const {
+  return {Params, NumParams};
+}
+
+/// Create a TaskGraphTransferTy describing geometry of a copy operation from
+/// a taskgraph \p Leaf and a particular operation \p Op.
+
+inline TaskGraphTransferTy
+TaskGraphDataPlanTy::transfer(const TaskGraphNode &Leaf,
+                              const TaskGraphOpTy &Op) const {
+  using KindTy = TaskGraphOpTy::KindTy;
+  assert(Op.isCopyLike() && "not a copy-like operation");
+  const TaskGraphArgSlotTy &ArgSlot = Leaf.argPlan()[Op.Arg];
+  // Offset non-nullptr Base, or return nullptr.
+  auto maybeOffset = [](void *Base, uint64_t Offset) -> char * {
+    return Base ? static_cast<char *>(Base) + Offset : nullptr;
+  };
+  TaskGraphTransferTy T;
+  T.Enabled = false;
+  auto *Arg = cast<TaskGraphArgBaseTy>(&ArgSlot.get());
+  switch (Op.Kind) {
+  case KindTy::CopyIn:
+  case KindTy::CopyOut: {
+    const auto *M = cast<TaskGraphMappedArgTy>(Arg);
+    char *Device = maybeOffset(M->Range->DevicePtr, M->Offset);
+    char *Host = maybeOffset(M->Range->HostBegin, M->Offset);
+    T.ToDevice = Op.Kind == KindTy::CopyIn;
+    T.HostRange = M->Range;
+    T.Dst = T.ToDevice ? Device : Host;
+    T.Src = T.ToDevice ? Host : Device;
+    T.Size = M->Size;
+    T.Enabled = T.ToDevice ? M->In.Enabled : M->Out.Enabled;
+    break;
+  }
+  case KindTy::Launch:
+    break;
+  }
+  return T;
+}
+
+inline uint64_t
+TaskGraphDataPlanTy::paramValue(const TaskGraphTargetNode &Leaf,
+                                const TaskGraphKernelParamTy &Param,
+                                void *LaunchEnvironment) const {
+  using KindTy = TaskGraphKernelParamTy::KindTy;
+  switch (Param.Kind) {
+  case KindTy::Mapped: {
+    const TaskGraphArgSlotTy &S = Leaf.argPlan()[Param.Arg];
+    const auto *M = cast<TaskGraphMappedArgTy>(&S.get());
+    return reinterpret_cast<uint64_t>(M->Range->DevicePtr) + Param.Offset;
+  }
+  case KindTy::Literal:
+    return reinterpret_cast<uint64_t>(
+        static_cast<const KernelArgsTy *>(Leaf.KernelArgs)
+            ->ArgBasePtrs[Param.Arg]);
+  case KindTy::LaunchEnvironment:
+    return reinterpret_cast<uint64_t>(LaunchEnvironment);
+  }
+  return 0;
+}
+
+//===----------------------------------------------------------------------===//
 // The graph
 //===----------------------------------------------------------------------===//
 
@@ -267,6 +631,10 @@ public:
   /// The form the graph was lowered to for replay on the device, which the
   /// graph does not own.  Null for a graph libomptarget did not claim.
   TaskGraphBackendTy *Backend = nullptr;
+
+  /// Where the graph's mapped data lives.  Built before the graph is lowered
+  /// and kept current across replays.
+  TaskGraphDataPlanTy Plan;
 
   /// The top of the tree: the first element streamed outside any region.  A
   /// region in general, but a graph holding a single leaf arrives as that leaf.
