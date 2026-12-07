@@ -3503,6 +3503,11 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
     attributes.push_back(rewriter.getNamedAttr(
         cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
 
+  if (cir::SanitizerMetadataAttr sanitizerMetadata =
+          op.getSanitizerMetadataAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        CIRDialect::getSanitizerMetadataAttrName(), sanitizerMetadata));
+
   return attributes;
 }
 
