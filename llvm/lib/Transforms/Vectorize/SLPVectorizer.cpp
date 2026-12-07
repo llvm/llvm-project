@@ -5905,6 +5905,9 @@ private:
   unsigned MaxVecRegSize; // This is set by TTI or overridden by cl::opt.
   unsigned MinVecRegSize; // Set by cl::opt (default: 128).
 
+  /// Alias scopes of the struct fields for the vector loads and stores.
+  FieldAliasScopes FieldScopes;
+
   /// Instruction builder to construct the vectorized tree.
   IRBuilder<TargetFolder> Builder;
 };
@@ -26949,6 +26952,9 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                   E->State == TreeEntry::BlendedLoadVectorize || HasUndefLanes)
                      ? NewLI
                      : PropagateIRFlags(NewLI);
+      if (Opts.slp_field_alias_scopes && E->State == TreeEntry::Vectorize &&
+          !E->hasCopyableElements())
+        FieldScopes.propagate(NewLI, E->Scalars);
 
       if (StridedLoadTy != VecTy)
         V = createWidenedStridedCast(Builder, V, VecTy, *DL);
@@ -27039,6 +27045,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       }
 
       Value *V = PropagateIRFlags(ST);
+      if (Opts.slp_field_alias_scopes && E->State == TreeEntry::Vectorize)
+        FieldScopes.propagate(ST, E->Scalars);
 
       E->VectorizedValue = V;
       ++NumVectorInstructions;

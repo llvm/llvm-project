@@ -20,12 +20,14 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include <memory>
+#include <optional>
 
 namespace llvm {
 
 struct AnalysisOptions;
 class CallBase;
 class Function;
+class Instruction;
 class LLVMContext;
 class MDNode;
 class MemoryLocation;
@@ -103,6 +105,20 @@ public:
   bool doFinalization(Module &M) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 };
+
+/// A field of a struct type named by a struct path access tag.
+struct TBAAStructField {
+  const MDNode *BaseType;
+  const MDNode *Root;
+  uint64_t Offset;
+};
+
+/// Return the struct field accessed by \p I if \p I carries a struct path
+/// access tag without access sizes and type based alias facts may be used in
+/// its function. Two accesses to fields of one base type with one root do not
+/// alias when the offsets differ.
+LLVM_ABI std::optional<TBAAStructField>
+getTBAAStructField(const Instruction &I);
 
 //===--------------------------------------------------------------------===//
 //

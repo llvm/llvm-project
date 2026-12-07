@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/Analysis/TypeBasedAliasAnalysis.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
@@ -94,6 +95,32 @@ TEST_F(TBAATest, AdjustAccessWithinField) {
   EXPECT_EQ(AA.adjustForAccess(4).TBAA, Tag);
   EXPECT_EQ(AA.adjustForAccess(8).TBAA, Tag);
   EXPECT_EQ(AA.adjustForAccess(12).TBAA, nullptr);
+}
+
+TEST_F(TBAATest, StructField) {
+  auto *SI = getFunctionWithSingleStore(&M, "f3");
+  auto *Root = MD.createTBAARoot("root");
+  auto *Char = MD.createTBAAScalarTypeNode("char", Root);
+  auto *Int = MD.createTBAAScalarTypeNode("int", Char);
+  std::pair<MDNode *, uint64_t> Fields[] = {{Int, 0}, {Int, 4}};
+  auto *Struct = MD.createTBAAStructTypeNode("S", Fields);
+
+  EXPECT_FALSE(getTBAAStructField(*SI));
+
+  SI->setMetadata(LLVMContext::MD_tbaa,
+                  MD.createTBAAStructTagNode(Int, Int, 0));
+  EXPECT_FALSE(getTBAAStructField(*SI));
+
+  SI->setMetadata(LLVMContext::MD_tbaa,
+                  MD.createTBAAStructTagNode(Struct, Int, 4));
+  std::optional<TBAAStructField> Field = getTBAAStructField(*SI);
+  ASSERT_TRUE(Field);
+  EXPECT_EQ(Field->BaseType, Struct);
+  EXPECT_EQ(Field->Root, Root);
+  EXPECT_EQ(Field->Offset, 4u);
+
+  SI->getFunction()->addFnAttr(Attribute::SanitizeType);
+  EXPECT_FALSE(getTBAAStructField(*SI));
 }
 
 } // namespace
