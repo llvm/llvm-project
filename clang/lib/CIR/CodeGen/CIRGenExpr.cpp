@@ -2828,6 +2828,12 @@ mlir::Value CIRGenFunction::emitOpOnBoolExpr(mlir::Location loc,
   assert(!cir::MissingFeatures::generateDebugInfo());
   cond = cond->IgnoreParens();
 
+  // The condition is emitted as written so that diagnostics based on CIR
+  // match the source.  Reversing a negated condition is left to a CIR pass
+  // that runs before LLVM lowering, which does not yet handle cir.if:
+  //  cir.if(!x) {t} else {f} -> cir.if(x) {f} else {t}
+  assert(!cir::MissingFeatures::shouldReverseUnaryCondOnBoolExpr());
+
   if (const ConditionalOperator *condOp = dyn_cast<ConditionalOperator>(cond)) {
     Expr *trueExpr = condOp->getTrueExpr();
     Expr *falseExpr = condOp->getFalseExpr();

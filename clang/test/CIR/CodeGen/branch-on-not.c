@@ -6,7 +6,6 @@
 // RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
 
 void f(void);
-void h(void);
 int g(int *p, int y);
 int t(void);
 int u(void);
@@ -18,43 +17,17 @@ void if_not(int *p) {
 
 // CIR-LABEL: cir.func{{.*}} @if_not(
 // CIR:         %[[B:.*]] = cir.cast ptr_to_bool %{{.*}} : !cir.ptr<!s32i> -> !cir.bool
-// CIR-NEXT:    cir.if %[[B]] {
-// CIR-NEXT:    } else {
+// CIR-NEXT:    %[[N:.*]] = cir.not %[[B]] : !cir.bool
+// CIR-NEXT:    cir.if %[[N]] {
 // CIR-NEXT:      cir.call @f()
 
 // LLVM-LABEL: define dso_local void @if_not(
 // LLVM:         %[[NONNULL:.*]] = icmp ne ptr %{{.*}}, null
-// LLVM-NEXT:    br i1 %[[NONNULL]], label %[[SKIP:[a-z0-9.]+]], label %[[THEN:[a-z0-9.]+]]
-// LLVMCIR:    {{^}}[[SKIP]]:
-// LLVMCIR-NEXT:  br label %[[END:[a-z0-9.]+]]
+// LLVMCIR-NEXT: %[[LNOT:.*]] = xor i1 %[[NONNULL]], true
+// LLVMCIR-NEXT: br i1 %[[LNOT]], label %[[THEN:[a-z0-9.]+]], label %{{[a-z0-9.]+}}
+// OGCG-NEXT:    br i1 %[[NONNULL]], label %{{[a-z0-9.]+}}, label %[[THEN:[a-z0-9.]+]]
 // LLVM:       {{^}}[[THEN]]:
 // LLVM-NEXT:    call void @f()
-// LLVMCIR-NEXT: br label %[[END]]
-// OGCG-NEXT:    br label %[[SKIP]]
-
-void if_not_else(int *p) {
-  if (!p)
-    f();
-  else
-    h();
-}
-
-// CIR-LABEL: cir.func{{.*}} @if_not_else(
-// CIR:         %[[B:.*]] = cir.cast ptr_to_bool %{{.*}} : !cir.ptr<!s32i> -> !cir.bool
-// CIR-NEXT:    cir.if %[[B]] {
-// CIR-NEXT:      cir.call @h()
-// CIR-NEXT:    } else {
-// CIR-NEXT:      cir.call @f()
-
-// LLVM-LABEL: define dso_local void @if_not_else(
-// LLVM:         %[[NONNULL:.*]] = icmp ne ptr %{{.*}}, null
-// LLVM-NEXT:    br i1 %[[NONNULL]], label %[[ELSE:[a-z0-9.]+]], label %[[THEN:[a-z0-9.]+]]
-// LLVMCIR:    {{^}}[[ELSE]]:
-// LLVMCIR-NEXT:  call void @h()
-// LLVM:       {{^}}[[THEN]]:
-// LLVM-NEXT:    call void @f()
-// OGCG:       {{^}}[[ELSE]]:
-// OGCG-NEXT:    call void @h()
 
 int not_ternary(int a) { return !a ? t() : u(); }
 
@@ -62,10 +35,50 @@ int not_ternary(int a) { return !a ? t() : u(); }
 // CIR:         %[[B:.*]] = cir.cast int_to_bool %{{.*}} : !s32i -> !cir.bool
 // CIR-NEXT:    %{{.*}} = cir.ternary(%[[B]], true {
 // CIR-NEXT:      %{{.*}} = cir.call @u()
+// CIR:         }, false {
+// CIR-NEXT:      %{{.*}} = cir.call @t()
 
 // LLVM-LABEL: define dso_local i32 @not_ternary(
 // LLVM:         %[[NONZERO:.*]] = icmp ne i32 %{{.*}}, 0
 // LLVM-NEXT:    br i1 %[[NONZERO]], label %[[FALSE:[a-z0-9.]+]], label %[[TRUE:[a-z0-9.]+]]
+// LLVMCIR:    {{^}}[[FALSE]]:
+// LLVMCIR-NEXT:  %{{.*}} = call i32 @u()
+// LLVM:       {{^}}[[TRUE]]:
+// LLVM-NEXT:    %{{.*}} = call i32 @t()
+// OGCG:       {{^}}[[FALSE]]:
+// OGCG-NEXT:    %{{.*}} = call i32 @u()
+
+int not3_ternary(int a) { return !!!a ? t() : u(); }
+
+// CIR-LABEL: cir.func{{.*}} @not3_ternary(
+// CIR:         %[[B:.*]] = cir.cast int_to_bool %{{.*}} : !s32i -> !cir.bool
+// CIR-NEXT:    %{{.*}} = cir.ternary(%[[B]], true {
+// CIR-NEXT:      %{{.*}} = cir.call @u()
+// CIR:         }, false {
+// CIR-NEXT:      %{{.*}} = cir.call @t()
+
+// LLVM-LABEL: define dso_local i32 @not3_ternary(
+// LLVM:         %[[NONZERO:.*]] = icmp ne i32 %{{.*}}, 0
+// LLVM-NEXT:    br i1 %[[NONZERO]], label %[[FALSE:[a-z0-9.]+]], label %[[TRUE:[a-z0-9.]+]]
+// LLVMCIR:    {{^}}[[FALSE]]:
+// LLVMCIR-NEXT:  %{{.*}} = call i32 @u()
+// LLVM:       {{^}}[[TRUE]]:
+// LLVM-NEXT:    %{{.*}} = call i32 @t()
+// OGCG:       {{^}}[[FALSE]]:
+// OGCG-NEXT:    %{{.*}} = call i32 @u()
+
+int cmp_ternary(int a, int b) { return !(a == b) ? t() : u(); }
+
+// CIR-LABEL: cir.func{{.*}} @cmp_ternary(
+// CIR:         %[[EQ:.*]] = cir.cmp eq %{{.*}}, %{{.*}} : !s32i
+// CIR-NEXT:    %{{.*}} = cir.ternary(%[[EQ]], true {
+// CIR-NEXT:      %{{.*}} = cir.call @u()
+// CIR:         }, false {
+// CIR-NEXT:      %{{.*}} = cir.call @t()
+
+// LLVM-LABEL: define dso_local i32 @cmp_ternary(
+// LLVM:         %[[EQ:.*]] = icmp eq i32 %{{.*}}, %{{.*}}
+// LLVM-NEXT:    br i1 %[[EQ]], label %[[FALSE:[a-z0-9.]+]], label %[[TRUE:[a-z0-9.]+]]
 // LLVMCIR:    {{^}}[[FALSE]]:
 // LLVMCIR-NEXT:  %{{.*}} = call i32 @u()
 // LLVM:       {{^}}[[TRUE]]:
@@ -105,31 +118,11 @@ int not_or(int *p, int y) {
 
 // LLVM-LABEL: define dso_local i32 @not_or(
 // LLVM:         %[[NONNULL:.*]] = icmp ne ptr %{{.*}}, null
-// LLVM-NEXT:    br i1 %[[NONNULL]], label %[[RHS:[a-z0-9.]+]], label %{{[a-z0-9.]+}}
+// LLVM-NEXT:    br i1 %[[NONNULL]], label %[[RHS:[a-z0-9.]+]], label %[[LHSTRUE:[a-z0-9.]+]]
 // LLVM:       {{^}}[[RHS]]:
 // LLVM:         %[[CMP:.*]] = icmp eq i32
-// LLVMCIR:      %[[OR:.*]] = phi i1 [ true, %{{.*}} ], [ %[[CMP]], %[[RHS]] ]
+// LLVMCIR:      %[[OR:.*]] = phi i1 [ true, %[[LHSTRUE]] ], [ %[[CMP]], %[[RHS]] ]
 // LLVMCIR:      br i1 %[[OR]], label %[[THEN:[a-z0-9.]+]], label %{{[a-z0-9.]+}}
 // OGCG-NEXT:    br i1 %[[CMP]], label %[[THEN:[a-z0-9.]+]], label %{{[a-z0-9.]+}}
 // LLVM:       {{^}}[[THEN]]:
 // LLVM:         call i32 @g(ptr noundef %{{.+}}, i32 noundef %{{.+}})
-
-void not_of_or(int a, int b) {
-  if (!(a || b))
-    f();
-}
-
-// CIR-LABEL: cir.func{{.*}} @not_of_or(
-// CIR:         %[[OR:.*]] = cir.ternary(
-// CIR:         cir.if %[[OR]] {
-// CIR-NEXT:    } else {
-// CIR-NEXT:      cir.call @f()
-
-// LLVM-LABEL: define dso_local void @not_of_or(
-// LLVMCIR:      %[[OR:.*]] = phi i1
-// LLVMCIR-NOT:  xor
-// LLVMCIR:      br i1 %[[OR]], label %{{[a-z0-9.]+}}, label %[[THEN:[a-z0-9.]+]]
-// OGCG:         br i1 %{{[a-z0-9.]+}}, label %[[END:[a-z0-9.]+]], label %{{[a-z0-9.]+}}
-// OGCG:         br i1 %{{[a-z0-9.]+}}, label %[[END]], label %[[THEN:[a-z0-9.]+]]
-// LLVM:       {{^}}[[THEN]]:
-// LLVM-NEXT:    call void @f()

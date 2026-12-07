@@ -101,7 +101,6 @@ struct LoweringPreparePass
   void lowerLocalInitOp(cir::LocalInitOp op);
   void lowerRegisterExitDtorOp(cir::RegisterExitDtorOp op);
   void lowerStdOp(cir::StdOpInterface op);
-  void lowerIfOp(cir::IfOp op);
   void lowerTernaryOp(cir::TernaryOp op);
 
   /// Return the FuncOp called by `callOp`.  Uses the cached `symbolTables`
@@ -2786,47 +2785,25 @@ void LoweringPreparePass::lowerStdOp(cir::StdOpInterface typedOp) {
   op->erase();
 }
 
-/// If `cond` is the result of a chain of cir.not ops, sets it to the input of
-/// the innermost cir.not, erasing each cir.not left without uses.  Returns true
-/// if the chain has an odd length, which inverts the condition.
-static bool stripNotsFromCondition(mlir::OpOperand &cond) {
-  bool inverted = false;
-  while (auto notOp = cond.get().getDefiningOp<cir::NotOp>()) {
-    cond.set(notOp.getInput());
-    if (notOp->use_empty())
-      notOp.erase();
-    inverted = !inverted;
-  }
-  return inverted;
-}
-
-/// Swaps the bodies of `a` and `b`.  std::swap on the block lists does not
-/// update each block's parent region, so the bodies move with takeBody.
-static void swapRegions(mlir::Region &a, mlir::Region &b) {
-  mlir::Region aBody;
-  aBody.takeBody(a);
-  a.takeBody(b);
-  b.takeBody(aBody);
-}
-
-void LoweringPreparePass::lowerIfOp(cir::IfOp op) {
-  bool inverted = stripNotsFromCondition(op.getConditionMutable());
-  if (!inverted)
+/// Rewrites `cir.ternary(cir.not x, a, b)` as `cir.ternary(x, b, a)`, so the
+/// conditional branch it flattens into tests `x` rather than its negation.
+/// Only the outermost cir.not is removed: this relies on CIRCanonicalize,
+/// which runs before this pass, having folded chains of cir.not.
+void LoweringPreparePass::lowerTernaryOp(cir::TernaryOp op) {
+  auto notOp = op.getCond().getDefiningOp<cir::NotOp>();
+  if (!notOp)
     return;
 
-  // An empty else region becomes the then region after the swap, and a cir.if
-  // needs a then block, so give the else region a block that yields.
-  if (op.getElseRegion().empty()) {
-    cir::CIRBaseBuilderTy builder(getContext());
-    builder.createBlock(&op.getElseRegion());
-    cir::YieldOp::create(builder, op.getLoc());
-  }
-  swapRegions(op.getThenRegion(), op.getElseRegion());
-}
+  op.getCondMutable().set(notOp.getInput());
+  if (notOp.use_empty())
+    notOp.erase();
 
-void LoweringPreparePass::lowerTernaryOp(cir::TernaryOp op) {
-  if (stripNotsFromCondition(op.getCondMutable()))
-    swapRegions(op.getTrueRegion(), op.getFalseRegion());
+  // Swapping the block lists directly would leave each block's parent region
+  // stale, so the bodies move with takeBody.
+  mlir::Region trueBody;
+  trueBody.takeBody(op.getTrueRegion());
+  op.getTrueRegion().takeBody(op.getFalseRegion());
+  op.getFalseRegion().takeBody(trueBody);
 }
 
 void LoweringPreparePass::runOnOp(mlir::Operation *op) {
@@ -2878,8 +2855,6 @@ void LoweringPreparePass::runOnOp(mlir::Operation *op) {
     lowerThreeWayCmpOp(threeWayCmp);
   } else if (auto initOp = dyn_cast<cir::LocalInitOp>(op)) {
     lowerLocalInitOp(initOp);
-  } else if (auto ifOp = dyn_cast<cir::IfOp>(op)) {
-    lowerIfOp(ifOp);
   } else if (auto ternaryOp = dyn_cast<cir::TernaryOp>(op)) {
     lowerTernaryOp(ternaryOp);
   }
@@ -3538,13 +3513,12 @@ void LoweringPreparePass::runOnOperation() {
   llvm::SmallVector<mlir::Operation *> opsToTransform;
 
   mlirModule->walk([&](mlir::Operation *op) {
-    if (mlir::isa<cir::ArrayCtor, cir::ArrayDtor, cir::CastOp,
+    if (mlir::isa<cir::TernaryOp, cir::ArrayCtor, cir::ArrayDtor, cir::CastOp,
                   cir::ComplexConjOp, cir::ComplexMulOp, cir::ComplexDivOp,
                   cir::ComplexFMulOp, cir::ComplexFDivOp, cir::DynamicCastOp,
                   cir::FuncOp, cir::CallOp, cir::GetGlobalOp, cir::GlobalOp,
                   cir::StoreOp, cir::CmpThreeWayOp, cir::LocalInitOp,
-                  cir::RegisterExitDtorOp, cir::StdOpInterface, cir::IfOp,
-                  cir::TernaryOp>(op))
+                  cir::RegisterExitDtorOp, cir::StdOpInterface>(op))
       opsToTransform.push_back(op);
   });
 
