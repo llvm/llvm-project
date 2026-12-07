@@ -17631,8 +17631,7 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
     auto IsVectorized = [&](Value *V) {
       return !isa<PoisonValue>(V) && isVectorized(V);
     };
-    if (any_of(TE.Scalars, IsVectorized) ||
-        none_of(TE.Scalars, [&](Value *V) {
+    if (any_of(TE.Scalars, IsVectorized) || none_of(TE.Scalars, [&](Value *V) {
           auto *PN = dyn_cast<PHINode>(V);
           return PN && IsVectorized(PN->getIncomingValueForBlock(Latch));
         }))

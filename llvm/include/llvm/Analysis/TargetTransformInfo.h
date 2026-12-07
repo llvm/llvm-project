@@ -914,9 +914,8 @@ public:
   /// one only by the constant \p Offsets, is rewritten in terms of a single
   /// induction variable. This benefit is lost if the induction variables are
   /// combined into a vector PHI, since SCEV does not model vector values.
-  LLVM_ABI InstructionCost
-  getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
-                                 TargetCostKind CostKind) const;
+  LLVM_ABI InstructionCost getConstantOffsetIVsLSRBenefit(
+      Type *Ty, ArrayRef<int64_t> Offsets, TargetCostKind CostKind) const;
 
   /// Return true if the target can fuse a compare and branch.
   /// Loop-strength-reduction (LSR) uses that knowledge to adjust its cost
