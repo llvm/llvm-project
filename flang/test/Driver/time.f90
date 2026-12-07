@@ -24,8 +24,8 @@
 ! RUN:     | FileCheck %s --check-prefix=COMPILE-ONLY
 ! RUN: %flang --target=x86_64-linux -time -S -o /dev/null %s 2>&1 \
 ! RUN:     | FileCheck %s --check-prefix=COMPILE-ONLY
-! RUN: %flang --target=x86_64-linux -time -o /dev/null %s 2>&1 \
-! RUN:     | FileCheck %s --check-prefix=COMPILE-AND-LINK
+! RUN: %flang --target=x86_64-linux -time -shared -nostdlib -o /dev/null %s \
+! RUN:     2>&1 | FileCheck %s --check-prefix=COMPILE-AND-LINK
 
 ! COMPILE-ONLY: # {{.+}} {{[0-9]+(.[0-9]+)?}} {{[0-9]+(.[0-9]+)?}}
 ! COMPILE-ONLY-NOT: {{.}}

@@ -19,7 +19,7 @@
 // RUN:     | FileCheck %s --check-prefix=COMPILE-ONLY
 // RUN: %clang --target=x86_64-pc-linux -time -S -o /dev/null %s 2>&1 \
 // RUN:     | FileCheck %s --check-prefix=COMPILE-ONLY
-// RUN: %clang --target=x86_64-pc-linux -time -o /dev/null %s 2>&1 \
+// RUN: %clang --target=x86_64-pc-linux -time -nostdlib -o /dev/null %s 2>&1 \
 // RUN:     | FileCheck %s --check-prefix=COMPILE-AND-LINK
 
 // COMPILE-ONLY: # {{.+}} {{[0-9]+(.[0-9]+)?}} {{[0-9]+(.[0-9]+)?}}
