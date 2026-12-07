@@ -772,32 +772,142 @@ void Writer::scanRelocations() {
 
   const bool emitChainedFixups = config->emitChainedFixups;
   const ArrayRef<RelocAttrs> targetRelocAttrs = target->relocAttrs;
-  // This can't use a for-each loop: It calls treatUndefinedSymbol(), which can
-  // add to inputSections, which invalidates inputSections's iterators.
-  for (size_t i = 0; i < inputSections.size(); ++i) {
-    ConcatInputSection *isec = inputSections[i];
+  size_t initialCount = inputSections.size();
+  size_t numChunks = std::max<size_t>(1, parallel::getThreadCount() * 2);
+  size_t chunkSize = (initialCount + numChunks - 1) / numChunks;
+  numChunks = chunkSize ? (initialCount + chunkSize - 1) / chunkSize : 0;
 
+  struct PendingItem {
+    ConcatInputSection *isec;
+    Relocation *reloc; // nullptr means non-symbol rebase at offset
+    uint32_t offset;
+  };
+  std::vector<SmallVector<PendingItem, 0>> pending(numChunks);
+  std::vector<SmallVector<Location, 0>> pendingChainedRebases(numChunks);
+
+  parallelFor(0, numChunks, [&](size_t ci) {
+    size_t start = ci * chunkSize;
+    size_t end = std::min(start + chunkSize, initialCount);
+    auto &out = pending[ci];
+    auto &rebases = pendingChainedRebases[ci];
+    DenseSet<Symbol *> seenStubs;
+    DenseSet<Symbol *> seenGot;
+    DenseSet<Symbol *> seenAuthGot;
+    for (size_t i = start; i < end; ++i) {
+      ConcatInputSection *isec = inputSections[i];
+      if (isec->shouldOmitFromOutput())
+        continue;
+
+      for (auto it = isec->relocs.begin(); it != isec->relocs.end(); ++it) {
+        Relocation &r = *it;
+        const RelocAttrs &relocAttrs =
+            TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
+
+        if (relocAttrs.hasAttr(RelocAttrBits::SUBTRAHEND)) {
+          // Skip over the following UNSIGNED relocation -- it's just there as
+          // the minuend, and doesn't have the usual UNSIGNED semantics. We
+          // don't want to emit rebase opcodes for it.
+          ++it;
+          // Canonicalize the referent so that later accesses in Writer won't
+          // have to worry about it.
+          if (auto *referentIsec =
+                  dyn_cast_if_present<InputSection *>(it->referent))
+            it->referent = referentIsec->canonical();
+          continue;
+        }
+        if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
+          if (isa<Undefined>(sym)) {
+            out.push_back({isec, &r, r.offset});
+            continue;
+          }
+          if (!validateSymbolRelocation(sym, isec, r, relocAttrs))
+            continue;
+          if (!sym->isLive()) {
+            out.push_back({isec, &r, r.offset});
+            continue;
+          }
+          if (relocAttrs.hasAttr(RelocAttrBits::BRANCH)) {
+            if (needsBinding(sym) && seenStubs.insert(sym).second)
+              out.push_back({isec, &r, r.offset});
+          } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
+            if (relocAttrs.hasAttr(RelocAttrBits::POINTER) ||
+                needsBinding(sym)) {
+              DenseSet<Symbol *> &seen =
+                  usesAuthGot(*isec) ? seenAuthGot : seenGot;
+              if (seen.insert(sym).second)
+                out.push_back({isec, &r, r.offset});
+            }
+          } else if (relocAttrs.hasAttr(RelocAttrBits::TLV)) {
+            if (needsBinding(sym) && seenGot.insert(sym).second)
+              out.push_back({isec, &r, r.offset});
+          } else if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
+            if (emitChainedFixups && !needsBinding(sym) && isa<Defined>(sym)) {
+              bool isAuth = relocAttrs.hasAttr(RelocAttrBits::AUTH);
+              if (isAuth || !isThreadLocalVariables(isec->getFlags()))
+                rebases.emplace_back(isec, r.offset);
+            } else {
+              out.push_back({isec, &r, r.offset});
+            }
+          }
+        } else {
+          // Canonicalize the referent so that later accesses in Writer won't
+          // have to worry about it.
+          if (auto *referentIsec = cast_if_present<InputSection *>(r.referent))
+            r.referent = referentIsec->canonical();
+          if (!r.pcrel) {
+            if (emitChainedFixups)
+              rebases.emplace_back(isec, r.offset);
+            else
+              out.push_back({isec, nullptr, r.offset});
+          }
+        }
+      }
+    }
+  });
+
+  if (emitChainedFixups)
+    in.chainedFixups->addRebases(pendingChainedRebases);
+
+  // Apply side-effecting relocation preparations in deterministic input order.
+  for (const auto &chunk : pending) {
+    for (const PendingItem &item : chunk) {
+      if (item.reloc) {
+        Relocation &r = *item.reloc;
+        const RelocAttrs &relocAttrs =
+            TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
+        Symbol *sym = cast<Symbol *>(r.referent);
+        if (auto *undefined = dyn_cast<Undefined>(sym)) {
+          treatUndefinedSymbol(*undefined, item.isec, r.offset);
+          // treatUndefinedSymbol() can replace sym with a DylibSymbol;
+          // re-check.
+          if (!isa<Undefined>(sym) &&
+              validateSymbolRelocation(sym, item.isec, r, relocAttrs))
+            prepareSymbolRelocation(sym, item.isec, r, relocAttrs);
+        } else {
+          prepareSymbolRelocation(sym, item.isec, r, relocAttrs);
+        }
+      } else {
+        in.rebase->addEntry(item.isec, item.offset);
+      }
+    }
+  }
+
+  // Handle any new sections appended by treatUndefinedSymbol().
+  for (size_t i = initialCount; i < inputSections.size(); ++i) {
+    ConcatInputSection *isec = inputSections[i];
     if (isec->shouldOmitFromOutput())
       continue;
-
     for (auto it = isec->relocs.begin(); it != isec->relocs.end(); ++it) {
       Relocation &r = *it;
       const RelocAttrs &relocAttrs =
           TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
-
       if (relocAttrs.hasAttr(RelocAttrBits::SUBTRAHEND)) {
-        // Skip over the following UNSIGNED relocation -- it's just there as the
-        // minuend, and doesn't have the usual UNSIGNED semantics. We don't want
-        // to emit rebase opcodes for it.
         ++it;
-        // Canonicalize the referent so that later accesses in Writer won't
-        // have to worry about it.
         if (auto *referentIsec =
                 dyn_cast_if_present<InputSection *>(it->referent))
           it->referent = referentIsec->canonical();
         continue;
       }
-
       if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
         if (auto *undefined = dyn_cast<Undefined>(sym))
           treatUndefinedSymbol(*undefined, isec, r.offset);
