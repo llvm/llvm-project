@@ -2299,7 +2299,8 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   // target-independent code. This can change hasStackRealignment below.
   MFI.ensureMaxAlignment(RVVStackAlign);
   // RVV objects are addressed from above the area (FP) or from below it (SP
-  // or BP), see getFrameIndexReference.
+  // or BP), see getFrameIndexReference. In a realigned frame the callee saved
+  // ones are still addressed from FP, but they need no extra alignment.
   const TargetRegisterInfo *RI = ST.getRegisterInfo();
   bool FromTop = hasFP(MF) && !RI->hasStackRealignment(MF);
 
@@ -2356,7 +2357,7 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
            "RVV object outside of the RVV area");
     int64_t FromBase = FromTop ? -Begin : Begin + StackSize;
     assert(isAligned(GetAlign(FI), FromBase) && "Misaligned RVV object");
-    Ranges.push_back({Begin, End});
+    Ranges.emplace_back(Begin, End);
   }
   llvm::sort(Ranges);
   for (unsigned I = 1, E = Ranges.size(); I < E; ++I)
