@@ -94,6 +94,7 @@ private:
   containingRange(MutableArrayRef<TaskGraphRangeTy> Ranges, char *Begin,
                   uint64_t Size);
   static void gatherClaim(RangeMapTy &Ranges, const ClaimTy &C);
+  static bool rekeyRanges(TaskGraphTy &Graph, SmallVectorImpl<bool> &HostMoved);
   static void *allocateRangeStorage(DeviceTy &Device,
                                     const TaskGraphRangeTy &Range);
   static bool publishRange(DeviceTy &Device,
@@ -318,6 +319,13 @@ static char *argBase(TaskGraphNode *Node, uint32_t Arg) {
       cast<TaskGraphTargetDataNode>(Node)->ArgsBase[Arg]);
 }
 
+/// How many bytes a leaf's argument \p Arg currently covers.
+static uint64_t argSize(TaskGraphNode *Node, uint32_t Arg) {
+  if (auto *TargetNode = dyn_cast<TaskGraphTargetNode>(Node))
+    return static_cast<KernelArgsTy *>(TargetNode->KernelArgs)->ArgSizes[Arg];
+  return cast<TaskGraphTargetDataNode>(Node)->ArgSizes[Arg];
+}
+
 /// Whether two host extents have to share a range.  Overlap is strict, so
 /// extents that merely abut are kept apart.  A zero extent `[p, p)` shares with
 /// an extent that contains `p` or begins at it, so that a zero-length array
@@ -398,6 +406,137 @@ void TaskGraphPlanner::gatherClaim(RangeMapTy &Ranges, const ClaimTy &C) {
   Merged.HostBegin = Lo;
   Merged.Size = Hi - Lo;
   Ranges.emplace(Lo, Merged);
+}
+
+/// Move the ranges to wherever relocation has just put the captures they were
+/// resolved from, and set \p HostMoved, indexed by range Id, for the ones that
+/// moved.
+///
+/// The grouping is fixed, so a range may only move as a whole: every argument
+/// in it must have moved by the same distance, and the moved ranges must not
+/// overlap one another.  A relocation that breaks this, for instance by moving
+/// only one of two leaves mapping the same object, is refused and leaves the
+/// plan unchanged.
+bool TaskGraphPlanner::rekeyRanges(TaskGraphTy &Graph,
+                                   SmallVectorImpl<bool> &HostMoved) {
+  TaskGraphDataPlanTy &Plan = Graph.Plan;
+  const uint64_t Stamp = ++Plan.Relocations;
+
+  // Extents are fixed as well, since a lowered transfer cannot grow.  An
+  // argument whose size changed, such as a reallocated Fortran allocatable, is
+  // refused.
+  auto resized = [&](const TaskGraphRangeTy &R, uint64_t Was, uint64_t Now) {
+    if (Was == Now)
+      return false;
+    REPORT() << "taskgraph replay found the region [" << R.HostBegin << ", "
+             << endOf(R) << ") covering " << Now
+             << " bytes where the recording had " << Was
+             << "; a graph's mapped extents are fixed when it is recorded";
+    return true;
+  };
+
+  // The first argument to reach a range in this relocation records the
+  // distance and later ones are checked against it.  A zero-length entry whose
+  // address did not move is exempt: its address can come from a slot the
+  // relocation helper leaves alone, such as a static pointer into a stack
+  // array, and it simply keeps its offset in the range.
+  auto note = [&](TaskGraphRangeTy &R, char *Now, uint64_t Offset,
+                  uint64_t Size) {
+    const int64_t D = Now - (R.begin() + Offset);
+    if (!Size && !D)
+      return true;
+    if (R.MovedInRelocation != Stamp) {
+      R.MovedInRelocation = Stamp;
+      R.MovedBy = D;
+      return true;
+    }
+    if (R.MovedBy == D)
+      return true;
+    REPORT() << "taskgraph relocation moved part of the region [" << R.HostBegin
+             << ", " << endOf(R) << ") without moving the rest of it";
+    return false;
+  };
+
+  // Check every entry naming a range as its own before moving anything.  A
+  // pointee is only looked up, and is re-read every replay, so it is not
+  // checked.
+  for (TaskGraphNode *Node : Graph.leaves()) {
+    for (auto [I, S] : llvm::enumerate(argsOf(Node))) {
+      const uint32_t Arg = static_cast<uint32_t>(I);
+      const TaskGraphArgBaseTy *A = &S.get();
+      char *Now;
+      TaskGraphRangeTy *Range;
+      uint64_t Offset, Size;
+
+      switch (A->getKind()) {
+      case TaskGraphArgBaseTy::KindTy::Mapped: {
+        Now = argBegin(Node, Arg);
+        const auto *M = cast<TaskGraphMappedArgTy>(A);
+        Range = M->Range;
+        Size = M->Size;
+        Offset = M->Offset;
+        break;
+      }
+      case TaskGraphArgBaseTy::KindTy::Attach: {
+        Now = argBase(Node, Arg);
+        const auto *T = cast<TaskGraphAttachArgTy>(A);
+        Range = T->PtrRange;
+        Size = T->Size;
+        Offset = T->Offset;
+        break;
+      }
+      default:
+        continue;
+      }
+
+      if (resized(*Range, Size, argSize(Node, Arg)) ||
+          !note(*Range, Now, Offset, Size))
+        return false;
+    }
+  }
+
+  auto moves = [&](const TaskGraphRangeTy &R) {
+    return R.MovedInRelocation == Stamp && R.MovedBy;
+  };
+  auto newBegin = [&](const TaskGraphRangeTy &R) {
+    return moves(R) ? R.begin() + R.MovedBy : R.begin();
+  };
+
+  // The moved ranges must still be disjoint from one another and from the rest.
+  // Check before moving anything, so a refusal leaves the plan as it was.
+  SmallVector<const TaskGraphRangeTy *, 16> Sorted;
+  bool AnyMoves = false;
+  for (const TaskGraphRangeTy &Range : Plan.Ranges) {
+    Sorted.push_back(&Range);
+    AnyMoves |= moves(Range);
+  }
+  if (!AnyMoves)
+    return true;
+  llvm::sort(Sorted, [&](const TaskGraphRangeTy *A, const TaskGraphRangeTy *B) {
+    return newBegin(*A) < newBegin(*B);
+  });
+  for (size_t I = 1; I < Sorted.size(); ++I) {
+    const TaskGraphRangeTy &Prev = *Sorted[I - 1];
+    const TaskGraphRangeTy &Next = *Sorted[I];
+    // A range of no extent shares its begin with nothing.
+    if (newBegin(Next) != newBegin(Prev) &&
+        newBegin(Next) >= newBegin(Prev) + Prev.Size)
+      continue;
+    const TaskGraphRangeTy &Clash = moves(Next) ? Next : Prev;
+    const TaskGraphRangeTy &Over = moves(Next) ? Prev : Next;
+    REPORT() << "taskgraph relocation put [" << Clash.HostBegin << ", "
+             << endOf(Clash) << ") over [" << Over.HostBegin << ", "
+             << endOf(Over)
+             << "), which were separate regions when the graph was recorded";
+    return false;
+  }
+
+  for (TaskGraphRangeTy &Range : Plan.Ranges)
+    if (moves(Range)) {
+      Range.HostBegin = Range.begin() + Range.MovedBy;
+      HostMoved[Range.Id] = true;
+    }
+  return true;
 }
 
 /// Device storage for a range the graph maps and finds absent.
@@ -1390,20 +1529,11 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
   assert(!Plan.MappingsHeld && "taskgraph replay entered twice");
   Plan.DeclineReported = false;
 
-  // The ranges were gathered where the maps recorded their data, and nothing
-  // moves them yet, so a replay whose relocation has moved a capture is
-  // declined.
-  for (TaskGraphNode *Node : Graph.leaves())
-    for (auto [I, S] : llvm::enumerate(argsOf(Node))) {
-      const uint32_t Arg = static_cast<uint32_t>(I);
-      if (const auto *M = dyn_cast<TaskGraphMappedArgTy>(&S.get())) {
-        if (argBegin(Node, Arg) != M->Range->begin() + M->Offset)
-          return false;
-      } else if (const auto *A = dyn_cast<TaskGraphAttachArgTy>(&S.get())) {
-        if (argBase(Node, Arg) != A->PtrRange->begin() + A->Offset)
-          return false;
-      }
-    }
+  // Relocation has already rewritten the recorded maps, so move the ranges
+  // before resolving them against the mapping table.
+  SmallVector<bool, 8> HostMoved(Plan.Ranges.size(), false);
+  if (!rekeyRanges(Graph, HostMoved))
+    return false;
 
   // Set before acquiring anything, so that the ranges acquired before a failure
   // are released.

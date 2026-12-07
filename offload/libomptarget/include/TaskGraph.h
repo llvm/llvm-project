@@ -555,6 +555,12 @@ private:
   /// ends, so the mapping cannot be removed while the graph uses it.
   bool Held = false;
 
+  /// The relocation that last moved the range, numbered by
+  /// TaskGraphDataPlanTy::Relocations, and the distance it moved.  Used to
+  /// check that every argument in the range moved by the same distance.
+  uint64_t MovedInRelocation = 0;
+  int64_t MovedBy = 0;
+
   /// A mapping the graph creates for the range outlives the replay, as one
   /// made by an unbalanced `target enter data` does.
   bool persists() const { return RefDelta > 0 && !Deleted; }
@@ -710,6 +716,10 @@ private:
   std::vector<void *> LaunchAllocations;
   /// The graph holds its mappings for a replay in flight.
   bool MappingsHeld = false;
+
+  /// How many replays have re-keyed the ranges.  Compared against a range's
+  /// MovedInRelocation; zero stamps no range.
+  uint64_t Relocations = 0;
 
   /// A range that one leaf may copy while another leaf, which the region tree
   /// does not order with it, uses the range.  Found when the plan is built; a
