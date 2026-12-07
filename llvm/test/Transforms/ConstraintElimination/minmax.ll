@@ -1076,6 +1076,80 @@ entry:
   ret i1 %r
 }
 
+define i1 @smax_side_mul_coef_wraps(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_side_mul_coef_wraps
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CY:%.*]] = icmp sgt i64 [[Y]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CY]])
+; CHECK-NEXT:    [[A:%.*]] = mul nsw i64 [[X]], 1099511627776
+; CHECK-NEXT:    [[B:%.*]] = mul nsw i64 [[Z]], 1099511627776
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[D:%.*]] = mul nsw i64 [[M]], 1073741824
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %cy = icmp sgt i64 %y, 0
+  call void @llvm.assume(i1 %cy)
+  %a = mul nsw i64 %x, 1099511627776
+  %b = mul nsw i64 %z, 1099511627776
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %b)
+  %d = mul nsw i64 %m, 1073741824
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @smax_side_add_rest_wraps(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_side_add_rest_wraps
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CX:%.*]] = icmp sle i64 [[X]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CX]])
+; CHECK-NEXT:    [[CZ:%.*]] = icmp sle i64 [[Z]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CZ]])
+; CHECK-NEXT:    [[CY:%.*]] = icmp sge i64 [[Y]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CY]])
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[X]], 3
+; CHECK-NEXT:    [[B:%.*]] = add nsw i64 [[Z]], 3
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[D:%.*]] = add nsw i64 [[M]], 9223372036854775806
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %cx = icmp sle i64 %x, 0
+  call void @llvm.assume(i1 %cx)
+  %cz = icmp sle i64 %z, 0
+  call void @llvm.assume(i1 %cz)
+  %cy = icmp sge i64 %y, 0
+  call void @llvm.assume(i1 %cy)
+  %a = add nsw i64 %x, 3
+  %b = add nsw i64 %z, 3
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %b)
+  %d = add nsw i64 %m, 9223372036854775806
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @smax_side_negate_overflow(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_side_negate_overflow
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[X]], -4611686018427387904
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[Z]])
+; CHECK-NEXT:    [[D:%.*]] = add nsw i64 [[M]], -4611686018427387904
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %a = add nsw i64 %x, -4611686018427387904
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %z)
+  %d = add nsw i64 %m, -4611686018427387904
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
 define i1 @slt_offset_overflow(i64 %x) {
 ; CHECK-LABEL: define i1 @slt_offset_overflow
 ; CHECK-SAME: (i64 [[X:%.*]]) {
