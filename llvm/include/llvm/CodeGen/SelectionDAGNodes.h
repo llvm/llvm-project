@@ -513,7 +513,7 @@ inline SDNodeFlags operator&(SDNodeFlags LHS, SDNodeFlags RHS) {
 
 /// Represents one node in the SelectionDAG.
 ///
-class SDNode : public FoldingSetNode, public ilist_node<SDNode> {
+class SDNode : public ilist_node<SDNode>, public FoldingSetNode {
 private:
   /// The operation that this node performs.
   int32_t NodeType;
@@ -657,9 +657,6 @@ private:
   // TODO: unfriend HandleSDNode once we fix its operand handling.
   friend class HandleSDNode;
 
-  /// Unique id per SDNode in the DAG.
-  int NodeId = -1;
-
   /// The values that are used by this operation.
   SDUse *OperandList = nullptr;
 
@@ -669,6 +666,9 @@ private:
 
   /// List of uses for this SDNode.
   SDUse *UseList = nullptr;
+
+  /// Unique id per SDNode in the DAG.
+  int NodeId = -1;
 
   /// The number of entries in the Operand/Value list.
   unsigned NumOperands = 0;
