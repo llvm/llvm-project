@@ -107,11 +107,11 @@ func.func @vector_reduction(%v : vector<8xf32>) -> f32 {
 
 // The accumulator goes into the first reduction only.
 
-func.func @vector_reduction_acc(%v : vector<8xf32>, %acc : f32) -> f32 {
+func.func @vector_reduction_with_acc(%v : vector<8xf32>, %acc : f32) -> f32 {
   %0 = vector.reduction <add>, %v, %acc : vector<8xf32> into f32
   return %0 : f32
 }
-// CHECK-LABEL: func @vector_reduction_acc(
+// CHECK-LABEL: func @vector_reduction_with_acc(
 //  CHECK-SAME:     %[[v:.*]]: vector<8xf32>, %[[acc:.*]]: f32
 //       CHECK:   %[[s0:.*]] = vector.extract_strided_slice %[[v]] offsets = [0], sizes = [2]
 //       CHECK:   %[[r0:.*]] = vector.reduction <add>, %[[s0]], %[[acc]] : vector<2xf32> into f32
