@@ -13,7 +13,7 @@
 #include "CIRGenFunction.h"
 
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/IR/Value.h"
 #include "clang/Basic/TargetBuiltins.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
@@ -133,9 +133,9 @@ static mlir::Value emitAMDGPUAtomicRMW(CIRGenFunction &cgf,
     ptr = ptr.withElementType(builder, bf16VecTy);
   }
 
-  auto rmw = cir::AtomicFetchOp::create(builder, loc, ptr.emitRawPointer(), val,
-                                        binOp, order, scope, isVolatile,
-                                        /*fetch_first=*/true);
+  auto rmw = cir::AtomicFetchOp::create(
+      builder, loc, ptr.emitRawPointer(), val, binOp, order, scope,
+      /*alignment=*/nullptr, isVolatile, /*fetch_first=*/true);
   rmw->setAttr(cir::CIRDialect::getAMDGPURawAtomicAttrName(),
                builder.getUnitAttr());
   return builder.createBitcast(loc, rmw->getResult(0), origTy);
@@ -179,12 +179,14 @@ static mlir::Value emitAMDGPUWorkGroupID(CIRGenFunction &cgf,
 }
 
 // Load a \p ty value at byte \p offset from \p base as an invariant load.
-static mlir::Value emitAMDGPUInvariantLoad(CIRGenFunction &cgf,
-                                           mlir::Location loc, mlir::Value base,
-                                           mlir::Value offset, mlir::Type ty,
-                                           CharUnits align) {
+// \p flags are the no-wrap flags of the address computation.
+static mlir::Value
+emitAMDGPUInvariantLoad(CIRGenFunction &cgf, mlir::Location loc,
+                        mlir::Value base, mlir::Value offset, mlir::Type ty,
+                        CharUnits align,
+                        cir::PtrOffsetFlags flags = cir::PtrOffsetFlags::None) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
-  mlir::Value addr = builder.createPtrStride(loc, base, offset);
+  mlir::Value addr = builder.createPtrStride(loc, base, offset, flags);
   cir::LoadOp load = builder.createAlignedLoad(loc, ty, addr, align);
   load.setInvariant(true);
   assert(!cir::MissingFeatures::opLoadRangeNoundefMetadata());
@@ -230,9 +232,9 @@ static mlir::Value emitAMDGPUWorkGroupSizeV5(CIRGenFunction &cgf,
                                       builder.getUInt64(remainderOffset, loc));
   }
 
-  mlir::Value size = emitAMDGPUInvariantLoad(cgf, loc, implicitArgPtr,
-                                             sizeOffset, builder.getUInt16Ty(),
-                                             CharUnits::fromQuantity(2));
+  mlir::Value size = emitAMDGPUInvariantLoad(
+      cgf, loc, implicitArgPtr, sizeOffset, builder.getUInt16Ty(),
+      CharUnits::fromQuantity(2), cir::PtrOffsetFlags::InBounds);
   return builder.createIntCast(size, builder.getUInt32Ty());
 }
 
@@ -245,7 +247,8 @@ static mlir::Value emitAMDGPUWorkGroupSizeV4(CIRGenFunction &cgf,
   // Indexing the HSA kernel_dispatch_packet struct.
   mlir::Value groupSizeLd = emitAMDGPUInvariantLoad(
       cgf, loc, dispatchPtr, builder.getUInt64(4 + index * 2, loc),
-      builder.getUInt16Ty(), CharUnits::fromQuantity(2));
+      builder.getUInt16Ty(), CharUnits::fromQuantity(2),
+      cir::PtrOffsetFlags::InBounds);
   mlir::Value groupSize =
       builder.createIntCast(groupSizeLd, builder.getUInt32Ty());
 
@@ -255,7 +258,8 @@ static mlir::Value emitAMDGPUWorkGroupSizeV4(CIRGenFunction &cgf,
   mlir::Value workgroupID = emitAMDGPUWorkGroupID(cgf, loc, index);
   mlir::Value gridSize = emitAMDGPUInvariantLoad(
       cgf, loc, dispatchPtr, builder.getUInt64(12 + index * 4, loc),
-      builder.getUInt32Ty(), CharUnits::fromQuantity(4));
+      builder.getUInt32Ty(), CharUnits::fromQuantity(4),
+      cir::PtrOffsetFlags::InBounds);
   mlir::Value mul = builder.createMul(loc, workgroupID, groupSize);
   mlir::Value remainder = builder.createSub(loc, gridSize, mul);
   mlir::Value isPartial =
@@ -626,10 +630,8 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.exp2").getValue();
   }
   case AMDGPU::BI__builtin_amdgcn_log_clampf: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
+    return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.log.clamp")
+        .getValue();
   }
   case AMDGPU::BI__builtin_amdgcn_ldexp:
   case AMDGPU::BI__builtin_amdgcn_ldexpf:
@@ -657,22 +659,14 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
   }
   case AMDGPU::BI__builtin_amdgcn_frexp_exp:
   case AMDGPU::BI__builtin_amdgcn_frexp_expf:
-  case AMDGPU::BI__builtin_amdgcn_frexp_exph: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
-  }
+  case AMDGPU::BI__builtin_amdgcn_frexp_exph:
+    return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.frexp.exp",
+                                               convertType(expr->getType()))
+        .getValue();
   case AMDGPU::BI__builtin_amdgcn_fract:
   case AMDGPU::BI__builtin_amdgcn_fractf:
   case AMDGPU::BI__builtin_amdgcn_fracth:
     return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.fract").getValue();
-  case AMDGPU::BI__builtin_amdgcn_lerp: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
-  }
   case AMDGPU::BI__builtin_amdgcn_ubfe:
     return emitBuiltinWithOneOverloadedType<3>(expr, "amdgcn.ubfe").getValue();
   case AMDGPU::BI__builtin_amdgcn_sbfe:
@@ -762,10 +756,16 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return emitBuiltinWithOneOverloadedType<3>(expr, "amdgcn.fmed3").getValue();
   case AMDGPU::BI__builtin_amdgcn_ds_append:
   case AMDGPU::BI__builtin_amdgcn_ds_consume: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    llvm::StringRef intrinsicName =
+        builtinId == AMDGPU::BI__builtin_amdgcn_ds_append ? "amdgcn.ds.append"
+                                                          : "amdgcn.ds.consume";
+
+    mlir::Value ptr = emitScalarExpr(expr->getArg(0));
+    mlir::Value isVolatile = builder.getFalse(loc);
+    return builder.emitIntrinsicCallOp(loc, intrinsicName,
+                                       convertType(expr->getType()),
+                                       mlir::ValueRange{ptr, isVolatile});
   }
   case AMDGPU::BI__builtin_amdgcn_global_load_tr_b64_i32:
   case AMDGPU::BI__builtin_amdgcn_global_load_tr_b64_v2i32:
@@ -1295,18 +1295,13 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return emitAMDGPUGridSize(*this, getLoc(expr->getExprLoc()), 1);
   case AMDGPU::BI__builtin_amdgcn_grid_size_z:
     return emitAMDGPUGridSize(*this, getLoc(expr->getExprLoc()), 2);
-  case AMDGPU::BI__builtin_r600_recipsqrt_ieee:
-  case AMDGPU::BI__builtin_r600_recipsqrt_ieeef: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
-  }
   case AMDGPU::BI__builtin_amdgcn_alignbit: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
+    mlir::Value arg0 = emitScalarExpr(expr->getArg(0));
+    mlir::Value arg1 = emitScalarExpr(expr->getArg(1));
+    mlir::Value arg2 = emitScalarExpr(expr->getArg(2));
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    mlir::Type ty = convertType(expr->getType());
+    return cir::FshrOp::create(builder, loc, ty, arg0, arg1, arg2).getResult();
   }
   case AMDGPU::BI__builtin_amdgcn_fence: {
     // The scope uses AMDGPU spelling on every target, like mapScopeToSPIRV.
@@ -1314,10 +1309,7 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     std::optional<std::pair<llvm::AtomicScope, bool>> parsed;
     if (std::optional<std::string> name =
             expr->getArg(1)->tryEvaluateString(getContext())) {
-      parsed = llvm::parseAtomicScopeIRString(
-          llvm::Triple(llvm::Triple::amdgpu, llvm::Triple::NoSubArch,
-                       llvm::Triple::AMD, llvm::Triple::AMDHSA),
-          *name);
+      parsed = llvm::parseAMDGPUAtomicScopeIRString(*name);
       if (!parsed && triple.isSPIRV())
         parsed = llvm::parseAtomicScopeIRString(triple, *name);
     }
@@ -1404,21 +1396,40 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
         .getValue();
   case AMDGPU::BI__builtin_amdgcn_permlane16_swap:
   case AMDGPU::BI__builtin_amdgcn_permlane32_swap: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
+    // The intrinsic returns a pair, the builtin returns a vector.
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    llvm::SmallVector<mlir::Value, 4> args;
+    for (const Expr *arg : expr->arguments())
+      args.push_back(emitScalarExpr(arg));
+
+    mlir::Type eltTy = args[0].getType();
+    mlir::Type resMembers[] = {eltTy, eltTy};
+    cir::RecordType resTy =
+        builder.getAnonRecordTy(resMembers, /*packed=*/false,
+                                cir::RecordType::getAllDataKinds(resMembers));
+    llvm::StringRef intrinsicName =
+        builtinId == AMDGPU::BI__builtin_amdgcn_permlane16_swap
+            ? "amdgcn.permlane16.swap"
+            : "amdgcn.permlane32.swap";
+    mlir::Value pair =
+        cir::LLVMIntrinsicCallOp::create(
+            builder, loc, builder.getStringAttr(intrinsicName), resTy, args)
+            .getResult();
+
+    mlir::Value elts[] = {
+        cir::ExtractMemberOp::create(builder, loc, eltTy, pair, 0),
+        cir::ExtractMemberOp::create(builder, loc, eltTy, pair, 1)};
+    return cir::VecCreateOp::create(builder, loc, convertType(expr->getType()),
+                                    elts);
   }
   case AMDGPU::BI__builtin_amdgcn_bitop3_b32:
   case AMDGPU::BI__builtin_amdgcn_bitop3_b16:
     return emitBuiltinWithOneOverloadedType<4>(expr, "amdgcn.bitop3")
         .getValue();
-  case AMDGPU::BI__builtin_amdgcn_make_buffer_rsrc: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
-  }
+  case AMDGPU::BI__builtin_amdgcn_make_buffer_rsrc:
+    return emitBuiltinWithOneOverloadedType<4>(expr, "amdgcn.make.buffer.rsrc",
+                                               convertType(expr->getType()))
+        .getValue();
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_b8:
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_b16:
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_b32:

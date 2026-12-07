@@ -44,6 +44,7 @@
 #include "flang/Support/default-kinds.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <list>
 #include <map>
@@ -188,6 +189,7 @@ public:
 
   // Make a placeholder symbol for a Name that otherwise wouldn't have one.
   // It is not in any scope and always has MiscDetails.
+  Symbol *MakePlaceholder(parser::CharBlock name, MiscDetails::Kind kind);
   void MakePlaceholder(const parser::Name &, MiscDetails::Kind);
 
   template <typename T> common::IfNoLvalue<T, T> FoldExpr(T &&expr) {
@@ -823,6 +825,13 @@ protected:
     // of the specification part, since the declaration typing the index's
     // name may follow the DATA statement (F'2023 19.4 p5)
     std::vector<MutableSymbolRef> deferredDataIDoVars;
+    std::vector<const parser::ScalarLogicalConstantExpr *>
+        ompAssumesNoParallelismConditions;
+    // !DIR$ ALIGN requests, resolved at the end of the specification part
+    // since the declaration of a name may follow the directive
+    std::vector<std::pair<std::uint64_t, const parser::Name *>> alignRequests;
+    // The alignment requested so far for each object, recorded or ignored
+    std::map<const Symbol *, std::uint64_t> requestedAlignments;
     // Info about SAVE statements and attributes in current scope
     struct {
       std::optional<SourceName> saveAll; // "SAVE" without entity list
@@ -1174,6 +1183,7 @@ public:
   void LegacyDataInitialization(const parser::Name &,
       const std::list<common::Indirection<parser::DataStmtValue>> &values);
   void CheckExplicitInterface(const parser::Name &);
+  void CheckInterfaceNameDeclaredBeforeUse(const parser::Name &);
   void CheckBindings(const parser::TypeBoundProcedureStmt::WithoutInterface &);
 
   const parser::Name *ResolveDesignator(const parser::Designator &);
@@ -1851,21 +1861,46 @@ public:
   bool Pre(const parser::OmpClause::To &);
   bool Pre(const parser::OmpClause::From &);
 
+  bool Pre(const parser::OmpClause::NoParallelism &) {
+    return !inSpecificationPart_;
+  }
+
   void Post(const parser::OmpAssumesDirective &x) {
-    if (llvm::any_of(x.v.Clauses().v, [](const parser::OmpClause &clause) {
-          return std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u);
-        })) {
-      if (Symbol * symbol{currScope().symbol()}) {
-        symbol->set(Symbol::Flag::OmpAssumesNoOpenmp);
-      }
-    }
-    for (const parser::OmpClause &clause : x.v.Clauses().v) {
-      if (const auto *absent{
-              std::get_if<parser::OmpClause::Absent>(&clause.u)}) {
-        for (llvm::omp::Directive directive : absent->v.v) {
-          currScope().add_ompAssumesAbsent(directive);
+    if (Symbol * symbol{currScope().symbol()}) {
+      llvm::omp::Clauses clauses;
+      llvm::omp::Directives absent;
+      for (const parser::OmpClause &clause : x.v.Clauses().v) {
+        if (std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u)) {
+          clauses.set(clause.Id());
+        } else if (const auto *noParallelism{
+                       std::get_if<parser::OmpClause::NoParallelism>(
+                           &clause.u)}) {
+          if (const auto &condition{noParallelism->v}) {
+            specPartState_.ompAssumesNoParallelismConditions.push_back(
+                &condition->v);
+          } else {
+            clauses.set(clause.Id());
+          }
+        } else if (const auto *absentClause{
+                       std::get_if<parser::OmpClause::Absent>(&clause.u)}) {
+          clauses.set(clause.Id());
+          for (llvm::omp::Directive directive : absentClause->v.v) {
+            absent.set(directive);
+          }
         }
       }
+      common::visit(
+          [&](auto &details) {
+            if constexpr (std::is_convertible_v<decltype(details),
+                              WithOmpDeclarative &>) {
+              details.set_version(context().langOptions().getOpenMPVersion());
+              details.set_ompAssumes(details.ompAssumes() | clauses);
+              for (llvm::omp::Directive directive : absent) {
+                details.add_ompAssumesAbsent(directive);
+              }
+            }
+          },
+          symbol->details());
     }
   }
 
@@ -2167,6 +2202,22 @@ void OmpVisitor::ProcessMapperSpecifier(const parser::OmpMapperSpecifier &spec,
 void OmpVisitor::ProcessReductionSpecifier(
     const parser::OmpReductionSpecifier &spec,
     const parser::OmpClauseList &clauses) {
+  // Even if this directive is invalid or ignored for any reason, there is
+  // still some processing that needs to happen in order for all Name's
+  // embedded in the reduction specifier and the clauses to have symbols.
+  bool ignore{false};
+
+  // Ignore declarative METADIRECTIVEs for now. Those are not handled yet.
+  // Also, the top of the declaratives_ stack can be a nullptr if this
+  // directive is (incorrectly) placed in the execution part.
+  const parser::OpenMPDeclarativeConstruct *ompDecl{declaratives_.back()};
+  auto dirId = ompDecl
+      ? parser::omp::GetOmpDirectiveSpecification(*ompDecl).DirId()
+      : llvm::omp::Directive::OMPD_nothing;
+  if (dirId != llvm::omp::OMPD_declare_reduction) {
+    ignore = true;
+  }
+
   const parser::Name *name{nullptr};
   parser::CharBlock mangledName;
   UserReductionDetails reductionDetailsTemp;
@@ -2197,7 +2248,7 @@ void OmpVisitor::ProcessReductionSpecifier(
   UserReductionDetails *reductionDetails{&reductionDetailsTemp};
   // Use scope-local lookup to avoid false matches from parent scopes.
   Symbol *symbol{FindInScope(currScope(), mangledName)};
-  if (symbol) {
+  if (!ignore && symbol) {
     if (symbol->detailsIf<UseDetails>()) {
       // USE-associated reduction: shadow it with a new local declaration.
       EraseSymbol(*symbol);
@@ -2216,22 +2267,29 @@ void OmpVisitor::ProcessReductionSpecifier(
     }
   }
 
-  reductionDetails->AddDecl(declaratives_.back());
-
   // Do not walk OmpTypeNameList. The types on the list will be visited
-  // during procesing of OmpCombinerExpression.
+  // during procesing of OmpCombinerExpression. The traversal of
+  // OmpCombinerExpression will also create symbols for omp_* variables,
+  // so it has to run regardless of whether this directive is valid
+  // or not.
   Walk(std::get<std::optional<parser::OmpCombinerExpression>>(spec.t));
   Walk(clauses);
 
-  for (auto &type : std::get<parser::OmpTypeNameList>(spec.t).v) {
-    // The declTypeSpec can be null if there is some semantic error.
-    if (type.declTypeSpec) {
-      reductionDetails->AddType(*type.declTypeSpec);
+  if (!ignore) {
+    reductionDetails->AddDecl(declaratives_.back());
+
+    for (auto &type : std::get<parser::OmpTypeNameList>(spec.t).v) {
+      // The declTypeSpec can be null if there is some semantic error.
+      if (type.declTypeSpec) {
+        reductionDetails->AddType(*type.declTypeSpec);
+      }
     }
   }
 
-  if (!symbol) {
-    symbol = &MakeSymbol(mangledName, Attrs{}, std::move(*reductionDetails));
+  if (ignore || !symbol) {
+    symbol = ignore
+        ? MakePlaceholder(mangledName, MiscDetails::Kind::None)
+        : &MakeSymbol(mangledName, Attrs{}, std::move(*reductionDetails));
   }
   if (name) {
     name->symbol = symbol;
@@ -2387,6 +2445,7 @@ public:
   void Post(const parser::AssignStmt &);
   void Post(const parser::AssignedGotoStmt &);
   void Post(const parser::CompilerDirective &);
+  void Post(const parser::EndTypeStmt &);
 
   bool Pre(const parser::SectionSubscript &);
 
@@ -2422,6 +2481,11 @@ private:
   std::optional<Symbol::Flag> expectedProcFlag_;
   std::optional<SourceName> prevImportStmt_;
   Scope &topScope_;
+  // !DIR$ ALIGN requests among the components of the derived type being
+  // defined, resolved at its END TYPE statement since the declaration of a
+  // component may follow the directive
+  std::vector<std::pair<std::uint64_t, const parser::Name *>>
+      componentAlignRequests_;
 
   void PreSpecificationConstruct(const parser::SpecificationConstruct &);
   void EarlyDummyTypeDeclaration(
@@ -2431,6 +2495,7 @@ private:
   void CreateObjectSymbols(const std::list<parser::ObjectDecl> &, Attr);
   void CreateGeneric(const parser::GenericSpec &);
   void FinishSpecificationPart(const std::list<parser::DeclarationConstruct> &);
+  void ApplyAlignDirective(const parser::Name &, Symbol &, std::uint64_t);
   void AnalyzeStmtFunctionStmt(const parser::StmtFunctionStmt &);
   void CheckImports();
   void CheckImport(const SourceName &, const SourceName &);
@@ -2543,11 +2608,15 @@ template <typename T> void BaseVisitor::Walk(const T &x) {
   parser::Walk(x, *this_);
 }
 
+Symbol *BaseVisitor::MakePlaceholder(
+    parser::CharBlock name, MiscDetails::Kind kind) {
+  return &context_->globalScope().MakeSymbol(name, Attrs{}, MiscDetails{kind});
+}
+
 void BaseVisitor::MakePlaceholder(
     const parser::Name &name, MiscDetails::Kind kind) {
   if (!name.symbol) {
-    name.symbol = &context_->globalScope().MakeSymbol(
-        name.source, Attrs{}, MiscDetails{kind});
+    name.symbol = MakePlaceholder(name.source, kind);
   }
 }
 
@@ -3269,6 +3338,24 @@ Scope &ScopeHandler::NonDerivedTypeScope() {
   return currScope_->IsDerivedType() ? currScope_->parent() : *currScope_;
 }
 
+// True when the scope is that of a CUDA Fortran device subprogram (DEVICE,
+// GLOBAL or GRID_GLOBAL), or of a BLOCK construct in one. The objects of such
+// a scope implicitly get the CUDA DEVICE attribute.
+static bool InCUDADeviceSubprogram(const Scope &scope) {
+  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
+          ? GetProgramUnitContaining(scope).GetSymbol()
+          : scope.GetSymbol()};
+  if (const auto *details{
+          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
+    if (auto attrs{details->cudaSubprogramAttrs()}) {
+      return *attrs == common::CUDASubprogramAttrs::Device ||
+          *attrs == common::CUDASubprogramAttrs::Global ||
+          *attrs == common::CUDASubprogramAttrs::Grid_Global;
+    }
+  }
+  return false;
+}
+
 static void SetImplicitCUDADevice(Symbol &symbol) {
   if (auto *object{symbol.detailsIf<ObjectEntityDetails>()}) {
     if (!object->cudaDataAttr() && !IsValue(symbol) &&
@@ -3318,30 +3405,13 @@ void ScopeHandler::PopScope() {
   // Entities that are not yet classified as objects or procedures are now
   // assumed to be objects.
   // TODO: Statement functions
-  bool inDeviceSubprogram{false};
-  const Symbol *scopeSym{currScope().GetSymbol()};
-  if (currScope().kind() == Scope::Kind::BlockConstruct) {
-    scopeSym = GetProgramUnitContaining(currScope()).GetSymbol();
-  }
-  if (scopeSym) {
-    if (auto *details{scopeSym->detailsIf<SubprogramDetails>()}) {
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
-      }
-    }
-  }
   for (auto &pair : currScope()) {
     ConvertToObjectEntity(*pair.second);
   }
 
   // Apply CUDA device attributes if in a device subprogram
-  if (inDeviceSubprogram && currScope().kind() == Scope::Kind::BlockConstruct) {
+  if (currScope().kind() == Scope::Kind::BlockConstruct &&
+      InCUDADeviceSubprogram(currScope())) {
     for (auto &pair : currScope()) {
       SetImplicitCUDADevice(*pair.second);
     }
@@ -4046,19 +4116,9 @@ void ModuleVisitor::AddUseForCommonBlocks() {
 }
 
 void ModuleVisitor::AddImplicitUseModules() {
-  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram) {
+  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram ||
+      InCUDADeviceSubprogram(currScope())) {
     return;
-  }
-  if (const Symbol *symbol{currScope().symbol()}) {
-    if (const auto *details{symbol->detailsIf<SubprogramDetails>()}) {
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          return;
-        }
-      }
-    }
   }
   for (const std::string &module : context().implicitUseModules()) {
     if (module.empty()) {
@@ -6634,7 +6694,7 @@ bool DeclarationVisitor::Pre(const parser::EnumerationEnumeratorStmt &x) {
     enumerator.SetType(declType);
     // Store the init as a StructureConstructor of the enumeration type with
     // the ordinal in the hidden __ordinal component.  This gives each
-    // enumerator a distinct Constant<SomeDerived> value.
+    // enumerator a distinct Constant<Type<TypeCategory::Derived>> value.
     evaluate::StructureConstructor enumCtor{declType.derivedTypeSpec()};
     // Look up the __ordinal component symbol in the type's scope.
     auto ordinalIter{
@@ -6645,8 +6705,9 @@ bool DeclarationVisitor::Pre(const parser::EnumerationEnumeratorStmt &x) {
     enumCtor.Add(ordinalSym,
         evaluate::AsGenericExpr(evaluate::MakeCIntegerExpr(ordinal)));
     enumerator.get<ObjectEntityDetails>().set_init(
-        SomeExpr{evaluate::Expr<evaluate::SomeDerived>{
-            evaluate::Constant<evaluate::SomeDerived>{std::move(enumCtor)}}});
+        SomeExpr{evaluate::Expr<evaluate::Type<common::TypeCategory::Derived>>{
+            evaluate::Constant<evaluate::Type<common::TypeCategory::Derived>>{
+                std::move(enumCtor)}}});
     typeDetails.set_enumeratorCount(ordinal);
   }
   return false;
@@ -8799,6 +8860,28 @@ void DeclarationVisitor::CheckExplicitInterface(const parser::Name &name) {
   }
 }
 
+// C1515: a name that is declared by a procedure-declaration-stmt may be
+// used as an interface name only after that declaration.
+void DeclarationVisitor::CheckInterfaceNameDeclaredBeforeUse(
+    const parser::Name &name) {
+  if (const Symbol *symbol{name.symbol}) {
+    // A declaration in a different cooked source, such as a module file,
+    // comes from an earlier compilation and cannot follow the use.
+    const parser::CookedSource *cooked{
+        context().allCookedSources().Find(name.source)};
+    if (!context().HasError(*symbol) && symbol->has<ProcEntityDetails>() &&
+        symbol->HasExplicitInterface() && cooked &&
+        cooked->AsCharBlock().Contains(symbol->name()) &&
+        name.source.begin() < symbol->name().begin()) {
+      Say(name,
+          "'%s' must be declared before it is used as a procedure interface"_err_en_US,
+          symbol->name())
+          .Attach(symbol->name(), "Later declaration of '%s'"_en_US,
+              symbol->name());
+    }
+  }
+}
+
 // Create a symbol for a type parameter, component, or procedure binding in
 // the current derived type scope. Return false on error.
 Symbol *DeclarationVisitor::MakeTypeSymbol(
@@ -9441,13 +9524,11 @@ void ConstructVisitor::SetTypeFromAssociation(Symbol &symbol) {
   if (*pexpr) {
     const SomeExpr &expr{**pexpr};
     if (std::optional<evaluate::DynamicType> type{expr.GetType()}) {
-      if (const auto *charExpr{
-              evaluate::UnwrapExpr<evaluate::Expr<evaluate::SomeCharacter>>(
-                  expr)}) {
-        symbol.SetType(ToDeclTypeSpec(std::move(*type),
-            FoldExpr(common::visit(
-                [](const auto &kindChar) { return kindChar.LEN(); },
-                charExpr->u))));
+      if (const auto *charExpr{evaluate::UnwrapExpr<
+              evaluate::Expr<evaluate::Type<common::TypeCategory::Character>>>(
+              expr)}) {
+        symbol.SetType(
+            ToDeclTypeSpec(std::move(*type), FoldExpr(charExpr->LEN())));
       } else {
         symbol.SetType(ToDeclTypeSpec(std::move(*type)));
       }
@@ -11139,6 +11220,138 @@ void ResolveNamesVisitor::FinishSpecificationPart(
     // procedure declaration in an interface block
     CheckEquivalenceSets();
   }
+  if (Symbol * symbol{currScope().symbol()}) {
+    for (const auto *condition :
+        specPartState_.ompAssumesNoParallelismConditions) {
+      Walk(*condition);
+      if (auto value{EvaluateExpr(*condition)};
+          value && omp::GetLogicalValue(*value).value_or(false)) {
+        common::visit(
+            [&](auto &details) {
+              if constexpr (std::is_convertible_v<decltype(details),
+                                WithOmpDeclarative &>) {
+                llvm::omp::Clauses clauses{details.ompAssumes()};
+                clauses.set(llvm::omp::Clause::OMPC_no_parallelism);
+                details.set_ompAssumes(clauses);
+              }
+            },
+            symbol->details());
+      }
+    }
+  }
+  // Resolve the names of the !DIR$ ALIGN directives now that every
+  // declaration of this specification part has been seen. The scope must
+  // declare the name itself; no symbol is created for it.
+  for (const auto &[value, name] : specPartState_.alignRequests) {
+    auto iter{currScope().find(name->source)};
+    Symbol *symbol{iter == currScope().end() ? nullptr : &*iter->second};
+    if (symbol && !symbol->has<UseDetails>() &&
+        !symbol->has<UseErrorDetails>() && !symbol->has<HostAssocDetails>()) {
+      ApplyAlignDirective(*name, *symbol, value);
+    } else {
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not declared in this specification part"_warn_en_US,
+          name->source);
+    }
+  }
+  specPartState_.alignRequests.clear();
+}
+
+// Resolve the names of the !DIR$ ALIGN directives among the components of a
+// derived type now that every component has been declared. The type
+// definition must declare the name itself; an inherited component does not
+// qualify.
+void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
+  for (const auto &[value, name] : componentAlignRequests_) {
+    if (auto iter{currScope().find(name->source)}; iter != currScope().end()) {
+      ApplyAlignDirective(*name, *iter->second, value);
+    } else {
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not a component declared in this derived type definition"_warn_en_US,
+          name->source);
+    }
+  }
+  componentAlignRequests_.clear();
+}
+
+// Record a !DIR$ ALIGN request on an object declared in the current scope.
+// A request that is ignored is not recorded, so that neither lowering nor
+// the module file sees it.
+void ResolveNamesVisitor::ApplyAlignDirective(
+    const parser::Name &name, Symbol &symbol, std::uint64_t value) {
+  Resolve(name, &symbol);
+  // Detect duplicate (via iter->second) and the first use. Note that multiple
+  // align directives with the same alignment value are allowed.
+  auto [iter, inserted]{
+      specPartState_.requestedAlignments.emplace(&symbol, value)};
+  if (iter->second != value) {
+    SayWithDecl(name, symbol,
+        "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
+    return;
+  }
+  // The lambda below uses a copy, because a structured binding cannot be
+  // captured before C++20.
+  bool isFirstRequest{inserted};
+  // A name gets one warning, however many directives name it.
+  auto ignore{[&](parser::MessageFixedText &&text) {
+    if (isFirstRequest) {
+      context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+          std::move(text), name.source);
+    }
+  }};
+  // An ignored request must not change what the name is: a dummy argument
+  // that has only a type so far may still turn out to be a procedure. So
+  // these two are tested before the name is made an object.
+  if (IsDummy(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a dummy argument"_warn_en_US);
+    return;
+  } else if (IsFunctionResult(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a function result"_warn_en_US);
+    return;
+  }
+  ConvertToObjectEntity(symbol);
+  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
+  if (!object) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is not a variable"_warn_en_US);
+  } else if (IsNamedConstant(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a named constant"_warn_en_US);
+  } else if (evaluate::IsCoarray(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a coarray"_warn_en_US);
+  } else if (symbol.test(Symbol::Flag::CrayPointee)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a Cray pointee"_warn_en_US);
+  } else if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
+    // The placement of an object in COMMON or EQUIVALENCE storage is fixed
+    // by storage association.
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
+  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+    // The storage of a CUDA Fortran variable is not aligned yet. A local
+    // variable of a device subprogram gets the DEVICE attribute implicitly,
+    // after the specification part.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
+  } else if (symbol.attrs().test(Attr::BIND_C)) {
+    // Neither is the storage of a BIND(C) variable, or of an ALLOCATABLE or
+    // POINTER object.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US);
+  } else if (IsAllocatableOrPointer(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US);
+  } else if (symbol.owner().IsDerivedType()) {
+    // The layout of a derived type does not take the request into account
+    // yet.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US);
+  } else {
+    object->set_alignment(value);
+  }
 }
 
 // Analyze the bodies of statement functions now that the symbols in this
@@ -11506,6 +11719,40 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
         }
       }
     }
+  } else if (const auto *align{
+                 std::get_if<parser::CompilerDirective::Align>(&x.u)}) {
+    // !DIR$ ALIGN(n) :: names -- request an alignment for each named object.
+    if (currScope().IsTopLevel()) {
+      // No scope contains the source of a directive outside every program
+      // unit, and context().Warn() needs one.
+      if (context().ShouldWarn(common::UsageWarning::IgnoredDirective)) {
+        Say(x.source,
+            "!DIR$ ALIGN directive is ignored because it is not in a program unit"_warn_en_US)
+            .set_usageWarning(common::UsageWarning::IgnoredDirective);
+      }
+      return;
+    } else if (!inSpecificationPart_) {
+      context().Warn(common::UsageWarning::IgnoredDirective, x.source,
+          "!DIR$ ALIGN directive is ignored because it is not in the specification part"_warn_en_US);
+      return;
+    }
+    constexpr std::uint64_t maxAlignment{std::uint64_t{1} << 28};
+    std::uint64_t value{std::get<std::uint64_t>(align->t)};
+    if (!llvm::isPowerOf2_64(value) || value > maxAlignment) {
+      Say(x.source,
+          "The alignment in !DIR$ ALIGN must be a power of two no greater than %jd"_err_en_US,
+          static_cast<std::intmax_t>(maxAlignment));
+      return;
+    }
+    // The declaration of a name may follow the directive, so the names are
+    // resolved later: at the END TYPE statement among the components of a
+    // derived type, and otherwise at the end of the specification part.
+    auto &requests{currScope().IsDerivedType() ? componentAlignRequests_
+                                               : specPartState_.alignRequests};
+    for (const parser::Name &name :
+        std::get<std::list<parser::Name>>(align->t)) {
+      requests.emplace_back(value, &name);
+    }
   } else if (const auto *inlineAlways{
                  std::get_if<parser::CompilerDirective::InlineAlways>(&x.u)}) {
     if (!inlineAlways->v.has_value()) {
@@ -11533,6 +11780,9 @@ bool ResolveNamesVisitor::Pre(const parser::ProgramUnit &x) {
   if (std::holds_alternative<common::Indirection<parser::CompilerDirective>>(
           x.u)) {
     // TODO: global directives
+    // The directive is in no program unit: leave the scope of the previous
+    // one.
+    SetScope(topScope_);
     return true;
   }
   if (std::holds_alternative<
@@ -11739,7 +11989,9 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
       },
       node.stmt());
   Walk(node.spec());
-  bool inDeviceSubprogram{false};
+  // Check the current procedure is a device procedure to apply implicit
+  // attribute at the end.
+  bool inDeviceSubprogram{InCUDADeviceSubprogram(scope)};
   // If this is a function, convert result to an object. This is to prevent the
   // result from being converted later to a function symbol if it is called
   // inside the function.
@@ -11752,15 +12004,6 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
     if (auto *details{symbol->detailsIf<SubprogramDetails>()}) {
       if (details->isFunction()) {
         ConvertToObjectEntity(const_cast<Symbol &>(details->result()));
-      }
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
       }
     }
   }
@@ -11969,6 +12212,7 @@ public:
   void Post(const parser::ProcInterface &pi) {
     if (const auto *name{std::get_if<parser::Name>(&pi.u)}) {
       resolver_.CheckExplicitInterface(*name);
+      resolver_.CheckInterfaceNameDeclaredBeforeUse(*name);
     }
   }
   bool Pre(const parser::EntityDecl &decl) {
@@ -11984,7 +12228,9 @@ public:
     return false;
   }
   void Post(const parser::TypeBoundProcedureStmt::WithInterface &tbps) {
-    resolver_.CheckExplicitInterface(std::get<parser::Name>(tbps.t));
+    const auto &name{std::get<parser::Name>(tbps.t)};
+    resolver_.CheckExplicitInterface(name);
+    resolver_.CheckInterfaceNameDeclaredBeforeUse(name);
   }
   void Post(const parser::TypeBoundProcedureStmt::WithoutInterface &tbps) {
     if (outerScope_) {
