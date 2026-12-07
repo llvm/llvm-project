@@ -1194,7 +1194,7 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
   }
 
   if (const auto *AT = Ty->getAsArrayTypeUnsafe()) {
-    if (!FieldDesc->isArray())
+    if (!FieldDesc->isArray() || FieldDesc->isUnknownSizeArray())
       return false;
     const size_t NumElems = Ptr.getNumElems();
     QualType ElemTy = AT->getElementType();
