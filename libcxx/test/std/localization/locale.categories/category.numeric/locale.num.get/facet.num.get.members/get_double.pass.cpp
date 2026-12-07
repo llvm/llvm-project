@@ -493,6 +493,8 @@ int main(int, char**)
     test_value("-1e-400", -0.0, std::ios_base::failbit);
 
     // Nonzero subnormals are representable (https://llvm.org/PR38360).
+    // MinGW's printf, which writes the values here, prints subnormals wrongly on aarch64.
+#if !(defined(__MINGW32__) && defined(__aarch64__))
     {
       typedef std::numeric_limits<double> limits;
       const double values[] = {limits::denorm_min(), -limits::denorm_min(), limits::min() / 2, -limits::min() / 2};
@@ -503,6 +505,7 @@ int main(int, char**)
         test_value(os.str(), values[i]);
       }
     }
+#endif
     test_value("1e-320", 1e-320);
     test_value("-1e-320", -1e-320);
     test_value("4.940656458412465442e-324", std::numeric_limits<double>::denorm_min());
