@@ -808,7 +808,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   // queries, so the cost cannot disagree with what codegen emits.
   bool IsSignedDiv = ISD == ISD::SDIV || ISD == ISD::SREM;
   auto OperandsFit = [&](unsigned Mantissa) {
-    if (Args.size() != 2 || !CtxI || !CtxI->getParent())
+    if (Args.size() != 2 || !CtxI)
       return false;
     unsigned EltBits = LT.second.getScalarSizeInBits();
     const DataLayout &DL = CtxI->getDataLayout();
