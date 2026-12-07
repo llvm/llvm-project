@@ -13329,13 +13329,13 @@ SDValue SITargetLowering::handleByteShortBufferLoads(SelectionDAG &DAG,
     return DAG.getMergeValues({Value, Status, SDValue(Op.getNode(), 1)}, DL);
   }
 
-  // With real true16, load a 16-bit value directly into a 16-bit VGPR half
-  // (buffer_load_d16[_hi]_b16).
+  // With real true16, use an i16 result so it selects to the D16_t16 pseudo
+  // and regalloc can pick either VGPR half.
   if (IntVT == MVT::i16 && Subtarget->useRealTrue16Insts() &&
       Subtarget->d16PreservesUnusedBits()) {
     SDVTList ResList = DAG.getVTList(MVT::i16, MVT::Other);
     SDValue BufferLoad = DAG.getMemIntrinsicNode(
-        AMDGPUISD::BUFFER_LOAD_SHORT_D16, DL, ResList, Ops, MVT::i16, MMO);
+        AMDGPUISD::BUFFER_LOAD_USHORT, DL, ResList, Ops, MVT::i16, MMO);
     SDValue LoadVal = DAG.getNode(ISD::BITCAST, DL, LoadVT, BufferLoad);
     return DAG.getMergeValues({LoadVal, BufferLoad.getValue(1)}, DL);
   }
@@ -16066,10 +16066,10 @@ SDValue SITargetLowering::performXorCombine(SDNode *N,
   return SDValue();
 }
 
-// (zext/anyext/sext i32/i64 (BUFFER_LOAD_SHORT_D16)) ->
-//   BUFFER_LOAD_USHORT/BUFFER_LOAD_SHORT
-// A D16 load only helps while the value stays 16-bit. If it is extended
-// anyway, an extending load avoids the separate extend.
+// (zext/anyext/sext i32/i64 (BUFFER_LOAD_USHORT i16)) ->
+//   BUFFER_LOAD_USHORT/BUFFER_LOAD_SHORT i32
+// A 16-bit result only helps while the value stays 16-bit. If it is extended
+// anyway, a 32-bit extending load avoids the separate extend.
 SDValue SITargetLowering::performBufferLoadD16ExtendCombine(
     SDNode *N, DAGCombinerInfo &DCI) const {
   EVT VT = N->getValueType(0);
@@ -16077,7 +16077,8 @@ SDValue SITargetLowering::performBufferLoadD16ExtendCombine(
     return SDValue();
 
   SDValue Src = N->getOperand(0);
-  if (Src.getOpcode() != AMDGPUISD::BUFFER_LOAD_SHORT_D16)
+  if (Src.getOpcode() != AMDGPUISD::BUFFER_LOAD_USHORT ||
+      Src.getValueType() != MVT::i16)
     return SDValue();
 
   SelectionDAG &DAG = DCI.DAG;

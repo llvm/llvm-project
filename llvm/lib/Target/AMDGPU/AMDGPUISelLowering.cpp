@@ -6129,7 +6129,7 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     break;
   }
   case AMDGPUISD::BUFFER_LOAD_USHORT: {
-    Known.Zero.setHighBits(16);
+    Known.Zero.setBitsFrom(16);
     break;
   }
   case AMDGPUISD::LDS: {
@@ -6219,7 +6219,7 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BUFFER_LOAD_UBYTE:
     return 24;
   case AMDGPUISD::BUFFER_LOAD_USHORT:
-    return 16;
+    return Op.getValueType() == MVT::i16 ? 1 : 16;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
   case AMDGPUISD::SMIN3:
