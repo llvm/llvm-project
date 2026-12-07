@@ -10857,6 +10857,8 @@ calculateFunctionCFIInfo(const MachineFunction &MF,
   for (const MachineBasicBlock *MBB : RPOT) {
     BasicBlockInfo &Info = BlockInfos[MBB->getNumber()];
     if (Info.UnhandledCFIOnEntry) {
+      for (MachineBasicBlock *Succ : MBB->successors())
+        BlockInfos[Succ->getNumber()].UnhandledCFIOnEntry = true;
       continue;
     }
 
