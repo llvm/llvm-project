@@ -55,7 +55,8 @@ func.func @mixed_allocation_ops(%c: i1) -> f32 {
 // TEST-LABEL: func @clone_in_input
 //  TEST-SAME: (%[[ARG:.*]]: memref<4xf32>)
 //  TEST-NEXT:   %[[CLONE:.*]] = bufferization.clone %[[ARG]]
-//  TEST-NEXT:   %[[COPY:.*]] = bufferization.clone %[[CLONE]]
+//  TEST-NEXT:   %[[COPY:.*]] = test.alloc_buffer
+//  TEST-NEXT:   test.copy(%[[CLONE]], %[[COPY]])
 //  TEST-NEXT:   return %[[COPY]]
 
 func.func @clone_in_input(%arg: memref<4xf32>) -> memref<4xf32> {

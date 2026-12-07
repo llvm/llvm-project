@@ -4840,7 +4840,8 @@ def TestAllocWithMultipleResults : TEST_Op<"alloc_with_multiple_results"> {
 }
 
 def TestAllocBufferOp : TEST_Op<"alloc_buffer",
-    [DeclareOpInterfaceMethods<AllocationOpInterface, ["buildDealloc"]>]> {
+    [DeclareOpInterfaceMethods<AllocationOpInterface,
+        ["buildDealloc", "buildClone"]>]> {
   let summary = "An allocation operation other than `memref.alloc`";
   let results = (outs Res<AnyMemRef, "", [MemAlloc]>:$memref);
   let assemblyFormat = "attr-dict `:` type($memref)";

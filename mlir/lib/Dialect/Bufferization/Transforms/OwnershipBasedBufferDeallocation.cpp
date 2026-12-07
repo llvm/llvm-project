@@ -24,6 +24,7 @@
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/Iterators.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
@@ -163,7 +164,7 @@ public:
   BufferDeallocation(Operation *op, DeallocationOptions options,
                      RegisteredOperationName allocationOp,
                      SymbolTableCollection &symbolTables)
-      : state(op, symbolTables), options(options), allocationOp(allocationOp) {}
+      : state(op, symbolTables, allocationOp), options(options) {}
 
   /// Performs the actual placement/creation of all dealloc operations.
   LogicalResult deallocate(FunctionOpInterface op);
@@ -335,8 +336,8 @@ private:
   FailureOr<Operation *> handleInterface(MemoryEffectOpInterface op);
 
   /// Takes care that the function boundary ABI is adhered to if the parent
-  /// operation implements FunctionOpInterface, inserting a
-  /// `bufferization.clone` if necessary, and inserts the
+  /// operation implements FunctionOpInterface, inserting a clone built by the
+  /// allocation operation's `buildClone` if necessary, and inserts the
   /// `bufferization.dealloc` operation according to the ops operands.
   ///
   /// Example:
@@ -393,9 +394,10 @@ private:
 
   /// Given an SSA value of MemRef type, returns the same of a new SSA value
   /// which has 'Unique' ownership where the ownership indicator is guaranteed
-  /// to be always 'true'.
-  Value materializeMemrefWithGuaranteedOwnership(OpBuilder &builder,
-                                                 Value memref, Block *block);
+  /// to be always 'true'. Fails if a clone is needed and cannot be built.
+  FailureOr<Value> materializeMemrefWithGuaranteedOwnership(OpBuilder &builder,
+                                                            Value memref,
+                                                            Block *block);
 
   /// Returns whether the given operation implements FunctionOpInterface, has
   /// private visibility, and the private-function-dynamic-ownership pass option
@@ -409,7 +411,7 @@ private:
   /// is requested does not match the block in which 'memref' is defined, the
   /// default implementation in
   /// `DeallocationState::getMemrefWithUniqueOwnership` is queried instead.
-  std::pair<Value, Value>
+  FailureOr<std::pair<Value, Value>>
   materializeUniqueOwnership(OpBuilder &builder, Value memref, Block *block);
 
   /// Checks all the preconditions for operations implementing the
@@ -449,9 +451,6 @@ private:
 
   /// Collects all pass options in a single place.
   DeallocationOptions options;
-
-  /// The operation named by `options.allocationOp`; only its results are owned.
-  RegisteredOperationName allocationOp;
 };
 
 } // namespace
@@ -460,7 +459,7 @@ private:
 // BufferDeallocation Implementation
 //===----------------------------------------------------------------------===//
 
-std::pair<Value, Value>
+FailureOr<std::pair<Value, Value>>
 BufferDeallocation::materializeUniqueOwnership(OpBuilder &builder, Value memref,
                                                Block *block) {
   // The interface can only materialize ownership indicators in the same block
@@ -745,13 +744,14 @@ BufferDeallocation::handleInterface(RegionBranchOpInterface op) {
   return newOp.getOperation();
 }
 
-Value BufferDeallocation::materializeMemrefWithGuaranteedOwnership(
+FailureOr<Value> BufferDeallocation::materializeMemrefWithGuaranteedOwnership(
     OpBuilder &builder, Value memref, Block *block) {
   // First, make sure we at least have 'Unique' ownership already.
-  std::pair<Value, Value> newMemrefAndOnwership =
+  FailureOr<std::pair<Value, Value>> newMemrefAndOnwership =
       materializeUniqueOwnership(builder, memref, block);
-  Value newMemref = newMemrefAndOnwership.first;
-  Value condition = newMemrefAndOnwership.second;
+  if (failed(newMemrefAndOnwership))
+    return failure();
+  auto [newMemref, condition] = *newMemrefAndOnwership;
 
   // Avoid inserting additional IR if ownership is already guaranteed. In
   // particular, this is already the case when we had 'Unknown' ownership
@@ -760,18 +760,20 @@ Value BufferDeallocation::materializeMemrefWithGuaranteedOwnership(
     return newMemref;
 
   // Insert a runtime check and only clone if we still don't have ownership at
-  // runtime.
-  Value maybeClone = scf::IfOp::create(
-                         builder, memref.getLoc(), condition,
-                         [&](OpBuilder &builder, Location loc) {
-                           scf::YieldOp::create(builder, loc, newMemref);
-                         },
-                         [&](OpBuilder &builder, Location loc) {
-                           Value clone = bufferization::CloneOp::create(
-                               builder, loc, newMemref);
-                           scf::YieldOp::create(builder, loc, clone);
-                         })
-                         .getResult(0);
+  // runtime. The `scf.if` is built before the clone in its else block, so that
+  // `buildClone` can reach the enclosing operations from its insertion point.
+  auto ifOp = scf::IfOp::create(builder, memref.getLoc(), newMemref.getType(),
+                                condition, /*withElseRegion=*/true);
+  OpBuilder branchBuilder = ifOp.getThenBodyBuilder();
+  scf::YieldOp::create(branchBuilder, memref.getLoc(), newMemref);
+  branchBuilder = ifOp.getElseBodyBuilder();
+  FailureOr<Value> clone = state.buildClone(branchBuilder, newMemref);
+  if (failed(clone)) {
+    ifOp.erase();
+    return failure();
+  }
+  scf::YieldOp::create(branchBuilder, memref.getLoc(), *clone);
+  Value maybeClone = ifOp.getResult(0);
   Value trueVal = buildBoolValue(builder, memref.getLoc(), true);
   state.updateOwnership(maybeClone, trueVal);
   state.addMemrefToDeallocate(maybeClone, maybeClone.getParentBlock());
@@ -921,7 +923,7 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
       }
 
       if (op->hasDiscardableAttr(BufferizationDialect::kManualDeallocation) ||
-          op->getName() != allocationOp) {
+          op->getName() != state.getAllocationOp()) {
         // This allocation will be deallocated manually, or by a run of this
         // pass for its own allocation operation. Assign an ownership of
         // "false", so that this run will never deallocate it.
@@ -953,8 +955,11 @@ BufferDeallocation::handleInterface(RegionBranchTerminatorOpInterface op) {
       if (!isMemref(val.get()))
         continue;
 
-      val.set(materializeMemrefWithGuaranteedOwnership(builder, val.get(),
-                                                       op->getBlock()));
+      FailureOr<Value> ownedMemref = materializeMemrefWithGuaranteedOwnership(
+          builder, val.get(), op->getBlock());
+      if (failed(ownedMemref))
+        return failure();
+      val.set(*ownedMemref);
     }
   }
 
@@ -1024,7 +1029,7 @@ void BufferDeallocation::populateRemainingOwnerships(Operation *op) {
 //===----------------------------------------------------------------------===//
 
 /// Returns the registered operation named `name`. Fails with an error at `op`
-/// if there is none.
+/// if there is none or it does not implement `AllocationOpInterface`.
 static FailureOr<RegisteredOperationName> lookupAllocationOp(Operation *op,
                                                              StringRef name) {
   std::optional<RegisteredOperationName> allocationOp =
@@ -1032,6 +1037,10 @@ static FailureOr<RegisteredOperationName> lookupAllocationOp(Operation *op,
   if (!allocationOp)
     return emitError(op->getLoc())
            << "unknown allocation operation '" << name << "'";
+  if (!allocationOp->hasInterface<AllocationOpInterface>())
+    return emitError(op->getLoc())
+           << "allocation operation '" << name
+           << "' does not implement AllocationOpInterface";
   return *allocationOp;
 }
 
@@ -1050,6 +1059,9 @@ struct OwnershipBasedBufferDeallocationPass
     // The allocation operation is looked up by name, which finds it only once
     // its dialect is loaded.
     registry.addDialectToPreload(StringRef(allocationOp).split('.').first);
+    // The default allocation operation, `memref.alloc`, implements
+    // `AllocationOpInterface` through an external model.
+    memref::registerAllocationOpInterfaceExternalModels(registry);
   }
 
   void runOnOperation() override {

@@ -105,9 +105,10 @@ as an `i1` value for any SSA value of `memref` type, indicating whether the
 basic block in which it was materialized has ownership of this MemRef. Ideally,
 this is a constant `true` or `false`, but might also be a non-constant SSA
 value. To keep track of those ownership values without immediately materializing
-them (which might require insertion of `bufferization.clone` operations or
-operations checking for aliasing at runtime at positions where we don't actually
-need a materialized value), we use the `Ownership` class. This class represents
+them (which might require insertion of clones, built by the allocation
+operation's `buildClone`, or operations checking for aliasing at runtime at
+positions where we don't actually need a materialized value), we use the
+`Ownership` class. This class represents
 the ownership in three states forming a lattice on a partial order:
 ```
 forall X in SSA values. uninitialized < unique(X) < unknown
@@ -390,8 +391,9 @@ The pass, the `-ownership-based-buffer-deallocation` pass and the
 `-buffer-deallocation-pipeline` take an `allocation-op` option that names an
 operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
 buffer that operation allocates is owned, a buffer any other operation
-allocates is not owned and thus not deallocated, and each deallocation is built
-by the named operation's `buildDealloc`.
+allocates is not owned and thus not deallocated, each clone that the ownership
+pass inserts is built by the named operation's `buildClone`, and each
+deallocation is built by the named operation's `buildDealloc`.
 
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the

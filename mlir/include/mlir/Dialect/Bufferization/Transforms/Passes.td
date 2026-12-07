@@ -30,8 +30,9 @@ def OwnershipBasedBufferDeallocationPass
     definition is available ideally also already adhere to the ABI.
     Otherwise, all MemRef write operations in the input IR must dominate all
     MemRef read operations in the input IR. Then, the pass may modify the input
-    IR by inserting `bufferization.clone` operations such that the output IR
-    adheres to the function boundary ABI:
+    IR by inserting clones, built by the `buildClone` of the allocation
+    operation's `AllocationOpInterface`, such that the output IR adheres to the
+    function boundary ABI:
     * When a MemRef is passed as a function argument, ownership is never
       acquired. It is always the caller's responsibility to deallocate such
       MemRefs.
@@ -42,6 +43,9 @@ def OwnershipBasedBufferDeallocationPass
       one of its arguments (in this case a copy has to be created). Note that in
       this context two subviews of the same buffer that don't overlap are also
       considered an alias.
+
+    The pass fails if the allocation operation is unknown, does not implement
+    the interface, or builds no clone where one is needed.
 
     It is recommended to bufferize all operations first such that no tensor
     values remain in the IR once this pass is applied. That way all MemRefs
