@@ -30,13 +30,10 @@ namespace llvm {
 
 class AssumptionCache;
 class BasicBlock;
-class CallInst;
 class DominatorTree;
 class Function;
-class InnerLoopVectorizer;
 class IRBuilderBase;
 class LoopInfo;
-class SCEV;
 class Type;
 class VFSelectionContext;
 class VPBasicBlock;
@@ -44,15 +41,11 @@ class VPRegionBlock;
 class VPlan;
 class VPSlotTracker;
 class Value;
+struct VectorizeOptions;
 
 namespace Intrinsic {
 typedef unsigned ID;
 }
-
-/// Returns a calculation for the total number of elements for a given \p VF.
-/// For fixed width vectors this value is a constant, whereas for scalable
-/// vectors it is an expression determined at runtime.
-Value *getRuntimeVF(IRBuilderBase &B, Type *Ty, ElementCount VF);
 
 /// A range of powers-of-2 vectorization factors with fixed start and
 /// adjustable end. The range includes start and excludes end, e.g.,:
@@ -72,10 +65,8 @@ struct VFRange {
       : Start(Start), End(End) {
     assert(Start.isScalable() == End.isScalable() &&
            "Both Start and End should have the same scalable flag");
-    assert(isPowerOf2_32(Start.getKnownMinValue()) &&
-           "Expected Start to be a power of 2");
-    assert(isPowerOf2_32(End.getKnownMinValue()) &&
-           "Expected End to be a power of 2");
+    assert(Start.isPowerOf2() && "Expected Start to be a power of 2");
+    assert(End.isPowerOf2() && "Expected End to be a power of 2");
   }
 
   /// Iterator to iterate over vectorization factors in a VFRange.
@@ -99,7 +90,7 @@ struct VFRange {
 
   iterator begin() { return iterator(Start); }
   iterator end() {
-    assert(isPowerOf2_32(End.getKnownMinValue()));
+    assert(End.isPowerOf2());
     return iterator(End);
   }
 };
@@ -156,20 +147,9 @@ public:
     return getLaneFromEnd(VF, 1);
   }
 
-  /// Returns a compile-time known value for the lane index and asserts if the
-  /// lane can only be calculated at runtime.
-  unsigned getKnownLane() const {
-    assert(LaneKind == Kind::First &&
-           "can only get known lane from the beginning");
-    return Lane;
-  }
-
   /// Returns an expression describing the lane index that can be used at
   /// runtime.
   Value *getAsRuntimeExpr(IRBuilderBase &Builder, const ElementCount &VF) const;
-
-  /// Returns the Kind of lane offset.
-  Kind getKind() const { return LaneKind; }
 
   /// Returns true if this is the first lane of the whole vector.
   bool isFirstLane() const { return Lane == 0 && LaneKind == Kind::First; }
@@ -263,9 +243,6 @@ struct VPTransformState {
   /// Hold state information used when constructing the CFG of the output IR,
   /// traversing the VPBasicBlocks and generating corresponding IR BasicBlocks.
   struct CFGState {
-    /// The previous VPBasicBlock visited. Initially set to null.
-    VPBasicBlock *PrevVPBB = nullptr;
-
     /// The previous IR BasicBlock created or used. Initially set to the new
     /// header BasicBlock.
     BasicBlock *PrevBB = nullptr;
@@ -307,6 +284,7 @@ struct VPTransformState {
 
 /// Struct to hold various analysis needed for cost computations.
 struct VPCostContext {
+  const VectorizeOptions &Opts;
   const TargetTransformInfo &TTI;
   const TargetLibraryInfo &TLI;
   LLVMContext &LLVMCtx;
