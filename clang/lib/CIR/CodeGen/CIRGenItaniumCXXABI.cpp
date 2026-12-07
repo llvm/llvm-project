@@ -969,7 +969,8 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
                                     cgm.getDataLayout().layout);
     fields.push_back(cir::GlobalOffsetAttr::get(
         builder.getUInt8PtrTy(),
-        mlir::FlatSymbolRefAttr::get(vTable.getSymNameAttr()), addressPoint));
+        mlir::FlatSymbolRefAttr::get(vTable.getSymNameAttr()), addressPoint,
+        /*inbounds=*/true));
     return;
   }
 

@@ -275,6 +275,6 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   // CHECK-LABEL: llvm.mlir.global external constant @_ZTI3Foo()
   // CHECK: %[[VTABLE:.*]] = llvm.mlir.addressof @_ZTVN10__cxxabiv117__class_type_infoE : !llvm.ptr
   // CHECK: %[[OFFSET:.*]] = llvm.mlir.constant(8 : i64) : i64
-  // CHECK: llvm.getelementptr %[[VTABLE]][%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
-  cir.global constant external @_ZTI3Foo = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8> : !ptr, #cir.global_view<@_ZTS3Foo> : !ptr}> : !rec_anon_struct align(8)
+  // CHECK: llvm.getelementptr inbounds %[[VTABLE]][%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  cir.global constant external @_ZTI3Foo = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8, inbounds true> : !ptr, #cir.global_view<@_ZTS3Foo> : !ptr}> : !rec_anon_struct align(8)
 }

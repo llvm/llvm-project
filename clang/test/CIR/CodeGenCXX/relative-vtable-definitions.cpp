@@ -112,8 +112,8 @@ void G::f() {}
 // an offset in bytes from its symbol, 2 entries of 4 bytes, which is declared
 // as an array of pointers, whatever the layout of the vtables.
 // CIR: @_ZTVN10__cxxabiv117__class_type_infoE : !cir.array<!cir.ptr<!u8i> x 0> align(8)
-// CIR: @_ZTI1A = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8> : !cir.ptr<!u8i>, #cir.global_view<@_ZTS1A> : !cir.ptr<!u8i>}>
-// CIR: @_ZTI1G = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv120__si_class_type_infoE, 8> : !cir.ptr<!u8i>, #cir.global_view<@_ZTS1G> : !cir.ptr<!u8i>, #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>}>
+// CIR: @_ZTI1A = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8, inbounds true> : !cir.ptr<!u8i>, #cir.global_view<@_ZTS1A> : !cir.ptr<!u8i>}>
+// CIR: @_ZTI1G = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv120__si_class_type_infoE, 8, inbounds true> : !cir.ptr<!u8i>, #cir.global_view<@_ZTS1G> : !cir.ptr<!u8i>, #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>}>
 
 // The vtables that can be preempted are defined under a local name, as the
 // offsets in them have to be to a symbol that cannot be. Their own names are
@@ -146,15 +146,11 @@ void G::f() {}
 
 // The type_info objects point at the address point of the runtime's vtable for
 // their kind of class, which is 8 bytes (offset-to-top and RTTI) into it, and
-// the vtables refer to them through the proxies. The flags and the width of the
-// index of the offset differ between CIR and classic codegen, so they are
-// skipped.
-// LLVM-DAG: @_ZTI1A = constant { ptr, ptr } { ptr getelementptr
-// LLVM-DAG: (i8, ptr @_ZTVN10__cxxabiv117__class_type_infoE, i
-// LLVM-DAG: 8), ptr @_ZTS1A }
-// LLVM-DAG: @_ZTI1C = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } { ptr getelementptr
-// LLVM-DAG: (i8, ptr @_ZTVN10__cxxabiv121__vmi_class_type_infoE, i
-// LLVM-DAG: 8), ptr @_ZTS1C, i32 0, i32 2, ptr @_ZTI1A, i64 2, ptr @_ZTI1B, i64 4098 }
+// the vtables refer to them through the proxies. Both mark the offset inbounds,
+// but CIR's is also `nuw`, which is inferred when translating to LLVM IR, and
+// has a 64-bit index where classic codegen's is 32-bit.
+// LLVM-DAG: @_ZTI1A = constant { ptr, ptr } { ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTVN10__cxxabiv117__class_type_infoE, i{{32|64}} 8), ptr @_ZTS1A }
+// LLVM-DAG: @_ZTI1C = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } { ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTVN10__cxxabiv121__vmi_class_type_infoE, i{{32|64}} 8), ptr @_ZTS1C, i32 0, i32 2, ptr @_ZTI1A, i64 2, ptr @_ZTI1B, i64 4098 }
 // LLVM-DAG: @_ZTI1A.rtti_proxy = linkonce_odr hidden unnamed_addr constant ptr @_ZTI1A, comdat
 // LLVM-DAG: @_ZTI1D.rtti_proxy = linkonce_odr hidden unnamed_addr constant ptr @_ZTI1D, comdat
 
@@ -167,9 +163,7 @@ void G::f() {}
 // alias, like it does to the declaration of one that is not.
 // LLVM-DAG: @_ZTVN10__cxxabiv120__si_class_type_infoE.local = internal constant { [4 x i32] }
 // LLVM-DAG: @_ZTVN10__cxxabiv120__si_class_type_infoE = alias { [4 x i32] }, ptr @_ZTVN10__cxxabiv120__si_class_type_infoE.local
-// LLVM-DAG: @_ZTI1G = constant { ptr, ptr, ptr } { ptr getelementptr
-// LLVM-DAG: (i8, ptr @_ZTVN10__cxxabiv120__si_class_type_infoE, i
-// LLVM-DAG: 8), ptr @_ZTS1G, ptr @_ZTI1A }
+// LLVM-DAG: @_ZTI1G = constant { ptr, ptr, ptr } { ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTVN10__cxxabiv120__si_class_type_infoE, i{{32|64}} 8), ptr @_ZTS1G, ptr @_ZTI1A }
 
 // A vtable that is defined elsewhere is declared with the entries of the
 // layout too.
