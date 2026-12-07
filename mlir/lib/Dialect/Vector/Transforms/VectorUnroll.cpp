@@ -746,8 +746,12 @@ struct UnrollReductionPattern : public OpRewritePattern<vector::ReductionOp> {
       Value slicedOperand =
           rewriter.createOrFold<vector::ExtractStridedSliceOp>(
               loc, reductionOp.getVector(), offsets, *targetShape, strides);
+      SmallVector<Value> operands = {slicedOperand};
+      // The original accumulator goes into the first reduction only.
+      if (!accumulator && reductionOp.getAcc())
+        operands.push_back(reductionOp.getAcc());
       Operation *newOp = cloneOpWithOperandsAndTypes(
-          rewriter, loc, reductionOp, slicedOperand, reductionOp.getType());
+          rewriter, loc, reductionOp, operands, reductionOp.getType());
       Value result = newOp->getResult(0);
 
       if (!accumulator) {
