@@ -791,6 +791,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Lifetime safety analysis is now enabled for C by default. The `-fexperimental-lifetime-safety-c`
   flag is renamed to `-flifetime-safety-c`. Use `-fno-lifetime-safety-c` to disable it.
 
+- Clang now infers `[[clang::lifetime_capture_by(this)]]` for standard library
+  container `emplace` methods (`emplace`, `emplace_after`, `emplace_back`,
+  `emplace_front`, `emplace_hint`, `try_emplace`) and `insert_or_assign` when
+  storing `[[gsl::Pointer]]` elements, keys, or mapped values.
+
 - Improved `-Wassign-enum` performance by caching enum enumerator values. (#GH176454)
 
 - Fixed a false negative in `-Warray-bounds` where the warning was suppressed
@@ -911,6 +916,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wc++98-compat` now diagnoses explicit conversion functions in C++20 and
   later, matching the behavior in C++11 through C++17. (#GH161689)
 
+- Fixed incorrect diagnostics for nested template parameter lists containing ``>>>`` when parsing in CUDA mode.
 - Added `-Wcounter-extension` as a diagnostic group under `-Wc2y-extensions` to
   control `__COUNTER__` being diagnosed as an extension. This allows `-pedantic`
   users to disable the diagnostic with `-Wno-counter-extension` without having
@@ -1077,6 +1083,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Fixed `__arithmetic_fence` incorrectly rejecting sizeless SVE vectors of
+  floating-point elements. (#GH223145)
 - Masked vector memory builtins now reject pointer arguments such as `void *`
   and `int **` whose pointee types are not valid extended-vector element
   types. (#GH246852)
@@ -1419,6 +1427,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   instantiation, explicit specialization, or call against a function template
   whose parameter type uses pack indexing, and makes such valid matches
   succeed instead of being rejected. (#GH232220)
+
+- Improved concept subsumption checking performance. (#GH248700)
 
 - Fixed missing destructor cleanups and incorrect initialization for lambda
   init-captures in default member initializers used during aggregate

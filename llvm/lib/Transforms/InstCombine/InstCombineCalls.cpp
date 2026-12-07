@@ -1938,12 +1938,15 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (isa<Constant>(Arg))
     return nullptr;
 
-  // Look for a matching cos/sin intrinsic with the same argument.
+  // Look for a matching cos/sin intrinsic with the same argument, in the same
+  // basic block. Pairing across blocks would make the fused call execute on a
+  // path that ran neither of the two calls, or only one of them.
   IntrinsicInst *Match = nullptr;
   for (User *U : Arg->users()) {
     if (auto *Cand = dyn_cast<IntrinsicInst>(U)) {
       if (Cand != II && !Cand->use_empty() &&
-          Cand->getIntrinsicID() == MatchID) {
+          Cand->getIntrinsicID() == MatchID &&
+          Cand->getParent() == II->getParent()) {
         Match = Cand;
         break;
       }
@@ -1953,18 +1956,10 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (!Match)
     return nullptr;
 
-  // Insert sincos right after the argument definition.
+  // Insert where the pair actually executes, so the fused call cannot be
+  // hoisted above a branch that guards one of them.
   IRBuilderBase::InsertPointGuard Guard(B);
-  if (auto *ArgInst = dyn_cast<Instruction>(Arg)) {
-    std::optional<BasicBlock::iterator> InsertPt =
-        ArgInst->getInsertionPointAfterDef();
-    if (!InsertPt)
-      return nullptr;
-    B.SetInsertPoint(*InsertPt);
-  } else {
-    BasicBlock &EntryBB = II->getFunction()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
-  }
+  B.SetInsertPoint(Match->comesBefore(II) ? Match : II);
 
   Function *SinCosFunc = Intrinsic::getOrInsertDeclaration(
       II->getModule(), Intrinsic::sincos, Arg->getType());
@@ -4236,7 +4231,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       Value *CurrCond = II->getArgOperand(0);
 
       // Remove a guard that it is immediately preceded by an identical guard.
-      // Otherwise canonicalize guard(a); guard(b) -> guard(a & b).
+      // Otherwise canonicalize guard(a); guard(b) -> guard(a && b). This has
+      // to be a logical and: if a is false, b may be poison.
       if (CurrCond != NextCond) {
         Instruction *MoveI = II->getNextNode();
         while (MoveI != NextInst) {
@@ -4244,7 +4240,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateAnd(CurrCond, NextCond));
+        Value *AndCond = Builder.CreateLogicalAnd(CurrCond, NextCond);
+        if (SelectInst *SI = dyn_cast<SelectInst>(AndCond))
+          setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+        replaceOperand(*II, 0, AndCond);
       }
       eraseInstFromFunction(*NextInst);
       return II;
@@ -5342,14 +5341,19 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     }
   }
 
-  // Try to optimize the call if possible, we require DataLayout for most of
-  // this.  None of these calls are seen as possibly dead so go ahead and
-  // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    Instruction *I = tryOptimizeCall(CI);
-    // If we changed something return the result, etc. Otherwise let
-    // the fallthrough check.
-    if (I) return eraseInstFromFunction(*I);
+    // Try to optimize the call via LibcallSimplifier. These calls are not seen
+    // as possibly dead, so erase them.
+    if (Instruction *I = tryOptimizeCall(CI))
+      return eraseInstFromFunction(*I);
+
+    // Try to fold a call that is side-effect free into a phi operand.
+    // Intrinsics with select/phi are already handled in visitCallInst.
+    if (!isa<IntrinsicInst>(CI))
+      for (auto *Phi : make_isa_range<PHINode>(CI->args()))
+        if (!CI->mayHaveSideEffects())
+          if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+            return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())
