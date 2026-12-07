@@ -144,6 +144,11 @@ using floating_point_types = type_list<float, double, long double>;
 
 using arithmetic_types = concatenate_t<integral_types, floating_point_types>;
 
+// N5054 [charconv.syn]/1:
+// "When a function is specified with a type placeholder of integer-type, the implementation
+// provides overloads for char and all signed and unsigned integer types in lieu of integer-type."
+using charconv_integer_types = concatenate_t<type_list<char>, signed_integer_types, unsigned_integer_types>;
+
 template <class T>
 using cv_qualified_versions = type_list<T, const T, volatile T, const volatile T>;
 
