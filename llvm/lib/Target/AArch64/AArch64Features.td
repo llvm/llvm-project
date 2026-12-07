@@ -32,6 +32,19 @@ class Extension<
     // An alias that can be used on the command line, if the extension has one.
     // Used for correcting historical names while remaining backwards compatible.
     string UserVisibleAlias = "";
+
+    // Extensions can appear in missing-feature diagnostics even when
+    // .arch, .arch_extension and .cpu do not accept them.
+    bit AllowInAsmDirective = 1;
+
+    // Preserve legacy GNU-style spellings where the asm parser intentionally
+    // differs from the target parser's user-visible extension name.
+    string AsmParserPrimaryName = "";
+
+    // Some shorthands historically toggled extra feature bits in the
+    // hand-written asm parser extension table. This field preserves that
+    // behavior.
+    list<SubtargetFeature> AsmParserExtraFeatures = [];
 }
 
 // An Extension that can be toggled via a '-march'/'-mcpu' modifier or a target
@@ -94,10 +107,11 @@ def FeatureCRC : ExtensionWithMArch<"crc", "CRC", "FEAT_CRC32",
 // This SubtargetFeature is special. It controls only whether codegen will turn
 // `llvm.readcyclecounter()` into an access to a PMUv3 System Register. The
 // `FEAT_PMUv3*` system registers are always available for assembly/disassembly.
-let UserVisibleName = "pmuv3" in
+let UserVisibleName = "pmuv3", AllowInAsmDirective = 0 in
 def FeaturePerfMon : ExtensionWithMArch<"perfmon", "PerfMon", "FEAT_PMUv3",
   "Enable Armv8.0-A PMUv3 Performance Monitors extension">;
 
+let AllowInAsmDirective = 0 in
 def FeatureSpecRestrict : Extension<"specrestrict", "SpecRestrict", "FEAT_CSV2_2",
   "Enable architectural speculation restriction">;
 
@@ -122,6 +136,7 @@ def FeatureLOR : Extension<"lor", "LOR", "FEAT_LOR",
 def FeatureCONTEXTIDREL2 : SubtargetFeature<"CONTEXTIDREL2", "HasCONTEXTIDREL2",
   "true", "Enable RW operand CONTEXTIDR_EL2">;
 
+let AllowInAsmDirective = 0 in
 def FeatureVH : Extension<"vh", "VH", "FEAT_VHE",
   "Enable Armv8.1-A Virtual Host extension", [FeatureCONTEXTIDREL2]>;
 
@@ -149,6 +164,7 @@ def FeatureSPE : ExtensionWithMArch<"spe", "SPE", "FEAT_SPE",
 def FeaturePAN_RWV : Extension<"pan-rwv", "PAN_RWV", "FEAT_PAN2",
   "Enable Armv8.2-A PAN s1e1R and s1e1W Variants", [FeaturePAN]>;
 
+let AllowInAsmDirective = 0 in
 def FeaturePsUAO : Extension<"uaops", "PsUAO", "FEAT_UAO",
   "Enable Armv8.2-A UAO PState">;
 
@@ -185,17 +201,21 @@ def FeatureJS : ExtensionWithMArch<"jsconv", "JS", "FEAT_JSCVT",
   "Enable Armv8.3-A JavaScript FP conversion instructions",
   [FeatureFPARMv8]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureFPAC : Extension<"fpac", "FPAC", "FEAT_FPAC",
   "Enable Armv8.3-A Pointer Authentication Faulting enhancement">;
 
+let AllowInAsmDirective = 0 in
 def FeatureCCIDX : Extension<"ccidx", "CCIDX", "FEAT_CCIDX",
   "Enable Armv8.3-A Extend of the CCSIDR number of sets">;
 
-let ArchExtKindSpelling = "AEK_FCMA", UserVisibleName = "fcma" in
+let ArchExtKindSpelling = "AEK_FCMA", UserVisibleName = "fcma",
+    AsmParserPrimaryName = "compnum" in
 def FeatureComplxNum : ExtensionWithMArch<"complxnum", "ComplxNum", "FEAT_FCMA",
   "Enable Armv8.3-A Floating-point complex number support",
   [FeatureNEON]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureNV : Extension<"nv", "NV", "FEAT_NV, FEAT_NV2",
   "Enable Armv8.4-A Nested Virtualization Enchancement">;
 
@@ -203,6 +223,7 @@ def FeatureNV : Extension<"nv", "NV", "FEAT_NV, FEAT_NV2",
 //  Armv8.4 Architecture Extensions
 //===----------------------------------------------------------------------===//
 
+let AllowInAsmDirective = 0 in
 def FeatureLSE2 : ExtensionWithMArch<"lse2", "LSE2", "FEAT_LSE2",
   "Enable Armv8.4-A Large System Extension 2 (LSE2) atomicity rules">;
 
@@ -212,18 +233,22 @@ def FeatureFP16FML : ExtensionWithMArch<"fp16fml", "FP16FML", "FEAT_FHM",
 def FeatureDotProd : ExtensionWithMArch<"dotprod", "DotProd", "FEAT_DotProd",
   "Enable dot product support", [FeatureNEON]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureMPAM : Extension<"mpam", "MPAM", "FEAT_MPAM",
   "Enable Armv8.4-A Memory system Partitioning and Monitoring extension">;
 
 def FeatureDIT : ExtensionWithMArch<"dit", "DIT", "FEAT_DIT",
   "Enable Armv8.4-A Data Independent Timing instructions">;
 
+let AllowInAsmDirective = 0 in
 def FeatureTRACEV8_4 : Extension<"tracev8.4", "TRACEV8_4", "FEAT_TRF",
   "Enable Armv8.4-A Trace extension">;
 
+let AllowInAsmDirective = 0 in
 def FeatureAM : Extension<"am", "AM", "FEAT_AMUv1",
   "Enable Armv8.4-A Activity Monitors extension">;
 
+let AllowInAsmDirective = 0 in
 def FeatureSEL2 : Extension<"sel2", "SEL2", "FEAT_SEL2",
   "Enable Armv8.4-A Secure Exception Level 2 extension">;
 
@@ -234,6 +259,7 @@ def FeatureTLB_RMI : Extension<"tlb-rmi", "TLB_RMI",
 def FeatureFlagM : ExtensionWithMArch<"flagm", "FlagM", "FEAT_FlagM",
   "Enable Armv8.4-A Flag Manipulation instructions">;
 
+let AllowInAsmDirective = 0 in
 def FeatureRCPC_IMMO : Extension<"rcpc-immo", "RCPC_IMMO", "FEAT_LRCPC2",
   "Enable Armv8.4-A RCPC instructions with Immediate Offsets",
   [FeatureRCPC]>;
@@ -242,9 +268,11 @@ def FeatureRCPC_IMMO : Extension<"rcpc-immo", "RCPC_IMMO", "FEAT_LRCPC2",
 //  Armv8.5 Architecture Extensions
 //===----------------------------------------------------------------------===//
 
+let AllowInAsmDirective = 0 in
 def FeatureAltFPCmp : Extension<"altnzcv", "AlternativeNZCV", "FEAT_FlagM2",
   "Enable alternative NZCV format for floating point comparisons", [FeatureFlagM]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureFRInt3264 : Extension<"fptoint", "FRInt3264", "FEAT_FRINTTS",
   "Enable FRInt[32|64][Z|X] instructions that round a floating-point number to "
   "an integer (in FP format) forcing it to fit into a 32- or 64-bit int",
@@ -271,7 +299,7 @@ def FeatureRandGen : ExtensionWithMArch<"rand", "RandGen", "FEAT_RNG",
 
 // NOTE: "memtag" means FEAT_MTE + FEAT_MTE2 for -march or
 // __attribute((target(...))), but only FEAT_MTE for FMV.
-let UserVisibleName = "memtag" in
+let UserVisibleName = "memtag", AsmParserPrimaryName = "mte" in
 def FeatureMTE : ExtensionWithMArch<"mte", "MTE", "FEAT_MTE, FEAT_MTE2",
   "Enable Memory Tagging Extension">;
 
@@ -282,13 +310,16 @@ def FeatureMTE : ExtensionWithMArch<"mte", "MTE", "FEAT_MTE, FEAT_MTE2",
 def FeatureBF16 : ExtensionWithMArch<"bf16", "BF16", "FEAT_BF16",
   "Enable BFloat16 Extension", [FeatureNEON]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureAMVS : Extension<"amvs", "AMVS", "FEAT_AMUv1p1",
   "Enable Armv8.6-A Activity Monitors Virtualization support",
   [FeatureAM]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureFineGrainedTraps : Extension<"fgt", "FineGrainedTraps", "FEAT_FGT",
   "Enable fine grained virtualization traps extension">;
 
+let AllowInAsmDirective = 0 in
 def FeatureEnhancedCounterVirtualization :
     Extension<"ecv", "EnhancedCounterVirtualization", "FEAT_ECV",
       "Enable enhanced counter virtualization extension">;
@@ -307,6 +338,7 @@ def FeatureLS64 : ExtensionWithMArch<"ls64", "LS64",
   "FEAT_LS64, FEAT_LS64_V, FEAT_LS64_ACCDATA",
   "Enable Armv8.7-A LD64B/ST64B Accelerator Extension">;
 
+let AllowInAsmDirective = 0 in
 def FeatureSPE_EEF : Extension<"spe-eef", "SPE_EEF", "FEAT_SPEv1p2",
   "Enable extra register in the Statistical Profiling Extension">;
 
@@ -320,6 +352,7 @@ def FeatureHBC : ExtensionWithMArch<"hbc", "HBC", "FEAT_HBC",
 def FeatureMOPS : ExtensionWithMArch<"mops", "MOPS", "FEAT_MOPS",
     "Enable Armv8.8-A memcpy and memset acceleration instructions">;
 
+let AllowInAsmDirective = 0 in
 def FeatureNMI : Extension<"nmi", "NMI", "FEAT_NMI, FEAT_GICv3_NMI",
   "Enable Armv8.8-A Non-maskable Interrupts">;
 
@@ -334,9 +367,11 @@ def FeatureRASv2 : ExtensionWithMArch<"rasv2", "RASv2", "FEAT_RASv2",
 def FeatureCSSC : ExtensionWithMArch<"cssc", "CSSC", "FEAT_CSSC",
   "Enable Common Short Sequence Compression (CSSC) instructions">;
 
+let AllowInAsmDirective = 0 in
 def FeatureCLRBHB : Extension<"clrbhb", "CLRBHB", "FEAT_CLRBHB",
   "Enable Clear BHB instruction">;
 
+let AllowInAsmDirective = 0 in
 def FeaturePRFM_SLC : Extension<"prfm-slc-target", "PRFM_SLC", "FEAT_PRFMSLC",
   "Enable SLC target for PRFM instruction">;
 
@@ -364,30 +399,36 @@ def FeatureSVEAES : ExtensionWithMArch<"sve-aes", "SVEAES",
   "FEAT_SVE_AES, FEAT_SVE_PMULL128",
   "Enable SVE AES and quadword SVE polynomial multiply instructions", [FeatureAES]>;
 
+let AsmParserExtraFeatures = [FeatureSVEAES] in
 def FeatureAliasSVE2AES : ExtensionWithMArch<"sve2-aes", "SVE2AES",
   "", "Shorthand for +sve2+sve-aes", [FeatureSVE2, FeatureSVEAES]>;
 
 def FeatureSVESM4 : ExtensionWithMArch<"sve-sm4", "SVESM4", "FEAT_SVE_SM4",
   "Enable SVE SM4 instructions", [FeatureSM4]>;
 
+let AsmParserExtraFeatures = [FeatureSVESM4] in
 def FeatureAliasSVE2SM4 : ExtensionWithMArch<"sve2-sm4", "SVE2SM4",
   "", "Shorthand for +sve2+sve-sm4", [FeatureSVE2, FeatureSVESM4]>;
 
 def FeatureSVESHA3 : ExtensionWithMArch<"sve-sha3", "SVESHA3", "FEAT_SVE_SHA3",
   "Enable SVE SHA3 instructions", [FeatureSHA3]>;
 
+let AsmParserExtraFeatures = [FeatureSVESHA3] in
 def FeatureAliasSVE2SHA3 : ExtensionWithMArch<"sve2-sha3", "SVE2SHA3",
   "", "Shorthand for +sve2+sve-sha3", [FeatureSVE2, FeatureSVESHA3]>;
 
 def FeatureSVEBitPerm : ExtensionWithMArch<"sve-bitperm", "SVEBitPerm",
   "FEAT_SVE_BitPerm",  "Enable bit permutation SVE2 instructions">;
 
+let AsmParserExtraFeatures = [FeatureSVEBitPerm, FeatureSVE2] in
 def FeatureAliasSVE2BitPerm : ExtensionWithMArch<"sve2-bitperm", "SVE2BitPerm",
   "",  "Shorthand for +sve2+sve-bitperm", [FeatureSVE2, FeatureSVEBitPerm]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureTRBE : Extension<"trbe", "TRBE", "FEAT_TRBE",
   "Enable Trace Buffer Extension">;
 
+let AllowInAsmDirective = 0 in
 def FeatureETE : Extension<"ete", "ETE", "FEAT_ETE",
   "Enable Embedded Trace Extension", [FeatureTRBE]>;
 
@@ -450,6 +491,7 @@ def FeatureSMEF16F16 : ExtensionWithMArch<"sme-f16f16", "SMEF16F16", "FEAT_SME_F
 def FeatureSME2p1 : ExtensionWithMArch<"sme2p1", "SME2p1", "FEAT_SME2p1",
   "Enable Scalable Matrix Extension 2.1 instructions", [FeatureSME2]>;
 
+let AllowInAsmDirective = 0 in
 def FeatureCHK : Extension<"chk", "CHK", "FEAT_CHK",
   "Enable Armv8.0-A Check Feature Status Extension">;
 

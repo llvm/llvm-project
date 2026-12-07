@@ -3682,10 +3682,10 @@ static void setRequiredFeatureString(FeatureBitset FBS, std::string &Str) {
     Str += "ARMv8r";
   else {
     SmallVector<StringRef, 2> ExtMatches;
-    for (const auto& Ext : ExtensionMap) {
+    for (const auto &Ext : ExtensionMap) {
       // Use & in case multiple features are enabled
-      if ((FBS & Ext.Features) != FeatureBitset())
-        ExtMatches.push_back(Ext.Name);
+      if ((FBS & Ext.value().Features) != FeatureBitset())
+        ExtMatches.push_back(Ext.name());
     }
     Str += !ExtMatches.empty() ? llvm::join(ExtMatches, ", ") : "(unknown)";
   }
@@ -7191,16 +7191,16 @@ bool AArch64AsmParser::parseDirectiveArch(SMLoc L) {
     bool EnableFeature = !Name.consume_front_insensitive("no");
 
     auto It = llvm::find_if(ExtensionMap, [&Name](const auto &Extension) {
-      return Extension.Name == Name && Extension.AllowInDirective;
+      return Extension.name() == Name && Extension.value().AllowInDirective;
     });
 
     if (It == std::end(ExtensionMap))
       return Error(CurLoc, "unsupported architectural extension: " + Name);
 
     if (EnableFeature)
-      STI.SetFeatureBitsTransitively(It->Features);
+      STI.SetFeatureBitsTransitively(It->value().Features);
     else
-      STI.ClearFeatureBitsTransitively(It->Features);
+      STI.ClearFeatureBitsTransitively(It->value().Features);
     CurLoc = incrementLoc(CurLoc, Name.size());
   }
   FeatureBitset Features = ComputeAvailableFeatures(STI.getFeatureBits());
@@ -7228,7 +7228,7 @@ bool AArch64AsmParser::parseDirectiveArchExtension(SMLoc L) {
   }
 
   auto It = llvm::find_if(ExtensionMap, [&Name](const auto &Extension) {
-    return Extension.Name == Name && Extension.AllowInDirective;
+    return Extension.name() == Name && Extension.value().AllowInDirective;
   });
 
   if (It == std::end(ExtensionMap))
@@ -7236,9 +7236,9 @@ bool AArch64AsmParser::parseDirectiveArchExtension(SMLoc L) {
 
   MCSubtargetInfo &STI = copySTI();
   if (EnableFeature)
-    STI.SetFeatureBitsTransitively(It->Features);
+    STI.SetFeatureBitsTransitively(It->value().Features);
   else
-    STI.ClearFeatureBitsTransitively(It->Features);
+    STI.ClearFeatureBitsTransitively(It->value().Features);
   FeatureBitset Features = ComputeAvailableFeatures(STI.getFeatureBits());
   setAvailableFeatures(Features);
 
@@ -7280,16 +7280,16 @@ bool AArch64AsmParser::parseDirectiveCPU(SMLoc L) {
     bool EnableFeature = !Name.consume_front_insensitive("no");
 
     auto It = llvm::find_if(ExtensionMap, [&Name](const auto &Extension) {
-      return Extension.Name == Name && Extension.AllowInDirective;
+      return Extension.name() == Name && Extension.value().AllowInDirective;
     });
 
     if (It == std::end(ExtensionMap))
       return Error(CurLoc, "unsupported architectural extension: " + Name);
 
     if (EnableFeature)
-      STI.SetFeatureBitsTransitively(It->Features);
+      STI.SetFeatureBitsTransitively(It->value().Features);
     else
-      STI.ClearFeatureBitsTransitively(It->Features);
+      STI.ClearFeatureBitsTransitively(It->value().Features);
     CurLoc = incrementLoc(CurLoc, Name.size());
   }
   FeatureBitset Features = ComputeAvailableFeatures(STI.getFeatureBits());
