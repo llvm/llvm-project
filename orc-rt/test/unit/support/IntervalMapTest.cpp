@@ -187,6 +187,50 @@ TEST(IntervalMapTest, EraseSplittingBoth) {
   EXPECT_EQ(std::next(M.begin())->first.second, 10U);
 }
 
+TEST(IntervalMapTest, Size) {
+  // Check that size tracks the number of ranges through coalescing inserts,
+  // splitting erases, and clear.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M;
+
+  EXPECT_EQ(M.size(), 0U);
+
+  M.insert(7, 8, 42);
+  EXPECT_EQ(M.size(), 1U);
+
+  // Disjoint range adds one.
+  M.insert(9, 10, 42);
+  EXPECT_EQ(M.size(), 2U);
+
+  // Coalescing both sides merges three ranges into one.
+  M.insert(8, 9, 42);
+  EXPECT_EQ(M.size(), 1U);
+
+  // Adjacent range with a different value doesn't coalesce.
+  M.insert(10, 11, 7);
+  EXPECT_EQ(M.size(), 2U);
+
+  // Interior erase splits one range into two.
+  M.erase(8, 9);
+  EXPECT_EQ(M.size(), 3U);
+
+  // Erasing a whole range removes it.
+  M.erase(10, 11);
+  EXPECT_EQ(M.size(), 2U);
+
+  M.clear();
+  EXPECT_EQ(M.size(), 0U);
+}
+
+TEST(IntervalMapTest, SizeNonCoalescing) {
+  // Check that adjacent ranges with equal values are counted separately when
+  // coalescing is disabled.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Disabled> M;
+
+  M.insert(7, 8, 42);
+  M.insert(8, 9, 42);
+  EXPECT_EQ(M.size(), 2U);
+}
+
 TEST(IntervalMapTest, NonCoalescingMapPermitsNonComparableKeys) {
   // Test that values that can't be equality-compared are still usable when
   // coalescing is disabled and behave as expected.

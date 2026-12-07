@@ -120,6 +120,24 @@ TEST(IntervalSetTest, EraseSplittingBoth) {
   EXPECT_EQ(std::next(S.begin())->second, 10U);
 }
 
+TEST(IntervalSetTest, Size) {
+  // Check that size forwards to the underlying map. Coalescing and splitting
+  // cases are covered by the IntervalMap::size tests.
+  IntervalSet<unsigned, IntervalCoalescing::Enabled> S;
+
+  EXPECT_EQ(S.size(), 0U);
+
+  S.insert(7, 8);
+  S.insert(9, 10);
+  EXPECT_EQ(S.size(), 2U);
+
+  S.insert(8, 9);
+  EXPECT_EQ(S.size(), 1U);
+
+  S.clear();
+  EXPECT_EQ(S.size(), 0U);
+}
+
 TEST(IntervalSetTest, Overlaps) {
   // Check that overlaps forwards to the underlying map. Edge cases are
   // covered by the IntervalMap::overlaps tests.
