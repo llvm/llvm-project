@@ -150,28 +150,28 @@ define void @two_struct_types(ptr %dst, ptr %src) {
 ; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]]
 ; CHECK-NEXT:    ret void
 ;
-  %x0 = load i32, ptr %src, align 4, !tbaa !3
-  %y0 = load i32, ptr %dst, align 4, !tbaa !3
+  %x0 = load i32, ptr %src, align 4, !tbaa !17
+  %y0 = load i32, ptr %dst, align 4, !tbaa !17
   %z0 = add i32 %y0, %x0
-  store i32 %z0, ptr %dst, align 4, !tbaa !3
+  store i32 %z0, ptr %dst, align 4, !tbaa !17
   %s1 = getelementptr inbounds nuw i8, ptr %src, i64 4
   %d1 = getelementptr inbounds nuw i8, ptr %dst, i64 4
-  %x1 = load i32, ptr %s1, align 4, !tbaa !4
-  %y1 = load i32, ptr %d1, align 4, !tbaa !4
+  %x1 = load i32, ptr %s1, align 4, !tbaa !18
+  %y1 = load i32, ptr %d1, align 4, !tbaa !18
   %z1 = add i32 %y1, %x1
-  store i32 %z1, ptr %d1, align 4, !tbaa !4
+  store i32 %z1, ptr %d1, align 4, !tbaa !18
   %s2 = getelementptr inbounds nuw i8, ptr %src, i64 8
   %d2 = getelementptr inbounds nuw i8, ptr %dst, i64 8
-  %x2 = load i32, ptr %s2, align 4, !tbaa !15
-  %y2 = load i32, ptr %d2, align 4, !tbaa !15
+  %x2 = load i32, ptr %s2, align 4, !tbaa !5
+  %y2 = load i32, ptr %d2, align 4, !tbaa !5
   %z2 = add i32 %y2, %x2
-  store i32 %z2, ptr %d2, align 4, !tbaa !15
+  store i32 %z2, ptr %d2, align 4, !tbaa !5
   %s3 = getelementptr inbounds nuw i8, ptr %src, i64 12
   %d3 = getelementptr inbounds nuw i8, ptr %dst, i64 12
-  %x3 = load i32, ptr %s3, align 4, !tbaa !16
-  %y3 = load i32, ptr %d3, align 4, !tbaa !16
+  %x3 = load i32, ptr %s3, align 4, !tbaa !6
+  %y3 = load i32, ptr %d3, align 4, !tbaa !6
   %z3 = add i32 %y3, %x3
-  store i32 %z3, ptr %d3, align 4, !tbaa !16
+  store i32 %z3, ptr %d3, align 4, !tbaa !6
   ret void
 }
 
@@ -188,7 +188,7 @@ define void @scalar_tag(ptr %dst) {
   %d2 = getelementptr inbounds nuw i8, ptr %dst, i64 8
   store i32 3, ptr %d2, align 4, !tbaa !5
   %d3 = getelementptr inbounds nuw i8, ptr %dst, i64 12
-  store i32 4, ptr %d3, align 4, !tbaa !17
+  store i32 4, ptr %d3, align 4, !tbaa !21
   ret void
 }
 
@@ -199,13 +199,13 @@ define void @two_roots(ptr %dst) {
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[DST]], align 4
 ; CHECK-NEXT:    ret void
 ;
-  store i32 1, ptr %dst, align 4, !tbaa !21
+  store i32 1, ptr %dst, align 4, !tbaa !17
   %d1 = getelementptr inbounds nuw i8, ptr %dst, i64 4
-  store i32 2, ptr %d1, align 4, !tbaa !22
+  store i32 2, ptr %d1, align 4, !tbaa !18
   %d2 = getelementptr inbounds nuw i8, ptr %dst, i64 8
-  store i32 3, ptr %d2, align 4, !tbaa !23
+  store i32 3, ptr %d2, align 4, !tbaa !19
   %d3 = getelementptr inbounds nuw i8, ptr %dst, i64 12
-  store i32 4, ptr %d3, align 4, !tbaa !24
+  store i32 4, ptr %d3, align 4, !tbaa !20
   ret void
 }
 
@@ -251,18 +251,18 @@ define void @wide_field_offset(ptr %dst) {
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[DST]], align 4, !tbaa [[INT_TBAA8:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
-  store i32 1, ptr %dst, align 4, !tbaa !27
+  store i32 1, ptr %dst, align 4, !tbaa !23
   %d1 = getelementptr i32, ptr %dst, i64 1
-  store i32 2, ptr %d1, align 4, !tbaa !27
+  store i32 2, ptr %d1, align 4, !tbaa !23
   %d2 = getelementptr i32, ptr %dst, i64 2
-  store i32 3, ptr %d2, align 4, !tbaa !27
+  store i32 3, ptr %d2, align 4, !tbaa !23
   %d3 = getelementptr i32, ptr %dst, i64 3
-  store i32 4, ptr %d3, align 4, !tbaa !27
+  store i32 4, ptr %d3, align 4, !tbaa !23
   ret void
 }
 
 !0 = !{!"Simple C++ TBAA"}
-!1 = !{!"int", !0, i64 0}
+!1 = !{!"int", !0}
 !2 = !{!"S", !1, i64 0, !1, i64 4, !1, i64 8, !1, i64 12, !1, i64 16, !1, i64 20, !1, i64 24, !1, i64 28}
 !3 = !{!2, !1, i64 0}
 !4 = !{!2, !1, i64 4}
@@ -275,30 +275,25 @@ define void @wide_field_offset(ptr %dst) {
 !11 = !{!12}
 !12 = distinct !{!12, !13}
 !13 = distinct !{!13}
-!14 = !{!"T", !1, i64 0, !1, i64 4}
-!15 = !{!14, !1, i64 0}
-!16 = !{!14, !1, i64 4}
-!17 = !{!1, !1, i64 0}
-!18 = !{!"Other TBAA"}
-!19 = !{!"int", !18, i64 0}
-!20 = !{!"U", !1, i64 0, !1, i64 4, !19, i64 8, !19, i64 12}
-!21 = !{!20, !1, i64 0}
-!22 = !{!20, !1, i64 4}
-!23 = !{!20, !19, i64 8}
-!24 = !{!20, !19, i64 12}
-!25 = !{!"int", !0}
-!26 = !{!"Wide", !25, i128 0, !25, i128 18446744073709551616}
-!27 = !{!26, !25, i128 18446744073709551616}
+!14 = !{!"Other TBAA"}
+!15 = !{!"int", !14}
+!16 = !{!"U", !1, i64 0, !1, i64 4, !15, i64 8, !15, i64 12}
+!17 = !{!16, !1, i64 0}
+!18 = !{!16, !1, i64 4}
+!19 = !{!16, !15, i64 8}
+!20 = !{!16, !15, i64 12}
+!21 = !{!1, !1, i64 0}
+!22 = !{!"Wide", !1, i128 0, !1, i128 18446744073709551616}
+!23 = !{!22, !1, i128 18446744073709551616}
 ;.
 ; CHECK: [[INT_TBAA0]] = !{[[META1:![0-9]+]], [[META1]], i64 0}
-; CHECK: [[META1]] = !{!"int", [[META2:![0-9]+]], i64 0}
+; CHECK: [[META1]] = !{!"int", [[META2:![0-9]+]]}
 ; CHECK: [[META2]] = !{!"Simple C++ TBAA"}
 ; CHECK: [[INT_TBAA3]] = !{[[META4:![0-9]+]], [[META1]], i64 16}
 ; CHECK: [[META4]] = !{!"S", [[META1]], i64 0, [[META1]], i64 4, [[META1]], i64 8, [[META1]], i64 12, [[META1]], i64 16, [[META1]], i64 20, [[META1]], i64 24, [[META1]], i64 28}
 ; CHECK: [[META5]] = !{[[META6:![0-9]+]]}
 ; CHECK: [[META6]] = distinct !{[[META6]], [[META7:![0-9]+]]}
 ; CHECK: [[META7]] = distinct !{[[META7]], i1 false}
-; CHECK: [[INT_TBAA8]] = !{[[META9:![0-9]+]], [[META10:![0-9]+]], i128 18446744073709551616}
-; CHECK: [[META9]] = !{!"Wide", [[META10]], i128 0, [[META10]], i128 18446744073709551616}
-; CHECK: [[META10]] = !{!"int", [[META2]]}
+; CHECK: [[INT_TBAA8]] = !{[[META9:![0-9]+]], [[META1]], i128 18446744073709551616}
+; CHECK: [[META9]] = !{!"Wide", [[META1]], i128 0, [[META1]], i128 18446744073709551616}
 ;.
