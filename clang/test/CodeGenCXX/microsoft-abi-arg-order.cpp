@@ -93,7 +93,7 @@ void B::operator[](this B self, B i, B j) {
 // Parameter destruction is left to right.
 //
 // X86-CXX23-LABEL: define dso_local void @"??AB@@SAX_VU0@00@Z"
-// X86-CXX23:          (ptr inalloca([[argmem_b:<{ %struct.B, %struct.B, %struct.B }>]]) %0)
+// X86-CXX23:          (ptr inalloca([[argmem_b:<{ %struct.B, %struct.B, %struct.B }>]]) align 4 %0)
 // X86-CXX23: %[[self:[^ ]*]] = getelementptr inbounds nuw [[argmem_b]], ptr %0, i32 0, i32 0
 // X86-CXX23: %[[i:[^ ]*]] = getelementptr inbounds nuw [[argmem_b]], ptr %0, i32 0, i32 1
 // X86-CXX23: %[[j:[^ ]*]] = getelementptr inbounds nuw [[argmem_b]], ptr %0, i32 0, i32 2
@@ -124,7 +124,7 @@ void call_subscript() {
 // X86-CXX23: %[[idx2:[^ ]*]] = getelementptr inbounds nuw [[argmem_b]], ptr %[[argmem]], i32 0, i32 2
 // X86-CXX23: invoke x86_thiscallcc noundef ptr @"??0B@@QAE@H@Z"(ptr {{[^,]*}} %[[idx2]], i32 noundef 3)
 // X86-CXX23: to label %{{[^ ]+}} unwind label %[[IDX_CLEANUP:[^ ]+]]
-// X86-CXX23: call void @"??AB@@SAX_VU0@00@Z"(ptr inalloca([[argmem_b]]) %[[argmem]])
+// X86-CXX23: call void @"??AB@@SAX_VU0@00@Z"(ptr inalloca([[argmem_b]]) align 4 %[[argmem]])
 // X86-CXX23: ret void
 //
 // X86-CXX23: [[IDX_CLEANUP]]:
@@ -174,7 +174,7 @@ void call_operator() {
 // X86-CXX23: %[[arg1:[^ ]*]] = getelementptr inbounds nuw [[argmem_b]], ptr %[[argmem]], i32 0, i32 1
 // X86-CXX23: invoke x86_thiscallcc noundef ptr @"??0B@@QAE@H@Z"(ptr {{[^,]*}} %[[arg1]], i32 noundef 2)
 // X86-CXX23: to label %{{[^ ]+}} unwind label %[[ARG_CLEANUP:[^ ]+]]
-// X86-CXX23: call void @"??RB@@SAX_VU0@00@Z"(ptr inalloca([[argmem_b]]) %[[argmem]])
+// X86-CXX23: call void @"??RB@@SAX_VU0@00@Z"(ptr inalloca([[argmem_b]]) align 4 %[[argmem]])
 // X86-CXX23: ret void
 //
 // X86-CXX23: [[ARG_CLEANUP]]:
