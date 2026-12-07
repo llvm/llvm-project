@@ -64,11 +64,11 @@ Options
   their lifetime from the lambda object.
 
   This exemption is a heuristic. The closure object is copied into the frame
-  when the call operator is *invoked*, so the lambda object must still be alive
-  at that point. Code that keeps only a reference to the lambda and calls it
-  later, such as a coroutine that takes a forwarding reference ``F&&``, still
-  copies from a destroyed closure and is not made safe by an explicit object
-  parameter.
+  when the call operator is *invoked*, so the lambda object must still be
+  alive at that point. Code that keeps only a reference to the lambda and
+  calls it after the closure has been destroyed, such as a coroutine that
+  takes a forwarding reference ``F&&``, still copies from a destroyed closure
+  and is not made safe by an explicit object parameter.
 
   Default is `false`.
 
