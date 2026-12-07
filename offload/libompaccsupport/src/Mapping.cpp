@@ -296,29 +296,15 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
     uintptr_t TgtAllocBegin =
         (uintptr_t)Device.allocData(TgtPadding + Size, HstPtrBegin);
     uintptr_t TgtPtrBegin = TgtAllocBegin + TgtPadding;
+    HostDataToTargetTy *Entry =
+        insertMapping(HDTTMap, HstPtrBase, HstPtrBegin, Size, TgtAllocBegin,
+                      TgtPtrBegin, HasHoldModifier, HstPtrName);
+    if (!Entry)
+      return TargetPointerResultTy{};
     // Release the mapping table lock only after the entry is locked by
     // attaching it to TPR.
-    LR.TPR.setEntry(HDTTMap
-                        ->emplace(new HostDataToTargetTy(
-                            (uintptr_t)HstPtrBase, (uintptr_t)HstPtrBegin,
-                            (uintptr_t)HstPtrBegin + Size, TgtAllocBegin,
-                            TgtPtrBegin, HasHoldModifier, HstPtrName))
-                        .first->HDTT);
-    INFO(OMP_INFOTYPE_MAPPING_CHANGED, Device.DeviceID,
-         "Creating new map entry with HstPtrBase=" DPxMOD
-         ", HstPtrBegin=" DPxMOD ", TgtAllocBegin=" DPxMOD
-         ", TgtPtrBegin=" DPxMOD
-         ", Size=%ld, DynRefCount=%s, HoldRefCount=%s, Name=%s\n",
-         DPxPTR(HstPtrBase), DPxPTR(HstPtrBegin), DPxPTR(TgtAllocBegin),
-         DPxPTR(TgtPtrBegin), Size,
-         LR.TPR.getEntry()->dynRefCountToStr().c_str(),
-         LR.TPR.getEntry()->holdRefCountToStr().c_str(),
-         (HstPtrName) ? getNameFromMapping(HstPtrName).c_str() : "unknown");
+    LR.TPR.setEntry(Entry);
     LR.TPR.TargetPointer = (void *)TgtPtrBegin;
-
-    // Notify the plugin about the new mapping.
-    if (Device.notifyDataMapped(HstPtrBegin, Size))
-      return TargetPointerResultTy{};
   } else {
     // This entry is not present and we did not create a new entry for it.
     LR.TPR.Flags.IsPresent = false;
@@ -416,6 +402,33 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
   }
 
   return std::move(LR.TPR);
+}
+
+HostDataToTargetTy *
+MappingInfoTy::insertMapping(HDTTMapAccessorTy &HDTTMap, void *HstPtrBase,
+                             void *HstPtrBegin, int64_t Size,
+                             uintptr_t TgtAllocBegin, uintptr_t TgtPtrBegin,
+                             bool UseHoldRefCount, map_var_info_t HstPtrName) {
+  HostDataToTargetTy *Entry =
+      HDTTMap
+          ->emplace(new HostDataToTargetTy(
+              (uintptr_t)HstPtrBase, (uintptr_t)HstPtrBegin,
+              (uintptr_t)HstPtrBegin + Size, TgtAllocBegin, TgtPtrBegin,
+              UseHoldRefCount, HstPtrName))
+          .first->HDTT;
+  INFO(OMP_INFOTYPE_MAPPING_CHANGED, Device.DeviceID,
+       "Creating new map entry with HstPtrBase=" DPxMOD ", HstPtrBegin=" DPxMOD
+       ", TgtAllocBegin=" DPxMOD ", TgtPtrBegin=" DPxMOD
+       ", Size=%ld, DynRefCount=%s, HoldRefCount=%s, Name=%s\n",
+       DPxPTR(HstPtrBase), DPxPTR(HstPtrBegin), DPxPTR(TgtAllocBegin),
+       DPxPTR(TgtPtrBegin), Size, Entry->dynRefCountToStr().c_str(),
+       Entry->holdRefCountToStr().c_str(),
+       (HstPtrName) ? getNameFromMapping(HstPtrName).c_str() : "unknown");
+
+  // Notify the plugin about the new mapping.
+  if (Device.notifyDataMapped(HstPtrBegin, Size))
+    return nullptr;
+  return Entry;
 }
 
 TargetPointerResultTy MappingInfoTy::getTgtPtrBegin(

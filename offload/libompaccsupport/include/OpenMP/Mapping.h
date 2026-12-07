@@ -689,6 +689,19 @@ struct MappingInfoTy {
       bool ReleaseHDTTMap = true, StateInfoTy *StateInfo = nullptr,
       const ident_t *Loc = nullptr);
 
+  /// Publish device storage the caller has already obtained as the mapping of
+  /// \p Size bytes at \p HstPtrBegin, with a reference count of one on the
+  /// hold count if \p UseHoldRefCount and on the dynamic count otherwise, and
+  /// tell the plugin about it.  The caller must have established, under the
+  /// same accessor, that nothing is mapped there.  Returns the new entry,
+  /// unlocked, or null if the plugin refused it -- in which case the entry
+  /// stays in the map, as getTargetPointer has always left it.
+  HostDataToTargetTy *insertMapping(HDTTMapAccessorTy &HDTTMap,
+                                    void *HstPtrBase, void *HstPtrBegin,
+                                    int64_t Size, uintptr_t TgtAllocBegin,
+                                    uintptr_t TgtPtrBegin, bool UseHoldRefCount,
+                                    map_var_info_t HstPtrName);
+
   /// Return the target pointer for \p HstPtrBegin in \p HDTTMap. The accessor
   /// ensures exclusive access to the HDTT map.
   void *getTgtPtrBegin(HDTTMapAccessorTy &HDTTMap, void *HstPtrBegin,
