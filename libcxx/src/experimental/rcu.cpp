@@ -28,7 +28,7 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 // TODO: This is needed to work around #239927.
-#if defined(_WIN32)  && defined(_LIBCPP_COMPILER_CLANG_BASED) && _LIBCPP_CLANG_VER >= 2400
+#if defined(_WIN32) && defined(_LIBCPP_COMPILER_CLANG_BASED) && _LIBCPP_CLANG_VER >= 2400
 namespace __rcu_impl {
 #else
 namespace {
@@ -225,7 +225,7 @@ public:
 } // namespace
 
 // TODO: This is needed to work around #239927.
-#if defined(_WIN32)  && defined(_LIBCPP_COMPILER_CLANG_BASED) && _LIBCPP_CLANG_VER >= 2400
+#if defined(_WIN32) && defined(_LIBCPP_COMPILER_CLANG_BASED) && _LIBCPP_CLANG_VER >= 2400
 class rcu_domain::__impl : public __rcu_impl::rcu_domain_impl {};
 #else
 class rcu_domain::__impl : public rcu_domain_impl {};
