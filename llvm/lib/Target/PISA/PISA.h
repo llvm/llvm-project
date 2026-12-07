@@ -33,14 +33,14 @@ public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
 };
 
-ModulePass *createPISALegalizeCallsPass();
+ModulePass *createPISALegalizeCallsLegacyPass();
 
 class PISAVerifierPass : public RequiredPassInfoMixin<PISAVerifierPass> {
 public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
 };
 
-ModulePass *createPISAVerifierPass();
+ModulePass *createPISAVerifierLegacyPass();
 
 class PISAKernelByValArgsLoweringPass
     : public RequiredPassInfoMixin<PISAKernelByValArgsLoweringPass> {

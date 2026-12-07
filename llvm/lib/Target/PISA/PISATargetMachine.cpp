@@ -190,7 +190,7 @@ public:
 } // namespace
 
 void PISAPassConfig::addIRPasses() {
-  addPass(createPISAVerifierPass());
+  addPass(createPISAVerifierLegacyPass());
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation
@@ -202,7 +202,7 @@ void PISAPassConfig::addIRPasses() {
   addPass(createPISAPropagateNullPointersPass());
   addPass(createPISAKernelByValArgsLoweringLegacyPass());
   addPass(createPISAExpandIntrinsicsPass());
-  addPass(createPISALegalizeCallsPass());
+  addPass(createPISALegalizeCallsLegacyPass());
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addPass(createLoadStoreVectorizerPass());
