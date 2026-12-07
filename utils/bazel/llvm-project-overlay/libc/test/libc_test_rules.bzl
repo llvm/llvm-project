@@ -16,6 +16,15 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("//libc:libc_build_rules.bzl", "libc_common_copts", "libc_common_deps")
 load("//libc:libc_configure_options.bzl", "LIBC_CONFIGURE_OPTIONS")
 
+_TEST_COPTS = select({
+    # GCC only accepts the imaginary and __float128 literal suffixes the
+    # complex and float128 tests use (1.0i, 1.0fi, 1.0q) with GNU extensions
+    # enabled or with this flag. Mirrors
+    # libc/cmake/modules/LLVMLibCTestRules.cmake.
+    "@rules_cc//cc/compiler:gcc": ["-fext-numeric-literals"],
+    "//conditions:default": [],
+})
+
 _TEST_DEFINES = [
     "LIBC_TEST_SUBPROCESS_TESTS=1",
     "TARGET_SUPPORTS_CLOCK",
@@ -108,7 +117,7 @@ def libc_test(
         srcs = srcs,
         local_defines = local_defines + _TEST_DEFINES + LIBC_CONFIGURE_OPTIONS,
         deps = deps + libc_common_deps(),
-        copts = copts + libc_common_copts(),
+        copts = copts + libc_common_copts() + _TEST_COPTS,
         target_compatible_with = target_compatible_with,
         linkopts = linkopts,
         linkstatic = True,

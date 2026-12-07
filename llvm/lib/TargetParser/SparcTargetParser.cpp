@@ -12,8 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/SparcTargetParser.h"
+#include "BasicSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/TargetParser/TargetParser.h"
 
 #define GET_SUBTARGETFEATURES_ENUM
 #define GET_SUBTARGETFEATURES_KV

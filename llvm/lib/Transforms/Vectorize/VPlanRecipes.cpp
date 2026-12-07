@@ -1076,20 +1076,12 @@ Value *VPInstruction::generate(VPTransformState &State,
            "ExtractPenultimateElement");
     unsigned Offset =
         getOpcode() == VPInstruction::ExtractPenultimateElement ? 2 : 1;
-    Value *Res;
-    if (State.VF.isVector()) {
-      assert(Offset <= State.VF.getKnownMinValue() &&
-             "invalid offset to extract from");
-      // Extract lane VF - Offset from the operand.
-      Res = State.get(getOperand(0), VPLane::getLaneFromEnd(State.VF, Offset));
-    } else {
-      // TODO: Remove ExtractLastLane for scalar VFs.
-      assert(Offset <= 1 && "invalid offset to extract from");
-      Res = State.get(getOperand(0));
-    }
-    if (isa<ExtractElementInst>(Res))
-      Res->setName(Name);
-    return Res;
+    // Extracts from scalar operands are folded in VPlan.
+    assert(State.VF.isVector() && Offset <= State.VF.getKnownMinValue() &&
+           "invalid offset to extract from");
+    Value *Idx = VPLane::getLaneFromEnd(State.VF, Offset)
+                     .getAsRuntimeExpr(Builder, State.VF);
+    return Builder.CreateExtractElement(State.get(getOperand(0)), Idx, Name);
   }
   case VPInstruction::PtrAdd: {
     assert(GenerateSingleScalar && "Can only generate first lane for PtrAdd");
@@ -2947,12 +2939,6 @@ static void printRecurrenceKind(raw_ostream &OS, const RecurKind &Kind) {
   case RecurKind::FMaxNum:
     OS << "fmaxnum";
     break;
-  case RecurKind::FMinSelectNoFMF:
-    OS << "fmin-select-nofmf";
-    break;
-  case RecurKind::FMaxSelectNoFMF:
-    OS << "fmax-select-nofmf";
-    break;
   case RecurKind::FMinimum:
     OS << "fminimum";
     break;
@@ -4564,6 +4550,11 @@ InstructionCost VPBranchOnMaskRecipe::computeCost(ElementCount VF,
 
 void VPPredInstPHIRecipe::execute(VPTransformState &State) {
   llvm_unreachable("recipe must be removed when dissolving replicate region");
+}
+
+bool VPPredInstPHIRecipe::usesScalars(const VPValue *Op) const {
+  assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  return vputils::onlyScalarValuesUsed(this);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
