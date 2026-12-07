@@ -2106,9 +2106,8 @@ TEST_F(ScalarEvolutionsTest, SimplifyICmpOperands) {
   });
 }
 
-// An operand of a SCEV expression is a SCEVUse and may carry use-specific
-// no-wrap flags. Check that SCEV::print renders the operands as uses, so such a
-// flag is visible in the printout of the expression using it.
+// A compare of a umin with one of its operands is simplified when the umin
+// operand only differs from the compared value by a use flag.
 TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithFlaggedOperand) {
   LLVMContext C;
   SMDiagnostic Err;
@@ -2138,24 +2137,47 @@ TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithFlaggedOperand) {
     EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
     EXPECT_EQ(LHS.getPointer(), Z);
     EXPECT_EQ(RHS.getPointer(), E);
-
-    // The compared value only differs from the umin operand by a use flag on
-    // one of its operands.
-    const SCEV *NestedE = SE.getUDivExpr(E, Z);
-    const SCEV *FlaggedNestedE = SE.getUDivExpr(FlaggedE, Z);
-    ASSERT_NE(NestedE, FlaggedNestedE);
-    SmallVector<SCEVUse, 2> NestedOps = {X, FlaggedNestedE};
-    const SCEV *NestedUMin = SE.getUMinExpr(NestedOps);
-    ASSERT_TRUE(isa<SCEVUMinExpr>(NestedUMin));
-    Pred = ICmpInst::ICMP_ULT;
-    LHS = NestedUMin;
-    RHS = NestedE;
-    EXPECT_TRUE(SE.SimplifyICmpOperands(Pred, LHS, RHS));
-    EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
-    EXPECT_EQ(LHS.getPointer(), X);
   });
 }
 
+// Same as above, with the use flag on an operand of the umin operand.
+TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithNestedFlaggedOperand) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @foo(i32 %x, i32 %y, i32 %z) { "
+                          "  ret void "
+                          "} ",
+                          Err, C);
+
+  ASSERT_TRUE(M && "Could not parse module?");
+  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *X = SE.getSCEV(getArgByName(F, "x"));
+    const SCEV *Y = SE.getSCEV(getArgByName(F, "y"));
+    const SCEV *Z = SE.getSCEV(getArgByName(F, "z"));
+    const SCEV *E = SE.getAddExpr(X, Y);
+    SCEVUse FlaggedE(E, SCEV::FlagNUW);
+    const SCEV *NestedE = SE.getUDivExpr(E, Z);
+    const SCEV *FlaggedNestedE = SE.getUDivExpr(FlaggedE, Z);
+    ASSERT_NE(NestedE, FlaggedNestedE);
+    SmallVector<SCEVUse, 2> Ops = {X, FlaggedNestedE};
+    const SCEV *UMin = SE.getUMinExpr(Ops);
+    ASSERT_TRUE(isa<SCEVUMinExpr>(UMin));
+
+    CmpPredicate Pred = ICmpInst::ICMP_ULT;
+    SCEVUse LHS = UMin, RHS = NestedE;
+    EXPECT_TRUE(SE.SimplifyICmpOperands(Pred, LHS, RHS));
+    EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
+    EXPECT_EQ(LHS.getPointer(), X);
+    EXPECT_EQ(RHS.getPointer(), NestedE);
+  });
+}
+
+// An operand of a SCEV expression is a SCEVUse and may carry use-specific
+// no-wrap flags. Check that SCEV::print renders the operands as uses, so such a
+// flag is visible in the printout of the expression using it.
 TEST_F(ScalarEvolutionsTest, PrintUseFlagsOfOperands) {
   LLVMContext C;
   SMDiagnostic Err;
