@@ -101,7 +101,15 @@ public:
 };
 
 FunctionPass *createPISAOptimizeRedundantCopiesLegacyPass();
-FunctionPass *createPISAInsertLifetimeStart();
+
+class PISAInsertLifetimeStartPass
+    : public OptionalPassInfoMixin<PISAInsertLifetimeStartPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createPISAInsertLifetimeStartLegacyPass();
 
 class PISAMarkConvergentNoMergePass
     : public RequiredPassInfoMixin<PISAMarkConvergentNoMergePass> {
@@ -176,7 +184,7 @@ FunctionPass *createPISALayoutLegacyPass();
 void initializePISACacheHintSelectorLegacyPass(PassRegistry &);
 void initializePISAEmitIntrinsicsLegacyPass(PassRegistry &);
 void initializePISAExpandIntrinsicsLegacyPass(PassRegistry &);
-void initializePISAInsertLifetimeStartPass(PassRegistry &);
+void initializePISAInsertLifetimeStartLegacyPass(PassRegistry &);
 void initializePISAKernelByValArgsLoweringLegacyPass(PassRegistry &);
 void initializePISALegalizeCallsLegacyPass(PassRegistry &);
 void initializePISALegalizeSubregAccessLegacyPass(PassRegistry &);

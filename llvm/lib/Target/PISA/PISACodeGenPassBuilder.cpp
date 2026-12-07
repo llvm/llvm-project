@@ -173,9 +173,8 @@ void PISACodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   // The lifetime.start marker names a *post-coalescing* virtual register, so it
   // must run after Register Coalescer and PISAOptimizeRedundantCopies.
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add PISAInsertLifetimeStartPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(PISAInsertLifetimeStartPass(), PMW);
 }
 
 void PISACodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

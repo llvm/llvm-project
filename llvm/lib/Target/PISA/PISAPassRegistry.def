@@ -35,6 +35,8 @@ FUNCTION_PASS("pisa-layout", PISALayoutPass())
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
 MACHINE_FUNCTION_PASS("pisa-cache-hint-selector", PISACacheHintSelectorPass())
+MACHINE_FUNCTION_PASS("pisa-insert-lifetime-start",
+                      PISAInsertLifetimeStartPass())
 MACHINE_FUNCTION_PASS("pisa-legalize-predicates", PISALegalizePredicatesPass())
 MACHINE_FUNCTION_PASS("pisa-legalize-subreg-access",
                       PISALegalizeSubregAccessPass())

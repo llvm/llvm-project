@@ -62,7 +62,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAVerifierLegacyPass(PR);
   initializePISAOptimizeRedundantCopiesLegacyPass(PR);
   initializePISAOptimizeSubregAccessLegacyPass(PR);
-  initializePISAInsertLifetimeStartPass(PR);
+  initializePISAInsertLifetimeStartLegacyPass(PR);
   initializePISAMarkConvergentNoMergeLegacyPass(PR);
   initializePISAScopeSelectorLegacyPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
@@ -291,7 +291,7 @@ void PISAPassConfig::addPreEmitPass() {
   // The lifetime.start marker names a *post-coalescing* virtual register, so it
   // must run after Register Coalescer and PISAOptimizeRedundantCopies.
   if (getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPISAInsertLifetimeStart());
+    addPass(createPISAInsertLifetimeStartLegacyPass());
   TargetPassConfig::addPreEmitPass();
 }
 
