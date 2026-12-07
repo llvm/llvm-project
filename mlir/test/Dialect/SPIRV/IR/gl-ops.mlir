@@ -143,11 +143,39 @@ func.func @matrix_inverse_2x2(%matrix : !spirv.matrix<2 x vector<2xf32>>) -> () 
   return
 }
 
+func.func @matrix_inverse_f16(%matrix : !spirv.matrix<2 x vector<2xf16>>) -> () {
+  // CHECK: spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf16>>
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<2 x vector<2xf16>>
+  return
+}
+
+func.func @matrix_inverse_f64(%matrix : !spirv.matrix<2 x vector<2xf64>>) -> () {
+  // CHECK: spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf64>>
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<2 x vector<2xf64>>
+  return
+}
+
 // -----
 
 func.func @matrix_inverse_non_square(%matrix : !spirv.matrix<3 x vector<4xf32>>) -> () {
   // expected-error @+1 {{matrix must be square, got 3 columns and 4 rows}}
   %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<3 x vector<4xf32>>
+  return
+}
+
+// -----
+
+func.func @matrix_inverse_integer(%arg0 : i32) -> () {
+  // expected-error @+1 {{'spirv.GL.MatrixInverse' op operand #0 must be Matrix of 16/32/64-bit float values, but got 'i32'}}
+  %0 = spirv.GL.MatrixInverse %arg0 : i32
+  return
+}
+
+// -----
+
+func.func @matrix_inverse_result_type_mismatch(%matrix : !spirv.matrix<2 x vector<2xf32>>) -> () {
+  // expected-error @+1 {{'spirv.GL.MatrixInverse' op requires the same type for all operands and results}}
+  %0 = "spirv.GL.MatrixInverse"(%matrix) : (!spirv.matrix<2 x vector<2xf32>>) -> !spirv.matrix<2 x vector<2xf64>>
   return
 }
 
