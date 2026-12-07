@@ -15,6 +15,7 @@
 
 #include "LoongArchSubtarget.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
+#include "llvm/Target/LastSubtargetCache.h"
 #include <optional>
 
 namespace llvm {
@@ -23,6 +24,20 @@ class LoongArchTargetMachine : public CodeGenTargetMachineImpl {
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
   mutable StringMap<std::unique_ptr<LoongArchSubtarget>> SubtargetMap;
 
+  /// The attributes that select a subtarget.
+  struct SubtargetAttrs {
+    Attribute TargetCPU, TuneCPU, TargetFeatures;
+    StringRef TargetABI;
+
+    bool operator==(const SubtargetAttrs &RHS) const {
+      return TargetCPU == RHS.TargetCPU && TuneCPU == RHS.TuneCPU &&
+             TargetFeatures == RHS.TargetFeatures && TargetABI == RHS.TargetABI;
+    }
+
+    bool operator!=(const SubtargetAttrs &RHS) const { return !(*this == RHS); }
+  };
+  mutable LastSubtargetCache<LoongArchSubtarget, SubtargetAttrs> LastSubtarget;
+
 public:
   LoongArchTargetMachine(const Target &T, const Triple &TT, StringRef CPU,
                          StringRef FS, const TargetOptions &Options,
@@ -30,6 +45,9 @@ public:
                          std::optional<CodeModel::Model> CM, CodeGenOptLevel OL,
                          bool JIT);
   ~LoongArchTargetMachine() override;
+
+  /// Reset internal state.
+  void reset() override;
 
   TargetTransformInfo getTargetTransformInfo(const Function &F) const override;
   const LoongArchSubtarget *getSubtargetImpl(const Function &F) const override;
