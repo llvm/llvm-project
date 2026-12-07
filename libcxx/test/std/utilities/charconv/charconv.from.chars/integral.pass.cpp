@@ -253,23 +253,23 @@ TEST_CONSTEXPR_CXX23 bool test_wide() {
 }
 #endif
 
-#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 4139 && !TEST_HAS_FEATURE(memory_sanitizer)
 void test_wide_digit_count() {
-  using U = unsigned _BitInt(15241);
-  // 3^9616 fits in 15241 bits, but a float-based digit bound rounds down by one digit.
-  char text[9617];
+  using U = unsigned _BitInt(4139);
+  // 29^852 fits in 4139 bits, but a float-based digit bound rounds down by one digit.
+  char text[853];
   for (char& c : text)
     c = '0';
   text[0]    = '1';
   U expected = 1;
-  for (int i = 0; i != 9616; ++i)
-    expected *= 3;
+  for (int i = 0; i != 852; ++i)
+    expected *= 29;
   U value = 0x55;
-  auto r  = std::from_chars(text, text + sizeof(text), value, 3);
+  auto r  = std::from_chars(text, text + sizeof(text), value, 29);
   assert(r.ec == std::errc{} && r.ptr == text + sizeof(text) && value == expected);
   text[0] = '2';
   value   = 0x55;
-  r       = std::from_chars(text, text + sizeof(text), value, 3);
+  r       = std::from_chars(text, text + sizeof(text), value, 29);
   assert(r.ec == std::errc::result_out_of_range && r.ptr == text + sizeof(text) && value == U(0x55));
 }
 #endif
@@ -288,7 +288,7 @@ int main(int, char**) {
     static_assert(test());
 #endif
 
-#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 15241 && !TEST_HAS_FEATURE(memory_sanitizer)
+#if TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 4139 && !TEST_HAS_FEATURE(memory_sanitizer)
     test_wide_digit_count();
 #endif
 
