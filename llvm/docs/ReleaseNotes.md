@@ -556,8 +556,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Fixed a crash
   ([#214666](https://github.com/llvm/llvm-project/issues/214666),
   [#7622](https://github.com/llvm/llvm-project/issues/7622)) in SelectionDAG
-  when compiling fixed-length vectors or aggregates with more than 65535
-  elements.
+  when a node needed more than 65535 operands or results.
 * Fixed a crash
   ([#214750](https://github.com/llvm/llvm-project/issues/214750)) when
   compiling a function containing a static alloca of `(size_t)-1` bytes, whose
