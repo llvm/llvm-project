@@ -1274,9 +1274,12 @@ static int getInstructionID(struct InternalInstruction *insn,
     attrMask &= ~ATTR_ADSIZE;
   }
 
-  // Absolute jump and pushp/popp need special handling
+  // Absolute jump and pushp/popp need special handling. 0x50-0x5F is pushp/popp
+  // only if REX2.W is set. Otherwise it is a plain push/pop, which must not use
+  // the REX2 contexts because they ignore the operand-size prefix.
   if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE &&
-      (insn->opcode == 0xA1 || (insn->opcode & 0xf0) == 0x50))
+      (insn->opcode == 0xA1 || ((insn->opcode & 0xf0) == 0x50 &&
+                                wFromREX2(insn->rex2ExtensionPrefix[1]))))
     attrMask |= ATTR_REX2;
 
   if (insn->mode == MODE_16BIT) {
