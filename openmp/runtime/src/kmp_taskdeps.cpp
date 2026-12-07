@@ -578,6 +578,27 @@ static bool __kmp_filter_aliased_deps(kmp_int32 ndeps,
   return false;
 }
 
+#if OMP_TASKGRAPH_EXPERIMENTAL
+/// Mark a recorded taskgraph ready.
+//
+// The recorded tasks are not analysed yet, so all there is to do is release
+// the dependence lists the analysis will consume.
+
+kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
+                                kmp_taskdata_t *current_taskdata,
+                                kmp_taskgraph_record_t *taskgraph) {
+  kmp_info_t *thread = __kmp_threads[gtid];
+  kmp_taskgraph_node_t *nodes = taskgraph->record_map;
+
+  for (kmp_int32 i = 0; i < taskgraph->num_tasks; i++)
+    __kmp_thread_free(thread, nodes[i].dep_list);
+
+  KMP_ATOMIC_ST_REL(&taskgraph->status, KMP_TDG_READY);
+
+  return 0;
+}
+#endif
+
 #define NO_DEP_BARRIER (false)
 #define DEP_BARRIER (true)
 
