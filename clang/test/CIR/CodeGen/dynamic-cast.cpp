@@ -196,7 +196,6 @@ const Derived &const_ref_cast(const Base &b) {
 // OGCG:   call ptr @__dynamic_cast(ptr %{{.*}}, ptr @_ZTI4Base, ptr @_ZTI7Derived, i64 0)
 
 // The runtime function is known not to unwind, to return and to only read
-:xa
 // memory.
 // LLVM: attributes [[FN_ATTRS]] = { nounwind willreturn memory(read) }
 // LLVM: attributes [[CALL_ATTRS]] = { nounwind }
