@@ -228,7 +228,9 @@ struct PrintingPolicy {
   /// When true, don't print the template arguments of class template
   /// specializations that enclose the entity being printed, e.g. print
   /// `F::Inner` rather than `F<int, char>::Inner`. The template arguments of
-  /// the entity itself are not affected.
+  /// the entity itself are still printed, but this applies to the types named
+  /// inside them too, e.g. `Wrap<Outer<int>::Inner>` is printed as
+  /// `Wrap<Outer::Inner>`.
   LLVM_PREFERRED_TYPE(bool)
   unsigned SuppressTemplateArgsInScope : 1;
 
