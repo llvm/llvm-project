@@ -17,7 +17,9 @@
 #include "X86InstrInfo.h"
 #include "X86MachineFunctionInfo.h"
 #include "X86Subtarget.h"
+#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -46,6 +48,19 @@ public:
   bool runOnMachineFunction(MachineFunction &MF);
 
 private:
+  /// Physical registers that held the shape (row / column) operands of AMX
+  /// pseudos expanded in this function. The real instructions take the shape
+  /// from the tile configuration, so these operands are dropped on expansion.
+  SmallVector<Register, 8> AMXShapeRegs;
+
+  /// Remove operand \p OpIdx of an AMX pseudo, remembering its register if it
+  /// is a shape operand.
+  void removeAMXShapeOperand(MachineInstr &MI, unsigned OpIdx);
+
+  /// Erase move-immediates that only materialized AMX shapes and are dead now
+  /// that the shape operands are gone.
+  bool removeDeadAMXShapeDefs(MachineFunction &MF);
+
   void expandICallBranchFunnel(MachineBasicBlock *MBB,
                                MachineBasicBlock::iterator MBBI);
   void expandCALL_RVMARKER(MachineBasicBlock &MBB,
@@ -631,7 +646,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::ACE_PTILEMOVROWrteV:
   case X86::ACE_PTILEMOVROWrtiV: {
     for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     unsigned Opc;
     switch (Opcode) {
     case X86::PTILELOADDRSV:
@@ -714,7 +729,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTDPHF8PSV: {
     MI.untieRegOperand(4);
     for (unsigned i = 3; i > 0; --i)
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     unsigned Opc;
     switch (Opcode) {
       // clang-format off
@@ -745,7 +760,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTOP4BSUDtrrV: {
     MI.untieRegOperand(3);
     for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     unsigned Opc = 0;
     switch (Opcode) {
     case X86::PTOP2BF16PStrrV:
@@ -777,7 +792,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTOP4MXBSSPStrriV: {
     MI.untieRegOperand(4);
     for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     unsigned ImmVal = MI.getOperand(1).getImm();
     MI.removeOperand(1);
     unsigned Opc = 0;
@@ -811,7 +826,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTILEMOVROWtreV: {
     MI.untieRegOperand(3);
     for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     unsigned Opc;
     switch (Opcode) {
     default:
@@ -835,7 +850,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   }
   case X86::PTILESTOREDV: {
     for (int i = 1; i >= 0; --i)
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     MI.setDesc(TII->get(GET_EGPR_IF_ENABLED(X86::TILESTORED)));
     return true;
   }
@@ -843,7 +858,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTILEZEROV:
   case X86::ACE_PTILEZEROV: {
     for (int i = 2; i > 0; --i) // Remove row, col
-      MI.removeOperand(i);
+      removeAMXShapeOperand(MI, i);
     MI.setDesc(TII->get(X86::TILEZERO));
     return true;
   }
@@ -1078,6 +1093,58 @@ bool X86ExpandPseudoImpl::expandPseudosWhichAffectControlFlow(
   return false;
 }
 
+void X86ExpandPseudoImpl::removeAMXShapeOperand(MachineInstr &MI,
+                                                unsigned OpIdx) {
+  const MachineOperand &MO = MI.getOperand(OpIdx);
+  if (MO.isReg() && MO.getReg().isPhysical())
+    AMXShapeRegs.push_back(MO.getReg());
+  MI.removeOperand(OpIdx);
+}
+
+bool X86ExpandPseudoImpl::removeDeadAMXShapeDefs(MachineFunction &MF) {
+  if (AMXShapeRegs.empty())
+    return false;
+  // The shape uses were removed without updating the block live-in lists, so
+  // a shape register defined before a loop and used inside it still looks live
+  // across the edges. Recompute live-ins from scratch before trusting
+  // liveness: starting from the stale lists, a loop would keep the register
+  // live-in on its own back edge.
+  SmallVector<MachineBasicBlock *, 16> Blocks;
+  for (MachineBasicBlock &MBB : MF) {
+    MBB.clearLiveIns();
+    Blocks.push_back(&MBB);
+  }
+  fullyRecomputeLiveIns(Blocks);
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  LiveRegUnits LiveUnits(*TRI);
+  bool Changed = false;
+  for (MachineBasicBlock *MBB : post_order(&MF)) {
+    LiveUnits.clear();
+    LiveUnits.addLiveOuts(*MBB);
+    for (MachineInstr &MI : make_early_inc_range(reverse(*MBB))) {
+      if (MI.isDebugInstr())
+        continue;
+      if (MI.isMoveImmediate() && MI.getNumExplicitDefs() == 1 &&
+          MI.getOperand(0).isReg() &&
+          any_of(AMXShapeRegs,
+                 [&](Register R) {
+                   return TRI->regsOverlap(R, MI.getOperand(0).getReg());
+                 }) &&
+          MI.isDead(MRI, &LiveUnits)) {
+        MI.eraseFromParent();
+        Changed = true;
+        continue;
+      }
+      LiveUnits.stepBackward(MI);
+    }
+  }
+  if (Changed)
+    fullyRecomputeLiveIns(Blocks);
+  AMXShapeRegs.clear();
+  return Changed;
+}
+
 bool X86ExpandPseudoImpl::runOnMachineFunction(MachineFunction &MF) {
   STI = &MF.getSubtarget<X86Subtarget>();
   TII = STI->getInstrInfo();
@@ -1089,6 +1156,7 @@ bool X86ExpandPseudoImpl::runOnMachineFunction(MachineFunction &MF) {
 
   for (MachineBasicBlock &MBB : MF)
     Modified |= expandMBB(MBB);
+  Modified |= removeDeadAMXShapeDefs(MF);
   return Modified;
 }
 

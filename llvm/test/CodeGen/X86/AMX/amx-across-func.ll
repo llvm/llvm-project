@@ -43,7 +43,6 @@ define dso_local void @test_api(i16 signext %0, i16 signext %1) nounwind {
 ; CHECK-NEXT:    ldtilecfg (%rsp)
 ; CHECK-NEXT:    movl $buf, %eax
 ; CHECK-NEXT:    movl $32, %r14d
-; CHECK-NEXT:    movw $8, %r15w
 ; CHECK-NEXT:    tileloadd (%rax,%r14), %tmm1
 ; CHECK-NEXT:    movabsq $64, %rax
 ; CHECK-NEXT:    tilestored %tmm1, 1088(%rsp,%rax) # 1024-byte Folded Spill
@@ -84,7 +83,6 @@ define dso_local void @test_api(i16 signext %0, i16 signext %1) nounwind {
 ; IPRA-NEXT:    ldtilecfg {{[0-9]+}}(%rsp)
 ; IPRA-NEXT:    movl $buf, %eax
 ; IPRA-NEXT:    movl $32, %ecx
-; IPRA-NEXT:    movw $8, %dx
 ; IPRA-NEXT:    tileloadd (%rax,%rcx), %tmm0
 ; IPRA-NEXT:    movl $buf+1024, %eax
 ; IPRA-NEXT:    tileloadd (%rax,%rcx), %tmm1
@@ -122,11 +120,9 @@ define dso_local void @test_api(i16 signext %0, i16 signext %1) nounwind {
 ; O0-NEXT:    tileloadd (%rsi,%rdi), %tmm0
 ; O0-NEXT:    movl $64, %edi
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; O0-NEXT:    movw $8, %dx
 ; O0-NEXT:    tilestored %tmm0, (%rsi,%rdi)
 ; O0-NEXT:    movl $32, %esi
 ; O0-NEXT:    movl $buf+1024, %edx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    # implicit-def: $al
 ; O0-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; O0-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
@@ -134,7 +130,6 @@ define dso_local void @test_api(i16 signext %0, i16 signext %1) nounwind {
 ; O0-NEXT:    tileloadd (%rdx,%rsi), %tmm0
 ; O0-NEXT:    movl $64, %esi
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rdx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rdx,%rsi)
 ; O0-NEXT:    vzeroupper
 ; O0-NEXT:    callq foo
@@ -162,7 +157,6 @@ define dso_local void @test_api(i16 signext %0, i16 signext %1) nounwind {
 ; O0-NEXT:    tilestored %tmm0, 1024(%rsp,%rdx) # 1024-byte Folded Spill
 ; O0-NEXT:    movl $64, %r8d
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
-; O0-NEXT:    movw $8, %dx
 ; O0-NEXT:    # implicit-def: $al
 ; O0-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; O0-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
@@ -183,7 +177,6 @@ define dso_local void @test_api(i16 signext %0, i16 signext %1) nounwind {
 ; O0-NEXT:    movl $64, %edi
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rdx
 ; O0-NEXT:    tileloadd (%rdx,%rdi), %tmm0
-; O0-NEXT:    movw $8, %dx
 ; O0-NEXT:    movabsq $64, %rdi
 ; O0-NEXT:    tileloadd 1024(%rsp,%rdi), %tmm1 # 1024-byte Folded Reload
 ; O0-NEXT:    tdpbssd %tmm2, %tmm1, %tmm0
@@ -234,7 +227,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; CHECK-NEXT:    xorl %ebp, %ebp
 ; CHECK-NEXT:    movl $buf, %r14d
 ; CHECK-NEXT:    movl $32, %r15d
-; CHECK-NEXT:    movw $8, %r12w
 ; CHECK-NEXT:    movl $buf+2048, %r13d
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB2_2: # =>This Inner Loop Header: Depth=1
@@ -264,7 +256,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; CHECK-NEXT:    ldtilecfg (%rsp)
 ; CHECK-NEXT:    movl $32, %eax
 ; CHECK-NEXT:    movl $buf+1024, %ecx
-; CHECK-NEXT:    movw $8, %dx
 ; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm0
 ; CHECK-NEXT:    tilestored %tmm0, (%rcx,%rax)
 ; CHECK-NEXT:  .LBB2_5:
@@ -298,7 +289,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; IPRA-NEXT:    xorl %ecx, %ecx
 ; IPRA-NEXT:    movl $buf, %edx
 ; IPRA-NEXT:    movl $32, %esi
-; IPRA-NEXT:    movw $8, %di
 ; IPRA-NEXT:    movl $buf+2048, %r8d
 ; IPRA-NEXT:    .p2align 4
 ; IPRA-NEXT:  .LBB2_2: # =>This Inner Loop Header: Depth=1
@@ -321,7 +311,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; IPRA-NEXT:    callq foo
 ; IPRA-NEXT:    movl $32, %ecx
 ; IPRA-NEXT:    movl $buf+1024, %edx
-; IPRA-NEXT:    movw $8, %si
 ; IPRA-NEXT:    tileloadd (%rdx,%rcx), %tmm0
 ; IPRA-NEXT:    tilestored %tmm0, (%rdx,%rcx)
 ; IPRA-NEXT:  .LBB2_5:
@@ -370,7 +359,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; O0-NEXT:    tileloadd (%rcx,%rdx), %tmm0
 ; O0-NEXT:    movl $64, %edx
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rcx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rcx,%rdx)
 ; O0-NEXT:    callq foo
 ; O0-NEXT:    movl $64, %edx
@@ -383,7 +371,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; O0-NEXT:    tileloadd (%rcx,%rdx), %tmm0
 ; O0-NEXT:    movl $32, %edx
 ; O0-NEXT:    movl $buf+2048, %ecx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rcx,%rdx)
 ; O0-NEXT:    callq foo
 ; O0-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
@@ -405,7 +392,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; O0-NEXT:    tileloadd (%rcx,%rdx), %tmm0
 ; O0-NEXT:    movl $64, %edx
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rcx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rcx,%rdx)
 ; O0-NEXT:    movl $64, %edx
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rcx
@@ -417,7 +403,6 @@ define dso_local i32 @test_loop(i32 %0) nounwind {
 ; O0-NEXT:    tileloadd (%rcx,%rdx), %tmm0
 ; O0-NEXT:    movl $32, %edx
 ; O0-NEXT:    movl $buf+1024, %ecx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rcx,%rdx)
 ; O0-NEXT:    jmp .LBB2_7
 ; O0-NEXT:  .LBB2_5:
@@ -492,7 +477,6 @@ define dso_local void @test_loop2(i32 %0) nounwind {
 ; CHECK-NEXT:    movw $8, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movl $buf, %r14d
 ; CHECK-NEXT:    movl $32, %r15d
-; CHECK-NEXT:    movw $8, %bp
 ; CHECK-NEXT:    movl $buf+2048, %r12d
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB3_1: # =>This Inner Loop Header: Depth=1
@@ -533,7 +517,6 @@ define dso_local void @test_loop2(i32 %0) nounwind {
 ; IPRA-NEXT:    ldtilecfg {{[0-9]+}}(%rsp)
 ; IPRA-NEXT:    movl $buf, %eax
 ; IPRA-NEXT:    movl $32, %ecx
-; IPRA-NEXT:    movw $8, %dx
 ; IPRA-NEXT:    movl $buf+2048, %esi
 ; IPRA-NEXT:    .p2align 4
 ; IPRA-NEXT:  .LBB3_1: # =>This Inner Loop Header: Depth=1
@@ -584,7 +567,6 @@ define dso_local void @test_loop2(i32 %0) nounwind {
 ; O0-NEXT:    tileloadd (%rcx,%rdx), %tmm0
 ; O0-NEXT:    movl $64, %edx
 ; O0-NEXT:    leaq {{[0-9]+}}(%rsp), %rcx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rcx,%rdx)
 ; O0-NEXT:    callq foo
 ; O0-NEXT:    movl $64, %edx
@@ -597,7 +579,6 @@ define dso_local void @test_loop2(i32 %0) nounwind {
 ; O0-NEXT:    tileloadd (%rcx,%rdx), %tmm0
 ; O0-NEXT:    movl $32, %edx
 ; O0-NEXT:    movl $buf+2048, %ecx
-; O0-NEXT:    movw $8, %ax
 ; O0-NEXT:    tilestored %tmm0, (%rcx,%rdx)
 ; O0-NEXT:    callq foo
 ; O0-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload

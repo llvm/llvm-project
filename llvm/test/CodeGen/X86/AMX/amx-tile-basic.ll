@@ -14,7 +14,6 @@ define void @test_amx(ptr %pointer, ptr %base, i64 %stride) {
 ; CHECK-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movw $8, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $8, %ax
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    tileloadd (%rsi,%rdx), %tmm1
 ; CHECK-NEXT:    tileloadd (%rsi,%rdx), %tmm2
@@ -71,8 +70,6 @@ define void @PR90954(ptr %0, ptr %1, i32 %2) nounwind {
 ; CHECK-NEXT:    ldtilecfg {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    shll $4, %edx
 ; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    movw $64, %cx
-; CHECK-NEXT:    movw $16, %di
 ; CHECK-NEXT:    movb $1, %r8b
 ; CHECK-NEXT:    xorl %r9d, %r9d
 ; CHECK-NEXT:    xorl %r10d, %r10d
@@ -165,8 +162,6 @@ define void @multi_use() nounwind {
 ; CHECK-NEXT:    movb $16, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movw $64, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    movabsq $64, %rbp
 ; CHECK-NEXT:    tilestored %tmm0, 896(%rsp,%rbp) # 1024-byte Folded Spill

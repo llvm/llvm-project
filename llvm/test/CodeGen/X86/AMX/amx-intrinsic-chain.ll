@@ -19,8 +19,6 @@ define dso_local void @test_chain(ptr %A_mem, ptr %B_mem, ptr %C_mem) {
 ; CHECK-NEXT:    movw $64, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movl $64, %eax
-; CHECK-NEXT:    movw $64, %cx
-; CHECK-NEXT:    movw $16, %r8w
 ; CHECK-NEXT:    tileloadd (%rdi,%rax), %tmm0
 ; CHECK-NEXT:    addq $1024, %rdi # imm = 0x400
 ; CHECK-NEXT:    tileloadd (%rdi,%rax), %tmm1

@@ -34,11 +34,9 @@ define dso_local void @test_api(i32 %cond, i16 signext %row, i16 signext %col) n
 ; AVX512-NEXT:    tileloadd (%rsi,%rdi), %tmm0
 ; AVX512-NEXT:    movl $64, %edi
 ; AVX512-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    tilestored %tmm0, (%rsi,%rdi)
 ; AVX512-NEXT:    movl $buf, %esi
 ; AVX512-NEXT:    movl $32, %edi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    # implicit-def: $al
 ; AVX512-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
@@ -49,7 +47,6 @@ define dso_local void @test_api(i32 %cond, i16 signext %row, i16 signext %col) n
 ; AVX512-NEXT:    tileloadd (%rsi,%rdi), %tmm0
 ; AVX512-NEXT:    movl $64, %edi
 ; AVX512-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    tilestored %tmm0, (%rsi,%rdi)
 ; AVX512-NEXT:    movl $buf, %edx
 ; AVX512-NEXT:    movl $32, %esi
@@ -71,11 +68,9 @@ define dso_local void @test_api(i32 %cond, i16 signext %row, i16 signext %col) n
 ; AVX512-NEXT:    tileloadd (%rsi,%rdi), %tmm0
 ; AVX512-NEXT:    movl $64, %edi
 ; AVX512-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    tilestored %tmm0, (%rsi,%rdi)
 ; AVX512-NEXT:    movl $buf2, %esi
 ; AVX512-NEXT:    movl $32, %edi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    # implicit-def: $al
 ; AVX512-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
@@ -86,7 +81,6 @@ define dso_local void @test_api(i32 %cond, i16 signext %row, i16 signext %col) n
 ; AVX512-NEXT:    tileloadd (%rsi,%rdi), %tmm0
 ; AVX512-NEXT:    movl $64, %edi
 ; AVX512-NEXT:    leaq {{[0-9]+}}(%rsp), %rsi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    tilestored %tmm0, (%rsi,%rdi)
 ; AVX512-NEXT:    movl $buf2, %edx
 ; AVX512-NEXT:    movl $32, %esi
@@ -109,7 +103,6 @@ define dso_local void @test_api(i32 %cond, i16 signext %row, i16 signext %col) n
 ; AVX512-NEXT:    tilestored %tmm0, 1024(%rsp,%rdx) # 1024-byte Folded Spill
 ; AVX512-NEXT:    movl $64, %r8d
 ; AVX512-NEXT:    leaq {{[0-9]+}}(%rsp), %rdi
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    # implicit-def: $al
 ; AVX512-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
@@ -130,7 +123,6 @@ define dso_local void @test_api(i32 %cond, i16 signext %row, i16 signext %col) n
 ; AVX512-NEXT:    movl $64, %edi
 ; AVX512-NEXT:    leaq {{[0-9]+}}(%rsp), %rdx
 ; AVX512-NEXT:    tileloadd (%rdx,%rdi), %tmm0
-; AVX512-NEXT:    movw $8, %dx
 ; AVX512-NEXT:    movabsq $64, %rdi
 ; AVX512-NEXT:    tileloadd 1024(%rsp,%rdi), %tmm1 # 1024-byte Folded Reload
 ; AVX512-NEXT:    tdpbssd %tmm2, %tmm1, %tmm0
