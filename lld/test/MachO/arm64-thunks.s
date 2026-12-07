@@ -12,8 +12,8 @@
 ## Notes:
 ## 0x4000000 = 64 Mi = half the magnitude of the forward-branch range
 
-# RUN: rm -rf %t; mkdir %t
-# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %s -o %t/input.o
+# RUN: rm -rf %t; split-file %s %t
+# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %t/input.s -o %t/input.o
 ## Use --icf=safe_thunks to test that branch extension algo is compatible
 ## with safe_thunks ICF.
 # RUN: %lld -arch arm64 -dead_strip -lSystem -U _extern_sym -map %t/thunk.map -o %t/thunk %t/input.o --icf=safe_thunks
@@ -24,6 +24,19 @@
 # RUN: FileCheck %s --check-prefix=OBJC < %t/headers.txt
 
 # RUN: FileCheck %s --input-file %t/thunk.map --check-prefix=MAP
+
+## Verify deterministic thunk creation and redirection across multiple parallel
+## scan chunks (>256 input sections per batch).
+# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %t/parallel.s -o %t/parallel.o
+# RUN: %lld -arch arm64 -lSystem -no_adhoc_codesign -final_output out --threads=1 -o %t/parallel.1 %t/parallel.o
+# RUN: %lld -arch arm64 -lSystem -no_adhoc_codesign -final_output out --threads=4 -o %t/parallel.4 %t/parallel.o
+# RUN: cmp %t/parallel.1 %t/parallel.4
+# RUN: llvm-objdump --macho --syms %t/parallel.4 | FileCheck %s --check-prefix=PARALLEL
+
+# PARALLEL-DAG: _far_target_0.thunk.0
+# PARALLEL-DAG: _far_target_1.thunk.0
+# PARALLEL-DAG: ___nan.thunk.0
+# PARALLEL-DAG: _caller_0.thunk.0
 
 # OBJC: Sections:
 # OBJC: __text
@@ -236,6 +249,7 @@
 # CHECK: <_objc_msgSend$bar>:
 # CHECK: <_objc_msgSend$foo>:
 
+#--- input.s
 .section  __TEXT,__objc_methname,cstring_literals
 lselref1:
   .asciz  "foo"
@@ -417,3 +431,55 @@ _fold_func_high_addr:
   # dramatic memory usage and a huge linker map file
   .space 0x4000000, 'A'
   .byte 0
+
+#--- parallel.s
+.subsections_via_symbols
+.text
+
+.macro early_caller
+.globl _caller_\@
+.p2align 2
+_caller_\@:
+  bl _far_target_0
+  bl _far_target_1
+  bl ___nan
+  ret
+.endm
+
+.rept 300
+early_caller
+.endr
+
+.p2align 2
+_spacer:
+  .space 0x8000000
+
+.globl _far_target_0
+.p2align 2
+_far_target_0:
+  ret
+
+.globl _far_target_1
+.p2align 2
+_far_target_1:
+  ret
+
+.macro late_caller
+.globl _late_\@
+.p2align 2
+_late_\@:
+  bl _caller_0
+  bl ___nan
+  ret
+.endm
+
+.rept 300
+late_caller
+.endr
+
+.globl _main
+.p2align 2
+_main:
+  bl _caller_0
+  bl _far_target_0
+  ret
