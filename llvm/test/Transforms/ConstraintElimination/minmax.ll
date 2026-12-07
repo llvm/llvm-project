@@ -1076,6 +1076,36 @@ entry:
   ret i1 %r
 }
 
+define i1 @smin_coeff_trunc_or(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smin_coeff_trunc_or
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[XOK:%.*]] = icmp sle i64 [[X]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[XOK]])
+; CHECK-NEXT:    [[ZOK:%.*]] = icmp sle i64 [[Z]], 100
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ZOK]])
+; CHECK-NEXT:    [[YOK:%.*]] = icmp sge i64 [[Y]], 1
+; CHECK-NEXT:    call void @llvm.assume(i1 [[YOK]])
+; CHECK-NEXT:    [[A:%.*]] = mul nsw i64 [[X]], 1099511627776
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smin.i64(i64 [[A]], i64 [[Z]])
+; CHECK-NEXT:    [[D:%.*]] = mul nsw i64 [[M]], 1073741824
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %xok = icmp sle i64 %x, 4
+  call void @llvm.assume(i1 %xok)
+  %zok = icmp sle i64 %z, 100
+  call void @llvm.assume(i1 %zok)
+  %yok = icmp sge i64 %y, 1
+  call void @llvm.assume(i1 %yok)
+  %a = mul nsw i64 %x, 1099511627776 ; 2^40
+  %m = call i64 @llvm.smin.i64(i64 %a, i64 %z)
+  %d = mul nsw i64 %m, 1073741824 ; 2^30
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
 define i1 @smax_side_mul_coef_wraps(i64 %x, i64 %z, i64 %y) {
 ; CHECK-LABEL: define i1 @smax_side_mul_coef_wraps
 ; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
