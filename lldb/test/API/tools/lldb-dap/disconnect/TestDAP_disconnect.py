@@ -57,6 +57,7 @@ class TestDAP_disconnect(DAPTestCaseBase):
 
     @skipIfWindows
     @expectedFailureNetBSD
+    @skipIfDarwin  # https://github.com/llvm/llvm-project/issues/234890
     def test_attach(self):
         """
         This test attaches to a process that creates a file. We attach and disconnect
@@ -91,7 +92,7 @@ class TestDAP_disconnect(DAPTestCaseBase):
 
         # Verify the variable changed.
         wait_for_attach_var = top_frame.evaluate("wait_for_attach", context="hover")
-        self.assertEqual(wait_for_attach_var.result, "false")
+        self.assertEqual(wait_for_attach_var.body.result, "false")
 
         # Verify we receive the terminated event before the disconnect response.
         disconnect_resp = session.disconnect()

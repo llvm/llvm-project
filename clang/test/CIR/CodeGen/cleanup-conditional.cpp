@@ -255,7 +255,7 @@ int test_return_ternary(bool c) {
 // CIR:       %[[GET_B:.*]] = cir.call @_ZN1B3getEv(%[[TMPB]])
 // CIR:       cir.yield %[[GET_B]] : !s32i
 // CIR:     })
-// The result is stored to __retval inside the cleanup scope body.
+// The result is stored to the return slot inside the cleanup scope body.
 // CIR:     cir.store %{{.*}}, %{{.*}} : !s32i, !cir.ptr<!s32i>
 // CIR:     cir.yield
 // CIR:   } cleanup normal {
@@ -269,7 +269,7 @@ int test_return_ternary(bool c) {
 // CIR:     }
 // CIR:     cir.yield
 // CIR:   }
-// Value loaded from __retval and returned.
+// Value loaded from the return slot and returned.
 // CIR:   %[[RET:.*]] = cir.load %{{.*}} : !cir.ptr<!s32i>, !s32i
 // CIR:   cir.return %[[RET]] : !s32i
 
@@ -381,7 +381,6 @@ int test_false_positive_conditional(bool c) {
 // CIR:   }
 
 // LLVMCIR-LABEL: define dso_local noundef i32 @_Z31test_false_positive_conditionalb(
-// LLVMCIR:         %[[RETVAL:.*]] = alloca i32
 // LLVMCIR:         %[[TMP:.*]] = alloca %struct.S
 // LLVMCIR:         call void @_ZN1SC1Ev({{.*}} %[[TMP]])
 // LLVMCIR:         br label %[[BODY:.*]]
@@ -389,14 +388,12 @@ int test_false_positive_conditional(bool c) {
 // LLVMCIR:         %[[VAL:.*]] = call {{.*}} i32 @_ZN1S3getEv({{.*}} %[[TMP]])
 // LLVMCIR:         %[[CMP:.*]] = icmp ne i32 %[[VAL]], 0
 // LLVMCIR:         %[[SEL:.*]] = select i1 %[[CMP]], i32 1, i32 2
-// LLVMCIR:         store i32 %[[SEL]], ptr %[[RETVAL]]
 // LLVMCIR:         br label %[[DTOR:.*]]
 // LLVMCIR:       [[DTOR]]:
 // LLVMCIR:         call void @_ZN1SD1Ev({{.*}} %[[TMP]])
 // LLVMCIR:         br label %[[EXIT:.*]]
 // LLVMCIR:       [[EXIT]]:
-// LLVMCIR:         %[[RET:.*]] = load i32, ptr %[[RETVAL]]
-// LLVMCIR:         ret i32 %[[RET]]
+// LLVMCIR:         ret i32 %[[SEL]]
 
 // OGCG-LABEL: define dso_local noundef i32 @_Z31test_false_positive_conditionalb(
 // OGCG:         call void @_ZN1SC1Ev({{.*}} %[[TMP:.*]])
@@ -801,7 +798,7 @@ _Complex float test_complex_cond_cleanup(bool b, _Complex float x) {
 // CIR:     cir.yield
 // CIR:   }
 
-// LLVMCIR-LABEL: define dso_local {{.*}} <2 x float> @_Z25test_complex_cond_cleanupbCf(i1 noundef zeroext %{{.*}}, <2 x float> noundef %{{.*}})
+// LLVMCIR-LABEL: define dso_local {{.*}} <2 x float> @_Z25test_complex_cond_cleanupbCf(i1 noundef %{{.*}}, <2 x float> noundef %{{.*}})
 // LLVMCIR:         %[[TMP:.*]] = alloca %struct.CplxD
 // LLVMCIR:         %[[ACTIVE:.*]] = alloca i8
 // LLVMCIR:         br i1 %{{.*}}, label %[[TRUE_BR:.*]], label %[[FALSE_BR:.*]]
