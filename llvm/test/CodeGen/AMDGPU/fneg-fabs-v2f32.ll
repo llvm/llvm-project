@@ -299,3 +299,473 @@ bb:
   %neg = fneg <2 x float> %abs
   ret <2 x float> %neg
 }
+
+; Packed math instructions have no abs source modifier, so an fabs feeding one
+; has to be materialized with a real and per element. Scalarizing the packed
+; operation lets the abs fold back into a source modifier instead.
+
+define <2 x float> @fadd_fabs_v2f32(<2 x float> %x) {
+; GFX90A-SDAG-LABEL: fadd_fabs_v2f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v0, v0, |v0|
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v1, v1, |v1|
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fadd_fabs_v2f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v1
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v2, 0x7fffffff, v0
+; GFX90A-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[2:3]
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-SDAG-LABEL: fadd_fabs_v2f32:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v0, v0, |v0|
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v1, v1, |v1|
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: fadd_fabs_v2f32:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v1
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v2, 0x7fffffff, v0
+; GFX950-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[2:3]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fadd_fabs_v2f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v0, v0, |v0|
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v1, v1, |v1|
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fadd_fabs_v2f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v1
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v2, 0x7fffffff, v0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[2:3]
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  %r = fadd <2 x float> %x, %a
+  ret <2 x float> %r
+}
+
+define <2 x float> @fmul_fabs_v2f32(<2 x float> %x, <2 x float> %y) {
+; GFX90A-SDAG-LABEL: fmul_fabs_v2f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_mul_f32_e64 v0, v2, |v0|
+; GFX90A-SDAG-NEXT:    v_mul_f32_e64 v1, v3, |v1|
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fmul_fabs_v2f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX90A-GISEL-NEXT:    v_pk_mul_f32 v[0:1], v[2:3], v[0:1]
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-SDAG-LABEL: fmul_fabs_v2f32:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mul_f32_e64 v0, v2, |v0|
+; GFX950-SDAG-NEXT:    v_mul_f32_e64 v1, v3, |v1|
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: fmul_fabs_v2f32:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX950-GISEL-NEXT:    v_pk_mul_f32 v[0:1], v[2:3], v[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fmul_fabs_v2f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_mul_f32_e64 v0, v2, |v0|
+; GFX1250-SDAG-NEXT:    v_mul_f32_e64 v1, v3, |v1|
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fmul_fabs_v2f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[0:1], v[2:3], v[0:1]
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  %r = fmul <2 x float> %y, %a
+  ret <2 x float> %r
+}
+
+define <2 x float> @fma_fabs_v2f32(<2 x float> %x, <2 x float> %y, <2 x float> %z) {
+; GFX90A-SDAG-LABEL: fma_fabs_v2f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_fma_f32 v0, |v0|, v2, v4
+; GFX90A-SDAG-NEXT:    v_fma_f32 v1, |v1|, v3, v5
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fma_fabs_v2f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX90A-GISEL-NEXT:    v_pk_fma_f32 v[0:1], v[0:1], v[2:3], v[4:5]
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-SDAG-LABEL: fma_fabs_v2f32:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_fma_f32 v0, |v0|, v2, v4
+; GFX950-SDAG-NEXT:    v_fma_f32 v1, |v1|, v3, v5
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: fma_fabs_v2f32:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX950-GISEL-NEXT:    v_pk_fma_f32 v[0:1], v[0:1], v[2:3], v[4:5]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fma_fabs_v2f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_fma_f32 v0, |v0|, v2, v4
+; GFX1250-SDAG-NEXT:    v_fma_f32 v1, |v1|, v3, v5
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fma_fabs_v2f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[0:1], v[0:1], v[2:3], v[4:5]
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  %r = call <2 x float> @llvm.fma.v2f32(<2 x float> %a, <2 x float> %y, <2 x float> %z)
+  ret <2 x float> %r
+}
+
+define <2 x float> @fadd_fneg_fabs_v2f32(<2 x float> %x, <2 x float> %y) {
+; GFX90A-SDAG-LABEL: fadd_fneg_fabs_v2f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_sub_f32_e64 v0, v2, |v0|
+; GFX90A-SDAG-NEXT:    v_sub_f32_e64 v1, v3, |v1|
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fadd_fneg_fabs_v2f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX90A-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1] neg_lo:[0,1] neg_hi:[0,1]
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-SDAG-LABEL: fadd_fneg_fabs_v2f32:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_sub_f32_e64 v0, v2, |v0|
+; GFX950-SDAG-NEXT:    v_sub_f32_e64 v1, v3, |v1|
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: fadd_fneg_fabs_v2f32:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX950-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1] neg_lo:[0,1] neg_hi:[0,1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fadd_fneg_fabs_v2f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_sub_f32_e64 v0, v2, |v0|
+; GFX1250-SDAG-NEXT:    v_sub_f32_e64 v1, v3, |v1|
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fadd_fneg_fabs_v2f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1] neg_lo:[0,1] neg_hi:[0,1]
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  %n = fneg <2 x float> %a
+  %r = fadd <2 x float> %y, %n
+  ret <2 x float> %r
+}
+
+; Wider vectors are split down to the packed type first, so each half gets
+; unpacked as well.
+define <4 x float> @fadd_fabs_v4f32(<4 x float> %x) {
+; GFX90A-SDAG-LABEL: fadd_fabs_v4f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v0, v0, |v0|
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v1, v1, |v1|
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v2, v2, |v2|
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v3, v3, |v3|
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fadd_fabs_v4f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v1
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v4, 0x7fffffff, v0
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v3
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v6, 0x7fffffff, v2
+; GFX90A-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[4:5]
+; GFX90A-GISEL-NEXT:    v_pk_add_f32 v[2:3], v[2:3], v[6:7]
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-SDAG-LABEL: fadd_fabs_v4f32:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v0, v0, |v0|
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v1, v1, |v1|
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v2, v2, |v2|
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v3, v3, |v3|
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: fadd_fabs_v4f32:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v1
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v4, 0x7fffffff, v0
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v3
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v6, 0x7fffffff, v2
+; GFX950-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[4:5]
+; GFX950-GISEL-NEXT:    v_pk_add_f32 v[2:3], v[2:3], v[6:7]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fadd_fabs_v4f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v0, v0, |v0|
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v1, v1, |v1|
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v2, v2, |v2|
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v3, v3, |v3|
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fadd_fabs_v4f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v1
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v4, 0x7fffffff, v0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v3
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v6, 0x7fffffff, v2
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[4:5]
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[2:3], v[2:3], v[6:7]
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <4 x float> @llvm.fabs.v4f32(<4 x float> %x)
+  %r = fadd <4 x float> %x, %a
+  ret <4 x float> %r
+}
+
+; The shape the SLP vectorizer produces: scalar fabs gathered into a vector
+; operand of a packed add.
+define <2 x float> @fadd_build_vector_fabs_v2f32(float %x0, float %x1, <2 x float> %y) {
+; GFX90A-SDAG-LABEL: fadd_build_vector_fabs_v2f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v0, v2, |v0|
+; GFX90A-SDAG-NEXT:    v_add_f32_e64 v1, v3, |v1|
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fadd_build_vector_fabs_v2f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX90A-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX90A-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-SDAG-LABEL: fadd_build_vector_fabs_v2f32:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v0, v2, |v0|
+; GFX950-SDAG-NEXT:    v_add_f32_e64 v1, v3, |v1|
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: fadd_build_vector_fabs_v2f32:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX950-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX950-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fadd_build_vector_fabs_v2f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v0, v2, |v0|
+; GFX1250-SDAG-NEXT:    v_add_f32_e64 v1, v3, |v1|
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fadd_build_vector_fabs_v2f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %a0 = call float @llvm.fabs.f32(float %x0)
+  %a1 = call float @llvm.fabs.f32(float %x1)
+  %i0 = insertelement <2 x float> poison, float %a0, i32 0
+  %i1 = insertelement <2 x float> %i0, float %a1, i32 1
+  %r = fadd <2 x float> %y, %i1
+  ret <2 x float> %r
+}
+
+; Only one of the two elements is an fabs, so the and is needed either way and
+; the packed form is still the smaller encoding.
+define <2 x float> @fadd_build_vector_partial_fabs_v2f32(float %x0, float %x1, <2 x float> %y) {
+; GFX90A-LABEL: fadd_build_vector_partial_fabs_v2f32:
+; GFX90A:       ; %bb.0:
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX90A-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: fadd_build_vector_partial_fabs_v2f32:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX950-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fadd_build_vector_partial_fabs_v2f32:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %a0 = call float @llvm.fabs.f32(float %x0)
+  %i0 = insertelement <2 x float> poison, float %a0, i32 0
+  %i1 = insertelement <2 x float> %i0, float %x1, i32 1
+  %r = fadd <2 x float> %y, %i1
+  ret <2 x float> %r
+}
+
+; The abs has to be materialized for the second user anyway, so keep the
+; packed add.
+define <2 x float> @fadd_fabs_multi_use_v2f32(<2 x float> %x, <2 x float> %y, ptr addrspace(1) %out) {
+; GFX90A-LABEL: fadd_fabs_multi_use_v2f32:
+; GFX90A:       ; %bb.0:
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX90A-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX90A-NEXT:    global_store_dwordx2 v[4:5], v[0:1], off
+; GFX90A-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX90A-NEXT:    s_waitcnt vmcnt(0)
+; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: fadd_fabs_multi_use_v2f32:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v1
+; GFX950-NEXT:    v_and_b32_e32 v0, 0x7fffffff, v0
+; GFX950-NEXT:    global_store_dwordx2 v[4:5], v[0:1], off
+; GFX950-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[0:1]
+; GFX950-NEXT:    s_waitcnt vmcnt(0)
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fadd_fabs_multi_use_v2f32:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v1
+; GFX1250-NEXT:    v_and_b32_e32 v6, 0x7fffffff, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_pk_add_f32 v[0:1], v[2:3], v[6:7]
+; GFX1250-NEXT:    global_store_b64 v[4:5], v[6:7], off
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  store <2 x float> %a, ptr addrspace(1) %out
+  %r = fadd <2 x float> %y, %a
+  ret <2 x float> %r
+}
+
+; No fabs: must stay packed.
+define <2 x float> @fadd_v2f32(<2 x float> %x, <2 x float> %y) {
+; GFX90A-LABEL: fadd_v2f32:
+; GFX90A:       ; %bb.0:
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[2:3]
+; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: fadd_v2f32:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[2:3]
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fadd_v2f32:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[2:3]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %r = fadd <2 x float> %x, %y
+  ret <2 x float> %r
+}
+
+; A single and covers the whole packed f16 register, so unpacking would not
+; save anything.
+define <2 x half> @fadd_fabs_v2f16(<2 x half> %x) {
+; GFX90A-LABEL: fadd_fabs_v2f16:
+; GFX90A:       ; %bb.0:
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    v_and_b32_e32 v1, 0x7fff7fff, v0
+; GFX90A-NEXT:    v_pk_add_f16 v0, v0, v1
+; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: fadd_fabs_v2f16:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_and_b32_e32 v1, 0x7fff7fff, v0
+; GFX950-NEXT:    v_pk_add_f16 v0, v0, v1
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fadd_fabs_v2f16:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_and_b32_e32 v1, 0x7fff7fff, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_pk_add_f16 v0, v0, v1
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %a = call <2 x half> @llvm.fabs.v2f16(<2 x half> %x)
+  %r = fadd <2 x half> %x, %a
+  ret <2 x half> %r
+}

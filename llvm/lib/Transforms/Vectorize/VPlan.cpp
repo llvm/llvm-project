@@ -79,8 +79,9 @@ Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
   switch (LaneKind) {
   case VPLane::Kind::ScalableLast:
     // Lane = RuntimeVF - VF.getKnownMinValue() + Lane
-    return Builder.CreateSub(getRuntimeVF(Builder, Builder.getInt32Ty(), VF),
-                             Builder.getInt32(VF.getKnownMinValue() - Lane));
+    return Builder.CreateSub(
+        Builder.CreateElementCount(Builder.getInt32Ty(), VF),
+        Builder.getInt32(VF.getKnownMinValue() - Lane));
   case VPLane::Kind::First:
     return Builder.getInt64(Lane);
   }
@@ -512,8 +513,6 @@ void VPBasicBlock::executeRecipes(VPTransformState *State, BasicBlock *BB) {
   LLVM_DEBUG(dbgs() << "LV: vectorizing VPBB: " << getName()
                     << " in BB: " << BB->getName() << '\n');
 
-  State->CFG.PrevVPBB = this;
-
   for (VPRecipeBase &Recipe : Recipes) {
     State->setDebugLocFrom(Recipe.getDebugLoc());
     Recipe.execute(*State);
@@ -939,7 +938,6 @@ void VPlan::execute(VPTransformState *State) {
          "all region blocks must be dissolved before ::execute");
 
   // Initialize CFG state.
-  State->CFG.PrevVPBB = nullptr;
   State->CFG.ExitBB = State->CFG.PrevBB->getSingleSuccessor();
 
   // Update VPDominatorTree since VPBasicBlock may be removed after State was

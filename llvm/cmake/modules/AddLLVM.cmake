@@ -404,72 +404,31 @@ endfunction()
 
 if (NOT DEFINED LLVM_LINKER_DETECTED AND NOT WIN32)
   # Detect what linker we have here.
-  if(APPLE)
-    # Linkers with ld64-compatible flags.
-    set(version_flag "-Wl,-v")
-  else()
-    # Linkers with BFD ld-compatible flags.
-    set(version_flag "-Wl,--version")
-  endif()
+  if(CMAKE_C_COMPILER_LINKER_ID)
+    set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
+    message(STATUS "Linker detection: ${CMAKE_C_COMPILER_LINKER_ID}")
 
-  if (CMAKE_HOST_WIN32)
-    set(DEVNULL "NUL")
-  else()
-    set(DEVNULL "/dev/null")
-  endif()
-
-  if(LLVM_USE_LINKER)
-    set(command ${CMAKE_C_COMPILER} -fuse-ld=${LLVM_USE_LINKER} ${version_flag} -o ${DEVNULL})
-  else()
-    separate_arguments(flags UNIX_COMMAND "${CMAKE_EXE_LINKER_FLAGS}")
-    set(command ${CMAKE_C_COMPILER} ${flags} ${version_flag} -o ${DEVNULL})
-  endif()
-  execute_process(
-    COMMAND ${command}
-    OUTPUT_VARIABLE stdout
-    ERROR_VARIABLE stderr
-    )
-
-  if(APPLE)
-    if("${stderr}" MATCHES "PROGRAM:ld")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "AppleClang")
       set(LLVM_LINKER_IS_APPLE YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: Apple")
-    elseif("${stderr}" MATCHES "^LLD" OR
-           "${stdout}" MATCHES "^LLD")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU")
+      set(LLVM_LINKER_IS_GNULD YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNUgold")
+      set(LLVM_LINKER_IS_GOLD YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD")
       set(LLVM_LINKER_IS_LLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: lld")
-    else()
-      set(LLVM_LINKER_DETECTED NO CACHE INTERNAL "")
-      message(STATUS "Linker detection: unknown")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "MOLD")
+      set(LLVM_LINKER_IS_MOLD YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "Solaris")
+      set(LLVM_LINKER_IS_SOLARISLD YES CACHE INTERNAL "")
     endif()
   else()
-    if("${stdout}" MATCHES "^mold")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_MOLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: mold")
-    elseif("${stdout}" MATCHES "GNU gold")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_GOLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: GNU Gold")
-    elseif("${stdout}" MATCHES "^LLD")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_LLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: LLD")
-    elseif("${stdout}" MATCHES "GNU ld")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_GNULD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: GNU ld")
-    elseif("${stderr}" MATCHES "Solaris Link Editors" OR
-           "${stdout}" MATCHES "Solaris Link Editors")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_SOLARISLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: Solaris ld")
-    else()
-      set(LLVM_LINKER_DETECTED NO CACHE INTERNAL "")
-      message(STATUS "Linker detection: unknown")
-    endif()
+    set(LLVM_LINKER_DETECTED NO CACHE INTERNAL "")
+    message(STATUS "Linker detection: unknown")
   endif()
 
   if("${CMAKE_SYSTEM_NAME}" MATCHES "Darwin")
@@ -477,17 +436,6 @@ if (NOT DEFINED LLVM_LINKER_DETECTED AND NOT WIN32)
     # Linkers that support Darwin allow a setting to internalize all symbol exports,
     # aiding in reducing binary size and often is applicable for executables.
     check_linker_flag(C "-Wl,-no_exported_symbols" LLVM_LINKER_SUPPORTS_NO_EXPORTED_SYMBOLS)
-
-    if (NOT LLVM_USE_LINKER)
-      # Apple's linker complains about duplicate libraries, which CMake likes to do
-      # to support ELF platforms. To silence that warning, we can use
-      # -no_warn_duplicate_libraries, but only in versions of the linker that
-      # support that flag.
-      check_linker_flag(C "-Wl,-no_warn_duplicate_libraries" LLVM_LINKER_SUPPORTS_NO_WARN_DUPLICATE_LIBRARIES)
-    else()
-      set(LLVM_LINKER_SUPPORTS_NO_WARN_DUPLICATE_LIBRARIES OFF CACHE INTERNAL "")
-    endif()
-
   else()
     set(LLVM_LINKER_SUPPORTS_NO_EXPORTED_SYMBOLS OFF CACHE INTERNAL "")
   endif()
@@ -537,19 +485,9 @@ function(add_link_opts target_name)
     endif()
   endif()
 
-  if(LLVM_LINKER_SUPPORTS_NO_WARN_DUPLICATE_LIBRARIES)
-    target_link_options(${target_name} PRIVATE "LINKER:-no_warn_duplicate_libraries")
-  endif()
-
   if(ARG_SUPPORT_PLUGINS AND "${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
     target_link_options(${target_name} PRIVATE "LINKER:-brtl")
   endif()
-
-  # Check for existence of symbolic functions flag. Not supported
-  # by the older BFD linker (such as on some OpenBSD archs), the
-  # MinGW driver for LLD, and the Solaris native linker.
-  check_linker_flag(CXX "-Wl,-Bsymbolic-functions"
-                    LLVM_LINKER_SUPPORTS_B_SYMBOLIC_FUNCTIONS)
 endfunction(add_link_opts)
 
 # Set each output directory according to ${CMAKE_CONFIGURATION_TYPES}.
@@ -664,7 +602,7 @@ function(set_windows_version_resource_properties name resource_file)
   endif()
 
   if (NOT DEFINED ARG_VERSION_STRING)
-    if (${PACKAGE_VERSION})
+    if(DEFINED PACKAGE_VERSION AND NOT "${PACKAGE_VERSION}" STREQUAL "")
       set(ARG_VERSION_STRING ${PACKAGE_VERSION})
     else()
       set(ARG_VERSION_STRING 0)
