@@ -155,8 +155,7 @@ uint64_t MachOLayoutBuilder::layoutSegments() {
     uint64_t VMSize = 0;
     for (std::unique_ptr<Section> &Sec : LC.Sections) {
       uint32_t SectOffset;
-      if (SegmentVmSize == 0 && !IsObjectFile &&
-          Sec->OriginalOffset.value_or(0) > 0) {
+      if (SegmentVmSize == 0 && !IsObjectFile && Sec->hasValidOffset()) {
         // For segments with vmsize == 0, addresses might not be a reliable
         // source to compute offsets from; prefer relying on parsed file
         // offsets instead.
