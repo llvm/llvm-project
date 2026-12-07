@@ -35,6 +35,8 @@ FUNCTION_PASS("pisa-layout", PISALayoutPass())
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
 MACHINE_FUNCTION_PASS("pisa-legalize-predicates", PISALegalizePredicatesPass())
+MACHINE_FUNCTION_PASS("pisa-postlegalizer-combiner",
+                      PISAPostLegalizerCombinerPass())
 MACHINE_FUNCTION_PASS("pisa-prelegalizer-combiner",
                       PISAPreLegalizerCombinerPass())
 MACHINE_FUNCTION_PASS("pisa-replace-intrinsics", PISAReplaceIntrinsicsPass())

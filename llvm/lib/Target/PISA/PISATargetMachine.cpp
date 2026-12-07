@@ -54,7 +54,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAExpandIntrinsicsLegacyPass(PR);
   initializePISALegalizeSubregAccessPass(PR);
   initializePISAPreLegalizerCombinerLegacyPass(PR);
-  initializePISAPostLegalizerCombinerPass(PR);
+  initializePISAPostLegalizerCombinerLegacyPass(PR);
   initializePISALegalizePredicatesLegacyPass(PR);
   initializePISAReplaceIntrinsicsLegacyPass(PR);
   initializePISAPropagateNullPointersLegacyPass(PR);
@@ -242,7 +242,7 @@ bool PISAPassConfig::addLegalizeMachineIR() {
 void PISAPassConfig::addPreRegBankSelect() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(&MachineCSELegacyID);
-    addPass(createPISAPostLegalizerCombiner());
+    addPass(createPISAPostLegalizerCombinerLegacyPass());
   }
 }
 

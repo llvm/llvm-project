@@ -91,7 +91,15 @@ public:
 };
 
 FunctionPass *createPISAPreLegalizerCombinerLegacyPass();
-FunctionPass *createPISAPostLegalizerCombiner();
+
+class PISAPostLegalizerCombinerPass
+    : public RequiredPassInfoMixin<PISAPostLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createPISAPostLegalizerCombinerLegacyPass();
 
 class PISAReplaceIntrinsicsPass
     : public RequiredPassInfoMixin<PISAReplaceIntrinsicsPass> {
@@ -134,7 +142,7 @@ void initializePISAMarkConvergentNoMergePass(PassRegistry &);
 void initializePISAOptimizeRedundantCopiesPass(PassRegistry &);
 void initializePISAOptimizeSubregAccessPass(PassRegistry &);
 void initializePISALegalizePredicatesLegacyPass(PassRegistry &);
-void initializePISAPostLegalizerCombinerPass(PassRegistry &);
+void initializePISAPostLegalizerCombinerLegacyPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
 void initializePISAReplaceIntrinsicsLegacyPass(PassRegistry &);
