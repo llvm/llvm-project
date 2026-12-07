@@ -389,6 +389,7 @@ class SPIRVEmitIntrinsicsImpl
 
   bool runOnFunction(Function &F);
   bool postprocessTypes(Module &M);
+  FunctionType *getFunctionPointerElemType(Function *F);
   bool processFunctionPointers(Module &M);
   void parseFunDeclarations(Module &M);
   void useRoundingMode(ConstrainedFPIntrinsic *FPI, IRBuilder<> &B);
@@ -1128,7 +1129,7 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       maybeAssignPtrType(Ty, I, ElemTy, UnknownElemTypeI8);
   } else if (auto *Ref = dyn_cast<GlobalValue>(I)) {
     if (auto *Fn = dyn_cast<Function>(Ref)) {
-      Ty = SPIRV::getOriginalFunctionType(*Fn);
+      Ty = getFunctionPointerElemType(Fn);
       GR->addDeducedElementType(I, Ty);
     } else {
       Value *Op = Ref->getNumOperands() > 0 ? Ref->getOperand(0) : nullptr;
@@ -3844,15 +3845,16 @@ void SPIRVEmitIntrinsicsImpl::processParamTypes(Function *F, IRBuilder<> &B) {
   }
 }
 
-static FunctionType *getFunctionPointerElemType(Function *F,
-                                                SPIRVGlobalRegistry *GR) {
-  FunctionType *FTy = F->getFunctionType();
+FunctionType *SPIRVEmitIntrinsicsImpl::getFunctionPointerElemType(Function *F) {
+  FunctionType *FTy = SPIRV::getOriginalFunctionType(*F);
   bool IsNewFTy = false;
   SmallVector<Type *, 4> ArgTys;
   for (Argument &Arg : F->args()) {
-    Type *ArgTy = Arg.getType();
+    Type *ArgTy = FTy->getParamType(Arg.getArgNo());
     if (ArgTy->isPointerTy())
-      if (Type *ElemTy = GR->findDeducedElementType(&Arg)) {
+      if (Type *ElemTy = hasPointeeTypeAttr(&Arg)
+                             ? getPointeeTypeByAttr(&Arg)
+                             : GR->findDeducedElementType(&Arg)) {
         IsNewFTy = true;
         ArgTy = getTypedPointerWrapper(ElemTy, getPointerAddressSpace(ArgTy));
       }
@@ -3885,7 +3887,7 @@ bool SPIRVEmitIntrinsicsImpl::processFunctionPointers(Module &M) {
         continue;
       Type *FPElemTy = GR->findDeducedElementType(&F);
       if (!FPElemTy)
-        FPElemTy = getFunctionPointerElemType(&F, GR);
+        FPElemTy = getFunctionPointerElemType(&F);
       for (User *U : F.users()) {
         IntrinsicInst *II = dyn_cast<IntrinsicInst>(U);
         if (!II || II->arg_size() != 3 || II->getOperand(0) != &F)
