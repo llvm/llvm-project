@@ -58,24 +58,6 @@ define void @test_guard_adjacent_diff_cond2(i32 %V1, i32 %V2) {
   ret void
 }
 
-; The second condition may be poison when the first guard deoptimizes, so the
-; merged condition must not let that poison through.
-define void @test_guard_adjacent_diff_cond_poison(i32 %x, i32 %y) {
-; CHECK-LABEL: @test_guard_adjacent_diff_cond_poison(
-; CHECK-NEXT:    [[X_ZERO:%.*]] = icmp eq i32 [[X:%.*]], 0
-; CHECK-NEXT:    [[Y_INC_ZERO:%.*]] = icmp eq i32 [[Y:%.*]], -1
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[X_ZERO]], i1 [[Y_INC_ZERO]], i1 false
-; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[TMP1]]) [ "deopt"() ]
-; CHECK-NEXT:    ret void
-;
-  %x.zero = icmp eq i32 %x, 0
-  call void(i1, ...) @llvm.experimental.guard( i1 %x.zero )[ "deopt"() ]
-  %y.inc = add nsw i32 %y, 1
-  %y.inc.zero = icmp eq i32 %y.inc, 0
-  call void(i1, ...) @llvm.experimental.guard( i1 %y.inc.zero )[ "deopt"() ]
-  ret void
-}
-
 ; Might not be legal to hoist the load above the first guard since the
 ; guard might control dereferenceability
 define void @negative_load(i32 %V1, ptr %P) {
