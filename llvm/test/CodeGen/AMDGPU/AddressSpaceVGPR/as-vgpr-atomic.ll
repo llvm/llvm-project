@@ -125,20 +125,20 @@ define i8 @atomicrmw_add_i8(ptr addrspace(13) inreg %p, i8 %v) {
 ; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s0, 2
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s0, s0, 3
-; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v2, v0
-; GFX12-SDAG-NEXT:    v_mov_b16_e32 v1.l, v0.l
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v2, s0, 8
-; GFX12-SDAG-NEXT:    v_add_nc_u16 v1.l, v0.l, v1.l
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v2, v0
-; GFX12-SDAG-NEXT:    v_lshlrev_b32_e32 v1, s0, v1
-; GFX12-SDAG-NEXT:    s_lshl_b32 s0, 0xff, s0
+; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfi_b32 v1, s0, v1, v2
-; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v1
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v1, s0, v1
+; GFX12-SDAG-NEXT:    v_add_nc_u16 v0.l, v1.l, v0.l
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v2, v0
+; GFX12-SDAG-NEXT:    v_lshlrev_b32_e32 v0, s0, v0
+; GFX12-SDAG-NEXT:    s_lshl_b32 s0, 0xff, s0
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    v_bfi_b32 v2, s0, v0, v2
+; GFX12-SDAG-NEXT:    v_and_b16 v0.l, v1.l, 0xff
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v2
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-LABEL: atomicrmw_add_i8:

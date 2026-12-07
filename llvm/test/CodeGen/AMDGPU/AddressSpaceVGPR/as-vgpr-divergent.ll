@@ -228,10 +228,11 @@ define i32 @load_i8(ptr addrspace(13) %p) {
 ; GFX12-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_mov_b32 s1, s0
+; GFX12-SDAG-NEXT:    v_and_b32_e32 v1, 24, v1
 ; GFX12-SDAG-NEXT:  .LBB2_1: ; =>This Inner Loop Header: Depth=1
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_readfirstlane_b32 s2, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_sdst(0)
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_cmpx_eq_u32_e32 s2, v0
 ; GFX12-SDAG-NEXT:    s_mov_b32 m0, s2
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v2, v0
@@ -278,6 +279,7 @@ define i32 @load_i8(ptr addrspace(13) %p) {
 ; GFX942-SDAG:       ; %bb.0:
 ; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 3, v0
+; GFX942-SDAG-NEXT:    v_and_b32_e32 v1, 24, v1
 ; GFX942-SDAG-NEXT:    v_lshrrev_b32_e32 v0, 2, v0
 ; GFX942-SDAG-NEXT:    s_mov_b64 s[0:1], exec
 ; GFX942-SDAG-NEXT:  .LBB2_1: ; =>This Inner Loop Header: Depth=1

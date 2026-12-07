@@ -19,7 +19,7 @@ define i8 @load_i8(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 8
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-LABEL: load_i8:
@@ -53,6 +53,8 @@ define i32 @load_i8_zext(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s0, 2
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s0, s0, 3
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_and_b32 s0, s0, 24
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 8
@@ -91,8 +93,9 @@ define i32 @load_i16_sext(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s0, s0, 3
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_i32 v0, v0, s0, 16
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
+; GFX12-SDAG-NEXT:    v_bfe_i32 v0, v0, 0, 16
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-LABEL: load_i16_sext:
@@ -129,7 +132,9 @@ define i64 @load_i16_sext_i64(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_i32 v0, v0, s0, 16
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
+; GFX12-SDAG-NEXT:    v_bfe_i32 v0, v0, 0, 16
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -168,7 +173,7 @@ define half @load_f16(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 16
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-LABEL: load_f16:
@@ -204,7 +209,7 @@ define <2 x i8> @load_v2i8(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 16
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
 ; GFX12-SDAG-NEXT:    v_lshrrev_b16 v1.l, 8, v0.l
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -242,7 +247,7 @@ define <1 x half> @load_v1f16(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 16
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-LABEL: load_v1f16:
@@ -278,6 +283,8 @@ define i32 @load_i1_zext(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s0, 2
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s0, s0, 3
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_and_b32 s0, s0, 24
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 8
@@ -364,7 +371,7 @@ define <4 x i1> @load_v4i1(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 8
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
 ; GFX12-SDAG-NEXT:    v_lshrrev_b16 v0.h, 1, v0.l
 ; GFX12-SDAG-NEXT:    v_and_b16 v1.h, v0.l, 15
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
@@ -479,7 +486,7 @@ define i32 @load_i12_sext(ptr addrspace(13) inreg %p) {
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s0, 16
+; GFX12-SDAG-NEXT:    v_lshrrev_b32_e32 v0, s0, v0
 ; GFX12-SDAG-NEXT:    v_bfe_i32 v0, v0, 0, 12
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1260,6 +1267,7 @@ define i32 @load_store_load(ptr addrspace(13) inreg %p, ptr addrspace(13) inreg 
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s0, s0, 3
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_mov_b32 m0, s2
+; GFX12-SDAG-NEXT:    s_and_b32 s0, s0, 24
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s1, 2
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s1, s1, 3

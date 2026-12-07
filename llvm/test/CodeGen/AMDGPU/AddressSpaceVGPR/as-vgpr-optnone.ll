@@ -50,16 +50,16 @@ define i32 @load_i8_optnone(ptr addrspace(13) inreg %p) noinline optnone {
 ; GFX12-SDAG-NEXT:    s_mov_b32 s1, 3
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s1, s0, s1
+; GFX12-SDAG-NEXT:    s_mov_b32 s2, 31
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_and_b32 s1, s1, s2
 ; GFX12-SDAG-NEXT:    s_mov_b32 s2, 2
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s0, s2
 ; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v0, v0
-; GFX12-SDAG-NEXT:    s_mov_b32 s0, 8
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s1, s0
+; GFX12-SDAG-NEXT:    v_bfe_u32 v0, v0, s1, 8
 ; GFX12-SDAG-NEXT:    s_mov_b32 s0, 0xff
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-SDAG-NEXT:    v_and_b32_e64 v0, v0, s0
 ; GFX12-SDAG-NEXT:    v_and_b32_e64 v0, v0, s0
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -110,9 +110,10 @@ define void @store_i8_optnone(ptr addrspace(13) inreg %p, i8 %v) noinline optnon
 ; GFX12-SDAG-NEXT:    s_mov_b32 s0, 0xff
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_lshl_b32 s0, s0, s1
-; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v1, v0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-SDAG-NEXT:    v_bfi_b32 v0, s0, v0, v1
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v1, s0
+; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v2, v0
+; GFX12-SDAG-NEXT:    v_bfi_b32 v0, v1, v0, v2
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;

@@ -1105,17 +1105,18 @@ foreach rc = [VGPR_32, VReg_64, VReg_96, VReg_128, VReg_160, VReg_192,
 // stores to different bytes to be independent, and one access for
 // SIFixSGPRCopies, so that a divergent index puts the whole of it in one
 // waterfall loop. The custom inserter then expands it into the whole-dword
-// load and store of the same form and a V_BFI.
+// load and store of the same form and a V_BFI. Their memory operands name no IR
+// value, so later passes keep them in order with other accesses.
 let UseNamedOperandTable = 1, hasSideEffects = 0, mayLoad = 1, mayStore = 1,
     Uses = [M0, EXEC], usesCustomInserter = 1, VGPRAsMem = 1 in {
   def V_STORE_IDX_BITS
       : VPseudoInstSI<(outs),
-                      (ins VGPR_32:$data, i32imm:$offset, VSrc_b32:$mask)>,
+                      (ins VGPR_32:$data, i32imm:$offset, VGPR_32:$mask)>,
         VLdStIdxOpcodeInfo<32, 1, 0, 1>;
   let Defs = [M0] in
   def V_STORE_IDX_GPR_IDX_BITS
       : VPseudoInstSI<(outs), (ins VGPR_32:$data, SReg_32:$idx,
-                                   i32imm:$offset, VSrc_b32:$mask)>,
+                                   i32imm:$offset, VGPR_32:$mask)>,
         VLdStIdxOpcodeInfo<32, 1, 1, 1>;
 }
 

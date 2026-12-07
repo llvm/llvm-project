@@ -3631,9 +3631,10 @@ static void lowerSubDwordLoadVGPR(LegalizerHelper &Helper, GAnyLoad &Ld) {
          "only scalar extending loads are formed");
 
   const SubDwordPosition Pos = getSubDwordPosition(Helper, Ld);
+  MachineMemOperand *DwordMMO =
+      AMDGPU::getVGPRDwordMemOperand(B.getMF(), MMO.getFlags());
   Register Bits = B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {I32}, {Pos.Index})
-                      .addMemOperand(AMDGPU::getVGPRDwordMemOperand(
-                          B.getMF(), MMO.getFlags()))
+                      .addMemOperand(DwordMMO)
                       .getReg(0);
 
   // With a known offset the bits are shifted down and extended in registers,
@@ -3682,24 +3683,26 @@ static void lowerSubDwordStoreVGPR(LegalizerHelper &Helper, GStore &St) {
          "only scalar truncating stores are formed");
 
   const SubDwordPosition Pos = getSubDwordPosition(Helper, St);
+  MachineMemOperand *LoadMMO = AMDGPU::getVGPRDwordMemOperand(
+      MF, (MMO.getFlags() & ~MachineMemOperand::MOStore) |
+              MachineMemOperand::MOLoad);
   auto Dword = B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {I32}, {Pos.Index})
-                   .addMemOperand(AMDGPU::getVGPRDwordMemOperand(
-                       MF, (MMO.getFlags() & ~MachineMemOperand::MOStore) |
-                               MachineMemOperand::MOLoad));
+                   .addMemOperand(LoadMMO);
 
   // The value is shifted into place under a mask of its bits. Selection folds
   // the mask of a variable shift amount away.
   if (ValTy != IntTy)
     Value = B.buildBitcast(IntTy, Value).getReg(0);
   Value = B.buildAnyExtOrTrunc(I32, Value).getReg(0);
-  auto Mask =
-      B.buildShl(I32, B.buildConstant(I32, maskTrailingOnes<uint32_t>(MemSize)),
-                 Pos.BitOffset);
+  auto ValueMask = B.buildConstant(I32, maskTrailingOnes<uint32_t>(MemSize));
+  auto Mask = B.buildShl(I32, ValueMask, Pos.BitOffset);
   auto NewBits = B.buildAnd(I32, B.buildShl(I32, Value, Pos.BitOffset), Mask);
   auto OldBits = B.buildAnd(I32, Dword, B.buildNot(I32, Mask));
   auto NewDword = B.buildOr(I32, NewBits, OldBits);
+  MachineMemOperand *StoreMMO =
+      AMDGPU::getVGPRDwordMemOperand(MF, MMO.getFlags());
   B.buildInstr(AMDGPU::G_AMDGPU_REG_STORE, {}, {NewDword, Pos.Index})
-      .addMemOperand(AMDGPU::getVGPRDwordMemOperand(MF, MMO.getFlags()));
+      .addMemOperand(StoreMMO);
   St.eraseFromParent();
 }
 
@@ -3722,9 +3725,14 @@ static bool splitLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
     LdSt.eraseFromParent();
     return true;
   }
+  // FIXME: The generic lowering of a bitcast cannot widen floating-point
+  // elements narrower than a dword as it merges them into an integer, so their
+  // vector is made one of integers first.
   if (ValTy.isVector()) {
-    return Helper.bitcast(LdSt, 0, LLT::integer(ValTy.getSizeInBits())) ==
-           LegalizerHelper::Legalized;
+    const LLT CastTy = ValTy.isFloatVector() && ValTy.getScalarSizeInBits() < 32
+                           ? ValTy.changeToInteger()
+                           : LLT::integer(ValTy.getSizeInBits());
+    return Helper.bitcast(LdSt, 0, CastTy) == LegalizerHelper::Legalized;
   }
   const unsigned PartSize =
       AMDGPU::getVGPRSplitPartSize(ValTy.getSizeInBits(), LdSt.getAlign());

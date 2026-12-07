@@ -6976,14 +6976,11 @@ static MachineBasicBlock *emitStoreIdxBits(MachineInstr &MI,
     Load.add(LdSt.getIdxOp());
   Load.add(LdSt.getOffsetOp());
 
-  // The mask may be a literal, which VOP3 does not take on every subtarget.
   Register NewDword = MRI.createVirtualRegister(&AMDGPU::VGPR_32RegClass);
-  MachineInstr *Insert =
-      BuildMI(*BB, MI, DL, TII.get(AMDGPU::V_BFI_B32_e64), NewDword)
-          .add(*TII.getNamedOperand(MI, AMDGPU::OpName::mask))
-          .add(LdSt.getDataOp())
-          .addReg(Dword);
-  TII.legalizeOperandsVOP3(MRI, *Insert);
+  BuildMI(*BB, MI, DL, TII.get(AMDGPU::V_BFI_B32_e64), NewDword)
+      .add(*TII.getNamedOperand(MI, AMDGPU::OpName::mask))
+      .add(LdSt.getDataOp())
+      .addReg(Dword);
 
   MachineInstrBuilder Store =
       BuildMI(*BB, MI, DL,
@@ -13506,10 +13503,7 @@ static SDValue getStoredValueVGPR(SelectionDAG &DAG, StoreSDNode *Store) {
   SDValue Value = Store->getValue();
   if (!Store->isTruncatingStore())
     return Value;
-  EVT MemVT = Store->getMemoryVT();
-  SDLoc DL(Store);
-  return MemVT.isFloatingPoint() ? DAG.getFPExtendOrRound(Value, DL, MemVT)
-                                 : DAG.getAnyExtOrTrunc(Value, DL, MemVT);
+  return DAG.getNode(ISD::TRUNCATE, SDLoc(Store), Store->getMemoryVT(), Value);
 }
 
 namespace {
@@ -13529,8 +13523,8 @@ static SubDwordPosition getSubDwordPosition(SelectionDAG &DAG,
 
   // The bits start at (Ptr & 3) * 8. A known byte offset is taken off the
   // address of the index, so that the parts of a split access share the index
-  // of their dword. Otherwise Ptr << 3 will do, as the bit-field extract reads
-  // only its low 5 bits.
+  // of their dword. Otherwise the offset is (Ptr << 3) & 31, as a shift by 32
+  // or more is poison.
   std::optional<unsigned> Byte = AMDGPU::getVGPRDwordByteOffset(
       *MemOp->getMemOperand(), DAG.computeKnownBits(Ptr).trunc(2));
   SDValue DwordAddress = Byte
@@ -13542,33 +13536,29 @@ static SubDwordPosition getSubDwordPosition(SelectionDAG &DAG,
   if (Byte) {
     Pos.BitOffset = DAG.getConstant(*Byte * 8, DL, MVT::i32);
   } else {
-    Pos.BitOffset = DAG.getNode(ISD::SHL, DL, MVT::i32, Ptr,
-                                DAG.getConstant(3, DL, MVT::i32));
+    SDValue BitAddress = DAG.getNode(ISD::SHL, DL, MVT::i32, Ptr,
+                                     DAG.getConstant(3, DL, MVT::i32));
+    Pos.BitOffset = DAG.getNode(ISD::AND, DL, MVT::i32, BitAddress,
+                                DAG.getConstant(31, DL, MVT::i32));
   }
   return Pos;
 }
 
 // Lower a naturally aligned 8- or 16-bit VGPR ("as memory") load: read the
-// dword containing it and extract the bits.
+// dword containing it and shift the bits down.
 static SDValue lowerSubDwordLoadVGPR(LoadSDNode *Load,
                                      TargetLowering::DAGCombinerInfo &DCI) {
   SelectionDAG &DAG = DCI.DAG;
   SDLoc DL(Load);
   SubDwordPosition Pos = getSubDwordPosition(DAG, Load);
+  MachineMemOperand *MMO = AMDGPU::getVGPRDwordMemOperand(
+      DAG.getMachineFunction(), Load->getMemOperand()->getFlags());
   SDValue Dword = DAG.getMemIntrinsicNode(
       AMDGPUISD::REG_LOAD, DL, DAG.getVTList(MVT::i32, MVT::Other),
-      {Load->getChain(), Pos.Index}, MVT::i32,
-      AMDGPU::getVGPRDwordMemOperand(DAG.getMachineFunction(),
-                                     Load->getMemOperand()->getFlags()));
-  unsigned Opc = Load->getExtensionType() == ISD::SEXTLOAD ? AMDGPUISD::BFE_I32
-                                                           : AMDGPUISD::BFE_U32;
-  SDValue Bits = DAG.getNode(
-      Opc, DL, MVT::i32, Dword, Pos.BitOffset,
-      DAG.getConstant(Load->getMemoryVT().getSizeInBits(), DL, MVT::i32));
-  // Not a MERGE_VALUES, which nothing folds at -O0 and type legalization cannot
-  // promote for a half.
-  DCI.CombineTo(Load, getSubDwordLoadValue(DCI, Load, Bits), Dword.getValue(1));
-  return SDValue(Load, 0);
+      {Load->getChain(), Pos.Index}, MVT::i32, MMO);
+  SDValue Bits = DAG.getNode(ISD::SRL, DL, MVT::i32, Dword, Pos.BitOffset);
+  SDValue Value = getSubDwordLoadValue(DCI, Load, Bits);
+  return DCI.CombineTo(Load, Value, Dword.getValue(1));
 }
 
 // Lower a naturally aligned 8- or 16-bit VGPR ("as memory") store to one
@@ -13582,23 +13572,19 @@ static SDValue lowerSubDwordStoreVGPR(StoreSDNode *Store, SelectionDAG &DAG) {
   EVT IntVT = EVT::getIntegerVT(*DAG.getContext(), Value.getValueSizeInBits());
   Value = DAG.getAnyExtOrTrunc(DAG.getBitcast(IntVT, Value), DL, MVT::i32);
 
-  // The value is shifted into place under a mask of its bits. A shift by 32 or
-  // more is poison, so the amount is masked, which selection folds away.
-  SDValue Shift = DAG.getNode(ISD::AND, DL, MVT::i32, Pos.BitOffset,
-                              DAG.getConstant(31, DL, MVT::i32));
-  SDValue ShiftedValue = DAG.getNode(ISD::SHL, DL, MVT::i32, Value, Shift);
-  SDValue Mask =
-      DAG.getNode(ISD::SHL, DL, MVT::i32,
-                  DAG.getConstant(maskTrailingOnes<uint32_t>(
-                                      Store->getMemoryVT().getSizeInBits()),
-                                  DL, MVT::i32),
-                  Shift);
+  // The value is shifted into place under a mask of its bits.
+  const unsigned MemSize = Store->getMemoryVT().getSizeInBits();
+  SDValue ShiftedValue =
+      DAG.getNode(ISD::SHL, DL, MVT::i32, Value, Pos.BitOffset);
+  SDValue ValueMask =
+      DAG.getConstant(maskTrailingOnes<uint32_t>(MemSize), DL, MVT::i32);
+  SDValue Mask = DAG.getNode(ISD::SHL, DL, MVT::i32, ValueMask, Pos.BitOffset);
+  MachineMemOperand *MMO = AMDGPU::getVGPRDwordMemOperand(
+      DAG.getMachineFunction(),
+      Store->getMemOperand()->getFlags() | MachineMemOperand::MOLoad);
   return DAG.getMemIntrinsicNode(
       AMDGPUISD::REG_STORE_BITS, DL, DAG.getVTList(MVT::Other),
-      {Store->getChain(), ShiftedValue, Pos.Index, Mask}, MVT::i32,
-      AMDGPU::getVGPRDwordMemOperand(DAG.getMachineFunction(),
-                                     Store->getMemOperand()->getFlags() |
-                                         MachineMemOperand::MOLoad));
+      {Store->getChain(), ShiftedValue, Pos.Index, Mask}, MVT::i32, MMO);
 }
 
 // Split a VGPR ("as memory") access of whole bytes, all at once, into parts as
@@ -13636,10 +13622,10 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
            "only integer extending loads are formed");
     SmallVector<SDValue, 16> Parts;
     for (unsigned I = 0; I != NumParts; ++I) {
+      SDValue PartPtr = DAG.getObjectPtrOffset(
+          DL, BasePtr, TypeSize::getFixed(I * PartBytes));
       SDValue Part =
-          DAG.getLoad(PartVT, DL, Chain,
-                      DAG.getObjectPtrOffset(DL, BasePtr,
-                                             TypeSize::getFixed(I * PartBytes)),
+          DAG.getLoad(PartVT, DL, Chain, PartPtr,
                       MF.getMachineMemOperand(MMO, I * PartBytes, PartBytes));
       Parts.push_back(Part);
       Chains.push_back(Part.getValue(1));
@@ -13649,26 +13635,27 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
     SDValue Value =
         NumParts == 1 ? Parts[0] : DAG.getBuildVector(BodyVT, DL, Parts);
     if (RestBits) {
-      SDValue Rest = DAG.getLoad(
-          EVT::getIntegerVT(Ctx, RestBits), DL, Chain,
-          DAG.getObjectPtrOffset(DL, BasePtr, TypeSize::getFixed(BodyBits / 8)),
-          MF.getMachineMemOperand(MMO, BodyBits / 8, RestBits / 8));
+      SDValue RestPtr =
+          DAG.getObjectPtrOffset(DL, BasePtr, TypeSize::getFixed(BodyBits / 8));
+      SDValue Rest =
+          DAG.getLoad(EVT::getIntegerVT(Ctx, RestBits), DL, Chain, RestPtr,
+                      MF.getMachineMemOperand(MMO, BodyBits / 8, RestBits / 8));
       Chains.push_back(Rest.getValue(1));
       if (InOrder)
         Chain = Rest.getValue(1);
       EVT BodyIntVT = EVT::getIntegerVT(Ctx, BodyBits);
-      Value = DAG.getNode(
-          ISD::OR, DL, IntVT,
-          DAG.getZExtOrTrunc(DAG.getBitcast(BodyIntVT, Value), DL, IntVT),
-          DAG.getNode(ISD::SHL, DL, IntVT, DAG.getZExtOrTrunc(Rest, DL, IntVT),
-                      DAG.getShiftAmountConstant(BodyBits, IntVT, DL)));
+      SDValue Low =
+          DAG.getZExtOrTrunc(DAG.getBitcast(BodyIntVT, Value), DL, IntVT);
+      SDValue WideRest = DAG.getZExtOrTrunc(Rest, DL, IntVT);
+      SDValue High = DAG.getNode(ISD::SHL, DL, IntVT, WideRest,
+                                 DAG.getConstant(BodyBits, DL, MVT::i32));
+      Value = DAG.getNode(ISD::OR, DL, IntVT, Low, High);
     }
     Value = getLoadExtOrTrunc(DAG, Load->getExtensionType(),
                               DAG.getBitcast(MemVT, Value), DL,
                               Load->getValueType(0));
-    DCI.CombineTo(Load, Value,
-                  InOrder ? Chain : DAG.getTokenFactor(DL, Chains));
-    return SDValue(Load, 0);
+    return DCI.CombineTo(Load, Value,
+                         InOrder ? Chain : DAG.getTokenFactor(DL, Chains));
   }
 
   auto *Store = cast<StoreSDNode>(MemOp);
@@ -13683,23 +13670,25 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
   for (unsigned I = 0; I != NumParts; ++I) {
     SDValue Part =
         NumParts == 1 ? Body : DAG.getExtractVectorElt(DL, PartVT, Body, I);
-    SDValue PartStore = DAG.getStore(
-        Chain, DL, Part,
-        DAG.getObjectPtrOffset(DL, BasePtr, TypeSize::getFixed(I * PartBytes)),
-        MF.getMachineMemOperand(MMO, I * PartBytes, PartBytes));
+    SDValue PartPtr =
+        DAG.getObjectPtrOffset(DL, BasePtr, TypeSize::getFixed(I * PartBytes));
+    SDValue PartStore =
+        DAG.getStore(Chain, DL, Part, PartPtr,
+                     MF.getMachineMemOperand(MMO, I * PartBytes, PartBytes));
     Chains.push_back(PartStore);
     if (InOrder)
       Chain = PartStore;
   }
   if (RestBits) {
-    SDValue Rest = DAG.getNode(
-        ISD::TRUNCATE, DL, EVT::getIntegerVT(Ctx, RestBits),
-        DAG.getNode(ISD::SRL, DL, IntVT, Value,
-                    DAG.getShiftAmountConstant(BodyBits, IntVT, DL)));
-    SDValue RestStore = DAG.getStore(
-        Chain, DL, Rest,
-        DAG.getObjectPtrOffset(DL, BasePtr, TypeSize::getFixed(BodyBits / 8)),
-        MF.getMachineMemOperand(MMO, BodyBits / 8, RestBits / 8));
+    SDValue High = DAG.getNode(ISD::SRL, DL, IntVT, Value,
+                               DAG.getConstant(BodyBits, DL, MVT::i32));
+    SDValue Rest =
+        DAG.getNode(ISD::TRUNCATE, DL, EVT::getIntegerVT(Ctx, RestBits), High);
+    SDValue RestPtr =
+        DAG.getObjectPtrOffset(DL, BasePtr, TypeSize::getFixed(BodyBits / 8));
+    SDValue RestStore =
+        DAG.getStore(Chain, DL, Rest, RestPtr,
+                     MF.getMachineMemOperand(MMO, BodyBits / 8, RestBits / 8));
     Chains.push_back(RestStore);
     if (InOrder)
       Chain = RestStore;
@@ -13722,8 +13711,8 @@ static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp,
       MemOp->getMemOperand(), 0, MemVT.getStoreSize());
 
   if (auto *Store = dyn_cast<StoreSDNode>(MemOp)) {
-    SDValue Value = DAG.getZExtOrTrunc(
-        DAG.getBitcast(IntVT, getStoredValueVGPR(DAG, Store)), DL, StoreVT);
+    SDValue IntValue = DAG.getBitcast(IntVT, getStoredValueVGPR(DAG, Store));
+    SDValue Value = DAG.getZExtOrTrunc(IntValue, DL, StoreVT);
     return DAG.getStore(Store->getChain(), DL, Value, Store->getBasePtr(), MMO);
   }
 
@@ -13749,13 +13738,10 @@ static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp,
     break;
   case ISD::ZEXTLOAD:
     // The extra bits are zero, as a store of the type writes them so.
-    Value =
-        DAG.getNode(ISD::AssertZext, DL, VT, DAG.getZExtOrTrunc(Wide, DL, VT),
-                    DAG.getValueType(MemVT));
+    Value = DAG.getZExtOrTrunc(Wide, DL, VT);
     break;
   }
-  DCI.CombineTo(Load, Value, Wide.getValue(1));
-  return SDValue(Load, 0);
+  return DCI.CombineTo(Load, Value, Wide.getValue(1));
 }
 
 // Lower a VGPR ("as memory") load or store to REG_LOAD / REG_STORE nodes
@@ -13791,10 +13777,9 @@ SDValue SITargetLowering::lowerLoadStoreVGPR(SDValue Op,
     if (Store) {
       if (MemVT == ViewVT)
         return SDValue();
-      return DAG.getStore(
-          Store->getChain(), DL,
-          DAG.getBitcast(ViewVT, getStoredValueVGPR(DAG, Store)),
-          Store->getBasePtr(), Store->getMemOperand());
+      SDValue Value = DAG.getBitcast(ViewVT, getStoredValueVGPR(DAG, Store));
+      return DAG.getStore(Store->getChain(), DL, Value, Store->getBasePtr(),
+                          Store->getMemOperand());
     }
     if (MemVT == ViewVT && Load->getExtensionType() == ISD::NON_EXTLOAD)
       return SDValue();
