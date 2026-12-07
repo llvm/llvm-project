@@ -6679,12 +6679,9 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       // Check if this is a strided access by analyzing the address SCEV for an
       // affine addRec.
       const SCEV *PtrSCEV = vputils::getSCEVExprForVPValue(Ptr, PSE, &L);
-      const SCEV *Start;
-      const SCEVConstant *Step;
-      // TODO: Support non-constant loop invariant stride.
-      if (!match(PtrSCEV,
-                 m_scev_AffineAddRec(m_SCEV(Start), m_SCEVConstant(Step),
-                                     m_SpecificLoop(&L))))
+      const SCEV *Start, *Step;
+      if (!match(PtrSCEV, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step),
+                                              m_SpecificLoop(&L))))
         continue;
 
       VPValue *StoredValue = nullptr;
@@ -6695,11 +6692,13 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
         StoredValue = StoreR->getStoredValue();
         DataTy = StoredValue->getScalarType();
         IntrinID = Intrinsic::experimental_vp_strided_store;
-        ConstantRange StrideRange(Step->getAPInt());
-        LLVMContext &LLVMCtx = Plan.getContext();
-        Attrs = Attrs.addParamAttribute(
-            LLVMCtx, {2},
-            Attribute::get(LLVMCtx, Attribute::Range, StrideRange));
+        ConstantRange StrideRange = PSE.getSE()->getSignedRange(Step);
+        if (!StrideRange.isFullSet()) {
+          LLVMContext &LLVMCtx = Plan.getContext();
+          Attrs = Attrs.addParamAttribute(
+              LLVMCtx, {2},
+              Attribute::get(LLVMCtx, Attribute::Range, StrideRange));
+        }
       } else {
         auto *LoadR = cast<VPWidenLoadRecipe>(&R);
         DataTy = LoadR->getScalarType();
@@ -6741,11 +6740,10 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       // predicated, so the original loop may never evaluate divisions in Start.
       // TODO: reuse VPDerivedIVRecipe for base pointer computation when it
       // supports a general VPValue as the start value.
-      VPValue *StartVPV =
-          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc(),
-                         /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true)
-              .expand(Start);
-      VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
+      VPSCEVExpander Expander(Builder, *PSE.getSE(), R.getDebugLoc(),
+                              /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true);
+      VPValue *StartVPV = Expander.expand(Start);
+      VPValue *StrideInBytes = Expander.expand(Step);
       Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
       assert(IndexTy == StrideInBytes->getScalarType() &&
              "Stride type from SCEV must match the index type");
