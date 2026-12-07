@@ -9,7 +9,7 @@ end module m
 
 submodule(m) sm
 contains
-  !PORTABILITY: Subprogram 'implementation' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE SUBROUTINE'? [-Wportability]
+  !PORTABILITY: Subprogram 'implementation' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE SUBROUTINE'? [-Werror,-Wportability]
   subroutine implementation
   end subroutine implementation
 end submodule sm

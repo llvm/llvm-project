@@ -27,11 +27,11 @@ program test
   write(*,'(10i5)') ((matrix(i,j), j=1,10), i=1,10)
 
   ! Bad: j repeated in nested io-implied-do
-  !WARNING: I/O implied DO index 'j' appears in an enclosing I/O implied DO loop and should not have the same name [-Wio-implied-do-index-conflict]
+  !WARNING: I/O implied DO index 'j' appears in an enclosing I/O implied DO loop and should not have the same name [-Werror,-Wio-implied-do-index-conflict]
   write(*,'(10i5)') ((matrix(i,j), j=1,10), j=1,10)
 
   ! Bad: i repeated in nested io-implied-do
-  !WARNING: I/O implied DO index 'i' appears in an enclosing I/O implied DO loop and should not have the same name [-Wio-implied-do-index-conflict]
+  !WARNING: I/O implied DO index 'i' appears in an enclosing I/O implied DO loop and should not have the same name [-Werror,-Wio-implied-do-index-conflict]
   write(*,'(10i5)') ((matrix(i,j), i=1,10), i=1,10)
 
   ! OK: single (non-nested) io-implied-do
@@ -41,24 +41,24 @@ program test
   write(*,'(10i5)') (vec(i), i=1,5), (vec(i), i=6,10)
 
   ! Bad: j repeated in nested io-implied-do (READ)
-  !WARNING: I/O implied DO index 'j' appears in an enclosing I/O implied DO loop and should not have the same name [-Wio-implied-do-index-conflict]
+  !WARNING: I/O implied DO index 'j' appears in an enclosing I/O implied DO loop and should not have the same name [-Werror,-Wio-implied-do-index-conflict]
   read(*,*) ((matrix(i,j), j=1,10), j=1,10)
 
   ! Bad: ei is associated with j via EQUIVALENCE
-  !WARNING: I/O implied DO index 'ei' should not be associated with do-variable 'j' of an enclosing I/O implied DO loop [-Wio-implied-do-index-conflict]
+  !WARNING: I/O implied DO index 'ei' should not be associated with do-variable 'j' of an enclosing I/O implied DO loop [-Werror,-Wio-implied-do-index-conflict]
   write(*,'(10i5)') ((matrix(i,ei), ei=1,10), j=1,10)
 
   ! Bad: USE-renamed mk_alias is the same variable as mk
-  !WARNING: I/O implied DO index 'mk_alias' should not be associated with do-variable 'mk' of an enclosing I/O implied DO loop [-Wio-implied-do-index-conflict]
+  !WARNING: I/O implied DO index 'mk_alias' should not be associated with do-variable 'mk' of an enclosing I/O implied DO loop [-Werror,-Wio-implied-do-index-conflict]
   write(*,'(10i5)') ((matrix(i,mk_alias), mk_alias=1,10), mk=1,10)
 
   ! Bad: triple nesting, k repeated at innermost level
-  !WARNING: I/O implied DO index 'k' appears in an enclosing I/O implied DO loop and should not have the same name [-Wio-implied-do-index-conflict]
+  !WARNING: I/O implied DO index 'k' appears in an enclosing I/O implied DO loop and should not have the same name [-Werror,-Wio-implied-do-index-conflict]
   write(*,*) (((cube(i,j,k), k=1,5), j=1,5), k=1,5)
 
   ! Bad: ASSOCIATE — x is associated with j
   associate(x => j)
-    !WARNING: I/O implied DO index 'x' should not be associated with do-variable 'j' of an enclosing I/O implied DO loop [-Wio-implied-do-index-conflict]
+    !WARNING: I/O implied DO index 'x' should not be associated with do-variable 'j' of an enclosing I/O implied DO loop [-Werror,-Wio-implied-do-index-conflict]
     write(*,'(10i5)') ((matrix(i,x), x=1,10), j=1,10)
   end associate
 end program test

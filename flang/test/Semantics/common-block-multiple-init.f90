@@ -31,7 +31,7 @@ subroutine data_dup_first
   data i /111/
 end subroutine
 subroutine data_dup_second
-  !PORTABILITY: Multiple initialization of COMMON block /cd/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /cd/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i
   common /cd/ i
   data i /111/
@@ -44,7 +44,7 @@ subroutine decl_dup_first
   common /ce/ i
 end subroutine
 subroutine decl_dup_second
-  !PORTABILITY: Multiple initialization of COMMON block /ce/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /ce/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i = 111
   common /ce/ i
 end subroutine
@@ -56,7 +56,7 @@ subroutine mixed_dup_decl
   common /cf/ i
 end subroutine
 subroutine mixed_dup_data
-  !PORTABILITY: Multiple initialization of COMMON block /cf/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /cf/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i
   common /cf/ i
   data i /111/
@@ -70,13 +70,13 @@ subroutine dup_three_a
   data i /1/
 end subroutine
 subroutine dup_three_b
-  !PORTABILITY: Multiple initialization of COMMON block /cg/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /cg/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i
   common /cg/ i
   data i /1/
 end subroutine
 subroutine dup_three_c
-  !PORTABILITY: Multiple initialization of COMMON block /cg/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /cg/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i
   common /cg/ i
   data i /1/
@@ -96,7 +96,7 @@ subroutine dup_uninit_second
   data i /1/
 end subroutine
 subroutine dup_uninit_third
-  !PORTABILITY: Multiple initialization of COMMON block /ch/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /ch/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i
   common /ch/ i
   data i /1/
@@ -109,7 +109,7 @@ subroutine array_dup_first
   data a /1, 2, 3/
 end subroutine
 subroutine array_dup_second
-  !PORTABILITY: Multiple initialization of COMMON block /ci/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /ci/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: a(3)
   common /ci/ a
   data a /1, 2, 3/
@@ -169,7 +169,7 @@ subroutine three_mixed_a
   data i /1/
 end subroutine
 subroutine three_mixed_b
-  !PORTABILITY: Multiple initialization of COMMON block /dd/ is not standard; this appearance duplicates the previous initialization [-Wmultiple-common-block-init]
+  !PORTABILITY: Multiple initialization of COMMON block /dd/ is not standard; this appearance duplicates the previous initialization [-Werror,-Wmultiple-common-block-init]
   integer :: i
   common /dd/ i
   data i /1/

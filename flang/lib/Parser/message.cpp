@@ -294,7 +294,7 @@ static llvm::raw_ostream::Colors PrefixColor(Severity severity) {
 static std::string HintLanguageControlFlag(
     const common::LanguageFeatureControl *hintFlagPtr,
     std::optional<common::LanguageFeature> feature,
-    std::optional<common::UsageWarning> warning) {
+    std::optional<common::UsageWarning> warning, bool promotedToError) {
   if (hintFlagPtr) {
     std::string flag;
     if (warning) {
@@ -303,7 +303,8 @@ static std::string HintLanguageControlFlag(
       flag = hintFlagPtr->getDefaultCliSpelling(*feature);
     }
     if (!flag.empty()) {
-      return " [-W" + flag + "]";
+      // Like Clang, say that -Werror is what made this warning an error.
+      return (promotedToError ? " [-Werror,-W" : " [-W") + flag + "]";
     }
   }
   return "";
@@ -313,15 +314,18 @@ static constexpr int MAX_CONTEXTS_EMITTED{2};
 static constexpr bool OMIT_SHARED_CONTEXTS{true};
 
 void Message::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
-    bool echoSourceLine,
-    const common::LanguageFeatureControl *hintFlagPtr) const {
+    bool echoSourceLine, const common::LanguageFeatureControl *hintFlagPtr,
+    bool warningsAreErrors) const {
   std::optional<ProvenanceRange> provenanceRange{GetProvenanceRange(allCooked)};
   const AllSources &sources{allCooked.allSources()};
   const std::string text{ToString()};
-  const std::string hint{
-      HintLanguageControlFlag(hintFlagPtr, languageFeature_, usageWarning_)};
-  sources.EmitMessage(o, provenanceRange, text + hint, Prefix(severity()),
-      PrefixColor(severity()), echoSourceLine);
+  const bool promotedToError{
+      warningsAreErrors && IsWarningSeverity(severity())};
+  const std::string hint{HintLanguageControlFlag(
+      hintFlagPtr, languageFeature_, usageWarning_, promotedToError)};
+  const Severity shown{promotedToError ? Severity::Error : severity()};
+  sources.EmitMessage(o, provenanceRange, text + hint, Prefix(shown),
+      PrefixColor(shown), echoSourceLine);
   // Refers to whether the attachment in the loop below is a context, but can't
   // be declared inside the loop because the previous iteration's
   // attachment->attachmentIsContext_ indicates this.
@@ -502,7 +506,7 @@ void Messages::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
       continue;
     }
     msgsWithLastLocation.push_back(msg);
-    msg->Emit(o, allCooked, echoSourceLines, hintFlagPtr);
+    msg->Emit(o, allCooked, echoSourceLines, hintFlagPtr, warningsAreErrors);
     if (warningsAreErrors || msg->IsFatal()) {
       ++errorsEmitted;
     }

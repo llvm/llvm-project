@@ -6,7 +6,7 @@
 
 subroutine test_unlimited_poly(x)
   class(*), allocatable :: x
-! WARNING: -fno-realloc-lhs is ignored for assignment to polymorphic allocatable [-Wignored-no-reallocate-lhs]
+! WARNING: -fno-realloc-lhs is ignored for assignment to polymorphic allocatable [-Werror,-Wignored-no-reallocate-lhs]
   x = 1
 end subroutine
 
@@ -15,7 +15,7 @@ subroutine test_class_poly(x)
     integer :: i
   end type
   class(t), allocatable :: x
-! WARNING: -fno-realloc-lhs is ignored for assignment to polymorphic allocatable [-Wignored-no-reallocate-lhs]
+! WARNING: -fno-realloc-lhs is ignored for assignment to polymorphic allocatable [-Werror,-Wignored-no-reallocate-lhs]
   x = t(42)
 end subroutine
 

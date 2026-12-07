@@ -22,9 +22,9 @@
 
 ! RUN: not %flang_fc1 -E -Werror %s 2>&1 | FileCheck %s --check-prefix=CHECK_NCD
 
-! CHECK_CD: {{.*}}[0;1;35mwarning: {{.*}}[0mStatement should not begin with a continuation line
+! CHECK_CD: {{.*}}[0;1;31merror: {{.*}}[0mStatement should not begin with a continuation line
 
-! CHECK_NCD: warning: Statement should not begin with a continuation line
+! CHECK_NCD: error: Statement should not begin with a continuation line
 
      +continue
       end

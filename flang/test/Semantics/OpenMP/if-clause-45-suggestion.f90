@@ -5,12 +5,12 @@ subroutine f
   !$omp parallel if(.false.)
   !$omp end parallel
 
-  !ERROR: IF clause is not allowed on SIMD directive in OpenMP v4.5, try -fopenmp-version=50 [-Wopenmp-future]
+  !ERROR: IF clause is not allowed on SIMD directive in OpenMP v4.5, try -fopenmp-version=50 [-Werror,-Wopenmp-future]
   !$omp simd if(.true.)
   do i = 1, 10
   end do
 
-  !ERROR: IF clause is not allowed on TEAMS directive in OpenMP v4.5, try -fopenmp-version=52 [-Wopenmp-future]
+  !ERROR: IF clause is not allowed on TEAMS directive in OpenMP v4.5, try -fopenmp-version=52 [-Werror,-Wopenmp-future]
   !$omp teams if(.true.)
   !$omp end teams
 

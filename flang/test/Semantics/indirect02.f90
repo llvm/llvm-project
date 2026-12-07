@@ -15,7 +15,7 @@ module functions
 
 contains
   function func1() result(i)
-    !CHECK-50: INDIRECT clause is not allowed on DECLARE TARGET directive in OpenMP v5.0, try -fopenmp-version=51 [-Wopenmp-future]
+    !CHECK-50: error: INDIRECT clause is not allowed on DECLARE TARGET directive in OpenMP v5.0, try -fopenmp-version=51 [-Werror,-Wopenmp-future]
     !CHECK-52: !$OMP DECLARE TARGET ENTER(func1) INDIRECT(.true._4)
     !$omp declare target enter(func1) indirect(.true.)
     character(1) :: i

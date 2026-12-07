@@ -1,10 +1,10 @@
 ! RUN: split-file %s %t
 ! RUN: %flang_fc1 -fsyntax-only -J%t %t/parent.f90
-! RUN: %flang_fc1 -fopenacc -fsyntax-only -J%t %t/child.f90 2>&1 | FileCheck %s --implicit-check-not='warning:'
-! RUN: not %flang_fc1 -fopenacc -fsyntax-only -Werror -J%t %t/child.f90 2>&1 | FileCheck %s --implicit-check-not='warning:'
+! RUN: %flang_fc1 -fopenacc -fsyntax-only -J%t %t/child.f90 2>&1 | FileCheck %s --check-prefix=WARN --implicit-check-not='warning:' --implicit-check-not='error:'
+! RUN: not %flang_fc1 -fopenacc -fsyntax-only -Werror -J%t %t/child.f90 2>&1 | FileCheck %s --check-prefix=ERR --implicit-check-not='warning:'
 ! RUN: %flang_fc1 -fopenacc -fsyntax-only -Werror -w -J%t %t/child.f90 2>&1 | FileCheck %s --check-prefix=QUIET --allow-empty
 ! RUN: %flang_fc1 -fopenacc -fsyntax-only -Werror -Wno-openacc-usage -J%t %t/child.f90 2>&1 | FileCheck %s --check-prefix=QUIET --allow-empty
-! RUN: not %flang_fc1 -fopenacc -fsyntax-only -Werror -Wno-openacc-usage -Wopenacc-usage -J%t %t/child.f90 2>&1 | FileCheck %s --implicit-check-not='warning:'
+! RUN: not %flang_fc1 -fopenacc -fsyntax-only -Werror -Wno-openacc-usage -Wopenacc-usage -J%t %t/child.f90 2>&1 | FileCheck %s --check-prefix=ERR --implicit-check-not='warning:'
 
 ! Recovery warnings refer to executable submodule source even when its parent
 ! scope was imported from a .mod file. Check both warning sites on standalone
@@ -82,15 +82,27 @@ contains
   end procedure
 end submodule
 
-! CHECK: warning: Repeated SEQ clauses on the LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: Repeated INDEPENDENT clauses on the LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
-! CHECK: warning: Repeated SEQ clauses on the PARALLEL LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: Repeated INDEPENDENT clauses on the PARALLEL LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
-! CHECK: warning: Repeated SEQ clauses on the KERNELS LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: Repeated INDEPENDENT clauses on the KERNELS LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
-! CHECK: warning: Repeated SEQ clauses on the SERIAL LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: Repeated INDEPENDENT clauses on the SERIAL LOOP directive are ignored [-Wopenacc-usage]
-! CHECK: warning: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+! WARN: warning: Repeated SEQ clauses on the LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated SEQ clauses on the LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated INDEPENDENT clauses on the LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated INDEPENDENT clauses on the LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+! ERR: error: SEQ and INDEPENDENT clauses on the LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated SEQ clauses on the PARALLEL LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated SEQ clauses on the PARALLEL LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated INDEPENDENT clauses on the PARALLEL LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated INDEPENDENT clauses on the PARALLEL LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+! ERR: error: SEQ and INDEPENDENT clauses on the PARALLEL LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated SEQ clauses on the KERNELS LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated SEQ clauses on the KERNELS LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated INDEPENDENT clauses on the KERNELS LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated INDEPENDENT clauses on the KERNELS LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+! ERR: error: SEQ and INDEPENDENT clauses on the KERNELS LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated SEQ clauses on the SERIAL LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated SEQ clauses on the SERIAL LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: Repeated INDEPENDENT clauses on the SERIAL LOOP directive are ignored [-Wopenacc-usage]
+! ERR: error: Repeated INDEPENDENT clauses on the SERIAL LOOP directive are ignored [-Werror,-Wopenacc-usage]
+! WARN: warning: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Wopenacc-usage]
+! ERR: error: SEQ and INDEPENDENT clauses on the SERIAL LOOP directive are ignored because they are mutually exclusive [-Werror,-Wopenacc-usage]
