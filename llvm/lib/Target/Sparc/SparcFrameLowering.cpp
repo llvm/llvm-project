@@ -215,8 +215,9 @@ bool SparcFrameLowering::hasReservedCallFrame(const MachineFunction &MF) const {
 bool SparcFrameLowering::allocateScavengingFrameIndexesNearIncomingSP(
     const MachineFunction &MF) const {
   // Keep the emergency spill slots in immediate range of %fp, or of %sp in
-  // leaf procedures.
-  return !MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc();
+  // leaf procedures and with stack realignment.
+  return !MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc() &&
+         !MF.getSubtarget().getRegisterInfo()->hasStackRealignment(MF);
 }
 
 // hasFPImpl - Return true if the specified function should have a dedicated
