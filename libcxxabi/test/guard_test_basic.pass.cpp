@@ -130,9 +130,9 @@ int main(int, char**) {
     static_assert(std::is_same<SelectedImplementation, NoThreadsGuard>::value, "");
 #elif defined(_LIBCXXABI_USE_FUTEX)
     static_assert(CurrentImplementation == Implementation::Futex, "");
-    static_assert(std::is_same<SelectedImplementation,
-                               FutexGuard<PlatformFutexWait, PlatformFutexWake, PlatformThreadID>>::value,
-                  "");
+    static_assert(
+        std::is_same<SelectedImplementation, FutexGuard<PlatformFutexWait, PlatformFutexWake, PlatformThreadID>>::value,
+        "");
 #else
     static_assert(CurrentImplementation == Implementation::GlobalMutex, "");
     static_assert(std::is_same<SelectedImplementation,
