@@ -2,6 +2,8 @@
 ; RUN: llc  -O0 -mtriple=mipsel-linux-gnu -global-isel  -verify-machineinstrs %s -o -| FileCheck %s -check-prefixes=MIPS32
 
   declare void @llvm.trap()
+  declare void @llvm.debugtrap()
+  declare void @llvm.ubsantrap(i8)
 
   define void @f() {
 ; MIPS32-LABEL: f:
@@ -10,5 +12,25 @@
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    nop
     call void @llvm.trap()
+    ret void
+  }
+
+  define void @debugtrap() {
+; MIPS32-LABEL: debugtrap:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    break
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+    call void @llvm.debugtrap()
+    ret void
+  }
+
+  define void @ubsantrap() {
+; MIPS32-LABEL: ubsantrap:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    break
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+    call void @llvm.ubsantrap(i8 0)
     ret void
   }
