@@ -312,15 +312,6 @@ static DebugLoc getDebugLocFromInstOrOperands(Instruction *I) {
 
 namespace llvm {
 
-/// Return the runtime value for VF.
-Value *getRuntimeVF(IRBuilderBase &B, Type *Ty, ElementCount VF) {
-  return B.CreateElementCount(Ty, VF);
-}
-
-} // end namespace llvm
-
-namespace llvm {
-
 // Loop vectorization cost-model hints how the epilogue/tail loop should be
 // lowered.
 enum EpilogueLowering {
@@ -5788,8 +5779,8 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
                                                        : VPI->getOperand(1);
   Builder.setInsertPoint(VPI);
   if (Consecutive) {
-    Ptr = Builder.createConsecutiveVectorPointer(Ptr, getLoadStoreType(I),
-                                                 Reverse, VPI->getDebugLoc());
+    Ptr = Builder.createConsecutiveVectorPointer(
+        Ptr, vputils::getLoadStoreValueType(VPI), Reverse, VPI->getDebugLoc());
   }
 
   if (Reverse && Mask)
@@ -6230,11 +6221,8 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                         OrigLoop))
       return nullptr;
 
-    // TODO: Check target preference for style.
-    UncountableExitStyle EEStyle = UncountableExitStyle::ReadOnly;
-    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableEarlyExits, *VPlan0,
-                        ORE, OrigLoop, PSE, *DT, Legal->getAssumptionCache(),
-                        EEStyle)) {
+    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableExits, *VPlan0, ORE,
+                        OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
       return nullptr;
     }
   } else {
@@ -6313,13 +6301,6 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
-  }
-
-  // Plans for the scalar VF only contain VF=1, as required by hasScalarVFOnly.
-  // Add it up front, so VPlan transforms can check for it.
-  if (Range.Start.isScalar()) {
-    Range.End = Range.Start * 2;
-    Plan->addVF(Range.Start);
   }
 
   using namespace llvm::VPlanPatternMatch;
@@ -6499,8 +6480,8 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
                       OrigLoop))
     return nullptr;
-  // Apply mandatory transformation to handle FP min/max reductions with NaNs or
-  // signed zeros if possible, bail out otherwise.
+  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
+  // NaNs if possible, bail out otherwise.
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
     return nullptr;
 
@@ -6526,6 +6507,10 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (Legal->hasUncountableExitWithSideEffects())
     RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
                    Range);
+
+  // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
+  if (Range.Start.isScalar())
+    Range.End = Range.Start * 2;
 
   for (ElementCount VF : Range)
     Plan->addVF(VF);
@@ -6835,19 +6820,15 @@ void LoopVectorizationPlanner::attachRuntimeChecks(
 }
 
 void LoopVectorizationPlanner::addMinimumIterationCheck(
-    VPlan &Plan, ElementCount VF, unsigned UF,
-    ElementCount MinProfitableTripCount, bool TailFoldedEpilogue) const {
+    VPlan &Plan, const VPlan &GuardedPlan, ElementCount VF, unsigned UF,
+    ElementCount MinProfitableTripCount) const {
   const uint32_t *BranchWeights =
       hasBranchWeightMD(*OrigLoop->getLoopLatch()->getTerminator())
           ? &MinItersBypassWeights[0]
           : nullptr;
-  // If either the main vector loop or the epilogue vector loop is tail-folded,
-  // it can handle any trip count, so the min iter check never needs
-  // to branch to the scalar loop.
   RUN_VPLAN_PASS(VPlanTransforms::addMinimumIterationCheck, Plan, VF, UF,
-                 MinProfitableTripCount, Plan.requiresScalarEpilogue(),
-                 Plan.hasTailFolded() || TailFoldedEpilogue, OrigLoop,
-                 BranchWeights,
+                 MinProfitableTripCount, GuardedPlan.requiresScalarEpilogue(),
+                 GuardedPlan.hasTailFolded(), OrigLoop, BranchWeights,
                  OrigLoop->getLoopPredecessor()->getTerminator()->getDebugLoc(),
                  PSE, Plan.getEntry());
 }
@@ -7892,9 +7873,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
 
     // Add minimum iteration check for the epilogue plan, followed by runtime
     // checks for the main plan.
-    LVP.addMinimumIterationCheck(BestMainPlan, EpilogueVF, /*UF=*/1,
-                                 ElementCount::getFixed(0),
-                                 BestEpiPlan.hasTailFolded());
+    LVP.addMinimumIterationCheck(BestMainPlan, BestEpiPlan, EpilogueVF,
+                                 /*UF=*/1, ElementCount::getFixed(0));
     LVP.attachRuntimeChecks(BestMainPlan, Checks, VF.Width, IC,
                             HasBranchWeights);
     RUN_VPLAN_PASS(VPlanTransforms::addIterationCountCheckBlock, BestMainPlan,
@@ -7946,9 +7926,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
     ++LoopsEpilogueVectorized;
   } else {
-    LVP.addMinimumIterationCheck(BestPlan, VF.Width, IC,
-                                 VF.MinProfitableTripCount,
-                                 /*TailFoldedEpilogue=*/false);
+    LVP.addMinimumIterationCheck(BestPlan, BestPlan, VF.Width, IC,
+                                 VF.MinProfitableTripCount);
     LVP.attachRuntimeChecks(BestPlan, Checks, VF.Width, IC, HasBranchWeights);
 
     if (!IsInnerLoop)

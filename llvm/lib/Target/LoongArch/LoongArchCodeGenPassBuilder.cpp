@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "LoongArch.h"
+#include "LoongArchAsmPrinter.h"
 #include "LoongArchTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
@@ -50,6 +51,7 @@ protected:
   void addPreRegAlloc(PassManagerWrapper &PMW) override;
   Error addRegAssignAndRewriteFast(PassManagerWrapper &PMW) override;
   Error addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
+  void addMachineLateOptimization(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addPreEmitPass2(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
@@ -100,17 +102,15 @@ void LoongArchCodeGenPassBuilder::addILPOpts(PassManagerWrapper &PMW) {
 
 void LoongArchCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(LoongArchPreRAExpandPseudoPass(), PMW);
-  if (getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset) {
-    // TODO(boomanaiden154): Add LoongArchMergeBaseOffsetOptPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset)
+    addMachineFunctionPass(LoongArchMergeBaseOffsetPass(), PMW);
 }
 
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
     PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination) {
-    // TODO(boomanaiden154): Add LoongArchDeadRegisterDefinitionsPass
-  }
+      EnableLoongArchDeadRegisterElimination)
+    addMachineFunctionPass(LoongArchDeadRegisterDefinitionsPass(), PMW);
 
   return Base::addRegAssignAndRewriteFast(PMW);
 }
@@ -118,11 +118,18 @@ Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination) {
-    // TODO(boomanaiden154): Add LoongArchDeadRegisterDefinitionsPass
-  }
+      EnableLoongArchDeadRegisterElimination)
+    addMachineFunctionPass(LoongArchDeadRegisterDefinitionsPass(), PMW);
 
   return Base::addRegAssignAndRewriteOptimized(PMW);
+}
+
+void LoongArchCodeGenPassBuilder::addMachineLateOptimization(
+    PassManagerWrapper &PMW) {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(LoongArchLateBranchOptPass(), PMW);
+
+  Base::addMachineLateOptimization(PMW);
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
@@ -130,26 +137,25 @@ void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add LoongArchExpandPseudosPass
+  addMachineFunctionPass(LoongArchExpandPseudoPass(), PMW);
   // Schedule the expansion of AtomicPseudos at the last possible moment,
   // avoiding the possibility for other passes to break the requirements for
   // forward progress in the LL/SC block.
-  // TODO(boomanaiden154): Add LoongArchExpandAtomicPseudoPass
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add LoongArchMemoryBarrierOptPass
-  }
+  addMachineFunctionPass(LoongArchExpandAtomicPseudoPass(), PMW);
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(LoongArchMemoryBarrierOptPass(), PMW);
 }
 
 void LoongArchCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add LoongArchAsmPrinterBeginPass
+  addModulePass(LoongArchAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void LoongArchCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add LoongArchAsmPrinterPass
+  addMachineFunctionPass(LoongArchAsmPrinterPass(), PMW);
 }
 
 void LoongArchCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add LoongArchAsmPrinterEndPass
+  addModulePass(LoongArchAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 void LoongArchTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){

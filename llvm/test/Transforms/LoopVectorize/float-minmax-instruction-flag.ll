@@ -183,7 +183,7 @@ entry:
 loop:
   %f9.s0.v0 = phi i32 [ 0, %entry ], [ %add, %loop ]
   %t14 = icmp eq i32 %f9.s0.v0, 5
-  %t15 = select reassoc nnan ninf nsz contract afn i1 %t14, float 0x36A0000000000000, float 0.0
+  %t15 = select reassoc nnan ninf nsz contract afn i1 %t14, float f0x00000001, float 0.0
   %add = add nuw nsw i32 %f9.s0.v0, 1
   br i1 false, label %end, label %loop
 
