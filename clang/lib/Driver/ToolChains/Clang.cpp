@@ -10042,10 +10042,10 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     }
   }
 
-  // Pass the host linker flavor to the wrapper. Only MSVC is supported for
-  // now; add other flavors here when they need special handling.
+  // GNU is the wrapper's default flavor. Pass any other flavor, so that a new
+  // flavor reaches the wrapper with no change here.
   if (LinkerFlavor Flavor = Linker->getLinkerFlavor();
-      Flavor == LinkerFlavor::MSVC)
+      Flavor != LinkerFlavor::GNU)
     CmdArgs.push_back(
         Args.MakeArgString("--linker-flavor=" + getLinkerFlavorName(Flavor)));
 

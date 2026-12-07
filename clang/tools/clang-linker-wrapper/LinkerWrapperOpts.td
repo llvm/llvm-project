@@ -119,9 +119,9 @@ def sysroot_EQ : Joined<["--"], "sysroot=">, HelpText<"Set the system root">;
 def o : JoinedOrSeparate<["-"], "o">, MetaVarName<"<path>">,
   Visibility<[GNUFlavor]>, HelpText<"Path to file to write output">;
 def output_EQ : Joined<["--"], "output=">, Alias<o>, Flags<[HelpHidden]>,
-  HelpText<"Alias for -o">;
+  Visibility<[GNUFlavor]>, HelpText<"Alias for -o">;
 def output : Separate<["--"], "output">, Alias<o>, Flags<[HelpHidden]>,
-  HelpText<"Alias for -o">;
+  Visibility<[GNUFlavor]>, HelpText<"Alias for -o">;
 
 // GNU-style library and library path options. The driver renders them as
 // 'foo.lib' and '-libpath:' for MSVC-style linkers.

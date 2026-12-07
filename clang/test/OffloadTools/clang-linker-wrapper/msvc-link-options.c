@@ -48,6 +48,27 @@
 // MSVC-LONG-NOT: error
 // MSVC-LONG: "/usr/bin/lld-link" {{.*}}.o --library=foo --library bar --library-path={{.*}} --library-path {{.*}} -out:{{.*}}.exe
 
+// '--output=' and '--output' are aliases of the GNU '-o', so for MSVC they pass
+// through unchanged and do not set the output file.
+// RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
+// RUN:   --linker-flavor=msvc --linker-path=/usr/bin/lld-link %t.o --output=a.exe \
+// RUN:   --output b.exe -out:%t.exe 2>&1 | FileCheck %s --check-prefix=MSVC-OUTPUT
+
+// MSVC-OUTPUT-NOT: error
+// MSVC-OUTPUT: "/usr/bin/lld-link" {{.*}}.o --output=a.exe --output b.exe -out:{{.*}}.exe
+// MSVC-OUTPUT-NOT: -o
+
+// For GNU, '--output=' and '--output' set the output file like '-o'.
+// RUN: clang-linker-wrapper --host-triple=x86_64-w64-windows-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld.lld %t.o --output=%t.a.exe 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GNU-OUTPUT-EQ
+// RUN: clang-linker-wrapper --host-triple=x86_64-w64-windows-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld.lld %t.o --output %t.b.exe 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GNU-OUTPUT-S
+
+// GNU-OUTPUT-EQ: "/usr/bin/ld.lld" {{.*}}.o -o {{.*}}.a.exe
+// GNU-OUTPUT-S: "/usr/bin/ld.lld" {{.*}}.o -o {{.*}}.b.exe
+
 // The flag is read from a response file.
 // RUN: echo "--linker-flavor=msvc" > %t.rsp
 // RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
@@ -115,9 +136,9 @@
 // RUN: not clang-linker-wrapper --linker-flavor=bogus --dry-run %t.o 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=BAD
 
-// BAD: error: invalid linker flavor 'bogus'
+// BAD: error: invalid linker flavor 'bogus'; expected 'gnu' or 'msvc'
 
-// '--help' lists '-l' and '-L' only for the GNU flavor.
+// '--help' lists '-l', '-L' and '-o' only for the GNU flavor.
 // RUN: clang-linker-wrapper --linker-flavor=msvc --help \
 // RUN:   | FileCheck %s --check-prefix=MSVC-HELP
 // RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --help \
@@ -126,5 +147,7 @@
 // MSVC-HELP: OPTIONS:
 // MSVC-HELP-NOT: -L <dir>
 // MSVC-HELP-NOT: -l <libname>
+// MSVC-HELP-NOT: -o <path>
 // GNU-HELP: -L <dir>
 // GNU-HELP: -l <libname>
+// GNU-HELP: -o <path>

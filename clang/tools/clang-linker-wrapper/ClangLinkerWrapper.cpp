@@ -216,8 +216,10 @@ static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
   std::optional<clang::LinkerFlavor> Flavor =
       clang::getLinkerFlavorFromName(Name);
   if (!Flavor)
-    reportError(
-        createStringError("invalid linker flavor '" + Name.str() + "'"));
+    reportError(createStringError(
+        "invalid linker flavor '" + Name.str() + "'; expected '" +
+        clang::getLinkerFlavorName(clang::LinkerFlavor::GNU) + "' or '" +
+        clang::getLinkerFlavorName(clang::LinkerFlavor::MSVC) + "'"));
 
   switch (*Flavor) {
   case clang::LinkerFlavor::GNU:
