@@ -27,7 +27,7 @@ _LIBCPP_DIAGNOSTIC_POP
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
-namespace {
+namespace __rcu_impl {
 
 // Adopted the 2-phase implementation in the section
 // "3) General-Purpose RCU" of the paper
@@ -217,9 +217,9 @@ public:
     }
   }
 };
-} // namespace
+} // namespace __rcu_impl
 
-class rcu_domain::__impl : public rcu_domain_impl {};
+class rcu_domain::__impl : public __rcu_impl::rcu_domain_impl {};
 
 // exported symbols
 
