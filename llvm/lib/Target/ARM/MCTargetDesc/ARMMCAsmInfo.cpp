@@ -100,7 +100,8 @@ ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
   initializeAtSpecifiers(atSpecifiers);
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
 
 ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
@@ -140,7 +141,8 @@ ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
   SectionDirectives.insert(".bss");
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
 
 ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
@@ -158,7 +160,8 @@ ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
   initializeAtSpecifiers(atSpecifiers);
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
 
 ARMCOFFMCAsmInfoGNU::ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options)
@@ -181,7 +184,8 @@ ARMCOFFMCAsmInfoGNU::ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options)
   UseParensForSpecifier = true;
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
 
 const MCSpecifierExpr *ARM::createUpper16(const MCExpr *Expr, MCContext &Ctx) {

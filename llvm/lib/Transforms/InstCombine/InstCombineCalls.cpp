@@ -712,6 +712,15 @@ static Instruction *foldCtpop(IntrinsicInst &II, InstCombinerImpl &IC) {
                                                   Constant::getNullValue(Ty)),
                             Ty);
 
+  // The position of the bits doesn't matter, so look through the shift:
+  // ctpop((X >> C) & M) --> ctpop(X & (M << C))
+  const APInt *C, *M;
+  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_APInt(C))),
+                                m_APInt(M)))) &&
+      C->ult(BitWidth))
+    return CallInst::Create(II.getCalledFunction(),
+                            IC.Builder.CreateAnd(X, M->shl(*C)));
+
   // Add range attribute since known bits can't completely reflect what we know.
   if (BitWidth != 1) {
     ConstantRange OldRange =
@@ -1929,12 +1938,15 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (isa<Constant>(Arg))
     return nullptr;
 
-  // Look for a matching cos/sin intrinsic with the same argument.
+  // Look for a matching cos/sin intrinsic with the same argument, in the same
+  // basic block. Pairing across blocks would make the fused call execute on a
+  // path that ran neither of the two calls, or only one of them.
   IntrinsicInst *Match = nullptr;
   for (User *U : Arg->users()) {
     if (auto *Cand = dyn_cast<IntrinsicInst>(U)) {
       if (Cand != II && !Cand->use_empty() &&
-          Cand->getIntrinsicID() == MatchID) {
+          Cand->getIntrinsicID() == MatchID &&
+          Cand->getParent() == II->getParent()) {
         Match = Cand;
         break;
       }
@@ -1944,18 +1956,10 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (!Match)
     return nullptr;
 
-  // Insert sincos right after the argument definition.
+  // Insert where the pair actually executes, so the fused call cannot be
+  // hoisted above a branch that guards one of them.
   IRBuilderBase::InsertPointGuard Guard(B);
-  if (auto *ArgInst = dyn_cast<Instruction>(Arg)) {
-    std::optional<BasicBlock::iterator> InsertPt =
-        ArgInst->getInsertionPointAfterDef();
-    if (!InsertPt)
-      return nullptr;
-    B.SetInsertPoint(*InsertPt);
-  } else {
-    BasicBlock &EntryBB = II->getFunction()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
-  }
+  B.SetInsertPoint(Match->comesBefore(II) ? Match : II);
 
   Function *SinCosFunc = Intrinsic::getOrInsertDeclaration(
       II->getModule(), Intrinsic::sincos, Arg->getType());
@@ -3514,8 +3518,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
 
       APFloat Scaled = scalbn(APFloat::getOne(FPTy), static_cast<int>(ConstExp),
                               APFloat::rmNearestTiesToEven);
-      if (!Scaled.isZero() && !Scaled.isInfinity()) {
-        // Skip overflow and underflow cases.
+      if (!Scaled.isZero() && !Scaled.isInfinity() &&
+          (!Scaled.isDenormal() || inputDenormalIsIEEE(F, Src->getType()))) {
+        // Skip overflow and underflow cases, and subnormal scale factors that
+        // may be flushed to zero.
         Constant *FPConst = ConstantFP::get(Src->getType(), Scaled);
         return BinaryOperator::CreateFMulFMF(Src, FPConst, II);
       }
@@ -4225,7 +4231,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       Value *CurrCond = II->getArgOperand(0);
 
       // Remove a guard that it is immediately preceded by an identical guard.
-      // Otherwise canonicalize guard(a); guard(b) -> guard(a & b).
+      // Otherwise canonicalize guard(a); guard(b) -> guard(a && b). This has
+      // to be a logical and: if a is false, b may be poison.
       if (CurrCond != NextCond) {
         Instruction *MoveI = II->getNextNode();
         while (MoveI != NextInst) {
@@ -4233,7 +4240,7 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateAnd(CurrCond, NextCond));
+        replaceOperand(*II, 0, Builder.CreateLogicalAnd(CurrCond, NextCond));
       }
       eraseInstFromFunction(*NextInst);
       return II;

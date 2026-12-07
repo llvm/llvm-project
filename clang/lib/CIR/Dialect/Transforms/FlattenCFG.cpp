@@ -1287,21 +1287,12 @@ public:
         {
           mlir::OpBuilder::InsertionGuard guard(rewriter);
           rewriter.setInsertionPoint(exitOp);
-          cir::StoreOp::create(rewriter, loc, operand, alloca,
-                               /*isVolatile=*/false,
-                               /*isNontemporal=*/false,
-                               /*alignment=*/mlir::IntegerAttr(),
-                               cir::SyncScopeKindAttr(), cir::MemOrderAttr());
+          cir::StoreOp::create(rewriter, loc, operand, alloca);
         }
 
         // Reload the value from the temporary alloca in the destination block.
         rewriter.setInsertionPointToEnd(destBlock);
-        auto loaded =
-            cir::LoadOp::create(rewriter, loc, alloca, /*isDeref=*/false,
-                                /*isVolatile=*/false, /*isNontemporal=*/false,
-                                /*alignment=*/mlir::IntegerAttr(),
-                                cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-                                /*invariant=*/false);
+        auto loaded = cir::LoadOp::create(rewriter, loc, alloca);
         returnValues.push_back(loaded);
       }
     }
@@ -1645,12 +1636,7 @@ public:
         rewriter.setInsertionPointToEnd(exitBlock);
 
         // Load the destination slot value.
-        auto slotValue =
-            cir::LoadOp::create(rewriter, loc, destSlot, /*isDeref=*/false,
-                                /*isVolatile=*/false, /*isNontemporal=*/false,
-                                /*alignment=*/mlir::IntegerAttr(),
-                                cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-                                /*invariant=*/false);
+        auto slotValue = cir::LoadOp::create(rewriter, loc, destSlot);
 
         // Create destination blocks for each exit and collect switch case info.
         llvm::SmallVector<mlir::APInt, 8> caseValues;
@@ -1677,11 +1663,7 @@ public:
           rewriter.setInsertionPoint(exit.exitOp);
           auto destIdConst = cir::ConstantOp::create(
               rewriter, loc, cir::IntAttr::get(s32Type, exit.destinationId));
-          cir::StoreOp::create(rewriter, loc, destIdConst, destSlot,
-                               /*isVolatile=*/false,
-                               /*isNontemporal=*/false,
-                               /*alignment=*/mlir::IntegerAttr(),
-                               cir::SyncScopeKindAttr(), cir::MemOrderAttr());
+          cir::StoreOp::create(rewriter, loc, destIdConst, destSlot);
           rewriter.replaceOpWithNewOp<cir::BrOp>(exit.exitOp, cleanupEntry);
 
           // If the exit terminator creation failed, we're going to end up with
