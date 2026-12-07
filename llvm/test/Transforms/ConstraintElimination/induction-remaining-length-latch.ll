@@ -13,8 +13,7 @@ define i32 @hash_do_while(ptr %p, i64 %len) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[H:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[H_NEXT:%.*]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 4
-; CHECK-NEXT:    [[OOB:%.*]] = icmp ugt i64 [[I_NEXT]], [[LEN]]
-; CHECK-NEXT:    br i1 [[OOB]], label %[[TRAP:.*]], label %[[LATCH]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[LATCH]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    call void @llvm.trap()
 ; CHECK-NEXT:    unreachable
@@ -68,8 +67,7 @@ define void @remaining_uge(i64 %len) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 4
-; CHECK-NEXT:    [[OOB:%.*]] = icmp ugt i64 [[I_NEXT]], [[LEN]]
-; CHECK-NEXT:    br i1 [[OOB]], label %[[TRAP:.*]], label %[[LATCH]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[LATCH]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    call void @llvm.trap()
 ; CHECK-NEXT:    unreachable
@@ -114,8 +112,7 @@ define void @remaining_ult_exits(i64 %len) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 4
-; CHECK-NEXT:    [[OOB:%.*]] = icmp ugt i64 [[I_NEXT]], [[LEN]]
-; CHECK-NEXT:    br i1 [[OOB]], label %[[TRAP:.*]], label %[[LATCH]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[LATCH]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    call void @llvm.trap()
 ; CHECK-NEXT:    unreachable
@@ -162,8 +159,7 @@ define void @checked_add_samesign(i64 %len) {
 ; CHECK-NEXT:    [[SUM:%.*]] = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 [[I]], i64 4)
 ; CHECK-NEXT:    [[I_NEXT]] = extractvalue { i64, i1 } [[SUM]], 0
 ; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[SUM]], 1
-; CHECK-NEXT:    [[OOB:%.*]] = icmp ugt i64 [[I_NEXT]], [[LEN]]
-; CHECK-NEXT:    br i1 [[OOB]], label %[[TRAP:.*]], label %[[CHECK_OV:.*]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[CHECK_OV:.*]]
 ; CHECK:       [[CHECK_OV]]:
 ; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP]], label %[[LATCH]]
 ; CHECK:       [[TRAP]]:
@@ -342,4 +338,30 @@ latch:
 
 exit:
   ret void
+}
+
+; The entry fact must not read the length's nuw promise: the loop can exit on
+; its first iteration, before anything read the length, so a poison length has
+; no undefined behavior to hide the fact behind.
+define i1 @remaining_length_poison_start_no_fold(i64 %a, i64 %b, i1 %exit_early) {
+; CHECK-LABEL: define i1 @remaining_length_poison_start_no_fold(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i1 [[EXIT_EARLY:%.*]]) {
+entry:
+  %len = sub nuw i64 %a, %b
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %latch ]
+  %i.next = add i64 %i, 0
+  %cmp = icmp uge i64 %a, %b
+  br i1 %exit_early, label %exit, label %latch
+
+latch:
+  %rem = sub nuw i64 %len, %i.next
+  %again = icmp uge i64 %rem, 4
+  br i1 %again, label %loop, label %exit
+
+exit:
+; CHECK: ret i1 %cmp
+  ret i1 %cmp
 }
