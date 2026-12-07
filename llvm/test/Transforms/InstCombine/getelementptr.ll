@@ -2236,7 +2236,7 @@ exit:
 define ptr addrspace(2) @gep_nusw_nneg_idx_neg_scale(ptr addrspace(2) %ptr, i16 %idx) {
 ; CHECK-LABEL: @gep_nusw_nneg_idx_neg_scale(
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i16 [[IDX:%.*]] to i32
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nusw nuw [2147483648 x i8], ptr addrspace(2) [[PTR:%.*]], i32 [[IDX_EXT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nusw [2147483648 x i8], ptr addrspace(2) [[PTR:%.*]], i32 [[IDX_EXT]]
 ; CHECK-NEXT:    ret ptr addrspace(2) [[GEP]]
 ;
   %idx.ext = zext i16 %idx to i32
