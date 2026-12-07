@@ -177,11 +177,7 @@ class TaskGraphRangeTy;
 /// offset, so it sees the range's current addresses without any update.
 class TaskGraphArgBaseTy {
 public:
-  enum class KindTy : uint8_t {
-    None,
-    Literal,
-    Mapped,
-  };
+  enum class KindTy : uint8_t { None, Literal, Mapped, FirstPrivate };
   KindTy getKind() const { return Kind; }
 
 protected:
@@ -247,6 +243,24 @@ public:
   }
 };
 
+class TaskGraphFirstPrivateArgTy : public TaskGraphArgBaseTy {
+public:
+  TaskGraphFirstPrivateArgTy() : TaskGraphArgBaseTy(KindTy::FirstPrivate) {}
+
+  uint64_t Size = 0;
+
+  uint64_t StagingOffset = 0;
+  int64_t BaseOffset = 0;
+
+  // Each of these is per-replay.
+  bool Saved = false;
+  bool Staged = false;
+
+  static bool classof(const TaskGraphArgBaseTy *A) {
+    return A->getKind() == KindTy::FirstPrivate;
+  }
+};
+
 /// Container for any of the argument types above -- we want to be able to store
 /// them as values in an array, so we need to know the largest size.  This
 /// allows us to do that.
@@ -274,7 +288,7 @@ public:
 
 using TaskGraphArgSlotTy =
     TaskGraphArgSlotBaseTy<TaskGraphNoneArgTy, TaskGraphLiteralArgTy,
-                           TaskGraphMappedArgTy>;
+                           TaskGraphMappedArgTy, TaskGraphFirstPrivateArgTy>;
 
 //===----------------------------------------------------------------------===//
 // Leaves (nodes)
@@ -502,6 +516,8 @@ struct TaskGraphOpTy {
     CopyIn,
     /// Copy a Mapped argument from the device to the host.
     CopyOut,
+    /// Write a Private argument's staged initial value into its storage.
+    PrivateInit,
     /// Launch the target leaf's kernel.
     Launch,
   };
@@ -518,6 +534,8 @@ struct TaskGraphKernelParamTy {
   enum class KindTy : uint8_t {
     /// The device address of a Mapped argument, at Offset from its range's.
     Mapped,
+    /// The address of a Private argument's storage, at Offset from it.
+    Private,
     /// A Literal argument's value.
     Literal,
     /// The kernel launch environment, which the backend provides.
@@ -567,6 +585,14 @@ public:
     return static_cast<uint32_t>(&A - Args.data());
   }
 
+  /// The host image of the private block.  Refilled in place each replay, at
+  /// an address fixed for the graph's lifetime, so a backend may lower a copy
+  /// from it once.
+  llvm::ArrayRef<char> privateStaging() const { return PrivateStaging; }
+  /// Device storage for every private copy in the graph, allocated when the
+  /// plan is built and freed with it.  Not in the mapping table.
+  void *getPrivateBlock() const { return PrivateBlock; }
+
   /// Where \p Op, a copy-like operation of \p Leaf, moves its bytes this
   /// replay.  The size and direction are fixed for the graph.
   TaskGraphTransferTy transfer(const TaskGraphNode &Leaf,
@@ -586,9 +612,18 @@ private:
   friend class TaskGraphPlanner;
   friend class TaskGraphDebugDump;
 
+  const char *privateStagingFor(const TaskGraphFirstPrivateArgTy &F) const {
+    return PrivateStaging.data() + F.StagingOffset;
+  }
+  char *privateDevicePtr(const TaskGraphFirstPrivateArgTy &F) const {
+    return static_cast<char *>(PrivateBlock) + F.StagingOffset;
+  }
+
   std::vector<TaskGraphRangeTy> Ranges;
   /// Never resized after the plan is built, so pointers into it are stable.
   std::vector<TaskGraphArgSlotTy> Args;
+  std::vector<char> PrivateStaging;
+  void *PrivateBlock = nullptr;
   /// Every leaf's operations, end to end; each leaf's OpPlan spans its own.
   std::vector<TaskGraphOpTy> Ops;
   /// Every target leaf's kernel parameters, end to end.
@@ -656,6 +691,14 @@ TaskGraphDataPlanTy::transfer(const TaskGraphNode &Leaf,
     T.Enabled = T.ToDevice ? M->In.Enabled : M->Out.Enabled;
     break;
   }
+  case KindTy::PrivateInit: {
+    const auto *F = cast<TaskGraphFirstPrivateArgTy>(Arg);
+    T.Dst = PrivateBlock ? privateDevicePtr(*F) : nullptr;
+    T.Src = privateStagingFor(*F);
+    T.Size = F->Size;
+    T.Enabled = true;
+    break;
+  }
   case KindTy::Launch:
     break;
   }
@@ -672,6 +715,11 @@ TaskGraphDataPlanTy::paramValue(const TaskGraphTargetNode &Leaf,
     const TaskGraphArgSlotTy &S = Leaf.argPlan()[Param.Arg];
     const auto *M = cast<TaskGraphMappedArgTy>(&S.get());
     return reinterpret_cast<uint64_t>(M->Range->DevicePtr) + Param.Offset;
+  }
+  case KindTy::Private: {
+    const TaskGraphArgSlotTy &S = Leaf.argPlan()[Param.Arg];
+    const auto *F = cast<TaskGraphFirstPrivateArgTy>(&S.get());
+    return reinterpret_cast<uint64_t>(privateDevicePtr(*F)) + Param.Offset;
   }
   case KindTy::Literal:
     return reinterpret_cast<uint64_t>(

@@ -32,6 +32,11 @@ namespace target {
 /// graph has not been claimed yet, so libomp then replays it on the host.
 bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
+/// Begin a replay of the taskgraph \p Graph belongs to: take the initial
+/// values of its firstprivates from their variables, as they stand when the
+/// replay starts (OpenMP 6.0 [14.3]), however much later the graph runs.
+void beginTaskGraphReplay(TaskGraphTy &Graph);
+
 /// Resolve every one of \p Graph's ranges against the device's mapping table
 /// for a replay about to start.
 ///

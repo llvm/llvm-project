@@ -981,9 +981,9 @@ EXTERN int __tgt_taskgraph_finalize(void *Graph) {
 }
 
 EXTERN void __tgt_taskgraph_begin_replay(void *Graph) {
-  // Nothing a graph holds yet depends on when the replay started.
-  assert(static_cast<TaskGraphTy *>(Graph)->Backend &&
-         "replaying a graph that was not lowered");
+  auto *G = static_cast<TaskGraphTy *>(Graph);
+  assert(G->Backend && "replaying a graph that was not lowered");
+  beginTaskGraphReplay(*G);
 }
 
 EXTERN int __tgt_taskgraph_replay(void *Graph) {

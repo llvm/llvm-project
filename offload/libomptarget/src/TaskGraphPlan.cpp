@@ -42,6 +42,7 @@ public:
   static bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
   static bool acquireTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
   static void releaseTaskGraphMappings(DeviceTy &Device, TaskGraphTy &Graph);
+  static void beginTaskGraphReplay(TaskGraphTy &Graph);
   static void releaseTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
 private:
@@ -151,8 +152,6 @@ static bool isPrivatised(int64_t ArgType) { return mt::isPrivate(ArgType); }
 static const char *whyNotYetSupported(int64_t ArgType) {
   if (isAttachment(ArgType))
     return "is a pointer attachment";
-  if (isPrivatised(ArgType))
-    return "is privatised";
   return nullptr;
 }
 
@@ -230,6 +229,17 @@ static bool areOrdered(const TaskGraphElement &A, const TaskGraphElement &B) {
   default:
     return false;
   }
+}
+
+/// Alignment for one entry's slot in the private block: the alignment the host
+/// object happens to have, as PrivateArgumentManager infers it, capped at 16
+/// and floored at a pointer so that a pointer initialisation is one aligned
+/// word.
+static uint64_t privateAlignment(const void *HstPtr) {
+  constexpr uint64_t MaxAlign = 16;
+  const uint64_t Addr = reinterpret_cast<uintptr_t>(HstPtr);
+  const uint64_t Natural = Addr ? (Addr & ~(Addr - 1)) : MaxAlign;
+  return std::clamp<uint64_t>(Natural, sizeof(void *), MaxAlign);
 }
 
 /// Whether \p Range uses the host memory directly when nothing has mapped it:
@@ -575,6 +585,37 @@ void TaskGraphPlanner::releaseRange(DeviceTy &Device, TaskGraphRangeTy &Range) {
   Range.PlanInserted = false;
 }
 
+/// Take the initial value of every privatised argument, when a replay of the
+/// taskgraph begins, and mark those whose device copy is out of date.
+///
+/// A firstprivate is initialised from its variable as it stands when the
+/// replay begins (OpenMP 6.0 [14.3]), which can be well before the graph runs,
+/// except under `saved`, where it comes from the data environment saved at
+/// recording and so is staged once. Only bytes that changed are marked for
+/// copying.
+void TaskGraphPlanner::beginTaskGraphReplay(TaskGraphTy &Graph) {
+  TaskGraphDataPlanTy &Plan = Graph.Plan;
+
+  for (TaskGraphNode *Node : Graph.leaves()) {
+    for (auto [I, S] : llvm::enumerate(argsOf(Node))) {
+      const uint32_t Arg = static_cast<uint32_t>(I);
+      if (auto *F = dyn_cast<TaskGraphFirstPrivateArgTy>(&S.get())) {
+        if (F->Saved && F->Staged)
+          continue;
+
+        char *Staging = Plan.PrivateStaging.data() + F->StagingOffset;
+        const char *Bytes = argBegin(Node, Arg);
+
+        if (!F->Staged || std::memcmp(Staging, Bytes, F->Size)) {
+          std::memcpy(Staging, Bytes, F->Size);
+        }
+
+        F->Staged = true;
+      }
+    }
+  }
+}
+
 /// Whether \p Node moves bytes into or out of the range numbered \p Range in
 /// the replay being acquired, whose enablement has been settled.
 bool TaskGraphPlanner::copiesThisReplay(TaskGraphNode *Node, uint32_t Range) {
@@ -632,6 +673,14 @@ bool TaskGraphPlanner::buildOpsAndParams(TaskGraphTy &Graph) {
           Plan.Ops.push_back({In ? OpKindTy::CopyIn : OpKindTy::CopyOut, I});
       });
     };
+    // Filling privatised storage follows the leaf's mapping and precedes the
+    // kernel.
+    auto attachments = [&]() {
+      each(ArgKindTy::FirstPrivate,
+           [&](uint32_t I, const TaskGraphArgSlotTy &) {
+             Plan.Ops.push_back({OpKindTy::PrivateInit, I});
+           });
+    };
 
     if (isa<TaskGraphTargetDataNode>(Node)) {
       each(ArgKindTy::Mapped, [&](uint32_t I, const TaskGraphArgSlotTy &S) {
@@ -641,9 +690,11 @@ bool TaskGraphPlanner::buildOpsAndParams(TaskGraphTy &Graph) {
         if (M->Out.Requested)
           Plan.Ops.push_back({OpKindTy::CopyOut, I});
       });
+      attachments();
     } else {
       auto *Target = cast<TaskGraphTargetNode>(Node);
       copies(/*In=*/true);
+      attachments();
       Plan.Ops.push_back({OpKindTy::Launch, 0});
       copies(/*In=*/false);
 
@@ -665,6 +716,11 @@ bool TaskGraphPlanner::buildOpsAndParams(TaskGraphTy &Graph) {
         case ArgKindTy::Literal:
           Plan.KernelParams.push_back({ParamKindTy::Literal, I, 0});
           break;
+        case ArgKindTy::FirstPrivate: {
+          const auto *F = cast<TaskGraphFirstPrivateArgTy>(A);
+          Plan.KernelParams.push_back({ParamKindTy::Private, I, F->BaseOffset});
+          break;
+        }
         case ArgKindTy::Mapped: {
           char *Base = static_cast<char *>(KA->ArgBasePtrs[I]);
           const auto *M = cast<TaskGraphMappedArgTy>(A);
@@ -735,6 +791,26 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
          ") %s, which the graph cannot lower onto the device\n",
          static_cast<uint64_t>(Graph.GraphId), Arg, Leaf, DPxPTR(Begin), Why);
     return false;
+  };
+  // A privatised argument gets a slot in the private block, laid out here and
+  // allocated once the whole graph has been walked.  The staging bytes share
+  // the block's layout.
+  auto notePrivate = [&](TaskGraphArgSlotTy &S, void *HstPtrBegin,
+                         void *HstPtrBase, uint64_t Size, bool Initialized,
+                         bool IsSaved) {
+    uint64_t StagingOffset =
+        alignTo(Plan.PrivateStaging.size(), privateAlignment(HstPtrBegin));
+    uint64_t BaseOffset =
+        static_cast<char *>(HstPtrBase) - static_cast<char *>(HstPtrBegin);
+    if (Initialized) {
+      auto &F = S.emplace<TaskGraphFirstPrivateArgTy>();
+      F.Size = Size;
+      F.StagingOffset = StagingOffset;
+      F.BaseOffset = BaseOffset;
+      F.Saved = IsSaved;
+    }
+    Plan.PrivateStaging.resize(StagingOffset + Size);
+    return true;
   };
   auto noteClaim = [&](MutableArrayRef<TaskGraphArgSlotTy> Args, uint32_t I,
                        void *Begin, uint64_t Size, int64_t ArgType,
@@ -819,6 +895,25 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
       }
       if (const char *Why = whyNotYetSupported(ArgType))
         return decline(L, I, KA->ArgPtrs[I], Why);
+      if (isPrivatised(ArgType)) {
+        // We aren't expecting to see a 'PRIVATE | ATTACH' entry from current
+        // Clang.  If we do see one, decline: if we need this later for some
+        // reason, we can add a new argument type for it.
+        if (mt::isAttach(ArgType))
+          return decline(L, I, KA->ArgPtrs[I],
+                         "unexpected mapping-bit encoding 'PRIVATE | ATTACH'");
+        // Private storage with no initial value is not something Clang asks
+        // for on a kernel parameter.  It would need a place in the private
+        // block with no copy to fill it, which the plan does not have.
+        if (!mt::isTo(ArgType) && mt::isTargetParam(ArgType))
+          return decline(L, I, KA->ArgPtrs[I],
+                         "is private storage with no initial value");
+        notePrivate(S, /*HstPtrBegin=*/KA->ArgPtrs[I],
+                    /*HstPtrBase=*/KA->ArgBasePtrs[I],
+                    static_cast<uint64_t>(KA->ArgSizes[I]),
+                    /*Initialized=*/mt::isTo(ArgType), mt::isSaved(ArgType));
+        continue;
+      }
       if (const char *Why = whyUnlowerable(
               ArgType, KA->ArgMappers ? KA->ArgMappers[I] : nullptr))
         return decline(L, I, KA->ArgPtrs[I], Why);
@@ -984,6 +1079,17 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
     }
   }
 
+  // Private storage is not in the device data environment, so it is allocated
+  // once for the graph, at an address lowered kernel arguments can name.
+  if (!Plan.PrivateStaging.empty()) {
+    Plan.PrivateBlock = Device.allocData(Plan.PrivateStaging.size());
+    if (!Plan.PrivateBlock) {
+      REPORT() << "taskgraph could not allocate " << Plan.PrivateStaging.size()
+               << " bytes of device memory for its privatised arguments";
+      return false;
+    }
+  }
+
   // A backend launches each kernel many times from one lowering, so what a
   // launch outside a graph works out every time -- the geometry, the dynamic
   // group memory and the launch environment -- is calculated once, here, and
@@ -1119,6 +1225,13 @@ void TaskGraphPlanner::releaseTaskGraphPlan(DeviceTy &Device,
   for (TaskGraphRangeTy &Range : Graph.Plan.Ranges)
     Range.DevicePtr = nullptr;
 
+  if (Graph.Plan.PrivateBlock) {
+    if (Device.deleteData(Graph.Plan.PrivateBlock) != OFFLOAD_SUCCESS)
+      REPORT() << "taskgraph could not release the device memory holding its "
+                  "privatised arguments";
+    Graph.Plan.PrivateBlock = nullptr;
+  }
+
   for (void *Ptr : Graph.Plan.LaunchAllocations)
     if (Error Err = Device.freeCtxMem(Ptr))
       REPORT() << "taskgraph could not release the device memory of a cached "
@@ -1140,6 +1253,10 @@ bool llvm::omp::target::acquireTaskGraphMappings(DeviceTy &Device,
 void llvm::omp::target::releaseTaskGraphMappings(DeviceTy &Device,
                                                  TaskGraphTy &Graph) {
   TaskGraphPlanner::releaseTaskGraphMappings(Device, Graph);
+}
+
+void llvm::omp::target::beginTaskGraphReplay(TaskGraphTy &Graph) {
+  TaskGraphPlanner::beginTaskGraphReplay(Graph);
 }
 
 void llvm::omp::target::releaseTaskGraphPlan(DeviceTy &Device,

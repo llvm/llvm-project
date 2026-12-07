@@ -79,12 +79,28 @@ class TaskGraphDebugDump {
       OS << ")\n";
       break;
     }
+    case TaskGraphArgBaseTy::KindTy::FirstPrivate: {
+      const auto *F = cast<TaskGraphFirstPrivateArgTy>(Arg);
+      OS << "firstprivate (base-offset: " << F->BaseOffset
+         << ", size: " << F->Size;
+      if (!Resolved || F->Staged)
+        OS << ", staging-offset: " << F->StagingOffset;
+      else
+        OS << ", not-staged";
+      if (F->Saved)
+        OS << ", saved";
+      OS << ")\n";
+      break;
+    }
     }
   }
 
   void dumpOp(size_t I, const TaskGraphOpTy &Op, int Indent = 0) {
     OS.indent(Indent) << I << ": ";
     switch (Op.Kind) {
+    case TaskGraphOpTy::KindTy::PrivateInit:
+      OS << "private-init";
+      break;
     case TaskGraphOpTy::KindTy::CopyIn:
       OS << "copy-in";
       break;
@@ -172,6 +188,11 @@ public:
     OS << "Ranges:\n";
     dumpRanges(G.Plan.ranges());
     OS << "\n";
+    OS << "Firstprivate staging buffer size: "
+       << G.Plan.privateStaging().size();
+    if (Resolved)
+      OS << ", device ptr: " << G.Plan.getPrivateBlock();
+    OS << "\n\n";
     OS << "Graph " << (void *)&G << ":\n";
     dumpLeaf(G.Plan, G.getRoot());
   }
