@@ -717,25 +717,6 @@ std::string getQualification(ASTContext &Context,
       });
 }
 
-std::string getQualification(ASTContext &Context,
-                             const DeclContext *DestContext,
-                             const NamedDecl *ND,
-                             llvm::ArrayRef<std::string> VisibleNamespaces) {
-  for (llvm::StringRef NS : VisibleNamespaces) {
-    assert(NS.ends_with("::"));
-    (void)NS;
-  }
-  return getQualification(
-      Context, DestContext, ND->getDeclContext(), [&](const Decl *D) {
-        return llvm::any_of(VisibleNamespaces, [&](llvm::StringRef Namespace) {
-          std::string NS;
-          llvm::raw_string_ostream OS(NS);
-          D->print(OS, Context.getPrintingPolicy());
-          return OS.str() == Namespace;
-        });
-      });
-}
-
 bool hasUnstableLinkage(const Decl *D) {
   // Linkage of a ValueDecl depends on the type.
   // If that's not deduced yet, deducing it may change the linkage.

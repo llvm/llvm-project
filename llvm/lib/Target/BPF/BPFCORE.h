@@ -74,6 +74,9 @@ public:
     static AmaRelocation decode(StringRef Name);
   };
 
+  /// The part of the name of a relocation global that is unique to \p M
+  static std::string getModuleId(const Module &M);
+
   /// llvm.bpf.passthrough builtin seq number
   static uint32_t SeqNum;
 
