@@ -249,14 +249,22 @@ bool SimplifyIndvar::makeIVComparisonInvariant(ICmpInst *ICmp,
 
   // Do not generate something ridiculous. Expand the operands in the preheader
   // of the outermost loop the compare is invariant in, as parent loops get
-  // unswitched as well.
+  // unswitched as well. Fall back to the preheader of L, which can reuse values
+  // computed in the parent loops.
+  auto CanExpandAt = [&](Instruction *IP) {
+    return !Rewriter.isHighCostExpansion({InvariantLHS, InvariantRHS}, L,
+                                         2 * SCEVCheapExpansionBudget, TTI,
+                                         IP) &&
+           Rewriter.isSafeToExpandAt(InvariantLHS, IP) &&
+           Rewriter.isSafeToExpandAt(InvariantRHS, IP);
+  };
   Instruction *PHTerm =
       findOutermostInvariantInsertPt(L, {InvariantLHS, InvariantRHS}, Rewriter);
-  if (Rewriter.isHighCostExpansion({InvariantLHS, InvariantRHS}, L,
-                                   2 * SCEVCheapExpansionBudget, TTI, PHTerm) ||
-      !Rewriter.isSafeToExpandAt(InvariantLHS, PHTerm) ||
-      !Rewriter.isSafeToExpandAt(InvariantRHS, PHTerm))
-    return false;
+  if (!CanExpandAt(PHTerm)) {
+    PHTerm = Preheader->getTerminator();
+    if (!CanExpandAt(PHTerm))
+      return false;
+  }
   auto *NewLHS =
       Rewriter.expandCodeFor(InvariantLHS, IVOperand->getType(), PHTerm);
   auto *NewRHS =

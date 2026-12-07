@@ -214,11 +214,9 @@ define void @invariant_cmp_expensive_in_outer_preheader(i64 %a, i64 %b, i64 %n) 
 ; CHECK-NEXT:    [[DIV1:%.*]] = udiv i64 [[MUL]], 7
 ; CHECK-NEXT:    [[MUL2:%.*]] = mul i64 [[DIV1]], [[A]]
 ; CHECK-NEXT:    [[START:%.*]] = udiv i64 [[MUL2]], 7
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[START]], [[N]]
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START]], %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[IV]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[OUTER_LOOPEXIT]], label %[[INNER]]
 ;
 entry:
