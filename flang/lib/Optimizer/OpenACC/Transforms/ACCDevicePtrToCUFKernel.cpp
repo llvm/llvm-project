@@ -56,12 +56,6 @@ static Value getMappedVar(Value value) {
         return {};
       continue;
     }
-    // TODO: drop this case once (if) fir.emboxchar implements the
-    // FortranObjectViewOpInterface.
-    if (auto embox = dyn_cast_or_null<fir::EmboxCharOp>(def)) {
-      value = embox.getMemref();
-      continue;
-    }
     // Descriptor-based (allocatable/pointer) variables: the data address is
     // extracted from the descriptor via box_addr(load(<descriptor ref>)). Peel
     // both so the walk reaches the descriptor variable, which is what OpenACC
@@ -119,8 +113,7 @@ private:
     // Special case: a boxchar argument is not pointer-like, so acc.use_device
     // cannot take it. Translate its base address and rebuild the boxchar on the
     // device address. Keyed by the launch operand so the general path below is
-    // untouched. TODO: remove once fir.emboxchar is a
-    // FortranObjectViewOpInterface.
+    // untouched.
     llvm::DenseMap<OpOperand *, fir::EmboxCharOp> boxCharArgs;
 
     DominanceInfo domInfo;
