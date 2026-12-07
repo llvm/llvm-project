@@ -46,7 +46,6 @@ struct MissingFeatures {
   // Load/store attributes
   static bool opLoadEmitScalarRangeCheck() { return false; }
   static bool opLoadRangeNoundefMetadata() { return false; }
-  static bool opLoadStoreTbaa() { return false; }
   static bool opLoadStoreAtomic() { return false; }
   static bool opLoadStoreObjC() { return false; }
 
@@ -275,8 +274,6 @@ struct MissingFeatures {
   static bool sycl() { return false; }
   static bool opTBAA() { return false; }
   static bool tbaaNewStructPath() { return false; }
-  static bool tbaaStruct() { return false; }
-  static bool tbaaVTablePtr() { return false; }
   static bool peepholeProtection() { return false; }
   static bool pgoUse() { return false; }
   static bool pointerAuthentication() { return false; }

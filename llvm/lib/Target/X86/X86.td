@@ -754,6 +754,12 @@ def TuningFastVectorFSQRT
     : SubtargetFeature<"fast-vector-fsqrt", "HasFastVectorFSQRT",
                        "true", "Vector SQRT is fast (disable Newton-Raphson)",
                        [], InlineIgnore>;
+// True if 256-bit vector FP instructions are nearly as fast as their
+// 128-bit vector FP instructions.
+def TuningFastVectorFP256
+    : SubtargetFeature<"fast-vector-fp256", "HasFastVectorFP256",
+                       "true", "256-bit vector FP is fast (enable fast costs)",
+                       [], InlineIgnore>;
 
 // If lzcnt has equivalent latency/throughput to most simple integer ops, it can
 // be used to replace test/set sequences.
@@ -1852,6 +1858,7 @@ def ProcessorFeatures {
                                           TuningFast15ByteNOP,
                                           TuningFastScalarFSQRT,
                                           TuningFastVectorFSQRT,
+                                          TuningFastVectorFP256,
                                           TuningFastScalarShiftMasks,
                                           TuningFastVariablePerLaneShuffle,
                                           TuningFastMOVBE,
@@ -2149,15 +2156,15 @@ def : ProcModel<"raptorlake", AlderlakePModel,
                 ProcessorFeatures.ADLFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcModel<"meteorlake", AlderlakePModel,
                 ProcessorFeatures.ADLFeatures, ProcessorFeatures.ADLTuning>;
-def : ProcModel<"arrowlake", AlderlakePModel,
+def : ProcModel<"arrowlake", LunarlakePModel,
                 ProcessorFeatures.ARLFeatures, ProcessorFeatures.ADLTuning>;
-def : ProcModel<"arrowlake-s", AlderlakePModel,
+def : ProcModel<"arrowlake-s", LunarlakePModel,
                 ProcessorFeatures.ARLSFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcessorAlias<"arrowlake_s", "arrowlake-s">;
 def : ProcModel<"lunarlake", LunarlakePModel, ProcessorFeatures.ARLSFeatures,
                 ProcessorFeatures.ADLTuning>;
 foreach P = ["pantherlake", "wildcatlake"] in {
-  def : ProcModel<P, AlderlakePModel, ProcessorFeatures.PTLFeatures,
+  def : ProcModel<P, LunarlakePModel, ProcessorFeatures.PTLFeatures,
                   ProcessorFeatures.ADLTuning>;
 }
 def : ProcModel<"novalake", AlderlakePModel, ProcessorFeatures.NVLFeatures,

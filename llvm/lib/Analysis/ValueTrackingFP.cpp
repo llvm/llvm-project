@@ -275,6 +275,11 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
         return;
       }
 
+      if (const APFloat *CLHS; !IsAdd && match(LHS, m_APFloat(CLHS))) {
+        Known = KnownFPClass::fsub(*CLHS, KnownRHS, RM, Mode);
+        return;
+      }
+
       Known = IsAdd ? KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode)
                     : KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
     }
@@ -1661,15 +1666,6 @@ KnownFPClass llvm::computeKnownFPClass(const Value *V,
   KnownFPClass Known;
   ::computeKnownFPClass(V, Known, InterestedClasses, SQ, Depth);
   return Known;
-}
-
-KnownFPClass llvm::computeKnownFPClass(
-    const Value *V, const DataLayout &DL, FPClassTest InterestedClasses,
-    const TargetLibraryInfo *TLI, AssumptionCache *AC, const Instruction *CtxI,
-    const DominatorTree *DT, bool UseInstrInfo, unsigned Depth) {
-  return computeKnownFPClass(V, InterestedClasses,
-                             SimplifyQuery(DL, TLI, DT, AC, CtxI, UseInstrInfo),
-                             Depth);
 }
 
 KnownFPClass

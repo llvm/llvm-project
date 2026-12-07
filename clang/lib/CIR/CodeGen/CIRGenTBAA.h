@@ -20,6 +20,7 @@
 #include "clang/AST/Type.h"
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 
 #include <memory>
@@ -33,6 +34,7 @@ class MangleContext;
 
 namespace clang::CIRGen {
 class CIRGenCXXABI;
+class CIRGenTypes;
 
 enum class TBAAAccessKind : unsigned {
   Ordinary,
@@ -111,6 +113,7 @@ class CIRGenTBAA {
   mlir::MLIRContext &mlirContext;
   clang::ASTContext &astContext;
   CIRGenCXXABI &cxxABI;
+  CIRGenTypes &types;
   const clang::CodeGenOptions &codeGenOpts;
   const clang::LangOptions &features;
   std::unique_ptr<clang::MangleContext> mangleCtx;
@@ -122,6 +125,15 @@ class CIRGenTBAA {
   /// Maps clang types to their base access type descriptors.
   llvm::DenseMap<const clang::Type *, cir::TBAATypeDescriptorAttr>
       baseTypeMetadataCache;
+
+  /// Clang types whose copies cannot be described by tbaa.struct fields.
+  llvm::DenseSet<const clang::Type *> undescribedStructTypes;
+
+  /// Appends the tbaa.struct fields of an object of type \p qty at
+  /// \p baseOffset. Returns false if the copy cannot be described.
+  bool collectFields(uint64_t baseOffset, clang::QualType qty,
+                     llvm::SmallVectorImpl<mlir::Attribute> &fields,
+                     bool mayAlias);
 
   /// The "any pointer" type descriptors, indexed by pointer depth minus one.
   llvm::SmallVector<cir::TBAAScalarAttr, 4> anyPtrs;
@@ -147,7 +159,8 @@ class CIRGenTBAA {
 
 public:
   CIRGenTBAA(mlir::MLIRContext &mlirContext, clang::ASTContext &astContext,
-             CIRGenCXXABI &cxxABI, const clang::CodeGenOptions &codeGenOpts,
+             CIRGenCXXABI &cxxABI, CIRGenTypes &types,
+             const clang::CodeGenOptions &codeGenOpts,
              const clang::LangOptions &features);
   ~CIRGenTBAA();
 
@@ -158,6 +171,18 @@ public:
   /// Returns the TBAA information that describes an access to an object of the
   /// given type.
   TBAAAccessInfo getAccessInfo(clang::QualType accessType);
+
+  /// Returns the TBAA information that describes an access to a vtable
+  /// pointer.
+  TBAAAccessInfo getVTablePtrAccessInfo();
+
+  /// Returns the access tag of errno, which library calls that only touch
+  /// errno are assumed to access.
+  cir::TBAATagAttr getErrnoAccessTag();
+
+  /// Returns the tbaa.struct fields to be used for a copy of the given type,
+  /// or null if the copy is not described.
+  mlir::ArrayAttr getTBAAStructInfo(clang::QualType qty);
 
   /// Returns the type descriptor that describes the given base access type, or
   /// null if the type is not suitable for use in TBAA access tags.
