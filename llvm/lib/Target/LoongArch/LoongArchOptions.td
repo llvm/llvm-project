@@ -62,6 +62,8 @@ defm : BoolField<"loongarch-select-opt", "true",
   "Enable select to branch optimizations">;
 defm : BoolField<"loongarch-sink-fold", "true",
   "Enable sinking and folding of instruction copies">;
+defm : BoolField<"loongarch-machine-copy-prop", "true",
+  "Enable the machine copy propagation pass">;
 // TODO: Remove the old spellings after 2027-06.
 def : AliasOf<"loongarch-enable-machine-combiner", "loongarch-machine-combiner">;
 def : AliasOf<"loongarch-enable-merge-offset", "loongarch-merge-offset">;

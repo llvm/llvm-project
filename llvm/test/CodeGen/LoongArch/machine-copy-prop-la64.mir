@@ -21,8 +21,7 @@ body:             |
     ; CHECK-LABEL: name: test_copy_single_use
     ; CHECK: liveins: $r4, $r5
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: renamable $r5 = OR renamable $r4, $r0
-    ; CHECK-NEXT: $r6 = ADD_D renamable $r5, renamable $r5
+    ; CHECK-NEXT: $r6 = ADD_D $r4, $r4
     ; CHECK-NEXT: PseudoRET
     renamable $r5 = OR renamable $r4, $r0
     $r6 = ADD_D renamable $r5, renamable $r5
@@ -37,9 +36,8 @@ body:             |
     ; CHECK-LABEL: name: test_copy_multi_use
     ; CHECK: liveins: $r4, $r5, $r6, $r7
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: renamable $r5 = OR renamable $r4, $r0
-    ; CHECK-NEXT: $r6 = ADD_D renamable $r5, renamable $r5
-    ; CHECK-NEXT: $r7 = ADD_D renamable $r5, renamable $r6
+    ; CHECK-NEXT: $r6 = ADD_D $r4, $r4
+    ; CHECK-NEXT: $r7 = ADD_D $r4, renamable $r6
     ; CHECK-NEXT: PseudoRET
     renamable $r5 = OR renamable $r4, $r0
     $r6 = ADD_D renamable $r5, renamable $r5
@@ -55,8 +53,7 @@ body:             |
     ; CHECK-LABEL: name: test_zero_move_store
     ; CHECK: liveins: $r4, $r23
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: renamable $r23 = OR $r0, $r0
-    ; CHECK-NEXT: ST_D renamable $r23, $r4, 0
+    ; CHECK-NEXT: ST_D $r0, $r4, 0
     ; CHECK-NEXT: PseudoRET
     renamable $r23 = OR $r0, $r0
     ST_D renamable $r23, $r4, 0
