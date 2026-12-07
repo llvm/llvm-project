@@ -1938,12 +1938,15 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (isa<Constant>(Arg))
     return nullptr;
 
-  // Look for a matching cos/sin intrinsic with the same argument.
+  // Look for a matching cos/sin intrinsic with the same argument, in the same
+  // basic block. Pairing across blocks would make the fused call execute on a
+  // path that ran neither of the two calls, or only one of them.
   IntrinsicInst *Match = nullptr;
   for (User *U : Arg->users()) {
     if (auto *Cand = dyn_cast<IntrinsicInst>(U)) {
       if (Cand != II && !Cand->use_empty() &&
-          Cand->getIntrinsicID() == MatchID) {
+          Cand->getIntrinsicID() == MatchID &&
+          Cand->getParent() == II->getParent()) {
         Match = Cand;
         break;
       }
@@ -1953,18 +1956,10 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (!Match)
     return nullptr;
 
-  // Insert sincos right after the argument definition.
+  // Insert where the pair actually executes, so the fused call cannot be
+  // hoisted above a branch that guards one of them.
   IRBuilderBase::InsertPointGuard Guard(B);
-  if (auto *ArgInst = dyn_cast<Instruction>(Arg)) {
-    std::optional<BasicBlock::iterator> InsertPt =
-        ArgInst->getInsertionPointAfterDef();
-    if (!InsertPt)
-      return nullptr;
-    B.SetInsertPoint(*InsertPt);
-  } else {
-    BasicBlock &EntryBB = II->getFunction()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
-  }
+  B.SetInsertPoint(Match->comesBefore(II) ? Match : II);
 
   Function *SinCosFunc = Intrinsic::getOrInsertDeclaration(
       II->getModule(), Intrinsic::sincos, Arg->getType());
