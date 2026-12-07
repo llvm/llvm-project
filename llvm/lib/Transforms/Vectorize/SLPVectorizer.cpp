@@ -17618,7 +17618,7 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
     return TTI::TCC_Free;
   const Loop *L = LI->getLoopFor(TE.getMainOp()->getParent());
   BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
-  if (!Latch)
+  if (!Latch || !L->isInnermost())
     return TTI::TCC_Free;
   std::optional<SmallVector<int64_t>> Offsets =
       getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
