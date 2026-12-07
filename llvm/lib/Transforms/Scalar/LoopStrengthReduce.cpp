@@ -5658,13 +5658,18 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
             break;
         }
       }
-      // A lone register needs no base adds, so reusing a required register
-      // could only add instructions. Let the cost model choose between them
-      // unless the target prefers register reuse.
+      // A lone register needs no base adds. If the target cannot fold a
+      // second register into the addressing mode, reusing a required
+      // register would add an instruction, so let the cost model choose
+      // between them.
       bool LoneReg = F.getNumRegs() == 1 && !F.ScaledReg &&
                      F.UnfoldedOffset.isZero() && !F.BaseGV;
-      if (NumReqRegsToFind != 0 &&
-          !(LoneReg && !TTI.preferLSRRegisterReuse(LU.AccessTy.MemTy))) {
+      bool CanFoldBaseAdd =
+          LU.Kind != LSRUse::Address ||
+          TTI.isLegalAddressingMode(LU.AccessTy.MemTy, /*BaseGV=*/nullptr,
+                                    /*BaseOffset=*/0, /*HasBaseReg=*/true,
+                                    /*Scale=*/1, LU.AccessTy.AddrSpace);
+      if (NumReqRegsToFind != 0 && !(LoneReg && !CanFoldBaseAdd)) {
         // If none of the formulae satisfied the required registers, then we could
         // clear ReqRegs and try again. Currently, we simply give up in this case.
         continue;

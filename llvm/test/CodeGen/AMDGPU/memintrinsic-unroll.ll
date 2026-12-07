@@ -8324,32 +8324,35 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; CHECK-NEXT:    s_xor_b32 s6, exec_lo, s4
 ; CHECK-NEXT:    s_cbranch_execz .LBB7_3
 ; CHECK-NEXT:  ; %bb.1: ; %memmove_fwd_loop.preheader
-; CHECK-NEXT:    s_mov_b64 s[4:5], 0x800
+; CHECK-NEXT:    s_movk_i32 s4, 0xf800
+; CHECK-NEXT:    s_mov_b32 s5, -1
 ; CHECK-NEXT:  .LBB7_2: ; %memmove_fwd_loop
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    s_clause 0xf
-; CHECK-NEXT:    global_load_dwordx4 v[4:7], v[2:3], off offset:240
-; CHECK-NEXT:    global_load_dwordx4 v[8:11], v[2:3], off offset:224
-; CHECK-NEXT:    global_load_dwordx4 v[12:15], v[2:3], off offset:208
-; CHECK-NEXT:    global_load_dwordx4 v[16:19], v[2:3], off offset:192
-; CHECK-NEXT:    global_load_dwordx4 v[20:23], v[2:3], off offset:176
-; CHECK-NEXT:    global_load_dwordx4 v[24:27], v[2:3], off offset:160
-; CHECK-NEXT:    global_load_dwordx4 v[28:31], v[2:3], off offset:144
-; CHECK-NEXT:    global_load_dwordx4 v[32:35], v[2:3], off offset:128
-; CHECK-NEXT:    global_load_dwordx4 v[36:39], v[2:3], off offset:112
-; CHECK-NEXT:    global_load_dwordx4 v[48:51], v[2:3], off offset:96
-; CHECK-NEXT:    global_load_dwordx4 v[52:55], v[2:3], off offset:80
-; CHECK-NEXT:    global_load_dwordx4 v[64:67], v[2:3], off offset:64
-; CHECK-NEXT:    global_load_dwordx4 v[68:71], v[2:3], off offset:48
-; CHECK-NEXT:    global_load_dwordx4 v[80:83], v[2:3], off offset:32
-; CHECK-NEXT:    global_load_dwordx4 v[84:87], v[2:3], off offset:16
-; CHECK-NEXT:    global_load_dwordx4 v[96:99], v[2:3], off
+; CHECK-NEXT:    v_add_co_u32 v4, vcc_lo, v2, s4
+; CHECK-NEXT:    v_add_co_ci_u32_e64 v5, null, s5, v3, vcc_lo
+; CHECK-NEXT:    s_add_u32 s4, s4, 0x100
+; CHECK-NEXT:    v_add_co_u32 v96, vcc_lo, 0x800, v4
+; CHECK-NEXT:    v_add_co_ci_u32_e64 v97, null, 0, v5, vcc_lo
 ; CHECK-NEXT:    v_add_co_u32 v100, vcc_lo, v0, 48
 ; CHECK-NEXT:    v_add_co_ci_u32_e64 v101, null, 0, v1, vcc_lo
-; CHECK-NEXT:    v_add_co_u32 v2, vcc_lo, v2, 0x100
-; CHECK-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
-; CHECK-NEXT:    s_add_u32 s4, s4, 0xffffff00
-; CHECK-NEXT:    s_addc_u32 s5, s5, -1
+; CHECK-NEXT:    s_clause 0xf
+; CHECK-NEXT:    global_load_dwordx4 v[4:7], v[96:97], off offset:240
+; CHECK-NEXT:    global_load_dwordx4 v[8:11], v[96:97], off offset:224
+; CHECK-NEXT:    global_load_dwordx4 v[12:15], v[96:97], off offset:208
+; CHECK-NEXT:    global_load_dwordx4 v[16:19], v[96:97], off offset:192
+; CHECK-NEXT:    global_load_dwordx4 v[20:23], v[96:97], off offset:176
+; CHECK-NEXT:    global_load_dwordx4 v[24:27], v[96:97], off offset:160
+; CHECK-NEXT:    global_load_dwordx4 v[28:31], v[96:97], off offset:144
+; CHECK-NEXT:    global_load_dwordx4 v[32:35], v[96:97], off offset:128
+; CHECK-NEXT:    global_load_dwordx4 v[36:39], v[96:97], off offset:112
+; CHECK-NEXT:    global_load_dwordx4 v[48:51], v[96:97], off offset:96
+; CHECK-NEXT:    global_load_dwordx4 v[52:55], v[96:97], off offset:80
+; CHECK-NEXT:    global_load_dwordx4 v[64:67], v[96:97], off offset:64
+; CHECK-NEXT:    global_load_dwordx4 v[68:71], v[96:97], off offset:48
+; CHECK-NEXT:    global_load_dwordx4 v[80:83], v[96:97], off offset:32
+; CHECK-NEXT:    global_load_dwordx4 v[84:87], v[96:97], off offset:16
+; CHECK-NEXT:    global_load_dwordx4 v[96:99], v[96:97], off
+; CHECK-NEXT:    s_addc_u32 s5, s5, 0
 ; CHECK-NEXT:    s_waitcnt vmcnt(15)
 ; CHECK-NEXT:    flat_store_dwordx4 v[100:101], v[4:7] offset:192
 ; CHECK-NEXT:    s_waitcnt vmcnt(14)
@@ -8468,39 +8471,42 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    s_xor_b32 s6, exec_lo, s4
 ; ALIGNED-NEXT:    s_cbranch_execz .LBB7_3
 ; ALIGNED-NEXT:  ; %bb.1: ; %memmove_fwd_loop.preheader
-; ALIGNED-NEXT:    s_mov_b64 s[4:5], 0x800
+; ALIGNED-NEXT:    s_movk_i32 s4, 0xf800
+; ALIGNED-NEXT:    s_mov_b32 s5, -1
 ; ALIGNED-NEXT:  .LBB7_2: ; %memmove_fwd_loop
 ; ALIGNED-NEXT:    ; =>This Inner Loop Header: Depth=1
-; ALIGNED-NEXT:    s_clause 0xf
-; ALIGNED-NEXT:    global_load_dwordx4 v[52:55], v[2:3], off offset:240
-; ALIGNED-NEXT:    global_load_dwordx4 v[64:67], v[2:3], off offset:224
-; ALIGNED-NEXT:    global_load_dwordx4 v[68:71], v[2:3], off offset:208
-; ALIGNED-NEXT:    global_load_dwordx4 v[80:83], v[2:3], off offset:192
-; ALIGNED-NEXT:    global_load_dwordx4 v[84:87], v[2:3], off offset:176
-; ALIGNED-NEXT:    global_load_dwordx4 v[96:99], v[2:3], off offset:160
-; ALIGNED-NEXT:    global_load_dwordx4 v[100:103], v[2:3], off offset:144
-; ALIGNED-NEXT:    global_load_dwordx4 v[36:39], v[2:3], off offset:128
-; ALIGNED-NEXT:    global_load_dwordx4 v[32:35], v[2:3], off offset:112
-; ALIGNED-NEXT:    global_load_dwordx4 v[28:31], v[2:3], off offset:96
-; ALIGNED-NEXT:    global_load_dwordx4 v[24:27], v[2:3], off offset:80
-; ALIGNED-NEXT:    global_load_dwordx4 v[20:23], v[2:3], off offset:64
-; ALIGNED-NEXT:    global_load_dwordx4 v[16:19], v[2:3], off offset:48
-; ALIGNED-NEXT:    global_load_dwordx4 v[12:15], v[2:3], off offset:32
-; ALIGNED-NEXT:    global_load_dwordx4 v[8:11], v[2:3], off offset:16
-; ALIGNED-NEXT:    global_load_dwordx4 v[4:7], v[2:3], off
+; ALIGNED-NEXT:    v_add_co_u32 v4, vcc_lo, v2, s4
+; ALIGNED-NEXT:    v_add_co_ci_u32_e64 v5, null, s5, v3, vcc_lo
 ; ALIGNED-NEXT:    v_add_co_u32 v50, vcc_lo, v0, 6
 ; ALIGNED-NEXT:    v_add_co_ci_u32_e64 v51, null, 0, v1, vcc_lo
 ; ALIGNED-NEXT:    v_add_co_u32 v48, vcc_lo, v0, 3
 ; ALIGNED-NEXT:    v_add_co_ci_u32_e64 v49, null, 0, v1, vcc_lo
-; ALIGNED-NEXT:    v_add_co_u32 v2, vcc_lo, v2, 0x100
-; ALIGNED-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
-; ALIGNED-NEXT:    s_add_u32 s4, s4, 0xffffff00
-; ALIGNED-NEXT:    s_addc_u32 s5, s5, -1
+; ALIGNED-NEXT:    v_add_co_u32 v4, vcc_lo, 0x800, v4
+; ALIGNED-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v5, vcc_lo
+; ALIGNED-NEXT:    s_clause 0xf
+; ALIGNED-NEXT:    global_load_dwordx4 v[52:55], v[4:5], off offset:240
+; ALIGNED-NEXT:    global_load_dwordx4 v[64:67], v[4:5], off offset:224
+; ALIGNED-NEXT:    global_load_dwordx4 v[68:71], v[4:5], off offset:208
+; ALIGNED-NEXT:    global_load_dwordx4 v[80:83], v[4:5], off offset:192
+; ALIGNED-NEXT:    global_load_dwordx4 v[84:87], v[4:5], off offset:176
+; ALIGNED-NEXT:    global_load_dwordx4 v[96:99], v[4:5], off offset:160
+; ALIGNED-NEXT:    global_load_dwordx4 v[100:103], v[4:5], off offset:144
+; ALIGNED-NEXT:    global_load_dwordx4 v[36:39], v[4:5], off offset:128
+; ALIGNED-NEXT:    global_load_dwordx4 v[32:35], v[4:5], off offset:112
+; ALIGNED-NEXT:    global_load_dwordx4 v[28:31], v[4:5], off offset:96
+; ALIGNED-NEXT:    global_load_dwordx4 v[24:27], v[4:5], off offset:80
+; ALIGNED-NEXT:    global_load_dwordx4 v[20:23], v[4:5], off offset:64
+; ALIGNED-NEXT:    global_load_dwordx4 v[16:19], v[4:5], off offset:48
+; ALIGNED-NEXT:    global_load_dwordx4 v[12:15], v[4:5], off offset:32
+; ALIGNED-NEXT:    global_load_dwordx4 v[8:11], v[4:5], off offset:16
+; ALIGNED-NEXT:    global_load_dwordx4 v[4:7], v[4:5], off
+; ALIGNED-NEXT:    s_add_u32 s4, s4, 0x100
+; ALIGNED-NEXT:    s_addc_u32 s5, s5, 0
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(15)
-; ALIGNED-NEXT:    buffer_store_dword v54, off, s[0:3], s32 offset:168
-; ALIGNED-NEXT:    buffer_store_dword v55, off, s[0:3], s32 offset:172
-; ALIGNED-NEXT:    buffer_store_dword v53, off, s[0:3], s32 offset:164
-; ALIGNED-NEXT:    buffer_store_dword v52, off, s[0:3], s32 offset:160
+; ALIGNED-NEXT:    buffer_store_dword v54, off, s[0:3], s32 offset:40
+; ALIGNED-NEXT:    buffer_store_dword v55, off, s[0:3], s32 offset:44
+; ALIGNED-NEXT:    buffer_store_dword v53, off, s[0:3], s32 offset:36
+; ALIGNED-NEXT:    buffer_store_dword v52, off, s[0:3], s32 offset:32
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v112, 24, v54
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v113, 8, v54
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v55 offset:248
@@ -8534,10 +8540,10 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v113, 8, v65
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v114, 24, v64
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v115, 8, v64
-; ALIGNED-NEXT:    buffer_store_dword v66, off, s[0:3], s32 offset:184
-; ALIGNED-NEXT:    buffer_store_dword v67, off, s[0:3], s32 offset:188
-; ALIGNED-NEXT:    buffer_store_dword v65, off, s[0:3], s32 offset:180
-; ALIGNED-NEXT:    buffer_store_dword v64, off, s[0:3], s32 offset:176
+; ALIGNED-NEXT:    buffer_store_dword v66, off, s[0:3], s32 offset:56
+; ALIGNED-NEXT:    buffer_store_dword v67, off, s[0:3], s32 offset:60
+; ALIGNED-NEXT:    buffer_store_dword v65, off, s[0:3], s32 offset:52
+; ALIGNED-NEXT:    buffer_store_dword v64, off, s[0:3], s32 offset:48
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:232
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(13)
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v70
@@ -8563,17 +8569,17 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v65 offset:225
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v64 offset:220
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v64 offset:221
+; ALIGNED-NEXT:    buffer_store_dword v70, off, s[0:3], s32 offset:8
+; ALIGNED-NEXT:    buffer_store_dword v71, off, s[0:3], s32 offset:12
+; ALIGNED-NEXT:    buffer_store_dword v69, off, s[0:3], s32 offset:4
+; ALIGNED-NEXT:    buffer_store_dword v68, off, s[0:3], s32
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:216
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(12)
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v81
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v64, 24, v82
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v65, 8, v82
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v66, 24, v83
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v67, 8, v83
-; ALIGNED-NEXT:    buffer_store_dword v70, off, s[0:3], s32 offset:136
-; ALIGNED-NEXT:    buffer_store_dword v71, off, s[0:3], s32 offset:140
-; ALIGNED-NEXT:    buffer_store_dword v69, off, s[0:3], s32 offset:132
-; ALIGNED-NEXT:    buffer_store_dword v68, off, s[0:3], s32 offset:128
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:216
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v81
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v112 offset:214
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v112, 8, v81
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:220
@@ -8601,12 +8607,14 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v69, 8, v85
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v70, 24, v84
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v71, 8, v84
-; ALIGNED-NEXT:    buffer_store_dword v82, off, s[0:3], s32 offset:152
-; ALIGNED-NEXT:    buffer_store_dword v83, off, s[0:3], s32 offset:156
-; ALIGNED-NEXT:    buffer_store_dword v81, off, s[0:3], s32 offset:148
-; ALIGNED-NEXT:    buffer_store_dword v80, off, s[0:3], s32 offset:144
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v64 offset:200
+; ALIGNED-NEXT:    buffer_store_dword v82, off, s[0:3], s32 offset:24
+; ALIGNED-NEXT:    buffer_store_dword v83, off, s[0:3], s32 offset:28
+; ALIGNED-NEXT:    buffer_store_dword v81, off, s[0:3], s32 offset:20
+; ALIGNED-NEXT:    buffer_store_dword v80, off, s[0:3], s32 offset:16
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:196
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(10)
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v97
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v64 offset:200
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v64, 24, v98
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v65 offset:198
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v65, 8, v98
@@ -8614,14 +8622,12 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v66, 24, v99
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v67 offset:202
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v67, 8, v99
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:196
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v96
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v112 offset:194
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v112, 8, v96
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v112, 8, v97
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:192
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v53, 24, v97
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v53, 24, v96
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v55 offset:190
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v55, 8, v97
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v55, 8, v96
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v82 offset:196
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v83 offset:200
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v83 offset:201
@@ -8635,10 +8641,10 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v81, 8, v102
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v82, 24, v103
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v83, 8, v103
-; ALIGNED-NEXT:    buffer_store_dword v86, off, s[0:3], s32 offset:232
-; ALIGNED-NEXT:    buffer_store_dword v87, off, s[0:3], s32 offset:236
-; ALIGNED-NEXT:    buffer_store_dword v85, off, s[0:3], s32 offset:228
-; ALIGNED-NEXT:    buffer_store_dword v84, off, s[0:3], s32 offset:224
+; ALIGNED-NEXT:    buffer_store_dword v86, off, s[0:3], s32 offset:104
+; ALIGNED-NEXT:    buffer_store_dword v87, off, s[0:3], s32 offset:108
+; ALIGNED-NEXT:    buffer_store_dword v85, off, s[0:3], s32 offset:100
+; ALIGNED-NEXT:    buffer_store_dword v84, off, s[0:3], s32 offset:96
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v52 offset:184
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v52, 24, v101
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v113 offset:182
@@ -8668,12 +8674,14 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v85, 8, v37
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v86, 24, v36
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v87, 8, v36
-; ALIGNED-NEXT:    buffer_store_dword v99, off, s[0:3], s32 offset:252
-; ALIGNED-NEXT:    buffer_store_dword v98, off, s[0:3], s32 offset:248
-; ALIGNED-NEXT:    buffer_store_dword v97, off, s[0:3], s32 offset:244
-; ALIGNED-NEXT:    buffer_store_dword v96, off, s[0:3], s32 offset:240
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v64 offset:168
+; ALIGNED-NEXT:    buffer_store_dword v98, off, s[0:3], s32 offset:120
+; ALIGNED-NEXT:    buffer_store_dword v99, off, s[0:3], s32 offset:124
+; ALIGNED-NEXT:    buffer_store_dword v97, off, s[0:3], s32 offset:116
+; ALIGNED-NEXT:    buffer_store_dword v96, off, s[0:3], s32 offset:112
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:164
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(7)
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v33
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v64 offset:168
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v64, 24, v34
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v65 offset:166
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v65, 8, v34
@@ -8681,31 +8689,29 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v66, 24, v35
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v67 offset:170
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v67, 8, v35
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:160
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v33
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v112 offset:158
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v112 offset:162
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v112, 8, v33
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:164
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:160
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v53, 24, v32
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v55 offset:162
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v55 offset:158
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v55, 8, v32
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v98 offset:164
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v98 offset:165
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v99 offset:168
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v99 offset:169
-; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v96 offset:156
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v96 offset:157
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v98 offset:165
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v97 offset:160
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v97 offset:161
+; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v96 offset:156
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v96 offset:157
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(6)
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v96, 24, v30
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v97, 8, v30
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v98, 24, v31
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v99, 8, v31
-; ALIGNED-NEXT:    buffer_store_dword v102, off, s[0:3], s32 offset:200
-; ALIGNED-NEXT:    buffer_store_dword v103, off, s[0:3], s32 offset:204
-; ALIGNED-NEXT:    buffer_store_dword v101, off, s[0:3], s32 offset:196
-; ALIGNED-NEXT:    buffer_store_dword v100, off, s[0:3], s32 offset:192
+; ALIGNED-NEXT:    buffer_store_dword v102, off, s[0:3], s32 offset:72
+; ALIGNED-NEXT:    buffer_store_dword v103, off, s[0:3], s32 offset:76
+; ALIGNED-NEXT:    buffer_store_dword v101, off, s[0:3], s32 offset:68
+; ALIGNED-NEXT:    buffer_store_dword v100, off, s[0:3], s32 offset:64
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v80 offset:152
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v80, 24, v29
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v81 offset:150
@@ -8731,13 +8737,11 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v101 offset:145
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v100 offset:140
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v100 offset:141
-; ALIGNED-NEXT:    buffer_store_dword v38, off, s[0:3], s32 offset:216
-; ALIGNED-NEXT:    buffer_store_dword v39, off, s[0:3], s32 offset:220
-; ALIGNED-NEXT:    buffer_store_dword v37, off, s[0:3], s32 offset:212
-; ALIGNED-NEXT:    buffer_store_dword v36, off, s[0:3], s32 offset:208
+; ALIGNED-NEXT:    buffer_store_dword v38, off, s[0:3], s32 offset:88
+; ALIGNED-NEXT:    buffer_store_dword v39, off, s[0:3], s32 offset:92
+; ALIGNED-NEXT:    buffer_store_dword v37, off, s[0:3], s32 offset:84
+; ALIGNED-NEXT:    buffer_store_dword v36, off, s[0:3], s32 offset:80
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v68 offset:136
-; ALIGNED-NEXT:    s_waitcnt vmcnt(4)
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v68, 24, v22
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v69 offset:134
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v70 offset:140
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v71 offset:138
@@ -8753,19 +8757,19 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v37 offset:129
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v36 offset:124
 ; ALIGNED-NEXT:    flat_store_byte v[0:1], v36 offset:128
-; ALIGNED-NEXT:    s_waitcnt vmcnt(3)
+; ALIGNED-NEXT:    buffer_store_dword v34, off, s[0:3], s32 offset:168
+; ALIGNED-NEXT:    buffer_store_dword v35, off, s[0:3], s32 offset:172
+; ALIGNED-NEXT:    buffer_store_dword v33, off, s[0:3], s32 offset:164
+; ALIGNED-NEXT:    buffer_store_dword v32, off, s[0:3], s32 offset:160
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:116
+; ALIGNED-NEXT:    s_waitcnt vmcnt(2)
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v14
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v68, 24, v22
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v36, 24, v18
-; ALIGNED-NEXT:    buffer_store_dword v34, off, s[0:3], s32 offset:40
-; ALIGNED-NEXT:    buffer_store_dword v35, off, s[0:3], s32 offset:44
-; ALIGNED-NEXT:    buffer_store_dword v33, off, s[0:3], s32 offset:36
-; ALIGNED-NEXT:    buffer_store_dword v32, off, s[0:3], s32 offset:32
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v64 offset:120
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v65 offset:118
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v66 offset:124
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v67 offset:122
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:116
-; ALIGNED-NEXT:    s_waitcnt vmcnt(2)
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v54, 24, v14
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v112 offset:114
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:112
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v55 offset:110
@@ -8777,10 +8781,10 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v33 offset:113
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v32 offset:108
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v32 offset:109
-; ALIGNED-NEXT:    buffer_store_dword v30, off, s[0:3], s32 offset:56
-; ALIGNED-NEXT:    buffer_store_dword v31, off, s[0:3], s32 offset:60
-; ALIGNED-NEXT:    buffer_store_dword v29, off, s[0:3], s32 offset:52
-; ALIGNED-NEXT:    buffer_store_dword v28, off, s[0:3], s32 offset:48
+; ALIGNED-NEXT:    buffer_store_dword v30, off, s[0:3], s32 offset:184
+; ALIGNED-NEXT:    buffer_store_dword v31, off, s[0:3], s32 offset:188
+; ALIGNED-NEXT:    buffer_store_dword v29, off, s[0:3], s32 offset:180
+; ALIGNED-NEXT:    buffer_store_dword v28, off, s[0:3], s32 offset:176
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v96 offset:104
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(1)
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v96, 24, v10
@@ -8826,20 +8830,20 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v66, 24, v16
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v67, 8, v16
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v55, 8, v15
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v32, 24, v13
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v33, 8, v13
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v34, 24, v12
-; ALIGNED-NEXT:    v_lshrrev_b32_e32 v35, 8, v12
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v32, 24, v12
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v33, 8, v12
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v34, 24, v13
+; ALIGNED-NEXT:    v_lshrrev_b32_e32 v35, 8, v13
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v99, 8, v11
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v80, 24, v9
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v81, 8, v9
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v82, 24, v8
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v83, 8, v8
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v31, 8, v7
-; ALIGNED-NEXT:    buffer_store_dword v26, off, s[0:3], s32 offset:8
-; ALIGNED-NEXT:    buffer_store_dword v27, off, s[0:3], s32 offset:12
-; ALIGNED-NEXT:    buffer_store_dword v25, off, s[0:3], s32 offset:4
-; ALIGNED-NEXT:    buffer_store_dword v24, off, s[0:3], s32
+; ALIGNED-NEXT:    buffer_store_dword v26, off, s[0:3], s32 offset:136
+; ALIGNED-NEXT:    buffer_store_dword v27, off, s[0:3], s32 offset:140
+; ALIGNED-NEXT:    buffer_store_dword v25, off, s[0:3], s32 offset:132
+; ALIGNED-NEXT:    buffer_store_dword v24, off, s[0:3], s32 offset:128
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v52 offset:88
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v52, 24, v5
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v113 offset:86
@@ -8860,10 +8864,10 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v24 offset:76
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v103 offset:78
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v24 offset:77
-; ALIGNED-NEXT:    buffer_store_dword v22, off, s[0:3], s32 offset:24
-; ALIGNED-NEXT:    buffer_store_dword v23, off, s[0:3], s32 offset:28
-; ALIGNED-NEXT:    buffer_store_dword v21, off, s[0:3], s32 offset:20
-; ALIGNED-NEXT:    buffer_store_dword v20, off, s[0:3], s32 offset:16
+; ALIGNED-NEXT:    buffer_store_dword v22, off, s[0:3], s32 offset:152
+; ALIGNED-NEXT:    buffer_store_dword v23, off, s[0:3], s32 offset:156
+; ALIGNED-NEXT:    buffer_store_dword v21, off, s[0:3], s32 offset:148
+; ALIGNED-NEXT:    buffer_store_dword v20, off, s[0:3], s32 offset:144
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v22 offset:68
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v68 offset:72
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v69 offset:70
@@ -8880,10 +8884,10 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v20 offset:60
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v87 offset:62
 ; ALIGNED-NEXT:    flat_store_byte v[0:1], v20 offset:64
-; ALIGNED-NEXT:    buffer_store_dword v18, off, s[0:3], s32 offset:104
-; ALIGNED-NEXT:    buffer_store_dword v19, off, s[0:3], s32 offset:108
-; ALIGNED-NEXT:    buffer_store_dword v17, off, s[0:3], s32 offset:100
-; ALIGNED-NEXT:    buffer_store_dword v16, off, s[0:3], s32 offset:96
+; ALIGNED-NEXT:    buffer_store_dword v18, off, s[0:3], s32 offset:232
+; ALIGNED-NEXT:    buffer_store_dword v19, off, s[0:3], s32 offset:236
+; ALIGNED-NEXT:    buffer_store_dword v17, off, s[0:3], s32 offset:228
+; ALIGNED-NEXT:    buffer_store_dword v16, off, s[0:3], s32 offset:224
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v18 offset:52
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v36 offset:56
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v37 offset:54
@@ -8900,30 +8904,30 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v16 offset:44
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v67 offset:46
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v16 offset:45
-; ALIGNED-NEXT:    buffer_store_dword v14, off, s[0:3], s32 offset:120
-; ALIGNED-NEXT:    buffer_store_dword v15, off, s[0:3], s32 offset:124
-; ALIGNED-NEXT:    buffer_store_dword v13, off, s[0:3], s32 offset:116
-; ALIGNED-NEXT:    buffer_store_dword v12, off, s[0:3], s32 offset:112
-; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v14 offset:36
+; ALIGNED-NEXT:    buffer_store_dword v15, off, s[0:3], s32 offset:252
+; ALIGNED-NEXT:    buffer_store_dword v14, off, s[0:3], s32 offset:248
+; ALIGNED-NEXT:    buffer_store_dword v13, off, s[0:3], s32 offset:244
+; ALIGNED-NEXT:    buffer_store_dword v12, off, s[0:3], s32 offset:240
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v54 offset:40
+; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v14 offset:36
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v112 offset:38
-; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v15 offset:40
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:44
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v15 offset:41
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v55 offset:42
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v14 offset:37
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v32 offset:36
-; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v13 offset:32
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v33 offset:34
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v13 offset:33
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v34 offset:32
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v53 offset:44
+; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v15 offset:40
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v55 offset:42
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v15 offset:41
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v32 offset:32
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v12 offset:28
-; ALIGNED-NEXT:    flat_store_byte v[48:49], v35 offset:30
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v33 offset:30
 ; ALIGNED-NEXT:    flat_store_byte v[0:1], v12 offset:32
-; ALIGNED-NEXT:    buffer_store_dword v10, off, s[0:3], s32 offset:72
-; ALIGNED-NEXT:    buffer_store_dword v11, off, s[0:3], s32 offset:76
-; ALIGNED-NEXT:    buffer_store_dword v9, off, s[0:3], s32 offset:68
-; ALIGNED-NEXT:    buffer_store_dword v8, off, s[0:3], s32 offset:64
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v34 offset:36
+; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v13 offset:32
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v35 offset:34
+; ALIGNED-NEXT:    flat_store_byte v[48:49], v13 offset:33
+; ALIGNED-NEXT:    buffer_store_dword v10, off, s[0:3], s32 offset:200
+; ALIGNED-NEXT:    buffer_store_dword v11, off, s[0:3], s32 offset:204
+; ALIGNED-NEXT:    buffer_store_dword v9, off, s[0:3], s32 offset:196
+; ALIGNED-NEXT:    buffer_store_dword v8, off, s[0:3], s32 offset:192
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v10 offset:20
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v96 offset:24
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v97 offset:22
@@ -8940,10 +8944,10 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v8 offset:12
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v83 offset:14
 ; ALIGNED-NEXT:    flat_store_byte v[0:1], v8 offset:16
-; ALIGNED-NEXT:    buffer_store_dword v6, off, s[0:3], s32 offset:88
-; ALIGNED-NEXT:    buffer_store_dword v7, off, s[0:3], s32 offset:92
-; ALIGNED-NEXT:    buffer_store_dword v5, off, s[0:3], s32 offset:84
-; ALIGNED-NEXT:    buffer_store_dword v4, off, s[0:3], s32 offset:80
+; ALIGNED-NEXT:    buffer_store_dword v6, off, s[0:3], s32 offset:216
+; ALIGNED-NEXT:    buffer_store_dword v7, off, s[0:3], s32 offset:220
+; ALIGNED-NEXT:    buffer_store_dword v5, off, s[0:3], s32 offset:212
+; ALIGNED-NEXT:    buffer_store_dword v4, off, s[0:3], s32 offset:208
 ; ALIGNED-NEXT:    flat_store_byte_d16_hi v[50:51], v6 offset:4
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v28 offset:8
 ; ALIGNED-NEXT:    flat_store_byte v[48:49], v29 offset:6
@@ -9480,31 +9484,32 @@ define void @memmove_p0_p4_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(4
 ; UNROLL3-NEXT:    s_xor_b32 s6, exec_lo, s4
 ; UNROLL3-NEXT:    s_cbranch_execz .LBB7_4
 ; UNROLL3-NEXT:  ; %bb.1: ; %memmove_fwd_loop.preheader
-; UNROLL3-NEXT:    v_mov_b32_e32 v5, v3
-; UNROLL3-NEXT:    v_mov_b32_e32 v4, v2
-; UNROLL3-NEXT:    v_mov_b32_e32 v7, v1
-; UNROLL3-NEXT:    v_mov_b32_e32 v6, v0
-; UNROLL3-NEXT:    s_mov_b64 s[4:5], 0x7e0
+; UNROLL3-NEXT:    v_mov_b32_e32 v5, v1
+; UNROLL3-NEXT:    v_mov_b32_e32 v4, v0
+; UNROLL3-NEXT:    s_movk_i32 s4, 0xf820
+; UNROLL3-NEXT:    s_mov_b32 s5, -1
 ; UNROLL3-NEXT:    .p2align 6
 ; UNROLL3-NEXT:  .LBB7_2: ; %memmove_fwd_loop
 ; UNROLL3-NEXT:    ; =>This Inner Loop Header: Depth=1
+; UNROLL3-NEXT:    v_add_co_u32 v10, vcc_lo, v2, s4
+; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v11, null, s5, v3, vcc_lo
+; UNROLL3-NEXT:    s_add_u32 s4, s4, 48
+; UNROLL3-NEXT:    v_add_co_u32 v14, vcc_lo, 0x800, v10
+; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v15, null, 0, v11, vcc_lo
+; UNROLL3-NEXT:    s_addc_u32 s5, s5, 0
 ; UNROLL3-NEXT:    s_clause 0x2
-; UNROLL3-NEXT:    global_load_dwordx4 v[8:11], v[4:5], off offset:16
-; UNROLL3-NEXT:    global_load_dwordx4 v[12:15], v[4:5], off
-; UNROLL3-NEXT:    global_load_dwordx4 v[16:19], v[4:5], off offset:32
+; UNROLL3-NEXT:    global_load_dwordx4 v[6:9], v[10:11], off offset:2032
+; UNROLL3-NEXT:    global_load_dwordx4 v[10:13], v[10:11], off offset:2016
+; UNROLL3-NEXT:    global_load_dwordx4 v[14:17], v[14:15], off
+; UNROLL3-NEXT:    s_cmp_lg_u64 s[4:5], 0
+; UNROLL3-NEXT:    s_waitcnt vmcnt(2)
+; UNROLL3-NEXT:    flat_store_dwordx4 v[4:5], v[6:9] offset:16
+; UNROLL3-NEXT:    s_waitcnt vmcnt(1)
+; UNROLL3-NEXT:    flat_store_dwordx4 v[4:5], v[10:13]
+; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
+; UNROLL3-NEXT:    flat_store_dwordx4 v[4:5], v[14:17] offset:32
 ; UNROLL3-NEXT:    v_add_co_u32 v4, vcc_lo, v4, 48
 ; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v5, vcc_lo
-; UNROLL3-NEXT:    s_add_u32 s4, s4, 0xffffffd0
-; UNROLL3-NEXT:    s_addc_u32 s5, s5, -1
-; UNROLL3-NEXT:    s_waitcnt vmcnt(2)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[6:7], v[8:11] offset:16
-; UNROLL3-NEXT:    s_waitcnt vmcnt(1)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[6:7], v[12:15]
-; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[6:7], v[16:19] offset:32
-; UNROLL3-NEXT:    v_add_co_u32 v6, vcc_lo, v6, 48
-; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v7, null, 0, v7, vcc_lo
-; UNROLL3-NEXT:    s_cmp_lg_u64 s[4:5], 0
 ; UNROLL3-NEXT:    s_cbranch_scc1 .LBB7_2
 ; UNROLL3-NEXT:  ; %bb.3: ; %memmove_fwd_residual
 ; UNROLL3-NEXT:    s_clause 0x1

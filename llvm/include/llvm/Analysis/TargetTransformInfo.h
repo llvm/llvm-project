@@ -906,13 +906,6 @@ public:
   /// less profitable than the baseline.
   LLVM_ABI bool shouldDropLSRSolutionIfLessProfitable() const;
 
-  /// Return true if LSR should require a use to reuse a register that is
-  /// already part of the in-progress solution even when the reuse needs base
-  /// adds. Otherwise a lone register may be considered instead and the cost
-  /// model decides between them. \p AccessTy is the type of the memory access,
-  /// or null if it is unknown.
-  LLVM_ABI bool preferLSRRegisterReuse(Type *AccessTy) const;
-
   /// \returns true if LSR should not optimize a chain that includes \p I.
   LLVM_ABI bool isProfitableLSRChainElement(Instruction *I) const;
 

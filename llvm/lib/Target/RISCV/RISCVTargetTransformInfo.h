@@ -572,13 +572,6 @@ public:
   bool isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
                      const TargetTransformInfo::LSRCost &C2) const override;
 
-  bool preferLSRRegisterReuse(Type *AccessTy) const override {
-    // RVV memory operations only support register addressing, so a dedicated
-    // pointer induction is often cheaper than reusing a shared index and
-    // paying for a base add.
-    return !AccessTy || !AccessTy->isVectorTy();
-  }
-
   bool shouldConsiderAddressTypePromotion(
       const Instruction &I,
       bool &AllowPromotionWithoutCommonHeader) const override;

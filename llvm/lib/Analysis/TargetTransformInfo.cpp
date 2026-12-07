@@ -459,10 +459,6 @@ bool TargetTransformInfo::shouldDropLSRSolutionIfLessProfitable() const {
   return TTIImpl->shouldDropLSRSolutionIfLessProfitable();
 }
 
-bool TargetTransformInfo::preferLSRRegisterReuse(Type *AccessTy) const {
-  return TTIImpl->preferLSRRegisterReuse(AccessTy);
-}
-
 bool TargetTransformInfo::isProfitableLSRChainElement(Instruction *I) const {
   return TTIImpl->isProfitableLSRChainElement(I);
 }
