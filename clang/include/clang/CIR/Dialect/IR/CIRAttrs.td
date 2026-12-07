@@ -1179,6 +1179,31 @@ def CIR_OverflowFlags : CIR_I32BitEnum<
 }
 
 //===----------------------------------------------------------------------===//
+// VTableOffsetAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableOffsetAttr : CIR_ValueLikeAttr<"VTableOffset", "vtable_offset"> {
+  let summary = "Holds an offset for a vtable entry";
+  let parameters = (ins
+    AttributeSelfTypeParameter<"", "::cir::VTableEntryType">:$type,
+    "int64_t":$value);
+  let description = [{
+    A `#cir.vtable_offset` is a vtable entry that is not a reference to a symbol
+    because it is an offset, such as the offset to top or the offset of a
+    virtual base.  It can also be 0 for an entry that is unused.
+
+    Example:
+
+    ```
+    #cir.vtable_offset<-8> : !cir.vtable_entry
+    ```
+  }];
+  let assemblyFormat = [{
+    `<` $value `>`
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // GlobalViewAttr
 //===----------------------------------------------------------------------===//
 
@@ -1311,22 +1336,29 @@ def CIR_GlobalOffsetAttr : CIR_ValueLikeAttr<"GlobalOffset", "global_offset"> {
     ```
     @p = global ptr getelementptr (i8, ptr @s, i64 4)
     ```
+
+    The optional `inbounds` marks the address as being inside of the object, as
+    classic codegen does for the address point of the vtable of the runtime that
+    a type_info refers to in the relative layout, and the lowering marks the GEP
+    inbounds.
   }];
 
   let parameters = (ins AttributeSelfTypeParameter<"">:$type,
                         "mlir::FlatSymbolRefAttr":$symbol,
-                        "int64_t":$offset);
+                        "int64_t":$offset,
+                        DefaultValuedParameter<"bool", "false">:$inbounds);
 
   let builders = [
     AttrBuilderWithInferredContext<(ins "mlir::Type":$type,
                                         "mlir::FlatSymbolRefAttr":$symbol,
-                                        "int64_t":$offset), [{
-      return $_get(type.getContext(), type, symbol, offset);
+                                        "int64_t":$offset,
+                                        CArg<"bool", "false">:$inbounds), [{
+      return $_get(type.getContext(), type, symbol, offset, inbounds);
     }]>
   ];
 
   let assemblyFormat = [{
-    `<` $symbol `,` $offset `>`
+    `<` $symbol `,` $offset (`,` `inbounds` $inbounds^)? `>`
   }];
 }
 
@@ -1608,6 +1640,33 @@ def CIR_BitIntSpecAttr : CIR_Attr<"BitIntSpec", "bitint_spec"> {
   let parameters = (ins "uint32_t":$max_align);
   let assemblyFormat = "`<` struct(params) `>`";
   let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VTableKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableKind : CIR_I32Enum<"VTableKind", "layout of the C++ vtables", [
+    I32EnumCase<"Standard", 0, "standard">,
+    I32EnumCase<"Relative", 1, "relative">
+]>;
+
+def CIR_VTableKindAttr : CIR_Attr<"VTableKind", "vtable_kind"> {
+  let summary = "!cir.vtable_entry data layout spec";
+  let description = [{
+    The layout kind of a vtable at a module level.  A `standard` layout vtable
+    entry is a pointer, and a `relative` layout is a 32-bit offset from the
+    address point of the vtable. If not specified, this defaults to `standard`.
+
+    Used as the value of the `!cir.vtable_entry`-keyed data-layout entry.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+    ```
+  }];
+  let parameters = (ins EnumParameter<CIR_VTableKind>:$kind);
+  let assemblyFormat = "`<` $kind `>`";
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -2233,8 +2292,10 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
     The verifier enforces that the output type is always a `!cir.record`,
     and that the ArrayAttr element types match the equivalent member type
-    for the resulting record, i.e, a GlobalViewAttr for symbol reference or
-    an IntAttr for flags.
+    for the resulting record, i.e, a GlobalViewAttr or a GlobalOffsetAttr for
+    symbol reference or an IntAttr for flags. A GlobalOffsetAttr is how the
+    type_info refers to the vtable of the runtime in the relative layout, where
+    the offset is that of the address point, as in classic codegen.
 
     Example:
 
@@ -2254,7 +2315,7 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
   let parameters = (ins
     AttributeSelfTypeParameter<"">:$type,
-    CIR_IntOrGlobalViewArrayAttr:$data
+    CIR_IntOrGlobalAddressArrayAttr:$data
   );
 
   let builders = [
@@ -2575,6 +2636,31 @@ def CIR_DynamicInitGuardAttr : CIR_Attr<"DynamicInitGuard",
 }
 
 //===----------------------------------------------------------------------===//
+// SanitizerMetadataAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_SanitizerMetadataAttr : CIR_Attr<"SanitizerMetadata",
+                                         "sanitizer_metadata"> {
+  let summary = "Sanitizer instrumentation settings for a global variable";
+  let description = [{
+    Models a subset of `llvm::GlobalValue::SanitizerMetadata`. `no_address`
+    and `no_hw_address` exclude the global from AddressSanitizer and
+    HWAddressSanitizer instrumentation respectively. The `Memtag` and
+    `IsDynInit` fields are not modeled yet.
+
+    Example:
+    ```
+    cir.global external @g = #cir.int<0> : !s32i
+        sanitizer_metadata<no_address = true>
+    ```
+  }];
+  let parameters = (ins DefaultValuedParameter<"bool", "false">:$no_address,
+                        DefaultValuedParameter<"bool", "false">:$no_hw_address);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // ThreadLocalGlobalWrapperInitAttr
 //===----------------------------------------------------------------------===//
 
@@ -2822,9 +2908,8 @@ def CIR_LoweringOptionsAttr
     (see `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine
     within a single toolchain. `no_trapping_math` is true when
     `LangOptions::getDefaultExceptionMode()` is `FPE_Ignore`.
-    `relative_cxx_abi_vtables` mirrors `LangOptions::RelativeCXXABIVTables`
-    (`-fexperimental-relative-c++-abi-vtables`), which selects the layout of the
-    C++ vtables that lowering emits and reads. It is omitted when false.
+    `sanitize_address`, `sanitize_kernel_address` and `sanitize_hwaddress`
+    mirror the like-named bits of `LangOptions::Sanitize`.
 
     The following fields come from `CodeGenOptions`.
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
@@ -2845,8 +2930,10 @@ def CIR_LoweringOptionsAttr
       exceptions = false, threadsafe_statics = true, cuda = false,
       cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
       gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-      clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false,
-      no_trapping_math = true, ssp_buffer_size = 8>} { }
+      clang_abi_compat = 17, long_double_size = 0, sanitize_address = false,
+      sanitize_kernel_address = false, sanitize_hwaddress = false,
+      enable_noundef_attrs = false, no_trapping_math = true,
+      ssp_buffer_size = 8>} { }
     ```
   }];
 
@@ -2863,18 +2950,21 @@ def CIR_LoweringOptionsAttr
     "bool":$openmp_is_target_device,
     "int32_t":$clang_abi_compat,
     "int32_t":$long_double_size,
+    "bool":$sanitize_address,
+    "bool":$sanitize_kernel_address,
+    "bool":$sanitize_hwaddress,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
-    "uint32_t":$ssp_buffer_size,
-    DefaultValuedParameter<"bool", "false">:$relative_cxx_abi_vtables
+    "uint32_t":$ssp_buffer_size
   );
 
   let assemblyFormat = [{
     `<` struct($exceptions, $threadsafe_statics, $cuda, $cuda_is_device, $hip,
                $hlsl, $sycl_is_device, $gpu_rdc, $openmp,
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
-               $enable_noundef_attrs, $no_trapping_math,
-               $ssp_buffer_size, $relative_cxx_abi_vtables) `>`
+               $sanitize_address, $sanitize_kernel_address,
+               $sanitize_hwaddress, $enable_noundef_attrs, $no_trapping_math,
+               $ssp_buffer_size) `>`
   }];
 
   let canHaveIllegalCXXABIType = 0;

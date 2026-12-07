@@ -4240,7 +4240,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateLogicalAnd(CurrCond, NextCond));
+        Value *AndCond = Builder.CreateLogicalAnd(CurrCond, NextCond);
+        if (SelectInst *SI = dyn_cast<SelectInst>(AndCond))
+          setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+        replaceOperand(*II, 0, AndCond);
       }
       eraseInstFromFunction(*NextInst);
       return II;
@@ -5338,14 +5341,19 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     }
   }
 
-  // Try to optimize the call if possible, we require DataLayout for most of
-  // this.  None of these calls are seen as possibly dead so go ahead and
-  // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    Instruction *I = tryOptimizeCall(CI);
-    // If we changed something return the result, etc. Otherwise let
-    // the fallthrough check.
-    if (I) return eraseInstFromFunction(*I);
+    // Try to optimize the call via LibcallSimplifier. These calls are not seen
+    // as possibly dead, so erase them.
+    if (Instruction *I = tryOptimizeCall(CI))
+      return eraseInstFromFunction(*I);
+
+    // Try to fold a call that is side-effect free into a phi operand.
+    // Intrinsics with select/phi are already handled in visitCallInst.
+    if (!isa<IntrinsicInst>(CI))
+      for (auto *Phi : make_isa_range<PHINode>(CI->args()))
+        if (!CI->mayHaveSideEffects())
+          if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+            return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())
