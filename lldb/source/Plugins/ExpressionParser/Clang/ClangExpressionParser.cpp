@@ -96,8 +96,6 @@
 #include "lldb/Utility/StringList.h"
 
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
-#include "Plugins/Platform/MacOSX/PlatformDarwin.h"
-#include "lldb/Utility/XcodeSDK.h"
 #include "lldb/lldb-enumerations.h"
 
 #include <cctype>
@@ -652,6 +650,12 @@ static void SetupLangOpts(CompilerInstance &compiler,
     break;
   }
 
+  // The cases above enable Objective-C speculatively; undo that for targets
+  // whose object file format can't support it.
+  if (!ObjCLanguageRuntime::IsSupportedForArchitecture(
+          ArchSpec(compiler.getTargetOpts().Triple)))
+    lang_opts.ObjC = false;
+
   diagnostic_manager.AddDiagnostic(
       llvm::formatv("{0}Ran expression as '{1}'.", language_fallback_reason,
                     lldb_private::Language::GetDisplayNameForLanguageType(
@@ -898,11 +902,6 @@ ClangExpressionParser::ClangExpressionParser(
 
   // 7. Most of this we get from the CompilerInstance, but we also want to give
   // the context an ExternalASTSource.
-
-  auto &PP = m_compiler->getPreprocessor();
-  auto &builtin_context = PP.getBuiltinInfo();
-  builtin_context.initializeBuiltins(PP.getIdentifierTable(),
-                                     m_compiler->getLangOpts());
 
   m_compiler->createASTContext();
   clang::ASTContext &ast_context = m_compiler->getASTContext();

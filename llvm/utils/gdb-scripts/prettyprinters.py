@@ -188,11 +188,12 @@ class DenseMapPrinter:
 
     def children(self):
         t = self.val.type.template_argument(3).pointer()
-        buckets = self.val["Buckets"].cast(t)
-        return self._iterator(buckets, self.val["Used"], int(self.val["NumBuckets"]))
+        storage = self.val["Storage"]
+        buckets = storage["Buckets"].cast(t)
+        return self._iterator(buckets, storage["Used"], int(storage["NumBuckets"]))
 
     def to_string(self):
-        return "llvm::DenseMap with %d elements" % (self.val["NumEntries"])
+        return "llvm::DenseMap with %d elements" % (self.val["Storage"]["NumEntries"])
 
     def display_hint(self):
         return "map"
@@ -209,11 +210,10 @@ class StringMapPrinter:
         end = it + self.val["NumBuckets"]
         value_ty = self.val.type.template_argument(0)
         entry_base_ty = gdb.lookup_type("llvm::StringMapEntryBase")
-        tombstone = gdb.parse_and_eval("llvm::StringMapImpl::TombstoneIntVal")
 
         while it != end:
             it_deref = it.dereference()
-            if it_deref == 0 or it_deref == tombstone:
+            if it_deref == 0:
                 it = it + 1
                 continue
 

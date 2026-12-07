@@ -13,19 +13,20 @@
 
 #include "llvm/BinaryFormat/COFF.h"
 #include "llvm/DebugInfo/CodeView/DebugChecksumsSubsection.h"
-#include "llvm/DebugInfo/CodeView/DebugSubsection.h"
-#include "llvm/DebugInfo/CodeView/DebugUnknownSubsection.h"
 #include "llvm/DebugInfo/CodeView/StringsAndChecksums.h"
 #include "llvm/DebugInfo/MSF/MappedBlockStream.h"
 #include "llvm/DebugInfo/PDB/Native/DbiStream.h"
 #include "llvm/DebugInfo/PDB/Native/GlobalsStream.h"
+#include "llvm/DebugInfo/PDB/Native/ISectionContribVisitor.h"
 #include "llvm/DebugInfo/PDB/Native/InfoStream.h"
 #include "llvm/DebugInfo/PDB/Native/ModuleDebugStream.h"
 #include "llvm/DebugInfo/PDB/Native/PDBFile.h"
 #include "llvm/DebugInfo/PDB/Native/PublicsStream.h"
 #include "llvm/DebugInfo/PDB/Native/RawConstants.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/DebugInfo/PDB/Native/SymbolStream.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
+#include "llvm/Support/BinaryStreamReader.h"
 
 using namespace llvm;
 using namespace llvm::codeview;
@@ -94,7 +95,6 @@ Error YAMLOutputStyle::dumpFileHeaders() {
   if (opts::pdb2yaml::NoFileHeaders)
     return Error::success();
 
-  yaml::MSFHeaders Headers;
   Obj.Headers.emplace();
   Obj.Headers->SuperBlock.NumBlocks = File.getBlockCount();
   Obj.Headers->SuperBlock.BlockMapAddr = File.getBlockMapIndex();
@@ -227,6 +227,32 @@ Error YAMLOutputStyle::dumpDbiStream() {
   Obj.DbiStream->PdbDllRbld = DS.getPdbDllRbld();
   Obj.DbiStream->PdbDllVersion = DS.getPdbDllVersion();
   Obj.DbiStream->VerHeader = DS.getDbiVersion();
+  if (opts::pdb2yaml::DumpFixups) {
+    uint32_t Index = DS.getDebugStreamIndex(DbgHeaderType::Fixup);
+    if (Index != kInvalidStreamIndex) {
+      auto Stream = File.safelyCreateIndexedStream(Index);
+      if (!Stream)
+        return Stream.takeError();
+      BinaryStreamReader Reader(**Stream);
+      uint32_t Size = Reader.bytesRemaining();
+      if (Size % sizeof(FixupRecord) != 0) {
+        ArrayRef<uint8_t> Data;
+        if (auto EC = Reader.readBytes(Data, Size))
+          return EC;
+        // The bytes are backed by the PDB file or its allocator.
+        Obj.DbiStream->FixupData.emplace(Data);
+      } else {
+        FixedStreamArray<FixupRecord> Records;
+        if (auto EC = Reader.readArray(Records, Size / sizeof(FixupRecord)))
+          return EC;
+        auto &Fixups = Obj.DbiStream->Fixups.emplace();
+        Fixups.reserve(Records.size());
+        for (const FixupRecord &R : Records)
+          Fixups.push_back({R.Type, uint16_t(R.Flags), uint32_t(R.Rva),
+                            uint32_t(R.RvaTarget)});
+      }
+    }
+  }
   if (opts::pdb2yaml::DumpModules) {
     const auto &Modules = DS.modules();
     for (uint32_t I = 0; I < Modules.getModuleCount(); ++I) {
@@ -307,6 +333,41 @@ Error YAMLOutputStyle::dumpDbiStream() {
       Hdr.Characteristics = Section.Characteristics;
       Obj.DbiStream->SectionHeaders.emplace_back(Hdr);
     }
+  }
+
+  if (opts::pdb2yaml::DumpSectionContribs) {
+    struct Visitor : public ISectionContribVisitor {
+      Visitor(std::vector<yaml::PdbDbiSectionContrib> &Out) : Out(Out) {}
+
+      static yaml::PdbDbiSectionContrib createFromSC(const SectionContrib &C) {
+        yaml::PdbDbiSectionContrib SC;
+        SC.ISect = C.ISect;
+        SC.Off = C.Off;
+        SC.Size = C.Size;
+        SC.Characteristics = C.Characteristics;
+        SC.Imod = C.Imod;
+        SC.DataCrc = C.DataCrc;
+        SC.RelocCrc = C.RelocCrc;
+        return SC;
+      }
+
+      void visit(const SectionContrib &C) override {
+        Out.emplace_back(createFromSC(C));
+      }
+      void visit(const SectionContrib2 &C) override {
+        yaml::PdbDbiSectionContrib SC = createFromSC(C.Base);
+        SC.ISectCoff = C.ISectCoff;
+        Out.emplace_back(SC);
+      }
+
+      std::vector<yaml::PdbDbiSectionContrib> &Out;
+    };
+    Obj.DbiStream->SectionContribs.emplace(yaml::PdbDbiSectionContribs{
+        /*Version=*/DS.getSectionContributionsVersion(),
+        /*Items=*/{},
+    });
+    Visitor Vis(Obj.DbiStream->SectionContribs->Items);
+    DS.visitSectionContributions(Vis);
   }
 
   return Error::success();

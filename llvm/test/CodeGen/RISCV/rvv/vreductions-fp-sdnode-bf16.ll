@@ -138,12 +138,13 @@ define bfloat @vreduce_fmaximum_nnan_nxv4bf16(<vscale x 4 x bfloat> %val) {
 define bfloat @vreduce_fadd_nxv1bf16(<vscale x 1 x bfloat> %v, bfloat %s) {
 ; CHECK-LABEL: vreduce_fadd_nxv1bf16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli a0, zero, e16, mf4, ta, ma
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v9, v8
 ; CHECK-NEXT:    lui a0, 524288
+; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vsetvli a0, zero, e16, mf4, ta, ma
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v10, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vmv.s.x v8, a0
-; CHECK-NEXT:    vfredusum.vs v8, v9, v8
+; CHECK-NEXT:    vfredusum.vs v8, v10, v9
 ; CHECK-NEXT:    vfmv.f.s fa5, v8
 ; CHECK-NEXT:    fcvt.bf16.s fa5, fa5
 ; CHECK-NEXT:    fcvt.s.bf16 fa5, fa5
@@ -159,11 +160,12 @@ define bfloat @vreduce_fadd_nxv2bf16(<vscale x 2 x bfloat> %v, bfloat %s) {
 ; CHECK-LABEL: vreduce_fadd_nxv2bf16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui a0, 524288
-; CHECK-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v9, v8
+; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v10, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmv.s.x v8, a0
-; CHECK-NEXT:    vfredusum.vs v8, v9, v8
+; CHECK-NEXT:    vfredusum.vs v8, v10, v9
 ; CHECK-NEXT:    vfmv.f.s fa5, v8
 ; CHECK-NEXT:    fcvt.bf16.s fa5, fa5
 ; CHECK-NEXT:    fcvt.s.bf16 fa5, fa5
@@ -179,11 +181,12 @@ define bfloat @vreduce_fadd_nxv4bf16(<vscale x 4 x bfloat> %v, bfloat %s) {
 ; CHECK-LABEL: vreduce_fadd_nxv4bf16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui a0, 524288
-; CHECK-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
+; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v10, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmv.s.x v8, a0
-; CHECK-NEXT:    vfredusum.vs v8, v10, v8
+; CHECK-NEXT:    vfredusum.vs v8, v10, v9
 ; CHECK-NEXT:    vfmv.f.s fa5, v8
 ; CHECK-NEXT:    fcvt.bf16.s fa5, fa5
 ; CHECK-NEXT:    fcvt.s.bf16 fa5, fa5
@@ -200,12 +203,14 @@ define bfloat @vreduce_fmin_nxv32bf16(<vscale x 32 x bfloat> %v) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v12
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v24, v8
+; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
+; CHECK-NEXT:    vfredmin.vs v12, v16, v16
+; CHECK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v16, v16
-; CHECK-NEXT:    vfredmin.vs v9, v24, v24
-; CHECK-NEXT:    vfmv.f.s fa5, v8
-; CHECK-NEXT:    vfmv.f.s fa4, v9
+; CHECK-NEXT:    vfmv.f.s fa5, v12
+; CHECK-NEXT:    vfmv.f.s fa4, v8
 ; CHECK-NEXT:    fmin.s fa5, fa4, fa5
 ; CHECK-NEXT:    fcvt.bf16.s fa0, fa5
 ; CHECK-NEXT:    ret
@@ -218,12 +223,14 @@ define bfloat @vreduce_fmax_nxv32bf16(<vscale x 32 x bfloat> %v) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v12
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v24, v8
+; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
+; CHECK-NEXT:    vfredmax.vs v12, v16, v16
+; CHECK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfredmax.vs v8, v16, v16
-; CHECK-NEXT:    vfredmax.vs v9, v24, v24
-; CHECK-NEXT:    vfmv.f.s fa5, v8
-; CHECK-NEXT:    vfmv.f.s fa4, v9
+; CHECK-NEXT:    vfmv.f.s fa5, v12
+; CHECK-NEXT:    vfmv.f.s fa4, v8
 ; CHECK-NEXT:    fmax.s fa5, fa4, fa5
 ; CHECK-NEXT:    fcvt.bf16.s fa0, fa5
 ; CHECK-NEXT:    ret
@@ -254,23 +261,21 @@ define bfloat @vreduce_fminimum_nxv32bf16(<vscale x 32 x bfloat> %v) {
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vmfne.vv v8, v16, v16
 ; CHECK-NEXT:    vcpop.m a0, v8
-; CHECK-NEXT:    bnez a0, .LBB13_5
+; CHECK-NEXT:    beqz a0, .LBB13_5
 ; CHECK-NEXT:  # %bb.4:
-; CHECK-NEXT:    vfredmin.vs v8, v16, v16
-; CHECK-NEXT:    vfmv.f.s fa5, v8
-; CHECK-NEXT:  .LBB13_5:
-; CHECK-NEXT:    feq.s a0, fa5, fa5
-; CHECK-NEXT:    fmv.s fa3, fa4
-; CHECK-NEXT:    bnez a0, .LBB13_7
-; CHECK-NEXT:  # %bb.6:
 ; CHECK-NEXT:    fmv.s fa3, fa5
-; CHECK-NEXT:  .LBB13_7:
+; CHECK-NEXT:    j .LBB13_6
+; CHECK-NEXT:  .LBB13_5:
+; CHECK-NEXT:    vfredmin.vs v8, v16, v16
+; CHECK-NEXT:    vfmv.f.s fa3, v8
+; CHECK-NEXT:  .LBB13_6:
 ; CHECK-NEXT:    feq.s a0, fa4, fa4
-; CHECK-NEXT:    bnez a0, .LBB13_9
-; CHECK-NEXT:  # %bb.8:
-; CHECK-NEXT:    fmv.s fa5, fa4
-; CHECK-NEXT:  .LBB13_9:
-; CHECK-NEXT:    fmin.s fa5, fa5, fa3
+; CHECK-NEXT:    feq.s a1, fa3, fa3
+; CHECK-NEXT:    and a0, a1, a0
+; CHECK-NEXT:    beqz a0, .LBB13_8
+; CHECK-NEXT:  # %bb.7:
+; CHECK-NEXT:    fmin.s fa5, fa3, fa4
+; CHECK-NEXT:  .LBB13_8:
 ; CHECK-NEXT:    fcvt.bf16.s fa0, fa5
 ; CHECK-NEXT:    ret
   %red = call bfloat @llvm.vector.reduce.fminimum.nxv32bf16(<vscale x 32 x bfloat> %v)
@@ -300,23 +305,21 @@ define bfloat @vreduce_fmaximum_nxv32bf16(<vscale x 32 x bfloat> %v) {
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vmfne.vv v8, v16, v16
 ; CHECK-NEXT:    vcpop.m a0, v8
-; CHECK-NEXT:    bnez a0, .LBB14_5
+; CHECK-NEXT:    beqz a0, .LBB14_5
 ; CHECK-NEXT:  # %bb.4:
-; CHECK-NEXT:    vfredmax.vs v8, v16, v16
-; CHECK-NEXT:    vfmv.f.s fa5, v8
-; CHECK-NEXT:  .LBB14_5:
-; CHECK-NEXT:    feq.s a0, fa5, fa5
-; CHECK-NEXT:    fmv.s fa3, fa4
-; CHECK-NEXT:    bnez a0, .LBB14_7
-; CHECK-NEXT:  # %bb.6:
 ; CHECK-NEXT:    fmv.s fa3, fa5
-; CHECK-NEXT:  .LBB14_7:
+; CHECK-NEXT:    j .LBB14_6
+; CHECK-NEXT:  .LBB14_5:
+; CHECK-NEXT:    vfredmax.vs v8, v16, v16
+; CHECK-NEXT:    vfmv.f.s fa3, v8
+; CHECK-NEXT:  .LBB14_6:
 ; CHECK-NEXT:    feq.s a0, fa4, fa4
-; CHECK-NEXT:    bnez a0, .LBB14_9
-; CHECK-NEXT:  # %bb.8:
-; CHECK-NEXT:    fmv.s fa5, fa4
-; CHECK-NEXT:  .LBB14_9:
-; CHECK-NEXT:    fmax.s fa5, fa5, fa3
+; CHECK-NEXT:    feq.s a1, fa3, fa3
+; CHECK-NEXT:    and a0, a1, a0
+; CHECK-NEXT:    beqz a0, .LBB14_8
+; CHECK-NEXT:  # %bb.7:
+; CHECK-NEXT:    fmax.s fa5, fa3, fa4
+; CHECK-NEXT:  .LBB14_8:
 ; CHECK-NEXT:    fcvt.bf16.s fa0, fa5
 ; CHECK-NEXT:    ret
   %red = call bfloat @llvm.vector.reduce.fmaximum.nxv32bf16(<vscale x 32 x bfloat> %v)
@@ -327,14 +330,17 @@ define bfloat @vreduce_fadd_nxv32bf16(<vscale x 32 x bfloat> %v, bfloat %s) {
 ; CHECK-LABEL: vreduce_fadd_nxv32bf16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui a0, 524288
-; CHECK-NEXT:    vsetvli a1, zero, e16, m4, ta, ma
+; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v24, a0
+; CHECK-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v12
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v24, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vmv.s.x v8, a0
-; CHECK-NEXT:    vfredusum.vs v9, v16, v8
-; CHECK-NEXT:    vfredusum.vs v8, v24, v8
-; CHECK-NEXT:    vfmv.f.s fa5, v9
+; CHECK-NEXT:    vfredusum.vs v12, v16, v24
+; CHECK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v8
+; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
+; CHECK-NEXT:    vfredusum.vs v8, v16, v24
+; CHECK-NEXT:    vfmv.f.s fa5, v12
 ; CHECK-NEXT:    vfmv.f.s fa4, v8
 ; CHECK-NEXT:    fcvt.bf16.s fa5, fa5
 ; CHECK-NEXT:    fcvt.bf16.s fa4, fa4

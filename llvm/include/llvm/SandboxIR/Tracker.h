@@ -62,18 +62,13 @@
 namespace llvm::sandboxir {
 
 class BasicBlock;
-class CallBrInst;
-class LoadInst;
-class StoreInst;
 class Instruction;
 class Tracker;
-class AllocaInst;
 class CatchSwitchInst;
 class SwitchInst;
 class ConstantInt;
 class ShuffleVectorInst;
 class CmpInst;
-class GlobalVariable;
 
 #ifndef NDEBUG
 
@@ -115,10 +110,10 @@ public:
 
   /// Saves a snapshot of the current state. If there was any previous snapshot,
   /// it will be replaced with the new one.
-  LLVM_ABI_FOR_TEST void save();
+  LLVM_ABI void save();
 
   /// Checks current state against saved state, crashes if different.
-  LLVM_ABI_FOR_TEST void expectNoDiff();
+  LLVM_ABI void expectNoDiff();
 };
 
 #endif // NDEBUG
@@ -526,10 +521,10 @@ public:
   unsigned nestingDepth() const { return Snapshots.size(); }
 
 #ifndef NDEBUG
-  void dump(raw_ostream &OS) const;
+  void print(raw_ostream &OS) const;
   LLVM_DUMP_METHOD void dump() const;
   friend raw_ostream &operator<<(raw_ostream &OS, const Tracker &Tracker) {
-    Tracker.dump(OS);
+    Tracker.print(OS);
     return OS;
   }
 #endif // NDEBUG

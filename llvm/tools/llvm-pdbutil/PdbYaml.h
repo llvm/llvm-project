@@ -23,6 +23,7 @@
 #include "llvm/ObjectYAML/CodeViewYAMLSymbols.h"
 #include "llvm/ObjectYAML/CodeViewYAMLTypes.h"
 #include "llvm/ObjectYAML/DXContainerYAML.h"
+#include "llvm/ObjectYAML/YAML.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/YAMLTraits.h"
 
@@ -91,6 +92,30 @@ struct PdbDbiModuleInfo {
   std::optional<PdbModiStream> Modi;
 };
 
+struct PdbDbiSectionContrib {
+  uint16_t ISect = 0;
+  int32_t Off = 0;
+  int32_t Size = 0;
+  uint32_t Characteristics = 0;
+  uint16_t Imod = 0;
+  uint32_t DataCrc = 0;
+  uint32_t RelocCrc = 0;
+  /// Only in `SectionContrib2`.
+  uint32_t ISectCoff = 0;
+};
+
+struct PdbDbiSectionContribs {
+  PdbRaw_DbiSecContribVer Version = PdbRaw_DbiSecContribVer::DbiSecContribVer60;
+  std::vector<PdbDbiSectionContrib> Items;
+};
+
+struct PdbDbiFixup {
+  uint16_t Type = 0;
+  llvm::yaml::Hex16 Flags = 0;
+  llvm::yaml::Hex32 Rva = 0;
+  llvm::yaml::Hex32 RvaTarget = 0;
+};
+
 struct PdbDbiStream {
   PdbRaw_DbiVer VerHeader = PdbDbiV70;
   uint32_t Age = 1;
@@ -103,6 +128,9 @@ struct PdbDbiStream {
   std::vector<PdbDbiModuleInfo> ModInfos;
   COFF::header FakeHeader;
   std::vector<CoffSectionHeader> SectionHeaders;
+  std::optional<PdbDbiSectionContribs> SectionContribs;
+  std::optional<std::vector<PdbDbiFixup>> Fixups;
+  std::optional<llvm::yaml::BinaryRef> FixupData;
 };
 
 struct PdbTpiStream {
@@ -145,6 +173,9 @@ LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::MSFHeaders)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(msf::SuperBlock)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::StreamBlockList)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbInfoStream)
+LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiSectionContrib)
+LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiSectionContribs)
+LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiFixup)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiStream)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbTpiStream)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbPublicsStream)

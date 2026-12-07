@@ -21,9 +21,18 @@ CCAssignFn CC_RISCV;
 /// This is used for assigning return values to locations when making calls.
 CCAssignFn RetCC_RISCV;
 
+/// Return the call preserved mask of a preserve_mostcc callee, which does
+/// not preserve the registers it uses to return a value (\p RetLocs).
+const uint32_t *getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                                 ArrayRef<CCValAssign> RetLocs);
+
+class RISCVSubtarget;
+
 namespace RISCV {
 
-ArrayRef<MCPhysReg> getArgGPRs(const RISCVABI::ABI ABI);
+ArrayRef<MCPhysReg> getArgGPRs(const RISCVSubtarget &STI);
+ArrayRef<MCPhysReg> getArgFPRs(const RISCVSubtarget &STI);
+ArrayRef<MCPhysReg> getArgVRs(const RISCVSubtarget &STI);
 
 } // end namespace RISCV
 

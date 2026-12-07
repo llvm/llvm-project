@@ -43,12 +43,16 @@ count = 1
 # command line.
 arch = None
 compiler = None
+fortran_compiler = None
 dsymutil = None
 sdkroot = None
 make_path = None
 
 # Allow specifying a triple for cross compilation.
 triple = None
+
+# Clang resource directory for cross compilation.
+resource_dir = None
 
 # The overriden dwarf verison.
 # Don't use this to test the current compiler's
@@ -65,6 +69,9 @@ filecheck = None
 
 # Path to the nm tool.
 nm: Optional[str] = None
+
+# Path to the objcopy tool
+objcopy: Optional[str] = None
 
 # Path to the yaml2obj tool. Not optional.
 yaml2obj = None
@@ -157,9 +164,18 @@ arm64e_debugserver = False
 # Whether to print the lldb version banner during test setup.
 print_lldb_version = False
 
+# Path to the directory containing the 'lldb' Python module (i.e. the directory
+# that contains 'lldb/__init__.py'). When set, dotest skips the `lldb -P`
+# subprocess used to discover this path.
+lldb_python_dir = None
+
 # the build type of lldb
 # Typical values include Debug, Release, RelWithDebInfo and MinSizeRel
 cmake_build_type = None
+
+# The timeout (in seconds) lit is using to run this test, if any. 0 means no
+# timeout was configured.
+timeout = 0
 
 
 def shouldSkipBecauseOfCategories(test_categories):
@@ -191,6 +207,14 @@ def get_nm_path():
     """
     if nm and os.path.lexists(nm):
         return nm
+
+
+def get_objcopy_path() -> Optional[str]:
+    """
+    Get the path to the objcopy tool.
+    """
+    if objcopy and os.path.lexists(objcopy):
+        return objcopy
 
 
 def get_yaml2obj_path():
