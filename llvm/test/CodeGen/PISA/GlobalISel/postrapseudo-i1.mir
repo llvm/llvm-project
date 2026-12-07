@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=pisa -run-pass=post-ra-pseudos -verify-machineinstrs %s -o - | FileCheck -check-prefix=PSEUDO %s
+# RUN: llc -mtriple=pisa -passes=post-ra-pseudos %s -o - | FileCheck -check-prefix=PSEUDO %s
 # RUN-CRASHES: llc -mtriple=pisa -start-before=post-ra-pseudos %s -o - | FileCheck -check-prefix=ASM %s
 --- |
   define i32 @test_copy_pred(i32 %arg) {

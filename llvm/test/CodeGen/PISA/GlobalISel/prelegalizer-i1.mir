@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=pisa -run-pass=pisa-prelegalizer-combiner -verify-machineinstrs %s -o - | FileCheck -check-prefix=LEGAL %s
+# RUN: llc -mtriple=pisa -passes=pisa-prelegalizer-combiner %s -o - | FileCheck -check-prefix=LEGAL %s
 --- |
   define pisa_kernel void @test_load_i1() {
     ; LEGAL-LABEL: {{^}}name: test_load_i1

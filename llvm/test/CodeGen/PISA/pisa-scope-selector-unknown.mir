@@ -1,4 +1,4 @@
-# RUN: not llc -mtriple=pisa -run-pass=pisa-scope-selector -filetype=null \
+# RUN: not llc -mtriple=pisa -passes=pisa-scope-selector -filetype=null \
 # RUN:     -o /dev/null %s 2>&1 | FileCheck %s
 
 # CHECK: error: <unknown>:0:0: atomic syncscope is not supported on PISA
