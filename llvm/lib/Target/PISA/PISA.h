@@ -17,6 +17,7 @@
 #include "MCTargetDesc/PISAMCTargetDesc.h"
 #include "PISADefines.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
@@ -28,6 +29,13 @@ class PISATargetMachine;
 
 ModulePass *createPISALegalizeCallsPass();
 ModulePass *createPISAVerifierPass();
+
+class PISAKernelByValArgsLoweringPass
+    : public RequiredPassInfoMixin<PISAKernelByValArgsLoweringPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
 ModulePass *createPISAKernelByValArgsLoweringLegacyPass();
 ModulePass *createPISAPropagateNullPointersPass();
 
@@ -51,7 +59,6 @@ createPISAInstructionSelector(const PISATargetMachine &TM,
                               const RegisterBankInfo &RBI);
 
 FunctionPass *createPISALayoutPass();
-MachineFunctionPass *createPISAVerifyTypesPass();
 
 void initializePISACacheHintSelectorPass(PassRegistry &);
 void initializePISAEmitIntrinsicsPass(PassRegistry &);
@@ -71,7 +78,6 @@ void initializePISAReplaceIntrinsicsPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
 void initializePISAVerifierPass(PassRegistry &);
 void initializePISALayoutPass(PassRegistry &);
-void initializePISAVerifyTypesPass(PassRegistry &);
 
 namespace PISA {
 LLVM_READONLY int16_t getNamedOperandIdx(uint16_t Opcode, uint16_t NamedIdx);
