@@ -1201,6 +1201,25 @@ SDValue DAGCombiner::reassociateOpsCommutative(unsigned Opc, const SDLoc &DL,
   SDValue N00 = N0.getOperand(0);
   SDValue N01 = N0.getOperand(1);
 
+  // Check for repeated operand logic simplifications. Do this before
+  // reassociating constants, which would hide the repeated operand.
+  if (Opc == ISD::AND || Opc == ISD::OR) {
+    // (N00 & N01) & N00 --> N00 & N01
+    // (N00 & N01) & N01 --> N00 & N01
+    // (N00 | N01) | N00 --> N00 | N01
+    // (N00 | N01) | N01 --> N00 | N01
+    if (N1 == N00 || N1 == N01)
+      return N0;
+  }
+  if (Opc == ISD::XOR) {
+    // (N00 ^ N01) ^ N00 --> N01
+    if (N1 == N00)
+      return N01;
+    // (N00 ^ N01) ^ N01 --> N00
+    if (N1 == N01)
+      return N00;
+  }
+
   if (DAG.isConstantIntBuildVectorOrConstantInt(N01)) {
     SDNodeFlags NewFlags;
     if (N0.getOpcode() == ISD::ADD && N0->getFlags().hasNoUnsignedWrap() &&
@@ -1222,24 +1241,6 @@ SDValue DAGCombiner::reassociateOpsCommutative(unsigned Opc, const SDLoc &DL,
       SDValue OpNode = DAG.getNode(Opc, SDLoc(N0), VT, N00, N1, NewFlags);
       return DAG.getNode(Opc, DL, VT, OpNode, N01, NewFlags);
     }
-  }
-
-  // Check for repeated operand logic simplifications.
-  if (Opc == ISD::AND || Opc == ISD::OR) {
-    // (N00 & N01) & N00 --> N00 & N01
-    // (N00 & N01) & N01 --> N00 & N01
-    // (N00 | N01) | N00 --> N00 | N01
-    // (N00 | N01) | N01 --> N00 | N01
-    if (N1 == N00 || N1 == N01)
-      return N0;
-  }
-  if (Opc == ISD::XOR) {
-    // (N00 ^ N01) ^ N00 --> N01
-    if (N1 == N00)
-      return N01;
-    // (N00 ^ N01) ^ N01 --> N00
-    if (N1 == N01)
-      return N00;
   }
 
   if (TLI.isReassocProfitable(DAG, N0, N1)) {
@@ -8332,15 +8333,22 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue Folded = foldBitwiseOpWithNeg(N, DL, VT))
       return Folded;
 
-  // Fold (and (srl X, C), 1) -> (srl X, BW-1) for signbit extraction
-  // If we are shifting down an extended sign bit, see if we can simplify
-  // this to shifting the MSB directly to expose further simplifications.
-  // This pattern often appears after sext_inreg legalization.
+  // Fold (X >>u Amt) & Mask to X >>u (BitWidth - Mask.countr_one()) for a
+  // low-bit mask. If the mask extracts copies of the sign bit, we can extract
+  // the same number of bits from the top of X to expose further
+  // simplifications. This pattern often appears after sext_inreg legalization.
   APInt Amt;
-  if (sd_match(N, m_And(m_Srl(m_Value(X), m_ConstInt(Amt)), m_One())) &&
-      Amt.ult(BitWidth - 1) && Amt.uge(BitWidth - DAG.ComputeNumSignBits(X)))
-    return DAG.getNode(ISD::SRL, DL, VT, X,
-                       DAG.getShiftAmountConstant(BitWidth - 1, VT, DL));
+  if (sd_match(N0, m_Srl(m_Value(X), m_ConstInt(Amt)))) {
+    auto *Mask = isConstOrConstSplat(N1, /*AllowUndefs=*/false,
+                                     /*AllowTruncation=*/true);
+    if (Mask && (Mask->isOne() || (VT.isScalarInteger() && N0.hasOneUse() &&
+                                   Mask->getAPIntValue().isMask()))) {
+      unsigned NewShift = BitWidth - Mask->getAPIntValue().countr_one();
+      if (Amt.ult(NewShift) && Amt.uge(BitWidth - DAG.ComputeNumSignBits(X)))
+        return DAG.getNode(ISD::SRL, DL, VT, X,
+                           DAG.getShiftAmountConstant(NewShift, VT, DL));
+    }
+  }
 
   // Masking the negated extension of a boolean is just the zero-extended
   // boolean:
@@ -13361,14 +13369,16 @@ static SDValue foldVSelectToSignBitSplatMask(SDNode *N, SelectionDAG &DAG) {
 // (select (setcc a, b, set?ge), (sub a, b), (sub b, a)) --> (abd? a, b)
 // (select (setcc a, b, set?lt), (sub b, a), (sub a, b)) --> (abd? a, b)
 // (select (setcc a, b, set?le), (sub b, a), (sub a, b)) --> (abd? a, b)
+// Subs may use sext (signed) / zext (unsigned) of a, b --> (zext (abd? a, b))
 SDValue DAGCombiner::foldSelectToABD(SDValue LHS, SDValue RHS, SDValue True,
                                      SDValue False, ISD::CondCode CC,
                                      const SDLoc &DL) {
   bool IsSigned = isSignedIntSetCC(CC);
   unsigned ABDOpc = IsSigned ? ISD::ABDS : ISD::ABDU;
-  EVT VT = LHS.getValueType();
+  EVT VT = True.getValueType();
+  EVT AbdVT = LHS.getValueType();
 
-  if (LegalOperations && !hasOperation(ABDOpc, VT))
+  if (LegalOperations && !hasOperation(ABDOpc, AbdVT))
     return SDValue();
 
   // (setcc 0, b set???) --> (setcc b, 0, set???)
@@ -13393,38 +13403,47 @@ SDValue DAGCombiner::foldSelectToABD(SDValue LHS, SDValue RHS, SDValue True,
       TLI.isTypeLegal(VT) || TLI.getTypeAction(*DAG.getContext(), VT) ==
                                  TargetLowering::TypePromoteInteger;
 
+  auto LHSPat =
+      IsSigned ? m_SExtOrSelf(m_Specific(LHS)) : m_ZExtOrSelf(m_Specific(LHS));
+  auto RHSPat =
+      IsSigned ? m_SExtOrSelf(m_Specific(RHS)) : m_ZExtOrSelf(m_Specific(RHS));
+  auto GetAbdNode = [&] {
+    auto AbdNode = DAG.getNode(ABDOpc, DL, AbdVT, LHS, RHS);
+    return DAG.getNode(ISD::ZERO_EXTEND, DL, VT, AbdNode);
+  };
+
   switch (CC) {
   case ISD::SETGT:
   case ISD::SETGE:
   case ISD::SETUGT:
   case ISD::SETUGE:
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+    if (sd_match(True, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+        sd_match(False, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                 m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))))
-      return DAG.getNode(ABDOpc, DL, VT, LHS, RHS);
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+      return GetAbdNode();
+    if (sd_match(True, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+        sd_match(False, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                 m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))) &&
         IsTypeLegalOrPromote)
-      return DAG.getNegative(DAG.getNode(ABDOpc, DL, VT, LHS, RHS), DL, VT);
+      return DAG.getNegative(GetAbdNode(), DL, VT);
     break;
   case ISD::SETLT:
   case ISD::SETLE:
   case ISD::SETULT:
   case ISD::SETULE:
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+    if (sd_match(True, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+        sd_match(False, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                 m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))))
-      return DAG.getNode(ABDOpc, DL, VT, LHS, RHS);
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+      return GetAbdNode();
+    if (sd_match(True, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+        sd_match(False, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                 m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))) &&
         IsTypeLegalOrPromote)
-      return DAG.getNegative(DAG.getNode(ABDOpc, DL, VT, LHS, RHS), DL, VT);
+      return DAG.getNegative(GetAbdNode(), DL, VT);
     break;
   default:
     break;
@@ -16653,13 +16672,17 @@ SDValue DAGCombiner::visitZERO_EXTEND(SDNode *N) {
   // Also handles (zext (and (bitcast (extract_subvector vNi1, 0)) cst))
   // by treating the bitcast+extract as equivalent to a truncate of the
   // wider bitcast, e.g. on AVX512DQ where v8i1 extract replaces truncate.
+  // That equivalence only holds on little-endian targets: on big-endian
+  // lane 0 is the most significant bit of the bitcast, so the low K bits
+  // of the wider bitcast hold the last K lanes instead of the first K.
   if (N0.getOpcode() == ISD::AND &&
       N0.getOperand(1).getOpcode() == ISD::Constant) {
     SDValue AndSrc = N0.getOperand(0);
     SDValue X;
     if (AndSrc.getOpcode() == ISD::TRUNCATE) {
       X = AndSrc.getOperand(0);
-    } else if (AndSrc.getOpcode() == ISD::BITCAST &&
+    } else if (DAG.getDataLayout().isLittleEndian() &&
+               AndSrc.getOpcode() == ISD::BITCAST &&
                AndSrc.getOperand(0).getOpcode() == ISD::EXTRACT_SUBVECTOR &&
                AndSrc.getOperand(0).getConstantOperandVal(1) == 0) {
       // (bitcast (extract_subvector vNi1, 0) -> iK) is equivalent to
@@ -16936,14 +16959,18 @@ SDValue DAGCombiner::visitANY_EXTEND(SDNode *N) {
   // not cheaper than zero-extending it (which would indicate the target prefers
   // to keep operations at the narrower width).
   // Also handles (aext (and (bitcast (extract_subvector vNi1, 0)) cst))
-  // which arises on AVX512DQ where v8i1 extract replaces truncate.
+  // which arises on AVX512DQ where v8i1 extract replaces truncate. That
+  // equivalence only holds on little-endian targets: on big-endian lane 0 is
+  // the most significant bit of the bitcast, so the low K bits of the wider
+  // bitcast hold the last K lanes instead of the first K.
   if (N0.getOpcode() == ISD::AND &&
       N0.getOperand(1).getOpcode() == ISD::Constant) {
     SDValue AndSrc = N0.getOperand(0);
     SDValue X;
     if (AndSrc.getOpcode() == ISD::TRUNCATE) {
       X = AndSrc.getOperand(0);
-    } else if (AndSrc.getOpcode() == ISD::BITCAST &&
+    } else if (DAG.getDataLayout().isLittleEndian() &&
+               AndSrc.getOpcode() == ISD::BITCAST &&
                AndSrc.getOperand(0).getOpcode() == ISD::EXTRACT_SUBVECTOR &&
                AndSrc.getOperand(0).getConstantOperandVal(1) == 0) {
       SDValue Src = AndSrc.getOperand(0).getOperand(0);
@@ -18017,8 +18044,9 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
   //   i64 x = EXTRACT_VECTOR_ELT(v2i64 val, i32 1)
   //   i32 y = TRUNCATE(i64 x)
   //        -- becomes --
-  //   v16i8 b = BITCAST (v2i64 val)
-  //   i8 x = EXTRACT_VECTOR_ELT(v16i8 b, i32 8)
+  //   v4i32 b = BITCAST(v2i64 val)
+  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 2) // little-endian
+  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 3) // big-endian
   //
   // Note: We only run this optimization after type legalization (which often
   // creates this pattern) and before operation legalization after which

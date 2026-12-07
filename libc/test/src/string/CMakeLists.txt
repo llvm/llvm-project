@@ -377,6 +377,16 @@ add_libc_test(
 )
 
 add_libc_test(
+  strverscmp_test
+  SUITE
+    libc-string-tests
+  SRCS
+    strverscmp_test.cpp
+  DEPENDS
+    libc.src.string.strverscmp
+)
+
+add_libc_test(
   strxfrm_test
   SUITE
     libc-string-tests

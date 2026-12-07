@@ -103,6 +103,14 @@ libc_test(
 )
 
 libc_test(
+    name = "strverscmp_test",
+    srcs = ["strverscmp_test.cpp"],
+    deps = [
+        "//libc/src/string:strverscmp",
+    ],
+)
+
+libc_test(
     name = "strpbrk_test",
     srcs = ["strpbrk_test.cpp"],
     deps = [

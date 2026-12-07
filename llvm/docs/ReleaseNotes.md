@@ -401,7 +401,7 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added `-mcpu=v5`, which includes the v4 instruction set and enables unsigned
   and signed high-half multiply instructions (`UHMUL` and `SHMUL`). Use
-  `-disable-hmul` to disable their generation.
+  `-bpf-hmul=false` to disable their generation.
 
 * Added `-mattr=+func-table`: a pointer to a function is an index into
   a read-only table of functions, and an indirect call is `callx` through
@@ -422,6 +422,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the RISC-V Backend
 
+* Added `-mcpu=xt-c9501fdvt` and `-mcpu=xt-c9501fdvkt` for the XuanTie C950 processor.
+
 * Added experimental MC support for the ACLIC v0.20 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
@@ -429,6 +431,7 @@ Makes programs 10x faster by doing Special New Thing.
   Load) extension.
 * Bump Svukte extension to 1.0.
 * Remove experimental from Zicfiss.
+* Remove experimental from Zibi and bump it to 1.0.
 * Added support for `Sspmp`, `Sspmpen` and `Smpmpdeleg` extensions.
 * Removed veyron-v1 processor definition and tuning model.
 * Removed support for the `Ventana Conditional Operations` extension.
@@ -444,6 +447,9 @@ Makes programs 10x faster by doing Special New Thing.
   global variant of Ascalon X without `Zvkng` and with reduced vector FP64
   throughput.
 * Removed X5 from the preserve_most register list.
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring X10 and X11 in the epilogue could clobber the
+  return value.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
@@ -485,6 +491,8 @@ Makes programs 10x faster by doing Special New Thing.
   typical block-copy loops will not be impacted.
 
 ### Changes to the OCaml bindings
+
+* The minimum supported OCaml version is now 4.08.0.
 
 * Removed the `size_of` and `align_of` functions. Create a constant based on
   the result of `DataLayout.abi_size` or `DataLayout.abi_align` instead.
@@ -670,6 +678,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Python 3.11 or later is now required for building LLDB 24 on Windows.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
+* The DIA PDB symbol file reader has been removed. All PDBs now use the native 
+  reader, which became the default in LLDB 22. With this, support for
+  `LLDB_USE_NATIVE_PDB_READER` and `plugin.symbol-file.pdb.reader` has been 
+  removed.
 
 ### Changes to BOLT
 

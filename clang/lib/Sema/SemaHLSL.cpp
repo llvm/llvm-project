@@ -1042,6 +1042,11 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
     return ST == llvm::Triple::Pixel;
   case SemanticKind::InnerCoverage:
     return ST == llvm::Triple::Pixel && IsInput;
+  case SemanticKind::CullDistance:
+    // All cull distances of a vertex output or pixel input share one
+    // CullDistance built-in array.
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
   default:
     return false;
   }
@@ -1539,6 +1544,22 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
     return;
+  case SemanticKind::CullDistance: {
+    // DXIL packs the elements into at most two signature rows and SPIR-V
+    // flattens them into a single float array, so arrays of scalars and vectors
+    // are allowed. DXIL accepts 16- or 32-bit floats. SPIR-V requires 32-bit
+    // floats (see VUID-CullDistance-CullDistance-04200), and half is rejected
+    // even when it is a 32-bit float so that its meaning does not depend on
+    // -fnative-half-type.
+    bool IsValidFloat =
+        IsSPIRV ? ElemTy->isFloat32Type() : isFloatOrHalfElement(ElemTy);
+    if (!IsValidFloat || Components > 4)
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
+          << /* 32 bit floating-point / 16 or 32 bit floating-point */
+          (IsSPIRV ? 6 : 2) << DeclaredTy;
+    return;
+  }
   case SemanticKind::SampleIndex:
   case SemanticKind::PrimitiveID:
   case SemanticKind::StencilRef:
@@ -2413,7 +2434,6 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
   switch (Kind) {
   // FIXME: These semantics do not yet have CodeGen support.
   case SemanticKind::ClipDistance:
-  case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:
