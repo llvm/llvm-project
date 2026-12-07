@@ -45,24 +45,19 @@ using namespace llvm;
 
 namespace {
 
-class PISALegalizeCalls : public ModulePass,
-                          public InstVisitor<PISALegalizeCalls> {
+class PISALegalizeCallsImpl : public InstVisitor<PISALegalizeCallsImpl> {
 public:
-  static char ID;
-  PISALegalizeCalls() : ModulePass(ID) {}
-
-  StringRef getPassName() const override { return DEBUG_NAME; }
-
   void visitCallInst(CallInst &CI);
   void visitIntrinsicInst(IntrinsicInst &I);
   void visitReturnInst(ReturnInst &RI);
+
+  bool run(Module &M);
 
 private:
   SmallVector<Function *, 8> Funcs;
   SmallVector<CallInst *, 8> Calls;
   SmallVector<ReturnInst *, 8> Returns;
 
-  bool runOnModule(Module &M) override;
   bool needsModification(Type *Ty, const DataLayout &DL);
   Type *getModifiedType(Type *, const DataLayout &, LLVMContext &);
 
@@ -72,13 +67,25 @@ private:
   void modifyReturnInst(ReturnInst *RI);
   void modifyCallInst(CallInst *CI);
 };
+
+class PISALegalizeCallsLegacy : public ModulePass {
+public:
+  static char ID;
+  PISALegalizeCallsLegacy() : ModulePass(ID) {}
+
+  StringRef getPassName() const override { return DEBUG_NAME; }
+
+  bool runOnModule(Module &M) override {
+    return PISALegalizeCallsImpl().run(M);
+  }
+};
 } // namespace
 
-char PISALegalizeCalls::ID = 0;
-INITIALIZE_PASS(PISALegalizeCalls, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISALegalizeCallsLegacy::ID = 0;
+INITIALIZE_PASS(PISALegalizeCallsLegacy, DEBUG_TYPE, DEBUG_NAME, false, false)
 
 // determine if type will be modified in new function
-bool PISALegalizeCalls::needsModification(Type *Ty, const DataLayout &DL) {
+bool PISALegalizeCallsImpl::needsModification(Type *Ty, const DataLayout &DL) {
   bool Modify = false;
   if (Ty->isVoidTy() || Ty->isPointerTy())
     return false;
@@ -143,8 +150,8 @@ bool PISALegalizeCalls::needsModification(Type *Ty, const DataLayout &DL) {
   return Modify;
 }
 
-Type *PISALegalizeCalls::getModifiedType(Type *Ty, const DataLayout &DL,
-                                         LLVMContext &Ctx) {
+Type *PISALegalizeCallsImpl::getModifiedType(Type *Ty, const DataLayout &DL,
+                                             LLVMContext &Ctx) {
   Type *NewTy = Ty;
   if (needsModification(Ty, DL)) {
     if (isa<IntegerType>(Ty)) {
@@ -182,7 +189,7 @@ Type *PISALegalizeCalls::getModifiedType(Type *Ty, const DataLayout &DL,
 }
 
 // record all call instructions that will require modification
-void PISALegalizeCalls::visitCallInst(CallInst &CI) {
+void PISALegalizeCallsImpl::visitCallInst(CallInst &CI) {
   Function *Caller = CI.getFunction();
   Function *Callee = CI.getCalledFunction();
 
@@ -211,14 +218,14 @@ void PISALegalizeCalls::visitCallInst(CallInst &CI) {
     Calls.push_back(&CI);
 }
 
-void PISALegalizeCalls::visitIntrinsicInst(IntrinsicInst &I) {
+void PISALegalizeCallsImpl::visitIntrinsicInst(IntrinsicInst &I) {
   assert(!IntrinsicInst::mayLowerToFunctionCall(I.getIntrinsicID()) &&
          "Pre-Isel Intrinsics should be lowered to function calls by now");
   return;
 }
 
 // record all return instructions that will require modification
-void PISALegalizeCalls::visitReturnInst(ReturnInst &RI) {
+void PISALegalizeCallsImpl::visitReturnInst(ReturnInst &RI) {
   Function *F = RI.getFunction();
 
   if (F->getCallingConv() == CallingConv::PISA_KERNEL)
@@ -231,7 +238,7 @@ void PISALegalizeCalls::visitReturnInst(ReturnInst &RI) {
   }
 }
 
-void PISALegalizeCalls::collectFuncs(Function &F) {
+void PISALegalizeCallsImpl::collectFuncs(Function &F) {
   if (F.isIntrinsic() || F.getCallingConv() == CallingConv::PISA_KERNEL)
     return;
 
@@ -248,7 +255,7 @@ void PISALegalizeCalls::collectFuncs(Function &F) {
     Funcs.push_back(&F);
 }
 
-void PISALegalizeCalls::modifyFunctionSignature(Function &F) {
+void PISALegalizeCallsImpl::modifyFunctionSignature(Function &F) {
   const DataLayout &DL = F.getParent()->getDataLayout();
   LLVMContext &Ctx = F.getContext();
 
@@ -344,7 +351,7 @@ void PISALegalizeCalls::modifyFunctionSignature(Function &F) {
   F.eraseFromParent();
 }
 
-void PISALegalizeCalls::modifyReturnInst(ReturnInst *RI) {
+void PISALegalizeCallsImpl::modifyReturnInst(ReturnInst *RI) {
   Function *F = RI->getFunction();
   LLVMContext &Ctx = F->getContext();
   assert(F->getCallingConv() != CallingConv::PISA_KERNEL &&
@@ -387,7 +394,7 @@ void PISALegalizeCalls::modifyReturnInst(ReturnInst *RI) {
   }
 }
 
-void PISALegalizeCalls::modifyCallInst(CallInst *CI) {
+void PISALegalizeCallsImpl::modifyCallInst(CallInst *CI) {
   Function *F = CI->getFunction();
   LLVMContext &Ctx = F->getContext();
   const DataLayout &DL = F->getParent()->getDataLayout();
@@ -481,7 +488,7 @@ void PISALegalizeCalls::modifyCallInst(CallInst *CI) {
   CI->eraseFromParent();
 }
 
-bool PISALegalizeCalls::runOnModule(Module &M) {
+bool PISALegalizeCallsImpl::run(Module &M) {
   // record functions to be modified
   for (Function &F : M)
     collectFuncs(F);
@@ -502,5 +509,11 @@ bool PISALegalizeCalls::runOnModule(Module &M) {
 }
 
 ModulePass *llvm::createPISALegalizeCallsPass() {
-  return new PISALegalizeCalls();
+  return new PISALegalizeCallsLegacy();
+}
+
+PreservedAnalyses PISALegalizeCallsPass::run(Module &M,
+                                             ModuleAnalysisManager &) {
+  return PISALegalizeCallsImpl().run(M) ? PreservedAnalyses::none()
+                                        : PreservedAnalyses::all();
 }
