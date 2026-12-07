@@ -1822,17 +1822,19 @@ class LLVM_ABI_FOR_TEST VPWidenRecipe : public VPRecipeWithIRFlags,
 public:
   VPWidenRecipe(Instruction &I, ArrayRef<VPValue *> Operands,
                 const VPIRFlags &Flags = {}, const VPIRMetadata &Metadata = {},
-                DebugLoc DL = {})
-      : VPWidenRecipe(I.getOpcode(), Operands, Flags, Metadata, DL) {
+                DebugLoc DL = {}, Type *ResultTy = nullptr)
+      : VPWidenRecipe(I.getOpcode(), Operands, Flags, Metadata, DL, ResultTy) {
     setUnderlyingValue(&I);
   }
 
   VPWidenRecipe(unsigned Opcode, ArrayRef<VPValue *> Operands,
                 const VPIRFlags &Flags = {}, const VPIRMetadata &Metadata = {},
-                DebugLoc DL = {})
-      : VPRecipeWithIRFlags(VPRecipeBase::VPWidenSC, Operands,
-                            computeScalarTypeForInstruction(Opcode, Operands),
-                            Flags, DL),
+                DebugLoc DL = {}, Type *ResultTy = nullptr)
+      : VPRecipeWithIRFlags(
+            VPRecipeBase::VPWidenSC, Operands,
+            ResultTy ? ResultTy
+                     : computeScalarTypeForInstruction(Opcode, Operands),
+            Flags, DL),
         VPIRMetadata(Metadata), Opcode(Opcode) {
     assert(flagsValidForOpcode(Opcode) &&
            "Set flags not supported for the provided opcode");
@@ -1842,13 +1844,17 @@ public:
 
   ~VPWidenRecipe() override = default;
 
-  VPWidenRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPWidenRecipe *clone() override {
+    return cloneWithOperands(operands(), getScalarType());
+  }
 
-  VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
+  VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
+                                   Type *ResultTy = nullptr) {
     if (auto *UV = getUnderlyingValue())
       return new VPWidenRecipe(*cast<Instruction>(UV), NewOperands, *this,
-                               *this, getDebugLoc());
-    return new VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc());
+                               *this, getDebugLoc(), ResultTy);
+    return new VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc(),
+                             ResultTy);
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenSC)
