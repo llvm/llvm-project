@@ -427,6 +427,8 @@ bool GDBRemoteRegisterContext::WriteRegisterBytes(const RegisterInfo *reg_info,
                 {m_reg_data.GetDataStart(), size_t(m_reg_data.GetByteSize())}))
 
         {
+          process->BumpRegisterID();
+
           if (should_reconfigure_registers)
             ReconfigureRegisterInfo();
 
@@ -476,6 +478,9 @@ bool GDBRemoteRegisterContext::WriteRegisterBytes(const RegisterInfo *reg_info,
         if (success && should_reconfigure_registers &&
             ReconfigureRegisterInfo())
           InvalidateAllRegisters();
+
+        if (success)
+          process->BumpRegisterID();
 
         return success;
       }
