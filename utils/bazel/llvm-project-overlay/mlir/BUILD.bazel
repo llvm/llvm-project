@@ -10098,6 +10098,7 @@ cc_library(
         ":ToLLVMIRTranslation",
         ":TransformUtils",
         ":Transforms",
+        "//llvm:Analysis",
         "//llvm:Core",
         "//llvm:FrontendOpenMP",
         "//llvm:Support",
