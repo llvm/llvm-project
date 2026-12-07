@@ -940,14 +940,15 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
   // Classic codegen declares the vtable as an array of pointers, unless it is
   // defined in this TU, which is the case when compiling the runtime library
   // itself, and uses that definition as is.
-  auto getVTable = [&](mlir::Type declTy) {
-    auto vTable =
-        dyn_cast_if_present<cir::GlobalOp>(cgm.getGlobalValue(vTableName));
-    if (vTable)
-      return vTable;
-    llvm::Align align = cgm.getDataLayout().getABITypeAlign(declTy);
+  auto vTable =
+      dyn_cast_if_present<cir::GlobalOp>(cgm.getGlobalValue(vTableName));
+  if (!vTable) {
+    mlir::Type vtableGlobalTy =
+        cir::ArrayType::get(builder.getUInt8PtrTy(), /*size=*/0);
+    llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
     vTable = cgm.createOrReplaceCXXRuntimeVariable(
-        loc, vTableName, declTy, cir::GlobalLinkageKind::ExternalLinkage,
+        loc, vTableName, vtableGlobalTy,
+        cir::GlobalLinkageKind::ExternalLinkage,
         CharUnits::fromQuantity(align));
     // Note: createOrReplaceCXXRuntimeVariable isn't exactly what
     // classic-codegen does here: it just does a getOrInsertGlobal at the module
@@ -955,31 +956,18 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     // sets the global as constant, when we don't want that.  So set it here
     // instead.
     vTable.setConstant(false);
-    return vTable;
-  };
-
-  // The vtable address point is 2 entries into it.
-  if (cir::usesRelativeVTables(cgm.getModule())) {
-    cir::GlobalOp vTable =
-        getVTable(cir::ArrayType::get(builder.getUInt8PtrTy(), /*size=*/0));
-    // The entries of the layout are not what the type of the vtable says, so
-    // address the address point with an offset in bytes.
-    int64_t addressPoint =
-        2 * cir::getVTableEntrySize(&cgm.getMLIRContext(),
-                                    cgm.getDataLayout().layout);
-    fields.push_back(cir::GlobalOffsetAttr::get(
-        builder.getUInt8PtrTy(),
-        mlir::FlatSymbolRefAttr::get(vTable.getSymNameAttr()), addressPoint,
-        /*inbounds=*/true));
-    return;
   }
 
-  cir::GlobalOp vTable =
-      getVTable(builder.getPointerTo(builder.getUInt8PtrTy()));
-  auto indices = mlir::ArrayAttr::get(builder.getContext(),
-                                      {builder.getI32IntegerAttr(2)});
-  fields.push_back(
-      builder.getGlobalViewAttr(builder.getUInt8PtrTy(), vTable, indices));
+  // The vtable address point is 2 entries into it. Whatever the type of the
+  // global is, the entries are not what it says in the relative layout, so
+  // address it with an offset in bytes.
+  int64_t addressPoint =
+      2 * cir::getVTableEntrySize(&cgm.getMLIRContext(),
+                                  cgm.getDataLayout().layout);
+  fields.push_back(cir::GlobalOffsetAttr::get(
+      builder.getUInt8PtrTy(),
+      mlir::FlatSymbolRefAttr::get(vTable.getSymNameAttr()), addressPoint,
+      /*inbounds=*/true));
 }
 
 /// Build an abi::__si_class_type_info, used for single inheritance, according
