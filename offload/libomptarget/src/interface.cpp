@@ -287,6 +287,20 @@ struct UpgradedArgBuffersTy {
   llvm::SmallVector<void *, 0> Mappers;
 };
 
+/// Give the unused dimensions of \p KernelArgs' launch a size of one.
+// FIXME: This is a WA to "calibrate" the bad work done in the front end.
+// Delete this ugly code after the front end emits proper values.
+static void correctMultiDim(KernelArgsTy &KernelArgs) {
+  auto Correct = [](uint32_t (&Val)[3]) {
+    if (Val[1] == 0)
+      Val[1] = 1;
+    if (Val[2] == 0)
+      Val[2] = 1;
+  };
+  Correct(KernelArgs.UserThreadLimit);
+  Correct(KernelArgs.UserNumBlocks);
+}
+
 static KernelArgsTy *upgradeKernelArgs(KernelArgsTy *KernelArgs,
                                        KernelArgsTy &LocalKernelArgs,
                                        UpgradedArgBuffersTy &Bufs,
@@ -318,16 +332,7 @@ static KernelArgsTy *upgradeKernelArgs(KernelArgsTy *KernelArgs,
     return &LocalKernelArgs;
   }
 
-  // FIXME: This is a WA to "calibrate" the bad work done in the front end.
-  // Delete this ugly code after the front end emits proper values.
-  auto CorrectMultiDim = [](uint32_t (&Val)[3]) {
-    if (Val[1] == 0)
-      Val[1] = 1;
-    if (Val[2] == 0)
-      Val[2] = 1;
-  };
-  CorrectMultiDim(KernelArgs->UserThreadLimit);
-  CorrectMultiDim(KernelArgs->UserNumBlocks);
+  correctMultiDim(*KernelArgs);
 
   // Version 3 put the implicit argument at the front with no storage.
   if (KernelArgs->Version == OMP_KERNEL_ARG_MIN_VERSION_WITH_DYN_PTR) {
