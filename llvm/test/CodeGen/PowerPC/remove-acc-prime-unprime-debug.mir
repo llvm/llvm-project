@@ -13,6 +13,10 @@
     ret void
   }
 
+  define void @pseudo_probe_between_prime_unprime() #0 {
+    ret void
+  }
+
   attributes #0 = { "target-cpu"="pwr10" }
 
   !llvm.dbg.cu = !{!0}
@@ -71,6 +75,25 @@ body:             |
     $acc0 = XXMTACC killed $acc0
     DBG_VALUE $acc0, $noreg, !10, !DIExpression(), debug-location !11
     $acc0 = XVF32GERPP $acc0, $vsl0, $vsl0
+    $acc0 = XXMFACC killed $acc0
+    STXV killed $vsl0, 0, killed $x3
+    BLR8 implicit $lr8, implicit $rm
+...
+---
+name:            pseudo_probe_between_prime_unprime
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $vsl0, $x3
+
+    ; CHECK-LABEL: name: pseudo_probe_between_prime_unprime
+    ; CHECK: liveins: $vsl0, $x3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: PSEUDO_PROBE 6699318081062747564, 1, 0, 0
+    ; CHECK-NEXT: STXV killed $vsl0, 0, killed $x3
+    ; CHECK-NEXT: BLR8 implicit $lr8, implicit $rm
+    $acc0 = XXMTACC killed $acc0
+    PSEUDO_PROBE 6699318081062747564, 1, 0, 0
     $acc0 = XXMFACC killed $acc0
     STXV killed $vsl0, 0, killed $x3
     BLR8 implicit $lr8, implicit $rm
