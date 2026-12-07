@@ -138,30 +138,33 @@ declare void @otherfn()
 define void @test_no_le(ptr %dst, i32 %n) {
 ; CHECK-NOMVE-LABEL: test_no_le:
 ; CHECK-NOMVE:       @ %bb.0: @ %entry
-; CHECK-NOMVE-NEXT:    push.w {r4, r5, r6, r7, r8, lr}
-; CHECK-NOMVE-NEXT:    add.w r5, r0, r1, lsl #1
-; CHECK-NOMVE-NEXT:    mov r4, r1
+; CHECK-NOMVE-NEXT:    push.w {r4, r5, r6, r7, r8, r9, lr}
+; CHECK-NOMVE-NEXT:    sub sp, #4
+; CHECK-NOMVE-NEXT:    add.w r0, r0, r1, lsl #1
+; CHECK-NOMVE-NEXT:    mov r9, r1
+; CHECK-NOMVE-NEXT:    sub.w r8, r0, #2
 ; CHECK-NOMVE-NEXT:    movs r6, #0
-; CHECK-NOMVE-NEXT:    mov.w r8, #0
+; CHECK-NOMVE-NEXT:    movs r7, #0
 ; CHECK-NOMVE-NEXT:  .LBB2_1: @ %outer_loop
 ; CHECK-NOMVE-NEXT:    @ =>This Loop Header: Depth=1
 ; CHECK-NOMVE-NEXT:    @ Child Loop BB2_2 Depth 2
-; CHECK-NOMVE-NEXT:    movs r7, #0
+; CHECK-NOMVE-NEXT:    mov r5, r8
+; CHECK-NOMVE-NEXT:    mov r4, r9
 ; CHECK-NOMVE-NEXT:  .LBB2_2: @ %inner_loop
 ; CHECK-NOMVE-NEXT:    @ Parent Loop BB2_1 Depth=1
 ; CHECK-NOMVE-NEXT:    @ => This Inner Loop Header: Depth=2
 ; CHECK-NOMVE-NEXT:    bl otherfn
-; CHECK-NOMVE-NEXT:    strh.w r6, [r5, r7, lsl #1]
-; CHECK-NOMVE-NEXT:    adds r7, #1
-; CHECK-NOMVE-NEXT:    cmp r4, r7
+; CHECK-NOMVE-NEXT:    strh r6, [r5, #2]!
+; CHECK-NOMVE-NEXT:    subs r4, #1
 ; CHECK-NOMVE-NEXT:    bne .LBB2_2
 ; CHECK-NOMVE-NEXT:  @ %bb.3: @ %outer_loop_end
 ; CHECK-NOMVE-NEXT:    @ in Loop: Header=BB2_1 Depth=1
-; CHECK-NOMVE-NEXT:    add.w r8, r8, #1
-; CHECK-NOMVE-NEXT:    cmp r8, r4
+; CHECK-NOMVE-NEXT:    adds r7, #1
+; CHECK-NOMVE-NEXT:    cmp r7, r9
 ; CHECK-NOMVE-NEXT:    bne .LBB2_1
 ; CHECK-NOMVE-NEXT:  @ %bb.4: @ %exit
-; CHECK-NOMVE-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
+; CHECK-NOMVE-NEXT:    add sp, #4
+; CHECK-NOMVE-NEXT:    pop.w {r4, r5, r6, r7, r8, r9, pc}
 ;
 ; CHECK-MVE-LABEL: test_no_le:
 ; CHECK-MVE:       @ %bb.0: @ %entry
