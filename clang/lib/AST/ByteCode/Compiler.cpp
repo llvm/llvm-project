@@ -7737,10 +7737,6 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
   auto emitFieldInitializer = [&](const Record::Field *F, unsigned FieldOffset,
                                   const Expr *InitExpr,
                                   bool Activate = false) -> bool {
-    // We don't know what to do with these, so just return false.
-    if (InitExpr->getType().isNull())
-      return false;
-
     if (OptPrimType T = this->classify(InitExpr)) {
       if (Activate && !this->emitActivateThisField(FieldOffset, InitExpr))
         return false;
@@ -7804,6 +7800,10 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       return false;
 
     for (const auto *Init : Ctor->inits()) {
+      const Expr *InitExpr = Init->getInit();
+      if (InitExpr->containsErrors())
+        return false;
+
       LocalScope<Emitter> VirtLocalScope(this);
       if (const Type *Base = Init->getBaseClass();
           Base && Init->isBaseVirtual()) {
@@ -7826,10 +7826,12 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
   }
 
   for (const auto *Init : Ctor->inits()) {
+    const Expr *InitExpr = Init->getInit();
+    if (InitExpr->containsErrors())
+      return false;
     // Scope needed for the initializers.
     LocalScope<Emitter> Scope(this, ScopeKind::FullExpression);
 
-    const Expr *InitExpr = Init->getInit();
     if (const FieldDecl *Member = Init->getMember()) {
       const Record::Field *F = R->getField(Member);
 
