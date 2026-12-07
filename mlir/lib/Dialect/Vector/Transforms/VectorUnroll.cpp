@@ -799,7 +799,8 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
-    // A scalable trailing dim is not split, so the tiles keep it scalable.
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
     auto targetType =
         VectorType::get(*targetShape, sourceVectorType.getElementType(),
                         sourceVectorType.getScalableDims());
