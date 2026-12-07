@@ -208,6 +208,7 @@ func.func @transfer_readwrite_unroll(%mem : memref<4x4xf32>) {
 
 // -----
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @transfer_readwrite_unroll_scalable
 //   ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
 //   ALL-DAG:     %[[C0:.*]] = arith.constant 0 : index
@@ -274,6 +275,7 @@ func.func @transfer_write_unroll_tensor(%arg0 : tensor<4x4xf32>,
 // With a tensor, each tile's transfer_write returns the updated tensor, which
 // becomes the destination of the next tile.
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @transfer_write_unroll_tensor_scalable
 //   ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
 //   ALL-DAG:     %[[C0:.*]] = arith.constant 0 : index
@@ -346,6 +348,7 @@ func.func @transfer_read_unroll_permutation(%mem : memref<6x4xf32>) -> vector<4x
 // The map transposes the dims: the scalable vector dim 1 reads the dynamic
 // memref dim 0, so the unrolled vector dim 0 advances the memref dim 1 index.
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @transfer_read_unroll_permutation_scalable
 //   ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
 //   ALL-DAG:     %[[C0:.*]] = arith.constant 0 : index
@@ -390,6 +393,7 @@ func.func @transfer_read_unroll_broadcast(%mem : memref<6x4xf32>) -> vector<6x4x
 
 // -----
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @transfer_read_unroll_broadcast_scalable
 //   ALL-DAG:     %[[C0:.*]] = arith.constant 0 : index
 //       ALL:     %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : memref<4x?xf32>, vector<2x[2]xf32>
@@ -479,6 +483,7 @@ func.func @transfer_read_unroll_different_rank(%mem : memref<?x?x?xf32>) -> vect
 
 // -----
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @transfer_read_unroll_different_rank_scalable
 //   ALL-DAG:     %[[C4:.*]] = arith.constant 4 : index
 //   ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
@@ -601,6 +606,7 @@ func.func @transfer_read_unroll_dynamic_index(%mem : memref<4x4xf32>, %idx : ind
 
 // -----
 
+// TargetShape is [2x2]
 // ALL-LABEL: func @transfer_read_unroll_dynamic_index_scalable(
 //  ALL-SAME:   %[[MEM:.*]]: memref<4x?xf32>,
 //  ALL-SAME:   %[[IDX:.*]]: index
@@ -633,6 +639,7 @@ func.func @transfer_write_unroll_dynamic_index(%mem : memref<4x4xf32>, %vec : ve
 
 // -----
 
+// TargetShape is [2x2]
 // ALL-LABEL: func @transfer_write_unroll_dynamic_index_scalable(
 //  ALL-SAME:   %[[MEM:.*]]: memref<4x?xf32>,
 //  ALL-SAME:   %[[VEC:.*]]: vector<4x[2]xf32>,
