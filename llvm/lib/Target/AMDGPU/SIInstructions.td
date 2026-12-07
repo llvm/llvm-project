@@ -4954,18 +4954,18 @@ def G_AMDGPU_REG_LOAD : AMDGPUGenericInstruction {
   let mayLoad = 1;
 }
 
-def G_AMDGPU_REG_STORE_BITS : AMDGPUGenericInstruction {
-  let OutOperandList = (outs);
-  let InOperandList = (ins type0:$data, type0:$dword_index, type0:$mask);
-  let hasSideEffects = 0;
-  let mayLoad = 1;
-  let mayStore = 1;
-}
-
 def G_AMDGPU_REG_STORE : AMDGPUGenericInstruction {
   let OutOperandList = (outs);
   let InOperandList = (ins type0:$data, type1:$dword_index);
   let hasSideEffects = 0;
+  let mayStore = 1;
+}
+
+def G_AMDGPU_REG_STORE_BITS : AMDGPUGenericInstruction {
+  let OutOperandList = (outs);
+  let InOperandList = (ins type0:$data, type1:$dword_index, type0:$mask);
+  let hasSideEffects = 0;
+  let mayLoad = 1;
   let mayStore = 1;
 }
 

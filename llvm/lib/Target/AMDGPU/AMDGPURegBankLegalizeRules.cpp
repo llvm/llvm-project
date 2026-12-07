@@ -1398,7 +1398,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{BRC}, {{}, {VgprBRC, Sgpr32_WF}}});
 
   addRulesForGOpcs({G_AMDGPU_REG_STORE_BITS})
-      .Any({{S32, S32, S32}, {{}, {Vgpr32, Sgpr32_WF, Vgpr32}}});
+      .Any({{S32}, {{}, {Vgpr32, Sgpr32_WF, Vgpr32}}});
 
   addRulesForGOpcs({G_PTR_ADD})
       .Any({{UniPtr32}, {{SgprPtr32}, {SgprPtr32, Sgpr32}}})

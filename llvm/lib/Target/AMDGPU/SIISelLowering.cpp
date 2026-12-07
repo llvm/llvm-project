@@ -13614,9 +13614,7 @@ static SDValue lowerSubDwordStoreVGPR(StoreSDNode *Store, SelectionDAG &DAG) {
 // wide as AMDGPU::getVGPRSplitPartSize allows, and one narrower part for what
 // is left. Each part is lowered again. The parts of a volatile access stay in
 // order.
-static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
-                                  TargetLowering::DAGCombinerInfo &DCI) {
-  SelectionDAG &DAG = DCI.DAG;
+static SDValue splitLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
   MachineFunction &MF = DAG.getMachineFunction();
   LLVMContext &Ctx = *DAG.getContext();
   SDLoc DL(MemOp);
@@ -13722,9 +13720,7 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
 // Lower a VGPR ("as memory") access of a type that is not a whole number of
 // bytes as one of its store size, with the extra bits zero, as LegalizeDAG does
 // in other address spaces.
-static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp,
-                                         TargetLowering::DAGCombinerInfo &DCI) {
-  SelectionDAG &DAG = DCI.DAG;
+static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
   LLVMContext &Ctx = *DAG.getContext();
   SDLoc DL(MemOp);
   EVT MemVT = MemOp->getMemoryVT();
@@ -13784,9 +13780,9 @@ SDValue SITargetLowering::lowerLoadStoreVGPR(SDValue Op,
       return lowerSubDwordStoreVGPR(Store, DAG);
     return lowerSubDwordLoadVGPR(cast<LoadSDNode>(MemOp), DCI);
   case AMDGPU::VGPRAccessKind::NotWholeBytes:
-    return lowerNonByteLoadStoreVGPR(MemOp, DCI);
+    return lowerNonByteLoadStoreVGPR(MemOp, DAG);
   case AMDGPU::VGPRAccessKind::Split:
-    return splitLoadStoreVGPR(MemOp, DCI);
+    return splitLoadStoreVGPR(MemOp, DAG);
   case AMDGPU::VGPRAccessKind::WholeDwords:
     break;
   }

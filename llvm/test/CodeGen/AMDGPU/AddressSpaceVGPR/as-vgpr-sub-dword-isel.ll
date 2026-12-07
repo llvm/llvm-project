@@ -910,7 +910,8 @@ define void @store_v5bf16(ptr addrspace(13) inreg %p, <5 x bfloat> %v) {
   ret void
 }
 
-; A constant dword offset folds into the access's offset operand.
+; With SelectionDAG, a constant dword offset folds into the access's offset
+; operand.
 define void @store_i8_folded_offset(i32 inreg %i, i8 %v) {
 ; GFX12-SDAG-LABEL: store_i8_folded_offset:
 ; GFX12-SDAG:       ; %bb.0:

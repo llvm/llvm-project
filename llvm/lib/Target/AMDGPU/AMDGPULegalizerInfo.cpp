@@ -3735,8 +3735,9 @@ static bool splitLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
          LegalizerHelper::Legalized;
 }
 
-/// Lower a load or store on AMDGPUAS::VGPR into G_AMDGPU_REG_LOAD /
-/// G_AMDGPU_REG_STORE. Parallels SITargetLowering::lowerLoadStoreVGPR.
+/// Lower a load or store on AMDGPUAS::VGPR into G_AMDGPU_REG_LOAD,
+/// G_AMDGPU_REG_STORE or G_AMDGPU_REG_STORE_BITS. Parallels
+/// SITargetLowering::lowerLoadStoreVGPR.
 static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
   MachineIRBuilder &B = Helper.MIRBuilder;
   MachineRegisterInfo &MRI = *B.getMRI();

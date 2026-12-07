@@ -50919,4 +50919,115 @@ define <4 x bfloat> @v_fmuladd_v4bf16(<4 x bfloat> %a, <4 x bfloat> %b, <4 x bfl
   ret <4 x bfloat> %op
 }
 
+; Without optimization AMDGPU runs no generic DAG combine, so the selected pair
+; reaches type legalization as a MERGE_VALUES.
+define { bfloat, bfloat } @select_bf16_pair_optnone(i1 %c, { bfloat, bfloat } %a, { bfloat, bfloat } %b) noinline optnone {
+; GCN-LABEL: select_bf16_pair_optnone:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_and_b32_e64 v0, 1, v0
+; GCN-NEXT:    v_cmp_eq_u32_e64 s[4:5], v0, 1
+; GCN-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[4:5]
+; GCN-NEXT:    v_cndmask_b32_e64 v1, v4, v2, s[4:5]
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: select_bf16_pair_optnone:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX7-NEXT:    v_cmp_eq_u32_e64 s[4:5], v0, 1
+; GFX7-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[4:5]
+; GFX7-NEXT:    v_cndmask_b32_e64 v1, v4, v2, s[4:5]
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: select_bf16_pair_optnone:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX8-NEXT:    v_cmp_eq_u32_e64 s[4:5], v0, 1
+; GFX8-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s[4:5]
+; GFX8-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[4:5]
+; GFX8-NEXT:    v_mov_b32_e32 v1, v2
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: select_bf16_pair_optnone:
+; GFX900:       ; %bb.0:
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX900-NEXT:    v_cmp_eq_u32_e64 s[4:5], v0, 1
+; GFX900-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s[4:5]
+; GFX900-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[4:5]
+; GFX900-NEXT:    v_mov_b32_e32 v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: select_bf16_pair_optnone:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX950-NEXT:    v_cmp_eq_u32_e64 s[0:1], v0, 1
+; GFX950-NEXT:    s_nop 1
+; GFX950-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s[0:1]
+; GFX950-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[0:1]
+; GFX950-NEXT:    v_mov_b32_e32 v1, v2
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: select_bf16_pair_optnone:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX10-NEXT:    v_cmp_eq_u32_e64 s4, v0, 1
+; GFX10-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s4
+; GFX10-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s4
+; GFX10-NEXT:    v_mov_b32_e32 v1, v2
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11TRUE16-LABEL: select_bf16_pair_optnone:
+; GFX11TRUE16:       ; %bb.0:
+; GFX11TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11TRUE16-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX11TRUE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
+; GFX11TRUE16-NEXT:    v_perm_b32 v0, v1, v3, 0x5040100
+; GFX11TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, s0
+; GFX11TRUE16-NEXT:    v_mov_b16_e32 v0.h, v4.l
+; GFX11TRUE16-NEXT:    v_mov_b16_e32 v1.l, v2.l
+; GFX11TRUE16-NEXT:    v_cndmask_b16 v1.l, v0.h, v1.l, s0
+; GFX11TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11FAKE16-LABEL: select_bf16_pair_optnone:
+; GFX11FAKE16:       ; %bb.0:
+; GFX11FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11FAKE16-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX11FAKE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
+; GFX11FAKE16-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s0
+; GFX11FAKE16-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s0
+; GFX11FAKE16-NEXT:    v_mov_b32_e32 v1, v2
+; GFX11FAKE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250TRUE16-LABEL: select_bf16_pair_optnone:
+; GFX1250TRUE16:       ; %bb.0:
+; GFX1250TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250TRUE16-NEXT:    s_wait_kmcnt 0x0
+; GFX1250TRUE16-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX1250TRUE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
+; GFX1250TRUE16-NEXT:    v_perm_b32 v0, v1, v3, 0x5040100
+; GFX1250TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, s0
+; GFX1250TRUE16-NEXT:    v_mov_b16_e32 v0.h, v4.l
+; GFX1250TRUE16-NEXT:    v_mov_b16_e32 v1.l, v2.l
+; GFX1250TRUE16-NEXT:    v_cndmask_b16 v1.l, v0.h, v1.l, s0
+; GFX1250TRUE16-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250FAKE16-LABEL: select_bf16_pair_optnone:
+; GFX1250FAKE16:       ; %bb.0:
+; GFX1250FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250FAKE16-NEXT:    s_wait_kmcnt 0x0
+; GFX1250FAKE16-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX1250FAKE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
+; GFX1250FAKE16-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s0
+; GFX1250FAKE16-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s0
+; GFX1250FAKE16-NEXT:    v_mov_b32_e32 v1, v2
+; GFX1250FAKE16-NEXT:    s_set_pc_i64 s[30:31]
+  %s = select i1 %c, { bfloat, bfloat } %a, { bfloat, bfloat } %b
+  ret { bfloat, bfloat } %s
+}
+
 attributes #0 = { nounwind }

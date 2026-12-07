@@ -29,7 +29,7 @@ define half @load_f16(ptr addrspace(13) inreg %p) {
   ret half %x
 }
 
-; Without optimization SelectionDAG runs no generic combine, so the loaded value
+; Without optimization AMDGPU runs no generic DAG combine, so the loaded value
 ; reaches type legalization as built.
 define half @load_f16_optnone(ptr addrspace(13) inreg %p) noinline optnone {
 ; GFX7-SDAG-LABEL: load_f16_optnone:
