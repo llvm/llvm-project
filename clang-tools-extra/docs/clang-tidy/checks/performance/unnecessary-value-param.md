@@ -1,7 +1,7 @@
-.. title:: clang-tidy - performance-unnecessary-value-param
+```{title} clang-tidy - performance-unnecessary-value-param
+```
 
-performance-unnecessary-value-param
-===================================
+# performance-unnecessary-value-param
 
 Flags value parameter declarations of expensive to copy types that are copied
 for each invocation but it would suffice to pass them by const reference.
@@ -20,17 +20,17 @@ the following heuristic is employed:
 
 Example:
 
-.. code-block:: c++
+```c++
+void f(const string Value) {
+  // The warning will suggest making Value a reference.
+}
 
-  void f(const string Value) {
-    // The warning will suggest making Value a reference.
-  }
-
-  void g(ExpensiveToCopy Value) {
-    // The warning will suggest making Value a const reference.
-    Value.ConstMethd();
-    ExpensiveToCopy Copy(Value);
-  }
+void g(ExpensiveToCopy Value) {
+  // The warning will suggest making Value a const reference.
+  Value.ConstMethd();
+  ExpensiveToCopy Copy(Value);
+}
+```
 
 If the parameter is not const, only copied or assigned once and has a
 non-trivial move-constructor or move-assignment operator respectively the check
@@ -38,46 +38,45 @@ will suggest to move it.
 
 Example:
 
-.. code-block:: c++
-
-  void setValue(string Value) {
-    Field = Value;
-  }
+```c++
+void setValue(string Value) {
+  Field = Value;
+}
+```
 
 Will become:
 
-.. code-block:: c++
+```c++
+#include <utility>
 
-  #include <utility>
-
-  void setValue(string Value) {
-    Field = std::move(Value);
-  }
+void setValue(string Value) {
+  Field = std::move(Value);
+}
+```
 
 Because the fix-it needs to change the signature of the function, it may break
 builds if the function is used in multiple translation units or some codes
 depends on function signatures.
 
-Options
--------
+## Options
 
-.. option:: IncludeStyle
+```{option} IncludeStyle
+A string specifying which include-style is used, `llvm` or `google`. Default
+is `llvm`.
+```
 
-   A string specifying which include-style is used, `llvm` or `google`. Default
-   is `llvm`.
+```{option} AllowedTypes
+A semicolon-separated list of names of types allowed to be passed by value.
+Regular expressions are accepted, e.g. `[Rr]ef(erence)?$` matches every
+type with suffix `Ref`, `ref`, `Reference` and `reference`. If a name in the
+list contains the sequence `::`, it is matched against the qualified type name
+(i.e. `namespace::Type`), otherwise it is matched against only the type name
+(i.e. `Type`). Default is an empty string.
+```
 
-.. option:: AllowedTypes
-
-   A semicolon-separated list of names of types allowed to be passed by value.
-   Regular expressions are accepted, e.g. ``[Rr]ef(erence)?$`` matches every
-   type with suffix ``Ref``, ``ref``, ``Reference`` and ``reference``. The
-   default is empty. If a name in the list contains the sequence `::`, it is
-   matched against the qualified type name (i.e. ``namespace::Type``),
-   otherwise it is matched against only the type name (i.e. ``Type``).
-
-.. option:: IgnoreCoroutines
-
-   A boolean specifying whether the check should suggest passing parameters by
-   reference in coroutines. Passing parameters by reference in coroutines may
-   not be safe, please see :doc:`cppcoreguidelines-avoid-reference-coroutine-parameters <../cppcoreguidelines/avoid-reference-coroutine-parameters>`
-   for more information. Default is `true`.
+```{option} IgnoreCoroutines
+A Boolean specifying whether the check should suggest passing parameters by
+reference in coroutines. Passing parameters by reference in coroutines may
+not be safe, please see {doc}`cppcoreguidelines-avoid-reference-coroutine-parameters <../cppcoreguidelines/avoid-reference-coroutine-parameters>`
+for more information. Default is `true`.
+```
