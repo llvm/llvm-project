@@ -46,7 +46,7 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
   const bool no_write = (to_conv.flags & NO_WRITE) != 0;
   const bool allocate = !no_write && (to_conv.flags & ALLOCATE) != 0;
   const bool null_terminate = to_conv.conv_name != 'c';
-  constexpr size_t INIT_BUFF_SIZE = 64;
+  constexpr size_t INIT_BUFFER_SIZE = 64;
   size_t max_needed = max_width;
   if (null_terminate && max_needed < cpp::numeric_limits<size_t>::max())
     ++max_needed;
@@ -67,6 +67,8 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
     // if the NO_WRITE flag is not set, write to the output.
     if (!no_write) {
       if (allocate) {
+        // TODO: Add seek or lookahead support to Reader so an exact size can
+        // be allocated once, if supported, instead of using a growth strategy.
         const size_t needed = null_terminate ? 2 : 1;
         if (capacity - i < needed) {
           if (i > cpp::numeric_limits<size_t>::max() - needed) {
@@ -77,7 +79,7 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
           }
           size_t new_capacity =
               capacity == 0
-                  ? cpp::min(INIT_BUFF_SIZE, max_needed)
+                  ? cpp::min(INIT_BUFFER_SIZE, max_needed)
                   : (capacity > max_needed / 2 ? max_needed : capacity * 2);
           char *new_output =
               static_cast<char *>(::realloc(output, new_capacity));
