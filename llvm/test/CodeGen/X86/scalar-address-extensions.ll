@@ -696,6 +696,45 @@ define i32 @nontemporal_zext_v8i16_i32(ptr %p, ptr %out) nounwind {
   ret i32 %r
 }
 
+define i32 @var_idx_sext_v8i16(ptr %p, i32 %idx) nounwind {
+; X64-LABEL: var_idx_sext_v8i16:
+; X64:       # %bb.0:
+; X64-NEXT:    pushq %rbp
+; X64-NEXT:    movq %rsp, %rbp
+; X64-NEXT:    andq $-32, %rsp
+; X64-NEXT:    subq $32, %rsp
+; X64-NEXT:    # kill: def $esi killed $esi def $rsi
+; X64-NEXT:    vpmovsxwd (%rdi), %ymm0
+; X64-NEXT:    vmovdqa %ymm0, (%rsp)
+; X64-NEXT:    andl $7, %esi
+; X64-NEXT:    movl (%rsp,%rsi,4), %eax
+; X64-NEXT:    movq %rbp, %rsp
+; X64-NEXT:    popq %rbp
+; X64-NEXT:    vzeroupper
+; X64-NEXT:    retq
+;
+; X86-AVX2-LABEL: var_idx_sext_v8i16:
+; X86-AVX2:       # %bb.0:
+; X86-AVX2-NEXT:    pushl %ebp
+; X86-AVX2-NEXT:    movl %esp, %ebp
+; X86-AVX2-NEXT:    andl $-32, %esp
+; X86-AVX2-NEXT:    subl $32, %esp
+; X86-AVX2-NEXT:    movl 12(%ebp), %eax
+; X86-AVX2-NEXT:    andl $7, %eax
+; X86-AVX2-NEXT:    movl 8(%ebp), %ecx
+; X86-AVX2-NEXT:    vpmovsxwd (%ecx), %ymm0
+; X86-AVX2-NEXT:    vmovdqa %ymm0, (%esp)
+; X86-AVX2-NEXT:    movl (%esp,%eax,4), %eax
+; X86-AVX2-NEXT:    movl %ebp, %esp
+; X86-AVX2-NEXT:    popl %ebp
+; X86-AVX2-NEXT:    vzeroupper
+; X86-AVX2-NEXT:    retl
+  %v = load <8 x i16>, ptr %p, align 16
+  %e = sext <8 x i16> %v to <8 x i32>
+  %x = extractelement <8 x i32> %e, i32 %idx
+  ret i32 %x
+}
+
 define i64 @range_metadata_extload(ptr %p, ptr %out) nounwind {
 ; X64-LABEL: range_metadata_extload:
 ; X64:       # %bb.0:
@@ -721,6 +760,27 @@ define i64 @range_metadata_extload(ptr %p, ptr %out) nounwind {
   store <4 x i64> %e, ptr %out, align 32
   %x = extractelement <4 x i64> %e, i32 3
   ret i64 %x
+}
+
+define i32 @shuffle_bitcast_extload(ptr %p) nounwind {
+; X64-LABEL: shuffle_bitcast_extload:
+; X64:       # %bb.0:
+; X64-NEXT:    vpmovzxdq (%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
+; X64-NEXT:    vpextrd $2, %xmm0, %eax
+; X64-NEXT:    retq
+;
+; X86-AVX2-LABEL: shuffle_bitcast_extload:
+; X86-AVX2:       # %bb.0:
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX2-NEXT:    vpmovzxdq (%eax), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
+; X86-AVX2-NEXT:    vpextrd $2, %xmm0, %eax
+; X86-AVX2-NEXT:    retl
+  %v = load <2 x i32>, ptr %p, align 4
+  %e = zext <2 x i32> %v to <2 x i64>
+  %bc = bitcast <2 x i64> %e to <4 x i32>
+  %sh = shufflevector <4 x i32> %bc, <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
+  %x = extractelement <4 x i32> %sh, i32 1
+  ret i32 %x
 }
 
 !0 = !{i32 1}
