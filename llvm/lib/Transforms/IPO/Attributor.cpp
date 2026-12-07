@@ -1075,12 +1075,9 @@ bool Attributor::getAttrsFromAssumes(const IRPosition &IRP,
   return AttrsSize != Attrs.size();
 }
 
-template <typename DescTy>
-ChangeStatus
-Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                          function_ref<bool(const DescTy &, AttributeSet,
-                                            AttributeMask &, AttrBuilder &)>
-                              CB) {
+template <typename DescTy, typename CBTy>
+ChangeStatus Attributor::updateAttrMap(const IRPosition &IRP,
+                                       ArrayRef<DescTy> AttrDescs, CBTy CB) {
   if (AttrDescs.empty())
     return ChangeStatus::UNCHANGED;
   switch (IRP.getPositionKind()) {
@@ -1091,46 +1088,26 @@ Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
     break;
   };
 
-  AttributeList AL = IRP.getAttrList();
   Value *AttrListAnchor = IRP.getAttrListAnchor();
-  auto [Iter, Inserted] = AttrsMap.insert({AttrListAnchor, AL});
-  if (!Inserted)
-    AL = Iter->second;
+  auto Iter = AttrsMap.find(AttrListAnchor);
+  AttributeList AL = Iter != AttrsMap.end() ? Iter->second : IRP.getAttrList();
 
-  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
   auto AttrIdx = IRP.getAttrIdx();
   AttributeSet AS = AL.getAttributes(AttrIdx);
   AttributeMask AM;
-  AttrBuilder AB(Ctx);
 
   ChangeStatus HasChanged = ChangeStatus::UNCHANGED;
-  for (const DescTy &AttrDesc : AttrDescs)
-    if (CB(AttrDesc, AS, AM, AB))
+  for (const DescTy &AttrDesc : AttrDescs) {
+    if (CB(AttrDesc, AS, AM))
       HasChanged = ChangeStatus::CHANGED;
+  }
 
   if (HasChanged == ChangeStatus::UNCHANGED)
     return ChangeStatus::UNCHANGED;
 
-  if (!AM.empty())
-    AL = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
-  AL = AL.addAttributesAtIndex(Ctx, AttrIdx, AB);
-
-  Iter->second = AL;
+  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
+  AttrsMap[AttrListAnchor] = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
   return HasChanged;
-}
-
-AttributeSet Attributor::getAttrSet(const IRPosition &IRP) const {
-  switch (IRP.getPositionKind()) {
-  case IRPosition::IRP_FLOAT:
-  case IRPosition::IRP_INVALID:
-    return AttributeSet();
-  default:
-    break;
-  }
-
-  auto Iter = AttrsMap.find(IRP.getAttrListAnchor());
-  AttributeList AL = Iter != AttrsMap.end() ? Iter->second : IRP.getAttrList();
-  return AL.getAttributes(IRP.getAttrIdx());
 }
 
 bool Attributor::hasAttr(const IRPosition &IRP,
@@ -1139,14 +1116,16 @@ bool Attributor::hasAttr(const IRPosition &IRP,
                          Attribute::AttrKind ImpliedAttributeKind) {
   bool Implied = false;
   bool HasAttr = false;
-  for (const IRPosition &EquivIRP : SubsumingPositionIterator(IRP)) {
-    AttributeSet AttrSet = getAttrSet(EquivIRP);
-    for (Attribute::AttrKind Kind : AttrKinds) {
-      if (AttrSet.hasAttribute(Kind)) {
-        Implied |= Kind != ImpliedAttributeKind;
-        HasAttr = true;
-      }
+  auto HasAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
+                       AttributeMask &) {
+    if (AttrSet.hasAttribute(Kind)) {
+      Implied |= Kind != ImpliedAttributeKind;
+      HasAttr = true;
     }
+    return false;
+  };
+  for (const IRPosition &EquivIRP : SubsumingPositionIterator(IRP)) {
+    updateAttrMap<Attribute::AttrKind>(EquivIRP, AttrKinds, HasAttrCB);
     if (HasAttr)
       break;
     // The first position returned by the SubsumingPositionIterator is
@@ -1180,12 +1159,14 @@ void Attributor::getAttrs(const IRPosition &IRP,
                           ArrayRef<Attribute::AttrKind> AttrKinds,
                           SmallVectorImpl<Attribute> &Attrs,
                           bool IgnoreSubsumingPositions) {
+  auto CollectAttrCB = [&](const Attribute::AttrKind &Kind,
+                           AttributeSet AttrSet, AttributeMask &) {
+    if (AttrSet.hasAttribute(Kind))
+      Attrs.push_back(AttrSet.getAttribute(Kind));
+    return false;
+  };
   for (const IRPosition &EquivIRP : SubsumingPositionIterator(IRP)) {
-    AttributeSet AttrSet = getAttrSet(EquivIRP);
-    for (Attribute::AttrKind Kind : AttrKinds) {
-      if (AttrSet.hasAttribute(Kind))
-        Attrs.push_back(AttrSet.getAttribute(Kind));
-    }
+    updateAttrMap<Attribute::AttrKind>(EquivIRP, AttrKinds, CollectAttrCB);
     // The first position returned by the SubsumingPositionIterator is
     // always the position itself. If we ignore subsuming positions we
     // are done after the first iteration.
@@ -1201,7 +1182,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<Attribute::AttrKind> AttrKinds) {
   auto RemoveAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) {
+                          AttributeMask &AM) {
     if (!AttrSet.hasAttribute(Kind))
       return false;
     AM.addAttribute(Kind);
@@ -1213,7 +1194,7 @@ ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<StringRef> Attrs) {
   auto RemoveAttrCB = [&](StringRef Attr, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) -> bool {
+                          AttributeMask &AM) -> bool {
     if (!AttrSet.hasAttribute(Attr))
       return false;
     AM.addAttribute(Attr);
