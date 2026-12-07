@@ -4509,10 +4509,12 @@ static Constant *ConstantFoldFixedVectorCall(
         llvm_unreachable("Invalid immediate rounding mode");
       }
     } else {
+      // For MXCSR, we must check for exactness. We can use any rounding mode
+      // for the trial conversion since the result is the same if it's exact.
       RM = RoundingMode::NearestTiesToEven;
     }
 
-    for (unsigned I = 0; I < SrcNumElems; ++I) {
+    for (unsigned I = 0; I != SrcNumElems; ++I) {
       auto *Elt =
           dyn_cast_if_present<ConstantFP>(SrcVec->getAggregateElement(I));
       if (!Elt)
@@ -4533,7 +4535,7 @@ static Constant *ConstantFoldFixedVectorCall(
     // The 128-bit intrinsic zeros the upper four elements of its result.
     if (DstNumElems > SrcNumElems) {
       Constant *Zero = ConstantInt::get(Ty, 0);
-      for (unsigned I = SrcNumElems; I < DstNumElems; ++I)
+      for (unsigned I = SrcNumElems; I != DstNumElems; ++I)
         Result[I] = Zero;
     }
 
