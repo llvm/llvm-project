@@ -11642,6 +11642,23 @@ bool ASTContext::typesAreBlockPointerCompatible(QualType LHS, QualType RHS) {
   return !mergeTypes(LHS, RHS, true).isNull();
 }
 
+bool ASTContext::isObjCBuiltinTypedef(QualType T,
+                                      const TypedefDecl *BuiltinDecl) const {
+  if (T.hasLocalQualifiers())
+    return false;
+  const auto *TT = dyn_cast<TypedefType>(T.getTypePtr());
+  if (!TT)
+    return false;
+  const TypedefNameDecl *D = TT->getDecl();
+  if (D == BuiltinDecl)
+    return true;
+  // Check whether D is a redefinition of the builtin typedef.
+  return D->isModed() &&
+         D->getUnderlyingType() == getTypedefType(ElaboratedTypeKeyword::None,
+                                                  /*Qualifier=*/std::nullopt,
+                                                  BuiltinDecl);
+}
+
 /// mergeTransparentUnionType - if T is a transparent union type and a member
 /// of T is compatible with SubType, return the merged type, else return
 /// QualType()
