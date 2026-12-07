@@ -667,6 +667,7 @@ Expr<SomeType> MakeEnumerationIntCall(
   ddo.intent = common::Intent::In;
   characteristics::Procedure::Attrs attrs{
       characteristics::Procedure::Attr::Pure,
+      characteristics::Procedure::Attr::Simple,
       characteristics::Procedure::Attr::Elemental};
   characteristics::DummyArguments dummies;
   dummies.emplace_back("a"s, std::move(ddo));

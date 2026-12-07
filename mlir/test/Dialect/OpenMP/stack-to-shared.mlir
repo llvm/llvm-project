@@ -115,6 +115,41 @@ llvm.func @host_func(%arg0: i64) {
   llvm.return
 }
 
+// Lifetime markers on a replaced alloca are dropped, since they must refer to
+// an alloca.
+// CHECK-LABEL: llvm.func @lifetime_markers(
+llvm.func @lifetime_markers() {
+  // CHECK: omp.target kernel_type(generic)
+  omp.target kernel_type(generic) {
+    %c = llvm.mlir.constant(1 : i64) : i64
+    // CHECK: %[[ALLOC0:.*]] = omp.alloc_shared_mem {{.*}} x i32 : (i64) -> !llvm.ptr
+    // CHECK-NOT: llvm.addrspacecast
+    %0 = llvm.alloca %c x i32 : (i64) -> !llvm.ptr<5>
+    %1 = llvm.addrspacecast %0 : !llvm.ptr<5> to !llvm.ptr
+    // CHECK: %[[ALLOC1:.*]] = omp.alloc_shared_mem {{.*}} x i32 : (i64) -> !llvm.ptr
+    %2 = llvm.alloca %c x i32 : (i64) -> !llvm.ptr
+    // CHECK-NOT: llvm.intr.lifetime.start
+    llvm.intr.lifetime.start %0 : !llvm.ptr<5>
+    llvm.intr.lifetime.start %2 : !llvm.ptr
+    // CHECK: omp.parallel
+    omp.parallel {
+      // CHECK: llvm.call @foo(%[[ALLOC0]]) : (!llvm.ptr) -> ()
+      llvm.call @foo(%1) : (!llvm.ptr) -> ()
+      // CHECK: llvm.call @foo(%[[ALLOC1]]) : (!llvm.ptr) -> ()
+      llvm.call @foo(%2) : (!llvm.ptr) -> ()
+      omp.terminator
+    }
+    // CHECK-NOT: llvm.intr.lifetime.end
+    llvm.intr.lifetime.end %2 : !llvm.ptr
+    llvm.intr.lifetime.end %0 : !llvm.ptr<5>
+    // CHECK: omp.free_shared_mem {{.*}} %[[ALLOC0]] : !llvm.ptr
+    // CHECK: omp.free_shared_mem {{.*}} %[[ALLOC1]] : !llvm.ptr
+    // CHECK-NEXT: omp.terminator
+    omp.terminator
+  }
+  llvm.return
+}
+
 // CHECK-LABEL: llvm.func @target_spmd(
 llvm.func @target_spmd() {
   // CHECK-NOT: omp.alloc_shared_mem

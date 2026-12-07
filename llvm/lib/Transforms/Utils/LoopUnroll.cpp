@@ -62,6 +62,7 @@
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopSimplify.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/SimplifyIndVar.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
@@ -71,7 +72,6 @@
 #include <vector>
 
 namespace llvm {
-class DataLayout;
 class Value;
 } // namespace llvm
 
@@ -1338,11 +1338,7 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
 
     // Remap all instructions in the most recent iteration.
     // Key Instructions: Nothing to do - we've already remapped the atoms.
-    remapInstructionsInBlocks(NewBlocks, LastValueMap);
-    for (BasicBlock *NewBlock : NewBlocks)
-      for (Instruction &I : *NewBlock)
-        if (auto *II = dyn_cast<AssumeInst>(&I))
-          AC->registerAssumption(II);
+    remapInstructionsInBlocks(NewBlocks, LastValueMap, AC);
 
     {
       // Identify what other metadata depends on the cloned version. After

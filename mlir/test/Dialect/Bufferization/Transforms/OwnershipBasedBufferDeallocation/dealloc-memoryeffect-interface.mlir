@@ -96,17 +96,17 @@ func.func @dealloc_existing_clones(%arg0: memref<?x?xf64>, %arg1: memref<?x?xf64
   return %0 : memref<?x?xf64>
 }
 
+// Only the results of the allocation operation, `memref.alloc`, are owned: the
+// clones are not deallocated, and the returned one is copied.
+
 // CHECK-LABEL: func @dealloc_existing_clones
 //       CHECK: (%[[ARG0:.*]]: memref<?x?xf64>, %[[ARG1:.*]]: memref<?x?xf64>)
 //       CHECK: %[[RES0:.*]] = bufferization.clone %[[ARG0]]
-//       CHECK: %[[RES1:.*]] = bufferization.clone %[[ARG1]]
-//  CHECK-NEXT: bufferization.dealloc (%[[RES1]] :{{.*}}) if (%true{{[0-9_]*}})
-//   CHECK-NOT: retain
-//  CHECK-NEXT: return %[[RES0]]
-
-// TODO: The retain operand could be dropped to avoid runtime aliasing checks
-// since We can guarantee at compile-time that it will never alias with the
-// dealloc operand
+//       CHECK: %[[RESULT:.*]] = scf.if %false
+//       CHECK:   scf.yield %[[RES0]]
+//       CHECK:   bufferization.clone %[[RES0]]
+//   CHECK-NOT: bufferization.dealloc
+//       CHECK: return %[[RESULT]]
 
 // -----
 

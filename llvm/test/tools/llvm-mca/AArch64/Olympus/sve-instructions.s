@@ -3619,14 +3619,14 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        addp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        addp	z29.s, p7/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        addp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  1      2     0.50                        addpl	sp, sp, #31
-# CHECK-NEXT:  1      2     0.50                        addpl	x0, x0, #-32
-# CHECK-NEXT:  1      2     0.50                        addpl	x21, x21, #0
-# CHECK-NEXT:  1      2     0.50                        addpl	x23, x8, #-1
-# CHECK-NEXT:  1      2     0.50                        addvl	sp, sp, #31
-# CHECK-NEXT:  1      2     0.50                        addvl	x0, x0, #-32
-# CHECK-NEXT:  1      2     0.50                        addvl	x21, x21, #0
-# CHECK-NEXT:  1      2     0.50                        addvl	x23, x8, #-1
+# CHECK-NEXT:  1      1     0.13                        addpl	sp, sp, #31
+# CHECK-NEXT:  1      1     0.13                        addpl	x0, x0, #-32
+# CHECK-NEXT:  1      1     0.13                        addpl	x21, x21, #0
+# CHECK-NEXT:  1      1     0.13                        addpl	x23, x8, #-1
+# CHECK-NEXT:  1      1     0.13                        addvl	sp, sp, #31
+# CHECK-NEXT:  1      1     0.13                        addvl	x0, x0, #-32
+# CHECK-NEXT:  1      1     0.13                        addvl	x21, x21, #0
+# CHECK-NEXT:  1      1     0.13                        addvl	x23, x8, #-1
 # CHECK-NEXT:  1      2     0.17                        adr	z0.d, [z0.d, z0.d, lsl #1]
 # CHECK-NEXT:  1      2     0.17                        adr	z0.d, [z0.d, z0.d, lsl #2]
 # CHECK-NEXT:  1      2     0.17                        adr	z0.d, [z0.d, z0.d, lsl #3]
@@ -3667,10 +3667,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        and	z5.b, z5.b, #0xf9
 # CHECK-NEXT:  1      1     0.50                        ands	p0.b, p0/z, p0.b, p1.b
 # CHECK-NEXT:  1      1     0.50                        ands	p0.b, p1/z, p0.b, p1.b
-# CHECK-NEXT:  2      6     0.33                        andv	b0, p7, z31.b
-# CHECK-NEXT:  2      6     0.33                        andv	d0, p7, z31.d
-# CHECK-NEXT:  2      6     0.33                        andv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        andv	s0, p7, z31.s
+# CHECK-NEXT:  2      5     0.33                        andv	b0, p7, z31.b
+# CHECK-NEXT:  2      5     0.33                        andv	d0, p7, z31.d
+# CHECK-NEXT:  2      5     0.33                        andv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        andv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        asr	z0.b, p0/m, z0.b, #1
 # CHECK-NEXT:  1      2     0.17                        asr	z0.b, p0/m, z0.b, z0.b
 # CHECK-NEXT:  1      2     0.17                        asr	z0.b, p0/m, z0.b, z1.d
@@ -4118,10 +4118,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        eortb	z0.d, z1.d, z31.d
 # CHECK-NEXT:  1      2     0.17                        eortb	z0.h, z1.h, z31.h
 # CHECK-NEXT:  1      2     0.17                        eortb	z0.s, z1.s, z31.s
-# CHECK-NEXT:  2      6     0.33                        eorv	b0, p7, z31.b
-# CHECK-NEXT:  2      6     0.33                        eorv	d0, p7, z31.d
-# CHECK-NEXT:  2      6     0.33                        eorv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        eorv	s0, p7, z31.s
+# CHECK-NEXT:  2      5     0.33                        eorv	b0, p7, z31.b
+# CHECK-NEXT:  2      5     0.33                        eorv	d0, p7, z31.d
+# CHECK-NEXT:  2      5     0.33                        eorv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        eorv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        ext	z0.b, { z1.b, z2.b }, #0
 # CHECK-NEXT:  1      2     0.17                        ext	z31.b, z31.b, z0.b, #0
 # CHECK-NEXT:  1      2     0.17                        ext	z31.b, z31.b, z0.b, #255
@@ -4162,9 +4162,9 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        faddp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        faddp	z29.s, p3/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        faddp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  2      4     0.33                        faddv	d0, p7, z31.d
-# CHECK-NEXT:  4      8     0.67                        faddv	h0, p7, z31.h
-# CHECK-NEXT:  3      6     0.50                        faddv	s0, p7, z31.s
+# CHECK-NEXT:  2      6     0.33                        faddv	d0, p7, z31.d
+# CHECK-NEXT:  4      12    0.67                        faddv	h0, p7, z31.h
+# CHECK-NEXT:  3      9     0.50                        faddv	s0, p7, z31.s
 # CHECK-NEXT:  1      3     0.17                        fcadd	z0.d, p0/m, z0.d, z0.d, #90
 # CHECK-NEXT:  1      3     0.17                        fcadd	z0.h, p0/m, z0.h, z0.h, #90
 # CHECK-NEXT:  1      3     0.17                        fcadd	z0.s, p0/m, z0.s, z0.s, #90
@@ -4290,15 +4290,15 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        fmaxnmp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        fmaxnmp	z29.s, p3/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        fmaxnmp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  2      4     0.33                        fmaxnmv	d0, p7, z31.d
-# CHECK-NEXT:  4      8     0.67                        fmaxnmv	h0, p7, z31.h
-# CHECK-NEXT:  3      6     0.50                        fmaxnmv	s0, p7, z31.s
+# CHECK-NEXT:  2      6     0.33                        fmaxnmv	d0, p7, z31.d
+# CHECK-NEXT:  4      12    0.67                        fmaxnmv	h0, p7, z31.h
+# CHECK-NEXT:  3      9     0.50                        fmaxnmv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        fmaxp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        fmaxp	z29.s, p3/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        fmaxp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  2      4     0.33                        fmaxv	d0, p7, z31.d
-# CHECK-NEXT:  4      8     0.67                        fmaxv	h0, p7, z31.h
-# CHECK-NEXT:  3      6     0.50                        fmaxv	s0, p7, z31.s
+# CHECK-NEXT:  2      6     0.33                        fmaxv	d0, p7, z31.d
+# CHECK-NEXT:  4      12    0.67                        fmaxv	h0, p7, z31.h
+# CHECK-NEXT:  3      9     0.50                        fmaxv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        fmin	z0.d, p0/m, z0.d, #0.0
 # CHECK-NEXT:  1      2     0.17                        fmin	z0.d, p7/m, z0.d, z31.d
 # CHECK-NEXT:  1      2     0.17                        fmin	z0.h, p0/m, z0.h, #0.0
@@ -4320,15 +4320,15 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        fminnmp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        fminnmp	z29.s, p3/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        fminnmp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  2      4     0.33                        fminnmv	d0, p7, z31.d
-# CHECK-NEXT:  4      8     0.67                        fminnmv	h0, p7, z31.h
-# CHECK-NEXT:  3      6     0.50                        fminnmv	s0, p7, z31.s
+# CHECK-NEXT:  2      6     0.33                        fminnmv	d0, p7, z31.d
+# CHECK-NEXT:  4      12    0.67                        fminnmv	h0, p7, z31.h
+# CHECK-NEXT:  3      9     0.50                        fminnmv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        fminp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        fminp	z29.s, p3/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        fminp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  2      4     0.33                        fminv	d0, p7, z31.d
-# CHECK-NEXT:  4      8     0.67                        fminv	h0, p7, z31.h
-# CHECK-NEXT:  3      6     0.50                        fminv	s0, p7, z31.s
+# CHECK-NEXT:  2      6     0.33                        fminv	d0, p7, z31.d
+# CHECK-NEXT:  4      12    0.67                        fminv	h0, p7, z31.h
+# CHECK-NEXT:  3      9     0.50                        fminv	s0, p7, z31.s
 # CHECK-NEXT:  1      4     0.17                        fmla	z0.d, p7/m, z1.d, z31.d
 # CHECK-NEXT:  1      4     0.17                        fmla	z0.d, z1.d, z7.d[1]
 # CHECK-NEXT:  1      4     0.17                        fmla	z0.h, p7/m, z1.h, z31.h
@@ -5336,10 +5336,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        orr	z5.b, z5.b, #0xf9
 # CHECK-NEXT:  1      1     0.50                        orrs	p0.b, p0/z, p0.b, p1.b
 # CHECK-NEXT:  1      1     0.50                        orrs	p0.b, p1/z, p0.b, p1.b
-# CHECK-NEXT:  2      6     0.33                        orv	b0, p7, z31.b
-# CHECK-NEXT:  2      6     0.33                        orv	d0, p7, z31.d
-# CHECK-NEXT:  2      6     0.33                        orv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        orv	s0, p7, z31.s
+# CHECK-NEXT:  2      5     0.33                        orv	b0, p7, z31.b
+# CHECK-NEXT:  2      5     0.33                        orv	d0, p7, z31.d
+# CHECK-NEXT:  2      5     0.33                        orv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        orv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.50                        pfalse	p15.b
 # CHECK-NEXT:  1      2     0.50                        pfirst	p0.b, p15, p0.b
 # CHECK-NEXT:  1      2     0.50                        pfirst	p15.b, p15, p15.b
@@ -5565,10 +5565,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  2      3     1.00    *             U     rdffr	p0.b, p15/z
 # CHECK-NEXT:  2      3     1.00                  U     rdffrs	p0.b, p0/z
 # CHECK-NEXT:  2      3     1.00                  U     rdffrs	p0.b, p15/z
-# CHECK-NEXT:  1      2     0.50                        rdvl	x0, #0
-# CHECK-NEXT:  1      2     0.50                        rdvl	x21, #-32
-# CHECK-NEXT:  1      2     0.50                        rdvl	x23, #31
-# CHECK-NEXT:  1      2     0.50                        rdvl	xzr, #-1
+# CHECK-NEXT:  1      1     0.13                        rdvl	x0, #0
+# CHECK-NEXT:  1      1     0.13                        rdvl	x21, #-32
+# CHECK-NEXT:  1      1     0.13                        rdvl	x23, #31
+# CHECK-NEXT:  1      1     0.13                        rdvl	xzr, #-1
 # CHECK-NEXT:  1      2     0.50                        rev	p0.b, p1.b
 # CHECK-NEXT:  1      2     0.50                        rev	p0.d, p1.d
 # CHECK-NEXT:  1      2     0.50                        rev	p0.h, p1.h
@@ -5633,9 +5633,9 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        saddlt	z0.h, z1.b, z2.b
 # CHECK-NEXT:  1      2     0.17                        saddlt	z29.s, z30.h, z31.h
 # CHECK-NEXT:  1      2     0.17                        saddlt	z31.d, z31.s, z31.s
-# CHECK-NEXT:  4      11    0.67                        saddv	d0, p7, z31.b
-# CHECK-NEXT:  3      9     0.50                        saddv	d0, p7, z31.h
-# CHECK-NEXT:  3      8     0.50                        saddv	d0, p7, z31.s
+# CHECK-NEXT:  4      10    0.67                        saddv	d0, p7, z31.b
+# CHECK-NEXT:  3      8     0.50                        saddv	d0, p7, z31.h
+# CHECK-NEXT:  3      7     0.50                        saddv	d0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        saddwb	z0.h, z1.h, z2.b
 # CHECK-NEXT:  1      2     0.17                        saddwb	z29.s, z30.s, z31.h
 # CHECK-NEXT:  1      2     0.17                        saddwb	z31.d, z31.d, z31.s
@@ -5718,10 +5718,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        smaxp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        smaxp	z29.s, p7/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        smaxp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  3      9     0.50                        smaxv	b0, p7, z31.b
-# CHECK-NEXT:  2      5     0.33                        smaxv	d0, p7, z31.d
-# CHECK-NEXT:  3      8     0.50                        smaxv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        smaxv	s0, p7, z31.s
+# CHECK-NEXT:  3      8     0.50                        smaxv	b0, p7, z31.b
+# CHECK-NEXT:  2      4     0.33                        smaxv	d0, p7, z31.d
+# CHECK-NEXT:  3      7     0.50                        smaxv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        smaxv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        smin	z0.b, z0.b, #-128
 # CHECK-NEXT:  1      2     0.17                        smin	z0.d, z0.d, #-128
 # CHECK-NEXT:  1      2     0.17                        smin	z0.h, z0.h, #-128
@@ -5738,10 +5738,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        sminp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        sminp	z29.s, p7/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        sminp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  3      9     0.50                        sminv	b0, p7, z31.b
-# CHECK-NEXT:  2      5     0.33                        sminv	d0, p7, z31.d
-# CHECK-NEXT:  3      8     0.50                        sminv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        sminv	s0, p7, z31.s
+# CHECK-NEXT:  3      8     0.50                        sminv	b0, p7, z31.b
+# CHECK-NEXT:  2      4     0.33                        sminv	d0, p7, z31.d
+# CHECK-NEXT:  3      7     0.50                        sminv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        sminv	s0, p7, z31.s
 # CHECK-NEXT:  1      4     0.25                        smlalb	z0.d, z1.s, z15.s[1]
 # CHECK-NEXT:  1      4     0.25                        smlalb	z0.d, z1.s, z31.s
 # CHECK-NEXT:  1      4     0.25                        smlalb	z0.h, z1.b, z31.b
@@ -6546,10 +6546,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        uaddlt	z0.h, z1.b, z2.b
 # CHECK-NEXT:  1      2     0.17                        uaddlt	z29.s, z30.h, z31.h
 # CHECK-NEXT:  1      2     0.17                        uaddlt	z31.d, z31.s, z31.s
-# CHECK-NEXT:  4      11    0.67                        uaddv	d0, p7, z31.b
-# CHECK-NEXT:  2      5     0.33                        uaddv	d0, p7, z31.d
-# CHECK-NEXT:  3      9     0.50                        uaddv	d0, p7, z31.h
-# CHECK-NEXT:  3      8     0.50                        uaddv	d0, p7, z31.s
+# CHECK-NEXT:  4      10    0.67                        uaddv	d0, p7, z31.b
+# CHECK-NEXT:  2      4     0.33                        uaddv	d0, p7, z31.d
+# CHECK-NEXT:  3      8     0.50                        uaddv	d0, p7, z31.h
+# CHECK-NEXT:  3      7     0.50                        uaddv	d0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        uaddwb	z0.h, z1.h, z2.b
 # CHECK-NEXT:  1      2     0.17                        uaddwb	z29.s, z30.s, z31.h
 # CHECK-NEXT:  1      2     0.17                        uaddwb	z31.d, z31.d, z31.s
@@ -6593,10 +6593,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        umaxp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        umaxp	z29.s, p7/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        umaxp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  3      9     0.50                        umaxv	b0, p7, z31.b
-# CHECK-NEXT:  2      5     0.33                        umaxv	d0, p7, z31.d
-# CHECK-NEXT:  3      8     0.50                        umaxv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        umaxv	s0, p7, z31.s
+# CHECK-NEXT:  3      8     0.50                        umaxv	b0, p7, z31.b
+# CHECK-NEXT:  2      4     0.33                        umaxv	d0, p7, z31.d
+# CHECK-NEXT:  3      7     0.50                        umaxv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        umaxv	s0, p7, z31.s
 # CHECK-NEXT:  1      2     0.17                        umin	z0.b, z0.b, #0
 # CHECK-NEXT:  1      2     0.17                        umin	z31.b, p7/m, z31.b, z31.b
 # CHECK-NEXT:  1      2     0.17                        umin	z31.b, z31.b, #255
@@ -6607,10 +6607,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  1      2     0.17                        uminp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  1      2     0.17                        uminp	z29.s, p7/m, z29.s, z30.s
 # CHECK-NEXT:  1      2     0.17                        uminp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  3      9     0.50                        uminv	b0, p7, z31.b
-# CHECK-NEXT:  2      5     0.33                        uminv	d0, p7, z31.d
-# CHECK-NEXT:  3      8     0.50                        uminv	h0, p7, z31.h
-# CHECK-NEXT:  2      6     0.33                        uminv	s0, p7, z31.s
+# CHECK-NEXT:  3      8     0.50                        uminv	b0, p7, z31.b
+# CHECK-NEXT:  2      4     0.33                        uminv	d0, p7, z31.d
+# CHECK-NEXT:  3      7     0.50                        uminv	h0, p7, z31.h
+# CHECK-NEXT:  2      5     0.33                        uminv	s0, p7, z31.s
 # CHECK-NEXT:  1      4     0.25                        umlalb	z0.d, z1.s, z15.s[1]
 # CHECK-NEXT:  1      4     0.25                        umlalb	z0.d, z1.s, z31.s
 # CHECK-NEXT:  1      4     0.25                        umlalb	z0.h, z1.b, z31.b
@@ -7132,7 +7132,7 @@ zip2	z31.s, z31.s, z31.s
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0.0]  [0.1]  [0.2]  [0.3]  [1.0]  [1.1]  [2.0]  [2.1]  [2.2]  [2.3]  [2.4]  [2.5]  [3.0]  [3.1]  [3.2]  [3.3]  [4]    [5]    [6.0]  [6.1]  [6.2]  [6.3]  [6.4]  [6.5]  [7.0]  [7.1]  [8]    [9]    [10]   [11]   [12.0] [12.1]
-# CHECK-NEXT:  -      -      -      -     1.50   1.50   1.50   1.50   1.50   1.50   1.50   1.50   254.50 254.50 254.50 254.50 425.63 416.63 12.13  12.13  12.13  12.13  12.13  12.13  212.00 212.00 826.17 631.67 631.67 824.17 406.17 406.17
+# CHECK-NEXT:  -      -      -      -     1.50   1.50   1.50   1.50   1.50   1.50   1.50   1.50   254.50 254.50 254.50 254.50 421.13 412.13 13.63  13.63  13.63  13.63  13.63  13.63  212.00 212.00 826.17 631.67 631.67 824.17 406.17 406.17
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0.0]  [0.1]  [0.2]  [0.3]  [1.0]  [1.1]  [2.0]  [2.1]  [2.2]  [2.3]  [2.4]  [2.5]  [3.0]  [3.1]  [3.2]  [3.3]  [4]    [5]    [6.0]  [6.1]  [6.2]  [6.3]  [6.4]  [6.5]  [7.0]  [7.1]  [8]    [9]    [10]   [11]   [12.0] [12.1] Instructions:
@@ -7202,14 +7202,14 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.17   0.17   0.17   0.17   0.17   0.17   addp	z0.h, p0/m, z0.h, z1.h
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.17   0.17   0.17   0.17   0.17   0.17   addp	z29.s, p7/m, z29.s, z30.s
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.17   0.17   0.17   0.17   0.17   0.17   addp	z31.d, p7/m, z31.d, z30.d
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addpl	sp, sp, #31
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addpl	x0, x0, #-32
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addpl	x21, x21, #0
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addpl	x23, x8, #-1
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addvl	sp, sp, #31
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addvl	x0, x0, #-32
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addvl	x21, x21, #0
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     addvl	x23, x8, #-1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addpl	sp, sp, #31
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addpl	x0, x0, #-32
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addpl	x21, x21, #0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addpl	x23, x8, #-1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addvl	sp, sp, #31
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addvl	x0, x0, #-32
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addvl	x21, x21, #0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     addvl	x23, x8, #-1
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.17   0.17   0.17   0.17   0.17   0.17   adr	z0.d, [z0.d, z0.d, lsl #1]
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.17   0.17   0.17   0.17   0.17   0.17   adr	z0.d, [z0.d, z0.d, lsl #2]
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.17   0.17   0.17   0.17   0.17   0.17   adr	z0.d, [z0.d, z0.d, lsl #3]
@@ -9148,10 +9148,10 @@ zip2	z31.s, z31.s, z31.s
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdffr	p0.b, p15/z
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdffrs	p0.b, p0/z
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdffrs	p0.b, p15/z
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdvl	x0, #0
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdvl	x21, #-32
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdvl	x23, #31
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rdvl	xzr, #-1
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     rdvl	x0, #0
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     rdvl	x21, #-32
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     rdvl	x23, #31
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.13   0.13   0.13   0.13   0.13   0.13   0.13   0.13    -      -      -      -      -      -      -      -     rdvl	xzr, #-1
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rev	p0.b, p1.b
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rev	p0.d, p1.d
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -      -      -      -      -      -      -      -      -      -      -     rev	p0.h, p1.h
