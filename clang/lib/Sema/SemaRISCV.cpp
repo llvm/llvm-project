@@ -1600,7 +1600,7 @@ void SemaRISCV::checkRVVTypeSupport(QualType Ty, SourceLocation Loc, Decl *D,
 
   auto IsOFP4Type = [](const BuiltinType *BT) {
     switch (BT->getKind()) {
-#define RVV_VECTOR_TYPE_OFP4(Name, Id, SingletonId, NumEls)                   \
+#define RVV_VECTOR_TYPE_OFP4(Name, Id, SingletonId, NumEls)                    \
   case BuiltinType::Id:
 #include "clang/Basic/RISCVVTypes.def"
       return true;
