@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <__locale_dir/support/windows.h>
+#include <__verbose_abort>
 #include <cctype>
 #include <charconv>
 #include <clocale> // std::localeconv() & friends
@@ -29,6 +30,29 @@ namespace __locale {
 // FIXME: base and mask currently unused. Needs manual work to construct the new locale
 __locale_t __newlocale(int /*mask*/, const char* locale, __locale_t /*base*/) {
   return {::_create_locale(LC_ALL, locale), locale};
+}
+
+const unsigned short* __get_c_ctype_table() {
+  // __pctype_func() returns the table of the calling thread's current locale,
+  // which the CRT frees once that locale is replaced (e.g. by __locale_guard or
+  // setlocale()). Callers such as ctype<char> cache the returned pointer, so
+  // build a private copy of the "C" locale's table instead.
+  struct __c_ctype_table {
+    unsigned short __table[256];
+
+    __c_ctype_table() {
+      ::_locale_t __c_locale = __get_c_locale();
+      // With a null locale, _isctype_l would silently fall back to the calling
+      // thread's locale.
+      if (__c_locale == nullptr)
+        std::__libcpp_verbose_abort("libc++: failed to create the \"C\" locale\n");
+      // 0xFFFF asks for every classification bit at once.
+      for (int __c = 0; __c < 256; ++__c)
+        __table[__c] = static_cast<unsigned short>(::_isctype_l(__c, 0xFFFF, __c_locale));
+    }
+  };
+  static const __c_ctype_table __c_table;
+  return __c_table.__table;
 }
 
 __lconv_t* __localeconv(__locale_t& loc) {
