@@ -1029,7 +1029,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
           {2, 3, 4, 5, 6, 7, 8}, VT, Custom);
 
-      setOperationAction(ISD::VECTOR_REVERSE, VT, Custom);
+      setOperationAction({ISD::VECTOR_REVERSE, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                         Custom);
 
       setOperationAction(ISD::EXPERIMENTAL_VP_SPLICE, VT, Custom);
       setOperationAction(ISD::EXPERIMENTAL_VP_REVERSE, VT, Custom);
@@ -1175,7 +1176,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         }
       }
 
-      setOperationAction(ISD::VECTOR_COMPRESS, VT, Custom);
+      setOperationAction({ISD::VECTOR_COMPRESS, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                         Custom);
       setOperationAction({ISD::MASKED_UDIV, ISD::MASKED_SDIV, ISD::MASKED_UREM,
                           ISD::MASKED_SREM},
                          VT, Legal);
@@ -1338,7 +1340,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                           ISD::STRICT_FROUNDEVEN, ISD::STRICT_FNEARBYINT},
                          VT, Custom);
 
-      setOperationAction(ISD::VECTOR_COMPRESS, VT, Custom);
+      setOperationAction({ISD::VECTOR_COMPRESS, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                         Custom);
     };
 
     // Sets common extload/truncstore actions on RVV floating-point vector
@@ -1365,7 +1368,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::INSERT_VECTOR_ELT, ISD::CONCAT_VECTORS,
                           ISD::INSERT_SUBVECTOR, ISD::EXTRACT_SUBVECTOR,
                           ISD::VECTOR_REVERSE, ISD::VECTOR_SPLICE_LEFT,
-                          ISD::VECTOR_SPLICE_RIGHT, ISD::VECTOR_COMPRESS},
+                          ISD::VECTOR_SPLICE_RIGHT, ISD::VECTOR_COMPRESS,
+                          ISD::VECTOR_SHUFFLE_VAR},
                          VT, Custom);
       setVectorInterleaveAction(
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
@@ -1421,7 +1425,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                           ISD::CONCAT_VECTORS, ISD::INSERT_SUBVECTOR,
                           ISD::EXTRACT_SUBVECTOR, ISD::VECTOR_REVERSE,
                           ISD::VECTOR_SPLICE_LEFT, ISD::VECTOR_SPLICE_RIGHT,
-                          ISD::VECTOR_COMPRESS},
+                          ISD::VECTOR_COMPRESS, ISD::VECTOR_SHUFFLE_VAR},
                          VT, Custom);
       setVectorInterleaveAction(
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
@@ -1592,7 +1596,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         setOperationAction({ISD::FP_TO_SINT_SAT, ISD::FP_TO_UINT_SAT}, VT,
                            Custom);
 
-        setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
+        setOperationAction({ISD::VECTOR_SHUFFLE, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                           Custom);
 
         // Operations below are different for between masks and other vectors.
         if (VT.getVectorElementType() == MVT::i1) {
@@ -1728,7 +1733,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         setOperationAction({ISD::INSERT_VECTOR_ELT, ISD::EXTRACT_VECTOR_ELT,
                             ISD::CONCAT_VECTORS, ISD::INSERT_SUBVECTOR,
                             ISD::EXTRACT_SUBVECTOR, ISD::VECTOR_REVERSE,
-                            ISD::VECTOR_SHUFFLE, ISD::VECTOR_COMPRESS},
+                            ISD::VECTOR_SHUFFLE, ISD::VECTOR_SHUFFLE_VAR,
+                            ISD::VECTOR_COMPRESS},
                            VT, Custom);
         setOperationAction(ISD::EXPERIMENTAL_VP_SPLICE, VT, Custom);
         setOperationAction(ISD::EXPERIMENTAL_VP_REVERSE, VT, Custom);
@@ -7468,6 +7474,55 @@ SDValue RISCVTargetLowering::lowerVECTOR_SHUFFLE(SDValue Op,
   return DAG.getNode(ISD::VSELECT, DL, VT, SelectMask, V2, V1);
 }
 
+SDValue RISCVTargetLowering::lowerVECTOR_SHUFFLE_VAR(SDValue Op,
+                                                     SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  SDValue V = Op.getOperand(0);
+  SDValue Mask = Op.getOperand(1);
+  MVT VT = Op.getSimpleValueType();
+
+  if (VT.getVectorElementType() == MVT::i1) {
+    MVT WideVT = VT.changeVectorElementType(MVT::i8);
+    SDValue Ext = DAG.getNode(ISD::ZERO_EXTEND, DL, WideVT, V);
+    SDValue Shuf = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, WideVT, Ext, Mask);
+    return DAG.getSetCC(DL, VT, Shuf, DAG.getConstant(0, DL, WideVT),
+                        ISD::SETNE);
+  }
+
+  MVT ContainerVT = VT;
+  if (VT.isFixedLengthVector())
+    ContainerVT = getContainerForFixedLengthVector(VT);
+  unsigned MaxVLMAX = VT.isFixedLengthVector()
+                          ? VT.getVectorNumElements()
+                          : computeVLMAXBounds(ContainerVT, Subtarget).second;
+
+  // At SEW=8, vrgather.vv can only index elements 0-255, so a mask that can
+  // exceed that needs vrgatherei16.vv.
+  unsigned GatherOpc = RISCVISD::VRGATHER_VV_VL;
+  MVT IndexVT = VT.changeVectorElementTypeToInteger();
+  if (VT.getScalarSizeInBits() == 8 && MaxVLMAX > 256 &&
+      Mask.getScalarValueSizeInBits() > 8) {
+    GatherOpc = RISCVISD::VRGATHEREI16_VV_VL;
+    IndexVT = IndexVT.changeVectorElementType(MVT::i16);
+    assert(isTypeLegal(IndexVT) && "Mask type should be legal");
+  }
+
+  // Clamping not needed since out of range lanes are poison.
+  SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IndexVT);
+
+  if (VT.isFixedLengthVector()) {
+    V = convertToScalableVector(ContainerVT, V, DAG, Subtarget);
+    Idx = convertToScalableVector(getContainerForFixedLengthVector(IndexVT),
+                                  Idx, DAG, Subtarget);
+  }
+  auto [TrueMask, VL] = getDefaultVLOps(VT, ContainerVT, DL, DAG, Subtarget);
+  SDValue Res = DAG.getNode(GatherOpc, DL, ContainerVT, V, Idx,
+                            DAG.getPOISON(ContainerVT), TrueMask, VL);
+  if (VT.isFixedLengthVector())
+    Res = convertFromScalableVector(VT, Res, DAG, Subtarget);
+  return Res;
+}
+
 // Match shuffle masks that can be lowered to a P extension packed pair.
 static bool isPackedPairShuffleMask(ArrayRef<int> Mask) {
   unsigned NumElts = Mask.size();
@@ -9131,6 +9186,8 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
   }
   case ISD::VECTOR_SHUFFLE:
     return lowerVECTOR_SHUFFLE(Op, DAG);
+  case ISD::VECTOR_SHUFFLE_VAR:
+    return lowerVECTOR_SHUFFLE_VAR(Op, DAG);
   case ISD::CONCAT_VECTORS: {
     // Split CONCAT_VECTORS into a series of INSERT_SUBVECTOR nodes. This is
     // better than going through the stack, as the default expansion does.
@@ -29423,6 +29480,13 @@ bool RISCVTargetLowering::isEligibleForTailCallOptimization(
       return false;
   }
 
+  // A preserve_mostcc callee does not preserve its return registers, so
+  // only tail call it from a preserve_mostcc function with the same return
+  // type. Otherwise the callee may clobber a register the caller preserves.
+  if (CallerCC == CallingConv::PreserveMost && CalleeCC == CallerCC &&
+      CLI.RetTy != Caller.getReturnType())
+    return false;
+
   return true;
 }
 
@@ -29834,6 +29898,22 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
   const uint32_t *Mask = TRI->getCallPreservedMask(MF, CallConv);
   assert(Mask && "Missing call preserved mask for calling convention");
+  // A preserve_mostcc callee does not preserve its return registers.
+  if (CallConv == CallingConv::PreserveMost) {
+    // Assign locations to each value returned by this call.
+    SmallVector<CCValAssign, 16> RVLocs;
+    CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
+    RetCCInfo.AnalyzeFormalArguments(Ins, RetCC_RISCV);
+
+    if (!RVLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
+
+    // LowerReturn is not called when returning through a tail call, so
+    // exclude the return registers from the callee saved registers here.
+    if (IsTailCall && MF.getFunction().getCallingConv() == CallConv)
+      for (CCValAssign &VA : RVLocs)
+        MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+  }
   Ops.push_back(DAG.getRegisterMask(Mask));
 
   // Glue the call to the argument copies, if any.
@@ -29987,6 +30067,11 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     CCValAssign &VA = RVLocs[i];
     assert(VA.isRegLoc() && "Can only return in registers!");
 
+    // A preserve_mostcc function does not preserve its return registers, as
+    // restoring them in the epilogue would clobber the return value.
+    if (CallConv == CallingConv::PreserveMost)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
     if (VA.getLocVT() == MVT::i32 && VA.getValVT() == MVT::f64) {
       // Handle returning f64 on RV32D with a soft float ABI.
       assert(VA.isRegLoc() && "Expected return via registers");
@@ -30002,6 +30087,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))
@@ -30027,6 +30115,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))

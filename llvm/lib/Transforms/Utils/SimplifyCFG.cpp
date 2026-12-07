@@ -836,8 +836,7 @@ private:
 
 } // end anonymous namespace
 
-static void eraseTerminatorAndDCECond(Instruction *TI,
-                                      MemorySSAUpdater *MSSAU = nullptr) {
+static void eraseTerminatorAndDCECond(Instruction *TI) {
   Instruction *Cond = nullptr;
   if (SwitchInst *SI = dyn_cast<SwitchInst>(TI)) {
     Cond = dyn_cast<Instruction>(SI->getCondition());
@@ -849,7 +848,7 @@ static void eraseTerminatorAndDCECond(Instruction *TI,
 
   TI->eraseFromParent();
   if (Cond)
-    RecursivelyDeleteTriviallyDeadInstructions(Cond, nullptr, MSSAU);
+    RecursivelyDeleteTriviallyDeadInstructions(Cond);
 }
 
 /// If the terminator is an integer value check, return the value being checked.
@@ -9017,6 +9016,19 @@ static bool removeUndefIntroducingPredecessor(BasicBlock *BB,
             SI->setDefaultDest(Unreachable);
           }
 
+          return true;
+        } else if (auto *Invoke = dyn_cast<InvokeInst>(T)) {
+          // Redirect normal dest to UB into a newly created unreachable block.
+          // Do not handle unwind dest as landingpad is needed.
+          if (Invoke->getNormalDest() != BB)
+            continue;
+          BB->removePredecessor(Predecessor);
+          BasicBlock *Unreachable = BasicBlock::Create(
+              Predecessor->getContext(), "unreachable", BB->getParent(), BB);
+          Builder.SetInsertPoint(Unreachable);
+          // The new block contains only one instruction: Unreachable
+          Builder.CreateUnreachable();
+          Invoke->setNormalDest(Unreachable);
           return true;
         }
       }
