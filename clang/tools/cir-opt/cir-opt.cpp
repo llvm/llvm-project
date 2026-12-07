@@ -32,6 +32,10 @@ namespace cir::test {
 void registerTestCIRAliasAnalysisPass();
 void registerTestCIRPointsToAnalysisPass();
 } // namespace cir::test
+
+namespace mlir::test {
+void registerTestOpenACC();
+} // namespace mlir::test
 #endif
 
 struct CIRToLLVMPipelineOptions
@@ -50,6 +54,7 @@ int main(int argc, char **argv) {
 #ifdef CLANG_INCLUDE_TESTS
   cir::test::registerTestCIRAliasAnalysisPass();
   cir::test::registerTestCIRPointsToAnalysisPass();
+  mlir::test::registerTestOpenACC();
 #endif
   registry.insert<mlir::gpu::GPUDialect, mlir::memref::MemRefDialect,
                   mlir::LLVM::LLVMDialect>();
