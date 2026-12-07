@@ -359,23 +359,35 @@ constexpr StdCaptureRule StdCaptureRules[] = {
     {"insert_or_assign", true, CaptureMapping::KeyAndMapped},
 };
 
-enum class WrapperArgsKind { FirstArg, FixedPair, TypePack };
-
 struct StdWrapperRule {
   StringRef ClassName;
-  WrapperArgsKind ArgsKind;
-  /// True when all forwarded arguments construct a single stored element, with
-  /// an optional leading `std::in_place_t` tag (`std::optional`).
-  bool SingleElementForward;
+  /// Expected template type arity, or std::nullopt for a variadic pack (tuple).
+  std::optional<unsigned> FixedArity;
+  /// Optional leading `std::` tag that forwards remaining arguments straight to
+  /// element 0 (`std::in_place_t` for `std::optional`). Requires a non-empty
+  /// element list.
+  StringRef LeadingTag;
+  /// True when all forwarded arguments construct element 0 (`std::optional`);
+  /// false for positional 1-to-1 element construction (`std::pair`,
+  /// `std::tuple`).
+  bool ForwardAllToFirst;
 };
 
 constexpr StdWrapperRule StdWrapperRules[] = {
-    {"optional", WrapperArgsKind::FirstArg, /*SingleElementForward=*/true},
-    {"pair", WrapperArgsKind::FixedPair, /*SingleElementForward=*/false},
-    {"tuple", WrapperArgsKind::TypePack, /*SingleElementForward=*/false},
+    {"optional", 1, "in_place_t", /*ForwardAllToFirst=*/true},
+    {"pair", 2, "", /*ForwardAllToFirst=*/false},
+    {"tuple", std::nullopt, "", /*ForwardAllToFirst=*/false},
 };
 
+StringRef getStdClassName(const CXXRecordDecl *RD) {
+  if (!RD || !RD->isInStdNamespace() || !RD->getIdentifier())
+    return {};
+  return RD->getName();
+}
+
 const StdWrapperRule *findStdWrapperRule(StringRef ClassName) {
+  if (ClassName.empty())
+    return nullptr;
   const auto *It = llvm::find_if(
       StdWrapperRules, [&](const auto &R) { return R.ClassName == ClassName; });
   return It == std::end(StdWrapperRules) ? nullptr : It;
@@ -388,31 +400,18 @@ const StdWrapperRule *unpackStdWrapper(QualType QT,
     return nullptr;
   const auto *CTSD = dyn_cast_if_present<ClassTemplateSpecializationDecl>(
       QT->getAsCXXRecordDecl());
-  if (!CTSD || !CTSD->isInStdNamespace() || !CTSD->getIdentifier())
-    return nullptr;
-  const StdWrapperRule *Rule = findStdWrapperRule(CTSD->getName());
+  const StdWrapperRule *Rule = findStdWrapperRule(getStdClassName(CTSD));
   if (!Rule)
     return nullptr;
   ArrayRef<TemplateArgument> Args = CTSD->getTemplateArgs().asArray();
-  ArrayRef<TemplateArgument> RawArgs;
-  switch (Rule->ArgsKind) {
-  case WrapperArgsKind::FirstArg:
-    if (Args.empty())
-      return nullptr;
-    RawArgs = Args.take_front(1);
-    break;
-  case WrapperArgsKind::FixedPair:
-    if (Args.size() != 2)
-      return nullptr;
-    RawArgs = Args;
-    break;
-  case WrapperArgsKind::TypePack:
+  if (!Rule->FixedArity) {
     if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Pack)
       return nullptr;
-    RawArgs = Args[0].getPackAsArray();
-    break;
+    Args = Args[0].getPackAsArray();
+  } else if (Args.size() != *Rule->FixedArity) {
+    return nullptr;
   }
-  for (const TemplateArgument &Arg : RawArgs) {
+  for (const TemplateArgument &Arg : Args) {
     if (Arg.getKind() != TemplateArgument::Type) {
       Elems.clear();
       return nullptr;
@@ -447,6 +446,12 @@ bool isOwnerOfSameType(ASTContext &Context, QualType OwnerTy,
          Context.hasSameUnqualifiedType(Args[0].getAsType(), StoredTy);
 }
 
+bool borrowsFromOwner(ASTContext &Context, QualType DstTy, QualType SrcTy) {
+  return lifetimes::isGslPointerType(DstTy) &&
+         lifetimes::isGslOwnerType(SrcTy) &&
+         !isOwnerOfSameType(Context, SrcTy, DstTy);
+}
+
 // Apply [[clang::lifetime_capture_by(this)]] to gsl::Pointer and gsl::Owner
 // reference parameters when StoredTy is a known gsl::Pointer (preventing false
 // positives on owning containers such as basic_string::insert,
@@ -463,16 +468,14 @@ void annotateBorrowingParams(ASTContext &Context, QualType StoredTy,
       continue;
     QualType ArgTy = PVD->getType().getNonReferenceType();
     if (lifetimes::isGslPointerType(ArgTy) ||
-        (lifetimes::isGslOwnerType(ArgTy) &&
-         !isOwnerOfSameType(Context, ArgTy, StoredTy)))
+        borrowsFromOwner(Context, StoredTy, ArgTy))
       addImplicitCaptureByThis(Context, PVD);
   }
 }
 
 bool wrapperBorrowsFromWrapper(ASTContext &Context, QualType DstTy,
                                QualType SrcTy) {
-  if (lifetimes::isGslPointerType(DstTy) && lifetimes::isGslOwnerType(SrcTy) &&
-      !isOwnerOfSameType(Context, SrcTy, DstTy))
+  if (borrowsFromOwner(Context, DstTy, SrcTy))
     return true;
   SmallVector<QualType, 4> DstElems, SrcElems;
   const StdWrapperRule *Rule = unpackStdWrapper(DstTy, DstElems);
@@ -495,11 +498,10 @@ void annotateForStoredType(ASTContext &Context, QualType StoredTy,
     annotateBorrowingParams(Context, StoredTy, Params);
     return;
   }
-  if (Rule->SingleElementForward) {
+  if (!Rule->LeadingTag.empty()) {
     const auto *FirstRD =
         Params.front()->getType().getNonReferenceType()->getAsCXXRecordDecl();
-    if (FirstRD && FirstRD->isInStdNamespace() && FirstRD->getIdentifier() &&
-        FirstRD->getName() == "in_place_t") {
+    if (getStdClassName(FirstRD) == Rule->LeadingTag) {
       annotateForStoredType(Context, Elems[0], Params.drop_front());
       return;
     }
@@ -513,7 +515,7 @@ void annotateForStoredType(ASTContext &Context, QualType StoredTy,
       return;
     }
   }
-  if (Rule->SingleElementForward)
+  if (Rule->ForwardAllToFirst)
     annotateForStoredType(Context, Elems[0], Params);
   else if (Params.size() == Elems.size())
     for (size_t I = 0; I < Elems.size(); ++I)
@@ -540,7 +542,7 @@ void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
   if (!MD->getIdentifier()) {
     if (const auto *CD = dyn_cast<CXXConstructorDecl>(MD)) {
       if (!CD->isDefaultConstructor() && !CD->isCopyOrMoveConstructor() &&
-          Parent->getIdentifier() && findStdWrapperRule(Parent->getName()))
+          findStdWrapperRule(getStdClassName(Parent)))
         annotateForStoredType(Context, CD->getFunctionObjectParameterType(),
                               CD->parameters());
       return;
