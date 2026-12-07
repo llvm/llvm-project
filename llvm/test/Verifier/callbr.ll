@@ -82,16 +82,40 @@ indirect:
   ret i32 %out
 }
 
+; A landingpad in a callbr's default destination is fine (see
+; callbr-landingpad-default-dest.ll), but its operand must be the callbr that
+; precedes it. Here the block follows %bar's callbr, and the operand is %foo,
+; which doesn't branch to it.
 define void @callbrpad_wrong_callbr() {
 entry:
-  %foo = callbr i32 asm "", "=r,!i"() to label %direct [label %indirect]
+  %foo = callbr i32 asm "", "=r,!i"() to label %mid [label %indirect]
+mid:
+  %bar = callbr i32 asm "", "=r,!i"() to label %direct [label %indirect2]
 direct:
-; CHECK-NEXT: Intrinsic's corresponding callbr must have intrinsic's parent basic block in indirect destination list
+; CHECK-NEXT: Intrinsic's corresponding callbr must have intrinsic's parent basic block in its successor list
 ; CHECK-NEXT: %x = call i32 @llvm.callbr.landingpad.i32(i32 %foo)
   %x = call i32 @llvm.callbr.landingpad.i32(i32 %foo)
   ret void
 indirect:
   ret void
+indirect2:
+  ret void
+}
+
+; A default destination with a landingpad needs a unique predecessor, as an
+; indirect one does.
+define i32 @test_landingpad_default_dest_multi_preds(i1 %c) {
+entry:
+  br i1 %c, label %asm, label %join
+asm:
+  %foo = callbr i32 asm "", "=r,!i"() to label %join [label %indirect]
+join:
+; CHECK-NEXT: Intrinsic in block must have 1 unique predecessor
+; CHECK-NEXT: %out = call i32 @llvm.callbr.landingpad.i32(i32 %foo)
+  %out = call i32 @llvm.callbr.landingpad.i32(i32 %foo)
+  ret i32 %out
+indirect:
+  ret i32 0
 }
 
 declare i32 @foo(i32)

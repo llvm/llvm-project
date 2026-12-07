@@ -1,0 +1,103 @@
+# RUN: llc -mtriple=x86_64-- -passes=phi-node-elimination -verify-each -o - %s | FileCheck %s
+
+# An INLINEASM_BR is a terminator, so nothing can go after it, including a PHI
+# copy or a spill of its output. PHI elimination splits each edge out of the
+# asm's block that carries an output to a successor with other predecessors.
+# Afterward, an output is live into only those successors whose only
+# predecessor is the asm's block, which is where the allocators put its spills.
+#
+# The checks are hand-written so that they state the invariant. Regenerate them
+# with update_mir_test_checks.py once they pass.
+
+---
+# The PHI in %bb.3 takes the asm's output from %bb.1. Its copy goes in a new
+# block on that edge.
+# CHECK-LABEL: name: test_phi_incoming_is_asm_def
+# CHECK:       bb.1:
+# CHECK:         INLINEASM_BR &"", attdialect, regdef:GR32, def [[R:%[0-9]+]], imm, %bb.2
+# CHECK-NOT:     COPY
+# CHECK:       bb.[[SPLIT:[0-9]+]]:
+# CHECK-NEXT:    successors: %bb.3
+# CHECK:         {{%[0-9]+}}:gr32 = COPY [[R]]
+# CHECK:       bb.2 (inlineasm-br-indirect-target):
+name: test_phi_incoming_is_asm_def
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.3
+    liveins: $edi
+
+    %0:gr32 = COPY $edi
+    TEST32rr %0, %0, implicit-def $eflags
+    JCC_1 %bb.3, 4, implicit $eflags
+    JMP_1 %bb.1
+
+  bb.1:
+    successors: %bb.3, %bb.2
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def %1:gr32, imm, %bb.2
+    JMP_1 %bb.3
+
+  bb.2 (inlineasm-br-indirect-target):
+    $eax = COPY %1
+    RET 0, $eax
+
+  bb.3:
+    %2:gr32 = PHI %0, %bb.0, %1, %bb.1
+    $eax = COPY %2
+    RET 0, $eax
+...
+---
+# %bb.2 is reached from both the default and the indirect destination, and
+# uses the asm's output without a PHI. The default edge is split, so that the
+# output is live into blocks with one predecessor.
+# CHECK-LABEL: name: test_def_live_into_shared_succ
+# CHECK:       bb.0:
+# CHECK:         INLINEASM_BR &"", attdialect, regdef:GR32, def [[R:%[0-9]+]], imm, %bb.1
+# CHECK:       bb.[[SPLIT:[0-9]+]]:
+# CHECK-NEXT:    successors: %bb.2
+# CHECK:       bb.1 (inlineasm-br-indirect-target):
+# CHECK-NEXT:    successors: %bb.2
+name: test_def_live_into_shared_succ
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.2, %bb.1
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def %0:gr32, imm, %bb.1
+    JMP_1 %bb.2
+
+  bb.1 (inlineasm-br-indirect-target):
+    successors: %bb.2
+
+    JMP_1 %bb.2
+
+  bb.2:
+    $eax = COPY %0
+    RET 0, $eax
+...
+---
+# The default destination has one predecessor, so nothing is split.
+# CHECK-LABEL: name: test_single_pred_no_split
+# CHECK:       bb.0:
+# CHECK:         INLINEASM_BR &"", attdialect, regdef:GR32, def [[R:%[0-9]+]], imm, %bb.2
+# CHECK:       bb.1:
+# CHECK:       bb.2 (inlineasm-br-indirect-target):
+# CHECK-NOT:   bb.3
+name: test_single_pred_no_split
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def %0:gr32, imm, %bb.2
+    JMP_1 %bb.1
+
+  bb.1:
+    $eax = COPY %0
+    RET 0, $eax
+
+  bb.2 (inlineasm-br-indirect-target):
+    $eax = COPY %0
+    RET 0, $eax
+...
