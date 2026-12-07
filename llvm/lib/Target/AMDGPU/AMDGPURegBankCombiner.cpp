@@ -291,8 +291,9 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToMed3(
   //
   // max(min(Val, K1), K0): for a NaN Val the min returns K1 and the max
   // returns K1, but fmed3 returns K0. Fold only if Val is known not to be NaN,
-  // or the inner min is marked nnan.
-
+  // or the inner min is marked nnan (a NaN input is then poison). There is no
+  // isKnownNeverQNaN, so a Val that may only be SNaN is treated like any
+  // other possible NaN.
   bool OuterIsMin = isFminnumLike(MI);
   bool Safe;
   if (OuterIsMin) {
@@ -301,8 +302,9 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToMed3(
     // Outer max: the inner min is the operand that isn't K0. Look through
     // copies, regbankselect may have copied K0 to a VGPR.
 
-    // Don't check MI's result: the constant operand makes it never NaN for a
-    // QNaN input too, but fmed3 returns K0 there and the original returns K1.
+    // Don't check MI's result: a QNaN input is absorbed by the constants, so
+    // the result is never NaN, yet fmed3 returns K0 there and the original
+    // returns K1.
     MachineInstr *Inner = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
     if (!isFminnumLike(*Inner))
       Inner = getDefIgnoringCopies(MI.getOperand(2).getReg(), MRI);
