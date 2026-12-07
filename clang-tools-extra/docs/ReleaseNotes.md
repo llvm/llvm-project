@@ -72,6 +72,11 @@ infrastructure are described first, followed by tool-specific sections.
   the binding has the same name as the member. It is controlled by the
   `InlayHints.Designators` configuration option.
 
+- Designator hints in C struct initializers are now shown for every field,
+  e.g. `struct Point p = {.x=1, .y=2};`. Before, some of them could be
+  missing. They are controlled by the `InlayHints.Designators` configuration
+  option.
+
 #### Diagnostics
 
 - Query-based custom clang-tidy checks can now be enabled with the
