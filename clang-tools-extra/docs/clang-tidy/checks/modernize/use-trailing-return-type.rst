@@ -23,7 +23,7 @@ transforms to:
 .. code-block:: c++
 
   auto f1() -> int;
-  inline auto f2(int arg) -> int noexcept;
+  inline auto f2(int arg) noexcept -> int;
   virtual auto f3() const && -> float = delete;
   auto lambda = []() -> void {};
 
