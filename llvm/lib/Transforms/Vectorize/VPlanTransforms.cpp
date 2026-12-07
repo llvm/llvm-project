@@ -3380,8 +3380,8 @@ static bool skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
              "memory");
       return false;
     }
-    // Compressed accesses are always conditional, so they cannot be in the
-    // header or latch.
+    // The caller rejects header phis other than the IV, so there are no
+    // conditional inductions and hence no compressed accesses.
     return !Config.canMaskAccess(*MemI);
   };
   // If all loads/stores can be masked, prefer masking.
@@ -3635,6 +3635,18 @@ static bool handleUncountableExitsWithSideEffects(
   for (auto *Recipe : reverse(ConditionRecipes))
     Recipe->moveBefore(InsertIt);
 
+  VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
+  auto Phis = ScalarPH->phis();
+  // TODO: Handle more than one Phi; re-derive from IV.
+  // TODO: Handle reductions.
+  if (range_size(Phis) != 1) {
+    reportVectorizationFailure(
+        "Early exit loop with side effects contains "
+        "unsupported reductions, inductions or recurrences",
+        "EarlyExitSideEffectsReductions", ORE, TheLoop);
+    return false;
+  }
+
   // When skipping, early exit resumes the scalar loop at lane 0 of the exiting
   // vector IV. When masking (!skipping), early exit resumes the scalar loop at
   // the iteration of the exiting lane.
@@ -3671,17 +3683,6 @@ static bool handleUncountableExitsWithSideEffects(
   }
 
   // Update resume phi in scalar.ph.
-  VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
-  auto Phis = ScalarPH->phis();
-  // TODO: Handle more than one Phi; re-derive from IV.
-  // TODO: Handle reductions.
-  if (range_size(Phis) != 1) {
-    reportVectorizationFailure(
-        "Early exit loop with side effects contains "
-        "unsupported reductions, inductions or recurrences",
-        "EarlyExitSideEffectsReductions", ORE, TheLoop);
-    return false;
-  }
   VPPhi *ContinueIV = cast<VPPhi>(Phis.begin());
   // Make sure we're referring to the same IV.
   assert(

@@ -1236,6 +1236,48 @@ exit:
   ret i16 %res
 }
 
+;; The conditional induction %idx makes the latch load from %b a compressed
+;; access.
+define void @uncountable_exit_with_conditional_induction(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr align 4 dereferenceable(80) %pred) {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_conditional_induction'
+; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects contains unsupported reductions, inductions or recurrences.
+; CHECK-REMARK:      remark: <unknown>:0:0: loop not vectorized: Early exit loop with side effects contains unsupported reductions, inductions or recurrences
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %idx = phi i64 [ 0, %entry ], [ %idx.next, %loop.latch ]
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %if.check
+
+if.check:
+  %c.addr = getelementptr inbounds nuw i32, ptr %c, i64 %iv
+  %c.val = load i32, ptr %c.addr, align 4
+  %c.cond = icmp ne i32 %c.val, 0
+  br i1 %c.cond, label %if.then, label %loop.latch
+
+if.then:
+  %idx.inc = add nsw i64 %idx, 1
+  br label %loop.latch
+
+loop.latch:
+  %idx.next = phi i64 [ %idx.inc, %if.then ], [ %idx, %if.check ]
+  %b.addr = getelementptr inbounds i32, ptr %b, i64 %idx
+  %b.val = load i32, ptr %b.addr, align 4
+  %a.addr = getelementptr inbounds nuw i32, ptr %a, i64 %iv
+  store i32 %b.val, ptr %a.addr, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
 declare void @init_mem(ptr, i64);
 declare i64 @get_an_unknown_offset();
 
