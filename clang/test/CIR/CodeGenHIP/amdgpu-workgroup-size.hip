@@ -43,8 +43,8 @@
 // COV5: [[FULL:%.*]] = icmp ult i32 [[ID]], [[BC]]
 // COV5: [[OFF:%.*]] = select i1 [[FULL]], i{{32|64}} 14, i{{32|64}} 20
 // COV5-LLVMCIR: [[SGEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[IP]], i64 [[OFF]]
-// COV5-OGCG:    [[OFF_EXT:%.*]] = sext i32 [[OFF]] to i64
-// COV5-OGCG:    [[SGEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[IP]], i64 [[OFF_EXT]]
+// COV5-OGCG: [[OFF_EXT:%.*]] = sext i32 [[OFF]] to i64
+// COV5-OGCG: [[SGEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[IP]], i64 [[OFF_EXT]]
 // COV5: [[SZ:%.*]] = load i16, ptr addrspace(4) [[SGEP]], align 2
 // COV5: zext i16 [[SZ]] to i32
 

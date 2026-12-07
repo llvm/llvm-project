@@ -148,8 +148,8 @@ int foo(int a) {
   // CHECK: %A1 = getelementptr inbounds nuw i8, ptr %B, {{i32|i64}} 0
   // CHECK: store i32 1, ptr %A1
   // CHECK64: %B2 = getelementptr inbounds nuw i8, ptr %B, i64 8
-  // WIN32:   %B2 = getelementptr inbounds nuw i8, ptr %B, i32 8
-  // LIN32:   %B2 = getelementptr inbounds nuw i8, ptr %B, i32 4
+  // WIN32: %B2 = getelementptr inbounds nuw i8, ptr %B, i32 8
+  // LIN32: %B2 = getelementptr inbounds nuw i8, ptr %B, i32 4
   // CHECK: %[[V1:.+]] = load i32, ptr %a.addr, align 4
   // CHECK: %conv = sext i32 %[[V1]] to i129
   // CHECK64: storedv = sext i129 %conv to i192

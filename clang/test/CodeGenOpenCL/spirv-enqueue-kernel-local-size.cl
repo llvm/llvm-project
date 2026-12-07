@@ -18,7 +18,7 @@ kernel void test(queue_t q) {
 // SPIRV-DAG: %[[#ZERO:]] = OpConstantNull %[[#INT32]]
 // SPIRV-DAG: %[[#INT64:]] = OpTypeInt 64 0
 // SPIRV-DAG: %[[#ZERO64:]] = OpConstantNull %[[#INT64]]
-// SPIRV:     %[[#ELEM:]] = OpPtrAccessChain %[[#]] %[[#]] %[[#ZERO64]]{{$}}
+// SPIRV: %[[#ELEM:]] = OpPtrAccessChain %[[#]] %[[#]] %[[#ZERO64]]{{$}}
 // SPIRV: %[[#SIZE0:]] = OpPtrAccessChain %[[#]] %[[#ELEM]] %[[#ZERO]]{{$}}
 // SPIRV-NEXT: %[[#SIZE1:]] = OpPtrAccessChain %[[#]] %[[#ELEM]] %[[#]]{{$}}
 // SPIRV-NEXT: OpEnqueueKernel {{.*}} %[[#SIZE0]] %[[#SIZE1]]{{$}}

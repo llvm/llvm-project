@@ -178,7 +178,7 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // X86: [[DEF_Q:%[0-9]+]] = load ptr, ptr %default_queue
   // COMMON: [[FLAGS:%[0-9]+]] = load i32, ptr %flags
   // SPIR: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
-  // X86:  [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
+  // X86: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
   // COMMON: [[WAIT_EVNT:%[0-9]+]] ={{.*}} addrspacecast ptr [[AD]] to ptr addrspace(4)
   // COMMON: [[EVNT:%[0-9]+]]  ={{.*}} addrspacecast ptr %clk_event to ptr addrspace(4)
   // CHECK-LIFETIMES: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES3]])
@@ -206,7 +206,7 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // X86: [[DEF_Q:%[0-9]+]] = load ptr, ptr %default_queue
   // COMMON: [[FLAGS:%[0-9]+]] = load i32, ptr %flags
   // SPIR: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
-  // X86:  [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
+  // X86: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
   // COMMON: [[WAIT_EVNT:%[0-9]+]] ={{.*}} addrspacecast ptr [[AD]] to ptr addrspace(4)
   // COMMON: [[EVNT:%[0-9]+]]  ={{.*}} addrspacecast ptr %clk_event to ptr addrspace(4)
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES4]])

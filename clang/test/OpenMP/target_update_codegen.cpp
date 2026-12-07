@@ -1135,7 +1135,7 @@ struct ST {
 void foo(int arg) {
   ST arr[3][4];
   // CK20: [[DIMS:%.+]] = alloca [3 x [[STRUCT_DESCRIPTOR]]],
-  // CK20:    [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
+  // CK20: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
   // CK20: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
   // CK20-64: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i64 16
   // CK20-32: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i32 8
@@ -1204,8 +1204,8 @@ struct ST {
   // CK21: _ZN2ST3fooEv
   void foo() {
     // CK21: [[DIMS:%.+]] = alloca [4 x [[STRUCT_DESCRIPTOR]]],
-    // CK21:    [[DPTR:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], {{.+}} 0
-    // CK21:    [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[DPTR]], {{.+}} 0
+    // CK21: [[DPTR:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], {{.+}} 0
+    // CK21: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[DPTR]], {{.+}} 0
     // CK21: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
     // CK21-64: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i64 80
     // CK21-32: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i32 40

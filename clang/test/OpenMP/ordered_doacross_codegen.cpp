@@ -62,10 +62,10 @@ int main() {
 // CHECK-NEXT: sub nsw i32 %{{.+}}, 0
 // CHECK-NEXT: sdiv i32 %{{.+}}, 1
 // CHECK-NEXT: sext i32 %{{.+}} to i64
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID18:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
@@ -79,10 +79,10 @@ int main() {
 // CHECK-NEXT: sub nsw i32 %{{.+}}, 0
 // CHECK-NEXT: sdiv i32 %{{.+}}, 1
 // CHECK-NEXT: sext i32 %{{.+}} to i64
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID30:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
@@ -122,10 +122,10 @@ int main1() {
 // CHECK-NEXT: sub i32 [[UB_VAL]], [[I_VAL]]
 // CHECK-NEXT: udiv i32 %{{.+}}, 1
 // CHECK-NEXT: zext i32 %{{.+}} to i64
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID17:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
@@ -140,10 +140,10 @@ int main1() {
 // CHECK-NEXT: sub i32 [[UB_VAL]], [[SUB]]
 // CHECK-NEXT: udiv i32 %{{.+}}, 1
 // CHECK-NEXT: zext i32 %{{.+}} to i64
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID29:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
@@ -210,7 +210,7 @@ struct TestStruct {
 // CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 8
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [2 x i64], ptr [[CNT]], i64 0, i64 1
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [2 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID18:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
@@ -232,7 +232,7 @@ struct TestStruct {
 // CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 8
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [2 x i64], ptr [[CNT]], i64 0, i64 1
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [2 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID27:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
@@ -259,7 +259,7 @@ struct TestStruct {
 // CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 8
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [2 x i64], ptr [[CNT]], i64 0, i64 1
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
-// CHECK-NORMAL-NEXT:    [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
+// CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [2 x i64], ptr [[CNT]], i64 0, i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID58:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])

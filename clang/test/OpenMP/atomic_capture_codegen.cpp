@@ -519,7 +519,7 @@ int main(void) {
 // CHECK-NEXT: [[X_RE_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR:%.+]], i64 0
 // CHECK-NEXT: [[X_IM_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[DESIRED_ADDR]], i64 4
 // CHECK: store i32 [[NEW_RE]], ptr [[X_RE_ADDR]]
-// CHECK:      store i32 [[NEW_IM]], ptr [[X_IM_ADDR]]
+// CHECK: store i32 [[NEW_IM]], ptr [[X_IM_ADDR]]
 // CHECK: [[SUCCESS_FAIL:%.+]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 8, ptr noundef [[X_ADDR]], ptr noundef [[EXPECTED_ADDR]], ptr noundef [[DESIRED_ADDR]], i32 noundef 0, i32 noundef 0)
 // CHECK: br i1 [[SUCCESS_FAIL]], label %[[EXIT:.+]], label %[[CONT]]
 // CHECK: [[EXIT]]

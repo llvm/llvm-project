@@ -24,7 +24,7 @@ void foo(){
   // COMMON-NOT: %block.flags
   // COMMON-NOT: %block.reserved
   // COMMON-NOT: %block.descriptor
-  // SPIR:   %[[block_size:.*]] = getelementptr inbounds nuw i8, ptr %block, i32 0
+  // SPIR: %[[block_size:.*]] = getelementptr inbounds nuw i8, ptr %block, i32 0
   // AMDGCN: %[[block_size:.*]] = getelementptr inbounds nuw i8, ptr %block{{.*}}, i64 0
   // SPIR: store i32 16, ptr %[[block_size]]
   // AMDGCN: store i32 20, ptr %[[block_size]]
