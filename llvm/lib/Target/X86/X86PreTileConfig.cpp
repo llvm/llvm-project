@@ -83,11 +83,6 @@ struct MIRef {
     // So we compare MBB first to make the insertion happy.
     return std::tie(MBB, Pos) < std::tie(RHS.MBB, RHS.Pos);
   }
-  bool operator>(const MIRef &RHS) const {
-    // Comparison between different BBs happens when inserting a MIRef into set.
-    // So we compare MBB first to make the insertion happy.
-    return std::tie(MBB, Pos) > std::tie(RHS.MBB, RHS.Pos);
-  }
 };
 
 struct BBInfo {
@@ -209,29 +204,46 @@ class X86PreTileConfigImpl {
     return true;
   }
 
-  /// Return true if hoisting \p MI above \p FirstAMX would clobber a physical
-  /// register (e.g. the flags) that an instruction in between reads.
-  bool clobbersCrossedPhysRegUse(MachineInstr &MI, MachineInstr &FirstAMX) {
-    SmallVector<Register, 2> Defs;
+  /// Return true if hoisting \p MI above \p FirstAMX would change the value of
+  /// a physical register (e.g. the flags) observed by an instruction that does
+  /// not move together with \p MI.  \p Hoisted contains all instructions that
+  /// are hoisted; they keep their relative order, so they do not conflict with
+  /// each other.
+  bool clobbersCrossedPhysRegs(MachineInstr &MI, MachineInstr &FirstAMX,
+                               const SmallPtrSetImpl<MachineInstr *> &Hoisted) {
+    SmallVector<Register, 4> Defs;
     for (const MachineOperand &MO : MI.operands())
-      if (MO.isReg() && MO.isDef() && MO.getReg().isPhysical() && !MO.isDead())
+      if (MO.isReg() && MO.isDef() && MO.getReg().isPhysical())
         Defs.push_back(MO.getReg());
     if (Defs.empty())
       return false;
-    for (auto I = FirstAMX.getIterator(), E = MI.getIterator(); I != E; ++I)
-      for (const MachineOperand &MO : I->operands())
-        if (MO.isReg() && MO.isUse() && MO.getReg().isPhysical() &&
+    for (auto I = FirstAMX.getIterator(), E = MI.getIterator(); I != E; ++I) {
+      // Instructions hoisted together with MI keep their relative order, and
+      // debug instructions have no effect on the generated code.
+      if (Hoisted.count(&*I) || I->isDebugInstr())
+        continue;
+      for (const MachineOperand &MO : I->operands()) {
+        // Uses and definitions of a register written by MI are affected by
+        // moving MI over this instruction.
+        if (MO.isReg() && MO.getReg().isPhysical() &&
             llvm::is_contained(Defs, MO.getReg()))
           return true;
+        // A call may clobber the register without naming it.
+        if (MO.isRegMask())
+          for (Register R : Defs)
+            if (MO.clobbersPhysReg(R.asMCReg()))
+              return true;
+      }
+    }
     return false;
   }
 
-  /// Hoist \p MI above \p FirstAMX, hoisting the instructions that define its
-  /// operands first.  \p InsertPoint points at \p FirstAMX.  Return false if
-  /// \p MI or one of its sources can not be hoisted.
-  bool hoistShapeDef(MachineInstr &MI, MIRef &FirstAMX,
-                     MachineBasicBlock::iterator InsertPoint,
-                     SmallPtrSetImpl<MachineInstr *> &Hoisted) {
+  /// Collect \p MI and the instructions defining its operands into \p ToHoist
+  /// so that they can all be moved above \p FirstAMX.  Return false if any of
+  /// them can not be hoisted.
+  bool collectShapeDef(MachineInstr &MI, MIRef &FirstAMX,
+                       SmallVectorImpl<MachineInstr *> &ToHoist,
+                       SmallPtrSetImpl<MachineInstr *> &Hoisted) {
     // A shape can be defined by a chain of instructions, e.g. a COPY of a
     // load.  Hoisting it requires hoisting the whole chain.
     if (!Hoisted.insert(&MI).second)
@@ -239,10 +251,6 @@ class X86PreTileConfigImpl {
     // Never move AMX instructions, in particular FirstAMX itself, or
     // instructions with unknown side effects.
     if (AMXInsts.count(&MI) || MI.isPHI() || MI.hasUnmodeledSideEffects())
-      return false;
-    // Do not change the physical registers (e.g. the flags) seen by the
-    // instructions we move over.
-    if (clobbersCrossedPhysRegUse(MI, *FirstAMX.MI))
       return false;
     // Do not hoist stores, or loads that may observe a different value when
     // moved above an aliasing write.
@@ -262,13 +270,12 @@ class X86PreTileConfigImpl {
       if (Def->getParent() != MI.getParent())
         continue;
       // The source is already above the first AMX instruction.
-      if (Hoisted.count(Def) || MIRef(Def) < FirstAMX)
+      if (MIRef(Def) < FirstAMX)
         continue;
-      if (!hoistShapeDef(*Def, FirstAMX, InsertPoint, Hoisted))
+      if (!collectShapeDef(*Def, FirstAMX, ToHoist, Hoisted))
         return false;
     }
-    MachineBasicBlock *MBB = MI.getParent();
-    MBB->insert(InsertPoint, MI.removeFromParent());
+    ToHoist.push_back(&MI);
     return true;
   }
 
@@ -276,11 +283,26 @@ class X86PreTileConfigImpl {
   bool hoistShapesInBB(MachineBasicBlock *MBB, SmallVectorImpl<MIRef> &Shapes) {
     MIRef &FirstAMX = BBVisitedInfo[MBB].FirstAMX;
     auto FirstShapeBelowAMX = llvm::lower_bound(Shapes, FirstAMX);
-    auto InsertPoint = FirstAMX.MI->getIterator();
+    SmallVector<MachineInstr *, 8> ToHoist;
     SmallPtrSet<MachineInstr *, 8> Hoisted;
     for (auto I = FirstShapeBelowAMX, E = Shapes.end(); I != E; ++I)
-      if (!hoistShapeDef(*I->MI, FirstAMX, InsertPoint, Hoisted))
+      if (!collectShapeDef(*I->MI, FirstAMX, ToHoist, Hoisted))
         return false;
+    // The physical registers are checked once the whole set is known: an
+    // instruction that is hoisted as well does not conflict with the others
+    // because their relative order is preserved.
+    for (MachineInstr *MI : ToHoist)
+      if (clobbersCrossedPhysRegs(*MI, *FirstAMX.MI, Hoisted))
+        return false;
+    // Move the collected instructions above the first AMX instruction in their
+    // original order, so that memory and physical-register dependencies
+    // between them are preserved.
+    llvm::sort(ToHoist, [](MachineInstr *LHS, MachineInstr *RHS) {
+      return MIRef(LHS) < MIRef(RHS);
+    });
+    auto InsertPoint = FirstAMX.MI->getIterator();
+    for (MachineInstr *MI : ToHoist)
+      MBB->insert(InsertPoint, MI->removeFromParent());
     // We only need to mark the last shape in the BB now.
     Shapes.clear();
     Shapes.push_back(MIRef(&*--InsertPoint, MBB));
