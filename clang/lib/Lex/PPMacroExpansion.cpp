@@ -2017,19 +2017,19 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
         Tok = Next;
     }
     return;
-  } else if (II == Ident__is_target_arch) {
+  } else if (II == Ident__is_target_arch)
     EvaluateTargetCheck(isTargetArch);
-  } else if (II == Ident__is_target_vendor) {
+  else if (II == Ident__is_target_vendor)
     EvaluateTargetCheck(isTargetVendor);
-  } else if (II == Ident__is_target_os) {
+  else if (II == Ident__is_target_os)
     EvaluateTargetCheck(isTargetOS);
-  } else if (II == Ident__is_target_environment) {
+  else if (II == Ident__is_target_environment)
     EvaluateTargetCheck(isTargetEnvironment);
-  } else if (II == Ident__is_target_variant_os) {
+  else if (II == Ident__is_target_variant_os)
     EvaluateTargetCheck(isTargetVariantOS);
-  } else if (II == Ident__is_target_variant_environment) {
+  else if (II == Ident__is_target_variant_environment)
     EvaluateTargetCheck(isTargetVariantEnvironment);
-  } else {
+  else {
     llvm_unreachable("Unknown identifier!");
   }
   CreateString(OS.str(), Tok, MacroNameLoc, Tok.getLocation());
