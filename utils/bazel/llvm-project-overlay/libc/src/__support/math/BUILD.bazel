@@ -5274,6 +5274,27 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "pownbf16",
+    hdrs = ["pownbf16.h"],
+    deps = [
+        ":common_constants",
+        ":exp10f_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:bfloat16",
+        "//libc/src/__support/FPUtil:cast",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:nearest_integer",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
     name = "exp_constants",
     hdrs = ["exp_constants.h"],
     deps = [
