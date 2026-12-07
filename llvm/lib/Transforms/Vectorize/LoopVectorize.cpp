@@ -1949,11 +1949,11 @@ bool LoopVectorizationCostModel::isScalarWithPredication(Instruction *I,
   case Instruction::Store: {
     Type *ScalarTy = getLoadStoreType(I);
     Value *Ptr = getLoadStorePointerOperand(I);
+    if (Legal->isCompressedLoadOrStore(I))
+      return false; // We can't scalarize compressed loads/stores.
     bool IsConsecutive = Legal->isConsecutivePtr(ScalarTy, Ptr);
-    return !Config.canMaskAccess(isa<LoadInst>(I), ScalarTy,
-                                 getLoadStoreAlignment(I),
-                                 getLoadStoreAddressSpace(I), IsConsecutive,
-                                 Legal->isCompressedLoadOrStore(I), VF);
+    return !(IsConsecutive && isLegalMaskedLoadOrStore(I, VF)) &&
+           !isLegalGatherOrScatter(I, VF);
   }
   case Instruction::UDiv:
   case Instruction::SDiv:

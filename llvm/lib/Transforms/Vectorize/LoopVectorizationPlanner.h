@@ -852,17 +852,9 @@ public:
   bool isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy, Align Alignment,
                               ElementCount VF) const;
 
-  /// Returns true if a predicated load (if \p IsLoad) or store can be
-  /// vectorized without scalarization, either as an expandload/compressstore
-  /// (if \p IsCompressed), as a masked consecutive access
-  /// (if \p IsConsecutive) or as a masked gather/scatter for \p VF. Note that
-  /// compressed accesses must use the mask of their conditional induction.
-  bool canMaskAccess(bool IsLoad, Type *ScalarTy, Align Alignment,
-                     unsigned AddressSpace, bool IsConsecutive,
-                     bool IsCompressed, ElementCount VF) const;
-
-  /// Returns true if the load or store \p MemI can be vectorized without
-  /// scalarization when predicated. Assumes \p MemI is not a compressed access.
+  /// Returns true if the load or store \p MemI can be vectorized as a masked
+  /// consecutive access, independent of VF. Non-consecutive accesses are not
+  /// considered maskable. Assumes \p MemI is not a compressed access.
   bool canMaskAccess(const VPInstruction &MemI) const;
 
   /// Split reductions into those that happen in the loop, and those that

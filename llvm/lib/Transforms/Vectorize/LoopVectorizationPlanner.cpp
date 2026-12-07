@@ -113,17 +113,6 @@ bool VFSelectionContext::isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy,
                  : TTI.isLegalMaskedScatter(VectorTy, Alignment));
 }
 
-bool VFSelectionContext::canMaskAccess(bool IsLoad, Type *ScalarTy,
-                                       Align Alignment, unsigned AddressSpace,
-                                       bool IsConsecutive, bool IsCompressed,
-                                       ElementCount VF) const {
-  if (IsCompressed)
-    return true; // We can't scalarize compressed loads/stores.
-  return (IsConsecutive && isLegalMaskedLoadOrStore(IsLoad, ScalarTy, Alignment,
-                                                    AddressSpace)) ||
-         isLegalGatherOrScatter(IsLoad, ScalarTy, Alignment, VF);
-}
-
 bool VFSelectionContext::canMaskAccess(const VPInstruction &MemI) const {
   assert(!Legal->getCompressedPtrInfo(
              getLoadStorePointerOperand(MemI.getUnderlyingInstr())) &&
@@ -133,11 +122,10 @@ bool VFSelectionContext::canMaskAccess(const VPInstruction &MemI) const {
   Type *ScalarTy = vputils::getLoadStoreValueType(&MemI);
   std::optional<int64_t> Stride =
       vputils::getConstantStride(Addr, ScalarTy, PSE, TheLoop);
-  return canMaskAccess(IsLoad, ScalarTy,
-                       getLoadStoreAlignment(MemI.getUnderlyingInstr()),
-                       Addr->getScalarType()->getPointerAddressSpace(),
-                       Stride == 1 || Stride == -1, /*IsCompressed=*/false,
-                       ElementCount::getFixed(1));
+  return (Stride == 1 || Stride == -1) &&
+         isLegalMaskedLoadOrStore(
+             IsLoad, ScalarTy, getLoadStoreAlignment(MemI.getUnderlyingInstr()),
+             Addr->getScalarType()->getPointerAddressSpace());
 }
 
 bool VFSelectionContext::supportsScalableVectors() const {
