@@ -41,8 +41,8 @@ void CIRCXXABI::readArrayCookie(mlir::Location loc, mlir::Value elementPtr,
 
   mlir::Value negCookieSize = cir::ConstantOp::create(
       builder, loc, cir::IntAttr::get(ptrDiffTy, -cookieSize.getQuantity()));
-  mlir::Value allocBytePtr =
-      cir::PtrStrideOp::create(builder, loc, u8PtrTy, bytePtr, negCookieSize);
+  mlir::Value allocBytePtr = cir::PtrStrideOp::create(
+      builder, loc, u8PtrTy, bytePtr, negCookieSize, /*in_bounds=*/true);
 
   allocPtr = cir::CastOp::create(builder, loc, voidPtrTy,
                                  cir::CastKind::bitcast, allocBytePtr);
