@@ -2515,6 +2515,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::changePointerStorageClass(
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     SPIRVTypeInst BaseType, MachineIRBuilder &MIRBuilder,
     SPIRV::StorageClass::StorageClass SC, bool EmitIR) {
+  if (hasSignedIntegers(BaseType))
+    return getOrCreateSPIRVPointerTypeInternal(BaseType, MIRBuilder, SC);
   const Type *LLVMType = getTypeForSPIRVType(BaseType);
   assert(!storageClassRequiresExplictLayout(SC));
   SPIRVTypeInst R = getOrCreateSPIRVPointerType(LLVMType, MIRBuilder, SC,
@@ -2537,7 +2539,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerTypeInternal(
 
   const Type *PointerElementType = getTypeForSPIRVType(BaseType);
   unsigned AddressSpace = storageClassToAddressSpace(SC);
-  if (const MachineInstr *MI = findMI(PointerElementType, AddressSpace, CurMF))
+  const bool Cacheable = !hasSignedIntegers(BaseType);
+  if (const MachineInstr *MI = findMI(PointerElementType, AddressSpace, CurMF);
+      MI && Cacheable)
     return MI;
   Type *Ty = TypedPointerType::get(const_cast<Type *>(PointerElementType),
                                    AddressSpace);
@@ -2550,8 +2554,41 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerTypeInternal(
             .addImm(static_cast<uint32_t>(SC))
             .addUse(getSPIRVTypeID(BaseType));
       });
-  add(PointerElementType, AddressSpace, NewMI);
+  if (Cacheable)
+    add(PointerElementType, AddressSpace, NewMI);
   return finishCreatingSPIRVType(Ty, NewMI);
+}
+
+bool SPIRVGlobalRegistry::hasSignedIntegers(SPIRVTypeInst Ty) const {
+  while (Ty->getOpcode() == SPIRV::OpTypeArray)
+    Ty = getSPIRVTypeForVReg(Ty->getOperand(1).getReg());
+  return isScalarOrVectorSigned(Ty);
+}
+
+SPIRVTypeInst
+SPIRVGlobalRegistry::getSignedSPIRVType(const Type *Ty,
+                                        MachineIRBuilder &MIRBuilder) {
+  // Not cached, like pointers to it: the cache is keyed by LLVM type, which is
+  // the same for signed and unsigned integers. SPIRVModuleAnalysis merges the
+  // duplicates.
+  if (auto *VT = dyn_cast<FixedVectorType>(Ty); VT && VT->getNumElements() == 1)
+    return getSignedSPIRVType(VT->getElementType(), MIRBuilder);
+  SPIRVTypeInst SpirvTy;
+  if (auto *VT = dyn_cast<FixedVectorType>(Ty)) {
+    SPIRVTypeInst El = getSignedSPIRVType(VT->getElementType(), MIRBuilder);
+    const auto &STI = MIRBuilder.getMF().getSubtarget<SPIRVSubtarget>();
+    SpirvTy = isLongVectorEXT(VT, STI.isKernel()) &&
+                      STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)
+                  ? getOpTypeVectorIdEXT(VT->getNumElements(), El, MIRBuilder)
+                  : getOpTypeVector(VT->getNumElements(), El, MIRBuilder);
+  } else if (auto *AT = dyn_cast<ArrayType>(Ty))
+    SpirvTy =
+        getOpTypeArray(AT->getNumElements(),
+                       getSignedSPIRVType(AT->getElementType(), MIRBuilder),
+                       MIRBuilder, false, true);
+  else
+    SpirvTy = getOpTypeInt(Ty->getIntegerBitWidth(), MIRBuilder, true);
+  return finishCreatingSPIRVType(Ty, SpirvTy);
 }
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVUntypedPointerType(

@@ -351,8 +351,14 @@ static SPIRVTypeInst propagateSPIRVType(MachineInstr *MI,
           AddrSpace =
               storageClassToAddressSpace(SPIRV::StorageClass::CodeSectionINTEL);
         auto *Ty = TypedPointerType::get(ElementTy, AddrSpace);
-        SpvType = GR->getOrCreateSPIRVType(
-            Ty, MIB, SPIRV::AccessQualifier::ReadWrite, true);
+        if (const auto *GVar = dyn_cast<GlobalVariable>(Global);
+            GVar && isSignedInterfaceVariable(*GVar, ST))
+          SpvType = GR->getOrCreateSPIRVPointerType(
+              GR->getSignedSPIRVType(ElementTy, MIB), MIB,
+              addressSpaceToStorageClass(AddrSpace, ST));
+        else
+          SpvType = GR->getOrCreateSPIRVType(
+              Ty, MIB, SPIRV::AccessQualifier::ReadWrite, true);
         break;
       }
       case TargetOpcode::G_ANYEXT:
