@@ -240,6 +240,37 @@ func.func @complex_sub_zero() -> complex<f32> {
   return %sub : complex<f32>
 }
 
+// CHECK-LABEL: func @complex_sub_neg_zero
+// CHECK-SAME: (%[[A:.*]]: complex<f32>)
+func.func @complex_sub_neg_zero(%a: complex<f32>) -> complex<f32> {
+  // CHECK: %[[ZERO:.*]] = complex.constant [-0.000000e+00 : f32, -0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[SUB:.*]] = complex.sub %[[A]], %[[ZERO]] : complex<f32>
+  // CHECK-NEXT: return %[[SUB]] : complex<f32>
+  %zero = complex.constant [-0.0 : f32, -0.0 : f32] : complex<f32>
+  %sub = complex.sub %a, %zero : complex<f32>
+  return %sub : complex<f32>
+}
+
+// CHECK-LABEL: func @complex_sub_mixed_zero
+// CHECK-SAME: (%[[A:.*]]: complex<f32>)
+func.func @complex_sub_mixed_zero(%a: complex<f32>) -> complex<f32> {
+  // CHECK: %[[ZERO:.*]] = complex.constant [0.000000e+00 : f32, -0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[SUB:.*]] = complex.sub %[[A]], %[[ZERO]] : complex<f32>
+  // CHECK-NEXT: return %[[SUB]] : complex<f32>
+  %zero = complex.constant [0.0 : f32, -0.0 : f32] : complex<f32>
+  %sub = complex.sub %a, %zero : complex<f32>
+  return %sub : complex<f32>
+}
+
+// CHECK-LABEL: func @complex_sub_neg_zero_nsz
+// CHECK-SAME: (%[[A:.*]]: complex<f32>)
+func.func @complex_sub_neg_zero_nsz(%a: complex<f32>) -> complex<f32> {
+  // CHECK-NEXT: return %[[A]] : complex<f32>
+  %zero = complex.constant [-0.0 : f32, -0.0 : f32] : complex<f32>
+  %sub = complex.sub %a, %zero fastmath<nsz> : complex<f32>
+  return %sub : complex<f32>
+}
+
 // CHECK-LABEL: func @re_neg
 //  CHECK-SAME: (%[[ARG0:.*]]: f32, %[[ARG1:.*]]: f32)
 func.func @re_neg(%arg0: f32, %arg1: f32) -> f32 {
@@ -267,7 +298,7 @@ func.func @im_neg(%arg0: f32, %arg1: f32) -> f32 {
 func.func @mul_one_f16(%arg0: f16, %arg1: f16) -> complex<f16> {
   %create = complex.create %arg0, %arg1: complex<f16>
   %one = complex.constant [1.0 : f16, 0.0 : f16] : complex<f16>
-  %mul = complex.mul %create, %one : complex<f16>
+  %mul = complex.mul %create, %one fastmath<nnan,nsz> : complex<f16>
   // CHECK: %[[CREATE:.*]] = complex.create %[[ARG0]], %[[ARG1]] : complex<f16>
   // CHECK-NEXT: return %[[CREATE]]
   return %mul : complex<f16>
@@ -278,7 +309,7 @@ func.func @mul_one_f16(%arg0: f16, %arg1: f16) -> complex<f16> {
 func.func @mul_one_f32(%arg0: f32, %arg1: f32) -> complex<f32> {
   %create = complex.create %arg0, %arg1: complex<f32>
   %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
-  %mul = complex.mul %create, %one : complex<f32>
+  %mul = complex.mul %create, %one fastmath<nnan,nsz> : complex<f32>
   // CHECK: %[[CREATE:.*]] = complex.create %[[ARG0]], %[[ARG1]] : complex<f32>
   // CHECK-NEXT: return %[[CREATE]]
   return %mul : complex<f32>
@@ -289,7 +320,7 @@ func.func @mul_one_f32(%arg0: f32, %arg1: f32) -> complex<f32> {
 func.func @mul_one_f64(%arg0: f64, %arg1: f64) -> complex<f64> {
   %create = complex.create %arg0, %arg1: complex<f64>
   %one = complex.constant [1.0 : f64, 0.0 : f64] : complex<f64>
-  %mul = complex.mul %create, %one : complex<f64>
+  %mul = complex.mul %create, %one fastmath<nnan,nsz> : complex<f64>
   // CHECK: %[[CREATE:.*]] = complex.create %[[ARG0]], %[[ARG1]] : complex<f64>
   // CHECK-NEXT: return %[[CREATE]]
   return %mul : complex<f64>
@@ -300,7 +331,7 @@ func.func @mul_one_f64(%arg0: f64, %arg1: f64) -> complex<f64> {
 func.func @mul_one_f80(%arg0: f80, %arg1: f80) -> complex<f80> {
   %create = complex.create %arg0, %arg1: complex<f80>
   %one = complex.constant [1.0 : f80, 0.0 : f80] : complex<f80>
-  %mul = complex.mul %create, %one : complex<f80>
+  %mul = complex.mul %create, %one fastmath<nnan,nsz> : complex<f80>
   // CHECK: %[[CREATE:.*]] = complex.create %[[ARG0]], %[[ARG1]] : complex<f80>
   // CHECK-NEXT: return %[[CREATE]]
   return %mul : complex<f80>
@@ -311,10 +342,43 @@ func.func @mul_one_f80(%arg0: f80, %arg1: f80) -> complex<f80> {
 func.func @mul_one_f128(%arg0: f128, %arg1: f128) -> complex<f128> {
   %create = complex.create %arg0, %arg1: complex<f128>
   %one = complex.constant [1.0 : f128, 0.0 : f128] : complex<f128>
-  %mul = complex.mul %create, %one : complex<f128>
+  %mul = complex.mul %create, %one fastmath<nnan,nsz> : complex<f128>
   // CHECK: %[[CREATE:.*]] = complex.create %[[ARG0]], %[[ARG1]] : complex<f128>
   // CHECK-NEXT: return %[[CREATE]]
   return %mul : complex<f128>
+}
+
+// CHECK-LABEL: func @mul_one_without_fast_math
+// CHECK-SAME: (%[[A:.*]]: complex<f32>)
+func.func @mul_one_without_fast_math(%a: complex<f32>) -> complex<f32> {
+  // CHECK: %[[ONE:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[MUL:.*]] = complex.mul %[[A]], %[[ONE]] : complex<f32>
+  // CHECK-NEXT: return %[[MUL]] : complex<f32>
+  %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %mul = complex.mul %a, %one : complex<f32>
+  return %mul : complex<f32>
+}
+
+// CHECK-LABEL: func @mul_one_without_nnan
+// CHECK-SAME: (%[[A:.*]]: complex<f32>)
+func.func @mul_one_without_nnan(%a: complex<f32>) -> complex<f32> {
+  // CHECK: %[[ONE:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[MUL:.*]] = complex.mul %[[A]], %[[ONE]] fastmath<nsz> : complex<f32>
+  // CHECK-NEXT: return %[[MUL]] : complex<f32>
+  %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %mul = complex.mul %a, %one fastmath<nsz> : complex<f32>
+  return %mul : complex<f32>
+}
+
+// CHECK-LABEL: func @mul_one_without_nsz
+// CHECK-SAME: (%[[A:.*]]: complex<f32>)
+func.func @mul_one_without_nsz(%a: complex<f32>) -> complex<f32> {
+  // CHECK: %[[ONE:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[MUL:.*]] = complex.mul %[[A]], %[[ONE]] fastmath<nnan> : complex<f32>
+  // CHECK-NEXT: return %[[MUL]] : complex<f32>
+  %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %mul = complex.mul %a, %one fastmath<nnan> : complex<f32>
+  return %mul : complex<f32>
 }
 
 // CHECK-LABEL: func @fold_between_complex
@@ -414,7 +478,7 @@ func.func @div_one_f128() -> complex<f128> {
 func.func @div_op_with_rhs_has_nan_real() -> complex<f32> {
   %a = complex.constant [0x7fffffff : f32, 1.0 : f32]: complex<f32>
   %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
-  %div = complex.div %a, %b : complex<f32>
+  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
   return %div : complex<f32>
@@ -424,7 +488,7 @@ func.func @div_op_with_rhs_has_nan_real() -> complex<f32> {
 func.func @div_op_with_rhs_has_nan_imag() -> complex<f32> {
   %a = complex.constant [1.0 : f32, 0x7fffffff : f32]: complex<f32>
   %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
-  %div = complex.div %a, %b : complex<f32>
+  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
   return %div : complex<f32>
@@ -434,9 +498,44 @@ func.func @div_op_with_rhs_has_nan_imag() -> complex<f32> {
 func.func @div_op_with_rhs_has_nan_real_imag() -> complex<f32> {
   %a = complex.constant [0x7fffffff : f32, 0x7fffffff : f32]: complex<f32>
   %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
-  %div = complex.div %a, %b : complex<f32>
+  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
+  return %div : complex<f32>
+}
+
+// CHECK-LABEL: div_op_with_lhs_has_nan_without_fast_math
+// CHECK-SAME: (%[[B:.*]]: complex<f32>)
+func.func @div_op_with_lhs_has_nan_without_fast_math(%b: complex<f32>) -> complex<f32> {
+  // CHECK: %[[A:.*]] = complex.constant [0x7FFFFFFF : f32, 1.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
+  %a = complex.constant [0x7fffffff : f32, 1.0 : f32]: complex<f32>
+  %div = complex.div %a, %b : complex<f32>
+  return %div : complex<f32>
+}
+
+// CHECK-LABEL: div_op_constant_lhs_with_neg_zero
+func.func @div_op_constant_lhs_with_neg_zero() -> complex<f32> {
+  // CHECK-DAG: %[[B:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK-DAG: %[[A:.*]] = complex.constant [-0.000000e+00 : f32, 2.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
+  %a = complex.constant [-0.0 : f32, 2.0 : f32]: complex<f32>
+  %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
+  %div = complex.div %a, %b : complex<f32>
+  return %div : complex<f32>
+}
+
+// CHECK-LABEL: div_op_constant_lhs_with_inf
+func.func @div_op_constant_lhs_with_inf() -> complex<f32> {
+  // CHECK-DAG: %[[B:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK-DAG: %[[A:.*]] = complex.constant [0x7F800000 : f32, 1.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
+  %a = complex.constant [0x7F800000 : f32, 1.0 : f32]: complex<f32>
+  %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
+  %div = complex.div %a, %b : complex<f32>
   return %div : complex<f32>
 }
 
@@ -444,9 +543,21 @@ func.func @div_op_with_rhs_has_nan_real_imag() -> complex<f32> {
 func.func @div_op_non_constant_lhs_with_fast_math(%arg0: f32, %arg1: f32) -> complex<f32> {
   %a = complex.create %arg0, %arg1 : complex<f32>
   %b = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
-  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
+  %div = complex.div %a, %b fastmath<nnan,nsz> : complex<f32>
   // CHECK: %[[COMPLEX:.*]] = complex.create %arg0, %arg1 : complex<f32>
   // CHECK: return %[[COMPLEX]] : complex<f32>
+  return %div: complex<f32>
+}
+
+// CHECK-LABEL: div_op_non_constant_lhs_without_nsz
+func.func @div_op_non_constant_lhs_without_nsz(%arg0: f32, %arg1: f32) -> complex<f32> {
+  %a = complex.create %arg0, %arg1 : complex<f32>
+  %b = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
+  // CHECK: %[[B:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[A:.*]] = complex.create %arg0, %arg1 : complex<f32>
+  // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] fastmath<nnan> : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
   return %div: complex<f32>
 }
 
