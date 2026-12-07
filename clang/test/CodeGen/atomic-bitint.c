@@ -14,10 +14,9 @@ typedef _BitInt(64)          S64;
 typedef _BitInt(128)         S128;
 typedef _BitInt(256)         S256;
 
-// CHECK-LABEL: define dso_local i64 @ld37(
+// CHECK-LABEL: define dso_local i37 @ld37(
 // CHECK-SAME: ptr noundef [[P:%.*]]) #[[ATTR0:[0-9]+]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
@@ -26,10 +25,20 @@ typedef _BitInt(256)         S256;
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP2]] to i37
-// CHECK-NEXT:    store i37 [[LOADEDV]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP3:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP3]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV]]
+//
+// I386-LABEL: define dso_local i37 @ld37(
+// I386-SAME: ptr noundef [[P:%.*]]) #[[ATTR0:[0-9]+]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load atomic i64, ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    store i64 [[TMP1]], ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    ret i37 [[LOADEDV]]
 //
 S37 ld37(_Atomic(S37) *p) { return __c11_atomic_load(p, __ATOMIC_SEQ_CST); }
 
@@ -55,12 +64,29 @@ S37 ld37(_Atomic(S37) *p) { return __c11_atomic_load(p, __ATOMIC_SEQ_CST); }
 // CHECK-NEXT:    store atomic i64 [[TMP3]], ptr [[TMP1]] seq_cst, align 8
 // CHECK-NEXT:    ret void
 //
+// I386-LABEL: define dso_local void @st37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    store atomic i64 [[TMP2]], ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    ret void
+//
 void st37(_Atomic(S37) *p, S37 v) { __c11_atomic_store(p, v, __ATOMIC_SEQ_CST); }
 
-// CHECK-LABEL: define dso_local i64 @xchg37(
+// CHECK-LABEL: define dso_local i37 @xchg37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -82,10 +108,29 @@ void st37(_Atomic(S37) *p, S37 v) { __c11_atomic_store(p, v, __ATOMIC_SEQ_CST); 
 // CHECK-NEXT:    store i64 [[TMP4]], ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    [[TMP5:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP5]] to i37
-// CHECK-NEXT:    store i37 [[LOADEDV3]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP6:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP6]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV3]]
+//
+// I386-LABEL: define dso_local i37 @xchg37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = atomicrmw xchg ptr [[TMP0]], i64 [[TMP2]] seq_cst, align 8
+// I386-NEXT:    store i64 [[TMP3]], ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP4:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP4]] to i37
+// I386-NEXT:    ret i37 [[LOADEDV2]]
 //
 S37 xchg37(_Atomic(S37) *p, S37 v) {
   return __c11_atomic_exchange(p, v, __ATOMIC_SEQ_CST);
@@ -141,16 +186,61 @@ S37 xchg37(_Atomic(S37) *p, S37 v) {
 // CHECK-NEXT:    [[LOADEDV4:%.*]] = icmp ne i8 [[TMP17]], 0
 // CHECK-NEXT:    ret i1 [[LOADEDV4]]
 //
+// I386-LABEL: define dso_local zeroext i1 @cas37(
+// I386-SAME: ptr noundef [[P:%.*]], ptr noundef [[E:%.*]], i37 noundef [[D:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[E_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[D_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[CMPXCHG_BOOL:%.*]] = alloca i8, align 1
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    store ptr [[E]], ptr [[E_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[D]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[D_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[E_ADDR]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[D_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP1]], align 4
+// I386-NEXT:    [[TMP4:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    br label %[[CMPXCHG_RETRY:.*]]
+// I386:       [[CMPXCHG_RETRY]]:
+// I386-NEXT:    [[TMP5:%.*]] = phi i64 [ [[TMP3]], %[[ENTRY]] ], [ [[TMP7:%.*]], %[[CMPXCHG_RETRY]] ]
+// I386-NEXT:    [[TMP6:%.*]] = cmpxchg ptr [[TMP0]], i64 [[TMP5]], i64 [[TMP4]] seq_cst seq_cst, align 8
+// I386-NEXT:    [[TMP7]] = extractvalue { i64, i1 } [[TMP6]], 0
+// I386-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
+// I386-NEXT:    [[TMP9:%.*]] = trunc i64 [[TMP7]] to i37
+// I386-NEXT:    [[TMP10:%.*]] = trunc i64 [[TMP3]] to i37
+// I386-NEXT:    [[TMP11:%.*]] = icmp eq i37 [[TMP9]], [[TMP10]]
+// I386-NEXT:    [[TMP12:%.*]] = icmp ne i64 [[TMP7]], [[TMP5]]
+// I386-NEXT:    [[TMP13:%.*]] = xor i1 [[TMP8]], true
+// I386-NEXT:    [[TMP14:%.*]] = and i1 [[TMP11]], [[TMP12]]
+// I386-NEXT:    [[TMP15:%.*]] = and i1 [[TMP13]], [[TMP14]]
+// I386-NEXT:    br i1 [[TMP15]], label %[[CMPXCHG_RETRY]], label %[[CMPXCHG_DONE:.*]]
+// I386:       [[CMPXCHG_DONE]]:
+// I386-NEXT:    br i1 [[TMP8]], label %[[CMPXCHG_CONTINUE:.*]], label %[[CMPXCHG_STORE_EXPECTED:.*]]
+// I386:       [[CMPXCHG_STORE_EXPECTED]]:
+// I386-NEXT:    store i64 [[TMP7]], ptr [[TMP1]], align 4
+// I386-NEXT:    br label %[[CMPXCHG_CONTINUE]]
+// I386:       [[CMPXCHG_CONTINUE]]:
+// I386-NEXT:    [[STOREDV2:%.*]] = zext i1 [[TMP8]] to i8
+// I386-NEXT:    store i8 [[STOREDV2]], ptr [[CMPXCHG_BOOL]], align 1
+// I386-NEXT:    [[TMP16:%.*]] = load i8, ptr [[CMPXCHG_BOOL]], align 1
+// I386-NEXT:    [[LOADEDV3:%.*]] = icmp ne i8 [[TMP16]], 0
+// I386-NEXT:    ret i1 [[LOADEDV3]]
+//
 _Bool cas37(_Atomic(S37) *p, S37 *e, S37 d) {
   return __c11_atomic_compare_exchange_strong(p, e, d, __ATOMIC_SEQ_CST,
                                               __ATOMIC_SEQ_CST);
 }
 
 // Bitwise RMW on a padded width keeps the direct atomicrmw: it is exact.
-// CHECK-LABEL: define dso_local i64 @and37(
+// CHECK-LABEL: define dso_local i37 @and37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -172,10 +262,29 @@ _Bool cas37(_Atomic(S37) *p, S37 *e, S37 d) {
 // CHECK-NEXT:    store i64 [[TMP4]], ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    [[TMP5:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP5]] to i37
-// CHECK-NEXT:    store i37 [[LOADEDV3]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP6:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP6]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV3]]
+//
+// I386-LABEL: define dso_local i37 @and37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = atomicrmw and ptr [[TMP0]], i64 [[TMP2]] seq_cst, align 8
+// I386-NEXT:    store i64 [[TMP3]], ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP4:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP4]] to i37
+// I386-NEXT:    ret i37 [[LOADEDV2]]
 //
 S37 and37(_Atomic(S37) *p, S37 v) {
   return __c11_atomic_fetch_and(p, v, __ATOMIC_SEQ_CST);
@@ -183,10 +292,9 @@ S37 and37(_Atomic(S37) *p, S37 v) {
 
 // Arithmetic RMW on a padded width becomes a compare-exchange loop, not a bare
 // atomicrmw that would carry into the padding bits.
-// CHECK-LABEL: define dso_local i64 @add37(
+// CHECK-LABEL: define dso_local i37 @add37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*]]:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -219,20 +327,49 @@ S37 and37(_Atomic(S37) *p, S37 v) {
 // CHECK-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
 // CHECK-NEXT:    br i1 [[TMP8]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
 // CHECK:       [[ATOMIC_EXIT]]:
-// CHECK-NEXT:    store i37 [[LOADEDV4]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP9:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP9]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV4]]
+//
+// I386-LABEL: define dso_local i37 @add37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    [[ATOMIC_LOAD:%.*]] = load atomic i64, ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP3:%.*]] = phi i64 [ [[ATOMIC_LOAD]], %[[ENTRY]] ], [ [[TMP6:%.*]], %[[ATOMIC_CONT]] ]
+// I386-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP3]] to i37
+// I386-NEXT:    [[NEW:%.*]] = add i37 [[LOADEDV3]], [[LOADEDV2]]
+// I386-NEXT:    [[STOREDV4:%.*]] = sext i37 [[NEW]] to i64
+// I386-NEXT:    store atomic i64 [[STOREDV4]], ptr [[ATOMIC_TEMP]] seq_cst, align 8
+// I386-NEXT:    [[TMP4:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP5:%.*]] = cmpxchg ptr [[TMP0]], i64 [[TMP3]], i64 [[TMP4]] seq_cst seq_cst, align 8
+// I386-NEXT:    [[TMP6]] = extractvalue { i64, i1 } [[TMP5]], 0
+// I386-NEXT:    [[TMP7:%.*]] = extractvalue { i64, i1 } [[TMP5]], 1
+// I386-NEXT:    br i1 [[TMP7]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    ret i37 [[LOADEDV3]]
 //
 S37 add37(_Atomic(S37) *p, S37 v) {
   return __c11_atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
 }
 
 // Signed min is computed at the value width, so the sign bit is at bit N-1.
-// CHECK-LABEL: define dso_local i64 @min37(
+// CHECK-LABEL: define dso_local i37 @min37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*]]:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -266,20 +403,50 @@ S37 add37(_Atomic(S37) *p, S37 v) {
 // CHECK-NEXT:    [[TMP9:%.*]] = extractvalue { i64, i1 } [[TMP7]], 1
 // CHECK-NEXT:    br i1 [[TMP9]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
 // CHECK:       [[ATOMIC_EXIT]]:
-// CHECK-NEXT:    store i37 [[LOADEDV4]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP10:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP10]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV4]]
+//
+// I386-LABEL: define dso_local i37 @min37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    [[ATOMIC_LOAD:%.*]] = load atomic i64, ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP3:%.*]] = phi i64 [ [[ATOMIC_LOAD]], %[[ENTRY]] ], [ [[TMP7:%.*]], %[[ATOMIC_CONT]] ]
+// I386-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP3]] to i37
+// I386-NEXT:    [[TMP4:%.*]] = icmp sle i37 [[LOADEDV3]], [[LOADEDV2]]
+// I386-NEXT:    [[NEW:%.*]] = select i1 [[TMP4]], i37 [[LOADEDV3]], i37 [[LOADEDV2]]
+// I386-NEXT:    [[STOREDV4:%.*]] = sext i37 [[NEW]] to i64
+// I386-NEXT:    store atomic i64 [[STOREDV4]], ptr [[ATOMIC_TEMP]] seq_cst, align 8
+// I386-NEXT:    [[TMP5:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP6:%.*]] = cmpxchg ptr [[TMP0]], i64 [[TMP3]], i64 [[TMP5]] seq_cst seq_cst, align 8
+// I386-NEXT:    [[TMP7]] = extractvalue { i64, i1 } [[TMP6]], 0
+// I386-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
+// I386-NEXT:    br i1 [[TMP8]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    ret i37 [[LOADEDV3]]
 //
 U37 min37(_Atomic(S37) *p, S37 v) {
   return __c11_atomic_fetch_min(p, v, __ATOMIC_SEQ_CST);
 }
 
 // Unsigned arithmetic RMW: the desired is zero-extended, not sign-extended.
-// CHECK-LABEL: define dso_local i64 @uadd37(
+// CHECK-LABEL: define dso_local i37 @uadd37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*]]:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -312,20 +479,49 @@ U37 min37(_Atomic(S37) *p, S37 v) {
 // CHECK-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
 // CHECK-NEXT:    br i1 [[TMP8]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
 // CHECK:       [[ATOMIC_EXIT]]:
-// CHECK-NEXT:    store i37 [[LOADEDV4]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP9:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP9]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV4]]
+//
+// I386-LABEL: define dso_local i37 @uadd37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = zext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = zext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    [[ATOMIC_LOAD:%.*]] = load atomic i64, ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP3:%.*]] = phi i64 [ [[ATOMIC_LOAD]], %[[ENTRY]] ], [ [[TMP6:%.*]], %[[ATOMIC_CONT]] ]
+// I386-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP3]] to i37
+// I386-NEXT:    [[NEW:%.*]] = add i37 [[LOADEDV3]], [[LOADEDV2]]
+// I386-NEXT:    [[STOREDV4:%.*]] = zext i37 [[NEW]] to i64
+// I386-NEXT:    store atomic i64 [[STOREDV4]], ptr [[ATOMIC_TEMP]] seq_cst, align 8
+// I386-NEXT:    [[TMP4:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP5:%.*]] = cmpxchg ptr [[TMP0]], i64 [[TMP3]], i64 [[TMP4]] seq_cst seq_cst, align 8
+// I386-NEXT:    [[TMP6]] = extractvalue { i64, i1 } [[TMP5]], 0
+// I386-NEXT:    [[TMP7:%.*]] = extractvalue { i64, i1 } [[TMP5]], 1
+// I386-NEXT:    br i1 [[TMP7]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    ret i37 [[LOADEDV3]]
 //
 U37 uadd37(_Atomic(U37) *p, U37 v) {
   return __c11_atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
 }
 
 // Signed max computes at the value width with a signed compare.
-// CHECK-LABEL: define dso_local i64 @max37(
+// CHECK-LABEL: define dso_local i37 @max37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*]]:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -359,20 +555,50 @@ U37 uadd37(_Atomic(U37) *p, U37 v) {
 // CHECK-NEXT:    [[TMP9:%.*]] = extractvalue { i64, i1 } [[TMP7]], 1
 // CHECK-NEXT:    br i1 [[TMP9]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
 // CHECK:       [[ATOMIC_EXIT]]:
-// CHECK-NEXT:    store i37 [[LOADEDV4]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP10:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP10]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV4]]
+//
+// I386-LABEL: define dso_local i37 @max37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    [[ATOMIC_LOAD:%.*]] = load atomic i64, ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP3:%.*]] = phi i64 [ [[ATOMIC_LOAD]], %[[ENTRY]] ], [ [[TMP7:%.*]], %[[ATOMIC_CONT]] ]
+// I386-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP3]] to i37
+// I386-NEXT:    [[TMP4:%.*]] = icmp sgt i37 [[LOADEDV3]], [[LOADEDV2]]
+// I386-NEXT:    [[NEW:%.*]] = select i1 [[TMP4]], i37 [[LOADEDV3]], i37 [[LOADEDV2]]
+// I386-NEXT:    [[STOREDV4:%.*]] = sext i37 [[NEW]] to i64
+// I386-NEXT:    store atomic i64 [[STOREDV4]], ptr [[ATOMIC_TEMP]] seq_cst, align 8
+// I386-NEXT:    [[TMP5:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP6:%.*]] = cmpxchg ptr [[TMP0]], i64 [[TMP3]], i64 [[TMP5]] seq_cst seq_cst, align 8
+// I386-NEXT:    [[TMP7]] = extractvalue { i64, i1 } [[TMP6]], 0
+// I386-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
+// I386-NEXT:    br i1 [[TMP8]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    ret i37 [[LOADEDV3]]
 //
 S37 max37(_Atomic(S37) *p, S37 v) {
   return __c11_atomic_fetch_max(p, v, __ATOMIC_SEQ_CST);
 }
 
 // Unsigned min computes at the value width with an unsigned compare.
-// CHECK-LABEL: define dso_local i64 @umin37(
+// CHECK-LABEL: define dso_local i37 @umin37(
 // CHECK-SAME: ptr noundef [[P:%.*]], i64 noundef [[V_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*]]:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca i37, align 8
 // CHECK-NEXT:    [[V:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 8
@@ -406,10 +632,41 @@ S37 max37(_Atomic(S37) *p, S37 v) {
 // CHECK-NEXT:    [[TMP9:%.*]] = extractvalue { i64, i1 } [[TMP7]], 1
 // CHECK-NEXT:    br i1 [[TMP9]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
 // CHECK:       [[ATOMIC_EXIT]]:
-// CHECK-NEXT:    store i37 [[LOADEDV4]], ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[TMP10:%.*]] = load i37, ptr [[RETVAL]], align 8
-// CHECK-NEXT:    [[COERCE_VAL_II:%.*]] = zext i37 [[TMP10]] to i64
-// CHECK-NEXT:    ret i64 [[COERCE_VAL_II]]
+// CHECK-NEXT:    ret i37 [[LOADEDV4]]
+//
+// I386-LABEL: define dso_local i37 @umin37(
+// I386-SAME: ptr noundef [[P:%.*]], i37 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = zext i37 [[V]] to i64
+// I386-NEXT:    store i64 [[STOREDV]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i64 [[TMP1]] to i37
+// I386-NEXT:    [[STOREDV1:%.*]] = zext i37 [[LOADEDV]] to i64
+// I386-NEXT:    store i64 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[LOADEDV2:%.*]] = trunc i64 [[TMP2]] to i37
+// I386-NEXT:    [[ATOMIC_LOAD:%.*]] = load atomic i64, ptr [[TMP0]] seq_cst, align 8
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP3:%.*]] = phi i64 [ [[ATOMIC_LOAD]], %[[ENTRY]] ], [ [[TMP7:%.*]], %[[ATOMIC_CONT]] ]
+// I386-NEXT:    [[LOADEDV3:%.*]] = trunc i64 [[TMP3]] to i37
+// I386-NEXT:    [[TMP4:%.*]] = icmp ule i37 [[LOADEDV3]], [[LOADEDV2]]
+// I386-NEXT:    [[NEW:%.*]] = select i1 [[TMP4]], i37 [[LOADEDV3]], i37 [[LOADEDV2]]
+// I386-NEXT:    [[STOREDV4:%.*]] = zext i37 [[NEW]] to i64
+// I386-NEXT:    store atomic i64 [[STOREDV4]], ptr [[ATOMIC_TEMP]] seq_cst, align 8
+// I386-NEXT:    [[TMP5:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP6:%.*]] = cmpxchg ptr [[TMP0]], i64 [[TMP3]], i64 [[TMP5]] seq_cst seq_cst, align 8
+// I386-NEXT:    [[TMP7]] = extractvalue { i64, i1 } [[TMP6]], 0
+// I386-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
+// I386-NEXT:    br i1 [[TMP8]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    ret i37 [[LOADEDV3]]
 //
 U37 umin37(_Atomic(U37) *p, U37 v) {
   return __c11_atomic_fetch_min(p, v, __ATOMIC_SEQ_CST);
@@ -434,6 +691,24 @@ U37 umin37(_Atomic(U37) *p, U37 v) {
 // CHECK-NEXT:    [[TMP4:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
 // CHECK-NEXT:    ret i64 [[TMP4]]
 //
+// I386-LABEL: define dso_local i64 @add64(
+// I386-SAME: ptr noundef [[P:%.*]], i64 noundef [[V:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i64, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i64, align 8
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    store i64 [[V]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i64, ptr [[V_ADDR]], align 4
+// I386-NEXT:    store i64 [[TMP1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i64, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = atomicrmw add ptr [[TMP0]], i64 [[TMP2]] seq_cst, align 8
+// I386-NEXT:    store i64 [[TMP3]], ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    [[TMP4:%.*]] = load i64, ptr [[ATOMIC_TEMP]], align 8
+// I386-NEXT:    ret i64 [[TMP4]]
+//
 S64 add64(_Atomic(S64) *p, S64 v) {
   return __c11_atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
 }
@@ -455,6 +730,30 @@ S64 add64(_Atomic(S64) *p, S64 v) {
 // CHECK-NEXT:    store i128 [[TMP3]], ptr [[ATOMIC_TEMP]], align 16
 // CHECK-NEXT:    [[TMP4:%.*]] = load i128, ptr [[ATOMIC_TEMP]], align 16
 // CHECK-NEXT:    ret i128 [[TMP4]]
+//
+// I386-LABEL: define dso_local void @add128(
+// I386-SAME: ptr dead_on_unwind noalias writable sret(i128) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(16) [[TMP0:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i128, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i128, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i128, align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    [[V:%.*]] = load i128, ptr [[TMP0]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    store i128 [[V]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i128, ptr [[V_ADDR]], align 4
+// I386-NEXT:    store i128 [[TMP2]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load i128, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP4:%.*]] = atomicrmw add ptr [[TMP1]], i128 [[TMP3]] seq_cst, align 4
+// I386-NEXT:    store i128 [[TMP4]], ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    [[TMP5:%.*]] = load i128, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    store i128 [[TMP5]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP6:%.*]] = load i128, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    store i128 [[TMP6]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
 //
 S128 add128(_Atomic(S128) *p, S128 v) {
   return __c11_atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
@@ -493,6 +792,39 @@ S128 add128(_Atomic(S128) *p, S128 v) {
 // CHECK-NEXT:    store i256 [[TMP5]], ptr [[AGG_RESULT]], align 8
 // CHECK-NEXT:    ret void
 //
+// I386-LABEL: define dso_local void @add256(
+// I386-SAME: ptr dead_on_unwind noalias writable sret(i256) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(32) [[TMP0:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca i256, align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    [[V:%.*]] = load i256, ptr [[TMP0]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    store i256 [[V]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i256, ptr [[V_ADDR]], align 4
+// I386-NEXT:    store i256 [[TMP2]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load i256, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    call void @__atomic_load(i32 noundef 32, ptr noundef [[TMP1]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 5)
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP4:%.*]] = load i256, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    [[NEW:%.*]] = add i256 [[TMP4]], [[TMP3]]
+// I386-NEXT:    store i256 [[NEW]], ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    call void @__atomic_store(i32 noundef 32, ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5)
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 32, ptr noundef [[TMP1]], ptr noundef [[ATOMIC_TEMP]], ptr noundef [[ATOMIC_TEMP1]], i32 noundef 5, i32 noundef 5)
+// I386-NEXT:    br i1 [[CALL]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    store i256 [[TMP4]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP5:%.*]] = load i256, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    store i256 [[TMP5]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
+//
 S256 add256(_Atomic(S256) *p, S256 v) {
   return __c11_atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
 }
@@ -528,6 +860,39 @@ S256 add256(_Atomic(S256) *p, S256 v) {
 // CHECK-NEXT:    [[TMP5:%.*]] = load i256, ptr [[AGG_RESULT]], align 8
 // CHECK-NEXT:    store i256 [[TMP5]], ptr [[AGG_RESULT]], align 8
 // CHECK-NEXT:    ret void
+//
+// I386-LABEL: define dso_local void @or256(
+// I386-SAME: ptr dead_on_unwind noalias writable sret(i256) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(32) [[TMP0:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[V_ADDR:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca i256, align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    [[V:%.*]] = load i256, ptr [[TMP0]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    store i256 [[V]], ptr [[V_ADDR]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load i256, ptr [[V_ADDR]], align 4
+// I386-NEXT:    store i256 [[TMP2]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load i256, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    call void @__atomic_load(i32 noundef 32, ptr noundef [[TMP1]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 5)
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP4:%.*]] = load i256, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    [[NEW:%.*]] = or i256 [[TMP4]], [[TMP3]]
+// I386-NEXT:    store i256 [[NEW]], ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    call void @__atomic_store(i32 noundef 32, ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5)
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 32, ptr noundef [[TMP1]], ptr noundef [[ATOMIC_TEMP]], ptr noundef [[ATOMIC_TEMP1]], i32 noundef 5, i32 noundef 5)
+// I386-NEXT:    br i1 [[CALL]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    store i256 [[TMP4]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP5:%.*]] = load i256, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    store i256 [[TMP5]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
 //
 S256 or256(_Atomic(S256) *p, S256 v) {
   return __c11_atomic_fetch_or(p, v, __ATOMIC_SEQ_CST);
@@ -567,6 +932,40 @@ typedef signed _BitInt(129) S129;
 // CHECK-NEXT:    store i192 [[STOREDV6]], ptr [[AGG_RESULT]], align 8
 // CHECK-NEXT:    ret void
 //
+// I386-LABEL: define dso_local void @post129(
+// I386-SAME: ptr dead_on_unwind noalias writable sret([20 x i8]) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca [20 x i8], align 4
+// I386-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca [20 x i8], align 4
+// I386-NEXT:    [[ATOMIC_TEMP3:%.*]] = alloca [20 x i8], align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    call void @__atomic_load(i32 noundef 20, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 5)
+// I386-NEXT:    [[TMP1:%.*]] = load i160, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i160 [[TMP1]] to i129
+// I386-NEXT:    br label %[[ATOMIC_OP:.*]]
+// I386:       [[ATOMIC_OP]]:
+// I386-NEXT:    [[TMP2:%.*]] = phi i160 [ [[TMP1]], %[[ENTRY]] ], [ [[TMP3:%.*]], %[[ATOMIC_OP]] ]
+// I386-NEXT:    [[LOADEDV1:%.*]] = trunc i160 [[TMP2]] to i129
+// I386-NEXT:    [[INC:%.*]] = add nsw i129 [[LOADEDV1]], 1
+// I386-NEXT:    [[STOREDV:%.*]] = sext i129 [[INC]] to i160
+// I386-NEXT:    store i160 [[TMP2]], ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    store i160 [[STOREDV]], ptr [[ATOMIC_TEMP3]], align 4
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 20, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP2]], ptr noundef [[ATOMIC_TEMP3]], i32 noundef 5, i32 noundef 5)
+// I386-NEXT:    [[TMP3]] = load i160, ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    br i1 [[CALL]], label %[[ATOMIC_CONT:.*]], label %[[ATOMIC_OP]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[STOREDV4:%.*]] = sext i129 [[LOADEDV1]] to i160
+// I386-NEXT:    store i160 [[STOREDV4]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP4:%.*]] = load i160, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[LOADEDV5:%.*]] = trunc i160 [[TMP4]] to i129
+// I386-NEXT:    [[STOREDV6:%.*]] = sext i129 [[LOADEDV5]] to i160
+// I386-NEXT:    store i160 [[STOREDV6]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
+//
 S129 post129(_Atomic(S129) *p) { return (*p)++; }
 
 // CHECK-LABEL: define dso_local void @sub129(
@@ -600,12 +999,140 @@ S129 post129(_Atomic(S129) *p) { return (*p)++; }
 // CHECK-NEXT:    store i192 [[STOREDV5]], ptr [[AGG_RESULT]], align 8
 // CHECK-NEXT:    ret void
 //
+// I386-LABEL: define dso_local void @sub129(
+// I386-SAME: ptr dead_on_unwind noalias writable sret([20 x i8]) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*]]:
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca [20 x i8], align 4
+// I386-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca [20 x i8], align 4
+// I386-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca [20 x i8], align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    call void @__atomic_load(i32 noundef 20, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 5)
+// I386-NEXT:    [[TMP1:%.*]] = load i160, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    br label %[[ATOMIC_OP:.*]]
+// I386:       [[ATOMIC_OP]]:
+// I386-NEXT:    [[TMP2:%.*]] = phi i160 [ [[TMP1]], %[[ENTRY]] ], [ [[TMP3:%.*]], %[[ATOMIC_OP]] ]
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i160 [[TMP2]] to i129
+// I386-NEXT:    [[SUB:%.*]] = sub nsw i129 [[LOADEDV]], 1
+// I386-NEXT:    [[STOREDV:%.*]] = sext i129 [[SUB]] to i160
+// I386-NEXT:    store i160 [[TMP2]], ptr [[ATOMIC_TEMP1]], align 4
+// I386-NEXT:    store i160 [[STOREDV]], ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 20, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5, i32 noundef 5)
+// I386-NEXT:    [[TMP3]] = load i160, ptr [[ATOMIC_TEMP1]], align 4
+// I386-NEXT:    br i1 [[CALL]], label %[[ATOMIC_CONT:.*]], label %[[ATOMIC_OP]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[STOREDV3:%.*]] = sext i129 [[SUB]] to i160
+// I386-NEXT:    store i160 [[STOREDV3]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP4:%.*]] = load i160, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[LOADEDV4:%.*]] = trunc i160 [[TMP4]] to i129
+// I386-NEXT:    [[STOREDV5:%.*]] = sext i129 [[LOADEDV4]] to i160
+// I386-NEXT:    store i160 [[STOREDV5]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
+//
 S129 sub129(_Atomic(S129) *p) { return *p -= 1; }
 
 typedef signed _BitInt(65) S65;
 
+// CHECK-LABEL: define dso_local zeroext i1 @cas65(
+// CHECK-SAME: ptr noundef [[P:%.*]], ptr noundef [[EXPECTED:%.*]], i64 noundef [[DESIRED_COERCE0:%.*]], i64 noundef [[DESIRED_COERCE1:%.*]]) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*]]:
+// CHECK-NEXT:    [[DESIRED:%.*]] = alloca i128, align 8
+// CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[EXPECTED_ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[DESIRED_ADDR:%.*]] = alloca i128, align 8
+// CHECK-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i128, align 8
+// CHECK-NEXT:    [[CMPXCHG_BOOL:%.*]] = alloca i8, align 1
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DESIRED]], i32 0, i32 0
+// CHECK-NEXT:    store i64 [[DESIRED_COERCE0]], ptr [[TMP0]], align 8
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DESIRED]], i32 0, i32 1
+// CHECK-NEXT:    store i64 [[DESIRED_COERCE1]], ptr [[TMP1]], align 8
+// CHECK-NEXT:    [[TMP2:%.*]] = load i128, ptr [[DESIRED]], align 8
+// CHECK-NEXT:    [[DESIRED1:%.*]] = trunc i128 [[TMP2]] to i65
+// CHECK-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
+// CHECK-NEXT:    store ptr [[EXPECTED]], ptr [[EXPECTED_ADDR]], align 8
+// CHECK-NEXT:    [[STOREDV:%.*]] = sext i65 [[DESIRED1]] to i128
+// CHECK-NEXT:    store i128 [[STOREDV]], ptr [[DESIRED_ADDR]], align 8
+// CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[P_ADDR]], align 8
+// CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[EXPECTED_ADDR]], align 8
+// CHECK-NEXT:    [[TMP5:%.*]] = load i128, ptr [[DESIRED_ADDR]], align 8
+// CHECK-NEXT:    [[LOADEDV:%.*]] = trunc i128 [[TMP5]] to i65
+// CHECK-NEXT:    [[STOREDV2:%.*]] = sext i65 [[LOADEDV]] to i128
+// CHECK-NEXT:    store i128 [[STOREDV2]], ptr [[DOTATOMICTMP]], align 8
+// CHECK-NEXT:    [[TMP6:%.*]] = load i128, ptr [[TMP4]], align 8
+// CHECK-NEXT:    [[TMP7:%.*]] = load i128, ptr [[DOTATOMICTMP]], align 8
+// CHECK-NEXT:    br label %[[CMPXCHG_RETRY:.*]]
+// CHECK:       [[CMPXCHG_RETRY]]:
+// CHECK-NEXT:    [[TMP8:%.*]] = phi i128 [ [[TMP6]], %[[ENTRY]] ], [ [[TMP10:%.*]], %[[CMPXCHG_RETRY]] ]
+// CHECK-NEXT:    [[TMP9:%.*]] = cmpxchg ptr [[TMP3]], i128 [[TMP8]], i128 [[TMP7]] seq_cst seq_cst, align 16
+// CHECK-NEXT:    [[TMP10]] = extractvalue { i128, i1 } [[TMP9]], 0
+// CHECK-NEXT:    [[TMP11:%.*]] = extractvalue { i128, i1 } [[TMP9]], 1
+// CHECK-NEXT:    [[TMP12:%.*]] = trunc i128 [[TMP10]] to i65
+// CHECK-NEXT:    [[TMP13:%.*]] = trunc i128 [[TMP6]] to i65
+// CHECK-NEXT:    [[TMP14:%.*]] = icmp eq i65 [[TMP12]], [[TMP13]]
+// CHECK-NEXT:    [[TMP15:%.*]] = icmp ne i128 [[TMP10]], [[TMP8]]
+// CHECK-NEXT:    [[TMP16:%.*]] = xor i1 [[TMP11]], true
+// CHECK-NEXT:    [[TMP17:%.*]] = and i1 [[TMP14]], [[TMP15]]
+// CHECK-NEXT:    [[TMP18:%.*]] = and i1 [[TMP16]], [[TMP17]]
+// CHECK-NEXT:    br i1 [[TMP18]], label %[[CMPXCHG_RETRY]], label %[[CMPXCHG_DONE:.*]]
+// CHECK:       [[CMPXCHG_DONE]]:
+// CHECK-NEXT:    br i1 [[TMP11]], label %[[CMPXCHG_CONTINUE:.*]], label %[[CMPXCHG_STORE_EXPECTED:.*]]
+// CHECK:       [[CMPXCHG_STORE_EXPECTED]]:
+// CHECK-NEXT:    store i128 [[TMP10]], ptr [[TMP4]], align 8
+// CHECK-NEXT:    br label %[[CMPXCHG_CONTINUE]]
+// CHECK:       [[CMPXCHG_CONTINUE]]:
+// CHECK-NEXT:    [[STOREDV3:%.*]] = zext i1 [[TMP11]] to i8
+// CHECK-NEXT:    store i8 [[STOREDV3]], ptr [[CMPXCHG_BOOL]], align 1
+// CHECK-NEXT:    [[TMP19:%.*]] = load i8, ptr [[CMPXCHG_BOOL]], align 1
+// CHECK-NEXT:    [[LOADEDV4:%.*]] = icmp ne i8 [[TMP19]], 0
+// CHECK-NEXT:    ret i1 [[LOADEDV4]]
+//
 // I386-LABEL: define dso_local zeroext i1 @cas65(
-// I386: call zeroext i1 @__atomic_compare_exchange(i32 noundef 12,
+// I386-SAME: ptr noundef [[P:%.*]], ptr noundef [[EXPECTED:%.*]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(12) [[TMP0:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[EXPECTED_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[DESIRED_ADDR:%.*]] = alloca [12 x i8], align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca [12 x i8], align 4
+// I386-NEXT:    [[CMPXCHG_BOOL:%.*]] = alloca i8, align 1
+// I386-NEXT:    [[CMPXCHG_EXPECTED:%.*]] = alloca [12 x i8], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i96, ptr [[TMP0]], align 4
+// I386-NEXT:    [[DESIRED:%.*]] = trunc i96 [[TMP1]] to i65
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    store ptr [[EXPECTED]], ptr [[EXPECTED_ADDR]], align 4
+// I386-NEXT:    [[STOREDV:%.*]] = sext i65 [[DESIRED]] to i96
+// I386-NEXT:    store i96 [[STOREDV]], ptr [[DESIRED_ADDR]], align 4
+// I386-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[EXPECTED_ADDR]], align 4
+// I386-NEXT:    [[TMP4:%.*]] = load i96, ptr [[DESIRED_ADDR]], align 4
+// I386-NEXT:    [[LOADEDV:%.*]] = trunc i96 [[TMP4]] to i65
+// I386-NEXT:    [[STOREDV1:%.*]] = sext i65 [[LOADEDV]] to i96
+// I386-NEXT:    store i96 [[STOREDV1]], ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP5:%.*]] = load i96, ptr [[TMP3]], align 4
+// I386-NEXT:    [[TMP6:%.*]] = trunc i96 [[TMP5]] to i65
+// I386-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[CMPXCHG_EXPECTED]], ptr align 4 [[TMP3]], i64 12, i1 false)
+// I386-NEXT:    br label %[[CMPXCHG_RETRY:.*]]
+// I386:       [[CMPXCHG_RETRY]]:
+// I386-NEXT:    [[TMP7:%.*]] = load i96, ptr [[CMPXCHG_EXPECTED]], align 4
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 12, ptr noundef [[TMP2]], ptr noundef [[CMPXCHG_EXPECTED]], ptr noundef [[DOTATOMICTMP]], i32 noundef 5, i32 noundef 5)
+// I386-NEXT:    [[TMP8:%.*]] = load i96, ptr [[CMPXCHG_EXPECTED]], align 4
+// I386-NEXT:    [[TMP9:%.*]] = trunc i96 [[TMP8]] to i65
+// I386-NEXT:    [[TMP10:%.*]] = icmp eq i65 [[TMP9]], [[TMP6]]
+// I386-NEXT:    [[TMP11:%.*]] = icmp ne i96 [[TMP8]], [[TMP7]]
+// I386-NEXT:    [[TMP12:%.*]] = xor i1 [[CALL]], true
+// I386-NEXT:    [[TMP13:%.*]] = and i1 [[TMP10]], [[TMP11]]
+// I386-NEXT:    [[TMP14:%.*]] = and i1 [[TMP12]], [[TMP13]]
+// I386-NEXT:    br i1 [[TMP14]], label %[[CMPXCHG_RETRY]], label %[[CMPXCHG_DONE:.*]]
+// I386:       [[CMPXCHG_DONE]]:
+// I386-NEXT:    br i1 [[CALL]], label %[[CMPXCHG_CONTINUE:.*]], label %[[CMPXCHG_STORE_EXPECTED:.*]]
+// I386:       [[CMPXCHG_STORE_EXPECTED]]:
+// I386-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP3]], ptr align 4 [[CMPXCHG_EXPECTED]], i64 12, i1 false)
+// I386-NEXT:    br label %[[CMPXCHG_CONTINUE]]
+// I386:       [[CMPXCHG_CONTINUE]]:
+// I386-NEXT:    ret i1 [[CALL]]
+//
 _Bool cas65(_Atomic(S65) *p, S65 *expected, S65 desired) {
   return __c11_atomic_compare_exchange_strong(p, expected, desired,
                                                __ATOMIC_SEQ_CST,
@@ -613,15 +1140,121 @@ _Bool cas65(_Atomic(S65) *p, S65 *expected, S65 desired) {
 }
 
 // CHECK-LABEL: define dso_local void @release_add256(
-// CHECK: call void @__atomic_load(i64 noundef 32, ptr {{.*}}, ptr {{.*}}, i32 noundef 0)
-// CHECK: call zeroext i1 @__atomic_compare_exchange(i64 noundef 32, ptr {{.*}}, ptr {{.*}}, ptr {{.*}}, i32 noundef 3, i32 noundef 0)
+// CHECK-SAME: ptr dead_on_unwind noalias writable sret(i256) align 8 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
+// CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
+// CHECK-NEXT:    store i256 1, ptr [[DOTATOMICTMP]], align 8
+// CHECK-NEXT:    [[TMP1:%.*]] = load i256, ptr [[DOTATOMICTMP]], align 8
+// CHECK-NEXT:    call void @__atomic_load(i64 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 0)
+// CHECK-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// CHECK:       [[ATOMIC_CONT]]:
+// CHECK-NEXT:    [[TMP2:%.*]] = load i256, ptr [[ATOMIC_TEMP]], align 8
+// CHECK-NEXT:    [[NEW:%.*]] = add i256 [[TMP2]], [[TMP1]]
+// CHECK-NEXT:    store i256 [[NEW]], ptr [[ATOMIC_TEMP2]], align 8
+// CHECK-NEXT:    call void @__atomic_store(i64 noundef 32, ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5)
+// CHECK-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], ptr noundef [[ATOMIC_TEMP1]], i32 noundef 3, i32 noundef 0)
+// CHECK-NEXT:    br i1 [[CALL]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// CHECK:       [[ATOMIC_EXIT]]:
+// CHECK-NEXT:    store i256 [[TMP2]], ptr [[AGG_RESULT]], align 8
+// CHECK-NEXT:    [[TMP3:%.*]] = load i256, ptr [[AGG_RESULT]], align 8
+// CHECK-NEXT:    store i256 [[TMP3]], ptr [[AGG_RESULT]], align 8
+// CHECK-NEXT:    ret void
+//
+// I386-LABEL: define dso_local void @release_add256(
+// I386-SAME: ptr dead_on_unwind noalias writable sret(i256) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca i256, align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    store i256 1, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i256, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    call void @__atomic_load(i32 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 0)
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP2:%.*]] = load i256, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    [[NEW:%.*]] = add i256 [[TMP2]], [[TMP1]]
+// I386-NEXT:    store i256 [[NEW]], ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    call void @__atomic_store(i32 noundef 32, ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5)
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], ptr noundef [[ATOMIC_TEMP1]], i32 noundef 3, i32 noundef 0)
+// I386-NEXT:    br i1 [[CALL]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    store i256 [[TMP2]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load i256, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    store i256 [[TMP3]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
+//
 S256 release_add256(_Atomic(S256) *p) {
   return __c11_atomic_fetch_add(p, (S256)1, __ATOMIC_RELEASE);
 }
 
 // CHECK-LABEL: define dso_local void @acqrel_add256(
-// CHECK: call void @__atomic_load(i64 noundef 32, ptr {{.*}}, ptr {{.*}}, i32 noundef 2)
-// CHECK: call zeroext i1 @__atomic_compare_exchange(i64 noundef 32, ptr {{.*}}, ptr {{.*}}, ptr {{.*}}, i32 noundef 4, i32 noundef 2)
+// CHECK-SAME: ptr dead_on_unwind noalias writable sret(i256) align 8 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca i256, align 8
+// CHECK-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 8
+// CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 8
+// CHECK-NEXT:    store i256 1, ptr [[DOTATOMICTMP]], align 8
+// CHECK-NEXT:    [[TMP1:%.*]] = load i256, ptr [[DOTATOMICTMP]], align 8
+// CHECK-NEXT:    call void @__atomic_load(i64 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 2)
+// CHECK-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// CHECK:       [[ATOMIC_CONT]]:
+// CHECK-NEXT:    [[TMP2:%.*]] = load i256, ptr [[ATOMIC_TEMP]], align 8
+// CHECK-NEXT:    [[NEW:%.*]] = add i256 [[TMP2]], [[TMP1]]
+// CHECK-NEXT:    store i256 [[NEW]], ptr [[ATOMIC_TEMP2]], align 8
+// CHECK-NEXT:    call void @__atomic_store(i64 noundef 32, ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5)
+// CHECK-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i64 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], ptr noundef [[ATOMIC_TEMP1]], i32 noundef 4, i32 noundef 2)
+// CHECK-NEXT:    br i1 [[CALL]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// CHECK:       [[ATOMIC_EXIT]]:
+// CHECK-NEXT:    store i256 [[TMP2]], ptr [[AGG_RESULT]], align 8
+// CHECK-NEXT:    [[TMP3:%.*]] = load i256, ptr [[AGG_RESULT]], align 8
+// CHECK-NEXT:    store i256 [[TMP3]], ptr [[AGG_RESULT]], align 8
+// CHECK-NEXT:    ret void
+//
+// I386-LABEL: define dso_local void @acqrel_add256(
+// I386-SAME: ptr dead_on_unwind noalias writable sret(i256) align 4 [[AGG_RESULT:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0]] {
+// I386-NEXT:  [[ENTRY:.*:]]
+// I386-NEXT:    [[RESULT_PTR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[P_ADDR:%.*]] = alloca ptr, align 4
+// I386-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP1:%.*]] = alloca i256, align 4
+// I386-NEXT:    [[ATOMIC_TEMP2:%.*]] = alloca i256, align 4
+// I386-NEXT:    store ptr [[AGG_RESULT]], ptr [[RESULT_PTR]], align 4
+// I386-NEXT:    store ptr [[P]], ptr [[P_ADDR]], align 4
+// I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P_ADDR]], align 4
+// I386-NEXT:    store i256 1, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    [[TMP1:%.*]] = load i256, ptr [[DOTATOMICTMP]], align 4
+// I386-NEXT:    call void @__atomic_load(i32 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], i32 noundef 2)
+// I386-NEXT:    br label %[[ATOMIC_CONT:.*]]
+// I386:       [[ATOMIC_CONT]]:
+// I386-NEXT:    [[TMP2:%.*]] = load i256, ptr [[ATOMIC_TEMP]], align 4
+// I386-NEXT:    [[NEW:%.*]] = add i256 [[TMP2]], [[TMP1]]
+// I386-NEXT:    store i256 [[NEW]], ptr [[ATOMIC_TEMP2]], align 4
+// I386-NEXT:    call void @__atomic_store(i32 noundef 32, ptr noundef [[ATOMIC_TEMP1]], ptr noundef [[ATOMIC_TEMP2]], i32 noundef 5)
+// I386-NEXT:    [[CALL:%.*]] = call zeroext i1 @__atomic_compare_exchange(i32 noundef 32, ptr noundef [[TMP0]], ptr noundef [[ATOMIC_TEMP]], ptr noundef [[ATOMIC_TEMP1]], i32 noundef 4, i32 noundef 2)
+// I386-NEXT:    br i1 [[CALL]], label %[[ATOMIC_EXIT:.*]], label %[[ATOMIC_CONT]]
+// I386:       [[ATOMIC_EXIT]]:
+// I386-NEXT:    store i256 [[TMP2]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    [[TMP3:%.*]] = load i256, ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    store i256 [[TMP3]], ptr [[AGG_RESULT]], align 4
+// I386-NEXT:    ret void
+//
 S256 acqrel_add256(_Atomic(S256) *p) {
   return __c11_atomic_fetch_add(p, (S256)1, __ATOMIC_ACQ_REL);
 }
