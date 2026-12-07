@@ -494,7 +494,8 @@ static bool LoadValueFromConsecutiveGPRRegisters(
   CompilerType base_type;
   const uint32_t homogeneous_count =
       value_type.IsHomogeneousAggregate(&base_type);
-  if (homogeneous_count > 0 && homogeneous_count <= 8) {
+  // AAPCS64 limits HFAs and HVAs to four members.
+  if (homogeneous_count > 0 && homogeneous_count <= 4) {
     // Make sure we have enough registers
     if (NSRN < 8 && (8 - NSRN) >= homogeneous_count) {
       if (!base_type)
