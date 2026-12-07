@@ -201,3 +201,39 @@ exit:
 exit.1:
   ret i8 1
 }
+
+define void @invariant_cmp_expensive_in_outer_preheader(i64 %a, i64 %b, i64 %n) {
+; CHECK-LABEL: define void @invariant_cmp_expensive_in_outer_preheader(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[OUTER:.*]]
+; CHECK:       [[OUTER_LOOPEXIT:.*]]:
+; CHECK-NEXT:    br label %[[OUTER]]
+; CHECK:       [[OUTER]]:
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[A]], [[B]]
+; CHECK-NEXT:    [[DIV1:%.*]] = udiv i64 [[MUL]], 7
+; CHECK-NEXT:    [[MUL2:%.*]] = mul i64 [[DIV1]], [[A]]
+; CHECK-NEXT:    [[START:%.*]] = udiv i64 [[MUL2]], 7
+; CHECK-NEXT:    br label %[[INNER:.*]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START]], %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[OUTER_LOOPEXIT]], label %[[INNER]]
+;
+entry:
+  br label %outer
+
+outer:
+  %mul = mul i64 %a, %b
+  %div1 = udiv i64 %mul, 7
+  %mul2 = mul i64 %div1, %a
+  %start = udiv i64 %mul2, 7
+  br label %inner
+
+inner:
+  %iv = phi i64 [ %start, %outer ], [ %iv.next, %inner ]
+  %iv.next = add nsw i64 %iv, 1
+  %cmp = icmp slt i64 %iv, %n
+  br i1 %cmp, label %outer, label %inner
+}
