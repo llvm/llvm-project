@@ -2829,6 +2829,12 @@ typedef struct kmp_taskgraph_exec_descr {
   kmp_int32 indegree;
   kmp_taskgraph_region_t *region;
   struct kmp_taskgraph_exec_descr_elem *successors;
+  // For a parallel region with reductions, the descr the region's own
+  // successors hang off.  The reductions are combined into their original
+  // variables only when the region's taskgroup ends, which is after its last
+  // member completes, so the successors are released from there rather than
+  // by the members.  Null for every other descr.
+  struct kmp_taskgraph_exec_descr *join;
 } kmp_taskgraph_exec_descr_t;
 
 // A single element in an exec descr list.  In the exec_descr structure, these

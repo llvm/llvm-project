@@ -2160,6 +2160,9 @@ static kmp_int32 __kmp_count_region_exits(kmp_taskgraph_region_t *region) {
   case TASKGRAPH_REGION_EXIT:
     return 1;
   case TASKGRAPH_REGION_PARALLEL: {
+    // A region with reductions is left through its join descr.
+    if (region->reduce_input)
+      return 1;
     // All children run concurrently, so all of them are exits.
     kmp_int32 exits = 0;
     for (kmp_int32 c = 0; c < region->inner.num_children; c++)
@@ -2209,6 +2212,11 @@ kmp_int32 __kmp_count_exec_descrs_1(kmp_taskgraph_region_t *region,
       kmp_int32 child_preds = __kmp_count_exec_descrs_1(
           region->inner.children[c], npreds, successors, descrs);
       out_preds += child_preds;
+    }
+    if (region->reduce_input) {
+      // The join descr, which the members' exits do not name.
+      descrs++;
+      return 1;
     }
     return out_preds;
   }
@@ -2410,6 +2418,7 @@ kmp_taskgraph_exec_descr_list_t *__kmp_build_exec_descrs_1(
       ed->region = region;
       ed->indegree = npreds;
       ed->successors = nullptr;
+      ed->join = nullptr;
       region->exec_descr = ed;
     }
     return ed;
@@ -2473,6 +2482,19 @@ kmp_taskgraph_exec_descr_list_t *__kmp_build_exec_descrs_1(
       out_preds = __kmp_exec_descr_splice_list(thread, out_preds, child_preds);
     }
     __kmp_exec_descr_list_deref(thread, recycled, preds);
+    if (region->reduce_input) {
+      // Whatever follows the region must see the combined reductions, so it
+      // waits on the join descr, which the region's descr releases once its
+      // taskgroup has ended, instead of on the members themselves.
+      __kmp_exec_descr_list_deref(thread, recycled, out_preds);
+      kmp_taskgraph_exec_descr_t *join = &exec_descr_arr[idx++];
+      join->region = region;
+      join->indegree = 0;
+      join->successors = nullptr;
+      join->join = nullptr;
+      gather_descr->join = join;
+      return __kmp_exec_descr_singleton_list(thread, recycled, join);
+    }
     return out_preds;
   }
   case TASKGRAPH_REGION_SEQUENTIAL:
@@ -2637,6 +2659,10 @@ static void __kmp_omp_tg_task(kmp_int32 gtid, kmp_task_t *task,
   __kmp_omp_task(gtid, task, false);
 }
 
+struct kmp_taskred_input;
+template <typename T>
+void *__kmp_task_reduction_init(int gtid, int num, T *data);
+
 // Decrement DESCR's predecessor count; if it reaches zero, fire it.  TASKGROUP
 // is the taskgroup any task spawned by DESCR should join.
 static void __kmp_taskgraph_exec_descr_start(kmp_int32 gtid, kmp_info_t *thread,
@@ -2656,6 +2682,28 @@ static void __kmp_taskgraph_exec_descr_start(kmp_int32 gtid, kmp_info_t *thread,
     break;
   }
   case TASKGRAPH_REGION_PARALLEL:
+    if (descr->region->reduce_input) {
+      // If there are reductions associated with this parallel region, its
+      // members run in a taskgroup of their own, whose end combines the
+      // reductions into their original variables.
+      __kmpc_taskgroup(/*loc=*/nullptr, gtid);
+      kmp_taskgroup_t *members_taskgroup =
+          thread->th.th_current_task->td_taskgroup;
+      __kmp_task_reduction_init(
+          gtid, descr->region->reduce_input->reduce_num_data,
+          (struct kmp_taskred_input *)descr->region->reduce_input->reduce_data);
+      for (kmp_taskgraph_exec_descr_elem_t *s = descr->successors; s;
+           s = s->next)
+        __kmp_taskgraph_exec_descr_start(gtid, thread, s->exec_descr,
+                                         members_taskgroup);
+      __kmpc_end_taskgroup(/*loc=*/nullptr, gtid);
+      for (kmp_taskgraph_exec_descr_elem_t *s = descr->join->successors; s;
+           s = s->next)
+        __kmp_taskgraph_exec_descr_start(gtid, thread, s->exec_descr,
+                                         taskgroup);
+      break;
+    }
+    KMP_FALLTHROUGH();
   case TASKGRAPH_REGION_WAIT:
   case TASKGRAPH_REGION_IRREDUCIBLE:
     for (kmp_taskgraph_exec_descr_elem_t *s = descr->successors; s; s = s->next)
@@ -2967,7 +3015,11 @@ void *__kmpc_task_reduction_get_th_data(int gtid, void *tskgrp, void *data) {
     return data; // nothing to do
 
   kmp_taskgroup_t *tg = (kmp_taskgroup_t *)tskgrp;
+#if OMP_TASKGRAPH_EXPERIMENTAL
+  if (tg == NULL || thread->th.th_current_task->owning_taskgraph)
+#else
   if (tg == NULL)
+#endif
     tg = thread->th.th_current_task->td_taskgroup;
   KMP_ASSERT(tg != NULL);
   kmp_taskred_data_t *arr;
@@ -3373,8 +3425,8 @@ void __kmpc_end_taskgroup(ident_t *loc, int gtid) {
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
 // Whether the tree at REGION can be replayed.  A task that holds mutexes
-// cannot be yet, nor can a region with reductions, so a taskgraph that has
-// either is executed as normal each time it is encountered.
+// cannot be yet, so a taskgraph that has one is executed as normal each time
+// it is encountered.
 static bool __kmp_taskgraph_replay_supported(kmp_taskgraph_region_t *region) {
   if (!region)
     return true;
@@ -3382,9 +3434,6 @@ static bool __kmp_taskgraph_replay_supported(kmp_taskgraph_region_t *region) {
   case TASKGRAPH_REGION_NODE:
     return !region->mutexset;
   case TASKGRAPH_REGION_PARALLEL:
-    if (region->reduce_input)
-      return false;
-    KMP_FALLTHROUGH();
   case TASKGRAPH_REGION_SEQUENTIAL:
   case TASKGRAPH_REGION_EXCLUSIVE:
   case TASKGRAPH_REGION_IRREDUCIBLE:
