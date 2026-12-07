@@ -13483,7 +13483,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       } else if (ShuffleOrOp == Instruction::SIToFP ||
                  ShuffleOrOp == Instruction::UIToFP) {
         unsigned NumSignBits =
-            computeNumSignBits(VL0->getOperand(0), *DL, AC, nullptr, DT);
+            computeNumSignBits(VL0->getOperand(0), SimplifyQuery(*DL, DT, AC));
         if (auto *OpI = dyn_cast<Instruction>(VL0->getOperand(0))) {
           APInt Mask = DB->getDemandedBits(OpI);
           NumSignBits = std::max(NumSignBits, Mask.countl_zero());
@@ -13538,12 +13538,12 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       buildTreeRec(Operands.back(), Depth, {TE, 1});
       if (ShuffleOrOp == Instruction::ICmp) {
         unsigned NumSignBits0 =
-            computeNumSignBits(VL0->getOperand(0), *DL, AC, nullptr, DT);
+            computeNumSignBits(VL0->getOperand(0), SimplifyQuery(*DL, DT, AC));
         if (NumSignBits0 * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(0)->getType()))
           Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
         unsigned NumSignBits1 =
-            computeNumSignBits(VL0->getOperand(1), *DL, AC, nullptr, DT);
+            computeNumSignBits(VL0->getOperand(1), SimplifyQuery(*DL, DT, AC));
         if (NumSignBits1 * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(1)->getType()))
           Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 1)->Idx);
@@ -16027,7 +16027,8 @@ void BoUpSLP::transformNodes() {
       // loads from the block of the user node, if the wide load there may
       // cover them.
       BasicBlock *UserBB =
-          E.UserTreeIndex && E.UserTreeIndex.UserTE->hasState()
+          Opts.slp_copyable_elements && E.UserTreeIndex &&
+                  E.UserTreeIndex.UserTE->hasState()
               ? E.UserTreeIndex.UserTE->getMainOp()->getParent()
               : nullptr;
       for (Value *V : E.Scalars) {
@@ -23391,29 +23392,29 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
                                  MaskVecTy, DemandedElts, /*Insert=*/true,
                                  /*Extract=*/false, CostKind);
-    const TreeEntry *BestEntry = nullptr;
-    auto MaskSlice = MutableArrayRef(Mask).slice(MaskBase, VL.size());
+    std::optional<unsigned> BestEntry;
     if (FirstShuffleCost < ShuffleCost) {
-      for (int &Idx : MaskSlice)
-        if (Idx >= static_cast<int>(VF))
-          Idx = PoisonMaskElem;
-      BestEntry = Entries.front();
+      BestEntry = 0;
       ShuffleCost = FirstShuffleCost;
     }
     if (SecondShuffleCost < ShuffleCost) {
-      for (int &Idx : MaskSlice) {
-        if (Idx < static_cast<int>(VF))
-          Idx = PoisonMaskElem;
-        else
-          Idx -= VF;
-      }
-      BestEntry = Entries[1];
+      BestEntry = 1;
       ShuffleCost = SecondShuffleCost;
     }
     if (BuildVectorCost >= ShuffleCost) {
       if (BestEntry) {
+        // Keep only the lanes of the best entry, the other lanes are inserted.
+        for (int &Idx : MutableArrayRef(Mask).slice(MaskBase, VL.size())) {
+          if (Idx == PoisonMaskElem)
+            continue;
+          if ((Idx >= static_cast<int>(VF)) != (*BestEntry == 1))
+            Idx = PoisonMaskElem;
+          else if (*BestEntry == 1)
+            Idx -= VF;
+        }
+        const TreeEntry *Entry = Entries[*BestEntry];
         Entries.clear();
-        Entries.push_back(BestEntry);
+        Entries.push_back(Entry);
       }
       return Entries.size() > 1 ? TargetTransformInfo::SK_PermuteTwoSrc
                                 : TargetTransformInfo::SK_PermuteSingleSrc;
@@ -27169,12 +27170,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Value *Src = vectorizeOperand(E, 0);
         SmallVector<int> ThisMask(calculateShufflevectorMask(E->Scalars));
         if (auto *SVSrc = dyn_cast<ShuffleVectorInst>(Src)) {
-          SmallVector<int> NewMask(ThisMask.size());
-          transform(ThisMask, NewMask.begin(), [&SVSrc](int Mask) {
-            return SVSrc->getShuffleMask()[Mask];
-          });
+          for (int &Mask : ThisMask)
+            if (Mask != PoisonMaskElem)
+              Mask = SVSrc->getMaskValue(Mask);
           V = Builder.CreateShuffleVector(SVSrc->getOperand(0),
-                                          SVSrc->getOperand(1), NewMask);
+                                          SVSrc->getOperand(1), ThisMask);
         } else {
           V = Builder.CreateShuffleVector(Src, ThisMask);
         }
@@ -30742,7 +30742,7 @@ bool BoUpSLP::collectValuesToDemote(
       if (MaskedValueIsZero(V, Mask, SimplifyQuery(*DL)))
         return true;
     }
-    unsigned NumSignBits = computeNumSignBits(V, *DL, AC, nullptr, DT);
+    unsigned NumSignBits = computeNumSignBits(V, SimplifyQuery(*DL, DT, AC));
     unsigned BitWidth1 = OrigBitWidth - NumSignBits;
     if (IsSignedNode)
       ++BitWidth1;
@@ -31015,12 +31015,13 @@ bool BoUpSLP::collectValuesToDemote(
           return true;
         unsigned ShiftedBits = OrigBitWidth - BitWidth;
         if (E.isCopyableElement(V))
-          return ShiftedBits < computeNumSignBits(V, *DL, AC, nullptr, DT);
+          return ShiftedBits <
+                 computeNumSignBits(V, SimplifyQuery(*DL, DT, AC));
         auto *I = cast<Instruction>(V);
         KnownBits AmtKnownBits = computeKnownBits(I->getOperand(1), *DL);
         return AmtKnownBits.getMaxValue().ult(BitWidth) &&
-               ShiftedBits <
-                   computeNumSignBits(I->getOperand(0), *DL, AC, nullptr, DT);
+               ShiftedBits < computeNumSignBits(I->getOperand(0),
+                                                SimplifyQuery(*DL, DT, AC));
       });
     };
     return TryProcessInstruction(BitWidth, GetOperandEntries(), AShrChecker);
@@ -31086,7 +31087,8 @@ bool BoUpSLP::collectValuesToDemote(
         unsigned SignBits = OrigBitWidth - BitWidth;
         APInt Mask = APInt::getBitsSetFrom(OrigBitWidth, BitWidth - 1);
         auto CheckOp = [&](Value *Op) {
-          unsigned OpSignBits = computeNumSignBits(Op, *DL, AC, nullptr, DT);
+          unsigned OpSignBits =
+              computeNumSignBits(Op, SimplifyQuery(*DL, DT, AC));
           return SignBits <= OpSignBits &&
                  ((SignBits != OpSignBits &&
                    !isKnownNonNegative(Op, SimplifyQuery(*DL))) ||
@@ -31109,7 +31111,7 @@ bool BoUpSLP::collectValuesToDemote(
         unsigned SignBits = OrigBitWidth - BitWidth;
         APInt Mask = APInt::getBitsSetFrom(OrigBitWidth, BitWidth - 1);
         unsigned Op0SignBits =
-            computeNumSignBits(I->getOperand(0), *DL, AC, nullptr, DT);
+            computeNumSignBits(I->getOperand(0), SimplifyQuery(*DL, DT, AC));
         return SignBits <= Op0SignBits &&
                ((SignBits != Op0SignBits &&
                  !isKnownNonNegative(I->getOperand(0), SimplifyQuery(*DL))) ||
@@ -31316,7 +31318,8 @@ void BoUpSLP::computeMinimumValueSizes() {
         if (BitWidth2 <= MaxBitWidth)
           continue;
       }
-      unsigned NumSignBits = computeNumSignBits(Root, *DL, AC, nullptr, DT);
+      unsigned NumSignBits =
+          computeNumSignBits(Root, SimplifyQuery(*DL, DT, AC));
       TypeSize NumTypeBits =
           DL->getTypeSizeInBits(Root->getType()->getScalarType());
       unsigned BitWidth1 = NumTypeBits - NumSignBits;
@@ -31406,7 +31409,8 @@ void BoUpSLP::computeMinimumValueSizes() {
       for (Value *V : make_filter_range(Candidate.UserIgnoreSet, [](Value *V) {
              return !isa<PoisonValue>(V);
            })) {
-        unsigned NumSignBits = computeNumSignBits(V, *DL, AC, nullptr, DT);
+        unsigned NumSignBits =
+            computeNumSignBits(V, SimplifyQuery(*DL, DT, AC));
         TypeSize NumTypeBits = DL->getTypeSizeInBits(V->getType());
         unsigned BitWidth1 = NumTypeBits - NumSignBits;
         if (!isKnownNonNegative(V, SimplifyQuery(*DL)))
@@ -36834,8 +36838,6 @@ private:
         case RecurKind::FindLast:
         case RecurKind::FMaxNum:
         case RecurKind::FMinNum:
-        case RecurKind::FMaxSelectNoFMF:
-        case RecurKind::FMinSelectNoFMF:
         case RecurKind::FMaximumNum:
         case RecurKind::FMinimumNum:
         case RecurKind::None:
@@ -37053,8 +37055,6 @@ private:
     case RecurKind::FindLast:
     case RecurKind::FMaxNum:
     case RecurKind::FMinNum:
-    case RecurKind::FMaxSelectNoFMF:
-    case RecurKind::FMinSelectNoFMF:
     case RecurKind::FMaximumNum:
     case RecurKind::FMinimumNum:
     case RecurKind::None:
@@ -37165,8 +37165,6 @@ private:
     case RecurKind::FindLast:
     case RecurKind::FMaxNum:
     case RecurKind::FMinNum:
-    case RecurKind::FMaxSelectNoFMF:
-    case RecurKind::FMinSelectNoFMF:
     case RecurKind::FMaximumNum:
     case RecurKind::FMinimumNum:
     case RecurKind::None:

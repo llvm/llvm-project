@@ -129,10 +129,10 @@ LoongArchTargetMachine::getSubtargetImpl(const Function &F) const {
   std::string FS =
       FSAttr.isValid() ? FSAttr.getValueAsString().str() : TargetFS;
 
-  std::string Key = CPU + TuneCPU + FS;
+  StringRef ABIName = getTargetABIName(*F.getParent());
+  std::string Key = CPU + TuneCPU + FS + ABIName.str();
   auto &I = SubtargetMap[Key];
   if (!I) {
-    StringRef ABIName = getTargetABIName(*F.getParent());
     I = std::make_unique<LoongArchSubtarget>(TargetTriple, CPU, TuneCPU, FS,
                                              ABIName, *this);
   }

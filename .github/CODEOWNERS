@@ -101,8 +101,6 @@
 /mlir/**/InferIntRangeInterfaceImpls.cpp @krzysz00
 /mlir/**/InferIntDivisibilityOpInterfaceImpl.cpp @krzysz00
 /mlir/lib/Analysis/DataFlow/IntegerDivisibilityAnalysis.cpp @krzysz00
-/mlir/lib/Dialect/Arith/Transforms/IntRangeOptimizations.cpp @krzysz00
-/mlir/lib/Dialect/Arith/Transforms/UnsignedWhenEquivalent.cpp @krzysz00
 
 # AMDGPU and ROCDL dialects in MLIR.
 /mlir/include/mlir/Dialect/AMDGPU @krzysz00 @kuhar
@@ -122,8 +120,6 @@
 /mlir/lib/Conversion/*XeGPU* @charithaintc @Jianhui-Li
 /mlir/include/mlir/Dialect/XeGPU/Transforms @charithaintc @Jianhui-Li
 /mlir/lib/Dialect/XeGPU/Transforms @charithaintc @Jianhui-Li
-/mlir/include/mlir/Dialect/XeGPU/TransformOps @charithaintc @Jianhui-Li @tkarna
-/mlir/lib/Dialect/XeGPU/TransformOps @charithaintc @Jianhui-Li @tkarna
 /mlir/include/mlir/Dialect/LLVMIR/XeVM* @silee2 @akroviakov
 /mlir/lib/Dialect/LLVMIR/IR/XeVM @silee2 @akroviakov
 /mlir/lib/Conversion/*XeVM* @silee2 @akroviakov
@@ -147,9 +143,6 @@
 /mlir/lib/Dialect/Linalg/Transforms/DataLayoutPropagation.cpp
 /mlir/lib/Dialect/Linalg/Transforms/Transforms.cpp @dcaballe
 /mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-space @dcaballe @FedericoBruzzone @Groverkss
-
-# MemRef Dialect in MLIR.
-/mlir/lib/Dialect/MemRef/Transforms/EmulateNarrowType.cpp @MaheshRavishankar
 
 # SCF parallel loop fusion in MLIR.
 /mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84
@@ -175,10 +168,6 @@
 
 # Presburger library in MLIR
 /mlir/**/*Presburger* @Groverkss @Superty
-
-# Tensor Dialect in MLIR.
-/mlir/lib/Dialect/Tensor/IR/TensorTilingInterfaceImpl.cpp
-/mlir/lib/Dialect/Tensor/Transforms/*
 
 # Transform Dialect in MLIR.
 /mlir/include/mlir/Dialect/Transform/* @ftynse @nicolasvasilache @rolfmorel

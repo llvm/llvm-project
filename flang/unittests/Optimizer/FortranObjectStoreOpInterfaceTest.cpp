@@ -9,19 +9,30 @@
 #include "gtest/gtest.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
+#include "flang/Optimizer/Dialect/FIRDialect.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
+#include "flang/Optimizer/OpenACC/Support/RegisterOpenACCExtensions.h"
 #include "flang/Optimizer/Support/InitFIR.h"
 
 namespace {
 
 struct FortranObjectStoreOpInterfaceTest : public testing::Test {
   void SetUp() override {
+    mlir::DialectRegistry registry;
+    fir::registerLLVMFortranObjectStoreExternalModels(registry);
+    fir::registerMemRefFortranObjectExternalModels(registry);
+    fir::acc::registerOpenACCExtensions(registry);
+    context.appendDialectRegistry(registry);
     fir::support::loadDialects(context);
+    context.loadDialect<mlir::memref::MemRefDialect>();
     module = mlir::ModuleOp::create(mlir::UnknownLoc::get(&context));
   }
 
@@ -43,6 +54,8 @@ struct FortranObjectStoreOpInterfaceTest : public testing::Test {
 
   mlir::Type i32() { return mlir::IntegerType::get(&context, 32); }
   mlir::Type i1() { return mlir::IntegerType::get(&context, 1); }
+  mlir::Type i64() { return mlir::IntegerType::get(&context, 64); }
+  mlir::Type llvmPtr() { return mlir::LLVM::LLVMPointerType::get(&context); }
   mlir::Type arrayRef() {
     return fir::ReferenceType::get(fir::SequenceType::get({10}, i32()));
   }
@@ -484,6 +497,104 @@ TEST_F(FortranObjectStoreOpInterfaceTest, DataTransferDescriptorsInMemory) {
       &transfer.getDstMutable());
   expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr,
       &transfer.getDstMutable());
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, LLVMMemmove) {
+  // llvm.intr.memmove writes the contents of %src through %dst, not the
+  // address %src.
+  //
+  //   "llvm.intr.memmove"(%dst, %src, %len) <{isVolatile = false}>
+  //       : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  //   {Operand | Contents, %src} -> {%dst}
+  mlir::Block *entry = addFunc("llvm_memmove", {llvmPtr(), llvmPtr(), i64()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  auto copy = mlir::LLVM::MemmoveOp::create(builder, module->getLoc(),
+      entry->getArgument(0), entry->getArgument(1), entry->getArgument(2),
+      /*isVolatile=*/false);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(copy);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &copy.getSrcMutable(), &copy.getDstMutable());
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, MemRefStore) {
+  // memref.store writes the value of %v into %m.
+  //
+  //   memref.store %v, %m[] : memref<i32>
+  //   {Operand, %v} -> {%m}
+  mlir::Block *entry =
+      addFunc("memref_store", {i32(), mlir::MemRefType::get({}, i32())});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  auto store = mlir::memref::StoreOp::create(
+      builder, module->getLoc(), entry->getArgument(0), entry->getArgument(1));
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(store);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0], fir::StoredSourceKind::Operand,
+      &store.getValueMutable(), &store.getMemrefMutable());
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, MemRefLoad) {
+  // memref.load reads its result from the memory at %m, and stores nothing.
+  //
+  //   %v = memref.load %m[] : memref<i32>
+  mlir::Block *entry =
+      addFunc("memref_load", {mlir::MemRefType::get({}, i32())});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  auto load = mlir::memref::LoadOp::create(
+      builder, module->getLoc(), entry->getArgument(0), mlir::ValueRange{});
+
+  auto iface =
+      mlir::dyn_cast<fir::FortranObjectLoadOpInterface>(load.getOperation());
+  ASSERT_TRUE(iface);
+  EXPECT_EQ(iface.getLoadSource(load->getOpResult(0)), entry->getArgument(0));
+  EXPECT_FALSE(
+      mlir::isa<fir::FortranObjectStoreOpInterface>(load.getOperation()));
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, ReductionCombine) {
+  // acc.reduction_combine writes into %dest a value computed from the
+  // contents of %src and %dest.
+  //
+  //   acc.reduction_combine %src into %dest <add> : memref<i32>
+  //   {Operand | Contents, %src} -> {%dest}
+  //   {Operand | Contents, %dest} -> {%dest}
+  mlir::Type memrefTy = mlir::MemRefType::get({}, i32());
+  mlir::Block *entry = addFunc("reduction_combine",
+      {memrefTy, memrefTy, allocatableRef(), allocatableRef()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto combine = mlir::acc::ReductionCombineOp::create(builder, loc,
+      /*destMemref=*/entry->getArgument(1),
+      /*srcMemref=*/entry->getArgument(0),
+      mlir::acc::ReductionOperator::AccAdd);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(combine);
+  ASSERT_EQ(stored.size(), 2u);
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &combine.getSrcMemrefMutable(), &combine.getDestMemrefMutable());
+  expectStored(stored[1],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &combine.getDestMemrefMutable(), &combine.getDestMemrefMutable());
+
+  // The data of a descriptor in memory is two dereferences of its address.
+  //
+  //   acc.reduction_combine %srcBox into %destBox <add>
+  //       : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+  //   {Unknown} -> {%destBox}
+  //   {Unknown} -> {%destBox}
+  auto boxCombine = mlir::acc::ReductionCombineOp::create(builder, loc,
+      /*destMemref=*/entry->getArgument(3),
+      /*srcMemref=*/entry->getArgument(2),
+      mlir::acc::ReductionOperator::AccAdd);
+  stored = getStoredValues(boxCombine);
+  ASSERT_EQ(stored.size(), 2u);
+  for (const fir::StoredValue &value : stored)
+    expectStored(value, fir::StoredSourceKind::Unknown, nullptr,
+        &boxCombine.getDestMemrefMutable());
 }
 
 } // namespace
