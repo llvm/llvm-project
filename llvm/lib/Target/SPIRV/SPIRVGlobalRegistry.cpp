@@ -2414,7 +2414,6 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVEncodedFloatType(
   SPIRVTypeInst IntScalarType = getScalarOrVectorComponentType(IntType);
   assert(IntScalarType && IntScalarType->getOpcode() == SPIRV::OpTypeInt &&
          "Expected an integer scalar or vector type");
-  assert(Encoding <= 0xFFFF && "Encoding does not fit the type key");
   unsigned BitWidth = IntScalarType->getOperand(1).getImm();
   MachineBasicBlock &DepMBB = I.getMF()->front();
   MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
