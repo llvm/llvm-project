@@ -556,16 +556,25 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
   // definitions to ensure we associate derived classes with base classes
   // defined in headers but with a strong definition only in a shared
   // library.
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  if (!vtable.isDeclarationForLinker() ||
+      cgm.getCodeGenOpts().WholeProgramVTables ||
+      cgm.getCodeGenOpts().DevirtualizeSpeculatively) {
+    cgm.emitVTableTypeMetadata(rd, vtable, vtLayout);
+    // Keep available_externally vtables alive for whole program analysis.
+    if (vtable.isDeclarationForLinker()) {
+      assert(cgm.getCodeGenOpts().WholeProgramVTables ||
+             cgm.getCodeGenOpts().DevirtualizeSpeculatively);
+      cgm.addCompilerUsedGlobal(vtable);
+    }
+  }
   if (cgm.getCodeGenOpts().WholeProgramVTables) {
     cgm.errorNYI(rd->getSourceRange(),
                  "emitVTableDefinitions: WholeProgramVTables");
   }
 
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    cgm.errorNYI(rd->getSourceRange(), "vtableRelativeLayout");
-  }
+  if (cgm.getLangOpts().RelativeCXXABIVTables &&
+      cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress))
+    cgm.errorNYI(rd->getSourceRange(), "relative vtables with hwasan");
 }
 
 mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
@@ -738,6 +747,7 @@ const char *vTableClassNameForType(const CIRGenModule &cgm, const Type *ty) {
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::Atomic:
   // FIXME: GCC treats block pointers as fundamental types?!
@@ -863,12 +873,18 @@ CIRGenItaniumRTTIBuilder::getAddrOfTypeName(mlir::Location loc, QualType ty,
   llvm::raw_svector_ostream out(name);
   cgm.getCXXABI().getMangleContext().mangleCXXRTTIName(ty, out);
 
-  // We know that the mangled name of the type starts at index 4 of the
-  // mangled name of the typename, so we can just index into it in order to
-  // get the mangled name of the type.
+  // RTTI type-name symbol has form "_ZTS<mangled-string>". The string stored in
+  // type_info object excludes the "_ZTS" prefix. So we skip past the first 4
+  // characters. For types that do not have externally visible Clang/C++
+  // linkage, '*' is prepended to the type-name string so that within libstdc++
+  // RTTI names compare correctly via strcmp across translation units. Linkage
+  // of the type name is used, not the LLVM linkage of the typeinfo.
+  SmallString<256> typeName;
+  if (!isExternallyVisible(ty->getLinkage()))
+    typeName += '*';
+  typeName += StringRef(name).substr(4);
   mlir::Attribute init = builder.getString(
-      name.substr(4), cgm.convertType(cgm.getASTContext().CharTy),
-      std::nullopt);
+      typeName, cgm.convertType(cgm.getASTContext().CharTy), std::nullopt);
 
   CharUnits align =
       cgm.getASTContext().getTypeAlignInChars(cgm.getASTContext().CharTy);
@@ -1210,6 +1226,7 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::BlockPointer:
     // Itanium C++ ABI 2.9.5p4:
@@ -1828,6 +1845,8 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
 static Address emitDynamicCastToVoid(CIRGenFunction &cgf, mlir::Location loc,
                                      QualType srcRecordTy, Address src) {
   mlir::Value ptr = cgf.getBuilder().createDynCastToVoid(loc, src.getPointer());
+  cgf.decorateOperationWithTBAA(ptr.getDefiningOp<cir::DynamicCastOp>(),
+                                cgf.cgm.getTBAAVTablePtrAccessInfo());
   return Address{ptr, src.getAlignment()};
 }
 
@@ -1847,6 +1866,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   // Find an offset within `destDecl` where a `srcDecl` instance and its vptr
   // might appear.
   std::optional<CharUnits> offset;
+  bool castToMostDerived = false;
   for (const CXXBasePath &path : paths) {
     // dynamic_cast only finds public inheritance paths.
     if (path.Access != AS_public)
@@ -1880,6 +1900,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
       src = emitDynamicCastToVoid(cgf, loc, srcRecordTy, src);
       srcDecl = destDecl;
       offset = CharUnits::Zero();
+      castToMostDerived = true;
       break;
     }
   }
@@ -1915,10 +1936,11 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   mlir::Type vptrPtrTy = builder.getPointerTo(vptrTy);
   Address srcVPtrPtr(builder.createBitcast(src.getPointer(), vptrPtrTy),
                      src.getAlignment());
-  mlir::Value srcVPtr = builder.createLoad(loc, srcVPtrPtr);
-
-  // TODO(cir): decorate SrcVPtr with TBAA info.
-  assert(!cir::MissingFeatures::opTBAA());
+  cir::LoadOp srcVPtr = builder.createLoad(loc, srcVPtrPtr);
+  // Classic CodeGen only tags the load when it goes through GetVTablePtr.
+  if (!castToMostDerived)
+    cgf.decorateOperationWithTBAA(srcVPtr,
+                                  cgf.cgm.getTBAAVTablePtrAccessInfo());
 
   mlir::Value success =
       builder.createCompare(loc, cir::CmpOpKind::eq, srcVPtr, expectedVPtr);
@@ -2038,18 +2060,7 @@ CIRGenItaniumCXXABI::buildVirtualMethodAttr(cir::MethodType methodTy,
   assert(md->isVirtual() && "only deal with virtual member functions");
 
   uint64_t index = cgm.getItaniumVTableContext().getMethodVTableIndex(md);
-  uint64_t vtableOffset;
-  if (cgm.getLangOpts().RelativeCXXABIVTables) {
-    // Multiply by 4-byte relative offsets.
-    vtableOffset = index * 4;
-  } else {
-    const ASTContext &astContext = cgm.getASTContext();
-    CharUnits pointerWidth = astContext.toCharUnitsFromBits(
-        astContext.getTargetInfo().getPointerWidth(LangAS::Default));
-    vtableOffset = index * pointerWidth.getQuantity();
-  }
-
-  return cir::MethodAttr::get(methodTy, vtableOffset);
+  return cir::MethodAttr::get(methodTy, index);
 }
 /// The Itanium ABI always places an offset to the complete object
 /// at entry -2 in the vtable.
@@ -2150,7 +2161,7 @@ bool CIRGenItaniumCXXABI::hasAnyUnusedVirtualInlineFunction(
 
     StringRef name = cgm.getMangledName(
         vtableComponent.getGlobalDecl(/*HasVectorDeletingDtors=*/false));
-    auto entry = dyn_cast_or_null<cir::GlobalOp>(cgm.getGlobalValue(name));
+    cir::FuncOp entry = cgm.lookupFuncOp(name);
     // This checks if virtual inline function has already been emitted.
     // Note that it is possible that this inline function would be emitted
     // after trying to emit vtable speculatively. Because of this we do

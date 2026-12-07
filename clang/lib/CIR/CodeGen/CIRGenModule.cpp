@@ -16,7 +16,7 @@
 #include "CIRGenConstantEmitter.h"
 #include "CIRGenFunction.h"
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/OpenMP/Utils/Utils.h"
 #include "mlir/IR/SymbolTable.h"
 #include "clang/AST/ASTContext.h"
@@ -54,8 +54,6 @@
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/Verifier.h"
-
-#include <algorithm>
 
 using namespace clang;
 using namespace clang::CIRGen;
@@ -123,6 +121,7 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   doubleTy = cir::DoubleType::get(&getMLIRContext());
   fP80Ty = cir::FP80Type::get(&getMLIRContext());
   fP128Ty = cir::FP128Type::get(&getMLIRContext());
+  mFloat8Ty = cir::MFloat8Type::get(&getMLIRContext());
 
   allocaInt8PtrTy = cir::PointerType::get(uInt8Ty, cirAllocaAddressSpace);
 
@@ -250,6 +249,14 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   if (langOpts.OpenMP)
     createOpenMPRuntime();
 
+  // Enable TBAA unless it's suppressed.
+  assert(!cir::MissingFeatures::sanitizers());
+  assert(!cir::MissingFeatures::tbaaNewStructPath());
+  if (!codeGenOpts.RelaxedAliasing && codeGenOpts.OptimizationLevel > 0 &&
+      !codeGenOpts.NewStructPathTBAA)
+    tbaa = std::make_unique<CIRGenTBAA>(mlirContext, astContext, getCXXABI(),
+                                        genTypes, codeGenOpts, langOpts);
+
   // Set the module name to be the name of the main file. TranslationUnitDecl
   // often contains invalid source locations and isn't a reliable source for the
   // module location.
@@ -266,6 +273,64 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
 }
 
 CIRGenModule::~CIRGenModule() = default;
+
+cir::TBAATypeDescriptorAttr CIRGenModule::getTBAATypeInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getTypeInfo(qty);
+}
+
+TBAAAccessInfo CIRGenModule::getTBAAAccessInfo(QualType accessType) {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  if (getLangOpts().CUDAIsDevice) {
+    // As CUDA builtin surface/texture types are replaced, skip generating TBAA
+    // access info.
+    if (accessType->isCUDADeviceBuiltinSurfaceType() ||
+        accessType->isCUDADeviceBuiltinTextureType())
+      return TBAAAccessInfo();
+  }
+  return tbaa->getAccessInfo(accessType);
+}
+
+mlir::ArrayAttr CIRGenModule::getTBAAStructInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getTBAAStructInfo(qty);
+}
+
+TBAAAccessInfo CIRGenModule::getTBAAVTablePtrAccessInfo() {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->getVTablePtrAccessInfo();
+}
+
+cir::TBAATypeDescriptorAttr CIRGenModule::getTBAABaseTypeInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getBaseTypeInfo(qty);
+}
+
+cir::TBAATagAttr CIRGenModule::getTBAAAccessTagInfo(TBAAAccessInfo tbaaInfo) {
+  if (!tbaa)
+    return {};
+  return tbaa->getAccessTagInfo(tbaaInfo);
+}
+
+TBAAAccessInfo CIRGenModule::mergeTBAAInfoForCast(TBAAAccessInfo sourceInfo,
+                                                  TBAAAccessInfo targetInfo) {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->mergeTBAAInfoForCast(sourceInfo, targetInfo);
+}
+
+TBAAAccessInfo
+CIRGenModule::mergeTBAAInfoForConditionalOperator(TBAAAccessInfo infoA,
+                                                  TBAAAccessInfo infoB) {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->mergeTBAAInfoForConditionalOperator(infoA, infoB);
+}
 
 void CIRGenModule::setOpenCLVersionAttr(StringRef attrName, unsigned version) {
   getModule()->setAttr(
@@ -302,8 +367,10 @@ CharUnits CIRGenModule::getClassPointerAlignment(const CXXRecordDecl *rd) {
 
 CharUnits CIRGenModule::getNaturalTypeAlignment(QualType t,
                                                 LValueBaseInfo *baseInfo,
+                                                TBAAAccessInfo *tbaaInfo,
                                                 bool forPointeeType) {
-  assert(!cir::MissingFeatures::opTBAA());
+  if (tbaaInfo)
+    *tbaaInfo = getTBAAAccessInfo(t);
 
   // FIXME: This duplicates logic in ASTContext::getTypeAlignIfKnown, but
   // that doesn't return the information we need to compute baseInfo.
@@ -361,10 +428,9 @@ CharUnits CIRGenModule::getNaturalTypeAlignment(QualType t,
   return alignment;
 }
 
-CharUnits
-CIRGenModule::getNaturalPointeeTypeAlignment(QualType t,
-                                             LValueBaseInfo *baseInfo) {
-  return getNaturalTypeAlignment(t->getPointeeType(), baseInfo,
+CharUnits CIRGenModule::getNaturalPointeeTypeAlignment(
+    QualType t, LValueBaseInfo *baseInfo, TBAAAccessInfo *tbaaInfo) {
+  return getNaturalTypeAlignment(t->getPointeeType(), baseInfo, tbaaInfo,
                                  /*forPointeeType=*/true);
 }
 
@@ -1568,8 +1634,7 @@ void CIRGenModule::addUsedGlobal(cir::CIRGlobalValueInterface gv) {
 }
 
 void CIRGenModule::addCompilerUsedGlobal(cir::CIRGlobalValueInterface gv) {
-  assert(!gv.isDeclarationForLinker() &&
-         "Only globals with definition can force usage.");
+  assert(gv.isDefinition() && "Only globals with definition can force usage.");
   llvmCompilerUsed.emplace_back(gv);
 }
 
@@ -4229,6 +4294,10 @@ void CIRGenModule::release() {
   if (getTriple().isAMDGPU() ||
       (getTriple().isSPIRV() && getTriple().getVendor() == llvm::Triple::AMD))
     emitAMDGPUMetadata();
+
+  if (tbaa)
+    getModule()->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
+                         tbaa->getErrnoAccessTag());
 
   if (getLangOpts().HIP) {
     // Emit a unique ID so that host and device binaries from the same

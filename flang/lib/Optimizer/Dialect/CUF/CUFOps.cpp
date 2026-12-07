@@ -15,7 +15,7 @@
 #include "flang/Optimizer/Dialect/FIRAttr.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -130,6 +130,25 @@ llvm::LogicalResult cuf::DataTransferOp::verify() {
          << "expect src and dst to be references or descriptors or src to "
             "be a constant: "
          << srcTy << " - " << dstTy;
+}
+
+void cuf::DataTransferOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  mlir::OpOperand &dst = getDstMutable();
+  stored.push_back(
+      {fir::getDataSource(getSrcMutable()), {fir::StoreLocation{&dst}}});
+  // A transfer to an unallocated descriptor allocates its data, and a
+  // transfer of a derived type may allocate its allocatable components. The
+  // descriptor of a destination value is in memory that no operand
+  // identifies, e.g. the memory that the value is loaded from.
+  mlir::Type dstTy = getDst().getType();
+  if (mlir::isa<fir::BaseBoxType>(dstTy))
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{}}});
+  else if (fir::isBoxAddress(dstTy) ||
+           mlir::isa<fir::RecordType>(fir::unwrapAllRefAndSeqType(dstTy)))
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{&dst}}});
 }
 
 //===----------------------------------------------------------------------===//
