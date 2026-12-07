@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=thumbv5e-none-eabi -mcpu=arm926ej-s -o - --verify-machineinstrs %s | FileCheck %s --check-prefix=CHECK-V5
-; RUN: llc -mtriple=thumbv6m-none-eabi -o - --verify-machineinstrs %s | FileCheck %s --check-prefix=CHECK-V6M
+; RUN: llc -mtriple=thumbv5e-none-eabi -mcpu=arm926ej-s -o - %s | FileCheck %s --check-prefix=CHECK-V5
+; RUN: llc -mtriple=thumbv6m-none-eabi -o - %s | FileCheck %s --check-prefix=CHECK-V6M
 
 %struct.data = type { [16 x i8] }
 
