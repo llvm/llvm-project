@@ -411,6 +411,10 @@ public:
     return Pack;
   }
 
+  /// Packs values in \p ToPack and returns the packed value.
+  LLVM_ABI static Value *createPack(BndlRef<Value *> ToPack, BasicBlock *UserBB,
+                                    const InstrMaps &IMaps);
+
   /// Emits the necessary instruction sequence to extract element of type \p
   /// ExtrTy at \p Lane from \p FromVec. Emits instructions before \p WhereIt.
   /// Returns the extracted value.
