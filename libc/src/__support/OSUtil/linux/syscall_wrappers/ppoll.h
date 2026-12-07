@@ -40,20 +40,24 @@ LIBC_INLINE ErrorOr<int> ppoll(struct pollfd *fds, nfds_t nfds,
   // signals. NSIG is the signal count, so NSIG / 8 gives the byte size.
   const size_t SIGSETSIZE = NSIG / 8;
 
-  // No syscall matches our timespec unless one of the branches below runs.
-  ErrorOr<int> ret = Error(ENOSYS);
-#if defined(SYS_ppoll_time64)
-  if constexpr (sizeof(time_t) == sizeof(int64_t))
-    ret = syscall_checked<int>(SYS_ppoll_time64, fds, nfds, tmo_p, sigmask,
-                               SIGSETSIZE);
-#elif defined(SYS_ppoll)
-  if constexpr (sizeof(time_t) == sizeof(long))
-    ret = syscall_checked<int>(SYS_ppoll, fds, nfds, tmo_p, sigmask,
-                               SIGSETSIZE);
-#else
+#if !defined(SYS_ppoll) && !defined(SYS_ppoll_time64)
 #error "ppoll and ppoll_time64 syscalls not available."
 #endif
-  return ret;
+
+  // Both syscalls can exist (e.g. arm32), so pick by timespec layout and fall
+  // through to the next one when it does not match.
+#if defined(SYS_ppoll_time64)
+  if constexpr (sizeof(time_t) == sizeof(int64_t))
+    return syscall_checked<int>(SYS_ppoll_time64, fds, nfds, tmo_p, sigmask,
+                                SIGSETSIZE);
+#endif
+#if defined(SYS_ppoll)
+  if constexpr (sizeof(time_t) == sizeof(long))
+    return syscall_checked<int>(SYS_ppoll, fds, nfds, tmo_p, sigmask,
+                                SIGSETSIZE);
+#endif
+  // No syscall matches our timespec.
+  return Error(ENOSYS);
 }
 
 } // namespace linux_syscalls
