@@ -3245,7 +3245,7 @@ CodeGenModule::getMostBaseClasses(const CXXRecordDecl *RD) {
 namespace {
 /// Finds whether the template arguments of a function template instantiation,
 /// or of the class and function templates it is nested in, name an entity
-/// (class, enum, lambda closure type, function or template) declared in the
+/// (class, enum, lambda closure type, function or template) defined in the
 /// main source file. Such an instantiation (ignoring unusual setups, and ODR
 /// equivalent definitions in multiple main files) can't be referenced or
 /// emitted by any other translation unit.
@@ -3254,7 +3254,22 @@ class MainFileTemplateArgFinder {
   // Bound the walk over deeply nested template arguments.
   unsigned Budget = 128;
 
+  // Whether D is defined in the main file. A declaration alone (e.g.
+  // `struct Impl;` or `int f();`) doesn't count: the entity is defined
+  // elsewhere, and that translation unit can emit the same instantiations.
+  // A header declaring it first is fine, e.g. in the pimpl idiom other
+  // translation units see the class incomplete, so instantiations that need
+  // it complete (e.g. the destructor of std::unique_ptr<Impl>) are emitted
+  // only here.
   bool inMainFile(const Decl *D) {
+    if (const auto *TD = dyn_cast_if_present<TemplateDecl>(D))
+      D = TD->getTemplatedDecl();
+    if (const auto *TD = dyn_cast_if_present<TagDecl>(D))
+      D = TD->getDefinition();
+    else if (const auto *FD = dyn_cast_if_present<FunctionDecl>(D))
+      D = FD->getDefinition();
+    else if (const auto *VD = dyn_cast_if_present<VarDecl>(D))
+      D = VD->getDefinition();
     return D && SM.isInMainFile(D->getLocation());
   }
 
@@ -3309,7 +3324,10 @@ class MainFileTemplateArgFinder {
     for (const DeclContext *DC = dyn_cast<DeclContext>(D); DC;
          DC = DC->getParent()) {
       if (const auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(DC)) {
-        if (visitArgs(CTSD->getTemplateArgs().asArray()))
+        // A specialization of a main-file class template, even one that isn't
+        // instantiated (e.g. `LocalBox<int> *`).
+        if (inMainFile(CTSD->getSpecializedTemplate()) ||
+            visitArgs(CTSD->getTemplateArgs().asArray()))
           return true;
       } else if (const auto *FD = dyn_cast<FunctionDecl>(DC)) {
         if (const TemplateArgumentList *Args =

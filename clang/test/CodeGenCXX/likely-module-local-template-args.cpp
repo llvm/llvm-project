@@ -23,6 +23,8 @@ template <class T> struct HdrBox {
   };
 };
 template <class T> struct HdrWrap {};
+struct HdrDeclared; // forward declare
+int hdr_declared_fn(); // forward declare
 
 //--- main.cpp
 #include "hdr.h"
@@ -35,16 +37,19 @@ template <class T> struct LocalBox { T t; };
 int local_fn() { return 1; }
 // CHECK: define {{.*}} @_Z8local_fnv() #[[OFF:[0-9]+]]
 
-// An inline function defined in main.cpp is marked regardless of template
-// arguments, and so is a header template instantiated with its lambda.
-inline int main_inline() { return hdr_call([] { return 2; }); }
-int test_lambda() { return main_inline(); }
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z11main_inlinev() #[[ON:[0-9]+]]
-// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_callIZ11main_inlinevEUlvE_EiT_({{.*}}) #[[ON]]
+// === (1) defined in main.cpp ===
 
-// Templates defined in hdr.h, instantiated with an entity from main.cpp, are
-// marked. The same templates instantiated with only header and builtin
-// arguments are not.
+// An inline function defined in main.cpp is marked.
+inline int main_inline() { return 1; }
+int test_inline() { return main_inline(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z11main_inlinev() #[[ON:[0-9]+]]
+
+// === (2) defined in hdr.h, instantiated with an entity from main.cpp ===
+
+// A lambda closure type (in an inline function, otherwise it's already internal linkage).
+inline int with_lambda() { return hdr_call([] { return 2; }); }
+int test_lambda() { return with_lambda(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z8hdr_callIZ11with_lambdavEUlvE_EiT_({{.*}}) #[[ON]]
 
 // A class type.
 int test_class() { return hdr_size(Local()) + hdr_size(HdrStruct()); }
@@ -122,6 +127,33 @@ int test_nested_class() {
 }
 // CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxI5LocalE5Inner1fEv({{.*}}) #[[ON]]
 // CHECK-DAG: define linkonce_odr {{.*}} @_ZN6HdrBoxIiE5Inner1fEv({{.*}}) #[[OFF]]
+
+// === (3) forward-declared in hdr.h ===
+
+// Declared but not defined in main.cpp -> no hint.
+struct Fwd;
+int fwd_fn();
+int test_fwd() { return hdr_ty<Fwd *>() + hdr_callp<fwd_fn>(); }
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIP3FwdEiv() #[[OFF]]
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z9hdr_callpIXadL_Z6fwd_fnvEEEiv() #[[OFF]]
+
+// Declared in hdr.h, defined in main.cpp -> hint.
+struct HdrDeclared {}; // forward declaration from hdr.h
+int hdr_declared_fn() { return 3; } // forward declaration from hdr.h
+int test_hdr_declared() {
+  return hdr_ty<HdrDeclared>() + hdr_callp<hdr_declared_fn>();
+}
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyI11HdrDeclaredEiv() #[[ON]]
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z9hdr_callpIXadL_Z15hdr_declared_fnvEEEiv() #[[ON]]
+
+// Defined after use, or an uninstantiated main.cpp specialization -> hint.
+struct Later;
+int test_defined_later() {
+  return hdr_ty<Later *>() + hdr_ty<LocalBox<char> *>();
+}
+struct Later {};
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIP5LaterEiv() #[[ON]]
+// CHECK-DAG: define linkonce_odr {{.*}} @_Z6hdr_tyIP8LocalBoxIcEEiv() #[[ON]]
 
 // CHECK: attributes #[[OFF]] = {
 // CHECK-NOT: likely_module_local
