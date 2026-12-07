@@ -111,6 +111,9 @@ exit:
   ret void
 }
 
+; short (*a)[2]; int *b;
+; for (long i = 0; i < n; i++)
+;   b[i] = a[i][1] * 3;
 define void @steps_match_but_different_access_sizes_1(ptr %a, ptr %b, i64 %n) {
 ; CHECK-LABEL: define void @steps_match_but_different_access_sizes_1(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) {
@@ -151,6 +154,9 @@ exit:
 
 ; Same as @steps_match_but_different_access_sizes_1, but with source and sink
 ; accesses flipped.
+;
+; for (long i = 0; i < n; i++)
+;   a[i][1] = b[i] * 3;
 define void @steps_match_but_different_access_sizes_2(ptr %a, ptr %b, i64 %n) {
 ; CHECK-LABEL: define void @steps_match_but_different_access_sizes_2(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) {
@@ -189,6 +195,11 @@ exit:
   ret void
 }
 
+; int (*dst1)[2]; long *src1, *src2, *dst2;
+; for (long i = 0; i < n; i++) {
+;   dst1[i][0] = src1[i];
+;   dst2[i] = src1[i] + src2[i];
+; }
 define void @steps_match_two_loadstores_different_access_sizes(ptr %src.1, ptr %src.2, ptr %dst.1, ptr %dst.2, i64 %n) {
 ; CHECK-LABEL: define void @steps_match_two_loadstores_different_access_sizes(
 ; CHECK-SAME: ptr [[SRC_1:%.*]], ptr [[SRC_2:%.*]], ptr [[DST_1:%.*]], ptr [[DST_2:%.*]], i64 [[N:%.*]]) {
@@ -297,6 +308,10 @@ exit:
   ret void
 }
 
+; short (*a)[2]; int *b;
+; for (long j = 0; j < n; j++)
+;   for (long i = 0; i < n; i++)
+;     b[i] = a[i][1];
 define void @nested_loop_steps_match_but_different_access_sizes(ptr %a, ptr %b, i64 %n) {
 ; CHECK-LABEL: define void @nested_loop_steps_match_but_different_access_sizes(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) {
@@ -1087,6 +1102,9 @@ exit:
   ret void
 }
 
+; short (*a)[2]; int *b;
+; for (long i = n - 1; i >= 0; i--)
+;   b[i] = a[i][1] * 3;
 define void @reverse_iteration_diff_check_different_access_sizes(ptr %a, ptr %b, i64 %n) {
 ; CHECK-LABEL: define void @reverse_iteration_diff_check_different_access_sizes(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) {

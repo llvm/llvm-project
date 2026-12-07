@@ -568,7 +568,8 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
   // which is safe in the original order and not caught by a single-direction
   // diff check.
   bool NeedsBidirectionalCheck = SrcSize != SinkSize;
-  // When counting down, the dependence distance needs to be swapped.
+  // When counting down, the dependence distance needs to be swapped. Not needed
+  // for bidirectional checks, which are independent of the step direction.
   if (!NeedsBidirectionalCheck && Step->getValue()->isNegative())
     std::swap(SinkStart, SrcStart);
 
