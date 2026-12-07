@@ -477,8 +477,7 @@ static ABIArgInfo getMVCoerceAndExpand(ArrayRef<MVValue> Values,
   return ABIArgInfo::getCoerceAndExpand(CoerceTy, UnpaddedTy);
 }
 
-/// Classify an aggregate type according to the wasm-multivalue calling
-/// convention defined by WebAssembly/tool-conventions, in phases: flatten
+/// Classify an aggregate type according to the wasm-multivalue, in phases: flatten
 /// the aggregate into its leaf scalar fields, map the fields onto a sequence
 /// of WebAssembly values, apply the positional limits, and build the
 /// coerce-and-expand lowering. A parameter whose classification needs more
