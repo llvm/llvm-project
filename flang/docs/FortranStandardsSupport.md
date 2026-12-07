@@ -30,7 +30,7 @@ implemented difference between the standard flags is that `-std=f2018` will
 disable warnings about `SYSTEM_CLOCK` argument restrictions. These restrictions
 were introduced in F2023 and are not present in F2018.  These warnings are on
 by default and there are other ways to disable them other than using
-`-std=f2018`.  (Namely, `-Wno-strict-system-clock` will disable the only the
+`-std=f2018`.  (Namely, `-Wno-system-clock-strict` will disable the only the
 warnings for violations of the `SYSTEM_CLOCK` argument restrictions.)
 
 ## Fortran 2023
