@@ -378,8 +378,8 @@ void LowerItaniumCXXABI::lowerGetMethod(
                             op.getObject().getType().getAddrSpace());
   mlir::Value thisVoidPtr = cir::CastOp::create(
       locBuilder, thisVoidPtrTy, cir::CastKind::bitcast, loweredObjectPtr);
-  thisArg =
-      cir::PtrStrideOp::create(locBuilder, thisVoidPtrTy, thisVoidPtr, adj);
+  thisArg = cir::PtrStrideOp::create(locBuilder, thisVoidPtrTy, thisVoidPtr,
+                                     adj, /*in_bounds=*/true);
 
   // Load the "ptr" field of the member function pointer and determine if it
   // points to a virtual function.
@@ -400,8 +400,8 @@ void LowerItaniumCXXABI::lowerGetMethod(
   auto buildVirtualCallee = [&](mlir::OpBuilder &b, mlir::Location loc) {
     // Load vtable pointer.
     auto vtablePtrPtr = cir::VTableGetVPtrOp::create(b, loc, thisArg);
-    assert(!cir::MissingFeatures::opTBAA());
-    mlir::Value vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
+    auto vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
+    vtablePtr.setTbaaAttr(op.getTbaaAttr());
 
     // Apply the offset.
     // On ARM64, to reserve extra space in virtual member function pointers,
@@ -778,7 +778,7 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
                           /*alignment=*/builder.getI64IntegerAttr(vptrAlign),
                           /*sync_scope=*/cir::SyncScopeKindAttr(),
                           /*mem_order=*/cir::MemOrderAttr(),
-                          /*invariant=*/false, /*tbaa=*/{});
+                          /*invariant=*/false, op.getTbaaAttr());
   // The Itanium ABI always places an offset to the complete object at entry -2
   // in the vtable.
   mlir::Value offsetToTop = cir::VTableGetOffsetOp::create(
@@ -792,8 +792,8 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
                             op.getSrc().getType().getAddrSpace());
   mlir::Value srcBytePtr = cir::CastOp::create(
       builder, loc, u8PtrTy, cir::CastKind::bitcast, op.getSrc());
-  auto dstBytePtr =
-      cir::PtrStrideOp::create(builder, loc, u8PtrTy, srcBytePtr, offsetToTop);
+  auto dstBytePtr = cir::PtrStrideOp::create(builder, loc, u8PtrTy, srcBytePtr,
+                                             offsetToTop, /*in_bounds=*/true);
   // Cast the result to a void*.
   return cir::CastOp::create(builder, loc, op.getType(), cir::CastKind::bitcast,
                              dstBytePtr);
@@ -870,8 +870,8 @@ mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
   if (!countOffset.isZero()) {
     mlir::Value offsetVal = cir::ConstantOp::create(
         builder, loc, cir::IntAttr::get(ptrDiffTy, countOffset.getQuantity()));
-    countBytePtr =
-        cir::PtrStrideOp::create(builder, loc, u8PtrTy, allocPtr, offsetVal);
+    countBytePtr = cir::PtrStrideOp::create(builder, loc, u8PtrTy, allocPtr,
+                                            offsetVal, /*in_bounds=*/true);
     countAlignment = cookieAlignment.alignmentAtOffset(countOffset);
   }
 

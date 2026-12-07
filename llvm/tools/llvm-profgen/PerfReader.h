@@ -718,7 +718,9 @@ private:
     [frame1 @ frame2 @ ...]  # Next context
       ......
 
-Note that non-CS profile doesn't have the empty `[]` context.
+Note that a non-CS profile has no `[...]` context header and contains only a
+single sample counter block. Full-line `//` comments (with optional leading
+whitespace) are ignored.
 */
 class UnsymbolizedProfileReader : public PerfReaderBase {
 public:

@@ -301,6 +301,13 @@ bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleSymtab() const {
       g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
 }
 
+bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleHeaderBytes()
+    const {
+  const uint32_t idx = ePropertyIndexCacheTypeMemoryModuleHeaderBytes;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
+}
+
 uint64_t ModuleListProperties::GetLLDBIndexCacheMaxByteSize() {
   const uint32_t idx = ePropertyIndexCacheMaxByteSize;
   return m_index_cache_sp->GetPropertyAtIndexAs<uint64_t>(idx).value_or(

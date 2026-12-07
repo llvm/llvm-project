@@ -165,6 +165,24 @@ define <8 x i32> @bitcast_shuf_one_bitcast(<4 x i32> %a0, <2 x i64> %a1) {
   ret <8 x i32> %r
 }
 
+; The integer source of %bc0 can't be bitcast to a pointer, so only %bc1 is
+; looked through.
+
+define <2 x ptr> @bitcast_shuf_one_bitcast_ptr(<2 x i64> %a0, <2 x ptr> %a1) {
+; CHECK-LABEL: define <2 x ptr> @bitcast_shuf_one_bitcast_ptr(
+; CHECK-SAME: <2 x i64> [[A0:%.*]], <2 x ptr> [[A1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[BC0:%.*]] = bitcast <2 x i64> [[A0]] to <2 x b64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b64> [[BC0]] to <2 x ptr>
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <2 x ptr> [[TMP1]], <2 x ptr> [[A1]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    ret <2 x ptr> [[R]]
+;
+  %bc0 = bitcast <2 x i64> %a0 to <2 x b64>
+  %bc1 = bitcast <2 x ptr> %a1 to <2 x b64>
+  %shuf = shufflevector <2 x b64> %bc0, <2 x b64> %bc1, <2 x i32> <i32 0, i32 2>
+  %r = bitcast <2 x b64> %shuf to <2 x ptr>
+  ret <2 x ptr> %r
+}
+
 ; Negative test - shuffle of 2 operands must not increase bitcasts
 
 define <8 x i32> @bitcast_shuf_too_many_bitcasts(<2 x i64> %a0, <2 x i64> %a1) {
@@ -233,4 +251,55 @@ define <2 x i64> @PR35454_2(<2 x i64> %v) {
   %permil1 = shufflevector <4 x i32> %bc2, <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
   %bc3 = bitcast <4 x i32> %permil1 to <2 x i64>
   ret <2 x i64> %bc3
+}
+
+; Only %b1 can be looked through.
+
+define <4 x ptr> @bitcast_shuf_concat_bitcast_i128_and_ptr(<1 x i128> %x, <2 x ptr> %p) {
+; CHECK-LABEL: define <4 x ptr> @bitcast_shuf_concat_bitcast_i128_and_ptr(
+; CHECK-SAME: <1 x i128> [[X:%.*]], <2 x ptr> [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[B0:%.*]] = bitcast <1 x i128> [[X]] to <2 x b64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b64> [[B0]] to <2 x ptr>
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <2 x ptr> [[TMP1]], <2 x ptr> [[P]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    ret <4 x ptr> [[R]]
+;
+  %b0 = bitcast <1 x i128> %x to <2 x b64>
+  %b1 = bitcast <2 x ptr> %p to <2 x b64>
+  %shuf = shufflevector <2 x b64> %b0, <2 x b64> %b1, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  %r = bitcast <4 x b64> %shuf to <4 x ptr>
+  ret <4 x ptr> %r
+}
+
+; Same with the integer in the second operand.
+
+define <2 x ptr> @bitcast_shuf_one_bitcast_ptr_op1(<2 x ptr> %a0, <2 x i64> %a1) {
+; CHECK-LABEL: define <2 x ptr> @bitcast_shuf_one_bitcast_ptr_op1(
+; CHECK-SAME: <2 x ptr> [[A0:%.*]], <2 x i64> [[A1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[BC1:%.*]] = bitcast <2 x i64> [[A1]] to <2 x b64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b64> [[BC1]] to <2 x ptr>
+; CHECK-NEXT:    [[R:%.*]] = shufflevector <2 x ptr> [[A0]], <2 x ptr> [[TMP1]], <2 x i32> <i32 0, i32 2>
+; CHECK-NEXT:    ret <2 x ptr> [[R]]
+;
+  %bc0 = bitcast <2 x ptr> %a0 to <2 x b64>
+  %bc1 = bitcast <2 x i64> %a1 to <2 x b64>
+  %shuf = shufflevector <2 x b64> %bc0, <2 x b64> %bc1, <2 x i32> <i32 0, i32 2>
+  %r = bitcast <2 x b64> %shuf to <2 x ptr>
+  ret <2 x ptr> %r
+}
+
+; The mask reads only %b0, whose source can't be bitcast to a pointer.
+
+define <4 x ptr> @bitcast_shuf_repeat_bitcast_i128_op0(<1 x i128> %x, <2 x ptr> %p) {
+; CHECK-LABEL: define <4 x ptr> @bitcast_shuf_repeat_bitcast_i128_op0(
+; CHECK-SAME: <1 x i128> [[X:%.*]], <2 x ptr> [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x i128> [[X]] to <4 x b32>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x b32> [[TMP1]], <4 x b32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <8 x b32> [[TMP2]] to <4 x ptr>
+; CHECK-NEXT:    ret <4 x ptr> [[R]]
+;
+  %b0 = bitcast <1 x i128> %x to <4 x b32>
+  %b1 = bitcast <2 x ptr> %p to <4 x b32>
+  %shuf = shufflevector <4 x b32> %b0, <4 x b32> %b1, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+  %r = bitcast <8 x b32> %shuf to <4 x ptr>
+  ret <4 x ptr> %r
 }
