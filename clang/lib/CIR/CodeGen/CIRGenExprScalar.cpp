@@ -21,6 +21,7 @@
 #include "clang/CIR/MissingFeatures.h"
 #include "clang/CodeGenUtils/ExprUtils.h"
 
+#include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.h"
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Value.h"
@@ -2115,13 +2116,6 @@ mlir::Value CIRGenFunction::emitPointerArithmetic(
           getContext(), expr->getOpcode(), expr->getLHS(), expr->getRHS()))
     return builder.createIntToPtr(index, pointer.getType());
 
-  // Differently from LLVM codegen, ABI bits for index sizes is handled during
-  // LLVM lowering.
-
-  // If this is subtraction, negate the index.
-  if (isSubtraction)
-    index = builder.createNeg(getLoc(expr->getExprLoc()), index);
-
   assert(!cir::MissingFeatures::sanitizers());
 
   const PointerType *pointerType =
@@ -2132,6 +2126,16 @@ mlir::Value CIRGenFunction::emitPointerArithmetic(
   }
 
   QualType elementType = pointerType->getPointeeType();
+  if (isSubtraction) {
+    // In p - i, negate in the pointer's index type. In p + (-i), the
+    // negation has already taken place in the promoted type of i.
+    auto ptrTy = mlir::LLVM::LLVMPointerType::get(
+        builder.getContext(), getTypes().getTargetAddressSpace(elementType));
+    unsigned width = *cgm.getDataLayout().layout.getTypeIndexBitwidth(ptrTy);
+    index = builder.createIntCast(index, builder.getSIntNTy(width));
+    index = builder.createNeg(getLoc(expr->getExprLoc()), index);
+  }
+
   if (const VariableArrayType *vla =
           getContext().getAsVariableArrayType(elementType)) {
     mlir::Value numElements = getVLASize(vla).numElts;
