@@ -60,6 +60,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -2881,9 +2882,8 @@ shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
       return true;
   }
 
-  auto DeclsOf = [](const StackFrame &SF) { return SF.getDecl(); };
-  auto MethodFrames =
-      make_isa_range<CXXMethodDecl>(map_range(N->stackframes(), DeclsOf));
+  auto MethodFrames = make_isa_range<CXXMethodDecl>(
+      map_range(N->stackframes(), std::mem_fn(&StackFrame::getDecl)));
 
   for (const CXXMethodDecl *MD : MethodFrames) {
     const CXXRecordDecl *CD = MD->getParent();
