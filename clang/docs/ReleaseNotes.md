@@ -1077,6 +1077,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Fixed `__arithmetic_fence` incorrectly rejecting sizeless SVE vectors of
+  floating-point elements. (#GH223145)
 - Masked vector memory builtins now reject pointer arguments such as `void *`
   and `int **` whose pointee types are not valid extended-vector element
   types. (#GH246852)
