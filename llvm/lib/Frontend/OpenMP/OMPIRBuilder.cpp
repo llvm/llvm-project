@@ -8756,12 +8756,17 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
 
   // Manifest the launch configuration in the metadata matching the kernel
   // environment.
-  writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
-                      Attrs.MaxTeams.front());
+  bool UnidimTeams = Attrs.MinTeams.size() == 1 && Attrs.MaxTeams.size() == 1;
+  if (UnidimTeams)
+    writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
+                        Attrs.MaxTeams.front());
 
-  // Don't derive or write thread bounds for Bare kernels.
-  int32_t MaxThreadsVal = Attrs.MaxThreads.front();
-  if (Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
+  // Don't derive or write thread bounds for Bare kernels or multidimensional
+  // spaces.
+  bool UnidimThreads =
+      Attrs.MinThreads.size() == 1 && Attrs.MaxThreads.size() == 1;
+  int32_t MaxThreadsVal = UnidimThreads ? Attrs.MaxThreads.front() : 0;
+  if (UnidimThreads && Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
     // If MaxThreads is not set and needs adjustment, select the maximum
     // between the default workgroup size and the MinThreads value. This is
     // only meaningful for targets with a known grid value (i.e. GPUs); for
@@ -8787,11 +8792,13 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
                                  MaxThreadsVal);
   }
 
-  Constant *MinThreads =
-      ConstantInt::getSigned(Int32, Attrs.MinThreads.front());
+  Constant *MinThreads = ConstantInt::getSigned(
+      Int32, UnidimThreads ? Attrs.MinThreads.front() : 1);
   Constant *MaxThreads = ConstantInt::getSigned(Int32, MaxThreadsVal);
-  Constant *MinTeams = ConstantInt::getSigned(Int32, Attrs.MinTeams.front());
-  Constant *MaxTeams = ConstantInt::getSigned(Int32, Attrs.MaxTeams.front());
+  Constant *MinTeams =
+      ConstantInt::getSigned(Int32, UnidimTeams ? Attrs.MinTeams.front() : 1);
+  Constant *MaxTeams =
+      ConstantInt::getSigned(Int32, UnidimTeams ? Attrs.MaxTeams.front() : 0);
   Constant *ReductionDataSize =
       ConstantInt::getSigned(Int32, Attrs.ReductionDataSize);
 
