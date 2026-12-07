@@ -774,6 +774,7 @@ cc_test(
         allow_empty = False,
     ),
     deps = [
+        "//llvm:PISATargetParser",
         "//llvm:PPCTargetParser",
         "//llvm:SparcTargetParser",
         "//llvm:Support",

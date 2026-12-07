@@ -269,7 +269,10 @@ public:
     return getImpl()->exampleInterfaceHook(getOperation());
   }
   unsigned exampleStaticInterfaceHook() const {
-    return getImpl()->exampleStaticInterfaceHook(getOperation()->getName());
+    return getImpl()->exampleStaticInterfaceHook();
+  }
+  static unsigned exampleStaticInterfaceHook(OperationName name) {
+    return getInterfaceForStaticMethod(name)->exampleStaticInterfaceHook();
   }
 };
 
@@ -540,6 +543,19 @@ comprised of the following components:
 `InterfaceMethod` and `StaticInterfaceMethod` both define methods on an
 attr/op/type interface. `InterfaceMethod` models an instance method, while
 `StaticInterfaceMethod` models a static method in the derived IR object class.
+
+To call a static operation interface method without an instance, pass the
+operation's `OperationName` as the first argument. For example:
+
+```c++
+OperationName allocName("memref.alloc", builder.getContext());
+auto dealloc = bufferization::AllocationOpInterface::buildDealloc(
+    allocName, builder, buffer);
+```
+
+The named operation must implement the interface in its context. Lookup
+includes externally attached models and dialect-provided fallbacks.
+
 For an operation interface method whose body only needs the raw `Operation *`,
 use `$_raw_op` in the `InterfaceMethod` body. The model callback is then
 generated once per interface rather than once per concrete operation type.

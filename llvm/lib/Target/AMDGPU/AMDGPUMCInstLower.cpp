@@ -177,11 +177,18 @@ void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
     OutMI.addOperand(MCOp);
   }
 
-  if (AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdst_in)) {
+  if (AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdst_in) ||
+      AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdata_in)) {
     MCOperand MCOp;
     lowerOperand(MIVDstOrVData, MCOp);
     OutMI.addOperand(MCOp);
   }
+
+  // The real buffer instructions that have the tfe modifier have an explicit
+  // operand for it. The helpers are never TFE.
+  int TFEIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::tfe);
+  if (TFEIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(0));
 }
 
 void AMDGPUMCInstLower::lowerT16FmaMixFP16(const MachineInstr *MI,
@@ -282,6 +289,31 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
     bool Done = Opcode == AMDGPU::EXP_DONE || Opcode == AMDGPU::EXP_ROW_DONE;
     OutMI.addOperand(MCOperand::createImm(Done));
   }
+
+  // The real exp instructions have an explicit operand for 'row_en'.
+  int RowIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::row);
+  if (RowIdx >= (int)OutMI.getNumOperands()) {
+    bool Row = Opcode == AMDGPU::EXP_ROW || Opcode == AMDGPU::EXP_ROW_DONE;
+    OutMI.addOperand(MCOperand::createImm(Row));
+  }
+
+  // The real buffer, global and scratch loads that have the lds modifier have
+  // an explicit operand for it.
+  int LDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::lds);
+  if (LDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(SIInstrInfo::isLDSDMA(*MI)));
+
+  // The real buffer instructions that have the tfe modifier have an explicit
+  // operand for it.
+  int TFEIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::tfe);
+  if (TFEIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(AMDGPU::getMUBUFTfe(Opcode)));
+
+  // The real DS instructions that always access GDS have an explicit operand
+  // for the gds modifier.
+  int GDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::gds);
+  if (GDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(1));
 }
 
 bool AMDGPUAsmPrinter::lowerOperand(const MachineOperand &MO,

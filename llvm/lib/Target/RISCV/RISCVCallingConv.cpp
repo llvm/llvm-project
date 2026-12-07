@@ -12,7 +12,10 @@
 
 #include "RISCVCallingConv.h"
 #include "RISCVMachineFunctionInfo.h"
+#include "RISCVRegisterInfo.h"
 #include "RISCVSubtarget.h"
+#include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/MC/MCRegister.h"
 
@@ -52,6 +55,21 @@ bool llvm::RetCC_RISCV(unsigned ValNo, MVT ValVT, MVT LocVT,
   // Always use the standard calling convention.
   return CC_RISCV_Impl(ValNo, ValVT, LocVT, LocInfo, ArgFlags, OrigTy, State,
                        /*IsRet=*/true);
+}
+
+const uint32_t *
+llvm::getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                       ArrayRef<CCValAssign> RetLocs) {
+  const auto *TRI = MF.getSubtarget<RISCVSubtarget>().getRegisterInfo();
+  const uint32_t *Mask =
+      TRI->getCallPreservedMask(MF, CallingConv::PreserveMost);
+  uint32_t *NewMask = MF.allocateRegMask();
+  llvm::copy(ArrayRef(Mask, MachineOperand::getRegMaskSize(TRI->getNumRegs())),
+             NewMask);
+  for (const CCValAssign &VA : RetLocs)
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
+      NewMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+  return NewMask;
 }
 
 // Calling Convention Implementation.

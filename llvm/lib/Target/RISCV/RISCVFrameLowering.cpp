@@ -1451,7 +1451,7 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
 
     std::advance(MBBI, getRVVCalleeSavedInfo(MF, CSI).size());
     if (NeedsDwarfCFI)
-      emitCalleeSavedRVVPrologCFI(MBB, MBBI, hasFP(MF));
+      emitCalleeSavedRVVPrologCFI(MBB, MBBI);
   }
 
   if (hasFP(MF)) {
@@ -1934,6 +1934,18 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     return Offset;
   }
 
+  // Unlike the scalar callee-saved registers, the vector ones are saved after
+  // FP is set up, but before SP is realigned and BP is set up, so they sit
+  // above the realignment in the frame layout below.
+  if (RI->hasStackRealignment(MF) && StackID == TargetStackID::ScalableVector &&
+      MFI.isCalleeSavedObjectIndex(FI)) {
+    FrameReg = FPReg;
+    int64_t StackAlignmentPadding = getStackSizeWithRVVPadding(MF) -
+                                    MFI.getStackSize() - RVFI->getRVVPadding();
+    return Offset + StackOffset::getFixed(-StackAlignmentPadding -
+                                          RVFI->getCalleeSavedStackSize());
+  }
+
   if (RI->hasStackRealignment(MF) && !MFI.isFixedObjectIndex(FI)) {
     // If the stack was realigned, the frame pointer is set in order to allow
     // SP to be restored, so we need another base register to record the stack
@@ -1943,6 +1955,10 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // | area for register varargs| |      |
     // |--------------------------| <-- FP |
     // | callee-saved registers   | |      |
+    // |--------------------------| --     |
+    // | RVV callee-saved         | |      |
+    // | registers (not counted   | |      |
+    // | in MFI.getStackSize())   | |      |
     // |--------------------------| --     |
     // | realignment (the size of | |      |
     // | this area is not counted | |      |
@@ -1954,7 +1970,7 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // | counted in               | |      |
     // | RVFI.getRVVStackSize())  | |      |
     // |--------------------------| --     |
-    // | RVV objects              | |      |
+    // | other RVV objects        | |      |
     // | (not counted in          | |      |
     // | MFI.getStackSize())      | |      |
     // |--------------------------| --     |
@@ -2859,7 +2875,7 @@ static unsigned getCalleeSavedRVVNumRegs(const Register &BaseReg) {
 }
 
 void RISCVFrameLowering::emitCalleeSavedRVVPrologCFI(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MI, bool HasFP) const {
+    MachineBasicBlock &MBB, MachineBasicBlock::iterator MI) const {
   MachineFunction *MF = MBB.getParent();
   const MachineFrameInfo &MFI = MF->getFrameInfo();
   RISCVMachineFunctionInfo *RVFI = MF->getInfo<RISCVMachineFunctionInfo>();
@@ -2869,24 +2885,24 @@ void RISCVFrameLowering::emitCalleeSavedRVVPrologCFI(
   if (RVVCSI.empty())
     return;
 
-  uint64_t FixedSize = getStackSizeWithRVVPadding(*MF);
-  if (!HasFP) {
-    uint64_t ScalarLocalVarSize =
-        MFI.getStackSize() - RVFI->getCalleeSavedStackSize() -
-        RVFI->getVarArgsSaveSize() + RVFI->getRVVPadding();
-    FixedSize -= ScalarLocalVarSize;
-  }
+  StackOffset CFAFromFP = StackOffset::getFixed(RVFI->getVarArgsSaveSize());
+  StackOffset CFAFromSP = StackOffset::get(getStackSizeWithRVVPadding(*MF),
+                                           RVFI->getRVVStackSize());
 
   CFIInstBuilder CFIBuilder(MBB, MI, MachineInstr::FrameSetup);
   for (auto &CS : RVVCSI) {
-    // Insert the spill to the stack frame.
-    int FI = CS.getFrameIdx();
+    Register FrameReg;
+    StackOffset Offset =
+        getFrameIndexReference(*MF, CS.getFrameIdx(), FrameReg);
+    assert((FrameReg == FPReg || FrameReg == SPReg) &&
+           "RVV callee-saved registers are saved relative to FP or SP");
+    Offset -= FrameReg == FPReg ? CFAFromFP : CFAFromSP;
     MCRegister BaseReg = getRVVBaseRegister(TRI, CS.getReg());
     unsigned NumRegs = getCalleeSavedRVVNumRegs(CS.getReg());
     for (unsigned i = 0; i < NumRegs; ++i) {
       CFIBuilder.insertCFIInst(createDefCFAOffset(
           TRI, BaseReg + i,
-          StackOffset::get(-FixedSize, MFI.getObjectOffset(FI) / 8 + i)));
+          StackOffset::get(Offset.getFixed(), Offset.getScalable() / 8 + i)));
     }
   }
 }

@@ -73,6 +73,28 @@ static void emitMethodNameAndArgs(const InterfaceMethod &method, StringRef name,
     os << " const";
 }
 
+/// Write the static overload's signature to `os`. Return the C++ identifier
+/// used for its `OperationName` parameter so the generated method body can
+/// refer to it. This is "odsOpName" with trailing underscores added as needed
+/// to avoid a collision with a declared parameter.
+static std::string emitStaticMethodSignature(const InterfaceMethod &method,
+                                             raw_ostream &os,
+                                             StringRef interfaceQualName = {}) {
+  std::string nameArg = "odsOpName";
+  while (llvm::any_of(method.getArguments(),
+                      [&](const auto &arg) { return arg.name == nameArg; }))
+    nameArg += '_';
+
+  emitCPPType(method.getReturnType(), os);
+  if (!interfaceQualName.empty())
+    os << interfaceQualName << "::";
+  os << method.getName() << "(::mlir::OperationName " << nameArg;
+  for (const auto &arg : method.getArguments())
+    emitCPPType(arg.type, os << ", ") << arg.name;
+  os << ')';
+  return nameArg;
+}
+
 /// Get an array of all OpInterface definitions but exclude those subclassing
 /// "DeclareOpInterfaceMethods".
 static std::vector<const Record *>
@@ -196,9 +218,25 @@ static void emitInterfaceMethodDoc(const InterfaceMethod &method,
   if (std::optional<StringRef> description = method.getDescription())
     tblgen::emitDescriptionComment(*description, os, prefix);
 }
+
+static void emitInterfaceMethodBody(const InterfaceMethod &method,
+                                    const Twine &implValue, raw_ostream &os,
+                                    bool isOpInterface) {
+  os << " {\n      return " << implValue << "->" << method.getUniqueName()
+     << '(';
+  if (!method.isStatic()) {
+    os << implValue << ", " << (isOpInterface ? "getOperation()" : "*this");
+    if (!method.arg_empty())
+      os << ", ";
+  }
+  llvm::interleaveComma(method.getArguments(), os,
+                        [&](const auto &arg) { os << arg.name; });
+  os << ");\n  }\n";
+}
+
 static void emitInterfaceDefMethods(StringRef interfaceQualName,
                                     const Interface &interface,
-                                    StringRef valueType, const Twine &implValue,
+                                    StringRef valueType, const Twine &baseImpl,
                                     raw_ostream &os, bool isOpInterface) {
   for (auto &method : interface.getMethods()) {
     emitInterfaceMethodDoc(method, os);
@@ -207,19 +245,16 @@ static void emitInterfaceDefMethods(StringRef interfaceQualName,
     emitMethodNameAndArgs(method, method.getName(), os, valueType,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
+    emitInterfaceMethodBody(method, "getImpl()" + baseImpl, os, isOpInterface);
 
-    // Forward to the method on the concrete operation type.
-    os << " {\n      return " << implValue << "->" << method.getUniqueName()
-       << '(';
-    if (!method.isStatic()) {
-      os << implValue << ", ";
-      os << (isOpInterface ? "getOperation()" : "*this");
-      os << (method.arg_empty() ? "" : ", ");
+    if (isOpInterface && method.isStatic()) {
+      std::string nameArg =
+          emitStaticMethodSignature(method, os, interfaceQualName);
+      emitInterfaceMethodBody(method,
+                              "getInterfaceForStaticMethod(" + Twine(nameArg) +
+                                  ")" + baseImpl,
+                              os, isOpInterface);
     }
-    llvm::interleaveComma(
-        method.getArguments(), os,
-        [&](const InterfaceMethod::Argument &arg) { os << arg.name; });
-    os << ");\n  }\n";
   }
 }
 
@@ -231,14 +266,13 @@ static void emitInterfaceDef(const Interface &interface, StringRef valueType,
 
   // Insert the method definitions.
   bool isOpInterface = isa<OpInterface>(interface);
-  emitInterfaceDefMethods(interfaceQualName, interface, valueType, "getImpl()",
-                          os, isOpInterface);
+  emitInterfaceDefMethods(interfaceQualName, interface, valueType, "", os,
+                          isOpInterface);
 
   // Insert the method definitions for base classes.
   for (auto &base : interface.getBaseInterfaces()) {
     emitInterfaceDefMethods(interfaceQualName, base, valueType,
-                            "getImpl()->impl" + base.getName(), os,
-                            isOpInterface);
+                            "->impl" + base.getName(), os, isOpInterface);
   }
 }
 
@@ -573,6 +607,10 @@ static void emitInterfaceDeclMethods(const Interface &interface,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
     os << ";\n";
+    if (isOpInterface && method.isStatic()) {
+      emitStaticMethodSignature(method, os << "  static ");
+      os << ";\n";
+    }
   }
 
   // Emit any extra declarations.

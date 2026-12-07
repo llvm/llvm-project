@@ -261,7 +261,7 @@ void const_atomic_signal_fence() {
   // LLVM: fence syncscope("singlethread") acq_rel
   // LLVM: fence syncscope("singlethread") seq_cst
 
-  // OGCG--LABEL: const_atomic_signal_fence
+  // OGCG-LABEL: const_atomic_signal_fence
   // OGCG-NOT: fence syncscope("singlethread") relaxed
   // OGCG: fence syncscope("singlethread") acquire
   // OGCG: fence syncscope("singlethread") acquire

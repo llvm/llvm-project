@@ -189,6 +189,8 @@ static bool isNonOptionalScalar(Value location) {
     }
     if (auto viewIface = dyn_cast<fir::FortranObjectViewOpInterface>(defOp)) {
       location = viewIface.getViewSource(cast<OpResult>(location));
+      if (!location)
+        return false;
     } else {
       LDBG() << "Failure: unknown operation:\n" << *defOp;
       return false;

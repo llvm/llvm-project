@@ -590,7 +590,7 @@ func.func @extract_aligned_pointer_as_index_kernel(%m: memref<?xf32, #spirv.stor
   // CHECK64: %[[I64:.*]] = spirv.ConvertPtrToU {{%.*}} : !spirv.ptr<f32, CrossWorkgroup> to i64
   // CHECK64: %[[R:.*]] = builtin.unrealized_conversion_cast %[[I64]] : i64 to index
 
-  // CHECK: return %[[R:.*]] : index
+  // CHECK: return %[[R]] : index
   return %0: index
 }
 }
@@ -608,7 +608,7 @@ func.func @extract_aligned_pointer_as_index_shader(%m: memref<?xf32, #spirv.stor
   // CHECK64: %[[I64:.*]] = spirv.ConvertPtrToU {{%.*}} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32>)>, CrossWorkgroup> to i64
   // CHECK64: %[[R:.*]] = builtin.unrealized_conversion_cast %[[I64]] : i64 to index
 
-  // CHECK: return %[[R:.*]] : index
+  // CHECK: return %[[R]] : index
   return %0: index
 }
 }

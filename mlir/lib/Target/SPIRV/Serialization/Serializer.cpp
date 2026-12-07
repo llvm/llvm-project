@@ -310,6 +310,9 @@ static std::string getDecorationName(StringRef attrName) {
     return "CacheControlLoadINTEL";
   if (attrName == "cache_control_store_intel")
     return "CacheControlStoreINTEL";
+  // convertToCamelFromSnakeCase will not capitalize "KHR".
+  if (attrName == "per_vertex_khr")
+    return "PerVertexKHR";
 
   return llvm::convertToCamelFromSnakeCase(attrName, /*capitalizeFirst=*/true);
 }
@@ -385,6 +388,7 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::DescriptorSet:
   case spirv::Decoration::Location:
   case spirv::Decoration::Index:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
   case spirv::Decoration::XfbStride:
@@ -427,6 +431,7 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::CPacked:
   case spirv::Decoration::Invariant:
   case spirv::Decoration::Patch:
+  case spirv::Decoration::PerVertexKHR:
   case spirv::Decoration::Coherent:
   case spirv::Decoration::Volatile:
   case spirv::Decoration::SaturatedConversion:

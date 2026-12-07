@@ -1380,8 +1380,9 @@ COFFObjectFile::getRelocations(const coff_section *Sec) const {
   case COFF::reloc_type:                                                       \
     return #reloc_type;
 
-StringRef COFFObjectFile::getRelocationTypeName(uint16_t Type) const {
-  switch (getArch()) {
+StringRef object::getCOFFRelocationTypeName(Triple::ArchType Arch,
+                                            uint16_t Type) {
+  switch (Arch) {
   case Triple::x86_64:
     switch (Type) {
     LLVM_COFF_SWITCH_RELOC_TYPE_NAME(IMAGE_REL_AMD64_ABSOLUTE);
@@ -1496,6 +1497,10 @@ StringRef COFFObjectFile::getRelocationTypeName(uint16_t Type) const {
 }
 
 #undef LLVM_COFF_SWITCH_RELOC_TYPE_NAME
+
+StringRef COFFObjectFile::getRelocationTypeName(uint16_t Type) const {
+  return getCOFFRelocationTypeName(getArch(), Type);
+}
 
 void COFFObjectFile::getRelocationTypeName(
     DataRefImpl Rel, SmallVectorImpl<char> &Result) const {

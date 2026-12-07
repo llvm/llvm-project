@@ -3453,6 +3453,13 @@ foreach TypeStr = [ "store", "load" ] in {
   }
 }
 
+def __asan_alloca_poison : RuntimeLibcallImpl<ASAN_ALLOCA_POISON>;
+def __asan_allocas_unpoison : RuntimeLibcallImpl<ASAN_ALLOCAS_UNPOISON>;
+
+def __asan_poison_stack_memory : RuntimeLibcallImpl<ASAN_POISON_STACK_MEMORY>;
+def __asan_unpoison_stack_memory
+    : RuntimeLibcallImpl<ASAN_UNPOISON_STACK_MEMORY>;
+
 defset list<RuntimeLibcallImpl> AsanImpls = {
   def __asan_before_dynamic_init : RuntimeLibcallImpl<ASAN_POISON_GLOBALS>;
   def __asan_after_dynamic_init : RuntimeLibcallImpl<ASAN_UNPOISON_GLOBALS>;
@@ -3460,13 +3467,6 @@ defset list<RuntimeLibcallImpl> AsanImpls = {
   def __sanitizer_ptr_cmp : RuntimeLibcallImpl<ASAN_PTR_CMP>;
   def __sanitizer_ptr_sub : RuntimeLibcallImpl<ASAN_PTR_SUB>;
   def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
-
-  def __asan_alloca_poison : RuntimeLibcallImpl<ASAN_ALLOCA_POISON>;
-  def __asan_allocas_unpoison : RuntimeLibcallImpl<ASAN_ALLOCAS_UNPOISON>;
-
-  def __asan_poison_stack_memory : RuntimeLibcallImpl<ASAN_POISON_STACK_MEMORY>;
-  def __asan_unpoison_stack_memory
-      : RuntimeLibcallImpl<ASAN_UNPOISON_STACK_MEMORY>;
 
   foreach TypeStr = [ "store", "load" ] in {
     foreach ExpStr = [ "exp_", "" ] in {
@@ -3489,10 +3489,12 @@ defvar AsanArches = (any_of IsX86, IsAArch64, IsARM, IsThumb, IsRISCV64, IsMIPS,
 defvar AsanOSes = (any_of IsOSLinux, IsOSDarwin, IsOSFreeBSD, IsOSNetBSD,
                           IsOSFuchsia, IsOSSolaris, IsOSHaiku, IsOSWindows);
 
-// The Windows runtime is only built for x86.
-def isAsanSupported : RuntimeLibcallAvailability<(all_of
-  AsanArches, AsanOSes, (any_of IsX86, (not IsOSWindows)),
-  (not IsWindowsCygwinEnv))>;
+// The Windows runtime is only built for x86. MSVC, AMDGPU, Emscripten and the
+// PlayStation SDK provide their own runtimes.
+def isAsanSupported : RuntimeLibcallAvailability<(any_of
+  (all_of AsanArches, AsanOSes, (any_of IsX86, (not IsOSWindows)),
+          (not IsWindowsCygwinEnv)),
+  (all_of IsWindowsMSVCEnv, IsAArch64), IsAMDGPU, IsOSEmscripten, IsPS)>;
 
 // 32-bit Android uses a different ABI version.
 def isAndroid32 : RuntimeLibcallAvailability<
@@ -3500,11 +3502,16 @@ def isAndroid32 : RuntimeLibcallAvailability<
 def isNotAndroid32 : RuntimeLibcallAvailability<
     (any_of (not IsAndroid), IsArch64Bit)>;
 def isOSBinFormatELF : RuntimeLibcallAvailability<(all_of IsOSBinFormatELF)>;
+def isNotAMDGPU : RuntimeLibcallAvailability<(not IsAMDGPU)>;
 
 def AsanRuntime : LibcallLibrary<"clang_rt.asan",
   (add AsanImpls,
        LibcallImpls<(add __asan_register_elf_globals,
                          __asan_unregister_elf_globals), isOSBinFormatELF>,
+       // The AMDGPU runtime does not support stack instrumentation.
+       LibcallImpls<(add __asan_alloca_poison, __asan_allocas_unpoison,
+                         __asan_poison_stack_memory,
+                         __asan_unpoison_stack_memory), isNotAMDGPU>,
        LibcallImpls<(add __asan_version_mismatch_check_v8), isNotAndroid32>,
        LibcallImpls<(add __asan_version_mismatch_check_v9), isAndroid32>),
   isAsanSupported>;
@@ -3932,7 +3939,7 @@ def AMDGPUProfileRt : LibcallLibrary<"compiler-rt-profile",
   (add __llvm_profile_instrument_gpu, __llvm_profile_sampling_gpu), isAMDGPU>;
 
 def AMDGPUSystemLibrary
-    : SystemRuntimeLibrary<isAMDGPU, ["compiler-rt-profile"]>;
+    : SystemRuntimeLibrary<isAMDGPU, ["compiler-rt-profile", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // ARM Runtime Libcalls
@@ -5318,7 +5325,7 @@ def WasmExceptionRuntime : LibcallLibrary<"unwind",
 def WasmSystemLibrary
     : SystemRuntimeLibrary<isWasm,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"libm", isWasm, [sincos, sincosf, sincosl]>;
 

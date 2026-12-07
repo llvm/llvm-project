@@ -120,6 +120,7 @@ public:
   bool GetLLDBIndexCacheTypeSymtab() const;
   bool GetLLDBIndexCacheTypeDwarfIndex() const;
   bool GetLLDBIndexCacheTypeMemoryModuleSymtab() const;
+  bool GetLLDBIndexCacheTypeMemoryModuleHeaderBytes() const;
   uint64_t GetLLDBIndexCacheMaxByteSize();
   uint64_t GetLLDBIndexCacheMaxPercent();
   uint64_t GetLLDBIndexCacheExpirationDays();

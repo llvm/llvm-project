@@ -217,9 +217,10 @@ void SparcAsmPrinter::LowerGETPCXAndEmitMCInsts(const MachineInstr *MI,
       MCOperand imm = MCOperand::createExpr(MCConstantExpr::create(32,
                                                                    OutContext));
       EmitSHL(*OutStreamer, MCRegOP, imm, MCRegOP, STI);
-      // Use register %o7 to load the lower 32 bits.
+      // Use register %o7 to load the lower 32 bits, with %lm as in
+      // makeAddress.
       MCOperand RegO7 = MCOperand::createReg(SP::O7);
-      emitHiLo(*OutStreamer, GOTLabel, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10,
+      emitHiLo(*OutStreamer, GOTLabel, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10,
                RegO7, OutContext, STI);
       EmitADD(*OutStreamer, MCRegOP, RegO7, MCRegOP, STI);
     }
@@ -377,10 +378,28 @@ void SparcAsmPrinter::emitFunctionBodyStart() {
     if (MRI.use_empty(reg))
       continue;
 
-    if  (reg == SP::G6 || reg == SP::G7)
-      getTargetStreamer().emitSparcRegisterIgnore(reg);
+    // Record the declaration so that inline asm that declares the register
+    // in another way is rejected, like GNU as does.
+    bool Ignore = reg == SP::G6 || reg == SP::G7;
+    unsigned RegNo = MRI.getTargetRegisterInfo()->getEncodingValue(reg);
+    SparcTargetStreamer &TS = getTargetStreamer();
+    switch (TS.getRegisterDeclKind(RegNo, Ignore, "")) {
+    case SparcTargetStreamer::RegisterDeclKind::Conflict:
+      OutContext.reportError(SMLoc(),
+                             "redefinition of global register %" +
+                                 StringRef(getRegisterName(reg)).lower());
+      continue;
+    case SparcTargetStreamer::RegisterDeclKind::New:
+      TS.declareRegister(RegNo, Ignore, "");
+      break;
+    case SparcTargetStreamer::RegisterDeclKind::Same:
+      break;
+    }
+
+    if (Ignore)
+      TS.emitSparcRegisterIgnore(reg);
     else
-      getTargetStreamer().emitSparcRegisterScratch(reg);
+      TS.emitSparcRegisterScratch(reg);
   }
 }
 

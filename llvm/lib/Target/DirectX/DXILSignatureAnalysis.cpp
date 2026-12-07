@@ -147,6 +147,11 @@ static Error diagnoseSemanticType(const SemanticSignatureElement &E) {
       return signatureError("SV_Barycentrics requires one row of three 16- or "
                             "32-bit floating-point components");
     break;
+  case dxbc::PSV::SemanticKind::CullDistance:
+    if (E.CompType != ElementType::F16 && E.CompType != ElementType::F32)
+      return signatureError(
+          "SV_CullDistance requires 16- or 32-bit floating-point components");
+    break;
   default:
     break;
   }
@@ -235,6 +240,8 @@ static Error parseSignature(Metadata *MD,
   std::array<uint8_t, MaxSignatureRows> AllocatedColumns = {};
   std::array<dxbc::PSV::InterpolationMode, MaxSignatureRows> RowModes = {};
   std::array<bool, MaxSignatureRows> RowNative16 = {};
+  std::set<unsigned> ClipCullRows;
+  unsigned ClipCullComponents = 0;
   for (const MDOperand &Op : List->operands()) {
     auto *Node = dyn_cast_or_null<MDNode>(Op);
     if (Error Err = checkElementNode(Node))
@@ -317,6 +324,21 @@ static Error parseSignature(Metadata *MD,
         E.InterpMode != dxbc::PSV::InterpolationMode::Constant)
       return signatureError(
           "integer pixel inputs require constant interpolation");
+
+    if (Interpretation == SemanticInterpretation::ClipCull) {
+      // Clip and cull distances share at most two rows of four components.
+      for (unsigned Row = E.StartRow; Row != E.StartRow + E.Rows; ++Row)
+        ClipCullRows.insert(Row);
+      if (ClipCullRows.size() > MaxClipCullRows)
+        return signatureError("clip and cull distances must not use more "
+                              "than two rows (element " +
+                              Twine(E.SigId) + ")");
+      ClipCullComponents += E.Rows * E.Cols;
+      if (ClipCullComponents > MaxClipCullRows * MaxSignatureCols)
+        return signatureError("clip and cull distances must not use more "
+                              "than eight components (element " +
+                              Twine(E.SigId) + ")");
+    }
 
     if (E.isAllocated()) {
       if (++NumAllocated > MaxAllocatedElements)

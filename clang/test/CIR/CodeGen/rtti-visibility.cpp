@@ -51,3 +51,22 @@ void Default::f() {}
 // LLVM-DAG: @_ZTS7Default = constant [9 x i8]
 // LLVM-DAG: @_ZTI7Default = constant { ptr, ptr }
 
+
+// The type_info class that the descriptor of a class refers to is defined here,
+// after the descriptor made a declaration of its vtable with a different type.
+struct Derived : Default {
+  void f() override;
+};
+void Derived::f() {}
+namespace __cxxabiv1 {
+class __si_class_type_info {
+public:
+  virtual ~__si_class_type_info();
+};
+__si_class_type_info::~__si_class_type_info() {}
+} // namespace __cxxabiv1
+// CIR-DAG: cir.global constant external @_ZTVN10__cxxabiv120__si_class_type_infoE = #cir.vtable<
+// CIR-DAG: cir.global constant external @_ZTI7Derived = #cir.typeinfo<{#cir.global_view<@_ZTVN10__cxxabiv120__si_class_type_infoE, {{.*}}>
+
+// LLVM-DAG: @_ZTVN10__cxxabiv120__si_class_type_infoE = constant { [4 x ptr] }
+// LLVM-DAG: @_ZTI7Derived = constant { ptr, ptr, ptr } { ptr getelementptr {{.*}}(i8, ptr @_ZTVN10__cxxabiv120__si_class_type_infoE, i64 16), ptr @_ZTS7Derived, ptr @_ZTI7Default }, align 8

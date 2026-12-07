@@ -57,20 +57,22 @@ ErrorOr<off_t> linux_file_seek(File *f, off_t offset, int whence) {
 int LinuxFile::close_fd() {
   if (fd < 0)
     return EBADF;
+  int old_fd = fd;
+  fd = -1;
   // Linux closes the file descriptor early in the syscall, so we assume it's
   // always closed after the call. That means callers should also delete the
   // file object on error.
-  auto result = linux_syscalls::close(fd);
+  auto result = linux_syscalls::close(old_fd);
   if (!result)
     return result.error();
   return 0;
 }
 
 int linux_file_close(File *f) {
-  File::remove_file(f);
   auto *lf = reinterpret_cast<LinuxFile *>(f);
   int retval = lf->close_fd();
-  delete lf;
+  if (lf->owns_file())
+    delete lf;
   return retval;
 }
 

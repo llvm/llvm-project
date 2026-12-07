@@ -502,33 +502,50 @@ int File::flush_unlocked() {
   return 0;
 }
 
-// Does the following:
-// 1. If in write mode, Write out any data present in the buffer.
-// 2. Call platform_close.
-// platform_close is expected to cleanup the complete file object.
+// Flushes any buffered write data, unlinks the stream from the global list,
+// releases owned buffer memory, and calls platform_close to tear down the
+// underlying stream resource. Even if flushing fails, the stream is still
+// unlinked and closed per ISO C / POSIX.
 int File::close() {
+  int flush_err = 0;
+  uint8_t *owned_buf = nullptr;
   {
     FileLock lock(this);
     if (prev_op == FileOp::WRITE && pos > 0) {
-      auto buf_result = platform_write(this, buf, pos);
+      FileIOResult buf_result = platform_write(this, buf, pos);
       if (buf_result.has_error() || buf_result.value < pos) {
         err = true;
-        return buf_result.error;
+        flush_err = buf_result.has_error() ? buf_result.error : EIO;
       }
+    }
+    // Reset buffer state and detach any owned buffer under the lock so
+    // non-owned static streams that survive close() cannot expose stale write
+    // positions or a dangling buffer pointer.
+    pos = 0;
+    read_limit = 0;
+    prev_op = FileOp::NONE;
+    if (own_buf) {
+      owned_buf = buf;
+      buf = nullptr;
+      bufsize = 0;
+      own_buf = false;
+      bufmode = _IONBF;
     }
   }
 
-  // If we own the buffer, delete it before calling the platform close
-  // implementation. The platform close should not need to access the buffer
-  // and we need to clean it up before the entire structure is removed.
-  if (own_buf)
-    delete buf;
+  // Unlink from the global open-file list before freeing the buffer so a
+  // concurrent fflush(nullptr) cannot observe a freed buffer.
+  remove_file(this);
+
+  if (owned_buf != nullptr)
+    delete[] owned_buf;
 
   // Platform close is expected to cleanup the file data structure which
   // includes the file mutex. Hence, we call platform_close after releasing
   // the file lock. Another thread doing file operations while a thread is
   // closing the file is undefined behavior as per POSIX.
-  return platform_close(this);
+  int close_err = platform_close(this);
+  return flush_err != 0 ? flush_err : close_err;
 }
 
 int File::set_buffer(void *buffer, size_t size, int buffer_mode) {

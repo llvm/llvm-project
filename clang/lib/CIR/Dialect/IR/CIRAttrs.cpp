@@ -1074,11 +1074,23 @@ LogicalResult cir::VTableAttr::verify(
     auto arrayElts = mlir::cast<ArrayAttr>(constArrayAttr.getElts());
     arrayElts.walkImmediateSubElements(
         [&](mlir::Attribute attr) {
-          if (mlir::isa<ConstPtrAttr, GlobalViewAttr>(attr))
+          // An offset is of the type of an entry by construction.
+          if (mlir::isa<VTableOffsetAttr>(attr))
             return;
+          if (auto view = mlir::dyn_cast<GlobalViewAttr>(attr)) {
+            if (!mlir::isa<VTableEntryType>(view.getType())) {
+              eltTypeCheck = emitError() << "expected !cir.vtable_entry, got "
+                                         << view.getType();
+              return;
+            }
+            if (view.getIndices())
+              eltTypeCheck = emitError()
+                             << "a vtable entry cannot refer into a symbol";
+            return;
+          }
 
           eltTypeCheck = emitError()
-                         << "expected GlobalViewAttr or ConstPtrAttr";
+                         << "expected GlobalViewAttr or VTableOffsetAttr";
         },
         [&](mlir::Type type) {});
     if (eltTypeCheck.failed())
@@ -1271,8 +1283,8 @@ RecordLayoutAttr cir::getRecordLayout(mlir::ModuleOp mod,
 //===----------------------------------------------------------------------===//
 
 bool TBAATypeDescriptorAttr::classof(mlir::Attribute attr) {
-  return mlir::isa<TBAAOmnipotentCharAttr, TBAAScalarAttr, TBAAStructAttr>(
-      attr);
+  return mlir::isa<TBAAOmnipotentCharAttr, TBAAVTablePointerAttr,
+                   TBAAScalarAttr, TBAAStructAttr>(attr);
 }
 
 LogicalResult
@@ -1290,7 +1302,7 @@ LogicalResult TBAATagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
                                   TBAATypeDescriptorAttr base,
                                   TBAATypeDescriptorAttr access,
                                   uint64_t offset) {
-  if (!mlir::isa<TBAAOmnipotentCharAttr, TBAAScalarAttr>(access))
+  if (mlir::isa<TBAAStructAttr>(access))
     return emitError() << "expected the access type to be a scalar TBAA type "
                           "descriptor";
   if (!mlir::isa<TBAAStructAttr>(base) && (base != access || offset != 0))

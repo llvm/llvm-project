@@ -8472,17 +8472,19 @@ bool AMDGPULegalizerInfo::legalizeStackSave(MachineInstr &MI,
   return true;
 }
 
-bool AMDGPULegalizerInfo::legalizeWaveID(MachineInstr &MI,
-                                         MachineIRBuilder &B) const {
-  // With architected SGPRs, waveIDinGroup is in TTMP8[29:25].
+bool AMDGPULegalizerInfo::legalizeArchitectedSGPRRead(MachineInstr &MI,
+                                                      MachineIRBuilder &B,
+                                                      Register Reg,
+                                                      unsigned LowBit,
+                                                      unsigned Width) const {
   if (!ST.hasArchitectedSGPRs())
     return false;
   LLT I32 = LLT::integer(32);
   Register DstReg = MI.getOperand(0).getReg();
-  auto TTMP8 = B.buildCopy(I32, Register(AMDGPU::TTMP8));
-  auto LSB = B.buildConstant(I32, 25);
-  auto Width = B.buildConstant(I32, 5);
-  B.buildUbfx(DstReg, TTMP8, LSB, Width);
+  auto ArchReg = B.buildCopy(I32, Reg);
+  auto LSBConst = B.buildConstant(I32, LowBit);
+  auto WidthConst = B.buildConstant(I32, Width);
+  B.buildUbfx(DstReg, ArchReg, LSBConst, WidthConst);
   MI.eraseFromParent();
   return true;
 }
@@ -8815,7 +8817,7 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
     return legalizeClusterWorkGroupValue(
         MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
-    return legalizeWaveID(MI, B);
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);

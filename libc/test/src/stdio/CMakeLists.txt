@@ -236,7 +236,9 @@ add_fp_unittest(
   DEPENDS
     libc.src.stdio.sprintf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
     libc.src.__support.printf_core.printf_config
+    libc.src.__support.sign
     libc.include.inttypes
     ${wchar_deps}
   COMPILE_OPTIONS

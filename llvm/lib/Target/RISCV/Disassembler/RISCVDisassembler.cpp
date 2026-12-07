@@ -655,6 +655,10 @@ static constexpr DecoderListEntry DecoderList16[]{
     {DecoderTableZcOverlap16,
      {},
      "ZcOverlap (16-bit Instructions overlapping with Zcf/Zcd)"},
+    // Zcy instructions incompatible with Zcf/Zclsd (RV32) or Zcd/Zcm* (RV64)
+    {DecoderTableZcy16,
+     {RISCV::FeatureStdExtZcy},
+     "Zcy (16-bit Instructions overlapping with Zcf/Zcd/Zc*)"},
 };
 
 DecodeStatus RISCVDisassembler::getInstruction16(MCInst &MI, uint64_t &Size,

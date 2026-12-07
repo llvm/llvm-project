@@ -86,7 +86,7 @@ void E::f() {}
 void *makeE() { return new E; }
 
 
-// CIR: cir.global {{.*}}@_ZTV1A = #cir.vtable<{#cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>, #cir.ptr<null> : !cir.ptr<!u8i>, #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>, #cir.global_view<@__cxa_pure_virtual> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
+// CIR: cir.global {{.*}}@_ZTV1A = #cir.vtable<{#cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry, #cir.vtable_offset<0> : !cir.vtable_entry, #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry, #cir.global_view<@__cxa_pure_virtual> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
 
 // The vtables that can be preempted are defined under a local name, as the
 // offsets in them have to be to a symbol that cannot be. Their own names are
@@ -100,6 +100,11 @@ void *makeE() { return new E; }
 // LLVM-DAG: @_ZTV1B = unnamed_addr alias { [3 x i32] }, ptr @_ZTV1B.local
 // LLVM-DAG: @_ZTV1C = unnamed_addr alias { [5 x i32], [3 x i32] }, ptr @_ZTV1C.local
 // LLVM-DAG: @_ZTV1D = linkonce_odr unnamed_addr alias { [5 x i32], [5 x i32] }, ptr @_ZTV1D.local
+
+// A vtable that is defined elsewhere is declared with the entries of the
+// layout too.
+// CIR-DAG: cir.global "private" constant external{{ +}}unnamed_addr @_ZTV1V : !{{.*}}align(4)
+// LLVM-DAG: @_ZTV1V = external {{(unnamed_addr )?}}constant { [4 x i32] }, align 4
 
 // A VTT refers to the vtable by the name it is defined under, as the
 // constructors do.

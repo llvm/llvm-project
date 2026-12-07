@@ -56,7 +56,7 @@ class CIRGenVTables {
                      mlir::Attribute rtti, unsigned &nextVTableThunkIndex,
                      unsigned vtableAddressPoint, bool vtableHasLocalLinkage);
 
-  mlir::Type getVTableComponentType();
+  cir::VTableEntryType getVTableComponentType();
 
 public:
   CIRGenVTables(CIRGenModule &cgm);

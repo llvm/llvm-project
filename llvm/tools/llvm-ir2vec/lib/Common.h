@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// This file contains shared types and constants used by both the IR2Vec
-/// and MIR2Vec tool implementations. It has no dependency on either the
+/// This file contains shared types, constants and helpers used by both the
+/// IR2Vec and MIR2Vec tool implementations. It has no dependency on either the
 /// LLVM IR or Machine IR APIs, making it safe to include from either side.
 ///
 //===----------------------------------------------------------------------===//
@@ -16,6 +16,8 @@
 #ifndef LLVM_TOOLS_LLVM_IR2VEC_UTILS_COMMON_H
 #define LLVM_TOOLS_LLVM_IR2VEC_UTILS_COMMON_H
 
+#include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -44,10 +46,39 @@ struct TripletResult {
   unsigned MaxRelation =
       0; ///< Highest relation index used (for ArgRelation + N)
   std::vector<Triplet> Triplets; ///< Collection of all generated triplets
+
+  /// Appends the triplets of \p Other and updates MaxRelation.
+  void append(const TripletResult &Other) {
+    MaxRelation = std::max(MaxRelation, Other.MaxRelation);
+    Triplets.insert(Triplets.end(), Other.Triplets.begin(),
+                    Other.Triplets.end());
+  }
 };
 
 /// Entity mappings: [entity_name]
 using EntityList = std::vector<std::string>;
+
+/// Functionality shared by IR2VecTool and MIR2VecTool.
+class TripletGeneratorBase {
+protected:
+  /// Writes a MAX_RELATION=N header followed by one
+  /// "head<TAB>tail<TAB>relation" line per triplet.
+  static void writeTriplets(const TripletResult &Result, raw_ostream &OS) {
+    OS << "MAX_RELATION=" << Result.MaxRelation << '\n';
+    for (const auto &T : Result.Triplets)
+      OS << T.Head << '\t' << T.Tail << '\t' << T.Relation << '\n';
+  }
+
+  /// Writes the number of entities followed by one "entity<TAB>id" line per
+  /// entity. Writes nothing if \p Entities is empty.
+  static void writeEntities(const EntityList &Entities, raw_ostream &OS) {
+    if (Entities.empty())
+      return;
+    OS << Entities.size() << "\n";
+    for (unsigned EntityID = 0; EntityID < Entities.size(); ++EntityID)
+      OS << Entities[EntityID] << '\t' << EntityID << '\n';
+  }
+};
 
 } // namespace llvm
 

@@ -176,6 +176,40 @@ void hlfir::AssignOp::getEffects(
   }
 }
 
+void hlfir::AssignOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  mlir::OpOperand &lhs = getLhsMutable();
+  mlir::OpOperand &rhs = getRhsMutable();
+  stored.push_back({fir::getDataSource(rhs), {fir::StoreLocation{&lhs}}});
+  // The left-hand side may also receive the addresses of the memory that the
+  // assignment allocates for its data, or for allocatable components, which
+  // an unlimited polymorphic entity may have.
+  mlir::Type eleTy = hlfir::getFortranElementType(getLhs().getType());
+  bool mayBeDerived = mlir::isa<fir::RecordType, mlir::NoneType>(eleTy);
+  if (getRealloc() || mayBeDerived)
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{&lhs}}});
+  // Unless the left-hand side is a temporary, an assignment of a derived type
+  // may call a final subroutine for the left-hand side, or a defined
+  // assignment for a component. Such a procedure may store anything that it
+  // can reach from either side, or anything else, anywhere.
+  if (!mayBeDerived || isTemporaryLHS())
+    return;
+  for (mlir::OpOperand *operand : {&rhs, &lhs}) {
+    stored.push_back({{fir::StoredSourceKind::Operand, operand, {}},
+                      {fir::StoreLocation{}}});
+    mlir::Type type = operand->get().getType();
+    if (fir::isa_ref_type(type) || mlir::isa<fir::BaseBoxType>(type))
+      stored.push_back(
+          {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+            operand,
+            {}},
+           {fir::StoreLocation{}}});
+  }
+  stored.push_back(
+      {{fir::StoredSourceKind::Unknown, nullptr, {}}, {fir::StoreLocation{}}});
+}
+
 //===----------------------------------------------------------------------===//
 // DeclareOp
 //===----------------------------------------------------------------------===//
@@ -2042,6 +2076,30 @@ llvm::LogicalResult hlfir::CopyInOp::verify() {
       return emitOpError("alignment must be a positive power of two");
   }
   return mlir::success();
+}
+
+void hlfir::CopyInOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  // A copy stores the data of the variable into a temporary that it
+  // allocates, and the descriptor of the temporary into tempBox.
+  mlir::OpOperand &tempBox = getTempBoxMutable();
+  stored.push_back(
+      {fir::getDataSource(getVarMutable()), {fir::StoreLocation{&tempBox}}});
+  stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                    {fir::StoreLocation{&tempBox}}});
+}
+
+//===----------------------------------------------------------------------===//
+// CopyOutOp
+//===----------------------------------------------------------------------===//
+
+void hlfir::CopyOutOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  // The copy back stores the data of the temporary described at temp.
+  mlir::MutableOperandRange var = getVarMutable();
+  if (!var.empty())
+    stored.push_back(
+        {fir::getDataSource(getTempMutable()), {fir::StoreLocation{&var[0]}}});
 }
 
 //===----------------------------------------------------------------------===//

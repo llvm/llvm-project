@@ -1021,5 +1021,136 @@ exit:
   ret i32 0
 }
 
+; %add has a user in an unreachable block that is not an LCSSA phi. LCSSA
+; formation leaves it alone because %if does not dominate the loop exit.
+define void @variant_use_unreachable_user(ptr %p, ptr %q, i32 %n, i1 %c) {
+; CHECK-LABEL: @variant_use_unreachable_user(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SMAX:%.*]] = call i32 @llvm.smax.i32(i32 [[N:%.*]], i32 1)
+; CHECK-NEXT:    [[WIDE_TRIP_COUNT:%.*]] = zext i32 [[SMAX]] to i64
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[LATCH:%.*]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[IV_NEXT:%.*]], [[LATCH]] ]
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[IF:%.*]], label [[LATCH]]
+; CHECK:       if:
+; CHECK-NEXT:    [[GEP_Q:%.*]] = getelementptr i32, ptr [[Q:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[GEP_Q]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[INDVARS_IV]], [[TMP0]]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[IV]], [[X]]
+; CHECK-NEXT:    [[GEP_P:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 [[TMP1]]
+; CHECK-NEXT:    store i32 0, ptr [[GEP_P]], align 4
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i64 [[INDVARS_IV_NEXT]], [[WIDE_TRIP_COUNT]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+; CHECK:       dead:
+; CHECK-NEXT:    store i32 [[ADD]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+  br i1 %c, label %if, label %latch
+
+if:
+  %iv.ext = sext i32 %iv to i64
+  %gep.q = getelementptr i32, ptr %q, i64 %iv.ext
+  %x = load i32, ptr %gep.q, align 4
+  %add = add nsw i32 %iv, %x
+  %add.ext = sext i32 %add to i64
+  %gep.p = getelementptr i32, ptr %p, i64 %add.ext
+  store i32 0, ptr %gep.p, align 4
+  br label %latch
+
+latch:
+  %iv.next = add nsw i32 %iv, 1
+  %cmp = icmp slt i32 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+
+dead:
+  store i32 %add, ptr %p, align 4
+  ret void
+}
+
+; Same, but the unreachable user is a single-input phi whose predecessor is
+; outside the loop.
+define void @variant_use_unreachable_phi_user(ptr %p, ptr %q, i32 %n, i1 %c) {
+; CHECK-LABEL: @variant_use_unreachable_phi_user(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SMAX:%.*]] = call i32 @llvm.smax.i32(i32 [[N:%.*]], i32 1)
+; CHECK-NEXT:    [[WIDE_TRIP_COUNT:%.*]] = zext i32 [[SMAX]] to i64
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[LATCH:%.*]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[IV_NEXT:%.*]], [[LATCH]] ]
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[IF:%.*]], label [[LATCH]]
+; CHECK:       if:
+; CHECK-NEXT:    [[GEP_Q:%.*]] = getelementptr i32, ptr [[Q:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[GEP_Q]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[INDVARS_IV]], [[TMP0]]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[IV]], [[X]]
+; CHECK-NEXT:    [[GEP_P:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 [[TMP1]]
+; CHECK-NEXT:    store i32 0, ptr [[GEP_P]], align 4
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i64 [[INDVARS_IV_NEXT]], [[WIDE_TRIP_COUNT]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+; CHECK:       dead.pred:
+; CHECK-NEXT:    br label [[DEAD:%.*]]
+; CHECK:       dead:
+; CHECK-NEXT:    [[ADD_PHI:%.*]] = phi i32 [ [[ADD]], [[DEAD_PRED:%.*]] ]
+; CHECK-NEXT:    store i32 [[ADD_PHI]], ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+  br i1 %c, label %if, label %latch
+
+if:
+  %iv.ext = sext i32 %iv to i64
+  %gep.q = getelementptr i32, ptr %q, i64 %iv.ext
+  %x = load i32, ptr %gep.q, align 4
+  %add = add nsw i32 %iv, %x
+  %add.ext = sext i32 %add to i64
+  %gep.p = getelementptr i32, ptr %p, i64 %add.ext
+  store i32 0, ptr %gep.p, align 4
+  br label %latch
+
+latch:
+  %iv.next = add nsw i32 %iv, 1
+  %cmp = icmp slt i32 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+
+dead.pred:
+  br label %dead
+
+dead:
+  %add.phi = phi i32 [ %add, %dead.pred ]
+  store i32 %add.phi, ptr %p, align 4
+  ret void
+}
+
 ; [0, INT_MAX)
 !0 = !{i32 0, i32 2147483647}

@@ -2412,13 +2412,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
   mlir::Value begin, end;
   if (isDynamic) {
     begin = addr;
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements,
+                                   /*in_bounds=*/true);
   } else {
     mlir::Value endOffsetVal =
         builder.getUnsignedInt(loc, arrayLen, sizeTypeSize);
     begin = cir::CastOp::create(builder, loc, eltTy,
                                 cir::CastKind::array_to_ptrdecay, addr);
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal,
+                                   /*in_bounds=*/true);
   }
 
   mlir::Value start = isCtor ? begin : end;
@@ -2502,13 +2504,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
           if (isCtor) {
             cloneRegionBodyInto(bodyBlock, currentElement);
             mlir::Value stride = builder.getUnsignedInt(loc, 1, sizeTypeSize);
-            auto nextElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto nextElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, nextElement, tmpAddr);
           } else {
             mlir::Value stride = builder.getSignedInt(loc, -1, sizeTypeSize);
-            auto prevElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto prevElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, prevElement, tmpAddr);
             cloneRegionBodyInto(bodyBlock, prevElement);
           }
@@ -2547,8 +2551,8 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
                       auto el = cir::LoadOp::create(b, loc, eltTy, tmpAddr);
                       mlir::Value negOne =
                           builder.getSignedInt(loc, -1, sizeTypeSize);
-                      auto prev = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                           el, negOne);
+                      auto prev = cir::PtrStrideOp::create(
+                          builder, loc, eltTy, el, negOne, /*in_bounds=*/true);
                       builder.createStore(loc, prev, tmpAddr);
                       cloneRegionBodyInto(partialDtorBlock, prev);
                       builder.createYield(loc);

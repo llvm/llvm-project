@@ -106,6 +106,13 @@ mlir::Type convertTypeForLoadStore(const mlir::TypeConverter &converter,
                                    mlir::DataLayout const &dataLayout,
                                    mlir::Type type);
 
+/// Lower a scalar CIR constant (#cir.int, #cir.fp or #cir.bool) to a builtin
+/// attribute of type \p llvmType. Callers pass the value type (i1 for a bool)
+/// or the memory type (i8 for a bool); a split-storage _BitInt has no scalar
+/// memory form and goes through getBitIntStorageAttr instead. Returns null for
+/// any other attribute.
+mlir::TypedAttr lowerScalarConstAttr(mlir::Attribute attr, mlir::Type llvmType);
+
 // Convert a bit-int value to its llvm value, which can be either an array, or
 // just a large-power-of-2 integer.
 mlir::Attribute getBitIntStorageAttr(mlir::ConversionPatternRewriter &rewriter,

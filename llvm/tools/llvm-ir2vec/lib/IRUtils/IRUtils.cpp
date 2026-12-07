@@ -146,21 +146,14 @@ TripletResult IR2VecTool::generateTriplets() const {
   TripletResult Result;
   Result.MaxRelation = NextRelation;
 
-  for (const Function &F : M.getFunctionDefs()) {
-    TripletResult FuncResult = generateTriplets(F);
-    Result.MaxRelation = std::max(Result.MaxRelation, FuncResult.MaxRelation);
-    Result.Triplets.insert(Result.Triplets.end(), FuncResult.Triplets.begin(),
-                           FuncResult.Triplets.end());
-  }
+  for (const Function &F : M.getFunctionDefs())
+    Result.append(generateTriplets(F));
 
   return Result;
 }
 
 void IR2VecTool::writeTripletsToStream(raw_ostream &OS) const {
-  auto Result = generateTriplets();
-  OS << "MAX_RELATION=" << Result.MaxRelation << '\n';
-  for (const auto &T : Result.Triplets)
-    OS << T.Head << '\t' << T.Tail << '\t' << T.Relation << '\n';
+  writeTriplets(generateTriplets(), OS);
 }
 
 EntityList IR2VecTool::collectEntityMappings() {
@@ -172,10 +165,7 @@ EntityList IR2VecTool::collectEntityMappings() {
 }
 
 void IR2VecTool::writeEntitiesToStream(raw_ostream &OS) {
-  auto Entities = collectEntityMappings();
-  OS << Entities.size() << "\n";
-  for (unsigned EntityID = 0; EntityID < Entities.size(); ++EntityID)
-    OS << Entities[EntityID] << '\t' << EntityID << '\n';
+  writeEntities(collectEntityMappings(), OS);
 }
 
 Expected<std::unique_ptr<Embedder>>

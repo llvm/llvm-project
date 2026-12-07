@@ -41,7 +41,7 @@ enum MIRRelationType {
 };
 
 /// Helper class for MIR2Vec embedding generation
-class MIR2VecTool {
+class MIR2VecTool : public TripletGeneratorBase {
 private:
   MachineModuleInfo &MMI;
   std::unique_ptr<MIRVocabulary> Vocab;

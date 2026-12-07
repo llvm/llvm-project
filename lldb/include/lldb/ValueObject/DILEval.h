@@ -85,11 +85,16 @@ private:
   Visit(const ConditionalNode &node) override;
   llvm::Expected<lldb::ValueObjectSP> Visit(const SizeOfNode &node) override;
 
-  /// Retrieve the LanguageType from the compile unit of the current frame.
-  llvm::Expected<lldb::LanguageType> GetSourceLanguageFromCU();
+  /// Retrieve the preferred LanguageType from the settings or the compile unit
+  /// of the current frame. Defaults to C++ if neither is available.
+  llvm::Expected<lldb::LanguageType> GetPreferredSourceLanguage();
 
-  /// Retrieve the TypeSystem from the compile unit of the current frame.
-  llvm::Expected<lldb::TypeSystemSP> GetTypeSystemFromCU();
+  /// Retrieve the TypeSystem of the preferred source language.
+  llvm::Expected<lldb::TypeSystemSP> GetPreferredTypeSystem();
+
+  /// Retrieve the TypeSystem from the given compiler type.
+  llvm::Expected<lldb::TypeSystemSP> GetTypeSystem(CompilerType compiler_type,
+                                                   uint32_t location);
 
   /// Perform usual unary conversions on a value. At the moment this
   /// includes array-to-pointer and integral promotion for eligible types.
@@ -102,7 +107,8 @@ private:
   /// This expects that Rank(lhs_type) < Rank(rhs_type).
   /// \returns Unchanged `rhs_type` or promoted unsigned version.
   llvm::Expected<CompilerType> PromoteSignedInteger(CompilerType &lhs_type,
-                                                    CompilerType &rhs_type);
+                                                    CompilerType &rhs_type,
+                                                    uint32_t location);
 
   /// Perform an arithmetic conversion on two values from an arithmetic
   /// operation.

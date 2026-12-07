@@ -93,9 +93,10 @@ std::unique_ptr<LowerModule> createLowerModule(mlir::ModuleOp module) {
     langOpts.setClangABICompat(static_cast<clang::LangOptions::ClangABI>(
         loweringLangOpts.getClangAbiCompat()));
     langOpts.LongDoubleSize = loweringLangOpts.getLongDoubleSize();
-    langOpts.RelativeCXXABIVTables =
-        loweringLangOpts.getRelativeCxxAbiVtables();
   }
+  // The layout of the vtables is in the data layout of the module, not in the
+  // lowering options.
+  langOpts.RelativeCXXABIVTables = cir::usesRelativeVTables(module);
   // Some langopts are still not lowered.
   assert(!cir::MissingFeatures::lowerModuleLangOpts());
 

@@ -1323,6 +1323,21 @@
 ; WINMSVC-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_restore(ptr) [[SME_ATTRS]]
 ; WINMSVC-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_save() [[SME_ATTRS]]
 ; WINMSVC-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_za_disable() [[SME_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; WINMSVC-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; WINMSVC-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; WINMSVC-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; WINMSVC-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -1532,6 +1547,8 @@
 ; WINMSVC-NEXT: declare double @__pow_finite(double, double) [[ERRNO_ATTRS]]
 ; WINMSVC-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; WINMSVC-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
+; WINMSVC-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; WINMSVC-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; WINMSVC-NEXT: declare void @__security_check_cookie(ptr) [[NOUNWIND_ATTRS:#[0-9]+]]
 ; WINMSVC-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; WINMSVC-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -1736,12 +1753,12 @@
 ; WINMSVC-NEXT: attributes [[SC_ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) "aarch64_pstate_sm_compatible" }
 ; WINMSVC-NEXT: attributes [[SC_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) "aarch64_pstate_sm_compatible" }
 ; WINMSVC-NEXT: attributes [[SC_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "aarch64_pstate_sm_compatible" }
+; WINMSVC-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; WINMSVC-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; WINMSVC-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; WINMSVC-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
 ; WINMSVC-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; WINMSVC-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
-; WINMSVC-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; WINMSVC-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; WINMSVC-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; WINMSVC-NEXT: attributes [[FREE_ATTRS]] = { nounwind willreturn allockind("free") memory(argmem: readwrite, inaccessiblemem: readwrite) "alloc-family"="malloc" }

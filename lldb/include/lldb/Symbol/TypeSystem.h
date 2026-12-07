@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cassert>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -19,9 +20,11 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/ExtensibleRTTI.h"
 #include "llvm/Support/JSON.h"
 
 #include "lldb/Core/PluginInterface.h"
@@ -37,13 +40,6 @@
 class PDBASTParser;
 
 namespace lldb_private {
-
-namespace plugin {
-namespace dwarf {
-class DWARFDIE;
-class DWARFASTParser;
-} // namespace dwarf
-} // namespace plugin
 
 namespace npdb {
   class PdbAstBuilder;
@@ -92,7 +88,36 @@ public:
   /// modules in \p module_list.
   virtual void ModulesDidLoad(ModuleList &module_list) {}
 
-  virtual plugin::dwarf::DWARFASTParser *GetDWARFParser() { return nullptr; }
+  /// Symbol file parsers.
+  ///
+  /// A symbol file plugin turns debug information into the types of this
+  /// type system with a parser, such as a DWARFASTParser. The type system
+  /// owns one parser per debug information format, so that all symbol files
+  /// that share it, such as the split DWARF files of a module or the object
+  /// files of a debug map, also share the parser and what it has parsed.
+  ///
+  /// \tparam ParserT
+  ///     The base class of the parsers for one debug information format,
+  ///     such as DWARFASTParser. It must derive from llvm::RTTIExtends.
+  /// \{
+
+  /// Returns the parser of class \p ParserT, or nullptr if there is none yet.
+  template <typename ParserT> ParserT *GetSymbolFileParser() {
+    return static_cast<ParserT *>(FindSymbolFileParser(ParserT::classID()));
+  }
+
+  /// Returns the parser of class \p ParserT, making it with \p create if there
+  /// is none yet. Returns nullptr if \p create does, and calls \p create again
+  /// next time. Holds a lock while it calls \p create, so \p create must not
+  /// ask this type system for a parser.
+  template <typename ParserT>
+  ParserT *GetOrCreateSymbolFileParser(
+      llvm::function_ref<std::unique_ptr<ParserT>()> create) {
+    return static_cast<ParserT *>(FindOrCreateSymbolFileParser(
+        ParserT::classID(),
+        [&]() -> std::unique_ptr<llvm::RTTIRoot> { return create(); }));
+  }
+  /// \}
 
   virtual PDBASTParser *GetPDBParser() { return nullptr; }
   virtual npdb::PdbAstBuilder *GetNativePDBParser() { return nullptr; }
@@ -604,11 +629,29 @@ public:
   }
 
 protected:
+  /// Destroys the parsers of GetOrCreateSymbolFileParser(). ~TypeSystem()
+  /// only destroys them after the members of a derived class are gone, so a
+  /// type system whose parsers refer to its members calls this in its own
+  /// destructor.
+  void ClearSymbolFileParsers();
+
   /// Used for reporting statistics.
   bool m_has_forcefully_completed_types = false;
 
 private:
+  llvm::RTTIRoot *FindSymbolFileParser(const void *parser_id);
+
+  llvm::RTTIRoot *FindOrCreateSymbolFileParser(
+      const void *parser_id,
+      llvm::function_ref<std::unique_ptr<llvm::RTTIRoot>()> create);
+
   std::atomic<SymbolFile *> m_sym_file = nullptr;
+
+  std::mutex m_symbol_file_parsers_mutex;
+  /// The parsers of GetOrCreateSymbolFileParser(), keyed by the class ID of
+  /// their base class.
+  llvm::DenseMap<const void *, std::unique_ptr<llvm::RTTIRoot>>
+      m_symbol_file_parsers;
 };
 
 class TypeSystemMap {

@@ -2324,8 +2324,10 @@ std::string_view static_extension() {
   return r;
 }
 
+#if __has_feature(cxx_thread_local)
 thread_local const std::string &tl = make();
 std::string_view thread_local_extension() { return tl; }
+#endif
 } // namespace lifetime_extended_temporary
 
 namespace default_argument_temporary {

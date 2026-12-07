@@ -430,7 +430,6 @@ private:
   void renameComdatFunction();
 
 public:
-  const TargetLibraryInfo &TLI;
   std::vector<std::vector<VPCandidateInfo>> ValueSites;
   SelectInstVisitor SIVisitor;
   std::string FuncName;
@@ -482,7 +481,7 @@ public:
       bool IsCS = false, bool InstrumentFuncEntry = true,
       bool InstrumentLoopEntries = false, bool HasSingleByteCoverage = false)
       : Opts(Opts), F(Func), IsCS(IsCS), ComdatMembers(ComdatMembers),
-        VPC(Func, TLI), TLI(TLI), ValueSites(IPVK_Last + 1),
+        VPC(Func, TLI), ValueSites(IPVK_Last + 1),
         SIVisitor(Opts, Func, HasSingleByteCoverage),
         MST(F, InstrumentFuncEntry, InstrumentLoopEntries, BPI, BFI, LI),
         BCI(constructBCI(Func, HasSingleByteCoverage, InstrumentFuncEntry)) {

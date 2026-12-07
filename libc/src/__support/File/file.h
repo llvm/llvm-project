@@ -130,6 +130,10 @@ private:
   // If own_buf is true, the |buf| is owned by the stream and will be
   // free-ed when close method is called on the stream.
   bool own_buf : 1;
+  // If own_file is true, the File object itself is heap-allocated and will be
+  // deleted when close() runs. Static streams (stdin/stdout/stderr) set this
+  // to false.
+  bool own_file : 1;
   bool eof : 1;
   bool err : 1;
 
@@ -154,6 +158,8 @@ protected:
     adjust_buf();
   }
 
+  LIBC_INLINE constexpr bool owns_file() const { return own_file; }
+
 public:
   // We want this constructor to be constexpr so that global file objects
   // like stdout do not require invocation of the constructor which can
@@ -164,15 +170,16 @@ public:
   // the set_buffer method and allocate a buffer.
   LIBC_INLINE constexpr File(WriteFunc *wf, ReadFunc *rf, SeekFunc *sf,
                              CloseFunc *cf, uint8_t *buffer, size_t buffer_size,
-                             int buffer_mode, bool owned, FileMode mode)
+                             int buffer_mode, bool owned, FileMode mode,
+                             bool owned_file = true)
       : platform_write(wf), platform_read(rf), platform_seek(sf),
         platform_close(cf), buf(buffer), bufsize(buffer_size), pos(0),
         read_limit(0), prev(nullptr), next(nullptr), mbstate(), mode(mode),
         ungetc_buf{}, mutex(/*timed=*/false, /*recursive=*/true,
                             /*robust=*/false, /*pshared=*/false),
         bufmode(static_cast<int8_t>(buffer_mode)), prev_op(FileOp::NONE),
-        orientation(Orientation::UNORIENTED), own_buf(owned), eof(false),
-        err(false) {
+        orientation(Orientation::UNORIENTED), own_buf(owned),
+        own_file(owned_file), eof(false), err(false) {
     adjust_buf();
   }
 

@@ -2331,7 +2331,7 @@ bool ConstraintAssignor::assignSymExprToConst(const SymExpr *Sym,
   ConstraintRangeTy Constraints = State->get<ConstraintRange>();
   for (std::pair<EquivalenceClass, RangeSet> ClassConstraint : Constraints) {
     EquivalenceClass Class = ClassConstraint.first;
-    if (SimplifiedClasses.count(Class)) // Already simplified.
+    if (SimplifiedClasses.contains(Class)) // Already simplified.
       continue;
     State = EquivalenceClass::simplify(Builder, RangeFactory, State, Class);
     if (!State)
@@ -3421,7 +3421,7 @@ void RangeConstraintManager::printConstraints(raw_ostream &Out,
   }
 
   std::map<std::string, RangeSet> OrderedConstraints;
-  for (std::pair<EquivalenceClass, RangeSet> P : Constraints) {
+  for (const auto &P : Constraints) {
     SymbolSet ClassMembers = P.first.getClassMembers(State);
     for (const SymbolRef &ClassMember : ClassMembers) {
       bool insertion_took_place;
@@ -3434,19 +3434,14 @@ void RangeConstraintManager::printConstraints(raw_ostream &Out,
 
   ++Space;
   Out << '[' << NL;
-  bool First = true;
-  for (std::pair<std::string, RangeSet> P : OrderedConstraints) {
-    if (First) {
-      First = false;
-    } else {
-      Out << ',';
-      Out << NL;
-    }
+  auto PrintConstraint = [&](const auto &P) {
     Indent(Out, Space, IsDot)
         << "{ \"symbol\": \"" << P.first << "\", \"range\": \"";
     P.second.dump(Out);
     Out << "\" }";
-  }
+  };
+  llvm::interleave(OrderedConstraints, PrintConstraint,
+                   [&] { Out << ',' << NL; });
   Out << NL;
 
   --Space;
@@ -3462,18 +3457,12 @@ static std::string toString(ProgramStateRef State, EquivalenceClass Class) {
                return toString(LHS) < toString(RHS);
              });
 
-  bool FirstMember = true;
-
   std::string Str;
   llvm::raw_string_ostream Out(Str);
   Out << "[ ";
-  for (SymbolRef ClassMember : ClassMembersSorted) {
-    if (FirstMember)
-      FirstMember = false;
-    else
-      Out << ", ";
+  llvm::interleaveComma(ClassMembersSorted, Out, [&](SymbolRef ClassMember) {
     Out << "\"" << ClassMember << "\"";
-  }
+  });
   Out << " ]";
   return Str;
 }
@@ -3497,17 +3486,11 @@ void RangeConstraintManager::printEquivalenceClasses(raw_ostream &Out,
 
   ++Space;
   Out << '[' << NL;
-  bool FirstClass = true;
-  for (const std::string &Str : MembersStr) {
-    if (FirstClass) {
-      FirstClass = false;
-    } else {
-      Out << ',';
-      Out << NL;
-    }
+  auto PrintClass = [&](const std::string &Str) {
     Indent(Out, Space, IsDot);
     Out << Str;
-  }
+  };
+  llvm::interleave(MembersStr, PrintClass, [&] { Out << ',' << NL; });
   Out << NL;
 
   --Space;
@@ -3543,16 +3526,8 @@ void RangeConstraintManager::printDisequalities(raw_ostream &Out,
 
   ++Space;
   Out << '[' << NL;
-  bool FirstClass = true;
-  for (std::pair<std::string, EqClassesStrTy> ClassToDisEqSet :
-       DisequalityInfoStr) {
+  auto PrintDisequalities = [&](const auto &ClassToDisEqSet) {
     const std::string &Class = ClassToDisEqSet.first;
-    if (FirstClass) {
-      FirstClass = false;
-    } else {
-      Out << ',';
-      Out << NL;
-    }
     Indent(Out, Space, IsDot) << "{" << NL;
     unsigned int DisEqSpace = Space + 1;
     Indent(Out, DisEqSpace, IsDot) << "\"class\": ";
@@ -3563,20 +3538,20 @@ void RangeConstraintManager::printDisequalities(raw_ostream &Out,
       Indent(Out, DisEqSpace, IsDot) << "\"disequal_to\": [" << NL;
       unsigned int DisEqClassSpace = DisEqSpace + 1;
       Indent(Out, DisEqClassSpace, IsDot);
-      bool FirstDisEqClass = true;
-      for (const std::string &DisEqClass : DisequalClasses) {
-        if (FirstDisEqClass) {
-          FirstDisEqClass = false;
-        } else {
-          Out << ',' << NL;
-          Indent(Out, DisEqClassSpace, IsDot);
-        }
+      auto PrintDisEqClass = [&](const std::string &DisEqClass) {
         Out << DisEqClass;
-      }
+      };
+      auto PrintDisEqSeparator = [&] {
+        Out << ',' << NL;
+        Indent(Out, DisEqClassSpace, IsDot);
+      };
+      llvm::interleave(DisequalClasses, PrintDisEqClass, PrintDisEqSeparator);
       Out << "]" << NL;
     }
     Indent(Out, Space, IsDot) << "}";
-  }
+  };
+  llvm::interleave(DisequalityInfoStr, PrintDisequalities,
+                   [&] { Out << ',' << NL; });
   Out << NL;
 
   --Space;

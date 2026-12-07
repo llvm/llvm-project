@@ -36,14 +36,14 @@ int va_int(int count, ...) {
 // CIR:     %[[GR_TOP_P:.*]] = cir.get_member %[[ARGS]][1] {name = "__gr_top"} : !cir.ptr<!rec___va_list> -> !cir.ptr<!cir.ptr<!void>>
 // CIR:     %[[GR_TOP:.*]] = cir.load %[[GR_TOP_P]] : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
 // CIR:     %[[GR_TOP_B:.*]] = cir.cast bitcast %[[GR_TOP]] : !cir.ptr<!void> -> !cir.ptr<!u8i>
-// CIR:     %[[REG_ADDR:.*]] = cir.ptr_stride %[[GR_TOP_B]], %[[GR_OFFS]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:     %[[REG_ADDR:.*]] = cir.ptr_stride inbounds %[[GR_TOP_B]], %[[GR_OFFS]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // CIR:     cir.yield %[[REG_ADDR]] : !cir.ptr<!u8i>
 // CIR:   }, false {
 // CIR:     %[[STACK_P:.*]] = cir.get_member %[[ARGS]][0] {name = "__stack"} : !cir.ptr<!rec___va_list> -> !cir.ptr<!cir.ptr<!void>>
 // CIR:     %[[STACK:.*]] = cir.load %[[STACK_P]] : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
 // CIR:     %[[STACK_B:.*]] = cir.cast bitcast %[[STACK]] : !cir.ptr<!void> -> !cir.ptr<!u8i>
 // CIR:     %[[STACK_SIZE:.*]] = cir.const #cir.int<8> : !s64i
-// CIR:     %[[NEW_STACK:.*]] = cir.ptr_stride %[[STACK_B]], %[[STACK_SIZE]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+// CIR:     %[[NEW_STACK:.*]] = cir.ptr_stride inbounds %[[STACK_B]], %[[STACK_SIZE]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR:     %[[STACK_P_B:.*]] = cir.cast bitcast %[[STACK_P]] : !cir.ptr<!cir.ptr<!void>> -> !cir.ptr<!cir.ptr<!u8i>>
 // CIR:     cir.store %[[NEW_STACK]], %[[STACK_P_B]] : !cir.ptr<!u8i>, !cir.ptr<!cir.ptr<!u8i>>
 // CIR:     cir.yield %[[STACK_B]] : !cir.ptr<!u8i>
@@ -61,12 +61,11 @@ int va_int(int count, ...) {
 // LLVM:   %[[GR_TOP_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 1
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %[[GR_TOP_P]], align 8
 // LLVMCIR: %[[GR_OFFS_EXT:.*]] = sext i32 %[[GR_OFFS]] to i64
-// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr i8, ptr %[[GR_TOP]], i64 %[[GR_OFFS_EXT]]
+// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i64 %[[GR_OFFS_EXT]]
 // OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i32 %[[GR_OFFS]]
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
-// LLVMCIR: %[[NEW_STACK:.*]] = getelementptr i8, ptr %[[STACK]], i64 8
-// OGCG:  %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
+// LLVM:  %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   store ptr %[[NEW_STACK]], ptr %[[STACK_P]], align 8
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[REG_ADDR]], %{{.*}} ], [ %[[STACK]], %{{.*}} ]
@@ -100,7 +99,7 @@ double va_double(int count, ...) {
 // LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 8
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   %[[ADDR:.*]] = phi ptr
 // LLVM:   %{{.*}} = load double, ptr %[[ADDR]], align 8
 
@@ -128,28 +127,28 @@ struct HFA va_hfa(int count, ...) {
 // CIR:     %[[VR_TOP_P:.*]] = cir.get_member %{{.*}}[2] {name = "__vr_top"}
 // CIR:     %[[VR_TOP:.*]] = cir.load %[[VR_TOP_P]]
 // CIR:     %[[VR_TOP_B:.*]] = cir.cast bitcast %[[VR_TOP]] : !cir.ptr<!void> -> !cir.ptr<!u8i>
-// CIR:     %[[REG_ADDR:.*]] = cir.ptr_stride %[[VR_TOP_B]], %[[VR_OFFS]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:     %[[REG_ADDR:.*]] = cir.ptr_stride inbounds %[[VR_TOP_B]], %[[VR_OFFS]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // CIR:     %[[ELEMS:.*]] = cir.cast array_to_ptrdecay %[[HFA_TMP]] : !cir.ptr<!cir.array<!cir.float x 3>> -> !cir.ptr<!cir.float>
 // CIR:     %[[OFF0:.*]] = cir.const #cir.int<0> : !s64i
-// CIR:     %[[SRC0:.*]] = cir.ptr_stride %[[REG_ADDR]], %[[OFF0]]
+// CIR:     %[[SRC0:.*]] = cir.ptr_stride inbounds %[[REG_ADDR]], %[[OFF0]]
 // CIR:     %[[SRC0_F:.*]] = cir.cast bitcast %[[SRC0]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.float>
 // CIR:     %[[ELEM0:.*]] = cir.load align(16) %[[SRC0_F]] : !cir.ptr<!cir.float>, !cir.float
 // CIR:     %[[IDX0:.*]] = cir.const #cir.int<0> : !s64i
-// CIR:     %[[DST0:.*]] = cir.ptr_stride %[[ELEMS]], %[[IDX0]]
+// CIR:     %[[DST0:.*]] = cir.ptr_stride inbounds %[[ELEMS]], %[[IDX0]]
 // CIR:     cir.store align(4) %[[ELEM0]], %[[DST0]] : !cir.float, !cir.ptr<!cir.float>
 // CIR:     %[[OFF1:.*]] = cir.const #cir.int<16> : !s64i
-// CIR:     %[[SRC1:.*]] = cir.ptr_stride %[[REG_ADDR]], %[[OFF1]]
+// CIR:     %[[SRC1:.*]] = cir.ptr_stride inbounds %[[REG_ADDR]], %[[OFF1]]
 // CIR:     %[[SRC1_F:.*]] = cir.cast bitcast %[[SRC1]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.float>
 // CIR:     %[[ELEM1:.*]] = cir.load align(16) %[[SRC1_F]] : !cir.ptr<!cir.float>, !cir.float
 // CIR:     %[[IDX1:.*]] = cir.const #cir.int<1> : !s64i
-// CIR:     %[[DST1:.*]] = cir.ptr_stride %[[ELEMS]], %[[IDX1]]
+// CIR:     %[[DST1:.*]] = cir.ptr_stride inbounds %[[ELEMS]], %[[IDX1]]
 // CIR:     cir.store align(4) %[[ELEM1]], %[[DST1]] : !cir.float, !cir.ptr<!cir.float>
 // CIR:     %[[OFF2:.*]] = cir.const #cir.int<32> : !s64i
-// CIR:     %[[SRC2:.*]] = cir.ptr_stride %[[REG_ADDR]], %[[OFF2]]
+// CIR:     %[[SRC2:.*]] = cir.ptr_stride inbounds %[[REG_ADDR]], %[[OFF2]]
 // CIR:     %[[SRC2_F:.*]] = cir.cast bitcast %[[SRC2]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.float>
 // CIR:     %[[ELEM2:.*]] = cir.load align(16) %[[SRC2_F]] : !cir.ptr<!cir.float>, !cir.float
 // CIR:     %[[IDX2:.*]] = cir.const #cir.int<2> : !s64i
-// CIR:     %[[DST2:.*]] = cir.ptr_stride %[[ELEMS]], %[[IDX2]]
+// CIR:     %[[DST2:.*]] = cir.ptr_stride inbounds %[[ELEMS]], %[[IDX2]]
 // CIR:     cir.store align(4) %[[ELEM2]], %[[DST2]] : !cir.float, !cir.ptr<!cir.float>
 // CIR:     %[[TMP_B:.*]] = cir.cast bitcast %[[HFA_TMP]] : !cir.ptr<!cir.array<!cir.float x 3>> -> !cir.ptr<!u8i>
 // CIR:     cir.yield %[[TMP_B]] : !cir.ptr<!u8i>
@@ -161,27 +160,23 @@ struct HFA va_hfa(int count, ...) {
 // CIR:   cir.copy %[[ADDR_R]] align(4) to %{{.*}} align(4) : !cir.ptr<!rec_HFA>
 
 // LLVM-LABEL: define {{.*}} %struct.HFA @va_hfa(
-// LLVMCIR: %[[HFA_TMP:.*]] = alloca [3 x float], align 4
-// OGCG:  %[[HFA_TMP:.*]] = alloca [3 x float], align 4
+// LLVM:  %[[HFA_TMP:.*]] = alloca [3 x float], align 4
 // LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 4
 // LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[VR_OFFS]], 48
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[VR_OFFS_P]], align 4
 // LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 2
-// LLVMCIR: getelementptr i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
-// OGCG:  getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
 // LLVM:   %[[ELEM0:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM0]], ptr %{{.*}}, align 4
-// LLVMCIR: getelementptr i8, ptr %[[REG_ADDR]], i64 16
-// OGCG:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 16
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 16
 // LLVM:   %[[ELEM1:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM1]], ptr %{{.*}}, align 4
-// LLVMCIR: getelementptr i8, ptr %[[REG_ADDR]], i64 32
-// OGCG:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 32
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 32
 // LLVM:   %[[ELEM2:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM2]], ptr %{{.*}}, align 4
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %{{.*}}, align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 16
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK]], %{{.*}} ], [ %[[HFA_TMP]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[HFA_TMP]], %{{.*}} ], [ %[[STACK]], %{{.*}} ]
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %{{.*}}, ptr align 4 %[[ADDR]], i64 12, i1 false)
@@ -210,12 +205,12 @@ struct Align16 va_align16(int count, ...) {
 // CIR:   %{{.*}} = cir.add %[[ALIGNED]], %[[REG_SIZE]] : !s32i
 // CIR:   cir.ternary
 // CIR:     cir.get_member %{{.*}}[1] {name = "__gr_top"}
-// CIR:     cir.ptr_stride %{{.*}}, %[[ALIGNED]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:     cir.ptr_stride inbounds %{{.*}}, %[[ALIGNED]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // CIR:     cir.get_member %{{.*}}[0] {name = "__stack"}
 // CIR:     %[[STACK_MASK:.*]] = cir.const #cir.int<-16> : !s64i
 // CIR:     %[[STACK_ALIGNED:.*]] = cir.ptr_mask %{{.*}}, %[[STACK_MASK]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR:     %[[STACK_SIZE:.*]] = cir.const #cir.int<16> : !s64i
-// CIR:     cir.ptr_stride %[[STACK_ALIGNED]], %[[STACK_SIZE]]
+// CIR:     cir.ptr_stride inbounds %[[STACK_ALIGNED]], %[[STACK_SIZE]]
 // CIR:     cir.yield %[[STACK_ALIGNED]] : !cir.ptr<!u8i>
 // CIR:   cir.copy %{{.*}} align(8) to %{{.*}} align(16) : !cir.ptr<!rec_Align16>
 
@@ -226,10 +221,10 @@ struct Align16 va_align16(int count, ...) {
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[ALIGNED]], 16
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %{{.*}}, align 8
 // LLVMCIR: %[[ALIGNED_EXT:.*]] = sext i32 %[[ALIGNED]] to i64
-// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr i8, ptr %{{.*}}, i64 %[[ALIGNED_EXT]]
+// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %[[ALIGNED_EXT]]
 // OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i32 %[[ALIGNED]]
 // LLVM:   %[[STACK_ALIGNED:.*]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.*}}, i64 -16)
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK_ALIGNED]], i64 16
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK_ALIGNED]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK_ALIGNED]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[REG_ADDR]], %{{.*}} ], [ %[[STACK_ALIGNED]], %{{.*}} ]
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{.*}}, ptr align 8 %[[ADDR]], i64 16, i1 false)
@@ -263,7 +258,7 @@ struct Big va_big(int count, ...) {
 // LLVM:   add i32 %[[GR_OFFS]], 8
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 8
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   %[[ADDR:.*]] = phi ptr
 // LLVM:   %[[VAL_P:.*]] = load ptr, ptr %[[ADDR]], align 8
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %[[VAL_P]], i64 40, i1 false)

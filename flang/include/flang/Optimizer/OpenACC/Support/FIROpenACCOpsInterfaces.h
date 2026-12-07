@@ -17,6 +17,7 @@
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FortranVariableInterface.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/IR/SymbolTable.h"
 
 namespace fir {
 class AddrOfOp;
@@ -56,6 +57,22 @@ struct PartialEntityAccessModel<hlfir::DeclareOp>
           PartialEntityAccessModel<hlfir::DeclareOp>, hlfir::DeclareOp> {
   mlir::Value getBaseEntity(mlir::Operation *op) const;
   bool isCompleteView(mlir::Operation *op) const;
+};
+
+struct CallModel
+    : public mlir::acc::CallLikeOpInterface::ExternalModel<CallModel,
+                                                           fir::CallOp> {
+  bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                            mlir::Value address,
+                            mlir::SymbolTableCollection *symbolTable) const;
+};
+
+struct DispatchCallModel
+    : public mlir::acc::CallLikeOpInterface::ExternalModel<DispatchCallModel,
+                                                           fir::DispatchOp> {
+  bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                            mlir::Value address,
+                            mlir::SymbolTableCollection *symbolTable) const;
 };
 
 /// fir.store writes its value operand through its memory operand.
@@ -181,6 +198,16 @@ struct AccFortranObjectViewModel
     detail::verifyFortranObjectViewResult(op, resultView);
     return 0;
   }
+};
+
+/// External model for acc.reduction_combine, which stores into the variable
+/// at its destination a value computed from the variables at its source and
+/// destination.
+struct ReductionCombineStoreModel
+    : public fir::FortranObjectStoreOpInterface::ExternalModel<
+          ReductionCombineStoreModel, mlir::acc::ReductionCombineOp> {
+  void getStoredValues(mlir::Operation *op,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) const;
 };
 
 } // namespace fir::acc

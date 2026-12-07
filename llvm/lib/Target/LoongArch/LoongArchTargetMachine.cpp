@@ -74,6 +74,11 @@ cl::opt<bool>
                           cl::desc("Enable the machine combiner pass"),
                           cl::init(true), cl::Hidden);
 
+static cl::opt<bool>
+    EnableSelectOpt("loongarch-select-opt", cl::Hidden,
+                    cl::desc("Enable select to branch optimizations"),
+                    cl::init(true));
+
 static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
   return RM.value_or(Reloc::Static);
 }
@@ -111,26 +116,44 @@ LoongArchTargetMachine::LoongArchTargetMachine(
 
 LoongArchTargetMachine::~LoongArchTargetMachine() = default;
 
+void LoongArchTargetMachine::reset() {
+  SubtargetMap.clear();
+  LastSubtarget.clear();
+}
+
 const LoongArchSubtarget *
 LoongArchTargetMachine::getSubtargetImpl(const Function &F) const {
-  Attribute CPUAttr = F.getFnAttribute("target-cpu");
-  Attribute TuneAttr = F.getFnAttribute("tune-cpu");
-  Attribute FSAttr = F.getFnAttribute("target-features");
+  AttributeSet FnAttrs = F.getAttributes().getFnAttrs();
+  const Module *M = F.getParent();
+  if (const LoongArchSubtarget *ST = LastSubtarget.lookup(FnAttrs, M))
+    return ST;
 
-  std::string CPU =
-      CPUAttr.isValid() ? CPUAttr.getValueAsString().str() : TargetCPU;
+  SubtargetAttrs Attrs;
+  Attrs.TargetCPU = FnAttrs.getAttribute("target-cpu");
+  Attrs.TuneCPU = FnAttrs.getAttribute("tune-cpu");
+  Attrs.TargetFeatures = FnAttrs.getAttribute("target-features");
+  Attrs.TargetABI = getTargetABIName(*M);
+
+  if (const LoongArchSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
+    return ST;
+
+  std::string CPU = Attrs.TargetCPU.isValid()
+                        ? Attrs.TargetCPU.getValueAsString().str()
+                        : TargetCPU;
   std::string TuneCPU =
-      TuneAttr.isValid() ? TuneAttr.getValueAsString().str() : CPU;
-  std::string FS =
-      FSAttr.isValid() ? FSAttr.getValueAsString().str() : TargetFS;
+      Attrs.TuneCPU.isValid() ? Attrs.TuneCPU.getValueAsString().str() : CPU;
+  std::string FS = Attrs.TargetFeatures.isValid()
+                       ? Attrs.TargetFeatures.getValueAsString().str()
+                       : TargetFS;
 
-  std::string Key = CPU + TuneCPU + FS;
+  StringRef ABIName = getTargetABIName(*F.getParent());
+  std::string Key = CPU + TuneCPU + FS + ABIName.str();
   auto &I = SubtargetMap[Key];
   if (!I) {
-    StringRef ABIName = getTargetABIName(*F.getParent());
     I = std::make_unique<LoongArchSubtarget>(TargetTriple, CPU, TuneCPU, FS,
-                                             ABIName, *this);
+                                             Attrs.TargetABI, *this);
   }
+  LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
 }
 
@@ -182,6 +205,9 @@ void LoongArchPassConfig::addIRPasses() {
   addPass(createAtomicExpandLegacyPass());
 
   TargetPassConfig::addIRPasses();
+
+  if (getOptLevel() == CodeGenOptLevel::Aggressive && EnableSelectOpt)
+    addPass(createSelectOptimizePass());
 }
 
 void LoongArchPassConfig::addCodeGenPrepare() {

@@ -7069,6 +7069,8 @@ mlir::Value IntrinsicLibrary::genMergeBits(mlir::Type resultType,
 }
 
 // MOD
+/// The quotient is truncated in floating point rather than through an integer
+/// type, which would clamp quotients outside the integer range.
 static mlir::Value genFastMod(fir::FirOpBuilder &builder, mlir::Location loc,
                               mlir::Value a, mlir::Value p) {
   auto fastmathFlags = mlir::arith::FastMathFlags::contract;
@@ -7076,12 +7078,10 @@ static mlir::Value genFastMod(fir::FirOpBuilder &builder, mlir::Location loc,
       mlir::arith::FastMathFlagsAttr::get(builder.getContext(), fastmathFlags);
   mlir::Value divResult =
       mlir::arith::DivFOp::create(builder, loc, a, p, fastmathAttr);
-  mlir::Type intType = builder.getIntegerType(
-      a.getType().getIntOrFloatBitWidth(), /*signed=*/true);
-  mlir::Value intResult = builder.createConvert(loc, intType, divResult);
-  mlir::Value cnvResult = builder.createConvert(loc, a.getType(), intResult);
+  mlir::Value truncResult =
+      mlir::math::TruncOp::create(builder, loc, divResult, fastmathAttr);
   mlir::Value mulResult =
-      mlir::arith::MulFOp::create(builder, loc, cnvResult, p, fastmathAttr);
+      mlir::arith::MulFOp::create(builder, loc, truncResult, p, fastmathAttr);
   mlir::Value subResult =
       mlir::arith::SubFOp::create(builder, loc, a, mulResult, fastmathAttr);
   return subResult;

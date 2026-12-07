@@ -4836,6 +4836,52 @@
 // CHECK_SPARC-V7-NOT: #define __sparcv8 1
 // CHECK_SPARC-V7-NOT: #define __sparcv8__ 1
 
+// As with GCC, some CPUs have their own macro.
+// RUN: %clang -mcpu=sparclite -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
+// RUN: %clang -mcpu=f934 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
+// CHECK_SPARC_SPARCLITE-NOT: #define __sparclet__ 1
+// CHECK_SPARC_SPARCLITE: #define __sparclite__ 1
+// CHECK_SPARC_SPARCLITE-NOT: #define __sparclite86x__ 1
+
+// RUN: %clang -mcpu=sparclite86x -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE86X
+// CHECK_SPARC_SPARCLITE86X-NOT: #define __sparclite__ 1
+// CHECK_SPARC_SPARCLITE86X: #define __sparclite86x__ 1
+
+// RUN: %clang -mcpu=sparclet -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLET
+// RUN: %clang -mcpu=tsc701 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLET
+// CHECK_SPARC_SPARCLET: #define __sparclet__ 1
+// CHECK_SPARC_SPARCLET-NOT: #define __sparclite__ 1
+
+// RUN: %clang -mcpu=supersparc -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SUPERSPARC
+// CHECK_SPARC_SUPERSPARC: #define __sparc_v8__ 1
+// CHECK_SPARC_SUPERSPARC: #define __supersparc__ 1
+
+// RUN: %clang -mcpu=hypersparc -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_HYPERSPARC
+// CHECK_SPARC_HYPERSPARC: #define __hypersparc__ 1
+// CHECK_SPARC_HYPERSPARC: #define __sparc_v8__ 1
+
+// RUN: %clang -mcpu=v8 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_V8_NO_CPU_MACRO
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __hypersparc__ 1
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __sparclet__ 1
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __sparclite__ 1
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __supersparc__ 1
+
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-sun-solaris \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SOLARIS_GCC_ATOMICS

@@ -354,20 +354,22 @@ struct LLVMTypeRestorer {
     return std::nullopt;
   }
 
+  std::string getName(const MachineInstr &MI) const {
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg()))
+      if (Use.getOpcode() == SPIRV::OpName)
+        return getStringImm(Use, 1);
+    return "";
+  }
+
   // Named structs are keyed by their IR type, which the embedded module keeps.
   // spirv.Layout structs reuse the name with their own offsets.
   StructType *getNamedStruct(const MachineInstr &MI, size_t NumElems) const {
-    for (const MachineInstr &Use :
-         MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
-      if (Use.getOpcode() != SPIRV::OpName)
-        continue;
-      StructType *STy = StructType::getTypeByName(Ctx, getStringImm(Use, 1));
-      return STy && !STy->isOpaque() && STy->getNumElements() == NumElems &&
-                     matchesOffsets(MI, STy)
-                 ? STy
-                 : nullptr;
-    }
-    return nullptr;
+    StructType *STy = StructType::getTypeByName(Ctx, getName(MI));
+    return STy && !STy->isOpaque() && STy->getNumElements() == NumElems &&
+                   matchesOffsets(MI, STy)
+               ? STy
+               : nullptr;
   }
 
   Type *getOperandType(const MachineOperand &MO) {
@@ -497,6 +499,41 @@ struct LLVMTypeRestorer {
         return nullptr;
       return TypedPointerType::get(ElemTy, getAS(MI));
     }
+    case SPIRV::OpTypeImage: {
+      Type *SampledTy = getOperandType(MI.getOperand(1));
+      if (!SampledTy)
+        return nullptr;
+      SmallVector<unsigned> Params;
+      for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+        if (!MO.isImm())
+          return nullptr;
+        Params.push_back(MO.getImm());
+      }
+      if (Params.size() < 6)
+        return nullptr;
+      // Only the OpName tells signed integer images apart.
+      StringRef Name = getName(MI) == "spirv.SignedImage" ? "spirv.SignedImage"
+                                                          : "spirv.Image";
+      return TargetExtType::get(Ctx, Name, SampledTy, Params);
+    }
+    case SPIRV::OpTypeSampledImage: {
+      const MachineInstr *ImageDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+      if (!ImageDef || ImageDef->getOpcode() != SPIRV::OpTypeImage)
+        return nullptr;
+      auto *ImageTy = cast_or_null<TargetExtType>(get(*ImageDef));
+      if (!ImageTy)
+        return nullptr;
+      return TargetExtType::get(Ctx, "spirv.SampledImage",
+                                ImageTy->type_params(), ImageTy->int_params());
+    }
+    case SPIRV::OpTypeSampler:
+      return TargetExtType::get(Ctx, "spirv.Sampler");
+    case SPIRV::OpTypeEvent:
+      return TargetExtType::get(Ctx, "spirv.Event");
+    case SPIRV::OpTypeDeviceEvent:
+      return TargetExtType::get(Ctx, "spirv.DeviceEvent");
+    case SPIRV::OpTypeQueue:
+      return TargetExtType::get(Ctx, "spirv.Queue");
     default:
       return nullptr;
     }
@@ -526,7 +563,28 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
     if (!Ty)
       continue;
     SPIRVToLLVMType[MI] = Ty;
-    addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+    // Match the keys of the getOrCreateOpType* functions.
+    switch (MI->getOpcode()) {
+    case SPIRV::OpTypeImage:
+      add(SPIRV::irhandle_image(cast<TargetExtType>(Ty)->getTypeParameter(0),
+                                MI),
+          MI);
+      break;
+    case SPIRV::OpTypeSampledImage:
+      add(SPIRV::irhandle_sampled_image(
+              cast<TargetExtType>(Ty)->getTypeParameter(0),
+              MF.getRegInfo().getVRegDef(MI->getOperand(1).getReg())),
+          MI);
+      break;
+    case SPIRV::OpTypeSampler:
+      add(SPIRV::irhandle_sampler(), MI);
+      break;
+    case SPIRV::OpTypeDeviceEvent:
+      add(SPIRV::irhandle_event(), MI);
+      break;
+    default:
+      addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+    }
   }
 }
 

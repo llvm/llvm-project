@@ -1,9 +1,14 @@
-//===-- Internal header for Linux signals -----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Internal helpers for Linux signal handling and rt_sigaction conversion.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC_SIGNAL_LINUX_SIGNAL_UTILS_H
@@ -112,13 +117,13 @@ public:
 LIBC_INLINE ErrorOr<int>
 unchecked_sigaction(int signal, const struct sigaction *__restrict libc_new,
                     struct sigaction *__restrict libc_old) {
-  vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
   KernelSigaction kernel_new;
   if (libc_new) {
     kernel_new = *libc_new;
     if (!(kernel_new.sa_flags & SA_RESTORER)) {
+      vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
       kernel_new.sa_flags |= SA_RESTORER;
-      kernel_new.sa_restorer = rt_sigreturn ? rt_sigreturn : __restore_rt;
+      kernel_new.sa_restorer = rt_sigreturn ? rt_sigreturn.get() : __restore_rt;
     }
   }
 

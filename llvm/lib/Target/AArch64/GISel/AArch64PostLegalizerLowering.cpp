@@ -37,6 +37,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -1485,29 +1486,31 @@ void applyUnmergeExtToUnmerge(MachineInstr &MI, MachineRegisterInfo &MRI,
   Observer.changedInstr(MI);
 }
 
-// Match mul({z/s}ext , {z/s}ext) => {u/s}mull OR
-// Match v2s64 mul instructions, which will then be scalarised later on
-// Doing these two matches in one function to ensure that the order of matching
-// will always be the same.
-// Try lowering MUL to MULL before trying to scalarize if needed.
-bool matchMulv2s64(MachineInstr &MI, MachineRegisterInfo &MRI) {
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  return DstTy == LLT::fixed_vector(2, 64);
-}
-
-void applyMulv2s64(MachineInstr &MI, MachineRegisterInfo &MRI,
-                   MachineIRBuilder &B, GISelChangeObserver &Observer) {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL &&
-         "Expected a G_MUL instruction");
-
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  assert(DstTy == LLT::fixed_vector(2, 64) && "Expected v2s64 Mul");
-  LegalizerHelper Helper(*MI.getMF(), Observer, B);
-  Helper.fewerElementsVector(
-      MI, 0,
-      DstTy.changeElementCount(DstTy.getElementCount().divideCoefficientBy(2)));
+/// \returns true if \p MaskReg is a 128-bit constant vector whose low lanes are
+/// all ones up to \p KeptBits bits, and whose other lanes are all zeros.
+static bool isVectorLowLaneMask(Register MaskReg, unsigned KeptBits,
+                                const MachineRegisterInfo &MRI) {
+  LLT Ty = MRI.getType(MaskReg);
+  if (!Ty.isFixedVector() || Ty.getSizeInBits() != 128)
+    return false;
+  auto *Mask = getOpcodeDef<GBuildVector>(MaskReg, MRI);
+  if (!Mask)
+    return false;
+  unsigned EltBits = Ty.getScalarSizeInBits();
+  // The kept bits must be whole lanes.
+  if (KeptBits % EltBits)
+    return false;
+  unsigned NumKept = KeptBits / EltBits;
+  for (unsigned I = 0, E = Ty.getNumElements(); I != E; ++I) {
+    auto C = getIConstantVRegValWithLookThrough(Mask->getSourceReg(I), MRI);
+    if (!C)
+      return false;
+    // Only the low EltBits of each element matter.
+    APInt V = C->Value.zextOrTrunc(EltBits);
+    if (I < NumKept ? !V.isAllOnes() : !V.isZero())
+      return false;
+  }
+  return true;
 }
 
 class AArch64PostLegalizerLoweringImpl : public Combiner {

@@ -581,7 +581,7 @@ void insertModuleCtor(const InstrumentationOptions &Opts, Module &M) {
       // This callback is invoked when the functions are created the first
       // time. Hook them into the global ctors list in that case:
       [&](Function *Ctor, FunctionCallee) {
-        if (!Opts.msan_with_comdat) {
+        if (!Opts.msan_with_comdat || !M.getTargetTriple().isOSBinFormatELF()) {
           appendToGlobalCtors(M, Ctor, 0);
           return;
         }
@@ -1043,7 +1043,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   const InstrumentationOptions &Opts;
   Function &F;
   MemorySanitizer &MS;
-  SmallVector<PHINode *, 16> ShadowPHINodes, OriginPHINodes;
+  SmallVector<PHINode *, 16> ShadowPHINodes;
   ValueMap<Value *, Value *> ShadowMap, OriginMap;
   std::unique_ptr<VarArgHelper> VAHelper;
   const TargetLibraryInfo *TLI;

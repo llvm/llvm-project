@@ -67,6 +67,14 @@ SmallVector<Value> x86::avx512::MaskCompressOp::getIntrinsicOperands(
   return SmallVector<Value>{adaptor.getA(), src, adaptor.getK()};
 }
 
+SmallVector<Value> x86::avx512::MaskScaleFOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Adaptor adaptor(operands, *this);
+  return {adaptor.getA(), adaptor.getB(), adaptor.getSrc(), adaptor.getK(),
+          adaptor.getRounding()};
+}
+
 SmallVector<Value>
 x86::avx::DotOp::getIntrinsicOperands(ArrayRef<Value> operands,
                                       const LLVMTypeConverter &typeConverter,

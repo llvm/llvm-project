@@ -31,7 +31,7 @@ module attributes {
   }
   // CHECK:  gpu.module @[[$KERNELS_1]]
   // CHECK:  gpu.func @[[$BUILTIN_WG_ID_X]]
-  // CHECK   gpu.block_id x
+  // CHECK:  gpu.block_id x
   // CHECK:  gpu.return
 
   // CHECK-LABEL:  spirv.module @{{.*}} Logical GLSL450
@@ -48,7 +48,7 @@ module attributes {
   }
   // CHECK:  gpu.module @[[$KERNELS_2]]
   // CHECK:  gpu.func @[[$BUILTIN_WG_ID_Y]]
-  // CHECK   gpu.block_id y
+  // CHECK:  gpu.block_id y
   // CHECK:  gpu.return
 }
 

@@ -38,8 +38,6 @@ void PopenFile::close_popen_list_fds_unlocked() {
 }
 
 int PopenFile::popen_file_close(File *f) {
-  File::remove_file(f);
-
   auto *pf = reinterpret_cast<PopenFile *>(f);
   lock_popen_list();
   if (pf->popen_prev != nullptr)

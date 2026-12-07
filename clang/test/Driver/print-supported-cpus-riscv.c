@@ -117,6 +117,8 @@
 // CHECK-RV64-CPU-NEXT: xiangshan-nanhu
 // CHECK-RV64-CPU-NEXT: xt-c910v2
 // CHECK-RV64-CPU-NEXT: xt-c920v2
+// CHECK-RV64-CPU-NEXT: xt-c9501fdvkt
+// CHECK-RV64-CPU-NEXT: xt-c9501fdvt
 // CHECK-RV64-CPU-EMPTY:
 // CHECK-RV64-CPU-NEXT: Use -mcpu or -mtune to specify the target's processor.
 
@@ -165,5 +167,7 @@
 // CHECK-RV64-TUNE-NEXT: xiangshan-nanhu
 // CHECK-RV64-TUNE-NEXT: xt-c910v2
 // CHECK-RV64-TUNE-NEXT: xt-c920v2
+// CHECK-RV64-TUNE-NEXT: xt-c9501fdvkt
+// CHECK-RV64-TUNE-NEXT: xt-c9501fdvt
 // CHECK-RV64-TUNE-EMPTY:
 // CHECK-RV64-TUNE-NEXT: Use -mtune to specify the target's tuning processor.

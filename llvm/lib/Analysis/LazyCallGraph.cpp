@@ -67,6 +67,8 @@ static void addEdge(SmallVectorImpl<LazyCallGraph::Edge> &Edges,
   Edges.emplace_back(LazyCallGraph::Edge(N, EK));
 }
 
+StringRef LazyCallGraph::Node::getName() const { return F->getName(); }
+
 LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
   assert(!Edges && "Must not have already populated the edges for this node!");
 
@@ -2001,6 +2003,15 @@ void LazyCallGraph::visitReferences(SmallVectorImpl<Constant *> &Worklist,
 }
 
 AnalysisKey LazyCallGraphAnalysis::Key;
+
+LazyCallGraph LazyCallGraphAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
+  FunctionAnalysisManager &FAM =
+      AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+  auto GetTLI = [&FAM](Function &F) -> TargetLibraryInfo & {
+    return FAM.getResult<TargetLibraryAnalysis>(F);
+  };
+  return LazyCallGraph(M, GetTLI);
+}
 
 LazyCallGraphPrinterPass::LazyCallGraphPrinterPass(raw_ostream &OS) : OS(OS) {}
 
