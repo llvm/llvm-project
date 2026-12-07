@@ -136,6 +136,11 @@ using bit_ints_8_16_32_64 =
               unsigned _BitInt(64)>;
 #endif
 
+// TODO: Consider renaming integer_types to nonbool_integer_types (or something similar).
+// N5054 [basic.fundamental]/11:
+// "The character types, bool, the signed and unsigned integer types, and cv-qualified versions
+// ([basic.type.qualifier]) thereof, are collectively termed integral types.
+// A synonym for integral type is integer type."
 using integer_types = concatenate_t<character_types, signed_integer_types, unsigned_integer_types>;
 
 using integral_types = concatenate_t<integer_types, type_list<bool> >;
