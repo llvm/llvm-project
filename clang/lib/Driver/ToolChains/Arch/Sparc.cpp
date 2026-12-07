@@ -179,11 +179,12 @@ void sparc::getSparcTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   if (FloatABI == sparc::FloatABI::Soft)
     Features.push_back("+soft-float");
 
+  // The backend feature is the negative no-fsmuld.
   if (Arg *A = Args.getLastArg(options::OPT_mfsmuld, options::OPT_mno_fsmuld)) {
     if (A->getOption().matches(options::OPT_mfsmuld))
-      Features.push_back("+fsmuld");
+      Features.push_back("-no-fsmuld");
     else
-      Features.push_back("-fsmuld");
+      Features.push_back("+no-fsmuld");
   }
 
   if (Arg *A = Args.getLastArg(options::OPT_mpopc, options::OPT_mno_popc)) {
