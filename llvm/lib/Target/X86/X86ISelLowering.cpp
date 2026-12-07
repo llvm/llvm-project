@@ -19631,11 +19631,10 @@ static SDValue LowerFLDEXPWithFP16(SDValue Op, const X86Subtarget &Subtarget,
 
   // f16 has the unique issue that an i32 exponent can fall out of the
   // valid range +-65,504, so ensure the converted exponent stays finite
-  SDValue RZ = DAG.getTargetConstant(X86::STATIC_ROUNDING::TO_ZERO |
-                                         X86::STATIC_ROUNDING::NO_EXC,
-                                     DL, MVT::i32);
+  SDValue RZ =
+      DAG.getTargetConstant(X86::STATIC_ROUNDING::TO_ZERO, DL, MVT::i32);
 
-  if (XTy == MVT::f16) {  // scalar
+  if (XTy == MVT::f16) { // scalar
     if (Exp.getValueSizeInBits() < 32)
       Exp = DAG.getSExtOrTrunc(Exp, DL, MVT::i32);
     SDValue VX = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v8f16, X);
