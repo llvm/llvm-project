@@ -195,7 +195,7 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
         MAI.SrcLang = SPIRV::SourceLanguage::CPP_for_OpenCL;
         MAI.SrcLangVersion = CxxVer;
       } else {
-        report_fatal_error(
+        M.getContext().emitError(
             "opencl cxx version is not compatible with opencl c version!");
       }
     }

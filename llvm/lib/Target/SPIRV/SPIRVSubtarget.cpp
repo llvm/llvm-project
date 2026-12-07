@@ -238,8 +238,9 @@ void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
       case SPIRV::MemoryModel::OpenCL:
         break;
       default:
-        report_fatal_error(
+        M.getContext().emitError(
             "Unknown memory model in spirv.MemoryModel metadata");
+        break;
       }
     }
   }
