@@ -38,11 +38,11 @@ define <4 x i32> @load_vec_test() #0 {
 define <4 x i32> @load_static_array_of_vec_test(i32 %index) #0 {
   ; CHECK: getelementptr inbounds [3 x [4 x i32]], ptr @staticArrayOfVecData.scalarized, i32 0, i32 %index
   ; CHECK: load i32, ptr {{.*}}, align 4
-  ; CHECK: getelementptr i32, ptr {{.*}}, i32 1
+  ; CHECK: getelementptr i8, ptr {{.*}}, i32 4
   ; CHECK: load i32, ptr {{.*}}, align 4
-  ; CHECK: getelementptr i32, ptr {{.*}}, i32 2
+  ; CHECK: getelementptr i8, ptr {{.*}}, i32 8
   ; CHECK: load i32, ptr {{.*}}, align 4
-  ; CHECK: getelementptr i32, ptr {{.*}}, i32 3
+  ; CHECK: getelementptr i8, ptr {{.*}}, i32 12
   ; CHECK: load i32, ptr {{.*}}, align 4
   %3 = getelementptr inbounds [3 x <4 x i32>], [3 x <4 x i32>]* @staticArrayOfVecData, i32 0, i32 %index
   %4 = load <4 x i32>, <4 x i32>* %3, align 4

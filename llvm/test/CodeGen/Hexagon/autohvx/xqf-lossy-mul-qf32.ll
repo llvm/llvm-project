@@ -1,6 +1,6 @@
 ;n Tests lossy-subnormals mode for XQFloat multiplication 32-bit
 
-; RUN: llc -O2 -march=hexagon -mcpu=hexagonv79 -force-hvx-float -enable-xqf-gen=true -enable-rem-conv=true -hexagon-qfloat-mode=lossy  -mattr=+hvxv79,+hvx-length128B < %s | FileCheck %s
+; RUN: llc -O2 -march=hexagon -mcpu=hexagonv79 -force-hvx-float -enable-xqf-gen=true -hexagon-rem-conv=true -hexagon-qfloat-mode=lossy  -mattr=+hvxv79,+hvx-length128B < %s | FileCheck %s
 
 ; Test qf32 = vmpy(sf, sf)
 ; Normalization of inputs
