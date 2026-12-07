@@ -2985,10 +2985,7 @@ define i1 @icmp_nsw_nonpos5(i32 %V) {
 
 define i1 @icmp_samesign_ult_add_nsw_const(i32 %V) {
 ; CHECK-LABEL: @icmp_samesign_ult_add_nsw_const(
-; CHECK-NEXT:    [[ADD5:%.*]] = add nsw i32 [[V:%.*]], 5
-; CHECK-NEXT:    [[ADD6:%.*]] = add nsw i32 [[V]], 6
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[ADD5]], [[ADD6]]
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %add5 = add nsw i32 %V, 5
   %add6 = add nsw i32 %V, 6
@@ -2998,10 +2995,7 @@ define i1 @icmp_samesign_ult_add_nsw_const(i32 %V) {
 
 define i1 @icmp_samesign_ugt_add_nsw_const(i32 %V) {
 ; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_const(
-; CHECK-NEXT:    [[ADD5:%.*]] = add nsw i32 [[V:%.*]], 5
-; CHECK-NEXT:    [[ADD6:%.*]] = add nsw i32 [[V]], 6
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ugt i32 [[ADD5]], [[ADD6]]
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %add5 = add nsw i32 %V, 5
   %add6 = add nsw i32 %V, 6
@@ -3011,10 +3005,7 @@ define i1 @icmp_samesign_ugt_add_nsw_const(i32 %V) {
 
 define i1 @icmp_samesign_ult_add_nsw_rhs_only(i32 %V) {
 ; CHECK-LABEL: @icmp_samesign_ult_add_nsw_rhs_only(
-; CHECK-NEXT:    [[ADD5:%.*]] = add i32 [[V:%.*]], 5
-; CHECK-NEXT:    [[ADD6:%.*]] = add nsw i32 [[V]], 6
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[ADD5]], [[ADD6]]
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %add5 = add i32 %V, 5
   %add6 = add nsw i32 %V, 6
@@ -3024,10 +3015,7 @@ define i1 @icmp_samesign_ult_add_nsw_rhs_only(i32 %V) {
 
 define i1 @icmp_samesign_uge_add_nsw_commuted(i32 %a, i32 %c) {
 ; CHECK-LABEL: @icmp_samesign_uge_add_nsw_commuted(
-; CHECK-NEXT:    [[X:%.*]] = add nsw i32 [[A:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[C]], [[A]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign uge i32 [[X]], [[Y]]
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %x = add nsw i32 %a, %c
   %y = add nsw i32 %c, %a
@@ -3037,10 +3025,7 @@ define i1 @icmp_samesign_uge_add_nsw_commuted(i32 %a, i32 %c) {
 
 define <2 x i1> @icmp_samesign_ult_add_nsw_const_vec(<2 x i32> %V) {
 ; CHECK-LABEL: @icmp_samesign_ult_add_nsw_const_vec(
-; CHECK-NEXT:    [[ADD5:%.*]] = add nsw <2 x i32> [[V:%.*]], splat (i32 5)
-; CHECK-NEXT:    [[ADD6:%.*]] = add nsw <2 x i32> [[V]], splat (i32 6)
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult <2 x i32> [[ADD5]], [[ADD6]]
-; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
 ;
   %add5 = add nsw <2 x i32> %V, splat (i32 5)
   %add6 = add nsw <2 x i32> %V, splat (i32 6)
@@ -3050,14 +3035,10 @@ define <2 x i1> @icmp_samesign_ult_add_nsw_const_vec(<2 x i32> %V) {
 
 define i1 @icmp_samesign_ugt_add_nsw_smax_dom_cond(i64 %n) {
 ; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_smax_dom_cond(
-; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 1)
-; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[M]], -1
-; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N]], 2
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N:%.*]], 2
 ; CHECK-NEXT:    br i1 [[C]], label [[F:%.*]], label [[T:%.*]]
 ; CHECK:       t:
-; CHECK-NEXT:    [[B:%.*]] = add nsw i64 [[N]], -1
-; CHECK-NEXT:    [[R:%.*]] = icmp samesign ugt i64 [[A]], [[B]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 false
 ; CHECK:       f:
 ; CHECK-NEXT:    ret i1 false
 ;
