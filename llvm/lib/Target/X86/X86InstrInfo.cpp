@@ -41,6 +41,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetOptions.h"
 #include <optional>
 
@@ -791,6 +792,7 @@ bool X86InstrInfo::isReMaterializableImpl(
   case X86::MOV64ri32:
   case X86::MOV8ri:
   case X86::PTILEZEROV:
+  case X86::ACE_PTILEZEROV:
     return true;
 
   case X86::MOV8rm:
@@ -3573,6 +3575,15 @@ bool X86::isX87Instruction(MachineInstr &MI) {
   return false;
 }
 
+bool X86::foldNDDCmovLoads(const X86Subtarget &STI, const TargetMachine &TM) {
+  // Mirror the conditions under which X86CmovConversion converts memory
+  // operand CMOVs to branches.
+  const X86Options &CLOpts = STI.getCLOpts();
+  return STI.hasNDD() && !STI.hasNDDM() && CLOpts.cmov_converter_ndd_load &&
+         CLOpts.cmov_converter && CLOpts.cmov_converter_force_mem_operand &&
+         getCGPassBuilderOption(TM).DisableSelectOptimize;
+}
+
 int X86::getFirstAddrOperandIdx(const MachineInstr &MI) {
   auto IsMemOp = [](const MCOperandInfo &OpInfo) {
     return OpInfo.OperandType == MCOI::OPERAND_MEMORY;
@@ -4513,7 +4524,8 @@ static unsigned getLoadStoreRegOpcode(Register Reg,
       return Load ? X86::VMOVUPSZrm : X86::VMOVUPSZmr;
   case 1024:
     assert(X86::TILERegClass.hasSubClassEq(RC) && "Unknown 1024-byte regclass");
-    assert(STI.hasAMXTILE() && "Using 8*1024-bit register requires AMX-TILE");
+    assert((STI.hasAMXTILE() || STI.hasACEV1()) &&
+           "Using 8*1024-bit register requires AMX-TILE or ACE");
 #define GET_EGPR_IF_ENABLED(OPC) (STI.hasEGPR() ? OPC##_EVEX : OPC)
     return Load ? GET_EGPR_IF_ENABLED(X86::TILELOADD)
                 : GET_EGPR_IF_ENABLED(X86::TILESTORED);
@@ -4704,6 +4716,26 @@ static bool isAMXOpcode(unsigned Opc) {
   }
 }
 
+// Palette 2 has no TILELOADD/TILESTORED, so those tiles spill and reload
+// through pseudos that X86LowerTileCopy expands into TILEMOVROW. An ACE target
+// can still hold palette 1 tiles, which spill the AMX way, so the programming
+// model decides this rather than the subtarget.
+static unsigned getACETileSpillOpcode(unsigned Opc, const MachineFunction &MF) {
+  if (MF.getInfo<X86MachineFunctionInfo>()->getACEProgModel() !=
+      ACEProgModelEnum::ACE_ManagedRA)
+    return Opc;
+  switch (Opc) {
+  default:
+    return Opc;
+  case X86::TILELOADD:
+  case X86::TILELOADD_EVEX:
+    return X86::ACE_TILERELOAD;
+  case X86::TILESTORED:
+  case X86::TILESTORED_EVEX:
+    return X86::ACE_TILESPILL;
+  }
+}
+
 void X86InstrInfo::loadStoreTileReg(MachineBasicBlock &MBB,
                                     MachineBasicBlock::iterator MI,
                                     unsigned Opc, Register Reg, int FrameIdx,
@@ -4755,6 +4787,7 @@ void X86InstrInfo::storeRegToStackSlot(
       (RI.canRealignStack(MF) && !MFI.isFixedObjectIndex(FrameIdx));
 
   unsigned Opc = getStoreRegOpcode(SrcReg, RC, isAligned, Subtarget);
+  Opc = getACETileSpillOpcode(Opc, MF);
   if (isAMXOpcode(Opc))
     loadStoreTileReg(MBB, MI, Opc, SrcReg, FrameIdx, isKill);
   else
@@ -4779,6 +4812,7 @@ void X86InstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
       (RI.canRealignStack(MF) && !MFI.isFixedObjectIndex(FrameIdx));
 
   unsigned Opc = getLoadRegOpcode(DestReg, RC, isAligned, Subtarget);
+  Opc = getACETileSpillOpcode(Opc, MF);
   if (isAMXOpcode(Opc))
     loadStoreTileReg(MBB, MI, Opc, DestReg, FrameIdx);
   else
@@ -7785,11 +7819,14 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
     if (MI.getOperand(0).getSubReg())
       return nullptr;
 
-    // Bail out if dst has been assigned a physical register. Otherwise, we
-    // cannot update LiveRegMatrix properly.
+    // If dst differs from the source, folding may insert a COPY that defines
+    // dst. Bail out if dst has been assigned a physical register; otherwise,
+    // we cannot update LiveRegMatrix properly. Also bail out if dst was
+    // created by splitting or spilling: the COPY would make dst live where its
+    // original register is not.
     Register Dst = MI.getOperand(0).getReg();
     if (VRM && Dst != MI.getOperand(1).getReg() &&
-        (!Dst.isVirtual() || VRM->getPhys(Dst)))
+        (!Dst.isVirtual() || VRM->getPhys(Dst) || VRM->getOriginal(Dst) != Dst))
       return nullptr;
   }
 

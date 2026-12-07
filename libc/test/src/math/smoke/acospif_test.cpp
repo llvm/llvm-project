@@ -24,6 +24,12 @@ TEST_F(LlvmLibcAcospifTest, SpecialNumbers) {
   EXPECT_FP_EQ_ALL_ROUNDING(aNaN, LIBC_NAMESPACE::acospif(aNaN));
   EXPECT_MATH_ERRNO(0);
 
+  // A quiet NaN raises no exception.
+  EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::acospif(aNaN), 0);
+  EXPECT_MATH_ERRNO(0);
+  EXPECT_FP_EQ_WITH_EXCEPTION(neg_aNaN, LIBC_NAMESPACE::acospif(neg_aNaN), 0);
+  EXPECT_MATH_ERRNO(0);
+
   // acospif(0) = 0.5
   EXPECT_FP_EQ(0.5f, LIBC_NAMESPACE::acospif(0.0f));
   EXPECT_MATH_ERRNO(0);

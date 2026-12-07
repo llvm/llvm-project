@@ -27,6 +27,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPIRBuilder.h"
 #include "llvm/IR/Constants.h"
@@ -908,7 +909,7 @@ static llvm::Expected<llvm::BasicBlock *> convertOmpOpRegions(
   for (Block &bb : region) {
     llvm::BasicBlock *llvmBB = llvm::BasicBlock::Create(
         llvmContext, blockName, builder.GetInsertBlock()->getParent(),
-        builder.GetInsertBlock()->getNextNode());
+        continuationBlock);
     moduleTranslation.mapBlock(&bb, llvmBB);
   }
 
@@ -3813,7 +3814,7 @@ convertOmpTaskOp(omp::TaskOp taskOp, llvm::IRBuilderBase &builder,
                 llvm::dyn_cast<llvm::PointerType>(lookupPtr->getType());
             origPtrTy && origPtrTy->getAddressSpace() != 0)
           lookupPtr = builder.CreateAddrSpaceCast(lookupPtr, ptrTy);
-        llvm::Value *priv = builder.CreateCall(
+        llvm::Value *priv = ompB.createRuntimeFunctionCall(
             getThData, {bodyGtid, nullDesc, lookupPtr}, "omp.inred.priv");
         if (auto *argPtrTy = llvm::dyn_cast<llvm::PointerType>(
                 moduleTranslation.convertType(blockArg.getType()));
@@ -4209,7 +4210,7 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
     llvm::Value *outerGtid = ompBuilderRef.getOrCreateThreadID(ident);
     llvm::FunctionCallee taskgroupFn = ompBuilderRef.getOrCreateRuntimeFunction(
         *module, llvm::omp::OMPRTL___kmpc_taskgroup);
-    builder.CreateCall(taskgroupFn, {ident, outerGtid});
+    ompBuilderRef.createRuntimeFunctionCall(taskgroupFn, {ident, outerGtid});
 
     redDesc = emitTaskReductionInitCall(redDecls, redOrigPtrs,
                                         "__omp_taskloop_taskred_", builder,
@@ -4329,8 +4330,8 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
                 llvm::dyn_cast<llvm::PointerType>(origPtr->getType());
             origPtrTy && origPtrTy->getAddressSpace() != 0)
           origPtr = builder.CreateAddrSpaceCast(origPtr, ptrTy);
-        llvm::Value *priv =
-            builder.CreateCall(getThData, {bodyGtid, desc, origPtr}, name);
+        llvm::Value *priv = ompB.createRuntimeFunctionCall(
+            getThData, {bodyGtid, desc, origPtr}, name);
         if (auto *argPtrTy = llvm::dyn_cast<llvm::PointerType>(
                 moduleTranslation.convertType(blockArg.getType()));
             argPtrTy && argPtrTy->getAddressSpace() != 0)
@@ -4523,7 +4524,7 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
     llvm::FunctionCallee endTgFn = ompBuilder.getOrCreateRuntimeFunction(
         *moduleTranslation.getLLVMModule(),
         llvm::omp::OMPRTL___kmpc_end_taskgroup);
-    builder.CreateCall(endTgFn, {ident, outerGtid});
+    ompBuilder.createRuntimeFunctionCall(endTgFn, {ident, outerGtid});
   }
   return success();
 }
@@ -4731,17 +4732,17 @@ static llvm::Value *emitTaskReductionInitCall(
     // task-reduction scope for the enclosing parallel/worksharing region.
     llvm::FunctionCallee modInit = ompBuilder->getOrCreateRuntimeFunction(
         *llvmModule, llvm::omp::OMPRTL___kmpc_taskred_modifier_init);
-    return builder.CreateCall(modInit,
-                              {ident, gtid,
-                               builder.getInt32(isWorksharing ? 1 : 0),
-                               builder.getInt32(n), arrAlloca},
-                              ".taskred.desc");
+    return ompBuilder->createRuntimeFunctionCall(
+        modInit,
+        {ident, gtid, builder.getInt32(isWorksharing ? 1 : 0),
+         builder.getInt32(n), arrAlloca},
+        ".taskred.desc");
   }
   // __kmpc_taskred_init(gtid, num, &arr).
   llvm::FunctionCallee taskredInit = ompBuilder->getOrCreateRuntimeFunction(
       *llvmModule, llvm::omp::OMPRTL___kmpc_taskred_init);
-  return builder.CreateCall(taskredInit, {gtid, builder.getInt32(n), arrAlloca},
-                            ".taskred.desc");
+  return ompBuilder->createRuntimeFunctionCall(
+      taskredInit, {gtid, builder.getInt32(n), arrAlloca}, ".taskred.desc");
 }
 
 /// Emits `__kmpc_task_reduction_modifier_fini(loc, gtid, is_ws)` at the current
@@ -4761,8 +4762,8 @@ emitTaskReductionModifierFini(bool isWorksharing, llvm::IRBuilderBase &builder,
   llvm::Value *gtid = ompBuilder->getOrCreateThreadID(ident);
   llvm::FunctionCallee fini = ompBuilder->getOrCreateRuntimeFunction(
       *llvmModule, llvm::omp::OMPRTL___kmpc_task_reduction_modifier_fini);
-  builder.CreateCall(fini,
-                     {ident, gtid, builder.getInt32(isWorksharing ? 1 : 0)});
+  ompBuilder->createRuntimeFunctionCall(
+      fini, {ident, gtid, builder.getInt32(isWorksharing ? 1 : 0)});
 }
 
 /// Converts an OpenMP taskgroup construct into LLVM IR using OpenMPIRBuilder.
@@ -5582,10 +5583,9 @@ convertOmpSimd(Operation &opInst, llvm::IRBuilderBase &builder,
                             privateVarsInfo);
 }
 
-/// Select Virtual only for two constant-count host worksharing loops.
+/// Select Virtual only for two host worksharing loops.
 static llvm::OpenMPIRBuilder::CollapseIVMapping
-selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice,
-                        ArrayRef<llvm::CanonicalLoopInfo *> loops) {
+selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice) {
   using Mapping = llvm::OpenMPIRBuilder::CollapseIVMapping;
   if (isTargetDevice || loopOp.getCollapseNumLoops() != 2 ||
       disableVirtualCollapse)
@@ -5596,13 +5596,6 @@ selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice,
           omp::ClauseScheduleKind::Static ||
       wsloop.getScheduleChunk() || wsloop.getOrdered().has_value() ||
       !wsloop.getLinearVars().empty())
-    return Mapping::DivMod;
-  // Use the existing normalized counts; the builder also validates direct
-  // API callers.
-  if (llvm::any_of(loops, [](llvm::CanonicalLoopInfo *loop) {
-        auto *count = llvm::dyn_cast<llvm::ConstantInt>(loop->getTripCount());
-        return !count;
-      }))
     return Mapping::DivMod;
   return Mapping::Virtual;
 }
@@ -5717,8 +5710,7 @@ convertOmpLoopNest(Operation &opInst, llvm::IRBuilderBase &builder,
 
   llvm::SaveAndRestore<llvm::OpenMPIRBuilder::CollapseIVMapping> mappingGuard(
       ompBuilder->Config.CollapseMapping,
-      selectCollapseIVMapping(loopOp, ompBuilder->Config.isTargetDevice(),
-                              collapseLoopInfos));
+      selectCollapseIVMapping(loopOp, ompBuilder->Config.isTargetDevice()));
   auto newTopLoopInfo =
       ompBuilder->collapseLoops(ompLoc.DL, collapseLoopInfos, {});
 
@@ -6033,20 +6025,20 @@ static llvm::AtomicRMWInst::BinOp convertBinOpToAtomic(Operation &op) {
       .Default(llvm::AtomicRMWInst::BinOp::BAD_BINOP);
 }
 
-static void extractAtomicControlFlags(omp::AtomicUpdateOp atomicUpdateOp,
-                                      bool &isIgnoreDenormalMode,
-                                      bool &isFineGrainedMemory,
-                                      bool &isRemoteMemory) {
-  isIgnoreDenormalMode = false;
-  isFineGrainedMemory = false;
-  isRemoteMemory = false;
+static llvm::omp::AtomicControl
+extractAtomicControlFlags(omp::AtomicUpdateOp atomicUpdateOp) {
+  llvm::omp::AtomicControl ac;
+  ac.IgnoreDenormalMode = false;
+  ac.FineGrainedMemory = false;
+  ac.RemoteMemory = false;
   if (atomicUpdateOp && atomicUpdateOp.getAtomicControlAttr()) {
     mlir::omp::AtomicControlAttr atomicControlAttr =
         atomicUpdateOp.getAtomicControlAttr();
-    isIgnoreDenormalMode = atomicControlAttr.getIgnoreDenormalMode();
-    isFineGrainedMemory = atomicControlAttr.getFineGrainedMemory();
-    isRemoteMemory = atomicControlAttr.getRemoteMemory();
+    ac.IgnoreDenormalMode = atomicControlAttr.getIgnoreDenormalMode();
+    ac.FineGrainedMemory = atomicControlAttr.getFineGrainedMemory();
+    ac.RemoteMemory = atomicControlAttr.getRemoteMemory();
   }
+  return ac;
 }
 
 /// Converts an OpenMP atomic update operation using OpenMPIRBuilder.
@@ -6113,19 +6105,14 @@ convertOmpAtomicUpdate(omp::AtomicUpdateOp &opInst,
     return moduleTranslation.lookupValue(yieldop.getResults()[0]);
   };
 
-  bool isIgnoreDenormalMode;
-  bool isFineGrainedMemory;
-  bool isRemoteMemory;
-  extractAtomicControlFlags(opInst, isIgnoreDenormalMode, isFineGrainedMemory,
-                            isRemoteMemory);
+  llvm::omp::AtomicControl atomicControl = extractAtomicControlFlags(opInst);
   // Handle ambiguous alloca, if any.
   auto allocaIP = findAllocInsertPoints(builder, moduleTranslation);
   llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
   llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterIP =
       ompBuilder->createAtomicUpdate(ompLoc, allocaIP, llvmAtomicX, llvmExpr,
                                      atomicOrdering, binop, updateFn,
-                                     isXBinopExpr, isIgnoreDenormalMode,
-                                     isFineGrainedMemory, isRemoteMemory);
+                                     isXBinopExpr, atomicControl);
 
   if (failed(handleError(afterIP, *opInst)))
     return failure();
@@ -6833,11 +6820,8 @@ convertOmpAtomicCapture(omp::AtomicCaptureOp atomicCaptureOp,
     return moduleTranslation.lookupValue(yieldop.getResults()[0]);
   };
 
-  bool isIgnoreDenormalMode;
-  bool isFineGrainedMemory;
-  bool isRemoteMemory;
-  extractAtomicControlFlags(atomicUpdateOp, isIgnoreDenormalMode,
-                            isFineGrainedMemory, isRemoteMemory);
+  llvm::omp::AtomicControl atomicControl =
+      extractAtomicControlFlags(atomicUpdateOp);
   // Handle ambiguous alloca, if any.
   auto allocaIP = findAllocInsertPoints(builder, moduleTranslation);
   llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
@@ -6845,7 +6829,7 @@ convertOmpAtomicCapture(omp::AtomicCaptureOp atomicCaptureOp,
       ompBuilder->createAtomicCapture(
           ompLoc, allocaIP, llvmAtomicX, llvmAtomicV, llvmExpr, atomicOrdering,
           binop, updateFn, atomicUpdateOp, isPostfixUpdate, isXBinopExpr,
-          isIgnoreDenormalMode, isFineGrainedMemory, isRemoteMemory);
+          atomicControl);
 
   if (failed(handleError(afterIP, *atomicCaptureOp)))
     return failure();
@@ -11017,6 +11001,9 @@ static llvm::Function *getOmpTargetAlloc(llvm::IRBuilderBase &builder,
       llvm::FunctionType::get(returnType, {i64Ty, i32Ty}, false);
   llvm::Function *func = cast<llvm::Function>(
       llvmModule->getOrInsertFunction("omp_target_alloc", fnType).getCallee());
+  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
+          llvmModule->getTargetTriple()))
+    func->addParamAttr(1, ak);
   return func;
 }
 
@@ -11218,6 +11205,9 @@ static llvm::Function *getOmpTargetFree(llvm::IRBuilderBase &builder,
       llvm::FunctionType::get(voidTy, {ptrTy, i32Ty}, false);
   llvm::Function *func = dyn_cast<llvm::Function>(
       llvmModule->getOrInsertFunction("omp_target_free", fnType).getCallee());
+  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
+          llvmModule->getTargetTriple()))
+    func->addParamAttr(1, ak);
   return func;
 }
 

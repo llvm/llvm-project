@@ -168,11 +168,12 @@ def LLVM_URemOp : LLVM_IntArithmeticOp<
 def LLVM_SRemOp : LLVM_IntArithmeticOp<
     "srem", "SRem",
     [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
-def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Pure]>;
-def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or", [Pure]> {
+def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Commutative, Pure]>;
+def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or",
+    [Commutative, Pure]> {
   let hasFolder = 1;
 }
-def LLVM_XOrOp : LLVM_IntArithmeticOp<"xor", "Xor", [Pure]>;
+def LLVM_XOrOp : LLVM_IntArithmeticOp<"xor", "Xor", [Commutative, Pure]>;
 def LLVM_ShlOp : LLVM_IntArithmeticOpWithOverflowFlag<"shl", "Shl", [Pure]> {
   let hasFolder = 1;
 }
@@ -242,9 +243,9 @@ def LLVM_FCmpOp : LLVM_ArithmeticCmpOp<"fcmp", [
 }
 
 // Floating point binary operations.
-def LLVM_FAddOp : LLVM_FloatArithmeticOp<"fadd", "FAdd">;
+def LLVM_FAddOp : LLVM_FloatArithmeticOp<"fadd", "FAdd", [Commutative]>;
 def LLVM_FSubOp : LLVM_FloatArithmeticOp<"fsub", "FSub">;
-def LLVM_FMulOp : LLVM_FloatArithmeticOp<"fmul", "FMul">;
+def LLVM_FMulOp : LLVM_FloatArithmeticOp<"fmul", "FMul", [Commutative]>;
 def LLVM_FDivOp : LLVM_FloatArithmeticOp<"fdiv", "FDiv">;
 def LLVM_FRemOp : LLVM_FloatArithmeticOp<"frem", "FRem">;
 def LLVM_FNegOp : LLVM_UnaryFloatArithmeticOp<
@@ -784,6 +785,7 @@ def LLVM_InvokeOp
                    DefaultValuedAttr<CConv, "CConv::C">:$CConv,
                    OptionalAttr<DictionaryAttr>:$default_func_attrs,
                    UnitAttr:$uniform_work_group_size,
+                   UnitAttr:$strictfp,
                    VariadicOfVariadic<LLVM_Type,
                                       "op_bundle_sizes">:$op_bundle_operands,
                    DenseI32ArrayAttr:$op_bundle_sizes,
@@ -879,6 +881,11 @@ def LLVM_CallOp
     attribute. The `inline_hint` attribute indicates that it is desirable to inline
     this function call.
 
+    The `strictfp` attribute marks a call that must not assume the default
+    floating-point environment. In a function that uses constrained
+    floating-point intrinsics, LLVM requires every call to have it, either at
+    the call site or on the callee.
+
     Examples:
 
     ```mlir
@@ -928,7 +935,7 @@ def LLVM_CallOp
       OptionalAttr<ArrayAttr>:$op_bundle_tags,
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs, UnitAttr:$no_inline,
-      UnitAttr:$always_inline, UnitAttr:$inline_hint);
+      UnitAttr:$always_inline, UnitAttr:$inline_hint, UnitAttr:$strictfp);
   // Append the aliasing related attributes defined in LLVM_MemAccessOpBase.
   let arguments = !con(args, aliasAttrs);
   let results = (outs Optional<LLVM_Type>:$result);
@@ -2156,6 +2163,10 @@ def LLVM_LLVMFuncOp : LLVM_Op<"func", [
     The `function_entry_count` attribute models function-level `!prof`
     entry-count metadata. It stores the entry count and any trailing import
     GUID operands in a single `#llvm.function_entry_count` attribute.
+
+    The `strictfp` attribute marks a function that must not assume the default
+    floating-point environment, for example because it uses constrained
+    floating-point intrinsics. The inliner does not inline such a function.
   }];
 
   let arguments = (ins
@@ -2197,7 +2208,8 @@ def LLVM_LLVMFuncOp : LLVM_Op<"func", [
     UnitAttr:$no_unwind, UnitAttr:$will_return, UnitAttr:$noreturn,
     UnitAttr:$optimize_none, UnitAttr:$returns_twice, UnitAttr:$hot,
     UnitAttr:$cold, UnitAttr:$noduplicate, UnitAttr:$no_caller_saved_registers,
-    UnitAttr:$nocallback, OptionalAttr<StrAttr>:$modular_format,
+    UnitAttr:$nocallback, UnitAttr:$strictfp,
+    OptionalAttr<StrAttr>:$modular_format,
     OptionalAttr<ArrayAttr>:$nobuiltins,
     OptionalAttr<DenseI32ArrayAttr>:$allocsize,
     OptionalAttr<UnitAttr>:$optsize,
@@ -2643,6 +2655,8 @@ def LLVM_InlineAsmOp : LLVM_Op<"inline_asm", [DeclareOpInterfaceMethods<MemoryEf
     If `tail_call_kind` is used, the operation behaves like the specified
     tail call kind. The `musttail` kind it's not available for this operation,
     since it isn't supported by LLVM's inline asm.
+    The `convergent` and `strictfp` attributes become the call-site attributes
+    of the same name.
   }];
   let partition = LLVM_CallPartition;
   let arguments = (
@@ -2655,7 +2669,8 @@ def LLVM_InlineAsmOp : LLVM_Op<"inline_asm", [DeclareOpInterfaceMethods<MemoryEf
         UnitAttr:$convergent,
         OptionalAttr<
           DefaultValuedAttr<AsmATTOrIntel, "AsmDialect::AD_ATT">>:$asm_dialect,
-        OptionalAttr<ArrayAttr>:$operand_attrs);
+        OptionalAttr<ArrayAttr>:$operand_attrs,
+        UnitAttr:$strictfp);
 
   let results = (outs Optional<LLVM_Type>:$res);
 
@@ -2664,6 +2679,7 @@ def LLVM_InlineAsmOp : LLVM_Op<"inline_asm", [DeclareOpInterfaceMethods<MemoryEf
     (`is_align_stack` $is_align_stack^)?
     (`tail_call_kind` `=` $tail_call_kind^)?
     (`convergent` $convergent^)?
+    (`strictfp` $strictfp^)?
     (`asm_dialect` `=` $asm_dialect^)?
     (`operand_attrs` `=` $operand_attrs^)?
     attr-dict
@@ -2763,6 +2779,7 @@ def LLVM_CallIntrinsicOp
   let description = [{
     Call the specified llvm intrinsic. If the intrinsic is overloaded, use
     the MLIR function type of this op to determine which intrinsic to call.
+    The `strictfp` attribute becomes the call-site attribute of the same name.
   }];
   let partition = LLVM_CallPartition;
   let arguments = (ins StrAttr:$intrin, Variadic<LLVM_Type>:$args,
@@ -2773,7 +2790,8 @@ def LLVM_CallIntrinsicOp
                        DenseI32ArrayAttr:$op_bundle_sizes,
                        OptionalAttr<ArrayAttr>:$op_bundle_tags,
                        OptionalAttr<DictArrayAttr>:$arg_attrs,
-                       OptionalAttr<DictArrayAttr>:$res_attrs);
+                       OptionalAttr<DictArrayAttr>:$res_attrs,
+                       UnitAttr:$strictfp);
   let results = (outs Optional<LLVM_Type>:$results);
   let llvmBuilder = [{
     return convertCallLLVMIntrinsicOp(op, builder, moduleTranslation);
