@@ -28,6 +28,7 @@
 ; O0-NEXT:   pisa-layout
 ; O0-NEXT:   lower-invoke
 ; O0-NEXT:   unreachableblockelim
+; O0-NEXT:   pisa-emit-intrinsics
 ; O0-NEXT:   inline-asm-prepare
 ; O0-NEXT:   safe-stack
 ; O0-NEXT:   stack-protector
@@ -88,6 +89,7 @@
 ; O2-NEXT:   codegenprepare
 ; O2-NEXT:   lower-invoke
 ; O2-NEXT:   unreachableblockelim
+; O2-NEXT:   pisa-emit-intrinsics
 ; O2-NEXT:   inline-asm-prepare
 ; O2-NEXT:   safe-stack
 ; O2-NEXT:   stack-protector

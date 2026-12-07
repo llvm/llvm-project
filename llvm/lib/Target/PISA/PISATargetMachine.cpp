@@ -50,7 +50,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   PassRegistry &PR = *PassRegistry::getPassRegistry();
   initializeGlobalISel(PR);
   initializePISALegalizeCallsLegacyPass(PR);
-  initializePISAEmitIntrinsicsPass(PR);
+  initializePISAEmitIntrinsicsLegacyPass(PR);
   initializePISAExpandIntrinsicsLegacyPass(PR);
   initializePISALegalizeSubregAccessPass(PR);
   initializePISAPreLegalizerCombinerPass(PR);
@@ -217,7 +217,7 @@ void PISAPassConfig::addIRPasses() {
 }
 
 void PISAPassConfig::addISelPrepare() {
-  addPass(createPISAEmitIntrinsicsPass());
+  addPass(createPISAEmitIntrinsicsLegacyPass());
   TargetPassConfig::addISelPrepare();
 }
 
