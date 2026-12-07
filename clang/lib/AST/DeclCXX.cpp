@@ -1824,12 +1824,11 @@ CXXRecordDecl::getLambdaExplicitTemplateParameters() const {
   if (!List)
     return {};
 
-  assert(std::is_partitioned(List->begin(), List->end(),
-                             [](const NamedDecl *D) { return !D->isImplicit(); })
-         && "Explicit template params should be ordered before implicit ones");
+  auto IsExplicit = [](const NamedDecl *D) { return !D->isImplicit(); };
+  assert(llvm::is_partitioned(*List, IsExplicit) &&
+         "Explicit template params should be ordered before implicit ones");
 
-  const auto ExplicitEnd = llvm::partition_point(
-      *List, [](const NamedDecl *D) { return !D->isImplicit(); });
+  const auto ExplicitEnd = llvm::partition_point(*List, IsExplicit);
   return ArrayRef(List->begin(), ExplicitEnd);
 }
 
