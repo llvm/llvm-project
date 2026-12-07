@@ -559,46 +559,63 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     CC1Args.push_back(DriverArgs.MakeArgString(P));
   }
 
-  const auto HandleHipStdPar = [=, &DriverArgs, &CC1Args]() {
+  const auto AddAfter = [&](StringRef Path) {
+    CC1Args.append({"-idirafter", DriverArgs.MakeArgStringRef(Path)});
+  };
+  SmallString<128> HipcclInc;
+  if (HasHipStdPar) {
+    HipcclInc = getIncludePath();
+    llvm::sys::path::append(HipcclInc, "hipccl");
+    if (HasRocThrustLibrary)
+      AddAfter(HIPRocThrustPathArg);
+    if (HasRocPrimLibrary)
+      AddAfter(HIPRocPrimPathArg);
+  }
+
+  const auto HandleHipStdPar = [&]() {
     StringRef Inc = getIncludePath();
     auto &FS = D.getVFS();
+    auto ExistsInSDK = [&](StringRef Sub) {
+      return FS.exists(StringRef(HipcclInc) + Sub) || FS.exists(Inc + Sub);
+    };
 
-    if (!hasHIPStdParLibrary())
+    SmallVector<const char *, 3> ForwarderPaths;
+    if (hasHIPStdParLibrary()) {
+      ForwarderPaths.push_back(DriverArgs.MakeArgString(HIPStdParPathArg));
+    } else {
+      constexpr llvm::StringLiteral ForwarderSubdir =
+          "/thrust/system/hip/hipstdpar";
+      ForwarderPaths.push_back(
+          DriverArgs.MakeArgString(HipcclInc + ForwarderSubdir));
+      if (HasRocThrustLibrary)
+        ForwarderPaths.push_back(DriverArgs.MakeArgString(
+            HIPRocThrustPathArg + "/system/hip/hipstdpar"));
+      ForwarderPaths.push_back(DriverArgs.MakeArgString(Inc + ForwarderSubdir));
+
+      // Keep the driver diagnostic while letting the frontend search in order.
       if (!HIPStdParPathArg.empty() ||
-          !FS.exists(Inc + "/thrust/system/hip/hipstdpar/hipstdpar_lib.hpp")) {
+          llvm::none_of(ForwarderPaths, [&](StringRef Path) {
+            return FS.exists(Path + "/hipstdpar_lib.hpp");
+          })) {
         D.Diag(diag::err_drv_no_hipstdpar_lib);
         return;
       }
-    if (!HasRocThrustLibrary && !FS.exists(Inc + "/thrust")) {
+    }
+    if (!HasRocThrustLibrary && !ExistsInSDK("/thrust")) {
       D.Diag(diag::err_drv_no_hipstdpar_thrust_lib);
       return;
     }
-    if (!HasRocPrimLibrary && !FS.exists(Inc + "/rocprim")) {
+    if (!HasRocPrimLibrary && !ExistsInSDK("/rocprim")) {
       D.Diag(diag::err_drv_no_hipstdpar_prim_lib);
       return;
     }
-    const char *ThrustPath;
-    if (HasRocThrustLibrary)
-      ThrustPath = DriverArgs.MakeArgString(HIPRocThrustPathArg);
-    else
-      ThrustPath = DriverArgs.MakeArgString(Inc + "/thrust");
-
-    const char *HIPStdParPath;
-    if (hasHIPStdParLibrary())
-      HIPStdParPath = DriverArgs.MakeArgString(HIPStdParPathArg);
-    else
-      HIPStdParPath = DriverArgs.MakeArgString(StringRef(ThrustPath) +
-                                               "/system/hip/hipstdpar");
-
-    const char *PrimPath;
-    if (HasRocPrimLibrary)
-      PrimPath = DriverArgs.MakeArgString(HIPRocPrimPathArg);
-    else
-      PrimPath = DriverArgs.MakeArgString(getIncludePath() + "/rocprim");
-
-    CC1Args.append({"-idirafter", ThrustPath, "-idirafter", PrimPath,
-                    "-idirafter", HIPStdParPath, "-include",
-                    "hipstdpar_lib.hpp"});
+    if (!HasRocThrustLibrary)
+      AddAfter(SmallString<128>({Inc, "/thrust"}));
+    if (!HasRocPrimLibrary)
+      AddAfter(SmallString<128>({Inc, "/rocprim"}));
+    for (const char *Path : ForwarderPaths)
+      CC1Args.append({"-idirafter", Path});
+    CC1Args.append({"-include", "hipstdpar_lib.hpp"});
   };
 
   if (!DriverArgs.hasFlag(options::OPT_offload_inc, options::OPT_no_offload_inc,
@@ -614,14 +631,14 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     return;
   }
 
-  CC1Args.push_back("-idirafter");
-  CC1Args.push_back(DriverArgs.MakeArgString(getIncludePath()));
+  // Prefer the newer HIPStdPar headers when both SDK layouts are installed.
+  if (HasHipStdPar)
+    AddAfter(HipcclInc);
+  AddAfter(getIncludePath());
   SmallString<128> LibHipCxxPath(getIncludePath());
   llvm::sys::path::append(LibHipCxxPath, "libhipcxx");
-  if (D.getVFS().exists(LibHipCxxPath)) {
-    CC1Args.push_back("-idirafter");
-    CC1Args.push_back(DriverArgs.MakeArgString(LibHipCxxPath));
-  }
+  if (D.getVFS().exists(LibHipCxxPath))
+    AddAfter(LibHipCxxPath);
   if (UsesRuntimeWrapper)
     CC1Args.append({"-include", "__clang_hip_runtime_wrapper.h"});
   if (HasHipStdPar)
@@ -661,9 +678,12 @@ void amdgpu::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   std::vector<StringRef> Features;
   getAMDGPUTargetFeatures(C.getDriver(), getToolChain().getEffectiveTriple(),
                           Args, Features);
-  if (!Features.empty()) {
-    CmdArgs.push_back(
-        Args.MakeArgString("-plugin-opt=-mattr=" + llvm::join(Features, ",")));
+  // Keep only the last selection for each feature so the linker receives the
+  // same normalized list as Clang's target feature emission.
+  auto UnifiedFeatures = unifyTargetFeatures(Features);
+  if (!UnifiedFeatures.empty()) {
+    CmdArgs.push_back(Args.MakeArgString("-plugin-opt=-mattr=" +
+                                         llvm::join(UnifiedFeatures, ",")));
   }
 
   getToolChain().addProfileRTLibs(Args, CmdArgs);
@@ -757,6 +777,19 @@ Tool *AMDGPUToolChain::buildLinker() const {
   return new tools::amdgpu::Linker(*this);
 }
 
+static void eraseUnsupportedModeArg(const Driver &D, DerivedArgList &DAL,
+                                    StringRef GPUName, OptSpecifier On,
+                                    OptSpecifier Off) {
+  Arg *A = DAL.getLastArg(On, Off);
+  if (!A)
+    return;
+
+  D.Diag(diag::warn_drv_unsupported_option_for_target)
+      << A->getAsString(DAL) << GPUName;
+  DAL.eraseArg(On);
+  DAL.eraseArg(Off);
+}
+
 DerivedArgList *
 AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
                                Action::OffloadKind DeviceOffloadKind) const {
@@ -805,6 +838,25 @@ AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
 
   if (!getTriple().isSPIRV()) {
     AMDGPUToolChain::ParsedTargetIDType PTID = checkTargetID(*DAL);
+
+    llvm::Triple EffectiveTriple(ComputeEffectiveClangTriple(*DAL, BA));
+    llvm::AMDGPU::GPUKind Kind =
+        llvm::AMDGPU::getGPUKindFromSubArch(EffectiveTriple.getSubArch());
+    if (Kind != llvm::AMDGPU::GK_NONE) {
+      StringRef GPUName = llvm::AMDGPU::getArchNameAMDGCN(Kind);
+      const llvm::AMDGPU::AMDGPUFeatureBitset &Features =
+          llvm::AMDGPU::getFeatureBitset(Kind);
+      if (!Features.test(llvm::AMDGPU::FEAT_XNACK_ON_OFF_MODES)) {
+        eraseUnsupportedModeArg(getDriver(), *DAL, GPUName, options::OPT_mxnack,
+                                options::OPT_mno_xnack);
+      }
+
+      if (!Features.test(llvm::AMDGPU::FEAT_SRAMECC_ON_OFF_MODES)) {
+        eraseUnsupportedModeArg(getDriver(), *DAL, GPUName,
+                                options::OPT_msramecc,
+                                options::OPT_mno_sramecc);
+      }
+    }
 
     // Synthesize feature flags for target ID modifiers (xnack, sramecc).
     if (PTID.OptionalFeatureMap) {
@@ -1390,15 +1442,22 @@ SanitizerMask AMDGPUToolChain::getSupportedSanitizers(
       ToolChain::getSupportedSanitizers(BA, DeviceOffloadKind);
 
   // Address sanitizer is potentially supported, but depends on the exact target
-  // arch xnack support.
-  if (!BA || isXnackAvailable(getTriple(), BA.ArchName))
+  // arch XNACK support; for SPIR-V, the availability of XNACK is known at
+  // finalisation time.
+  if (!BA ||
+      (isXnackAvailable(getTriple(), BA.ArchName) || getTriple().isSPIRV()))
     SupportedMask |= SanitizerKind::Address;
+  // Watchpoint probes do not require xnack, but the runtime requires HSA.
+  if (getTriple().getOS() == llvm::Triple::AMDHSA)
+    SupportedMask |= SanitizerKind::Concurrency;
 
   return SupportedMask;
 }
 
 StringRef AMDGPUToolChain::getSanitizerRequirement(SanitizerMask Kinds,
                                                    BoundArch BA) const {
+  if (getTriple().isSPIRV())
+    return {};
   // Address sanitizer requires xnack+ feature
   if ((Kinds & SanitizerKind::Address) && BA &&
       !isXnackAvailable(getTriple(), BA.ArchName)) {

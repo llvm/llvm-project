@@ -345,7 +345,12 @@ class TestDAP_stackTrace(DAPTestCaseBase):
             if frame.compileUnitId == compile_unit_id:
                 self.assertEqual(frame.source.name, "main.c")
 
-        expected = CompileUnit(id=compile_unit_id, compileUnitPath=source)
+        expected = CompileUnit(
+            id=compile_unit_id,
+            compileUnitPath=source,
+            language="c11",
+            isOptimized=False,
+        )
 
         response = session.send_request(CompileUnitsArgs(moduleId=module_id)).result()
         all_units = response.body.compileUnits
@@ -379,6 +384,30 @@ class TestDAP_stackTrace(DAPTestCaseBase):
             CompileUnitsArgs(moduleId=module_id, compileUnitIds=[9999])
         ).result()
         self.assertEqual(response.body.compileUnits, [])
+
+    @skipIfWindows
+    def test_compile_units_module_without_uuid(self) -> None:
+        """Test that a module without a UUID in the target."""
+        program = self.getBuildArtifact("a.out")
+        session = self.build_and_create_session()
+        process_event = session.launch(
+            LaunchArgs(program, stopOnEntry=True, commandEscapePrefix="")
+        )
+        session.verify_stopped_on_entry(after=process_event)
+
+        # An object file has no UUID, so SBModule::GetUUIDString returns NULL.
+        object_file = self.getBuildArtifact("other.o")
+        session.evaluate(f"target modules add {object_file}", context="repl")
+        modules = session.evaluate("image list", context="repl").body.result
+        self.assertIn("other.o", modules)
+
+        for module_id in ["", "not-a-real-module-id"]:
+            response = session.send_request(
+                CompileUnitsArgs(moduleId=module_id)
+            ).result()
+            self.assertEqual(response.body.compileUnits, [])
+
+        session.continue_to_exit()
 
     @skipIfWindows
     def test_compile_units_without_arguments(self) -> None:
