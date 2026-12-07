@@ -24,8 +24,8 @@ define void @test_guard_adjacent_same_cond(i1 %A) {
 
 define void @test_guard_adjacent_diff_cond(i1 %A, i1 %B, i1 %C) {
 ; CHECK-LABEL: @test_guard_adjacent_diff_cond(
-; CHECK-NEXT:    [[TMP1:%.*]] = and i1 [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[TMP2:%.*]] = and i1 [[TMP1]], [[C:%.*]]
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[A:%.*]], i1 [[B:%.*]], i1 false
+; CHECK-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], i1 [[C:%.*]], i1 false
 ; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[TMP2]], i32 123) [ "deopt"() ]
 ; CHECK-NEXT:    ret void
 ;
@@ -39,12 +39,13 @@ define void @test_guard_adjacent_diff_cond(i1 %A, i1 %B, i1 %C) {
 ; between the guards
 define void @test_guard_adjacent_diff_cond2(i32 %V1, i32 %V2) {
 ; CHECK-LABEL: @test_guard_adjacent_diff_cond2(
-; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[V1:%.*]], [[V2:%.*]]
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt i32 [[TMP1]], 0
+; CHECK-NEXT:    [[A:%.*]] = icmp slt i32 [[V1:%.*]], 0
+; CHECK-NEXT:    [[B:%.*]] = icmp slt i32 [[V2:%.*]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[A]], i1 [[B]], i1 false
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[V1]], 255
 ; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i32 [[AND]], 129
-; CHECK-NEXT:    [[TMP3:%.*]] = and i1 [[TMP2]], [[C]]
-; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[TMP3]], i32 123) [ "deopt"() ]
+; CHECK-NEXT:    [[TMP2:%.*]] = and i1 [[TMP1]], [[C]]
+; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[TMP2]], i32 123) [ "deopt"() ]
 ; CHECK-NEXT:    ret void
 ;
   %A = icmp slt i32 %V1, 0
@@ -78,10 +79,11 @@ define void @negative_load(i32 %V1, ptr %P) {
 
 define void @deref_load(i32 %V1, ptr dereferenceable(4) align 4 %P) nofree nosync {
 ; CHECK-LABEL: @deref_load(
+; CHECK-NEXT:    [[A:%.*]] = icmp slt i32 [[V1:%.*]], 0
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[V1:%.*]], [[V2]]
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt i32 [[TMP1]], 0
-; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[TMP2]], i32 123) [ "deopt"() ]
+; CHECK-NEXT:    [[B:%.*]] = icmp slt i32 [[V2]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[A]], i1 [[B]], i1 false
+; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[TMP1]], i32 123) [ "deopt"() ]
 ; CHECK-NEXT:    ret void
 ;
   %A = icmp slt i32 %V1, 0
