@@ -387,7 +387,7 @@ typedef int* int_ptr, *int_ptr_ptr;
 // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]
 // CHECK-MESSAGES: :[[@LINE-2]]:21: warning: use 'using' instead of 'typedef' [modernize-use-using]
 // CHECK-FIXES: using int_ptr = int*;
-// CHECK-FIXES-NEXT: using int_ptr_ptr = int_ptr*;
+// CHECK-FIXES-NEXT: using int_ptr_ptr = int *;
 
 #ifndef SpecialMode
 #define SomeMacro(x) x
@@ -603,3 +603,50 @@ struct S {
   // CHECK-FIXES: using MemberConstIntPtr = const int *;
 };
 } // namespace LeadingQualifiers
+
+namespace MultipleDeclarators {
+typedef int *Ptr1, *Ptr2;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:18: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using Ptr1 = int *;
+// CHECK-FIXES-NEXT: using Ptr2 = int *;
+
+typedef int Int, **PtrPtr;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:16: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using Int = int;
+// CHECK-FIXES-NEXT: using PtrPtr = Int**;
+
+typedef int &Ref, *PtrNotRef;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:17: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using Ref = int &;
+// CHECK-FIXES-NEXT: using PtrNotRef = int *;
+
+typedef const int *ConstPtr1, *ConstPtr2;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:29: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstPtr1 = const int *;
+// CHECK-FIXES-NEXT: using ConstPtr2 = const int *;
+
+typedef int const *EastConstPtr1, *EastConstPtr2;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:33: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using EastConstPtr1 = int const *;
+// CHECK-FIXES-NEXT: using EastConstPtr2 = int const *;
+
+typedef int *PtrFirst, *PtrSecond, NotPtr;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:22: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-3]]:34: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using PtrFirst = int *;
+// CHECK-FIXES-NEXT: using PtrSecond = int *;
+// CHECK-FIXES-NEXT: using NotPtr = int;
+
+struct Record {};
+typedef Record *RecordPtr, &RecordRef;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:26: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using RecordPtr = Record *;
+// CHECK-FIXES-NEXT: using RecordRef = Record &;
+} // namespace MultipleDeclarators
