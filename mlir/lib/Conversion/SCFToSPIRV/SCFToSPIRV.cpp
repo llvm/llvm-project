@@ -137,7 +137,7 @@ struct ForOpConversion final : SCFToSPIRVPattern<scf::ForOp> {
     // from header to merge.
     auto loc = forOp.getLoc();
     auto loopControl = spirv::LoopControl::None;
-    if (auto attr = forOp->getAttrOfType<spirv::LoopControlAttr>(
+    if (auto attr = forOp->getDiscardableAttrOfType<spirv::LoopControlAttr>(
             spirv::getLoopControlAttrName()))
       loopControl = attr.getValue();
     auto loopOp = spirv::LoopOp::create(rewriter, loc, loopControl);
@@ -260,7 +260,7 @@ struct IfOpConversion : SCFToSPIRVPattern<scf::IfOp> {
     // Create `spirv.selection` operation, selection header block and merge
     // block.
     auto selectionControl = spirv::SelectionControl::None;
-    if (auto attr = ifOp->getAttrOfType<spirv::SelectionControlAttr>(
+    if (auto attr = ifOp->getDiscardableAttrOfType<spirv::SelectionControlAttr>(
             spirv::getSelectionControlAttrName()))
       selectionControl = attr.getValue();
     auto selectionOp =
@@ -337,10 +337,19 @@ struct IndexSwitchOpConversion final : SCFToSPIRVPattern<scf::IndexSwitchOp> {
                                          "selector type is not an integer");
     unsigned selectorWidth = selectorType.getWidth();
 
+    // A case value that does not fit the selector would be truncated onto
+    // another value, and so would branch for an index it does not equal.
+    if (llvm::any_of(switchOp.getCases(), [&](int64_t caseValue) {
+          return !llvm::isIntN(selectorWidth, caseValue);
+        }))
+      return rewriter.notifyMatchFailure(
+          loc, "case value does not fit the selector");
+
     // Create the `spirv.mlir.selection` op, its header block, and merge block.
     auto selectionControl = spirv::SelectionControl::None;
-    if (auto attr = switchOp->getAttrOfType<spirv::SelectionControlAttr>(
-            spirv::getSelectionControlAttrName()))
+    if (auto attr =
+            switchOp->getDiscardableAttrOfType<spirv::SelectionControlAttr>(
+                spirv::getSelectionControlAttrName()))
       selectionControl = attr.getValue();
     auto selectionOp =
         spirv::SelectionOp::create(rewriter, loc, selectionControl);
@@ -402,14 +411,12 @@ public:
 
     Operation *parent = terminatorOp->getParentOp();
 
-    // TODO: Implement conversion for the remaining `scf` ops.
+    // Erasing the terminator of an unconverted SCF parent would invalidate it.
     if (parent->getDialect()->getNamespace() ==
-            scf::SCFDialect::getDialectNamespace() &&
-        !isa<scf::IfOp, scf::ForOp, scf::WhileOp, scf::IndexSwitchOp>(parent))
+        scf::SCFDialect::getDialectNamespace())
       return rewriter.notifyMatchFailure(
-          terminatorOp,
-          llvm::formatv("conversion not supported for parent op: '{0}'",
-                        parent->getName()));
+          terminatorOp, llvm::formatv("parent op '{0}' was not converted",
+                                      parent->getName()));
 
     // If the region return values, store each value into the associated
     // VariableOp created during lowering of the parent region.
@@ -451,7 +458,7 @@ struct WhileOpConversion final : SCFToSPIRVPattern<scf::WhileOp> {
                   ConversionPatternRewriter &rewriter) const override {
     auto loc = whileOp.getLoc();
     auto loopControl = spirv::LoopControl::None;
-    if (auto attr = whileOp->getAttrOfType<spirv::LoopControlAttr>(
+    if (auto attr = whileOp->getDiscardableAttrOfType<spirv::LoopControlAttr>(
             spirv::getLoopControlAttrName()))
       loopControl = attr.getValue();
     auto loopOp = spirv::LoopOp::create(rewriter, loc, loopControl);

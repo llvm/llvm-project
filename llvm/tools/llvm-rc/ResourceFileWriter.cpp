@@ -11,14 +11,15 @@
 //===---------------------------------------------------------------------===//
 
 #include "ResourceFileWriter.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Object/WindowsResource.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/Endian.h"
-#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
+#include "llvm/Support/raw_ostream.h"
 
 using namespace llvm::support;
 
@@ -988,6 +989,24 @@ Error ResourceFileWriter::visitIconOrCursorResource(const RCResource *Base) {
   return Error::success();
 }
 
+// Maps the six predefined Windows system dialog control class names to their
+// 16-bit DLGITEMTEMPLATE(EX) class ordinal values.
+// Ref:
+// https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-dlgitemtemplate
+static std::optional<uint16_t>
+getPredefinedControlClassOrdinal(StringRef ClassStr) {
+  bool IsLongString;
+  stripQuotes(ClassStr, IsLongString);
+  return StringSwitch<std::optional<uint16_t>>(ClassStr)
+      .CaseLower("button", Control::ClsButton)
+      .CaseLower("edit", Control::ClsEdit)
+      .CaseLower("static", Control::ClsStatic)
+      .CaseLower("listbox", Control::ClsListBox)
+      .CaseLower("scrollbar", Control::ClsScrollBar)
+      .CaseLower("combobox", Control::ClsComboBox)
+      .Default(std::nullopt);
+}
+
 // --- DialogResource helpers. --- //
 
 Error ResourceFileWriter::writeSingleDialogControl(const Control &Ctl,
@@ -1048,7 +1067,14 @@ Error ResourceFileWriter::writeSingleDialogControl(const Control &Ctl,
   }
 
   // Window class - either 0xFFFF + 16-bit integer or a string.
-  RETURN_IF_ERROR(writeIntOrString(Ctl.Class));
+  // Predefined system control class names are encoded as 16-bit ordinals.
+  IntOrString Class = Ctl.Class;
+  if (!Class.isInt()) {
+    if (std::optional<uint16_t> ClassOrdinal =
+            getPredefinedControlClassOrdinal(Class.getString()))
+      Class = IntOrString(*ClassOrdinal);
+  }
+  RETURN_IF_ERROR(writeIntOrString(Class));
 
   // Element caption/reference ID. ID is preceded by 0xFFFF.
   RETURN_IF_ERROR(checkIntOrString(Ctl.Title, "Control reference ID"));
@@ -1565,6 +1591,14 @@ ResourceFileWriter::loadFile(StringRef File) const {
   SmallString<128> Path;
   SmallString<128> Cwd;
 
+  auto Open = [&](StringRef Resolved) {
+    auto Buffer = MemoryBuffer::getFile(Resolved, /*IsText=*/false,
+                                        /*RequiresNullTerminator=*/false);
+    if (Buffer && Params.ShowIncludes)
+      errs() << "Note: including file: " << Resolved << "\n";
+    return errorOrToExpected(std::move(Buffer));
+  };
+
   // 0. The file path is absolute or has a root directory, so we shouldn't
   // try to append it on top of other base directories. (An absolute path
   // must have a root directory, but e.g. the path "\dir\file" on windows
@@ -1575,16 +1609,14 @@ ResourceFileWriter::loadFile(StringRef File) const {
   // properly though, so if using that to append paths below, this early
   // exception case could be removed.)
   if (sys::path::has_root_directory(File))
-    return errorOrToExpected(MemoryBuffer::getFile(
-        File, /*IsText=*/false, /*RequiresNullTerminator=*/false));
+    return Open(File);
 
   // 1. The current working directory.
   sys::fs::current_path(Cwd);
   Path.assign(Cwd.begin(), Cwd.end());
   sys::path::append(Path, File);
   if (sys::fs::exists(Path))
-    return errorOrToExpected(MemoryBuffer::getFile(
-        Path, /*IsText=*/false, /*RequiresNullTerminator=*/false));
+    return Open(Path);
 
   // 2. The directory of the input resource file, if it is different from the
   // current working directory.
@@ -1592,22 +1624,19 @@ ResourceFileWriter::loadFile(StringRef File) const {
   Path.assign(InputFileDir.begin(), InputFileDir.end());
   sys::path::append(Path, File);
   if (sys::fs::exists(Path))
-    return errorOrToExpected(MemoryBuffer::getFile(
-        Path, /*IsText=*/false, /*RequiresNullTerminator=*/false));
+    return Open(Path);
 
   // 3. All of the include directories specified on the command line.
   for (StringRef ForceInclude : Params.Include) {
     Path.assign(ForceInclude.begin(), ForceInclude.end());
     sys::path::append(Path, File);
     if (sys::fs::exists(Path))
-      return errorOrToExpected(MemoryBuffer::getFile(
-          Path, /*IsText=*/false, /*RequiresNullTerminator=*/false));
+      return Open(Path);
   }
 
   if (!Params.NoInclude) {
     if (auto Result = llvm::sys::Process::FindInEnvPath("INCLUDE", File))
-      return errorOrToExpected(MemoryBuffer::getFile(
-          *Result, /*IsText=*/false, /*RequiresNullTerminator=*/false));
+      return Open(*Result);
   }
 
   return make_error<StringError>("error : file not found : " + Twine(File),

@@ -1,17 +1,24 @@
-//===-- Simple malloc and free for use with integration tests -------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Simple runtime and allocator for use with integration tests.
+///
+//===----------------------------------------------------------------------===//
+
 #include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/atomic.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include <stddef.h>
 
-#ifdef LIBC_TARGET_ARCH_IS_AARCH64
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) &&                                    \
+    !defined(LIBC_TARGET_OS_IS_BAREMETAL)
 #include "src/sys/auxv/getauxval.h"
 #endif
 
@@ -87,11 +94,24 @@ void *realloc(void *ptr, size_t s) {
   return malloc(s);
 }
 
+void *calloc(size_t nmemb, size_t size) {
+  size_t total = 0;
+  if (nmemb == 0 || size == 0 || __builtin_mul_overflow(nmemb, size, &total) ||
+      total >= MEMORY_SIZE)
+    return nullptr;
+  void *mem = malloc(total);
+  if (mem == nullptr)
+    return nullptr;
+  LIBC_NAMESPACE::memset(mem, 0, total);
+  return mem;
+}
+
 // Integration tests are linked with -nostdlib. BFD linker expects
 // __dso_handle when -nostdlib is used.
 void *__dso_handle = nullptr;
 
-#ifdef LIBC_TARGET_ARCH_IS_AARCH64
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) &&                                    \
+    !defined(LIBC_TARGET_OS_IS_BAREMETAL)
 // Due to historical reasons, libgcc on aarch64 may expect __getauxval to be
 // defined. See also https://gcc.gnu.org/pipermail/gcc-cvs/2020-June/300635.html
 unsigned long __getauxval(unsigned long id) {

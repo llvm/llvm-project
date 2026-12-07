@@ -42,6 +42,13 @@ def riscv_tuple_extract : RVSDNode<"TUPLE_EXTRACT",
                                    SDTypeProfile<1, 2, [SDTCisVec<0>,
                                                         SDTCisVT<2, i32>]>>;
 
+// Reinterprets a RISC-V vector tuple value as a different vector tuple type
+// with the same register class (i.e. same NF and LMUL), but a different
+// minimum number of elements per field. This is a no-op at the register
+// level, unlike TUPLE_INSERT/TUPLE_EXTRACT which operate on individual
+// vector subregisters.
+def riscv_tuple_cast : RVSDNode<"TUPLE_CAST", SDTypeProfile<1, 1, []>>;
+
 
 //===----------------------------------------------------------------------===//
 // Helpers to define the VL patterns.
@@ -61,18 +68,6 @@ def SDT_RISCVIntBinOp_VL : SDTypeProfile<1, 5, [SDTCisSameAs<0, 1>,
                                                 SDTCVecEltisVT<4, i1>,
                                                 SDTCisSameNumEltsAs<0, 4>,
                                                 SDTCisVT<5, XLenVT>]>;
-
-// Input: (vector, vector/scalar, passthru, mask, roundmode, vl)
-def SDT_RISCVVNBinOp_RM_VL : SDTypeProfile<1, 6, [SDTCisVec<0>, SDTCisInt<0>,
-                                                  SDTCisSameAs<0, 3>,
-                                                  SDTCisSameNumEltsAs<0, 1>,
-                                                  SDTCisVec<1>,
-                                                  SDTCisOpSmallerThanOp<2, 1>,
-                                                  SDTCisSameAs<0, 2>,
-                                                  SDTCisSameNumEltsAs<0, 4>,
-                                                  SDTCVecEltisVT<4, i1>,
-                                                  SDTCisVT<5, XLenVT>,
-                                                  SDTCisVT<6, XLenVT>]>;
 
 def SDT_RISCVFPUnOp_VL : SDTypeProfile<1, 3, [SDTCisSameAs<0, 1>,
                                               SDTCisVec<0>, SDTCisFP<0>,
@@ -745,6 +740,12 @@ def SplatPat_simm5_plus1_nodec
 def SplatPat_simm5_plus1_nonzero
     : ComplexPattern<vAny, 1, "selectVSplatSimm5Plus1NonZero", [], [], 3>;
 def SplatPat_imm64_neg : ComplexPattern<vAny, 1, "selectVSplatImm64Neg", [], [], 3>;
+def gi_SplatPat_simm5 : GIComplexOperandMatcher<s32, "selectVSplatSimm5">,
+                        GIComplexPatternEquiv<SplatPat_simm5>;
+def gi_SplatPat : GIComplexOperandMatcher<s32, "selectVSplat">,
+                  GIComplexPatternEquiv<SplatPat>;
+def gi_SplatPat_uimm5 : GIComplexOperandMatcher<s32, "selectVSplatUimmBits<5>">,
+                        GIComplexPatternEquiv<SplatPat_uimm5>;
 
 // Selects extends or truncates of splats where we only care about the lowest 8
 // bits of each element.
@@ -756,10 +757,20 @@ def SplatFPOp : PatFrags<(ops node:$op),
                          [(riscv_vfmv_v_f_vl undef, node:$op, srcvalue),
                           (riscv_vfmv_s_f_vl undef, node:$op, srcvalue)]>;
 
+def SplatFPPat : ComplexPattern<vAny, 1, "selectVFSplat", [], [], 1>;
+
 def sew8simm5  : ComplexPattern<XLenVT, 1, "selectRVVSimm5<8>",  []>;
 def sew16simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<16>", []>;
 def sew32simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<32>", []>;
 def sew64simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<64>", []>;
+def gi_sew8simm5  : GIComplexOperandMatcher<s32, "selectRVVSimm5<8>">,
+                    GIComplexPatternEquiv<sew8simm5>;
+def gi_sew16simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<16>">,
+                    GIComplexPatternEquiv<sew16simm5>;
+def gi_sew32simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<32>">,
+                    GIComplexPatternEquiv<sew32simm5>;
+def gi_sew64simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<64>">,
+                    GIComplexPatternEquiv<sew64simm5>;
 
 class VPatUnaryVL_V<SDPatternOperator vop,
                     string instruction_name,
@@ -990,6 +1001,31 @@ multiclass VPatBinaryVL_VV_VX_VI<SDPatternOperator vop, string instruction_name,
   }
 }
 
+// Pattern for the reversed .vx form, where the scalar splat is the *first*
+// source operand and the vector is the second, e.g. vrsub.vx and vdot4aus.vx.
+// This is the integer counterpart of VPatBinaryFPVL_R_VF.
+multiclass VPatBinaryVL_R_VX<SDPatternOperator vop, string instruction_name,
+                             list<VTypeInfo> vtilist = AllIntegerVectors,
+                             bit isSEWAware = 0,
+                             list<Predicate> ExtraPreds = []> {
+  foreach vti = vtilist in {
+    let Predicates = !listconcat(ExtraPreds, GetVTypePredicates<vti>.Predicates) in
+    def : Pat<(vti.Vector (vop (vti.Vector (SplatPat (XLenVT GPR:$rs2))),
+                               (vti.Vector vti.RegClass:$rs1),
+                               (vti.Vector vti.RegClass:$passthru),
+                               (vti.Mask VMV0:$vm),
+                               VLOpFrag)),
+              (!cast<Instruction>(
+                           !if(isSEWAware,
+                               instruction_name#"_VX_"#vti.LMul.MX#"_E"#vti.SEW#"_MASK",
+                               instruction_name#"_VX_"#vti.LMul.MX#"_MASK"))
+                           vti.RegClass:$passthru,
+                           vti.RegClass:$rs1, GPR:$rs2,
+                           (vti.Mask VMV0:$vm), GPR:$vl, vti.Log2SEW,
+                           TAIL_AGNOSTIC)>;
+  }
+}
+
 multiclass VPatBinaryWVL_VV_VX<SDPatternOperator vop, string instruction_name> {
   foreach VtiToWti = AllWidenableIntVectors in {
     defvar vti = VtiToWti.Vti;
@@ -1045,10 +1081,11 @@ class VPatBinaryVL_VF<SDPatternOperator vop,
                       LMULInfo vlmul,
                       VReg result_reg_class,
                       VReg vop_reg_class,
+                      ValueType scalar_type,
                       RegisterClass scalar_reg_class,
                       bit isSEWAware = 0>
     : Pat<(result_type (vop (vop1_type vop_reg_class:$rs1),
-                       (vop2_type (SplatFPOp scalar_reg_class:$rs2)),
+                       (vop2_type (SplatFPPat (scalar_type scalar_reg_class:$rs2))),
                        (result_type result_reg_class:$passthru),
                        (mask_type VMV0:$vm),
                        VLOpFrag)),
@@ -1071,10 +1108,11 @@ class VPatBinaryVL_VF_RM<SDPatternOperator vop,
                       LMULInfo vlmul,
                       VReg result_reg_class,
                       VReg vop_reg_class,
+                      ValueType scalar_type,
                       RegisterClass scalar_reg_class,
                       bit isSEWAware = 0>
     : Pat<(result_type (vop (vop1_type vop_reg_class:$rs1),
-                       (vop2_type (SplatFPOp scalar_reg_class:$rs2)),
+                       (vop2_type (SplatFPPat (scalar_type scalar_reg_class:$rs2))),
                        (result_type result_reg_class:$passthru),
                        (mask_type VMV0:$vm),
                        VLOpFrag)),
@@ -1104,7 +1142,7 @@ multiclass VPatBinaryFPVL_VV_VF<SDPatternOperator vop, string instruction_name,
                                  vti.ScalarSuffix,
                             vti.Vector, vti.Vector, vti.Vector, vti.Mask,
                             vti.Log2SEW, vti.LMul, vti.RegClass, vti.RegClass,
-                            vti.ScalarRegClass, isSEWAware>;
+                            vti.Scalar, vti.ScalarRegClass, isSEWAware>;
     }
   }
 }
@@ -1123,27 +1161,8 @@ multiclass VPatBinaryFPVL_VV_VF_RM<SDPatternOperator vop, string instruction_nam
                                     "_V"#vti.ScalarSuffix,
                                vti.Vector, vti.Vector, vti.Vector, vti.Mask,
                                vti.Log2SEW, vti.LMul, vti.RegClass, vti.RegClass,
-                               vti.ScalarRegClass, isSEWAware>;
+                               vti.Scalar, vti.ScalarRegClass, isSEWAware>;
       }
-  }
-}
-
-multiclass VPatBinaryFPVL_R_VF<SDPatternOperator vop, string instruction_name,
-                               bit isSEWAware = 0> {
-  foreach fvti = AllFloatVectors in {
-    let Predicates = GetVTypePredicates<fvti>.Predicates in
-    def : Pat<(fvti.Vector (vop (SplatFPOp fvti.ScalarRegClass:$rs2),
-                                fvti.RegClass:$rs1,
-                                (fvti.Vector fvti.RegClass:$passthru),
-                                (fvti.Mask VMV0:$vm),
-                                VLOpFrag)),
-              (!cast<Instruction>(
-                           !if(isSEWAware,
-                               instruction_name#"_V"#fvti.ScalarSuffix#"_"#fvti.LMul.MX#"_E"#fvti.SEW#"_MASK",
-                               instruction_name#"_V"#fvti.ScalarSuffix#"_"#fvti.LMul.MX#"_MASK"))
-                           fvti.RegClass:$passthru,
-                           fvti.RegClass:$rs1, fvti.ScalarRegClass:$rs2,
-                           (fvti.Mask VMV0:$vm), GPR:$vl, fvti.Log2SEW, TAIL_AGNOSTIC)>;
   }
 }
 
@@ -1152,7 +1171,7 @@ multiclass VPatBinaryFPVL_R_VF_RM<SDPatternOperator vop, string instruction_name
                                   bit isSEWAware = 0> {
   foreach fvti = vtilist in {
     let Predicates = GetVTypePredicates<fvti>.Predicates in
-    def : Pat<(fvti.Vector (vop (SplatFPOp fvti.ScalarRegClass:$rs2),
+    def : Pat<(fvti.Vector (vop (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs2)),
                                 fvti.RegClass:$rs1,
                                 (fvti.Vector fvti.RegClass:$passthru),
                                 (fvti.Mask VMV0:$vm),
@@ -1265,7 +1284,7 @@ multiclass VPatFPSetCCVL_VV_VF_FV<SDPatternOperator vop, CondCode cc,
                     fvti.RegClass:$rs2, (fvti.Mask VMV0:$vm),
                     GPR:$vl, fvti.Log2SEW, TA_MU)>;
       def : Pat<(fvti.Mask (vop (fvti.Vector fvti.RegClass:$rs1),
-                                (SplatFPOp fvti.ScalarRegClass:$rs2),
+                                (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs2)),
                                 cc,
                                 VR:$passthru,
                                 (fvti.Mask VMV0:$vm),
@@ -1275,7 +1294,7 @@ multiclass VPatFPSetCCVL_VV_VF_FV<SDPatternOperator vop, CondCode cc,
                     VR:$passthru, fvti.RegClass:$rs1,
                     fvti.ScalarRegClass:$rs2, (fvti.Mask VMV0:$vm),
                     GPR:$vl, fvti.Log2SEW, TA_MU)>;
-      def : Pat<(fvti.Mask (vop (SplatFPOp fvti.ScalarRegClass:$rs2),
+      def : Pat<(fvti.Mask (vop (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs2)),
                                 (fvti.Vector fvti.RegClass:$rs1),
                                 cc,
                                 VR:$passthru,
@@ -1646,7 +1665,7 @@ multiclass VPatBinaryFPWVL_VV_VF<SDNode vop, string instruction_name> {
       def : VPatBinaryVL_VF<vop, instruction_name#"_V"#vti.ScalarSuffix,
                             wti.Vector, vti.Vector, vti.Vector, vti.Mask,
                             vti.Log2SEW, vti.LMul, wti.RegClass, vti.RegClass,
-                            vti.ScalarRegClass>;
+                            vti.Scalar, vti.ScalarRegClass>;
     }
   }
 }
@@ -1666,7 +1685,7 @@ multiclass VPatBinaryFPWVL_VV_VF_RM<SDNode vop, string instruction_name,
       def : VPatBinaryVL_VF_RM<vop, instruction_name#alt#"_V"#vti.ScalarSuffix,
                                         wti.Vector, vti.Vector, vti.Vector, vti.Mask,
                                         vti.Log2SEW, vti.LMul, wti.RegClass, vti.RegClass,
-                                        vti.ScalarRegClass, isSEWAware>;
+                                        vti.Scalar, vti.ScalarRegClass, isSEWAware>;
     }
   }
 }
@@ -1688,7 +1707,7 @@ multiclass VPatBinaryFPWVL_VV_VF_WV_WF<SDNode vop, SDNode vop_w, string instruct
       def : VPatBinaryVL_VF<vop_w, instruction_name#"_W"#vti.ScalarSuffix,
                             wti.Vector, wti.Vector, vti.Vector, vti.Mask,
                             vti.Log2SEW, vti.LMul, wti.RegClass, wti.RegClass,
-                            vti.ScalarRegClass>;
+                            vti.Scalar, vti.ScalarRegClass>;
     }
   }
 }
@@ -1713,7 +1732,7 @@ multiclass VPatBinaryFPWVL_VV_VF_WV_WF_RM<
       def : VPatBinaryVL_VF_RM<vop_w, instruction_name#alt#"_W"#vti.ScalarSuffix,
                                         wti.Vector, wti.Vector, vti.Vector, vti.Mask,
                                         vti.Log2SEW, vti.LMul, wti.RegClass, wti.RegClass,
-                                        vti.ScalarRegClass, isSEWAware>;
+                                        vti.Scalar, vti.ScalarRegClass, isSEWAware>;
     }
   }
 }
@@ -1863,7 +1882,7 @@ multiclass VPatFPMulAddVL_VV_VF<SDPatternOperator vop, string instruction_name> 
                    vti.RegClass:$rd, vti.RegClass:$rs1, vti.RegClass:$rs2,
                    (vti.Mask VMV0:$vm), GPR:$vl, vti.Log2SEW, TA_MA)>;
 
-    def : Pat<(vti.Vector (vop (SplatFPOp vti.ScalarRegClass:$rs1),
+    def : Pat<(vti.Vector (vop (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1)),
                                vti.RegClass:$rd, vti.RegClass:$rs2,
                                (vti.Mask VMV0:$vm),
                                VLOpFrag)),
@@ -1890,7 +1909,7 @@ multiclass VPatFPMulAddVL_VV_VF_RM<SDPatternOperator vop, string instruction_nam
                    FRM_DYN,
                    GPR:$vl, vti.Log2SEW, TA_MA)>;
 
-    def : Pat<(vti.Vector (vop (SplatFPOp vti.ScalarRegClass:$rs1),
+    def : Pat<(vti.Vector (vop (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1)),
                                vti.RegClass:$rd, vti.RegClass:$rs2,
                                (vti.Mask VMV0:$vm),
                                VLOpFrag)),
@@ -1926,7 +1945,7 @@ multiclass VPatWidenFPMulAccVL_VV_VF_RM<SDNode vop, string instruction_name,
                    // RISCVInsertReadWriteCSR
                    FRM_DYN,
                    GPR:$vl, vti.Log2SEW, TA_MA)>;
-      def : Pat<(vop (vti.Vector (SplatFPOp vti.ScalarRegClass:$rs1)),
+      def : Pat<(vop (vti.Vector (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1))),
                      (vti.Vector vti.RegClass:$rs2),
                      (wti.Vector wti.RegClass:$rd), (vti.Mask VMV0:$vm),
                      VLOpFrag),
@@ -2033,16 +2052,10 @@ multiclass VPatUnaryVL_V<SDPatternOperator op, string instruction_name,
 // 11.1. Vector Single-Width Integer Add and Subtract
 defm : VPatBinaryVL_VV_VX_VI<riscv_add_vl, "PseudoVADD">;
 defm : VPatBinaryVL_VV_VX<riscv_sub_vl, "PseudoVSUB">;
+// vrsub has reversed pattern operands: the splat is the first source operand.
+defm : VPatBinaryVL_R_VX<riscv_sub_vl, "PseudoVRSUB">;
 foreach vti = AllIntegerVectors in {
   let Predicates = GetVTypePredicates<vti>.Predicates in {
-    // Handle VRSUB specially since it's the only integer binary op with
-    // reversed pattern operands
-    def : Pat<(riscv_sub_vl (vti.Vector (SplatPat (XLenVT GPR:$rs2))),
-                            (vti.Vector vti.RegClass:$rs1),
-                            vti.RegClass:$passthru, (vti.Mask VMV0:$vm), VLOpFrag),
-              (!cast<Instruction>("PseudoVRSUB_VX_"# vti.LMul.MX#"_MASK")
-                   vti.RegClass:$passthru, vti.RegClass:$rs1, GPR:$rs2,
-                   (vti.Mask VMV0:$vm), GPR:$vl, vti.Log2SEW, TAIL_AGNOSTIC)>;
     def : Pat<(riscv_sub_vl (vti.Vector (SplatPat_simm5 simm5:$rs2)),
                             (vti.Vector vti.RegClass:$rs1),
                             vti.RegClass:$passthru, (vti.Mask VMV0:$vm), VLOpFrag),
@@ -2438,7 +2451,7 @@ foreach vtiToWti = AllWidenableBF16ToFloatVectors in {
                  // RISCVInsertReadWriteCSR
                  FRM_DYN,
                  GPR:$vl, vti.Log2SEW, TA_MA)>;
-    def : Pat<(riscv_vfwmadd_vl (vti.Vector (SplatFPOp vti.ScalarRegClass:$rs1)),
+    def : Pat<(riscv_vfwmadd_vl (vti.Vector (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1))),
                                 (vti.Vector vti.RegClass:$rs2),
                                 (wti.Vector wti.RegClass:$rd), (vti.Mask VMV0:$vm),
                                 VLOpFrag),
@@ -2525,7 +2538,7 @@ foreach vti = AllFloatVectors in {
                    vti.RegClass:$rs1, vti.RegClass:$rs2, GPR:$vl, vti.Log2SEW, TA_MA)>;
 
     def : Pat<(riscv_fcopysign_vl (vti.Vector vti.RegClass:$rs1),
-                                  (SplatFPOp vti.ScalarRegClass:$rs2),
+                                  (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs2)),
                                   vti.RegClass:$passthru,
                                   (vti.Mask VMV0:$vm),
                                   VLOpFrag),
@@ -2592,7 +2605,7 @@ foreach vti = AllBF16Vectors in {
                    vti.RegClass:$rs1, vti.RegClass:$rs2, GPR:$vl, vti.Log2SEW, TA_MA)>;
 
     def : Pat<(riscv_fcopysign_vl (vti.Vector vti.RegClass:$rs1),
-                                  (SplatFPOp vti.ScalarRegClass:$rs2),
+                                  (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs2)),
                                   vti.RegClass:$passthru,
                                   (vti.Mask VMV0:$vm),
                                   VLOpFrag),
@@ -2652,7 +2665,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
 
   let Predicates = GetVTypePredicates<fvti>.Predicates in {
     def : Pat<(fvti.Vector (riscv_vmerge_vl (fvti.Mask VMV0:$vm),
-                                            (SplatFPOp fvti.ScalarRegClass:$rs1),
+                                            (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1)),
                                             fvti.RegClass:$rs2,
                                             fvti.RegClass:$passthru,
                                             VLOpFrag)),
@@ -2662,6 +2675,34 @@ foreach fvti = AllFloatAndBF16Vectors in {
                    fvti.RegClass:$passthru, fvti.RegClass:$rs2,
                    (fvti.Scalar fvti.ScalarRegClass:$rs1),
                    (fvti.Mask VMV0:$vm), GPR:$vl, fvti.Log2SEW)>;
+  }
+}
+
+// Match vmerge with a splat that is a bitcast integer splat of the
+// floating-point type (e.g. when the scalar type doesn't have native
+// FP splat support, such as f16 or bf16).
+foreach fvti = !listconcat(AllFP16Vectors, AllBF16Vectors) in {
+  defvar ivti = GetIntVTypeInfo<fvti>.Vti;
+  let Predicates = GetVTypePredicates<ivti>.Predicates in {
+  def : Pat<(fvti.Vector (riscv_vmerge_vl (fvti.Mask VMV0:$vm),
+                                          (fvti.Vector (bitconvert
+                                            (ivti.Vector (SplatPat XLenVT:$rs1)))),
+                                          fvti.RegClass:$rs2,
+                                          fvti.RegClass:$passthru,
+                                          VLOpFrag)),
+            (!cast<Instruction>("PseudoVMERGE_VXM_"#fvti.LMul.MX)
+                 fvti.RegClass:$passthru, fvti.RegClass:$rs2, GPR:$rs1, (fvti.Mask VMV0:$vm),
+                 GPR:$vl, fvti.Log2SEW)>;
+
+  def : Pat<(fvti.Vector (riscv_vmerge_vl (fvti.Mask VMV0:$vm),
+                                          (fvti.Vector (bitconvert
+                                            (ivti.Vector (SplatPat_simm5 simm5:$rs1)))),
+                                          fvti.RegClass:$rs2,
+                                          fvti.RegClass:$passthru,
+                                          VLOpFrag)),
+            (!cast<Instruction>("PseudoVMERGE_VIM_"#fvti.LMul.MX)
+                 fvti.RegClass:$passthru, fvti.RegClass:$rs2, simm5:$rs1, (fvti.Mask VMV0:$vm),
+                 GPR:$vl, fvti.Log2SEW)>;
   }
 }
 
