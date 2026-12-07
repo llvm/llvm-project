@@ -1159,19 +1159,31 @@ static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
   }
 }
 
+/// Return an op that needs ABI-specific lowering, or null if there is none.
+static mlir::Operation *findEHOpToLower(mlir::ModuleOp mod) {
+  mlir::Operation *ehOp = nullptr;
+  mod.walk([&](mlir::Operation *op) {
+    if (!mlir::isa<cir::EhInitiateOp, cir::InitCatchParamOp, cir::TryThrowOp>(
+            op))
+      return mlir::WalkResult::advance();
+    ehOp = op;
+    return mlir::WalkResult::interrupt();
+  });
+  return ehOp;
+}
+
 void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
   // The triple selects the ABI, so it is only needed if there is EH to lower.
   std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
   if (!triple) {
-    mlir::WalkResult result = mod.walk([](cir::EhInitiateOp op) {
-      op.emitOpError() << "requires a '" << cir::CIRDialect::getTripleAttrName()
-                       << "' module attribute";
-      return mlir::WalkResult::interrupt();
-    });
-    if (result.wasInterrupted())
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitOpError() << "requires a '"
+                          << cir::CIRDialect::getTripleAttrName()
+                          << "' module attribute";
       signalPassFailure();
+    }
     return;
   }
 
@@ -1180,9 +1192,12 @@ void CIREHABILoweringPass::runOnOperation() {
   // Extend this when Microsoft ABI lowering is added.
   std::unique_ptr<EHABILowering> lowering;
   if (triple->isWindowsMSVCEnvironment()) {
-    mod.emitError(
-        "EH ABI lowering is not yet implemented for the Microsoft ABI");
-    return signalPassFailure();
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitError(
+          "EH ABI lowering is not yet implemented for the Microsoft ABI");
+      signalPassFailure();
+    }
+    return;
   } else {
     lowering = std::make_unique<ItaniumEHLowering>(mod);
   }

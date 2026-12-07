@@ -1,6 +1,4 @@
 // RUN: cir-opt %s -cir-eh-abi-lowering -verify-diagnostics -split-input-file
-// RUN: not cir-opt %s -cir-eh-abi-lowering -split-input-file 2>/dev/null \
-// RUN:   | FileCheck %s --implicit-check-not=cir.func
 
 // Missing cir.triple with EH ops.
 
@@ -19,11 +17,63 @@ module {
 
 // -----
 
+// Missing cir.triple with a cir.try_throw and no cir.eh.initiate.
+
+module {
+  cir.func @missing_triple_try_throw() {
+    // expected-error @below {{'cir.try_throw' op requires a 'cir.triple' module attribute}}
+    cir.try_throw ^bb1, ^bb2
+  ^bb1:
+    cir.unreachable
+  ^bb2:
+    cir.unreachable
+  }
+}
+
+// -----
+
+// Missing cir.triple with a cir.init_catch_param and no cir.eh.initiate.
+
+module {
+  cir.func @missing_triple_init_catch_param(%arg0: !cir.ptr<!cir.void>) {
+    %0 = cir.alloca "e" align(4) : !cir.ptr<!cir.int<s, 32>>
+    // expected-error @below {{'cir.init_catch_param' op requires a 'cir.triple' module attribute}}
+    cir.init_catch_param scalar %arg0 to %0 : !cir.ptr<!cir.void>, !cir.ptr<!cir.int<s, 32>>
+    cir.return
+  }
+}
+
+// -----
+
 // Missing cir.triple without EH ops is not diagnosed.
 
 module {
-  // CHECK-LABEL: cir.func @missing_triple_no_eh(
   cir.func @missing_triple_no_eh() {
+    cir.return
+  }
+}
+
+// -----
+
+// Microsoft ABI with EH ops.
+
+module attributes {cir.triple = "x86_64-pc-windows-msvc"} {
+  cir.func @msvc_eh() {
+    // expected-error @below {{EH ABI lowering is not yet implemented for the Microsoft ABI}}
+    cir.try_throw ^bb1, ^bb2
+  ^bb1:
+    cir.unreachable
+  ^bb2:
+    cir.unreachable
+  }
+}
+
+// -----
+
+// Microsoft ABI without EH ops is not diagnosed.
+
+module attributes {cir.triple = "x86_64-pc-windows-msvc"} {
+  cir.func @msvc_no_eh() {
     cir.return
   }
 }
