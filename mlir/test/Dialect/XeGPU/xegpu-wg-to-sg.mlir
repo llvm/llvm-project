@@ -1782,4 +1782,30 @@ gpu.module @test_reduce_replicated_dim {
       : vector<64xf32>
     gpu.return
   }
+
+  // sg_layout = [4, 2] with order = [0, 1]: dim 0 is the fastest, so subgroup
+  // `id` owns rows (id % 4) * 8 .. +8 and columns (id / 4) * 32 .. +32. Its 8
+  // partial sums go to SLM (mem_desc<32x2>) at row (id % 4) * 8, column id / 4.
+  // With the default order, the SLM layout would use row (id / 2) * 8 and
+  // column id % 2, and partial sums of different rows would be added.
+  // CHECK-LABEL: multi_reduction_cross_sg_with_order
+  // CHECK: %[[MEMDESC:.*]] = xegpu.create_mem_desc {{.*}} -> !xegpu.mem_desc<32x2xf32>
+  // CHECK: %[[SGID:.*]] = gpu.subgroup_id : index
+  // CHECK: %[[ROW_BLOCK:.*]] = arith.remui %[[SGID]], %c4{{.*}} : index
+  // CHECK: %[[COL_BLOCKS:.*]] = arith.divui %[[SGID]], %c4{{.*}} : index
+  // CHECK: %[[COL_BLOCK:.*]] = arith.remui %[[COL_BLOCKS]], %c2{{.*}} : index
+  // CHECK: %[[ROW:.*]] = arith.muli %[[ROW_BLOCK]], %c8{{.*}} : index
+  // CHECK: %[[ROW_WRAP:.*]] = arith.remui %[[ROW]], %c32{{.*}} : index
+  // CHECK: %[[COL_WRAP:.*]] = arith.remui %[[COL_BLOCK]], %c2{{.*}} : index
+  // CHECK: xegpu.store_matrix %{{.*}}, %[[MEMDESC]][%[[ROW_WRAP]], %[[COL_WRAP]]] : vector<8x1xf32>
+  gpu.func @multi_reduction_cross_sg_with_order(%src: memref<32x64xf32>) {
+    %cst = arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>, dims = [1]>} dense<0.0> : vector<32xf32>
+    %tdesc = xegpu.create_nd_tdesc %src : memref<32x64xf32> -> !xegpu.tensor_desc<32x64xf32>
+    %load = xegpu.load_nd %tdesc[0, 0] <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>}>
+      : !xegpu.tensor_desc<32x64xf32> -> vector<32x64xf32>
+    %reduce = vector.multi_reduction <add>, %load, %cst {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>, dims = [1]>} [1]
+      : vector<32x64xf32> to vector<32xf32>
+    %anchor = xegpu.convert_layout %reduce <{target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>, dims = [1]>}> : vector<32xf32>
+    gpu.return
+  }
 }
