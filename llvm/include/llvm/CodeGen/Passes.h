@@ -576,7 +576,7 @@ LLVM_ABI FunctionPass *createTypePromotionLegacyPass();
 /// Add Flow Sensitive Discriminators. PassNum specifies the
 /// sequence number of this pass (starting from 1).
 LLVM_ABI FunctionPass *
-createMIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass P);
+createMIRAddFSDiscriminatorsLegacyPass(sampleprof::FSDiscriminatorPass P);
 
 /// Read Flow Sensitive Profile.
 LLVM_ABI FunctionPass *
