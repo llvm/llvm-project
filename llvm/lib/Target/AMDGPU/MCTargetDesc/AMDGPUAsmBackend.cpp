@@ -30,16 +30,16 @@ namespace {
 class AMDGPUAsmBackend : public MCAsmBackend {
 public:
   AMDGPUAsmBackend(const Target &T) : MCAsmBackend(llvm::endianness::little) {
-    constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
-#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/AMDGPU.def"
 #undef ELF_RELOC
-        {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_AMDGPU_NONE},
-        {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_AMDGPU_ABS32},
-        {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_AMDGPU_ABS64},
+        {{"BFD_RELOC_NONE"}, ELF::R_AMDGPU_NONE},
+        {{"BFD_RELOC_32"}, ELF::R_AMDGPU_ABS32},
+        {{"BFD_RELOC_64"}, ELF::R_AMDGPU_ABS64},
     };
-    static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
-    TargetFixupKinds = FixupKinds;
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
   }
 
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,

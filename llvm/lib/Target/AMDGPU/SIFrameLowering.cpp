@@ -1120,6 +1120,7 @@ bool SIFrameLowering::isSupportedStackID(TargetStackID::Value ID) const {
   case TargetStackID::WasmLocal:
   case TargetStackID::ScalablePredicateVector:
   case TargetStackID::AvrAlign:
+  case TargetStackID::PISAShared:
     return false;
   }
   llvm_unreachable("Invalid TargetStackID::Value");

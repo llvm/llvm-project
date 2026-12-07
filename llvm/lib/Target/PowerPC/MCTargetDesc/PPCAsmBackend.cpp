@@ -272,31 +272,31 @@ namespace {
 class ELFPPCAsmBackend : public PPCAsmBackend {
 public:
   ELFPPCAsmBackend(const Target &T, const Triple &TT) : PPCAsmBackend(T, TT) {
-    constexpr EnumStringDef<MCFixupKind> FixupKindDefs64[] = {
-#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+    constexpr EnumStringDef<uint16_t> RelocKindDefs64[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/PowerPC64.def"
 #undef ELF_RELOC
-        {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_PPC64_NONE},
-        {{"BFD_RELOC_16"}, FirstLiteralRelocationKind + ELF::R_PPC64_ADDR16},
-        {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_PPC64_ADDR32},
-        {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_PPC64_ADDR64},
+        {{"BFD_RELOC_NONE"}, ELF::R_PPC64_NONE},
+        {{"BFD_RELOC_16"}, ELF::R_PPC64_ADDR16},
+        {{"BFD_RELOC_32"}, ELF::R_PPC64_ADDR32},
+        {{"BFD_RELOC_64"}, ELF::R_PPC64_ADDR64},
     };
-    static constexpr auto FixupKinds64 = BUILD_ENUM_STRINGS(FixupKindDefs64);
+    static constexpr auto RelocKinds64 = BUILD_ENUM_STRINGS(RelocKindDefs64);
 
-    constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
-#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/PowerPC.def"
 #undef ELF_RELOC
-        {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_PPC_NONE},
-        {{"BFD_RELOC_16"}, FirstLiteralRelocationKind + ELF::R_PPC_ADDR16},
-        {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_PPC_ADDR32},
+        {{"BFD_RELOC_NONE"}, ELF::R_PPC_NONE},
+        {{"BFD_RELOC_16"}, ELF::R_PPC_ADDR16},
+        {{"BFD_RELOC_32"}, ELF::R_PPC_ADDR32},
     };
-    static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
 
     if (TT.isPPC64())
-      TargetFixupKinds = FixupKinds64;
+      TargetRelocKinds = RelocKinds64;
     else
-      TargetFixupKinds = FixupKinds;
+      TargetRelocKinds = RelocKinds;
   }
 
   std::unique_ptr<MCObjectTargetWriter>

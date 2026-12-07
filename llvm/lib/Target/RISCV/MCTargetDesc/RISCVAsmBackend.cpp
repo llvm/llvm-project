@@ -33,22 +33,21 @@ RISCVAsmBackend::RISCVAsmBackend(const MCSubtargetInfo &STI, uint8_t OSABI,
       CLOpts(RISCV_MC::getCLOpts(Options)), STI(STI), OSABI(OSABI),
       Is64Bit(Is64Bit) {
   RISCVFeatures::validate(STI.getTargetTriple(), STI.getFeatureBits());
-  constexpr EnumStringDef<MCFixupKind> ELFFixupKindDefs[] = {
-#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV.def"
 #undef ELF_RELOC
-#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID)                         \
-  {{#NAME}, FirstLiteralRelocationKind + ID},
+#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) {{#NAME}, ID},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV_nonstandard.def"
 #undef ELF_RISCV_NONSTANDARD_RELOC
-      {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_RISCV_NONE},
-      {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_RISCV_32},
-      {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_RISCV_64},
+      {{"BFD_RELOC_NONE"}, ELF::R_RISCV_NONE},
+      {{"BFD_RELOC_32"}, ELF::R_RISCV_32},
+      {{"BFD_RELOC_64"}, ELF::R_RISCV_64},
   };
-  static constexpr auto ELFFixupKinds = BUILD_ENUM_STRINGS(ELFFixupKindDefs);
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
 
   if (STI.getTargetTriple().isOSBinFormatELF())
-    TargetFixupKinds = ELFFixupKinds;
+    TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo RISCVAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

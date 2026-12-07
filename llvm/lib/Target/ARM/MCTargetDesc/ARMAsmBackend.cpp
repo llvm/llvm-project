@@ -47,17 +47,17 @@ public:
 ARMAsmBackendELF::ARMAsmBackendELF(const Target &T, uint8_t OSABI,
                                    llvm::endianness Endian)
     : ARMAsmBackend(T, Endian), OSABI(OSABI) {
-  constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
-#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/ARM.def"
 #undef ELF_RELOC
-      {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_ARM_NONE},
-      {{"BFD_RELOC_8"}, FirstLiteralRelocationKind + ELF::R_ARM_ABS8},
-      {{"BFD_RELOC_16"}, FirstLiteralRelocationKind + ELF::R_ARM_ABS16},
-      {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_ARM_ABS32},
+      {{"BFD_RELOC_NONE"}, ELF::R_ARM_NONE},
+      {{"BFD_RELOC_8"}, ELF::R_ARM_ABS8},
+      {{"BFD_RELOC_16"}, ELF::R_ARM_ABS16},
+      {{"BFD_RELOC_32"}, ELF::R_ARM_ABS32},
   };
-  static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
-  TargetFixupKinds = FixupKinds;
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+  TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo ARMAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

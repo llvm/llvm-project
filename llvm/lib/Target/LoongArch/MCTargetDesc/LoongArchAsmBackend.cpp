@@ -34,18 +34,18 @@ LoongArchAsmBackend::LoongArchAsmBackend(const MCSubtargetInfo &STI,
                                          const MCTargetOptions &Options)
     : MCAsmBackend(llvm::endianness::little), OSABI(OSABI), Is64Bit(Is64Bit),
       TargetOptions(Options) {
-  constexpr EnumStringDef<MCFixupKind> ELFFixupKindDefs[] = {
-#define ELF_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/LoongArch.def"
 #undef ELF_RELOC
-      {{"BFD_RELOC_NONE"}, FirstLiteralRelocationKind + ELF::R_LARCH_NONE},
-      {{"BFD_RELOC_32"}, FirstLiteralRelocationKind + ELF::R_LARCH_32},
-      {{"BFD_RELOC_64"}, FirstLiteralRelocationKind + ELF::R_LARCH_64},
+      {{"BFD_RELOC_NONE"}, ELF::R_LARCH_NONE},
+      {{"BFD_RELOC_32"}, ELF::R_LARCH_32},
+      {{"BFD_RELOC_64"}, ELF::R_LARCH_64},
   };
-  static constexpr auto ELFFixupKinds = BUILD_ENUM_STRINGS(ELFFixupKindDefs);
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
 
   if (STI.getTargetTriple().isOSBinFormatELF())
-    TargetFixupKinds = ELFFixupKinds;
+    TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo LoongArchAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

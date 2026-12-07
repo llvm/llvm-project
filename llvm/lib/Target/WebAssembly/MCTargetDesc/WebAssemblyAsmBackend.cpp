@@ -36,13 +36,13 @@ public:
   explicit WebAssemblyAsmBackend(bool Is64Bit, bool IsEmscripten)
       : MCAsmBackend(llvm::endianness::little), Is64Bit(Is64Bit),
         IsEmscripten(IsEmscripten) {
-    constexpr EnumStringDef<MCFixupKind> FixupKindDefs[] = {
-#define WASM_RELOC(X, Y) {{#X}, FirstLiteralRelocationKind + Y},
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define WASM_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/WasmRelocs.def"
 #undef WASM_RELOC
     };
-    static constexpr auto FixupKinds = BUILD_ENUM_STRINGS(FixupKindDefs);
-    TargetFixupKinds = FixupKinds;
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
   }
 
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
