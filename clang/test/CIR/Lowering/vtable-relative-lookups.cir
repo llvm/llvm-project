@@ -4,6 +4,8 @@
 !s32i = !cir.int<s, 32>
 !s64i = !cir.int<s, 64>
 !rec_std3A3Atype_info = !cir.struct<"std::type_info" incomplete>
+!fnptr_as1 = !cir.ptr<!cir.func<(!s32i) -> !s32i>, target_address_space(1)>
+!type_info_ptr_as1 = !cir.ptr<!rec_std3A3Atype_info, target_address_space(1)>
 
 module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
     exceptions = false, threadsafe_statics = false, cuda = false,
@@ -57,5 +59,33 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.func @get_entry(%arg0: !cir.vptr) -> !cir.ptr<!rec_std3A3Atype_info> {
     %0 = cir.vtable.get_entry %arg0[-1] : !cir.vptr -> !cir.ptr<!rec_std3A3Atype_info>
     cir.return %0 : !cir.ptr<!rec_std3A3Atype_info>
+  }
+
+  // REL-LABEL: llvm.func @get_virtual_fn_as1
+  // REL:         %[[FN:.*]] = llvm.call_intrinsic "llvm.load.relative.i32"{{.*}} -> !llvm.ptr
+  // REL-NEXT:    %[[CAST:.*]] = llvm.addrspacecast %[[FN]] : !llvm.ptr to !llvm.ptr<1>
+  // REL-NEXT:    llvm.return %[[CAST]] : !llvm.ptr<1>
+  cir.func @get_virtual_fn_as1(%arg0: !cir.vptr) -> !fnptr_as1 {
+    %0 = cir.vtable.get_virtual_fn %arg0[2] : !cir.vptr -> !fnptr_as1
+    cir.return %0 : !fnptr_as1
+  }
+
+  // REL-LABEL: llvm.func @get_virtual_fn_by_offset_as1
+  // REL:         %[[FN:.*]] = llvm.call_intrinsic "llvm.load.relative.i64"{{.*}} -> !llvm.ptr
+  // REL-NEXT:    %[[CAST:.*]] = llvm.addrspacecast %[[FN]] : !llvm.ptr to !llvm.ptr<1>
+  // REL-NEXT:    llvm.return %[[CAST]] : !llvm.ptr<1>
+  cir.func @get_virtual_fn_by_offset_as1(
+      %arg0: !cir.vptr, %arg1: !s64i) -> !fnptr_as1 {
+    %0 = cir.vtable.get_virtual_fn_by_offset %arg0[%arg1 : !s64i] : !cir.vptr -> !fnptr_as1
+    cir.return %0 : !fnptr_as1
+  }
+
+  // REL-LABEL: llvm.func @get_entry_as1
+  // REL:         %[[ENTRY:.*]] = llvm.call_intrinsic "llvm.load.relative.i32"{{.*}} -> !llvm.ptr
+  // REL-NEXT:    %[[CAST:.*]] = llvm.addrspacecast %[[ENTRY]] : !llvm.ptr to !llvm.ptr<1>
+  // REL-NEXT:    llvm.return %[[CAST]] : !llvm.ptr<1>
+  cir.func @get_entry_as1(%arg0: !cir.vptr) -> !type_info_ptr_as1 {
+    %0 = cir.vtable.get_entry %arg0[-1] : !cir.vptr -> !type_info_ptr_as1
+    cir.return %0 : !type_info_ptr_as1
   }
 }

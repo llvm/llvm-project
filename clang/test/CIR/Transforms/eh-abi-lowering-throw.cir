@@ -1,0 +1,96 @@
+// RUN: cir-opt %s -cir-eh-abi-lowering | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+
+module attributes {
+  cir.triple = "spirv64-intel",
+  dlti.dl_spec = #dlti.dl_spec<
+    "dlti.default_memory_space" = 7 : ui64,
+    "dlti.global_memory_space" = 3 : ui64,
+    "dlti.program_memory_space" = 9 : ui64>
+} {
+  cir.global "private" constant external target_address_space(5) @type_info
+      : !u8i
+  cir.func private @dtor()
+
+  cir.func @throw_with_symbols(
+      %exception: !cir.ptr<!s32i, target_address_space(2)>) {
+    cir.try_throw %exception : !cir.ptr<!s32i, target_address_space(2)>
+        type_info @type_info dtor @dtor ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    %token = cir.eh.initiate cleanup : !cir.eh_token
+    cir.resume %token : !cir.eh_token
+  }
+
+  // CHECK-LABEL: cir.func @throw_with_symbols
+  // CHECK: %[[EXN_CAST:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!s32i, target_address_space(2)> -> !cir.ptr<!void, target_address_space(2)>
+  // CHECK: %[[EXN:.*]] = cir.cast address_space %[[EXN_CAST]] : !cir.ptr<!void, target_address_space(2)> -> !cir.ptr<!void, target_address_space(7)>
+  // CHECK: %[[RTTI_ADDR:.*]] = cir.get_global @type_info : !cir.ptr<!u8i, target_address_space(5)>
+  // CHECK: %[[RTTI_CAST:.*]] = cir.cast bitcast %[[RTTI_ADDR]] : !cir.ptr<!u8i, target_address_space(5)> -> !cir.ptr<!void, target_address_space(5)>
+  // CHECK: %[[RTTI:.*]] = cir.cast address_space %[[RTTI_CAST]] : !cir.ptr<!void, target_address_space(5)> -> !cir.ptr<!void, target_address_space(3)>
+  // CHECK: %[[DTOR_ADDR:.*]] = cir.get_global @dtor : !cir.ptr<!cir.func<()>, target_address_space(9)>
+  // CHECK: %[[DTOR:.*]] = cir.cast bitcast %[[DTOR_ADDR]] : !cir.ptr<!cir.func<()>, target_address_space(9)> -> !cir.ptr<!void, target_address_space(9)>
+  // CHECK: cir.try_call @__cxa_throw(%[[EXN]], %[[RTTI]], %[[DTOR]])
+
+  cir.func @throw_without_dtor(%exception: !cir.ptr<!s32i>) {
+    cir.try_throw %exception : !cir.ptr<!s32i> type_info @type_info ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    %token = cir.eh.initiate cleanup : !cir.eh_token
+    cir.resume %token : !cir.eh_token
+  }
+
+  // CHECK-LABEL: cir.func @throw_without_dtor
+  // CHECK: %[[RTTI_ADDR:.*]] = cir.get_global @type_info : !cir.ptr<!u8i, target_address_space(5)>
+  // CHECK: %[[RTTI_CAST:.*]] = cir.cast bitcast %[[RTTI_ADDR]] : !cir.ptr<!u8i, target_address_space(5)> -> !cir.ptr<!void, target_address_space(5)>
+  // CHECK: %[[RTTI:.*]] = cir.cast address_space %[[RTTI_CAST]] : !cir.ptr<!void, target_address_space(5)> -> !cir.ptr<!void, target_address_space(3)>
+  // CHECK: %[[NULL_DTOR:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void, target_address_space(9)>
+  // CHECK: cir.try_call @__cxa_throw(%{{.*}}, %[[RTTI]], %[[NULL_DTOR]])
+
+  cir.func @throw_without_type_info(%exception: !cir.ptr<!s32i>) {
+    cir.try_throw %exception : !cir.ptr<!s32i> dtor @dtor ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    %token = cir.eh.initiate cleanup : !cir.eh_token
+    cir.resume %token : !cir.eh_token
+  }
+
+  // CHECK-LABEL: cir.func @throw_without_type_info
+  // CHECK: %[[NULL_RTTI:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void, target_address_space(3)>
+  // CHECK: %[[DTOR_ADDR:.*]] = cir.get_global @dtor : !cir.ptr<!cir.func<()>, target_address_space(9)>
+  // CHECK: %[[DTOR:.*]] = cir.cast bitcast %[[DTOR_ADDR]] : !cir.ptr<!cir.func<()>, target_address_space(9)> -> !cir.ptr<!void, target_address_space(9)>
+  // CHECK: cir.try_call @__cxa_throw(%{{.*}}, %[[NULL_RTTI]], %[[DTOR]])
+
+  cir.func @throw_without_symbols(%exception: !cir.ptr<!s32i>) {
+    cir.try_throw %exception : !cir.ptr<!s32i> ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    %token = cir.eh.initiate cleanup : !cir.eh_token
+    cir.resume %token : !cir.eh_token
+  }
+
+  // CHECK-LABEL: cir.func @throw_without_symbols
+  // CHECK: %[[NULL_RTTI:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void, target_address_space(3)>
+  // CHECK: %[[NULL_DTOR:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void, target_address_space(9)>
+  // CHECK: cir.try_call @__cxa_throw(%{{.*}}, %[[NULL_RTTI]], %[[NULL_DTOR]])
+
+  cir.func @rethrow() {
+    cir.try_throw ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    %token = cir.eh.initiate cleanup : !cir.eh_token
+    cir.resume %token : !cir.eh_token
+  }
+
+  // CHECK-LABEL: cir.func @rethrow
+  // CHECK: cir.try_call @__cxa_rethrow() ^{{.*}}, ^{{.*}} : () -> ()
+
+  // CHECK: cir.func private @__cxa_throw(!cir.ptr<!void, target_address_space(7)>, !cir.ptr<!void, target_address_space(3)>, !cir.ptr<!void, target_address_space(9)>)
+}

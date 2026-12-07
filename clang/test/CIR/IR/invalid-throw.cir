@@ -1,16 +1,54 @@
 // RUN: cir-opt %s -verify-diagnostics -split-input-file
 
-!s32i = !cir.int<s, 32>
-
 module {
+  cir.global "private" external @type_info : !cir.int<s, 32>
 
-cir.func dso_local @throw_without_type_info() {
-    %0 = cir.alloca "a" align(4) : !cir.ptr<!s32i>
-    // expected-error @below {{'cir.throw' op 'type_info' symbol attribute missing}}
-    cir.throw %0 : !cir.ptr<!s32i>
+  cir.func @rethrow_with_type_info() {
+    // expected-error @below {{'cir.throw' op a rethrow cannot have type_info or dtor symbols}}
+    cir.throw type_info @type_info
     cir.unreachable
-  ^bb1:
-    cir.return
+  }
 }
 
+// -----
+
+module {
+  cir.func private @dtor()
+
+  cir.func @rethrow_with_dtor() {
+    // expected-error @below {{'cir.throw' op a rethrow cannot have type_info or dtor symbols}}
+    cir.throw dtor @dtor
+    cir.unreachable
+  }
+}
+
+// -----
+
+!void = !cir.void
+
+module {
+  cir.func private @not_type_info()
+
+  cir.func @throw_with_function_as_type_info(%exception: !cir.ptr<!void>) {
+    // expected-error @below {{'cir.throw' op 'not_type_info' does not reference a valid cir.global}}
+    cir.throw %exception : !cir.ptr<!void> type_info @not_type_info
+    cir.unreachable
+  }
+}
+
+// -----
+
+!void = !cir.void
+
+module {
+  cir.global "private" external @not_dtor : !cir.int<s, 32>
+
+  cir.func @try_throw_with_global_as_dtor(%exception: !cir.ptr<!void>) {
+    // expected-error @below {{'cir.try_throw' op 'not_dtor' does not reference a valid cir.func}}
+    cir.try_throw %exception : !cir.ptr<!void> dtor @not_dtor ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    cir.unreachable
+  }
 }
