@@ -357,13 +357,20 @@ void elf::parseFiles(Ctx &ctx,
   // addDependentLibrary.
   for (size_t i = 0, j = 0; i < files.size(); ++i) {
     llvm::TimeTraceScope timeScope("Parse input files", files[i]->getName());
-    // Claim the file unless a worker has claimed it. If one has, wait for it.
+    // Claim the file unless a worker has. If one has, intern later files until
+    // it finishes, since with few threads this loop often outruns the workers.
     if (j < queue->files.size() && files[i].get() == queue->files[j]) {
       size_t expected = j;
       if (!queue->next.compare_exchange_strong(expected, j + 1,
-                                               std::memory_order_relaxed))
+                                               std::memory_order_relaxed)) {
+        size_t k;
+        while (!queue->files[j]->interned &&
+               (k = queue->next.fetch_add(1, std::memory_order_relaxed)) <
+                   queue->files.size())
+          queue->files[k]->internSymbols();
         while (!queue->files[j]->interned)
           std::this_thread::yield();
+      }
       ++j;
     }
     parseFile(ctx, files[i].get());
@@ -619,13 +626,55 @@ void ObjFile::internSymbols() {
   assert(!interned);
   // Leave names with '@' and errors to the serial parse loop.
   ArrayRef<Elf_Sym> eSyms = getELFSyms();
-  symbols = std::make_unique<Symbol *[]>(numSymbols);
+  // Reuse the symbols that parseLazy() inserted if no worker interned the file.
+  bool parsedLazily = symbols != nullptr;
+  if (!parsedLazily)
+    symbols = std::make_unique<Symbol *[]>(numSymbols);
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
+    if (symbols[i])
+      continue;
     Expected<StringRef> name = eSyms[i].getName(stringTable);
     if (!name)
       consumeError(name.takeError());
     else if (!name->contains('@'))
       symbols[i] = ctx.symtab->intern(CachedHashStringRef(*name));
+  }
+
+  // Record the COMDAT groups and intern their signatures. Other groups and
+  // the rare sections that update global state are left to parse().
+  ArrayRef<Elf_Shdr> objSections = getELFShdrs();
+  for (size_t i = 0, size = objSections.size(); i != size; ++i) {
+    const Elf_Shdr &sec = objSections[i];
+    if (LLVM_LIKELY(sec.sh_type == SHT_PROGBITS))
+      continue;
+    if (LLVM_LIKELY(sec.sh_type == SHT_GROUP)) {
+      Expected<ArrayRef<Elf_Word>> entries = getSectionWords(sec);
+      Symbol *sig = nullptr;
+      if (entries && !entries->empty() && (*entries)[0] == GRP_COMDAT &&
+          sec.sh_info < eSyms.size()) {
+        sig = symbols[sec.sh_info];
+        // For foo@@v1, parseLazy() sets the entry to the symbol foo, which is a
+        // different signature.
+        if (!sig || (parsedLazily && sig->hasVersionSuffix)) {
+          Expected<StringRef> name = eSyms[sec.sh_info].getName(stringTable);
+          if (name)
+            sig = ctx.symtab->intern(CachedHashStringRef(*name));
+          else
+            consumeError(name.takeError());
+        }
+      } else {
+        consumeError(entries.takeError());
+      }
+      if (sig)
+        groups.push_back({uint32_t(i), false, sig});
+      else
+        hasSerialSections = true;
+      continue;
+    }
+    if (sec.sh_type == SHT_LLVM_DEPENDENT_LIBRARIES ||
+        sec.sh_type == SHT_LLVM_DYNDBG_ELF ||
+        (ctx.arg.emachine == EM_ARM && sec.sh_type == SHT_ARM_ATTRIBUTES))
+      hasSerialSections = true;
   }
   interned = true;
 }
@@ -686,8 +735,23 @@ void ObjFile::parse(bool ignoreComdats) {
     return;
   }
 
-  // Handle dependent libraries and selection of section groups as these are not
-  // done in parallel.
+  if (!interned)
+    internSymbols();
+  if (ignoreComdats)
+    groups.clear();
+  // Among all files, keep the first COMDAT group with each signature. This
+  // depends on the file order, so it cannot be done by worker threads.
+  for (ComdatGroup &g : groups) {
+    g.kept = !g.signature->comdatKept;
+    g.signature->comdatKept = true;
+  }
+
+  if (hasSerialSections)
+    parseSerialSections();
+  initializeSymbols();
+}
+
+void ObjFile::parseSerialSections() {
   ArrayRef<Elf_Shdr> objSections = getELFShdrs();
   StringRef shstrtab = CHECK2(getSectionStringTable(), this);
   uint64_t size = objSections.size();
@@ -698,33 +762,13 @@ void ObjFile::parse(bool ignoreComdats) {
     if (LLVM_LIKELY(sec.sh_type == SHT_PROGBITS))
       continue;
     if (LLVM_LIKELY(sec.sh_type == SHT_GROUP)) {
-      StringRef signature = getShtGroupSignature(objSections, sec);
+      // Diagnose malformed groups.
+      getShtGroupSignature(objSections, sec);
       ArrayRef<Elf_Word> entries = CHECK2(getSectionWords(sec), this);
       if (entries.empty())
         Fatal(ctx) << this << ": empty SHT_GROUP";
-
-      Elf_Word flag = entries[0];
-      if (flag && flag != GRP_COMDAT)
+      if (entries[0] && entries[0] != GRP_COMDAT)
         Fatal(ctx) << this << ": unsupported SHT_GROUP format";
-
-      bool keepGroup = !flag || ignoreComdats ||
-                       ctx.symtab->comdatGroups
-                           .try_emplace(CachedHashStringRef(signature), this)
-                           .second;
-      if (keepGroup) {
-        keptGroups.push_back(i);
-        if (!ctx.arg.resolveGroups)
-          sections[i] = makeThreadLocal<InputSection>(
-              *this, sec, check(getSectionName(sec, shstrtab)));
-      } else {
-        // Otherwise, discard group members.
-        for (uint32_t secIndex : entries.slice(1)) {
-          if (secIndex >= size)
-            Fatal(ctx) << this
-                       << ": invalid section index in group: " << secIndex;
-          sections[secIndex] = ctx.discardedSec;
-        }
-      }
       continue;
     }
 
@@ -756,48 +800,48 @@ void ObjFile::parse(bool ignoreComdats) {
       continue;
     }
 
-    switch (ctx.arg.emachine) {
-    case EM_ARM:
-      if (sec.sh_type == SHT_ARM_ATTRIBUTES) {
-        ARMAttributeParser attributes;
-        ArrayRef<uint8_t> contents = check(getSectionContents(sec));
-        StringRef name = check(getSectionName(sec, shstrtab));
-        sections[i] = ctx.discardedSec;
-        if (Error e = attributes.parse(contents, ekind == ELF32LEKind
-                                                     ? llvm::endianness::little
-                                                     : llvm::endianness::big)) {
-          InputSection isec(*this, sec, name);
-          Warn(ctx) << &isec << ": " << std::move(e);
-        } else {
-          updateSupportedARMFeatures(ctx, attributes);
-          updateARMVFPArgs(ctx, attributes, this);
+    if (ctx.arg.emachine == EM_ARM && sec.sh_type == SHT_ARM_ATTRIBUTES) {
+      ARMAttributeParser attributes;
+      ArrayRef<uint8_t> contents = check(getSectionContents(sec));
+      StringRef name = check(getSectionName(sec, shstrtab));
+      sections[i] = ctx.discardedSec;
+      if (Error e = attributes.parse(contents, ekind == ELF32LEKind
+                                                   ? llvm::endianness::little
+                                                   : llvm::endianness::big)) {
+        InputSection isec(*this, sec, name);
+        Warn(ctx) << &isec << ": " << std::move(e);
+      } else {
+        updateSupportedARMFeatures(ctx, attributes);
+        updateARMVFPArgs(ctx, attributes, this);
 
-          // FIXME: Retain the first attribute section we see. The eglibc ARM
-          // dynamic loaders require the presence of an attribute section for
-          // dlopen to work. In a full implementation we would merge all
-          // attribute sections.
-          if (ctx.in.attributes == nullptr) {
-            ctx.in.attributes =
-                std::make_unique<InputSection>(*this, sec, name);
-            sections[i] = ctx.in.attributes.get();
-          }
+        // FIXME: Retain the first attribute section we see. The eglibc ARM
+        // dynamic loaders require the presence of an attribute section for
+        // dlopen to work. In a full implementation we would merge all
+        // attribute sections.
+        if (ctx.in.attributes == nullptr) {
+          ctx.in.attributes = std::make_unique<InputSection>(*this, sec, name);
+          sections[i] = ctx.in.attributes.get();
         }
       }
-      break;
-    case EM_AARCH64:
-      // Producing a static binary with MTE globals is not currently supported,
-      // remove all SHT_AARCH64_MEMTAG_GLOBALS_STATIC sections as they're unused
-      // medatada, and we don't want them to end up in the output file for
-      // static executables.
-      if (sec.sh_type == SHT_AARCH64_MEMTAG_GLOBALS_STATIC &&
-          !canHaveMemtagGlobals(ctx))
-        sections[i] = ctx.discardedSec;
-      break;
     }
   }
+}
 
-  // Read a symbol table.
-  initializeSymbols();
+// Return the file that keeps the COMDAT group with the signature of the group
+// at `groupSecIdx`, for diagnostics.
+const InputFile *ObjFile::findComdatOwner(uint32_t groupSecIdx) const {
+  auto it = llvm::find_if(
+      groups, [&](const ComdatGroup &g) { return g.secIdx == groupSecIdx; });
+  if (it == groups.end())
+    return nullptr;
+  for (ELFFileBase *f : ctx.objectFiles)
+    for (const ComdatGroup &g : cast<ObjFile>(f)->groups)
+      if (g.kept && g.signature == it->signature)
+        return f;
+  for (BitcodeFile *f : ctx.bitcodeFiles)
+    if (llvm::is_contained(f->keptComdatSigs, it->signature))
+      return f;
+  return nullptr;
 }
 
 // Sections with SHT_GROUP and comdat bits define comdat section groups.
@@ -882,9 +926,21 @@ void ObjFile::initializeSections() {
   ArrayRef<Elf_Shdr> objSections = getELFShdrs();
   StringRef shstrtab = checkOrDefault(getSectionStringTable());
   uint64_t size = objSections.size();
+  sections.resize(size);
+  for (const ComdatGroup &g : groups) {
+    if (g.kept)
+      continue;
+    ArrayRef<Elf_Word> entries =
+        cantFail(getSectionWords(objSections[g.secIdx]));
+    for (uint32_t secIndex : entries.slice(1)) {
+      if (secIndex < size)
+        sections[secIndex] = ctx.discardedSec;
+      else
+        Err(ctx) << this << ": invalid section index in group: " << secIndex;
+    }
+  }
   SmallVector<ArrayRef<Elf_Word>, 0> selectedGroups;
-  ArrayRef<uint32_t> keptGroups = this->keptGroups;
-  size_t keptIdx = 0;
+  const ComdatGroup *group = groups.begin();
   AArch64BuildAttrSubsections aarch64BAsubSections;
   bool hasAArch64BuildAttributes = false;
   for (size_t i = 0; i != size; ++i) {
@@ -937,16 +993,29 @@ void ObjFile::initializeSections() {
       this->sections[i] = ctx.discardedSec;
       continue;
     }
+    // Producing a static binary with MTE globals is not currently supported,
+    // remove all SHT_AARCH64_MEMTAG_GLOBALS_STATIC sections as they're unused
+    // metadata, and we don't want them to end up in the output file for
+    // static executables.
+    if (type == SHT_AARCH64_MEMTAG_GLOBALS_STATIC &&
+        ctx.arg.emachine == EM_AARCH64 && !canHaveMemtagGlobals(ctx)) {
+      sections[i] = ctx.discardedSec;
+      continue;
+    }
     switch (type) {
     case SHT_GROUP: {
       if (!ctx.arg.relocatable)
         sections[i] = ctx.discardedSec;
-      // Use the verdict parse() recorded for this group instead of repeating
-      // the signature hashing and comdatGroups lookup.
-      while (keptIdx != keptGroups.size() && keptGroups[keptIdx] < i)
-        ++keptIdx;
-      if (keptIdx != keptGroups.size() && keptGroups[keptIdx] == i)
-        selectedGroups.push_back(cantFail(getSectionWords(sec)));
+      // Skip the group if parse() did not keep it. Groups absent from `groups`,
+      // such as non-COMDAT ones, are always kept.
+      while (group != groups.end() && group->secIdx < i)
+        ++group;
+      if (group != groups.end() && group->secIdx == i && !group->kept)
+        break;
+      if (!ctx.arg.resolveGroups)
+        sections[i] = makeThreadLocal<InputSection>(
+            *this, sec, checkOrDefault(getSectionName(sec, shstrtab)));
+      selectedGroups.push_back(cantFail(getSectionWords(sec)));
       break;
     }
     case SHT_SYMTAB_SHNDX:
@@ -2024,10 +2093,15 @@ static void createBitcodeSymbol(Ctx &ctx, Symbol *&sym,
 
 void BitcodeFile::parse() {
   for (std::pair<StringRef, Comdat::SelectionKind> s : obj->getComdatTable()) {
-    keptComdats.push_back(
-        s.second == Comdat::NoDeduplicate ||
-        ctx.symtab->comdatGroups.try_emplace(CachedHashStringRef(s.first), this)
-            .second);
+    bool keep = s.second == Comdat::NoDeduplicate;
+    if (!keep) {
+      Symbol *sig = ctx.symtab->intern(CachedHashStringRef(s.first));
+      keep = !sig->comdatKept;
+      sig->comdatKept = true;
+      if (keep)
+        keptComdatSigs.push_back(sig);
+    }
+    keptComdats.push_back(keep);
   }
 
   if (numSymbols == 0) {
