@@ -1445,6 +1445,191 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_carve_irreducible(
   return irr;
 }
 
+// Decompose the irreducible residual into its nested single-entry / single-exit
+// (SESE) regions using immediate dominators and postdominators, and carve each
+// minimal (leaf) SESE region into its own IRREDUCIBLE node.  Only the genuine
+// non-series-parallel knots become IRREDUCIBLE; the surrounding reducible /
+// reduction structure is left for the series/parallel collapse to handle on a
+// subsequent pass of the build loop.  Returns true if at least one region was
+// carved.
+//
+// On a DAG with a single source (ENTRY) and single sink (EXIT), a pair
+// (entry, exit) bounds a canonical SESE region iff exit = ipdom[entry] and
+// entry = idom[exit].  Read: every path leaving the entry reconverges at the
+// (single) exit and every path reaching the exit comes through the (single)
+// entry, so everything strictly between the entry and exit is enterable
+// only via the entry and leavable only via the exit.  These pairs form a
+// laminar (properly nested) family; a leaf is one whose interior contains no
+// other pair's entry.
+//
+// After the series/parallel collapse and the transitive-drop / twin-merge
+// passes have run to fixpoint, any surviving leaf region is genuinely
+// irreducible -- a clean series/parallel interior would already have been
+// collapsed -- so carving leaves is exactly right and preserves everything
+// reducible around the knots.
+
+static bool __kmp_taskgraph_carve_sese(kmp_info_t *thread,
+                                       kmp_taskgraph_record_t *taskgraph,
+                                       kmp_taskgraph_region_t **&alloc_chain,
+                                       kmp_taskgraph_region_t **order,
+                                       kmp_taskgraph_region_t **idom,
+                                       kmp_int32 worklist_length,
+                                       kmp_taskgraph_region_t *exitregion) {
+  kmp_int32 n = worklist_length;
+
+  // At the start, we already have immediate-dominator information.  The
+  // 'order' array points to regions in reverse postorder, and each region
+  // has a timestamp field that contains its own index in that array.
+  // The 'idom' array is indexed by reverse-postorder (i.e. the region's
+  // timestamp field), which means we should copy that timestamp field before
+  // the second (post) dominator-finding calls below.  We're not otherwise
+  // using the level field at this point.
+  for (kmp_int32 i = 0; i < n; i++) {
+    order[i]->level = order[i]->timestamp;
+  }
+
+  // Compute immediate postdominators.  Mirror the dominator setup: DFS from the
+  // EXIT sentinel following predecessors so the exit lands at index n-1, then
+  // run the same dominator solver in postdom mode (which walks successors).
+  // Reset marks first: after the dominator solve every region is PERMANENT, but
+  // region_dfs only recurses into UNMARKED neighbours.
+  kmp_taskgraph_region_t **order_pd =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, n * sizeof(kmp_taskgraph_region_t *));
+  kmp_taskgraph_region_t **ipdom =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, n * sizeof(kmp_taskgraph_region_t *));
+  memset(ipdom, 0, n * sizeof(kmp_taskgraph_region_t *));
+  for (kmp_int32 i = 0; i < n; i++)
+    order[i]->mark = TASKGRAPH_UNMARKED;
+  kmp_int32 cursor = n;
+  __kmp_taskgraph_region_dfs(exitregion, order_pd, cursor, /*use_preds=*/true);
+  KMP_ASSERT(cursor == 0);
+  __kmp_taskgraph_region_doms(order_pd, ipdom, n, /*postdom=*/true);
+
+#ifdef DEBUG_TASKGRAPH
+  fprintf(stderr, "digraph {\n");
+  for (kmp_int32 i = 0; i < worklist_length; i++) {
+    kmp_taskgraph_region_t *b = order[i];
+    for (kmp_taskgraph_region_dep_t *succ = b->successors; succ;
+         succ = succ->next) {
+      fprintf(stderr, "  \"%d\" -> \"%d\"\n", b->timestamp,
+              succ->region->timestamp);
+    }
+    fprintf(stderr, "  \"%d\" -> \"%d\" [color=green, constraint=false]\n",
+            b->timestamp, idom[b->timestamp]->timestamp);
+    fprintf(stderr, "  \"%d\" -> \"%d\" [color=red, constraint=false]\n",
+            b->timestamp, ipdom[b->timestamp]->timestamp);
+  }
+  fprintf(stderr, "}\n");
+#endif
+
+  auto dominates = [&](kmp_taskgraph_region_t *a,
+                       kmp_taskgraph_region_t *b) -> bool {
+    kmp_taskgraph_region_t *cur = b;
+    while (true) {
+      // A node dominates itself.
+      if (cur == a)
+        return true;
+      kmp_taskgraph_region_t *anc = idom[cur->level];
+      // We've reached the entry node without encountering 'a':
+      // 'a' does not dominate 'b'.
+      if (anc == cur)
+        return false;
+      cur = anc;
+    }
+  };
+  auto postdominates = [&](kmp_taskgraph_region_t *a,
+                           kmp_taskgraph_region_t *b) -> bool {
+    kmp_taskgraph_region_t *cur = b;
+    while (true) {
+      // A node postdominates itself.
+      if (cur == a)
+        return true;
+      kmp_taskgraph_region_t *anc = ipdom[cur->timestamp];
+      // We've reached the exit node without encountering 'a':
+      // 'a' does not postdominate 'b'.
+      if (anc == cur)
+        return false;
+      cur = anc;
+    }
+  };
+
+  // Matched SESE pairs: matched[i] is pdom(i) if matched[i] starts the SESE
+  // region and pdom(i) ends it.
+  kmp_taskgraph_region_t **matched =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, n * sizeof(kmp_taskgraph_region_t *));
+  for (kmp_int32 i = 0; i < n; i++) {
+    matched[i] = nullptr;
+    kmp_taskgraph_region_t *region = order[i];
+    kmp_taskgraph_region_t *pdom = ipdom[region->timestamp];
+    // Only true for exit region.
+    if (region == pdom)
+      continue;
+    if (idom[pdom->level] == region)
+      matched[i] = pdom;
+  }
+
+  // Carve every leaf pair with a non-empty interior.  Leaves are vertex-
+  // disjoint and each carve only rewires edges incident to its own interior,
+  // so carving them all in one pass is safe.  Membership uses the pre-carve
+  // idom/ipdom relations, which the carve does not modify.
+  bool carved = false;
+  kmp_taskgraph_region_t **members =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, n * sizeof(kmp_taskgraph_region_t *));
+  for (kmp_int32 i = 0; i < n; i++) {
+    if (!matched[i])
+      continue;
+    kmp_taskgraph_region_t *entry = order[i];
+    kmp_taskgraph_region_t *exit = matched[i];
+
+    // Leaf test: no other matched pair's entry lies strictly inside
+    // (entry, exit).
+    bool is_leaf = true;
+    for (kmp_int32 k = 0; k < n && is_leaf; k++) {
+      if (k == i || !matched[k])
+        continue;
+      kmp_taskgraph_region_t *region = order[k];
+      if (region == entry || region == exit)
+        continue;
+      if (dominates(entry, region) && postdominates(exit, region))
+        is_leaf = false;
+    }
+    if (!is_leaf)
+      continue;
+
+    // Gather the interior: nodes dominated by entry and postdominated by exit,
+    // other than the boundary sentinels (and skipping anything already carved).
+    kmp_int32 num_members = 0;
+    for (kmp_int32 m = 0; m < n; m++) {
+      kmp_taskgraph_region_t *region = order[m];
+      if (region == entry || region == exit ||
+          region->mark == TASKGRAPH_COMBINED)
+        continue;
+      if (dominates(entry, region) && postdominates(exit, region)) {
+        TGDBG("carving member: %d\n", region->timestamp);
+        members[num_members++] = region;
+      }
+    }
+    if (num_members == 0)
+      continue;
+
+    TGDBG("carving %d nodes from %d to %d\n", num_members, entry->timestamp,
+          exit->timestamp);
+    __kmp_taskgraph_carve_irreducible(thread, taskgraph, alloc_chain, entry,
+                                      exit, members, num_members);
+    carved = true;
+  }
+
+  __kmp_fast_free(thread, members);
+  __kmp_fast_free(thread, matched);
+  __kmp_fast_free(thread, ipdom);
+  __kmp_fast_free(thread, order_pd);
+  return carved;
+}
+
 /// This function uses several strategies to turn an irreducible taskgraph
 /// into a reducible taskgraph.
 //
@@ -1472,11 +1657,12 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_carve_irreducible(
 //        '--F--'                                  F
 //
 // 3. Otherwise the residual is genuinely non-series-parallel (no series,
-//    parallel, transitive-drop or twin merge applies).  For now everything
-//    between the entry and the exit becomes a single
-//    TASKGRAPH_REGION_IRREDUCIBLE node, which gives up whatever reducible
-//    structure surrounds the irreducible part.  See the commentary on
-//    __kmp_taskgraph_carve_irreducible.
+//    parallel, transitive-drop or twin merge applies).  We decompose the
+//    residual into its nested single-entry / single-exit (SESE) regions via
+//    immediate dominators/postdominators (__kmp_taskgraph_carve_sese) and
+//    carve only the minimal (leaf) irreducible regions into
+//    TASKGRAPH_REGION_IRREDUCIBLE nodes.  See the commentary on
+//    __kmp_taskgraph_carve_sese and __kmp_taskgraph_carve_irreducible.
 
 static bool __kmp_taskgraph_rewrite_irreducible(
     kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
@@ -1808,16 +1994,16 @@ static bool __kmp_taskgraph_rewrite_irreducible(
   }
 
   // Case 3: neither the transitive drop nor the twin merge applied, so the
-  // residual is genuinely irreducible.  Wrap all of it, i.e. the whole region
-  // between the entry and the exit, in a single IRREDUCIBLE region.  The build
-  // loop then finishes on its next pass.
-  kmp_int32 num_members = 0;
-  for (kmp_int32 i = 0; i < worklist_length; i++)
-    if (order[i] != entryregion && order[i] != exitregion)
-      order[num_members++] = order[i];
-  KMP_ASSERT(num_members > 0);
-  __kmp_taskgraph_carve_irreducible(thread, taskgraph, alloc_chain, entryregion,
-                                    exitregion, order, num_members);
+  // residual is genuinely irreducible.  Decompose it into nested SESE regions
+  // and carve only the minimal (leaf) irreducible ones, leaving any reducible
+  // structure (and its reductions) around the knots for the series/parallel
+  // collapse to pick up on the next pass.  Each carve replaces a knot with a
+  // single IRREDUCIBLE atom (fewer live regions), so the build loop makes
+  // monotone progress and terminates.
+  [[maybe_unused]] bool carved = __kmp_taskgraph_carve_sese(
+      thread, taskgraph, alloc_chain, order, doms, worklist_length, exitregion);
+
+  KMP_ASSERT(carved);
 
   __kmp_fast_free(thread, order);
   __kmp_fast_free(thread, doms);
@@ -1914,9 +2100,10 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_build_regions(
     changed |= __kmp_taskgraph_rewrite_irreducible(
         thread, taskgraph, alloc_chain, &entryregion, exitregion);
 
-    // rewrite_irreducible always makes progress: it either applies a safe
-    // reduction (transitive drop / twin merge) or wraps the residual in a
-    // single IRREDUCIBLE region, so the loop is guaranteed to terminate.
+    // rewrite_irreducible always makes progress now: it either applies a safe
+    // reduction (transitive drop / twin merge) or carves a subgraph of the
+    // residual into a single IRREDUCIBLE region, so the loop is guaranteed to
+    // terminate.
     KMP_DEBUG_ASSERT(changed);
     if (!changed)
       return entryregion;
