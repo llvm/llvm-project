@@ -1152,43 +1152,38 @@ static GlobalVariable *getUnderlyingConstantGlobal(Value *Ptr) {
   return nullptr;
 }
 
-/// Fold a load from a constant array of consecutive integers, such as
+/// Fold a load from a constant table of consecutive integers, such as
 /// [i8 5, i8 6, i8 7], into arithmetic on the load's index.
-static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI,
-                                           GlobalVariable &GV) {
+static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI) {
   Type *Ty = LI.getType();
   if (!LI.isSimple() || !Ty->isIntegerTy())
     return nullptr;
 
-  // The table holds 2 to 64 values First, First + 1, ... of the load type.
-  auto *Data = dyn_cast<ConstantDataArray>(GV.getInitializer());
-  if (!Data || Data->getElementType() != Ty)
+  std::optional<ConstGlobalLoad> GlobalLoad =
+      ConstGlobalLoad::fromLoadInst(&LI);
+  if (!GlobalLoad)
     return nullptr;
-  unsigned NumElts = Data->getNumElements();
+
+  // The table holds 2 to 64 values First, First + 1, ... of the load type.
+  uint64_t NumElts = GlobalLoad->getElementCount();
   if (NumElts < 2 || NumElts > 64)
     return nullptr;
-  APInt First = Data->getElementAsAPInt(0);
-  for (unsigned I = 1; I != NumElts; ++I)
-    if (Data->getElementAsAPInt(I) != First + I)
-      return nullptr;
-
-  // The pointer is GV + Index * Stride + Offset without signed wrapping, so
-  // the load reads element Index + Offset / Stride.
-  const DataLayout &DL = IC.getDataLayout();
-  uint64_t Stride = DL.getTypeAllocSize(Ty);
-  LinearExpression Expr = decomposeLinearExpression(DL, LI.getPointerOperand());
-  if (Expr.BasePtr != &GV || Expr.Scale != Stride ||
-      !Expr.Flags.hasNoUnsignedSignedWrap() || Expr.Offset.srem(Stride) != 0)
+  auto *First = dyn_cast_or_null<ConstantInt>(GlobalLoad->getElementAt(0));
+  if (!First)
     return nullptr;
+  for (uint64_t I = 1; I != NumElts; ++I) {
+    auto *Elt = dyn_cast_or_null<ConstantInt>(GlobalLoad->getElementAt(I));
+    if (!Elt || Elt->getValue() != First->getValue() + I)
+      return nullptr;
+  }
 
-  // That element Elt holds First + Elt. The load implied Elt < NumElts; keep it
-  // as an assume so later users still know the value is a table entry.
+  // Element Idx holds First + Idx. The load implied Idx < NumElts; keep it as
+  // an assume so later users still know the value is a table entry.
   IRBuilderBase &B = IC.Builder;
-  Type *IdxTy = Expr.Index->getType();
-  Value *Elt = B.CreateAdd(Expr.Index,
-                           ConstantInt::get(IdxTy, Expr.Offset.sdiv(Stride)));
-  B.CreateAssumption(B.CreateICmpULT(Elt, ConstantInt::get(IdxTy, NumElts)));
-  return B.CreateAdd(B.CreateSExtOrTrunc(Elt, Ty), ConstantInt::get(Ty, First));
+  Value *Idx = GlobalLoad->buildCanonicalIndex(B);
+  B.CreateAssumption(
+      B.CreateICmpULT(Idx, ConstantInt::get(Idx->getType(), NumElts)));
+  return B.CreateAdd(B.CreateSExtOrTrunc(Idx, Ty), First);
 }
 
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
@@ -1203,7 +1198,7 @@ Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
       return replaceInstUsesWith(LI, Res);
 
   if (GV)
-    if (Value *Res = foldLoadFromConsecutiveArray(*this, LI, *GV))
+    if (Value *Res = foldLoadFromConsecutiveArray(*this, LI))
       return replaceInstUsesWith(LI, Res);
 
   // Try to canonicalize the loaded type.

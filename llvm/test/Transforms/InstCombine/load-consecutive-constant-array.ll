@@ -8,6 +8,10 @@ target datalayout = "p1:32:32"
 @i32_table = constant [4 x i32] [i32 5, i32 6, i32 7, i32 8]
 @i64_as1 = addrspace(1) constant [4 x i64] [i64 -1, i64 0, i64 1, i64 2]
 @not_consecutive = constant [4 x i8] c"\00\01\03\04"
+@i32_in_bytes = constant [16 x i8] c"\05\00\00\00\06\00\00\00\07\00\00\00\08\00\00\00"
+@i16_in_bytes = constant [8 x i8] c"\FE\FF\FF\FF\00\00\01\00"
+@i32_in_bytes_not_consecutive = constant [16 x i8] c"\05\00\00\00\06\00\00\00\08\00\00\00\09\00\00\00"
+@struct_table = constant [3 x { i32, i32 }] [{ i32, i32 } { i32 1, i32 9 }, { i32, i32 } { i32 2, i32 7 }, { i32, i32 } { i32 3, i32 5 }]
 @not_constant = global [4 x i8] c"\00\01\02\03"
 @i8_65 = constant [65 x i8] c"\00\01\02\03\04\05\06\07\08\09\0A\0B\0C\0D\0E\0F\10\11\12\13\14\15\16\17\18\19\1A\1B\1C\1D\1E\1F\20\21\22\23\24\25\26\27\28\29\2A\2B\2C\2D\2E\2F\30\31\32\33\34\35\36\37\38\39\3A\3B\3C\3D\3E\3F\40"
 
@@ -38,11 +42,9 @@ define i32 @load_i32_narrow_index(i32 %x) {
 
 define i16 @load_i16_offsets(i64 %x) {
 ; CHECK-LABEL: @load_i16_offsets(
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X:%.*]], 1
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i64 [[TMP1]], 6
-; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc nuw nsw i64 [[TMP1]] to i16
-; CHECK-NEXT:    [[V:%.*]] = add nsw i16 [[TMP3]], -3
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [2 x i8], ptr getelementptr inbounds nuw (i8, ptr @i16_table, i64 4), i64 [[X:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr [[G]], i64 -2
+; CHECK-NEXT:    [[V:%.*]] = load i16, ptr [[P]], align 2
 ; CHECK-NEXT:    ret i16 [[V]]
 ;
   %base = getelementptr inbounds i8, ptr @i16_table, i64 4
@@ -108,6 +110,45 @@ define i32 @load_scaled_index(i64 %x) {
   ret i32 %v
 }
 
+define i32 @load_i32_from_i8_array(i64 %x) {
+; CHECK-LABEL: @load_i32_from_i8_array(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i32
+; CHECK-NEXT:    [[V:%.*]] = add nuw nsw i32 [[TMP2]], 5
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %p = getelementptr inbounds [4 x i8], ptr @i32_in_bytes, i64 %x
+  %v = load i32, ptr %p
+  ret i32 %v
+}
+
+define i16 @load_i16_from_i8_array(i64 %x) {
+; CHECK-LABEL: @load_i16_from_i8_array(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i16
+; CHECK-NEXT:    [[V:%.*]] = add nsw i16 [[TMP2]], -2
+; CHECK-NEXT:    ret i16 [[V]]
+;
+  %p = getelementptr inbounds [2 x i8], ptr @i16_in_bytes, i64 %x
+  %v = load i16, ptr %p
+  ret i16 %v
+}
+
+define i32 @load_struct_field(i64 %x) {
+; CHECK-LABEL: @load_struct_field(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 3
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i32
+; CHECK-NEXT:    [[V:%.*]] = add nuw nsw i32 [[TMP2]], 1
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %p = getelementptr inbounds { i32, i32 }, ptr @struct_table, i64 %x
+  %v = load i32, ptr %p
+  ret i32 %v
+}
+
 define i1 @load_icmp_always_true(i64 %x) {
 ; CHECK-LABEL: @load_icmp_always_true(
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
@@ -138,10 +179,9 @@ define i8 @load_icmp_and_other_use(i64 %x, ptr %out) {
 
 define i1 @load_icmp_large_offset(i64 %x) {
 ; CHECK-LABEL: @load_icmp_large_offset(
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X:%.*]], 2
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i64 [[TMP1]], 6
-; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
-; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i64 [[TMP1]], 4
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [2 x i8], ptr getelementptr inbounds nuw (i8, ptr @i16_table, i64 4), i64 [[X:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i16, ptr [[P]], align 2
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i16 [[V]], 1
 ; CHECK-NEXT:    ret i1 [[C]]
 ;
   %p = getelementptr inbounds [1 x i16], ptr @i16_table, i64 2, i64 %x
@@ -200,8 +240,11 @@ define i8 @load_not_constant(i64 %x) {
 
 define i32 @load_not_inbounds(i64 %x) {
 ; CHECK-LABEL: @load_not_inbounds(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [4 x i8], ptr @i32_table, i64 [[X:%.*]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[X:%.*]], 4611686018427387900
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i64 [[TMP1]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[V:%.*]] = add nuw nsw i32 [[TMP3]], 5
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %p = getelementptr [4 x i8], ptr @i32_table, i64 %x
@@ -241,6 +284,17 @@ define i32 @load_misaligned_offset(i64 %x) {
   %g = getelementptr inbounds [4 x i8], ptr @i32_table, i64 %x
   %p = getelementptr inbounds i8, ptr %g, i64 2
   %v = load i32, ptr %p, align 2
+  ret i32 %v
+}
+
+define i32 @load_i32_from_i8_array_not_consecutive(i64 %x) {
+; CHECK-LABEL: @load_i32_from_i8_array_not_consecutive(
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @i32_in_bytes_not_consecutive, i64 [[X:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %p = getelementptr inbounds [4 x i8], ptr @i32_in_bytes_not_consecutive, i64 %x
+  %v = load i32, ptr %p
   ret i32 %v
 }
 

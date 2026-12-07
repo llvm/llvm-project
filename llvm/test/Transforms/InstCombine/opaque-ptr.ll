@@ -516,7 +516,7 @@ define i1 @cmp_gep_same_base_different_type(ptr %ptr, i64 %idx1, i64 %idx2) {
   ret i1 %cmp
 }
 
-@ary = constant [4 x i8] [i8 1, i8 2, i8 3, i8 4]
+@ary = constant [4 x i8] [i8 1, i8 2, i8 3, i8 5]
 
 define i1 @cmp_load_gep_global(i64 %idx) {
 ; CHECK-LABEL: @cmp_load_gep_global(
