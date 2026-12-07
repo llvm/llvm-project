@@ -81,7 +81,7 @@ TEST(CXXDeallocatorCall, SimpleDestructor) {
                                                          Diags));
   // AIX, ZOS and MinGW default to -fno-sized-deallocation.
   llvm::Triple T(llvm::sys::getDefaultTargetTriple());
-  if (T.isOSzOS() || T.isOSAIX() || T.isWindowsGNUEnvironment())
+  if (T.isOSAIX() || T.isOSzOS() || T.isWindowsGNUEnvironment())
     EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 1\n");
   else
     EXPECT_EQ(Diags, "test.CXXDeallocator: NumArgs: 2\n");
