@@ -3869,6 +3869,14 @@ private:
   /// discarding unknown statements (the original failure mode this whole
   /// descent fix addresses), fail loudly with TODO so an unsupported case
   /// gets reported instead of miscompiled.
+  ///
+  /// This uses mlir::emitWarning rather than SemanticsContext::Warn:
+  /// Semantics::EmitMessages runs once, immediately after semantic
+  /// analysis and before lowering ever starts (see FrontendAction.cpp and
+  /// bbc.cpp), so a Warn() call made here without an explicit buffer would go
+  /// into the SemanticsContext's message list and never be flushed to output.
+  /// Use mlir::emitWarning for immediate output, or pass getLoweringMessages()
+  /// to Warn() to honor Flang's warning flags and -Werror.
   void diagnoseSkippedEvaluations(
       llvm::ArrayRef<Fortran::lower::pft::Evaluation *> skipped) {
     for (Fortran::lower::pft::Evaluation *e : skipped) {

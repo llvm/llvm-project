@@ -402,6 +402,7 @@ public:
     return loweringOptions;
   }
 
+  /// Emit -W/-Werror warnings after lowering; losing them on fatal TODOs is OK.
   Fortran::parser::Messages &getLoweringMessages() { return loweringMessages; }
 
   /// Find the symbol in one level up of symbol map such as for host-association

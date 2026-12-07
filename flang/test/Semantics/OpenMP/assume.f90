@@ -10,6 +10,8 @@
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 -Wno-openmp-usage %t/metadirective.f90 -o %t/meta.mlir 2>%t/meta-quiet.log
 ! RUN: FileCheck %s --check-prefix=QUIET --allow-empty < %t/meta-quiet.log
 ! RUN: not %flang_fc1 -emit-fir -fopenmp -fopenmp-version=60 -Werror -Wno-experimental-option %t/parallel-variant.f90 -o %t/parallel.fir 2>&1 | FileCheck %s --check-prefix=FULL
+! RUN: not bbc -emit-hlfir -fopenmp -fopenmp-version=60 -Werror %t/parallel-variant.f90 -o - 2>&1 | \
+! RUN:   FileCheck %s --check-prefixes=FULL,BBC -DINPUT=%t/parallel-variant.f90
 ! RUN: %flang_fc1 -emit-fir -fopenmp-simd -fopenmp-version=60 -Werror -Wno-experimental-option %t/parallel-variant.f90 -o %t/parallel.fir 2>%t/simd.log
 ! RUN: FileCheck %s --check-prefix=QUIET --allow-empty < %t/simd.log
 ! RUN: not %flang_fc1 -fsyntax-only -fopenmp -fopenmp-version=51 %t/pure.f90 2>&1 | FileCheck %s --check-prefix=PURE51
@@ -130,6 +132,7 @@ subroutine parallel_variant
   end block
   !$omp end assume
 end subroutine parallel_variant
+! BBC: bbc{{(\.exe)?}}: lowering errors in [[INPUT]]{{$}}
 
 !--- pure.f90
 pure subroutine pure_assume_no_openmp(value)
