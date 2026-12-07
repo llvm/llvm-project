@@ -2725,6 +2725,8 @@ typedef struct kmp_taskgraph_node {
   kmp_int32 cfg_successor;
 } kmp_taskgraph_node_t;
 
+struct kmp_taskgraph_exec_descr_list;
+
 typedef struct kmp_taskgraph_region {
   struct kmp_taskgraph_record *owner = nullptr;
   // Initially, the lexical "next" region (which doesn't have to be a
@@ -2737,6 +2739,14 @@ typedef struct kmp_taskgraph_region {
   // The exec descr the region is replayed through, once the exec descr array
   // has been built.
   struct kmp_taskgraph_exec_descr *exec_descr = nullptr;
+  // The exec descrs this region resolves to when a dependency names it, i.e.
+  // the descrs that must all complete before the region has.  Only set while
+  // the enclosing IRREDUCIBLE region is being built, and only on its direct
+  // children: the members' edges point at each other, so a member's exit descrs
+  // have to stay readable until every sibling that names it has been built.
+  // This holds a *reference* on the list for that window, dropped (and the
+  // pointer cleared) once the region's members are all built.
+  struct kmp_taskgraph_exec_descr_list *exec_descrs_out = nullptr;
   // The next allocated block.
   struct kmp_taskgraph_region *alloc_chain;
   struct kmp_bitset *mutexset = nullptr;
@@ -4499,6 +4509,10 @@ extern kmp_int32 __kmp_omp_task(kmp_int32 gtid, kmp_task_t *new_task,
 extern kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
                                        kmp_taskdata_t *current_taskdata,
                                        kmp_taskgraph_record_t *taskgraph);
+extern kmp_int32
+__kmp_taskgraph_topological_order(kmp_taskgraph_region_t *region,
+                                  kmp_taskgraph_region_t **order_out,
+                                  kmp_int32 *outidx);
 // True if the user asked for tracing of taskgraph structure and replay via the
 // KMP_TASKGRAPH_TRACE environment variable.
 extern bool __kmp_taskgraph_trace();

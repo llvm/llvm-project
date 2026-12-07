@@ -2124,6 +2124,64 @@ kmp_int32 __kmpc_omp_taskyield(ident_t *loc_ref, kmp_int32 gtid, int end_part) {
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
 
+// Return the members of the irreducible REGION in topological order, i.e. with
+// each member preceded by its intra-region predecessors.  The caller frees the
+// returned array.
+static kmp_taskgraph_region_t **
+__kmp_taskgraph_irreducible_order(kmp_info_t *thread,
+                                  kmp_taskgraph_region_t *region) {
+  kmp_int32 num_children = region->inner.num_children;
+  kmp_taskgraph_region_t **order =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, num_children * sizeof(kmp_taskgraph_region_t *));
+  kmp_int32 outidx = 0;
+
+  for (kmp_int32 c = 0; c < num_children; c++)
+    region->inner.children[c]->mark = TASKGRAPH_UNMARKED;
+
+  for (kmp_int32 c = 0; c < num_children; c++)
+    if (region->inner.children[c]->mark == TASKGRAPH_UNMARKED)
+      __kmp_taskgraph_topological_order(region->inner.children[c], order,
+                                        &outidx);
+
+  // Members only depend on other members, so the walk cannot leave the region.
+  KMP_ASSERT(outidx == num_children);
+  return order;
+}
+
+// The number of exit descrs REGION resolves to, i.e. the length of the pred
+// list __kmp_build_exec_descrs_1 returns for it.  A dependency on REGION has to
+// name every one of them.
+static kmp_int32 __kmp_count_region_exits(kmp_taskgraph_region_t *region) {
+  switch (region->type) {
+  case TASKGRAPH_REGION_NODE:
+  case TASKGRAPH_REGION_WAIT:
+  case TASKGRAPH_REGION_ENTRY:
+  case TASKGRAPH_REGION_EXIT:
+    return 1;
+  case TASKGRAPH_REGION_PARALLEL: {
+    // All children run concurrently, so all of them are exits.
+    kmp_int32 exits = 0;
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++)
+      exits += __kmp_count_region_exits(region->inner.children[c]);
+    return exits;
+  }
+  case TASKGRAPH_REGION_SEQUENTIAL:
+  case TASKGRAPH_REGION_EXCLUSIVE:
+    // The children are chained, so only the last one is an exit.
+    return __kmp_count_region_exits(
+        region->inner.children[region->inner.num_children - 1]);
+  case TASKGRAPH_REGION_IRREDUCIBLE: {
+    // The members with no successors are the exits.
+    kmp_int32 exits = 0;
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++)
+      if (!region->inner.children[c]->successors)
+        exits += __kmp_count_region_exits(region->inner.children[c]);
+    return exits;
+  }
+  }
+}
+
 // Count the number of exec_descr and successor-list structures that we need
 // to flatten REGION.  Follows the structure of __kmp_build_exec_descrs_1.
 
@@ -2164,10 +2222,30 @@ kmp_int32 __kmp_count_exec_descrs_1(kmp_taskgraph_region_t *region,
     }
     return npreds;
   }
-  case TASKGRAPH_REGION_IRREDUCIBLE:
-    // Not replayed yet: see __kmp_taskgraph_replay_supported.
-    KMP_ASSERT2(false, "irreducible region in a replayed taskgraph");
-    return 0;
+  case TASKGRAPH_REGION_IRREDUCIBLE: {
+    if (npreds > 0)
+      successors += npreds;
+    descrs++;
+    npreds = 1;
+    kmp_int32 out_preds = 0;
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      kmp_taskgraph_region_t *child_region = region->inner.children[c];
+      kmp_int32 inner_or_outer_preds = npreds;
+      if (child_region->predecessors) {
+        // Mirror the builder: an edge to a member contributes that member's
+        // whole exit set, not a single entry.
+        inner_or_outer_preds = 0;
+        for (kmp_taskgraph_region_dep_t *p = child_region->predecessors; p;
+             p = p->next)
+          inner_or_outer_preds += __kmp_count_region_exits(p->region);
+      }
+      kmp_int32 child_preds = __kmp_count_exec_descrs_1(
+          child_region, inner_or_outer_preds, successors, descrs);
+      if (!child_region->successors)
+        out_preds += child_preds;
+    }
+    return out_preds;
+  }
   }
 }
 
@@ -2409,10 +2487,85 @@ kmp_taskgraph_exec_descr_list_t *__kmp_build_exec_descrs_1(
     }
     return preds;
   }
-  case TASKGRAPH_REGION_IRREDUCIBLE:
-    // Not replayed yet: see __kmp_taskgraph_replay_supported.
-    KMP_ASSERT2(false, "irreducible region in a replayed taskgraph");
-    return nullptr;
+  case TASKGRAPH_REGION_IRREDUCIBLE: {
+    kmp_int32 npreds = __kmp_exec_descr_list_len(preds);
+    kmp_taskgraph_exec_descr_t *gather_descr = descr_for_region(region, npreds);
+    fill(gather_descr, preds);
+    __kmp_exec_descr_list_deref(thread, recycled, preds);
+    preds = __kmp_exec_descr_singleton_list(thread, recycled, gather_descr);
+
+    // A member's dependencies name sibling members, and we resolve each one to
+    // the exit descrs recorded on it (see EXEC_DESCRS_OUT below).  Members are
+    // stored in reverse preorder, so walk them in topological order instead:
+    // that way a predecessor has always been built by the time we need it.
+    kmp_int32 num_children = region->inner.num_children;
+    kmp_taskgraph_region_t **order =
+        __kmp_taskgraph_irreducible_order(thread, region);
+
+    kmp_taskgraph_exec_descr_list_t *out_preds = nullptr;
+    for (kmp_int32 c = 0; c < num_children; c++) {
+      kmp_taskgraph_region_t *child_region = order[c];
+      kmp_taskgraph_exec_descr_list_t *inner_or_outer_preds = preds;
+      if (child_region->predecessors) {
+        inner_or_outer_preds = nullptr;
+        for (kmp_taskgraph_region_dep_t *p = child_region->predecessors; p;
+             p = p->next) {
+          KMP_ASSERT(p->region);
+          // An edge to a compound member means "after everything in it", so
+          // depend on that member's whole exit set rather than on its entry
+          // descr.  For a leaf member the exit set is just its own descr.
+          KMP_ASSERT(p->region->exec_descrs_out);
+          kmp_taskgraph_exec_descr_elem_t *head =
+              p->region->exec_descrs_out->head;
+          kmp_taskgraph_exec_descr_elem_t *walk = head;
+          do {
+            inner_or_outer_preds = __kmp_exec_descr_list_add(
+                thread, recycled, walk->exec_descr, inner_or_outer_preds);
+            walk = walk->next;
+          } while (walk != head);
+        }
+      } else {
+        // PREDS may be reused on successive iterations of the loop: make sure
+        // it stays alive.
+        __kmp_exec_descr_list_ref(preds);
+      }
+      // If INNER_OR_OUTER_PREDS is local, it will be consumed by the call.  If
+      // it is the incoming PREDS, we bumped the reference count above.  In
+      // either case the recursive call consumes it once.
+      kmp_taskgraph_exec_descr_list_t *child_preds = __kmp_build_exec_descrs_1(
+          thread, exec_descr_arr, idx, recycled, child_region,
+          inner_or_outer_preds, successor_tail);
+      if (!child_region->successors) {
+        // A region exit.  Having no successors, this child is named by no
+        // sibling, so nothing reads its exit set back and the destructive
+        // splice is safe.
+        out_preds =
+            __kmp_exec_descr_splice_list(thread, out_preds, child_preds);
+      } else {
+        // Later siblings resolve their edges to this child through
+        // EXEC_DESCRS_OUT, so keep a reference for the rest of the loop.
+        child_region->exec_descrs_out = child_preds;
+      }
+    }
+    // Release the exit sets: nothing outside this loop reads them, and leaving
+    // the pointers behind would leave dangling values in a structure that
+    // outlives the build.
+    for (kmp_int32 c = 0; c < num_children; c++) {
+      if (order[c]->exec_descrs_out) {
+        __kmp_exec_descr_list_deref(thread, recycled,
+                                    order[c]->exec_descrs_out);
+        order[c]->exec_descrs_out = nullptr;
+      }
+    }
+    __kmp_fast_free(thread, order);
+    // We do this unconditionally even though it looks like it could depend on
+    // the flow in the loop above, but the (explicit) ref by the _list_ref call
+    // and (implicit) deref by __kmp_build_exec_descrs balance out, so it's OK.
+    // The next line dereferences PREDS for *this* function activation, i.e.
+    // for our caller.
+    __kmp_exec_descr_list_deref(thread, recycled, preds);
+    return out_preds;
+  }
   }
 }
 
@@ -2504,10 +2657,10 @@ static void __kmp_taskgraph_exec_descr_start(kmp_int32 gtid, kmp_info_t *thread,
   }
   case TASKGRAPH_REGION_PARALLEL:
   case TASKGRAPH_REGION_WAIT:
+  case TASKGRAPH_REGION_IRREDUCIBLE:
     for (kmp_taskgraph_exec_descr_elem_t *s = descr->successors; s; s = s->next)
       __kmp_taskgraph_exec_descr_start(gtid, thread, s->exec_descr, taskgroup);
     break;
-  case TASKGRAPH_REGION_IRREDUCIBLE:
   case TASKGRAPH_REGION_EXCLUSIVE:
   case TASKGRAPH_REGION_SEQUENTIAL:
   case TASKGRAPH_REGION_ENTRY:
@@ -3220,9 +3373,8 @@ void __kmpc_end_taskgroup(ident_t *loc, int gtid) {
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
 // Whether the tree at REGION can be replayed.  A task that holds mutexes
-// cannot be yet, nor can a region with reductions or an irreducible region, so
-// a taskgraph that has any of them is executed as normal each time it is
-// encountered.
+// cannot be yet, nor can a region with reductions, so a taskgraph that has
+// either is executed as normal each time it is encountered.
 static bool __kmp_taskgraph_replay_supported(kmp_taskgraph_region_t *region) {
   if (!region)
     return true;
@@ -3235,12 +3387,11 @@ static bool __kmp_taskgraph_replay_supported(kmp_taskgraph_region_t *region) {
     KMP_FALLTHROUGH();
   case TASKGRAPH_REGION_SEQUENTIAL:
   case TASKGRAPH_REGION_EXCLUSIVE:
+  case TASKGRAPH_REGION_IRREDUCIBLE:
     for (kmp_int32 c = 0; c < region->inner.num_children; c++)
       if (!__kmp_taskgraph_replay_supported(region->inner.children[c]))
         return false;
     return true;
-  case TASKGRAPH_REGION_IRREDUCIBLE:
-    return false;
   default:
     return true;
   }

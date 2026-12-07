@@ -59,3 +59,4 @@ int main()
 // CHECK-NEXT: {{^ +}}7 -> [6] node: 0x{{[[:xdigit:]]+}} -> 5, 4{{$}}
 // CHECK-NEXT: {{^ +}}[7] node: 0x{{[[:xdigit:]]+}} -> 6, 3{{$}}
 // CHECK-NEXT: }
+// CHECK-NEXT: Replay taskgraph 0x[[#GRAPHPTR]] from task 0x{{[[:xdigit:]]+}}
