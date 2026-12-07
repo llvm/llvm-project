@@ -21,10 +21,9 @@
 declare void @f()
 declare void @g()
 
-; FIXME
 ; RV32IFDC-LABEL: <small_imm_last_use>:
-; RV32IFDC-NEXT:  {{.*}} c.li a1, 0xf
-; RV32IFDC-NEXT:  {{.*}} bne a0, a1,
+; RV32IFDC-NEXT:  {{.*}} c.addi a0, -0xf
+; RV32IFDC-NEXT:  {{.*}} c.bnez a0,
 ; RV32IFD-LABEL: <small_imm_last_use>:
 ; RV32IFD-NEXT:  {{.*}} addi a1, zero, 0xf
 ; RV32IFD-NEXT:  {{.*}} bne a0, a1,
@@ -39,10 +38,10 @@ else:
   ret void
 }
 
-; FIXME
+; The target is outside C.BEQZ range. The C.ADDI still fits in two bytes.
 ; RV32IFDC-LABEL: <small_imm_far_branch>:
-; RV32IFDC-NEXT:  {{.*}} c.li a1, -0x1f
-; RV32IFDC-NEXT:  {{.*}} beq a0, a1,
+; RV32IFDC-NEXT:  {{.*}} c.addi a0, 0x1f
+; RV32IFDC-NEXT:  {{.*}} beq a0, zero,
 ; RV32IFD-LABEL: <small_imm_far_branch>:
 ; RV32IFD-NEXT:  {{.*}} addi a1, zero, -0x1f
 ; RV32IFD-NEXT:  {{.*}} beq a0, a1,

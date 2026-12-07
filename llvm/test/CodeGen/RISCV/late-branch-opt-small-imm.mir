@@ -24,18 +24,17 @@ body: |
   bb.0:
     liveins: $x11, $x15
 
-    ; FIXME
     ; The first DBG_VALUE describes the live-in x11. The DBG_VALUE_LIST
     ; still sees the original x15 just before the new ADDI.
     ; CHECK-LABEL: name: debug_values
     ; CHECK:      DBG_VALUE $x11, $noreg
-    ; CHECK-NEXT: $x11 = ADDI $x0, 15, debug-instr-number 1
-    ; CHECK-NEXT: DBG_VALUE $x11, $noreg
+    ; CHECK-NEXT: DBG_VALUE 15, $noreg
     ; CHECK-NEXT: PSEUDO_PROBE 1, 1, 0, 0, debug-location
-    ; CHECK-NEXT: DBG_VALUE $x11, 0
+    ; CHECK-NEXT: DBG_VALUE $noreg, 0
     ; CHECK-NEXT: DBG_VALUE $x11, $noreg, {{.*}}, !DIExpression(DW_OP_LLVM_entry_value, 1)
-    ; CHECK-NEXT: DBG_VALUE_LIST {{.*}}, $x15, $x11, debug-location
-    ; CHECK-NEXT: BEQ $x11, killed $x15, %bb.2, debug-location
+    ; CHECK-NEXT: DBG_VALUE_LIST {{.*}}, $x15, 15,
+    ; CHECK-NEXT: $x15 = ADDI killed $x15, -15, debug-location
+    ; CHECK-NEXT: BEQ killed $x15, $x0, %bb.2, debug-location
     ; CHECK-NEXT: PseudoBR %bb.1
     DBG_VALUE $x11, $noreg, !5, !DIExpression(), debug-location !6
     $x11 = ADDI $x0, 15, debug-instr-number 1
