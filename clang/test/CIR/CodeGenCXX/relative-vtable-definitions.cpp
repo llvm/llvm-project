@@ -169,8 +169,8 @@ void G::f() {}
 
 // A vtable that is defined elsewhere is declared with the entries of the
 // layout too.
-// CIR-DAG: cir.global "private" constant external{{ +}}unnamed_addr @_ZTV1V : !{{.*}}align(4)
-// LLVM-DAG: @_ZTV1V = external {{(unnamed_addr )?}}constant { [4 x i32] }, align 4
+// CIR-DAG: @_ZTV1V : !rec_anon_struct
+// LLVM-DAG: @_ZTV1V = external constant { [4 x i32] }, align 4
 
 // A VTT refers to the vtable by the name it is defined under, as the
 // constructors do.

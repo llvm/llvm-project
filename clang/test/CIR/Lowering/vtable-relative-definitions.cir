@@ -249,6 +249,9 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.global "private" constant external @_ZTV1C : !rec_anon_struct1 align(8)
   // CHECK-DAG: llvm.mlir.global external constant @_ZTV1D() {{.*}} : !llvm.struct<(array<3 x ptr>)>
   cir.global "private" constant external @_ZTV1D : !rec_anon_struct2 align(8)
+}
+
+// -----
 
 // A type_info refers to the address point of the vtable of the runtime with an
 // offset in bytes from its symbol, which is declared as the array of pointers
