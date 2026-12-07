@@ -148,6 +148,7 @@ class HexagonLiveVariablesImpl {
   void generateDistanceMap(const MachineFunction &Fn);
 
 public:
+  unsigned getBlockSize(const MachineBasicBlock &MBB) const;
   bool runOnMachineFunction(MachineFunction &Fn, MachineDominatorTree &MDT,
                             MachinePostDominatorTree &MPDT);
 };
@@ -361,6 +362,11 @@ void HexagonLiveVariables::regenerateDistanceMap(const MachineFunction &Fn) {
   HLV->generateDistanceMap(Fn);
 }
 
+unsigned
+HexagonLiveVariables::getBlockSize(const MachineBasicBlock &MBB) const {
+  return HLV->getBlockSize(MBB);
+}
+
 //===----------------------------------------------------------------------===//
 //                    HexagonLiveVariablesImpl Functions
 //===----------------------------------------------------------------------===//
@@ -420,7 +426,9 @@ void HexagonLiveVariablesImpl::constructUseDef(MachineBasicBlock *MBB) {
                                          E = MBB->instr_end();
        MII != E; ++MII) {
     MachineInstr *MI = &*MII;
-    MBBInsSize += QII->getSize(*MI);
+    // A BUNDLE header has no encoding.
+    if (!MI->isBundle())
+      MBBInsSize += QII->getSize(*MI);
     // TODO: Handle isDebugInstr
     if (MI->isBundle() || MI->isDebugInstr())
       continue;
@@ -897,13 +905,15 @@ void HexagonLiveVariablesImpl::generateDistanceMap(const MachineFunction &Fn) {
   for (MachineFunction::const_iterator MBBI = Fn.begin(), E = Fn.end();
        MBBI != E; ++MBBI) {
     const MachineBasicBlock *MBB = &*MBBI;
-    unsigned MBBInsSize = 0;
-    for (MachineBasicBlock::const_instr_iterator MII = MBB->instr_begin(),
-                                                 E = MBB->instr_end();
-         MII != E; ++MII) {
-      const MachineInstr *MI = &*MII;
-      MBBInsSize += QII->getSize(*MI);
-    }
-    DistanceMap[MBB] = MBBInsSize;
+    DistanceMap[MBB] = getBlockSize(*MBB);
   }
+}
+
+unsigned
+HexagonLiveVariablesImpl::getBlockSize(const MachineBasicBlock &MBB) const {
+  unsigned Size = 0;
+  for (const MachineInstr &MI : MBB.instrs())
+    if (!MI.isBundle())
+      Size += QII->getSize(MI);
+  return Size;
 }
