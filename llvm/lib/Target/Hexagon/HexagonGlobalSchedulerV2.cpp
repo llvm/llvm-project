@@ -3213,7 +3213,15 @@ void GlobalScheduler::localPullupHLXStore(MachineBasicBlock *SR,
                     DepTrue, DepAnti, HLXStoreSrcReg);
 
   // .new HLX store cannot have dependence on any instruction other than
-  // feeder copy in source packet. Skip srcDependence check.
+  // feeder copy in source packet. Skip srcDependence check. dstDependence
+  // stops before the source packet, but the store also moves above the memory
+  // accesses in it, e.g. a load of the stored address. Packet order does not
+  // matter for the other instructions in it, such as a return.
+  for (MIInstIterType I = std::next(StoreBundleStart);
+       I != MBB->instr_end() && I->isInsideBundle(); ++I)
+    if (&*I != HLXStoreMI && I->mayLoadOrStore() && !I->isCall() &&
+        QII->areMemAccessesDependent(AA, &*I, HLXStoreMI))
+      return;
 
   // Speculate when there are no dependencies across scheduling path.
   if (!Dependency::hasOnly(DstDep, Dependency::Independent))
