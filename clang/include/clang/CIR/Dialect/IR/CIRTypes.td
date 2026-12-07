@@ -1069,7 +1069,7 @@ class CIR_RecordTypeBase<string name, string typeMnemonic>
         MutableType,
       ]> {
   // The parameters every record starts with.
-  dag recordParameters = (ins
+  let parameters = (ins
     OptionalArrayRefParameter<"mlir::Type">:$members,
     OptionalParameter<"mlir::StringAttr">:$name,
     "bool":$incomplete,
@@ -1213,10 +1213,10 @@ def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
     ```
   }];
 
-  let parameters = !con(recordParameters, (ins
+  let append parameters = (ins
     ArrayRefParameter<"cir::RecordMemberKind">:$member_kinds,
     "bool":$is_class
-  ));
+  );
 
   let builders = [
     // Create an identified and complete struct/class type.
@@ -1356,10 +1356,10 @@ def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
     ```
   }];
 
-  let parameters = !con(recordParameters, (ins
+  let append parameters = (ins
     OptionalParameter<"mlir::Type">:$padding,
     ArrayRefParameter<"cir::RecordMemberKind">:$member_kinds
-  ));
+  );
 
   let builders = [
     // Create an identified and complete union type.
