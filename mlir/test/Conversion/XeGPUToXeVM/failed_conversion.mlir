@@ -191,6 +191,20 @@ gpu.module @test_kernel {
 
 // -----
 
+// The 1D block read needs a 4 byte aligned address. A column offset of two i4
+// is one byte in, so it is rejected. An odd offset fails the same check.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_unaligned_column(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 2] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
+    gpu.return %v : vector<2xi4>
+  }
+}
+
+// -----
+
 // A non-unit leading dim cannot be lowered to a 2D-block op.
 
 gpu.module @test_kernel {

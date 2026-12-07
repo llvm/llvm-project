@@ -587,7 +587,9 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           // row of per-column quantization parameters. The row is 16 bytes.
           // Plain 2D block loads of 8 or 4 bit elements need rows of 32
           // bytes, so this row is read with a 1D block read below. A 1D block
-          // read has no boundary check and reads a single block.
+          // read has no boundary check and reads a single block. Only the
+          // load changes. On a known target, create_nd_tdesc still checks a
+          // static surface width and pitch against the 2D block limits.
           if (tdescTy.getBoundaryCheck() || tdescTy.getArrayLength() != 1 ||
               op.getTranspose())
             return rewriter.notifyMatchFailure(
@@ -597,6 +599,20 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
               subByteFactor)
             return rewriter.notifyMatchFailure(
                 op, "A one-row sub byte load needs one byte per lane.");
+          // The 1D block read needs a 4 byte aligned address. The surface
+          // base and pitch are the caller's contract, as for 2D block ops.
+          // The load adds the column offset, so that is checked here. A
+          // static column offset must be a multiple of 4 bytes, which also
+          // rules out an odd i4 column. A dynamic one is assumed to be
+          // aligned, as in the rank-1 load_nd lowering.
+          constexpr int64_t blockReadAlignBytes = 4;
+          std::optional<int64_t> offsetWElems =
+              getConstantIntValue(mixedOffsets[tileRank - 1]);
+          if (offsetWElems &&
+              *offsetWElems % (blockReadAlignBytes * subByteFactor) != 0)
+            return rewriter.notifyMatchFailure(
+                op, "A one-row sub byte load needs a column offset that is a "
+                    "multiple of 4 bytes.");
           elemType = rewriter.getIntegerType(8);
           tileW = executionSize;
           wScaleFactor = subByteFactor;
