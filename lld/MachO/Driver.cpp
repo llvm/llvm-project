@@ -1555,21 +1555,137 @@ static void createFiles(const InputArgList &args) {
 
 static void gatherInputSections() {
   TimeTraceScope timeScope("Gathering input sections");
-  for (const InputFile *file : inputFiles) {
-    for (const Section *section : file->sections) {
-      // Compact unwind entries require special handling elsewhere. (In
-      // contrast, EH frames are handled like regular ConcatInputSections.)
-      if (section->name == section_names::compactUnwind)
-        continue;
-      // Addrsig sections contain metadata only needed at link time.
-      if (section->name == section_names::addrSig)
-        continue;
-      for (const Subsection &subsection : section->subsections)
-        addInputSection(subsection.isec);
+  ArrayRef<InputFile *> files = inputFiles.getArrayRef();
+  if (files.empty())
+    return;
+
+  struct SecSpan {
+    uint32_t begin;
+    uint32_t count;
+    uint32_t osecId;
+  };
+  struct Chunk {
+    std::vector<ConcatInputSection *> concats;
+    std::vector<SecSpan> spans;
+    std::vector<ConcatInputSection *> osecExemplars;
+    std::vector<ConcatOutputSection *> osecs;
+    std::vector<std::pair<ConcatInputSection *, uint32_t>> methLists;
+    std::vector<ConcatInputSection *> initOffsets;
+    std::vector<std::pair<InputSection *, uint32_t>> otherSecs;
+    std::vector<const InputFile *> objcImageFiles;
+    uint32_t localOrder = 0;
+  };
+
+  size_t numChunks = std::min<size_t>(
+      files.size(),
+      std::max<size_t>(1, parallel::strategy.compute_thread_count() * 2));
+  std::vector<Chunk> chunks(numChunks);
+  parallelFor(0, numChunks, [&](size_t c) {
+    size_t begin = files.size() * c / numChunks;
+    size_t end = files.size() * (c + 1) / numChunks;
+    Chunk &chunk = chunks[c];
+    DenseMap<NamePair, uint32_t> nameToId;
+    for (size_t i = begin; i < end; ++i) {
+      const InputFile *file = files[i];
+      for (const Section *section : file->sections) {
+        // Compact unwind entries require special handling elsewhere. (In
+        // contrast, EH frames are handled like regular ConcatInputSections.)
+        if (section->name == section_names::compactUnwind)
+          continue;
+        // Addrsig sections contain metadata only needed at link time.
+        if (section->name == section_names::addrSig)
+          continue;
+        if (section->subsections.empty())
+          continue;
+        if (isa<ConcatInputSection>(section->subsections[0].isec)) {
+          bool isInitOffsets =
+              config->emitInitOffsets &&
+              sectionType(section->flags) == S_MOD_INIT_FUNC_POINTERS;
+          bool checkMethodList =
+              config->emitRelativeMethodLists &&
+              section->name == section_names::objcConst;
+          uint32_t spanBegin = chunk.concats.size();
+          for (const Subsection &subsection : section->subsections) {
+            auto *isec = cast<ConcatInputSection>(subsection.isec);
+            if (isec->isCoalescedWeak())
+              continue;
+            if (checkMethodList && ObjCMethListSection::isMethodList(isec)) {
+              chunk.methLists.push_back({isec, chunk.localOrder++});
+              continue;
+            }
+            if (isInitOffsets) {
+              chunk.initOffsets.push_back(isec);
+              continue;
+            }
+            isec->outSecOff = chunk.localOrder++;
+            chunk.concats.push_back(isec);
+          }
+          uint32_t spanCount = chunk.concats.size() - spanBegin;
+          if (spanCount > 0) {
+            ConcatInputSection *first = chunk.concats[spanBegin];
+            auto [it, inserted] = nameToId.try_emplace(
+                {first->getSegName(), first->getName()},
+                static_cast<uint32_t>(chunk.osecExemplars.size()));
+            if (inserted)
+              chunk.osecExemplars.push_back(first);
+            chunk.spans.push_back({spanBegin, spanCount, it->second});
+          }
+        } else {
+          for (const Subsection &subsection : section->subsections)
+            chunk.otherSecs.push_back({subsection.isec, chunk.localOrder++});
+        }
+      }
+      if (!file->objCImageInfo.empty())
+        chunk.objcImageFiles.push_back(file);
     }
-    if (!file->objCImageInfo.empty())
+  });
+
+  std::vector<size_t> baseIdx(numChunks);
+  std::vector<uint32_t> baseOrder(numChunks);
+  size_t totalConcats = 0;
+  for (size_t c = 0; c < numChunks; ++c) {
+    Chunk &chunk = chunks[c];
+    uint32_t orderBase = inputSectionsOrder;
+    baseIdx[c] = inputSections.size() + totalConcats;
+    baseOrder[c] = orderBase;
+    chunk.osecs.resize(chunk.osecExemplars.size());
+    for (size_t k = 0, ke = chunk.osecExemplars.size(); k < ke; ++k)
+      chunk.osecs[k] =
+          ConcatOutputSection::getOrCreateForInput(chunk.osecExemplars[k]);
+    for (auto [isec, off] : chunk.methLists) {
+      if (in.objcMethList->inputOrder == UnspecifiedInputOrder)
+        in.objcMethList->inputOrder = orderBase + off;
+      in.objcMethList->addInput(isec);
+      isec->parent = in.objcMethList;
+    }
+    for (ConcatInputSection *isec : chunk.initOffsets)
+      in.initOffsets->addInput(isec);
+    for (auto [isec, off] : chunk.otherSecs) {
+      inputSectionsOrder = orderBase + off;
+      addInputSection(isec);
+    }
+    for (const InputFile *file : chunk.objcImageFiles)
       in.objCImageInfo->addFile(file);
+    totalConcats += chunk.concats.size();
+    inputSectionsOrder = orderBase + chunk.localOrder;
   }
+  assert(inputSectionsOrder <= UnspecifiedInputOrder);
+
+  inputSections.resize(inputSections.size() + totalConcats);
+  parallelFor(0, numChunks, [&](size_t c) {
+    const Chunk &chunk = chunks[c];
+    size_t dst = baseIdx[c];
+    uint32_t orderBase = baseOrder[c];
+    for (const SecSpan &span : chunk.spans) {
+      ConcatOutputSection *osec = chunk.osecs[span.osecId];
+      for (uint32_t j = span.begin, e = span.begin + span.count; j < e; ++j) {
+        ConcatInputSection *isec = chunk.concats[j];
+        isec->outSecOff += orderBase;
+        isec->parent = osec;
+        inputSections[dst + j] = isec;
+      }
+    }
+  });
 }
 
 static void codegenDataGenerate() {
