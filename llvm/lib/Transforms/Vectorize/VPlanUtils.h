@@ -71,6 +71,7 @@ bool isAddressSCEVForCost(const SCEV *Addr, ScalarEvolution &SE, const Loop *L);
 
 /// Returns true if \p VPV is a single scalar, either because it produces the
 /// same value for all lanes or only has its first lane used.
+/// Vector segments, including uniform vector live-ins, are not single scalars.
 bool isSingleScalar(const VPValue *VPV);
 
 /// Checks if \p V is uniform across all VF lanes and UF parts. It is considered

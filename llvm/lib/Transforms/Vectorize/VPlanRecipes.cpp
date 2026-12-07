@@ -681,9 +681,11 @@ Type *VPReplicateRecipe::computeScalarType(const Instruction *I,
   return computeScalarTypeForInstruction(Opcode, Operands);
 }
 
-/// Returns true if VPInstructions with \p Opcode always generate a single
-/// scalar.
-static bool alwaysGeneratesSingleScalar(unsigned Opcode) {
+/// Returns true if VPInstructions with \p Opcode and \p ResultTy always
+/// generate a single scalar.
+static bool alwaysGeneratesSingleScalar(unsigned Opcode, Type *ResultTy) {
+  if (ResultTy->isVectorTy())
+    return false;
   switch (Opcode) {
   case Instruction::Load:
   case Instruction::PHI:
@@ -707,12 +709,16 @@ VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
                    : computeResultTypeForInstruction(Opcode, Operands),
           Flags, DL),
       VPIRMetadata(MD), VPIRAttributes(Attrs), Opcode(Opcode), Name(Name.str()),
-      GeneratesSingleScalar(
-          GeneratesSingleScalar.value_or(alwaysGeneratesSingleScalar(Opcode))) {
-  assert(
-      (!alwaysGeneratesSingleScalar(Opcode) || this->GeneratesSingleScalar) &&
-      "GeneratesSingleScalar must be set for opcodes that always generate "
-      "a single scalar");
+      GeneratesSingleScalar(GeneratesSingleScalar.value_or(
+          alwaysGeneratesSingleScalar(Opcode, getResultType()))) {
+  assert((!alwaysGeneratesSingleScalar(Opcode, getResultType()) ||
+          this->GeneratesSingleScalar) &&
+         "GeneratesSingleScalar must be set for opcodes that always "
+         "generate a single scalar");
+  assert((!this->GeneratesSingleScalar || !hasConcreteResultType()) &&
+         "concrete vector results cannot be single scalars");
+  assert((!isVectorToScalar() || !getResultType()->isVectorTy()) &&
+         "vector-to-scalar instructions must produce a scalar");
   assert(flagsValidForOpcode(getOpcode()) &&
          "Set flags not supported for the provided opcode");
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
@@ -805,6 +811,8 @@ bool VPInstruction::doesGeneratePerAllLanes() const {
 }
 
 bool VPInstruction::inferGeneratesSingleScalar() const {
+  if (hasConcreteResultType())
+    return false;
   if (doesGenerateSingleScalar() || isVectorToScalar())
     return true;
   switch (Opcode) {
@@ -846,7 +854,8 @@ Value *VPInstruction::generate(VPTransformState &State,
     return Res;
   }
   if (Instruction::isCast(getOpcode())) {
-    Value *Op = State.get(getOperand(0), VPLane(0));
+    Value *Op =
+        State.get(getOperand(0), !getOperand(0)->hasConcreteResultType());
     Value *Res = State.Builder.CreateCast(Instruction::CastOps(getOpcode()), Op,
                                           getResultType());
     if (auto *CastOp = dyn_cast<Instruction>(Res)) {
@@ -877,8 +886,9 @@ Value *VPInstruction::generate(VPTransformState &State,
     assert(GenerateSingleScalar &&
            "Can only generate first lane for ExtractElement");
     assert(State.VF.isVector() && "Only extract elements from vectors");
-    if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
-      return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
+    if (!getOperand(0)->getResultType()->isVectorTy())
+      if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
+        return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
     Value *Vec = State.get(getOperand(0));
     Value *Idx = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
     return Builder.CreateExtractElement(Vec, Idx, Name);
@@ -1818,7 +1828,8 @@ void VPInstruction::execute(VPTransformState &State) {
          "Opcode requires specific flags to be set");
   State.Builder.setFastMathFlags(getFastMathFlagsOrNone());
   bool GenerateSingleScalar =
-      State.VF.isScalar() || inferGeneratesSingleScalar();
+      !hasConcreteResultType() &&
+      (State.VF.isScalar() || inferGeneratesSingleScalar());
   Value *GeneratedValue = generate(State, GenerateSingleScalar);
   if (!hasResult())
     return;
@@ -1921,6 +1932,8 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   case VPInstruction::ExtractLastActive:
     return Op == getOperand(0);
   case Instruction::PHI:
+  case VPInstruction::ResumeForEpilogue:
+    return doesGenerateSingleScalar();
   case Instruction::Load:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::WideActiveLaneMask:
@@ -1932,7 +1945,6 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   case VPInstruction::Broadcast:
   case VPInstruction::Intrinsic:
   case VPInstruction::ReductionStartVector:
-  case VPInstruction::ResumeForEpilogue:
   case VPInstruction::BuildVector:
     return true;
   case VPInstruction::WideVectorLoad:
@@ -2153,7 +2165,8 @@ static void executePhiRecipe(VPSingleDefRecipe *R, VPPhiAccessors &Phi,
 }
 
 void VPPhi::execute(VPTransformState &State) {
-  executePhiRecipe(this, *this, State, /*IsScalar=*/true, getName());
+  executePhiRecipe(this, *this, State,
+                   /*IsScalar=*/!hasConcreteResultType(), getName());
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -2207,7 +2220,8 @@ void VPIRPhi::execute(VPTransformState &State) {
     BasicBlock *PredBB = State.CFG.VPBB2IRBB[PredVPBB];
     State.Builder.SetInsertPoint(PredBB->getTerminator());
     // Vector loop live-out extraction is explicit, so consume the complete value.
-    Value *V = State.get(ExitValue, true);
+    const bool IsScalar = !ExitValue->hasConcreteResultType();
+    Value *V = State.get(ExitValue, IsScalar);
     assert(V->getType() == Phi->getType() &&
            "vector loop live-out value must match its PHI type");
     // If there is no existing block for PredBB in the phi, add a new incoming

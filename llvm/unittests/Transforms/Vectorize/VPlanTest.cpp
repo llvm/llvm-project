@@ -56,7 +56,7 @@ TEST_F(VPInstructionTest, ConcreteVectorResultTypes) {
     EXPECT_EQ(VF * 4, Add.getWideningVF(VF));
 
     VPValue *LiveIn = getPlan().getPoison(ResultTy);
-    EXPECT_EQ(ResultTy, LiveIn->getScalarType());
+    EXPECT_EQ(Int32Ty, LiveIn->getScalarType());
     EXPECT_EQ(ResultTy, LiveIn->getResultType());
     EXPECT_TRUE(LiveIn->hasConcreteResultType());
     VPInstruction MixedAdd(Instruction::Add, {LiveIn, &Add},
@@ -92,35 +92,33 @@ TEST_F(VPInstructionTest, ReductionStartVectorWithScaleEqualToVF) {
   EXPECT_EQ(FixedVectorType::get(Int64Ty, 1), State.get(&Start)->getType());
 }
 
-/// Test recipe execution for REVEC.
-TEST_F(VPInstructionTest, ExecuteWithVectorLaneTypes) {
+// Concrete vectors use vector storage; scalar results keep lane storage.
+TEST_F(VPInstructionTest, ScalarAndConcreteVectorStorage) {
   VPlan &Plan = getPlan();
-  Type *Int32Ty = Type::getInt32Ty(C);
-  auto *InitialTy = FixedVectorType::get(Int32Ty, 4);
-  VPValue *One = Plan.getOrAddLiveIn(ConstantInt::get(InitialTy, 1));
-
   DominatorTree DT(*F);
   LoopInfo LI(DT);
   AssumptionCache AC(*F);
   IRBuilder<> Builder(ScalarHeader->getTerminator());
-  VPTransformState State(nullptr, ElementCount::getScalable(1), &LI, &DT, &AC,
-                         Builder, &Plan, nullptr);
+  Type *Int32Ty = Type::getInt32Ty(C);
+  Type *ResultTypes[] = {Int32Ty, FixedVectorType::get(Int32Ty, 1),
+                         FixedVectorType::get(Int32Ty, 4),
+                         ScalableVectorType::get(Int32Ty, 4)};
+  for (Type *ResultTy : ResultTypes) {
+    bool IsScalar = !ResultTy->isVectorTy();
+    VPValue *Val = Plan.getPoison(ResultTy);
+    VPInstruction Single(Instruction::Freeze, {Val}, {}, {}, {}, "", ResultTy,
+                         {}, /*GeneratesSingleScalar=*/IsScalar);
+    EXPECT_EQ(IsScalar, Single.doesGenerateSingleScalar());
+    EXPECT_EQ(IsScalar, vputils::isSingleScalar(&Single));
+    EXPECT_EQ(IsScalar, vputils::isSingleScalar(Val));
 
-  // Create an instruction widened by VF, along with a user for all lanes.
-  VPInstruction Wide(Instruction::Add, {One, One},
-                     VPIRFlags::getDefaultFlags(Instruction::Add));
-  VPInstruction AllLanesUser(VPInstruction::Reverse, {&Wide});
-  EXPECT_FALSE(vputils::onlyFirstLaneUsed(&Wide));
-  Wide.execute(State);
-  EXPECT_EQ(toVectorTy(InitialTy, State.VF), State.get(&Wide)->getType());
-
-  // Create an instruction for which only the first "lane" (of type InitialTy)
-  // is used, so it isn't widened.
-  VPInstruction FirstLaneOnly(Instruction::Freeze, {One});
-  VPInstruction Broadcast(VPInstruction::Broadcast, {&FirstLaneOnly});
-  EXPECT_TRUE(vputils::onlyFirstLaneUsed(&FirstLaneOnly));
-  FirstLaneOnly.execute(State);
-  EXPECT_EQ(InitialTy, State.get(&FirstLaneOnly, true)->getType());
+    VPTransformState State(nullptr, ElementCount::getScalable(2), &LI, &DT, &AC,
+                           Builder, &Plan, nullptr);
+    Single.execute(State);
+    EXPECT_EQ(IsScalar, State.hasScalarValue(&Single, VPLane::getFirstLane()));
+    EXPECT_EQ(!IsScalar, State.hasVectorValue(&Single));
+    EXPECT_EQ(ResultTy, State.get(&Single, IsScalar)->getType());
+  }
 }
 
 TEST_F(VPlanSCEVTest, GetSCEVExprForVPValueAbs) {
@@ -1954,7 +1952,7 @@ TEST_F(VPInstructionTest, VPSymbolicValueMaterialization) {
 
 using VPUtilsTest = VPlanTestBase;
 
-// Preserve concrete vector types when reconstructing SSA joins.
+// SSA joins retain whole vector segments and do not claim scalar operand uses.
 TEST_F(VPUtilsTest, ReconstructSSAWithVectorSegments) {
   VPlan &Plan = getPlan();
   VPBasicBlock *Other = Plan.createVPBasicBlock("other");
@@ -1968,6 +1966,9 @@ TEST_F(VPUtilsTest, ReconstructSSAWithVectorSegments) {
   DenseMap<VPBasicBlock *, VPValue *> Defs = {{Plan.getEntry(), A}, {Other, B}};
   auto *Phi = cast<VPPhi>(vputils::reconstructSSA(Merge, Defs));
   EXPECT_EQ(Ty, Phi->getResultType());
+  EXPECT_FALSE(Phi->doesGenerateSingleScalar());
+  EXPECT_FALSE(Phi->usesScalars(A));
+  EXPECT_FALSE(Phi->usesFirstLaneOnly(B));
 }
 
 // Fold vector constants using their complete types and actual extracted lane.

@@ -1478,9 +1478,8 @@ private:
   /// TODO: Replace remaining inferred cases with GeneratesSingleScalar.
   bool inferGeneratesSingleScalar() const;
 
-  /// Utility method serving execute: Generates either a single-scalar or vector
-  /// value. \p GenerateSingleScalar determines whether to generate a
-  /// single-scalar value.
+  /// Utility method serving execute. Generate a scalar if
+  /// \p GenerateSingleScalar is true, otherwise generate a vector.
   Value *generate(VPTransformState &State, bool GenerateSingleScalar);
 
   /// Returns true if the VPInstruction does not need masking.
@@ -1611,7 +1610,9 @@ public:
   bool isVectorToScalar() const;
 
   /// Returns true if the recipe produces a single scalar value.
-  bool doesGenerateSingleScalar() const { return GeneratesSingleScalar; }
+  bool doesGenerateSingleScalar() const {
+    return GeneratesSingleScalar && !hasConcreteResultType();
+  }
 
   /// Returns the symbolic name assigned to the VPInstruction.
   StringRef getName() const { return Name; }
@@ -1778,19 +1779,13 @@ public:
 
   Instruction &getInstruction() const { return I; }
 
-  bool usesScalars(const VPValue *Op) const override {
-    assert(is_contained(operands(), Op) &&
-           "Op must be an operand of the recipe");
-    return true;
-  }
-
   /// Returns true if the recipe only uses the first part of all operands.
   bool usesFirstPartOnly() const override { return true; }
 
   bool usesFirstLaneOnly(const VPValue *Op) const override {
     assert(is_contained(operands(), Op) &&
            "Op must be an operand of the recipe");
-    return true;
+    return !I.getType()->isVectorTy();
   }
 
 protected:
@@ -1902,6 +1897,7 @@ protected:
   bool usesFirstLaneOnly(const VPValue *Op) const override {
     assert(is_contained(operands(), Op) &&
            "Op must be an operand of the recipe");
+    // TODO-REVEC: The IR value might be of vector type!
     return Opcode == Instruction::Select && Op == getOperand(0) &&
            isa<VPIRValue>(Op);
   }
