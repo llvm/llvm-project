@@ -822,9 +822,25 @@ NativeProcessOpenBSD::GetAuxvData() const {
   if (io.piod_len < 1)
     return std::error_code(ECANCELED, std::generic_category());
 
-  // Return only what the kernel actually filled in.
-  return llvm::MemoryBuffer::getMemBufferCopy(
-      llvm::StringRef(buf->getBufferStart(), io.piod_len));
+  // On 64-bit platforms, each AuxInfo is two 64-bit words, but au_id is a
+  // 32-bit value in the first 4 bytes of the first word, followed by 4 bytes
+  // of padding. The auxv that LLDB parses has the id fill the whole word, like
+  // Elf64_auxv_t, so convert what the kernel filled in.
+  size_t count = io.piod_len / sizeof(AuxInfo);
+  std::unique_ptr<WritableMemoryBuffer> auxv =
+      llvm::WritableMemoryBuffer::getNewMemBuffer(count * 2 *
+                                                  sizeof(uintptr_t));
+  if (!auxv)
+    return std::make_error_code(std::errc::not_enough_memory);
+
+  const AuxInfo *in = reinterpret_cast<const AuxInfo *>(buf->getBufferStart());
+  uintptr_t *out = reinterpret_cast<uintptr_t *>(auxv->getBufferStart());
+  for (size_t i = 0; i < count; ++i) {
+    out[2 * i] = static_cast<uint32_t>(in[i].au_id);
+    out[2 * i + 1] = in[i].au_v;
+  }
+
+  return std::unique_ptr<MemoryBuffer>(std::move(auxv));
 }
 
 Status NativeProcessOpenBSD::RefreshThreads() {
