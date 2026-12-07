@@ -190,6 +190,7 @@ protected:
 private:
   friend class TaskGraphPlanner;
   friend class TaskGraphDataPlanTy;
+  friend class TaskGraphDebugDump;
 
   KindTy Kind = KindTy::None;
 };
@@ -524,6 +525,7 @@ public:
 
 private:
   friend class TaskGraphPlanner;
+  friend class TaskGraphDebugDump;
 
   std::vector<TaskGraphRangeTy> Ranges;
   /// Never resized after the plan is built, so pointers into it are stable.
@@ -605,6 +607,7 @@ TaskGraphDataPlanTy::paramValue(const TaskGraphTargetNode &Leaf,
 //===----------------------------------------------------------------------===//
 
 class TaskGraphBuilder;
+class TaskGraphDebugDump;
 
 /// Where the build pass links the next streamed element.
 struct BuildCursor {
@@ -649,6 +652,7 @@ public:
 
 private:
   friend class TaskGraphBuilder;
+  friend class TaskGraphDebugDump;
 
   TaskGraphElement *Root = nullptr;
   std::vector<TaskGraphNode *> Leaves;

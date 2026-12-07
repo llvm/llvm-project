@@ -27,6 +27,7 @@
 #include "Shared/EnvironmentVar.h"
 #include "TaskGraph.h"
 #include "TaskGraphBuilder.h"
+#include "TaskGraphDebugDump.h"
 
 #include "Utils/ExponentialBackoff.h"
 
@@ -696,6 +697,7 @@ EXTERN void *__tgt_get_mapped_ptr(int64_t DeviceId, const void *HostPtr) {
 
 using llvm::omp::target::buildTaskGraphPlan;
 using llvm::omp::target::TaskGraphBuilder;
+using llvm::omp::target::TaskGraphDebugDump;
 using llvm::omp::target::TaskGraphEdge;
 using llvm::omp::target::TaskGraphElement;
 using llvm::omp::target::TaskGraphExclRegion;
@@ -926,6 +928,13 @@ static const char *whyNotOffloadable(TaskGraphTy &G, int64_t DeviceId) {
   return nullptr;
 }
 
+/// Whether to dump each graph's data plan, as it is built and as it stands
+/// before each replay.
+static bool dumpTaskGraphPlans() {
+  static BoolEnvar Dump("LIBOMPTARGET_TASKGRAPH_TRACE", false);
+  return Dump;
+}
+
 EXTERN int __tgt_taskgraph_finalize(void *Graph) {
   auto *G = static_cast<TaskGraphTy *>(Graph);
   int64_t ResolvedDevice = resolveGraphDevice(G->DeviceId);
@@ -945,7 +954,10 @@ EXTERN int __tgt_taskgraph_finalize(void *Graph) {
 
   // Work out where the graph's mapped data lives.  Nothing replays a graph on a
   // device yet, so libomp keeps the graph and replays it on the host.
-  buildTaskGraphPlan(Device, *G);
+  if (buildTaskGraphPlan(Device, *G) && dumpTaskGraphPlans()) {
+    llvm::errs() << "Target graph plan:\n";
+    TaskGraphDebugDump(*G, llvm::errs()).dumpDataPlan(/*ForReplay=*/false);
+  }
   return OFFLOAD_FAIL;
 }
 
