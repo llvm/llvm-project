@@ -48620,24 +48620,53 @@ combineExtractFromVectorLoad(SDNode *N, EVT VecVT, SDValue SrcVec, uint64_t Idx,
            Use->getOpcode() == ISD::SCALAR_TO_VECTOR;
   });
 
-  auto *LoadVec = dyn_cast<LoadSDNode>(SrcVec);
-  if (LoadVec && ISD::isNormalLoad(LoadVec) && VT.isInteger() &&
-      VecVT.getVectorElementType() == VT &&
-      VecVT.getSizeInBits() == SrcVec.getValueSizeInBits() &&
-      DCI.isAfterLegalizeDAG() && !LikelyUsedAsVector && LoadVec->isSimple()) {
-    SDValue NewPtr = TLI.getVectorElementPointer(
-        DAG, LoadVec->getBasePtr(), VecVT, DAG.getVectorIdxConstant(Idx, dl));
-    unsigned PtrOff = VT.getSizeInBits() * Idx / 8;
-    MachinePointerInfo MPI = LoadVec->getPointerInfo().getWithOffset(PtrOff);
-    Align Alignment = commonAlignment(LoadVec->getAlign(), PtrOff);
-    SDValue Load =
-        DAG.getLoad(VT, dl, LoadVec->getChain(), NewPtr, MPI, Alignment,
-                    LoadVec->getMemOperand()->getFlags(), LoadVec->getAAInfo());
-    DAG.makeEquivalentMemoryOrdering(LoadVec, Load);
-    return Load;
+  while (SrcVec.getOpcode() == ISD::EXTRACT_SUBVECTOR) {
+    SDValue SubSrc = SrcVec.getOperand(0);
+    auto *SubIdx = dyn_cast<ConstantSDNode>(SrcVec.getOperand(1));
+    if (!SubIdx || VecVT != SrcVec.getValueType())
+      break;
+    Idx += SubIdx->getZExtValue();
+    SrcVec = SubSrc;
+    VecVT = SrcVec.getValueType();
   }
 
-  return SDValue();
+  auto *LoadVec = dyn_cast<LoadSDNode>(SrcVec);
+  if (!LoadVec || !ISD::isUNINDEXEDLoad(LoadVec) || !VT.isInteger() ||
+      VecVT.getVectorElementType() != VT ||
+      VecVT.getSizeInBits() != SrcVec.getValueSizeInBits() ||
+      !DCI.isAfterLegalizeDAG() || LikelyUsedAsVector || !LoadVec->isSimple())
+    return SDValue();
+
+  ISD::LoadExtType ExtType = LoadVec->getExtensionType();
+  bool IsExtLoad = ExtType != ISD::NON_EXTLOAD;
+  EVT PtrVecVT = VecVT;
+  if (IsExtLoad) {
+    if (VecVT != LoadVec->getValueType(0))
+      return SDValue();
+    EVT MemVT = LoadVec->getMemoryVT();
+    if (!MemVT.getVectorElementType().isByteSized())
+      return SDValue();
+    PtrVecVT = MemVT;
+  }
+
+  assert(Idx < PtrVecVT.getVectorNumElements() &&
+         "Extract index out of bounds");
+  EVT MemEltVT = PtrVecVT.getVectorElementType();
+  uint64_t PtrOff = MemEltVT.getStoreSize() * Idx;
+  Align Alignment = commonAlignment(LoadVec->getAlign(), PtrOff);
+  if (IsExtLoad && !TLI.isLoadLegal(VT, MemEltVT, Alignment,
+                                    LoadVec->getAddressSpace(), ExtType,
+                                    /*Atomic=*/false))
+    return SDValue();
+  SDValue NewPtr = TLI.getVectorElementPointer(
+      DAG, LoadVec->getBasePtr(), PtrVecVT, DAG.getVectorIdxConstant(Idx, dl));
+  MachinePointerInfo MPI = LoadVec->getPointerInfo().getWithOffset(PtrOff);
+  MachineMemOperand::Flags MMOFlags = LoadVec->getMemOperand()->getFlags();
+  SDValue Load = DAG.getExtLoad(ExtType, dl, VT, LoadVec->getChain(), NewPtr,
+                                MPI, MemEltVT, Alignment, MMOFlags,
+                                LoadVec->getMMOMetadataForSubAccess());
+  DAG.makeEquivalentMemoryOrdering(LoadVec, Load);
+  return Load;
 }
 
 // Attempt to peek through a target shuffle and extract the scalar from the

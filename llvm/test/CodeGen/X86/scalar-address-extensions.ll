@@ -4,26 +4,13 @@
 ; RUN: llc -mtriple=i686-unknown-linux-gnu -mattr=+avx2 < %s | FileCheck %s --check-prefix=X86-AVX2
 
 define i8 @two_lane_zext_load(ptr %indices, ptr %data) nounwind {
-; AVX2-LABEL: two_lane_zext_load:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovzxdq (%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
-; AVX2-NEXT:    vmovd %xmm0, %eax
-; AVX2-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX2-NEXT:    vpmovzxdq 24(%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: two_lane_zext_load:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpmovzxdq (%rdi), %zmm0 # zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vzeroupper
-; AVX512-NEXT:    retq
+; X64-LABEL: two_lane_zext_load:
+; X64:       # %bb.0:
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    movl 28(%rdi), %ecx
+; X64-NEXT:    movzbl (%rsi,%rax), %eax
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: two_lane_zext_load:
 ; X86-AVX2:       # %bb.0:
@@ -51,8 +38,7 @@ define i8 @two_lane_zext_load(ptr %indices, ptr %data) nounwind {
 define void @sext_halfword_store(ptr %indices, ptr %base) nounwind {
 ; X64-LABEL: sext_halfword_store:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpmovsxdq 24(%rdi), %xmm0
-; X64-NEXT:    vpextrq $1, %xmm0, %rax
+; X64-NEXT:    movslq 28(%rdi), %rax
 ; X64-NEXT:    movw $0, (%rsi,%rax,2)
 ; X64-NEXT:    retq
 ;
@@ -73,26 +59,13 @@ define void @sext_halfword_store(ptr %indices, ptr %base) nounwind {
 }
 
 define i8 @sext_i16_indices(ptr %indices, ptr %base) nounwind "prefer-vector-width"="512" {
-; AVX2-LABEL: sext_i16_indices:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovsxwq (%rdi), %xmm0
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rax
-; AVX2-NEXT:    vpmovsxwq 12(%rdi), %xmm0
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX2-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: sext_i16_indices:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpmovsxwq (%rdi), %zmm0
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rax
-; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX512-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vzeroupper
-; AVX512-NEXT:    retq
+; X64-LABEL: sext_i16_indices:
+; X64:       # %bb.0:
+; X64-NEXT:    movswq 2(%rdi), %rax
+; X64-NEXT:    movswq 14(%rdi), %rcx
+; X64-NEXT:    movzbl (%rsi,%rax), %eax
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: sext_i16_indices:
 ; X86-AVX2:       # %bb.0:
@@ -122,9 +95,8 @@ define i8 @sext_i16_indices(ptr %indices, ptr %base) nounwind "prefer-vector-wid
 define i8 @byte_indices_optsize(ptr %indices, ptr %base) nounwind optsize {
 ; X64-LABEL: byte_indices_optsize:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpmovzxbq (%rdi), %xmm0 # xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero,mem[1],zero,zero,zero,zero,zero,zero,zero
-; X64-NEXT:    vpextrq $1, %xmm0, %rax
-; X64-NEXT:    vmovd %xmm0, %ecx
+; X64-NEXT:    movzbl (%rdi), %ecx
+; X64-NEXT:    movzbl 1(%rdi), %eax
 ; X64-NEXT:    movb (%rsi,%rax), %al
 ; X64-NEXT:    xorb (%rsi,%rcx), %al
 ; X64-NEXT:    retq
@@ -154,11 +126,9 @@ define i8 @byte_indices_optsize(ptr %indices, ptr %base) nounwind optsize {
 define i8 @zext_16x_i32_indices(ptr %indices, ptr %data) nounwind {
 ; X64-LABEL: zext_16x_i32_indices:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpmovzxdq (%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
-; X64-NEXT:    vmovd %xmm0, %eax
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    movl 60(%rdi), %ecx
 ; X64-NEXT:    movzbl (%rsi,%rax), %eax
-; X64-NEXT:    vpmovzxdq 56(%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
-; X64-NEXT:    vpextrq $1, %xmm0, %rcx
 ; X64-NEXT:    xorb (%rsi,%rcx), %al
 ; X64-NEXT:    retq
 ;
@@ -186,55 +156,25 @@ define i8 @zext_16x_i32_indices(ptr %indices, ptr %data) nounwind {
 }
 
 define i8 @dense_8x_i32_gather(ptr %indices, ptr %data) nounwind {
-; AVX2-LABEL: dense_8x_i32_gather:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovzxdq 16(%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vpmovzxdq (%rdi), %ymm1 # ymm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vmovd %xmm1, %eax
-; AVX2-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm1
-; AVX2-NEXT:    vmovd %xmm1, %edx
-; AVX2-NEXT:    vpextrq $1, %xmm1, %rdi
-; AVX2-NEXT:    vmovd %xmm0, %r8d
-; AVX2-NEXT:    vpextrq $1, %xmm0, %r9
-; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; AVX2-NEXT:    vmovd %xmm0, %r10d
-; AVX2-NEXT:    vpextrq $1, %xmm0, %r11
-; AVX2-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    xorb (%rsi,%rdx), %al
-; AVX2-NEXT:    xorb (%rsi,%rdi), %al
-; AVX2-NEXT:    xorb (%rsi,%r8), %al
-; AVX2-NEXT:    xorb (%rsi,%r9), %al
-; AVX2-NEXT:    xorb (%rsi,%r10), %al
-; AVX2-NEXT:    xorb (%rsi,%r11), %al
-; AVX2-NEXT:    vzeroupper
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: dense_8x_i32_gather:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpmovzxdq (%rdi), %zmm0 # zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm1
-; AVX512-NEXT:    vmovd %xmm1, %edx
-; AVX512-NEXT:    vpextrq $1, %xmm1, %rdi
-; AVX512-NEXT:    vextracti32x4 $2, %zmm0, %xmm1
-; AVX512-NEXT:    vmovd %xmm1, %r8d
-; AVX512-NEXT:    vpextrq $1, %xmm1, %r9
-; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; AVX512-NEXT:    vmovd %xmm0, %r10d
-; AVX512-NEXT:    vpextrq $1, %xmm0, %r11
-; AVX512-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    xorb (%rsi,%rdx), %al
-; AVX512-NEXT:    xorb (%rsi,%rdi), %al
-; AVX512-NEXT:    xorb (%rsi,%r8), %al
-; AVX512-NEXT:    xorb (%rsi,%r9), %al
-; AVX512-NEXT:    xorb (%rsi,%r10), %al
-; AVX512-NEXT:    xorb (%rsi,%r11), %al
-; AVX512-NEXT:    vzeroupper
-; AVX512-NEXT:    retq
+; X64-LABEL: dense_8x_i32_gather:
+; X64:       # %bb.0:
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    movl 4(%rdi), %ecx
+; X64-NEXT:    movl 12(%rdi), %edx
+; X64-NEXT:    movl 8(%rdi), %r8d
+; X64-NEXT:    movl 20(%rdi), %r9d
+; X64-NEXT:    movl 16(%rdi), %r10d
+; X64-NEXT:    movl 28(%rdi), %r11d
+; X64-NEXT:    movl 24(%rdi), %edi
+; X64-NEXT:    movzbl (%rsi,%rax), %eax
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    xorb (%rsi,%r8), %al
+; X64-NEXT:    xorb (%rsi,%rdx), %al
+; X64-NEXT:    xorb (%rsi,%r10), %al
+; X64-NEXT:    xorb (%rsi,%r9), %al
+; X64-NEXT:    xorb (%rsi,%rdi), %al
+; X64-NEXT:    xorb (%rsi,%r11), %al
+; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: dense_8x_i32_gather:
 ; X86-AVX2:       # %bb.0:
@@ -299,95 +239,41 @@ define i8 @dense_8x_i32_gather(ptr %indices, ptr %data) nounwind {
 }
 
 define i8 @dense_16x_i32_gather(ptr %indices, ptr %data) nounwind "prefer-vector-width"="512" {
-; AVX2-LABEL: dense_16x_i32_gather:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovzxdq 48(%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vpmovzxdq 32(%rdi), %ymm1 # ymm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vpmovzxdq 16(%rdi), %ymm2 # ymm2 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vpmovzxdq (%rdi), %ymm3 # ymm3 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vmovd %xmm3, %eax
-; AVX2-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX2-NEXT:    vpextrq $1, %xmm3, %rcx
-; AVX2-NEXT:    vextracti128 $1, %ymm3, %xmm3
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm3, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm3, %rcx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm2, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm2, %rcx
-; AVX2-NEXT:    vextracti128 $1, %ymm2, %xmm2
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm2, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm2, %rcx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm1, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm1
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm1, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm0, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vmovd %xmm0, %ecx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX2-NEXT:    xorb (%rsi,%rcx), %al
-; AVX2-NEXT:    vzeroupper
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: dense_16x_i32_gather:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpmovzxdq 32(%rdi), %zmm0 # zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; AVX512-NEXT:    vpmovzxdq (%rdi), %zmm1 # zmm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; AVX512-NEXT:    vmovd %xmm1, %eax
-; AVX512-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX512-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX512-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm2, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm2, %rcx
-; AVX512-NEXT:    vextracti32x4 $2, %zmm1, %xmm2
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm2, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm2, %rcx
-; AVX512-NEXT:    vextracti32x4 $3, %zmm1, %xmm1
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm1, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm0, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm1
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm1, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX512-NEXT:    vextracti32x4 $2, %zmm0, %xmm1
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm1, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm1, %rcx
-; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vmovd %xmm0, %ecx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rcx
-; AVX512-NEXT:    xorb (%rsi,%rcx), %al
-; AVX512-NEXT:    vzeroupper
-; AVX512-NEXT:    retq
+; X64-LABEL: dense_16x_i32_gather:
+; X64:       # %bb.0:
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    movzbl (%rsi,%rax), %eax
+; X64-NEXT:    movl 4(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 8(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 12(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 16(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 20(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 24(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 28(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 32(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 36(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 40(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 44(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 48(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 52(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 56(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    movl 60(%rdi), %ecx
+; X64-NEXT:    xorb (%rsi,%rcx), %al
+; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: dense_16x_i32_gather:
 ; X86-AVX2:       # %bb.0:
@@ -506,14 +392,13 @@ define i8 @dense_16x_i32_gather(ptr %indices, ptr %data) nounwind "prefer-vector
 define i8 @mixed_vector_and_scalar_use(ptr %indices, ptr %data, ptr %vec_out) nounwind {
 ; AVX2-LABEL: mixed_vector_and_scalar_use:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovzxdq (%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vpmovzxdq 16(%rdi), %ymm1 # ymm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vmovdqa %ymm1, 32(%rdx)
-; AVX2-NEXT:    vmovdqa %ymm0, (%rdx)
-; AVX2-NEXT:    vmovd %xmm0, %eax
+; AVX2-NEXT:    vpmovzxdq 16(%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; AVX2-NEXT:    vpmovzxdq (%rdi), %ymm1 # ymm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; AVX2-NEXT:    movl (%rdi), %eax
+; AVX2-NEXT:    movl 28(%rdi), %ecx
+; AVX2-NEXT:    vmovdqa %ymm1, (%rdx)
+; AVX2-NEXT:    vmovdqa %ymm0, 32(%rdx)
 ; AVX2-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm0
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rcx
 ; AVX2-NEXT:    xorb (%rsi,%rcx), %al
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
@@ -521,11 +406,10 @@ define i8 @mixed_vector_and_scalar_use(ptr %indices, ptr %data, ptr %vec_out) no
 ; AVX512-LABEL: mixed_vector_and_scalar_use:
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vpmovzxdq (%rdi), %zmm0 # zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
+; AVX512-NEXT:    movl (%rdi), %eax
+; AVX512-NEXT:    movl 28(%rdi), %ecx
 ; AVX512-NEXT:    vmovdqa64 %zmm0, (%rdx)
-; AVX512-NEXT:    vmovd %xmm0, %eax
 ; AVX512-NEXT:    movzbl (%rsi,%rax), %eax
-; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; AVX512-NEXT:    vpextrq $1, %xmm0, %rcx
 ; AVX512-NEXT:    xorb (%rsi,%rcx), %al
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
@@ -562,23 +446,17 @@ define i8 @mixed_vector_and_scalar_use(ptr %indices, ptr %data, ptr %vec_out) no
 define i32 @zext_i16_to_i32_lanes(ptr %indices) nounwind {
 ; X64-LABEL: zext_i16_to_i32_lanes:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpmovzxwd (%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; X64-NEXT:    vpextrd $1, %xmm0, %ecx
-; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-NEXT:    vpextrd $3, %xmm0, %eax
+; X64-NEXT:    movzwl 2(%rdi), %ecx
+; X64-NEXT:    movzwl 14(%rdi), %eax
 ; X64-NEXT:    addl %ecx, %eax
-; X64-NEXT:    vzeroupper
 ; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: zext_i16_to_i32_lanes:
 ; X86-AVX2:       # %bb.0:
 ; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-AVX2-NEXT:    vpmovzxwd (%eax), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; X86-AVX2-NEXT:    vpextrd $1, %xmm0, %ecx
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X86-AVX2-NEXT:    vpextrd $3, %xmm0, %eax
+; X86-AVX2-NEXT:    movzwl 2(%eax), %ecx
+; X86-AVX2-NEXT:    movzwl 14(%eax), %eax
 ; X86-AVX2-NEXT:    addl %ecx, %eax
-; X86-AVX2-NEXT:    vzeroupper
 ; X86-AVX2-NEXT:    retl
   %idx = load <8 x i16>, ptr %indices, align 16
   %wide = zext <8 x i16> %idx to <8 x i32>
@@ -591,8 +469,7 @@ define i32 @zext_i16_to_i32_lanes(ptr %indices) nounwind {
 define i64 @non_gep_gpr_use(ptr %p, i64 %a) nounwind {
 ; X64-LABEL: non_gep_gpr_use:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpmovzxdq 24(%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
-; X64-NEXT:    vpextrq $1, %xmm0, %rax
+; X64-NEXT:    movl 28(%rdi), %eax
 ; X64-NEXT:    addq %rsi, %rax
 ; X64-NEXT:    retq
 ;
@@ -615,8 +492,7 @@ define i64 @non_gep_gpr_use(ptr %p, i64 %a) nounwind {
 define double @bitcast_to_fp_lane0(ptr %p) nounwind {
 ; X64-LABEL: bitcast_to_fp_lane0:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpmovzxdq (%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
-; X64-NEXT:    vmovd %xmm0, %eax
+; X64-NEXT:    movl (%rdi), %eax
 ; X64-NEXT:    vmovq %rax, %xmm0
 ; X64-NEXT:    retq
 ;
@@ -743,19 +619,19 @@ define <2 x i64> @likely_used_as_vector_insert(ptr %p, <2 x i64> %dst, ptr %vout
 define i32 @nontemporal_zext_v4i8_i32(ptr %p, ptr %out) nounwind {
 ; X64-LABEL: nontemporal_zext_v4i8_i32:
 ; X64:       # %bb.0:
+; X64-NEXT:    movzbl 2(%rdi), %eax
 ; X64-NEXT:    vpmovzxbd (%rdi), %xmm0 # xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
 ; X64-NEXT:    vmovdqa %xmm0, (%rsi)
-; X64-NEXT:    vpextrd $2, %xmm0, %eax
 ; X64-NEXT:    incl %eax
 ; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: nontemporal_zext_v4i8_i32:
 ; X86-AVX2:       # %bb.0:
-; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-AVX2-NEXT:    vpmovzxbd (%ecx), %xmm0 # xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
-; X86-AVX2-NEXT:    vmovdqa %xmm0, (%eax)
-; X86-AVX2-NEXT:    vpextrd $2, %xmm0, %eax
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-AVX2-NEXT:    movzbl 2(%edx), %eax
+; X86-AVX2-NEXT:    vpmovzxbd (%edx), %xmm0 # xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X86-AVX2-NEXT:    vmovdqa %xmm0, (%ecx)
 ; X86-AVX2-NEXT:    incl %eax
 ; X86-AVX2-NEXT:    retl
   %ld = load <4 x i8>, ptr %p, align 4, !nontemporal !0
@@ -769,19 +645,19 @@ define i32 @nontemporal_zext_v4i8_i32(ptr %p, ptr %out) nounwind {
 define i32 @nontemporal_zext_v4i8_align1_i32(ptr %p, ptr %out) nounwind {
 ; X64-LABEL: nontemporal_zext_v4i8_align1_i32:
 ; X64:       # %bb.0:
+; X64-NEXT:    movzbl 2(%rdi), %eax
 ; X64-NEXT:    vpmovzxbd (%rdi), %xmm0 # xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
 ; X64-NEXT:    vmovdqa %xmm0, (%rsi)
-; X64-NEXT:    vpextrd $2, %xmm0, %eax
 ; X64-NEXT:    incl %eax
 ; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: nontemporal_zext_v4i8_align1_i32:
 ; X86-AVX2:       # %bb.0:
-; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-AVX2-NEXT:    vpmovzxbd (%ecx), %xmm0 # xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
-; X86-AVX2-NEXT:    vmovdqa %xmm0, (%eax)
-; X86-AVX2-NEXT:    vpextrd $2, %xmm0, %eax
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-AVX2-NEXT:    movzbl 2(%edx), %eax
+; X86-AVX2-NEXT:    vpmovzxbd (%edx), %xmm0 # xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X86-AVX2-NEXT:    vmovdqa %xmm0, (%ecx)
 ; X86-AVX2-NEXT:    incl %eax
 ; X86-AVX2-NEXT:    retl
   %ld = load <4 x i8>, ptr %p, align 1, !nontemporal !0
@@ -796,21 +672,19 @@ define i32 @nontemporal_zext_v8i16_i32(ptr %p, ptr %out) nounwind {
 ; X64-LABEL: nontemporal_zext_v8i16_i32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    vpmovzxwd (%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
+; X64-NEXT:    movzwl 10(%rdi), %eax
 ; X64-NEXT:    vmovdqa %ymm0, (%rsi)
-; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-NEXT:    vpextrd $1, %xmm0, %eax
 ; X64-NEXT:    incl %eax
 ; X64-NEXT:    vzeroupper
 ; X64-NEXT:    retq
 ;
 ; X86-AVX2-LABEL: nontemporal_zext_v8i16_i32:
 ; X86-AVX2:       # %bb.0:
-; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-AVX2-NEXT:    vpmovzxwd (%ecx), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; X86-AVX2-NEXT:    vmovdqa %ymm0, (%eax)
-; X86-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X86-AVX2-NEXT:    vpextrd $1, %xmm0, %eax
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX2-NEXT:    vpmovzxwd (%eax), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
+; X86-AVX2-NEXT:    movzwl 10(%eax), %eax
+; X86-AVX2-NEXT:    vmovdqa %ymm0, (%ecx)
 ; X86-AVX2-NEXT:    incl %eax
 ; X86-AVX2-NEXT:    vzeroupper
 ; X86-AVX2-NEXT:    retl
@@ -826,9 +700,8 @@ define i64 @range_metadata_extload(ptr %p, ptr %out) nounwind {
 ; X64-LABEL: range_metadata_extload:
 ; X64:       # %bb.0:
 ; X64-NEXT:    vpmovzxdq (%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X64-NEXT:    movl 12(%rdi), %eax
 ; X64-NEXT:    vmovdqa %ymm0, (%rsi)
-; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-NEXT:    vpextrq $1, %xmm0, %rax
 ; X64-NEXT:    vzeroupper
 ; X64-NEXT:    retq
 ;
