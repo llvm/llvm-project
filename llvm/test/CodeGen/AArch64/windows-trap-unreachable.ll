@@ -9,6 +9,8 @@
 ; RUN: llc -mtriple=aarch64-linux-gnu < %t/noreturn.ll | FileCheck --check-prefix=ELF %s
 ; RUN: llc -mtriple=aarch64-windows-msvc < %t/funclet.ll | FileCheck --check-prefix=FUNCLET %s
 ; RUN: llc -mtriple=aarch64-windows-msvc -trap-unreachable < %t/funclet.ll | FileCheck --check-prefix=FUNCLET %s
+; RUN: llc -mtriple=aarch64-windows-msvc < %t/nested-throw.ll | FileCheck --check-prefix=NESTED %s
+; RUN: llc -mtriple=aarch64-windows-msvc -trap-unreachable < %t/nested-throw.ll | FileCheck --check-prefix=NESTED-TRAP %s
 
 ;--- noreturn.ll
 declare void @abort() noreturn
@@ -91,4 +93,45 @@ catch2:
   unreachable
 ret:
   ret void
+}
+
+;--- nested-throw.ll
+@typeinfo = external global ptr
+declare void @throw(ptr, ptr) noreturn
+declare i32 @__CxxFrameHandler3(...)
+
+; The invoke has exceptional successors and an empty normal continuation.
+; Its return address must stay in the catch funclet, not the next funclet.
+; NESTED-LABEL: "?catch$4@?0?nested@4HA":
+; NESTED:       bl throw
+; NESTED-NEXT:  .Ltmp{{[0-9]+}}:{{.*}}EH_LABEL
+; NESTED:       brk #0x1
+; NESTED-NOT:   .seh_endfunclet
+; NESTED:       .Lfunc_end0:
+; NESTED-TRAP-LABEL: "?catch$4@?0?nested@4HA":
+; NESTED-TRAP:       bl throw
+; NESTED-TRAP-NEXT:  .Ltmp{{[0-9]+}}:{{.*}}EH_LABEL
+; NESTED-TRAP:       brk #0x1
+; NESTED-TRAP-NOT:   brk
+; NESTED-TRAP:       .seh_endfunclet
+define void @nested() personality ptr @__CxxFrameHandler3 {
+entry:
+  %slot = alloca i32
+  invoke void @throw(ptr %slot, ptr @typeinfo)
+          to label %unreachable unwind label %dispatch
+dispatch:
+  %cs = catchswitch within none [label %catch1] unwind label %dispatch2
+catch1:
+  %cp = catchpad within %cs [ptr null, i32 64, ptr null]
+  invoke void @throw(ptr %slot, ptr @typeinfo) [ "funclet"(token %cp) ]
+          to label %unreachable unwind label %dispatch2
+dispatch2:
+  %cs2 = catchswitch within none [label %catch2] unwind to caller
+catch2:
+  %cp2 = catchpad within %cs2 [ptr null, i32 64, ptr null]
+  catchret from %cp2 to label %ret
+ret:
+  ret void
+unreachable:
+  unreachable
 }
