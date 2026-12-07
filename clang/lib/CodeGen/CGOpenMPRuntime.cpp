@@ -6764,6 +6764,19 @@ CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
     MinTeamsValues.assign(Count, Value);
     MaxTeamsValues.assign(Count, Value);
   };
+  auto ExtractNumTeamsExprs = [&](const OMPExecutableDirective &Dir) {
+    auto NumTeamsArray =
+        Dir.getSingleClause<OMPNumTeamsClause>()->getNumTeams();
+    int32_t DefaultMin = MinTeamsValues.empty() ? -1 : MinTeamsValues.front();
+    MinTeamsValues.assign(NumTeamsArray.size(), DefaultMin);
+    MaxTeamsValues.assign(NumTeamsArray.size(), -1);
+    for (const auto [Idx, NumTeams] : llvm::enumerate(NumTeamsArray)) {
+      if (auto Constant = NumTeams->getIntegerConstantExpr(CGF.getContext()))
+        MinTeamsValues[Idx] = MaxTeamsValues[Idx] = Constant->getExtValue();
+      Exprs.push_back(NumTeams);
+    }
+    return Exprs;
+  };
 
   OpenMPDirectiveKind DirectiveKind = D.getDirectiveKind();
   assert(isOpenMPTargetExecutionDirective(DirectiveKind) &&
@@ -6778,20 +6791,8 @@ CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
     if (const auto *NestedDir =
             dyn_cast_or_null<OMPExecutableDirective>(ChildStmt)) {
       if (isOpenMPTeamsDirective(NestedDir->getDirectiveKind())) {
-        if (NestedDir->hasClausesOfKind<OMPNumTeamsClause>()) {
-          auto NumTeamsArray =
-              NestedDir->getSingleClause<OMPNumTeamsClause>()->getNumTeams();
-          SetMinMaxTeamsValues(-1, NumTeamsArray.size());
-          for (const auto [Idx, NumTeams] : llvm::enumerate(NumTeamsArray)) {
-            if (NumTeams->isIntegerConstantExpr(CGF.getContext()))
-              if (auto Constant =
-                      NumTeams->getIntegerConstantExpr(CGF.getContext()))
-                MinTeamsValues[Idx] = MaxTeamsValues[Idx] =
-                    Constant->getExtValue();
-            Exprs.push_back(NumTeams);
-          }
-          return Exprs;
-        }
+        if (NestedDir->hasClausesOfKind<OMPNumTeamsClause>())
+          return ExtractNumTeamsExprs(*NestedDir);
         SetMinMaxTeamsValues(0);
         return Exprs;
       }
@@ -6808,19 +6809,8 @@ CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
   case OMPD_target_teams_distribute_simd:
   case OMPD_target_teams_distribute_parallel_for:
   case OMPD_target_teams_distribute_parallel_for_simd: {
-    if (D.hasClausesOfKind<OMPNumTeamsClause>()) {
-      auto NumTeamsArray =
-          D.getSingleClause<OMPNumTeamsClause>()->getNumTeams();
-      SetMinMaxTeamsValues(-1, NumTeamsArray.size());
-      for (const auto [Idx, NumTeams] : llvm::enumerate(NumTeamsArray)) {
-        if (NumTeams->isIntegerConstantExpr(CGF.getContext()))
-          if (auto Constant =
-                  NumTeams->getIntegerConstantExpr(CGF.getContext()))
-            MinTeamsValues[Idx] = MaxTeamsValues[Idx] = Constant->getExtValue();
-        Exprs.push_back(NumTeams);
-      }
-      return Exprs;
-    }
+    if (D.hasClausesOfKind<OMPNumTeamsClause>())
+      return ExtractNumTeamsExprs(D);
     SetMinMaxTeamsValues(0);
     return Exprs;
   }
@@ -6950,52 +6940,36 @@ void CGOpenMPRuntime::emitNumTeamsForTargetDirective(
     NumTeamsValues.push_back(llvm::ConstantInt::getSigned(CGF.Int32Ty, NT));
 }
 
-/// Merge the thread count upper bound \p Val into \p UpperBound.
+/// Merge the constant thread count bound \p Val into \p UpperBound.
 ///
-/// \p UpperBound is -1 while no thread limiting clause has been seen, 0 once
-/// one has been seen whose value is not known at compile time, and otherwise
-/// the smallest constant bound found so far.
+/// \p UpperBound is 0 when its bound is not known at compile time, and
+/// otherwise holds the smallest constant bound found so far for its dimension.
 ///
 /// Thread limiting clauses compose by taking the minimum, so a constant bound
 /// stays valid whatever the clauses that are not compile time constants
 /// evaluate to. That makes it correct to replace the 0 marker with \p Val, and
 /// necessary to keep a clause from raising a smaller bound found earlier.
-static void mergeThreadCountUpperBound(int32_t &UpperBound, int32_t Val) {
+static void mergeConstantThreadCountBound(int32_t &UpperBound, int32_t Val) {
   UpperBound = UpperBound > 0 ? std::min(UpperBound, Val) : Val;
 }
 
-static void getThreadExprsAndMergeUpperBound(
+/// Merge per-dimension bounds from \p Exprs. An empty \p UpperBounds means no
+/// limiting clause has been seen. Also retain the expressions when requested.
+static void mergeThreadCountBounds(
     CodeGenFunction &CGF, llvm::ArrayRef<const Expr *> Exprs,
     llvm::SmallVectorImpl<int32_t> &UpperBounds,
     llvm::SmallVectorImpl<const Expr *> *ExprsPtr = nullptr) {
   assert(!Exprs.empty() && "Invalid array of expressions.");
-  // All expressions must be constant to have an upperbound.
-  llvm::SmallVector<int32_t> Constants;
-  for (const Expr *E : Exprs)
-    if (E->isIntegerConstantExpr(CGF.getContext()))
-      if (auto Constant = E->getIntegerConstantExpr(CGF.getContext()))
-        Constants.push_back(static_cast<int32_t>(Constant->getZExtValue()));
+  if (UpperBounds.empty())
+    UpperBounds.resize(Exprs.size(), 0);
+  else
+    UpperBounds.truncate(std::min(Exprs.size(), UpperBounds.size()));
 
-  if (Exprs.size() == Constants.size()) {
-    // All expressions are constant.
-    if (UpperBounds.empty()) {
-      // No bounds limiting clause were found before.
-      UpperBounds = Constants;
-    } else {
-      // Bounds were set previously. Truncate dimensions to the minimum and set
-      // the bounds to the minimum value in each dimension.
-      size_t MinSize = std::min(Exprs.size(), UpperBounds.size());
-      UpperBounds.truncate(MinSize);
-      for (size_t I : llvm::seq<size_t>(MinSize))
-        mergeThreadCountUpperBound(UpperBounds[I], Constants[I]);
-    }
-  } else {
-    // Some of the expressions are not constant.
-    if (UpperBounds.empty())
-      UpperBounds.resize(Exprs.size(), 0);
-    else
-      UpperBounds.truncate(Exprs.size());
-  }
+  for (size_t I : llvm::seq<size_t>(UpperBounds.size()))
+    if (auto Constant = Exprs[I]->getIntegerConstantExpr(CGF.getContext()))
+      mergeConstantThreadCountBound(
+          UpperBounds[I], static_cast<int32_t>(Constant->getZExtValue()));
+
   if (ExprsPtr)
     ExprsPtr->assign(Exprs.begin(), Exprs.end());
 }
@@ -7062,7 +7036,7 @@ static void getNumThreads(CodeGenFunction &CGF, const CapturedStmt *CS,
       const auto *NumThreadsClause =
           Dir->getSingleClause<OMPNumThreadsClause>();
       llvm::ArrayRef<const Expr *> NTExprs = NumThreadsClause->getNumThreads();
-      getThreadExprsAndMergeUpperBound(CGF, NTExprs, UpperBounds);
+      mergeThreadCountBounds(CGF, NTExprs, UpperBounds);
       if (UpperBoundsOnly)
         return;
 
@@ -7144,8 +7118,8 @@ CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
       }
     }
     if (ThreadLimitClause)
-      getThreadExprsAndMergeUpperBound(CGF, ThreadLimitClause->getThreadLimit(),
-                                       UpperBounds, ThreadLimitExprs);
+      mergeThreadCountBounds(CGF, ThreadLimitClause->getThreadLimit(),
+                             UpperBounds, ThreadLimitExprs);
     if (const auto *Dir = dyn_cast_or_null<OMPExecutableDirective>(Child)) {
       if (isOpenMPTeamsDirective(Dir->getDirectiveKind()) &&
           !isOpenMPDistributeDirective(Dir->getDirectiveKind())) {
@@ -7180,8 +7154,8 @@ CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
     if (D.hasClausesOfKind<OMPThreadLimitClause>()) {
       CodeGenFunction::RunCleanupsScope ThreadLimitScope(CGF);
       const auto *ThreadLimitClause = D.getSingleClause<OMPThreadLimitClause>();
-      getThreadExprsAndMergeUpperBound(CGF, ThreadLimitClause->getThreadLimit(),
-                                       UpperBounds, ThreadLimitExprs);
+      mergeThreadCountBounds(CGF, ThreadLimitClause->getThreadLimit(),
+                             UpperBounds, ThreadLimitExprs);
     }
     const CapturedStmt *CS = D.getInnermostCapturedStmt();
     getNumThreads(CGF, CS, NTExprs, UpperBounds, UpperBoundsOnly, CondVal);
@@ -7200,8 +7174,8 @@ CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
     if (D.hasClausesOfKind<OMPThreadLimitClause>()) {
       CodeGenFunction::RunCleanupsScope ThreadLimitScope(CGF);
       const auto *ThreadLimitClause = D.getSingleClause<OMPThreadLimitClause>();
-      getThreadExprsAndMergeUpperBound(CGF, ThreadLimitClause->getThreadLimit(),
-                                       UpperBounds, ThreadLimitExprs);
+      mergeThreadCountBounds(CGF, ThreadLimitClause->getThreadLimit(),
+                             UpperBounds, ThreadLimitExprs);
     }
     getNumThreads(CGF, D.getInnermostCapturedStmt(), NTExprs, UpperBounds,
                   UpperBoundsOnly, CondVal);
@@ -7240,14 +7214,14 @@ CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
     if (D.hasClausesOfKind<OMPThreadLimitClause>()) {
       CodeGenFunction::RunCleanupsScope ThreadLimitScope(CGF);
       const auto *ThreadLimitClause = D.getSingleClause<OMPThreadLimitClause>();
-      getThreadExprsAndMergeUpperBound(CGF, ThreadLimitClause->getThreadLimit(),
-                                       UpperBounds, ThreadLimitExprs);
+      mergeThreadCountBounds(CGF, ThreadLimitClause->getThreadLimit(),
+                             UpperBounds, ThreadLimitExprs);
     }
     if (D.hasClausesOfKind<OMPNumThreadsClause>()) {
       CodeGenFunction::RunCleanupsScope NumThreadsScope(CGF);
       const auto *NumThreadsClause = D.getSingleClause<OMPNumThreadsClause>();
-      getThreadExprsAndMergeUpperBound(CGF, NumThreadsClause->getNumThreads(),
-                                       UpperBounds);
+      mergeThreadCountBounds(CGF, NumThreadsClause->getNumThreads(),
+                             UpperBounds);
       NTExprs.assign(NumThreadsClause->getNumThreads().begin(),
                      NumThreadsClause->getNumThreads().end());
     }
@@ -7307,7 +7281,7 @@ void CGOpenMPRuntime::emitNumThreadsForTargetDirective(
   } else {
     // Default to "0" which means runtime choice.
     assert(ThreadLimitValues.empty() &&
-           "Default not applicable with thread limit value");
+           "Default not applicable with thread limit value.");
     NumThreadsValues.push_back(CGF.Builder.getInt32(0));
   }
 
@@ -7320,20 +7294,18 @@ void CGOpenMPRuntime::emitNumThreadsForTargetDirective(
                                                CGF.Builder.getInt32(1));
   }
 
-  // If the thread limit and num teams expression were present, take the
+  // If the thread limit and num threads expressions were present, take the
   // minimum.
   if (!ThreadLimitValues.empty()) {
-    assert(ThreadLimitValues.size() >= NumThreadsValues.size() &&
-           "Invalid num_threads clause.");
-    for (size_t Idx = 0; Idx < NumThreadsValues.size(); ++Idx) {
+    size_t MinSize =
+        std::min(ThreadLimitValues.size(), NumThreadsValues.size());
+    for (size_t Idx : llvm::seq<size_t>(MinSize)) {
       NumThreadsValues[Idx] = CGF.Builder.CreateSelect(
           CGF.Builder.CreateICmpULT(ThreadLimitValues[Idx],
                                     NumThreadsValues[Idx]),
           ThreadLimitValues[Idx], NumThreadsValues[Idx]);
     }
-    if (ThreadLimitValues.size() >= NumThreadsValues.size())
-      NumThreadsValues.resize(ThreadLimitValues.size(),
-                              CGF.Builder.getInt32(1));
+    NumThreadsValues.resize(ThreadLimitValues.size(), CGF.Builder.getInt32(1));
   }
 }
 
