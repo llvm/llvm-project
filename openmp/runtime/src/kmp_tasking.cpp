@@ -5268,6 +5268,8 @@ static kmp_taskgraph_record_t *__kmp_taskgraph_alloc(kmp_int32 gtid,
   new_rec->gtid = gtid;
   new_rec->graph_id = graph_id;
   new_rec->record_map = nullptr;
+  new_rec->alloc_root = nullptr;
+  new_rec->recycled_deps = nullptr;
   new_rec->num_tasks = 0;
   new_rec->nodes_allocated = 0;
   new_rec->next = nullptr;

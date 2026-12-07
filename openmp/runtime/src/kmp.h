@@ -2588,6 +2588,7 @@ struct kmp_depnode_list {
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
 struct kmp_taskgraph_node;
+struct kmp_taskgraph_region;
 struct kmp_taskgraph_record;
 #endif
 
@@ -2661,6 +2662,29 @@ typedef enum kmp_taskgraph_status {
   KMP_TDG_READY = 2
 } kmp_taskgraph_status_t;
 
+enum kmp_taskgraph_mark {
+  TASKGRAPH_UNMARKED,
+  TASKGRAPH_TEMP_MARK,
+  TASKGRAPH_PERMANENT_MARK,
+  TASKGRAPH_COMBINED,
+  TASKGRAPH_DELETED
+};
+
+typedef struct kmp_taskgraph_region_dep {
+  struct kmp_taskgraph_region *region;
+  struct kmp_taskgraph_region_dep *next;
+} kmp_taskgraph_region_dep_t;
+
+enum kmp_taskgraph_region_type {
+  TASKGRAPH_REGION_ENTRY,
+  TASKGRAPH_REGION_EXIT,
+  TASKGRAPH_REGION_NODE,
+  TASKGRAPH_REGION_WAIT,
+  TASKGRAPH_REGION_PARALLEL,
+  TASKGRAPH_REGION_SEQUENTIAL,
+  TASKGRAPH_REGION_IRREDUCIBLE
+};
+
 typedef struct kmp_taskgraph_node {
   kmp_task_t *task;
   bool taskloop_task;
@@ -2675,6 +2699,47 @@ typedef struct kmp_taskgraph_node {
   kmp_int32 cfg_successor;
 } kmp_taskgraph_node_t;
 
+typedef struct kmp_taskgraph_region {
+  struct kmp_taskgraph_record *owner = nullptr;
+  // Initially, the lexical "next" region (which doesn't have to be a
+  // successor). Subsequently, a pointer to the next item in the worklist.
+  struct kmp_taskgraph_region *next = nullptr;
+  // The parent taskgraph for this one.  Initially nullptr.
+  struct kmp_taskgraph_region *parent = nullptr;
+  kmp_taskgraph_region_dep_t *successors = nullptr;
+  kmp_taskgraph_region_dep_t *predecessors = nullptr;
+  // The next allocated block.
+  struct kmp_taskgraph_region *alloc_chain;
+  enum kmp_taskgraph_region_type type;
+  enum kmp_taskgraph_mark mark = TASKGRAPH_UNMARKED;
+  kmp_int32 timestamp = 0;
+  kmp_int32 level = -1;
+  union {
+    struct {
+      kmp_taskgraph_node_t *node;
+    } task;
+    struct {
+      struct kmp_taskgraph_region **children;
+      kmp_int32 num_children;
+    } inner;
+  };
+  // NODE/WAIT region.
+  kmp_taskgraph_region(struct kmp_taskgraph_record *taskgraph,
+                       struct kmp_taskgraph_region **&alloc_chain,
+                       kmp_taskgraph_node_t *node,
+                       struct kmp_taskgraph_region *parent);
+  // PARALLEL, SEQUENTIAL, etc. with trailing children.
+  kmp_taskgraph_region(struct kmp_taskgraph_record *taskgraph,
+                       struct kmp_taskgraph_region **&alloc_chain,
+                       enum kmp_taskgraph_region_type type, kmp_int32 num_nodes,
+                       struct kmp_taskgraph_region *parent);
+  // Fixed size allocation for leaf nodes.
+  static void *operator new(size_t size, kmp_info_p *thread);
+  // Variable sized allocation for nodes with trailing children.
+  static void *operator new(size_t size, kmp_info_p *thread,
+                            kmp_int32 num_nodes);
+} kmp_taskgraph_region_t;
+
 typedef struct kmp_taskgraph_record {
   std::atomic<kmp_taskgraph_status_t> status = KMP_TDG_NONE;
   kmp_int32 gtid = 0;
@@ -2688,6 +2753,9 @@ typedef struct kmp_taskgraph_record {
   kmp_taskgraph_node_t *record_map = nullptr;
   kmp_int32 num_tasks = 0;
   kmp_int32 nodes_allocated = 0;
+  kmp_taskgraph_region_t *root = nullptr;
+  kmp_taskgraph_region_t *alloc_root = nullptr;
+  kmp_taskgraph_region_dep_t *recycled_deps = nullptr;
   // We need a taskgroup structure to keep track of recorded tasks.  This is
   // set to TRUE if the user requested "nogroup" on the taskgraph directive
   // (then we can avoid blocking at the end of the taskgraph region on replay,

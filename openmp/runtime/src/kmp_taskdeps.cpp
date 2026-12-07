@@ -20,6 +20,12 @@
 #include "ompt-specific.h"
 #endif
 
+#if OMP_TASKGRAPH_EXPERIMENTAL
+#include <cstdlib>
+#include <algorithm>
+#include <cinttypes>
+#endif
+
 // TODO: Improve memory allocation? keep a list of pre-allocated structures?
 // allocate in blocks? re-use list finished list entries?
 // TODO: don't use atomic ref counters for stack-allocated nodes.
@@ -31,6 +37,14 @@
 
 #ifdef KMP_SUPPORT_GRAPH_OUTPUT
 static std::atomic<kmp_int32> kmp_node_id_seed = 0;
+#endif
+
+#undef DEBUG_TASKGRAPH
+
+#ifdef DEBUG_TASKGRAPH
+#define TGDBG(ARGS...) fprintf(stderr, ARGS)
+#else
+#define TGDBG(ARGS...)
 #endif
 
 static void __kmp_init_node(kmp_depnode_t *node, bool on_stack) {
@@ -324,6 +338,71 @@ static inline kmp_int32 __kmp_depnode_link_successor(kmp_int32 gtid,
   return npredecessors;
 }
 
+#if OMP_TASKGRAPH_EXPERIMENTAL
+static kmp_taskgraph_region_dep_t *__kmp_region_deplist_add(
+    kmp_info_t *thread, kmp_taskgraph_region_dep_t **recycled_deps,
+    kmp_taskgraph_region_t *region, kmp_taskgraph_region_dep_t *list) {
+  kmp_taskgraph_region_dep_t *head;
+  if (*recycled_deps) {
+    head = *recycled_deps;
+    *recycled_deps = (*recycled_deps)->next;
+  } else
+    head = (kmp_taskgraph_region_dep_t *)__kmp_fast_allocate(
+        thread, sizeof(kmp_taskgraph_region_dep_t));
+  head->region = region;
+  head->next = list;
+  return head;
+}
+
+static bool __kmp_region_deplist_contains(kmp_taskgraph_region_dep_t *list,
+                                          kmp_taskgraph_region_t *region) {
+  for (; list; list = list->next)
+    if (list->region == region)
+      return true;
+  return false;
+}
+
+static kmp_depnode_t *__kmp_find_in_depnode_list(kmp_depnode_t *node,
+                                                 kmp_depnode_list_t *list) {
+  for (; list; list = list->next)
+    if (list->node == node)
+      return list->node;
+  return nullptr;
+}
+
+static kmp_int32 __kmp_taskgraph_add_dep(kmp_info_t *thread,
+                                         kmp_depnode_t *node,
+                                         kmp_depnode_list_t *plist) {
+  kmp_int32 npredecessors = 0;
+  for (; plist; plist = plist->next) {
+    kmp_depnode_t *dep = plist->node;
+    if (!dep->dn.successors ||
+        !__kmp_find_in_depnode_list(node, dep->dn.successors)) {
+      dep->dn.successors =
+          __kmp_add_node<false>(thread, dep->dn.successors, node);
+      npredecessors++;
+    }
+  }
+  return npredecessors;
+}
+
+static kmp_int32 __kmp_taskgraph_add_dep(kmp_info_t *thread,
+                                         kmp_depnode_t *source,
+                                         kmp_depnode_t *sink) {
+  if (!sink)
+    return 0;
+  kmp_int32 npredecessors = 0;
+  if (!sink->dn.successors || sink->dn.successors->node != source) {
+    if (!__kmp_find_in_depnode_list(source, sink->dn.successors)) {
+      sink->dn.successors =
+          __kmp_add_node<false>(thread, sink->dn.successors, source);
+      npredecessors++;
+    }
+  }
+  return npredecessors;
+}
+#endif
+
 template <typename T>
 static inline kmp_int32
 __kmp_process_dep_all(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t *h,
@@ -533,6 +612,38 @@ void normal_deps::mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
   node->dn.mtx_num_locks++;
 }
 
+#if OMP_TASKGRAPH_EXPERIMENTAL
+struct taskgraph_deps {
+  static constexpr char name[] = "taskgraph";
+  static constexpr bool rc = false;
+  static kmp_int32 link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                  kmp_task_t *task, kmp_depnode_t *source,
+                                  kmp_depnode_t *sink);
+  static kmp_int32 link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                  kmp_task_t *task, kmp_depnode_t *node,
+                                  kmp_depnode_list_t *plist);
+  static kmp_depnode_t *ref(kmp_depnode_t *node) { return node; }
+  static void deref(kmp_info_t *thread, kmp_depnode_t *node) {}
+  // Mutually exclusive sets are not recorded yet.
+  static void mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
+                        kmp_depnode_t *node) {}
+};
+
+kmp_int32 taskgraph_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                         kmp_task_t *task,
+                                         kmp_depnode_t *source,
+                                         kmp_depnode_t *sink) {
+  return __kmp_taskgraph_add_dep(thread, source, sink);
+}
+
+kmp_int32 taskgraph_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                         kmp_task_t *task, kmp_depnode_t *node,
+                                         kmp_depnode_list_t *plist) {
+  return __kmp_taskgraph_add_dep(thread, node, plist);
+}
+
+#endif
+
 /// Search for aliased (same base address) dependencies in \c dep_list, and
 /// nullify duplicates.  Return TRUE if we have an 'all' dependency, FALSE
 /// otherwise.  Return number of mutex dependencies in *N_MTXS.
@@ -579,19 +690,256 @@ static bool __kmp_filter_aliased_deps(kmp_int32 ndeps,
 }
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
-/// Mark a recorded taskgraph ready.
+static kmp_int32
+__kmp_taskgraph_topological_order(kmp_taskgraph_region_t *region,
+                                  kmp_taskgraph_region_t **order_out,
+                                  kmp_int32 *outidx) {
+  if (region->mark == TASKGRAPH_PERMANENT_MARK)
+    return region->level;
+
+  KMP_ASSERT(region->mark != TASKGRAPH_TEMP_MARK);
+
+  region->mark = TASKGRAPH_TEMP_MARK;
+
+  kmp_int32 max_level = -1;
+  for (kmp_taskgraph_region_dep_t *s = region->predecessors; s; s = s->next) {
+    kmp_int32 pred_level =
+        __kmp_taskgraph_topological_order(s->region, order_out, outidx);
+    max_level = pred_level > max_level ? pred_level : max_level;
+  }
+
+  region->level = max_level + 1;
+  region->mark = TASKGRAPH_PERMANENT_MARK;
+  order_out[(*outidx)++] = region;
+
+  return region->level;
+}
+
+static kmp_int32 __kmp_region_deplist_len(kmp_taskgraph_region_dep_t *list) {
+  kmp_int32 len = 0;
+  for (; list; list = list->next)
+    ++len;
+  return len;
+}
+
+static void __kmp_region_deplist_free(kmp_info_t *thread,
+                                      kmp_taskgraph_region_dep_t *list) {
+  while (list) {
+    kmp_taskgraph_region_dep_t *next = list->next;
+    __kmp_fast_free(thread, list);
+    list = next;
+  }
+}
+
+/// Build the dependence graph of a recorded taskgraph, and mark the taskgraph
+/// ready.
 //
-// The recorded tasks are not analysed yet, so all there is to do is release
-// the dependence lists the analysis will consume.
+// Each recorded task or taskwait becomes a region, with a list of the regions
+// it depends on and a list of those that depend on it.  Nothing uses the graph
+// yet, so it is freed again once it has been built.
 
 kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
                                 kmp_taskdata_t *current_taskdata,
                                 kmp_taskgraph_record_t *taskgraph) {
-  kmp_info_t *thread = __kmp_threads[gtid];
+  kmp_int32 numnodes = taskgraph->num_tasks;
+  kmp_int32 numregions = numnodes + 2;
   kmp_taskgraph_node_t *nodes = taskgraph->record_map;
+  kmp_info_t *thread = __kmp_threads[gtid];
+  bool dep_barrier = false;
 
-  for (kmp_int32 i = 0; i < taskgraph->num_tasks; i++)
+  // An empty taskgraph isn't useful and causes analysis problems below, so
+  // catch it early.
+  if (numnodes == 0) {
+    taskgraph->root = nullptr;
+    taskgraph->alloc_root = nullptr;
+    KMP_ATOMIC_ST_REL(&taskgraph->status, KMP_TDG_READY);
+    return 0;
+  }
+
+  kmp_dephash_t *hash = __kmp_dephash_create(thread, current_taskdata);
+
+  // We need to take special care to align the all_depnodes array to the cache
+  // line size, because kmp_depnode_t is marked as 64-byte aligned and
+  // otherwise the compiler might generate faulting memory accesses based on
+  // that alignment assumption.
+  size_t all_depnodes_size = numregions * sizeof(kmp_depnode_t);
+  // The maximum amount of padding we need is CACHE_LINE - 1 bytes.
+  all_depnodes_size = all_depnodes_size + CACHE_LINE - 1;
+  char *all_depnodes_misaligned =
+      (char *)__kmp_thread_malloc(thread, all_depnodes_size);
+  kmp_depnode_t *all_depnodes =
+      (kmp_depnode_t *)((((intptr_t)all_depnodes_misaligned) + CACHE_LINE - 1) &
+                        ~(CACHE_LINE - 1));
+
+  for (kmp_int32 i = 0; i < numnodes; i++) {
+    int n_mtxs = 0;
+    bool dep_all;
+
+    dep_all = __kmp_filter_aliased_deps(nodes[i].ndeps, nodes[i].dep_list,
+                                        nodes[i].task, &n_mtxs);
+    kmp_depnode_t *node = &all_depnodes[i];
+    __kmp_init_node(node, /*on_stack=*/false);
+    node->dn.task = nodes[i].task;
+    dep_barrier = !nodes[i].task && nodes[i].taskloop_task;
+    if (!dep_all) {
+      __kmp_process_deps<taskgraph_deps>(gtid, node, &hash, dep_barrier,
+                                         nodes[i].ndeps, nodes[i].dep_list,
+                                         nodes[i].task);
+    } else {
+      __kmp_process_dep_all<taskgraph_deps>(gtid, node, hash, dep_barrier,
+                                            nodes[i].task);
+    }
+  }
+
+  kmp_taskgraph_region_t **order_out = (kmp_taskgraph_region_t **)KMP_ALLOCA(
+      numregions * sizeof(kmp_taskgraph_region_t *));
+  kmp_int32 outidx = 0;
+
+  kmp_taskgraph_region_t *initial_regions =
+      (kmp_taskgraph_region_t *)__kmp_fast_allocate(
+          thread, sizeof(kmp_taskgraph_region_t) * numregions);
+  memset(initial_regions, 0, sizeof(kmp_taskgraph_region_t) * numregions);
+
+  kmp_taskgraph_region_t *cfg_barrier = nullptr;
+
+  for (kmp_int32 i = 0; i < numnodes; i++) {
+    initial_regions[i].type =
+        nodes[i].task ? TASKGRAPH_REGION_NODE : TASKGRAPH_REGION_WAIT;
+    initial_regions[i].task.node = &nodes[i];
+    initial_regions[i].parent = nullptr;
+    if (i < numnodes - 1) {
+      initial_regions[i].next = &initial_regions[i + 1];
+    } else {
+      initial_regions[i].next = nullptr;
+    }
+    kmp_depnode_t *depnode = &all_depnodes[i];
+    for (kmp_depnode_list_t *succ = depnode->dn.successors; succ;
+         succ = succ->next) {
+      kmp_int32 succ_idx = succ->node - all_depnodes;
+      kmp_taskgraph_region_t *tg_succ = &initial_regions[succ_idx];
+      tg_succ->predecessors =
+          __kmp_region_deplist_add(thread, &taskgraph->recycled_deps,
+                                   &initial_regions[i], tg_succ->predecessors);
+      initial_regions[i].successors =
+          __kmp_region_deplist_add(thread, &taskgraph->recycled_deps, tg_succ,
+                                   initial_regions[i].successors);
+    }
+    // Handle control flow dependencies.  If a node (e.g. a taskloop task) has a
+    // wait after it corresponding to the end of an implicit taskgroup, join the
+    // task to the wait.  The wait then becomes a barrier; any tasks after it
+    // will depend on the barrier.
+    if (nodes[i].cfg_successor != -1) {
+      kmp_int32 cfg_succ = nodes[i].cfg_successor;
+      initial_regions[i].successors = __kmp_region_deplist_add(
+          thread, &taskgraph->recycled_deps, &initial_regions[cfg_succ],
+          initial_regions[i].successors);
+      initial_regions[cfg_succ].predecessors = __kmp_region_deplist_add(
+          thread, &taskgraph->recycled_deps, &initial_regions[i],
+          initial_regions[cfg_succ].predecessors);
+    }
+    // Check for the TASKGRAPH_REGION_WAIT inserted after a taskloop.
+    bool is_taskgroup_marker = nodes[i].taskloop_task && !nodes[i].task;
+    // Avoid inserting duplicate edges.
+    if (cfg_barrier && !is_taskgroup_marker &&
+        !__kmp_region_deplist_contains(initial_regions[i].predecessors,
+                                       cfg_barrier)) {
+      cfg_barrier->successors = __kmp_region_deplist_add(
+          thread, &taskgraph->recycled_deps, &initial_regions[i],
+          cfg_barrier->successors);
+      initial_regions[i].predecessors = __kmp_region_deplist_add(
+          thread, &taskgraph->recycled_deps, cfg_barrier,
+          initial_regions[i].predecessors);
+    }
+    // If we find a post-taskloop WAIT or an undeferred task, record it as a
+    // barrier.
+    if (is_taskgroup_marker || nodes[i].undeferred)
+      cfg_barrier = &initial_regions[i];
+  }
+
+  __kmp_dephash_free<false>(thread, hash);
+
+  // We don't use the runtime refcounting mechanism for these depnodes, so
+  // free them explicitly here.
+  for (kmp_int32 i = 0; i < numnodes; i++) {
+    kmp_depnode_list_t *succ = all_depnodes[i].dn.successors;
+    while (succ) {
+      kmp_depnode_list_t *next = succ->next;
+      __kmp_fast_free(thread, succ);
+      succ = next;
+    }
+    all_depnodes[i].dn.successors = nullptr;
+  }
+
+  __kmp_thread_free(thread, all_depnodes_misaligned);
+
+  // We're done with the dep_list now.
+  for (kmp_int32 i = 0; i < numnodes; i++)
     __kmp_thread_free(thread, nodes[i].dep_list);
+
+  // Use these indices for the virtual entry and exit regions
+  kmp_int32 entryregion = numnodes, exitregion = numnodes + 1;
+
+  // Set entry/exit node types, and add to worklist
+  initial_regions[entryregion].type = TASKGRAPH_REGION_ENTRY;
+  initial_regions[entryregion].next = &initial_regions[0];
+  initial_regions[exitregion].type = TASKGRAPH_REGION_EXIT;
+  initial_regions[numnodes - 1].next = &initial_regions[exitregion];
+
+  // Join entry and exit nodes up to the graph
+  for (kmp_int32 i = 0; i < numnodes; i++) {
+    kmp_taskgraph_region_t *region = &initial_regions[i];
+    kmp_int32 npreds = __kmp_region_deplist_len(region->predecessors);
+    kmp_int32 nsuccs = __kmp_region_deplist_len(region->successors);
+    if (npreds == 0) {
+      initial_regions[entryregion].successors =
+          __kmp_region_deplist_add(thread, &taskgraph->recycled_deps, region,
+                                   initial_regions[entryregion].successors);
+      region->predecessors = __kmp_region_deplist_add(
+          thread, &taskgraph->recycled_deps, &initial_regions[entryregion],
+          region->predecessors);
+    }
+    if (nsuccs == 0) {
+      initial_regions[exitregion].predecessors =
+          __kmp_region_deplist_add(thread, &taskgraph->recycled_deps, region,
+                                   initial_regions[exitregion].predecessors);
+      region->successors = __kmp_region_deplist_add(
+          thread, &taskgraph->recycled_deps, &initial_regions[exitregion],
+          region->successors);
+    }
+    region->owner = taskgraph;
+  }
+
+  kmp_int32 max_level = -1;
+
+  for (kmp_int32 i = 0; i < numregions; i++)
+    initial_regions[i].timestamp = i;
+
+  for (kmp_int32 i = 0; i < numregions; i++) {
+    if (initial_regions[i].mark == TASKGRAPH_UNMARKED) {
+      kmp_int32 level = __kmp_taskgraph_topological_order(&initial_regions[i],
+                                                          order_out, &outidx);
+      max_level = level > max_level ? level : max_level;
+    }
+  }
+
+  KMP_ASSERT(outidx == numregions);
+
+#ifdef DEBUG_TASKGRAPH
+  fprintf(stderr, "topological order (max level: %d):\n", max_level);
+
+  for (kmp_int32 i = 0; i < outidx; i++) {
+    fprintf(stderr, "node %d (region %p), level %d\n", order_out[i]->timestamp,
+            order_out[i], order_out[i]->level);
+  }
+#endif
+
+  for (kmp_int32 i = 0; i < numregions; i++) {
+    __kmp_region_deplist_free(thread, initial_regions[i].predecessors);
+    __kmp_region_deplist_free(thread, initial_regions[i].successors);
+  }
+  __kmp_fast_free(thread, initial_regions);
+  taskgraph->root = nullptr;
+  taskgraph->alloc_root = nullptr;
 
   KMP_ATOMIC_ST_REL(&taskgraph->status, KMP_TDG_READY);
 
