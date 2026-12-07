@@ -65,7 +65,8 @@ EmptyLow varargs_empty_low(int count, ...) {
 // OGCG:    %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 16
 // LLVMCIR: %[[GP64:.+]] = zext i32 %[[GP]] to i64
 // LLVMCIR: %[[SLOT:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
-// OGCG:    %[[SLOT:.+]] = getelementptr i8, ptr %[[RSA]], i64 %{{[0-9]+}}
+// OGCG:    %[[GP64:.+]] = sext i32 %[[GP]] to i64
+// OGCG:    %[[SLOT:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
 // LLVM:   %[[VAL:.+]] = load i64, ptr %[[SLOT]], align 8
 // LLVM:   %[[DST:.+]] = getelementptr i8, ptr %[[TEMP:.+]], i{{32|64}} 8
 // LLVM:   store i64 %[[VAL]], ptr %[[DST]], align 8

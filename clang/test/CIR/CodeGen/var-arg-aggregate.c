@@ -357,8 +357,10 @@ struct RevMixed varargs_aggregate_mixed_pair_rev(int count, ...) {
 // LLVMCIR: %[[HI_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // LLVMCIR: %[[HI_VAL:.+]] = load double, ptr %[[HI_ADDR]], align 8
 // LLVMCIR: store double %[[HI_VAL]], ptr %{{.+}}, align 8
-// OGCG:    %[[LO_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %{{[0-9]+}}
-// OGCG:    %[[HI_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %{{[0-9]+}}
+// OGCG:    %[[GP64:.+]] = sext i32 %[[GP_OFFSET]] to i64
+// OGCG:    %[[LO_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
+// OGCG:    %[[FP64:.+]] = sext i32 %[[FP_OFFSET]] to i64
+// OGCG:    %[[HI_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // OGCG:    %[[LO_VAL:.+]] = load i64, ptr %[[LO_ADDR]], align 8
 // OGCG:    store i64 %[[LO_VAL]], ptr %{{.+}}, align 8
 // OGCG:    %[[HI_VAL:.+]] = load double, ptr %[[HI_ADDR]], align 8

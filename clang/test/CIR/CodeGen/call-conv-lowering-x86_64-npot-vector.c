@@ -3,17 +3,17 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx -fclangir -emit-cir %s -o %t-avx.cir
 // RUN: FileCheck --check-prefixes=CIR,CIR-AVX --input-file=%t-avx.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR,NOAVX,NOAVX512 --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,NOAVX,NOAVX512 --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG,NOAVX,NOAVX512 --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,NOAVX,NOAVX512 --input-file=%t.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx -fclangir -emit-llvm %s -o %t-cir-avx.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR,AVX,NOAVX512 --input-file=%t-cir-avx.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,NOAVX512 --input-file=%t-cir-avx.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx -emit-llvm %s -o %t-avx.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG,AVX,NOAVX512 --input-file=%t-avx.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,NOAVX512 --input-file=%t-avx.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx512f -fclangir -emit-llvm %s -o %t-cir-avx512.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR,AVX,AVX512 --input-file=%t-cir-avx512.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,AVX512 --input-file=%t-cir-avx512.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx512f -emit-llvm %s -o %t-avx512.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG,AVX,AVX512 --input-file=%t-avx512.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,AVX512 --input-file=%t-avx512.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -menable-no-nans -menable-no-infs -fclangir -emit-llvm %s -o %t-cir-finite.ll
 // RUN: FileCheck --check-prefix=FINITE --input-file=%t-cir-finite.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -menable-no-nans -menable-no-infs -emit-llvm %s -o %t-finite.ll
@@ -260,8 +260,7 @@ f5 va_f5(int n, ...) {
 // CIR-NEXT: cir.ptr_stride %{{[0-9]+}}, %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // LLVM-LABEL: define dso_local <5 x float> @va_f5(
 // LLVM: call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
-// LLVMCIR: getelementptr i8, ptr %{{.+}}, i64 32
-// OGCG: getelementptr i8, ptr %{{.+}}, i64 32
+// LLVM: getelementptr i8, ptr %{{.+}}, i64 32
 
 s7 va_s7(int n, ...) {
   __builtin_va_list ap;
@@ -276,8 +275,7 @@ s7 va_s7(int n, ...) {
 // LLVM: icmp ule i32 %{{.+}}, 160
 // LLVM: add i32 %{{.+}}, 16
 // LLVM: call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -16)
-// LLVMCIR: getelementptr i8, ptr %{{.+}}, i64 16
-// OGCG: getelementptr i8, ptr %{{.+}}, i64 16
+// LLVM: getelementptr i8, ptr %{{.+}}, i64 16
 // LLVM: load <7 x i16>, ptr %{{.+}}, align 16
 
 // Pointer subtraction divides by the 16- and 4-byte alloc sizes.

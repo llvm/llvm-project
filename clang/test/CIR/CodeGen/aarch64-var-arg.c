@@ -60,9 +60,8 @@ int va_int(int count, ...) {
 // LLVM:   %{{.*}} = icmp sle i32 %[[NEW_OFFS]], 0
 // LLVM:   %[[GR_TOP_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 8
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %[[GR_TOP_P]], align 8
-// LLVMCIR: %[[GR_OFFS_EXT:.*]] = sext i32 %[[GR_OFFS]] to i64
-// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i64 %[[GR_OFFS_EXT]]
-// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i64 %{{[0-9]+}}
+// LLVM:   %[[GR_OFFS_EXT:.*]] = sext i32 %[[GR_OFFS]] to i64
+// LLVM:   %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i64 %[[GR_OFFS_EXT]]
 // LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
 // LLVM:  %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
@@ -220,9 +219,8 @@ struct Align16 va_align16(int count, ...) {
 // LLVM:   %[[ALIGNED:.*]] = and i32 %[[BUMPED]], -16
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[ALIGNED]], 16
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %{{.*}}, align 8
-// LLVMCIR: %[[ALIGNED_EXT:.*]] = sext i32 %[[ALIGNED]] to i64
-// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %[[ALIGNED_EXT]]
-// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %{{[0-9]+}}
+// LLVM:   %[[ALIGNED_EXT:.*]] = sext i32 %[[ALIGNED]] to i64
+// LLVM:   %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %[[ALIGNED_EXT]]
 // LLVM:   %[[STACK_ALIGNED:.*]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.*}}, i64 -16)
 // LLVM:   getelementptr inbounds i8, ptr %[[STACK_ALIGNED]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK_ALIGNED]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]

@@ -973,7 +973,8 @@ void foo33(__builtin_va_list a) {
 // OGCG: [[VA_ARG_IN_REG]]:
 // OGCG:  %[[REG_SAVE_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_A]], i64 16
 // OGCG:  %[[REG_SAVE:.*]] = load ptr, ptr %[[REG_SAVE_PTR]], align 8
-// OGCG:  %[[VA_ADDR:..*]] = getelementptr i8, ptr %[[REG_SAVE]], i64 %{{[0-9]+}}
+// OGCG:  %[[GP_OFFSET_EXT:.*]] = sext i32 %[[GP_OFFSET]] to i64
+// OGCG:  %[[VA_ADDR:..*]] = getelementptr i8, ptr %[[REG_SAVE]], i64 %[[GP_OFFSET_EXT]]
 // OGCG:  %[[GP_OFFSET_NEXT:.*]] = add i32 %[[GP_OFFSET]], 16
 // OGCG:  store i32 %[[GP_OFFSET_NEXT]], ptr %[[GP_OFFSET_PTR]], align 4
 // OGCG:  br label %[[VA_ARG_END:.*]]
