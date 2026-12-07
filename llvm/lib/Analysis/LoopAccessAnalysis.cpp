@@ -2299,6 +2299,7 @@ static void splitClass(MemoryDepChecker::DepCandidates &DepCands,
   ScalarEvolution &SE = *PSE.getSE();
   for (MemoryDepChecker::MemAccessInfo Access :
        RtCheck.UnknownDepCands.members(Leader)) {
+    DepCands.insert(Access);
     const SCEV *Start;
     const SCEVConstant *Step;
     if (!match(PSE.getSCEV(Access.getPointer()),
@@ -2306,7 +2307,6 @@ static void splitClass(MemoryDepChecker::DepCandidates &DepCands,
                                    m_SpecificLoop(L)))) {
       // We can't tell where the range of such a pointer lies, so it gets a
       // sub-class of its own, as if we removed the whole class.
-      DepCands.insert(Access);
       continue;
     }
     auto *It = find_if(Buckets, [&](const Bucket &B) {
@@ -2323,31 +2323,20 @@ static void splitClass(MemoryDepChecker::DepCandidates &DepCands,
     stable_sort(B.Members, [](const auto &X, const auto &Y) {
       return X.first.slt(Y.first);
     });
-    SmallPtrSet<Value *, 4> RunPtrs;
-    MemoryDepChecker::MemAccessInfo RunLeader;
-    const APInt *PrevOffset = nullptr;
-    for (const auto &[Offset, Access] : B.Members) {
-      Value *Ptr = Access.getPointer();
-      const bool HasUnknownDepInRun = any_of(RunPtrs, [&](Value *Other) {
-        return RtCheck.UnknownDepPtrPairs.contains({Ptr, Other});
-      });
-      // Assuming more than one iteration, if a pointer starts at most a step
-      // after the previous one, it starts within the range of the previous
-      // one. So the ranges of a run cover one region without gaps, and an
-      // access of another sub-class can't fit between them without overlapping
-      // one of them. E.g. a[3i] and a[3i + 2] over i32 (8 <= 12 bytes) stay in
-      // one run, while a[i] and a[i + 9000] (36000 > 4 bytes) don't.
-      //
-      // We also start a new run before a pointer with an unknown dependence on
-      // a pointer of the run, as those need a runtime check against each other.
-      if (!PrevOffset || (Offset - *PrevOffset).ugt(Step) ||
-          HasUnknownDepInRun) {
-        RunLeader = Access;
-        RunPtrs.clear();
-      }
-      RunPtrs.insert(Ptr);
-      DepCands.unionSets(RunLeader, Access);
-      PrevOffset = &Offset;
+    // Add a pointer to the run of the previous one, if it is at most a step
+    // after it and has no unknown dependence on the run. With more than one
+    // iteration, it then starts within the previous pointer's range, so the
+    // ranges of a run leave no gap for an access of another sub-class, e.g.
+    // a[i] and a[i + 9000] in a[i + off] = a[i] + a[i + 9000].
+    for (auto [Prev, Cur] : zip(B.Members, drop_begin(B.Members))) {
+      Value *Ptr = Cur.second.getPointer();
+      if ((Cur.first - Prev.first).ule(Step) &&
+          none_of(DepCands.members(Prev.second),
+                  [&](AccessAnalysis::MemAccessInfo M) {
+                    return RtCheck.UnknownDepPtrPairs.contains(
+                        {Ptr, M.getPointer()});
+                  }))
+        DepCands.unionSets(Prev.second, Cur.second);
     }
   }
 }
