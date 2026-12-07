@@ -141,8 +141,6 @@ public:
   // from `getFile()` if the symbol originated from a bitcode file.
   ObjFile *getObjectFile() const;
 
-  std::string getSourceLocation();
-
   // Get the canonical InputSection of the symbol.
   InputSection *isec() const;
 
@@ -265,7 +263,7 @@ public:
   const bool privateExtern;
 };
 
-class DylibSymbol : public Symbol {
+class DylibSymbol final : public Symbol {
 public:
   DylibSymbol(DylibFile *file, StringRef name, bool isWeakDef,
               RefState refState, bool isTlv)
