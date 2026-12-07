@@ -82,6 +82,9 @@ def HasCASA : Predicate<"Subtarget->hasLeonCasa() || Subtarget->isV9()">,
 def HasPWRPSR : Predicate<"Subtarget->hasPWRPSR()">,
                 AssemblerPredicate<(all_of FeaturePWRPSR)>;
 
+def HasLeonStbarOptions : Predicate<"Subtarget->hasLeonStbarOptions()">,
+                          AssemblerPredicate<(all_of LeonStbarOptions)>;
+
 // HasUMAC_SMAC - This is true when the target processor supports the
 // UMAC and SMAC instructions
 def HasUMAC_SMAC : Predicate<"Subtarget->hasUmacSmac()">;
@@ -184,14 +187,39 @@ def SparcMEMriAsmOperand : AsmOperandClass {
 
 def simm5Op : Operand<iPTR> {
   let OperandType = "OPERAND_IMMEDIATE";
-  let DecoderMethod = "DecodeSIMM5";
+  let DecoderMethod = "DecodeSIMM<5>";
   let EncoderMethod = "getSImm5OpValue";
 }
 
 def simm13Op : Operand<iPTR> {
   let OperandType = "OPERAND_IMMEDIATE";
-  let DecoderMethod = "DecodeSIMM13";
+  let DecoderMethod = "DecodeSIMM<13>";
   let EncoderMethod = "getSImm13OpValue";
+}
+
+// Immediate operands of movr, movcc, sethi/unimp and Tcc. A symbolic value gets
+// a relocation for the field: R_SPARC_10, R_SPARC_11, R_SPARC_22 and R_SPARC_7
+// respectively.
+def simm10Op : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let DecoderMethod = "DecodeSIMM<10>";
+  let EncoderMethod = "getSImm10OpValue";
+}
+
+def simm11Op : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let DecoderMethod = "DecodeSIMM<11>";
+  let EncoderMethod = "getSImm11OpValue";
+}
+
+def imm22Op : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getImm22OpValue";
+}
+
+def trapnum : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getTrapNumOpValue";
 }
 
 def MEMrr : Operand<iPTR> {
@@ -237,6 +265,16 @@ def SparcMembarTagAsmOperand : AsmOperandClass {
 def MembarTag : Operand<i32> {
   let PrintMethod = "printMembarTag";
   let ParserMatchClass = SparcMembarTagAsmOperand;
+}
+
+def SparcLeonStbarTagAsmOperand : AsmOperandClass {
+  let Name = "LeonStbarTag";
+  let ParserMethod = "parseLeonStbarTag";
+}
+
+def LeonStbarTag : Operand<i32> {
+  let PrintMethod = "printLeonStbarTag";
+  let ParserMatchClass = SparcLeonStbarTagAsmOperand;
 }
 
 def SparcASITagAsmOperand : AsmOperandClass {
@@ -304,7 +342,9 @@ def calltarget : Operand<i32> {
 // Operand for printing out a condition code.
 let PrintMethod = "printCCOperand" in {
   def CCOp : Operand<i32>;
-  def RegCCOp : Operand<i32>;
+  def RegCCOp : Operand<i32> {
+    let DecoderMethod = "DecodeRegCC";
+  }
 }
 
 def SDTSPcmpicc :
@@ -360,11 +400,11 @@ def SPstrict_cmpfccs_v9 : SDNode<"SPISD::STRICT_CMPFCCS_V9", SDTSPcmpfcc,
 }
 
 def SPany_cmpfcc : PatFrags<(ops node:$lhs, node:$rhs),
-                            [(SPcmpfcc node:$lhs, node:$rhs),
-                             (SPstrict_cmpfcc node:$lhs, node:$rhs)]>;
+                            [(SPstrict_cmpfcc node:$lhs, node:$rhs),
+                             (SPcmpfcc node:$lhs, node:$rhs)]>;
 def SPany_cmpfccv9 : PatFrags<(ops node:$lhs, node:$rhs),
-                              [(SPcmpfccv9 node:$lhs, node:$rhs),
-                               (SPstrict_cmpfcc_v9 node:$lhs, node:$rhs)]>;
+                              [(SPstrict_cmpfcc_v9 node:$lhs, node:$rhs),
+                               (SPcmpfccv9 node:$lhs, node:$rhs)]>;
 def SPbricc : SDNode<"SPISD::BRICC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbpicc : SDNode<"SPISD::BPICC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbpxcc : SDNode<"SPISD::BPXCC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
@@ -389,13 +429,13 @@ def SPstrict_xtof : SDNode<"SPISD::STRICT_XTOF", SDTSPXTOF, [SDNPHasChain]>;
 }
 
 def SPany_ftoi : PatFrags<(ops node:$op),
-                          [(SPftoi node:$op), (SPstrict_ftoi node:$op)]>;
+                          [(SPstrict_ftoi node:$op), (SPftoi node:$op)]>;
 def SPany_itof : PatFrags<(ops node:$op),
-                          [(SPitof node:$op), (SPstrict_itof node:$op)]>;
+                          [(SPstrict_itof node:$op), (SPitof node:$op)]>;
 def SPany_ftox : PatFrags<(ops node:$op),
-                          [(SPftox node:$op), (SPstrict_ftox node:$op)]>;
+                          [(SPstrict_ftox node:$op), (SPftox node:$op)]>;
 def SPany_xtof : PatFrags<(ops node:$op),
-                          [(SPxtof node:$op), (SPstrict_xtof node:$op)]>;
+                          [(SPstrict_xtof node:$op), (SPxtof node:$op)]>;
 
 def SPselecticc : SDNode<"SPISD::SELECT_ICC", SDTSPselectcc, [SDNPInGlue]>;
 def SPselectxcc : SDNode<"SPISD::SELECT_XCC", SDTSPselectcc, [SDNPInGlue]>;
@@ -911,7 +951,7 @@ let Predicates = [HasV9], Uses = [ASR3] in
 
 // Section B.9 - SETHI Instruction, p. 104
 def SETHIi: F2_1<0b100,
-                 (outs IntRegs:$rd), (ins i32imm:$imm22),
+                 (outs IntRegs:$rd), (ins imm22Op:$imm22),
                  "sethi $imm22, $rd",
                  [(set i32:$rd, SETHIimm:$imm22)],
                  IIC_iu_instr>;
@@ -1293,7 +1333,7 @@ let DecoderNamespace = "SparcV8", hasSideEffects = 1, Uses = [ICC], cc = 0b00 in
                         "t$cond $rs1 + $rs2",
                         []>;
   def TRAPri : TRAPSPri<0b111010,
-                        (outs), (ins IntRegs:$rs1, i32imm:$imm, CCOp:$cond),
+                        (outs), (ins IntRegs:$rs1, trapnum:$imm, CCOp:$cond),
                         "t$cond $rs1 + $imm",
                         []>;
 }
@@ -1304,7 +1344,7 @@ multiclass TRAP<string regStr> {
                     !strconcat(!strconcat("t$cond ", regStr), ", $rs1 + $rs2"),
                     []>;
   def ri : TRAPSPri<0b111010,
-                    (outs), (ins IntRegs:$rs1, i32imm:$imm, CCOp:$cond),
+                    (outs), (ins IntRegs:$rs1, trapnum:$imm, CCOp:$cond),
                     !strconcat(!strconcat("t$cond ", regStr), ", $rs1 + $imm"),
                     []>;
 }
@@ -1386,9 +1426,23 @@ let hasSideEffects = 1, rd = 0, rs1 = 0b01111, rs2 = 0 in
   def STBAR : F3_1<2, 0b101000, (outs), (ins), "stbar", []>;
 
 
+let Predicates = [HasLeonStbarOptions], hasSideEffects = 1 in
+def STBARopt : F3<(outs), (ins LeonStbarTag:$mask), "stbar $mask", [],
+                  IIC_iu_instr> {
+  bits<9> mask;
+  let op = 2;
+  let rd = 0;
+  let op3 = 0b101000;
+  let rs1 = 0b01111;
+  let Inst{13-9} = 0;
+  let Inst{8} = mask{8};
+  let Inst{7} = 0;
+  let Inst{6-0} = mask{6-0};
+}
+
 // Section B.31 - Unimplemented Instruction
 let rd = 0 in
-  def UNIMP : F2_1<0b000, (outs), (ins i32imm:$imm22),
+  def UNIMP : F2_1<0b000, (outs), (ins imm22Op:$imm22),
                   "unimp $imm22", []>;
 
 // Section B.32 - Flush Instruction Memory
@@ -1757,7 +1811,7 @@ let Predicates = [HasV9], Constraints = "$f = $rd" in {
 
     def MOVICCri
       : F4_2<0b101100, (outs IntRegs:$rd),
-             (ins i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+             (ins simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
              "mov$cond %icc, $simm11, $rd",
              [(set i32:$rd,
                     (SPselecticc simm11:$simm11, i32:$f, imm:$cond))]>;
@@ -1771,7 +1825,7 @@ let Predicates = [HasV9], Constraints = "$f = $rd" in {
              [(set i32:$rd, (SPselectfcc i32:$rs2, i32:$f, imm:$cond))]>;
     def MOVFCCri
       : F4_2<0b101100, (outs IntRegs:$rd),
-             (ins i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+             (ins simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
              "mov$cond %fcc0, $simm11, $rd",
              [(set i32:$rd,
                     (SPselectfcc simm11:$simm11, i32:$f, imm:$cond))]>;
@@ -1880,7 +1934,7 @@ let Predicates = [HasV9] in {
              "mov$cond $cc, $rs2, $rd", []>;
     def V9MOVFCCri
       : F4_2<0b101100, (outs IntRegs:$rd),
-             (ins FCCRegs:$cc, i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+             (ins FCCRegs:$cc, simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
              "mov$cond $cc, $simm11, $rd", []>;
     def V9FMOVS_FCC
       : F4_3<0b110101, 0b000001, (outs FPRegs:$rd),
@@ -2127,6 +2181,14 @@ def : Pat<(i32 (zextloadi1 ADDRri:$src)), (LDUBri ADDRri:$src)>;
 // store 0, addr -> store %g0, addr
 def : Pat<(store (i32 0), ADDRrr:$dst), (STrr ADDRrr:$dst, (i32 G0))>;
 def : Pat<(store (i32 0), ADDRri:$dst), (STri ADDRri:$dst, (i32 G0))>;
+
+// A fence for a single thread, such as atomic_signal_fence, only orders
+// against a signal handler on the same thread. As in GCC, it is only a
+// compiler barrier.
+let AddedComplexity = 1 in {
+  def : Pat<(atomic_fence timm, (i32 0)), (MEMBARRIER)>;
+  def : Pat<(atomic_fence timm, (i64 0)), (MEMBARRIER)>;
+}
 
 // All load-type operations in V8 comes with implicit acquire semantics.
 let Predicates = [HasNoV9] in {

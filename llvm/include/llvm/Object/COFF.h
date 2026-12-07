@@ -1484,6 +1484,9 @@ public:
   SectionStrippedError() { setErrorCode(object_error::section_stripped); }
 };
 
+LLVM_ABI StringRef getCOFFRelocationTypeName(Triple::ArchType Arch,
+                                             uint16_t Type);
+
 } // end namespace object
 
 } // end namespace llvm
