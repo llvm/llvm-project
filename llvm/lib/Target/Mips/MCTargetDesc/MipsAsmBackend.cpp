@@ -263,7 +263,6 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
   case Mips::fixup_Mips_TLSLDM:
   case Mips::fixup_Mips_TPREL_HI:
   case Mips::fixup_Mips_TPREL_LO:
-  case Mips::fixup_Mips_JALR:
   case Mips::fixup_MICROMIPS_CALL16:
   case Mips::fixup_MICROMIPS_GOT_DISP:
   case Mips::fixup_MICROMIPS_GOT_PAGE:
@@ -276,8 +275,105 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
   case Mips::fixup_MICROMIPS_TLS_LDM:
   case Mips::fixup_MICROMIPS_TLS_TPREL_HI16:
   case Mips::fixup_MICROMIPS_TLS_TPREL_LO16:
-  case Mips::fixup_MICROMIPS_JALR:
     return true;
+  }
+}
+
+// Encode the in-place addend of a literal relocation and return its bit width,
+// or 0 if the type is unsupported.
+static unsigned adjustLiteralReloc(unsigned Type, const MCValue &Target,
+                                   uint64_t &Value) {
+  switch (Type) {
+  default:
+    return 0;
+  case ELF::R_MIPS_NONE:
+  case ELF::R_MIPS_JALR:
+  case ELF::R_MICROMIPS_JALR:
+    Value = 0;
+    return 32;
+  case ELF::R_MIPS_32:
+  case ELF::R_MIPS_REL32:
+  case ELF::R_MIPS_GPREL32:
+  case ELF::R_MIPS_PC32:
+  case ELF::R_MIPS_TLS_DTPREL32:
+  case ELF::R_MIPS_TLS_TPREL32:
+  case ELF::R_MIPS_TLS_DTPMOD32:
+    return 32;
+  case ELF::R_MIPS_64:
+  case ELF::R_MIPS_SUB:
+  case ELF::R_MIPS_TLS_DTPREL64:
+  case ELF::R_MIPS_TLS_TPREL64:
+  case ELF::R_MIPS_TLS_DTPMOD64:
+    return 64;
+  case ELF::R_MIPS_26:
+    Value >>= 2;
+    return 26;
+  case ELF::R_MICROMIPS_26_S1:
+    Value >>= 1;
+    return 26;
+  case ELF::R_MIPS_PC16:
+    Value = static_cast<int64_t>(Value) >> 2;
+    return 16;
+  case ELF::R_MIPS_16:
+  case ELF::R_MIPS_LO16:
+  case ELF::R_MIPS_GPREL16:
+  case ELF::R_MIPS_LITERAL:
+  case ELF::R_MIPS_CALL16:
+  case ELF::R_MIPS_GOT_DISP:
+  case ELF::R_MIPS_GOT_PAGE:
+  case ELF::R_MIPS_GOT_OFST:
+  case ELF::R_MIPS_GOT_LO16:
+  case ELF::R_MIPS_CALL_LO16:
+  case ELF::R_MIPS_PCLO16:
+  case ELF::R_MIPS_TLS_GD:
+  case ELF::R_MIPS_TLS_LDM:
+  case ELF::R_MIPS_TLS_GOTTPREL:
+  case ELF::R_MIPS_TLS_DTPREL_LO16:
+  case ELF::R_MIPS_TLS_TPREL_LO16:
+  case ELF::R_MICROMIPS_LO16:
+  case ELF::R_MICROMIPS_GPREL16:
+  case ELF::R_MICROMIPS_LITERAL:
+  case ELF::R_MICROMIPS_CALL16:
+  case ELF::R_MICROMIPS_GOT_DISP:
+  case ELF::R_MICROMIPS_GOT_PAGE:
+  case ELF::R_MICROMIPS_GOT_OFST:
+  case ELF::R_MICROMIPS_GOT_LO16:
+  case ELF::R_MICROMIPS_CALL_LO16:
+  case ELF::R_MICROMIPS_TLS_GD:
+  case ELF::R_MICROMIPS_TLS_LDM:
+  case ELF::R_MICROMIPS_TLS_GOTTPREL:
+  case ELF::R_MICROMIPS_TLS_DTPREL_LO16:
+  case ELF::R_MICROMIPS_TLS_TPREL_LO16:
+    Value &= 0xffff;
+    return 16;
+  case ELF::R_MIPS_HI16:
+  case ELF::R_MIPS_GOT_HI16:
+  case ELF::R_MIPS_CALL_HI16:
+  case ELF::R_MIPS_PCHI16:
+  case ELF::R_MIPS_TLS_DTPREL_HI16:
+  case ELF::R_MIPS_TLS_TPREL_HI16:
+  case ELF::R_MICROMIPS_HI16:
+  case ELF::R_MICROMIPS_GOT_HI16:
+  case ELF::R_MICROMIPS_CALL_HI16:
+  case ELF::R_MICROMIPS_TLS_DTPREL_HI16:
+  case ELF::R_MICROMIPS_TLS_TPREL_HI16:
+    Value = ((Value + 0x8000) >> 16) & 0xffff;
+    return 16;
+  case ELF::R_MIPS_GOT16:
+  case ELF::R_MICROMIPS_GOT16: {
+    const auto *Sym = static_cast<const MCSymbolELF *>(Target.getAddSym());
+    bool IsLocal = !Sym || Sym->getBinding() == ELF::STB_LOCAL;
+    Value = (IsLocal ? ((Value + 0x8000) >> 16) : Value) & 0xffff;
+    return 16;
+  }
+  case ELF::R_MIPS_HIGHER:
+  case ELF::R_MICROMIPS_HIGHER:
+    Value = ((Value + 0x80008000ULL) >> 32) & 0xffff;
+    return 16;
+  case ELF::R_MIPS_HIGHEST:
+  case ELF::R_MICROMIPS_HIGHEST:
+    Value = ((Value + 0x800080008000ULL) >> 48) & 0xffff;
+    return 16;
   }
 }
 
@@ -292,37 +388,57 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
   maybeAddReloc(F, Fixup, Target, Value, IsResolved);
   MCFixupKind Kind = Fixup.getKind();
   MCContext &Ctx = getContext();
-  Value = adjustFixupValue(Fixup, Value, Ctx);
 
-  if (!Value)
-    return; // Doesn't change encoding.
-
-  // Where do we start in the object
-  // Number of bytes we need to fixup
-  unsigned NumBytes = (getFixupKindInfo(Kind).TargetSize + 7) / 8;
-  // Used to point to big endian bytes
+  unsigned TargetSize;
   unsigned FullSize;
+  bool microMipsLEByteOrder;
+  if (mc::isRelocRelocation(Kind)) {
+    if (!Value)
+      return;
+    unsigned Type = Kind - FirstLiteralRelocationKind;
+    TargetSize = adjustLiteralReloc(Type, Target, Value);
+    if (!TargetSize) {
+      Ctx.reportError(Fixup.getLoc(), "unsupported non-zero addend for .reloc");
+      return;
+    }
+    if (!Value)
+      return;
+    FullSize = TargetSize == 64 ? 8 : 4;
+    microMipsLEByteOrder =
+        Type >= ELF::R_MICROMIPS_26_S1 && Type <= ELF::R_MICROMIPS_PC19_S2;
+    if (uint64_t(Fixup.getOffset()) + FullSize > F.getFixedSize()) {
+      Ctx.reportError(Fixup.getLoc(),
+                      "cannot encode addend for .reloc outside fragment data");
+      return;
+    }
+  } else {
+    Value = adjustFixupValue(Fixup, Value, Ctx);
+    if (!Value)
+      return; // Doesn't change encoding.
 
-  switch ((unsigned)Kind) {
-  case FK_Data_2:
-  case Mips::fixup_Mips_16:
-  case Mips::fixup_MICROMIPS_PC10_S1:
-    FullSize = 2;
-    break;
-  case FK_Data_8:
-  case Mips::fixup_Mips_64:
-    FullSize = 8;
-    break;
-  case FK_Data_4:
-  default:
-    FullSize = 4;
-    break;
+    TargetSize = getFixupKindInfo(Kind).TargetSize;
+    switch ((unsigned)Kind) {
+    case FK_Data_2:
+    case Mips::fixup_Mips_16:
+    case Mips::fixup_MICROMIPS_PC10_S1:
+      FullSize = 2;
+      break;
+    case FK_Data_8:
+    case Mips::fixup_Mips_64:
+      FullSize = 8;
+      break;
+    case FK_Data_4:
+    default:
+      FullSize = 4;
+      break;
+    }
+    microMipsLEByteOrder = needsMMLEByteOrder((unsigned)Kind);
   }
+
+  unsigned NumBytes = (TargetSize + 7) / 8;
 
   // Grab current value, if any, from bits.
   uint64_t CurVal = 0;
-
-  bool microMipsLEByteOrder = needsMMLEByteOrder((unsigned) Kind);
 
   for (unsigned i = 0; i != NumBytes; ++i) {
     unsigned Idx = Endian == llvm::endianness::little
@@ -331,8 +447,7 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     CurVal |= (uint64_t)((uint8_t)Data[Idx]) << (i * 8);
   }
 
-  uint64_t Mask = ((uint64_t)(-1) >>
-                    (64 - getFixupKindInfo(Kind).TargetSize));
+  uint64_t Mask = ((uint64_t)(-1) >> (64 - TargetSize));
   CurVal |= Value & Mask;
 
   // Write out the fixed up bytes back to the code/data bits.
@@ -345,51 +460,21 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 }
 
 std::optional<MCFixupKind> MipsAsmBackend::getFixupKind(StringRef Name) const {
+  if (!TheTriple.isOSBinFormatELF())
+    return std::nullopt;
+
   unsigned Type = llvm::StringSwitch<unsigned>(Name)
+#define ELF_RELOC(X, Y) .Case(#X, Y)
+#include "llvm/BinaryFormat/ELFRelocs/Mips.def"
+#undef ELF_RELOC
                       .Case("BFD_RELOC_NONE", ELF::R_MIPS_NONE)
                       .Case("BFD_RELOC_16", ELF::R_MIPS_16)
                       .Case("BFD_RELOC_32", ELF::R_MIPS_32)
                       .Case("BFD_RELOC_64", ELF::R_MIPS_64)
                       .Default(-1u);
-  if (Type != -1u)
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-
-  return StringSwitch<std::optional<MCFixupKind>>(Name)
-      .Case("R_MIPS_NONE", FK_NONE)
-      .Case("R_MIPS_32", FK_Data_4)
-      .Case("R_MIPS_CALL_HI16", Mips::fixup_Mips_CALL_HI16)
-      .Case("R_MIPS_CALL_LO16", Mips::fixup_Mips_CALL_LO16)
-      .Case("R_MIPS_CALL16", Mips::fixup_Mips_CALL16)
-      .Case("R_MIPS_GOT16", Mips::fixup_Mips_GOT)
-      .Case("R_MIPS_GOT_PAGE", Mips::fixup_Mips_GOT_PAGE)
-      .Case("R_MIPS_GOT_OFST", Mips::fixup_Mips_GOT_OFST)
-      .Case("R_MIPS_GOT_DISP", Mips::fixup_Mips_GOT_DISP)
-      .Case("R_MIPS_GOT_HI16", Mips::fixup_Mips_GOT_HI16)
-      .Case("R_MIPS_GOT_LO16", Mips::fixup_Mips_GOT_LO16)
-      .Case("R_MIPS_TLS_GOTTPREL", Mips::fixup_Mips_GOTTPREL)
-      .Case("R_MIPS_TLS_DTPREL_HI16", Mips::fixup_Mips_DTPREL_HI)
-      .Case("R_MIPS_TLS_DTPREL_LO16", Mips::fixup_Mips_DTPREL_LO)
-      .Case("R_MIPS_TLS_GD", Mips::fixup_Mips_TLSGD)
-      .Case("R_MIPS_TLS_LDM", Mips::fixup_Mips_TLSLDM)
-      .Case("R_MIPS_TLS_TPREL_HI16", Mips::fixup_Mips_TPREL_HI)
-      .Case("R_MIPS_TLS_TPREL_LO16", Mips::fixup_Mips_TPREL_LO)
-      .Case("R_MICROMIPS_CALL16", Mips::fixup_MICROMIPS_CALL16)
-      .Case("R_MICROMIPS_GOT_DISP", Mips::fixup_MICROMIPS_GOT_DISP)
-      .Case("R_MICROMIPS_GOT_PAGE", Mips::fixup_MICROMIPS_GOT_PAGE)
-      .Case("R_MICROMIPS_GOT_OFST", Mips::fixup_MICROMIPS_GOT_OFST)
-      .Case("R_MICROMIPS_GOT16", Mips::fixup_MICROMIPS_GOT16)
-      .Case("R_MICROMIPS_TLS_GOTTPREL", Mips::fixup_MICROMIPS_GOTTPREL)
-      .Case("R_MICROMIPS_TLS_DTPREL_HI16",
-            Mips::fixup_MICROMIPS_TLS_DTPREL_HI16)
-      .Case("R_MICROMIPS_TLS_DTPREL_LO16",
-            Mips::fixup_MICROMIPS_TLS_DTPREL_LO16)
-      .Case("R_MICROMIPS_TLS_GD", Mips::fixup_MICROMIPS_TLS_GD)
-      .Case("R_MICROMIPS_TLS_LDM", Mips::fixup_MICROMIPS_TLS_LDM)
-      .Case("R_MICROMIPS_TLS_TPREL_HI16", Mips::fixup_MICROMIPS_TLS_TPREL_HI16)
-      .Case("R_MICROMIPS_TLS_TPREL_LO16", Mips::fixup_MICROMIPS_TLS_TPREL_LO16)
-      .Case("R_MIPS_JALR", Mips::fixup_Mips_JALR)
-      .Case("R_MICROMIPS_JALR", Mips::fixup_MICROMIPS_JALR)
-      .Default(MCAsmBackend::getFixupKind(Name));
+  if (Type == -1u)
+    return std::nullopt;
+  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
 }
 
 MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -472,8 +557,6 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_TLS_TPREL_LO16",  0,     16,   0 },
     { "fixup_Mips_SUB",                  0,     64,   0 },
     { "fixup_MICROMIPS_SUB",             0,     64,   0 },
-    { "fixup_Mips_JALR",                 0,     32,   0 },
-    { "fixup_MICROMIPS_JALR",            0,     32,   0 },
       // clang-format on
   };
   static_assert(std::size(LittleEndianInfos) == Mips::NumTargetFixupKinds,
@@ -558,8 +641,6 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_TLS_TPREL_LO16",  16,     16,   0 },
     { "fixup_Mips_SUB",                   0,     64,   0 },
     { "fixup_MICROMIPS_SUB",              0,     64,   0 },
-    { "fixup_Mips_JALR",                  0,     32,   0 },
-    { "fixup_MICROMIPS_JALR",             0,     32,   0 },
       // clang-format on
   };
   static_assert(std::size(BigEndianInfos) == Mips::NumTargetFixupKinds,
