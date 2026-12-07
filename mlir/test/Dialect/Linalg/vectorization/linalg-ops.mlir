@@ -414,14 +414,6 @@ func.func @vectorize_parallel_with_invariant_operand(%arg0: tensor<4x8xf32>,
   return %0 : tensor<4x8xf32>
 }
 
-module attributes {transform.with_named_sequence} {
-  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
-    %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
-    transform.structured.vectorize %0 : !transform.any_op
-    transform.yield
-  }
-}
-
 // CHECK-LABEL:   @vectorize_parallel_with_invariant_operand(
 // CHECK-SAME:      %[[ARG0:.*]]: tensor<4x8xf32>, %[[ARG1:.*]]: tensor<4x8xf32>, %[[ARG2:.*]]: f32)
 // CHECK-NOT:       vector.multi_reduction
@@ -430,6 +422,14 @@ module attributes {transform.with_named_sequence} {
 // CHECK:           arith.addf %{{.*}}, %[[BCAST]] : vector<4x8xf32>
 // CHECK-NOT:       vector.multi_reduction
 // CHECK:           vector.transfer_write
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %0 : !transform.any_op
+    transform.yield
+  }
+}
 
 // -----
 

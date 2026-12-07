@@ -55,6 +55,13 @@ func.func @vectorize_reduction_with_invariant_operand(%arg0: tensor<4x8xf32>,
   return %0 : tensor<4xf32>
 }
 
+// CHECK-LABEL:   @vectorize_reduction_with_invariant_operand(
+// CHECK-SAME:      %[[ARG0:.*]]: tensor<4x8xf32>, %[[ARG1:.*]]: tensor<4xf32>, %[[ARG2:.*]]: f32)
+// CHECK:           %[[ACC:.*]] = vector.transfer_read %[[ARG1]]{{.*}} : tensor<4xf32>, vector<4xf32>
+// CHECK:           %[[BCAST:.*]] = vector.broadcast %[[ARG2]] : f32 to vector<4x8xf32>
+// CHECK:           %[[RED:.*]] = vector.multi_reduction <add>, %[[BCAST]], %[[ACC]] [1] : vector<4x8xf32> to vector<4xf32>
+// CHECK:           vector.transfer_write %[[RED]], %[[ARG1]]
+
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
     %0 = transform.structured.match ops{["linalg.reduce"]} in %arg1 : (!transform.any_op) -> !transform.any_op
@@ -62,13 +69,6 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
-
-// CHECK-LABEL:   @vectorize_reduction_with_invariant_operand(
-// CHECK-SAME:      %[[ARG0:.*]]: tensor<4x8xf32>, %[[ARG1:.*]]: tensor<4xf32>, %[[ARG2:.*]]: f32)
-// CHECK:           %[[ACC:.*]] = vector.transfer_read %[[ARG1]]{{.*}} : tensor<4xf32>, vector<4xf32>
-// CHECK:           %[[BCAST:.*]] = vector.broadcast %[[ARG2]] : f32 to vector<4x8xf32>
-// CHECK:           %[[RED:.*]] = vector.multi_reduction <add>, %[[BCAST]], %[[ACC]] [1] : vector<4x8xf32> to vector<4xf32>
-// CHECK:           vector.transfer_write %[[RED]], %[[ARG1]]
 
 // -----
 
@@ -83,14 +83,6 @@ func.func @vectorize_dynamic_reduction_with_invariant_operand(%arg0: tensor<?xf3
   return %0 : tensor<f32>
 }
 
-module attributes {transform.with_named_sequence} {
-  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
-    %0 = transform.structured.match ops{["linalg.reduce"]} in %arg1 : (!transform.any_op) -> !transform.any_op
-    transform.structured.vectorize %0 vector_sizes [8] : !transform.any_op
-    transform.yield
-  }
-}
-
 // CHECK-LABEL:   @vectorize_dynamic_reduction_with_invariant_operand(
 // CHECK-SAME:      %[[ARG0:.*]]: tensor<?xf32>, %[[ARG1:.*]]: tensor<f32>, %[[ARG2:.*]]: f32)
 // CHECK:           %[[DIM:.*]] = tensor.dim %[[ARG0]]
@@ -99,3 +91,11 @@ module attributes {transform.with_named_sequence} {
 // CHECK:           %[[BCAST:.*]] = vector.broadcast %[[ARG2]] : f32 to vector<8xf32>
 // CHECK:           %[[RED:.*]] = vector.mask %[[MASK]] { vector.multi_reduction <add>, %[[BCAST]], %[[ACC]] [0] : vector<8xf32> to f32 } : vector<8xi1> -> f32
 // CHECK:           vector.broadcast %[[RED]] : f32 to vector<f32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["linalg.reduce"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %0 vector_sizes [8] : !transform.any_op
+    transform.yield
+  }
+}
