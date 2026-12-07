@@ -280,6 +280,7 @@ func.func @nested_hoisting(%arg: tensor<?xf32>) -> tensor<?xf32> {
 
 // -----
 
+// CHECK: #[[$TRANSPOSE:.+]] = affine_map<(d0, d1) -> (d1, d0)>
 // CHECK-LABEL: func @hoist_vector_transfer_pairs_tensor
 func.func @hoist_vector_transfer_pairs_tensor(
     %tensor0: tensor<?x?xf32>, %tensor1: tensor<?x?xf32>, %tensor2: tensor<?x?xf32>,
@@ -293,7 +294,8 @@ func.func @hoist_vector_transfer_pairs_tensor(
 // CHECK: vector.transfer_read %{{.*}} : tensor<?x?xf32>, vector<1xf32>
 // CHECK: scf.for {{.*}} iter_args({{.*}}) ->
 // CHECK-SAME: (tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, vector<1xf32>) {
-// CHECK:   vector.transfer_read %{{.*}} : tensor<?x?xf32>, vector<2x2xf32>
+// CHECK:   vector.transfer_read %{{.*}} {permutation_map = #[[$TRANSPOSE]]}
+// CHECK-SAME: : tensor<?x?xf32>, vector<2x2xf32>
 // CHECK:   scf.for {{.*}} iter_args({{.*}}) ->
 // CHECK-SAME: (tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, vector<2x2xf32>, vector<1xf32>) {
 // CHECK:     vector.transfer_read %{{.*}} : tensor<?x?xf32>, vector<4xf32>
@@ -311,7 +313,8 @@ func.func @hoist_vector_transfer_pairs_tensor(
 // CHECK:     scf.yield {{.*}} :
 // CHECK-SAME: tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, vector<2x2xf32>, vector<1xf32>
 // CHECK:   }
-// CHECK:   vector.transfer_write %{{.*}} : vector<2x2xf32>, tensor<?x?xf32>
+// CHECK:   vector.transfer_write %{{.*}} {permutation_map = #[[$TRANSPOSE]]}
+// CHECK-SAME: : vector<2x2xf32>, tensor<?x?xf32>
 // CHECK:   scf.yield {{.*}} :
 // CHECK-SAME: tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>, vector<1xf32>
 // CHECK: }
@@ -719,10 +722,11 @@ func.func @do_not_hoist_masked_write(%arg: tensor<4xf32>, %mask: vector<4xi1>) -
 // replace the next read's result.
 
 // CHECK-LABEL: func.func @negative_mismatched_permutation(
-// CHECK: scf.for
-// CHECK: vector.transfer_read
-// CHECK: vector.transfer_write
-// CHECK: scf.yield
+//   CHECK-NOT:   vector.transfer_read
+//       CHECK:   scf.for
+//       CHECK:     vector.transfer_read
+//       CHECK:     vector.transfer_write
+//       CHECK:     scf.yield
 func.func @negative_mismatched_permutation(
     %input: tensor<2x2xi32>, %delta: vector<2x2xi32>, %n: index) -> tensor<2x2xi32> {
   %c0 = arith.constant 0 : index
