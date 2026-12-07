@@ -434,7 +434,7 @@ constexpr long FUTEX_SYSCALL = SYS_futex;
 constexpr long FUTEX_SYSCALL = SYS_futex_time64;
 #  endif
 void PlatformFutexWait(int* addr, int expect) {
-  syscall(FUTEX_SYSCALL, addr, FUTEX_WAIT_PRIVATE, expect, 0);
+  syscall(FUTEX_SYSCALL, addr, FUTEX_WAIT_PRIVATE, expect, nullptr);
   __tsan_acquire(addr);
 }
 void PlatformFutexWake(int* addr) {
