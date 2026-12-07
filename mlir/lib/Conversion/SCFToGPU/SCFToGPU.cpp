@@ -20,7 +20,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/GPU/Transforms/ParallelLoopMapper.h"
-#include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/MemRef/IR/MemRefDialect.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/AffineExpr.h"
 #include "mlir/IR/Builders.h"
@@ -339,18 +339,24 @@ static Value deriveStaticUpperBound(Value upperBound,
   }
 
   if (auto multiplyOp = upperBound.getDefiningOp<arith::MulIOp>()) {
-    if (auto lhs = deriveStaticUpperBound(multiplyOp.getOperand(0), rewriter)
-                       .getDefiningOp<arith::ConstantIndexOp>())
-      if (auto rhs = deriveStaticUpperBound(multiplyOp.getOperand(1), rewriter)
-                         .getDefiningOp<arith::ConstantIndexOp>()) {
-        // Assumptions about the upper bound of minimum computations no longer
-        // work if multiplied by mixed signs, so abort in this case.
-        if ((lhs.value() < 0) != (rhs.value() < 0))
-          return {};
+    // Either factor may have no derivable bound (e.g. an outer parallel IV).
+    Value lhsBound = deriveStaticUpperBound(multiplyOp.getOperand(0), rewriter);
+    if (!lhsBound)
+      return {};
+    Value rhsBound = deriveStaticUpperBound(multiplyOp.getOperand(1), rewriter);
+    if (!rhsBound)
+      return {};
+    auto lhs = lhsBound.getDefiningOp<arith::ConstantIndexOp>();
+    auto rhs = rhsBound.getDefiningOp<arith::ConstantIndexOp>();
+    if (!lhs || !rhs)
+      return {};
+    // Assumptions about the upper bound of minimum computations no longer
+    // work if multiplied by mixed signs, so abort in this case.
+    if ((lhs.value() < 0) != (rhs.value() < 0))
+      return {};
 
-        return arith::ConstantIndexOp::create(rewriter, multiplyOp.getLoc(),
-                                              lhs.value() * rhs.value());
-      }
+    return arith::ConstantIndexOp::create(rewriter, multiplyOp.getLoc(),
+                                          lhs.value() * rhs.value());
   }
 
   return {};
@@ -613,6 +619,9 @@ static LogicalResult processParallelLoop(
 LogicalResult
 ParallelToGpuLaunchLowering::matchAndRewrite(ParallelOp parallelOp,
                                              PatternRewriter &rewriter) const {
+  if (parallelOp.getUnsignedCmp())
+    return rewriter.notifyMatchFailure(
+        parallelOp, "unsigned loop bounds are not supported");
   // Mark the operation as visited for recursive legality check.
   parallelOp->setDiscardableAttr(kVisitedAttrName, rewriter.getUnitAttr());
 
@@ -714,7 +723,8 @@ ParallelToGpuLaunchLowering::matchAndRewrite(ParallelOp parallelOp,
       if (!externalValues.empty())
         return failure();
       // Replace by gpu.all_reduce.
-      auto gpuRedOp = gpu::AllReduceOp::create(rewriter, loc, newValue);
+      auto gpuRedOp = gpu::AllReduceOp::create(
+          rewriter, loc, newValue, /*op=*/nullptr, /*uniform=*/false);
       cloningMap.map(parentLoop->getResult(0), gpuRedOp.getResult());
       // Copy region.
       rewriter.inlineRegionBefore(reduceOp.getRegion(0), gpuRedOp.getRegion(),

@@ -1,0 +1,71 @@
+# RUN: llc -mtriple=mipsel-unknown-linux-gnu -mcpu=mips32r2 \
+# RUN:   -run-pass=shrink-wrap -o - %s | FileCheck %s
+# RUN: llc -mtriple=mipsel-unknown-linux-gnu -mcpu=mips32r2 \
+# RUN:   -enable-shrink-wrap=true -run-pass=shrink-wrap -o - %s | FileCheck %s
+
+# Verify that eh_return and ISR functions are recognized, and hence not
+# shrink-wrapped, if the machine function has been parsed from MIR instead of
+# having been created by instruction selection.
+--- |
+  declare void @foo()
+  define void @eh_return() { ret void }
+  define void @isr() "interrupt"="sw0" { ret void }
+...
+---
+# CHECK-LABEL: name: eh_return
+# CHECK-NOT: savePoint
+# CHECK-NOT: restorePoint
+# CHECK: body:
+name: eh_return
+tracksRegLiveness: true
+callsEHReturn: true
+frameInfo:
+  adjustsStack: true
+  hasCalls: true
+  maxCallFrameSize: 16
+body: |
+  bb.0:
+    successors: %bb.2, %bb.1
+    liveins: $r4, $r5, $r6
+
+    BEQ killed $r4, $r0, %bb.2, implicit-def dead $r1
+    J %bb.1, implicit-def dead $r1
+
+  bb.1:
+    liveins: $r5, $r6
+
+    ADJCALLSTACKDOWN 16, 0, implicit-def dead $r29, implicit $r29
+    renamable $r16 = COPY killed renamable $r6
+    renamable $r17 = COPY killed renamable $r5
+    JAL @foo, csr_o32, implicit-def dead $r31, implicit-def $r29
+    ADJCALLSTACKUP 16, 0, implicit-def dead $r29, implicit $r29
+    $r3 = COPY killed renamable $r17
+    $r2 = COPY killed renamable $r16
+    MIPSeh_return32 $r3, $r2, implicit $r2, implicit $r3
+
+  bb.2:
+    RetRA
+...
+---
+# CHECK-LABEL: name: isr
+# CHECK-NOT: savePoint
+# CHECK-NOT: restorePoint
+# CHECK: body:
+name: isr
+tracksRegLiveness: true
+frameInfo:
+  adjustsStack: true
+  hasCalls: true
+  maxCallFrameSize: 16
+body: |
+  bb.0:
+    successors: %bb.1
+
+    INLINEASM &nop, 1 /* sideeffect attdialect */
+
+  bb.1:
+    ADJCALLSTACKDOWN 16, 0, implicit-def dead $r29, implicit $r29
+    JAL @foo, csr_o32, implicit-def dead $r31, implicit-def $r29
+    ADJCALLSTACKUP 16, 0, implicit-def dead $r29, implicit $r29
+    ERet
+...

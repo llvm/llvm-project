@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/ProfDataUtils.h"
+#include "IROptions.h"
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
@@ -22,6 +23,7 @@
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 
 using namespace llvm;
 
@@ -105,21 +107,17 @@ SmallVector<uint32_t> llvm::fitWeights(ArrayRef<uint64_t> Weights) {
   return Ret;
 }
 
-static cl::opt<bool> ElideAllZeroBranchWeights("elide-all-zero-branch-weights",
-#if defined(LLVM_ENABLE_PROFCHECK)
-                                               cl::init(false)
-#else
-                                               cl::init(true)
-#endif
-);
 const char *MDProfLabels::BranchWeights = "branch_weights";
 const char *MDProfLabels::ExpectedBranchWeights = "expected";
 const char *MDProfLabels::ValueProfile = "VP";
 const char *MDProfLabels::FunctionEntryCount = "function_entry_count";
-const char *MDProfLabels::SyntheticFunctionEntryCount =
-    "synthetic_function_entry_count";
 const char *MDProfLabels::UnknownBranchWeightsMarker = "unknown";
 const char *llvm::LLVMLoopEstimatedTripCount = "llvm.loop.estimated_trip_count";
+
+bool llvm::getProfcheckInPipeline(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return LibraryOptions.get<IROptions>().profcheck_in_pipeline;
+}
 
 bool llvm::hasProfMD(const Instruction &I) {
   return I.hasMetadata(LLVMContext::MD_prof);
@@ -322,7 +320,9 @@ bool llvm::hasExplicitlyUnknownBranchWeights(const Instruction &I) {
 
 void llvm::setBranchWeights(Instruction &I, ArrayRef<uint32_t> Weights,
                             bool IsExpected, bool ElideAllZero) {
-  if ((ElideAllZeroBranchWeights && ElideAllZero) &&
+  const IROptions &Opts = getIROptions(I.getContext());
+  if ((Opts.elide_all_zero_branch_weights && !Opts.profcheck_in_pipeline &&
+       ElideAllZero) &&
       llvm::all_of(Weights, equal_to(0))) {
     I.setMetadata(LLVMContext::MD_prof, nullptr);
     return;

@@ -21,9 +21,11 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCOpsInterfaces.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCTypeInterfaces.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 
 namespace fir::acc {
 void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
+  mlir::acc::registerAllExtensions(registry);
   registry.addExtension(+[](mlir::MLIRContext *ctx,
                             fir::FIROpsDialect *dialect) {
     fir::BoxType::attachInterface<OpenACCMappableModel<fir::BaseBoxType>>(*ctx);
@@ -56,6 +58,9 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
     fir::DeclareOp::attachInterface<
         OutlineIdentityOperandDeclareModel<fir::DeclareOp>>(*ctx);
 
+    fir::StoreOp::attachInterface<StoreLikeModel>(*ctx);
+    fir::CallOp::attachInterface<CallModel>(*ctx);
+    fir::DispatchOp::attachInterface<DispatchCallModel>(*ctx);
     fir::AddrOfOp::attachInterface<AddressOfGlobalModel>(*ctx);
     fir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
 
@@ -124,6 +129,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         fir::acc::AccFortranObjectViewModel<mlir::acc::ReductionInitOp>>(*ctx);
     mlir::acc::UnwrapPrivateOp::attachInterface<
         fir::acc::AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>>(*ctx);
+    mlir::acc::ReductionCombineOp::attachInterface<
+        fir::acc::ReductionCombineStoreModel>(*ctx);
   });
 
   registerAttrsExtensions(registry);

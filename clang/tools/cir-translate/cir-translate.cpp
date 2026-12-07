@@ -12,7 +12,7 @@
 
 #include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/Dialect/OpenMP/Utils/Utils.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -35,10 +35,8 @@
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/CIRDataLayoutSpec.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/InitAllDialects.h"
 #include "clang/CIR/LowerToLLVM.h"
-#include "clang/CIR/MissingFeatures.h"
 
 namespace cir {
 namespace direct {
@@ -97,7 +95,6 @@ llvm::LogicalResult prepareCIRModuleDataLayout(mlir::ModuleOp mod,
   llvm::IntrusiveRefCntPtr<clang::DiagnosticsEngine> diagnostics =
       new clang::DiagnosticsEngine(diagID, diagOpts,
                                    new clang::IgnoringDiagConsumer());
-  llvm::Triple triple(rawTriple);
   // TODO: Need to set various target options later to populate
   // 'TargetInfo' properly.
   clang::TargetOptions targetOptions;
@@ -114,7 +111,9 @@ llvm::LogicalResult prepareCIRModuleDataLayout(mlir::ModuleOp mod,
   context->loadDialect<mlir::DLTIDialect, mlir::LLVM::LLVMDialect,
                        mlir::omp::OpenMPDialect>();
 
-  cir::setMLIRDataLayout(mod, llvm::DataLayout(layoutString));
+  cir::setMLIRDataLayout(mod, llvm::DataLayout(layoutString),
+                         targetInfo->getBitIntMaxAlign(),
+                         targetInfo->getMaxVectorAlign());
 
   return llvm::success();
 }

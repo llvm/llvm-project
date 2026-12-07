@@ -115,15 +115,13 @@ void Scheduler::scheduleAndUpdateReadyList(SchedBundle &Bndl) {
     }
     N->setScheduled();
   }
+#ifndef NDEBUG
+  DAG.verify();
+#endif
 }
 
-void Scheduler::notifyCreateInstr(Instruction *I) {
-  // The DAG notifier should have run by now.
-  auto *N = DAG.getNode(I);
-  // If there is no DAG node for `I` it means that this is out of scope for the
-  // DAG and as such out of scope for the scheduler too, so nothing to do.
-  if (N == nullptr)
-    return;
+void Scheduler::notifyCreateInstrBeforeDAGUpdates(DGNode *N) {
+  Instruction *I = N->getInstruction();
   // If the instruction is inserted below the top-of-schedule then we mark it as
   // "scheduled".
   bool IsScheduled =
@@ -135,21 +133,95 @@ void Scheduler::notifyCreateInstr(Instruction *I) {
         I->comesBefore(&*ScheduleFrontierOpt.value())));
   if (IsScheduled)
     N->setScheduled();
+}
+
+void Scheduler::notifyCreateInstrAfterDAGUpdates(DGNode *N) {
   // If the new instruction is above the top of schedule we need to remove its
   // dependency predecessors from the ready list and increment their
-  // `UnscheduledSuccs` counters.
-  if (!IsScheduled) {
+  // `UnscheduledDeps` counters.
+  if (!N->scheduled()) {
     if (Dir == SchedDirection::BottomUp) {
       for (auto *PredN : N->preds(DAG)) {
         ReadyList.remove(PredN);
-        PredN->incrUnscheduledDeps();
       }
     } else {
       for (auto *SuccN : N->succs(DAG)) {
         ReadyList.remove(SuccN);
-        SuccN->incrUnscheduledDeps();
       }
     }
+  }
+}
+
+void Scheduler::notifyEraseInstr(Instruction *I) {
+  // We don't maintain the state while reverting.
+  if (Ctx.getTracker().getState() == Tracker::TrackerState::Reverting)
+    return;
+  auto *N = DAG.getNode(I);
+  if (N == nullptr)
+    return;
+  ReadyList.remove(N);
+  // Also decrement the unscheduledDep counter for the dependents and add them
+  // to the ready list if they become ready.
+  auto TryAddToReadyList = [this](DGNode *DepN) {
+    if (DepN->scheduled())
+      return;
+    if (DepN->ready() && !ReadyList.contains(DepN))
+      ReadyList.insert(DepN);
+  };
+  if (Dir == SchedDirection::BottomUp) {
+    for (auto *DepN : N->preds(DAG))
+      TryAddToReadyList(DepN);
+  } else if (Dir == SchedDirection::TopDown) {
+    for (auto *DepN : N->succs(DAG))
+      TryAddToReadyList(DepN);
+  }
+}
+
+void Scheduler::notifyMoveInstr(Instruction *I, const BBIterator &To) {
+  // We don't maintain the state while reverting.
+  if (Ctx.getTracker().getState() == Tracker::TrackerState::Reverting)
+    return;
+  // We assume that the dependencies have not changed because the user will
+  // only attempt instruction moves that don't modify the dependencies, because
+  // if they did they would not be legal.
+  //
+  // If this assumption does not hold, we would need to empty the ready list and
+  // re-fill it.
+}
+void Scheduler::notifySetUse(const Use &U, Value *NewSrc) {
+  // We don't maintain the state while reverting.
+  if (Ctx.getTracker().getState() == Tracker::TrackerState::Reverting)
+    return;
+  Instruction *DstI = cast<Instruction>(U.getUser());
+  DGNode *DstN = DAG.getNode(DstI);
+  Value *OldSrc = U.get();
+  DGNode *OldSrcN = isa<Instruction>(OldSrc)
+                        ? DAG.getNode(cast<Instruction>(OldSrc))
+                        : nullptr;
+  DGNode *NewSrcN = isa<Instruction>(NewSrc)
+                        ? DAG.getNode(cast<Instruction>(NewSrc))
+                        : nullptr;
+  switch (Dir) {
+  case SchedDirection::BottomUp: {
+    // Check if OldSrc is now ready and add it to the ready list.
+    if (OldSrcN && OldSrcN->ready() && !OldSrcN->scheduled() &&
+        !ReadyList.contains(OldSrcN))
+      ReadyList.insert(OldSrcN);
+    // Check if NewSrcN needs to be removed from the ready list.
+    if (NewSrcN && (!DstN || !DstN->scheduled()) && !NewSrcN->ready())
+      ReadyList.remove(NewSrcN);
+    break;
+  }
+  case SchedDirection::TopDown: {
+    // Check if we need to add DstN to the ready list.
+    if (DstN && DstN->ready() && !NewSrcN->scheduled() &&
+        !ReadyList.contains(NewSrcN))
+      ReadyList.insert(NewSrcN);
+    // Check if we need to remove DstN from the ready list.
+    if (DstN && !DstN->ready())
+      ReadyList.remove(NewSrcN);
+    break;
+  }
   }
 }
 
@@ -247,6 +319,9 @@ bool Scheduler::tryScheduleUntil(ArrayRef<Instruction *> Instrs) {
     ReadyList.insert(RetryN);
 
   eraseBundle(InstrsSB);
+#ifndef NDEBUG
+  DAG.verify();
+#endif
   return false;
 }
 
@@ -376,7 +451,7 @@ void Scheduler::assertSameDirection(ArrayRef<Instruction *> Instrs) const {
 }
 #endif // NDEBUG
 
-bool Scheduler::trySchedule(ArrayRef<Instruction *> Instrs) {
+bool Scheduler::trySchedule(BndlRef<Instruction *> Instrs) {
   assert(all_of(drop_begin(Instrs),
                 [Instrs](Instruction *I) {
                   return I->getParent() == (*Instrs.begin())->getParent();
@@ -436,14 +511,27 @@ bool Scheduler::trySchedule(ArrayRef<Instruction *> Instrs) {
 #endif
     }
     // Extend the DAG to include Instrs.
-    Interval<Instruction> Extension = DAG.extend(Instrs);
-    // Add nodes from the new interval to ready list if they are ready.
-    for (auto &I : Extension) {
-      auto *N = DAG.getNode(&I);
-      if (N->scheduled())
-        continue;
-      if (N->ready() && !ReadyList.contains(N))
-        ReadyList.insert(N);
+    Interval<Instruction> DAGExtension = DAG.extend(Instrs);
+    if (!DAGExtension.empty()) {
+      // DAG.extend() does not always give us the full range of instrs between
+      // the scheduling frontier and the furthest instr in the DAG, because the
+      // DAG may already include newly created instrs that have not been
+      // scheduled. So we need to include all instructions between the frontier
+      // and the furthest instr in the DAG.
+      Interval<Instruction> Extension = DAGExtension;
+      SchedulingPoint Frontier = *ScheduleFrontierOpt;
+      if (Dir == SchedDirection::BottomUp)
+        Extension = {DAGExtension.top(), &*Frontier.getPrev().getIterator()};
+      else
+        Extension = {&*Frontier.getNext().getIterator(), DAGExtension.bottom()};
+      // Add nodes from the new interval to ready list if they are ready.
+      for (auto &I : Extension) {
+        auto *N = DAG.getNode(&I);
+        if (N->scheduled())
+          continue;
+        if (N->ready() && !ReadyList.contains(N))
+          ReadyList.insert(N);
+      }
     }
     // Try schedule all nodes until we can schedule Instrs back-to-back.
     return tryScheduleUntil(Instrs);

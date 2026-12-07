@@ -634,5 +634,28 @@ EnumStrings<uint16_t> getJumpTableEntrySizeNames() {
   return JumpTableEntrySizeNames;
 }
 
+EnumStrings<uint16_t> getAssociationKindNames() {
+  constexpr EnumStringDef<uint16_t> AssociationKindNameDefs[] = {
+      CV_ENUM_CLASS_ENT(AssociationKind, None),
+      CV_ENUM_CLASS_ENT(AssociationKind, Coroutine),
+  };
+  static constexpr auto AssociationKindNames =
+      BUILD_ENUM_STRINGS(AssociationKindNameDefs);
+  return AssociationKindNames;
+}
+
+EnumStrings<uint16_t> getCoroutineKindNames() {
+  constexpr EnumStringDef<uint16_t> CoroutineKindNameDefs[] = {
+      CV_ENUM_CLASS_ENT(CoroutineKind, None),
+      CV_ENUM_CLASS_ENT(CoroutineKind, Primary),
+      CV_ENUM_CLASS_ENT(CoroutineKind, Init),
+      CV_ENUM_CLASS_ENT(CoroutineKind, Resume),
+      CV_ENUM_CLASS_ENT(CoroutineKind, Destroy),
+  };
+  static constexpr auto CoroutineKindNames =
+      BUILD_ENUM_STRINGS(CoroutineKindNameDefs);
+  return CoroutineKindNames;
+}
+
 } // end namespace codeview
 } // end namespace llvm

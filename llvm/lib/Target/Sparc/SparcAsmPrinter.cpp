@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "SparcAsmPrinter.h"
 #include "MCTargetDesc/SparcInstPrinter.h"
 #include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
@@ -21,6 +22,7 @@
 #include "TargetInfo/SparcTargetInfo.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/AsmPrinter.h"
+#include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineModuleInfoImpls.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -215,9 +217,10 @@ void SparcAsmPrinter::LowerGETPCXAndEmitMCInsts(const MachineInstr *MI,
       MCOperand imm = MCOperand::createExpr(MCConstantExpr::create(32,
                                                                    OutContext));
       EmitSHL(*OutStreamer, MCRegOP, imm, MCRegOP, STI);
-      // Use register %o7 to load the lower 32 bits.
+      // Use register %o7 to load the lower 32 bits, with %lm as in
+      // makeAddress.
       MCOperand RegO7 = MCOperand::createReg(SP::O7);
-      emitHiLo(*OutStreamer, GOTLabel, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10,
+      emitHiLo(*OutStreamer, GOTLabel, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10,
                RegO7, OutContext, STI);
       EmitADD(*OutStreamer, MCRegOP, RegO7, MCRegOP, STI);
     }
@@ -375,10 +378,28 @@ void SparcAsmPrinter::emitFunctionBodyStart() {
     if (MRI.use_empty(reg))
       continue;
 
-    if  (reg == SP::G6 || reg == SP::G7)
-      getTargetStreamer().emitSparcRegisterIgnore(reg);
+    // Record the declaration so that inline asm that declares the register
+    // in another way is rejected, like GNU as does.
+    bool Ignore = reg == SP::G6 || reg == SP::G7;
+    unsigned RegNo = MRI.getTargetRegisterInfo()->getEncodingValue(reg);
+    SparcTargetStreamer &TS = getTargetStreamer();
+    switch (TS.getRegisterDeclKind(RegNo, Ignore, "")) {
+    case SparcTargetStreamer::RegisterDeclKind::Conflict:
+      OutContext.reportError(SMLoc(),
+                             "redefinition of global register %" +
+                                 StringRef(getRegisterName(reg)).lower());
+      continue;
+    case SparcTargetStreamer::RegisterDeclKind::New:
+      TS.declareRegister(RegNo, Ignore, "");
+      break;
+    case SparcTargetStreamer::RegisterDeclKind::Same:
+      break;
+    }
+
+    if (Ignore)
+      TS.emitSparcRegisterIgnore(reg);
     else
-      getTargetStreamer().emitSparcRegisterScratch(reg);
+      TS.emitSparcRegisterScratch(reg);
   }
 }
 
@@ -500,9 +521,16 @@ bool SparcAsmPrinter::PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
       O << '%' << SparcInstPrinter::getRegisterName(Reg);
       return false;
     }
+    case 'r': {
+      const MachineOperand &MO = MI->getOperand(OpNo);
+      if (MO.isImm() && MO.getImm() == 0) {
+        O << "%g0";
+        return false;
+      }
+      break;
+    }
     case 'f':
-    case 'r':
-     break;
+      break;
     }
   }
 
@@ -536,4 +564,34 @@ LLVMInitializeSparcAsmPrinter() {
   RegisterAsmPrinter<SparcAsmPrinter> X(getTheSparcTarget());
   RegisterAsmPrinter<SparcAsmPrinter> Y(getTheSparcV9Target());
   RegisterAsmPrinter<SparcAsmPrinter> Z(getTheSparcelTarget());
+}
+
+PreservedAnalyses SparcAsmPrinterBeginPass::run(Module &M,
+                                                ModuleAnalysisManager &MAM) {
+  SparcAsmPrinter &AsmPrinter = static_cast<SparcAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doInitialization(M);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+SparcAsmPrinterPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  SparcAsmPrinter &AsmPrinter = static_cast<SparcAsmPrinter &>(
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<AsmPrinterAnalysis>(*MF.getFunction().getParent())
+          ->getPrinter());
+  setupMachineFunctionAsmPrinter(MFAM, MF, AsmPrinter);
+  AsmPrinter.runOnMachineFunction(MF);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses SparcAsmPrinterEndPass::run(Module &M,
+                                              ModuleAnalysisManager &MAM) {
+  SparcAsmPrinter &AsmPrinter = static_cast<SparcAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doFinalization(M);
+  return PreservedAnalyses::all();
 }

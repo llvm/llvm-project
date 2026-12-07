@@ -26,6 +26,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUMemoryUtils.h"
+#include "AMDGPUTargetMachine.h"
 #include "GCNSubtarget.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/STLExtras.h"
@@ -44,6 +46,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Target/TargetMachine.h"
+#include "llvm/Transforms/Utils/ModuleUtils.h"
 #include "llvm/Transforms/Utils/SSAUpdater.h"
 
 #define DEBUG_TYPE "amdgpu-promote-alloca"
@@ -51,40 +54,6 @@
 using namespace llvm;
 
 namespace {
-
-static cl::opt<bool>
-    DisablePromoteAllocaToVector("disable-promote-alloca-to-vector",
-                                 cl::desc("Disable promote alloca to vector"),
-                                 cl::init(false));
-
-static cl::opt<bool>
-    DisablePromoteAllocaToLDS("disable-promote-alloca-to-lds",
-                              cl::desc("Disable promote alloca to LDS"),
-                              cl::init(false));
-
-static cl::opt<unsigned> PromoteAllocaToVectorLimit(
-    "amdgpu-promote-alloca-to-vector-limit",
-    cl::desc("Maximum byte size to consider promote alloca to vector"),
-    cl::init(0));
-
-static cl::opt<unsigned> PromoteAllocaToVectorMaxRegs(
-    "amdgpu-promote-alloca-to-vector-max-regs",
-    cl::desc(
-        "Maximum vector size (in 32b registers) to use when promoting alloca"),
-    cl::init(32));
-
-// Use up to 1/4 of available register budget for vectorization.
-// FIXME: Increase the limit for whole function budgets? Perhaps x2?
-static cl::opt<unsigned> PromoteAllocaToVectorVGPRRatio(
-    "amdgpu-promote-alloca-to-vector-vgpr-ratio",
-    cl::desc("Ratio of VGPRs to budget for promoting alloca to vectors"),
-    cl::init(4));
-
-static cl::opt<unsigned>
-    LoopUserWeight("promote-alloca-vector-loop-user-weight",
-                   cl::desc("The bonus weight of users of allocas within loop "
-                            "when sorting profitable allocas"),
-                   cl::init(4));
 
 // We support vector indices of the form ((A * stride) >> shift) + B
 // VarIndex is A, VarMul is stride, VarShift is shift and ConstIndex is B. All
@@ -127,6 +96,7 @@ struct AllocaAnalysis {
 // Shared implementation which can do both promotion to vector and to LDS.
 class AMDGPUPromoteAllocaImpl {
 private:
+  const AMDGPUOptions &CLOpts;
   const TargetMachine &TM;
   LoopInfo &LI;
   Module &Mod;
@@ -173,7 +143,8 @@ private:
 
 public:
   AMDGPUPromoteAllocaImpl(TargetMachine &TM, Module &M, LoopInfo &LI)
-      : TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {
+      : CLOpts(static_cast<const AMDGPUTargetMachine &>(TM).getCLOpts()),
+        TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {
     const Triple &TT = M.getTargetTriple();
     IsAMDGCN = TT.isAMDGCN();
     IsAMDHSA = TT.getOS() == Triple::AMDHSA;
@@ -217,6 +188,11 @@ static unsigned getMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
   unsigned MaxVGPRs = ST.getMaxNumVGPRs(
       ST.getWavesPerEU(ST.getFlatWorkGroupSizes(F), LDSBytes, F).first,
       DynamicVGPRBlockSize);
+
+  // A DVGPR wave launches with a single VGPR block allocated.
+  if (DynamicVGPRBlockSize != 0 &&
+      AMDGPU::isEntryFunctionCC(F.getCallingConv()))
+    MaxVGPRs = std::min(MaxVGPRs, DynamicVGPRBlockSize);
 
   // A non-entry function has only 32 caller preserved registers.
   // Do not promote alloca which will force spilling unless we know the function
@@ -336,8 +312,8 @@ void AMDGPUPromoteAllocaImpl::scoreAlloca(AllocaAnalysis &AA) const {
     if (isa<GetElementPtrInst>(Inst) || isa<SelectInst>(Inst) ||
         isa<PHINode>(Inst))
       continue;
-    unsigned UserScore =
-        1 + (LoopUserWeight * LI.getLoopDepth(Inst->getParent()));
+    unsigned UserScore = 1 + (CLOpts.promote_alloca_vector_loop_user_weight *
+                              LI.getLoopDepth(Inst->getParent()));
     LLVM_DEBUG(dbgs() << "  [+" << UserScore << "]:\t" << *Inst << "\n");
     Score += UserScore;
   }
@@ -350,20 +326,17 @@ void AMDGPUPromoteAllocaImpl::setFunctionLimits(const Function &F) {
   // R600 register tuples/aliasing are fragile with large vector promotions so
   // apply architecture specific limit here.
   const int R600MaxVectorRegs = 16;
-  MaxVectorRegs = F.getFnAttributeAsParsedInteger(
-      "amdgpu-promote-alloca-to-vector-max-regs",
-      IsAMDGCN ? PromoteAllocaToVectorMaxRegs : R600MaxVectorRegs);
-  if (PromoteAllocaToVectorMaxRegs.getNumOccurrences())
-    MaxVectorRegs = PromoteAllocaToVectorMaxRegs;
-  VGPRBudgetRatio = F.getFnAttributeAsParsedInteger(
-      "amdgpu-promote-alloca-to-vector-vgpr-ratio",
-      PromoteAllocaToVectorVGPRRatio);
-  if (PromoteAllocaToVectorVGPRRatio.getNumOccurrences())
-    VGPRBudgetRatio = PromoteAllocaToVectorVGPRRatio;
+  MaxVectorRegs = CLOpts.promote_alloca_to_vector_max_regs.value_or(
+      F.getFnAttributeAsParsedInteger(
+          "amdgpu-promote-alloca-to-vector-max-regs",
+          IsAMDGCN ? 32 : R600MaxVectorRegs));
+  VGPRBudgetRatio = CLOpts.promote_alloca_to_vector_vgpr_ratio.value_or(
+      F.getFnAttributeAsParsedInteger(
+          "amdgpu-promote-alloca-to-vector-vgpr-ratio", 4));
 }
 
 bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
-  if (DisablePromoteAllocaToLDS && DisablePromoteAllocaToVector)
+  if (!CLOpts.promote_alloca_to_lds && !CLOpts.promote_alloca_to_vector)
     return false;
 
   bool SufficientLDS = PromoteToLDS && hasSufficientLocalMem(F);
@@ -371,8 +344,9 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
   setFunctionLimits(F);
 
   unsigned VectorizationBudget =
-      (PromoteAllocaToVectorLimit ? PromoteAllocaToVectorLimit * 8
-                                  : (MaxVGPRs * 32)) /
+      (CLOpts.promote_alloca_to_vector_limit
+           ? CLOpts.promote_alloca_to_vector_limit * 8
+           : (MaxVGPRs * 32)) /
       VGPRBudgetRatio;
 
   std::vector<AllocaAnalysis> Allocas;
@@ -464,7 +438,7 @@ static bool isSupportedMemset(MemSetInst *I, AllocaInst *AI,
 }
 
 static Value *calculateVectorIndex(Value *Ptr, AllocaAnalysis &AA) {
-  IRBuilder<> B(Ptr->getContext());
+  IRBuilder<> B(*AA.Alloca->getModule());
 
   Ptr = Ptr->stripPointerCasts();
   if (Ptr == AA.Alloca)
@@ -629,9 +603,8 @@ static Value *promoteAllocaUserToVector(Instruction *Inst, const DataLayout &DL,
                                         function_ref<Value *()> GetCurVal) {
   // Note: we use InstSimplifyFolder because it can leverage the DataLayout
   // to do more folding, especially in the case of vector splats.
-  IRBuilder<InstSimplifyFolder> Builder(Inst->getContext(),
+  IRBuilder<InstSimplifyFolder> Builder(Inst->getIterator(),
                                         InstSimplifyFolder(DL));
-  Builder.SetInsertPoint(Inst);
 
   Type *VecEltTy = AA.Vector.Ty->getElementType();
 
@@ -912,21 +885,38 @@ static BasicBlock::iterator skipToNonAllocaInsertPt(BasicBlock &BB,
   return I;
 }
 
+/// Peel nested aggregates down to a single uniform element type, multiplying
+/// NumElems by the element count of each layer peeled.
+static Type *peelAggregateToElementType(Type *Ty, uint64_t &NumElems) {
+  while (true) {
+    if (auto *ArrayTy = dyn_cast<ArrayType>(Ty)) {
+      NumElems *= ArrayTy->getNumElements();
+      Ty = ArrayTy->getElementType();
+      continue;
+    }
+
+    auto *StructTy = dyn_cast<StructType>(Ty);
+    if (!StructTy || !StructTy->containsHomogeneousTypes())
+      break;
+
+    NumElems *= StructTy->getNumElements();
+    Ty = StructTy->getElementType(0);
+  }
+
+  return Ty;
+}
+
 FixedVectorType *
 AMDGPUPromoteAllocaImpl::getVectorTypeForAlloca(Type *AllocaTy) const {
-  if (DisablePromoteAllocaToVector) {
+  if (!CLOpts.promote_alloca_to_vector) {
     LLVM_DEBUG(dbgs() << "  Promote alloca to vectors is disabled\n");
     return nullptr;
   }
 
   auto *VectorTy = dyn_cast<FixedVectorType>(AllocaTy);
-  if (auto *ArrayTy = dyn_cast<ArrayType>(AllocaTy)) {
+  if (AllocaTy->isAggregateType()) {
     uint64_t NumElems = 1;
-    Type *ElemTy;
-    do {
-      NumElems *= ArrayTy->getNumElements();
-      ElemTy = ArrayTy->getElementType();
-    } while ((ArrayTy = dyn_cast<ArrayType>(ElemTy)));
+    Type *ElemTy = peelAggregateToElementType(AllocaTy, NumElems);
 
     // Check for array of vectors
     auto *InnerVectorTy = dyn_cast<FixedVectorType>(ElemTy);
@@ -1342,7 +1332,6 @@ static bool isCallPromotable(CallInst *CI) {
   case Intrinsic::invariant_start:
   case Intrinsic::invariant_end:
   case Intrinsic::launder_invariant_group:
-  case Intrinsic::strip_invariant_group:
   case Intrinsic::objectsize:
     return true;
   default:
@@ -1382,7 +1371,7 @@ bool AMDGPUPromoteAllocaImpl::binaryOpIsDerivedFromSameAlloca(
 }
 
 void AMDGPUPromoteAllocaImpl::analyzePromoteToLDS(AllocaAnalysis &AA) const {
-  if (DisablePromoteAllocaToLDS) {
+  if (!CLOpts.promote_alloca_to_lds) {
     LLVM_DEBUG(dbgs() << "  Promote alloca to LDS is disabled\n");
     return;
   }
@@ -1654,6 +1643,20 @@ bool AMDGPUPromoteAllocaImpl::tryPromoteAllocaToLDS(
       Twine(F->getName()) + Twine('.') + AA.Alloca->getName(), nullptr,
       GlobalVariable::NotThreadLocal, AMDGPUAS::LOCAL_ADDRESS);
   GV->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
+  // With object linking, the linker allocates LDS. LDS lowering has already
+  // run, so convert the new variable to an external declaration and record its
+  // use here. Another object can have a local kernel with the same name, so
+  // add the unique module ID to the name, as LDS lowering does.
+  if (AMDGPUTargetMachine::EnableObjectLinking) {
+    if (F->hasLocalLinkage()) {
+      std::string ModuleId = getUniqueModuleId(&Mod);
+      assert(!ModuleId.empty() &&
+             "modules with promoted LDS allocas should have a unique ID");
+      GV->setName(GV->getName() + "." + ModuleId);
+    }
+    AMDGPU::externalizeLDSGlobalForObjectLinking(*GV);
+    AMDGPU::recordLDSUseForObjectLinking(*F, *GV);
+  }
   GV->setAlignment(AA.Alloca->getAlign());
 
   Value *TCntY, *TCntZ;
@@ -1749,8 +1752,7 @@ bool AMDGPUPromoteAllocaImpl::tryPromoteAllocaToLDS(
     }
     case Intrinsic::invariant_start:
     case Intrinsic::invariant_end:
-    case Intrinsic::launder_invariant_group:
-    case Intrinsic::strip_invariant_group: {
+    case Intrinsic::launder_invariant_group: {
       assert(Intr->getArgOperand(Intr->arg_size() - 1)->getType() == NewPtrTy &&
              "pointer operand should already have been promoted");
       Function *NewF = Intrinsic::getOrInsertDeclaration(

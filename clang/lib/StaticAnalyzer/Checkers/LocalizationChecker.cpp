@@ -19,6 +19,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/StmtVisitor.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
@@ -641,9 +642,8 @@ bool NonLocalizedStringChecker::isAnnotatedAsReturningLocalized(
     const Decl *D) const {
   if (!D)
     return false;
-  return std::any_of(
-      D->specific_attr_begin<AnnotateAttr>(),
-      D->specific_attr_end<AnnotateAttr>(), [](const AnnotateAttr *Ann) {
+  return llvm::any_of(
+      D->specific_attrs<AnnotateAttr>(), [](const AnnotateAttr *Ann) {
         return Ann->getAnnotation() == "returns_localized_nsstring";
       });
 }
@@ -654,9 +654,8 @@ bool NonLocalizedStringChecker::isAnnotatedAsTakingLocalized(
     const Decl *D) const {
   if (!D)
     return false;
-  return std::any_of(
-      D->specific_attr_begin<AnnotateAttr>(),
-      D->specific_attr_end<AnnotateAttr>(), [](const AnnotateAttr *Ann) {
+  return llvm::any_of(
+      D->specific_attrs<AnnotateAttr>(), [](const AnnotateAttr *Ann) {
         return Ann->getAnnotation() == "takes_localized_nsstring";
       });
 }
@@ -1377,8 +1376,8 @@ void PluralMisuseChecker::MethodCrawler::reportPluralMisuseError(
   // Generate the bug report.
   BR.EmitBasicReport(AC->getDecl(), Checker, "Plural Misuse",
                      "Localizability Issue (Apple)",
-                     "Plural cases are not supported across all languages. "
-                     "Use a .stringsdict file instead",
+                     "Plural cases are not supported across all languages; "
+                     "use a .stringsdict file instead",
                      PathDiagnosticLocation(S, BR.getSourceManager(), AC));
 }
 
