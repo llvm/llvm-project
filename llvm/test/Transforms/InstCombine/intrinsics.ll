@@ -139,7 +139,7 @@ define <vscale x 1 x i1> @cttz_knownbits_scalable_vec(<vscale x 1 x i32> %arg) {
 define i32 @cttz_knownbits2(i32 %arg) {
 ; CHECK-LABEL: @cttz_knownbits2(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[ARG:%.*]], 4
-; CHECK-NEXT:    [[CNT:%.*]] = call range(i32 0, 3) i32 @llvm.cttz.i32(i32 [[OR]], i1 true) #[[ATTR4:[0-9]+]]
+; CHECK-NEXT:    [[CNT:%.*]] = call range(i32 0, 3) i32 @llvm.cttz.i32(i32 [[OR]], i1 true) #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    ret i32 [[CNT]]
 ;
   %or = or i32 %arg, 4
@@ -150,7 +150,7 @@ define i32 @cttz_knownbits2(i32 %arg) {
 define <2 x i32> @cttz_knownbits2_vec(<2 x i32> %arg) {
 ; CHECK-LABEL: @cttz_knownbits2_vec(
 ; CHECK-NEXT:    [[OR:%.*]] = or <2 x i32> [[ARG:%.*]], splat (i32 4)
-; CHECK-NEXT:    [[CNT:%.*]] = call range(i32 0, 3) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[OR]], i1 true) #[[ATTR4]]
+; CHECK-NEXT:    [[CNT:%.*]] = call range(i32 0, 3) <2 x i32> @llvm.cttz.v2i32(<2 x i32> [[OR]], i1 true) #[[ATTR3]]
 ; CHECK-NEXT:    ret <2 x i32> [[CNT]]
 ;
   %or = or <2 x i32> %arg, <i32 4, i32 4>
@@ -194,7 +194,29 @@ define i8 @ctlz_or_one_nonzero(i8 range(i8 1, 0) %x) {
 ; CHECK-NEXT:    ret i8 [[COUNT]]
 ;
   %or = or i8 %x, 1
-  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true) nounwind readnone
+  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true)
+  ret i8 %count
+}
+
+define i8 @ctlz_or_three_nonzero(i8 range(i8 1, 0) %x) {
+; CHECK-LABEL: @ctlz_or_three_nonzero(
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 3
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 7) i8 @llvm.ctlz.i8(i8 [[OR]], i1 true)
+; CHECK-NEXT:    ret i8 [[COUNT]]
+;
+  %or = or i8 %x, 3
+  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true)
+  ret i8 %count
+}
+
+define i8 @ctlz_or_one_can_be_zero(i8 %x) {
+; CHECK-LABEL: @ctlz_or_one_can_be_zero(
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 1
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 8) i8 @llvm.ctlz.i8(i8 [[OR]], i1 true)
+; CHECK-NEXT:    ret i8 [[COUNT]]
+;
+  %or = or i8 %x, 1
+  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true)
   ret i8 %count
 }
 
@@ -266,7 +288,7 @@ define <2 x i1> @ctlz_knownbits_vec(<2 x i8> %arg) {
 define i8 @ctlz_knownbits2(i8 %arg) {
 ; CHECK-LABEL: @ctlz_knownbits2(
 ; CHECK-NEXT:    [[OR:%.*]] = or i8 [[ARG:%.*]], 32
-; CHECK-NEXT:    [[CNT:%.*]] = call range(i8 0, 3) i8 @llvm.ctlz.i8(i8 [[OR]], i1 true) #[[ATTR4]]
+; CHECK-NEXT:    [[CNT:%.*]] = call range(i8 0, 3) i8 @llvm.ctlz.i8(i8 [[OR]], i1 true) #[[ATTR3]]
 ; CHECK-NEXT:    ret i8 [[CNT]]
 ;
   %or = or i8 %arg, 32
@@ -277,7 +299,7 @@ define i8 @ctlz_knownbits2(i8 %arg) {
 define <2 x i8> @ctlz_knownbits2_vec(<2 x i8> %arg) {
 ; CHECK-LABEL: @ctlz_knownbits2_vec(
 ; CHECK-NEXT:    [[OR:%.*]] = or <2 x i8> [[ARG:%.*]], splat (i8 32)
-; CHECK-NEXT:    [[CNT:%.*]] = call range(i8 0, 3) <2 x i8> @llvm.ctlz.v2i8(<2 x i8> [[OR]], i1 true) #[[ATTR4]]
+; CHECK-NEXT:    [[CNT:%.*]] = call range(i8 0, 3) <2 x i8> @llvm.ctlz.v2i8(<2 x i8> [[OR]], i1 true) #[[ATTR3]]
 ; CHECK-NEXT:    ret <2 x i8> [[CNT]]
 ;
   %or = or <2 x i8> %arg, <i8 32, i8 32>
