@@ -686,6 +686,23 @@ void taskgraph_deps::mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
   __kmp_bitset_set(node->dn.set_membership, info->set_num);
 }
 
+void __kmp_taskgraph_acquire_locks(kmp_int32 gtid,
+                                   kmp_taskgraph_record_t *taskgraph,
+                                   kmp_taskgraph_region_t *region) {
+  for (kmp_int32 i = 0; i < taskgraph->num_mutexes; i++) {
+    if (__kmp_bitset_test(region->mutexset, i))
+      __kmp_acquire_lock(&taskgraph->node_mutexes[i], gtid);
+  }
+}
+
+void __kmp_taskgraph_release_locks(kmp_int32 gtid,
+                                   kmp_taskgraph_record_t *taskgraph,
+                                   kmp_taskgraph_region_t *region) {
+  for (kmp_int32 i = 0; i < taskgraph->num_mutexes; i++) {
+    if (__kmp_bitset_test(region->mutexset, i))
+      __kmp_release_lock(&taskgraph->node_mutexes[i], gtid);
+  }
+}
 #endif
 
 /// Search for aliased (same base address) dependencies in \c dep_list, and

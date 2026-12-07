@@ -2678,6 +2678,8 @@ static void __kmp_taskgraph_exec_descr_start(kmp_int32 gtid, kmp_info_t *thread,
     // __kmp_taskgraph_exec_descr_finish.
     kmp_taskgraph_node_t *node = descr->region->task.node;
     kmp_taskdata_t *current_taskdata = thread->th.th_current_task;
+    if (descr->region->mutexset)
+      __kmp_taskgraph_acquire_locks(gtid, descr->region->owner, descr->region);
     __kmp_omp_tg_task(gtid, node->task, taskgroup, current_taskdata, false);
     break;
   }
@@ -2725,6 +2727,8 @@ static bool
 __kmp_taskgraph_exec_descr_finish(kmp_int32 gtid, kmp_info_t *thread,
                                   kmp_taskgraph_exec_descr_t *descr) {
   KMP_DEBUG_ASSERT(descr->region->type == TASKGRAPH_REGION_NODE);
+  if (descr->region->mutexset)
+    __kmp_taskgraph_release_locks(gtid, descr->region->owner, descr->region);
   kmp_task_t *task = descr->region->task.node->task;
   kmp_taskdata_t *taskdata = KMP_TASK_TO_TASKDATA(task);
   taskdata->td_flags.started = 0;
@@ -3424,28 +3428,6 @@ void __kmpc_end_taskgroup(ident_t *loc, int gtid) {
 }
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
-// Whether the tree at REGION can be replayed.  A task that holds mutexes
-// cannot be yet, so a taskgraph that has one is executed as normal each time
-// it is encountered.
-static bool __kmp_taskgraph_replay_supported(kmp_taskgraph_region_t *region) {
-  if (!region)
-    return true;
-  switch (region->type) {
-  case TASKGRAPH_REGION_NODE:
-    return !region->mutexset;
-  case TASKGRAPH_REGION_PARALLEL:
-  case TASKGRAPH_REGION_SEQUENTIAL:
-  case TASKGRAPH_REGION_EXCLUSIVE:
-  case TASKGRAPH_REGION_IRREDUCIBLE:
-    for (kmp_int32 c = 0; c < region->inner.num_children; c++)
-      if (!__kmp_taskgraph_replay_supported(region->inner.children[c]))
-        return false;
-    return true;
-  default:
-    return true;
-  }
-}
-
 static void __kmp_replay_taskgraph(kmp_int32 gtid,
                                    kmp_taskdata_t *current_taskdata,
                                    kmp_taskgraph_record_t *taskgraph,
@@ -3471,6 +3453,15 @@ static void __kmp_replay_taskgraph(kmp_int32 gtid,
   for (kmp_size_t i = 0; i < taskgraph->num_exec_descrs; i++) {
     KMP_ASSERT(exec_descrs[i].indegree >= 0);
     exec_descrs[i].npredecessors = exec_descrs[i].indegree;
+  }
+
+  // Allocate all the mutexes that tasks (or target regions) need within the
+  // taskgraph.
+  if (taskgraph->num_mutexes > 0 && !taskgraph->node_mutexes) {
+    taskgraph->node_mutexes = (kmp_lock_t *)__kmp_thread_malloc(
+        thread, taskgraph->num_mutexes * sizeof(kmp_lock_t));
+    for (kmp_int32 i = 0; i < taskgraph->num_mutexes; i++)
+      __kmp_init_lock(&taskgraph->node_mutexes[i]);
   }
 
   __kmp_taskgraph_exec_descr_start(gtid, thread, taskgraph->exec_descrs,
@@ -6024,6 +6015,7 @@ static kmp_taskgraph_record_t *__kmp_taskgraph_alloc(kmp_int32 gtid,
   new_rec->num_tasks = 0;
   new_rec->nodes_allocated = 0;
   new_rec->num_mutexes = 0;
+  new_rec->node_mutexes = nullptr;
   new_rec->exec_descrs = nullptr;
   new_rec->num_exec_descrs = 0;
   new_rec->next = nullptr;
@@ -6138,13 +6130,6 @@ void __kmpc_taskgraph(ident_t *loc_ref, kmp_int32 gtid,
   }
   kmp_taskgraph_status_t status = KMP_ATOMIC_LD_ACQ(&record->status);
   __kmp_release_lock(&header->header_lock, gtid);
-
-  if (status == KMP_TDG_READY &&
-      !__kmp_taskgraph_replay_supported(record->root)) {
-    entry(args);
-    __kmpc_end_taskgroup(loc_ref, gtid);
-    return;
-  }
 
   if (status == KMP_TDG_RECORDING)
     entry(args);
