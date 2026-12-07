@@ -302,19 +302,25 @@ LogicalResult ACCAtomicOpConversion<AtomicReadOp>::matchAndRewrite(
   Type xType = getReferencedElementType(xRef, mod);
 
   auto ordering = LLVM::AtomicOrdering::monotonic;
+  unsigned bitWidth = xType.getIntOrFloatBitWidth();
+  Type intType = IntegerType::get(rewriter.getContext(), bitWidth);
+  Value zero = LLVM::ConstantOp::create(rewriter, loc, intType, 0);
   Value storeVal;
-  if (xType.isSignlessInteger()) {
-    Value zero = LLVM::ConstantOp::create(rewriter, loc, xType, 0);
+
+  if (bitWidth > 64) {
+    // The LLVM dialect only accepts an integer `atomicrmw` on integers of up
+    // to 64 bits, so read a wider value, e.g. a `complex<f64>`, with a
+    // `cmpxchg`. It only stores zero where the value already is zero.
+    auto cmpxchg = LLVM::AtomicCmpXchgOp::create(rewriter, loc, xPtr, zero,
+                                                 zero, ordering, ordering);
+    storeVal = LLVM::ExtractValueOp::create(rewriter, loc, cmpxchg, 0);
+  } else {
     storeVal = LLVM::AtomicRMWOp::create(rewriter, loc, LLVM::AtomicBinOp::_or,
                                          xPtr, zero, ordering);
-  } else {
-    unsigned bitWidth = xType.getIntOrFloatBitWidth();
-    Type intType = IntegerType::get(rewriter.getContext(), bitWidth);
-    Value zero = LLVM::ConstantOp::create(rewriter, loc, intType, 0);
-    Value intVal = LLVM::AtomicRMWOp::create(
-        rewriter, loc, LLVM::AtomicBinOp::_or, xPtr, zero, ordering);
-    storeVal = LLVM::BitcastOp::create(rewriter, loc, xType, intVal);
   }
+
+  if (storeVal.getType() != xType)
+    storeVal = LLVM::BitcastOp::create(rewriter, loc, xType, storeVal);
 
   Value vRef = read.getV();
   Value vPtr = getAtomicPointer(vRef, adaptor.getV(), loc, rewriter);

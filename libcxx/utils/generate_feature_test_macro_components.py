@@ -1366,7 +1366,7 @@ feature_test_macros = [
                 "c++20": 202106,  # P2231R1 Missing constexpr in std::optional and std::variant
                 "c++23": 202110,  # P0798R8 Monadic operations for std::optional + LWG3621 Remove feature-test macro __cpp_lib_monadic_optional
                 "c++26": 202506,  # P2988R12: std::optional<T&>
-                # "c++29": 202611,  # P4189R0: get()ing the pointer from optional
+                "c++29": 202611,  # P4189R0: get()ing the pointer from optional
             },
             "headers": ["optional"],
         },
@@ -2148,8 +2148,7 @@ def produce_macros_definition_for_std(std):
             result += "# if %s\n" % tc["libcxx_guard"]
             inner_indent += 2
         if get_value_before(tc["values"], std) is not None:
-            assert "test_suite_guard" not in tc.keys()
-            result += "# undef  %s\n" % tc["name"]
+            result += "#%sundef  %s\n" % ((" " * inner_indent), tc["name"])
         line = "#%sdefine %s" % ((" " * inner_indent), tc["name"])
         line += " " * (indent - len(line))
         line += " %sL" % tc["values"][std]
