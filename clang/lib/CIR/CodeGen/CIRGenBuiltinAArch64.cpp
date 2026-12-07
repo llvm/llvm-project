@@ -657,8 +657,7 @@ emitAArch64CompareBuiltinExpr(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
   else
     op = builder.createCompare(loc, kind, src, zero);
 
-  mlir::Value cmp = builder.createCast(loc, cir::CastKind::bool_to_int, op,
-                                       builder.getSIntNTy(1));
+  mlir::Value cmp = builder.createBoolToInt(op, builder.getSIntNTy(1));
   return builder.createCast(loc, cir::CastKind::integral, cmp, retTy);
 }
 
