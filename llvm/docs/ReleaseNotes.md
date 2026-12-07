@@ -422,6 +422,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the RISC-V Backend
 
+* Added `-mcpu=xt-c9501fdvt` and `-mcpu=xt-c9501fdvkt` for the XuanTie C950 processor.
+
 * Added experimental MC support for the ACLIC v0.20 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
