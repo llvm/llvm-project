@@ -146,6 +146,7 @@
 ; O2-NEXT:     fentry-insert
 ; O2-NEXT:     xray-instrumentation
 ; O2-NEXT:     patchable-function
+; O2-NEXT:     machine-cp
 ; O2-NEXT:     loongarch-post-ra-fold-load-offset
 ; O2-NEXT:     branch-relaxation
 ; O2-NEXT:     funclet-layout
