@@ -556,6 +556,19 @@ public:
     return TargetTransformInfoImplBase::isProfitableLSRChainElement(I);
   }
 
+  InstructionCost
+  getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
+                                 TTI::TargetCostKind CostKind) const override {
+    InstructionCost Benefit = 0;
+    for (int64_t Offset : Offsets) {
+      if (Offset == 0 || !thisT()->isLegalAddImmediate(Offset))
+        continue;
+      Benefit +=
+          thisT()->getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
+    }
+    return Benefit;
+  }
+
   InstructionCost getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
                                        StackOffset BaseOffset, bool HasBaseReg,
                                        int64_t Scale,

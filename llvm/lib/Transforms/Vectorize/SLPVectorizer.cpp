@@ -2493,6 +2493,13 @@ private:
                                ArrayRef<Value *> VectorizedVals,
                                SmallPtrSetImpl<Value *> &CheckedExtracts);
 
+  /// \returns the per-iteration LSR benefit that is lost if \p TE is a node of
+  /// loop header PHIs that are affine recurrences differing only by constants,
+  /// and either the PHIs or their backedge values are vectorized. Both hide
+  /// the recurrences from SCEV, so LSR can no longer rewrite them in terms of
+  /// a single induction variable.
+  InstructionCost getLostLSRBenefit(const TreeEntry &TE) const;
+
   /// Checks if \p I is not deleted, not part of the tree and not used by the
   /// ignored users of the tree. A copyable lane is also the operand of its
   /// lane, so it is vectorized or gathered in the operand node. Returns false
@@ -9708,12 +9715,6 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
   Instruction *VL0 = S.getMainOp();
   switch (ShuffleOrOp) {
   case Instruction::PHI: {
-    if (const Loop *L = LI->getLoopFor(VL0->getParent());
-        L && areConstantOffsetAffinePHIs(VL, *L, *SE)) {
-      LLVM_DEBUG(dbgs() << "SLP: Gathering affine PHIs with constant offsets "
-                           "to keep them analyzable by LSR.\n");
-      return TreeEntry::NeedToGather;
-    }
     // Too many operands - gather, most probably won't be vectorized.
     if (VL0->getNumOperands() > MaxPHINumOperands)
       return TreeEntry::NeedToGather;
@@ -17612,6 +17613,38 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   return Cost;
 }
 
+InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
+  if (!TE.hasState() || TE.getOpcode() != Instruction::PHI)
+    return TTI::TCC_Free;
+  const Loop *L = LI->getLoopFor(TE.getMainOp()->getParent());
+  BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
+  if (!Latch)
+    return TTI::TCC_Free;
+  std::optional<SmallVector<int64_t>> Offsets =
+      getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
+  if (!Offsets)
+    return TTI::TCC_Free;
+  // A PHI node turned into a gather still loses the benefit, if its backedge
+  // values are vectorized and become extracts. If the PHIs are vectorized in
+  // another node, the benefit is accounted there.
+  if (TE.isGather() || Shared.TransformedToGatherNodes.contains(&TE)) {
+    auto IsVectorized = [&](Value *V) {
+      return !isa<PoisonValue>(V) && isVectorized(V);
+    };
+    if (any_of(TE.Scalars, IsVectorized) ||
+        none_of(TE.Scalars, [&](Value *V) {
+          auto *PN = dyn_cast<PHINode>(V);
+          return PN && IsVectorized(PN->getIncomingValueForBlock(Latch));
+        }))
+      return TTI::TCC_Free;
+  }
+  InstructionCost Benefit = TTI->getConstantOffsetIVsLSRBenefit(
+      TE.getMainOp()->getType(), *Offsets, CostKind);
+  LLVM_DEBUG(dbgs() << "SLP: Lost LSR benefit " << Benefit << " for bundle "
+                    << shortBundleName(TE.Scalars, TE.Idx) << ".\n");
+  return Benefit;
+}
+
 InstructionCost
 BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                       SmallPtrSetImpl<Value *> &CheckedExtracts) {
@@ -17654,7 +17687,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     // fusion with their vectorized fadd/fsub users.
     return SpillsReloads +
            getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
-           getUnfusedFMulsPenalty(*E);
+           getUnfusedFMulsPenalty(*E) + getLostLSRBenefit(*E);
   }
   if (E->State == TreeEntry::SplitVectorize) {
     assert(E->CombinedEntriesWithIndices.size() == 2 &&
@@ -17940,7 +17973,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                           OpTE->Scalars.size());
     }
 
-    return CommonCost - ScalarCost + SpillsReloads;
+    return CommonCost - ScalarCost + SpillsReloads + getLostLSRBenefit(*E);
   }
   case Instruction::ExtractValue:
   case Instruction::ExtractElement: {
