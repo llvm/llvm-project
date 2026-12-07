@@ -75,7 +75,9 @@ public:
 
   StringRef getPassName() const override { return DEBUG_NAME; }
 
-  bool runOnModule(Module &M) override { return PISALegalizeCallsImpl().run(M); }
+  bool runOnModule(Module &M) override {
+    return PISALegalizeCallsImpl().run(M);
+  }
 };
 } // namespace
 
@@ -149,7 +151,7 @@ bool PISALegalizeCallsImpl::needsModification(Type *Ty, const DataLayout &DL) {
 }
 
 Type *PISALegalizeCallsImpl::getModifiedType(Type *Ty, const DataLayout &DL,
-                                         LLVMContext &Ctx) {
+                                             LLVMContext &Ctx) {
   Type *NewTy = Ty;
   if (needsModification(Ty, DL)) {
     if (isa<IntegerType>(Ty)) {
@@ -506,12 +508,12 @@ bool PISALegalizeCallsImpl::run(Module &M) {
   return !(Calls.empty() && Returns.empty() && Funcs.empty());
 }
 
-ModulePass *llvm::createPISALegalizeCallsPass() {
+ModulePass *llvm::createPISALegalizeCallsLegacyPass() {
   return new PISALegalizeCallsLegacy();
 }
 
 PreservedAnalyses PISALegalizeCallsPass::run(Module &M,
                                              ModuleAnalysisManager &) {
   return PISALegalizeCallsImpl().run(M) ? PreservedAnalyses::none()
-                                    : PreservedAnalyses::all();
+                                        : PreservedAnalyses::all();
 }
