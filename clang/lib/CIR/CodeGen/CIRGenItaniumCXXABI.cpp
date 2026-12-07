@@ -937,29 +937,17 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
   CIRGenBuilderTy &builder = cgm.getBuilder();
   const char *vTableName = vTableClassNameForType(cgm, ty);
 
-  SmallVector<mlir::Attribute, 4> offsets{builder.getI32IntegerAttr(2)};
-
-  // Classic codegen uses the alias of the vtable if there is one in this TU,
-  // which is the case when compiling the runtime library itself. Its global
-  // is the equivalent here, so address the address point inside of it.
-  cir::GlobalOp vTable;
-  bool relativeVTables = cir::usesRelativeVTables(cgm.getModule());
-  if (relativeVTables)
-    vTable = dyn_cast_if_present<cir::GlobalOp>(cgm.getGlobalValue(vTableName));
-  bool isAddressPoint =
-      vTable && mlir::isa<cir::RecordType>(vTable.getSymType());
-  if (isAddressPoint) {
-    // The first index is the vtable within the group.
-    offsets.insert(offsets.begin(), builder.getI32IntegerAttr(0));
-  } else {
-    mlir::Type vtableGlobalTy =
-        relativeVTables
-            ? mlir::Type(cir::ArrayType::get(cgm.getVTableComponentType(), 0))
-            : mlir::Type(builder.getPointerTo(builder.getUInt8PtrTy()));
-    llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtableGlobalTy);
+  // Classic codegen declares the vtable as an array of pointers, unless it is
+  // defined in this TU, which is the case when compiling the runtime library
+  // itself, and uses that definition as is.
+  auto getVTable = [&](mlir::Type declTy) {
+    auto vTable =
+        dyn_cast_if_present<cir::GlobalOp>(cgm.getGlobalValue(vTableName));
+    if (vTable)
+      return vTable;
+    llvm::Align align = cgm.getDataLayout().getABITypeAlign(declTy);
     vTable = cgm.createOrReplaceCXXRuntimeVariable(
-        loc, vTableName, vtableGlobalTy,
-        cir::GlobalLinkageKind::ExternalLinkage,
+        loc, vTableName, declTy, cir::GlobalLinkageKind::ExternalLinkage,
         CharUnits::fromQuantity(align));
     // Note: createOrReplaceCXXRuntimeVariable isn't exactly what
     // classic-codegen does here: it just does a getOrInsertGlobal at the module
@@ -967,12 +955,30 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     // sets the global as constant, when we don't want that.  So set it here
     // instead.
     vTable.setConstant(false);
+    return vTable;
+  };
+
+  // The vtable address point is 2 entries into it.
+  if (cir::usesRelativeVTables(cgm.getModule())) {
+    cir::GlobalOp vTable =
+        getVTable(cir::ArrayType::get(builder.getUInt8PtrTy(), /*size=*/0));
+    // The entries of the layout are not what the type of the vtable says, so
+    // address the address point with an offset in bytes.
+    int64_t addressPoint =
+        2 * cir::getVTableEntrySize(&cgm.getMLIRContext(),
+                                    cgm.getDataLayout().layout);
+    fields.push_back(cir::GlobalOffsetAttr::get(
+        builder.getUInt8PtrTy(),
+        mlir::FlatSymbolRefAttr::get(vTable.getSymNameAttr()), addressPoint));
+    return;
   }
 
-  auto indices = mlir::ArrayAttr::get(builder.getContext(), offsets);
-  mlir::Attribute field = builder.getGlobalViewAttr(
-      builder.getUInt8PtrTy(), vTable, indices, isAddressPoint);
-  fields.push_back(field);
+  cir::GlobalOp vTable =
+      getVTable(builder.getPointerTo(builder.getUInt8PtrTy()));
+  auto indices = mlir::ArrayAttr::get(builder.getContext(),
+                                      {builder.getI32IntegerAttr(2)});
+  fields.push_back(
+      builder.getGlobalViewAttr(builder.getUInt8PtrTy(), vTable, indices));
 }
 
 /// Build an abi::__si_class_type_info, used for single inheritance, according

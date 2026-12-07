@@ -2285,8 +2285,10 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
     The verifier enforces that the output type is always a `!cir.record`,
     and that the ArrayAttr element types match the equivalent member type
-    for the resulting record, i.e, a GlobalViewAttr for symbol reference or
-    an IntAttr for flags.
+    for the resulting record, i.e, a GlobalViewAttr or a GlobalOffsetAttr for
+    symbol reference or an IntAttr for flags. A GlobalOffsetAttr is how the
+    type_info refers to the vtable of the runtime in the relative layout, where
+    the offset is that of the address point, as in classic codegen.
 
     Example:
 
@@ -2306,7 +2308,7 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
   let parameters = (ins
     AttributeSelfTypeParameter<"">:$type,
-    CIR_IntOrGlobalViewArrayAttr:$data
+    CIR_IntOrGlobalAddressArrayAttr:$data
   );
 
   let builders = [
