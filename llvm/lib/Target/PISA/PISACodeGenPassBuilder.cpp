@@ -85,7 +85,7 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   flushFPMsToMPM(PMW);
   addModulePass(PISAKernelByValArgsLoweringPass(), PMW);
   // TODO(boomanaiden154): Add PISAExpandIntrinsicsPass
-  // TODO(boomanaiden154): Add PISALegalizeCallsPass
+  addModulePass(PISALegalizeCallsPass(), PMW);
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addFunctionPass(LoadStoreVectorizerPass(), PMW);

@@ -18,4 +18,5 @@
 #endif
 MODULE_PASS("pisa-kernel-byval-args-lowering",
             PISAKernelByValArgsLoweringPass())
+MODULE_PASS("pisa-legalize-calls", PISALegalizeCallsPass())
 #undef MODULE_PASS

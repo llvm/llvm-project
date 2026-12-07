@@ -18,6 +18,7 @@
 ; O0-NEXT:   scalarize-masked-mem-intrin
 ; O0-NEXT:   expand-reductions
 ; O0-NEXT: pisa-kernel-byval-args-lowering
+; O0-NEXT: pisa-legalize-calls
 ; O0-NEXT: function
 ; O0-NEXT:   lower-invoke
 ; O0-NEXT:   unreachableblockelim
@@ -69,6 +70,7 @@
 ; O2-NEXT:   scalarize-masked-mem-intrin
 ; O2-NEXT:   expand-reductions
 ; O2-NEXT: pisa-kernel-byval-args-lowering
+; O2-NEXT: pisa-legalize-calls
 ; O2-NEXT: function
 ; O2-NEXT:   load-store-vectorizer
 ; O2-NEXT:   codegenprepare
