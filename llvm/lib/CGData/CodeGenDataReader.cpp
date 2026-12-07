@@ -87,10 +87,7 @@ Error CodeGenDataReader::mergeFromObjectFile(
 Error IndexedCodeGenDataReader::read() {
   using namespace support;
 
-  // The smallest header with the version 1 is 24 bytes.
-  // Do not update this value even with the new version of the header.
-  const unsigned MinHeaderSize = 24;
-  if (DataBuffer->getBufferSize() < MinHeaderSize)
+  if (DataBuffer->getBufferSize() < sizeof(IndexedCGData::Header))
     return error(cgdata_error::bad_header);
 
   auto *Start =
