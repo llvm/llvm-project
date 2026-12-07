@@ -809,7 +809,6 @@ add_libc_test(
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
     libc.hdr.wchar_macros
-    libc.include.stdio
     libc.src.stdio.fclose
     libc.src.stdio.ferror
     libc.src.stdio.fopen
