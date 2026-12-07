@@ -963,15 +963,13 @@ define amdgpu_cs <3 x i8> @abs_sgpr_v3i8(<3 x i8> inreg %arg) {
 ; SDAG10-NEXT:    s_sext_i32_i8 s1, s1
 ; SDAG10-NEXT:    s_sext_i32_i8 s0, s0
 ; SDAG10-NEXT:    s_abs_i32 s1, s1
+; SDAG10-NEXT:    s_sext_i32_i8 s2, s2
 ; SDAG10-NEXT:    s_abs_i32 s0, s0
 ; SDAG10-NEXT:    s_lshl_b32 s1, s1, 8
-; SDAG10-NEXT:    s_sext_i32_i8 s2, s2
-; SDAG10-NEXT:    s_or_b32 s0, s0, s1
 ; SDAG10-NEXT:    s_abs_i32 s2, s2
-; SDAG10-NEXT:    s_and_b32 s1, s0, 0xffff
-; SDAG10-NEXT:    s_lshl_b32 s3, s2, 16
-; SDAG10-NEXT:    s_or_b32 s1, s1, s3
-; SDAG10-NEXT:    s_lshr_b32 s1, s1, 8
+; SDAG10-NEXT:    s_or_b32 s0, s0, s1
+; SDAG10-NEXT:    s_pack_ll_b32_b16 s0, s0, s2
+; SDAG10-NEXT:    s_lshr_b32 s1, s0, 8
 ; SDAG10-NEXT:    ; return to shader part epilog
 ;
 ; SDAG1250-LABEL: abs_sgpr_v3i8:
@@ -983,15 +981,13 @@ define amdgpu_cs <3 x i8> @abs_sgpr_v3i8(<3 x i8> inreg %arg) {
 ; SDAG1250-NEXT:    s_sext_i32_i8 s1, s1
 ; SDAG1250-NEXT:    s_sext_i32_i8 s0, s0
 ; SDAG1250-NEXT:    s_abs_i32 s1, s1
+; SDAG1250-NEXT:    s_sext_i32_i8 s2, s2
 ; SDAG1250-NEXT:    s_abs_i32 s0, s0
 ; SDAG1250-NEXT:    s_lshl_b32 s1, s1, 8
-; SDAG1250-NEXT:    s_sext_i32_i8 s2, s2
-; SDAG1250-NEXT:    s_or_b32 s0, s0, s1
 ; SDAG1250-NEXT:    s_abs_i32 s2, s2
-; SDAG1250-NEXT:    s_and_b32 s1, s0, 0xffff
-; SDAG1250-NEXT:    s_lshl_b32 s3, s2, 16
+; SDAG1250-NEXT:    s_or_b32 s0, s0, s1
 ; SDAG1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; SDAG1250-NEXT:    s_or_b32 s1, s1, s3
+; SDAG1250-NEXT:    s_pack_ll_b32_b16 s1, s0, s2
 ; SDAG1250-NEXT:    s_lshr_b32 s1, s1, 8
 ; SDAG1250-NEXT:    ; return to shader part epilog
 ;
@@ -1054,8 +1050,8 @@ define <3 x i8> @abs_vgpr_v3i8(<3 x i8>  %arg) {
 ; SDAG8-NEXT:    v_sub_u16_sdwa v1, v3, sext(v2) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:BYTE_0
 ; SDAG8-NEXT:    v_max_i16_sdwa v2, sext(v2), v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; SDAG8-NEXT:    v_lshlrev_b32_e32 v1, 16, v2
-; SDAG8-NEXT:    v_or_b32_sdwa v1, v0, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; SDAG8-NEXT:    v_lshrrev_b32_e32 v1, 8, v1
+; SDAG8-NEXT:    v_or_b32_sdwa v0, v0, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; SDAG8-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
 ; SDAG8-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; SDAG10-LABEL: abs_vgpr_v3i8:
@@ -1066,15 +1062,14 @@ define <3 x i8> @abs_vgpr_v3i8(<3 x i8>  %arg) {
 ; SDAG10-NEXT:    v_bfe_i32 v2, v2, 0, 8
 ; SDAG10-NEXT:    v_sub_nc_u16 v3, 0, v1
 ; SDAG10-NEXT:    v_sub_nc_u16 v4, 0, v0
-; SDAG10-NEXT:    v_sub_nc_u16 v5, 0, v2
 ; SDAG10-NEXT:    v_max_i16 v1, v1, v3
+; SDAG10-NEXT:    v_sub_nc_u16 v3, 0, v2
 ; SDAG10-NEXT:    v_max_i16 v0, v0, v4
-; SDAG10-NEXT:    v_max_i16 v2, v2, v5
 ; SDAG10-NEXT:    v_lshlrev_b16 v1, 8, v1
-; SDAG10-NEXT:    v_lshlrev_b32_e32 v3, 16, v2
+; SDAG10-NEXT:    v_max_i16 v2, v2, v3
 ; SDAG10-NEXT:    v_or_b32_e32 v0, v0, v1
-; SDAG10-NEXT:    v_or_b32_sdwa v1, v3, v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
-; SDAG10-NEXT:    v_lshrrev_b32_e32 v1, 8, v1
+; SDAG10-NEXT:    v_perm_b32 v0, v2, v0, 0x5040100
+; SDAG10-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
 ; SDAG10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; SDAG1250-LABEL: abs_vgpr_v3i8:
@@ -1539,26 +1534,21 @@ define <3 x i16> @abs_vgpr_v3i16(<3 x i16> %arg) {
 ; GFX10-LABEL: abs_vgpr_v3i16:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-NEXT:    v_sub_nc_u16 v2, 0, v1
-; GFX10-NEXT:    v_pk_sub_i16 v3, 0, v0
-; GFX10-NEXT:    v_max_i16 v1, v1, v2
-; GFX10-NEXT:    v_lshlrev_b32_e64 v2, 16, s4
-; GFX10-NEXT:    v_pk_max_i16 v0, v0, v3
-; GFX10-NEXT:    v_or_b32_sdwa v1, v2, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
+; GFX10-NEXT:    v_pk_sub_i16 v2, 0, v0
+; GFX10-NEXT:    v_sub_nc_u16 v3, 0, v1
+; GFX10-NEXT:    v_pk_max_i16 v0, v0, v2
+; GFX10-NEXT:    v_max_i16 v1, v1, v3
 ; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-FAKE16-LABEL: abs_vgpr_v3i16:
 ; GFX1250-FAKE16:       ; %bb.0:
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    v_sub_nc_u16 v2, 0, v1
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX1250-FAKE16-NEXT:    v_max_i16 v1, v1, v2
 ; GFX1250-FAKE16-NEXT:    v_pk_sub_i16 v2, 0, v0
-; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
+; GFX1250-FAKE16-NEXT:    v_sub_nc_u16 v3, 0, v1
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1250-FAKE16-NEXT:    v_pk_max_i16 v0, v0, v2
-; GFX1250-FAKE16-NEXT:    v_lshl_or_b32 v1, s0, 16, v1
+; GFX1250-FAKE16-NEXT:    v_max_i16 v1, v1, v3
 ; GFX1250-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-REAL16-LABEL: abs_vgpr_v3i16:

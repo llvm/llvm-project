@@ -186,10 +186,14 @@ entry:
 }
 
 ; V8-LABEL:    test_utos_stou
+; V8-DAG:      fitod
+; V8-DAG:      faddd
 ; V8:          fdtos
 ; V8:          fstoi
 
 ; V9-LABEL:    test_utos_stou
+; V9-DAG:      fitod
+; V9-DAG:      faddd
 ; V9:          fdtos
 ; V9:          fstoi
 
@@ -232,12 +236,18 @@ entry:
   ret void
 }
 
+; The unsigned value is converted as signed with fitod and 2^32 is added
+; for values with the sign bit set, which keeps +0.0 for zero in every
+; rounding mode. 64-bit SPARC zero extends and uses fxtod.
+
 ; V8-LABEL:    test_utod_dtou
-; V8-NOT:      fitod
+; V8-DAG:      fitod
+; V8-DAG:      faddd
 ; V8:          fdtoi
 
 ; V9-LABEL:    test_utod_dtou
-; V9-NOT:      fitod
+; V9-DAG:      fitod
+; V9-DAG:      faddd
 ; V9:          fdtoi
 
 ; SPARC64-LABEL:    test_utod_dtou

@@ -30,6 +30,7 @@
 #include "mlir/Interfaces/DestinationStyleOpInterface.h"
 #include "mlir/Interfaces/InferIntRangeInterface.h"
 #include "mlir/Interfaces/LoopLikeInterface.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Interfaces/Utils/InferIntRangeCommon.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
 #include "mlir/Support/LLVM.h"
@@ -164,7 +165,7 @@ bool tensor::isSameTypeWithoutEncoding(Type tp1, Type tp2) {
 static llvm::SmallBitVector getDroppedDims(ArrayRef<int64_t> reducedShape,
                                            ArrayRef<OpFoldResult> mixedSizes) {
   llvm::SmallBitVector droppedDims(mixedSizes.size());
-  int64_t shapePos = reducedShape.size() - 1;
+  int64_t shapePos = static_cast<int64_t>(reducedShape.size()) - 1;
 
   for (const auto &size : enumerate(llvm::reverse(mixedSizes))) {
     size_t idx = mixedSizes.size() - size.index() - 1;
@@ -1375,14 +1376,14 @@ struct ExtractFromCollapseShape : public OpRewritePattern<tensor::ExtractOp> {
 /// %extracted_element = tensor.extract %tensor[%c0] : tensor<?xi32>
 ///
 /// to just <computation> with %arg0 replaced by %c0. We only do this if the
-/// tensor.generate operation has no side-effects.
+/// tensor.generate operation has no memory effects.
 struct ExtractFromTensorGenerate : public OpRewritePattern<tensor::ExtractOp> {
   using OpRewritePattern<tensor::ExtractOp>::OpRewritePattern;
 
   LogicalResult matchAndRewrite(tensor::ExtractOp extract,
                                 PatternRewriter &rewriter) const final {
     auto tensorFromElements = extract.getTensor().getDefiningOp<GenerateOp>();
-    if (!tensorFromElements || !wouldOpBeTriviallyDead(tensorFromElements))
+    if (!tensorFromElements || !isMemoryEffectFree(tensorFromElements))
       return failure();
 
     IRMapping mapping;
@@ -1403,6 +1404,16 @@ struct ExtractFromTensorGenerate : public OpRewritePattern<tensor::ExtractOp> {
 void ExtractOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "extracted");
+}
+
+void ExtractOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                  SetIntRangeFn setResultRanges) {
+  if (!getResult().getType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges.front());
 }
 
 LogicalResult ExtractOp::verify() {
@@ -1500,6 +1511,21 @@ void mlir::tensor::populateFoldCollapseExtractPatterns(
 void FromElementsOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "from_elements");
+}
+
+void FromElementsOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                       SetIntRangeFn setResultRanges) {
+  // Empty tensors have no element ranges to union, and non-integer/index
+  // elements (e.g., vectors) may differ in storage bitwidth from the tensor.
+  if (argRanges.empty() || !getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  ConstantIntRanges result = argRanges.front();
+  for (const ConstantIntRanges &range : argRanges.drop_front())
+    result = result.rangeUnion(range);
+  setResultRanges(getResult(), result);
 }
 
 void FromElementsOp::build(OpBuilder &builder, OperationState &result,
@@ -1679,6 +1705,16 @@ OpFoldResult GatherOp::fold(FoldAdaptor adaptor) {
 void InsertOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "inserted");
+}
+
+void InsertOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                 SetIntRangeFn setResultRanges) {
+  if (!getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges[0].rangeUnion(argRanges[1]));
 }
 
 LogicalResult InsertOp::verify() {
@@ -3815,6 +3851,23 @@ struct FoldConsecutiveConstantPadding : public OpRewritePattern<tensor::PadOp> {
           "cannot fold PadOps with different or non-constant padding values");
     }
 
+    // Constant paddings are added up and folded into the attribute, which
+    // must be non-negative. A negative constant padding is only valid as an
+    // SSA operand, so do not merge such ops.
+    auto hasNegativeConstant = [](ArrayRef<OpFoldResult> paddings) {
+      return llvm::any_of(paddings, [](OpFoldResult padding) {
+        std::optional<int64_t> cst = getConstantIntValue(padding);
+        return cst && *cst < 0;
+      });
+    };
+    for (tensor::PadOp pad : {padOp, producerPad}) {
+      if (hasNegativeConstant(pad.getMixedLowPad()) ||
+          hasNegativeConstant(pad.getMixedHighPad())) {
+        return rewriter.notifyMatchFailure(
+            padOp, "cannot fold PadOps with negative constant padding");
+      }
+    }
+
     Location loc = padOp.getLoc();
     AffineExpr d0, d1;
     bindDims(rewriter.getContext(), d0, d1);
@@ -4096,6 +4149,16 @@ void SplatOp::build(OpBuilder &builder, OperationState &result, Value element,
 void SplatOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "splat");
+}
+
+void SplatOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                SetIntRangeFn setResultRanges) {
+  if (!getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges.front());
 }
 
 LogicalResult SplatOp::verify() {

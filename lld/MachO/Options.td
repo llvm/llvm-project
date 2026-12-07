@@ -205,6 +205,10 @@ def load_pass_plugins : Separate<["--"], "load-pass-plugin">, Group<grp_lld>;
 def load_pass_plugins_eq : Joined<["--"], "load-pass-plugin=">,
     Alias<!cast<Separate>(load_pass_plugins)>,
     HelpText<"Load passes from plugin library">, Group<grp_lld>;
+def pass_plugin_arg : Separate<["--"], "pass-plugin-arg">, Group<grp_lld>;
+def pass_plugin_arg_eq : Joined<["--"], "pass-plugin-arg=">,
+    Alias<!cast<Separate>(pass_plugin_arg)>, MetaVarName<"<plugin>,<arg>">,
+    HelpText<"Pass <arg> to the pass plugin named <plugin>">, Group<grp_lld>;
 def codegen_data_generate_path : Separate<["--"], "codegen-data-generate-path">, Group<grp_lld>;
 def codegen_data_generate_path_eq : Joined<["--"], "codegen-data-generate-path=">,
     Alias<!cast<Separate>(codegen_data_generate_path)>, MetaVarName<"<cgdata>">,
@@ -937,8 +941,7 @@ def headerpad_max_install_names : Flag<["-"], "headerpad_max_install_names">,
     HelpText<"Allocate extra space so all load-command paths can expand to MAXPATHLEN via install_name_tool">,
     Group<grp_rare>;
 def bind_at_load : Flag<["-"], "bind_at_load">,
-    HelpText<"Tell dyld to bind all symbols at load time, rather than lazily">,
-    Flags<[HelpHidden]>,
+    HelpText<"Bind all symbols at load time rather than lazily; no effect with chained fixups (the default when targeting macOS 13+)">,
     Group<grp_rare>;
 def force_flat_namespace : Flag<["-"], "force_flat_namespace">,
     HelpText<"Tell dyld to use a flat namespace on this executable and all its dependent dylibs & bundles">,
