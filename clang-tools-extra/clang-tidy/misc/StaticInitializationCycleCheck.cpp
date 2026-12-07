@@ -30,6 +30,10 @@ static bool shouldIgnoreRef(const DeclRefExpr *DRE, const Decl *ParentD) {
   ASTContext &ACtx = ParentD->getASTContext();
   ParentMapContext &PMC = ACtx.getParentMapContext();
   DynTypedNodeList Parents = PMC.getParents(*DRE);
+  // TODO: Avoid ParentMapContext in shouldIgnoreRef() so references outside
+  // clangd's traversal scope are still checked.
+  if (Parents.empty())
+    return true;
   // While going upwards on the parent graph, this stores the last encountered
   // lambda expression that did not appear (until now) as a callee of a
   // 'operator ()'.
@@ -232,11 +236,6 @@ public:
         VD->isCanonicalDecl()) {
       if (VarDecl *InitD = VD->getInitializingDeclaration()) {
         VarUseNode *N = G.addNode(VD);
-        // TODO: Avoid ParentMapContext in shouldIgnoreRef() so initializers
-        // outside clangd's traversal scope are still checked.
-        ParentMapContext &PMC = VD->getASTContext().getParentMapContext();
-        if (PMC.getParents(*InitD).empty())
-          return true;
         VarUseCollector Collector(N, G);
         Collector.TraverseStmt(InitD->getInit());
       }
