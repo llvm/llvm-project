@@ -366,6 +366,14 @@ libc++abi is the C++ ABI library used.
 Additional libraries libc++abi is linked to which can be provided in cache.
 :::
 
+:::{option} LIBCXXABI_USE_FUTEX:BOOL
+**Default**: `OFF`
+
+Use futex-based initialization guards (`__cxa_guard_*`) instead of a global mutex
+and condition variable when building libc++abi. Requires `LIBCXXABI_ENABLE_THREADS=ON`
+and a target platform with futex support (e.g. Linux or OpenBSD).
+:::
+
 ### LLVM-specific options
 
 :::{option} LLVM_LIBDIR_SUFFIX:STRING

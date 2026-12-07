@@ -74,6 +74,9 @@ option(LIBCXXABI_HAS_WIN32_THREAD_API "Ignore auto-detection and force use of wi
 option(LIBCXXABI_HAS_EXTERNAL_THREAD_API
   "Build libc++abi with an externalized threading API.
   This option may only be set to ON when LIBCXXABI_ENABLE_THREADS=ON." OFF)
+option(LIBCXXABI_USE_FUTEX
+  "Use futex-based initialization guards (__cxa_guard_*) instead of a global mutex.
+  This option may only be set to ON when LIBCXXABI_ENABLE_THREADS=ON." OFF)
 set(LIBCXXABI_AVAILABILITY_MINIMUM_HEADER_VERSION "2" CACHE STRING
   "Minimum version of the libc++ headers that are allowed to be used by binaries linked against the libc++ library. This
    version must correspond to the major version of an LLVM release.")
@@ -362,6 +365,11 @@ if (NOT LIBCXXABI_ENABLE_THREADS)
                         " be set to ON when LIBCXXABI_ENABLE_THREADS"
                         " is also set to ON.")
   endif()
+  if (LIBCXXABI_USE_FUTEX)
+    message(FATAL_ERROR "LIBCXXABI_USE_FUTEX can only"
+                        " be set to ON when LIBCXXABI_ENABLE_THREADS"
+                        " is also set to ON.")
+  endif()
   add_definitions(-D_LIBCXXABI_HAS_NO_THREADS)
 endif()
 
@@ -417,6 +425,10 @@ endif()
 
 if (LIBCXXABI_HAS_EXTERNAL_THREAD_API)
   add_definitions(-D_LIBCPP_HAS_THREAD_API_EXTERNAL)
+endif()
+
+if (LIBCXXABI_USE_FUTEX)
+  add_definitions(-D_LIBCXXABI_USE_FUTEX)
 endif()
 
 if (MSVC)
