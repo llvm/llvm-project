@@ -849,52 +849,175 @@ define i32 @variable_mask(float %a, float %b, i32 %mask) {
   ret i32 %y
 }
 
-; A user in another block still discards the preserved half.
-define i32 @cross_block(float %a, float %b, float %c, float %d) {
+; Users in both successors keep IR sinking from moving the first conversion
+; into a user block. SelectionDAG only sees one block at a time, so it cannot
+; see that the users overwrite the preserved half, and vdst_in is kept.
+define i32 @cross_block(float %a, float %b, float %c, float %d, i1 %cond) {
 ; GFX950-LABEL: cross_block:
 ; GFX950:       ; %bb.0: ; %entry
 ; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v1
+; GFX950-NEXT:    v_mov_b32_e32 v5, v0
+; GFX950-NEXT:    v_mov_b32_e32 v0, 0x70000
+; GFX950-NEXT:    v_cvt_pk_fp8_f32 v0, v5, v1
+; GFX950-NEXT:    v_and_b32_e32 v1, 1, v4
+; GFX950-NEXT:    v_cmp_ne_u32_e32 vcc, 1, v1
+; GFX950-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX950-NEXT:    s_xor_b64 s[0:1], exec, s[0:1]
+; GFX950-NEXT:    s_cbranch_execnz .LBB15_3
+; GFX950-NEXT:  ; %bb.1: ; %Flow
+; GFX950-NEXT:    s_andn2_saveexec_b64 s[0:1], s[0:1]
+; GFX950-NEXT:    s_cbranch_execnz .LBB15_4
+; GFX950-NEXT:  .LBB15_2: ; %merge
+; GFX950-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-NEXT:  .LBB15_3: ; %else
+; GFX950-NEXT:    v_cvt_pk_bf8_f32 v0, v2, v3 op_sel:[0,0,1]
+; GFX950-NEXT:    ; implicit-def: $vgpr2
+; GFX950-NEXT:    ; implicit-def: $vgpr3
+; GFX950-NEXT:    s_andn2_saveexec_b64 s[0:1], s[0:1]
+; GFX950-NEXT:    s_cbranch_execz .LBB15_2
+; GFX950-NEXT:  .LBB15_4: ; %then
 ; GFX950-NEXT:    v_cvt_pk_fp8_f32 v0, v2, v3 op_sel:[0,0,1]
+; GFX950-NEXT:    s_or_b64 exec, exec, s[0:1]
 ; GFX950-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-FAKE16-LABEL: cross_block:
 ; GFX1170-FAKE16:       ; %bb.0: ; %entry
 ; GFX1170-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX1170-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v1
+; GFX1170-FAKE16-NEXT:    v_dual_mov_b32 v5, v0 :: v_dual_and_b32 v4, 1, v4
+; GFX1170-FAKE16-NEXT:    v_mov_b32_e32 v0, 0x70000
+; GFX1170-FAKE16-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1170-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1170-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v5, v1
+; GFX1170-FAKE16-NEXT:    v_cmpx_ne_u32_e32 1, v4
+; GFX1170-FAKE16-NEXT:    s_xor_b32 s0, exec_lo, s0
+; GFX1170-FAKE16-NEXT:    s_cbranch_execnz .LBB15_3
+; GFX1170-FAKE16-NEXT:  ; %bb.1: ; %Flow
+; GFX1170-FAKE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1170-FAKE16-NEXT:    s_cbranch_execnz .LBB15_4
+; GFX1170-FAKE16-NEXT:  .LBB15_2: ; %merge
+; GFX1170-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX1170-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+; GFX1170-FAKE16-NEXT:  .LBB15_3: ; %else
+; GFX1170-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX1170-FAKE16-NEXT:    v_cvt_pk_bf8_f32 v0, v2, v3 op_sel:[0,0,1]
+; GFX1170-FAKE16-NEXT:    ; implicit-def: $vgpr2
+; GFX1170-FAKE16-NEXT:    ; implicit-def: $vgpr3
+; GFX1170-FAKE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1170-FAKE16-NEXT:    s_cbranch_execz .LBB15_2
+; GFX1170-FAKE16-NEXT:  .LBB15_4: ; %then
 ; GFX1170-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v2, v3 op_sel:[0,0,1]
+; GFX1170-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; GFX1170-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1170-TRUE16-LABEL: cross_block:
 ; GFX1170-TRUE16:       ; %bb.0: ; %entry
 ; GFX1170-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX1170-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v0, v1
+; GFX1170-TRUE16-NEXT:    v_dual_mov_b32 v5, v0 :: v_dual_and_b32 v4, 1, v4
+; GFX1170-TRUE16-NEXT:    v_mov_b16_e32 v0.l, 0
+; GFX1170-TRUE16-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1170-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1170-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v5, v1
+; GFX1170-TRUE16-NEXT:    v_cmpx_ne_u32_e32 1, v4
+; GFX1170-TRUE16-NEXT:    s_xor_b32 s0, exec_lo, s0
+; GFX1170-TRUE16-NEXT:    s_cbranch_execnz .LBB15_3
+; GFX1170-TRUE16-NEXT:  ; %bb.1: ; %Flow
+; GFX1170-TRUE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1170-TRUE16-NEXT:    s_cbranch_execnz .LBB15_4
+; GFX1170-TRUE16-NEXT:  .LBB15_2: ; %merge
+; GFX1170-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX1170-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+; GFX1170-TRUE16-NEXT:  .LBB15_3: ; %else
+; GFX1170-TRUE16-NEXT:    v_mov_b16_e32 v0.h, 7
+; GFX1170-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1170-TRUE16-NEXT:    v_cvt_pk_bf8_f32 v0.h, v2, v3
+; GFX1170-TRUE16-NEXT:    ; implicit-def: $vgpr2
+; GFX1170-TRUE16-NEXT:    ; implicit-def: $vgpr3
+; GFX1170-TRUE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1170-TRUE16-NEXT:    s_cbranch_execz .LBB15_2
+; GFX1170-TRUE16-NEXT:  .LBB15_4: ; %then
+; GFX1170-TRUE16-NEXT:    v_mov_b16_e32 v0.h, 7
+; GFX1170-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.h, v2, v3
+; GFX1170-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; GFX1170-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-FAKE16-LABEL: cross_block:
 ; GFX1250-FAKE16:       ; %bb.0: ; %entry
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v1
+; GFX1250-FAKE16-NEXT:    v_dual_mov_b32 v5, v0 :: v_dual_bitop2_b32 v4, 1, v4 bitop3:0x40
+; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v0, 0x70000
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v5, v1
+; GFX1250-FAKE16-NEXT:    v_cmpx_ne_u32_e32 1, v4
+; GFX1250-FAKE16-NEXT:    s_xor_b32 s0, exec_lo, s0
+; GFX1250-FAKE16-NEXT:    s_cbranch_execnz .LBB15_3
+; GFX1250-FAKE16-NEXT:  ; %bb.1: ; %Flow
+; GFX1250-FAKE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1250-FAKE16-NEXT:    s_cbranch_execnz .LBB15_4
+; GFX1250-FAKE16-NEXT:  .LBB15_2: ; %merge
+; GFX1250-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX1250-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-FAKE16-NEXT:  .LBB15_3: ; %else
+; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX1250-FAKE16-NEXT:    v_cvt_pk_bf8_f32 v0, v2, v3 op_sel:[0,0,1]
+; GFX1250-FAKE16-NEXT:    ; implicit-def: $vgpr2
+; GFX1250-FAKE16-NEXT:    ; implicit-def: $vgpr3
+; GFX1250-FAKE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1250-FAKE16-NEXT:    s_cbranch_execz .LBB15_2
+; GFX1250-FAKE16-NEXT:  .LBB15_4: ; %then
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v2, v3 op_sel:[0,0,1]
+; GFX1250-FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; GFX1250-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-TRUE16-LABEL: cross_block:
 ; GFX1250-TRUE16:       ; %bb.0: ; %entry
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v0, v1
+; GFX1250-TRUE16-NEXT:    v_dual_mov_b32 v5, v0 :: v_dual_bitop2_b32 v4, 1, v4 bitop3:0x40
+; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, 0
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v5, v1
+; GFX1250-TRUE16-NEXT:    v_cmpx_ne_u32_e32 1, v4
+; GFX1250-TRUE16-NEXT:    s_xor_b32 s0, exec_lo, s0
+; GFX1250-TRUE16-NEXT:    s_cbranch_execnz .LBB15_3
+; GFX1250-TRUE16-NEXT:  ; %bb.1: ; %Flow
+; GFX1250-TRUE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1250-TRUE16-NEXT:    s_cbranch_execnz .LBB15_4
+; GFX1250-TRUE16-NEXT:  .LBB15_2: ; %merge
+; GFX1250-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX1250-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-TRUE16-NEXT:  .LBB15_3: ; %else
+; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.h, 7
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-TRUE16-NEXT:    v_cvt_pk_bf8_f32 v0.h, v2, v3
+; GFX1250-TRUE16-NEXT:    ; implicit-def: $vgpr2
+; GFX1250-TRUE16-NEXT:    ; implicit-def: $vgpr3
+; GFX1250-TRUE16-NEXT:    s_and_not1_saveexec_b32 s0, s0
+; GFX1250-TRUE16-NEXT:    s_cbranch_execz .LBB15_2
+; GFX1250-TRUE16-NEXT:  .LBB15_4: ; %then
+; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.h, 7
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.h, v2, v3
+; GFX1250-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; GFX1250-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %x = call i32 @llvm.amdgcn.cvt.pk.fp8.f32(float %a, float %b, i32 458752, i1 false)
-  br label %next
-next:
-  %y = call i32 @llvm.amdgcn.cvt.pk.fp8.f32(float %c, float %d, i32 %x, i1 true)
-  ret i32 %y
+  br i1 %cond, label %then, label %else
+then:
+  %y0 = call i32 @llvm.amdgcn.cvt.pk.fp8.f32(float %c, float %d, i32 %x, i1 true)
+  br label %merge
+else:
+  %y1 = call i32 @llvm.amdgcn.cvt.pk.bf8.f32(float %c, float %d, i32 %x, i1 true)
+  br label %merge
+merge:
+  %z = phi i32 [%y0, %then], [%y1, %else]
+  ret i32 %z
 }
 
 ; The PHI observes the complete result on the path without a second conversion.

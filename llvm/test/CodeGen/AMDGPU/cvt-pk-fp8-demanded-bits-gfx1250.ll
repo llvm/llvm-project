@@ -2,7 +2,32 @@
 ; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=-real-true16 < %s | FileCheck --check-prefix=FAKE16 %s
 ; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=+real-true16 < %s | FileCheck --check-prefix=TRUE16 %s
 
-; The E5M3 intrinsic is gfx1250-only and also exercises the clamp operand.
+; On gfx1250, E4M3 and E5M3 share v_cvt_pk_fp8_f32. The clamp bit selects the
+; E5M3 format, so it is set for the .e5m3 intrinsic and not for the plain one.
+; It does not request saturation. The kept half of vdst_in works the same for
+; both formats.
+define i32 @pack_fp8(float %a, float %b, float %c, float %d) {
+; FAKE16-LABEL: pack_fp8:
+; FAKE16:       ; %bb.0:
+; FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; FAKE16-NEXT:    s_wait_kmcnt 0x0
+; FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v1
+; FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v2, v3 op_sel:[0,0,1]
+; FAKE16-NEXT:    s_set_pc_i64 s[30:31]
+;
+; TRUE16-LABEL: pack_fp8:
+; TRUE16:       ; %bb.0:
+; TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; TRUE16-NEXT:    s_wait_kmcnt 0x0
+; TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v0, v1
+; TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.h, v2, v3
+; TRUE16-NEXT:    s_set_pc_i64 s[30:31]
+  %lo = call i32 @llvm.amdgcn.cvt.pk.fp8.f32(float %a, float %b, i32 0, i1 false)
+  %hi = call i32 @llvm.amdgcn.cvt.pk.fp8.f32(float %c, float %d, i32 %lo, i1 true)
+  ret i32 %hi
+}
+
 define i32 @pack_e5m3(float %a, float %b, float %c, float %d) {
 ; FAKE16-LABEL: pack_e5m3:
 ; FAKE16:       ; %bb.0:
