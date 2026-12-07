@@ -52,8 +52,6 @@ class thread_local_container {
     }
   };
 
-  inline static thread_local optional<thread_entry> thread_entry_{};
-
   // Keep track of all thread-local instances
   // Only emplaced the first time a thread is trying to access its thread-local instance.
   inline static vector<Tp*> instances_;
@@ -76,6 +74,7 @@ public:
   thread_local_container(thread_local_container&&) = delete;
 
   static Tp& get_current_thread_instance() {
+    static thread_local optional<thread_entry> thread_entry_{};
     if (!thread_entry_.has_value()) {
       auto& entry = thread_entry_.emplace();
       return entry.instance_;
