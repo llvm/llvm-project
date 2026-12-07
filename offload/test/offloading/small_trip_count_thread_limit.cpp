@@ -2,6 +2,9 @@
 // RUN: %libomptarget-compilexx-generic
 // RUN: env LIBOMPTARGET_INFO=16 \
 // RUN:   %libomptarget-run-generic 2>&1 | %fcheck-generic
+// RUN: %libomptarget-compilexx-generic -fopenmp-enable-irbuilder
+// RUN: env LIBOMPTARGET_INFO=16 \
+// RUN:   %libomptarget-run-generic 2>&1 | %fcheck-generic
 
 // REQUIRES: gpu
 

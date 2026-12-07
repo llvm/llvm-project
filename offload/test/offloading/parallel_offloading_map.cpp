@@ -1,4 +1,6 @@
 // RUN: %libomptarget-compilexx-run-and-check-generic
+// RUN: %libomptarget-compilexx-generic -fopenmp-enable-irbuilder
+// RUN: %libomptarget-run-generic | %fcheck-generic
 
 // REQUIRES: gpu
 

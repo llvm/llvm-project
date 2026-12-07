@@ -74,6 +74,30 @@ static bool canEmitGPUFusedDistSchedule(const CodeGenModule &CGM,
          !S.getSingleClause<OMPOrderedClause>();
 }
 
+/// Whether to use __kmpc_distribute_for_static_loop_* to schedule iterations
+/// across both teams and threads. For now, support only a limited set of
+/// directives and clauses.
+static bool canUseDistributeForStaticLoop(CodeGenModule &CGM,
+                                          const OMPLoopDirective &S) {
+  if (CGM.getOpenMPRuntime().canPromoteToNoLoop(S))
+    return true;
+
+  if (!CGM.getLangOpts().OpenMPIRBuilder ||
+      !CGM.getLangOpts().OpenMPIsTargetDevice || !CGM.getTriple().isGPU())
+    return false;
+
+  const auto *D = dyn_cast<OMPTargetTeamsDistributeParallelForDirective>(&S);
+  if (!D || D->hasCancel())
+    return false;
+
+  return !S.hasClausesOfKind<OMPScheduleClause>() &&
+         !S.hasClausesOfKind<OMPDistScheduleClause>() &&
+         !S.hasClausesOfKind<OMPReductionClause>() &&
+         !S.hasClausesOfKind<OMPLastprivateClause>() &&
+         !S.hasClausesOfKind<OMPIfClause>() &&
+         !S.hasClausesOfKind<OMPNumThreadsClause>();
+}
+
 static bool isLoopCounter(const OMPLoopDirective &S, const Expr *E) {
   const Decl *Canonical = cast<DeclRefExpr>(E->IgnoreParenImpCasts())
                               ->getDecl()
@@ -4037,7 +4061,7 @@ emitInnerParallelForWhenCombined(CodeGenFunction &CGF,
     CodeGenFunction::OMPCancelStackRAII CancelRegion(CGF, EKind, HasCancel);
 
     CodeGenModule &CGM = CGF.CGM;
-    if (CGM.getOpenMPRuntime().canPromoteToNoLoop(S)) {
+    if (canUseDistributeForStaticLoop(CGM, S)) {
       // Prepare the loop variables and their privatization.
       emitLoopIterationspaceVars(CGF, S);
       OMPLoopScope PreInitScope(CGF, S);
@@ -4085,7 +4109,8 @@ emitInnerParallelForWhenCombined(CodeGenFunction &CGF,
           /*HasMonotonicModifier=*/false, /*HasNonmonotonicModifier=*/false,
           /*HasOrderedClause=*/false,
           llvm::omp::WorksharingLoopType::DistributeForStaticLoop,
-          /*NoLoop=*/true, /*HasDistSchedule=*/false,
+          /*NoLoop=*/CGM.getOpenMPRuntime().canPromoteToNoLoop(S),
+          /*HasDistSchedule=*/false,
           /*DistScheduleChunkSize=*/nullptr,
           /*NeedsLastIter=*/NeedsLastprivateFinalCopy));
 
@@ -6746,10 +6771,11 @@ void CodeGenFunction::EmitOMPDistributeLoop(const OMPLoopDirective &S,
       const unsigned IVSize = getContext().getTypeSize(IVExpr->getType());
       const bool IVSigned = IVExpr->getType()->hasSignedIntegerRepresentation();
 
-      // omit the outer distribute loop and let the inner worksharing loop
+      // Omit the outer distribute loop and let the inner worksharing loop
       // schedule the flattened team/thread iteration space, necessary for
-      // GPU fused schedule and no-loop optimization
-      if (canEmitGPUFusedDistSchedule(CGM, S, EKind) || NoLoopKernel) {
+      // the GPU fused schedule and __kmpc_distribute_for_static_loop_* calls.
+      if (canEmitGPUFusedDistSchedule(CGM, S, EKind) ||
+          canUseDistributeForStaticLoop(CGM, S)) {
         JumpDest LoopExit =
             getJumpDestInCurrentScope(createBasicBlock("omp.loop.exit"));
         CodeGenLoop(*this, S, LoopExit);
