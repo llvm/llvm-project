@@ -351,24 +351,6 @@ struct Decomposition {
         return true;
     return false;
   }
-
-  /// Merge entries that refer to the same variable, and remove any whose
-  /// coefficient is zero. \returns true if any operation overflows, i.e. the
-  /// decomposition is invalid.
-  [[nodiscard]] bool canonicalize() {
-    // Sum the coefficients of each variable.
-    SmallMapVector<Value *, int64_t, 4> Coefficients;
-    for (const DecompEntry &E : Vars) {
-      int64_t &Sum = Coefficients[E.Variable];
-      if (AddOverflow(Sum, E.Coefficient, Sum))
-        return true;
-    }
-    Vars.clear();
-    for (const auto &[Variable, Coefficient] : Coefficients)
-      if (Coefficient != 0)
-        Vars.emplace_back(Coefficient, Variable);
-    return false;
-  }
 };
 
 /// Wrapper encapsulating separate constraint systems and corresponding value
@@ -662,7 +644,8 @@ enum class SignedBound { Upper, Lower };
 /// intrinsic result in \p D is split across its respective operands, using the
 /// fact that the value of \p D is monotonic in it: for an upper bound on a
 /// maximum, both sides must be in range, while for a lower bound only one side
-/// must be. \p D must be canonical.
+/// must be. \p D must have at most one entry per variable, and no entry with
+/// a zero coefficient.
 static bool isKnownWithinSignedRange(const Decomposition &D, SignedBound Bound,
                                      Type *Ty, ConstraintInfo &Info,
                                      unsigned Depth) {
@@ -680,7 +663,6 @@ static bool isKnownWithinSignedRange(const Decomposition &D, SignedBound Bound,
       bool IsMax =
           (MM->getIntrinsicID() == Intrinsic::smax) == (E.Coefficient > 0);
       bool IsAnd = (Bound == SignedBound::Upper) == IsMax;
-      // D is canonical, so E is the only entry for MM.
       auto IsKnown = [&](Value *Op) {
         Decomposition Side(D.Offset);
         for (const DecompEntry &Other : D.Vars)
@@ -688,12 +670,25 @@ static bool isKnownWithinSignedRange(const Decomposition &D, SignedBound Bound,
             Side.Vars.push_back(Other);
         Decomposition OpDec =
             decompose(Op, Info, /*IsSigned=*/true, Info.getDataLayout());
-        if (OpDec.mul(E.Coefficient) || Side.add(OpDec) || Side.canonicalize())
+        if (OpDec.mul(E.Coefficient) || Side.add(OpDec))
           return false;
+        // Merge the entries of each variable and drop those that cancel. This
+        // is only sound if every occurrence of a variable observes the same
+        // value, i.e. repeated values must not be undef.
+        SmallMapVector<Value *, int64_t, 4> Coefficients;
+        for (const DecompEntry &E : Side.Vars) {
+          auto [It, Inserted] = Coefficients.try_emplace(E.Variable, 0);
+          if ((!Inserted && !isGuaranteedNotToBeUndef(E.Variable)) ||
+              AddOverflow(It->second, E.Coefficient, It->second))
+            return false;
+        }
+        Side.Vars.clear();
+        for (const auto &[Variable, Coefficient] : Coefficients)
+          if (Coefficient != 0)
+            Side.Vars.emplace_back(Coefficient, Variable);
         return isKnownWithinSignedRange(Side, Bound, Ty, Info, Depth - 1);
       };
-      if (IsAnd ? IsKnown(MM->getLHS()) && IsKnown(MM->getRHS())
-                : IsKnown(MM->getLHS()) || IsKnown(MM->getRHS()))
+      if (IsAnd ? all_of(MM->args(), IsKnown) : any_of(MM->args(), IsKnown))
         return true;
     }
   }
@@ -765,8 +760,20 @@ static bool isKnownNoSignedWrap(Instruction::BinaryOps Opcode, Value *Op0,
   if (Opcode == Instruction::Add ? LHS.add(RHS) : LHS.sub(RHS))
     return false;
 
-  if (LHS.canonicalize())
-    return false;
+  // Merge the entries of each variable and drop those that cancel. This
+  // is only sound if every occurrence of a variable observes the same
+  // value, i.e. repeated values must not be undef.
+  SmallMapVector<Value *, int64_t, 4> Coefficients;
+  for (const DecompEntry &E : LHS.Vars) {
+    auto [It, Inserted] = Coefficients.try_emplace(E.Variable, 0);
+    if ((!Inserted && !isGuaranteedNotToBeUndef(E.Variable)) ||
+        AddOverflow(It->second, E.Coefficient, It->second))
+      return false;
+  }
+  LHS.Vars.clear();
+  for (const auto &[Variable, Coefficient] : Coefficients)
+    if (Coefficient != 0)
+      LHS.Vars.emplace_back(Coefficient, Variable);
 
   constexpr unsigned MaxDepth = 2;
   return isKnownWithinSignedRange(LHS, SignedBound::Upper, Ty, Info,

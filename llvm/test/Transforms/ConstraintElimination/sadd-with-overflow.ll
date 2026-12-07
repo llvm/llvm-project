@@ -766,9 +766,9 @@ entry:
   ret void
 }
 
-define void @sadd_sum_of_difference_assume(i8 %start, i8 %end) {
+define void @sadd_sum_of_difference_assume(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_sum_of_difference_assume(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
@@ -790,9 +790,9 @@ entry:
   ret void
 }
 
-define void @sadd_sum_of_difference_branch(i8 %start, i8 %end) {
+define void @sadd_sum_of_difference_branch(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_sum_of_difference_branch(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START]], 0
 ; CHECK-NEXT:    br i1 [[NONNEG]], label %[[B1:.*]], label %[[EXIT:.*]]
@@ -822,9 +822,9 @@ exit:
   ret void
 }
 
-define void @sadd_sum_of_difference_commuted(i8 %start, i8 %end) {
+define void @sadd_sum_of_difference_commuted(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_sum_of_difference_commuted(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
@@ -846,9 +846,9 @@ entry:
   ret void
 }
 
-define void @sadd_sum_of_difference_nsw_any_sign(i8 %start, i8 %end) {
+define void @sadd_sum_of_difference_nsw_any_sign(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_sum_of_difference_nsw_any_sign(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END]], [[START]]
 ; CHECK-NEXT:    call void @use(i1 false)
@@ -906,9 +906,9 @@ entry:
   ret void
 }
 
-define void @sadd_smin_side(i8 %start, i8 %end) {
+define void @sadd_smin_side(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_smin_side(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
@@ -960,9 +960,9 @@ entry:
   ret void
 }
 
-define void @sadd_smax_clamp(i8 %start, i8 %end) {
+define void @sadd_smax_clamp(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_smax_clamp(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[ORDERED:%.*]] = icmp sge i8 [[END]], [[START]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[ORDERED]])
@@ -994,9 +994,9 @@ entry:
   ret void
 }
 
-define void @sadd_smax_clamp_unordered(i8 %start, i8 %end) {
+define void @sadd_smax_clamp_unordered(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_smax_clamp_unordered(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[NOTSTART:%.*]] = xor i8 [[START]], -1
 ; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[END]], [[NOTSTART]]
@@ -1024,9 +1024,9 @@ entry:
   ret void
 }
 
-define void @sadd_smax_clamp_samesign(i64 %v, i64 %start) {
+define void @sadd_smax_clamp_samesign(i64 noundef %v, i64 noundef %start) {
 ; CHECK-LABEL: define void @sadd_smax_clamp_samesign(
-; CHECK-SAME: i64 [[V:%.*]], i64 [[START:%.*]]) {
+; CHECK-SAME: i64 noundef [[V:%.*]], i64 noundef [[START:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[END:%.*]] = lshr i64 [[V]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp samesign uge i64 [[END]], [[START]]
@@ -1103,9 +1103,9 @@ entry:
   ret void
 }
 
-define void @sadd_repeated_variable_cancels(i8 %start, i8 %end) {
+define void @sadd_repeated_variable_cancels(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_repeated_variable_cancels(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END]], [[START]]
 ; CHECK-NEXT:    [[E:%.*]] = add nsw i8 [[D]], [[START]]
@@ -1141,9 +1141,9 @@ entry:
   ret void
 }
 
-define void @sadd_cancels_to_constant(i8 %x) {
+define void @sadd_cancels_to_constant(i8 noundef %x) {
 ; CHECK-LABEL: define void @sadd_cancels_to_constant(
-; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-SAME: i8 noundef [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[N:%.*]] = sub nsw i8 0, [[X]]
 ; CHECK-NEXT:    call void @use(i1 false)
@@ -1157,9 +1157,9 @@ entry:
   ret void
 }
 
-define void @sadd_smin_second_operand(i8 %start, i8 %end) {
+define void @sadd_smin_second_operand(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: define void @sadd_smin_second_operand(
-; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[END:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
@@ -1342,7 +1342,8 @@ define i8 @cancel_across_operands(i8 noundef %w) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[U:%.*]] = and i8 undef, -128
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[W]], [[U]]
-; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[U]], [[D]]
+; CHECK-NEXT:    [[P:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[U]], i8 [[D]])
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { i8, i1 } [[P]], 0
 ; CHECK-NEXT:    [[F:%.*]] = freeze i8 [[TMP0]]
 ; CHECK-NEXT:    [[OUT:%.*]] = and i8 [[F]], 1
 ; CHECK-NEXT:    ret i8 [[OUT]]
@@ -1367,7 +1368,8 @@ define i8 @smax_clamp_undef_start(i8 noundef %end) {
 ; CHECK-NEXT:    [[NOTSTART:%.*]] = xor i8 [[S]], -1
 ; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[END]], [[NOTSTART]]
 ; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smax.i8(i8 [[X]], i8 0)
-; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[S]], [[M]]
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[S]], i8 [[M]])
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { i8, i1 } [[R]], 0
 ; CHECK-NEXT:    [[F:%.*]] = freeze i8 [[TMP0]]
 ; CHECK-NEXT:    [[OUT:%.*]] = and i8 [[F]], 1
 ; CHECK-NEXT:    ret i8 [[OUT]]
@@ -1384,4 +1386,108 @@ entry:
   %f = freeze i8 %new
   %out = and i8 %f, 1
   ret i8 %out
+}
+
+define void @sadd_sum_of_difference_maybe_undef_start(i8 %start, i8 %end) {
+; CHECK-LABEL: define void @sadd_sum_of_difference_maybe_undef_start(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
+; CHECK-NEXT:    [[ORDERED:%.*]] = icmp sge i8 [[END]], [[START]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ORDERED]])
+; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[END]], [[START]]
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[START]], i8 [[D]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    call void @use(i1 [[OV]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  %nonneg = icmp sge i8 %start, 0
+  call void @llvm.assume(i1 %nonneg)
+  %ordered = icmp sge i8 %end, %start
+  call void @llvm.assume(i1 %ordered)
+  %d = sub i8 %end, %start
+  %r = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %start, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}
+
+define void @sadd_sum_of_difference_frozen_start(i8 %start, i8 %end) {
+; CHECK-LABEL: define void @sadd_sum_of_difference_frozen_start(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[S:%.*]] = freeze i8 [[START]]
+; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[S]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
+; CHECK-NEXT:    [[ORDERED:%.*]] = icmp sge i8 [[END]], [[S]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ORDERED]])
+; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[END]], [[S]]
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %s = freeze i8 %start
+  %nonneg = icmp sge i8 %s, 0
+  call void @llvm.assume(i1 %nonneg)
+  %ordered = icmp sge i8 %end, %s
+  call void @llvm.assume(i1 %ordered)
+  %d = sub i8 %end, %s
+  %r = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %s, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}
+
+define void @sadd_smax_clamp_maybe_undef_start(i8 %start, i8 %end) {
+; CHECK-LABEL: define void @sadd_smax_clamp_maybe_undef_start(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[ORDERED:%.*]] = icmp sge i8 [[END]], [[START]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ORDERED]])
+; CHECK-NEXT:    [[NOTSTART:%.*]] = xor i8 [[START]], -1
+; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[END]], [[NOTSTART]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smax.i8(i8 [[X]], i8 0)
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[START]], i8 [[M]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    call void @use(i1 [[OV]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  %ordered = icmp sge i8 %end, %start
+  call void @llvm.assume(i1 %ordered)
+  %notstart = xor i8 %start, -1
+  %x = add nsw i8 %end, %notstart
+  %m = call i8 @llvm.smax.i8(i8 %x, i8 0)
+  %r = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %start, i8 %m)
+  %ov = extractvalue { i8, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}
+
+define void @sadd_smax_clamp_frozen_start(i8 %start, i8 %end) {
+; CHECK-LABEL: define void @sadd_smax_clamp_frozen_start(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[END:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[S:%.*]] = freeze i8 [[START]]
+; CHECK-NEXT:    [[ORDERED:%.*]] = icmp sge i8 [[END]], [[S]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ORDERED]])
+; CHECK-NEXT:    [[NOTSTART:%.*]] = xor i8 [[S]], -1
+; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[END]], [[NOTSTART]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smax.i8(i8 [[X]], i8 0)
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %s = freeze i8 %start
+  %ordered = icmp sge i8 %end, %s
+  call void @llvm.assume(i1 %ordered)
+  %notstart = xor i8 %s, -1
+  %x = add nsw i8 %end, %notstart
+  %m = call i8 @llvm.smax.i8(i8 %x, i8 0)
+  %r = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %s, i8 %m)
+  %ov = extractvalue { i8, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
 }

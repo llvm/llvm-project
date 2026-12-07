@@ -636,7 +636,7 @@ exit:
 
 declare void @use_res32({ i32, i1 })
 
-define i1 @ssub_difference_of_difference_nsw(i8 %start, i8 %end) {
+define i1 @ssub_difference_of_difference_nsw(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: @ssub_difference_of_difference_nsw(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END:%.*]], [[START:%.*]]
@@ -700,7 +700,7 @@ entry:
   ret i1 %ov
 }
 
-define i1 @ssub_smax_negated_with_lower_bound(i8 %start, i8 %end) {
+define i1 @ssub_smax_negated_with_lower_bound(i8 noundef %start, i8 noundef %end) {
 ; CHECK-LABEL: @ssub_smax_negated_with_lower_bound(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LO:%.*]] = icmp sge i8 [[END:%.*]], -100
@@ -859,7 +859,8 @@ define i8 @low_bit() {
 ; CHECK-LABEL: @low_bit(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[V:%.*]] = and i8 undef, -128
-; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[V]], i8 [[V]])
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
 ; CHECK-NEXT:    [[STABLE:%.*]] = freeze i8 [[TMP0]]
 ; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[STABLE]], 1
 ; CHECK-NEXT:    ret i8 [[LOW]]
@@ -871,4 +872,34 @@ entry:
   %stable = freeze i8 %r
   %low = and i8 %stable, 1
   ret i8 %low
+}
+
+define i1 @ssub_difference_of_difference_nsw_maybe_undef(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_difference_of_difference_nsw_maybe_undef(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END:%.*]], [[START:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[END]], i8 [[D]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    ret i1 [[OV]]
+;
+entry:
+  %d = sub nsw i8 %end, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_difference_of_difference_nsw_frozen_end(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_difference_of_difference_nsw_frozen_end(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[E:%.*]] = freeze i8 [[END:%.*]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[E]], [[START:%.*]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %e = freeze i8 %end
+  %d = sub nsw i8 %e, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %e, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
 }
