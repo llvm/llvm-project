@@ -161,7 +161,7 @@ void PISACodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(PISALegalizeSubregAccessPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add PISAOptimizeSubregAccessPass
+    addMachineFunctionPass(PISAOptimizeSubregAccessPass(), PMW);
     // TODO(boomanaiden154): Add PISAOptimizeRedundantCopiesPass
   }
   // TODO(boomanaiden154): Add PISAMarkConvergentNoMergePass

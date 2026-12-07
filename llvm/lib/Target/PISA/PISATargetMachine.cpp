@@ -61,7 +61,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISACacheHintSelectorLegacyPass(PR);
   initializePISAVerifierLegacyPass(PR);
   initializePISAOptimizeRedundantCopiesPass(PR);
-  initializePISAOptimizeSubregAccessPass(PR);
+  initializePISAOptimizeSubregAccessLegacyPass(PR);
   initializePISAInsertLifetimeStartPass(PR);
   initializePISAMarkConvergentNoMergePass(PR);
   initializePISAScopeSelectorLegacyPass(PR);
@@ -277,7 +277,7 @@ void PISAPassConfig::addPreRegAlloc() {
 void PISAPassConfig::addPostRegAlloc() {
   addPass(createPISALegalizeSubregAccessLegacyPass());
   if (getOptLevel() != CodeGenOptLevel::None) {
-    addPass(createPISAOptimizeSubregAccess());
+    addPass(createPISAOptimizeSubregAccessLegacyPass());
     addPass(createPISAOptimizeRedundantCopies());
   }
   addPass(createPISAMarkConvergentNoMerge());
