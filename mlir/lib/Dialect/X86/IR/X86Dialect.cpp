@@ -116,6 +116,18 @@ static LogicalResult verifyTileSize(Operation *op, x86::amx::TileType tp) {
   return success();
 }
 
+/// Verify that the tile has the fixed ACE (palette 2) shape: 16 rows of 64
+/// bytes.
+static LogicalResult verifyACETileSize(Operation *op, x86::amx::TileType tp) {
+  int64_t rows = tp.getDimSize(0);
+  int64_t rowBytes =
+      tp.getDimSize(1) * tp.getElementType().getIntOrFloatBitWidth() / 8;
+  if (rows != 16 || rowBytes != 64)
+    return op->emitOpError("expected an ACE tile of 16 rows x 64 bytes, got ")
+           << rows << " rows x " << rowBytes << " bytes";
+  return success();
+}
+
 /// Verify that AMX supports the multiplication.
 static LogicalResult verifyMultShape(Operation *op, x86::amx::TileType atp,
                                      x86::amx::TileType btp,
@@ -358,7 +370,7 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
   VectorType lhsType = cast<VectorType>(getLhs().getType());
   VectorType rhsType = cast<VectorType>(getRhs().getType());
 
-  if (failed(verifyTileSize(*this, getAccTileType())))
+  if (failed(verifyACETileSize(*this, getAccTileType())))
     return failure();
 
   Type lhsElem = lhsType.getElementType();
@@ -383,22 +395,22 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
 }
 
 LogicalResult x86::ace::TileMulIOutProdOp::verify() {
-  if (failed(verifyTileSize(*this, getAccTileType())))
+  if (failed(verifyACETileSize(*this, getAccTileType())))
     return failure();
 
+  if (getLhsScaleGroup().has_value() != getRhsScaleGroup().has_value())
+    return emitOpError("expected both lhs and rhs scale groups");
+
   bool isF32Acc = getAccTileType().getElementType().isF32();
-  if (!getLhsScaleGroup() && !getRhsScaleGroup()) {
-    if (isF32Acc)
-      return emitOpError("expected an I32 accumulator without scale groups");
-    return success();
+  if (hasScaleGroups()) {
+    if (!isF32Acc)
+      return emitOpError("expected an F32 accumulator with scale groups");
+    if (getIsZextLhs() || getIsZextRhs())
+      return emitOpError("unexpected zext with scale groups");
+  } else if (isF32Acc) {
+    return emitOpError("expected an I32 accumulator without scale groups");
   }
 
-  if (!hasScaleGroups())
-    return emitOpError("expected both lhs and rhs scale groups");
-  if (!isF32Acc)
-    return emitOpError("expected an F32 accumulator with scale groups");
-  if (getIsZextLhs() || getIsZextRhs())
-    return emitOpError("unexpected zext with scale groups");
   return success();
 }
 

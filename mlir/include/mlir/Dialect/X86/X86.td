@@ -1097,7 +1097,7 @@ class ACE_Op<string mnemonic, list<Trait> traits = []>
   let cppNamespace = X86_Dialect.cppNamespace # "::ace";
 }
 
-// Index of a block scale group within one operand's half of BSR0.
+// Index of a block scale group within one operand's half of BSR.
 def ACE_ScaleGroupAttr : ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>;
 
 def BlockScaleInitOp : ACE_Op<"block_scale_init", [
@@ -1106,10 +1106,10 @@ def BlockScaleInitOp : ACE_Op<"block_scale_init", [
   ]> {
   let summary = "Initialize Block Scale Register";
   let description = [{
-    Initializes the implicit Block Scale Register (BSR0), setting all 128
+    Initializes the implicit Block Scale Register (BSR), setting all 128
     scale bytes to 0x7F (the E8M0 encoding of 1.0).
 
-    BSR0 holds the block scales read by the FP8 `x86.ace.tile_mulf` and
+    BSR holds the block scales read by the FP8 `x86.ace.tile_mulf` and
     scaled INT8 `x86.ace.tile_muli` variants (the `top4mx*` instructions);
     their `scale_sel` groups pick which scales are applied.
 
@@ -1156,7 +1156,11 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
     Computes the outer-product of two floating-point vectors and
     accumulates the result into an F32 AMX tile accumulator. Supports
     "f32 <- bf16 x bf16" with 32-element vectors and
-    "f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN" with 64-element vectors.
+    "f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN" with 64-element vectors and
+    block scales from BSR.
+
+    The accumulator must have the fixed ACE tile shape of 16 rows x 64 bytes,
+    i.e. `!x86.amx.tile<16x16xf32>`.
 
     Each input holds 16 groups of K consecutive elements (K = 2 for BF16,
     K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK slice: group `i` of
@@ -1166,15 +1170,6 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
     ```
     acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]
     ```
-
-    FP8 inputs (bf8 = `f8E5M2`, hf8 = `f8E4M3FN`, possibly mixed) read their
-    block scales from BSR0 (see `x86.ace.block_scale_init`) and require
-    `scale_sel(lhsGroup, rhsGroup)`. BSR0 holds four scale groups for `lhs`
-    (the A operand) and four for `rhs` (the B operand); each group index is
-    in [0, 3]. The lowering packs them into the instruction's imm8 as
-    `(rhsGroup << 3) | lhsGroup`, as clang's `_MM_ACE_SCALE_A` /
-    `_MM_ACE_SCALE_B` do; all other imm8 bits are reserved. BF16 inputs take
-    no scale groups.
 
     The operation is eventually lowered into one of the "top2bf16ps",
     "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
@@ -1246,7 +1241,8 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
 
     The operation accepts two 64-element INT8 vectors (`lhs` and `rhs`) and
     an AMX tile accumulator (`acc`). It produces an updated tile containing
-    the accumulated outer-product result.
+    the accumulated outer-product result. The accumulator must have the fixed
+    ACE tile shape of 16 rows x 64 bytes (`16x16xi32` or `16x16xf32`).
 
     The operand layout matches `x86.ace.tile_mulf` with K = 4: each input
     holds 16 groups of 4 consecutive bytes, and
@@ -1257,7 +1253,7 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
     "top4bssd", "top4bsud", "top4busd", or "top4buud" instructions.
 
     With `scale_sel(lhsGroup, rhsGroup)`, both inputs are signed MX INT8
-    values scaled by the selected BSR0 scale groups (see `x86.ace.tile_mulf`
+    values scaled by the selected BSR scale groups (see `x86.ace.tile_mulf`
     for their encoding), and the accumulator is F32. `zext` is not allowed.
     The operation is lowered into the "top4mxbssps" instruction.
 

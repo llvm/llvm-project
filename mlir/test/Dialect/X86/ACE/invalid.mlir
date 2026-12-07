@@ -16,11 +16,21 @@ func.func @block_scale_init_result() {
 
 // -----
 
-func.func @mulf_acc_tile_size(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
-    %acc: !x86.amx.tile<17x16xf32>) {
-  // expected-error@+1 {{'x86.ace.tile_mulf' op bad row height: 17}}
+func.func @mulf_acc_tile_rows(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
+    %acc: !x86.amx.tile<8x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected an ACE tile of 16 rows x 64 bytes, got 8 rows x 64 bytes}}
   %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
-    : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<17x16xf32>
+    : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<8x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_acc_tile_row_bytes(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
+    %acc: !x86.amx.tile<16x8xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected an ACE tile of 16 rows x 64 bytes, got 16 rows x 32 bytes}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+    : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x8xf32>
   return
 }
 
@@ -116,11 +126,21 @@ func.func @mulf_rhs_scale_group_range(%lhs: vector<64xf8E5M2>, %rhs: vector<64xf
 
 // -----
 
-func.func @muli_acc_tile_size(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
-    %acc: !x86.amx.tile<17x16xi32>) {
-  // expected-error@+1 {{'x86.ace.tile_muli' op bad row height: 17}}
+func.func @muli_acc_tile_rows(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
+    %acc: !x86.amx.tile<4x16xi32>) {
+  // expected-error@+1 {{'x86.ace.tile_muli' op expected an ACE tile of 16 rows x 64 bytes, got 4 rows x 64 bytes}}
   %0 = x86.ace.tile_muli %lhs, %rhs, %acc
-    : vector<64xi8>, vector<64xi8>, !x86.amx.tile<17x16xi32>
+    : vector<64xi8>, vector<64xi8>, !x86.amx.tile<4x16xi32>
+  return
+}
+
+// -----
+
+func.func @muli_scaled_acc_tile_row_bytes(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
+    %acc: !x86.amx.tile<16x4xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_muli' op expected an ACE tile of 16 rows x 64 bytes, got 16 rows x 16 bytes}}
+  %0 = x86.ace.tile_muli %lhs, %rhs, %acc scale_sel(0, 0)
+    : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x4xf32>
   return
 }
 
