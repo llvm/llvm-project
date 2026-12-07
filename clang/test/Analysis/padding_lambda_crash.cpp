@@ -6,4 +6,4 @@
 // an abbreviated function template was not marked dependent, so the checker
 // tried to compute the layout of its dependent capture field. See #232874.
 // See #232874 and #233102.
-void crasher(auto&& fn) noexcept(noexcept([_ = fn] {})) {}
+void GH232874(auto&& fn) noexcept(noexcept([_ = fn] {})) {}
