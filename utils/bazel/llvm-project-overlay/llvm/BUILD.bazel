@@ -3384,6 +3384,10 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/LoongArch/LoongArchGenSubtargetInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":LoongArchMCOptionsTableGen",
+            ":LoongArchOptionsTableGen",
+        ],
     },
     {
         "name": "Mips",
@@ -4402,6 +4406,24 @@ gentbl_cc_library(
     tbl_outs = {"lib/Target/Lanai/LanaiOptions.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/Lanai/LanaiOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/MCTargetDesc/LoongArchMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/LoongArchOptions.td",
     deps = [":OptParserTdFiles"],
 )
 

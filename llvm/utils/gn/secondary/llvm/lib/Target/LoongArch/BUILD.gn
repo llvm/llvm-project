@@ -18,11 +18,21 @@ tablegen("LoongArchGenSDNodeInfo") {
   td_file = "LoongArch.td"
 }
 
+tablegen("LoongArchOptions") {
+  visibility = [
+    ":LLVMLoongArchCodeGen",
+    "//llvm/unittests/Target/LoongArch:LoongArchTests",
+  ]
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "LoongArchOptions.td"
+}
+
 static_library("LLVMLoongArchCodeGen") {
   deps = [
     ":LoongArchGenDAGISel",
     ":LoongArchGenMCPseudoLowering",
     ":LoongArchGenSDNodeInfo",
+    ":LoongArchOptions",
 
     # See https://reviews.llvm.org/D137532
     "AsmParser:LoongArchGenAsmMatcher",
@@ -35,6 +45,7 @@ static_library("LLVMLoongArchCodeGen") {
     "//llvm/lib/CodeGen/SelectionDAG",
     "//llvm/lib/IR",
     "//llvm/lib/MC",
+    "//llvm/lib/Option",
     "//llvm/lib/Passes",
     "//llvm/lib/Support",
     "//llvm/lib/Target",

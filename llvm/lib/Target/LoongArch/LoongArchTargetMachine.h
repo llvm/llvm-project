@@ -20,6 +20,7 @@
 namespace llvm {
 
 class LoongArchTargetMachine : public CodeGenTargetMachineImpl {
+  const LoongArchOptions &CLOpts;
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
   mutable StringMap<std::unique_ptr<LoongArchSubtarget>> SubtargetMap;
 
@@ -30,6 +31,8 @@ public:
                          std::optional<CodeModel::Model> CM, CodeGenOptLevel OL,
                          bool JIT);
   ~LoongArchTargetMachine() override;
+
+  const LoongArchOptions &getCLOpts() const { return CLOpts; }
 
   TargetTransformInfo getTargetTransformInfo(const Function &F) const override;
   const LoongArchSubtarget *getSubtargetImpl(const Function &F) const override;

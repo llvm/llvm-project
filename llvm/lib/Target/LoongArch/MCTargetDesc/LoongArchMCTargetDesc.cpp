@@ -14,6 +14,7 @@
 #include "LoongArchELFStreamer.h"
 #include "LoongArchInstPrinter.h"
 #include "LoongArchMCAsmInfo.h"
+#include "LoongArchMCOptions.h"
 #include "TargetInfo/LoongArchTargetInfo.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAsmInfo.h"
@@ -25,6 +26,7 @@
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/Compiler.h"
 #include <bitset>
 
@@ -37,6 +39,9 @@
 
 #define GET_SUBTARGETINFO_MC_DESC
 #include "LoongArchGenSubtargetInfo.inc"
+
+#define OPTIONS_STRUCT_DEFS
+#include "LoongArchMCOptions.inc"
 
 using namespace llvm;
 
@@ -339,6 +344,7 @@ MCStreamer *createLoongArchELFStreamer(const Triple &T, MCContext &Context,
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeLoongArchTargetMC() {
+  static opt::RegisterLibraryOptions<LoongArchMCOptions> O;
   for (Target *T : {&getTheLoongArch32Target(), &getTheLoongArch64Target()}) {
     TargetRegistry::RegisterMCRegInfo(*T, createLoongArchMCRegisterInfo);
     TargetRegistry::RegisterMCInstrInfo(*T, createLoongArchMCInstrInfo);
