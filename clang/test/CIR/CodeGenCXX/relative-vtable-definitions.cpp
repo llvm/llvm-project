@@ -20,6 +20,10 @@
 // RUN: FileCheck --input-file=%t-avail-cir.ll --check-prefix=AVAIL %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -O1 -disable-llvm-passes -emit-llvm %s -o %t-avail.ll
 // RUN: FileCheck --input-file=%t-avail.ll --check-prefix=AVAIL %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-rtti -fexperimental-relative-c++-abi-vtables -fclangir -emit-llvm %s -o %t-nortti-cir.ll
+// RUN: FileCheck --input-file=%t-nortti-cir.ll --check-prefix=NORTTI %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-rtti -fexperimental-relative-c++-abi-vtables -emit-llvm %s -o %t-nortti.ll
+// RUN: FileCheck --input-file=%t-nortti.ll --check-prefix=NORTTI %s
 
 
 struct A {
@@ -212,3 +216,14 @@ void G::f() {}
 // AVAIL: store ptr getelementptr inbounds
 // AVAIL-SAME: (i8, ptr @_ZTV1K, i64 8), ptr %
 // AVAIL-NOT: @_ZTV1K.local
+
+// Without RTTI the slot for it in a vtable is a null entry, not an offset to a
+// proxy, and there are no proxies. The flags of the offsets to the address
+// point differ between CIR and classic codegen, so what follows them is not
+// checked, as above.
+// NORTTI-DAG: @_ZTV1A.local = internal unnamed_addr constant { [4 x i32] } { [4 x i32] [i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1A1fEv to i64), i64 ptrtoint (ptr getelementptr inbounds
+// NORTTI-DAG: @_ZTV1B.local = internal unnamed_addr constant { [3 x i32] } { [3 x i32] [i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1B1hEv to i64), i64 ptrtoint (ptr getelementptr inbounds
+// NORTTI-DAG: @_ZTV1D.local = linkonce_odr hidden unnamed_addr constant { [5 x i32], [5 x i32] } { [5 x i32] [i32 8, i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1DD1Ev to i64), i64 ptrtoint (ptr getelementptr inbounds
+// NORTTI-DAG: @_ZTV1A = unnamed_addr alias { [4 x i32] }, ptr @_ZTV1A.local
+// NORTTI-DAG: @_ZTV1B = unnamed_addr alias { [3 x i32] }, ptr @_ZTV1B.local
+// NORTTI-DAG: @_ZTV1D = linkonce_odr unnamed_addr alias { [5 x i32], [5 x i32] }, ptr @_ZTV1D.local
