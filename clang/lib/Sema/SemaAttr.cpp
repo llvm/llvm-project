@@ -359,8 +359,6 @@ enum class GuardKind {
   /// Single reference parameter whose type is the same `StdWrapperShapes`
   /// template as the target type (converting wrapper constructor).
   SingleSameWrapperRef,
-  /// Parameter count equals `Arity`.
-  ExactArity,
   /// Parameter count matches the target wrapper's unpacked element count.
   MatchesWrapperArity,
 };
@@ -368,34 +366,33 @@ enum class GuardKind {
 struct RuleGuard {
   GuardKind Kind = GuardKind::Any;
   StringRef RequiredMember;
+  std::optional<unsigned> Arity;
   StringRef TagName;
-  unsigned Arity = 0;
 };
 
-constexpr RuleGuard anyArgs(StringRef ReqMember = {}) {
-  return {GuardKind::Any, ReqMember, {}, 0};
+constexpr RuleGuard anyArgs(StringRef ReqMember = {},
+                            std::optional<unsigned> Arity = std::nullopt) {
+  return {GuardKind::Any, ReqMember, Arity, {}};
 }
-constexpr RuleGuard leadingByVal(StringRef ReqMember = {}) {
-  return {GuardKind::LeadingByVal, ReqMember, {}, 0};
+constexpr RuleGuard leadingByVal(StringRef ReqMember = {},
+                                 std::optional<unsigned> Arity = std::nullopt) {
+  return {GuardKind::LeadingByVal, ReqMember, Arity, {}};
 }
 constexpr RuleGuard leadingStdTag(StringRef Tag) {
-  return {GuardKind::LeadingStdTag, {}, Tag, 0};
+  return {GuardKind::LeadingStdTag, {}, std::nullopt, Tag};
 }
 constexpr RuleGuard singleSameWrapperRef() {
-  return {GuardKind::SingleSameWrapperRef, {}, {}, 0};
-}
-constexpr RuleGuard exactArity(unsigned N) {
-  return {GuardKind::ExactArity, {}, {}, N};
+  return {GuardKind::SingleSameWrapperRef, {}, std::nullopt, {}};
 }
 constexpr RuleGuard matchesWrapperArity() {
-  return {GuardKind::MatchesWrapperArity, {}, {}, 0};
+  return {GuardKind::MatchesWrapperArity, {}, std::nullopt, {}};
 }
 
 enum class SlotKind { MemberType, TemplateArg };
 
 struct TypeSlot {
   SlotKind Kind = SlotKind::MemberType;
-  StringRef Name;
+  StringRef MemberName;
   unsigned Index = 0;
 };
 
@@ -455,7 +452,7 @@ constexpr StdCaptureRule subscriptRule(RuleGuard Guard, ParamAction A0) {
   return {TargetKind::Subscript, {}, {}, Guard, {A0, {}}};
 }
 constexpr StdCaptureRule methodRule(StringRef MethodName, RuleGuard Guard,
-                                    ParamAction A0, ParamAction A1 = {}) {
+                                    ParamAction A0 = {}, ParamAction A1 = {}) {
   return {TargetKind::Method, {}, MethodName, Guard, {A0, A1}};
 }
 
@@ -474,7 +471,7 @@ constexpr StdCaptureRule StdCaptureRules[] = {
 
     // std::pair constructors
     ctorRule("pair", singleSameWrapperRef(), convertWrapper(arg(0))),
-    ctorRule("pair", exactArity(2), forward(arg(0), templateArg(0)),
+    ctorRule("pair", anyArgs({}, /*Arity=*/2), forward(arg(0), templateArg(0)),
              forward(arg(1), templateArg(1))),
 
     // std::tuple constructors
@@ -496,11 +493,11 @@ constexpr StdCaptureRule StdCaptureRules[] = {
     // V>`).
     methodRule("emplace_back", anyArgs(), forward(argsFrom(0), ValueType)),
     methodRule("emplace_front", anyArgs(), forward(argsFrom(0), ValueType)),
-    methodRule("emplace", leadingByVal(), forward(argsFrom(1), ValueType)),
-    methodRule("emplace", anyArgs(), forward(argsFrom(0), ValueType)),
     methodRule("emplace_after", leadingByVal(),
                forward(argsFrom(1), ValueType)),
     methodRule("emplace_after", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace", leadingByVal(), forward(argsFrom(1), ValueType)),
+    methodRule("emplace", anyArgs(), forward(argsFrom(0), ValueType)),
     methodRule("emplace_hint", leadingByVal(), forward(argsFrom(1), ValueType)),
     methodRule("emplace_hint", anyArgs(), forward(argsFrom(0), ValueType)),
 
@@ -633,7 +630,7 @@ QualType resolveSlot(ASTContext &Context, const CXXRecordDecl *RD,
                      ArrayRef<QualType> Elems, TypeSlot Slot) {
   switch (Slot.Kind) {
   case SlotKind::MemberType:
-    return lookupMemberType(Context, RD, Slot.Name);
+    return lookupMemberType(Context, RD, Slot.MemberName);
   case SlotKind::TemplateArg:
     assert(Slot.Index < Elems.size() && "TemplateArg index out of bounds");
     return Elems[Slot.Index];
@@ -644,6 +641,8 @@ QualType resolveSlot(ASTContext &Context, const CXXRecordDecl *RD,
 bool matchesGuard(ASTContext &Context, const CXXRecordDecl *RD,
                   const WrapperShape *Shape, ArrayRef<QualType> Elems,
                   ArrayRef<ParmVarDecl *> Params, RuleGuard Guard) {
+  if (Guard.Arity && Params.size() != *Guard.Arity)
+    return false;
   if (!Guard.RequiredMember.empty() &&
       lookupMemberType(Context, RD, Guard.RequiredMember).isNull())
     return false;
@@ -664,8 +663,6 @@ bool matchesGuard(ASTContext &Context, const CXXRecordDecl *RD,
     return unpackStdWrapper(Params[0]->getType().getNonReferenceType(),
                             ArgElems) == Shape;
   }
-  case GuardKind::ExactArity:
-    return Params.size() == Guard.Arity;
   case GuardKind::MatchesWrapperArity:
     return Params.size() == Elems.size();
   }
