@@ -159,6 +159,7 @@ define amdgpu_ps float @s_div_fmas_f32(float inreg %a, float inreg %b, float inr
 ; GFX11_W32-NEXT:    s_cmp_eq_u32 s3, 0
 ; GFX11_W32-NEXT:    s_cselect_b32 vcc_lo, exec_lo, 0
 ; GFX11_W32-NEXT:    v_div_fmas_f32 v0, s0, v0, v1
+; GFX11_W32-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11_W32-NEXT:    ; return to shader part epilog
 ;
 ; GFX11_W64-LABEL: s_div_fmas_f32:
@@ -168,6 +169,7 @@ define amdgpu_ps float @s_div_fmas_f32(float inreg %a, float inreg %b, float inr
 ; GFX11_W64-NEXT:    s_cmp_eq_u32 s3, 0
 ; GFX11_W64-NEXT:    s_cselect_b64 vcc, exec, 0
 ; GFX11_W64-NEXT:    v_div_fmas_f32 v0, s0, v0, v1
+; GFX11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11_W64-NEXT:    ; return to shader part epilog
   %vcc = icmp eq i32 %d, 0
   %result = call float @llvm.amdgcn.div.fmas.f32(float %a, float %b, float %c, i1 %vcc)
@@ -230,6 +232,7 @@ define amdgpu_ps double @s_div_fmas_f64(double inreg %a, double inreg %b, double
 ; GFX11_W32-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX11_W32-NEXT:    s_cselect_b32 vcc_lo, exec_lo, 0
 ; GFX11_W32-NEXT:    v_div_fmas_f64 v[0:1], s[0:1], v[0:1], v[2:3]
+; GFX11_W32-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11_W32-NEXT:    ; return to shader part epilog
 ;
 ; GFX11_W64-LABEL: s_div_fmas_f64:
@@ -241,6 +244,7 @@ define amdgpu_ps double @s_div_fmas_f64(double inreg %a, double inreg %b, double
 ; GFX11_W64-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX11_W64-NEXT:    s_cselect_b64 vcc, exec, 0
 ; GFX11_W64-NEXT:    v_div_fmas_f64 v[0:1], s[0:1], v[0:1], v[2:3]
+; GFX11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11_W64-NEXT:    ; return to shader part epilog
   %vcc = icmp eq i32 %d, 0
   %result = call double @llvm.amdgcn.div.fmas.f64(double %a, double %b, double %c, i1 %vcc)
