@@ -55,6 +55,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <stack>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -158,6 +159,19 @@ public:
   void setInitialRAState(bool State) { InitialRAState = State; }
   bool getInitialRAState() { return InitialRAState; }
 
+  void pushInitialRAStateStack() { InitialRAStateStack.push(InitialRAState); }
+
+  void popInitialRAStateStack() {
+    assert(!InitialRAStateStack.empty() &&
+           "trying to pop empty RA state stack");
+    InitialRAState = InitialRAStateStack.top();
+    InitialRAStateStack.pop();
+  }
+
+  const std::stack<bool> &getInitialRAStateStack() {
+    return InitialRAStateStack;
+  }
+
   /// Struct for tracking exception handling ranges.
   struct CallSite {
     const MCSymbol *Start;
@@ -235,6 +249,7 @@ private:
   /// .cfi-negate-ra-state rewriting passes on a function or not.
   bool HadNegateRAState{false};
   bool InitialRAState{false};
+  std::stack<bool> InitialRAStateStack;
 
   /// A list of symbols associated with the function entry point.
   ///
