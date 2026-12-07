@@ -431,11 +431,6 @@ public:
   /// with runtime alias checks). When true, CFG analyses must not be preserved.
   bool isCFGChanged() const { return CFGChanged; }
 
-  /// Returns the lane the given value is vectorized to in the root node.
-  unsigned findRootLaneForValue(Value *V) const {
-    return Candidate.getRootNode().findLaneForValue(V);
-  }
-
   /// Returns the type/is-signed info for the root node in the graph without
   /// casting.
   std::optional<std::pair<Type *, bool>> getRootNodeTypeWithNoCast() const {
@@ -3952,6 +3947,11 @@ private:
       return getRootNode().Scalars;
     }
 
+    /// Returns the lane the given value is vectorized to in the root node.
+    unsigned findRootLaneForValue(Value *V) const {
+      return getRootNode().findLaneForValue(V);
+    }
+
     /// Checks if the root graph node can be emitted with narrower bitwidth at
     /// codegen and returns it signedness, if so.
     bool isSignedMinBitwidthRootNode() const {
@@ -4052,6 +4052,9 @@ private:
   // Destroy shared and scheduler references before candidate entries.
   CandidateState Candidate;
   SharedGraphState Shared;
+
+  bool vectorizePackedAggregate(InsertValueInst *IVI,
+                                CandidateState &Candidate);
 
   /// Returns the external uses for graph visualization.
   ArrayRef<ExternalUser> getExternalUses() const { return Shared.ExternalUses; }
@@ -4674,6 +4677,7 @@ private:
   friend struct GraphTraits<SLPGraphView>;
   friend struct DOTGraphTraits<SLPGraphView>;
   friend class ::HorizontalReduction;
+  friend class llvm::SLPVectorizerPass;
 
   /// Contains all scheduling data for a basic block.
   /// It does not schedules instructions, which are not memory read/write
@@ -35594,7 +35598,7 @@ public:
           SmallVector<Value *> RootTrackedToOrig(
               getNumElements(VectorizedRoot->getType()));
           for (auto [Idx, Val] : enumerate(CandSlice))
-            RootTrackedToOrig[V.findRootLaneForValue(Val)] =
+            RootTrackedToOrig[V.Candidate.findRootLaneForValue(Val)] =
                 TrackedToOrig[Pos + Idx];
           VectorizedRoot = emitReusedOps(VectorizedRoot, Builder, V,
                                          SameValuesCounter, RootTrackedToOrig);
@@ -35624,7 +35628,7 @@ public:
           for (auto [Idx, Val] : enumerate(VL)) {
             const NarrowedLeafInfo &L =
                 NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]);
-            unsigned Lane = V.findRootLaneForValue(Val);
+            unsigned Lane = V.Candidate.findRootLaneForValue(Val);
             ShiftConsts[Lane] = ConstantInt::get(WideTy, L.Shift);
             AnyShift |= L.Shift != 0;
             if (!L.Mask.isAllOnes()) {
@@ -36285,7 +36289,7 @@ private:
     SmallVector<int> PermMask(VL.size(), PoisonMaskElem);
     for (auto [Idx, Val] : enumerate(VL))
       PermMask[NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]).Shift] =
-          R.findRootLaneForValue(Val);
+          R.Candidate.findRootLaneForValue(Val);
     return PermMask;
   }
 
@@ -37647,15 +37651,14 @@ bool SLPVectorizerPass::tryToVectorize(
 /// Vectorizes the aggregate \p IVI, built of the packs of the same layout, as
 /// the single vector of all the fields, bitcasted to the vector of the packs.
 /// The packs vectorized alone would leave the vectors narrower than possible.
-static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
-                                     TargetTransformInfo &TTI,
-                                     const DataLayout &DL) {
-  if (!R.Opts.slp_vectorize_hor || R.Opts.slp_revec || DL.isBigEndian() ||
-      !R.canMapToVector(IVI->getType()))
+bool BoUpSLP::vectorizePackedAggregate(InsertValueInst *IVI,
+                                       CandidateState &Candidate) {
+  if (!Opts.slp_vectorize_hor || Opts.slp_revec || DL->isBigEndian() ||
+      !canMapToVector(IVI->getType()))
     return false;
   SmallVector<Value *, 16> Packs;
   SmallVector<Value *, 16> Inserts;
-  if (!findBuildAggregate(IVI, &TTI, Packs, Inserts, R))
+  if (!findBuildAggregate(IVI, TTI, Packs, Inserts, *this))
     return false;
   // The inserts must form the plain chain, which is moved after the vector.
   BasicBlock *BB = IVI->getParent();
@@ -37675,7 +37678,7 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
   for (Value *Pack : Packs) {
     auto *Root = dyn_cast<Instruction>(Pack);
     if (!Root || Root->getParent() != BB ||
-        !matchPackedFields(Root, R.Opts.slp_recursion_max_depth, Fields, Chain))
+        !matchPackedFields(Root, Opts.slp_recursion_max_depth, Fields, Chain))
       return false;
   }
   // The pack instructions are dropped, so they must be used by the packs only.
@@ -37692,27 +37695,27 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
     return false;
 
   // The fields of different types are not vectorized, the tree is empty.
-  R.buildTree(Fields, IgnoreList);
-  if (R.isTreeTinyAndNotFullyVectorizable(/*ForReduction=*/true))
+  buildTree(Fields, IgnoreList);
+  if (isTreeTinyAndNotFullyVectorizable(/*ForReduction=*/true))
     return false;
-  if (R.isProfitableToReorder()) {
-    R.reorderTopToBottom();
+  if (isProfitableToReorder()) {
+    reorderTopToBottom();
     // The root is shuffled back to the order of the fields, its order can be
     // ignored.
-    R.reorderBottomToTop(/*IgnoreReorder=*/true);
+    reorderBottomToTop(/*IgnoreReorder=*/true);
   }
-  R.transformNodes();
+  transformNodes();
   // The fields are not demoted, the bitcast depends on their width.
-  InstructionCost TreeCost = R.calculateTreeCostAndTrimNonProfitable(Fields);
-  R.buildExternalUses();
+  InstructionCost TreeCost = calculateTreeCostAndTrimNonProfitable(Fields);
+  buildExternalUses();
   // The gathered operands of the fields are unpacked better for each pack.
-  if (R.hasNonConstantGathers())
+  if (hasNonConstantGathers())
     return false;
   // The packs take the lanes in the order of the fields.
   SmallVector<int> OrderMask(Fields.size());
   SmallBitVector Seen(Fields.size());
   for (auto [Idx, F] : enumerate(Fields)) {
-    unsigned Lane = R.findRootLaneForValue(F);
+    unsigned Lane = Candidate.findRootLaneForValue(F);
     if (Lane >= Fields.size() || Seen.test(Lane))
       return false;
     Seen.set(Lane);
@@ -37721,30 +37724,30 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
   const bool IsIdentity =
       ShuffleVectorInst::isIdentityMask(OrderMask, OrderMask.size());
 
-  const TTI::TargetCostKind CostKind = R.getCostKind();
+  const TTI::TargetCostKind CostKind = getCostKind();
   const unsigned NumPacks = Packs.size();
   Type *FieldsTy = getWidenedType(Fields.front()->getType(), Fields.size());
   Type *PacksTy = getWidenedType(Packs.front()->getType(), NumPacks);
   InstructionCost PackCost =
-      TTI.getCastInstrCost(Instruction::BitCast, PacksTy, FieldsTy,
-                           TTI::CastContextHint::None, CostKind);
+      TTI->getCastInstrCost(Instruction::BitCast, PacksTy, FieldsTy,
+                            TTI::CastContextHint::None, CostKind);
   if (!IsIdentity)
-    PackCost += getShuffleCost(TTI, TTI::SK_PermuteSingleSrc,
+    PackCost += getShuffleCost(*TTI, TTI::SK_PermuteSingleSrc,
                                cast<VectorType>(FieldsTy), CostKind, OrderMask);
-  PackCost += TTI.getScalarizationOverhead(
+  PackCost += TTI->getScalarizationOverhead(
       cast<VectorType>(PacksTy), APInt::getAllOnes(NumPacks),
       /*Insert=*/false, /*Extract=*/true, CostKind);
   for (Instruction *I : Chain)
-    PackCost -= TTI.getInstructionCost(I, CostKind);
-  InstructionCost Cost = R.getTreeCost(TreeCost, Fields, PackCost, IVI);
+    PackCost -= TTI->getInstructionCost(I, CostKind);
+  InstructionCost Cost = getTreeCost(TreeCost, Fields, PackCost, IVI);
   LLVM_DEBUG(dbgs() << "SLP: Found cost = " << Cost
                     << " for packed aggregate\n");
-  if (!Cost.isValid() || Cost >= -R.getCostThreshold())
+  if (!Cost.isValid() || Cost >= -getCostThreshold())
     return false;
 
-  Value *Vec = R.vectorizeTree({}, IVI);
+  Value *Vec = vectorizeTree({}, IVI);
   assert(Vec->getType() == FieldsTy && "Expected the vector of the fields.");
-  IRBuilder<TargetFolder> Builder(IVI->getIterator(), TargetFolder(DL));
+  IRBuilder<TargetFolder> Builder(IVI->getIterator(), TargetFolder(*DL));
   if (!IsIdentity)
     Vec = Builder.CreateShuffleVector(Vec, OrderMask);
   Value *Packed = Builder.CreateBitCast(Vec, PacksTy);
@@ -37760,7 +37763,7 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
     Next = Prev;
   }
 
-  R.removeInstructionsAndOperands(ArrayRef(Chain), {});
+  removeInstructionsAndOperands(ArrayRef(Chain), {});
   return true;
 }
 
@@ -38361,7 +38364,7 @@ bool SLPVectorizerPass::vectorizeInserts(
        })) {
     // The packs of the aggregate are vectorized together, not each alone.
     if (auto *IVI = dyn_cast<InsertValueInst>(I);
-        IVI && vectorizePackedAggregate(IVI, R, *TTI, *DL)) {
+        IVI && R.vectorizePackedAggregate(IVI, R.Candidate)) {
       OpsChanged = true;
       continue;
     }
