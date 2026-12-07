@@ -556,6 +556,14 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
     }
   }
 
+  // Selected functions have all their probes decoded, including call probes
+  // with no samples. Limit ICP classification to this existing decoded data.
+  if (EnableCSPreInliner && CSPreinlHonorICPLimits)
+    for (const MCDecodedPseudoProbe &Probe :
+         ProbeDecoder.getAddress2ProbesMap())
+      if (Probe.isIndirectCall())
+        IndirectCallProbes.insert({Probe.getGuid(), Probe.getIndex()});
+
   // Build TopLevelProbeFrameMap to track size for optimized inlinees when probe
   // is available
   if (TrackFuncContextSize) {

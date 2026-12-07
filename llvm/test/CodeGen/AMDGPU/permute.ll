@@ -407,7 +407,7 @@ define amdgpu_kernel void @sext_i8_to_high_byte_pack(ptr addrspace(1) nocapture 
 ; GCN-NEXT:    v_mul_u32_u24_e32 v3, v3, v3
 ; GCN-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GCN-NEXT:    v_perm_b32 v2, v2, v3, s0
-; GCN-NEXT:    v_or_b32_sdwa v2, v2, v3 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:BYTE_2
+; GCN-NEXT:    v_or_b32_sdwa v2, v2, v3 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:BYTE_3
 ; GCN-NEXT:    flat_store_dword v[0:1], v2
 ; GCN-NEXT:    s_endpgm
 bb:

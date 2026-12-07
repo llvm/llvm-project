@@ -615,15 +615,13 @@ define <5 x half> @load_v5f16(ptr addrspace(13) inreg %p) {
 ; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, v0
 ; GFX942-GISEL-NEXT:    v_mov_b32_e32 v1, v1
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
-; GFX942-GISEL-NEXT:    s_lshr_b32 s0, s0, 2
 ; GFX942-GISEL-NEXT:    s_mov_b32 s1, 0xffff
+; GFX942-GISEL-NEXT:    s_lshr_b32 s0, s0, 2
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_on s0, gpr_idx(SRC0)
 ; GFX942-GISEL-NEXT:    v_mov_b32_e32 v2, v0
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
-; GFX942-GISEL-NEXT:    v_lshlrev_b32_e64 v3, 16, s0
 ; GFX942-GISEL-NEXT:    v_bfi_b32 v0, s1, v0, v0
 ; GFX942-GISEL-NEXT:    v_bfi_b32 v1, s1, v1, v1
-; GFX942-GISEL-NEXT:    v_or_b32_sdwa v2, v3, v2 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
 ; GFX942-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %v = load <5 x half>, ptr addrspace(13) %p, align 4
   ret <5 x half> %v

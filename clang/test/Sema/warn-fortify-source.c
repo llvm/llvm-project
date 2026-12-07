@@ -36,11 +36,28 @@ extern int vsprintf(char *str, const char *format, __builtin_va_list ap);
 // Also test the Windows winsock2.h signature where len is a signed int.
 int recv(int, char *, int, int);
 int recvfrom(int, char *, int, int, struct sockaddr *, int *);
+int send(int, const char *, int, int);
+int sendto(int, const char *, int, int, const struct sockaddr *, int);
 typedef unsigned int nfds_t;
 #else
 void *memcpy(void *dst, const void *src, size_t c);
 ssize_t recv(int, void *, size_t, int);
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
+ssize_t send(int, const void *, size_t, int);
+#ifndef __cplusplus
+// Under _GNU_SOURCE in C mode, glibc's <sys/socket.h> declares sendto's
+// dest_addr parameter as a transparent_union (__CONST_SOCKADDR_ARG) so callers
+// can pass struct sockaddr_in *, etc. without casting to struct sockaddr *.
+struct sockaddr_in;
+typedef union {
+  const struct sockaddr *__sockaddr__;
+  const struct sockaddr_in *__sockaddr_in__;
+} __CONST_SOCKADDR_ARG __attribute__((transparent_union));
+ssize_t sendto(int, const void *, size_t, int, __CONST_SOCKADDR_ARG, socklen_t);
+#else
+ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *,
+               socklen_t);
+#endif
 typedef unsigned long nfds_t;
 #endif
 int poll(struct pollfd *, nfds_t, int);
@@ -55,6 +72,9 @@ char *fgets(char *s, int size, FILE *stream);
 void *memccpy(void *dst, const void *src, int c, size_t n);
 void *memset_explicit(void *dst, int c, size_t n);
 void explicit_bzero(void *dst, size_t n);
+size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
+size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
+char *fgets_unlocked(char *s, int size, FILE *stream);
 
 #ifdef __cplusplus
 }
@@ -201,6 +221,31 @@ void call_fread_fwrite_fgets(FILE *fp) {
   fwrite(src, 2, 2, fp);
   fgets(src, 4, fp);
   fgets(src, 0, fp);
+}
+
+void call_fread_fwrite_fgets_unlocked(FILE *fp, size_t runtime_n,
+                                      int runtime_int) {
+  char buf[4];
+  fread_unlocked(buf, 2, 3, fp); // expected-warning {{'fread_unlocked' will always overflow; destination buffer has size 4, but size argument is 6}}
+  fread_unlocked(buf, 1ULL << 32, 1ULL << 32, fp); // expected-warning {{'fread_unlocked' will always overflow; destination buffer has size 4, but size argument is 18446744073709551616}}
+  fread_unlocked(buf, -1, 1, fp); // expected-warning {{'fread_unlocked' will always overflow; destination buffer has size 4, but size argument is 18446744073709551615}}
+  fwrite_unlocked(buf, 2, 3, fp); // expected-warning {{'fwrite_unlocked' will always read past the end of the source buffer; source buffer has size 4, but the size is 6}}
+  fwrite_unlocked(buf, 1ULL << 32, 1ULL << 32, fp); // expected-warning {{'fwrite_unlocked' will always read past the end of the source buffer; source buffer has size 4, but the size is 18446744073709551616}}
+  fwrite_unlocked(buf, -1, 1, fp); // expected-warning {{'fwrite_unlocked' will always read past the end of the source buffer; source buffer has size 4, but the size is 18446744073709551615}}
+  fgets_unlocked(buf, 5, fp); // expected-warning {{'fgets_unlocked' size argument is too large; destination buffer has size 4, but size argument is 5}}
+  fgets_unlocked(buf, -1, fp); // expected-warning {{'fgets_unlocked' size argument is negative}}
+
+  fread_unlocked(buf, 2, 2, fp);
+  fread_unlocked(buf, 0, 10, fp);
+  fread_unlocked(buf, 10, 0, fp);
+  fread_unlocked(buf, runtime_n, 2, fp);
+  fwrite_unlocked(buf, 2, 2, fp);
+  fwrite_unlocked(buf, 0, 10, fp);
+  fwrite_unlocked(buf, 10, 0, fp);
+  fwrite_unlocked(buf, runtime_n, 2, fp);
+  fgets_unlocked(buf, 4, fp);
+  fgets_unlocked(buf, 0, fp);
+  fgets_unlocked(buf, runtime_int, fp);
 }
 
 void call_snprintf(double d, int n) {
@@ -396,6 +441,47 @@ void call_recv_runtime(int fd, int n) {
   recvfrom(fd, buf, n, 0, (struct sockaddr *)0, 0);
 }
 
+void call_send(int fd) {
+  char buf[10];
+  send(fd, buf, 0, 0);
+  send(fd, buf, 10, 0);
+  send(fd, buf, 11, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  send(fd, buf, -1, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 10, but the size is 18446744073709551615}}
+}
+
+void call_sendto(int fd) {
+  char buf[10];
+  sendto(fd, buf, 0, 0, (const struct sockaddr *)0, 0);
+  sendto(fd, buf, 10, 0, (const struct sockaddr *)0, 0);
+  sendto(fd, buf, 11, 0, (const struct sockaddr *)0, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  sendto(fd, buf, -1, 0, (const struct sockaddr *)0, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 18446744073709551615}}
+}
+
+void call_send_subobject(int fd) {
+  struct {
+    char first[10];
+    char second[20];
+  } s;
+  send(fd, s.first, 35, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 30, but the size is 35}}
+}
+
+void call_send_runtime(int fd, int n) {
+  char buf[10];
+  send(fd, buf, n, 0);
+  sendto(fd, buf, n, 0, (const struct sockaddr *)0, 0);
+}
+
+#if !defined(__cplusplus) && !defined(USE_BUILTINS)
+void call_sendto_transparent_union(int fd, const struct sockaddr *addr,
+                                   const struct sockaddr_in *addr_in) {
+  char buf[10];
+  sendto(fd, buf, 10, 0, addr, 0);
+  sendto(fd, buf, 11, 0, addr, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  sendto(fd, buf, 10, 0, addr_in, 0);
+  sendto(fd, buf, 11, 0, addr_in, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+}
+#endif
+
 void call_poll(void) {
   struct pollfd fds[2];
   struct pollfd single_fd;
@@ -453,12 +539,18 @@ namespace non_c_linkage {
 void *memccpy(void *dst, const void *src, int c, size_t n);
 void *memset_explicit(void *dst, int c, size_t n);
 void explicit_bzero(void *dst, size_t n);
+size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
+size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
+char *fgets_unlocked(char *s, int size, FILE *stream);
 
-void call_non_builtins() {
+void call_non_builtins(FILE *fp) {
   char src[20], dst[10];
   memccpy(dst, src, '\0', 20);
   memset_explicit(dst, 0, 20);
   explicit_bzero(dst, 20);
+  non_c_linkage::fread_unlocked(dst, 2, 10, fp);
+  non_c_linkage::fwrite_unlocked(dst, 2, 10, fp);
+  non_c_linkage::fgets_unlocked(dst, 20, fp);
 }
 } // namespace non_c_linkage
 #endif

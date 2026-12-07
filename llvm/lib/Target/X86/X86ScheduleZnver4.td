@@ -939,7 +939,7 @@ defm : Zn4WriteResXMMPair<WriteFRsqrt, [Zn4FPFDiv], 4, [1], 1>;  // Floating poi
 defm : Zn4WriteResXMMPair<WriteFRsqrtX, [Zn4FPFDiv], 4, [1], 1>; // Floating point reciprocal square root estimate (XMM).
 defm : Zn4WriteResYMMPair<WriteFRsqrtY, [Zn4FPFDiv], 4, [1], 1>; // Floating point reciprocal square root estimate (YMM).
 defm : Zn4WriteResZMMPair<WriteFRsqrtZ, [Zn4FPFDiv], 5, [2], 1>; // Floating point reciprocal square root estimate (ZMM).
-defm : Zn4WriteResXMMPair<WriteFMA, [Zn4FPFMul01], 4, [2], 1>;  // Fused Multiply Add.
+defm : Zn4WriteResXMMPair<WriteFMA, [Zn4FPFMul01], 4, [1], 1>;  // Fused Multiply Add.
 defm : Zn4WriteResXMMPair<WriteFMAX, [Zn4FPFMul01], 4, [1], 1>; // Fused Multiply Add (XMM).
 defm : Zn4WriteResYMMPair<WriteFMAY, [Zn4FPFMul01], 4, [1], 1>; // Fused Multiply Add (YMM).
 defm : Zn4WriteResZMMPair<WriteFMAZ, [Zn4FPFMul01], 4, [2], 1>; // Fused Multiply Add (ZMM).
@@ -1177,9 +1177,10 @@ defm : Zn4WriteResXMMPair<WritePack, [Zn4FPFMisc12], 2, [1], 1>;  // Vector shuf
 defm : Zn4WriteResXMMPair<WritePackX, [Zn4FPFMisc12], 2, [1], 1>; // Vector shuffles (XMM).
 defm : Zn4WriteResYMMPair<WritePackY, [Zn4FPFMisc12], 2, [1], 1>; // Vector shuffles (YMM).
 defm : Zn4WriteResZMMPair<WritePackZ, [Zn4FPFMisc12], 2, [2], 1>; // Vector shuffles (ZMM).
-defm : Zn4WriteResXMMPair<WriteBlend, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends.
-defm : Zn4WriteResYMMPair<WriteBlendY, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (YMM).
-defm : Zn4WriteResZMMPair<WriteBlendZ, [Zn4FPVMisc0123], 1, [2], 1>; // Vector blends (ZMM).
+defm : Zn4WriteResXMMPair<WritePBLENDDX, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (XMM).
+defm : Zn4WriteResYMMPair<WritePBLENDDY, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (YMM).
+defm : Zn4WriteResXMMPair<WritePBLENDWX, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (XMM).
+defm : Zn4WriteResYMMPair<WritePBLENDWY, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (YMM).
 defm : Zn4WriteResXMMPair<WriteVarBlend, [Zn4FPVMul01], 1, [1], 1>; // Vector variable blends.
 defm : Zn4WriteResYMMPair<WriteVarBlendY, [Zn4FPVMul01], 1, [1], 1>; // Vector variable blends (YMM).
 defm : Zn4WriteResZMMPair<WriteVarBlendZ, [Zn4FPVMul01], 1, [2], 1>; // Vector variable blends (ZMM).
@@ -1595,11 +1596,9 @@ def : InstRW<[Zn4WriteSHIFTrr], (instregex
         "(V?)P(SLL|SRL|SRA)(D|Q|W|DQ)(Y?|Z?|Z128?|Z256?)(rr|rrk|rrkz)",
         "(V?)P(SLL|SRL|SRA)DQYri",
         "(V?)P(SLL|SRL)DQ(Z?|Z256?)ri",
-        "(V?)P(SHUFB)(Y|Z|Z128|Z256?)(rr|rrk|rrkz)",
         "(V?)P(ROL|ROR)(D|Q|VD|VQ)(Z?|Z128?|Z256?)(rr|rrk|rrkz)",
         "(V?)P(ROL|ROR)(D|Q|VD|VQ)(Z256?)(ri|rik|rikz)",
-        "(V?)P(ROL|ROR)(D|Q)(Z?|Z128?)(ri|rik|rikz)",
-        "VPSHUFBITQMBZ128rr", "VFMSUB231SSZrkz_Int"
+        "(V?)P(ROL|ROR)(D|Q)(Z?|Z128?)(ri|rik|rikz)"
 	)>;
 
 def Zn4WriteSHIFTri: SchedWriteRes<[Zn4FPFMisc01]> {
