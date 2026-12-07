@@ -78,10 +78,9 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
 }
 
 /// IsAcceptableTarget - Return true if it is possible to sink the instruction
-/// from \p From into the specified basic block.
-static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *From,
-                               BasicBlock *SuccToSinkTo, DominatorTree &DT,
-                               LoopInfo &LI) {
+/// in the specified basic block.
+static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
+                               DominatorTree &DT, LoopInfo &LI) {
   assert(Inst && "Instruction to be sunk is null");
   assert(SuccToSinkTo && "Candidate sink target is null");
 
@@ -93,7 +92,7 @@ static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *From,
   // on different code paths.  We could split the critical edge, but for now we
   // just punt.
   // FIXME: Split critical edges if not backedges.
-  if (SuccToSinkTo->getUniquePredecessor() != From) {
+  if (SuccToSinkTo->getUniquePredecessor() != Inst->getParent()) {
     // We cannot sink a load across a critical edge - there may be stores in
     // other code paths.
     if (Inst->mayReadFromMemory() &&
@@ -102,26 +101,12 @@ static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *From,
 
     // Don't sink instructions into a loop.
     Loop *succ = LI.getLoopFor(SuccToSinkTo);
-    Loop *cur = LI.getLoopFor(From);
+    Loop *cur = LI.getLoopFor(Inst->getParent());
     if (succ != nullptr && succ != cur)
       return false;
   }
 
   return true;
-}
-
-/// Return the block between \p From and the nearest common dominator of the
-/// uses, \p UsesDom, that \p Inst can be sunk into from \p From, or null if
-/// there is none.
-static BasicBlock *findSinkTarget(Instruction *Inst, BasicBlock *From,
-                                  BasicBlock *UsesDom, DominatorTree &DT,
-                                  LoopInfo &LI) {
-  // The nearest common dominator may be in a parent loop of From, which may
-  // not be beneficial. Find an ancestor.
-  BasicBlock *Target = UsesDom;
-  while (Target != From && !IsAcceptableTarget(Inst, From, Target, DT, LI))
-    Target = DT.getNode(Target)->getIDom()->getBlock();
-  return Target == From ? nullptr : Target;
 }
 
 /// Return true if \p Op is live into \p Dest because of a use other than
@@ -243,36 +228,28 @@ static bool SinkInstruction(Instruction *Inst,
       SuccToSinkTo = UseBlock;
   }
 
-  BasicBlock *UsesDom = SuccToSinkTo;
-  if (UsesDom)
-    SuccToSinkTo = findSinkTarget(Inst, BB, UsesDom, DT, LI);
+  if (SuccToSinkTo) {
+    // The nearest common dominator may be in a parent loop of BB, which may not
+    // be beneficial. Find an ancestor.
+    while (SuccToSinkTo != BB &&
+           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI))
+      SuccToSinkTo = DT.getNode(SuccToSinkTo)->getIDom()->getBlock();
+    if (SuccToSinkTo == BB)
+      SuccToSinkTo = nullptr;
+  }
 
   // If we couldn't find a block to sink to, ignore this instruction.
   if (!SuccToSinkTo)
     return false;
 
-  if (PDT) {
-    // Sinking is repeated until nothing changes, so Inst may later move on
-    // from SuccToSinkTo towards UsesDom. Find where it ends up.
-    BasicBlock *Dest = SuccToSinkTo;
-    while (BasicBlock *Next = findSinkTarget(Inst, Dest, UsesDom, DT, LI)) {
-      // Inst would be placed above every write in Dest, which may then keep
-      // it from moving on.
-      SmallPtrSet<Instruction *, 8> Writes;
-      for (Instruction &I : *Dest)
-        if (I.mayWriteToMemory())
-          Writes.insert(&I);
-      if (!isSafeToMove(Inst, AA, Writes))
-        break;
-      Dest = Next;
-    }
-    // If Dest postdominates BB, it executes whenever BB does, so sinking saves
-    // no execution. Don't sink if that would keep more values live across the
-    // region than it frees.
-    if (PDT->dominates(Dest, BB) && increasesLiveBits(Inst, Dest, DT, LI, UI)) {
-      LLVM_DEBUG(dbgs() << "Not sinking into postdominator" << *Inst << "\n");
-      return false;
-    }
+  // If SuccToSinkTo postdominates BB, it executes whenever BB does, so sinking
+  // saves no execution. Don't sink if that would keep more values live across
+  // the region than it frees. Each step is checked on its own, so this misses
+  // cases where later iterations would carry Inst on into a conditional block.
+  if (PDT && PDT->dominates(SuccToSinkTo, BB) &&
+      increasesLiveBits(Inst, SuccToSinkTo, DT, LI, UI)) {
+    LLVM_DEBUG(dbgs() << "Not sinking into postdominator" << *Inst << "\n");
+    return false;
   }
 
   LLVM_DEBUG(dbgs() << "Sink" << *Inst << " (";

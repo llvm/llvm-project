@@ -224,14 +224,16 @@ exit:
 }
 
 ; A load is only sunk into blocks with a single predecessor, so %v first moves
-; into %node, which postdominates the entry, and then on to %use over later
-; iterations. Since it ends up in a conditional block, sinking pays off.
-define float @sink_load_through_postdominator(ptr %p, i1 %c, i1 %d) {
-; CHECK-LABEL: @sink_load_through_postdominator(
+; into %node, which postdominates the entry. Each step is checked on its own,
+; so the move into %node is rejected, even though later iterations would have
+; carried %v on into the conditional block %use.
+define float @no_sink_load_through_postdominator(ptr %p, i1 %c, i1 %d) {
+; CHECK-LABEL: @no_sink_load_through_postdominator(
 ; CHECK-NEXT:  entry:
+; AVOID-NEXT:    %v = load float, ptr %p
 ; CHECK-NEXT:    br label %node
 ; CHECK:       use:
-; CHECK-NEXT:    %v = load float, ptr %p
+; DEFAULT-NEXT:  %v = load float, ptr %p
 ; CHECK-NEXT:    ret float %v
 ;
 entry:
@@ -251,24 +253,29 @@ exit:
   ret float 0.0
 }
 
-; As above, but the store in %node may clobber %p, so once %v is in %node it
-; cannot move on to %use. Sinking would only move %v into a postdominator.
-define float @no_sink_load_blocked_by_store_in_postdominator(ptr %p, ptr %q,
-                                                             i1 %c, i1 %d) {
-; CHECK-LABEL: @no_sink_load_blocked_by_store_in_postdominator(
+; %v first moves into the conditional block %a. From there, the next step is
+; into %node, which postdominates %a, so it is rejected and %v stays in %a
+; instead of moving on to %use.
+define float @sink_load_stops_before_postdominator(ptr %p, i1 %b, i1 %c,
+                                                   i1 %d) {
+; CHECK-LABEL: @sink_load_stops_before_postdominator(
 ; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 %b, label %a, label %exit
+; CHECK:       a:
 ; AVOID-NEXT:    %v = load float, ptr %p
 ; CHECK-NEXT:    br label %node
-; CHECK:       node:
+; CHECK:       use:
 ; DEFAULT-NEXT:  %v = load float, ptr %p
-; CHECK-NEXT:    store float 0.000000e+00, ptr %q
+; CHECK-NEXT:    ret float %v
 ;
 entry:
   %v = load float, ptr %p
+  br i1 %b, label %a, label %exit
+
+a:
   br label %node
 
 node:
-  store float 0.0, ptr %q
   br i1 %c, label %leaf, label %exit
 
 leaf:
