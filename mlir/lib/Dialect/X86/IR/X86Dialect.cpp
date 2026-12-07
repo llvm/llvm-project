@@ -12,7 +12,6 @@
 
 #include "mlir/Dialect/X86/X86Dialect.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
-#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
@@ -369,15 +368,16 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
       return emitOpError("expected both input vectors to be BF16");
     if (lhsType.getNumElements() != 32 || rhsType.getNumElements() != 32)
       return emitOpError("expected 32-element BF16 input vectors");
-    if (getScaleSel())
-      return emitOpError("unexpected scale selector for BF16 input vectors");
+    if (getLhsScaleGroup() || getRhsScaleGroup())
+      return emitOpError("unexpected scale groups for BF16 input vectors");
     return success();
   }
 
   if (lhsType.getNumElements() != 64 || rhsType.getNumElements() != 64)
     return emitOpError("expected 64-element FP8 input vectors");
-  if (!getScaleSel())
-    return emitOpError("expected scale selector for FP8 input vectors");
+  if (!hasScaleGroups())
+    return emitOpError("expected lhs and rhs scale groups for FP8 input "
+                       "vectors");
 
   return success();
 }
@@ -387,17 +387,27 @@ LogicalResult x86::ace::TileMulIOutProdOp::verify() {
     return failure();
 
   bool isF32Acc = getAccTileType().getElementType().isF32();
-  if (!getScaleSel()) {
+  if (!getLhsScaleGroup() && !getRhsScaleGroup()) {
     if (isF32Acc)
-      return emitOpError("expected an I32 accumulator without scale selector");
+      return emitOpError("expected an I32 accumulator without scale groups");
     return success();
   }
 
+  if (!hasScaleGroups())
+    return emitOpError("expected both lhs and rhs scale groups");
   if (!isF32Acc)
-    return emitOpError("expected an F32 accumulator with scale selector");
+    return emitOpError("expected an F32 accumulator with scale groups");
   if (getIsZextLhs() || getIsZextRhs())
-    return emitOpError("unexpected zext with scale selector");
+    return emitOpError("unexpected zext with scale groups");
   return success();
+}
+
+// Packs the lhs (A) and rhs (B) scale groups into the TOP4MX* imm8.
+static Value createScaleSelector(Location loc, uint8_t lhsGroup,
+                                 uint8_t rhsGroup, RewriterBase &rewriter) {
+  return LLVM::ConstantOp::create(
+      rewriter, loc, rewriter.getIntegerType(8),
+      rewriter.getI8IntegerAttr((rhsGroup << 3) | lhsGroup));
 }
 
 SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
@@ -410,11 +420,9 @@ SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
   SmallVector<Value> tszacc = getTileSizes(loc, accType, rewriter);
 
   SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
-  if (std::optional<uint8_t> scaleSel = getScaleSel()) {
-    intrinsicOperands.push_back(
-        LLVM::ConstantOp::create(rewriter, loc, rewriter.getIntegerType(8),
-                                 rewriter.getI8IntegerAttr(*scaleSel)));
-  }
+  if (hasScaleGroups())
+    intrinsicOperands.push_back(createScaleSelector(
+        loc, *getLhsScaleGroup(), *getRhsScaleGroup(), rewriter));
   intrinsicOperands.append(
       {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
 
@@ -431,11 +439,9 @@ SmallVector<Value> x86::ace::TileMulIOutProdOp::getIntrinsicOperands(
   SmallVector<Value> tszacc = getTileSizes(loc, accType, rewriter);
 
   SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
-  if (std::optional<uint8_t> scaleSel = getScaleSel()) {
-    intrinsicOperands.push_back(
-        LLVM::ConstantOp::create(rewriter, loc, rewriter.getIntegerType(8),
-                                 rewriter.getI8IntegerAttr(*scaleSel)));
-  }
+  if (hasScaleGroups())
+    intrinsicOperands.push_back(createScaleSelector(
+        loc, *getLhsScaleGroup(), *getRhsScaleGroup(), rewriter));
   intrinsicOperands.append(
       {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
 

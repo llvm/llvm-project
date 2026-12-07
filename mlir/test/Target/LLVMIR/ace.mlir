@@ -30,13 +30,13 @@ func.func @ace_tile_mulf8(
   // CHECK: call x86_amx @llvm.x86.acev1.top4mxhbf8ps.internal
   // CHECK: call x86_amx @llvm.x86.acev1.top4mxbhf8ps.internal
   // CHECK: call x86_amx @llvm.x86.acev1.top4mxbf8ps.internal
-  %tRes = x86.ace.tile_mulf %hA, %hB, %acc scale_sel(0)
+  %tRes = x86.ace.tile_mulf %hA, %hB, %acc scale_sel(0, 0)
     : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
-  %tRes1 = x86.ace.tile_mulf %hA, %bB, %acc scale_sel(1)
+  %tRes1 = x86.ace.tile_mulf %hA, %bB, %acc scale_sel(1, 1)
     : vector<64xf8E4M3FN>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
-  %tRes2 = x86.ace.tile_mulf %bA, %hB, %acc scale_sel(2)
+  %tRes2 = x86.ace.tile_mulf %bA, %hB, %acc scale_sel(2, 2)
     : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
-  %tRes3 = x86.ace.tile_mulf %bA, %bB, %acc scale_sel(3)
+  %tRes3 = x86.ace.tile_mulf %bA, %bB, %acc scale_sel(3, 3)
     : vector<64xf8E5M2>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
   // CHECK-COUNT-4: call void @llvm.x86.tilestored64.internal
   x86.amx.tile_store %out[%idx, %c0], %tRes : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
@@ -48,7 +48,7 @@ func.func @ace_tile_mulf8(
 
 // CHECK-LABEL: define void @ace_tile_muli
 func.func @ace_tile_muli(%vecA: vector<64xi8>, %vecB: vector<64xi8>,
-    %matC: memref<?x?xi32>, %idx: index, %out: memref<?x?xi8>)
+    %matC: memref<?x?xi32>, %idx: index, %out: memref<?x?xi32>)
 {
   %c0 = arith.constant 0 : index
   %c16 = arith.constant 16 : index
@@ -67,10 +67,10 @@ func.func @ace_tile_muli(%vecA: vector<64xi8>, %vecB: vector<64xi8>,
   %res3 = x86.ace.tile_muli %vecA, %vecB zext, %acc
     : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
   // CHECK-COUNT-4: call void @llvm.x86.tilestored64.internal
-  x86.amx.tile_store %out[%c0, %c0], %res : memref<?x?xi8>, !x86.amx.tile<16x16xi32>
-  x86.amx.tile_store %out[%c0, %c16], %res1 : memref<?x?xi8>, !x86.amx.tile<16x16xi32>
-  x86.amx.tile_store %out[%c16, %c0], %res2 : memref<?x?xi8>, !x86.amx.tile<16x16xi32>
-  x86.amx.tile_store %out[%c16, %c16], %res3 : memref<?x?xi8>, !x86.amx.tile<16x16xi32>
+  x86.amx.tile_store %out[%c0, %c0], %res : memref<?x?xi32>, !x86.amx.tile<16x16xi32>
+  x86.amx.tile_store %out[%c0, %c16], %res1 : memref<?x?xi32>, !x86.amx.tile<16x16xi32>
+  x86.amx.tile_store %out[%c16, %c0], %res2 : memref<?x?xi32>, !x86.amx.tile<16x16xi32>
+  x86.amx.tile_store %out[%c16, %c16], %res3 : memref<?x?xi32>, !x86.amx.tile<16x16xi32>
   return
 }
 
@@ -81,8 +81,8 @@ func.func @ace_tile_muli_mx(%vecA: vector<64xi8>, %vecB: vector<64xi8>,
   %c0 = arith.constant 0 : index
   // CHECK: call x86_amx @llvm.x86.tilezero.internal(i16 16, i16 64)
   %acc = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
-  // CHECK: call x86_amx @llvm.x86.acev1.top4mxbssps.internal(i16 16, i16 64, i8 5,
-  %res = x86.ace.tile_muli %vecA, %vecB, %acc scale_sel(5)
+  // CHECK: call x86_amx @llvm.x86.acev1.top4mxbssps.internal(i16 16, i16 64, i8 17,
+  %res = x86.ace.tile_muli %vecA, %vecB, %acc scale_sel(1, 2)
     : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
   // CHECK: call void @llvm.x86.tilestored64.internal
   x86.amx.tile_store %out[%c0, %c0], %res : memref<?x?xf32>, !x86.amx.tile<16x16xf32>

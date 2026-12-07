@@ -1097,6 +1097,9 @@ class ACE_Op<string mnemonic, list<Trait> traits = []>
   let cppNamespace = X86_Dialect.cppNamespace # "::ace";
 }
 
+// Index of a block scale group within one operand's half of BSR0.
+def ACE_ScaleGroupAttr : ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>;
+
 def BlockScaleInitOp : ACE_Op<"block_scale_init", [
     X86IntrinsicOpInterface,
     MemoryEffects<[MemWrite]>
@@ -1108,7 +1111,7 @@ def BlockScaleInitOp : ACE_Op<"block_scale_init", [
 
     BSR0 holds the block scales read by the FP8 `x86.ace.tile_mulf` and
     scaled INT8 `x86.ace.tile_muli` variants (the `top4mx*` instructions);
-    the op's `scale_sel` immediate picks which scale group is applied.
+    their `scale_sel` groups pick which scales are applied.
 
     The operation is eventually lowered into the LLVM intrinsic
     `llvm.x86.acev1.bsr0init`, which is selected to the `BSRINIT`
@@ -1165,10 +1168,13 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
     ```
 
     FP8 inputs (bf8 = `f8E5M2`, hf8 = `f8E4M3FN`, possibly mixed) read their
-    block scales from BSR0 (see `x86.ace.block_scale_init`) and require a
-    `scale_sel` immediate selecting the BSR0 scale group to apply. It is
-    passed unchanged as the instruction's imm8, as in the LLVM
-    `llvm.x86.acev1.top4mx*f8ps` intrinsics. 
+    block scales from BSR0 (see `x86.ace.block_scale_init`) and require
+    `scale_sel(lhsGroup, rhsGroup)`. BSR0 holds four scale groups for `lhs`
+    (the A operand) and four for `rhs` (the B operand); each group index is
+    in [0, 3]. The lowering packs them into the instruction's imm8 as
+    `(rhsGroup << 3) | lhsGroup`, as clang's `_MM_ACE_SCALE_A` /
+    `_MM_ACE_SCALE_B` do; all other imm8 bits are reserved. BF16 inputs take
+    no scale groups.
 
     The operation is eventually lowered into one of the "top2bf16ps",
     "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
@@ -1179,7 +1185,7 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
     ```mlir
       %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
         : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
-      %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(5)
+      %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(1, 2)
         : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
     ```
   }];
@@ -1188,12 +1194,15 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
       VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$lhs,
       VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$rhs,
       AMXTileF32:$acc,
-      OptionalAttr<I8Attr>:$scaleSel);
+      OptionalAttr<ACE_ScaleGroupAttr>:$lhsScaleGroup,
+      OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup);
   let results = (outs AMXTileF32:$res);
   let extraClassDeclaration = [{
     AMXTileType getAccTileType() {
       return ::llvm::cast<AMXTileType>(getAcc().getType());
     }
+
+    bool hasScaleGroups() { return getLhsScaleGroup() && getRhsScaleGroup(); }
 
     std::string getIntrinsicName() {
       auto lhsElemType =
@@ -1218,7 +1227,7 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
         ::mlir::RewriterBase &rewriter);
   }];
   let assemblyFormat = "$lhs `,` $rhs `,` $acc "
-                       "(`scale_sel` `(` $scaleSel^ `)`)? "
+                       "(`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? "
                        "attr-dict `:` "
                        "qualified(type($lhs)) `,` qualified(type($rhs))"
                        " `,` qualified(type($acc)) ";
@@ -1247,17 +1256,17 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
     unless marked `zext`. The operation is eventually lowered into one of the
     "top4bssd", "top4bsud", "top4busd", or "top4buud" instructions.
 
-    With `scale_sel`, both inputs are signed MX INT8 values scaled by the
-    BSR0 scale group selected by the immediate (see
-    `x86.ace.block_scale_init`), and the accumulator is F32. `zext` is not
-    allowed. The operation is lowered into the "top4mxbssps" instruction.
+    With `scale_sel(lhsGroup, rhsGroup)`, both inputs are signed MX INT8
+    values scaled by the selected BSR0 scale groups (see `x86.ace.tile_mulf`
+    for their encoding), and the accumulator is F32. `zext` is not allowed.
+    The operation is lowered into the "top4mxbssps" instruction.
 
     Example:
 
     ```mlir
       %0 = x86.ace.tile_muli %lhs, %rhs, %acc
         : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
-      %1 = x86.ace.tile_muli %lhs, %rhs, %facc scale_sel(5)
+      %1 = x86.ace.tile_muli %lhs, %rhs, %facc scale_sel(1, 2)
         : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
     ```
   }];
@@ -1266,7 +1275,8 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
                        AnyTypeOf<[AMXTileI32, AMXTileF32]>:$acc,
                        UnitAttr:$isZextLhs,
                        UnitAttr:$isZextRhs,
-                       OptionalAttr<I8Attr>:$scaleSel
+                       OptionalAttr<ACE_ScaleGroupAttr>:$lhsScaleGroup,
+                       OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup
                        );
   let results = (outs AnyTypeOf<[AMXTileI32, AMXTileF32]>:$res);
   let extraClassDeclaration = [{
@@ -1274,8 +1284,10 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
       return ::llvm::cast<AMXTileType>(getAcc().getType());
     }
 
+    bool hasScaleGroups() { return getLhsScaleGroup() && getRhsScaleGroup(); }
+
     std::string getIntrinsicName() {
-      if (getScaleSel())
+      if (hasScaleGroups())
         return "llvm.x86.acev1.top4mxbssps.internal";
       std::string intr = "llvm.x86.acev1.top4b";
       intr += getIsZextLhs() ? "u" : "s";
@@ -1289,7 +1301,7 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
         ::mlir::RewriterBase &rewriter);
   }];
   let assemblyFormat = "$lhs (`zext` $isZextLhs^)? `,` $rhs (`zext` $isZextRhs^)? `,` $acc "
-                       "(`scale_sel` `(` $scaleSel^ `)`)? attr-dict `:` "
+                       "(`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? attr-dict `:` "
                        "qualified(type($lhs)) `,` qualified(type($rhs)) `,` qualified(type($acc)) ";
   let hasVerifier = 1;
 }
