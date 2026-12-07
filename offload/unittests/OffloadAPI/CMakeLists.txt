@@ -38,6 +38,7 @@ add_offload_unittest("memory"
     memory/olMemFree.cpp
     memory/olMemcpy.cpp
     memory/olMemcpy3D.cpp
+    memory/olMemcpyHostAccess.cpp
     memory/olMemPrefetch.cpp
     memory/olGetMemInfo.cpp
     memory/olGetMemInfoSize.cpp

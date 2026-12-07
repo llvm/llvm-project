@@ -117,6 +117,13 @@ inline const DeviceInfoProp PropUint64MayBeZero{
 inline const DeviceInfoProperties Uint64MayBeZeroProperties =
     createPropertiesWithSizeContainer(sizeof(uint64_t), PropUint64MayBeZero);
 
+// Every value is valid, so this can only be checked for support.
+inline const DeviceInfoProp PropQueuedCopyHostAccess{
+    OL_DEVICE_INFO_QUEUED_COPY_HOST_ACCESS};
+inline const DeviceInfoProperties QueuedCopyHostAccessProperties =
+    createPropertiesWithSizeContainer(sizeof(ol_queued_copy_host_access_t),
+                                      PropQueuedCopyHostAccess);
+
 inline const DeviceInfoProp PropCapabilitiesFlags{
     OL_DEVICE_INFO_SINGLE_FP_CONFIG, OL_DEVICE_INFO_HALF_FP_CONFIG,
     OL_DEVICE_INFO_DOUBLE_FP_CONFIG};

@@ -219,6 +219,9 @@ def olMemcpy : Function {
     let details = [
         "For host pointers, use the host device belonging to the OL_PLATFORM_BACKEND_HOST platform, or pass NULL.",
         "If both pointers are on the host and a queue is specified, the memcpy is ordered with other work in the queue.",
+        "A copy between host and device memory enqueued on a queue is ordered with the other work in the queue as far as the device memory is concerned.",
+        "When it reads or writes the host memory is given by the device's OL_DEVICE_INFO_QUEUED_COPY_HOST_ACCESS: unless that says otherwise,",
+        "the host memory must hold the bytes to copy from when the copy is enqueued, and must not be relied on to hold the bytes copied to it before the copy is complete.",
         "If a queue is not specified, the memcpy happens synchronously"
     ];
     let params = [
@@ -302,7 +305,9 @@ def olMemRegister : Function {
         "not allowed. The pinned pointer can be accessed both on host and device and",
         "no guarantees are made about consistency.",
         "The pinned pointer should be used to execute memory transfers",
-        "as it is a stable pointer for memory access."
+        "as it is a stable pointer for memory access.",
+        "On a device whose OL_DEVICE_INFO_QUEUED_COPY_HOST_ACCESS is REGISTERED, a copy enqueued while the memory is registered",
+        "accesses it when the copy runs, so the memory must stay registered until the copy is complete."
   ];
   let params = [
     Param<"ol_device_handle_t", "Device", "handle of the device", PARAM_IN>,

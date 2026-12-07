@@ -2988,6 +2988,14 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
     return HostWritesDeviceMemory ? MaxDirectWriteSize : 0;
   }
 
+  /// A transfer on a queue copies straight between device memory and host
+  /// memory that is pinned, as a step of the queue's stream.  Other host memory
+  /// is staged through a pinned buffer, which for a transfer to the device is
+  /// filled as the transfer is issued, or is copied while the caller waits.
+  ol_queued_copy_host_access_t getQueuedCopyHostAccess() const override {
+    return OL_QUEUED_COPY_HOST_ACCESS_REGISTERED;
+  }
+
   /// We want to set up the RPC server for host services to the GPU if it is
   /// available.
   bool shouldSetupRPCServer() const override { return true; }
