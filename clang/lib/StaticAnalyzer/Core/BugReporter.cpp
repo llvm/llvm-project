@@ -2848,13 +2848,13 @@ shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
       return true;
   }
 
-  // Here we suppress false positives coming from system headers. This list is
-  // based on known issues.
   const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
   const Decl *D = N->getStackFrame()->getDecl();
 
   if (!AnalysisDeclContext::isInStdNamespace(D))
     return false;
+
+  // The rest suppresses known false positives within the 'std' namespace.
 
   // Skip reports within the 'std' namespace. Although these can sometimes be
   // the user's fault, we currently don't report them very well, and
