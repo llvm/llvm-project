@@ -46,6 +46,16 @@ LegalityPredicate typeOfLongVectors(unsigned TypeIdx, bool IsLongVecs) {
   };
 }
 
+static bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
+  if (!Ty.isVector() ||
+      ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+    return false;
+  unsigned NumElements = Ty.getNumElements();
+  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
+  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
+         NumElements > MaxVectorSize;
+}
+
 SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   using namespace TargetOpcode;
 
@@ -362,10 +372,6 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(LegalityPredicates::any(typeIs(0, p9), typeIs(1, p9)))
       .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allPtrs)));
 
-  getActionDefinitionsBuilder({G_MEMSET, G_MEMSET_INLINE})
-      .unsupportedIf(typeIs(0, p9))
-      .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allIntScalars)));
-
   getActionDefinitionsBuilder(G_ADDRSPACE_CAST)
       .legalForCartesianProduct(allPtrs, allPtrs);
 
@@ -381,7 +387,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder({G_SMIN, G_SMAX, G_UMIN, G_UMAX, G_ABS,
                                G_BITREVERSE, G_SADDSAT, G_UADDSAT, G_SSUBSAT,
-                               G_USUBSAT, G_SCMP, G_UCMP})
+                               G_USUBSAT})
       .legalFor(allIntScalars)
       .legalFor(allowedIntVectorTypes)
       .legalIf(ExtendedIntScalarsAndVectors)
@@ -393,14 +399,23 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .moreElementsToNextPow2(0);
 
+  // Lowering emits relational compares, which SPIR-V lacks for bool operands.
+  getActionDefinitionsBuilder({G_SCMP, G_UCMP})
+      .customIf(scalarOrEltNarrowerThan(1, 2))
+      .lower();
+
   getActionDefinitionsBuilder({G_SSHLSAT, G_USHLSAT}).lower();
 
   getActionDefinitionsBuilder({G_FLDEXP, G_STRICT_FLDEXP})
-      .legalForCartesianProduct(allFloatScalarsAndVectors, allIntScalars);
+      .legalForCartesianProduct(allFloatScalarsAndVectors,
+                                allIntScalarsAndVectors);
 
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
       .legalForCartesianProduct(allIntScalarsAndVectors,
-                                allFloatScalarsAndVectors);
+                                allFloatScalarsAndVectors)
+      // LLVM i1 maps to OpTypeBool, not OpTypeInt.
+      .widenScalarIf(typeInSet(0, allBoolScalarsAndVectors),
+                     LegalizeMutations::changeElementTo(0, s32));
 
   getActionDefinitionsBuilder({G_FPTOSI_SAT, G_FPTOUI_SAT})
       .legalForCartesianProduct(allIntScalarsAndVectors,
@@ -439,6 +454,9 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .legalFor(allPtrsScalarsAndVectors)
       .legalIf(ExtendedPtrsScalarsAndVectors)
+      .legalIf([](const LegalityQuery &Query) {
+        return Query.Types[0].isPointerVector();
+      })
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_BITCAST).legalIf(
@@ -505,17 +523,23 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(LegalityPredicates::any(
           all(typeIs(0, p9), typeInSet(1, allPtrs), typeIsNot(1, p9)),
           all(typeInSet(0, allPtrs), typeIsNot(0, p9), typeIs(1, p9))))
+      .legalIf(
+          all(typeOfLongVectors(1, IsLongVecs), predNot(isPointerVector(1))))
       .fewerElementsIf(vectorElementCountIsGreaterThan(1, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            1, ElementCount::getFixed(MaxVectorSize)))
-      .legalIf([IsExtendedInts](const LegalityQuery &Query) {
+      .legalIf([IsExtendedInts, &ST](const LegalityQuery &Query) {
         const LLT Ty = Query.Types[1];
-        return IsExtendedInts && Ty.isValid() && !Ty.isPointerOrPointerVector();
+        return IsExtendedInts && Ty.isValid() &&
+               !Ty.isPointerOrPointerVector() &&
+               !needsVectorLegalization(Ty, ST);
       })
       .customIf(all(typeInSet(0, allBoolScalarsAndVectors),
-                    typeInSet(1, allPtrsScalarsAndVectors)));
+                    typeInSet(1, allPtrsScalarsAndVectors)))
+      .moreElementsToNextPow2(1);
 
   getActionDefinitionsBuilder(G_FCMP)
+      .legalIf(typeOfLongVectors(1, IsLongVecs))
       .fewerElementsIf(vectorElementCountIsGreaterThan(1, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            1, ElementCount::getFixed(MaxVectorSize)))
@@ -549,14 +573,19 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   // Lowering widens s64 to s128, which needs
   // SPV_ALTERA_arbitrary_precision_integers. Mark s64 unsupported otherwise.
-  auto &MulFix = getActionDefinitionsBuilder({G_SMULFIX, G_UMULFIX});
+  auto &MulFix = getActionDefinitionsBuilder(
+      {G_SMULFIX, G_UMULFIX, G_SMULFIXSAT, G_UMULFIXSAT});
   if (!HasArbitraryPrecisionInts)
     MulFix.unsupportedFor({s64});
   MulFix.lower();
 
+  getActionDefinitionsBuilder({G_TRUNC_SSAT_S, G_TRUNC_USAT_U}).lower();
+
   getActionDefinitionsBuilder({G_LROUND, G_LLROUND})
       .legalForCartesianProduct(allIntScalarsAndVectors,
                                 allFloatScalarsAndVectors);
+
+  getActionDefinitionsBuilder({G_INTRINSIC_LRINT, G_INTRINSIC_LLRINT}).lower();
 
   // FP conversions.
   getActionDefinitionsBuilder({G_FPTRUNC, G_FPEXT})
@@ -681,6 +710,18 @@ static bool legalizeInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI) {
   return true;
 }
 
+static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
+                                        MachineInstr &MI) {
+  LLT DstTy = Helper.MIRBuilder.getMRI()->getType(MI.getOperand(0).getReg());
+  unsigned ExtOpc =
+      cast<GSUCmp>(MI).isSigned() ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
+  Helper.Observer.changingInstr(MI);
+  Helper.widenScalarSrc(MI, DstTy, 1, ExtOpc);
+  Helper.widenScalarSrc(MI, DstTy, 2, ExtOpc);
+  Helper.Observer.changedInstr(MI);
+  return true;
+}
+
 static Register convertPtrToInt(Register Reg, LLT ConvTy, SPIRVTypeInst SpvType,
                                 LegalizerHelper &Helper,
                                 MachineRegisterInfo &MRI,
@@ -692,16 +733,6 @@ static Register convertPtrToInt(Register Reg, LLT ConvTy, SPIRVTypeInst SpvType,
       .addDef(ConvReg)
       .addUse(Reg);
   return ConvReg;
-}
-
-static bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
-  if (!Ty.isVector() ||
-      ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
-    return false;
-  unsigned NumElements = Ty.getNumElements();
-  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
-  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
-         NumElements > MaxVectorSize;
 }
 
 static bool legalizeLoad(LegalizerHelper &Helper, MachineInstr &MI,
@@ -822,6 +853,9 @@ bool SPIRVLegalizerInfo::legalizeCustom(
     return legalizeIntrinsic(Helper, MI);
   case TargetOpcode::G_IS_FPCLASS:
     return legalizeIsFPClass(Helper, MI, LocObserver);
+  case TargetOpcode::G_SCMP:
+  case TargetOpcode::G_UCMP:
+    return legalizeBoolThreewayCompare(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);

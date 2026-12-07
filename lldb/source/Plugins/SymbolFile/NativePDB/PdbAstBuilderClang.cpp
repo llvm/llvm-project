@@ -348,14 +348,12 @@ PdbAstBuilderClang::CreateDeclInfoForUndecoratedName(llvm::StringRef name) {
 
   // It might be a class name, try that first.
   std::vector<TypeIndex> types = index.tpi().findRecordsByName(scope_name);
-  while (!types.empty()) {
-    clang::QualType qt = GetOrCreateClangType(types.back());
+  for (TypeIndex ti : llvm::reverse(types)) {
+    clang::QualType qt = GetOrCreateClangType(ti);
     if (qt.isNull())
       continue;
-    clang::TagDecl *tag = qt->getAsTagDecl();
-    if (tag)
+    if (clang::TagDecl *tag = qt->getAsTagDecl())
       return {clang::TagDecl::castToDeclContext(tag), std::string(uname)};
-    types.pop_back();
   }
 
   // If that fails, treat it as a series of namespaces.
@@ -988,6 +986,13 @@ clang::QualType PdbAstBuilderClang::GetOrCreateClangType(PdbTypeSymId type) {
     DeclStatus &status = m_decl_to_status[tag];
     status.uid = uid;
     status.resolved = false;
+
+    if (auto *enum_decl = llvm::dyn_cast<clang::EnumDecl>(tag)) {
+      if (!CompleteTagDecl(*enum_decl)) {
+        TypeSystemClang::CompleteTagDeclarationDefinition(ToCompilerType(qt));
+        m_decl_to_status[enum_decl].resolved = true;
+      }
+    }
   }
   return qt;
 }
@@ -1432,7 +1437,7 @@ clang::QualType PdbAstBuilderClang::CreateEnumType(PdbTypeSymId id,
   Declaration declaration;
   CompilerType enum_ct = m_clang.CreateEnumerationType(
       uname, decl_context, OptionalClangModuleID(), declaration,
-      ToCompilerType(underlying_type), er.isScoped());
+      ToCompilerType(underlying_type), /*is_scoped=*/false);
 
   TypeSystemClang::StartTagDeclarationDefinition(enum_ct);
   TypeSystemClang::SetHasExternalStorage(enum_ct.GetOpaqueQualType(), true);

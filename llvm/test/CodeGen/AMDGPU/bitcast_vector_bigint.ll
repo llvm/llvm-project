@@ -280,9 +280,8 @@ define <2 x i6> @bitcast_i12_to_v2i6(i12 %int) {
 ; GFX9-LABEL: bitcast_i12_to_v2i6:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_and_b32_e32 v2, 63, v0
 ; GFX9-NEXT:    v_bfe_u32 v1, v0, 6, 6
-; GFX9-NEXT:    v_mov_b32_e32 v0, v2
+; GFX9-NEXT:    v_and_b32_e32 v0, 63, v0
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-TRUE16-LABEL: bitcast_i12_to_v2i6:
@@ -391,9 +390,9 @@ define <2 x i32> @bitcast_v16i4_to_v2i32(<16 x i4> %vec) {
 ; GFX9-LABEL: bitcast_v16i4_to_v2i32:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_and_b32_e32 v0, 15, v0
 ; GFX9-NEXT:    v_and_b32_e32 v1, 15, v1
-; GFX9-NEXT:    v_lshl_or_b32 v0, v1, 4, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 4, v1
+; GFX9-NEXT:    v_and_or_b32 v0, v0, 15, v1
 ; GFX9-NEXT:    v_and_b32_e32 v1, 15, v3
 ; GFX9-NEXT:    v_and_b32_e32 v2, 15, v2
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 12, v1
@@ -407,11 +406,11 @@ define <2 x i32> @bitcast_v16i4_to_v2i32(<16 x i4> %vec) {
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 28, v7
 ; GFX9-NEXT:    v_and_b32_sdwa v3, v6, v2 dst_sel:BYTE_3 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-NEXT:    v_or3_b32 v0, v0, v3, v1
-; GFX9-NEXT:    v_and_b32_e32 v1, 15, v8
-; GFX9-NEXT:    v_and_b32_e32 v3, 15, v9
-; GFX9-NEXT:    v_lshl_or_b32 v1, v3, 4, v1
+; GFX9-NEXT:    v_and_b32_e32 v1, 15, v9
+; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 4, v1
 ; GFX9-NEXT:    v_and_b32_e32 v3, 15, v11
 ; GFX9-NEXT:    v_and_b32_e32 v4, 15, v10
+; GFX9-NEXT:    v_and_or_b32 v1, v8, 15, v1
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 12, v3
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v4, 8, v4
 ; GFX9-NEXT:    v_or3_b32 v1, v1, v4, v3
@@ -492,43 +491,46 @@ define <2 x i32> @bitcast_v16i4_to_v2i32(<16 x i4> %vec) {
 ; GFX12-FAKE16-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-FAKE16-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v0, 15, v0
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v1, 15, v1
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v3, 15, v3
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v2, 15, v2
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v5, 15, v5
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v4, 15, v4
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 4, v1
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v6, 15, v6
-; GFX12-FAKE16-NEXT:    v_lshl_or_b32 v0, v1, 4, v0
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 12, v3
 ; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 20, v5
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
+; GFX12-FAKE16-NEXT:    v_and_or_b32 v0, v0, 15, v1
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 12, v3
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v3, 15, v9
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v9, 15, v12
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
 ; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v6, 24, v6
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
 ; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v2, v1
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v1, 15, v5
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v2, 15, v8
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v5, 15, v11
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v8, 15, v10
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 4, v3
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v2, 15, v11
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v3, 15, v10
 ; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 20, v1
-; GFX12-FAKE16-NEXT:    v_lshl_or_b32 v2, v3, 4, v2
+; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v4, v5
+; GFX12-FAKE16-NEXT:    v_and_or_b32 v1, v8, 15, v1
 ; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 12, v5
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 8, v8
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 12, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 8, v3
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v8, 15, v13
-; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v4, v1
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v1, 15, v14
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 28, v7
-; GFX12-FAKE16-NEXT:    v_or3_b32 v2, v2, v5, v3
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 20, v8
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 16, v9
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 24, v1
-; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v6, v4
-; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX12-FAKE16-NEXT:    v_or3_b32 v2, v2, v5, v3
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 28, v15
-; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v2, v1, v3
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v4, 15, v14
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 28, v7
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
+; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v1, v3, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 20, v8
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 16, v9
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v6, v5
+; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v1, v3, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 28, v15
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 24, v4
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v1, v3, v2
 ; GFX12-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bitcast = bitcast <16 x i4> %vec to <2 x i32>
   ret <2 x i32> %bitcast
@@ -538,9 +540,9 @@ define <2 x float> @bitcast_v16i4_to_v2f32(<16 x i4> %vec) {
 ; GFX9-LABEL: bitcast_v16i4_to_v2f32:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_and_b32_e32 v0, 15, v0
 ; GFX9-NEXT:    v_and_b32_e32 v1, 15, v1
-; GFX9-NEXT:    v_lshl_or_b32 v0, v1, 4, v0
+; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 4, v1
+; GFX9-NEXT:    v_and_or_b32 v0, v0, 15, v1
 ; GFX9-NEXT:    v_and_b32_e32 v1, 15, v3
 ; GFX9-NEXT:    v_and_b32_e32 v2, 15, v2
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 12, v1
@@ -554,11 +556,11 @@ define <2 x float> @bitcast_v16i4_to_v2f32(<16 x i4> %vec) {
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 28, v7
 ; GFX9-NEXT:    v_and_b32_sdwa v3, v6, v2 dst_sel:BYTE_3 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX9-NEXT:    v_or3_b32 v0, v0, v3, v1
-; GFX9-NEXT:    v_and_b32_e32 v1, 15, v8
-; GFX9-NEXT:    v_and_b32_e32 v3, 15, v9
-; GFX9-NEXT:    v_lshl_or_b32 v1, v3, 4, v1
+; GFX9-NEXT:    v_and_b32_e32 v1, 15, v9
+; GFX9-NEXT:    v_lshlrev_b32_e32 v1, 4, v1
 ; GFX9-NEXT:    v_and_b32_e32 v3, 15, v11
 ; GFX9-NEXT:    v_and_b32_e32 v4, 15, v10
+; GFX9-NEXT:    v_and_or_b32 v1, v8, 15, v1
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 12, v3
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v4, 8, v4
 ; GFX9-NEXT:    v_or3_b32 v1, v1, v4, v3
@@ -639,43 +641,46 @@ define <2 x float> @bitcast_v16i4_to_v2f32(<16 x i4> %vec) {
 ; GFX12-FAKE16-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-FAKE16-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v0, 15, v0
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v1, 15, v1
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v3, 15, v3
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v2, 15, v2
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v5, 15, v5
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v4, 15, v4
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 4, v1
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v6, 15, v6
-; GFX12-FAKE16-NEXT:    v_lshl_or_b32 v0, v1, 4, v0
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 12, v3
 ; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 20, v5
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
+; GFX12-FAKE16-NEXT:    v_and_or_b32 v0, v0, 15, v1
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 12, v3
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v3, 15, v9
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v9, 15, v12
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 16, v4
 ; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v6, 24, v6
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
 ; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v2, v1
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v1, 15, v5
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v2, 15, v8
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v5, 15, v11
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v8, 15, v10
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 4, v3
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v2, 15, v11
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v3, 15, v10
 ; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 20, v1
-; GFX12-FAKE16-NEXT:    v_lshl_or_b32 v2, v3, 4, v2
+; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v4, v5
+; GFX12-FAKE16-NEXT:    v_and_or_b32 v1, v8, 15, v1
 ; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 12, v5
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 8, v8
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 12, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 8, v3
 ; GFX12-FAKE16-NEXT:    v_and_b32_e32 v8, 15, v13
-; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v4, v1
-; GFX12-FAKE16-NEXT:    v_and_b32_e32 v1, 15, v14
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v4, 28, v7
-; GFX12-FAKE16-NEXT:    v_or3_b32 v2, v2, v5, v3
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 20, v8
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 16, v9
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 24, v1
-; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v6, v4
-; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX12-FAKE16-NEXT:    v_or3_b32 v2, v2, v5, v3
-; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 28, v15
-; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v2, v1, v3
+; GFX12-FAKE16-NEXT:    v_and_b32_e32 v4, 15, v14
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v5, 28, v7
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
+; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v1, v3, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 20, v8
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 16, v9
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-FAKE16-NEXT:    v_or3_b32 v0, v0, v6, v5
+; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v1, v3, v2
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 28, v15
+; GFX12-FAKE16-NEXT:    v_lshlrev_b32_e32 v3, 24, v4
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-FAKE16-NEXT:    v_or3_b32 v1, v1, v3, v2
 ; GFX12-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %bitcast = bitcast <16 x i4> %vec to <2 x float>
   ret <2 x float> %bitcast
@@ -717,31 +722,28 @@ define <128 x i4> @shuffle_v4i4_to_v128i4(<4 x i4> %arg) {
 ; GFX12-TRUE16-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-TRUE16-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX12-TRUE16-NEXT:    v_and_b16 v4.l, v4.l, 15
-; GFX12-TRUE16-NEXT:    v_and_b16 v2.l, v1.l, 15
-; GFX12-TRUE16-NEXT:    v_and_b16 v3.l, v3.l, 15
 ; GFX12-TRUE16-NEXT:    s_mov_b32 s0, 0
-; GFX12-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_lshlrev_b32 v8, 24, v4
+; GFX12-TRUE16-NEXT:    v_and_b16 v2.h, v3.l, 15
+; GFX12-TRUE16-NEXT:    v_and_b16 v2.l, v1.l, 15
+; GFX12-TRUE16-NEXT:    v_and_b16 v3.l, v4.l, 15
 ; GFX12-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-TRUE16-NEXT:    s_mov_b32 s1, s0
-; GFX12-TRUE16-NEXT:    v_cvt_u32_u16_e32 v9, v2.l
 ; GFX12-TRUE16-NEXT:    s_mov_b32 s2, s0
 ; GFX12-TRUE16-NEXT:    s_mov_b32 s3, s0
 ; GFX12-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v6, s2 :: v_dual_lshlrev_b32 v3, 16, v3
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v7, s3 :: v_dual_mov_b32 v4, s0
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v5, s1 :: v_dual_mov_b32 v2, v1
-; GFX12-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
-; GFX12-TRUE16-NEXT:    v_or3_b32 v8, v9, v3, v8
-; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v3, v1 :: v_dual_mov_b32 v10, s0
-; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v9, s0
-; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v11, s0
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v10, s2
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v11, s3 :: v_dual_mov_b32 v8, s0
+; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v9, s1
+; GFX12-TRUE16-NEXT:    v_lshl_or_b32 v4, v3, 24, v2
+; GFX12-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4)
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v2, v1 :: v_dual_mov_b32 v3, v1
+; GFX12-TRUE16-NEXT:    v_dual_mov_b32 v6, s0 :: v_dual_mov_b32 v5, s0
+; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v7, s0
 ; GFX12-TRUE16-NEXT:    s_clause 0x3
-; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[4:7], off offset:48
-; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[4:7], off offset:32
+; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[8:11], off offset:48
+; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[8:11], off offset:32
 ; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[0:3], off offset:16
-; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[8:11], off
+; GFX12-TRUE16-NEXT:    scratch_store_b128 v0, v[4:7], off
 ; GFX12-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-FAKE16-LABEL: shuffle_v4i4_to_v128i4:
