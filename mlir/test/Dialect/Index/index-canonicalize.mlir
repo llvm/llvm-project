@@ -739,3 +739,44 @@ func.func @casts_to_index() -> index {
   %1 = index.casts %0 : i48 to index
   return %1 : index
 }
+
+// CHECK-LABEL: @bitwise_self
+func.func @bitwise_self(%arg0: index) -> (index, index, index) {
+  %0 = index.and %arg0, %arg0
+  %1 = index.or %arg0, %arg0
+  %2 = index.xor %arg0, %arg0
+  // CHECK-NEXT: %[[ZERO:.*]] = index.constant 0
+  // CHECK-NEXT: return %arg0, %arg0, %[[ZERO]]
+  return %0, %1, %2 : index, index, index
+}
+
+// CHECK-LABEL: @bitwise_zero
+func.func @bitwise_zero(%arg0: index) -> (index, index, index) {
+  %idx0 = index.constant 0
+  %0 = index.and %arg0, %idx0
+  %1 = index.or %arg0, %idx0
+  %2 = index.xor %arg0, %idx0
+  // CHECK-NEXT: %[[ZERO:.*]] = index.constant 0
+  // CHECK-NEXT: return %[[ZERO]], %arg0, %arg0
+  return %0, %1, %2 : index, index, index
+}
+
+// CHECK-LABEL: @minmax_self
+func.func @minmax_self(%arg0: index) -> (index, index, index, index) {
+  %0 = index.maxs %arg0, %arg0
+  %1 = index.maxu %arg0, %arg0
+  %2 = index.mins %arg0, %arg0
+  %3 = index.minu %arg0, %arg0
+  // CHECK-NEXT: return %arg0, %arg0, %arg0, %arg0
+  return %0, %1, %2, %3 : index, index, index, index
+}
+
+// CHECK-LABEL: @minmax_zero
+func.func @minmax_zero(%arg0: index) -> (index, index) {
+  %idx0 = index.constant 0
+  %0 = index.maxu %arg0, %idx0
+  %1 = index.minu %arg0, %idx0
+  // CHECK-NEXT: %[[ZERO:.*]] = index.constant 0
+  // CHECK-NEXT: return %arg0, %[[ZERO]]
+  return %0, %1 : index, index
+}

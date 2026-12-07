@@ -350,6 +350,10 @@ OpFoldResult RemUOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult MaxSOp::fold(FoldAdaptor adaptor) {
+  // Fold `maxs(x, x) -> x`.
+  if (getLhs() == getRhs())
+    return getLhs();
+
   return foldBinaryOpChecked(adaptor.getOperands(),
                              [](const APInt &lhs, const APInt &rhs) {
                                return lhs.sgt(rhs) ? lhs : rhs;
@@ -365,6 +369,16 @@ LogicalResult MaxSOp::canonicalize(MaxSOp op, PatternRewriter &rewriter) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult MaxUOp::fold(FoldAdaptor adaptor) {
+  if (auto rhs = dyn_cast_or_null<IntegerAttr>(adaptor.getRhs())) {
+    // Fold `maxu(x, 0) -> x`.
+    if (rhs.getValue().isZero())
+      return getLhs();
+  }
+
+  // Fold `maxu(x, x) -> x`.
+  if (getLhs() == getRhs())
+    return getLhs();
+
   return foldBinaryOpChecked(adaptor.getOperands(),
                              [](const APInt &lhs, const APInt &rhs) {
                                return lhs.ugt(rhs) ? lhs : rhs;
@@ -380,6 +394,10 @@ LogicalResult MaxUOp::canonicalize(MaxUOp op, PatternRewriter &rewriter) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult MinSOp::fold(FoldAdaptor adaptor) {
+  // Fold `mins(x, x) -> x`.
+  if (getLhs() == getRhs())
+    return getLhs();
+
   return foldBinaryOpChecked(adaptor.getOperands(),
                              [](const APInt &lhs, const APInt &rhs) {
                                return lhs.slt(rhs) ? lhs : rhs;
@@ -395,6 +413,16 @@ LogicalResult MinSOp::canonicalize(MinSOp op, PatternRewriter &rewriter) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult MinUOp::fold(FoldAdaptor adaptor) {
+  if (auto rhs = dyn_cast_or_null<IntegerAttr>(adaptor.getRhs())) {
+    // Fold `minu(x, 0) -> 0`.
+    if (rhs.getValue().isZero())
+      return rhs;
+  }
+
+  // Fold `minu(x, x) -> x`.
+  if (getLhs() == getRhs())
+    return getLhs();
+
   return foldBinaryOpChecked(adaptor.getOperands(),
                              [](const APInt &lhs, const APInt &rhs) {
                                return lhs.ult(rhs) ? lhs : rhs;
@@ -457,9 +485,22 @@ OpFoldResult ShrUOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult AndOp::fold(FoldAdaptor adaptor) {
-  return foldBinaryOpUnchecked(
-      adaptor.getOperands(),
-      [](const APInt &lhs, const APInt &rhs) { return lhs & rhs; });
+  if (OpFoldResult result = foldBinaryOpUnchecked(
+          adaptor.getOperands(),
+          [](const APInt &lhs, const APInt &rhs) { return lhs & rhs; }))
+    return result;
+
+  if (auto rhs = dyn_cast_or_null<IntegerAttr>(adaptor.getRhs())) {
+    // Fold `and(x, 0) -> 0`.
+    if (rhs.getValue().isZero())
+      return rhs;
+  }
+
+  // Fold `and(x, x) -> x`.
+  if (getLhs() == getRhs())
+    return getLhs();
+
+  return {};
 }
 
 LogicalResult AndOp::canonicalize(AndOp op, PatternRewriter &rewriter) {
@@ -471,9 +512,22 @@ LogicalResult AndOp::canonicalize(AndOp op, PatternRewriter &rewriter) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult OrOp::fold(FoldAdaptor adaptor) {
-  return foldBinaryOpUnchecked(
-      adaptor.getOperands(),
-      [](const APInt &lhs, const APInt &rhs) { return lhs | rhs; });
+  if (OpFoldResult result = foldBinaryOpUnchecked(
+          adaptor.getOperands(),
+          [](const APInt &lhs, const APInt &rhs) { return lhs | rhs; }))
+    return result;
+
+  if (auto rhs = dyn_cast_or_null<IntegerAttr>(adaptor.getRhs())) {
+    // Fold `or(x, 0) -> x`.
+    if (rhs.getValue().isZero())
+      return getLhs();
+  }
+
+  // Fold `or(x, x) -> x`.
+  if (getLhs() == getRhs())
+    return getLhs();
+
+  return {};
 }
 
 LogicalResult OrOp::canonicalize(OrOp op, PatternRewriter &rewriter) {
@@ -485,9 +539,22 @@ LogicalResult OrOp::canonicalize(OrOp op, PatternRewriter &rewriter) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult XOrOp::fold(FoldAdaptor adaptor) {
-  return foldBinaryOpUnchecked(
-      adaptor.getOperands(),
-      [](const APInt &lhs, const APInt &rhs) { return lhs ^ rhs; });
+  if (OpFoldResult result = foldBinaryOpUnchecked(
+          adaptor.getOperands(),
+          [](const APInt &lhs, const APInt &rhs) { return lhs ^ rhs; }))
+    return result;
+
+  if (auto rhs = dyn_cast_or_null<IntegerAttr>(adaptor.getRhs())) {
+    // Fold `xor(x, 0) -> x`.
+    if (rhs.getValue().isZero())
+      return getLhs();
+  }
+
+  // Fold `xor(x, x) -> 0`.
+  if (getLhs() == getRhs())
+    return IntegerAttr::get(IndexType::get(getContext()), 0);
+
+  return {};
 }
 
 LogicalResult XOrOp::canonicalize(XOrOp op, PatternRewriter &rewriter) {
