@@ -190,10 +190,8 @@ public:
                          bool skipTailPadding = false) {
     cir::CopyOp op = createCopy(dst.getPointer(), src.getPointer(), isVolatile,
                                 skipTailPadding);
-    op.setDstAlignmentAttr(cir::AlignmentAttr::getOrEmpty(
-        op->getContext(), dst.getAlignment().getQuantity()));
-    op.setSrcAlignmentAttr(cir::AlignmentAttr::getOrEmpty(
-        op->getContext(), src.getAlignment().getQuantity()));
+    op.setDstAlignmentAttr(getAlignmentAttr(dst.getAlignment()));
+    op.setSrcAlignmentAttr(getAlignmentAttr(src.getAlignment()));
     return op;
   }
 
@@ -220,7 +218,7 @@ public:
 
   cir::MemSetOp createMemSet(mlir::Location loc, Address dst, mlir::Value val,
                              mlir::Value len) {
-    cir::AlignmentAttr align = getAlignmentAttr(dst.getAlignment());
+    mlir::IntegerAttr align = getAlignmentAttr(dst.getAlignment());
     assert(val.getType() == getUInt8Ty());
     return cir::MemSetOp::create(*this, loc, dst.getPointer(), align, val, len);
   }
@@ -551,7 +549,7 @@ public:
 
   cir::LoadOp createLoad(mlir::Location loc, Address addr,
                          bool isVolatile = false, bool isNontemporal = false) {
-    cir::AlignmentAttr align = getAlignmentAttr(addr.getAlignment());
+    mlir::IntegerAttr align = getAlignmentAttr(addr.getAlignment());
     return cir::LoadOp::create(*this, loc, addr.getPointer(), /*isDeref=*/false,
                                isVolatile, isNontemporal,
                                /*alignment=*/align,
@@ -565,7 +563,7 @@ public:
     if (ty != mlir::cast<cir::PointerType>(ptr.getType()).getPointee())
       ptr = createPtrBitcast(ptr, ty);
     uint64_t alignment = align ? align->value() : 0;
-    cir::AlignmentAttr alignAttr = getAlignmentAttr(alignment);
+    mlir::IntegerAttr alignAttr = getAlignmentAttr(alignment);
     return cir::LoadOp::create(*this, loc, ptr, /*isDeref=*/false,
                                /*isVolatile=*/false, /*isNontemporal=*/false,
                                alignAttr,
@@ -582,7 +580,7 @@ public:
 
   cir::StoreOp createStore(mlir::Location loc, mlir::Value val, Address dst,
                            bool isVolatile = false, bool isNontemporal = false,
-                           cir::AlignmentAttr align = {},
+                           mlir::IntegerAttr align = {},
                            cir::SyncScopeKindAttr scope = {},
                            cir::MemOrderAttr order = {}) {
     if (!align)
@@ -795,8 +793,7 @@ public:
     if (!passThru)
       passThru = this->getConstant(loc, cir::PoisonAttr::get(ty));
 
-    auto alignAttr = cir::AlignmentAttr::getOrEmpty(
-        this->getContext(), static_cast<int64_t>(alignment.value()));
+    auto alignAttr = getAlignmentAttr(alignment);
 
     return cir::VecMaskedLoadOp::create(*this, loc, ty, ptr, mask, passThru,
                                         alignAttr);

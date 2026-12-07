@@ -135,8 +135,7 @@ static mlir::Value makeScopedAtomicRMW(CIRGenFunction &cgf,
   auto rmwi = cir::AtomicFetchOp::create(
       builder, cgf.getLoc(expr->getSourceRange()), destValue, val, kind,
       cir::MemOrder::Relaxed, scope,
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                     destAddr.getAlignment().getQuantity()),
+      builder.getAlignmentAttr(destAddr.getAlignment()),
       /*is_volatile=*/false, /*fetch_first=*/true);
   return rmwi->getResult(0);
 }
@@ -151,8 +150,7 @@ static mlir::Value makeScopedAtomicXchg(CIRGenFunction &cgf,
   auto xchg = cir::AtomicXchgOp::create(
       builder, cgf.getLoc(expr->getSourceRange()), destValue, val,
       cir::MemOrder::Relaxed, scope,
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                     destAddr.getAlignment().getQuantity()),
+      builder.getAlignmentAttr(destAddr.getAlignment()),
       /*is_volatile=*/false);
   return xchg.getResult();
 }

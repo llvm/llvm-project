@@ -611,7 +611,7 @@ void cir::printOmittedTerminatorRegion(mlir::OpAsmPrinter &printer,
 
 void cir::AllocaOp::build(mlir::OpBuilder &odsBuilder,
                           mlir::OperationState &odsState, mlir::Type addr,
-                          llvm::StringRef name, cir::AlignmentAttr alignment) {
+                          llvm::StringRef name, mlir::IntegerAttr alignment) {
   odsState.addAttribute(getNameAttrName(odsState.name),
                         odsBuilder.getStringAttr(name));
   if (alignment) {
@@ -3348,9 +3348,9 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
         parser.parseRParen().failed())
       return failure();
 
-    if (value <= 0)
+    if (value <= 0 || !llvm::isPowerOf2_64(static_cast<uint64_t>(value)))
       return static_cast<LogicalResult>(parser.emitError(
-          loc, "function alignment must be a positive integer"));
+          loc, "function alignment must be a positive power of 2"));
 
     return success();
   };
@@ -3359,17 +3359,15 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
     int64_t value;
     if (parseAlignmentBody(value).failed())
       return failure();
-    state.addAttribute(alignmentNameAttr, cir::AlignmentAttr::getOrEmpty(
-                                              builder.getContext(), value));
+    state.addAttribute(alignmentNameAttr, builder.getI64IntegerAttr(value));
   }
 
   if (parser.parseOptionalKeyword(preferredAlignmentNameAttr).succeeded()) {
     int64_t value;
     if (parseAlignmentBody(value).failed())
       return failure();
-    state.addAttribute(
-        preferredAlignmentNameAttr,
-        cir::AlignmentAttr::getOrEmpty(builder.getContext(), value));
+    state.addAttribute(preferredAlignmentNameAttr,
+                       builder.getI64IntegerAttr(value));
   }
 
   // Default to external linkage if no keyword is provided.
@@ -3690,12 +3688,11 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
     ::printComdatName(p, getComdatAttr());
   }
 
-  if (getAlignmentAttr())
-    p << " alignment(" << getAlignmentAttr().getAlign() << ')';
+  if (getAlignment())
+    p << " alignment(" << *getAlignment() << ')';
 
-  if (getPreferredAlignmentAttr())
-    p << " preferred_alignment(" << getPreferredAlignmentAttr().getAlign()
-      << ')';
+  if (getPreferredAlignment())
+    p << " preferred_alignment(" << *getPreferredAlignment() << ')';
 
   if (getLinkage() != GlobalLinkageKind::ExternalLinkage)
     p << ' ' << stringifyGlobalLinkageKind(getLinkage());

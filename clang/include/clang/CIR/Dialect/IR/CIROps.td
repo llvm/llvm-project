@@ -252,21 +252,6 @@ defvar CIR_VolatileOrAtomicAccessDecl = [{
   }
 }];
 
-// Declares alignment helpers on ops with a CIR_AlignmentAttr.
-defvar CIR_AlignmentDecls = [{
-  /// Set the alignment attribute from a plain integer.
-  void setAlignment(uint64_t align) {
-    getProperties().alignment =
-        cir::AlignmentAttr::getOrEmpty(this->getContext(), align);
-  }
-
-  /// Returns the alignment integer value or 0 if the attribute is not set.
-  uint64_t getAlignmentValue() {
-    auto attr = getProperties().alignment;
-    return attr ? attr.getAlign() : 0;
-  }
-}];
-
 //===----------------------------------------------------------------------===//
 // CastOp
 //===----------------------------------------------------------------------===//
@@ -901,11 +886,11 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
   let builders = [
     OpBuilder<(ins "mlir::Type":$addr,
                    "llvm::StringRef":$name,
-                   "cir::AlignmentAttr":$alignment)>,
+                   "mlir::IntegerAttr":$alignment)>,
 
     OpBuilder<(ins "mlir::Type":$addr,
                    "llvm::StringRef":$name,
-                   "cir::AlignmentAttr":$alignment,
+                   "mlir::IntegerAttr":$alignment,
                    "mlir::Value":$dynAllocSize),
     [{
       if (dynAllocSize)
@@ -914,7 +899,7 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     }]>
   ];
 
-  let extraClassDeclaration = CIR_AlignmentDecls # [{
+  let extraClassDeclaration = [{
     mlir::Type getAllocaType() {
       return mlir::cast<cir::PointerType>(getAddr().getType()).getPointee();
     }
@@ -1013,18 +998,18 @@ def CIR_LoadOp : CIR_Op<"load", [
     OpBuilder<(ins "mlir::Value":$addr), [{
       build($_builder, $_state, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
-            /*alignment=*/cir::AlignmentAttr{}, cir::SyncScopeKindAttr{},
+            /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
             cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>,
     OpBuilder<(ins "mlir::Type":$result, "mlir::Value":$addr), [{
       build($_builder, $_state, result, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
-            /*alignment=*/cir::AlignmentAttr{}, cir::SyncScopeKindAttr{},
+            /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
             cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>
   ];
 
-  let extraClassDeclaration = !strconcat(CIR_VolatileOrAtomicAccessDecl, CIR_AlignmentDecls);
+  let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
   let customLLVMLoweringConstructorDecl =
     LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
@@ -1136,13 +1121,13 @@ def CIR_StoreOp : CIR_Op<"store", [
     OpBuilder<(ins "mlir::Value":$value, "mlir::Value":$addr), [{
       build($_builder, $_state, value, addr, /*is_volatile=*/mlir::UnitAttr(),
             /*is_nontemporal=*/mlir::UnitAttr(),
-            /*alignment=*/cir::AlignmentAttr(),
+            /*alignment=*/mlir::IntegerAttr(),
             /*sync_scope=*/cir::SyncScopeKindAttr(),
             /*mem_order=*/cir::MemOrderAttr(), /*tbaa=*/cir::TBAATagAttr());
     }]>
   ];
 
-  let extraClassDeclaration = !strconcat(CIR_VolatileOrAtomicAccessDecl, CIR_AlignmentDecls);
+  let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
   let customLLVMLoweringConstructorDecl =
     LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
@@ -3842,7 +3827,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     attr-dict
   }];
 
-  let extraClassDeclaration = CIR_AlignmentDecls # [{
+  let extraClassDeclaration = [{
     bool isDeclaration() {
       // Aliases are always definitions.
       if (getAliasee())
@@ -4392,13 +4377,12 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      cir::AlignmentAttr alignAttr =
-          cir::AlignmentAttr::getOrEmpty($_builder.getContext(), alignment);
+      mlir::IntegerAttr alignAttr =
+          alignment ? $_builder.getI64IntegerAttr(alignment)
+                    : mlir::IntegerAttr{};
       build($_builder, $_state, type, addr, src, info, alignAttr, is_volatile);
     }]>
   ];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4486,13 +4470,12 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      cir::AlignmentAttr alignAttr =
-          cir::AlignmentAttr::getOrEmpty($_builder.getContext(), alignment);
+      mlir::IntegerAttr alignAttr =
+          alignment ? $_builder.getI64IntegerAttr(alignment)
+                    : mlir::IntegerAttr{};
       build($_builder, $_state, type, addr, info, alignAttr, is_volatile);
     }]>
   ];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4919,7 +4902,7 @@ def CIR_FuncOp : CIR_Op<"func", [
     CArg<"cir::CallingConv", "cir::CallingConv::C">:$callingConv)
   >];
 
-  let extraClassDeclaration = CIR_AlignmentDecls # [{
+  let extraClassDeclaration = [{
     /// Returns the region on the current operation that is callable. This may
     /// return null in the case of an external callable object, e.g. an external
     /// function.
@@ -4972,7 +4955,7 @@ def CIR_FuncOp : CIR_Op<"func", [
     /// trivial default constructor, copy/move constructor, copy/move assignment,
     /// or destructor.
     bool isCxxTrivialMemberFunction();
-  }];
+}];
 
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
@@ -5177,7 +5160,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    OptionalAttr<I64Attr>:$element_align
+    OptionalAttr<CIR_AlignmentAttr>:$element_align
   );
 
   let extraClassDeclaration = [{
@@ -6061,8 +6044,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
 
   let builders = [
     OpBuilder<(ins "mlir::Value":$dst, "mlir::Value":$src,
-                   "cir::AlignmentAttr":$dst_alignment,
-                   "cir::AlignmentAttr":$src_alignment,
+                   "mlir::IntegerAttr":$dst_alignment,
+                   "mlir::IntegerAttr":$src_alignment,
                    CArg<"bool", "false">:$is_volatile,
                    CArg<"bool", "false">:$skip_tail_padding), [{
       build($_builder, $_state, dst, src, dst_alignment, src_alignment,
@@ -10889,8 +10872,6 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
                                   mlir::Value rmwVal, bool isInt,
                                   bool isSigned) const;
   }];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
@@ -11001,8 +10982,6 @@ def CIR_AtomicCmpXchgOp : CIR_Op<"atomic.cmpxchg", [
     (`volatile` $is_volatile^)?
     `:` functional-type(operands, results) attr-dict
   }];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
@@ -11037,8 +11016,6 @@ def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
     (`volatile` $is_volatile^)?
     `:` qualified(type($ptr)) `->` qualified(type($result)) attr-dict
   }];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
@@ -11069,8 +11046,6 @@ def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
     (`volatile` $is_volatile^)?
     `:` qualified(type($ptr)) attr-dict
   }];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicFenceOp : CIR_Op<"atomic.fence"> {
@@ -11334,8 +11309,6 @@ def CIR_ClearPaddingOp : CIR_Op<"clear_padding", []> {
     `(` `align` `(` $alignment `)` $arg `,`
         $padding `)` `:` type($arg) `->` `(` `)` attr-dict
   }];
-
-  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 include "clang/CIR/Dialect/IR/CIRStdOps.td"

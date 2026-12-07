@@ -385,7 +385,7 @@ public:
   cir::LoadOp createLoad(mlir::Location loc, mlir::Value ptr,
                          bool isVolatile = false, uint64_t alignment = 0,
                          bool isNontemporal = false) {
-    cir::AlignmentAttr alignmentAttr = getAlignmentAttr(alignment);
+    mlir::IntegerAttr alignmentAttr = getAlignmentAttr(alignment);
     return cir::LoadOp::create(*this, loc, ptr, /*isDeref=*/false, isVolatile,
                                isNontemporal, alignmentAttr,
                                cir::SyncScopeKindAttr{}, cir::MemOrderAttr{},
@@ -486,7 +486,7 @@ public:
   }
 
   mlir::Value createAlloca(mlir::Location loc, cir::PointerType addrType,
-                           llvm::StringRef name, cir::AlignmentAttr alignment,
+                           llvm::StringRef name, mlir::IntegerAttr alignment,
                            mlir::Value dynAllocSize) {
     return cir::AllocaOp::create(*this, loc, addrType, name, alignment,
                                  dynAllocSize);
@@ -496,18 +496,18 @@ public:
                            mlir::Type type, llvm::StringRef name,
                            clang::CharUnits alignment,
                            mlir::Value dynAllocSize) {
-    cir::AlignmentAttr alignmentAttr = getAlignmentAttr(alignment);
+    mlir::IntegerAttr alignmentAttr = getAlignmentAttr(alignment);
     return createAlloca(loc, addrType, name, alignmentAttr, dynAllocSize);
   }
 
   mlir::Value createAlloca(mlir::Location loc, cir::PointerType addrType,
-                           llvm::StringRef name, cir::AlignmentAttr alignment) {
+                           llvm::StringRef name, mlir::IntegerAttr alignment) {
     return cir::AllocaOp::create(*this, loc, addrType, name, alignment);
   }
 
   mlir::Value createAlloca(mlir::Location loc, cir::PointerType addrType,
                            llvm::StringRef name, clang::CharUnits alignment) {
-    cir::AlignmentAttr alignmentAttr = getAlignmentAttr(alignment);
+    mlir::IntegerAttr alignmentAttr = getAlignmentAttr(alignment);
     return createAlloca(loc, addrType, name, alignmentAttr);
   }
 
@@ -565,7 +565,7 @@ public:
 
   cir::StoreOp createStore(mlir::Location loc, mlir::Value val, mlir::Value dst,
                            bool isVolatile = false, bool isNontemporal = false,
-                           cir::AlignmentAttr align = {},
+                           mlir::IntegerAttr align = {},
                            cir::SyncScopeKindAttr scope = {},
                            cir::MemOrderAttr order = {},
                            cir::TBAATagAttr tbaa = {}) {
@@ -608,7 +608,7 @@ public:
 
   mlir::Value createDummyValue(mlir::Location loc, mlir::Type type,
                                clang::CharUnits alignment) {
-    cir::AlignmentAttr alignmentAttr = getAlignmentAttr(alignment);
+    mlir::IntegerAttr alignmentAttr = getAlignmentAttr(alignment);
     auto addr = createAlloca(loc, getPointerTo(type), {}, alignmentAttr);
     return cir::LoadOp::create(*this, loc, addr, /*isDeref=*/false,
                                /*isVolatile=*/false, /*nontemporal=*/false,
@@ -1135,16 +1135,16 @@ public:
 
   // For 0 alignment, any overload of `getAlignmentAttr` returns an empty
   // attribute.
-  cir::AlignmentAttr getAlignmentAttr(clang::CharUnits alignment) {
+  mlir::IntegerAttr getAlignmentAttr(clang::CharUnits alignment) {
     return getAlignmentAttr(alignment.getQuantity());
   }
 
-  cir::AlignmentAttr getAlignmentAttr(llvm::Align alignment) {
+  mlir::IntegerAttr getAlignmentAttr(llvm::Align alignment) {
     return getAlignmentAttr(alignment.value());
   }
 
-  cir::AlignmentAttr getAlignmentAttr(int64_t alignment) {
-    return cir::AlignmentAttr::getOrEmpty(this->getContext(), alignment);
+  mlir::IntegerAttr getAlignmentAttr(uint64_t alignment) {
+    return alignment ? getI64IntegerAttr(alignment) : mlir::IntegerAttr();
   }
 
   // Materialize an alignment value as a CIR integer constant of the given

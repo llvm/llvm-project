@@ -771,16 +771,15 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
   uint64_t vptrAlign = llvm::divideCeil(
       lm.getTarget().getPointerAlign(clang::LangAS::Default), 8);
   auto vptrPtr = cir::VTableGetVPtrOp::create(builder, loc, op.getSrc());
-  mlir::Value vptr = cir::LoadOp::create(
-      builder, loc, vptrPtr,
-      /*isDeref=*/false,
-      /*is_volatile=*/false,
-      /*isNontemporal=*/false,
-      /*alignment=*/
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(), vptrAlign),
-      /*sync_scope=*/cir::SyncScopeKindAttr(),
-      /*mem_order=*/cir::MemOrderAttr(),
-      /*invariant=*/false, op.getTbaaAttr());
+  mlir::Value vptr =
+      cir::LoadOp::create(builder, loc, vptrPtr,
+                          /*isDeref=*/false,
+                          /*is_volatile=*/false,
+                          /*isNontemporal=*/false,
+                          /*alignment=*/builder.getI64IntegerAttr(vptrAlign),
+                          /*sync_scope=*/cir::SyncScopeKindAttr(),
+                          /*mem_order=*/cir::MemOrderAttr(),
+                          /*invariant=*/false, op.getTbaaAttr());
   // The Itanium ABI always places an offset to the complete object at entry -2
   // in the vtable.
   mlir::Value offsetToTop = cir::VTableGetOffsetOp::create(
@@ -898,9 +897,7 @@ mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
       builder, loc, countPtrTy, cir::CastKind::bitcast, countBytePtr);
   return cir::LoadOp::create(
       builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
-      /*isNontemporal=*/false,
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                     countAlignment.getQuantity()),
+      /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
       /*invariant=*/false, /*tbaa=*/{});
 }

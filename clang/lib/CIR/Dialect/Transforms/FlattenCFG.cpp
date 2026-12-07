@@ -865,7 +865,7 @@ static cir::AllocaOp getOrCreateCleanupDestSlot(cir::FuncOp funcOp,
   uint64_t alignment = dataLayout.getAlignment(s32Type, true).value();
   auto allocaOp = cir::AllocaOp::create(
       rewriter, loc, ptrToS32Type, "__cleanup_dest_slot",
-      cir::AlignmentAttr::getOrEmpty(rewriter.getContext(), alignment));
+      /*alignment=*/rewriter.getI64IntegerAttr(alignment));
   allocaOp.setCleanupDestSlot(true);
   return allocaOp;
 }
@@ -1277,9 +1277,9 @@ public:
           cir::PointerType ptrType = cir::PointerType::get(
               operand.getType(),
               dataLayout.getAllocaAddrSpace(rewriter.getContext()));
-          alloca = cir::AllocaOp::create(
-              rewriter, loc, ptrType, "__ret_operand_tmp",
-              cir::AlignmentAttr::getOrEmpty(rewriter.getContext(), alignment));
+          alloca =
+              cir::AllocaOp::create(rewriter, loc, ptrType, "__ret_operand_tmp",
+                                    rewriter.getI64IntegerAttr(alignment));
         }
 
         // Store the operand value at the original return location.

@@ -667,8 +667,7 @@ public:
         auto xchg = cir::AtomicXchgOp::create(
             builder, loc, intAddr.getPointer(), one,
             cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-            cir::AlignmentAttr::getOrEmpty(
-                builder.getContext(), intAddr.getAlignment().getQuantity()),
+            builder.getAlignmentAttr(intAddr.getAlignment()),
             lv.isVolatileQualified());
         return builder.createCast(cir::CastKind::int_to_bool, xchg.getResult(),
                                   builder.getBoolTy());
@@ -699,8 +698,7 @@ public:
         auto rmw = cir::AtomicFetchOp::create(
             builder, loc, lv.getPointer(), one, kind,
             cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-            cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                           lv.getAlignment().getQuantity()),
+            builder.getAlignmentAttr(lv.getAlignment()),
             lv.isVolatileQualified(), /*fetch_first=*/true);
         mlir::Value oldVal = rmw->getResult(0);
         // Prefix returns new value; postfix returns old value.
@@ -722,8 +720,7 @@ public:
           auto rmw = cir::AtomicFetchOp::create(
               builder, loc, lv.getPointer(), amt, kind,
               cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-              cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                             lv.getAlignment().getQuantity()),
+              builder.getAlignmentAttr(lv.getAlignment()),
               lv.isVolatileQualified(), /*fetch_first=*/true);
           mlir::Value oldVal = rmw->getResult(0);
           if (isPre)

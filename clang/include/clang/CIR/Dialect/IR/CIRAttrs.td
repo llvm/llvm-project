@@ -3117,36 +3117,12 @@ def CIR_CXXModuleInitAttr : CIR_Attr<"CXXModuleInit", "cxx_module_init"> {
 }
 
 //===----------------------------------------------------------------------===//
-// AlignmentAttr
+// Alignment attribute
 //===----------------------------------------------------------------------===//
 
-def CIR_AlignmentAttr : CIR_Attr<"Alignment", "alignment"> {
-  let summary = "Memory alignment in bytes";
-  let description = [{
-    Represents the alignment, in bytes, of memory accesses, allocations and
-    globals. The value must be a positive power of 2; the verifier rejects
-    anything else, including zero. "Alignment unspecified" should be represented
-    by the absence of the attribute.
-
-    ```
-    #cir<alignment 16>
-    ```
-  }];
-
-  let parameters = (ins "uint64_t":$align);
-  let assemblyFormat = "$align";
-  let canHaveIllegalCXXABIType = 0;
-
-  let genVerifyDecl = 1;
-
-  let extraClassDeclaration = [{
-    /// Returns an AlignmentAttr for `align`, or an empty (null) attribute when
-    /// `align` is 0.
-    static AlignmentAttr getOrEmpty(mlir::MLIRContext *ctx,
-                                    uint64_t align) {
-      return align ? AlignmentAttr::get(ctx, align) : AlignmentAttr();
-    }
-  }];
-}
+// Alignment, in bytes, of memory accesses, allocations and globals. The value
+// must be a positive power of 2; "alignment unspecified" is represented by the
+// absence of the attribute.
+defvar CIR_AlignmentAttr = IntValidAlignment<I64Attr>;
 
 #endif // CLANG_CIR_DIALECT_IR_CIRATTRS_TD

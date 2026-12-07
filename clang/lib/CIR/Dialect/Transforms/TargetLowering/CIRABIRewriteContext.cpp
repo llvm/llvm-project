@@ -543,9 +543,9 @@ static cir::AllocaOp createCoercionSlot(
 
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPointToStart(slotBlock);
-  auto alloca = cir::AllocaOp::create(
-      builder, loc, getAllocaPtrTy(slotTy, dl), builder.getStringAttr("coerce"),
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(), allocaAlign));
+  auto alloca = cir::AllocaOp::create(builder, loc, getAllocaPtrTy(slotTy, dl),
+                                      builder.getStringAttr("coerce"),
+                                      builder.getI64IntegerAttr(allocaAlign));
   createdOps.insert(alloca);
   return alloca;
 }
@@ -772,7 +772,7 @@ static mlir::Value emitInPlaceCoercedLoad(mlir::OpBuilder &builder,
   mlir::Value view = emitViewAtOffset(builder, loc, coercedTy, load.getAddr(),
                                       ignored, offset);
   auto coerced = cir::LoadOp::create(builder, loc, view);
-  coerced.setAlignment(llvm::MinAlign(src.getAlignmentValue(), offset));
+  coerced.setAlignment(llvm::MinAlign(src.getAlignment(), offset));
   return coerced;
 }
 
@@ -788,30 +788,26 @@ emitCopiedCoercionSlot(mlir::OpBuilder &builder, mlir::Location loc,
                        unsigned offset) {
   auto recTy = cast<cir::RecordType>(load.getType());
   uint64_t srcAlign;
-  if (cir::AllocaOp src = cir::getUnderlyingAlloca(load.getAddr())) {
-    srcAlign = src.getAlignmentValue();
-  } else {
-    auto alignment = load.getAlignmentAttr();
-    srcAlign = alignment
-                   ? alignment.getAlign()
-                   : cir::CIRDataLayout(load->getParentOfType<mlir::ModuleOp>())
-                         .getTypeLanguageAlignment(recTy);
-  }
+  if (cir::AllocaOp src = cir::getUnderlyingAlloca(load.getAddr()))
+    srcAlign = src.getAlignment();
+  else
+    srcAlign = load.getAlignment().value_or(
+        cir::CIRDataLayout(load->getParentOfType<mlir::ModuleOp>())
+            .getTypeLanguageAlignment(recTy));
   SmallPtrSet<mlir::Operation *, 4> ignored;
   cir::AllocaOp slot = createCoercionSlot(builder, loc, recTy, coercedTy,
                                           slotBlock, dl, ignored, offset);
-  slot.setAlignment(std::max(slot.getAlignmentValue(), srcAlign));
+  slot.setAlignment(std::max(slot.getAlignment(), srcAlign));
   assert((offset == 0 || slot.getAllocaType() == recTy) &&
          "a direct offset must leave the record as the slot's type");
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPoint(load);
   mlir::Value recView =
       emitViewAtOffset(builder, loc, recTy, slot, ignored, /*offset=*/0);
-  auto copy = cir::CopyOp::create(
-      builder, loc, recView, load.getAddr(),
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                     slot.getAlignmentValue()),
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(), srcAlign));
+  auto copy =
+      cir::CopyOp::create(builder, loc, recView, load.getAddr(),
+                          builder.getI64IntegerAttr(slot.getAlignment()),
+                          builder.getI64IntegerAttr(srcAlign));
   copy.setIsVolatile(load.getIsVolatile());
   return slot;
 }
@@ -833,7 +829,7 @@ static mlir::Value emitCopiedCoercedLoad(mlir::OpBuilder &builder,
   mlir::Value coercedView =
       emitViewAtOffset(builder, loc, coercedTy, slot, ignored, offset);
   auto coerced = cir::LoadOp::create(builder, loc, coercedView);
-  coerced.setAlignment(llvm::MinAlign(slot.getAlignmentValue(), offset));
+  coerced.setAlignment(llvm::MinAlign(slot.getAlignment(), offset));
   return coerced;
 }
 
@@ -927,21 +923,17 @@ rewireRecordUses(mlir::OpBuilder &builder, mlir::Location loc, mlir::Value val,
     otherUses.push_back(&use);
   }
 
-  auto srcAlign =
-      cir::AlignmentAttr::getOrEmpty(builder.getContext(), addrAlign);
+  mlir::IntegerAttr srcAlign = builder.getI64IntegerAttr(addrAlign);
   cir::CIRDataLayout cirDataLayout(
       val.getParentRegion()->getParentOfType<mlir::ModuleOp>());
   for (cir::StoreOp store : stores) {
     mlir::OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPoint(store);
-    auto dstAlignAttr = store.getAlignmentAttr();
-    uint64_t dstAlign = dstAlignAttr
-                            ? dstAlignAttr.getAlign()
-                            : cirDataLayout.getTypeLanguageAlignment(recTy);
-    auto copy = cir::CopyOp::create(
-        builder, store.getLoc(), store.getAddr(), addr,
-        cir::AlignmentAttr::getOrEmpty(builder.getContext(), dstAlign),
-        srcAlign);
+    uint64_t dstAlign = store.getAlignment().value_or(
+        cirDataLayout.getTypeLanguageAlignment(recTy));
+    auto copy =
+        cir::CopyOp::create(builder, store.getLoc(), store.getAddr(), addr,
+                            builder.getI64IntegerAttr(dstAlign), srcAlign);
     copy.setIsVolatile(store.getIsVolatile());
     copy.setSkipTailPadding(shouldSkipTailPadding(store.getAddr(), recTy));
     store->erase();
@@ -973,7 +965,7 @@ replaceUsesFromSlot(mlir::OpBuilder &builder, mlir::Location loc,
   }
   cir::AllocaOp slot = cir::getUnderlyingAlloca(view);
   assert(slot && "the view must start at the coercion slot");
-  return rewireRecordUses(builder, loc, val, view, slot.getAlignmentValue(), dl,
+  return rewireRecordUses(builder, loc, val, view, slot.getAlignment(), dl,
                           exceptions);
 }
 
@@ -1093,7 +1085,7 @@ static mlir::Value forwardableIndirectAddr(cir::LoadOp load,
   if (addr.getType() != paramTy)
     return {};
   cir::AllocaOp slot = cir::getUnderlyingAlloca(addr);
-  return slot && slot.getAlignmentValue() >= minAlign ? addr : mlir::Value();
+  return slot && slot.getAlignment() >= minAlign ? addr : mlir::Value();
 }
 
 /// Whether a non-byval indirect argument of type \p ty is passed from the
@@ -1141,13 +1133,13 @@ static bool storageUnwrittenBetween(cir::LoadOp load, mlir::Operation *call,
 /// one \p load states, or the underlying slot's when it states none.  A load
 /// with neither names storage this pass cannot reason about, so the copy is
 /// left to assume nothing.
-static cir::AlignmentAttr loadSourceAlignment(cir::LoadOp load,
-                                              mlir::OpBuilder &builder) {
-  if (cir::AlignmentAttr stated = load.getAlignmentAttr())
+static mlir::IntegerAttr loadSourceAlignment(cir::LoadOp load,
+                                             mlir::OpBuilder &builder) {
+  if (mlir::IntegerAttr stated = load.getAlignmentAttr())
     return stated;
   if (cir::AllocaOp slot = cir::getUnderlyingAlloca(load.getAddr()))
-    return slot.getAlignment();
-  return cir::AlignmentAttr::getOrEmpty(builder.getContext(), 1);
+    return builder.getI64IntegerAttr(slot.getAlignment());
+  return builder.getI64IntegerAttr(1);
 }
 
 /// Decompose a struct value into one scalar call argument per field of \p
@@ -1386,8 +1378,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
         slot = cir::AllocaOp::create(
             builder, loc, getAllocaPtrTy(flatTy, dl),
             builder.getStringAttr("coerce"),
-            cir::AlignmentAttr::getOrEmpty(
-                builder.getContext(),
+            builder.getI64IntegerAttr(
                 cir::CIRDataLayout(funcOp->getParentOfType<mlir::ModuleOp>())
                     .getTypeLanguageAlignment(flatTy)));
         flattenOps.insert(slot);
@@ -1408,8 +1399,8 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
         auto storeOp = cir::StoreOp::create(
             builder, loc, entry.getArgument(blockArgIdx + f), fieldPtr);
         // A packed slot can be less aligned than the field's own type.
-        uint64_t fieldAlign = llvm::MinAlign(slot.getAlignmentValue(),
-                                             flatTy.getElementOffset(dl, f));
+        uint64_t fieldAlign =
+            llvm::MinAlign(slot.getAlignment(), flatTy.getElementOffset(dl, f));
         if (fieldAlign < dl.getTypeABIAlignment(fieldTy))
           storeOp.setAlignment(fieldAlign);
         flattenOps.insert(storeOp);
@@ -1492,7 +1483,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
         // Erasing the spill before the block argument is retyped keeps the
         // store from being left with a value operand of the wrong type.
         mlir::Value destAddr;
-        cir::AlignmentAttr destAlign;
+        mlir::IntegerAttr destAlign;
         mlir::Operation *spillPos = nullptr;
         bool spillIsVolatile = false;
         if (paramStore) {
@@ -1519,8 +1510,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
           builder.setInsertionPoint(spillPos);
           auto copy = cir::CopyOp::create(
               builder, funcOp.getLoc(), destAddr, blockArg, destAlign,
-              cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                             ac.indirectAlign.value()));
+              builder.getI64IntegerAttr(ac.indirectAlign.value()));
           copy.setIsVolatile(spillIsVolatile);
           copy.setSkipTailPadding(
               shouldSkipTailPadding(destAddr, ptrTy.getPointee()));
@@ -1800,7 +1790,7 @@ rewriteIndirectReturnCall(cir::CallOp call, const FunctionClassification &fc,
     auto slot = cir::AllocaOp::create(
         builder, call.getLoc(), allocaPtrTy,
         /*name=*/builder.getStringAttr(""),
-        cir::AlignmentAttr::getOrEmpty(builder.getContext(), sretAlign));
+        /*alignment=*/builder.getI64IntegerAttr(sretAlign));
     slot.setReturnSlot(true);
     sretSlot = slot;
     // The sret pointer can be outside the alloca address space.
@@ -1938,8 +1928,7 @@ static mlir::LogicalResult prepareOneNonByvalParameter(
     auto synthesized = cir::AllocaOp::create(
         builder, funcOp.getLoc(), paramPtrTy,
         builder.getStringAttr("nonbyval.param"),
-        cir::AlignmentAttr::getOrEmpty(builder.getContext(),
-                                       ac.indirectAlign.value()));
+        builder.getI64IntegerAttr(ac.indirectAlign.value()));
     spill =
         cir::StoreOp::create(builder, funcOp.getLoc(), blockArg, synthesized);
   }
@@ -2331,7 +2320,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
               canReadInPlace(recLoad, flatTy, cirDataLayout, /*offset=*/0)) {
             cir::AllocaOp baseAlloca = cir::getUnderlyingAlloca(base);
             assert(baseAlloca && "canReadInPlace requires an alloca");
-            baseAlign = baseAlloca.getAlignmentValue();
+            baseAlign = baseAlloca.getAlignment();
           } else {
             base = emitCopiedCoercionSlot(builder, call.getLoc(), recLoad,
                                           flatTy, slotBlock, dl, /*offset=*/0);
@@ -2456,8 +2445,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
         return mlir::failure();
       if (!srcLoad)
         srcLoad = maybeGetCopyableRecordLoad(arg);
-      auto slotAlign =
-          cir::AlignmentAttr::getOrEmpty(builder.getContext(), minAlign);
+      mlir::IntegerAttr slotAlign = builder.getI64IntegerAttr(minAlign);
       mlir::OpBuilder::InsertionGuard guard(builder);
       if (srcLoad)
         builder.setInsertionPoint(srcLoad);
@@ -2828,9 +2816,8 @@ mlir::Value copyRegisterToTemp(CIRBaseBuilderTy &b, mlir::Location loc,
   if (mlir::isa<cir::RecordType>(f.resultTy))
     cir::CopyOp::create(
         b, loc, temp, regView,
-        cir::AlignmentAttr::getOrEmpty(b.getContext(),
-                                       argumentAreaAlign(f.resultTy, f.module)),
-        cir::AlignmentAttr::getOrEmpty(b.getContext(), 8));
+        b.getAlignmentAttr(argumentAreaAlign(f.resultTy, f.module)),
+        b.getAlignmentAttr(8));
   else
     b.createStore(loc, b.createAlignedLoad(loc, regView, 8), temp);
   return b.createPtrBitcast(temp, byteTy);

@@ -2443,7 +2443,7 @@ generateStringLiteral(mlir::Location loc, mlir::TypedAttr c,
                          !cgm.getLangOpts().WritableStrings, addrSpace);
 
   // Set up extra information and add to the module
-  gv.setAlignment(cgm.getSize(alignment).getInt());
+  gv.setAlignment(alignment.getQuantity());
   gv.setLinkageAttr(
       cir::GlobalLinkageKindAttr::get(cgm.getBuilder().getContext(), lt));
   assert(!cir::MissingFeatures::opGlobalThreadLocal());
@@ -2493,8 +2493,8 @@ cir::GlobalOp CIRGenModule::getGlobalForStringLiteral(const StringLiteral *s,
   if (!getLangOpts().WritableStrings && constantStringMap.count(c)) {
     gv = constantStringMap[c];
     // The bigger alignment always wins.
-    if (!gv.getAlignmentAttr() ||
-        uint64_t(alignment.getQuantity()) > gv.getAlignmentAttr().getAlign())
+    if (!gv.getAlignment() ||
+        uint64_t(alignment.getQuantity()) > *gv.getAlignment())
       gv.setAlignment(alignment.getQuantity());
   } else {
     // Mangle the string literal if that's how the ABI merges duplicate strings.
@@ -3784,11 +3784,9 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
 
   if (explicitAlignment) {
     f.setAlignment(*explicitAlignment);
-    f.setPreferredAlignmentAttr(
-        cir::AlignmentAttr::getOrEmpty(f.getContext(), *explicitAlignment));
+    f.setPreferredAlignment(*explicitAlignment);
   } else if (langOpts.PreferredFunctionAlignment) {
-    f.setPreferredAlignmentAttr(cir::AlignmentAttr::getOrEmpty(
-        f.getContext(), langOpts.PreferredFunctionAlignment));
+    f.setPreferredAlignment(langOpts.PreferredFunctionAlignment);
   }
 
   // Some C++ ABIs require 2-byte alignment for member functions, in order to
@@ -3797,7 +3795,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   // member function, set its alignment accordingly.
   if (getTarget().getCXXABI().areMemberFunctionsAligned()) {
     if (isa<CXXMethodDecl>(decl) &&
-        std::max(f.getAlignmentValue() ? f.getAlignmentValue() : 1,
+        std::max(f.getAlignment().value_or(1),
                  functionPtrAlign.valueOrOne().value()) < 2)
       f.setAlignment(2);
   }

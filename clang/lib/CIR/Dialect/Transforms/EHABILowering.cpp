@@ -1079,9 +1079,9 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
       cir::CIRDataLayout dataLayout(mod);
       uint64_t alignment =
           dataLayout.getAlignment(caughtType, /*useABIAlign=*/true).value();
-      byRefTmp = cir::AllocaOp::create(
-          builder, loc, elementType, "exn.byref.tmp",
-          cir::AlignmentAttr::getOrEmpty(builder.getContext(), alignment));
+      byRefTmp =
+          cir::AllocaOp::create(builder, loc, elementType, "exn.byref.tmp",
+                                builder.getI64IntegerAttr(alignment));
     }
     mlir::Value casted = cir::CastOp::create(builder, loc, caughtType,
                                              cir::CastKind::bitcast, exnPtr);

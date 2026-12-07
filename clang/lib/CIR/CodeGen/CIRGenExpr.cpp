@@ -1924,9 +1924,8 @@ LValue CIRGenFunction::emitMatrixElementExpr(const MatrixElementExpr *e) {
 LValue CIRGenFunction::emitStringLiteralLValue(const StringLiteral *e,
                                                llvm::StringRef name) {
   cir::GlobalOp globalOp = cgm.getGlobalForStringLiteral(e, name);
-  assert(globalOp.getAlignmentAttr() &&
-         "expected alignment for string literal");
-  unsigned align = globalOp.getAlignmentAttr().getAlign();
+  assert(globalOp.getAlignment() && "expected alignment for string literal");
+  unsigned align = *(globalOp.getAlignment());
   mlir::Value addr =
       builder.createGetGlobal(getLoc(e->getSourceRange()), globalOp);
   mlir::ptr::MemorySpaceAttrInterface destAS =
@@ -2262,9 +2261,10 @@ static Address createReferenceTemporary(CIRGenFunction &cgf,
     auto addr =
         mlir::cast<cir::GlobalOp>(cgf.cgm.getAddrOfGlobalTemporary(m, inner));
     auto getGlobal = cgf.cgm.getBuilder().createGetGlobal(addr);
-    assert(addr.getAlignmentAttr() && "This should always have an alignment");
-    return Address(getGlobal, clang::CharUnits::fromQuantity(
-                                  addr.getAlignmentAttr().getAlign()));
+    assert(addr.getAlignment().has_value() &&
+           "This should always have an alignment");
+    return Address(getGlobal,
+                   clang::CharUnits::fromQuantity(addr.getAlignment().value()));
   }
 
   case SD_Dynamic:
@@ -3109,15 +3109,14 @@ mlir::Value CIRGenFunction::emitAlloca(StringRef name, mlir::Type ty,
   // the lowering pass instead.
   cir::PointerType localVarPtrTy =
       builder.getPointerTo(ty, getCIRAllocaAddressSpace());
-  cir::AlignmentAttr alignAttr =
-      builder.getAlignmentAttr(alignment.getQuantity());
+  mlir::IntegerAttr alignIntAttr = builder.getAlignmentAttr(alignment);
 
   mlir::Value addr;
   {
     mlir::OpBuilder::InsertionGuard guard(builder);
     builder.restoreInsertionPoint(ip);
     addr = builder.createAlloca(loc, /*addr type*/ localVarPtrTy, name,
-                                alignAttr, arraySize);
+                                alignIntAttr, arraySize);
     assert(!cir::MissingFeatures::astVarDeclInterface());
   }
   return addr;
