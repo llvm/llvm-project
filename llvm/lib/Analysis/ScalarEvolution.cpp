@@ -6313,22 +6313,6 @@ uint32_t ScalarEvolution::getMinTrailingZeros(const SCEV *S,
                   (unsigned)getTypeSizeInBits(S->getType()));
 }
 
-/// Helper method to assign a range to V from metadata present in the IR.
-static std::optional<ConstantRange> GetRangeFromMetadata(Value *V) {
-  if (Instruction *I = dyn_cast<Instruction>(V)) {
-    if (MDNode *MD = I->getMetadata(LLVMContext::MD_range))
-      return getConstantRangeFromMetadata(*MD);
-    if (const auto *CB = dyn_cast<CallBase>(V))
-      if (std::optional<ConstantRange> Range = CB->getRange())
-        return Range;
-  }
-  if (auto *A = dyn_cast<Argument>(V))
-    if (std::optional<ConstantRange> Range = A->getRange())
-      return Range;
-
-  return std::nullopt;
-}
-
 void ScalarEvolution::setNoWrapFlags(SCEVAddRecExpr *AddRec, SCEVFlags Flags) {
   SCEVFlags NWFlags = Flags & SCEV::FlagsNoWrapMask;
   if (AddRec->getNoWrapFlags(NWFlags) != NWFlags) {
@@ -6800,12 +6784,6 @@ const ConstantRange &ScalarEvolution::getRangeRef(
     const SCEVUnknown *U = cast<SCEVUnknown>(S);
     Value *V = U->getValue();
 
-    // Check if the IR explicitly contains !range metadata.
-    std::optional<ConstantRange> MDRange = GetRangeFromMetadata(V);
-    if (MDRange)
-      ConservativeResult =
-          ConservativeResult.intersectWith(*MDRange, RangeType);
-
     // Use facts about recurrences in the underlying IR.  Note that add
     // recurrences are AddRecExprs and thus don't hit this path.  This
     // primarily handles shift recurrences.
@@ -6814,6 +6792,11 @@ const ConstantRange &ScalarEvolution::getRangeRef(
 
     // See if ValueTracking can give us a useful range.
     const DataLayout &DL = getDataLayout();
+    if (U->getType()->isIntegerTy())
+      ConservativeResult = ConservativeResult.intersectWith(
+          computeConstantRange(V, SignHint == HINT_RANGE_SIGNED,
+                               SimplifyQuery(DL, &DT, &AC)),
+          RangeType);
     KnownBits Known = computeKnownBits(V, DL, &AC, nullptr, &DT);
     if (Known.getBitWidth() != BitWidth)
       Known = Known.zextOrTrunc(BitWidth);

@@ -5,9 +5,9 @@ define void @srem_pos_divisor(i32 %x) {
 ; CHECK-LABEL: 'srem_pos_divisor'
 ; CHECK-NEXT:  Classifying expressions for: @srem_pos_divisor
 ; CHECK-NEXT:    %r = srem i32 %x, 2
-; CHECK-NEXT:    --> %r U: [-2,2) S: [-2,2)
+; CHECK-NEXT:    --> %r U: [-1,2) S: [-1,2)
 ; CHECK-NEXT:    %r.ext = sext i32 %r to i64
-; CHECK-NEXT:    --> (sext i32 %r to i64) U: [-2,2) S: [-2,2)
+; CHECK-NEXT:    --> (sext i32 %r to i64) U: [-1,2) S: [-1,2)
 ; CHECK-NEXT:  Determining loop execution counts for: @srem_pos_divisor
 ;
   %r = srem i32 %x, 2
@@ -19,7 +19,7 @@ define void @srem_neg_divisor(i32 %x) {
 ; CHECK-LABEL: 'srem_neg_divisor'
 ; CHECK-NEXT:  Classifying expressions for: @srem_neg_divisor
 ; CHECK-NEXT:    %r = srem i32 %x, -7
-; CHECK-NEXT:    --> %r U: full-set S: full-set
+; CHECK-NEXT:    --> %r U: [-6,7) S: [-6,7)
 ; CHECK-NEXT:  Determining loop execution counts for: @srem_neg_divisor
 ;
   %r = srem i32 %x, -7
@@ -41,7 +41,7 @@ define void @srem_by_int_min(i32 %x) {
 ; CHECK-LABEL: 'srem_by_int_min'
 ; CHECK-NEXT:  Classifying expressions for: @srem_by_int_min
 ; CHECK-NEXT:    %r = srem i32 %x, -2147483648
-; CHECK-NEXT:    --> %r U: full-set S: full-set
+; CHECK-NEXT:    --> %r U: [-2147483647,-2147483648) S: [-2147483647,-2147483648)
 ; CHECK-NEXT:  Determining loop execution counts for: @srem_by_int_min
 ;
   %r = srem i32 %x, -2147483648

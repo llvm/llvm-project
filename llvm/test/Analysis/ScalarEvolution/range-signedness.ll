@@ -65,7 +65,7 @@ define void @select_of_ranges_preferred_signedness(i1 %c, i8 range(i8 100, 110) 
 ; CHECK-LABEL: 'select_of_ranges_preferred_signedness'
 ; CHECK-NEXT:  Classifying expressions for: @select_of_ranges_preferred_signedness
 ; CHECK-NEXT:    %s = select i1 %c, i8 %a, i8 %b
-; CHECK-NEXT:    --> %s U: full-set S: full-set
+; CHECK-NEXT:    --> %s U: [100,-100) S: [-110,110)
 ; CHECK-NEXT:  Determining loop execution counts for: @select_of_ranges_preferred_signedness
 ;
   %s = select i1 %c, i8 %a, i8 %b
