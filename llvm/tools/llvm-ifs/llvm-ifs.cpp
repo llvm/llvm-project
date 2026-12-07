@@ -31,6 +31,7 @@
 #include "llvm/TextAPI/InterfaceFile.h"
 #include "llvm/TextAPI/TextAPIReader.h"
 #include "llvm/TextAPI/TextAPIWriter.h"
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -46,6 +47,7 @@ namespace {
 const VersionTuple IfsVersionCurrent = IFSVersionCurrent;
 
 enum class FileFormat { IFS, ELF, TBD };
+enum class IFSVersionMode { Auto, Minimal, Latest, Explicit };
 } // end anonymous namespace
 
 using namespace llvm::opt;
@@ -93,6 +95,7 @@ struct DriverConfig {
   std::optional<std::string> Output;
   std::optional<std::string> OutputElf;
   std::optional<std::string> OutputIfs;
+  IFSVersionMode OutputIfsVersionMode = IFSVersionMode::Auto;
   std::optional<VersionTuple> OutputIfsVersion;
   std::optional<std::string> OutputTbd;
 
@@ -266,6 +269,28 @@ static Error writeIFS(StringRef FilePath, IFSStub &Stub, bool WriteIfChanged) {
   return Error::success();
 }
 
+static VersionTuple resolveOutputIfsVersion(const DriverConfig &Config,
+                                            const IFSStub &Stub) {
+  switch (Config.OutputIfsVersionMode) {
+  case IFSVersionMode::Auto: {
+    VersionTuple MinVersion = getMinimumIFSVersion(Stub);
+    if (Config.InputFormat == FileFormat::IFS) {
+      VersionTuple InputVersion(Stub.IfsVersion.getMajor(),
+                                Stub.IfsVersion.getMinor().value_or(0));
+      return std::max(InputVersion, MinVersion);
+    }
+    return MinVersion;
+  }
+  case IFSVersionMode::Minimal:
+    return getMinimumIFSVersion(Stub);
+  case IFSVersionMode::Latest:
+    return IfsVersionCurrent;
+  case IFSVersionMode::Explicit:
+    return *Config.OutputIfsVersion;
+  }
+  llvm_unreachable("Unexpected IFSVersionMode.");
+}
+
 static void emitIFSOutput(StringRef OutputPath, IFSStub &Stub,
                           const DriverConfig &Config,
                           const VersionTuple &OutputIfsVersion) {
@@ -390,18 +415,28 @@ static DriverConfig parseArgs(int argc, char *const *argv) {
     Config.OutputIfs = A->getValue();
   if (const opt::Arg *A = Args.getLastArg(OPT_output_ifs_version_EQ)) {
     StringRef Val = A->getValue();
-    VersionTuple Version;
-    if (Version.tryParse(Val) || !Version.getMinor() || Version.getSubminor() ||
-        Version.getAsString() != Val)
-      fatalError(Twine("invalid IFS version '") + Val +
-                 "'; expected '<major>.<minor>'");
-    VersionTuple MinVersion(IfsVersionCurrent.getMajor(), 0);
-    if (Version.getMajor() != IfsVersionCurrent.getMajor() ||
-        Version > IfsVersionCurrent)
-      fatalError(Twine("unsupported IFS version '") + Val +
-                 "'; supported versions are " + MinVersion.getAsString() +
-                 " through " + IfsVersionCurrent.getAsString());
-    Config.OutputIfsVersion = Version;
+    if (Val == "auto") {
+      Config.OutputIfsVersionMode = IFSVersionMode::Auto;
+    } else if (Val == "minimal") {
+      Config.OutputIfsVersionMode = IFSVersionMode::Minimal;
+    } else if (Val == "latest") {
+      Config.OutputIfsVersionMode = IFSVersionMode::Latest;
+    } else {
+      VersionTuple Version;
+      if (Version.tryParse(Val) || !Version.getMinor() ||
+          Version.getSubminor() || Version.getAsString() != Val)
+        fatalError(Twine("invalid IFS version '") + Val +
+                   "'; expected 'auto', 'minimal', 'latest', or "
+                   "'<major>.<minor>'");
+      VersionTuple MinVersion(IfsVersionCurrent.getMajor(), 0);
+      if (Version.getMajor() != IfsVersionCurrent.getMajor() ||
+          Version > IfsVersionCurrent)
+        fatalError(Twine("unsupported IFS version '") + Val +
+                   "'; supported versions are " + MinVersion.getAsString() +
+                   " through " + IfsVersionCurrent.getAsString());
+      Config.OutputIfsVersionMode = IFSVersionMode::Explicit;
+      Config.OutputIfsVersion = Version;
+    }
   }
   if (const opt::Arg *A = Args.getLastArg(OPT_output_tbd_EQ))
     Config.OutputTbd = A->getValue();
@@ -555,8 +590,7 @@ int llvm_ifs_main(int argc, char **argv, const llvm::ToolContext &) {
                           "'--output-{FILE_FORMAT}' options at the same time";
     return -1;
   }
-  const VersionTuple OutputIfsVersion =
-      Config.OutputIfsVersion.value_or(IfsVersionCurrent);
+  const VersionTuple OutputIfsVersion = resolveOutputIfsVersion(Config, Stub);
   if (Config.OutputIfs || Config.OutputFormat == FileFormat::IFS) {
     if (Error VersionError = validateIFSVersion(Stub, OutputIfsVersion))
       fatalError(std::move(VersionError));

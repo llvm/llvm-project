@@ -17,6 +17,7 @@
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/YAMLTraits.h"
 #include "llvm/TargetParser/Triple.h"
+#include <algorithm>
 #include <functional>
 #include <optional>
 
@@ -311,6 +312,15 @@ Error ifs::validateIFSTarget(IFSStub &Stub, bool ParseTriple) {
     }
   }
   return Error::success();
+}
+
+VersionTuple ifs::getMinimumIFSVersion(const IFSStub &Stub) {
+  VersionTuple MinVersion(IFSVersionCurrent.getMajor(), 0);
+  for (const IFSSymbol &Item : Stub.Symbols) {
+    if (Item.Unique)
+      MinVersion = std::max(MinVersion, VersionTuple(3, 1));
+  }
+  return MinVersion;
 }
 
 Error ifs::validateIFSVersion(const IFSStub &Stub,
