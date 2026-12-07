@@ -364,11 +364,6 @@ shouldTrackFirstArgumentForConstructor(const CXXConstructExpr *Ctor) {
   // be the entire RHS or the nested pointer in RHS. To avoid false positives,
   // we skip this case, such as:
   //   std::stack<std::string_view> s(std::deque<std::string_view>{});
-  //
-  // TODO: this still has a false negative for non-std::optional/pair/tuple
-  // wrappers (std::optional/pair/tuple are handled via inferred
-  // lifetime_capture_by(this)), e.g.:
-  //   CustomOptional<span<int*>> os = std::vector<int*>{};
   if (isContainerOfPointer(RHSRD))
     return false;
 
