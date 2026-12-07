@@ -13,10 +13,10 @@
 ; RUN:   | FileCheck %s
 
 ; CHECK-LABEL: define i32 @caller(
-; CHECK:         switch i32 %idx, label %{{.*}} [
-; CHECK-NEXT:      i32 0, label %{{.*}}
-; CHECK-NEXT:      i32 1, label %{{.*}}
-; CHECK-NEXT:      i32 2, label %{{.*}}
+; CHECK:         switch i64 %idx, label %{{.*}} [
+; CHECK-NEXT:      i64 0, label %{{.*}}
+; CHECK-NEXT:      i64 1, label %{{.*}}
+; CHECK-NEXT:      i64 2, label %{{.*}}
 ; CHECK-NEXT:    ], !prof [[PROF:![0-9]+]]
 ; CHECK: [[PROF]] = !{!"branch_weights", i32 0, i32 30, i32 50, i32 20}
 
@@ -37,8 +37,8 @@ define i32 @ext() !guid !12 {
   ret i32 30
 }
 
-define i32 @caller(i32 %idx) {
-  %gep = getelementptr inbounds [3 x ptr], ptr @jt, i32 0, i32 %idx
+define i32 @caller(i64 %idx) {
+  %gep = getelementptr inbounds [3 x ptr], ptr @jt, i64 0, i64 %idx
   %fptr = load ptr, ptr %gep
   %r = call i32 %fptr(), !prof !0
   ret i32 %r
@@ -85,8 +85,8 @@ define i32 @ext() !guid !12 {
   ret i32 30
 }
 
-define i32 @caller(i32 %idx) {
-  %gep = getelementptr inbounds [3 x ptr], ptr @jt, i32 0, i32 %idx
+define i32 @caller(i64 %idx) {
+  %gep = getelementptr inbounds [3 x ptr], ptr @jt, i64 0, i64 %idx
   %fptr = load ptr, ptr %gep
   %r = call i32 %fptr(), !prof !0
   ret i32 %r
