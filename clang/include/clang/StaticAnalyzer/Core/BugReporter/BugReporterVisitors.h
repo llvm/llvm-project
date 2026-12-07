@@ -355,6 +355,7 @@ public:
       : ParentTracker(ParentTracker) {}
 
   Tracker &getParentTracker() { return *ParentTracker; }
+  const Tracker &getParentTracker() const { return *ParentTracker; }
 };
 
 /// Attempts to add visitors to track expression value back to its point of
@@ -725,6 +726,7 @@ public:
     static int Tag = 0;
     ID.AddPointer(&Tag);
     ID.AddPointer(RegionOfInterest);
+    ID.AddInteger(static_cast<int>(TKind));
   }
 
 private:
