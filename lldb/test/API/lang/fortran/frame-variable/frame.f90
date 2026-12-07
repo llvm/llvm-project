@@ -10,7 +10,7 @@ program frameVariable
   num_int    = 152
   num_real   = 2.718281828459045
   num_logical = .TRUE.
-  num_complex = (1.3, 2.6)
+  num_complex = (1.3_8, 2.25_8)
 
   print *, "Done" ! Breakpoint here
 

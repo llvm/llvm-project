@@ -26,7 +26,7 @@ LLDB_PLUGIN_DEFINE(TypeSystemFortran)
 static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
                         lldb::offset_t &offset, size_t data_byte_size,
                         ExecutionContextScope *exe_scope,
-                        bool is_quad_precision = false) {
+                        bool is_quad_precision) {
   if (data_byte_size == 0 || data_byte_size % 2 != 0) {
     s << formatv("error: unsupported byte size ({0}) for complex float format",
                  data_byte_size);
@@ -60,9 +60,9 @@ static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
 static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
                         lldb::offset_t &offset, size_t data_byte_size) {
   uint64_t val = 0;
-  if (data_byte_size <= 8)
+  if (data_byte_size <= 8) {
     val = data.GetMaxU64(&offset, data_byte_size);
-  else if (data_byte_size == 16) {
+  } else if (data_byte_size == 16) {
     const ByteOrder byte_order = data.GetByteOrder();
     if (byte_order == lldb::eByteOrderLittle) {
       val = data.GetU64(&offset);
@@ -80,7 +80,7 @@ static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
                  data_byte_size);
     return false;
   }
-  s << ((val & 1) != 0 ? ".TRUE." : ".FALSE.");
+  s << (val == 0 ? ".FALSE." : ".TRUE.");
   return true;
 }
 
@@ -503,6 +503,11 @@ bool TypeSystemFortran::DumpTypeValue(
     format_data.SetData(data, 0, data.GetByteSize());
     format_data.SetAddressByteSize(data.GetAddressByteSize());
     format_data.SetByteOrder(m_byte_order);
+    // FIXME: Whether a float is quad precision cannot be determined only by the
+    // byte size, gfortran emits 16 bytes for a REAL(KIND=10), which would
+    // incorrectly get flagged as quad precision. The types will be updated to
+    // also include their KIND in the type so we can verify if in reality it is
+    // a quad precision float, or a lower precision with padding.
     return DumpComplex(s, format_data, data_offset, data_byte_size, exe_scope,
                        static_cast<FortranType *>(type)->GetBitSize() == 256);
 

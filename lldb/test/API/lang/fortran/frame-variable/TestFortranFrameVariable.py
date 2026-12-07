@@ -34,5 +34,5 @@ class FortranTestFrameVariable(TestBase):
 
         self.expect(
             "frame variable num_complex",
-            substrs=["(COMPLEX(KIND=8)) num_complex = (1.30, 2.60)"],
+            substrs=["(COMPLEX(KIND=8)) num_complex = (1.3, 2.25)"],
         )
