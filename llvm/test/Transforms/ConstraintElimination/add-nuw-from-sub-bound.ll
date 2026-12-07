@@ -241,3 +241,31 @@ body:
 exit:
   ret i32 0
 }
+
+define i64 @add_nsw_of_lshr_of_sub_nuw_maybe_undef(i64 %z, i64 %y) {
+; CHECK-LABEL: define i64 @add_nsw_of_lshr_of_sub_nuw_maybe_undef(
+; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
+; CHECK-NEXT:    [[Q:%.*]] = lshr i64 [[D]], 1
+; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i64 [[Q]], [[Y]]
+; CHECK-NEXT:    ret i64 [[A]]
+;
+  %d = sub nuw i64 %z, %y
+  %q = lshr i64 %d, 1
+  %a = add nsw i64 %q, %y
+  ret i64 %a
+}
+
+define i64 @add_nsw_of_lshr_of_sub_nuw_noundef(i64 %z, i64 noundef %y) {
+; CHECK-LABEL: define i64 @add_nsw_of_lshr_of_sub_nuw_noundef(
+; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
+; CHECK-NEXT:    [[Q:%.*]] = lshr i64 [[D]], 1
+; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i64 [[Q]], [[Y]]
+; CHECK-NEXT:    ret i64 [[A]]
+;
+  %d = sub nuw i64 %z, %y
+  %q = lshr i64 %d, 1
+  %a = add nsw i64 %q, %y
+  ret i64 %a
+}
