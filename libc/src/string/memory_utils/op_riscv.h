@@ -19,7 +19,12 @@
 #if defined(LIBC_TARGET_ARCH_IS_ANY_RISCV)
 
 #include "src/__support/common.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/string/memory_utils/op_generic.h"
+
+#if defined(LIBC_TARGET_CPU_HAS_RISCV_RVV)
+#include <riscv_vector.h>
+#endif
 
 namespace LIBC_NAMESPACE_DECL {
 namespace generic {
@@ -82,6 +87,30 @@ LIBC_INLINE MemcmpReturnType cmp_neq<uint64_t>(CPtr p1, CPtr p2,
 }
 
 } // namespace generic
+
+namespace riscv {
+
+#if defined(LIBC_TARGET_CPU_HAS_RISCV_RVV)
+namespace rvv {
+#ifdef LIBC_TARGET_CPU_HAS_RISCV_ZVL256B
+LIBC_INLINE_VAR constexpr size_t kZvlBytes = 32;
+#else
+LIBC_INLINE_VAR constexpr size_t kZvlBytes = 16;
+#endif
+
+LIBC_INLINE vuint8m1_t splat_zvl(uint8_t value) {
+  return __riscv_vmv_v_x_u8m1(value, kZvlBytes);
+}
+
+LIBC_INLINE void store_zvl(Ptr dst, vuint8m1_t bytes) {
+  __riscv_vse8(reinterpret_cast<uint8_t *>(dst), bytes, kZvlBytes);
+}
+
+} // namespace rvv
+#endif // LIBC_TARGET_CPU_HAS_RISCV_RVV
+
+} // namespace riscv
+
 } // namespace LIBC_NAMESPACE_DECL
 
 #endif // LIBC_TARGET_ARCH_IS_ANY_RISCV
