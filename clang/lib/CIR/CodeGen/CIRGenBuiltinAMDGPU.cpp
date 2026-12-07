@@ -738,59 +738,45 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     uint64_t imm =
         expr->getArg(2)->EvaluateKnownConstInt(getContext()).getZExtValue();
 
-    cir::FCmpOpKind pred;
-    switch (imm) {
-    case 0x0: // FCMP_FALSE
-      pred = cir::FCmpOpKind::_false;
-      break;
-    case 0x1: // FCMP_OEQ
-      pred = cir::FCmpOpKind::oeq;
-      break;
-    case 0x2: // FCMP_OGT
-      pred = cir::FCmpOpKind::ogt;
-      break;
-    case 0x3: // FCMP_OGE
-      pred = cir::FCmpOpKind::oge;
-      break;
-    case 0x4: // FCMP_OLT
-      pred = cir::FCmpOpKind::olt;
-      break;
-    case 0x5: // FCMP_OLE
-      pred = cir::FCmpOpKind::ole;
-      break;
-    case 0x6: // FCMP_ONE
-      pred = cir::FCmpOpKind::one;
-      break;
-    case 0x7: // FCMP_ORD
-      pred = cir::FCmpOpKind::ord;
-      break;
-    case 0x8: // FCMP_UNO
-      pred = cir::FCmpOpKind::uno;
-      break;
-    case 0x9: // FCMP_UEQ
-      pred = cir::FCmpOpKind::ueq;
-      break;
-    case 0xa: // FCMP_UGT
-      pred = cir::FCmpOpKind::ugt;
-      break;
-    case 0xb: // FCMP_UGE
-      pred = cir::FCmpOpKind::uge;
-      break;
-    case 0xc: // FCMP_ULT
-      pred = cir::FCmpOpKind::ult;
-      break;
-    case 0xd: // FCMP_ULE
-      pred = cir::FCmpOpKind::ule;
-      break;
-    case 0xe: // FCMP_UNE
-      pred = cir::FCmpOpKind::une;
-      break;
-    case 0xf: // FCMP_TRUE
-      pred = cir::FCmpOpKind::_true;
-      break;
-    default:
-      llvm_unreachable("Unexpected predicate");
-    }
+    cir::FCmpOpKind pred = [imm]() {
+      switch (imm) {
+      case 0x0: // FCMP_FALSE
+        return cir::FCmpOpKind::_false;
+      case 0x1: // FCMP_OEQ
+        return cir::FCmpOpKind::oeq;
+      case 0x2: // FCMP_OGT
+        return cir::FCmpOpKind::ogt;
+      case 0x3: // FCMP_OGE
+        return cir::FCmpOpKind::oge;
+      case 0x4: // FCMP_OLT
+        return cir::FCmpOpKind::olt;
+      case 0x5: // FCMP_OLE
+        return cir::FCmpOpKind::ole;
+      case 0x6: // FCMP_ONE
+        return cir::FCmpOpKind::one;
+      case 0x7: // FCMP_ORD
+        return cir::FCmpOpKind::ord;
+      case 0x8: // FCMP_UNO
+        return cir::FCmpOpKind::uno;
+      case 0x9: // FCMP_UEQ
+        return cir::FCmpOpKind::ueq;
+      case 0xa: // FCMP_UGT
+        return cir::FCmpOpKind::ugt;
+      case 0xb: // FCMP_UGE
+        return cir::FCmpOpKind::uge;
+      case 0xc: // FCMP_ULT
+        return cir::FCmpOpKind::ult;
+      case 0xd: // FCMP_ULE
+        return cir::FCmpOpKind::ule;
+      case 0xe: // FCMP_UNE
+        return cir::FCmpOpKind::une;
+      case 0xf: // FCMP_TRUE
+        return cir::FCmpOpKind::_true;
+      default:
+        llvm_unreachable("Unexpected predicate");
+      }
+    }();
+
 
     mlir::Location loc = getLoc(expr->getExprLoc());
     mlir::Value cmp = builder.createFCompare(loc, pred, lhs, rhs);
