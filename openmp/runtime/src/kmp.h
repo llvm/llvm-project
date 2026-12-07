@@ -2734,6 +2734,9 @@ typedef struct kmp_taskgraph_region {
   struct kmp_taskgraph_region *parent = nullptr;
   kmp_taskgraph_region_dep_t *successors = nullptr;
   kmp_taskgraph_region_dep_t *predecessors = nullptr;
+  // The exec descr the region is replayed through, once the exec descr array
+  // has been built.
+  struct kmp_taskgraph_exec_descr *exec_descr = nullptr;
   // The next allocated block.
   struct kmp_taskgraph_region *alloc_chain;
   struct kmp_bitset *mutexset = nullptr;
@@ -2788,6 +2791,8 @@ typedef struct kmp_taskgraph_record {
   kmp_taskgraph_region_t *alloc_root = nullptr;
   kmp_taskgraph_region_dep_t *recycled_deps = nullptr;
   kmp_int32 num_mutexes = 0;
+  struct kmp_taskgraph_exec_descr *exec_descrs = nullptr;
+  kmp_size_t num_exec_descrs = 0;
   // We need a taskgroup structure to keep track of recorded tasks.  This is
   // set to TRUE if the user requested "nogroup" on the taskgraph directive
   // (then we can avoid blocking at the end of the taskgraph region on replay,
@@ -2800,6 +2805,39 @@ typedef struct kmp_taskgraph_header {
   kmp_taskgraph_record_t *first;
   kmp_lock_t header_lock;
 } kmp_taskgraph_header_t;
+
+struct kmp_taskgraph_exec_descr_elem;
+
+// A node in the flattened host-replay dataflow DAG.  Each task/wait gets one
+// of these, and so does a "parallel" region.  The latter is where we locate
+// metadata for reductions.  Other region types are represented implicitly by
+// the indegree field and successor list.
+typedef struct kmp_taskgraph_exec_descr {
+  std::atomic<kmp_int32> npredecessors;
+  // Immutable in-degree; npredecessors is reset to this at the start of every
+  // replay (the descr buffer is built once and reused).
+  kmp_int32 indegree;
+  kmp_taskgraph_region_t *region;
+  struct kmp_taskgraph_exec_descr_elem *successors;
+} kmp_taskgraph_exec_descr_t;
+
+// A single element in an exec descr list.  In the exec_descr structure, these
+// are maintained in a circular list: that means that lists can be spliced
+// together in O(1) time.
+
+typedef struct kmp_taskgraph_exec_descr_elem {
+  kmp_taskgraph_exec_descr_t *exec_descr;
+  struct kmp_taskgraph_exec_descr_elem *next;
+} kmp_taskgraph_exec_descr_elem_t;
+
+// This list type is refcounted so that we don't leak memory during e.g.
+// irreducible region traversal.
+
+typedef struct kmp_taskgraph_exec_descr_list {
+  kmp_taskgraph_exec_descr_elem_t *head;
+  kmp_int32 length;
+  kmp_int32 refcount;
+} kmp_taskgraph_exec_descr_list_t;
 
 #endif
 
@@ -2915,6 +2953,7 @@ struct kmp_taskdata { /* aligned during dynamic allocation       */
 #if OMP_TASKGRAPH_EXPERIMENTAL
   // Whether the task is within a task dependency graph.
   struct kmp_taskgraph_record *owning_taskgraph = nullptr;
+  struct kmp_taskgraph_exec_descr *exec_descr = nullptr;
 #endif
   kmp_target_data_t td_target_data;
 }; // struct kmp_taskdata
