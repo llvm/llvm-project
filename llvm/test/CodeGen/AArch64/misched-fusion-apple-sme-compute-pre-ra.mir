@@ -1,11 +1,9 @@
 # REQUIRES: asserts
 
-# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mattr=+fuse-apple-sme-compute -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,FUSE
 # RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,FUSE
-# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m5 -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,FUSE
-
-# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,NOFUSE
 # RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -mattr=-fuse-apple-sme-compute -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,NOFUSE
+# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -force-streaming -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=FPRCHECK,FPRFUSE
+# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=FPRCHECK,FPRNOFUSE
 
 # CHECK-LABEL: fuse_fmla
 # CHECK: SU({{[0-9]+}}): $za = FMLA_VG2_M2ZZ_S
@@ -212,5 +210,94 @@ body:             |
     $z0 = ADD_ZZZ_S undef %0:zpr, undef %1:zpr
     %2:gpr32sp = ORRWri undef %3:gpr32common, 4096
     $z0 = ADD_ZZZ_S undef %4:zpr, undef %5:zpr
+    RET undef $lr
+...
+
+## FPR8 and FPR128 are not tested because, in real codegen, streaming
+## instructions on them currently also operate on Z.
+
+# FPRCHECK-LABEL: fuse_fpr16_write
+# FPRCHECK: SU({{[0-9]+}}): %0:fpr16 = FADDHrr
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): dead %5:fpr16 = FMULHrr
+---
+name:            fuse_fpr16_write
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:fpr16 = FADDHrr undef %1:fpr16, undef %2:fpr16, implicit $fpcr
+    %3:gpr32sp = ORRWri undef %4:gpr32common, 4096
+    %5:fpr16 = FMULHrr %0, undef %6:fpr16, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: fuse_fpr32_write
+# FPRCHECK: SU({{[0-9]+}}): %0:fpr32 = FADDSrr
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): dead %5:fpr32 = FMULSrr
+---
+name:            fuse_fpr32_write
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:fpr32 = FADDSrr undef %1:fpr32, undef %2:fpr32, implicit $fpcr
+    %3:gpr32sp = ORRWri undef %4:gpr32common, 4096
+    %5:fpr32 = FMULSrr %0, undef %6:fpr32, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: fuse_fpr64_write
+# FPRCHECK: SU({{[0-9]+}}): %0:fpr64 = FADDDrr
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): dead %5:fpr64 = FMULDrr
+---
+name:            fuse_fpr64_write
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:fpr64 = FADDDrr undef %1:fpr64, undef %2:fpr64, implicit $fpcr
+    %3:gpr32sp = ORRWri undef %4:gpr32common, 4096
+    %5:fpr64 = FMULDrr %0, undef %6:fpr64, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: fuse_z_fpr
+# FPRCHECK: SU({{[0-9]+}}): %0:fpr32 = LASTA_VPZ_S
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): dead %5:fpr32 = FADDSrr
+---
+name:            fuse_z_fpr
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    %0:fpr32 = LASTA_VPZ_S undef %1:ppr_3b, undef %2:zpr
+    %3:gpr32sp = ORRWri undef %4:gpr32common, 4096
+    %5:fpr32 = FADDSrr %0, undef %6:fpr32, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: no_fuse_fpr_streaming_mode_changes
+# FPRCHECK: SU({{[0-9]+}}): %0:fpr64 = FADDDrr
+# FPRCHECK: Successors:
+# FPRCHECK-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): dead %5:fpr64 = FMULDrr
+---
+name:            no_fuse_fpr_streaming_mode_changes
+tracksRegLiveness: true
+machineFunctionInfo:
+  hasStreamingModeChanges: true
+body:             |
+  bb.0:
+    %0:fpr64 = FADDDrr undef %1:fpr64, undef %2:fpr64, implicit $fpcr
+    %3:gpr32sp = ORRWri undef %4:gpr32common, 4096
+    %5:fpr64 = FMULDrr %0, undef %6:fpr64, implicit $fpcr
     RET undef $lr
 ...
