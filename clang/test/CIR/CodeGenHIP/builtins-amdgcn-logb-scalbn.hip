@@ -21,6 +21,7 @@
 // LLVM: call { float, i32 } @llvm.frexp.f32.i32(float {{.*}})
 // LLVM: add nsw i32 %{{.*}}, -1
 // LLVM: fcmp{{.*}} one float %{{.*}}, +inf
+// LLVM: fcmp{{.*}} oeq float %{{.*}}, 0.0
 __device__ float test_logbff(float a) {
   return __builtin_logbf(a);
 }
@@ -33,6 +34,7 @@ __device__ float test_logbff(float a) {
 // LLVM: call { double, i32 } @llvm.frexp.f64.i32(double {{.*}})
 // LLVM: add nsw i32 %{{.*}}, -1
 // LLVM: fcmp{{.*}} one double %{{.*}}, +inf
+// LLVM: fcmp{{.*}} oeq double %{{.*}}, 0.0
 __device__ double test_logbdd(double a) {
   return __builtin_logb(a);
 }

@@ -448,6 +448,26 @@ __device__ void test_fcmp_f32_true(unsigned long* out, float a, float b) {
   *out = __builtin_amdgcn_fcmpf(a, b, 15);
 }
 
+// CIR-LABEL: @_Z17test_fcmp_f32_unoPmff
+// CIR: [[CMP:%.+]] = cir.fcmp uno %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_unoPmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}uno float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_uno(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 8);
+}
+
+// CIR-LABEL: @_Z17test_fcmp_f32_unePmff
+// CIR: [[CMP:%.+]] = cir.fcmp une %{{.+}}, %{{.+}} : !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.ballot" [[CMP]] : (!cir.bool) -> !u64i
+// LLVM: define{{.*}} void @_Z17test_fcmp_f32_unePmff
+// LLVM: [[CMP:%.+]] = fcmp {{.*}}une float %{{.+}}, %{{.+}}
+// LLVM: call{{.*}} i64 @llvm.amdgcn.ballot.i64(i1 [[CMP]])
+__device__ void test_fcmp_f32_une(unsigned long* out, float a, float b) {
+  *out = __builtin_amdgcn_fcmpf(a, b, 14);
+}
+
 // CIR-LABEL: @_Z19test_trig_preop_f32Pffi
 // CIR: cir.call_llvm_intrinsic "amdgcn.trig.preop" {{.*}} : (!cir.float, !s32i) -> !cir.float
 // LLVM: define{{.*}} void @_Z19test_trig_preop_f32Pffi
