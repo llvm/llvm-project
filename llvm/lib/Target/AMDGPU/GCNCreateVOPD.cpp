@@ -131,6 +131,9 @@ isSGPRWrittenWithin(const SIRegisterInfo &TRI, ArrayRef<MCRegister> Regs,
     if (any_of(Regs,
                [&](MCRegister Reg) { return I->modifiesRegister(Reg, &TRI); }))
       return true;
+    // Inline asm may be empty, so it adds no wait states.
+    if (I->isInlineAsm())
+      continue;
     // Pairs formed after this check, or in a block not visited yet, turn two
     // VALU instructions in a row into one, so such a run counts half.
     bool IsVALU = SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false);

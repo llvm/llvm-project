@@ -264,6 +264,62 @@ body:             |
 ...
 
 ---
+# Inline asm adds no wait states, so S_NOP 6 after it is still too close.
+name:            salu_write_hi_inline_asm_between
+body:             |
+  bb.0:
+    ; GFX125X-LABEL: name: salu_write_hi_inline_asm_between
+    ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr6 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr21 = S_MOV_B32 1074266112
+    ; GFX125X-NEXT: INLINEASM &"", sideeffect attdialect
+    ; GFX125X-NEXT: S_NOP 6
+    ; GFX125X-NEXT: $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+    $vgpr2_vgpr3 = IMPLICIT_DEF
+    $vgpr4_vgpr5 = IMPLICIT_DEF
+    $sgpr20_sgpr21 = IMPLICIT_DEF
+    $vgpr6 = IMPLICIT_DEF
+    $vgpr7 = IMPLICIT_DEF
+    $vgpr8 = IMPLICIT_DEF
+    $sgpr21 = S_MOV_B32 1074266112
+    INLINEASM &"", 1
+    S_NOP 6
+    $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+...
+
+---
+# A clobber of the high half by inline asm is still a write.
+name:            inline_asm_clobbers_hi
+body:             |
+  bb.0:
+    ; GFX125X-LABEL: name: inline_asm_clobbers_hi
+    ; GFX125X: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr4_vgpr5 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $sgpr20_sgpr21 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr6 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr7 = IMPLICIT_DEF
+    ; GFX125X-NEXT: $vgpr8 = IMPLICIT_DEF
+    ; GFX125X-NEXT: INLINEASM &"s_mov_b32 s21, 0", sideeffect attdialect, clobber, implicit-def early-clobber $sgpr21
+    ; GFX125X-NEXT: $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+    $vgpr2_vgpr3 = IMPLICIT_DEF
+    $vgpr4_vgpr5 = IMPLICIT_DEF
+    $sgpr20_sgpr21 = IMPLICIT_DEF
+    $vgpr6 = IMPLICIT_DEF
+    $vgpr7 = IMPLICIT_DEF
+    $vgpr8 = IMPLICIT_DEF
+    INLINEASM &"s_mov_b32 s21, 0", 1 /* sideeffect attdialect */, 12 /* clobber */, implicit-def early-clobber $sgpr21
+    $vgpr10_vgpr11 = V_FMA_F64_e64 0, $sgpr20_sgpr21, 0, $vgpr2_vgpr3, 0, $vgpr4_vgpr5, 0, 0, implicit $mode, implicit $exec
+    $vgpr9 = V_FMA_F32_e64 0, $vgpr6, 0, $vgpr8, 0, $vgpr7, 0, 0, implicit $mode, implicit $exec
+...
+
+---
 # Two VALU instructions in a row may end up as one VOPD, so 14 of them count
 # as 7 and 16 as 8.
 name:            salu_write_hi_14_valu_between
