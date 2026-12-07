@@ -48,7 +48,7 @@ static bool canPromoteArgToInReg(const Argument &A) {
   // sret, and nest. The first five are covered by hasPointeeInMemoryValueAttr.
   if (A.hasPointeeInMemoryValueAttr() || A.hasNestAttr())
     return false;
-  return !A.hasAttribute("amdgpu-hidden-argument");
+  return true;
 }
 
 // A call site's parameter attributes need not agree with the callee's, so the
