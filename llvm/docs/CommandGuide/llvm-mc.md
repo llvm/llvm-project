@@ -170,12 +170,12 @@ Check diagnostics against directives in single-line comments instead of printing
 Directives have the form:
 
 ```text
-<prefix>-<kind>[-re][@<offset>][:<col>] {{<text>}}
+<prefix>-<kind>[-re][@<offset>][:<col>][@times(<count>)] {{<text>}}
 ```
 
 - `<prefix>`: `expected` by default, or any prefix listed in the comma-separated `<prefixes>` argument.
 - `<kind>`: one of `error`, `warning`, `note`, or `remark`.
-- `<text>`: a substring of the diagnostic message.
+- `<text>`: the full diagnostic message (unlike Clang, which matches a substring; see `--verify-allow-partial-match`).
   With `-re`, `{{...}}` blocks inside `<text>` are matched as regular expressions.
 - `@<offset>`: the line where the diagnostic is expected (defaults to the directive's own line):
   - `@+N` / `@-N`: `N` lines below or above the directive.
@@ -183,10 +183,15 @@ Directives have the form:
   - `@unknown`: a diagnostic with no source location.
 - `:<col>`: the expected 1-based column.
   (Note that in Clang, `@<file>:<line>` instead refers to a line in another file.)
+- `@times(<count>)`: the number of times the diagnostic is expected (defaults to 1).
 
 At most one directive is recognized per line.
 {program}`llvm-mc` succeeds if all directives are matched and no unexpected diagnostics are emitted.
 Unlike Clang, `expected-no-diagnostics` is not needed.
+:::
+
+:::{option} --verify-allow-partial-match
+With `--verify`, allow `<text>` to match a substring of the diagnostic message.
 :::
 
 ## EXIT STATUS

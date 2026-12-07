@@ -286,6 +286,11 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "struct_tcp_info",
+    hdrs = ["struct_tcp_info.h"],
+)
+
+libc_support_library(
     name = "struct_utsname",
     hdrs = ["struct_utsname.h"],
     deps = select({
@@ -336,6 +341,15 @@ libc_support_library(
     deps = select({
         "//libc:full_build": ["//libc/include:llvm_libc_types_off_t"],
         "//conditions:default": ["//libc/hdr:stdio_overlay"],
+    }),
+)
+
+libc_support_library(
+    name = "off64_t",
+    hdrs = ["off64_t.h"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_off64_t"],
+        "//conditions:default": ["//libc/hdr:fcntl_overlay"],
     }),
 )
 
@@ -503,6 +517,15 @@ libc_support_library(
     hdrs = ["char32_t.h"],
     deps = select({
         "//libc:full_build": ["//libc/include:llvm_libc_types_char32_t"],
+        "//conditions:default": ["//libc/hdr:uchar_overlay"],
+    }),
+)
+
+libc_support_library(
+    name = "char16_t",
+    hdrs = ["char16_t.h"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_char16_t"],
         "//conditions:default": ["//libc/hdr:uchar_overlay"],
     }),
 )
