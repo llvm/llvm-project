@@ -17,5 +17,5 @@
 #define MODULE_PASS(NAME, CREATE_PASS)
 #endif
 MODULE_PASS("pisa-kernel-byval-args-lowering",
-            PISA::KernelByValArgsLoweringPass())
+            PISAKernelByValArgsLoweringPass())
 #undef MODULE_PASS

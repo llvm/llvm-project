@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "PISA.h"
-#include "PISAKernelByValArgsLowering.h"
 #include "PISATargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/GCMetadata.h"
@@ -84,7 +83,7 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
   // TODO(boomanaiden154): Add PISAPropagateNullPointersPass
   flushFPMsToMPM(PMW);
-  addModulePass(PISA::KernelByValArgsLoweringPass(), PMW);
+  addModulePass(PISAKernelByValArgsLoweringPass(), PMW);
   // TODO(boomanaiden154): Add PISAExpandIntrinsicsPass
   // TODO(boomanaiden154): Add PISALegalizeCallsPass
 

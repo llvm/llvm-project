@@ -17,6 +17,7 @@
 #include "MCTargetDesc/PISAMCTargetDesc.h"
 #include "PISADefines.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
@@ -28,6 +29,13 @@ class PISATargetMachine;
 
 ModulePass *createPISALegalizeCallsPass();
 ModulePass *createPISAVerifierPass();
+
+class PISAKernelByValArgsLoweringPass
+    : public RequiredPassInfoMixin<PISAKernelByValArgsLoweringPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
 ModulePass *createPISAKernelByValArgsLoweringLegacyPass();
 ModulePass *createPISAPropagateNullPointersPass();
 
