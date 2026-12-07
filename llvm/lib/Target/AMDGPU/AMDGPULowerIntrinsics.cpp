@@ -463,8 +463,7 @@ void AMDGPULowerIntrinsicsImpl::insertLDSFlush(BasicBlock::iterator I) {
       SyncScope::SingleThread);
 
   IRBuilder<> Restore(SplitBlock(I->getParent(), I)->begin());
-  Restore.CreateIntrinsic(Intrinsic::amdgcn_init_exec, {B.getInt64(0)});
-  Restore.CreateIntrinsic(Intrinsic::amdgcn_end_cf, {MaskTy}, {OldExec});
+  Restore.CreateIntrinsic(Intrinsic::amdgcn_restore_cf, {MaskTy}, {OldExec});
 
   IRBuilder<> After(SplitBlock(I->getParent(), I)->begin());
   After.CreateIntrinsic(Intrinsic::amdgcn_s_wait_dscnt, {B.getInt16(0)});

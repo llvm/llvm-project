@@ -639,6 +639,18 @@ def SI_END_CF : CFPseudoInstSI <
   let mayStore = 1;
 }
 
+def SI_RESTORE_CF : CFPseudoInstSI <
+  (outs), (ins SReg_1_XEXEC:$saved), [], 0, 1> {
+  let Size = 4;
+  let isAsCheapAsAMove = 1;
+  let isReMaterializable = 1;
+  let hasSideEffects = 1;
+  let isNotDuplicable = 1; // Not a hard requirement, see long comments above for details.
+  let mayLoad = 1; // FIXME: Should not need memory flags
+  let mayStore = 1;
+  let Defs = [EXEC];
+}
+
 def SI_IF_BREAK : CFPseudoInstSI <
   (outs SReg_1:$dst), (ins SReg_1:$vcc, SReg_1:$src), []> {
   let Size = 4;

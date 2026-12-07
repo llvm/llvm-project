@@ -68,8 +68,7 @@ define void @lds_async_dma_wg_fence_release_single32(ptr addrspace(1) inreg %g, 
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s5
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    v_readlane_b32 s0, v2, 3
-; GFX1250-NEXT:    s_mov_b32 exec_lo, 0
-; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1250-NEXT:  ; %bb.4: ; %.split.split.split.split
 ; GFX1250-NEXT:    s_or_saveexec_b32 s5, -1
 ; GFX1250-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload

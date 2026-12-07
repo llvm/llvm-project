@@ -14,8 +14,7 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0
 ; CHECK-NEXT:    ds_or_b32 v0, v0
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_getreg_b32 s19, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s0, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s19, 15
@@ -67,8 +66,7 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v24, 0
 ; CHECK-NEXT:    ds_or_b32 v24, v24
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s24
+; CHECK-NEXT:    s_mov_b32 exec_lo, s24
 ; CHECK-NEXT:    s_cmp_eq_u32 s19, 15
 ; CHECK-NEXT:    s_mov_b32 s19, 0xffff0000
 ; CHECK-NEXT:    s_load_b64 s[4:5], s[4:5], 0x0 nv

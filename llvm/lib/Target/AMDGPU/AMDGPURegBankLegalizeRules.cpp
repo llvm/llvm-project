@@ -1906,6 +1906,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{_, UniS32}, {{}, {IntrId, Sgpr32}}})
       .Any({{_, UniS64}, {{}, {IntrId, Sgpr64}}});
 
+  addRulesForIOpcs({amdgcn_restore_cf})
+      .Any({{_, UniS32}, {{}, {IntrId, Sgpr32}}})
+      .Any({{_, UniS64}, {{}, {IntrId, Sgpr64}}});
+
   addRulesForIOpcs({amdgcn_if_break}, Standard)
       .Uni(S64, {{Sgpr64}, {IntrId, Vcc, Sgpr64}})
       .Uni(S32, {{Sgpr32}, {IntrId, Vcc, Sgpr32}});

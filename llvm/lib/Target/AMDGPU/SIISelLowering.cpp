@@ -8689,6 +8689,7 @@ unsigned SITargetLowering::isCFIntrinsic(const SDNode *Intr) const {
     case Intrinsic::amdgcn_loop:
       return AMDGPUISD::LOOP;
     case Intrinsic::amdgcn_end_cf:
+    case Intrinsic::amdgcn_restore_cf:
       llvm_unreachable("should not occur");
     default:
       return 0;
@@ -12964,6 +12965,10 @@ SDValue SITargetLowering::LowerINTRINSIC_VOID(SDValue Op,
   }
   case Intrinsic::amdgcn_end_cf:
     return SDValue(DAG.getMachineNode(AMDGPU::SI_END_CF, DL, MVT::Other,
+                                      Op->getOperand(2), Chain),
+                   0);
+  case Intrinsic::amdgcn_restore_cf:
+    return SDValue(DAG.getMachineNode(AMDGPU::SI_RESTORE_CF, DL, MVT::Other,
                                       Op->getOperand(2), Chain),
                    0);
   case Intrinsic::amdgcn_s_barrier_signal_var: {
@@ -21866,6 +21871,7 @@ static bool hasCFUser(const Value *V, SmallPtrSet<const Value *, 16> &Visited,
           Result = false;
           break;
         case Intrinsic::amdgcn_end_cf:
+        case Intrinsic::amdgcn_restore_cf:
         case Intrinsic::amdgcn_loop:
           Result = true;
           break;

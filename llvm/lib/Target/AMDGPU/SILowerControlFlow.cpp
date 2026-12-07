@@ -91,7 +91,7 @@ private:
   void emitIfBreak(MachineInstr &MI);
   void emitLoop(MachineInstr &MI);
 
-  MachineBasicBlock *emitEndCf(MachineInstr &MI);
+  MachineBasicBlock *emitEndCf(MachineInstr &MI, bool IsRestore);
 
   void findMaskOperands(MachineInstr &MI, unsigned OpNo,
                         SmallVectorImpl<MachineOperand *> &Src) const;
@@ -460,7 +460,8 @@ SILowerControlFlow::skipIgnoreExecInstsTrivialSucc(
   } while (true);
 }
 
-MachineBasicBlock *SILowerControlFlow::emitEndCf(MachineInstr &MI) {
+MachineBasicBlock *SILowerControlFlow::emitEndCf(MachineInstr &MI,
+                                                 bool IsRestore) {
   MachineBasicBlock &MBB = *MI.getParent();
   const DebugLoc &DL = MI.getDebugLoc();
 
@@ -479,7 +480,7 @@ MachineBasicBlock *SILowerControlFlow::emitEndCf(MachineInstr &MI) {
     }
   }
 
-  unsigned Opcode = LMC.OrOpc;
+  unsigned Opcode = IsRestore ? LMC.MovOpc : LMC.OrOpc;
   MachineBasicBlock *SplitBB = &MBB;
   if (NeedBlockSplit) {
     SplitBB = MBB.splitAt(MI, /*UpdateLiveIns*/true, LIS);
@@ -496,14 +497,18 @@ MachineBasicBlock *SILowerControlFlow::emitEndCf(MachineInstr &MI) {
       if (PDT)
         PDT->applyUpdates(DTUpdates);
     }
-    Opcode = LMC.OrTermOpc;
+    Opcode = IsRestore ? LMC.MovTermOpc : LMC.OrTermOpc;
     InsPt = MI;
   }
 
-  MachineInstr *NewMI = BuildMI(MBB, InsPt, DL, TII->get(Opcode), LMC.ExecReg)
-                            .addReg(LMC.ExecReg)
-                            .add(MI.getOperand(0));
-  copySCCDefDead(*NewMI, MI.getOperand(2));
+  MachineInstrBuilder NewMI =
+      BuildMI(MBB, InsPt, DL, TII->get(Opcode), LMC.ExecReg);
+
+  if (!IsRestore)
+    NewMI.addReg(LMC.ExecReg);
+  NewMI.add(MI.getOperand(0));
+  if (!IsRestore)
+    copySCCDefDead(*NewMI, MI.getOperand(2));
 
   LoweredEndCf.insert(NewMI);
 
@@ -650,7 +655,11 @@ MachineBasicBlock *SILowerControlFlow::process(MachineInstr &MI) {
     break;
 
   case AMDGPU::SI_END_CF:
-    SplitBB = emitEndCf(MI);
+    SplitBB = emitEndCf(MI, false);
+    break;
+
+  case AMDGPU::SI_RESTORE_CF:
+    SplitBB = emitEndCf(MI, true);
     break;
 
   default:
@@ -800,6 +809,7 @@ bool SILowerControlFlow::run(MachineFunction &MF) {
       case AMDGPU::SI_WATERFALL_LOOP:
       case AMDGPU::SI_LOOP:
       case AMDGPU::SI_END_CF:
+      case AMDGPU::SI_RESTORE_CF:
         SplitMBB = process(MI);
         Changed = true;
         break;

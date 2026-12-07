@@ -15,9 +15,7 @@ define i32 @lds_then_dma.global.singlethread(ptr addrspace(1) %g, ptr addrspace(
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v3, 0
 ; CHECK-NEXT:    ds_or_b32 v3, v3
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v3, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
@@ -41,9 +39,7 @@ define i32 @lds_then_dma.global.wave(ptr addrspace(1) %g, ptr addrspace(3) inreg
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v3, 0
 ; CHECK-NEXT:    ds_or_b32 v3, v3
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v3, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
@@ -68,9 +64,7 @@ define i32 @lds_then_dma.global.wg(ptr addrspace(1) %g, ptr addrspace(3) inreg %
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v3, 0
 ; CHECK-NEXT:    ds_or_b32 v3, v3
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v3, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
@@ -95,9 +89,7 @@ define i32 @lds_then_dma.global.agent(ptr addrspace(1) %g, ptr addrspace(3) inre
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v3, 0
 ; CHECK-NEXT:    ds_or_b32 v3, v3
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v3, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
@@ -122,9 +114,7 @@ define i32 @lds_then_dma.global.system(ptr addrspace(1) %g, ptr addrspace(3) inr
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v3, 0
 ; CHECK-NEXT:    ds_or_b32 v3, v3
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v3, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
@@ -149,9 +139,7 @@ define i32 @lds_then_dma.global.singlethread.partial(ptr addrspace(1) %g, ptr ad
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v4, 0
 ; CHECK-NEXT:    ds_load_b32 v3, v3
 ; CHECK-NEXT:    ds_or_b32 v4, v4
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
@@ -178,9 +166,7 @@ define i32 @lds_then_dma.global.wave.partial(ptr addrspace(1) %g, ptr addrspace(
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v4, 0
 ; CHECK-NEXT:    ds_load_b32 v3, v3
 ; CHECK-NEXT:    ds_or_b32 v4, v4
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
@@ -208,9 +194,7 @@ define i32 @lds_then_dma.global.wg.partial(ptr addrspace(1) %g, ptr addrspace(3)
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v4, 0
 ; CHECK-NEXT:    ds_load_b32 v3, v3
 ; CHECK-NEXT:    ds_or_b32 v4, v4
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
@@ -238,9 +222,7 @@ define i32 @lds_then_dma.global.agent.partial(ptr addrspace(1) %g, ptr addrspace
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v4, 0
 ; CHECK-NEXT:    ds_load_b32 v3, v3
 ; CHECK-NEXT:    ds_or_b32 v4, v4
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
@@ -268,9 +250,7 @@ define i32 @lds_then_dma.global.system.partial(ptr addrspace(1) %g, ptr addrspac
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v4, 0
 ; CHECK-NEXT:    ds_load_b32 v3, v3
 ; CHECK-NEXT:    ds_or_b32 v4, v4
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s2
+; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
@@ -297,9 +277,7 @@ define i32 @lds_then_dma.tensor.singlethread(<4 x i32> inreg %D0, <8 x i32> inre
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    ds_or_b32 v1, v1
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -330,9 +308,7 @@ define i32 @lds_then_dma.tensor.wave(<4 x i32> inreg %D0, <8 x i32> inreg %D1, p
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    ds_or_b32 v1, v1
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -364,9 +340,7 @@ define i32 @lds_then_dma.tensor.wg(<4 x i32> inreg %D0, <8 x i32> inreg %D1, ptr
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    ds_or_b32 v1, v1
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -398,9 +372,7 @@ define i32 @lds_then_dma.tensor.agent(<4 x i32> inreg %D0, <8 x i32> inreg %D1, 
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    ds_or_b32 v1, v1
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -432,9 +404,7 @@ define i32 @lds_then_dma.tensor.system(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    ds_or_b32 v1, v1
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -466,9 +436,7 @@ define i32 @lds_then_dma.tensor.singlethread.partial(<4 x i32> inreg %D0, <8 x i
 ; CHECK-NEXT:    v_dual_mov_b32 v1, s25 :: v_dual_mov_b32 v2, 0
 ; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_or_b32 v2, v2
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -503,9 +471,7 @@ define i32 @lds_then_dma.tensor.wave.partial(<4 x i32> inreg %D0, <8 x i32> inre
 ; CHECK-NEXT:    v_dual_mov_b32 v1, s25 :: v_dual_mov_b32 v2, 0
 ; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_or_b32 v2, v2
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -541,9 +507,7 @@ define i32 @lds_then_dma.tensor.wg.partial(<4 x i32> inreg %D0, <8 x i32> inreg 
 ; CHECK-NEXT:    v_dual_mov_b32 v1, s25 :: v_dual_mov_b32 v2, 0
 ; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_or_b32 v2, v2
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -579,9 +543,7 @@ define i32 @lds_then_dma.tensor.agent.partial(<4 x i32> inreg %D0, <8 x i32> inr
 ; CHECK-NEXT:    v_dual_mov_b32 v1, s25 :: v_dual_mov_b32 v2, 0
 ; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_or_b32 v2, v2
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0
@@ -617,9 +579,7 @@ define i32 @lds_then_dma.tensor.system.partial(<4 x i32> inreg %D0, <8 x i32> in
 ; CHECK-NEXT:    v_dual_mov_b32 v1, s25 :: v_dual_mov_b32 v2, 0
 ; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_or_b32 v2, v2
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; CHECK-NEXT:    s_mov_b32 exec_lo, s5
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_wait_dscnt 0x0

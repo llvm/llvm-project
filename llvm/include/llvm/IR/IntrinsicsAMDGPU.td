@@ -3769,6 +3769,10 @@ def int_amdgcn_loop : Intrinsic<[llvm_i1_ty],
 def int_amdgcn_end_cf : Intrinsic<[], [llvm_anyint_ty],
   [IntrWillReturn, IntrNoCallback, IntrNoFree]>;
 
+// Reloads EXEC from an SGPR.
+def int_amdgcn_restore_cf : Intrinsic<[], [llvm_anyint_ty],
+  [IntrWillReturn, IntrNoCallback, IntrNoFree]>;
+
 // Represent unreachable in a divergent region.
 def int_amdgcn_unreachable : Intrinsic<[], [], [IntrConvergent, IntrNoCallback, IntrNoFree]>;
 
