@@ -1495,3 +1495,53 @@ TEST_F(RematerializerTest, RollbackZeroGapRegion) {
       },
       doNothing, BuildRegions);
 }
+
+/// Same as RollbackZeroGapRegion, but with two registers of different origins.
+/// %0 is rematerialized to the bottom region first, then %1, then both are
+/// rolled back.
+TEST_F(RematerializerTest, RollbackZeroGapRegionTwoOrigins) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
+    S_NOP 0, implicit %0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin(), 2);
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst0 = 0, Cst1 = 1;
+        ASSERT_REGION_SIZES();
+
+        // Rematerialize both %0 and %1 to the bottom region.
+        RW->rematerializeToRegion(Cst0, MBB0Bot, DRI);
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        RW->rematerializeToRegion(Cst1, MBB0Bot, DRI.clear());
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        // Rolling back must leave region sizes and boundaries identical to the
+        // beginning.
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 2).removeMIs(MBB0Bot, 2);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}

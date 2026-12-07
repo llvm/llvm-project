@@ -674,10 +674,6 @@ private:
     return InsertBeforePos(&*It);
   }
 
-  /// Whether the creation of \p RegIdx has been recorded by the rollbacker.
-  bool isRollbackableRegIdx(RegisterIdx RegIdx,
-                            const Rematerializer &Remater) const;
-
   /// Switches all positions that point to \p MI to \p It in the \ref Positions
   /// vector, and updates \ref PosToIdx accordingly. This is used when it
   /// becomes known that \p MI is about to be permanently deleted from the MIR
