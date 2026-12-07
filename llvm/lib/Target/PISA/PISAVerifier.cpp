@@ -283,7 +283,9 @@ void PISAVerifierImpl::run(Module &M) {
     verifyGlobalVariable(GV);
 }
 
-ModulePass *llvm::createPISAVerifierPass() { return new PISAVerifierLegacy(); }
+ModulePass *llvm::createPISAVerifierLegacyPass() {
+  return new PISAVerifierLegacy();
+}
 
 PreservedAnalyses PISAVerifierPass::run(Module &M, ModuleAnalysisManager &) {
   PISAVerifierImpl().run(M);

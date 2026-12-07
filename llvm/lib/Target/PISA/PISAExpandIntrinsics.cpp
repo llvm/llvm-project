@@ -112,7 +112,7 @@ bool PISAExpandIntrinsicsLegacy::runOnFunction(Function &F) {
   return expandIntrinsics(F, TM, TTI);
 }
 
-FunctionPass *llvm::createPISAExpandIntrinsicsPass() {
+FunctionPass *llvm::createPISAExpandIntrinsicsLegacyPass() {
   return new PISAExpandIntrinsicsLegacy();
 }
 

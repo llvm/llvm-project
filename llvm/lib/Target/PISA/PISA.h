@@ -33,14 +33,14 @@ public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
 };
 
-ModulePass *createPISALegalizeCallsPass();
+ModulePass *createPISALegalizeCallsLegacyPass();
 
 class PISAVerifierPass : public RequiredPassInfoMixin<PISAVerifierPass> {
 public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
 };
 
-ModulePass *createPISAVerifierPass();
+ModulePass *createPISAVerifierLegacyPass();
 
 class PISAKernelByValArgsLoweringPass
     : public RequiredPassInfoMixin<PISAKernelByValArgsLoweringPass> {
@@ -56,7 +56,7 @@ public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
 };
 
-ModulePass *createPISAPropagateNullPointersPass();
+ModulePass *createPISAPropagateNullPointersLegacyPass();
 
 class PISAExpandIntrinsicsPass
     : public RequiredPassInfoMixin<PISAExpandIntrinsicsPass> {
@@ -67,7 +67,7 @@ public:
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
 
-FunctionPass *createPISAExpandIntrinsicsPass();
+FunctionPass *createPISAExpandIntrinsicsLegacyPass();
 FunctionPass *createPISAEmitIntrinsicsPass();
 FunctionPass *createPISALegalizeSubregAccess();
 FunctionPass *createPISAOptimizeSubregAccess();
