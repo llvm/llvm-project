@@ -2330,7 +2330,7 @@ Error LTO::runThinLTO(AddStreamFn AddStream, FileCache Cache,
       // WriteIndexesThinBackend, to ensure the emitted LinkedObjectsFile lists
       // ThinLTO objects in the same order as the inputs, which otherwise would
       // affect the final link order.
-      for (int I = 0, E = ModuleMap.size(); I != E; ++I)
+      for (int I = 0, End = ModuleMap.size(); I != End; ++I)
         if (Error E = ProcessOneModule(I))
           return E;
     } else {

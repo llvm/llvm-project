@@ -215,9 +215,9 @@ static void AddMachOSysLibRoot(Compilation &C, const ArgList &Args,
       A && !StringRef(A->getValue()).empty()) {
     CmdArgs.push_back("-syslibroot");
     CmdArgs.push_back(A->getValue());
-  } else if (const Arg *A = Args.getLastArg(options::OPT_isysroot)) {
+  } else if (const Arg *ISysrootArg = Args.getLastArg(options::OPT_isysroot)) {
     CmdArgs.push_back("-syslibroot");
-    CmdArgs.push_back(A->getValue());
+    CmdArgs.push_back(ISysrootArg->getValue());
   } else if (StringRef sysroot = C.getSysRoot(); sysroot != "") {
     CmdArgs.push_back("-syslibroot");
     CmdArgs.push_back(C.getArgs().MakeArgString(sysroot));
