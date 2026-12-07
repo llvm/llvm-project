@@ -14,6 +14,7 @@
 #include "mlir/Dialect/EmitC/IR/EmitC.h"
 #include "mlir/Dialect/EmitC/Transforms/Passes.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
 
 namespace mlir {
 namespace emitc {
@@ -26,30 +27,17 @@ using namespace mlir;
 using namespace mlir::emitc;
 
 namespace {
-void deduplicateIncludes(Operation *root) {
-  llvm::DenseSet<StringAttr> headers;
-  root->walk<WalkOrder::PreOrder>([&](Operation *op) {
-    // File bodies can be emitted separately, so they need their own set.
-    if (op != root && isa<FileOp>(op)) {
-      deduplicateIncludes(op);
-      return WalkResult::skip();
-    }
-
-    // Visit each include once, in emission order. The set contains exactly the
-    // standard header names already encountered in this output container.
-    if (auto include = dyn_cast<IncludeOp>(op)) {
-      if (include.getIsStandardInclude() &&
-          !headers.insert(include.getIncludeAttr()).second) {
-        include.erase();
-        return WalkResult::skip();
-      }
-    }
-    return WalkResult::advance();
-  });
-}
-
 struct DeduplicateIncludesPass
     : emitc::impl::DeduplicateIncludesPassBase<DeduplicateIncludesPass> {
-  void runOnOperation() override { deduplicateIncludes(getOperation()); }
+  void runOnOperation() override {
+    llvm::DenseSet<StringAttr> headers;
+    for (IncludeOp include :
+         llvm::make_early_inc_range(getOperation().getOps<IncludeOp>())) {
+      // is this a standard include whose header name we’ve already seen?
+      if (include.getIsStandardInclude() &&
+          !headers.insert(include.getIncludeAttr()).second)
+        include.erase();
+    }
+  }
 };
 } // namespace

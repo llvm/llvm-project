@@ -14,14 +14,13 @@ include "mlir/Pass/PassBase.td"
 def DeduplicateIncludesPass : Pass<"deduplicate-emitc-includes", "ModuleOp"> {
   let summary = "Remove duplicate standard includes";
   let description = [{
-    Keeps the first standard `emitc.include` for each header name and removes
-    later duplicates, including those in nested modules. Quoted includes are
-    left unchanged. Each `emitc.file` is processed independently.
+    EmitC conversions and transforms insert standard includes directly in the
+    module they run on. Run this pass on the same module before translation.
+    For each standard header name in the module body, the pass keeps the first
+    include in place and erases later duplicates. Quoted includes and includes
+    nested inside other operations are outside its scope.
 
-    Run this pass after EmitC conversion and before C/C++ translation. It assumes
-    standard includes are idempotent translation-unit dependencies and have been
-    inserted before their uses. The pass preserves the position of the first
-    include and does not infer dependencies from opaque calls.
+    The pass assumes these headers are idempotent and appear before their uses.
   }];
 }
 
