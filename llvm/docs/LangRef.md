@@ -17035,8 +17035,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type and for different
-address spaces.
+`llvm.experimental.memset.pattern` on any sized type whose store size equals
+its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17056,6 +17056,9 @@ The first argument is a pointer to the destination to fill, the second
 is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
+
+The type of the value must be sized, and its store size must equal its
+allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.
