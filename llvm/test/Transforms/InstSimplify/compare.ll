@@ -3779,7 +3779,11 @@ declare void @escape(ptr)
 
 define i1 @icmp_samesign_ult_add_nuw_common_addend(i4 %s, i8 %c) {
 ; CHECK-LABEL: @icmp_samesign_ult_add_nuw_common_addend(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[E:%.*]] = sext i4 [[S:%.*]] to i8
+; CHECK-NEXT:    [[X:%.*]] = add nuw i8 [[E]], [[C:%.*]]
+; CHECK-NEXT:    [[Y:%.*]] = add nuw i8 [[C]], -128
+; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
 ;
   %e = sext i4 %s to i8
   %x = add nuw i8 %e, %c
@@ -3803,7 +3807,11 @@ define i1 @icmp_samesign_ult_add_nuw_nsw_common_addend(i4 %s, i8 %c) {
 
 define i1 @icmp_samesign_ult_lshr_exact_common_shift(i4 %s, i8 %k) {
 ; CHECK-LABEL: @icmp_samesign_ult_lshr_exact_common_shift(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[E:%.*]] = sext i4 [[S:%.*]] to i8
+; CHECK-NEXT:    [[L:%.*]] = lshr exact i8 [[E]], [[K:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = lshr exact i8 -128, [[K]]
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i8 [[L]], [[R]]
+; CHECK-NEXT:    ret i1 [[C]]
 ;
   %e = sext i4 %s to i8
   %l = lshr exact i8 %e, %k
@@ -3814,7 +3822,11 @@ define i1 @icmp_samesign_ult_lshr_exact_common_shift(i4 %s, i8 %k) {
 
 define i1 @icmp_samesign_ult_udiv_exact_common_divisor(i4 %s, i8 %k) {
 ; CHECK-LABEL: @icmp_samesign_ult_udiv_exact_common_divisor(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[E:%.*]] = sext i4 [[S:%.*]] to i8
+; CHECK-NEXT:    [[L:%.*]] = udiv exact i8 [[E]], [[K:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = udiv exact i8 -128, [[K]]
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i8 [[L]], [[R]]
+; CHECK-NEXT:    ret i1 [[C]]
 ;
   %e = sext i4 %s to i8
   %l = udiv exact i8 %e, %k
