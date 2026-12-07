@@ -2004,8 +2004,6 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
       Intrinsic::ID IID = II->getIntrinsicID();
       if (isTriviallyVectorizable(IID)) {
         APInt PoisonEltsAcc(VWidth, 0);
-        bool MadeChangePrev = MadeChange;
-        MadeChange = false;
         for (Use &Arg : II->args()) {
           unsigned OpNo = Arg.getOperandNo();
           // Scalar operands do not carry per-lane demand.
@@ -2020,7 +2018,6 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
         // into UB.
         if (MadeChange)
           II->dropUBImplyingAttrsAndMetadata();
-        MadeChange |= MadeChangePrev;
         // A result lane is poison if any operand lane is poison, but only for
         // intrinsics that are known to propagate poison elementwise.
         if (intrinsicPropagatesPoison(IID))
