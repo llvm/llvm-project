@@ -305,7 +305,6 @@ struct MissingFeatures {
   static bool vectorConstants() { return false; }
   static bool vlas() { return false; }
   static bool vtableEmitMetadata() { return false; }
-  static bool vtableRelativeLayout() { return false; }
   static bool writebacks() { return false; }
   static bool msvcCXXPersonality() { return false; }
   static bool functionUsesSEHTry() { return false; }

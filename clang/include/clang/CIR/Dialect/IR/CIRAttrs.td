@@ -1336,22 +1336,29 @@ def CIR_GlobalOffsetAttr : CIR_ValueLikeAttr<"GlobalOffset", "global_offset"> {
     ```
     @p = global ptr getelementptr (i8, ptr @s, i64 4)
     ```
+
+    The optional `inbounds` marks the address as being inside of the object, as
+    classic codegen does for the address point of the vtable of the runtime that
+    a type_info refers to in the relative layout, and the lowering marks the GEP
+    inbounds.
   }];
 
   let parameters = (ins AttributeSelfTypeParameter<"">:$type,
                         "mlir::FlatSymbolRefAttr":$symbol,
-                        "int64_t":$offset);
+                        "int64_t":$offset,
+                        DefaultValuedParameter<"bool", "false">:$inbounds);
 
   let builders = [
     AttrBuilderWithInferredContext<(ins "mlir::Type":$type,
                                         "mlir::FlatSymbolRefAttr":$symbol,
-                                        "int64_t":$offset), [{
-      return $_get(type.getContext(), type, symbol, offset);
+                                        "int64_t":$offset,
+                                        CArg<"bool", "false">:$inbounds), [{
+      return $_get(type.getContext(), type, symbol, offset, inbounds);
     }]>
   ];
 
   let assemblyFormat = [{
-    `<` $symbol `,` $offset `>`
+    `<` $symbol `,` $offset (`,` `inbounds` $inbounds^)? `>`
   }];
 }
 
@@ -2285,8 +2292,10 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
     The verifier enforces that the output type is always a `!cir.record`,
     and that the ArrayAttr element types match the equivalent member type
-    for the resulting record, i.e, a GlobalViewAttr for symbol reference or
-    an IntAttr for flags.
+    for the resulting record, i.e, a GlobalViewAttr or a GlobalOffsetAttr for
+    symbol reference or an IntAttr for flags. A GlobalOffsetAttr is how the
+    type_info refers to the vtable of the runtime in the relative layout, where
+    the offset is that of the address point, as in classic codegen.
 
     Example:
 
@@ -2306,7 +2315,7 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
   let parameters = (ins
     AttributeSelfTypeParameter<"">:$type,
-    CIR_IntOrGlobalViewArrayAttr:$data
+    CIR_IntOrGlobalAddressArrayAttr:$data
   );
 
   let builders = [
