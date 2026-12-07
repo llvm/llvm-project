@@ -697,18 +697,23 @@ ELFFile<ELFT>::getSectionContentsAsArray(const Elf_Shdr &Sec) const {
                        " has invalid sh_entsize: expected " + Twine(sizeof(T)) +
                        ", but got " + Twine(Sec.sh_entsize));
 
+  auto CheckSize = [&](uint64_t Size, StringRef FieldName) -> Error {
+    if (Size % sizeof(T))
+      return createError("section " + getSecIndexForError(*this, Sec) +
+                         " has an invalid " + FieldName + " (" + Twine(Size) +
+                         ") which is not a multiple of its sh_entsize (" +
+                         Twine(Sec.sh_entsize) + ")");
+    return Error::success();
+  };
+
   if ((Sec.sh_flags & ELF::SHF_COMPRESSED) && Sec.sh_type == ELF::SHT_SYMTAB &&
       std::is_same_v<T, Elf_Sym>) {
     Expected<ArrayRef<uint8_t>> DecompressedOrErr =
         getDecompressedSectionContents(Sec);
     if (!DecompressedOrErr)
       return DecompressedOrErr.takeError();
-    if (DecompressedOrErr->size() % sizeof(T))
-      return createError("section " + getSecIndexForError(*this, Sec) +
-                         " has an invalid sh_size (" +
-                         Twine(DecompressedOrErr->size()) +
-                         ") which is not a multiple of its sh_entsize (" +
-                         Twine(Sec.sh_entsize) + ")");
+    if (Error E = CheckSize(DecompressedOrErr->size(), "ch_size"))
+      return std::move(E);
     return ArrayRef(reinterpret_cast<const T *>(DecompressedOrErr->data()),
                     DecompressedOrErr->size() / sizeof(T));
   }
@@ -716,11 +721,8 @@ ELFFile<ELFT>::getSectionContentsAsArray(const Elf_Shdr &Sec) const {
   uintX_t Offset = Sec.sh_offset;
   uintX_t Size = Sec.sh_size;
 
-  if (Size % sizeof(T))
-    return createError("section " + getSecIndexForError(*this, Sec) +
-                       " has an invalid sh_size (" + Twine(Size) +
-                       ") which is not a multiple of its sh_entsize (" +
-                       Twine(Sec.sh_entsize) + ")");
+  if (Error E = CheckSize(Size, "sh_size"))
+    return std::move(E);
   if (std::numeric_limits<uintX_t>::max() - Offset < Size)
     return createError("section " + getSecIndexForError(*this, Sec) +
                        " has a sh_offset (0x" + Twine::utohexstr(Offset) +

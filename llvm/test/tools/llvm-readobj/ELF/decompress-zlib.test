@@ -142,3 +142,25 @@ Sections:
     Type:    SHT_STRTAB
     Flags:   [SHF_COMPRESSED]
     Content: 010000000000000016000000000000000100000000000000789c63c8c94f4ecc892faecc6548cfc94f8232015a8007ed
+
+## Test that an invalid decompressed .symtab size reports ch_size rather than sh_size.
+# RUN: yaml2obj --docnum=3 %s -o %t3
+# RUN: llvm-readelf --symbols %t3 2>&1 | FileCheck %s -DFILE=%t3 --check-prefix=SYMTAB-BAD-SIZE
+
+# SYMTAB-BAD-SIZE: warning: '[[FILE]]': unable to read symbols from the SHT_SYMTAB section: section [index 1] has an invalid ch_size (5) which is not a multiple of its sh_entsize (24)
+
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data:  ELFDATA2LSB
+  Type:  ET_REL
+Sections:
+  - Name:    .symtab
+    Type:    SHT_SYMTAB
+    Flags:   [SHF_COMPRESSED]
+    Link:    .strtab
+    EntSize: 0x18
+    Content: 010000000000000005000000000000000800000000000000789c636064626601000019000b
+  - Name:    .strtab
+    Type:    SHT_STRTAB
+    Content: "00"
