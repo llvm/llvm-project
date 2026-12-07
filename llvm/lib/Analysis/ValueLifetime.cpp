@@ -8,6 +8,9 @@
 
 #include "llvm/Analysis/ValueLifetime.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/Instructions.h"
 
 using namespace llvm;
 
@@ -31,22 +34,8 @@ ValueLifetime::ValueLifetime(Function &F, ArrayRef<Value *> Values) {
 
   // Iterate over uses to fill live blocks
   for (auto [I, V] : llvm::enumerate(Values)) {
-    for (auto *U : V->users()) {
-      // rewritePHIs splits PHIs with more than one incoming edge.
-      // This analysis is written to yield the same results before and after
-      // rewritePHIs. Such phis are handled as creating a use in the incoming
-      // block, potentially from a back-edge.
-      // Phis with one incoming edge mark the value live in the block of the
-      // phi.
-      if (auto *Phi = dyn_cast<PHINode>(U);
-          Phi && Phi->getNumIncomingValues() > 1) {
-        for (unsigned IV = 0; IV < Phi->getNumIncomingValues(); IV++) {
-          if (Phi->getIncomingValue(IV) == V)
-            Blocks[Phi->getIncomingBlock(IV)->getNumber()].Live.set(I);
-        }
-      }
+    for (auto *U : V->users())
       Blocks[cast<Instruction>(U)->getParent()->getNumber()].Live.set(I);
-    }
   }
 
   // Propagate live information to predecessors.
