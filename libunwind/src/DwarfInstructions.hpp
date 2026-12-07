@@ -85,9 +85,11 @@ private:
                                                  pint_t cfa,
                                                  PrologInfo &prolog);
 
+#if defined(__aarch64__)
   __attribute__((target("pauth-lr"))) static pint_t
   nonHintLRAuthentication(pint_t ptrAuthDiv, pint_t cfa, pint_t returnAddr,
                           bool BKey);
+#endif
 #endif
 };
 
@@ -209,6 +211,7 @@ DwarfInstructions<A, R>::getReturnAddressSignStatus(A &addressSpace,
   return static_cast<RASignStatus>(raSignState & 0x3);
 }
 
+#if defined(__aarch64__)
 template <typename A, typename R>
 __attribute__((target("pauth-lr"))) typename A::pint_t
 DwarfInstructions<A, R>::nonHintLRAuthentication(pint_t ptrAuthDiv, pint_t cfa,
@@ -223,6 +226,7 @@ DwarfInstructions<A, R>::nonHintLRAuthentication(pint_t ptrAuthDiv, pint_t cfa,
 
   return x17;
 }
+#endif
 #endif
 
 template <typename A, typename R>
