@@ -223,7 +223,8 @@ GetFileByIndex(const llvm::DWARFDebugLine::Prologue &prologue, size_t idx,
 }
 
 static void ParseSupportFilesFromPrologue(
-    SupportFileList &support_files, const lldb::ModuleSP &module,
+    SupportFileList &support_files,
+    llvm::function_ref<std::optional<std::string>(llvm::StringRef)> remap,
     const llvm::DWARFDebugLine::Prologue &prologue, FileSpec::Style style,
     llvm::StringRef compile_dir = {}) {
   // Handle the case where there are no files first to avoid having to special
@@ -292,7 +293,7 @@ static void ParseSupportFilesFromPrologue(
           continue;
         }
       }
-      if (auto remapped = module->RemapSourceFile(llvm::StringRef(*file_path)))
+      if (auto remapped = remap(llvm::StringRef(*file_path)))
         remapped_file = *remapped;
       else
         remapped_file = std::move(*file_path);
@@ -479,8 +480,12 @@ StandaloneDWARFLineTableInfo::ParseCompileUnitAtIndex(uint32_t cu_idx) {
 
   SupportFileList support_files;
   ParseSupportFilesFromPrologue(
-      support_files, m_symfile.m_objfile_sp->GetModule(), *prologue,
-      m_symfile.m_objfile_sp->GetFileSpec().GetPathStyle());
+      support_files,
+      [&](llvm::StringRef path) {
+        return m_symfile.RemapSourceFile(path,
+                                         *m_symfile.m_objfile_sp->GetModule());
+      },
+      *prologue, m_symfile.m_objfile_sp->GetFileSpec().GetPathStyle());
 
   // DWARF v5 guarantees that file index zero names the primary source file.
   // Earlier versions are one-based and have no explicit primary-file field;
@@ -1381,9 +1386,18 @@ bool SymbolFileDWARF::ParseSupportFiles(DWARFUnit &dwarf_cu,
     return false;
 
   std::string comp_dir = dwarf_cu.GetCompilationDirectory().GetPath();
-  ParseSupportFilesFromPrologue(support_files, module, prologue,
-                                dwarf_cu.GetPathStyle(), comp_dir);
+  ParseSupportFilesFromPrologue(
+      support_files,
+      [&](llvm::StringRef path) { return RemapSourceFile(path, *module); },
+      prologue, dwarf_cu.GetPathStyle(), comp_dir);
   return true;
+}
+
+std::optional<std::string>
+SymbolFileDWARF::RemapSourceFile(llvm::StringRef path, Module &module) {
+  if (SymbolFileDWARFDebugMap *debug_map_symfile = GetDebugMapSymfile())
+    return debug_map_symfile->RemapSourceFile(*this, path);
+  return module.RemapSourceFile(path);
 }
 
 FileSpec SymbolFileDWARF::GetFile(DWARFUnit &unit, size_t file_idx) {
@@ -1429,8 +1443,12 @@ SymbolFileDWARF::GetTypeUnitSupportFiles(DWARFTypeUnit &tu) {
     if (error)
       report(std::move(error));
     else
-      ParseSupportFilesFromPrologue(*list, GetObjectFile()->GetModule(),
-                                    prologue, tu.GetPathStyle());
+      ParseSupportFilesFromPrologue(
+          *list,
+          [&](llvm::StringRef path) {
+            return RemapSourceFile(path, *GetObjectFile()->GetModule());
+          },
+          prologue, tu.GetPathStyle());
   }
   return list.get();
 }

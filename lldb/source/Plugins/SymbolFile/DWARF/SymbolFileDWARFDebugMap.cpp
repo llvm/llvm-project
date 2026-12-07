@@ -34,6 +34,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorExtras.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/ScopedPrinter.h"
 
 #include "lldb/Target/StackFrame.h"
@@ -632,14 +633,12 @@ CompUnitSP SymbolFileDWARFDebugMap::ParseCompileUnitAtIndex(uint32_t cu_idx) {
     if (oso_module) {
       FileSpec so_file_spec;
       if (GetFileSpecForSO(cu_idx, so_file_spec)) {
-        // Apply the module's source path remappings so that compile units
-        // created from N_SO stabs (which may contain paths rewritten by
-        // -fdebug-prefix-map at build time) report their real on-disk paths.
-        // This mirrors what MakeAbsoluteAndRemap does for the dSYM case.
-        if (ModuleSP module_sp = m_objfile_sp->GetModule())
-          if (auto remapped =
-                  module_sp->RemapSourceFile(so_file_spec.GetPath()))
-            so_file_spec.SetFile(*remapped, FileSpec::Style::native);
+        // Apply the source path remappings so that compile units created from
+        // N_SO stabs (which may contain paths rewritten by -fdebug-prefix-map
+        // at build time) report their real on-disk paths. This mirrors what
+        // MakeAbsoluteAndRemap does for the dSYM case.
+        if (auto remapped = RemapSourceFile(cu_info, so_file_spec.GetPath()))
+          so_file_spec.SetFile(*remapped, FileSpec::Style::native);
 
         // User zero as the ID to match the compile unit at offset zero in each
         // .o file.
@@ -1423,6 +1422,40 @@ SymbolFileDWARFDebugMap::GetCompileUnitInfo(SymbolFileDWARF *oso_dwarf) {
     }
   }
   return nullptr;
+}
+
+std::optional<std::string>
+SymbolFileDWARFDebugMap::RemapSourceFile(SymbolFileDWARF &oso_dwarf,
+                                         llvm::StringRef path) {
+  std::optional<uint64_t> cu_idx = oso_dwarf.GetFileIndex();
+  if (cu_idx && *cu_idx < m_compile_unit_infos.size())
+    return RemapSourceFile(m_compile_unit_infos[*cu_idx], path);
+  if (ModuleSP module_sp = m_objfile_sp->GetModule())
+    return module_sp->RemapSourceFile(path);
+  return std::nullopt;
+}
+
+std::optional<std::string>
+SymbolFileDWARFDebugMap::RemapSourceFile(CompileUnitInfo &comp_unit_info,
+                                         llvm::StringRef path) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
+  if (!comp_unit_info.compilation_prefix_map) {
+    // Search from the directory of the object file, or of the archive that
+    // contains it, like dsymutil does.
+    llvm::StringRef oso_dir =
+        llvm::sys::path::parent_path(comp_unit_info.oso_path.GetStringRef());
+    auto [it, inserted] = m_compilation_prefix_maps.try_emplace(oso_dir);
+    if (inserted) {
+      it->second = std::make_unique<PathMappingList>();
+      Module::LoadCompilationPrefixMap(FileSpec(oso_dir), *it->second);
+    }
+    comp_unit_info.compilation_prefix_map = it->second.get();
+  }
+  if (auto remapped = comp_unit_info.compilation_prefix_map->RemapPath(path))
+    return remapped->GetPath();
+  if (ModuleSP module_sp = m_objfile_sp->GetModule())
+    return module_sp->RemapSourceFile(path);
+  return std::nullopt;
 }
 
 void SymbolFileDWARFDebugMap::SetCompileUnit(SymbolFileDWARF *oso_dwarf,

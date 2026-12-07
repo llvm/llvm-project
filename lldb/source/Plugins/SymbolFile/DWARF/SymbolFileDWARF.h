@@ -430,6 +430,12 @@ protected:
   bool ParseSupportFiles(DWARFUnit &dwarf_cu, const lldb::ModuleSP &module,
                          SupportFileList &support_files);
 
+  /// Remap \p path from this symbol file's debug info with the source
+  /// mappings that apply to it: those of the debug map for an object file in
+  /// a debug map, and otherwise those of \p module.
+  std::optional<std::string> RemapSourceFile(llvm::StringRef path,
+                                             Module &module);
+
   lldb::VariableSP ParseVariableDIE(const SymbolContext &sc,
                                     const DWARFDIE &die,
                                     const lldb::addr_t func_low_pc);
