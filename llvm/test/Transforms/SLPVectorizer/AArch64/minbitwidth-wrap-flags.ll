@@ -12,7 +12,7 @@ define void @preserve_nsw_for_wide_users(ptr %input, ptr %output, i32 %divisor0,
 ; CHECK-NEXT:    [[INPUT3:%.*]] = getelementptr i64, ptr [[INPUT]], i64 3
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[INPUT]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = or <2 x i64> [[TMP1]], splat (i64 4294967296)
-; CHECK-NEXT:    [[TMP3:%.*]] = sub <2 x i64> [[TMP2]], splat (i64 1)
+; CHECK-NEXT:    [[TMP3:%.*]] = sub nsw <2 x i64> [[TMP2]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP4:%.*]] = trunc <2 x i64> [[TMP3]] to <2 x i32>
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP4]], i64 0
 ; CHECK-NEXT:    [[DIV0_0:%.*]] = udiv i32 [[TMP5]], [[DIVISOR0]]
@@ -22,13 +22,13 @@ define void @preserve_nsw_for_wide_users(ptr %input, ptr %output, i32 %divisor0,
 ; CHECK-NEXT:    [[DIV1_1:%.*]] = udiv i32 [[DIV1_0]], [[DIVISOR2]]
 ; CHECK-NEXT:    [[LOADED2:%.*]] = load i64, ptr [[INPUT2]], align 8
 ; CHECK-NEXT:    [[ROOT2:%.*]] = or i64 [[LOADED2]], 4294967296
-; CHECK-NEXT:    [[SUB2:%.*]] = sub i64 [[ROOT2]], 1
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nsw i64 [[ROOT2]], 1
 ; CHECK-NEXT:    [[RESULT2:%.*]] = trunc i64 [[SUB2]] to i32
 ; CHECK-NEXT:    [[DIV2_0:%.*]] = udiv i32 [[RESULT2]], [[DIVISOR2]]
 ; CHECK-NEXT:    [[DIV2_1:%.*]] = udiv i32 [[DIV2_0]], [[DIVISOR3]]
 ; CHECK-NEXT:    [[LOADED3:%.*]] = load i64, ptr [[INPUT3]], align 8
 ; CHECK-NEXT:    [[ROOT3:%.*]] = or i64 [[LOADED3]], 4294967296
-; CHECK-NEXT:    [[SUB3:%.*]] = sub i64 [[ROOT3]], 1
+; CHECK-NEXT:    [[SUB3:%.*]] = sub nsw i64 [[ROOT3]], 1
 ; CHECK-NEXT:    [[RESULT3:%.*]] = trunc i64 [[SUB3]] to i32
 ; CHECK-NEXT:    [[DIV3_0:%.*]] = udiv i32 [[RESULT3]], [[DIVISOR3]]
 ; CHECK-NEXT:    [[DIV3_1:%.*]] = udiv i32 [[DIV3_0]], [[DIVISOR0]]
