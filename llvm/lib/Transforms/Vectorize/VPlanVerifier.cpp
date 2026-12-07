@@ -27,7 +27,7 @@ using namespace llvm;
 using namespace VPlanPatternMatch;
 
 /// Verify that the explicit vector types of a recipe's results and of operands
-/// it uses as vectors have matching element counts.
+/// it uses as vectors have matching element counts, except for bitcasts.
 static bool verifyWideningVF(const VPRecipeBase &R) {
   // Replicated segment instructions preserve the original IR types, which can
   // have different element counts (e.g. shufflevector).
@@ -41,6 +41,10 @@ static bool verifyWideningVF(const VPRecipeBase &R) {
   for (const VPRecipeValue *Def : R.definedValues()) {
     auto *WideTy = dyn_cast_if_present<VectorType>(Def->getResultType());
     if (!WideTy)
+      continue;
+    // Bitcasts can change the element count while preserving bit width.
+    // TODO-REVEC: Stronger checks
+    if (vputils::getOpcode(Def) == Instruction::BitCast)
       continue;
     ElementCount EC = WideTy->getElementCount();
     if (all_of(R.operands(), [&](const VPValue *Op) {

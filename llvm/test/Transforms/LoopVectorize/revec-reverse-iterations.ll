@@ -80,3 +80,39 @@ loop:
 exit:
   ret void
 }
+
+define void @reverse_load_and_store(ptr noalias %dst, ptr noalias %src) {
+; CHECK-LABEL: define void @reverse_load_and_store(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[R:%.*]] = sub i64 1023, [[IV]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds <4 x i32>, ptr [[SRC]], i64 [[R]]
+; CHECK-NEXT:    [[V:%.*]] = load <4 x i32>, ptr [[S]], align 16
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds <4 x i32>, ptr [[DST]], i64 [[R]]
+; CHECK-NEXT:    store <4 x i32> [[V]], ptr [[D]], align 16
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], 1024
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %r = sub i64 1023, %iv
+  %s = getelementptr inbounds <4 x i32>, ptr %src, i64 %r
+  %v = load <4 x i32>, ptr %s, align 16
+  %d = getelementptr inbounds <4 x i32>, ptr %dst, i64 %r
+  store <4 x i32> %v, ptr %d, align 16
+  %iv.next = add nuw nsw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, 1024
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
