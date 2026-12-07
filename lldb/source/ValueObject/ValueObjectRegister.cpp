@@ -278,6 +278,10 @@ bool ValueObjectRegister::UpdateValue() {
   if (frame == nullptr) {
     m_reg_ctx_sp.reset();
     m_reg_value.Clear();
+  } else {
+    // Thread::Flush() gives the thread a new register context, so use the
+    // frame's current one, not the one this value was created with.
+    m_reg_ctx_sp = frame->GetRegisterContext();
   }
 
   if (m_reg_ctx_sp) {

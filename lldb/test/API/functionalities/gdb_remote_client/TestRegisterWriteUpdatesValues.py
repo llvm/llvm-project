@@ -53,3 +53,8 @@ class TestRegisterWriteUpdatesValues(GDBRemoteTestBase):
         # Write the register through another SBValue.
         self.assertTrue(frame.FindRegister("rax").SetValueFromCString("0x22"))
         self.assertEqual(kept.GetValueAsUnsigned(), 0x22)
+        # "register write" gives the thread a new register context each time.
+        self.runCmd("register write rax 0x33")
+        self.assertEqual(kept.GetValueAsUnsigned(), 0x33)
+        self.runCmd("register write rax 0x44")
+        self.assertEqual(kept.GetValueAsUnsigned(), 0x44)
