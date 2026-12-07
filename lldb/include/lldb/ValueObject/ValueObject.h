@@ -27,6 +27,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 
 #include <functional>
@@ -356,6 +357,11 @@ public:
 
   virtual bool CanProvideValue();
 
+  /// Returns whether objects of the type of this value occupy no memory, so
+  /// that the value has no data and needs no location. A value whose size is
+  /// unknown is assumed to occupy memory.
+  bool HasNoStorage();
+
   // Subclasses must implement the functions below.
   virtual llvm::Expected<uint64_t> GetByteSize() = 0;
 
@@ -588,7 +594,7 @@ public:
 
   AddrAndType GetPointerValue();
 
-  lldb::ValueObjectSP GetSyntheticChild(ConstString key) const;
+  lldb::ValueObjectSP GetSyntheticChild(llvm::StringRef key) const;
 
   lldb::ValueObjectSP GetSyntheticArrayMember(size_t index, bool can_create);
 
@@ -600,12 +606,12 @@ public:
 
   virtual lldb::ValueObjectSP
   GetSyntheticChildAtOffset(uint32_t offset, const CompilerType &type,
-                            bool can_create,
-                            ConstString name_const_str = ConstString());
+                            bool can_create, llvm::StringRef name = {});
 
-  virtual lldb::ValueObjectSP
-  GetSyntheticBase(uint32_t offset, const CompilerType &type, bool can_create,
-                   ConstString name_const_str = ConstString());
+  virtual lldb::ValueObjectSP GetSyntheticBase(uint32_t offset,
+                                               const CompilerType &type,
+                                               bool can_create,
+                                               llvm::StringRef name = {});
 
   virtual lldb::ValueObjectSP GetDynamicValue(lldb::DynamicValueType valueType);
 
@@ -1123,7 +1129,7 @@ protected:
   ValueObjectManager *m_manager = nullptr;
 
   ChildrenManager m_children;
-  std::map<ConstString, ValueObject *> m_synthetic_children;
+  llvm::StringMap<ValueObject *> m_synthetic_children;
 
   ValueObject *m_dynamic_value = nullptr;
   ValueObject *m_synthetic_value = nullptr;
@@ -1239,7 +1245,7 @@ protected:
   void ClearUserVisibleData(
       uint32_t items = ValueObject::eClearUserVisibleDataItemsAllStrings);
 
-  void AddSyntheticChild(ConstString key, ValueObject *valobj);
+  void AddSyntheticChild(llvm::StringRef key, ValueObject *valobj);
 
   DataExtractor &GetDataExtractor();
 
@@ -1286,7 +1292,7 @@ public:
 
   ValueImpl(lldb::ValueObjectSP in_valobj_sp,
             lldb::DynamicValueType use_dynamic, bool use_synthetic,
-            const char *name = nullptr);
+            std::string name = {});
 
   ValueImpl(const ValueImpl &rhs) = default;
 
@@ -1335,7 +1341,7 @@ private:
   lldb::ValueObjectSP m_valobj_sp;
   lldb::DynamicValueType m_use_dynamic;
   bool m_use_synthetic;
-  ConstString m_name;
+  std::string m_name;
 };
 
 class ValueLocker {

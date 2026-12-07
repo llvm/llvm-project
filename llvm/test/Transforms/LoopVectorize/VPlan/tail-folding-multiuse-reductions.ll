@@ -59,7 +59,6 @@ define i64 @argmin_first_index(ptr %arr, i64 %n, i64 %start) {
 ; CHECK-NEXT:    EMIT vp<[[VP19:%[0-9]+]]> = extract-last-lane vp<[[VP18]]>
 ; CHECK-NEXT:    EMIT vp<[[VP20:%[0-9]+]]> = extract-last-part vp<[[VP15]]>
 ; CHECK-NEXT:    EMIT vp<[[VP21:%[0-9]+]]> = extract-last-lane vp<[[VP20]]>
-; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<%n>, vp<[[VP2]]>
 ; CHECK-NEXT:    EMIT vp<[[VP22:%[0-9]+]]> = last-active-lane vp<[[VP4]]>
 ; CHECK-NEXT:    EMIT vp<[[VP23:%[0-9]+]]> = extract-lane vp<[[VP22]]>, vp<[[VP10]]>
 ; CHECK-NEXT:    EMIT vp<[[VP24:%[0-9]+]]> = last-active-lane vp<[[VP4]]>

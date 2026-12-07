@@ -13,21 +13,35 @@ include(CheckCCompilerFlag)
 include(CheckCSourceCompiles)
 include(CheckCXXCompilerFlag)
 include(CheckCXXSourceCompiles)
+include(CheckLinkerFlag)
 include(CheckSymbolExists)
 include(CMakeDependentOption)
 include(LLVMProcessSources)
 
-if(CMAKE_LINKER MATCHES ".*lld" OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
+# CMake's CMAKE_C_COMPILER_LINKER_* variables are only populated when compiler
+# ABI detection succeeds, which can fail during cross-compilation (e.g. when
+# cross-compiling for Windows with LLVM_WINSYSROOT, since /winsysroot is only
+# added later in this file). Fall back to CMAKE_LINKER in that case.
+get_filename_component(_linker_name "${CMAKE_LINKER}" NAME)
+
+if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD"
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld")
+  OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
   set(LINKER_IS_LLD TRUE)
 else()
   set(LINKER_IS_LLD FALSE)
 endif()
 
-if(CMAKE_LINKER MATCHES "lld-link" OR (MSVC AND (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD)))
+if((CMAKE_C_COMPILER_LINKER_FRONTEND_VARIANT STREQUAL "MSVC" AND
+    CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD")
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld-link")
+  OR (MSVC AND (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD)))
   set(LINKER_IS_LLD_LINK TRUE)
 else()
   set(LINKER_IS_LLD_LINK FALSE)
 endif()
+
+unset(_linker_name)
 
 set(LLVM_ENABLE_LTO OFF CACHE STRING "Build LLVM with LTO. May be specified as Thin or Full to use a particular kind of LTO")
 string(TOUPPER "${LLVM_ENABLE_LTO}" uppercase_LLVM_ENABLE_LTO)
@@ -259,7 +273,7 @@ else()
   MESSAGE(SEND_ERROR "Unable to determine platform")
 endif()
 
-if (CMAKE_SYSTEM_NAME MATCHES "OS390")
+if (CMAKE_SYSTEM_NAME STREQUAL "OS390")
   set(LLVM_HAVE_LINK_VERSION_SCRIPT 0)
 endif()
 
@@ -334,7 +348,7 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
   endif()
 endif()
 
-if(CMAKE_SYSTEM_NAME MATCHES "OS390")
+if(CMAKE_SYSTEM_NAME STREQUAL "OS390")
   # COMPRESS=YES reduces the size of the binaries by compression the
   # non-loadable parts.
   append("-Wl,-bcompress=yes"
@@ -617,7 +631,7 @@ if( MSVC )
 
   if (LLVM_WINSYSROOT)
     if (NOT CLANG_CL)
-      message(FATAL_ERROR "LLVM_WINSYSROOT requires clang-cl")
+      message(ERROR "LLVM_WINSYSROOT requires clang-cl")
     endif()
     append("/winsysroot${LLVM_WINSYSROOT}" CMAKE_C_FLAGS CMAKE_CXX_FLAGS)
     if (LINKER_IS_LLD_LINK)
@@ -650,19 +664,15 @@ if( MSVC )
   # (/Ob1 vs /Ob2 or -O2 vs -O3). LLVM provides this flag so that users can get
   # PDBs without changing codegen.
   option(LLVM_ENABLE_PDB OFF)
-  if (LLVM_ENABLE_PDB AND uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
-    # Add /Zi to CMAKE_*_FLAGS_RELEASE instead of CMAKE_*_FLAGS, because CMake
-    # runs additional logic when PCH are enabled, but only extracts flags from
-    # these variables. See:
-    # https://gitlab.kitware.com/cmake/cmake/-/blob/315042dfd0d/Source/cmLocalGenerator.cxx#L2811-2813
-    #
-    # For CMake 3.25+, this should change according to:
-    # https://cmake.org/cmake/help/latest/policy/CMP0141.html
-    append("/Zi" CMAKE_C_FLAGS_RELEASE CMAKE_CXX_FLAGS_RELEASE)
-    # /DEBUG disables linker GC and ICF, but we want those in Release mode.
-    append("/DEBUG /OPT:REF /OPT:ICF"
-          CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
-          CMAKE_SHARED_LINKER_FLAGS)
+  if (LLVM_ENABLE_PDB)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Release>:ProgramDatabase>")
+
+    if(uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
+      # /DEBUG disables linker GC and ICF, but we want those in Release mode.
+      append("/DEBUG /OPT:REF /OPT:ICF"
+            CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
+            CMAKE_SHARED_LINKER_FLAGS)
+    endif()
   endif()
 
   # Get all linker flags in upper case form so we can search them.
@@ -1161,7 +1171,6 @@ if (LLVM_USE_SPLIT_DWARF AND
   if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR
       CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-gsplit-dwarf>)
-    include(CheckLinkerFlag)
     check_linker_flag(CXX "-Wl,--gdb-index" LINKER_SUPPORTS_GDB_INDEX)
     append_if(LINKER_SUPPORTS_GDB_INDEX "-Wl,--gdb-index"
       CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
@@ -1180,7 +1189,6 @@ if (LLVM_ENABLE_PIC AND LLVM_USING_GLIBC)
   int main() { return 0; }
   " GLIBC_2_36_OR_NEWER)
   if (GLIBC_2_36_OR_NEWER)
-    include(CheckLinkerFlag)
     check_linker_flag(CXX "-Wl,-z,pack-relative-relocs" LINKER_SUPPORTS_RELR)
     append_if(LINKER_SUPPORTS_RELR "-Wl,-z,pack-relative-relocs"
       CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
@@ -1202,11 +1210,17 @@ endif()
 
 # lld doesn't print colored diagnostics when invoked from Ninja
 if (UNIX AND CMAKE_GENERATOR MATCHES "Ninja" AND NOT "${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^nvptx64")
-  include(CheckLinkerFlag)
   check_linker_flag(CXX "-Wl,--color-diagnostics" LINKER_SUPPORTS_COLOR_DIAGNOSTICS)
   append_if(LINKER_SUPPORTS_COLOR_DIAGNOSTICS "-Wl,--color-diagnostics"
     CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
 endif()
+
+# Check for existence of symbolic functions flag. Not supported
+# by the older BFD linker (such as on some OpenBSD archs), the
+# MinGW driver for LLD, and the Solaris native linker.
+# Used by llvm-shlib and clang-shlib.
+check_linker_flag(CXX "-Wl,-Bsymbolic-functions"
+                  LLVM_LINKER_SUPPORTS_B_SYMBOLIC_FUNCTIONS)
 
 # Add flags for add_dead_strip().
 # FIXME: With MSVS, consider compiling with /Gy and linking with /OPT:REF?
@@ -1418,7 +1432,7 @@ if(NOT DEFINED CMAKE_DISABLE_PRECOMPILE_HEADERS)
       "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
     set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
   endif()
-  if("${CMAKE_SYSTEM_NAME}" MATCHES "OS390")
+  if("${CMAKE_SYSTEM_NAME}" STREQUAL "OS390")
     # There are occasional issues with PCH on z/OS, therefore disable PCH by
     # default.
     message(NOTICE "Precompiled headers are disabled by default on z/OS. "

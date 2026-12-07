@@ -171,7 +171,7 @@ CheckerRegistry::CheckerRegistry(
     CheckerInfoListRange CheckerForCmdLineArg =
         Data.getMutableCheckersForCmdLineArg(Opt.first);
 
-    if (CheckerForCmdLineArg.begin() == CheckerForCmdLineArg.end()) {
+    if (CheckerForCmdLineArg.empty()) {
       Diags.Report(diag::err_unknown_analyzer_checker_or_package) << Opt.first;
       Diags.Report(diag::note_suggest_disabling_all_checkers);
     }

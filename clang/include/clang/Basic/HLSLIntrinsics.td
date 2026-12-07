@@ -386,7 +386,7 @@ def hlsl_all : HLSLBuiltin<"all"> {
 \fn bool all(T x)
 \brief Returns True if all components of the \a x parameter are non-zero;
 otherwise, false.
-\param x The input value.
+\param x The input scalar, vector, or matrix.
 }];
   let ParamNames = ["V"];
   let Body = "return V != 0;";
@@ -396,7 +396,7 @@ otherwise, false.
   let VaryingScalar = 1;
 }
 
-def hlsl_all_vector : HLSLBuiltin<"all"> {
+def hlsl_all_aggregate : HLSLBuiltin<"all"> {
   let ParamNames = ["V"];
   let DetailFunc = "all_impl";
   let Args = [Varying];
@@ -404,6 +404,7 @@ def hlsl_all_vector : HLSLBuiltin<"all"> {
   let VaryingTypes = AllTypesWithBool;
   let VaryingVecSizes = [2, 3, 4];
   let VaryingLongVector = 1;
+  let VaryingMatDims = AllMatDims;
 }
 
 // Returns the boolean AND of two boolean scalars, vectors, or matrices.
@@ -414,6 +415,7 @@ def hlsl_and : HLSLTwoArgBuiltin<"and", "__builtin_hlsl_and"> {
 produces a bool vector or matrix output.
 }];
   let VaryingTypes = [BoolTy];
+  let VaryingLongVector = 1;
 }
 
 // Returns True if any components of the x parameter are non-zero;
@@ -423,7 +425,7 @@ def hlsl_any : HLSLBuiltin<"any"> {
 \fn bool any(T x)
 \brief Returns True if any components of the \a x parameter are non-zero;
 otherwise, false.
-\param x The input value.
+\param x The input scalar, vector, or matrix.
 }];
   let ParamNames = ["V"];
   let Body = "return V != 0;";
@@ -433,7 +435,7 @@ otherwise, false.
   let VaryingScalar = 1;
 }
 
-def hlsl_any_vector : HLSLBuiltin<"any"> {
+def hlsl_any_aggregate : HLSLBuiltin<"any"> {
   let ParamNames = ["V"];
   let DetailFunc = "any_impl";
   let Args = [Varying];
@@ -441,6 +443,7 @@ def hlsl_any_vector : HLSLBuiltin<"any"> {
   let VaryingTypes = AllTypesWithBool;
   let VaryingVecSizes = [2, 3, 4];
   let VaryingLongVector = 1;
+  let VaryingMatDims = AllMatDims;
 }
 
 // Reinterprets a cast value (two 32-bit values) into a double.
@@ -536,7 +539,6 @@ However for values of NaN, the results are undefined.
 }];
   let VaryingTypes = AllNumericTypes;
   let VaryingLongVector = 1;
-  let VaryingMatDims = [];
 }
 
 // Discards the current pixel if the specified value is less than zero.
@@ -1004,7 +1006,7 @@ parameter.
   let VaryingScalar = 1;
   let VaryingVecSizes = [2, 3, 4];
   let VaryingLongVector = 1;
-  let VaryingMatDims = [];
+  let VaryingMatDims = AllMatDims;
 }
 
 // Returns the fractional (or decimal) part of x.
@@ -1191,7 +1193,7 @@ This function uses the following formula: X * 2^Exp
   let VaryingScalar = 1;
   let VaryingVecSizes = [2, 3, 4];
   let VaryingLongVector = 1;
-  let VaryingMatDims = [];
+  let VaryingMatDims = AllMatDims;
 }
 
 // Returns the length of the specified floating-point vector.
@@ -1232,7 +1234,6 @@ can equivalently be written as x + s(y-x).
   let ParamNames = ["x", "y", "s"];
   let VaryingTypes = [HalfTy, FloatTy];
   let VaryingLongVector = 1;
-  let VaryingMatDims = [];
 }
 
 def hlsl_lit_float : HLSLBuiltin<"lit"> {
@@ -1314,7 +1315,6 @@ def hlsl_mad : HLSLThreeArgBuiltin<"mad", "__builtin_hlsl_mad"> {
 \param B The second addition value.
 }];
   let VaryingTypes = AllNumericTypes;
-  let VaryingMatDims = [];
    let VaryingLongVector = 1;
 }
 
@@ -1383,6 +1383,7 @@ def hlsl_or : HLSLTwoArgBuiltin<"or", "__builtin_hlsl_or"> {
  produces a bool vector or matrix output.
 }];
   let VaryingTypes = [BoolTy];
+  let VaryingLongVector = 1;
 }
 
 // Returns the value Val, raised to the power Pow.
@@ -1405,7 +1406,7 @@ def hlsl_quad_all : HLSLBuiltin<"QuadAll", "__builtin_hlsl_quad_all"> {
   let Args = [BoolTy];
   let ReturnType = BoolTy;
   let IsConvergent = 1;
-  let Availability = SM6_7;
+  let Availability = SM6_0;
 }
 
 // Reads the value from the lane across the X axis of the quad.
@@ -1599,7 +1600,6 @@ def hlsl_sign : HLSLOneArgBuiltin<"sign", "__builtin_hlsl_elementwise_sign"> {
   let ReturnType = VaryingShape<IntTy>;
   let VaryingTypes = AllNumericTypes;
   let VaryingLongVector = 1;
-  let VaryingMatDims = [];
 }
 
 // Returns the sine of the input value, Val.
@@ -1641,7 +1641,6 @@ between 0 and 1.
   let ParamNames = ["Min", "Max", "X"];
   let VaryingTypes = [HalfTy, FloatTy];
   let VaryingLongVector = 1;
-  let VaryingMatDims = [];
 }
 
 // Returns the square root of the input value, Val.

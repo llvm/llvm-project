@@ -48,9 +48,109 @@ static RT_API_ATTRS bool CheckCompleteListDirectedField(
   return true;
 }
 
+enum class BOZChar { Digit, Skip, End, Bad };
+
+// Classifies a character of a B/O/Z input field after the leading zeroes;
+// for a digit, also returns its value.
+template <int LOG2_BASE>
+static RT_API_ATTRS BOZChar ClassifyBOZChar(
+    char32_t ch, const DataEdit &edit, int &digit) {
+  if (ch == ' ' || ch == '\t') {
+    if (edit.modes.editingFlags & blankZero) {
+      ch = '0'; // BZ mode - treat blank as if it were zero
+    } else {
+      return BOZChar::Skip;
+    }
+  }
+  if (ch >= '0' && ch <= '1') {
+    digit = ch - '0';
+  } else if (LOG2_BASE >= 3 && ch >= '2' && ch <= '7') {
+    digit = ch - '0';
+  } else if (LOG2_BASE >= 4 && ch >= '8' && ch <= '9') {
+    digit = ch - '0';
+  } else if (LOG2_BASE >= 4 && ch >= 'A' && ch <= 'F') {
+    digit = ch + 10 - 'A';
+  } else if (LOG2_BASE >= 4 && ch >= 'a' && ch <= 'f') {
+    digit = ch + 10 - 'a';
+  } else if (ch == edit.modes.GetSeparatorChar()) {
+    return BOZChar::End; // end non-list-directed field early
+  } else {
+    return BOZChar::Bad;
+  }
+  return BOZChar::Digit;
+}
+
+// Counts a digit and the significant bits of the digits so far.
+template <int LOG2_BASE>
+static RT_API_ATTRS void CountBOZDigit(
+    int digit, int &digits, int &significantBits) {
+  if (digits++ == 0) {
+    significantBits = digit >= 8 ? 4 : digit >= 4 ? 3 : digit >= 2 ? 2 : 1;
+  } else {
+    significantBits += LOG2_BASE;
+  }
+}
+
+static RT_API_ATTRS void SignalBadBOZChar(IoStatementState &io, char32_t ch) {
+  io.GetIoErrorHandler().SignalError(
+      "Bad character '%lc' in B/O/Z input field", ch);
+}
+
+// Single-pass B/O/Z input into a target of at most 8 bytes, accumulating
+// the value in a 64-bit integer.  The field must be buffered: NextInField()
+// counts characters for SIZE= only through a buffered FastAsciiField.
+template <int LOG2_BASE>
+static RT_API_ATTRS bool EditSmallBOZInput(IoStatementState &io,
+    const DataEdit &edit, void *n, std::size_t bytes,
+    IoStatementState::FastAsciiField &fastField) {
+  // Skip leading white space & zeroes
+  common::optional<int> remaining{io.CueUpInput(edit, &fastField)};
+  common::optional<char32_t> next{io.NextInField(remaining, edit, &fastField)};
+  while (next && *next == '0') {
+    next = io.NextInField(remaining, edit, &fastField);
+  }
+  int digits{0};
+  int significantBits{0};
+  std::uint64_t value{0};
+  for (; next; next = io.NextInField(remaining, edit, &fastField)) {
+    int digit{0};
+    BOZChar kind{ClassifyBOZChar<LOG2_BASE>(*next, edit, digit)};
+    if (kind == BOZChar::Skip) {
+      continue;
+    } else if (kind == BOZChar::End) {
+      break;
+    } else if (kind == BOZChar::Bad) {
+      io.GotChar(fastField.got());
+      SignalBadBOZChar(io, *next);
+      return false;
+    }
+    CountBOZDigit<LOG2_BASE>(digit, digits, significantBits);
+    value = (value << LOG2_BASE) | static_cast<std::uint64_t>(digit);
+  }
+  io.GotChar(fastField.got());
+  if (static_cast<std::size_t>(significantBits) > 8 * bytes) {
+    io.GetIoErrorHandler().SignalError(IostatBOZInputOverflow,
+        "B/O/Z input of %d digits overflows %zd-byte variable", digits, bytes);
+    return false;
+  }
+  if (isHostLittleEndian) {
+    runtime::memcpy(n, &value, bytes);
+  } else {
+    runtime::memcpy(n,
+        reinterpret_cast<const char *>(&value) + sizeof value - bytes, bytes);
+  }
+  return CheckCompleteListDirectedField(io, edit);
+}
+
 template <int LOG2_BASE>
 static RT_API_ATTRS bool EditBOZInput(
     IoStatementState &io, const DataEdit &edit, void *n, std::size_t bytes) {
+  if (bytes <= sizeof(std::uint64_t)) {
+    if (auto fastField{io.GetUpcomingFastAsciiField()};
+        !fastField.MustUseSlowPath()) {
+      return EditSmallBOZInput<LOG2_BASE>(io, edit, n, bytes, fastField);
+    }
+  }
   // Skip leading white space & zeroes
   common::optional<int> remaining{io.CueUpInput(edit)};
   const ConnectionState &connection{io.GetConnectionState()};
@@ -66,41 +166,18 @@ static RT_API_ATTRS bool EditBOZInput(
   // Count significant digits after any leading white space & zeroes
   int digits{0};
   int significantBits{0};
-  char32_t comma{edit.modes.GetSeparatorChar()};
   for (; next; next = io.NextInField(remaining, edit)) {
-    char32_t ch{*next};
-    if (ch == ' ' || ch == '\t') {
-      if (edit.modes.editingFlags & blankZero) {
-        ch = '0'; // BZ mode - treat blank as if it were zero
-      } else {
-        continue;
-      }
-    }
-    if (ch >= '0' && ch <= '1') {
-    } else if (LOG2_BASE >= 3 && ch >= '2' && ch <= '7') {
-    } else if (LOG2_BASE >= 4 && ch >= '8' && ch <= '9') {
-    } else if (LOG2_BASE >= 4 && ch >= 'A' && ch <= 'F') {
-    } else if (LOG2_BASE >= 4 && ch >= 'a' && ch <= 'f') {
-    } else if (ch == comma) {
-      break; // end non-list-directed field early
-    } else {
-      io.GetIoErrorHandler().SignalError(
-          "Bad character '%lc' in B/O/Z input field", ch);
+    int digit{0};
+    BOZChar kind{ClassifyBOZChar<LOG2_BASE>(*next, edit, digit)};
+    if (kind == BOZChar::Skip) {
+      continue;
+    } else if (kind == BOZChar::End) {
+      break;
+    } else if (kind == BOZChar::Bad) {
+      SignalBadBOZChar(io, *next);
       return false;
     }
-    if (digits++ == 0) {
-      if (ch >= '0' && ch <= '1') {
-        significantBits = 1;
-      } else if (ch >= '2' && ch <= '3') {
-        significantBits = 2;
-      } else if (ch >= '4' && ch <= '7') {
-        significantBits = 3;
-      } else {
-        significantBits = 4;
-      }
-    } else {
-      significantBits += LOG2_BASE;
-    }
+    CountBOZDigit<LOG2_BASE>(digit, digits, significantBits);
   }
   auto significantBytes{static_cast<std::size_t>(significantBits + 7) / 8};
   if (significantBytes > bytes) {
@@ -109,6 +186,7 @@ static RT_API_ATTRS bool EditBOZInput(
     return false;
   }
   // Reset to start of significant digits
+  auto fieldEnd{connection.positionInRecord - leftTabLimit};
   io.HandleAbsolutePosition(start);
   remaining.reset();
   // Make a second pass now that the digit count is known
@@ -151,6 +229,17 @@ static RT_API_ATTRS bool EditBOZInput(
     *data |= digit << shift;
     shift -= LOG2_BASE;
   }
+  // The second pass re-read characters already counted for SIZE=.  The
+  // distance it moved is exactly what it added, because the slow
+  // NextInField() path calls GotChar() once for each byte it moves past,
+  // while a padding blank at the end of the record neither moves nor counts.
+  // If the second pass is changed to read through a FastAsciiField, it should
+  // re-scan the digits without counting them instead of keeping this
+  // subtraction.
+  io.GotChar(
+      -static_cast<int>(connection.positionInRecord - leftTabLimit - start));
+  // Resume after the whole field, including any trailing blanks or separator.
+  io.HandleAbsolutePosition(fieldEnd);
   return CheckCompleteListDirectedField(io, edit);
 }
 
