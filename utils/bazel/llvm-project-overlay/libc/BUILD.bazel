@@ -1643,6 +1643,11 @@ alias(
 )
 
 alias(
+    name = "sethostname",
+    actual = "//libc/src/unistd:sethostname",
+)
+
+alias(
     name = "getpagesize",
     actual = "//libc/src/unistd:getpagesize",
 )

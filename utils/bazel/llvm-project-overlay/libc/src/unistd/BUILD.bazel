@@ -252,6 +252,24 @@ libc_function(
 )
 
 libc_function(
+    name = "sethostname",
+    srcs = ["linux/sethostname.cpp"],
+    hdrs = ["sethostname.h"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//libc/hdr/types:size_t",
+        "//libc/src/__support:common",
+        "//libc/src/__support:libc_errno",
+        "//libc/src/__support/OSUtil:syscall",
+        "//libc/src/__support/macros:config",
+        "//libc/src/errno",
+    ],
+)
+
+libc_function(
     name = "getpagesize",
     srcs = ["linux/getpagesize.cpp"],
     hdrs = ["getpagesize.h"],
