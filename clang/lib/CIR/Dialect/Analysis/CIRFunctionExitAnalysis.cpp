@@ -787,7 +787,7 @@ cir::analyzeFunctionExits(mlir::ModuleOp module) {
   llvm::SmallVector<FunctionExitResult> results;
   for (FuncOp func : module.getOps<FuncOp>())
     if (!func.getBody().empty())
-      results.push_back({func});
+      results.emplace_back().func = func;
 
   // Waking the thread pool costs about as much as analyzing a thousand
   // functions, so smaller modules stay on this thread. Otherwise each task
