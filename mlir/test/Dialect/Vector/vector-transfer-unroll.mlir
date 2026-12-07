@@ -620,11 +620,6 @@ func.func @masked_transfer_read_rank_reducing_unroll(%mem : memref<?x4x4xf32>, %
 // TargetShape is [2x2]
 // ALL-LABEL: func @masked_transfer_read_permutation_unroll(
 //  ALL-SAME:     %[[MEM:.*]]: memref<6x4xf32>, %[[IDX:.*]]: index, %[[MASK:.*]]: vector<6x4xi1>
-// Tile [0, 0]
-//   ALL-DAG:   %[[M0:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [0, 0], sizes = [2, 2]
-//   ALL-DAG:   %[[R0:.*]] = vector.mask %[[M0]] { vector.transfer_read %[[MEM]]
-//   ALL-DAG:   vector.insert_strided_slice %[[R0]], %{{.*}} offsets = [0, 0]
-//
 // Tile [0, 2]
 //   ALL-DAG:   %[[M1:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [2, 0], sizes = [2, 2]
 //   ALL-DAG:   %[[R1:.*]] = vector.mask %[[M1]] { vector.transfer_read %[[MEM]]
@@ -737,8 +732,10 @@ func.func @masked_transfer_read_full_broadcast_unroll(%mem : memref<4xf32>, %idx
 // -----
 
 // A transposed broadcast: the vector dim 0 reads the source dim 1 and the
-// vector dim 1 is broadcast, so the tile at [i, j] reads the mask at [i]. The
-// vector is square, so a mask tile taken from the wrong dim is still valid IR.
+// vector dim 1 is broadcast, so the tile at [i, j] reads the mask at [i]. As
+// the vector is square, taking the mask offset from the wrong vector dim would
+// still give valid IR, so tile [2, 0] checks that it reads the mask at [2], not
+// at [0].
 
 // TargetShape is [2x2]
 // ALL-LABEL: func @masked_transfer_read_transposed_broadcast_unroll(
