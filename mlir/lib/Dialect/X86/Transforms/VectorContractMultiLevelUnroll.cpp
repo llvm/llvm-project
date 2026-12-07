@@ -69,11 +69,13 @@ struct MLUCandidate {
   scf::ForOp slicedAccLoop;
   scf::ForOp slicedInnerAccLoop;
 
-  // An optional epilogue sequence, i.e. a single-user chain of
-  // "fusable" operations (cf. `isFusable` below).
+  // An optional epilogue sequence, i.e. a single-user chain of operations that
+  // we can safely reconstruct with the native accumulator shape inside the loop
+  // nest. The original ops will be deleted.
   SmallVector<Operation *> epilogueOps;
 
-  // The final accumulator write, if it can be fused into the loop nest.
+  // Track the original accumulator write to mark it for deletion if it can be
+  // fused into the loop nest.
   vector::TransferWriteOp accWrite;
 };
 
@@ -136,13 +138,14 @@ static bool noMemoryEffectsBetween(Operation *start, Operation *end) {
   return true;
 }
 
-// Unary, vector-typed, pure and scalarizable operation.
+// An operation can be fused into the loop nest if it is free of side-effects
+// and its semantics allow it to be reconstructed with a smaller shape. The
+// unary op restriction is an implementation limitation that could be relaxed in
+// the future.
 static bool isFusable(Operation *op) {
   return op->getNumOperands() == 1 && op->getNumResults() == 1 &&
-         isa<VectorType>(op->getOperand(0).getType()) &&
-         isMemoryEffectFree(op) &&
-         op->hasTrait<OpTrait::AlwaysSpeculatableImplTrait>() &&
-         op->hasTrait<OpTrait::Scalarizable>();
+         isa<VectorType>(op->getOperand(0).getType()) && isPure(op) &&
+         OpTrait::hasElementwiseMappableTraits(op);
 }
 
 // Create a rank-reducing subview of a memref that matches the target vector
@@ -697,8 +700,7 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
   // from a temporary buffer after the loop nest. The buffer for the initial
   // value can only be reused if types match (e.g. they wouldn't if the epilogue
   // contains a type conversion).
-  VectorType accResType = dyn_cast<VectorType>(accRes.getType());
-  assert(accResType && "Expected accRes to have a vector type");
+  VectorType accResType = cast<VectorType>(accRes.getType());
   auto accBufferType =
       MemRefType::get(accResType.getShape(), accResType.getElementType());
   if (!candidate.accIsZeroInit &&
@@ -880,8 +882,7 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
       mapping.map(candidate.accLoop->getResult(0), slice);
       for (Operation *epiOp : candidate.epilogueOps) {
         assert(isFusable(epiOp) && "Cannot shrink a non-fusable op");
-        auto epiType = dyn_cast<VectorType>(epiOp->getResult(0).getType());
-        assert(epiType && "Fusable implies vector-typed result");
+        auto epiType = cast<VectorType>(epiOp->getResult(0).getType());
         Type newType =
             VectorType::get(accNativeShape, epiType.getElementType());
         Operation::CloneOptions opts;
