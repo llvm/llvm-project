@@ -131,11 +131,9 @@ TEST(MLGOUtilsTest, CreateReleaseModeModelRunnerModelSelection) {
       case TestModelChoice::Default:
         return nullptr;
       case TestModelChoice::Model1:
-        return EmitCModelRunner<MockEmitCModel1>::createAndEnsureValid(C,
-                                                                       Specs);
+        return std::make_unique<EmitCModelRunner<MockEmitCModel1>>(C, Specs);
       case TestModelChoice::Model2:
-        return EmitCModelRunner<MockEmitCModel2>::createAndEnsureValid(C,
-                                                                       Specs);
+        return std::make_unique<EmitCModelRunner<MockEmitCModel2>>(C, Specs);
       }
       llvm_unreachable("unknown model choice");
     };

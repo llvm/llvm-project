@@ -1087,7 +1087,7 @@ def checkForkVForkSupport():
     from lldbsuite.test import lldbplatformutil
 
     platform = lldbplatformutil.getPlatform()
-    if platform not in ["freebsd", "linux", "netbsd"]:
+    if platform not in ["freebsd", "linux", "netbsd", "openbsd"]:
         configuration.skip_categories.append("fork")
 
 

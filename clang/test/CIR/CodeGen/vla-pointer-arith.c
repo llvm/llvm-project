@@ -66,6 +66,15 @@ void *test_vla_ptr_sub(unsigned long n, int (*p)[n], unsigned i) {
   return p -= i;
 }
 
+// CIR-LABEL: @test_vla_ptr_sub(
+// CIR:         %[[WIDTH:.*]] = cir.load{{.*}} !cir.ptr<!u64i>, !u64i
+// CIR:         %[[I:.*]] = cir.load{{.*}} !cir.ptr<!u32i>, !u32i
+// CIR:         %[[EXT:.*]] = cir.cast integral %[[I]] : !u32i -> !s64i
+// CIR-NEXT:    %[[NEG:.*]] = cir.minus %[[EXT]] : !s64i
+// CIR-NEXT:    %[[OFFSET:.*]] = cir.cast integral %[[NEG]] : !s64i -> !u64i
+// CIR-NEXT:    %[[SCALED:.*]] = cir.mul nsw %[[OFFSET]], %[[WIDTH]] : !u64i
+// CIR-NEXT:    cir.ptr_stride inbounds %{{.*}}, %[[SCALED]] : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+
 // LLVM-LABEL: @test_vla_ptr_sub
 // LLVM:         %[[EXT:.*]] = zext i32 %{{.*}} to i64
 // LLVM:         %[[NEG:.*]] = sub i64 0, %[[EXT]]

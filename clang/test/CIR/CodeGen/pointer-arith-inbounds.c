@@ -85,6 +85,11 @@ int *sub_unsigned(int *p, unsigned u) { return p - u; }
 
 int *add_negated_unsigned(int *p, unsigned u) { return p + (-u); }
 
+// CIR-LABEL: cir.func {{.*}} @add_negated_unsigned(
+// CIR:         %[[U:.*]] = cir.load{{.*}} : !cir.ptr<!u32i>, !u32i
+// CIR-NEXT:    %[[NEG:.*]] = cir.minus %[[U]] : !u32i
+// CIR-NEXT:    cir.ptr_stride inbounds nuw %{{.*}}, %[[NEG]] : (!cir.ptr<!s32i>, !u32i) -> !cir.ptr<!s32i>
+
 // LLVM-LABEL: define dso_local ptr @add_negated_unsigned(
 // LLVM:         %[[NEG:.*]] = sub i32 0, %{{.*}}
 // LLVM:         %[[EXT:.*]] = zext i32 %[[NEG]] to i64
@@ -93,9 +98,16 @@ int *add_negated_unsigned(int *p, unsigned u) { return p + (-u); }
 typedef int int_as270 __attribute__((address_space(270)));
 int_as270 *sub_as270(int_as270 *p, unsigned long u) { return p - u; }
 
+// CIR-LABEL: cir.func {{.*}} @sub_as270(
+// CIR:         %[[U:.*]] = cir.load{{.*}} : !cir.ptr<!u64i>, !u64i
+// CIR-NEXT:    %[[INDEX:.*]] = cir.cast integral %[[U]] : !u64i -> !s32i
+// CIR-NEXT:    %[[NEG:.*]] = cir.minus %[[INDEX]] : !s32i
+// CIR-NEXT:    cir.ptr_stride inbounds %{{.*}}, %[[NEG]] : (!cir.ptr<!s32i, target_address_space(270)>, !s32i) -> !cir.ptr<!s32i, target_address_space(270)>
+
 // LLVM-LABEL: define dso_local ptr addrspace(270) @sub_as270(
-// LLVM:         %[[INDEX:.*]] = trunc i64 %{{.*}} to i32
-// LLVM:         %[[NEG:.*]] = sub i32 0, %[[INDEX]]
+// LLVM:         %[[U:.*]] = load i64, ptr
+// LLVM-NEXT:    %[[INDEX:.*]] = trunc i64 %[[U]] to i32
+// LLVM-NEXT:    %[[NEG:.*]] = sub i32 0, %[[INDEX]]
 // LLVM:         getelementptr inbounds i32, ptr addrspace(270) %{{.*}}, i32 %[[NEG]]
 
 int *pre_inc(int *p) { return ++p; }

@@ -19,6 +19,7 @@
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Verifier.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
 
 using namespace mlir;
@@ -261,6 +262,13 @@ LogicalResult MmaSyncOp::verify() {
                          getTf32Enabled().value_or(false));
 }
 
+Speculation::Speculatability MmaSyncOp::getSpeculatability() {
+  // A warp-level MMA requires all threads of the warp to execute it together;
+  // speculating it across control flow can change the set of active threads
+  // and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // NVGPU_MmaSparseSyncOp
 //===----------------------------------------------------------------------===//
@@ -283,6 +291,12 @@ LogicalResult MmaSparseSyncOp::verify() {
   return verifyMmaSyncOp(this->getOperation(), getMatrixA(), getMatrixB(),
                          getMatrixC(), getMmaShapeAsArray(),
                          getTf32Enabled().value_or(false), true);
+}
+
+Speculation::Speculatability MmaSparseSyncOp::getSpeculatability() {
+  // A sparse warp-level MMA has the same convergence requirements as the dense
+  // variant above.
+  return Speculation::NotSpeculatable;
 }
 
 //===----------------------------------------------------------------------===//

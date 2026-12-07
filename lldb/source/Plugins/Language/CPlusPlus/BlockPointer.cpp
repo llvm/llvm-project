@@ -123,7 +123,7 @@ public:
     }
 
     ValueObjectSP child_sp(struct_sp->GetSyntheticChildAtOffset(
-        child.byte_offset, child.type, true, ConstString(child.name)));
+        child.byte_offset, child.type, true, child.name));
 
     return child_sp;
   }

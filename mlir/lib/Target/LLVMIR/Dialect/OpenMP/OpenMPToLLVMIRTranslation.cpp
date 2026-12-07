@@ -27,6 +27,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPIRBuilder.h"
 #include "llvm/IR/Constants.h"
@@ -11000,6 +11001,9 @@ static llvm::Function *getOmpTargetAlloc(llvm::IRBuilderBase &builder,
       llvm::FunctionType::get(returnType, {i64Ty, i32Ty}, false);
   llvm::Function *func = cast<llvm::Function>(
       llvmModule->getOrInsertFunction("omp_target_alloc", fnType).getCallee());
+  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
+          llvmModule->getTargetTriple()))
+    func->addParamAttr(1, ak);
   return func;
 }
 
@@ -11201,6 +11205,9 @@ static llvm::Function *getOmpTargetFree(llvm::IRBuilderBase &builder,
       llvm::FunctionType::get(voidTy, {ptrTy, i32Ty}, false);
   llvm::Function *func = dyn_cast<llvm::Function>(
       llvmModule->getOrInsertFunction("omp_target_free", fnType).getCallee());
+  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
+          llvmModule->getTargetTriple()))
+    func->addParamAttr(1, ak);
   return func;
 }
 
