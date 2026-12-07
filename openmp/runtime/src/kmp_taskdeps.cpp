@@ -690,6 +690,57 @@ static bool __kmp_filter_aliased_deps(kmp_int32 ndeps,
 }
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
+void *kmp_taskgraph_region::operator new(size_t size, kmp_info_t *thread) {
+  return __kmp_fast_allocate(thread, size);
+}
+
+void *kmp_taskgraph_region::operator new(size_t size, kmp_info_t *thread,
+                                         kmp_int32 num_nodes) {
+  // The children follow the region itself, which is already aligned for them.
+  size += num_nodes * sizeof(kmp_taskgraph_region_t *);
+  return __kmp_fast_allocate(thread, size);
+}
+
+kmp_taskgraph_region::kmp_taskgraph_region(
+    kmp_taskgraph_record_t *taskgraph, kmp_taskgraph_region_t **&alloc_chain,
+    kmp_taskgraph_node_t *node, kmp_taskgraph_region_t *parent) {
+  owner = taskgraph;
+  type = node ? TASKGRAPH_REGION_NODE : TASKGRAPH_REGION_WAIT;
+  task.node = node;
+  this->parent = parent;
+  *alloc_chain = this;
+  alloc_chain = &this->alloc_chain;
+}
+
+kmp_taskgraph_region::kmp_taskgraph_region(
+    kmp_taskgraph_record_t *taskgraph, kmp_taskgraph_region_t **&alloc_chain,
+    enum kmp_taskgraph_region_type type, kmp_int32 num_nodes,
+    kmp_taskgraph_region_t *parent) {
+  owner = taskgraph;
+  this->type = type;
+  inner.children = (kmp_taskgraph_region **)(this + 1); // trailing storage
+  inner.num_children = num_nodes;
+  this->parent = parent;
+  *alloc_chain = this;
+  alloc_chain = &this->alloc_chain;
+}
+
+[[maybe_unused]] static kmp_taskgraph_region_t *__kmp_taskgraph_region_alloc(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_node_t *node,
+    kmp_taskgraph_region_t *parent) {
+  return new (thread)
+      kmp_taskgraph_region_t(taskgraph, alloc_chain, node, parent);
+}
+
+static kmp_taskgraph_region_t *__kmp_taskgraph_region_alloc(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, enum kmp_taskgraph_region_type type,
+    kmp_int32 num_nodes, kmp_taskgraph_region_t *parent) {
+  return new (thread, num_nodes)
+      kmp_taskgraph_region_t(taskgraph, alloc_chain, type, num_nodes, parent);
+}
+
 static kmp_int32
 __kmp_taskgraph_topological_order(kmp_taskgraph_region_t *region,
                                   kmp_taskgraph_region_t **order_out,
@@ -715,6 +766,35 @@ __kmp_taskgraph_topological_order(kmp_taskgraph_region_t *region,
   return region->level;
 }
 
+static void
+__kmp_taskgraph_region_chain_clear_marks(kmp_taskgraph_region_t *region) {
+  for (; region; region = region->next)
+    region->mark = TASKGRAPH_UNMARKED;
+}
+
+static void
+__kmp_taskgraph_region_chain_prune(kmp_taskgraph_region_t **region_p) {
+  kmp_taskgraph_region_t *pruned_region = nullptr, *region = *region_p;
+  kmp_taskgraph_region_t **pruned_region_p = &pruned_region;
+
+  TGDBG("pruning worklist...\n");
+
+  // NOTE: Pruning and deletion look the same here with respect to the handling
+  // of the worklist, but deleted nodes are freed from the taskgraph structure
+  // during cleanup, whereas combined nodes are retained.
+  for (; region; region = region->next) {
+    if (region->mark == TASKGRAPH_COMBINED || region->mark == TASKGRAPH_DELETED)
+      *pruned_region_p = region->next;
+    else {
+      *pruned_region_p = region;
+      pruned_region_p = &region->next;
+    }
+  }
+
+  *pruned_region_p = nullptr;
+  *region_p = pruned_region;
+}
+
 static kmp_int32 __kmp_region_deplist_len(kmp_taskgraph_region_dep_t *list) {
   kmp_int32 len = 0;
   for (; list; list = list->next)
@@ -731,12 +811,588 @@ static void __kmp_region_deplist_free(kmp_info_t *thread,
   }
 }
 
-/// Build the dependence graph of a recorded taskgraph, and mark the taskgraph
-/// ready.
+static void __kmp_region_dep_recycle(kmp_taskgraph_region_dep_t **recycled,
+                                     kmp_taskgraph_region_dep_t *dep) {
+  dep->next = *recycled;
+  *recycled = dep;
+}
+
+static void
+__kmp_region_deplist_recycle(kmp_taskgraph_region_dep_t **recycled,
+                             kmp_taskgraph_region_dep_t *list) {
+  while (list) {
+    kmp_taskgraph_region_dep_t *next = list->next;
+    __kmp_region_dep_recycle(recycled, list);
+    list = next;
+  }
+}
+
+// Release the dependency lists of every region in the finished region tree.
 //
-// Each recorded task or taskwait becomes a region, with a list of the regions
-// it depends on and a list of those that depend on it.  Nothing uses the graph
-// yet, so it is freed again once it has been built.
+// The direct children of an IRREDUCIBLE region keep their lists.  We release
+// those when we free the recorded taskgraph (in
+// __kmp_taskgraph_free_region_metadata).
+static void
+__kmp_taskgraph_free_built_region_deps(kmp_info_t *thread,
+                                       kmp_taskgraph_region_t *region) {
+  if (!region->parent || region->parent->type != TASKGRAPH_REGION_IRREDUCIBLE) {
+    __kmp_region_deplist_free(thread, region->predecessors);
+    __kmp_region_deplist_free(thread, region->successors);
+    region->predecessors = nullptr;
+    region->successors = nullptr;
+  }
+  switch (region->type) {
+  case TASKGRAPH_REGION_PARALLEL:
+  case TASKGRAPH_REGION_SEQUENTIAL:
+  case TASKGRAPH_REGION_IRREDUCIBLE:
+    for (kmp_int32 k = 0; k < region->inner.num_children; k++)
+      __kmp_taskgraph_free_built_region_deps(thread, region->inner.children[k]);
+    break;
+  default:
+    break;
+  }
+}
+
+static bool __kmp_taskgraph_collapse_sequence(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t **region_p,
+    kmp_taskgraph_region_t *parent, kmp_int32 &stamp) {
+  kmp_taskgraph_region_t *region = *region_p;
+  kmp_taskgraph_region_t *chain_start = region;
+  kmp_taskgraph_region_t *chain_end = region;
+  kmp_int32 chain_len = 1;
+
+  if (region->type == TASKGRAPH_REGION_ENTRY)
+    return false;
+
+  while (__kmp_region_deplist_len(chain_end->successors) == 1) {
+    kmp_taskgraph_region_t *past_end = chain_end->successors->region;
+    if (__kmp_region_deplist_len(past_end->predecessors) == 1) {
+      if (past_end->type == TASKGRAPH_REGION_EXIT)
+        break;
+      else {
+        chain_end = past_end;
+        ++chain_len;
+      }
+    } else
+      break;
+  }
+
+  if (chain_len <= 1)
+    return false;
+
+  auto *seq_region = __kmp_taskgraph_region_alloc(
+      thread, taskgraph, alloc_chain, TASKGRAPH_REGION_SEQUENTIAL, chain_len,
+      parent);
+  TGDBG("allocated new seq region: %p (length %d)\n", seq_region, chain_len);
+  kmp_taskgraph_region_t **worklist_p = region_p;
+  *worklist_p = seq_region;
+  seq_region->next = chain_start->next;
+  kmp_int32 level = -1;
+  for (kmp_int32 i = 0; i < chain_len; i++) {
+    seq_region->inner.children[i] = chain_start;
+    TGDBG("mark node %p as combined\n", chain_start);
+    chain_start->mark = TASKGRAPH_COMBINED;
+    chain_start->timestamp = stamp;
+    chain_start->parent = seq_region;
+    // The level of the sequence is the level of the first node.
+    if (level == -1)
+      level = chain_start->level;
+
+    if (i < chain_len - 1) {
+      chain_start = chain_start->successors->region;
+    }
+  }
+
+  seq_region->level = level;
+  seq_region->predecessors = seq_region->inner.children[0]->predecessors;
+  seq_region->successors =
+      seq_region->inner.children[chain_len - 1]->successors;
+  seq_region->inner.children[0]->predecessors = nullptr;
+  seq_region->inner.children[chain_len - 1]->successors = nullptr;
+
+  // Update predecessors to point to new seq region.
+  for (kmp_taskgraph_region_dep_t *pred = seq_region->predecessors; pred;
+       pred = pred->next) {
+    for (kmp_taskgraph_region_dep_t *succ = pred->region->successors; succ;
+         succ = succ->next) {
+      if (succ->region == seq_region->inner.children[0]) {
+        succ->region = seq_region;
+      }
+    }
+  }
+
+  // Update successors to point back to new seq region.
+  for (kmp_taskgraph_region_dep_t *succ = seq_region->successors; succ;
+       succ = succ->next) {
+    for (kmp_taskgraph_region_dep_t *pred = succ->region->predecessors; pred;
+         pred = pred->next) {
+      if (pred->region == seq_region->inner.children[chain_len - 1]) {
+        pred->region = seq_region;
+      }
+    }
+  }
+
+  return true;
+}
+
+static const char *
+__kmp_taskgraph_region_type_name(kmp_taskgraph_region_type type);
+
+#if defined(DEBUG_TASKGRAPH) && defined(CHECK_WORKLIST)
+
+static void __kmp_taskgraph_region_gather_deps(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t *region, kmp_taskgraph_region_dep_t **deplist,
+    bool &ok) {
+  for (kmp_taskgraph_region_dep_t *dep = *deplist; dep; dep = dep->next) {
+    if (dep->region == region)
+      return;
+  }
+
+  *deplist = __kmp_region_deplist_add(thread, &taskgraph->recycled_deps, region,
+                                      *deplist);
+
+  for (kmp_taskgraph_region_dep_t *pred = region->predecessors; pred;
+       pred = pred->next) {
+    if (pred->region->mark == TASKGRAPH_DELETED) {
+      fprintf(stderr, "*** Region %p's predecessor %p is a deleted node\n",
+              region, pred->region);
+      ok = false;
+    }
+    __kmp_taskgraph_region_gather_deps(thread, taskgraph, pred->region, deplist,
+                                       ok);
+  }
+
+  for (kmp_taskgraph_region_dep_t *succ = region->successors; succ;
+       succ = succ->next) {
+    if (succ->region->mark == TASKGRAPH_DELETED) {
+      fprintf(stderr, "*** Region %p's successor %p is a deleted node\n",
+              region, succ->region);
+      ok = false;
+    }
+    __kmp_taskgraph_region_gather_deps(thread, taskgraph, succ->region, deplist,
+                                       ok);
+  }
+}
+
+static bool __kmp_taskgraph_region_worklist_check(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t *region, const char *where) {
+  kmp_taskgraph_region_dep_t *collected_nodes = nullptr;
+  bool ok = true;
+  __kmp_taskgraph_region_gather_deps(thread, taskgraph, region,
+                                     &collected_nodes, ok);
+
+  // Check all collected nodes are in the region's worklist.
+  for (kmp_taskgraph_region_dep_t *cn = collected_nodes; cn; cn = cn->next) {
+    bool in_list = false;
+    for (kmp_taskgraph_region_t *r = region; r; r = r->next) {
+      if (r == cn->region) {
+        in_list = true;
+        break;
+      }
+    }
+    if (!in_list) {
+      fprintf(stderr,
+              "*** Region %p is in dependency graph but not worklist (%s)\n",
+              cn->region, where);
+      ok = false;
+    }
+  }
+
+  for (kmp_taskgraph_region_t *r = region; r; r = r->next) {
+    bool in_list = false;
+    for (kmp_taskgraph_region_dep_t *cn = collected_nodes; cn; cn = cn->next) {
+      if (r == cn->region) {
+        in_list = true;
+        break;
+      }
+    }
+    if (!in_list) {
+      fprintf(stderr,
+              "*** Region %p is in worklist but not dependency graph (%s)\n", r,
+              where);
+      ok = false;
+    }
+  }
+
+  __kmp_region_deplist_recycle(&taskgraph->recycled_deps, collected_nodes);
+
+  return ok;
+}
+#else
+static bool __kmp_taskgraph_region_worklist_check(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t *region, const char *where) {
+  return true;
+}
+#endif
+
+[[maybe_unused]] static void
+__kmp_taskgraph_region_dot(kmp_taskgraph_region_t *region, const char *name) {
+  fprintf(stderr, "digraph %s {\n", name);
+  for (kmp_taskgraph_region_t *r = region; r; r = r->next) {
+    if (r->mark == TASKGRAPH_DELETED) {
+      fprintf(stderr, "\"%p\" [shape=box, label=\"%p(%s) (deleted)\"]\n", r, r,
+              __kmp_taskgraph_region_type_name(r->type));
+    } else if (r->level == -1) {
+      fprintf(stderr, "\"%p\" [shape=box, label=\"%p(%s) (new)\"]\n", r, r,
+              __kmp_taskgraph_region_type_name(r->type));
+    } else {
+      fprintf(stderr, "\"%p\" [shape=box, label=\"%p(%s)\"]\n", r, r,
+              __kmp_taskgraph_region_type_name(r->type));
+    }
+    for (kmp_taskgraph_region_dep_t *succ = r->successors; succ;
+         succ = succ->next) {
+      fprintf(stderr, "  \"%p\" -> \"%p\" [color=green]\n", r, succ->region);
+    }
+    for (kmp_taskgraph_region_dep_t *pred = r->predecessors; pred;
+         pred = pred->next) {
+      fprintf(stderr, "  \"%p\" -> \"%p\" [color=red, constraint=false]\n", r,
+              pred->region);
+    }
+  }
+  fprintf(stderr, "}\n");
+}
+
+/// Wrap a single-entry / single-exit (SESE) irreducible region into one
+/// TASKGRAPH_REGION_IRREDUCIBLE region.
+//
+// `entryregion` and `exitregion`  are the SESE region's boundary
+// sentinels, and `members` (length `num_children`) are its interior nodes,
+// which we know at this point to be non-series/parallel reducible.  Because
+// the region is SESE, every edge into the interior comes through the entry and
+// every edge out of it leaves through the exit, so we can collapse the
+// interior into one node without disturbing anything outside the region.
+//
+// We collect the members as the children of one IRREDUCIBLE region and
+// *retain* their child<->child (intra-kernel) predecessor/successor edges --
+// those edges are the kernel's internal DAG.  Edges to the entry/exit
+// sentinels are dropped from the children and replaced by a single
+// entry -> irreducible -> exit bracket, so the surrounding graph becomes
+// trivially series-parallel around the kernel and the build loop makes
+// progress.
+
+static kmp_taskgraph_region_t *__kmp_taskgraph_carve_irreducible(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t *entryregion,
+    kmp_taskgraph_region_t *exitregion, kmp_taskgraph_region_t **members,
+    kmp_int32 num_children) {
+  auto *irr = __kmp_taskgraph_region_alloc(thread, taskgraph, alloc_chain,
+                                           TASKGRAPH_REGION_IRREDUCIBLE,
+                                           num_children, nullptr);
+
+  for (kmp_int32 c = 0; c < num_children; c++) {
+    kmp_taskgraph_region_t *r = members[c];
+    irr->inner.children[c] = r;
+    r->mark = TASKGRAPH_COMBINED;
+    r->parent = irr;
+    // We've clobbered level info already: this isn't valid now, so don't
+    // pretend it is.
+    r->level = -1;
+
+    // Drop the child's edges to the entry/exit sentinels; intra-kernel edges
+    // (to other children) are kept as the irreducible region's structure.
+    kmp_taskgraph_region_dep_t **predp = &r->predecessors;
+    while (*predp) {
+      if ((*predp)->region == entryregion) {
+        kmp_taskgraph_region_dep_t *dead = *predp;
+        *predp = dead->next;
+        __kmp_region_dep_recycle(&taskgraph->recycled_deps, dead);
+      } else {
+        predp = &(*predp)->next;
+      }
+    }
+    kmp_taskgraph_region_dep_t **succp = &r->successors;
+    while (*succp) {
+      if ((*succp)->region == exitregion) {
+        kmp_taskgraph_region_dep_t *dead = *succp;
+        *succp = dead->next;
+        __kmp_region_dep_recycle(&taskgraph->recycled_deps, dead);
+      } else {
+        succp = &(*succp)->next;
+      }
+    }
+  }
+  irr->level = -1;
+
+  // Bracket the kernel: entry -> irr -> exit (collapse the fan-in/out into a
+  // single edge each way).  Because the region is SESE, every successor of the
+  // entry leads into the interior and every predecessor of the exit comes from
+  // the interior, so replacing those lists wholesale is safe.
+  __kmp_region_deplist_recycle(&taskgraph->recycled_deps,
+                               entryregion->successors);
+  entryregion->successors =
+      __kmp_region_deplist_add(thread, &taskgraph->recycled_deps, irr, nullptr);
+  __kmp_region_deplist_recycle(&taskgraph->recycled_deps,
+                               exitregion->predecessors);
+  exitregion->predecessors =
+      __kmp_region_deplist_add(thread, &taskgraph->recycled_deps, irr, nullptr);
+  irr->predecessors = __kmp_region_deplist_add(
+      thread, &taskgraph->recycled_deps, entryregion, nullptr);
+  irr->successors = __kmp_region_deplist_add(thread, &taskgraph->recycled_deps,
+                                             exitregion, nullptr);
+
+  // Splice the irreducible region into the worklist right after the entry
+  // sentinel; the now-COMBINED children are pruned by the caller's next pass.
+  irr->next = entryregion->next;
+  entryregion->next = irr;
+  return irr;
+}
+
+/// Turn an irreducible taskgraph into a reducible taskgraph.
+//
+// The residual is not series-parallel (neither the series nor the parallel
+// collapse applies).  For now everything between the entry and the exit
+// becomes a single TASKGRAPH_REGION_IRREDUCIBLE node, which gives up whatever
+// reducible structure surrounds the irreducible part.  See the commentary on
+// __kmp_taskgraph_carve_irreducible.
+
+static bool __kmp_taskgraph_rewrite_irreducible(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t **region_p,
+    kmp_taskgraph_region_t *exitregion) {
+  kmp_taskgraph_region_t *entryregion = *region_p;
+
+  kmp_int32 worklist_length = 0;
+  for (kmp_taskgraph_region_t *r = entryregion; r; r = r->next) {
+    // Deleted regions stay deleted.  (We could actually remove these from
+    // the worklist here, I think.)
+    if (r->mark == TASKGRAPH_DELETED)
+      continue;
+    r->mark = TASKGRAPH_UNMARKED;
+    worklist_length++;
+  }
+
+#ifdef DEBUG_TASKGRAPH
+  TGDBG("worklist length: %d\n", worklist_length);
+
+  __kmp_taskgraph_region_dot(entryregion, "PredsAndSuccs");
+#endif
+
+  kmp_taskgraph_region_t **order =
+      (kmp_taskgraph_region_t **)__kmp_fast_allocate(
+          thread, worklist_length * sizeof(kmp_taskgraph_region_t *));
+  KMP_ASSERT(entryregion->type == TASKGRAPH_REGION_ENTRY);
+
+  // Wrap the whole region between the entry and the exit in a single
+  // IRREDUCIBLE region.  The build loop then finishes on its next pass.
+  kmp_int32 num_members = 0;
+  for (kmp_taskgraph_region_t *r = entryregion; r; r = r->next)
+    if (r->mark != TASKGRAPH_DELETED && r != entryregion && r != exitregion)
+      order[num_members++] = r;
+  KMP_ASSERT(num_members > 0);
+  __kmp_taskgraph_carve_irreducible(thread, taskgraph, alloc_chain, entryregion,
+                                    exitregion, order, num_members);
+
+  __kmp_fast_free(thread, order);
+  return true;
+}
+
+/// Build a nested region structure out of a recorded taskgraph.
+//
+// The algorithm proceeds by alternating two phases until a single top-level
+// node is reached.  Briefly, and glossing over some details:
+//
+// 1. Serial decomposition.  Chains of single-successor, single-predecessor
+//    nodes are collapsed into a "sequential" region.
+//
+// 2. Irreducible-graph processing.  Several techniques are used to turn graphs
+//    not handled by step (1) into graphs that can be handled by that step.
+//
+// Notably, simple graphs that can be handled entirely by step (1) avoid doing
+// much of the heavier processing involved in step (2), so the common case
+// should be relatively fast.
+
+static kmp_taskgraph_region_t *__kmp_taskgraph_build_regions(
+    kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
+    kmp_taskgraph_region_t **&alloc_chain, kmp_taskgraph_region_t *entryregion,
+    kmp_taskgraph_region_t *exitregion) {
+  bool changed;
+  kmp_int32 phase = 0;
+
+#ifdef DEBUG_TASKGRAPH
+  __kmp_taskgraph_region_dot(entryregion, "InitialPredsAndSuccs");
+#endif
+
+  __kmp_taskgraph_region_chain_clear_marks(entryregion);
+
+  while (true) {
+    do {
+      changed = false;
+      TGDBG("starting seq pass\n");
+      for (kmp_taskgraph_region_t **seq_head = &entryregion; *seq_head;
+           seq_head = &(*seq_head)->next) {
+        TGDBG("consider %s region: %p\n",
+              __kmp_taskgraph_region_type_name((*seq_head)->type), *seq_head);
+        if ((*seq_head)->mark == TASKGRAPH_COMBINED) {
+          TGDBG("already combined\n");
+          continue;
+        }
+        changed |= __kmp_taskgraph_collapse_sequence(thread, taskgraph,
+                                                     alloc_chain, seq_head,
+                                                     /*parent=*/nullptr, phase);
+        TGDBG("changed: %s\n", changed ? "true" : "false");
+      }
+      ++phase;
+      __kmp_taskgraph_region_chain_prune(&entryregion);
+      __kmp_taskgraph_region_worklist_check(thread, taskgraph, entryregion,
+                                            "after seq collapse");
+    } while (changed);
+
+    if (entryregion->type == TASKGRAPH_REGION_ENTRY) {
+      if (__kmp_region_deplist_len(entryregion->successors) == 1) {
+        kmp_taskgraph_region_t *one_region = entryregion->successors->region;
+        if (__kmp_region_deplist_len(one_region->successors) == 1) {
+          kmp_taskgraph_region_t *maybe_exit = one_region->successors->region;
+          if (maybe_exit->type == TASKGRAPH_REGION_EXIT)
+            return one_region;
+        }
+      }
+    } else {
+      fprintf(stderr, "FIXME: Expected entry region!\n");
+      return entryregion;
+    }
+
+    TGDBG("attempting to collapse irreducible regions\n");
+
+    changed |= __kmp_taskgraph_rewrite_irreducible(
+        thread, taskgraph, alloc_chain, &entryregion, exitregion);
+
+    // rewrite_irreducible always makes progress: it wraps the residual in a
+    // single IRREDUCIBLE region, so the loop is guaranteed to terminate.
+    KMP_DEBUG_ASSERT(changed);
+    if (!changed)
+      return entryregion;
+  }
+
+  return entryregion;
+}
+
+static const char *
+__kmp_taskgraph_region_type_name(kmp_taskgraph_region_type type) {
+  switch (type) {
+  case TASKGRAPH_REGION_ENTRY:
+    return "entry";
+  case TASKGRAPH_REGION_EXIT:
+    return "exit";
+  case TASKGRAPH_REGION_NODE:
+    return "node";
+  case TASKGRAPH_REGION_WAIT:
+    return "wait";
+  case TASKGRAPH_REGION_PARALLEL:
+    return "parallel";
+  case TASKGRAPH_REGION_SEQUENTIAL:
+    return "sequential";
+  case TASKGRAPH_REGION_IRREDUCIBLE:
+    return "irreducible";
+  default:
+    return "<unknown>";
+  }
+}
+
+static void __kmp_dump_taskgraph_regions(FILE *f,
+                                         kmp_taskgraph_region_t *region,
+                                         int indent = 0) {
+  switch (region->type) {
+  case TASKGRAPH_REGION_ENTRY:
+  case TASKGRAPH_REGION_EXIT:
+    fprintf(f, "%*s%s node\n", indent, "",
+            __kmp_taskgraph_region_type_name(region->type));
+    break;
+  case TASKGRAPH_REGION_NODE:
+  case TASKGRAPH_REGION_WAIT:
+    fprintf(f, "%*s%s: %p\n", indent, "",
+            __kmp_taskgraph_region_type_name(region->type), region->task.node);
+    break;
+  default: {
+    fprintf(f, "%*s%s {\n", indent, "",
+            __kmp_taskgraph_region_type_name(region->type));
+    for (kmp_int32 c = 0; c < region->inner.num_children; c++) {
+      __kmp_dump_taskgraph_regions(f, region->inner.children[c], indent + 2);
+    }
+    fprintf(f, "%*s}\n", indent, "");
+  }
+  }
+}
+
+#ifdef DEBUG_TASKGRAPH
+
+static kmp_taskgraph_region_dep_t *
+__kmp_dump_find_parent_regions(kmp_info *thd, kmp_taskgraph_record_t *taskgraph,
+                               kmp_taskgraph_region_t *region, int numregions,
+                               kmp_taskgraph_region_dep_t *list = nullptr) {
+  for (int r = 0; r < numregions; r++) {
+    if (!region[r].parent)
+      continue;
+    bool in_list = false;
+    for (kmp_taskgraph_region_dep_t *dep = list; dep; dep = dep->next) {
+      if (dep->region == region[r].parent) {
+        in_list = true;
+        break;
+      }
+    }
+    if (!in_list) {
+      list = __kmp_region_deplist_add(thd, &taskgraph->recycled_deps,
+                                      region[r].parent, list);
+      list = __kmp_dump_find_parent_regions(thd, taskgraph, region[r].parent, 1,
+                                            list);
+    }
+  }
+  return list;
+}
+
+static void __kmp_dump_raw_taskgraph_regions(FILE *f, kmp_info *thd,
+                                             kmp_taskgraph_record_t *taskgraph,
+                                             kmp_taskgraph_region_t *region,
+                                             int numregions, int indent = 0) {
+  kmp_taskgraph_region_dep_t *parentlist = nullptr;
+  kmp_taskgraph_region_dep_t *printedlist = nullptr;
+  for (int r = 0; r < numregions; r++) {
+    int children = 0;
+    if (region[r].type == TASKGRAPH_REGION_PARALLEL ||
+        region[r].type == TASKGRAPH_REGION_SEQUENTIAL ||
+        region[r].type == TASKGRAPH_REGION_IRREDUCIBLE)
+      children = region[r].inner.num_children;
+    fprintf(
+        f,
+        "%*sregion %d (%p): %s%s (%d children) parent %p succs %d preds %d\n",
+        indent, "", r, &region[r],
+        __kmp_taskgraph_region_type_name(region[r].type),
+        region[r].mark == TASKGRAPH_COMBINED ? " (combined)" : "", children,
+        region[r].parent, __kmp_region_deplist_len(region[r].successors),
+        __kmp_region_deplist_len(region[r].predecessors));
+    if (children > 0) {
+      for (int c = 0; c < children; c++)
+        __kmp_dump_raw_taskgraph_regions(
+            f, thd, taskgraph, region->inner.children[c], 1, indent + 2);
+    }
+  }
+  if (indent == 0) {
+    parentlist =
+        __kmp_dump_find_parent_regions(thd, taskgraph, region, numregions);
+    fprintf(stderr, "%*sfound %d parent region(s):\n", indent, "",
+            __kmp_region_deplist_len(parentlist));
+    for (kmp_taskgraph_region_dep_t *p = parentlist; p; p = p->next) {
+      __kmp_dump_raw_taskgraph_regions(f, thd, taskgraph, p->region, 1,
+                                       indent + 2);
+    }
+    __kmp_region_deplist_recycle(&taskgraph->recycled_deps, parentlist);
+  }
+}
+#endif
+
+bool __kmp_taskgraph_trace() {
+  static int trace_enabled = -1;
+  if (trace_enabled == -1) {
+    trace_enabled = getenv("KMP_TASKGRAPH_TRACE") != nullptr;
+  }
+  return trace_enabled;
+}
+
+/// Build a nested region structure from a "raw" recorded taskgraph, and mark
+/// the taskgraph ready for replay.
 
 kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
                                 kmp_taskdata_t *current_taskdata,
@@ -933,13 +1589,64 @@ kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
   }
 #endif
 
-  for (kmp_int32 i = 0; i < numregions; i++) {
-    __kmp_region_deplist_free(thread, initial_regions[i].predecessors);
-    __kmp_region_deplist_free(thread, initial_regions[i].successors);
+  kmp_taskgraph_region_t **alloc_chain = &initial_regions[0].alloc_chain;
+
+  kmp_taskgraph_region_t *root_region = __kmp_taskgraph_build_regions(
+      thread, taskgraph, alloc_chain, &initial_regions[entryregion],
+      &initial_regions[exitregion]);
+
+  *alloc_chain = nullptr;
+
+  taskgraph->root = root_region;
+  taskgraph->alloc_root = initial_regions;
+
+  // Free the dependency lists of the regions that made it into the tree.
+  __kmp_taskgraph_free_built_region_deps(thread, root_region);
+
+  // The entry and exit regions don't get added to the region tree, so free
+  // their dependency lists here.
+  __kmp_taskgraph_free_built_region_deps(thread, &initial_regions[entryregion]);
+  __kmp_taskgraph_free_built_region_deps(thread, &initial_regions[exitregion]);
+
+  // Free remaining regions that didn't end up in the region tree.
+  kmp_taskgraph_region_t **regp = &taskgraph->alloc_root;
+  while (*regp) {
+    kmp_taskgraph_region_t *reg = *regp;
+    if (reg->mark == TASKGRAPH_DELETED) {
+      kmp_taskgraph_region_t *chain_next = reg->alloc_chain;
+      TGDBG("deleted region from alloc chain: %p\n", reg);
+      __kmp_region_deplist_free(thread, reg->predecessors);
+      __kmp_region_deplist_free(thread, reg->successors);
+      __kmp_fast_free(thread, reg);
+      *regp = chain_next;
+    } else {
+      regp = &reg->alloc_chain;
+    }
   }
-  __kmp_fast_free(thread, initial_regions);
-  taskgraph->root = nullptr;
-  taskgraph->alloc_root = nullptr;
+  // Free recycled dep list.  We could pass this along to the next invocation
+  // of this function instead, but we *mostly* don't do that yet
+  // (ownership/thread safety needs careful consideration if we do that).
+  // The "mostly" concerns irreducible-region edges: we recycle those
+  // opportunistically in __kmp_free_taskgraph.
+  for (kmp_taskgraph_region_dep_t *dep = taskgraph->recycled_deps; dep;) {
+    kmp_taskgraph_region_dep_t *next = dep->next;
+    TGDBG("free dep from recycled list\n");
+    __kmp_fast_free(thread, dep);
+    dep = next;
+  }
+  taskgraph->recycled_deps = nullptr;
+
+  if (__kmp_taskgraph_trace()) {
+    fprintf(stderr, "Processed taskgraph %p (graph_id %" PRIuPTR "):\n",
+            taskgraph, taskgraph->graph_id);
+    __kmp_dump_taskgraph_regions(stderr, root_region);
+  }
+
+#ifdef DEBUG_TASKGRAPH
+//__kmp_dump_taskgraph_regions(stderr, root_region);
+//__kmp_dump_raw_taskgraph_regions(stderr, thread, taskgraph,
+//                                 &initial_regions[0], numregions);
+#endif
 
   KMP_ATOMIC_ST_REL(&taskgraph->status, KMP_TDG_READY);
 
