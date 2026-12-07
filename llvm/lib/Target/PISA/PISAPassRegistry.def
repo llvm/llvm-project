@@ -30,3 +30,9 @@ FUNCTION_PASS("pisa-emit-intrinsics", PISAEmitIntrinsicsPass())
 FUNCTION_PASS("pisa-expand-intrinsics", PISAExpandIntrinsicsPass(*this))
 FUNCTION_PASS("pisa-layout", PISALayoutPass())
 #undef FUNCTION_PASS
+
+#ifndef MACHINE_FUNCTION_PASS
+#define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+MACHINE_FUNCTION_PASS("pisa-replace-intrinsics", PISAReplaceIntrinsicsPass())
+#undef MACHINE_FUNCTION_PASS

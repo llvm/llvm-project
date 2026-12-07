@@ -36,6 +36,7 @@
 ; O0-NEXT: function
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     ir-translator
+; O0-NEXT:     pisa-replace-intrinsics
 ; O0-NEXT:     legalizer
 ; O0-NEXT:     reg-bank-select
 ; O0-NEXT:     instruction-select
@@ -97,6 +98,7 @@
 ; O2-NEXT: function
 ; O2-NEXT:   machine-function
 ; O2-NEXT:     ir-translator
+; O2-NEXT:     pisa-replace-intrinsics
 ; O2-NEXT:     legalizer
 ; O2-NEXT:     machine-cse
 ; O2-NEXT:     reg-bank-select

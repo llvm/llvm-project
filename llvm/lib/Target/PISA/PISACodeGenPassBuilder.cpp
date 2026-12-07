@@ -107,7 +107,7 @@ void PISACodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
 
 Error PISACodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
   addMachineFunctionPass(IRTranslatorPass(getOptLevel()), PMW);
-  // TODO(boomanaiden154): Add PISAReplaceIntrinsicsPass
+  addMachineFunctionPass(PISAReplaceIntrinsicsPass(), PMW);
   return Error::success();
 }
 
