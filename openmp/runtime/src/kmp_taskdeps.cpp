@@ -16,6 +16,9 @@
 #include "kmp_io.h"
 #include "kmp_wait_release.h"
 #include "kmp_taskdeps.h"
+#if OMP_TASKGRAPH_EXPERIMENTAL
+#include "kmp_bitset.h"
+#endif
 #if OMPT_SUPPORT
 #include "ompt-specific.h"
 #endif
@@ -1444,11 +1447,23 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_carve_irreducible(
 //           \ /         |
 //            C          C
 //
-// 2. Otherwise the residual is genuinely non-series-parallel (no series,
-//    parallel or transitive-drop applies).  For now everything between the
-//    entry and the exit becomes a single TASKGRAPH_REGION_IRREDUCIBLE node,
-//    which gives up whatever reducible structure surrounds the irreducible
-//    part.  See the commentary on __kmp_taskgraph_carve_irreducible.
+// 2. Two nodes with the same set of predecessors and successors are turned
+//    into a parallel region.  This graph form can arise from use of
+//    "inoutset" dependencies.
+//
+//        A  B  C                               A  B  C
+//       / \/ \/ \                              |  |  |
+//      /__/\ /\__\                             |  |  |
+//      D____X____E  (A+B+C->D & A+B+C->E)  ->  par(D,E)
+//       \       /                                 |
+//        '--F--'                                  F
+//
+// 3. Otherwise the residual is genuinely non-series-parallel (no series,
+//    parallel, transitive-drop or twin merge applies).  For now everything
+//    between the entry and the exit becomes a single
+//    TASKGRAPH_REGION_IRREDUCIBLE node, which gives up whatever reducible
+//    structure surrounds the irreducible part.  See the commentary on
+//    __kmp_taskgraph_carve_irreducible.
 
 static bool __kmp_taskgraph_rewrite_irreducible(
     kmp_info_t *thread, kmp_taskgraph_record_t *taskgraph,
@@ -1549,10 +1564,194 @@ static bool __kmp_taskgraph_rewrite_irreducible(
     return true;
   }
 
-  // Case 2: the transitive drop did not apply, so the residual is genuinely
-  // irreducible.  Wrap all of it, i.e. the whole region between the entry and
-  // the exit, in a single IRREDUCIBLE region.  The build loop then finishes on
-  // its next pass.
+  kmp_bitset_t **pred_bitsets = nullptr;
+  kmp_bitset_t **succ_bitsets = nullptr;
+
+  bool regions_combined_p = false;
+
+  struct kmp_dom_group_t {
+    kmp_taskgraph_region_t *dom;
+    kmp_int32 count;
+  };
+  kmp_dom_group_t *dom_groups =
+      (kmp_dom_group_t *)KMP_ALLOCA(worklist_length * sizeof(kmp_dom_group_t));
+
+  for (kmp_int32 i = 0; i < worklist_length; i++) {
+    kmp_taskgraph_region_t *region = order[i];
+    kmp_int32 num_groups = 0;
+    kmp_int32 npreds = __kmp_region_deplist_len(region->predecessors);
+    if (npreds >= 2) {
+      kmp_taskgraph_region_dep_t *pred;
+      for (pred = region->predecessors; pred; pred = pred->next) {
+        kmp_taskgraph_region_t *pred_region = pred->region;
+        kmp_taskgraph_region_t *this_dom = doms[pred_region->timestamp];
+        bool found = false;
+        for (kmp_int32 grp = 0; grp < num_groups; grp++) {
+          if (dom_groups[grp].dom == this_dom) {
+            dom_groups[grp].count++;
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          dom_groups[num_groups].dom = this_dom;
+          dom_groups[num_groups].count = 1;
+          num_groups++;
+        }
+      }
+
+      if (num_groups == 1 && region->mark != TASKGRAPH_COMBINED) {
+        TGDBG("region %p: all predecessors have a single dominator\n", region);
+
+        if (!pred_bitsets) {
+          pred_bitsets = (kmp_bitset_t **)__kmp_fast_allocate(
+              thread, sizeof(kmp_bitset_t *) * worklist_length);
+          succ_bitsets = (kmp_bitset_t **)__kmp_fast_allocate(
+              thread, sizeof(kmp_bitset_t *) * worklist_length);
+
+          for (kmp_int32 i = 0; i < worklist_length; i++) {
+            pred_bitsets[i] = __kmp_bitset_alloc(thread, worklist_length);
+            succ_bitsets[i] = __kmp_bitset_alloc(thread, worklist_length);
+          }
+
+          for (kmp_int32 j = 0; j < worklist_length; j++) {
+            kmp_taskgraph_region_t *reg = order[j];
+
+            for (pred = reg->predecessors; pred; pred = pred->next) {
+              __kmp_bitset_set(pred_bitsets[reg->timestamp],
+                               pred->region->timestamp);
+            }
+
+            for (kmp_taskgraph_region_dep_t *succ = reg->successors; succ;
+                 succ = succ->next) {
+              __kmp_bitset_set(succ_bitsets[reg->timestamp],
+                               succ->region->timestamp);
+            }
+          }
+        }
+
+        kmp_taskgraph_region_dep_t *equal_deps_chain = nullptr;
+
+        kmp_int32 same_preds_and_succs = 1;
+        for (kmp_int32 j = i + 1; j < worklist_length; j++) {
+          if (order[j]->mark != TASKGRAPH_COMBINED &&
+              __kmp_bitset_equal(pred_bitsets[j], pred_bitsets[i]) &&
+              __kmp_bitset_equal(succ_bitsets[j], succ_bitsets[i])) {
+            TGDBG("regions %p and %p share all predecessors/successors\n",
+                  order[i], order[j]);
+            same_preds_and_succs++;
+            equal_deps_chain = __kmp_region_deplist_add(
+                thread, &taskgraph->recycled_deps, order[j], equal_deps_chain);
+          }
+        }
+        if (same_preds_and_succs > 1) {
+          auto *par_region = __kmp_taskgraph_region_alloc(
+              thread, taskgraph, alloc_chain, TASKGRAPH_REGION_PARALLEL,
+              same_preds_and_succs, nullptr);
+          par_region->inner.children[0] = region;
+          region->mark = TASKGRAPH_COMBINED;
+          region->parent = par_region;
+          for (kmp_int32 j = 1; j < same_preds_and_succs; j++) {
+            kmp_taskgraph_region_dep_t *next = equal_deps_chain->next;
+            par_region->inner.children[j] = equal_deps_chain->region;
+            equal_deps_chain->region->mark = TASKGRAPH_COMBINED;
+            equal_deps_chain->region->parent = par_region;
+            __kmp_region_dep_recycle(&taskgraph->recycled_deps,
+                                     equal_deps_chain);
+            equal_deps_chain = next;
+          }
+          par_region->predecessors =
+              par_region->inner.children[0]->predecessors;
+          par_region->inner.children[0]->predecessors = nullptr;
+          par_region->successors = par_region->inner.children[0]->successors;
+          par_region->inner.children[0]->successors = nullptr;
+
+          // Redirect incoming deps to point to new parallel region.
+          for (pred = par_region->predecessors; pred; pred = pred->next) {
+            kmp_taskgraph_region_t *pred_region = pred->region;
+            kmp_taskgraph_region_dep_t **succp = &pred_region->successors;
+            while (*succp) {
+              kmp_taskgraph_region_dep_t *succ = *succp;
+              if (succ->region == par_region->inner.children[0]) {
+                succ->region = par_region;
+                succp = &succ->next;
+              } else {
+                bool found = false;
+                for (kmp_int32 j = 1; j < same_preds_and_succs; j++) {
+                  if (succ->region == par_region->inner.children[j]) {
+                    found = true;
+                    break;
+                  }
+                }
+                if (found) {
+                  kmp_taskgraph_region_dep_t *next = succ->next;
+                  __kmp_region_dep_recycle(&taskgraph->recycled_deps, succ);
+                  *succp = next;
+                } else {
+                  succp = &succ->next;
+                }
+              }
+            }
+          }
+
+          for (kmp_taskgraph_region_dep_t *succ = par_region->successors; succ;
+               succ = succ->next) {
+            kmp_taskgraph_region_t *succ_region = succ->region;
+            kmp_taskgraph_region_dep_t **predp = &succ_region->predecessors;
+            while (*predp) {
+              kmp_taskgraph_region_dep_t *pred = *predp;
+              if (pred->region == par_region->inner.children[0]) {
+                pred->region = par_region;
+                predp = &pred->next;
+              } else {
+                bool found = false;
+                for (kmp_int32 j = 1; j < same_preds_and_succs; j++) {
+                  if (pred->region == par_region->inner.children[j]) {
+                    found = true;
+                    break;
+                  }
+                }
+                if (found) {
+                  kmp_taskgraph_region_dep_t *next = pred->next;
+                  __kmp_region_dep_recycle(&taskgraph->recycled_deps, pred);
+                  *predp = next;
+                } else {
+                  predp = &pred->next;
+                }
+              }
+            }
+          }
+
+          par_region->next = region->next;
+          region->next = par_region;
+
+          regions_combined_p = true;
+        }
+      }
+    }
+  }
+
+  if (pred_bitsets) {
+    for (kmp_int32 j = 0; j < worklist_length; j++) {
+      __kmp_bitset_free(thread, pred_bitsets[j]);
+      __kmp_bitset_free(thread, succ_bitsets[j]);
+    }
+    __kmp_fast_free(thread, pred_bitsets);
+    __kmp_fast_free(thread, succ_bitsets);
+  }
+
+  // Case 2 made progress: let the build loop re-run the series/parallel
+  // collapse before we look at irreducibility again.
+  if (regions_combined_p) {
+    __kmp_fast_free(thread, order);
+    __kmp_fast_free(thread, doms);
+    return true;
+  }
+
+  // Case 3: neither the transitive drop nor the twin merge applied, so the
+  // residual is genuinely irreducible.  Wrap all of it, i.e. the whole region
+  // between the entry and the exit, in a single IRREDUCIBLE region.  The build
+  // loop then finishes on its next pass.
   kmp_int32 num_members = 0;
   for (kmp_int32 i = 0; i < worklist_length; i++)
     if (order[i] != entryregion && order[i] != exitregion)
@@ -1657,8 +1856,8 @@ static kmp_taskgraph_region_t *__kmp_taskgraph_build_regions(
         thread, taskgraph, alloc_chain, &entryregion, exitregion);
 
     // rewrite_irreducible always makes progress: it either applies a safe
-    // reduction (the transitive drop) or wraps the residual in a single
-    // IRREDUCIBLE region, so the loop is guaranteed to terminate.
+    // reduction (transitive drop / twin merge) or wraps the residual in a
+    // single IRREDUCIBLE region, so the loop is guaranteed to terminate.
     KMP_DEBUG_ASSERT(changed);
     if (!changed)
       return entryregion;
