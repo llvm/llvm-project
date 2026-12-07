@@ -2065,7 +2065,12 @@ SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
     DenseMap<FrameKey, unsigned> Seen;
     for (const Instruction &I : instructions(F)) {
       const DILocation *DIL = I.getDebugLoc();
-      if (!DIL || (Reader->profileIsProbeBased() && !extractProbe(I)))
+      if (!DIL || !DIL->getInlinedAt())
+        continue;
+      // Only probe presence matters here; avoid decoding its unused fields.
+      if (Reader->profileIsProbeBased() && !isa<PseudoProbeInst>(I) &&
+          (!isa<CallBase>(I) || isa<IntrinsicInst>(I) ||
+           !DILocation::isPseudoProbeDiscriminator(DIL->getDiscriminator())))
         continue;
       SmallVector<const DILocation *, 4> Path;
       unsigned Parent = Root;
