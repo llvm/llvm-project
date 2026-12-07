@@ -70,8 +70,10 @@ template <int Dims> void checkDeprecatedAccessor() {
   using AccT = sycl::accessor<int, Dims, sycl::access_mode::read_write, Local>;
   checkTypes<int, Dims, AccT>();
   static_assert(
+      // expected-warning@+1 4 {{'get_size' is deprecated: use 'byte_size()' instead}}
       std::is_same_v<decltype(std::declval<AccT>().get_size()), std::size_t>);
   static_assert(
+      // expected-warning@+1 4 {{'get_count' is deprecated: use 'size()' instead}}
       std::is_same_v<decltype(std::declval<AccT>().get_count()), std::size_t>);
 }
 

@@ -128,10 +128,12 @@ public:
 
   /// \return the size in bytes of the accessor's local memory allocation, per
   /// work-group.
+  __SYCL2020_DEPRECATED("use 'byte_size()' instead")
   std::size_t get_size() const noexcept { return this->byte_size(); }
 
   /// \return the number of elements in the accessor's local memory
   /// allocation, per work-group.
+  __SYCL2020_DEPRECATED("use 'size()' instead")
   std::size_t get_count() const noexcept { return this->size(); }
 
 private:

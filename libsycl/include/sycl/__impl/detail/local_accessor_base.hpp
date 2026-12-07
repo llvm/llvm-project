@@ -335,8 +335,12 @@ protected:
   using LocalPtrT = DataT _LIBSYCL_LOCAL_AS *;
 
   // createLocalAccessorId() is not available on device.
+  // Make the pointer the active member of the union on device since an
+  // accessor constructed with this in device code is never bound.
   LocalAccessorBase() noexcept
-#ifndef __SYCL_DEVICE_ONLY__
+#ifdef __SYCL_DEVICE_ONLY__
+      : MData(nullptr)
+#else
       : MId(createLocalAccessorId())
 #endif
   {
@@ -348,11 +352,17 @@ protected:
     checkPropertyList<LocalAccessorBase>(PropList);
   }
 
+  // Copy the active union member for device and host sides.
   template <typename OtherDataT>
   LocalAccessorBase(
       const LocalAccessorBase<OtherDataT, Dimensions> &Other) noexcept
-      : MOffset(Other.MOffset), MId(Other.MId), MRange(Other.MRange),
-        MData(Other.MData) {}
+#ifdef __SYCL_DEVICE_ONLY__
+      : MData(Other.MData),
+#else
+      : MOffset(Other.MOffset),
+#endif
+        MId(Other.MId), MRange(Other.MRange) {
+  }
 
   template <typename OtherDataT>
   bool
@@ -365,34 +375,34 @@ protected:
 
   /// \return a generic pointer to the first element of this accessor's region,
   /// or nullptr on host.
-  DataT *getPtr() const noexcept { return MData; }
+  DataT *getPtr() const noexcept {
+#ifdef __SYCL_DEVICE_ONLY__
+    return MData;
+#else
+    // The union holds the offset on host.
+    return nullptr;
+#endif
+  }
 
 private:
-  // The offset and the pointer below are mutable, so that the region can be
-  // recorded in a const accessor, see LocalAccessorReifier.
+  // The offset and the pointer share storage. On the host, only the offset is
+  // used. On the device, the offset is only needed until the accessor is bound.
+  union {
+    // Offset of this accessor's region in the kernel's local memory block.
+    // Set on host in the kernel object that is submitted.
+    mutable std::size_t MOffset = 0;
 
-  // Offset of this accessor's region in the kernel's local memory block. Set
-  // on host in the kernel object that is submitted.
-  mutable std::size_t MOffset = 0;
+    // The region of this accessor, set on device at the start of the kernel.
+    mutable LocalPtrT MData;
+  };
 
   // Shared by the copies of an accessor, see createLocalAccessorId().
   std::uint64_t MId = 0;
 
   range<AdjustedDims> MRange;
 
-  // Set on device at the start of the kernel. Declared last, so that a local
-  // pointer narrower than a host pointer does not move the other members.
-  // TODO: give the pointer a fixed size of 8 bytes, so that the layout does not
-  // depend on the device target.
-  mutable LocalPtrT MData = nullptr;
-
   template <typename, int> friend class LocalAccessorBase;
   friend class LocalAccessorReifier;
-};
-
-template <typename DataT, int Dimensions>
-struct ObjectKindOf<LocalAccessorBase<DataT, Dimensions>> {
-  static constexpr ObjectKind value = ObjectKind::LocalAccessor;
 };
 
 } // namespace detail
