@@ -1584,8 +1584,9 @@ public:
   /// Returns true if the recipe only uses the first part of all operands.
   bool usesFirstPartOnly() const override;
 
-  /// Returns true if this VPInstruction produces a scalar value from a vector,
+  /// Whether this VPInstruction turns a VFxInitialTy type back into InitialTy,
   /// e.g. by performing a reduction or extracting a lane.
+  /// Note InitialTy might already be a vector if re-vectorising.
   bool isVectorToScalar() const;
 
   /// Returns true if the recipe produces a single scalar value, using only the
@@ -2250,7 +2251,9 @@ public:
                    DebugLoc DL = DebugLoc::getUnknown(),
                    GetElementPtrInst *UV = nullptr)
       : VPRecipeWithIRFlags(VPRecipeBase::VPWidenGEPSC, Operands,
-                            Operands[0]->getScalarType(), Flags, DL),
+                            computeScalarTypeForInstruction(
+                                Instruction::GetElementPtr, Operands),
+                            Flags, DL),
         SourceElementTy(SourceElementTy) {
     if (UV) {
       setUnderlyingValue(UV);
@@ -2280,10 +2283,7 @@ public:
 
   /// Return the cost of this VPWidenGEPRecipe.
   InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override {
-    // TODO: Compute accurate cost after retiring the legacy cost model.
-    return 0;
-  }
+                              VPCostContext &Ctx) const override;
 
   /// Returns true if the recipe only uses the first lane of operand \p Op.
   bool usesFirstLaneOnly(const VPValue *Op) const override;
