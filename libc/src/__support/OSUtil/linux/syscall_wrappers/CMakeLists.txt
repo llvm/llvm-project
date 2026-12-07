@@ -2650,17 +2650,6 @@ add_header_library(
 )
 
 add_header_library(
-  pause
-  HDRS
-    pause.h
-  DEPENDS
-    libc.src.__support.OSUtil.linux.syscall_wrappers.ppoll
-    libc.src.__support.common
-    libc.src.__support.error_or
-    libc.src.__support.macros.config
-)
-
-add_header_library(
   pselect6
   HDRS
     pselect6.h
