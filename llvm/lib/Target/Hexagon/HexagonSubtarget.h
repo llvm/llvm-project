@@ -32,6 +32,10 @@
 #include <string>
 #include <vector>
 
+namespace llvm {
+enum class QFloatMode { StrictIEEE, IEEE, Lossy, Legacy };
+} // namespace llvm
+
 #define OPTIONS_STRUCT_DECL
 #include "HexagonOptions.inc"
 
