@@ -29,6 +29,33 @@ func.func @depthwise_conv2d_as_mul(%arg0: tensor<4x10x10x2xf32>, %arg1: tensor<1
 
 // -----
 
+// CHECK-LABEL: @depthwise_conv2d_as_mul
+func.func @depthwise_conv2d_as_mul(%arg0: tensor<4x10x10x2xf32>, %arg1: tensor<1x1x2x3xf32>, %arg2: tensor<6xf32>) -> tensor<4x10x10x6xf32> {
+  // CHECK-NOT: tosa.depthwise_conv2d
+  // CHECK-DAG: %[[CONST0:.+]] = tosa.const_shape values(dense<[4, 10, 10, 2, 1]> : tensor<5xindex>)
+  // CHECK-DAG: %[[CONST1:.+]] = tosa.const_shape values(dense<[1, 1, 1, 2, 3]> : tensor<5xindex>)
+  // CHECK-DAG: %[[CONST2:.+]] = tosa.const_shape values(dense<[4, 10, 10, 6]> : tensor<4xindex>)
+  // CHECK-DAG: %[[CONST3:.+]] = tosa.const_shape values(dense<[1, 1, 1, 6]> : tensor<4xindex>)
+  // CHECK-DAG: %[[VAR0:.*]] = tosa.reshape %arg0, %[[CONST0]]
+  // CHECK-SAME: -> tensor<4x10x10x2x1xf32>
+  // CHECK: %[[VAR1:.*]] = tosa.reshape %arg1, %[[CONST1]]
+  // CHECK-SAME: -> tensor<1x1x1x2x3xf32>
+  // CHECK: %[[VAR2:.*]] = tosa.mul %[[VAR0]], %[[VAR1]]
+  // CHECK-SAME: -> tensor<4x10x10x2x3xf32>
+  // CHECK: %[[VAR3:.*]] = tosa.reshape %[[VAR2]], %[[CONST2]]
+  // CHECK-SAME: -> tensor<4x10x10x6xf32>
+  // CHECK: %[[VAR4:.*]] = tosa.reshape %arg2, %[[CONST3]]
+  // CHECK-SAME: -> tensor<1x1x1x6xf32>
+  // CHECK: %[[VAR5:.*]] = tosa.add %[[VAR3]], %[[VAR4]]
+  // CHECK-SAME: -> tensor<4x10x10x6xf32>
+  // CHECK: return %[[VAR5]]
+  %zp = "tosa.const"() <{values = dense<0.0> : tensor<1xf32>}> : () -> tensor<1xf32>
+  %0 = tosa.depthwise_conv2d %arg0, %arg1, %arg2, %zp, %zp pad([0, 1, 0, 0]) stride([1, 1]) dilation([1, 1]) acc_type(f32) : (tensor<4x10x10x2xbf16>, tensor<1x1x2x3xf32>, tensor<6xf32>, tensor<1xbf16>, tensor<1xf32>) -> tensor<4x10x10x6xf32>
+  return %0 : tensor<4x10x10x6xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @depthwise_conv2d_as_mul_q
 func.func @depthwise_conv2d_as_mul_q(%arg0: tensor<4x10x10x2xi8>, %arg1: tensor<1x1x2x3xi8>, %arg2: tensor<6xi32>) -> tensor<4x10x10x6xi32> {
   // CHECK-DAG: %[[CONST0:.+]] = tosa.const_shape values(dense<[4, 10, 10, 2, 1]> : tensor<5xindex>)
