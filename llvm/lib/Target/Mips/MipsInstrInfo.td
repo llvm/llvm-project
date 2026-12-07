@@ -351,6 +351,10 @@ class ISA_MIPS3_NOT_32R6_64R6 {
   list<Predicate> InsnPredicates = [HasMips3, NotMips32r6, NotMips64r6];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
+class ISA_R5900 {
+  list<Predicate> InsnPredicates = [HasMips3, IsR5900];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
 class ISA_MIPS3_NOT_32R6_64R6_R5900 {
   list<Predicate> InsnPredicates = [HasMips3, NotMips32r6, NotMips64r6,
                                     NotR5900];
