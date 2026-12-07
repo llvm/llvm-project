@@ -13,6 +13,7 @@
 #include "OpenMP/Mapping.h"
 #include "PluginManager.h"
 #include "Shared/Debug.h"
+#include "Shared/EnvironmentVar.h"
 #include "device.h"
 #include "omptarget.h"
 
@@ -30,6 +31,14 @@ using namespace llvm::omp::target;
 using namespace llvm::omp::target::debug;
 
 namespace mt = omptarget::maptype;
+
+/// Report every replay that finds the host captures relocated or the mapping
+/// state changed since the previous one.  Off by default; tests use it to check
+/// that a change they set up was noticed.
+static bool reportDrift() {
+  static BoolEnvar ReportDrift("LIBOMPTARGET_TASKGRAPH_REPORT_DRIFT", false);
+  return ReportDrift;
+}
 
 namespace llvm {
 namespace omp {
@@ -1478,6 +1487,8 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
         }
   }
 
+  Plan.Epoch = MappingInfo.getEpoch();
+
   // Private storage is not in the device data environment, so it is allocated
   // once for the graph, at an address lowered kernel arguments can name.
   if (!Plan.PrivateStaging.empty()) {
@@ -1534,6 +1545,14 @@ bool TaskGraphPlanner::acquireTaskGraphMappings(DeviceTy &Device,
   SmallVector<bool, 8> HostMoved(Plan.Ranges.size(), false);
   if (!rekeyRanges(Graph, HostMoved))
     return false;
+
+  // The epoch baseline is taken when the previous replay released its
+  // mappings, so the graph's own mapping and unmapping do not count as drift.
+  const bool Moved = llvm::is_contained(HostMoved, true);
+  if (reportDrift() &&
+      (Moved || Device.getMappingInfo().getEpoch() != Plan.Epoch))
+    fprintf(stderr, "taskgraph: %s, re-resolving ranges\n",
+            Moved ? "relocated host captures" : "mapping drift");
 
   // Set before acquiring anything, so that the ranges acquired before a failure
   // are released.
@@ -1632,6 +1651,9 @@ void TaskGraphPlanner::releaseTaskGraphMappings(DeviceTy &Device,
     restoreTaskGraphAttachments(Graph);
   for (TaskGraphRangeTy &Range : Graph.Plan.Ranges)
     releaseRange(Device, Range);
+  // Taken after the graph's own unmapping, so only the program's changes count
+  // as drift.
+  Graph.Plan.Epoch = Device.getMappingInfo().getEpoch();
 }
 
 void TaskGraphPlanner::releaseTaskGraphPlan(DeviceTy &Device,

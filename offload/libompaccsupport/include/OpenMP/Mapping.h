@@ -17,6 +17,7 @@
 #include "Shared/ExclusiveAccess.h"
 #include "omptarget.h"
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -743,6 +744,16 @@ struct MappingInfoTy {
   int associatePtr(void *HstPtrBegin, void *TgtPtrBegin, int64_t Size);
   int disassociatePtr(void *HstPtrBegin);
 
+  /// A counter of changes to the set of mappings for this device, bumped
+  /// whenever an entry is added or removed.
+  uint64_t getEpoch() const { return Epoch.load(std::memory_order_acquire); }
+
+  /// Bump the counter \p getEpoch reports.  To be called with the map accessor
+  /// held, so the bump corresponds to the change it describes.
+  void notifyMappingsChanged() {
+    Epoch.fetch_add(1, std::memory_order_release);
+  }
+
   /// Print information about the transfer from \p HstPtr to \p TgtPtr (or vice
   /// versa if \p H2D is false). If there is an existing mapping, or if \p Entry
   /// is set, the associated metadata will be printed as well.
@@ -782,6 +793,7 @@ struct MappingInfoTy {
 
 private:
   DeviceTy &Device;
+  std::atomic<uint64_t> Epoch{0};
 
   struct TaskGraphClaimTy {
     uintptr_t Hi = 0;

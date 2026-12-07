@@ -714,6 +714,12 @@ private:
   /// Device memory the cached launches own: launch environments, reduction
   /// buffers and global-memory fallbacks for dynamic group memory.
   std::vector<void *> LaunchAllocations;
+
+  /// The mapping-table epoch as of the plan's build or its last release of the
+  /// mappings.  Only used to report that the program changed the mapping state
+  /// between replays; every replay resolves every range regardless.
+  uint64_t Epoch = 0;
+
   /// The graph holds its mappings for a replay in flight.
   bool MappingsHeld = false;
 

@@ -85,6 +85,7 @@ int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
                /*UseHoldRefCount=*/false, /*Name=*/nullptr,
                /*IsRefCountINF=*/true))
            .first->HDTT;
+  notifyMappingsChanged();
   ODBG(ODT_Mapping) << "Creating new map entry: HstBase="
                     << reinterpret_cast<void *>(NewEntry.HstPtrBase)
                     << ", HstBegin="
@@ -129,6 +130,7 @@ int MappingInfoTy::disassociatePtr(void *HstPtrBegin) {
     if (Event)
       Device.destroyEvent(Event);
     HDTTMap->erase(It);
+    notifyMappingsChanged();
     return Device.notifyDataUnmapped(HstPtrBegin);
   }
 
@@ -419,6 +421,7 @@ MappingInfoTy::insertMapping(HDTTMapAccessorTy &HDTTMap, void *HstPtrBase,
               (uintptr_t)HstPtrBegin + Size, TgtAllocBegin, TgtPtrBegin,
               UseHoldRefCount, HstPtrName))
           .first->HDTT;
+  notifyMappingsChanged();
   INFO(OMP_INFOTYPE_MAPPING_CHANGED, Device.DeviceID,
        "Creating new map entry with HstPtrBase=" DPxMOD ", HstPtrBegin=" DPxMOD
        ", TgtAllocBegin=" DPxMOD ", TgtPtrBegin=" DPxMOD
@@ -542,6 +545,7 @@ int MappingInfoTy::eraseMapEntry(HDTTMapAccessorTy &HDTTMap,
     REPORT() << "Trying to remove a non-existent map entry";
     return OFFLOAD_FAIL;
   }
+  notifyMappingsChanged();
 
   return OFFLOAD_SUCCESS;
 }
