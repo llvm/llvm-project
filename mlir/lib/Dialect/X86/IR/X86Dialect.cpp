@@ -12,9 +12,9 @@
 
 #include "mlir/Dialect/X86/X86Dialect.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
-#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/Matchers.h"
@@ -280,7 +280,7 @@ SmallVector<Value> x86::amx::TileStoreOp::getIntrinsicOperands(
 }
 
 LogicalResult x86::amx::TileMovRowOp::verify() {
-  AMXTileType tileType = getTileType();
+  x86::amx::TileType tileType = getTileType();
 
   if (failed(verifyTileSize(*this, tileType)))
     return failure();

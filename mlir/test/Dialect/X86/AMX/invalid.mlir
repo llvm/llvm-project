@@ -184,3 +184,13 @@ func.func @tile_mov_row_row_out_of_bounds() {
   %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xi32>
   return
 }
+
+// -----
+
+func.func @tile_mov_row_negative_row() {
+  %row = arith.constant -1 : index
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op row index -1 is out of bounds for tile with 16 rows}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xi32>
+  return
+}

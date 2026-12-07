@@ -28,6 +28,16 @@ func.func @tloadstore(%stride: index,
   return
 }
 
+// CHECK-LABEL: tmovrow
+// CHECK: x86.amx.tile_mov_row %{{.*}}[%{{.*}}] : !x86.amx.tile<16x16xf32> -> vector<16xi32>
+// CHECK: x86.amx.tile_mov_row %{{.*}}[%{{.*}}] : !x86.amx.tile<8x16xi32> -> vector<16xi32>
+func.func @tmovrow(%row: index, %t0: !x86.amx.tile<16x16xf32>,
+    %t1: !x86.amx.tile<8x16xi32>) -> (vector<16xi32>, vector<16xi32>) {
+  %0 = x86.amx.tile_mov_row %t0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xi32>
+  %1 = x86.amx.tile_mov_row %t1[%row] : !x86.amx.tile<8x16xi32> -> vector<16xi32>
+  return %0, %1 : vector<16xi32>, vector<16xi32>
+}
+
 // CHECK-LABEL: tzero
 // CHECK: x86.amx.tile_zero : !x86.amx.tile<16x16xbf16>
 // CHECK: x86.amx.tile_store %{{.*}}[%{{.*}}, %{{.*}}], %{{.*}} : memref<?x?xbf16>, !x86.amx.tile<16x16xbf16>

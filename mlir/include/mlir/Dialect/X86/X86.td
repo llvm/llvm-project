@@ -753,8 +753,6 @@ def AMXTileF32 : AMXTileOf<[F32]>;
 
 def AMXTileF16OrBF16OrF8 : AMXTileOf<[F16, BF16, F8E4M3FN, F8E5M2]>;
 
-def AMXTileF8 : AMXTileOf<[F8E4M3FN, F8E5M2]>;
-
 def AMXTileF32OrI32 : AMXTileOf<[F32, I32]>;
 
 def AMXTileI32 : AMXTileOf<[I32]>;
@@ -968,7 +966,7 @@ def TileStoreOp : AMX_Op<"tile_store", [
 def TileMovRowOp :
   AMX_Op<"tile_mov_row", [Pure, X86IntrinsicOpInterface]> {
 
-  let summary = "Extract one AMX tile row as vector<16xi32>";
+  let summary = "Extract one AMX tile row as vector.";
   let description = [{
   Extracts a single row from an AMX tile and returns it as a vector.
 
