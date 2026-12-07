@@ -62,8 +62,10 @@ enum LCOMMType { NoAlignment, ByteAlignment, Log2Alignment };
 
 } // end namespace LCOMM
 
-/// This class is intended to be used as a base class for asm
-/// properties and features specific to the target.
+/// This class is intended to be used as a base class for asm properties and
+/// features specific to the target. Note: this class is _not virtual_, target
+/// features must be added through existing or new member variables. Subclasses
+/// cannot have additional member variables or member functions.
 class LLVM_ABI MCAsmInfo {
 public:
   /// Assembly character literal syntax types.
@@ -416,6 +418,10 @@ protected:
   /// location is allowed.
   bool SupportsExtendedDwarfLocDirective = true;
 
+  /// If non-zero, MCSpecifierExpr kind used as base for DWARF-relative exprs.
+  /// Otherwise, a regular MCSymbolRefExpr will be used.
+  unsigned DwarfSectionOffSpecifierExpr = 0;
+
   //===--- Prologue State ----------------------------------------------===//
 
   std::vector<MCCFIInstruction> InitialFrameState;
@@ -472,7 +478,7 @@ protected:
 
 public:
   explicit MCAsmInfo(const MCTargetOptions &Options);
-  virtual ~MCAsmInfo();
+  ~MCAsmInfo();
 
   // Explicitly non-copyable.
   MCAsmInfo(MCAsmInfo const &) = delete;
@@ -523,10 +529,9 @@ public:
                                     MCStreamer &Streamer) const;
 
   /// Return the expression used to emit the offset of \p Sym + \p Offset from
-  /// the start of its DWARF section. The default is Sym + Offset.
-  virtual const MCExpr *getDwarfSectionOffsetExpr(const MCSymbol *Sym,
-                                                  uint64_t Offset,
-                                                  MCContext &Ctx) const;
+  /// the start of its DWARF section.
+  const MCExpr *getDwarfSectionOffsetExpr(const MCSymbol *Sym, uint64_t Offset,
+                                          MCContext &Ctx) const;
 
   /// Return true if C is an acceptable character inside a symbol name.
   bool isAcceptableChar(char C) const;
