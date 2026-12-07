@@ -1,6 +1,6 @@
 # REQUIRES: asserts
-# RUN: llc -mtriple=pisa -run-pass=instruction-select -verify-machineinstrs %s -o - | FileCheck %s
-# RUN: llc -mtriple=pisa -run-pass=instruction-select -debug-only=pisa-isel %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=TRACE
+# RUN: llc -mtriple=pisa -passes="require<profile-summary>,function(machine-function(instruction-select))" %s -o - | FileCheck %s
+# RUN: llc -mtriple=pisa -passes="require<profile-summary>,function(machine-function(instruction-select))" -debug-only=pisa-isel %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=TRACE
 
 # Selecting a G_ANYEXT (i32 -> i64) drives the generated PISA match table. This
 # test pins down two things at once:

@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=pisa -run-pass=legalizer %s -o - | FileCheck %s
+# RUN: llc -mtriple=pisa -passes="require<libcall-lowering-info>,function(machine-function(legalizer))" %s -o - | FileCheck %s
 
 # Verify UNMERGE lowering case where both SrcTy and DstTy are vectors with over 4 elements.
 

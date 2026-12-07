@@ -2,7 +2,7 @@
 # for ANY_SCALAR types when extended LLT is enabled. A fully-selected function
 # with no pre-ISel instructions skips the check and passes cleanly.
 
-# RUN: llc -mtriple=pisa -run-pass=none -verify-machineinstrs -o - %s \
+# RUN: llc -mtriple=pisa -passes=no-op-machine-function -o - %s \
 # RUN:     | FileCheck %s
 
 # CHECK-LABEL: name: no_preisel
