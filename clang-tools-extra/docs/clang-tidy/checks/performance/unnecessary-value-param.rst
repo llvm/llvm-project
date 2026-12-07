@@ -75,6 +75,11 @@ Options
    matched against the qualified type name (i.e. ``namespace::Type``),
    otherwise it is matched against only the type name (i.e. ``Type``).
 
+   A name that contains template arguments is also matched against the name of
+   a class template specialization including its template arguments. For example,
+   ``Foo<std::basic_string<char>>`` matches a parameter of type
+   ``Foo<std::string>``, while ``Foo<std::string>`` does not.
+
 .. option:: IgnoreCoroutines
 
    A boolean specifying whether the check should suggest passing parameters by

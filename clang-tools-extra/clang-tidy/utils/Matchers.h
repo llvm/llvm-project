@@ -10,8 +10,10 @@
 #define LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_UTILS_MATCHERS_H
 
 #include "TypeTraits.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/ExprConcepts.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
+#include "llvm/Support/raw_ostream.h"
 #include <optional>
 
 namespace clang::tidy::matchers {
@@ -112,22 +114,39 @@ public:
       MatchFullyQualified,
     };
     MatchMode Mode;
+    bool HasTemplateArgs;
 
   public:
     NameMatcher(const StringRef Regex)
-        : Regex(Regex), Mode(determineMatchMode(Regex)) {}
+        : Regex(Regex), Mode(determineMatchMode(Regex)),
+          HasTemplateArgs(Regex.contains('<')) {}
 
     bool match(const NamedDecl &ND) const {
       switch (Mode) {
       case MatchMode::MatchQualified:
-        return Regex.match(ND.getQualifiedNameAsString());
+        if (Regex.match(ND.getQualifiedNameAsString()))
+          return true;
+        break;
       case MatchMode::MatchFullyQualified:
-        return Regex.match("::" + ND.getQualifiedNameAsString());
+        if (Regex.match("::" + ND.getQualifiedNameAsString()))
+          return true;
+        break;
       default:
-        if (const IdentifierInfo *II = ND.getIdentifier())
-          return Regex.match(II->getName());
-        return false;
+        if (const IdentifierInfo *II = ND.getIdentifier();
+            II && Regex.match(II->getName()))
+          return true;
+        break;
       }
+
+      if (!HasTemplateArgs || !isa<ClassTemplateSpecializationDecl>(ND))
+        return false;
+
+      std::string Printed;
+      llvm::raw_string_ostream OS(Printed);
+
+      ND.getNameForDiagnostic(OS, ND.getASTContext().getPrintingPolicy(), true);
+      return Regex.match(Mode == MatchMode::MatchFullyQualified ? "::" + Printed
+                                                                : Printed);
     }
 
   private:
