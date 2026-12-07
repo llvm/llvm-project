@@ -388,20 +388,26 @@ func.func private @negative_copy_1D_into_2D_strided_dynamic_offset(
   return
 }
 
-/// Reject rc result strides that are not equal to rc source identity strides.
-/// (non-unit copied dimension needs stride-based address computation)
-// CHECK-LABEL: func.func private @negative_copy_1D_into_2D_strided_zero_offset_non_identity_strides(
-func.func private @negative_copy_1D_into_2D_strided_zero_offset_non_identity_strides(
+/// Strides of unit dims do not matter.
+// CHECK-LABEL: func.func private @copy_1D_into_2D_strided_zero_offset_unit_dim_stride(
+// CHECK-SAME:   %[[SRC:.*]]: memref<1x3x1xf32>
+// CHECK-SAME:   %[[DST:.*]]: memref<1x3x4xf32>
+func.func private @copy_1D_into_2D_strided_zero_offset_unit_dim_stride(
   %src : memref<1x3x1xf32>, %dst : memref<1x3x4xf32>) {
-  // CHECK:      %reinterpret_cast = memref.reinterpret_cast %arg1
+  // CHECK-NOT:  memref.reinterpret_cast
   %rc = memref.reinterpret_cast %dst
     to offset: [0], sizes: [1, 3, 1], strides: [12, 4, 4]
     : memref<1x3x4xf32>
       to memref<1x3x1xf32, strided<[12, 4, 4]>>
 
-  // CHECK:      memref.copy %arg0, %reinterpret_cast
-  // CHECK-NOT:  memref.load
-  // CHECK-NOT:  memref.store
+  // CHECK-NOT:  memref.copy
+  // CHECK-DAG:  %[[C0:.*]] = arith.constant 0 : index
+  // CHECK-DAG:  %[[C1:.*]] = arith.constant 1 : index
+  // CHECK-DAG:  %[[UB:.*]] = arith.constant 3 : index
+  // CHECK:      scf.for %[[IDX:.*]] = %[[C0]] to %[[UB]] step %[[C1]] {
+  // CHECK:        %[[VAL:.*]] = memref.load %[[SRC]][%[[C0]], %[[IDX]], %[[C0]]] : memref<1x3x1xf32>
+  // CHECK:        memref.store %[[VAL]], %[[DST]][%[[C0]], %[[IDX]], %[[C0]]] : memref<1x3x4xf32>
+  // CHECK:      }
   memref.copy %src, %rc
     : memref<1x3x1xf32>
       to memref<1x3x1xf32, strided<[12, 4, 4]>>
@@ -427,24 +433,32 @@ func.func private @negative_copy_1D_into_2D_strided_zero_offset_dynamic_stride(%
   return
 }
 
-// CHECK-LABEL: func.func private @negative_copy_1D_into_2D_multiple_truncated_dims(
-func.func private @negative_copy_1D_into_2D_multiple_truncated_dims(
+// CHECK-LABEL: func.func private @copy_1D_into_2D_multiple_truncated_dims(
+// CHECK-SAME:   %[[SRC:.*]]: memref<1x3x1xf32>
+// CHECK-SAME:   %[[DST:.*]]: memref<1x4x11xf32>
+func.func private @copy_1D_into_2D_multiple_truncated_dims(
   %src : memref<1x3x1xf32>, %dst : memref<1x4x11xf32>) {
-  // CHECK:      %reinterpret_cast = memref.reinterpret_cast %arg1
+  // CHECK-NOT:  memref.reinterpret_cast
   %rc = memref.reinterpret_cast %dst
     to offset: [0], sizes: [1, 3, 1], strides: [44, 11, 1]
     : memref<1x4x11xf32>
       to memref<1x3x1xf32, strided<[44, 11, 1]>>
 
-  // CHECK:      memref.copy %arg0, %reinterpret_cast
-  // CHECK-NOT:  memref.load
-  // CHECK-NOT:  memref.store
+  // CHECK-NOT:  memref.copy
+  // CHECK-DAG:  %[[C0:.*]] = arith.constant 0 : index
+  // CHECK-DAG:  %[[C1:.*]] = arith.constant 1 : index
+  // CHECK-DAG:  %[[UB:.*]] = arith.constant 3 : index
+  // CHECK:      scf.for %[[IDX:.*]] = %[[C0]] to %[[UB]] step %[[C1]] {
+  // CHECK:        %[[VAL:.*]] = memref.load %[[SRC]][%[[C0]], %[[IDX]], %[[C0]]] : memref<1x3x1xf32>
+  // CHECK:        memref.store %[[VAL]], %[[DST]][%[[C0]], %[[IDX]], %[[C0]]] : memref<1x4x11xf32>
+  // CHECK:      }
   memref.copy %src, %rc
     : memref<1x3x1xf32>
       to memref<1x3x1xf32, strided<[44, 11, 1]>>
   return
 }
 
+/// Reject a non-unit result stride that matches no source stride.
 // CHECK-LABEL: func.func private @negative_copy_into_strided_no_truncated_dims(
 func.func private @negative_copy_into_strided_no_truncated_dims(%src : memref<3x4xf32>,
   %dst : memref<3x4xf32>) {
@@ -509,7 +523,7 @@ func.func private @copy_2D_into_2D_strided_nonzero_offset_delinearized_v1(
   // CHECK-DAG:  %[[OFF:.*]] = arith.constant 6 : index
   // CHECK:      scf.for %[[IDX0:.*]] = %[[C0]] to %[[UB0]] step %[[C1]] {
   // CHECK:        scf.for %[[IDX1:.*]] = %[[C0]] to %[[UB1]] step %[[C1]] {
-  // CHECK:          %[[DST_IDX:.*]] = arith.addi %[[OFF]], %[[IDX1]] : index
+  // CHECK:          %[[DST_IDX:.*]] = arith.addi %[[IDX1]], %[[OFF]] : index
   // CHECK:          %[[VAL:.*]] = memref.load %[[SRC]][%[[C0]], %[[IDX0]], %[[IDX1]]] : memref<1x3x4xf32>
   // CHECK:          memref.store %[[VAL]], %[[DST]][%[[C0]], %[[IDX0]], %[[DST_IDX]]] : memref<1x3x11xf32>
   // CHECK:        }
@@ -539,7 +553,7 @@ func.func private @copy_2D_into_2D_strided_nonzero_offset_delinearized_v2(
   // CHECK-DAG:  %[[UB1:.*]] = arith.constant 11 : index
   // CHECK-DAG:  %[[OFF:.*]] = arith.constant 4 : index
   // CHECK:      scf.for %[[IDX0:.*]] = %[[C0]] to %[[UB0]] step %[[C1]] {
-  // CHECK:        %[[DST_IDX:.*]] = arith.addi %[[OFF]], %[[IDX0]] : index
+  // CHECK:        %[[DST_IDX:.*]] = arith.addi %[[IDX0]], %[[OFF]] : index
   // CHECK:        scf.for %[[IDX1:.*]] = %[[C0]] to %[[UB1]] step %[[C1]] {
   // CHECK:          %[[VAL:.*]] = memref.load %[[SRC]][%[[C0]], %[[IDX0]], %[[IDX1]]] : memref<1x3x11xf32>
   // CHECK:          memref.store %[[VAL]], %[[DST]][%[[C0]], %[[DST_IDX]], %[[IDX1]]] : memref<1x10x11xf32>
@@ -615,6 +629,32 @@ func.func private @copy_2D_into_3D_strided_nonzero_offset(
 // Either scalar (0D) OR non-scalar (ND) copy
 //===----------------------------------------------------------------------===//
 
+// CHECK-LABEL: func.func private @copy_1D_into_3D_strided_rank_change(
+// CHECK-SAME:   %[[SRC:.*]]: memref<3xf32>
+// CHECK-SAME:   %[[DST:.*]]: memref<1x4x11xf32>
+func.func private @copy_1D_into_3D_strided_rank_change(
+  %src : memref<3xf32>, %dst : memref<1x4x11xf32>) {
+  // CHECK-NOT:  memref.reinterpret_cast
+  %rc = memref.reinterpret_cast %dst
+    to offset: [13], sizes: [3], strides: [11]
+    : memref<1x4x11xf32> to memref<3xf32, strided<[11], offset: 13>>
+
+  // CHECK-NOT:  memref.copy
+  // CHECK-DAG:  %[[C0:.*]] = arith.constant 0 : index
+  // CHECK-DAG:  %[[C1:.*]] = arith.constant 1 : index
+  // CHECK-DAG:  %[[C2:.*]] = arith.constant 2 : index
+  // CHECK-DAG:  %[[UB:.*]] = arith.constant 3 : index
+  // CHECK:      scf.for %[[IDX:.*]] = %[[C0]] to %[[UB]] step %[[C1]] {
+  // CHECK:        %[[DST_IDX:.*]] = arith.addi %[[IDX]], %[[C1]] : index
+  // CHECK:        %[[VAL:.*]] = memref.load %[[SRC]][%[[IDX]]] : memref<3xf32>
+  // CHECK:        memref.store %[[VAL]], %[[DST]][%[[C0]], %[[DST_IDX]], %[[C2]]] : memref<1x4x11xf32>
+  // CHECK:      }
+  memref.copy %src, %rc
+    : memref<3xf32> to memref<3xf32, strided<[11], offset: 13>>
+  // CHECK-NOT:  memref.copy
+  return
+}
+
 /// Reject copies that don't target a reinterpret_cast result
 // CHECK-LABEL: func.func private @negative_no_rc(
 func.func private @negative_no_rc(%src : memref<1x1xf32>,
@@ -644,7 +684,7 @@ func.func private @negative_copy_into_strided_unranked_rc_base(
   return
 }
 
-/// Reject rank-changing reinterpet_casts
+/// Reject two result dims walking the same source dim
 // CHECK-LABEL: func.func private @negative_copy_into_strided_rank_change(
 func.func private @negative_copy_into_strided_rank_change(%src : memref<3x4xf32>,
   %dst : memref<12xf32>) {

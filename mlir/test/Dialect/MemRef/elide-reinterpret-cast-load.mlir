@@ -386,10 +386,67 @@ func.func private @window_3d_multi_dim_offset(%src : memref<1x3x22x3xf32>) {
   return
 }
 
+// CHECK-LABEL: func.func private @collapse_window(
+// CHECK-SAME:    %[[SRC:.*]]: memref<1x1x1x100xf32>) {
+func.func private @collapse_window(
+    %src : memref<1x1x1x100xf32>) {
+  // CHECK-DAG:   %[[IDX_1:.*]] = arith.constant 0 : index
+  // CHECK-DAG:   %[[IDX_2:.*]] = arith.constant 13 : index
+  %idx_1 = arith.constant 0 : index
+  %idx_2 = arith.constant 13 : index
+  // CHECK-NOT:   memref.reinterpret_cast
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [0], sizes: [1, 99], strides: [99, 1]
+    : memref<1x1x1x100xf32> to memref<1x99xf32>
+  // CHECK:       %[[LOAD:.*]] = memref.load %[[SRC]][%[[IDX_1]], %[[IDX_1]], %[[IDX_1]], %[[IDX_2]]] : memref<1x1x1x100xf32>
+  %0 = memref.load %reinterpret_cast[%idx_1, %idx_2] : memref<1x99xf32>
+  return
+}
+
+// CHECK-LABEL: func.func private @expand_window_dynamic_index(
+// CHECK-SAME:    %[[I:[A-Za-z0-9_]+]]: index
+// CHECK-SAME:    %[[J:[A-Za-z0-9_]+]]: index
+// CHECK-SAME:    %[[SRC:.*]]: memref<17x100xf32>) {
+func.func private @expand_window_dynamic_index(%i : index, %j : index,
+    %src : memref<17x100xf32>) {
+  %idx_0 = arith.constant 0 : index
+  // CHECK-NOT:   memref.reinterpret_cast
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [1350], sizes: [4, 1, 50], strides: [100, 7, 1]
+    : memref<17x100xf32>
+      to memref<4x1x50xf32, strided<[100, 7, 1], offset: 1350>>
+  // CHECK-DAG:   %[[C13:.*]] = arith.constant 13 : index
+  // CHECK-DAG:   %[[C50:.*]] = arith.constant 50 : index
+  // CHECK-DAG:   %[[I13:.*]] = arith.addi %[[I]], %[[C13]] : index
+  // CHECK-DAG:   %[[J50:.*]] = arith.addi %[[J]], %[[C50]] : index
+  // CHECK:       %[[LOAD:.*]] = memref.load %[[SRC]][%[[I13]], %[[J50]]] : memref<17x100xf32>
+  %0 = memref.load %reinterpret_cast[%i, %idx_0, %j]
+    : memref<4x1x50xf32, strided<[100, 7, 1], offset: 1350>>
+  return
+}
+
+// CHECK-LABEL: func.func private @expand_scalar_dynamic_offset(
+// CHECK-SAME:    %[[OFF:[A-Za-z0-9_]+]]: index
+// CHECK-SAME:    %[[SRC:.*]]: memref<1x100xf32>) {
+func.func private @expand_scalar_dynamic_offset(%off : index,
+    %src : memref<1x100xf32>) {
+  // CHECK:       %[[IDX:.*]] = arith.constant 0 : index
+  %idx = arith.constant 0 : index
+  // CHECK-NOT:   memref.reinterpret_cast
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [%off], sizes: [1, 1, 1], strides: [1, 1, 1]
+    : memref<1x100xf32> to memref<1x1x1xf32, strided<[1, 1, 1], offset: ?>>
+  // CHECK:       %[[LOAD:.*]] = memref.load %[[SRC]][%[[IDX]], %[[OFF]]] : memref<1x100xf32>
+  %0 = memref.load %reinterpret_cast[%idx, %idx, %idx]
+    : memref<1x1x1xf32, strided<[1, 1, 1], offset: ?>>
+  return
+}
+
 //===----------------------------------------------------------------------===//
 // Negative tests (must NOT rewrite)
 //===----------------------------------------------------------------------===//
 
+/// Offset 1 pushes the 100-element window past the source bound.
 // CHECK-LABEL: func.func private @negative_nonzero_offset(
 // CHECK-SAME:    %[[SRC:.*]]: memref<1x100xf32>) {
 func.func private @negative_nonzero_offset(
@@ -540,17 +597,48 @@ func.func private @negative_diff_non_unit_dims_order(
   return
 }
 
-// CHECK-LABEL: func.func private @negative_diff_non_unit_size(
-// CHECK-SAME:    %[[SRC:.*]]: memref<1x1x1x100xf32>) {
-func.func private @negative_diff_non_unit_size(
-    %src : memref<1x1x1x100xf32>) {
-  %idx_1 = arith.constant 0 : index
-  %idx_2 = arith.constant 13 : index
+/// A zero rc offset is not the source offset for a non-identity source layout.
+// CHECK-LABEL: func.func private @negative_collapse_non_identity_source(
+// CHECK-SAME:    %[[SRC:.*]]: memref<1x100xf32, strided<[100, 1], offset: 5>>) {
+func.func private @negative_collapse_non_identity_source(
+    %src : memref<1x100xf32, strided<[100, 1], offset: 5>>) {
+  %idx = arith.constant 13 : index
   // CHECK:       %[[RC:.*]] = memref.reinterpret_cast %[[SRC]]
   %reinterpret_cast = memref.reinterpret_cast %src
-    to offset: [0], sizes: [1, 99], strides: [99, 1]
-    : memref<1x1x1x100xf32> to memref<1x99xf32>
+    to offset: [0], sizes: [100], strides: [1]
+    : memref<1x100xf32, strided<[100, 1], offset: 5>> to memref<100xf32>
   // CHECK:       memref.load %[[RC]]
-  %0 = memref.load %reinterpret_cast[%idx_1, %idx_2] : memref<1x99xf32>
+  %0 = memref.load %reinterpret_cast[%idx] : memref<100xf32>
+  return
+}
+
+/// Same sizes as the source, but transposed strides.
+// CHECK-LABEL: func.func private @negative_transposed_strides(
+// CHECK-SAME:    %[[SRC:.*]]: memref<10x10xf32>) {
+func.func private @negative_transposed_strides(%src : memref<10x10xf32>) {
+  %idx = arith.constant 3 : index
+  // CHECK:       %[[RC:.*]] = memref.reinterpret_cast %[[SRC]]
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [0], sizes: [10, 10], strides: [1, 10]
+    : memref<10x10xf32> to memref<10x10xf32, strided<[1, 10]>>
+  // CHECK:       memref.load %[[RC]]
+  %0 = memref.load %reinterpret_cast[%idx, %idx]
+    : memref<10x10xf32, strided<[1, 10]>>
+  return
+}
+
+/// A dynamic offset needs an effectively-1D source.
+// CHECK-LABEL: func.func private @negative_dynamic_offset_multi_dim_source(
+// CHECK-SAME:   %[[SRC:[A-Za-z][A-Za-z0-9-]*]]: memref<17x100xf32>
+func.func private @negative_dynamic_offset_multi_dim_source(%off : index,
+    %src : memref<17x100xf32>) {
+  %idx = arith.constant 0 : index
+  // CHECK:       %[[RC:.*]] = memref.reinterpret_cast %[[SRC]]
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [%off], sizes: [1, 1], strides: [1, 1]
+    : memref<17x100xf32> to memref<1x1xf32, strided<[1, 1], offset: ?>>
+  // CHECK:       memref.load %[[RC]]
+  %0 = memref.load %reinterpret_cast[%idx, %idx]
+    : memref<1x1xf32, strided<[1, 1], offset: ?>>
   return
 }
