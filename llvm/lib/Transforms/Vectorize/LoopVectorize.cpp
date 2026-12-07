@@ -5779,8 +5779,8 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
                                                        : VPI->getOperand(1);
   Builder.setInsertPoint(VPI);
   if (Consecutive) {
-    Ptr = Builder.createConsecutiveVectorPointer(Ptr, getLoadStoreType(I),
-                                                 Reverse, VPI->getDebugLoc());
+    Ptr = Builder.createConsecutiveVectorPointer(
+        Ptr, vputils::getLoadStoreValueType(VPI), Reverse, VPI->getDebugLoc());
   }
 
   if (Reverse && Mask)
@@ -6221,11 +6221,8 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                         OrigLoop))
       return nullptr;
 
-    // TODO: Check target preference for style.
-    UncountableExitStyle EEStyle = UncountableExitStyle::ReadOnly;
-    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableEarlyExits, *VPlan0,
-                        ORE, OrigLoop, PSE, *DT, Legal->getAssumptionCache(),
-                        EEStyle)) {
+    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableExits, *VPlan0, ORE,
+                        OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
       return nullptr;
     }
   } else {
@@ -6304,13 +6301,6 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
-  }
-
-  // Plans for the scalar VF only contain VF=1, as required by hasScalarVFOnly.
-  // Add it up front, so VPlan transforms can check for it.
-  if (Range.Start.isScalar()) {
-    Range.End = Range.Start * 2;
-    Plan->addVF(Range.Start);
   }
 
   using namespace llvm::VPlanPatternMatch;
@@ -6490,8 +6480,8 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
                       OrigLoop))
     return nullptr;
-  // Apply mandatory transformation to handle FP min/max reductions with NaNs or
-  // signed zeros if possible, bail out otherwise.
+  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
+  // NaNs if possible, bail out otherwise.
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
     return nullptr;
 
@@ -6517,6 +6507,10 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (Legal->hasUncountableExitWithSideEffects())
     RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
                    Range);
+
+  // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
+  if (Range.Start.isScalar())
+    Range.End = Range.Start * 2;
 
   for (ElementCount VF : Range)
     Plan->addVF(VF);
