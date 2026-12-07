@@ -29,11 +29,11 @@ using namespace llvm;
 
 namespace {
 
-class PISAExpandIntrinsics : public FunctionPass {
+class PISAExpandIntrinsicsLegacy : public FunctionPass {
 public:
   static char ID;
 
-  PISAExpandIntrinsics() : FunctionPass(ID) {}
+  PISAExpandIntrinsicsLegacy() : FunctionPass(ID) {}
   StringRef getPassName() const override { return DEBUG_NAME; }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
@@ -45,17 +45,17 @@ public:
 
 } // namespace
 
-char PISAExpandIntrinsics::ID = 0;
+char PISAExpandIntrinsicsLegacy::ID = 0;
 
-INITIALIZE_PASS_BEGIN(PISAExpandIntrinsics, DEBUG_TYPE, DEBUG_NAME, false,
+INITIALIZE_PASS_BEGIN(PISAExpandIntrinsicsLegacy, DEBUG_TYPE, DEBUG_NAME, false,
                       false)
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
-INITIALIZE_PASS_END(PISAExpandIntrinsics, DEBUG_TYPE, DEBUG_NAME, false, false)
+INITIALIZE_PASS_END(PISAExpandIntrinsicsLegacy, DEBUG_TYPE, DEBUG_NAME, false,
+                    false)
 
-bool PISAExpandIntrinsics::runOnFunction(Function &F) {
-  TargetPassConfig &TPC = getAnalysis<TargetPassConfig>();
-  PISATargetMachine &TM = TPC.getTM<PISATargetMachine>();
+static bool expandIntrinsics(Function &F, const PISATargetMachine &TM,
+                             const TargetTransformInfo &TTI) {
   const PISASubtarget *ST = TM.getSubtargetImpl(F);
   const PISATargetLowering *TLI = ST->getTargetLowering();
 
@@ -90,8 +90,6 @@ bool PISAExpandIntrinsics::runOnFunction(Function &F) {
   bool Changed = false;
 
   // Expand llvm.mem* intrinsics to a loop
-  const TargetTransformInfo &TTI =
-      getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
   for (MemIntrinsic *MemCall : MemIntrs) {
     if (MemCpyInst *Memcpy = dyn_cast<MemCpyInst>(MemCall))
       expandMemCpyAsLoop(Memcpy, TTI);
@@ -106,6 +104,21 @@ bool PISAExpandIntrinsics::runOnFunction(Function &F) {
   return Changed;
 }
 
+bool PISAExpandIntrinsicsLegacy::runOnFunction(Function &F) {
+  TargetPassConfig &TPC = getAnalysis<TargetPassConfig>();
+  const PISATargetMachine &TM = TPC.getTM<PISATargetMachine>();
+  const TargetTransformInfo &TTI =
+      getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
+  return expandIntrinsics(F, TM, TTI);
+}
+
 FunctionPass *llvm::createPISAExpandIntrinsicsPass() {
-  return new PISAExpandIntrinsics();
+  return new PISAExpandIntrinsicsLegacy();
+}
+
+PreservedAnalyses PISAExpandIntrinsicsPass::run(Function &F,
+                                                FunctionAnalysisManager &FAM) {
+  const TargetTransformInfo &TTI = FAM.getResult<TargetIRAnalysis>(F);
+  return expandIntrinsics(F, TM, TTI) ? PreservedAnalyses::none()
+                                      : PreservedAnalyses::all();
 }
