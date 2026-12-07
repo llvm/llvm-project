@@ -483,7 +483,8 @@ emitViewAtOffset(mlir::OpBuilder &builder, mlir::Location loc,
     auto strideVal = cir::ConstantOp::create(
         builder, loc, cir::IntAttr::get(strideTy, offset));
     createdOps.insert(strideVal);
-    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal);
+    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal,
+                                    /*in_bounds=*/true);
     createdOps.insert(view.getDefiningOp());
   }
   auto typedView = cir::CastOp::create(builder, loc,
@@ -2814,7 +2815,8 @@ mlir::Value buildSlotAddrAndAdvance(CIRBaseBuilderTy &b, mlir::Location loc,
   uint64_t stride =
       llvm::alignTo(dl.getTypeAllocSize(resultTy).getFixedValue(), slotSize);
   mlir::Value next =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32),
+                        cir::PtrOffsetFlags::InBounds);
   b.createStore(loc, b.createBitcast(next, cur.getType()), valist);
   return bytePtr;
 }
@@ -3034,7 +3036,8 @@ mlir::Value CIRABIRewriteContext::roundPointerUpToAlignment(
   assert(llvm::isPowerOf2_64(align) &&
          "mask rounding needs a power-of-two alignment");
   mlir::Value bumped =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32),
+                        cir::PtrOffsetFlags::InBounds);
   std::optional<uint64_t> indexWidth =
       dl.getTypeIndexBitwidth(bytePtr.getType());
   assert(indexWidth && "a pointer in the argument area has an index width");
