@@ -12,6 +12,7 @@
 
 #include "MipsFrameLowering.h"
 #include "MipsInstrInfo.h"
+#include "MipsMachineFunction.h"
 #include "MipsTargetMachine.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -82,13 +83,17 @@ const MipsFrameLowering *MipsFrameLowering::create(const MipsSubtarget &ST) {
 // hasFPImpl - Return true if the specified function should have a dedicated
 // frame pointer register.  This is true if the function has variable sized
 // allocas, if it needs dynamic stack realignment, if frame pointer elimination
-// is disabled, or if the frame address is taken.
+// is disabled, if the frame address is taken, or if the call frame is not
+// reserved.
 bool MipsFrameLowering::hasFPImpl(const MachineFunction &MF) const {
   const MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetRegisterInfo *TRI = STI.getRegisterInfo();
 
+  // Without a reserved call frame, SP moves around every call, so address
+  // frame objects from FP instead.
   return MF.disableFramePointerElim() || MFI.hasVarSizedObjects() ||
-         MFI.isFrameAddressTaken() || TRI->hasStackRealignment(MF);
+         MFI.isFrameAddressTaken() || TRI->hasStackRealignment(MF) ||
+         (MFI.isMaxCallFrameSizeComputed() && !hasReservedCallFrame(MF));
 }
 
 bool MipsFrameLowering::hasBP(const MachineFunction &MF) const {
@@ -96,6 +101,27 @@ bool MipsFrameLowering::hasBP(const MachineFunction &MF) const {
   const TargetRegisterInfo *TRI = STI.getRegisterInfo();
 
   return MFI.hasVarSizedObjects() && TRI->hasStackRealignment(MF);
+}
+
+// Return true if the prologue of \p MF must be emitted in the entry block.
+// The prologues of interrupt service routines and of functions that call
+// llvm.eh.return save registers that are live on function entry but that are
+// not callee-saved registers, and ISR prologues additionally mask interrupts.
+// ShrinkWrap does not know about either.
+static bool requiresPrologueInEntryBlock(const MachineFunction &MF) {
+  const MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
+  return MF.callsEHReturn() || MipsFI->isISR();
+}
+
+bool MipsFrameLowering::enableShrinkWrapping(const MachineFunction &MF) const {
+  return !requiresPrologueInEntryBlock(MF);
+}
+
+bool MipsFrameLowering::canUseAsPrologue(const MachineBasicBlock &MBB) const {
+  // Also restrict the save point when shrink-wrapping has been forced with
+  // -enable-shrink-wrap=true, which bypasses enableShrinkWrapping().
+  const MachineFunction &MF = *MBB.getParent();
+  return !requiresPrologueInEntryBlock(MF) || &MBB == &MF.front();
 }
 
 // Estimate the size of the stack, including the incoming arguments. We need to
