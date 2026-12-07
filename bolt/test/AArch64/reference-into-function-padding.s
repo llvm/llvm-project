@@ -19,9 +19,8 @@
         .type   foo,%function
 foo:
         .reloc  ., R_AARCH64_CALL26, .text+16
-        .inst   0x94000000              // bl  <unnamed>
-        .reloc  ., R_AARCH64_ADR_PREL_PG_HI21, .text+16
-        .inst   0x90000001              // adrp x1, <unnamed>
+        bl      .text+16
+        adrp    x1, .text+16
         ret
         .size   foo, .-foo
         .word   0                       // zero padding (udf #0)

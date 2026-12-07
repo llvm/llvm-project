@@ -19,10 +19,8 @@
         .globl  foo
         .type   foo,%function
 foo:
-        .reloc  ., R_AARCH64_CALL26, foo+16
-        .inst   0x94000000              // bl  <unnamed>
-        .reloc  ., R_AARCH64_ADR_PREL_PG_HI21, foo+16
-        .inst   0x90000001              // adrp x1, <unnamed>
+        bl      foo+16
+        adrp    x1, foo+16
         ret
         .size   foo, .-foo
         .word   0                       // zero padding (udf #0)
