@@ -2414,8 +2414,8 @@ module std {
       export * // need to export everything from whatever backend is currently configured
     }
     module backends {
-      module default {
-        header "__pstl/backends/default.h"
+      module composition {
+        header "__pstl/backends/composition.h"
         export std_core.utility_core.empty
       }
       module serial {

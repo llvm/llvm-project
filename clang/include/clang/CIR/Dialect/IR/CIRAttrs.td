@@ -1179,6 +1179,31 @@ def CIR_OverflowFlags : CIR_I32BitEnum<
 }
 
 //===----------------------------------------------------------------------===//
+// VTableOffsetAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableOffsetAttr : CIR_ValueLikeAttr<"VTableOffset", "vtable_offset"> {
+  let summary = "Holds an offset for a vtable entry";
+  let parameters = (ins
+    AttributeSelfTypeParameter<"", "::cir::VTableEntryType">:$type,
+    "int64_t":$value);
+  let description = [{
+    A `#cir.vtable_offset` is a vtable entry that is not a reference to a symbol
+    because it is an offset, such as the offset to top or the offset of a
+    virtual base.  It can also be 0 for an entry that is unused.
+
+    Example:
+
+    ```
+    #cir.vtable_offset<-8> : !cir.vtable_entry
+    ```
+  }];
+  let assemblyFormat = [{
+    `<` $value `>`
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // GlobalViewAttr
 //===----------------------------------------------------------------------===//
 
@@ -1608,6 +1633,33 @@ def CIR_BitIntSpecAttr : CIR_Attr<"BitIntSpec", "bitint_spec"> {
   let parameters = (ins "uint32_t":$max_align);
   let assemblyFormat = "`<` struct(params) `>`";
   let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VTableKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableKind : CIR_I32Enum<"VTableKind", "layout of the C++ vtables", [
+    I32EnumCase<"Standard", 0, "standard">,
+    I32EnumCase<"Relative", 1, "relative">
+]>;
+
+def CIR_VTableKindAttr : CIR_Attr<"VTableKind", "vtable_kind"> {
+  let summary = "!cir.vtable_entry data layout spec";
+  let description = [{
+    The layout kind of a vtable at a module level.  A `standard` layout vtable
+    entry is a pointer, and a `relative` layout is a 32-bit offset from the
+    address point of the vtable. If not specified, this defaults to `standard`.
+
+    Used as the value of the `!cir.vtable_entry`-keyed data-layout entry.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+    ```
+  }];
+  let parameters = (ins EnumParameter<CIR_VTableKind>:$kind);
+  let assemblyFormat = "`<` $kind `>`";
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -2822,9 +2874,6 @@ def CIR_LoweringOptionsAttr
     (see `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine
     within a single toolchain. `no_trapping_math` is true when
     `LangOptions::getDefaultExceptionMode()` is `FPE_Ignore`.
-    `relative_cxx_abi_vtables` mirrors `LangOptions::RelativeCXXABIVTables`
-    (`-fexperimental-relative-c++-abi-vtables`), which selects the layout of the
-    C++ vtables that lowering emits and reads. It is omitted when false.
 
     The following fields come from `CodeGenOptions`.
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
@@ -2865,8 +2914,7 @@ def CIR_LoweringOptionsAttr
     "int32_t":$long_double_size,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
-    "uint32_t":$ssp_buffer_size,
-    DefaultValuedParameter<"bool", "false">:$relative_cxx_abi_vtables
+    "uint32_t":$ssp_buffer_size
   );
 
   let assemblyFormat = [{
@@ -2874,7 +2922,7 @@ def CIR_LoweringOptionsAttr
                $hlsl, $sycl_is_device, $gpu_rdc, $openmp,
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
                $enable_noundef_attrs, $no_trapping_math,
-               $ssp_buffer_size, $relative_cxx_abi_vtables) `>`
+               $ssp_buffer_size) `>`
   }];
 
   let canHaveIllegalCXXABIType = 0;
