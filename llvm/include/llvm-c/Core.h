@@ -216,46 +216,47 @@ typedef enum {
 } LLVMDLLStorageClass;
 
 typedef enum {
-  LLVMCCallConv              = 0,
-  LLVMFastCallConv           = 8,
-  LLVMColdCallConv           = 9,
-  LLVMGHCCallConv            = 10,
-  LLVMHiPECallConv           = 11,
-  LLVMAnyRegCallConv         = 13,
-  LLVMPreserveMostCallConv   = 14,
-  LLVMPreserveAllCallConv    = 15,
-  LLVMSwiftCallConv          = 16,
-  LLVMCXXFASTTLSCallConv     = 17,
-  LLVMX86StdcallCallConv     = 64,
-  LLVMX86FastcallCallConv    = 65,
-  LLVMARMAPCSCallConv        = 66,
-  LLVMARMAAPCSCallConv       = 67,
-  LLVMARMAAPCSVFPCallConv    = 68,
-  LLVMMSP430INTRCallConv     = 69,
-  LLVMX86ThisCallCallConv    = 70,
-  LLVMPTXKernelCallConv      = 71,
-  LLVMPTXDeviceCallConv      = 72,
-  LLVMSPIRFUNCCallConv       = 75,
-  LLVMSPIRKERNELCallConv     = 76,
-  LLVMIntelOCLBICallConv     = 77,
-  LLVMX8664SysVCallConv      = 78,
-  LLVMWin64CallConv          = 79,
-  LLVMHHVMCallConv           = 81,
-  LLVMHHVMCCallConv          = 82,
-  LLVMX86INTRCallConv        = 83,
-  LLVMAVRINTRCallConv        = 84,
-  LLVMAVRSIGNALCallConv      = 85,
-  LLVMAVRBUILTINCallConv     = 86,
-  LLVMAMDGPUVSCallConv       = 87,
-  LLVMAMDGPUGSCallConv       = 88,
-  LLVMAMDGPUPSCallConv       = 89,
-  LLVMAMDGPUCSCallConv       = 90,
-  LLVMAMDGPUKERNELCallConv   = 91,
-  LLVMX86RegCallCallConv     = 92,
-  LLVMAMDGPUHSCallConv       = 93,
-  LLVMMSP430BUILTINCallConv  = 94,  
-  LLVMAMDGPULSCallConv       = 95,
-  LLVMAMDGPUESCallConv       = 96
+  LLVMCCallConv             = 0,
+  LLVMFastCallConv          = 8,
+  LLVMColdCallConv          = 9,
+  LLVMGHCCallConv           = 10,
+  LLVMHiPECallConv          = 11,
+  LLVMAnyRegCallConv        = 13,
+  LLVMPreserveMostCallConv  = 14,
+  LLVMPreserveAllCallConv   = 15,
+  LLVMSwiftCallConv         = 16,
+  LLVMCXXFASTTLSCallConv    = 17,
+  LLVMX86StdcallCallConv    = 64,
+  LLVMX86FastcallCallConv   = 65,
+  LLVMARMAPCSCallConv       = 66,
+  LLVMARMAAPCSCallConv      = 67,
+  LLVMARMAAPCSVFPCallConv   = 68,
+  LLVMMSP430INTRCallConv    = 69,
+  LLVMX86ThisCallCallConv   = 70,
+  LLVMPTXKernelCallConv     = 71,
+  LLVMPTXDeviceCallConv     = 72,
+  LLVMSPIRFUNCCallConv      = 75,
+  LLVMSPIRKERNELCallConv    = 76,
+  LLVMIntelOCLBICallConv    = 77,
+  LLVMX8664SysVCallConv     = 78,
+  LLVMWin64CallConv         = 79,
+  LLVMX86VectorCallCallConv = 80,
+  LLVMHHVMCallConv          = 81,
+  LLVMHHVMCCallConv         = 82,
+  LLVMX86INTRCallConv       = 83,
+  LLVMAVRINTRCallConv       = 84,
+  LLVMAVRSIGNALCallConv     = 85,
+  LLVMAVRBUILTINCallConv    = 86,
+  LLVMAMDGPUVSCallConv      = 87,
+  LLVMAMDGPUGSCallConv      = 88,
+  LLVMAMDGPUPSCallConv      = 89,
+  LLVMAMDGPUCSCallConv      = 90,
+  LLVMAMDGPUKERNELCallConv  = 91,
+  LLVMX86RegCallCallConv    = 92,
+  LLVMAMDGPUHSCallConv      = 93,
+  LLVMMSP430BUILTINCallConv = 94,
+  LLVMAMDGPULSCallConv      = 95,
+  LLVMAMDGPUESCallConv      = 96
 } LLVMCallConv;
 
 typedef enum {
@@ -4642,18 +4643,17 @@ LLVM_C_ABI void LLVMSetCurrentDebugLocation2(LLVMBuilderRef Builder,
  * current debug location for the given builder.  If the builder has no current
  * debug location, this function is a no-op.
  *
- * @deprecated LLVMSetInstDebugLocation is deprecated in favor of the more general
- *             LLVMAddMetadataToInst.
- *
  * @see llvm::IRBuilder::SetInstDebugLocation()
  */
 LLVM_C_ABI void LLVMSetInstDebugLocation(LLVMBuilderRef Builder,
                                          LLVMValueRef Inst);
 
 /**
- * Adds the metadata registered with the given builder to the given instruction.
+ * Same as LLVMSetInstDebugLocation.
  *
- * @see llvm::IRBuilder::AddMetadataToInst()
+ * @deprecated Use the identical LLVMSetInstDebugLocation.
+ *
+ * @see llvm::IRBuilder::SetInstDebugLocation()
  */
 LLVM_C_ABI void LLVMAddMetadataToInst(LLVMBuilderRef Builder,
                                       LLVMValueRef Inst);
