@@ -2482,3 +2482,73 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// The epilogue op is in a different block than the accumulation loop, so it
+// cannot be fused.
+func.func @negative_epilogue_other_block(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+                                         %m: index, %n: index, %k_start: index, %k_end: index, %cond: i1) {
+  %c32 = arith.constant 32 : index
+  %c0_0 = arith.constant 0.0 : bf16
+  %c0_0_f32 = arith.constant 0.0 : f32
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x32xf32>
+  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<64x32xf32>) {
+    %a = vector.transfer_read %A[%m, %k], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<64x32xbf16>
+    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x32xbf16>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<64x32xbf16>, vector<32x32xbf16> into vector<64x32xf32>
+    scf.yield %d : vector<64x32xf32>
+  }
+  scf.if %cond {
+    %abs = math.absf %res : vector<64x32xf32>
+    vector.transfer_write %abs, %C[%m, %n] {in_bounds = [true, true]} : vector<64x32xf32>, memref<?x?xf32>
+  }
+  func.return
+}
+
+// CHECK-LABEL: func.func @negative_epilogue_other_block(
+// CHECK-SAME:    %[[A:[^:]+]]: memref<?x?xbf16>, %[[B:[^:]+]]: memref<?x?xbf16>, %[[C:[^:]+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[M:[^:]+]]: index, %[[N:[^:]+]]: index, %{{.+}}: index, %{{.+}}: index, %[[COND:[^:]+]]: i1)
+// CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x32xf32>
+// CHECK-NOT:     math.absf
+// CHECK:         scf.for
+// CHECK:           %[[RES:.+]]:4 = scf.for
+// CHECK:           }
+// CHECK:           %[[OUT_VIEW:.+]] = memref.subview %[[BUF]]
+// CHECK-COUNT-4:   vector.transfer_write %[[RES]]#{{[0-3]}}, %[[OUT_VIEW]]
+// CHECK:         }
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x32xf32>
+// CHECK:         scf.if %[[COND]] {
+// CHECK:           %[[ABS:.+]] = math.absf %[[ACC_RES]] : vector<64x32xf32>
+// CHECK:           vector.transfer_write %[[ABS]], %[[C]][%[[M]], %[[N]]]
+// CHECK:         }
+
+// NANO-LABEL: func.func @negative_epilogue_other_block(
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+    } : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_nano(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
