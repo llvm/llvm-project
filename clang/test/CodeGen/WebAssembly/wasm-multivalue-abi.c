@@ -4,7 +4,7 @@
 // RUN:   %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK,CHECK64
 
 // Verify that the `wasm_multivalue` calling convention implements the
-// "wasm-multivalue" classification described in the WebAssembly
+// wasm-multivalue classification described in the WebAssembly
 // tool-conventions BasicCABI.md: aggregates are flattened into their leaf
 // scalar fields, consecutive integer fields are bit-packed into i32/i64
 // units based on their in-memory offsets, and floating-point fields are

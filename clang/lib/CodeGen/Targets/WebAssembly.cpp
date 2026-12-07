@@ -42,7 +42,7 @@ private:
     if (!getCXXABI().classifyReturnType(FI))
       FI.getReturnInfo() = classifyReturnType(FI.getReturnType(), IsMultivalue);
     // Variadic arguments are passed through the caller-allocated buffer using
-    // the "C" convention; they are never flattened by "wasm-multivalue".
+    // the "C" convention; they are never flattened by wasm-multivalue.
     unsigned NumRequiredArgs = FI.getNumRequiredArgs();
     unsigned ArgIdx = 0;
     for (auto &Arg : FI.arguments()) {
@@ -108,7 +108,7 @@ public:
 
 namespace {
 
-/// A scalar leaf field of an aggregate flattened for the "wasm-multivalue"
+/// A scalar leaf field of an aggregate flattened for the wasm-multivalue
 /// calling convention
 struct MVField {
   enum class FieldKind { Int, F32, F64 };
@@ -138,7 +138,7 @@ struct MVClassification {
 /// Flattening an aggregate with more fields than this is guaranteed to
 /// produce more than 100 values: every field occupies at least one byte and
 /// an integer unit spans at most 8 bytes, so each value covers at most 8
-/// fields. That exceeds the "wasm-multivalue" 100-value result
+/// fields. That exceeds the wasm-multivalue 100-value result
 /// limit, and definitely the 2-integer/4-floating-point parameter limits, so
 /// flattening can fail early without changing the classification in either
 /// position.
@@ -235,7 +235,7 @@ static bool flattenMVStructFields(ASTContext &Ctx, const RecordDecl *RD,
 }
 
 /// Compute the "flattened fields" of \p Ty at byte offset \p Offset for the
-/// "wasm-multivalue" calling convention, appending them to \p Fields in
+/// wasm-multivalue calling convention, appending them to \p Fields in
 /// declaration order.
 ///
 /// Returns false if flattening fails, in which case the type is classified
@@ -477,7 +477,7 @@ static ABIArgInfo getMVCoerceAndExpand(ArrayRef<MVValue> Values,
   return ABIArgInfo::getCoerceAndExpand(CoerceTy, UnpaddedTy);
 }
 
-/// Classify an aggregate type according to the "wasm-multivalue" calling
+/// Classify an aggregate type according to the wasm-multivalue calling
 /// convention defined by WebAssembly/tool-conventions, in phases: flatten
 /// the aggregate into its leaf scalar fields, map the fields onto a sequence
 /// of WebAssembly values, apply the positional limits, and build the
@@ -521,7 +521,7 @@ ABIArgInfo WebAssemblyABIInfo::classifyMultivalueAggregate(QualType Ty,
 }
 
 /// Classify argument of given type \p Ty. \p UseMultivalue selects the
-/// "wasm-multivalue" calling convention's classification; it is false for
+/// wasm-multivalue calling convention's classification; it is false for
 /// arguments in variadic positions, which always use the "C" convention's
 /// buffer-based passing.
 ABIArgInfo WebAssemblyABIInfo::classifyArgumentType(QualType Ty,
