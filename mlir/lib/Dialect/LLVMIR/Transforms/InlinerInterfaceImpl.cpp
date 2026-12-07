@@ -782,7 +782,7 @@ static Value handleByValArgument(OpBuilder &builder, Operation *callable,
   uint64_t targetAlignment = std::max(requestedAlignment, minimumAlignment);
   return handleByValArgumentInit(
       builder, argument.getLoc(), argument, elementType,
-      dataLayout.getTypeSize(elementType), targetAlignment);
+      dataLayout.getTypeAllocSize(elementType), targetAlignment);
 }
 
 namespace {
