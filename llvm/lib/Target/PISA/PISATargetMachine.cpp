@@ -202,7 +202,7 @@ void PISAPassConfig::addIRPasses() {
   addPass(createPISAPropagateNullPointersPass());
   addPass(createPISAKernelByValArgsLoweringLegacyPass());
   addPass(createPISAExpandIntrinsicsPass());
-  addPass(createPISALegalizeCallsPass());
+  addPass(createPISALegalizeCallsLegacyPass());
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addPass(createLoadStoreVectorizerPass());
