@@ -4274,11 +4274,6 @@ SDValue
 MipsTargetLowering::LowerInterruptReturn(SmallVectorImpl<SDValue> &RetOps,
                                          const SDLoc &DL,
                                          SelectionDAG &DAG) const {
-  MachineFunction &MF = DAG.getMachineFunction();
-  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
-
-  MipsFI->setISR();
-
   return DAG.getNode(MipsISD::ERet, DL, MVT::Other, RetOps);
 }
 

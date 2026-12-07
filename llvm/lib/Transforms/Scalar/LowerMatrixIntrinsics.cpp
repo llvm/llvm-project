@@ -1166,7 +1166,6 @@ public:
       Value *Op2;
       MatrixTy Result;
       IRBuilder<> Builder(Inst);
-      Builder.disableGEPCanonicalization();
       if (auto *BinOp = dyn_cast<BinaryOperator>(Inst))
         Result = VisitBinaryOperator(BinOp, SI, Builder);
       else if (auto *Cast = dyn_cast<CastInst>(Inst))
@@ -1998,7 +1997,6 @@ public:
     BasicBlock *End =
         SplitBlock(InsertI->getParent(), InsertI, DT, LI, nullptr, "continue");
     IRBuilder<> Builder(MatMul);
-    Builder.disableGEPCanonicalization();
     BasicBlock *InnerBody = TI.CreateTiledLoops(Start, End, Builder, DTU, *LI);
 
     Type *TileVecTy = FixedVectorType::get(MatMul->getType()->getScalarType(),
@@ -2081,7 +2079,6 @@ public:
       createTiledLoops(MatMul, APtr, LShape, BPtr, RShape, Store);
     else {
       IRBuilder<> Builder(Store);
-      Builder.disableGEPCanonicalization();
       for (unsigned J = 0; J < C; J += Opts.fuse_matrix_tile_size)
         for (unsigned I = 0; I < R; I += Opts.fuse_matrix_tile_size) {
           const unsigned TileR = std::min(R - I, Opts.fuse_matrix_tile_size);
@@ -2501,7 +2498,6 @@ public:
     std::string Str;
     raw_string_ostream Stream;
     unsigned LineLength = 0;
-    const DataLayout &DL;
 
     /// Mapping from instructions to matrixes. It is used to identify
     /// matrix instructions.
@@ -2521,12 +2517,11 @@ public:
     /// the expression. Re-used sub-expressions are marked as (reused).
     SmallPtrSet<Value *, 8> ReusedExprs;
 
-    ExprLinearizer(const DataLayout &DL,
-                   const MapVector<Value *, MatrixTy> &Inst2Matrix,
+    ExprLinearizer(const MapVector<Value *, MatrixTy> &Inst2Matrix,
                    const DenseMap<Value *, SmallPtrSet<Value *, 2>> &Shared,
                    const SmallSetVector<Value *, 32> &ExprsInSubprogram,
                    Value *Leaf)
-        : Stream(Str), DL(DL), Inst2Matrix(Inst2Matrix), Shared(Shared),
+        : Stream(Str), Inst2Matrix(Inst2Matrix), Shared(Shared),
           ExprsInSubprogram(ExprsInSubprogram), Leaf(Leaf) {}
 
     void indent(unsigned N) {
@@ -2766,12 +2761,10 @@ public:
     const MapVector<Value *, MatrixTy> &Inst2Matrix;
     OptimizationRemarkEmitter &ORE;
     Function &Func;
-    const DataLayout &DL;
 
     RemarkGenerator(const MapVector<Value *, MatrixTy> &Inst2Matrix,
                     OptimizationRemarkEmitter &ORE, Function &Func)
-        : Inst2Matrix(Inst2Matrix), ORE(ORE), Func(Func),
-          DL(Func.getDataLayout()) {}
+        : Inst2Matrix(Inst2Matrix), ORE(ORE), Func(Func) {}
 
     /// Return all leaves of the expressions in \p ExprsInSubprogram. Those are
     /// instructions in Inst2Matrix returning void or without any users in
@@ -2905,7 +2898,7 @@ public:
                 << " are shared with other expressions";
           }
 
-          Rem << ("\n" + linearize(L, Shared, ExprsInSubprogram, DL));
+          Rem << ("\n" + linearize(L, Shared, ExprsInSubprogram));
           ORE.emit(Rem);
         }
       }
@@ -2914,9 +2907,8 @@ public:
     std::string
     linearize(Value *L,
               const DenseMap<Value *, SmallPtrSet<Value *, 2>> &Shared,
-              const SmallSetVector<Value *, 32> &ExprsInSubprogram,
-              const DataLayout &DL) {
-      ExprLinearizer Lin(DL, Inst2Matrix, Shared, ExprsInSubprogram, L);
+              const SmallSetVector<Value *, 32> &ExprsInSubprogram) {
+      ExprLinearizer Lin(Inst2Matrix, Shared, ExprsInSubprogram, L);
       Lin.linearizeExpr(L, 0, false, false);
       return Lin.getResult();
     }
