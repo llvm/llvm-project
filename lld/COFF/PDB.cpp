@@ -1466,15 +1466,26 @@ static void addLinkerModuleCoffGroup(PartialSection *sec,
                                      OutputSection &os) {
   // If there's a section, there's at least one chunk
   assert(!sec->chunks.empty());
-  const Chunk *firstChunk = *sec->chunks.begin();
-  const Chunk *lastChunk = *sec->chunks.rbegin();
+  // Final layout can reorder contributions, for example the native and EC
+  // export tables in ARM64X images.
+  uint32_t begin = UINT32_MAX;
+  uint64_t end = 0;
+  for (const Chunk *chunk : sec->chunks) {
+    size_t size = chunk->getSize();
+    if (!size)
+      continue;
+    begin = std::min(begin, chunk->getRVA());
+    end = std::max<uint64_t>(end, chunk->getRVA() + size);
+  }
+  if (begin == UINT32_MAX)
+    begin = end = sec->chunks.front()->getRVA();
 
   // Emit COFF group
   CoffGroupSym cgs(SymbolRecordKind::CoffGroupSym);
   cgs.Name = sec->name;
   cgs.Segment = os.sectionIndex;
-  cgs.Offset = firstChunk->getRVA() - os.getRVA();
-  cgs.Size = lastChunk->getRVA() + lastChunk->getSize() - firstChunk->getRVA();
+  cgs.Offset = begin - os.getRVA();
+  cgs.Size = end - begin;
   cgs.Characteristics = sec->characteristics;
 
   // Somehow .idata sections & sections groups in the debug symbol stream have
