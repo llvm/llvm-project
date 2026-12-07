@@ -82,8 +82,8 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
   Base::addIRPasses(PMW);
 
-  // TODO(boomanaiden154): Add PISAPropagateNullPointersPass
   flushFPMsToMPM(PMW);
+  addModulePass(PISAPropagateNullPointersPass(), PMW);
   addModulePass(PISAKernelByValArgsLoweringPass(), PMW);
   // TODO(boomanaiden154): Add PISAExpandIntrinsicsPass
   addModulePass(PISALegalizeCallsPass(), PMW);

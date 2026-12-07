@@ -19,5 +19,6 @@
 MODULE_PASS("pisa-kernel-byval-args-lowering",
             PISAKernelByValArgsLoweringPass())
 MODULE_PASS("pisa-legalize-calls", PISALegalizeCallsPass())
+MODULE_PASS("pisa-propagate-null-pointers", PISAPropagateNullPointersPass())
 MODULE_PASS("pisa-verifier", PISAVerifierPass())
 #undef MODULE_PASS
