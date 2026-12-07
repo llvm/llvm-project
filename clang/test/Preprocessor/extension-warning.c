@@ -1,4 +1,8 @@
-// RUN: %clang_cc1 -fsyntax-only -verify -pedantic -Wc++-keyword %s
+// RUN: split-file %s %t
+// RUN: %clang_cc1 -fsyntax-only -verify -pedantic -Wc++-keyword -isystem %t %t/main.c
+
+//--- main.c
+#include <system.h>
 
 #define ID(x) x
 #define DISCARD(x)
@@ -38,3 +42,10 @@ void macro_keyword(void) {
 void macro_argument_keyword(void) {
   int ID(CLASS); // expected-warning {{identifier 'class' conflicts with a C++ keyword}}
 }
+
+SYSTEM_TYPEOF(1) sys_ext;
+int SYSTEM_CLASS;
+
+//--- system.h
+#define SYSTEM_TYPEOF typeof
+#define SYSTEM_CLASS class

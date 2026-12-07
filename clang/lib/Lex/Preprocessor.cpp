@@ -889,11 +889,14 @@ void Preprocessor::diagnoseIdentifierPortability(const Token &Identifier,
   // If this identifier is a keyword in a newer Standard or proposed Standard,
   // produce a warning.
   if (II.isFutureCompatKeyword()) {
-    Diag(Identifier,
-         getIdentifierTable().getFutureCompatDiagKind(II, getLangOpts()))
-        << II.getName();
-    // Don't diagnose this keyword again in this translation unit.
-    II.setIsFutureCompatKeyword(false);
+    auto DiagID =
+        getIdentifierTable().getFutureCompatDiagKind(II, getLangOpts());
+    SourceLocation Loc = Identifier.getLocation();
+    Diag(Loc, DiagID) << II.getName();
+    // Silencing a system macro must not hide a later use in user code.
+    if (!SourceMgr.isInSystemMacro(Loc) ||
+        !getDiagnostics().isIgnored(DiagID, Loc))
+      II.setIsFutureCompatKeyword(false);
   }
 
   // If this identifier would be a keyword in C++, diagnose as a compatibility
