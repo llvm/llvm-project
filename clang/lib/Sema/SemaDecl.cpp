@@ -17782,6 +17782,32 @@ void Sema::AddKnownFunctionAttributes(FunctionDecl *FD) {
                                                 ParamIndxs.size()));
       }
     }
+
+    SmallVector<Builtin::Context::NonNullIfNonZero, 2> CondNonNulls;
+    Context.BuiltinInfo.getNonNullIfNonZero(BuiltinID, CondNonNulls);
+    for (const Builtin::Context::NonNullIfNonZero &CNN : CondNonNulls) {
+      if (llvm::any_of(FD->specific_attrs<NonNullIfNonZeroAttr>(),
+                       [&](const NonNullIfNonZeroAttr *A) {
+                         return A->getPointerParam().getASTIndex() ==
+                                CNN.PointerIndex;
+                       }))
+        continue;
+
+      if (CNN.PointerIndex >= FD->getNumParams() ||
+          CNN.IntegerIndex >= FD->getNumParams())
+        continue;
+
+      QualType PointerTy = FD->getParamDecl(CNN.PointerIndex)->getType();
+      QualType IntegerTy = FD->getParamDecl(CNN.IntegerIndex)->getType();
+      if (!isValidPointerAttrType(PointerTy) ||
+          !IntegerTy->isIntegralOrEnumerationType() ||
+          IntegerTy->isBooleanType())
+        continue;
+
+      FD->addAttr(NonNullIfNonZeroAttr::CreateImplicit(
+          Context, ParamIdx(CNN.PointerIndex + 1, FD),
+          ParamIdx(CNN.IntegerIndex + 1, FD), ParamIdx(), FD->getLocation()));
+    }
     if (Context.BuiltinInfo.isReturnsTwice(BuiltinID) &&
         !FD->hasAttr<ReturnsTwiceAttr>())
       FD->addAttr(ReturnsTwiceAttr::CreateImplicit(Context,

@@ -483,6 +483,19 @@ public:
   bool isNonNull(unsigned ID, llvm::SmallVectorImpl<int> &Indxs,
                  Info::NonNullMode &Mode) const;
 
+  /// A pointer parameter that must not be null when an integer parameter is
+  /// nonzero. Both indices are zero-based.
+  struct NonNullIfNonZero {
+    unsigned PointerIndex;
+    unsigned IntegerIndex;
+  };
+
+  /// Append the conditionally non-null parameters of this builtin into
+  /// \p Params.
+  void
+  getNonNullIfNonZero(unsigned ID,
+                      llvm::SmallVectorImpl<NonNullIfNonZero> &Params) const;
+
   /// Return true if this function has no side effects and doesn't
   /// read memory, except for possibly errno or raising FP exceptions.
   ///
