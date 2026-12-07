@@ -22,6 +22,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
@@ -749,7 +750,7 @@ static Error runAOTCompile(StringRef InputFile, StringRef OutputFile,
                            const ArgList &Args) {
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
   OffloadArch OA = StringToOffloadArch(Arch);
-  if (OA.isIntelIGCA())
+  if (OA.isIntelGPUVirtualArch())
     return runAOTCompileIntelGPU(InputFile, OutputFile, Args);
   if (OA.isIntelCPU())
     return runAOTCompileIntelCPU(InputFile, OutputFile, Args);
@@ -1008,7 +1009,7 @@ static Error runSYCLLink(ArrayRef<std::unique_ptr<MemoryBuffer>> Inputs,
   // Intel CPU is always compiled ahead of time.
   OffloadArch OA = StringToOffloadArch(Args.getLastArgValue(OPT_arch_EQ));
   bool IsAOTCompileNeeded =
-      OA.isIntelIGCA() ? Args.hasArg(OPT_code_EQ) : OA.isIntelCPU();
+      OA.isIntelGPUVirtualArch() ? Args.hasArg(OPT_code_EQ) : OA.isIntelCPU();
 
   StringRef OutputFileNameExt = ".spv";
 
@@ -1131,11 +1132,11 @@ int main(int argc, char **argv) {
   if (!Arch.empty() && !OA.isIntel() && !OA.isGeneric())
     reportError(createStringError("invalid value '" + Arch +
                                   "' in '--arch=" + Arch + "'"));
-  if (OA.isIntelGPU())
+  if (OA.isIntelGPUPhysicalDevice())
     reportError(createStringError(
         "'--arch=" + Arch + "' is an Intel GPU; use '--arch=" +
         OffloadArchToVirtualArchString(OA) + " --code=" + Arch + "' instead"));
-  if (Args.hasArg(OPT_code_EQ) && !OA.isIntelIGCA()) {
+  if (Args.hasArg(OPT_code_EQ) && !OA.isIntelGPUVirtualArch()) {
     std::string Given = Arch.empty() ? "no --arch is given"
                                      : ("--arch is '" + Arch + "'").str();
     reportError(createStringError(
@@ -1149,7 +1150,7 @@ int main(int argc, char **argv) {
         reportError(createStringError("'--code=" + Code +
                                       "' has an empty Intel GPU name"));
       OffloadArch Device = StringToOffloadArch(Name);
-      if (!Device.isIntelGPU() ||
+      if (!Device.isIntelGPUPhysicalDevice() ||
           Arch != OffloadArchToVirtualArchString(Device))
         reportError(createStringError(
             "'" + Name + "' in --code is not an Intel GPU of '" + Arch + "'"));

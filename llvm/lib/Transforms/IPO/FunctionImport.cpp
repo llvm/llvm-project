@@ -19,6 +19,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/CtxProfAnalysis.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/IR/AutoUpgrade.h"
 #include "llvm/IR/Constants.h"
@@ -85,8 +86,6 @@ STATISTIC(NumLiveSymbols, "Number of live symbols in index");
 
 namespace llvm {
 extern cl::opt<bool> AlwaysRenamePromotedLocals;
-
-extern cl::opt<std::string> UseCtxProfile;
 
 extern cl::list<GlobalValue::GUID> MoveSymbolGUID;
 } // end namespace llvm
@@ -489,7 +488,7 @@ public:
                          FunctionImporter::ImportMapTy &ImportList);
 
   static std::unique_ptr<ModuleImportsManager>
-  create(const IPOOptions &Opts,
+  create(const IPOOptions &Opts, StringRef CtxProfile,
          function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
              IsPrevailing,
          const ModuleSummaryIndex &Index,
@@ -699,9 +698,9 @@ class WorkloadImportsManager : public ModuleImportsManager {
     }
   }
 
-  void loadFromCtxProf() {
+  void loadFromCtxProf(StringRef CtxProfile) {
     std::error_code EC;
-    auto BufferOrErr = MemoryBuffer::getFileOrSTDIN(UseCtxProfile);
+    auto BufferOrErr = MemoryBuffer::getFileOrSTDIN(CtxProfile);
     if (std::error_code EC = BufferOrErr.getError()) {
       report_fatal_error("Failed to open contextual profile file");
       return;
@@ -758,19 +757,19 @@ class WorkloadImportsManager : public ModuleImportsManager {
 
 public:
   WorkloadImportsManager(
-      const IPOOptions &Opts,
+      const IPOOptions &Opts, StringRef CtxProfile,
       function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
           IsPrevailing,
       const ModuleSummaryIndex &Index,
       DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists)
       : ModuleImportsManager(Opts, IsPrevailing, Index, ExportLists) {
-    if (UseCtxProfile.empty() == Opts.thinlto_workload_def.empty()) {
+    if (CtxProfile.empty() == Opts.thinlto_workload_def.empty()) {
       report_fatal_error(
           "Pass only one of: -thinlto-pgo-ctx-prof or -thinlto-workload-def");
       return;
     }
-    if (!UseCtxProfile.empty())
-      loadFromCtxProf();
+    if (!CtxProfile.empty())
+      loadFromCtxProf(CtxProfile);
     else
       loadFromJson();
     LLVM_DEBUG({
@@ -787,19 +786,19 @@ public:
 };
 
 std::unique_ptr<ModuleImportsManager> ModuleImportsManager::create(
-    const IPOOptions &Opts,
+    const IPOOptions &Opts, StringRef CtxProfile,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         IsPrevailing,
     const ModuleSummaryIndex &Index,
     DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists) {
-  if (Opts.thinlto_workload_def.empty() && UseCtxProfile.empty()) {
+  if (Opts.thinlto_workload_def.empty() && CtxProfile.empty()) {
     LLVM_DEBUG(dbgs() << "[Workload] Using the regular imports manager.\n");
     return std::unique_ptr<ModuleImportsManager>(
         new ModuleImportsManager(Opts, IsPrevailing, Index, ExportLists));
   }
   LLVM_DEBUG(dbgs() << "[Workload] Using the contextual imports manager.\n");
-  return std::make_unique<WorkloadImportsManager>(Opts, IsPrevailing, Index,
-                                                  ExportLists);
+  return std::make_unique<WorkloadImportsManager>(
+      Opts, CtxProfile, IsPrevailing, Index, ExportLists);
 }
 
 static const char *
@@ -1259,8 +1258,10 @@ void llvm::ComputeCrossModuleImport(
         isPrevailing,
     FunctionImporter::ImportListsTy &ImportLists,
     DenseMap<StringRef, FunctionImporter::ExportSetTy> &ExportLists) {
-  auto MIS = ModuleImportsManager::create(LibraryOptions.get<IPOOptions>(),
-                                          isPrevailing, Index, &ExportLists);
+  auto MIS = ModuleImportsManager::create(
+      LibraryOptions.get<IPOOptions>(),
+      CtxProfAnalysis::getUseCtxProfile(LibraryOptions), isPrevailing, Index,
+      &ExportLists);
   // For each module that has function defined, compute the import/export lists.
   for (const auto &DefinedGVSummaries : ModuleToDefinedGVSummaries) {
     auto &ImportList = ImportLists[DefinedGVSummaries.first];
@@ -1378,7 +1379,7 @@ static void dumpImportListForModule(const ModuleSummaryIndex &Index,
 /// \p ImportList will be populated with a map that can be passed to
 /// FunctionImporter::importFunctions() above (see description there).
 static void ComputeCrossModuleImportForModuleForTest(
-    const IPOOptions &Opts, StringRef ModulePath,
+    const IPOOptions &Opts, StringRef CtxProfile, StringRef ModulePath,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     const ModuleSummaryIndex &Index,
@@ -1390,7 +1391,8 @@ static void ComputeCrossModuleImportForModuleForTest(
 
   // Compute the import list for this module.
   LLVM_DEBUG(dbgs() << "Computing import for Module '" << ModulePath << "'\n");
-  auto MIS = ModuleImportsManager::create(Opts, isPrevailing, Index);
+  auto MIS =
+      ModuleImportsManager::create(Opts, CtxProfile, isPrevailing, Index);
   MIS->computeImportForModule(FunctionSummaryMap, ModulePath, ImportList);
 
 #ifndef NDEBUG
@@ -2339,8 +2341,10 @@ static bool doImportingForModuleForTest(
     ComputeCrossModuleImportForModuleFromIndexForTest(M.getModuleIdentifier(),
                                                       *Index, ImportList);
   else
-    ComputeCrossModuleImportForModuleForTest(Opts, M.getModuleIdentifier(),
-                                             isPrevailing, *Index, ImportList);
+    ComputeCrossModuleImportForModuleForTest(
+        Opts,
+        CtxProfAnalysis::getUseCtxProfile(M.getContext().getLibraryOptions()),
+        M.getModuleIdentifier(), isPrevailing, *Index, ImportList);
 
   // Conservatively mark all internal values as promoted. This interface is
   // only used when doing importing via the function importing pass. The pass
