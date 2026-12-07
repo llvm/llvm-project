@@ -44,8 +44,9 @@ LIBC_INLINE float exp10f(float x) {
       if (xbits.is_inf())
         return 0.0f;
       // exp(nan) = nan
+      // x + x quiets a signaling nan and raises FE_INVALID.
       if (xbits.is_nan())
-        return x;
+        return x + x;
       return fputil::set_underflow<float>();
     }
     // x >= log10(2^128) or nan

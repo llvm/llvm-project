@@ -1,5 +1,4 @@
-//===- AArch64WinCFI.cpp - Windows ARM64 unwind range insertion
-//-------------===//
+//===- AArch64WinCFI.cpp - Windows ARM64 unwind range insertion -----------===//
 //
 // This pass runs after machine block layout and branch relaxation to describe
 // shrink-wrapped, handler-free functions as contiguous Windows unwind ranges.
