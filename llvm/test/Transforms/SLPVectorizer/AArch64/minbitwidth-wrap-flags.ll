@@ -2,6 +2,84 @@
 ; RUN: opt -S -passes=slp-vectorizer -mtriple=aarch64-unknown-linux-gnu \
 ; RUN:   -slp-threshold=-10 -verify-each < %s | FileCheck %s
 
+; The division users make the first vectorization candidate unprofitable.
+; Preserve nsw on the i64 subtractions during minbitwidth analysis so
+; a later candidate can propagate it to the wide vector subtraction.
+define void @preserve_nsw_for_wide_users(ptr %input, ptr %output, i32 %divisor0, i32 %divisor1, i32 %divisor2, i32 %divisor3) {
+; CHECK-LABEL: define void @preserve_nsw_for_wide_users(
+; CHECK-SAME: ptr [[INPUT:%.*]], ptr [[OUTPUT:%.*]], i32 [[DIVISOR0:%.*]], i32 [[DIVISOR1:%.*]], i32 [[DIVISOR2:%.*]], i32 [[DIVISOR3:%.*]]) {
+; CHECK-NEXT:    [[INPUT2:%.*]] = getelementptr i64, ptr [[INPUT]], i64 2
+; CHECK-NEXT:    [[INPUT3:%.*]] = getelementptr i64, ptr [[INPUT]], i64 3
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[INPUT]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = or <2 x i64> [[TMP1]], splat (i64 4294967296)
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <2 x i64> [[TMP2]], splat (i64 1)
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <2 x i64> [[TMP3]] to <2 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP4]], i64 0
+; CHECK-NEXT:    [[DIV0_0:%.*]] = udiv i32 [[TMP5]], [[DIVISOR0]]
+; CHECK-NEXT:    [[DIV0_1:%.*]] = udiv i32 [[DIV0_0]], [[DIVISOR1]]
+; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <2 x i32> [[TMP4]], i64 1
+; CHECK-NEXT:    [[DIV1_0:%.*]] = udiv i32 [[TMP6]], [[DIVISOR1]]
+; CHECK-NEXT:    [[DIV1_1:%.*]] = udiv i32 [[DIV1_0]], [[DIVISOR2]]
+; CHECK-NEXT:    [[LOADED2:%.*]] = load i64, ptr [[INPUT2]], align 8
+; CHECK-NEXT:    [[ROOT2:%.*]] = or i64 [[LOADED2]], 4294967296
+; CHECK-NEXT:    [[SUB2:%.*]] = sub i64 [[ROOT2]], 1
+; CHECK-NEXT:    [[RESULT2:%.*]] = trunc i64 [[SUB2]] to i32
+; CHECK-NEXT:    [[DIV2_0:%.*]] = udiv i32 [[RESULT2]], [[DIVISOR2]]
+; CHECK-NEXT:    [[DIV2_1:%.*]] = udiv i32 [[DIV2_0]], [[DIVISOR3]]
+; CHECK-NEXT:    [[LOADED3:%.*]] = load i64, ptr [[INPUT3]], align 8
+; CHECK-NEXT:    [[ROOT3:%.*]] = or i64 [[LOADED3]], 4294967296
+; CHECK-NEXT:    [[SUB3:%.*]] = sub i64 [[ROOT3]], 1
+; CHECK-NEXT:    [[RESULT3:%.*]] = trunc i64 [[SUB3]] to i32
+; CHECK-NEXT:    [[DIV3_0:%.*]] = udiv i32 [[RESULT3]], [[DIVISOR3]]
+; CHECK-NEXT:    [[DIV3_1:%.*]] = udiv i32 [[DIV3_0]], [[DIVISOR0]]
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i32> poison, i32 [[DIV0_1]], i64 0
+; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <4 x i32> [[TMP7]], i32 [[DIV1_1]], i64 1
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x i32> [[TMP8]], i32 [[DIV2_1]], i64 2
+; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <4 x i32> [[TMP9]], i32 [[DIV3_1]], i64 3
+; CHECK-NEXT:    store <4 x i32> [[TMP10]], ptr [[OUTPUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %loaded0 = load i64, ptr %input, align 8
+  %root0 = or i64 %loaded0, 4294967296
+  %sub0 = sub nuw nsw i64 %root0, 1
+  %result0 = trunc i64 %sub0 to i32
+  %div0_0 = udiv i32 %result0, %divisor0
+  %div0_1 = udiv i32 %div0_0, %divisor1
+
+  %input1 = getelementptr i64, ptr %input, i64 1
+  %loaded1 = load i64, ptr %input1, align 8
+  %root1 = or i64 %loaded1, 4294967296
+  %sub1 = sub nuw nsw i64 %root1, 1
+  %result1 = trunc i64 %sub1 to i32
+  %div1_0 = udiv i32 %result1, %divisor1
+  %div1_1 = udiv i32 %div1_0, %divisor2
+
+  %input2 = getelementptr i64, ptr %input, i64 2
+  %loaded2 = load i64, ptr %input2, align 8
+  %root2 = or i64 %loaded2, 4294967296
+  %sub2 = sub nuw nsw i64 %root2, 1
+  %result2 = trunc i64 %sub2 to i32
+  %div2_0 = udiv i32 %result2, %divisor2
+  %div2_1 = udiv i32 %div2_0, %divisor3
+
+  %input3 = getelementptr i64, ptr %input, i64 3
+  %loaded3 = load i64, ptr %input3, align 8
+  %root3 = or i64 %loaded3, 4294967296
+  %sub3 = sub nuw nsw i64 %root3, 1
+  %result3 = trunc i64 %sub3 to i32
+  %div3_0 = udiv i32 %result3, %divisor3
+  %div3_1 = udiv i32 %div3_0, %divisor0
+
+  store i32 %div0_1, ptr %output, align 4
+  %output1 = getelementptr i32, ptr %output, i64 1
+  store i32 %div1_1, ptr %output1, align 4
+  %output2 = getelementptr i32, ptr %output, i64 2
+  store i32 %div2_1, ptr %output2, align 4
+  %output3 = getelementptr i32, ptr %output, i64 3
+  store i32 %div3_1, ptr %output3, align 4
+  ret void
+}
+
 ; Narrowing changes the upper operand bits while the sub stays i16.
 ; Its vector replacement must omit the original wrap flags.
 define void @narrow_sub_operand_drop_wrap_flags(ptr %in, i32 %mask, ptr %out) {
