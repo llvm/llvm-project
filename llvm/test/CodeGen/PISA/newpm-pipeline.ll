@@ -21,6 +21,8 @@
 ; O0-NEXT:   expand-reductions
 ; O0-NEXT: pisa-propagate-null-pointers
 ; O0-NEXT: pisa-kernel-byval-args-lowering
+; O0-NEXT: function
+; O0-NEXT:   pisa-expand-intrinsics
 ; O0-NEXT: pisa-legalize-calls
 ; O0-NEXT: function
 ; O0-NEXT:   lower-invoke
@@ -76,6 +78,8 @@
 ; O2-NEXT:   expand-reductions
 ; O2-NEXT: pisa-propagate-null-pointers
 ; O2-NEXT: pisa-kernel-byval-args-lowering
+; O2-NEXT: function
+; O2-NEXT:   pisa-expand-intrinsics
 ; O2-NEXT: pisa-legalize-calls
 ; O2-NEXT: function
 ; O2-NEXT:   load-store-vectorizer

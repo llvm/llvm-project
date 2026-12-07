@@ -58,7 +58,16 @@ public:
 
 ModulePass *createPISAPropagateNullPointersLegacyPass();
 
-FunctionPass *createPISAExpandIntrinsicsPass();
+class PISAExpandIntrinsicsPass
+    : public RequiredPassInfoMixin<PISAExpandIntrinsicsPass> {
+  const PISATargetMachine &TM;
+
+public:
+  PISAExpandIntrinsicsPass(const PISATargetMachine &TM) : TM(TM) {}
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+};
+
+FunctionPass *createPISAExpandIntrinsicsLegacyPass();
 FunctionPass *createPISAEmitIntrinsicsPass();
 FunctionPass *createPISALegalizeSubregAccess();
 FunctionPass *createPISAOptimizeSubregAccess();
@@ -81,7 +90,7 @@ FunctionPass *createPISALayoutPass();
 
 void initializePISACacheHintSelectorPass(PassRegistry &);
 void initializePISAEmitIntrinsicsPass(PassRegistry &);
-void initializePISAExpandIntrinsicsPass(PassRegistry &);
+void initializePISAExpandIntrinsicsLegacyPass(PassRegistry &);
 void initializePISAInsertLifetimeStartPass(PassRegistry &);
 void initializePISAKernelByValArgsLoweringLegacyPass(PassRegistry &);
 void initializePISALegalizeCallsLegacyPass(PassRegistry &);
