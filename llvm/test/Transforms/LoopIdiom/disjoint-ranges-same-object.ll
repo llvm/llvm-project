@@ -19,13 +19,13 @@ define void @disjoint_rows(ptr %p) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds [64 x i8], ptr [[P]], i32 [[J]]
 ; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds [128 x i8], ptr [[Q]], i32 [[J]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[DST]], ptr align 1 [[SRC]], i32 64, i1 false)
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[OUTER]] ], [ [[I_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[I]]
 ; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[S]], align 1
-; CHECK-NEXT:    store i8 [[V]], ptr [[D]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[ROW_DONE:%.*]] = icmp eq i32 [[I_NEXT]], 64
 ; CHECK-NEXT:    br i1 [[ROW_DONE]], label %[[LATCH]], label %[[INNER]]
@@ -76,13 +76,13 @@ define void @disjoint_rows_backward(ptr %p) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds [64 x i8], ptr [[P]], i32 [[J]]
 ; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds [128 x i8], ptr [[Q]], i32 [[J]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[DST]], ptr align 1 [[SRC]], i32 64, i1 false)
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 63, %[[OUTER]] ], [ [[I_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[I]]
 ; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[S]], align 1
-; CHECK-NEXT:    store i8 [[V]], ptr [[D]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nsw i32 [[I]], -1
 ; CHECK-NEXT:    [[ROW_DONE:%.*]] = icmp eq i32 [[I]], 0
 ; CHECK-NEXT:    br i1 [[ROW_DONE]], label %[[LATCH]], label %[[INNER]]
@@ -134,13 +134,13 @@ define void @adjacent_rows_dest_before(ptr %p) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds [64 x i8], ptr [[Q]], i32 [[J]]
 ; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds [128 x i8], ptr [[P]], i32 [[J]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[DST]], ptr align 1 [[SRC]], i32 64, i1 false)
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[OUTER]] ], [ [[I_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[I]]
 ; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[S]], align 1
-; CHECK-NEXT:    store i8 [[V]], ptr [[D]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[ROW_DONE:%.*]] = icmp eq i32 [[I_NEXT]], 64
 ; CHECK-NEXT:    br i1 [[ROW_DONE]], label %[[LATCH]], label %[[INNER]]
@@ -247,13 +247,13 @@ define void @adjacent_dest_after(ptr %p) {
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 64
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[DST]], ptr align 1 [[P]], i32 64, i1 false)
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 [[I]]
 ; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[S]], align 1
-; CHECK-NEXT:    store i8 [[V]], ptr [[D]], align 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I_NEXT]], 64
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
