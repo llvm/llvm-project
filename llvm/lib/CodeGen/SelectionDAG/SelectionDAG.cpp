@@ -4652,14 +4652,8 @@ SelectionDAG::computeOverflowForSignedAdd(SDValue N0, SDValue N1) const {
 
   EVT N0VT = N0.getValueType();
   EVT N1VT = N1.getValueType();
-  bool ExtendN0 = false, ExtendN1 = false;
-  if (N0VT != N1VT) {
-    if (N0VT.getScalarSizeInBits() < N1VT.getScalarSizeInBits()) {
-      ExtendN0 = true;
-    } else {
-      ExtendN1 = true;
-    }
-  }
+  bool ExtendN0 = N1VT.bitsGT(N0VT);
+  bool ExtendN1 = N0VT.bitsGT(N1VT);
 
   // If both operands each have at least two sign bits, the addition
   // cannot overflow.
