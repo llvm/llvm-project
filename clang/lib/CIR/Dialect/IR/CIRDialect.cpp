@@ -599,18 +599,14 @@ void cir::AllocaOp::build(mlir::OpBuilder &odsBuilder,
 }
 
 bool cir::usesRelativeVTables(mlir::ModuleOp mod) {
-  auto loweringOpts = mod->getAttrOfType<cir::LoweringOptionsAttr>(
-      cir::CIRDialect::getLoweringOptionsAttrName());
-  return loweringOpts && loweringOpts.getRelativeCxxAbiVtables();
+  mlir::DataLayoutSpecInterface spec = mod.getDataLayoutSpec();
+  return spec && cir::VTableEntryType::usesRelativeLayout(
+                     spec.getSpecForType<cir::VTableEntryType>());
 }
 
-uint64_t cir::getVTableEntrySize(mlir::ModuleOp mod,
+uint64_t cir::getVTableEntrySize(mlir::MLIRContext *ctx,
                                  const mlir::DataLayout &dataLayout) {
-  // Relative layout entries are 32-bit offsets.
-  if (usesRelativeVTables(mod))
-    return 4;
-  return dataLayout.getTypeSize(
-      cir::PointerType::get(cir::VoidType::get(mod.getContext())));
+  return dataLayout.getTypeSize(cir::VTableEntryType::get(ctx));
 }
 
 cir::AllocaOp cir::getUnderlyingAlloca(mlir::Value addr) {
