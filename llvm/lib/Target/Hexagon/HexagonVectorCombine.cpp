@@ -2794,29 +2794,24 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
   return Gather;
 }
 
-// Find the alignment of a pointer used by In. Walk back from it through PHIs
-// and GEPs, keeping the sum of constant GEP offsets added on the way. Every
-// value reaching In is then a base plus some path of offsets:
-// - Reaching a value a second time with a different sum means the two paths
-//   differ by that amount (e.g. one loop trip), so it must be aligned too.
-// - A runtime GEP index adds its own known trailing zero bits.
-// - A base adds its alignment and the sum of offsets from it to In.
-// Each fact is queried where the value is used (the GEP, or the end of the
-// PHI's incoming block), so it holds for every value that reaches In.
+// Walk back from Ptr through PHIs and GEPs, summing constant offsets. Ptr is
+// aligned to the minimum of: each base's alignment and offset, the difference
+// between two sums reaching the same value, and each variable index's known
+// trailing zeros. Facts are queried where the value is used.
 uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
   Align KnownAlign = getKnownAlignment(Ptr, HVC.DL, &In, &HVC.AC, &HVC.DT);
   LLVM_DEBUG(dbgs() << "[getAlignment] for : " << *Ptr << "\n  VC align("
                     << KnownAlign.value() << ")\n");
 
   unsigned BW = HVC.DL.getIndexTypeSizeInBits(Ptr->getType());
-  unsigned MinTZ = Value::MaxAlignmentExponent; // Known trailing zero bits.
+  unsigned MinTZ = Value::MaxAlignmentExponent;
   auto LimitTo = [&](const APInt &Offset) {
     MinTZ = std::min(MinTZ, Offset.countr_zero());
   };
   struct Edge {
     Value *V;
-    Instruction *Ctx; // Where V is used.
-    APInt Offset;     // Sum of constant offsets from V to Ptr.
+    Instruction *Ctx;
+    APInt Offset;
   };
   SmallVector<Edge, 16> Worklist = {{Ptr, &In, APInt(BW, 0)}};
   SmallDenseMap<Value *, APInt, 16> FirstOffset;
@@ -2855,7 +2850,6 @@ uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
         continue;
       }
     }
-    // A base: ask what is known about it where it is used.
     Align BaseAlign = getKnownAlignment(V, HVC.DL, Ctx, &HVC.AC, &HVC.DT);
     SawBase = true;
     MinTZ = std::min(MinTZ, unsigned(Log2(BaseAlign)));
@@ -2863,7 +2857,7 @@ uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
     LLVM_DEBUG(dbgs() << "  base " << *V << " align(" << BaseAlign.value()
                       << ") offset(" << Offset << ")\n");
   }
-  if (!SawBase) // Only cycles, e.g. in unreachable code.
+  if (!SawBase) // Unreachable cycle.
     return KnownAlign.value();
   uint64_t WalkAlign = uint64_t(1) << MinTZ;
   LLVM_DEBUG(dbgs() << "  walk align(" << WalkAlign << ")\n");

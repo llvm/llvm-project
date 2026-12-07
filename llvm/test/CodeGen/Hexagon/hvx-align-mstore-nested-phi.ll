@@ -1,11 +1,6 @@
 ; RUN: opt -S -mtriple=hexagon -mattr=+hvxv79,+hvx-length128b -hexagon-vc < %s | FileCheck %s
 
-; Alignment of masked load/store pointers that are loop PHIs. The pointer is
-; only as aligned as its least aligned base and every offset added to it,
-; including offsets added by outer loops.
-
-; The row start advances by a runtime %stride, so %p is not 128-aligned even
-; though %base is and the inner step is 128.
+; Runtime outer stride: align 4.
 ; CHECK-LABEL: @nested_runtime_stride_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 4 %p,
 define void @nested_runtime_stride_store(ptr %base, i32 %stride, ptr %src, i32 %len, ptr %f) #0 {
@@ -31,7 +26,7 @@ exit:
   ret void
 }
 
-; Same for a masked load.
+; Runtime outer stride, masked load: align 4.
 ; CHECK-LABEL: @nested_runtime_stride_load(
 ; CHECK: call <32 x float> @llvm.masked.load.v32f32.p0(ptr align 4 %p,
 define void @nested_runtime_stride_load(ptr %base, i32 %stride, ptr %dst, i32 %len, ptr %f) #0 {
@@ -57,7 +52,7 @@ exit:
   ret void
 }
 
-; The runtime stride is a multiple of 128 (%n << 7), so %p is 128-aligned.
+; Outer stride %n << 7: align 128.
 ; CHECK-LABEL: @nested_scaled_stride_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 128 %p,
 define void @nested_scaled_stride_store(ptr %base, i32 %n, ptr %src, i32 %len, ptr %f) #0 {
@@ -84,8 +79,7 @@ exit:
   ret void
 }
 
-; A step inside the loop goes through another PHI: +128 or +64, so %p is
-; only 64-aligned.
+; Steps +128 or +64 through an inner PHI: align 64.
 ; CHECK-LABEL: @inner_phi_steps_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 64 %p,
 define void @inner_phi_steps_store(ptr %base, ptr %src, i32 %len, ptr %f) #0 {
@@ -113,7 +107,7 @@ exit:
   ret void
 }
 
-; Two back edges stepping +128 and +256: %p stays 128-aligned.
+; Back edges +128 and +256: align 128.
 ; CHECK-LABEL: @two_latches_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 128 %p,
 define void @two_latches_store(ptr align 128 %base, ptr %src, i32 %len, ptr %f) #0 {
@@ -138,9 +132,7 @@ exit:
   ret void
 }
 
-; %x is promised 128-aligned only on the path that stores, but it reaches %p
-; on every iteration. Facts about %x must hold where it enters %p (the end of
-; %latch), so nothing is known and the store keeps align 4.
+; Assume on %x holds only on the store path, not where %x enters %p: align 4.
 ; CHECK-LABEL: @base_fact_on_one_path_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 4 %p,
 define void @base_fact_on_one_path_store(ptr %base, ptr %pp, ptr %src, i32 %len, ptr %f) #0 {
@@ -165,9 +157,7 @@ exit:
   ret void
 }
 
-; The step %s is promised to be a multiple of 128 only on the path that
-; stores, but it is added on every iteration. Facts about a step must hold
-; where it is added, so nothing is known and the store keeps align 4.
+; Assume on step %s holds only on the store path, not where it is added: align 4.
 ; CHECK-LABEL: @step_fact_on_one_path_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 4 %p,
 define void @step_fact_on_one_path_store(ptr %base, ptr %sp, ptr %src, i32 %len, ptr %f) #0 {
@@ -195,7 +185,7 @@ exit:
   ret void
 }
 
-; Two +64 steps each trip add up to 128, so %p stays 128-aligned.
+; +64 +64 per trip: align 128.
 ; CHECK-LABEL: @two_steps_sum_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 128 %p,
 define void @two_steps_sum_store(ptr %base, ptr %src, i32 %len, ptr %f) #0 {
@@ -215,7 +205,7 @@ exit:
   ret void
 }
 
-; +64 or +192 through an inner PHI, then +64: each trip adds 128 or 256.
+; (+64 or +192) then +64 per trip: align 128.
 ; CHECK-LABEL: @steps_sum_through_phi_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 128 %p,
 define void @steps_sum_through_phi_store(ptr %base, ptr %src, i32 %len, ptr %f) #0 {
@@ -244,7 +234,7 @@ exit:
   ret void
 }
 
-; The loop starts at %base + 64 and steps by 128 or 256: only 64-aligned.
+; Start at %base + 64, steps 128 or 256: align 64.
 ; CHECK-LABEL: @offset_base_store(
 ; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 64 %p,
 define void @offset_base_store(ptr %base, ptr %src, i32 %len, ptr %f) #0 {
