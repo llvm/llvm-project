@@ -200,6 +200,7 @@ static kmp_dephash_entry *__kmp_dephash_find(kmp_info_t *thread,
   return entry;
 }
 
+template <bool refcounting>
 static kmp_depnode_list_t *__kmp_add_node(kmp_info_t *thread,
                                           kmp_depnode_list_t *list,
                                           kmp_depnode_t *node) {
@@ -213,7 +214,11 @@ static kmp_depnode_list_t *__kmp_add_node(kmp_info_t *thread,
       thread, sizeof(kmp_depnode_list_t));
 #endif
 
-  new_head->node = __kmp_node_ref(node);
+  if (refcounting) {
+    new_head->node = __kmp_node_ref(node);
+  } else {
+    new_head->node = node;
+  }
   new_head->next = list;
 
   return new_head;
@@ -275,7 +280,8 @@ __kmp_depnode_link_successor(kmp_int32 gtid, kmp_info_t *thread,
       if (dep->dn.task) {
         if (!dep->dn.successors || dep->dn.successors->node != node) {
           __kmp_track_dependence(gtid, dep, node, task);
-          dep->dn.successors = __kmp_add_node(thread, dep->dn.successors, node);
+          dep->dn.successors =
+              __kmp_add_node<true>(thread, dep->dn.successors, node);
           KA_TRACE(40, ("__kmp_process_deps: T#%d adding dependence from %p to "
                         "%p\n",
                         gtid, KMP_TASK_TO_TASKDATA(dep->dn.task),
@@ -304,7 +310,8 @@ static inline kmp_int32 __kmp_depnode_link_successor(kmp_int32 gtid,
     if (sink->dn.task) {
       if (!sink->dn.successors || sink->dn.successors->node != source) {
         __kmp_track_dependence(gtid, sink, source, task);
-        sink->dn.successors = __kmp_add_node(thread, sink->dn.successors, source);
+        sink->dn.successors =
+            __kmp_add_node<true>(thread, sink->dn.successors, source);
         KA_TRACE(40, ("__kmp_process_deps: T#%d adding dependence from %p to "
                     "%p\n",
                     gtid, KMP_TASK_TO_TASKDATA(sink->dn.task),
@@ -317,21 +324,21 @@ static inline kmp_int32 __kmp_depnode_link_successor(kmp_int32 gtid,
   return npredecessors;
 }
 
+template <typename T>
 static inline kmp_int32
 __kmp_process_dep_all(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t *h,
                       bool dep_barrier, kmp_task_t *task) {
-  KA_TRACE(30, ("__kmp_process_dep_all: T#%d processing dep_all, "
+  KA_TRACE(30, ("__kmp_process_dep_all<%s>: T#%d processing dep_all, "
                 "dep_barrier = %d\n",
-                gtid, dep_barrier));
+                T::name, gtid, dep_barrier));
   kmp_info_t *thread = __kmp_threads[gtid];
   kmp_int32 npredecessors = 0;
 
   // process previous omp_all_memory node if any
-  npredecessors +=
-      __kmp_depnode_link_successor(gtid, thread, task, node, h->last_all);
-  __kmp_node_deref(thread, h->last_all);
+  npredecessors += T::link_successor(gtid, thread, task, node, h->last_all);
+  T::deref(thread, h->last_all);
   if (!dep_barrier) {
-    h->last_all = __kmp_node_ref(node);
+    h->last_all = T::ref(node);
   } else {
     // if this is a sync point in the serial sequence, then the previous
     // outputs are guaranteed to be completed after the execution of this
@@ -350,38 +357,37 @@ __kmp_process_dep_all(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t *h,
       kmp_depnode_list_t *last_set = info->last_set;
       kmp_depnode_list_t *prev_set = info->prev_set;
       if (last_set) {
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, last_set);
-        __kmp_depnode_list_free(thread, last_set);
-        __kmp_depnode_list_free(thread, prev_set);
+        npredecessors += T::link_successor(gtid, thread, task, node, last_set);
+        __kmp_depnode_list_free<T::rc>(thread, last_set);
+        __kmp_depnode_list_free<T::rc>(thread, prev_set);
         info->last_set = NULL;
         info->prev_set = NULL;
         info->last_flag = 0; // no sets in this dephash entry
       } else {
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, last_out);
+        npredecessors += T::link_successor(gtid, thread, task, node, last_out);
       }
-      __kmp_node_deref(thread, last_out);
+      T::deref(thread, last_out);
       if (!dep_barrier) {
-        info->last_out = __kmp_node_ref(node);
+        info->last_out = T::ref(node);
       } else {
         info->last_out = NULL;
       }
     }
   }
-  KA_TRACE(30, ("__kmp_process_dep_all: T#%d found %d predecessors\n", gtid,
-                npredecessors));
+  KA_TRACE(30, ("__kmp_process_dep_all<%s>: T#%d found %d predecessors\n",
+                T::name, gtid, npredecessors));
   return npredecessors;
 }
 
-template <bool filter>
+template <typename T>
 static inline kmp_int32
 __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
                    bool dep_barrier, kmp_int32 ndeps,
-                   kmp_depend_info_t *dep_list, kmp_task_t *task) {
-  KA_TRACE(30, ("__kmp_process_deps<%d>: T#%d processing %d dependences : "
-                "dep_barrier = %d\n",
-                filter, gtid, ndeps, dep_barrier));
+                   kmp_depend_info_t *dep_list, kmp_task_t *task,
+                   bool filter = true) {
+  KA_TRACE(30, ("__kmp_process_deps<%s>: T#%d processing %d dependences : "
+                "dep_barrier = %d, filter = %d\n",
+                T::name, gtid, ndeps, dep_barrier, filter));
 
   kmp_info_t *thread = __kmp_threads[gtid];
   kmp_int32 npredecessors = 0;
@@ -399,20 +405,18 @@ __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
 
     if (dep->flags.out) { // out or inout --> clean lists if any
       if (last_set) {
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, last_set);
-        __kmp_depnode_list_free(thread, last_set);
-        __kmp_depnode_list_free(thread, prev_set);
+        npredecessors += T::link_successor(gtid, thread, task, node, last_set);
+        __kmp_depnode_list_free<T::rc>(thread, last_set);
+        __kmp_depnode_list_free<T::rc>(thread, prev_set);
         info->last_set = NULL;
         info->prev_set = NULL;
         info->last_flag = 0; // no sets in this dephash entry
       } else {
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, last_out);
+        npredecessors += T::link_successor(gtid, thread, task, node, last_out);
       }
-      __kmp_node_deref(thread, last_out);
+      T::deref(thread, last_out);
       if (!dep_barrier) {
-        info->last_out = __kmp_node_ref(node);
+        info->last_out = T::ref(node);
       } else {
         // if this is a sync point in the serial sequence, then the previous
         // outputs are guaranteed to be completed after the execution of this
@@ -423,27 +427,24 @@ __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
       if (info->last_flag == 0 || info->last_flag == dep->flag) {
         // last_set either didn't exist or of same dep kind
         // link node as successor of the last_out if any
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, last_out);
+        npredecessors += T::link_successor(gtid, thread, task, node, last_out);
         // link node as successor of all nodes in the prev_set if any
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, prev_set);
+        npredecessors += T::link_successor(gtid, thread, task, node, prev_set);
         if (dep_barrier) {
           // clean last_out and prev_set if any; don't touch last_set
-          __kmp_node_deref(thread, last_out);
+          T::deref(thread, last_out);
           info->last_out = NULL;
-          __kmp_depnode_list_free(thread, prev_set);
+          __kmp_depnode_list_free<T::rc>(thread, prev_set);
           info->prev_set = NULL;
         }
       } else { // last_set is of different dep kind, make it prev_set
         // link node as successor of all nodes in the last_set
-        npredecessors +=
-            __kmp_depnode_link_successor(gtid, thread, task, node, last_set);
+        npredecessors += T::link_successor(gtid, thread, task, node, last_set);
         // clean last_out if any
-        __kmp_node_deref(thread, last_out);
+        T::deref(thread, last_out);
         info->last_out = NULL;
         // clean prev_set if any
-        __kmp_depnode_list_free(thread, prev_set);
+        __kmp_depnode_list_free<T::rc>(thread, prev_set);
         if (!dep_barrier) {
           // move last_set to prev_set, new last_set will be allocated
           info->prev_set = last_set;
@@ -457,62 +458,92 @@ __kmp_process_deps(kmp_int32 gtid, kmp_depnode_t *node, kmp_dephash_t **hash,
       // 0 if last_set is empty, unchanged otherwise
       if (!dep_barrier) {
         info->last_flag = dep->flag; // store dep kind of the last_set
-        info->last_set = __kmp_add_node(thread, info->last_set, node);
+        info->last_set = __kmp_add_node<T::rc>(thread, info->last_set, node);
       }
       // check if we are processing MTX dependency
       if (dep->flag == KMP_DEP_MTX) {
-        if (info->mtx_lock == NULL) {
-          info->mtx_lock = (kmp_lock_t *)__kmp_allocate(sizeof(kmp_lock_t));
-          __kmp_init_lock(info->mtx_lock);
-        }
-        KMP_DEBUG_ASSERT(node->dn.mtx_num_locks < MAX_MTX_DEPS);
-        kmp_int32 m;
-        // Save lock in node's array
-        for (m = 0; m < MAX_MTX_DEPS; ++m) {
-          // sort pointers in decreasing order to avoid potential livelock
-          if (node->dn.mtx_locks[m] < info->mtx_lock) {
-            KMP_DEBUG_ASSERT(!node->dn.mtx_locks[node->dn.mtx_num_locks]);
-            for (int n = node->dn.mtx_num_locks; n > m; --n) {
-              // shift right all lesser non-NULL pointers
-              KMP_DEBUG_ASSERT(node->dn.mtx_locks[n - 1] != NULL);
-              node->dn.mtx_locks[n] = node->dn.mtx_locks[n - 1];
-            }
-            node->dn.mtx_locks[m] = info->mtx_lock;
-            break;
-          }
-        }
-        KMP_DEBUG_ASSERT(m < MAX_MTX_DEPS); // must break from loop
-        node->dn.mtx_num_locks++;
+        T::mutex_dep(thread, info, node);
       }
     }
   }
-  KA_TRACE(30, ("__kmp_process_deps<%d>: T#%d found %d predecessors\n", filter,
-                gtid, npredecessors));
+  KA_TRACE(30,
+           ("__kmp_process_deps<%s>: T#%d found %d predecessors (filter: %d)\n",
+            T::name, gtid, npredecessors, filter));
   return npredecessors;
 }
 
-#define NO_DEP_BARRIER (false)
-#define DEP_BARRIER (true)
+struct normal_deps {
+  static constexpr char name[] = "normal";
+  static constexpr bool rc = true;
+  static kmp_int32 link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                  kmp_task_t *task, kmp_depnode_t *source,
+                                  kmp_depnode_t *sink);
+  static kmp_int32 link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                  kmp_task_t *task, kmp_depnode_t *node,
+                                  kmp_depnode_list_t *plist);
+  static kmp_depnode_t *ref(kmp_depnode_t *node);
+  static void deref(kmp_info_t *thread, kmp_depnode_t *node);
+  static void mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
+                        kmp_depnode_t *node);
+};
 
-// returns true if the task has any outstanding dependence
-static bool __kmp_check_deps(kmp_int32 gtid, kmp_depnode_t *node,
-                             kmp_task_t *task, kmp_dephash_t **hash,
-                             bool dep_barrier, kmp_int32 ndeps,
-                             kmp_depend_info_t *dep_list,
-                             kmp_int32 ndeps_noalias,
-                             kmp_depend_info_t *noalias_dep_list) {
-  int i, n_mtxs = 0, dep_all = 0;
-#if KMP_DEBUG
-  kmp_taskdata_t *taskdata = KMP_TASK_TO_TASKDATA(task);
-#endif
-  KA_TRACE(20, ("__kmp_check_deps: T#%d checking dependences for task %p : %d "
-                "possibly aliased dependences, %d non-aliased dependences : "
-                "dep_barrier=%d .\n",
-                gtid, taskdata, ndeps, ndeps_noalias, dep_barrier));
+kmp_int32 normal_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                      kmp_task_t *task, kmp_depnode_t *source,
+                                      kmp_depnode_t *sink) {
+  return __kmp_depnode_link_successor(gtid, thread, task, source, sink);
+}
+
+kmp_int32 normal_deps::link_successor(kmp_int32 gtid, kmp_info_t *thread,
+                                      kmp_task_t *task, kmp_depnode_t *node,
+                                      kmp_depnode_list_t *plist) {
+  return __kmp_depnode_link_successor(gtid, thread, task, node, plist);
+}
+
+kmp_depnode_t *normal_deps::ref(kmp_depnode_t *node) {
+  return __kmp_node_ref(node);
+}
+
+void normal_deps::deref(kmp_info_t *thread, kmp_depnode_t *node) {
+  __kmp_node_deref(thread, node);
+}
+
+void normal_deps::mutex_dep(kmp_info_t *thread, kmp_dephash_entry_t *info,
+                            kmp_depnode_t *node) {
+  if (info->mtx_lock == NULL) {
+    info->mtx_lock = (kmp_lock_t *)__kmp_allocate(sizeof(kmp_lock_t));
+    __kmp_init_lock(info->mtx_lock);
+  }
+  KMP_DEBUG_ASSERT(node->dn.mtx_num_locks < MAX_MTX_DEPS);
+  kmp_int32 m;
+  // Save lock in node's array
+  for (m = 0; m < MAX_MTX_DEPS; ++m) {
+    // sort pointers in decreasing order to avoid potential livelock
+    if (node->dn.mtx_locks[m] < info->mtx_lock) {
+      KMP_DEBUG_ASSERT(!node->dn.mtx_locks[node->dn.mtx_num_locks]);
+      for (int n = node->dn.mtx_num_locks; n > m; --n) {
+        // shift right all lesser non-NULL pointers
+        KMP_DEBUG_ASSERT(node->dn.mtx_locks[n - 1] != NULL);
+        node->dn.mtx_locks[n] = node->dn.mtx_locks[n - 1];
+      }
+      node->dn.mtx_locks[m] = info->mtx_lock;
+      break;
+    }
+  }
+  KMP_DEBUG_ASSERT(m < MAX_MTX_DEPS); // must break from loop
+  node->dn.mtx_num_locks++;
+}
+
+/// Search for aliased (same base address) dependencies in \c dep_list, and
+/// nullify duplicates.  Return TRUE if we have an 'all' dependency, FALSE
+/// otherwise.  Return number of mutex dependencies in *N_MTXS.
+static bool __kmp_filter_aliased_deps(kmp_int32 ndeps,
+                                      kmp_depend_info_t *dep_list,
+                                      kmp_task_t *task, int *n_mtxs) {
+  *n_mtxs = 0;
 
   // Filter deps in dep_list
   // TODO: Different algorithm for large dep_list ( > 10 ? )
-  for (i = 0; i < ndeps; i++) {
+  for (int i = 0; i < ndeps; i++) {
     if (dep_list[i].base_addr != 0 &&
         dep_list[i].base_addr != (kmp_intptr_t)KMP_SIZE_T_MAX) {
       KMP_DEBUG_ASSERT(
@@ -530,8 +561,8 @@ static bool __kmp_check_deps(kmp_int32 gtid, kmp_depnode_t *node,
       }
       if (dep_list[i].flag == KMP_DEP_MTX) {
         // limit number of mtx deps to MAX_MTX_DEPS per node
-        if (n_mtxs < MAX_MTX_DEPS && task != NULL) {
-          ++n_mtxs;
+        if (*n_mtxs < MAX_MTX_DEPS && task != NULL) {
+          ++(*n_mtxs);
         } else {
           dep_list[i].flag = KMP_DEP_OUT; // downgrade mutexinoutset to inout
         }
@@ -541,10 +572,32 @@ static bool __kmp_check_deps(kmp_int32 gtid, kmp_depnode_t *node,
       // omp_all_memory dependence can be marked by compiler by either
       // (addr=0 && flag=0x80) (flag KMP_DEP_ALL), or (addr=-1).
       // omp_all_memory overrides all other dependences if any
-      dep_all = 1;
-      break;
+      return true;
     }
   }
+  return false;
+}
+
+#define NO_DEP_BARRIER (false)
+#define DEP_BARRIER (true)
+
+// returns true if the task has any outstanding dependence
+static bool __kmp_check_deps(kmp_int32 gtid, kmp_depnode_t *node,
+                             kmp_task_t *task, kmp_dephash_t **hash,
+                             bool dep_barrier, kmp_int32 ndeps,
+                             kmp_depend_info_t *dep_list,
+                             kmp_int32 ndeps_noalias,
+                             kmp_depend_info_t *noalias_dep_list) {
+  int n_mtxs = 0, dep_all = 0;
+#if KMP_DEBUG
+  kmp_taskdata_t *taskdata = KMP_TASK_TO_TASKDATA(task);
+#endif
+  KA_TRACE(20, ("__kmp_check_deps: T#%d checking dependences for task %p : %d "
+                "possibly aliased dependences, %d non-aliased dependences : "
+                "dep_barrier=%d .\n",
+                gtid, taskdata, ndeps, ndeps_noalias, dep_barrier));
+
+  dep_all = __kmp_filter_aliased_deps(ndeps, dep_list, task, &n_mtxs);
 
   // doesn't need to be atomic as no other thread is going to be accessing this
   // node just yet.
@@ -557,12 +610,14 @@ static bool __kmp_check_deps(kmp_int32 gtid, kmp_depnode_t *node,
   int npredecessors;
 
   if (!dep_all) { // regular dependences
-    npredecessors = __kmp_process_deps<true>(gtid, node, hash, dep_barrier,
-                                             ndeps, dep_list, task);
-    npredecessors += __kmp_process_deps<false>(
-        gtid, node, hash, dep_barrier, ndeps_noalias, noalias_dep_list, task);
+    npredecessors = __kmp_process_deps<normal_deps>(
+        gtid, node, hash, dep_barrier, ndeps, dep_list, task);
+    npredecessors += __kmp_process_deps<normal_deps>(
+        gtid, node, hash, dep_barrier, ndeps_noalias, noalias_dep_list, task,
+        false);
   } else { // omp_all_memory dependence
-    npredecessors = __kmp_process_dep_all(gtid, node, *hash, dep_barrier, task);
+    npredecessors = __kmp_process_dep_all<normal_deps>(gtid, node, *hash,
+                                                       dep_barrier, task);
   }
 
   node->dn.task = task;
