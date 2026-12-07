@@ -97,6 +97,15 @@ spirv.func @cl_fma(%arg0: f32, %arg1: f32, %arg2: f32) "None" {
   spirv.Return
 }
 
+// CHECK-LABEL: @cl_mad
+spirv.func @cl_mad(%arg0: f32, %arg1: vector<3xf16>) "None" {
+  // CHECK: llvm.intr.fmuladd(%{{.*}}, %{{.*}}, %{{.*}}) : (f32, f32, f32) -> f32
+  %0 = spirv.CL.mad %arg0, %arg0, %arg0 : f32
+  // CHECK: llvm.intr.fmuladd(%{{.*}}, %{{.*}}, %{{.*}}) : (vector<3xf16>, vector<3xf16>, vector<3xf16>) -> vector<3xf16>
+  %1 = spirv.CL.mad %arg1, %arg1, %arg1 : vector<3xf16>
+  spirv.Return
+}
+
 //===----------------------------------------------------------------------===//
 // Integer OpenCL ops
 //===----------------------------------------------------------------------===//
