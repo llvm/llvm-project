@@ -1950,6 +1950,7 @@ bool MIParser::parseSymbolicInlineAsmOperand(unsigned OpIdx,
               .Case("ZR", InlineAsm::ConstraintCode::ZR)
               .Case("ZS", InlineAsm::ConstraintCode::ZS)
               .Case("ZT", InlineAsm::ConstraintCode::ZT)
+              .Case("RF", InlineAsm::ConstraintCode::RF)
               .Default(InlineAsm::ConstraintCode::Unknown);
       if (CC == InlineAsm::ConstraintCode::Unknown)
         return error("unknown memory constraint '" + ConstraintStr + "'");
@@ -2970,14 +2971,13 @@ bool MIParser::parseIntrinsicOperand(MachineOperand &Dest) {
   if (Token.isNot(MIToken::NamedGlobalValue))
     return error("expected syntax intrinsic(@llvm.whatever)");
 
-  std::string Name = std::string(Token.stringValue());
+  // Find out what intrinsic we're dealing with.
+  Intrinsic::ID ID = Intrinsic::lookupIntrinsicID(Token.stringValue());
   lex();
 
   if (expectAndConsume(MIToken::rparen))
     return error("expected ')' to terminate intrinsic name");
 
-  // Find out what intrinsic we're dealing with.
-  Intrinsic::ID ID = Intrinsic::lookupIntrinsicID(Name);
   if (ID == Intrinsic::not_intrinsic)
     return error("unknown intrinsic name");
   Dest = MachineOperand::CreateIntrinsicID(ID);

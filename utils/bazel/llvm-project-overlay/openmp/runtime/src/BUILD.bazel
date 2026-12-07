@@ -365,6 +365,9 @@ cc_library(
             "-ldl",
             "-lm",
         ],
+    }) + select({
+        "@platforms//os:linux": ["-lrt"],
+        "//conditions:default": [],
     }),
     local_defines = [
         "KMP_SPEC_DATE=201611",

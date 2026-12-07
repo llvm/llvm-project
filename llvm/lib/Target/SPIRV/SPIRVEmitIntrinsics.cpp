@@ -1224,8 +1224,8 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       auto *HandleType = cast<TargetExtType>(II->getOperand(0)->getType());
       if (HandleType->getTargetExtName() == "spirv.Image" ||
           HandleType->getTargetExtName() == "spirv.SignedImage") {
-        for (User *U : II->users()) {
-          Ty = cast<Instruction>(U)->getAccessType();
+        for (Instruction *U : II->users()) {
+          Ty = U->getAccessType();
           if (Ty)
             break;
         }
@@ -2122,6 +2122,17 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitCallInst(CallInst &Call) {
 // Use a tip about rounding mode to create a decoration.
 void SPIRVEmitIntrinsicsImpl::useRoundingMode(ConstrainedFPIntrinsic *FPI,
                                               IRBuilder<> &B) {
+  // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
+  // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
+  if (FPI->getIntrinsicID() == Intrinsic::experimental_constrained_fdiv ||
+      FPI->getIntrinsicID() == Intrinsic::experimental_constrained_sqrt) {
+    Type *ElemTy = FPI->getType()->getScalarType();
+    if (!TM.getSubtargetImpl(*CurrF)->canUseExtension(
+            SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) ||
+        !(ElemTy->isHalfTy() || ElemTy->isFloatTy() || ElemTy->isDoubleTy()))
+      return;
+  }
+
   std::optional<RoundingMode> RM = FPI->getRoundingMode();
   if (!RM.has_value())
     return;
@@ -2642,6 +2653,8 @@ void SPIRVEmitIntrinsicsImpl::insertPtrCastOrAssignTypeInstr(Instruction *I,
       // However, we may have assumptions about the formal argument's type and
       // may have a need to insert a ptr cast for the actual parameter of this
       // call.
+      if (OpIdx >= CalledF->arg_size())
+        continue;
       Argument *CalledArg = CalledF->getArg(OpIdx);
       if (!GR->findDeducedElementType(CalledArg))
         continue;
@@ -2848,7 +2861,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitLoadInst(LoadInst &I) {
   SmallVector<Value *, 4> Args = {I.getPointerOperand(), B.getInt16(Flags)};
   if (!I.isAtomic()) {
     IntrinsicId = Intrinsic::spv_load;
-    Args.push_back(B.getInt32(I.getAlign().value()));
+    Args.push_back(B.getInt32(getMemoryAccessAlignment(I.getAlign())));
   } else {
     IntrinsicId = Intrinsic::spv_atomic_load;
     Args.push_back(B.getInt8(static_cast<uint8_t>(I.getOrdering())));
@@ -2888,7 +2901,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitStoreInst(StoreInst &I) {
                                   B.getInt16(Flags)};
   if (!I.isAtomic()) {
     IntrinsicId = Intrinsic::spv_store;
-    Args.push_back(B.getInt32(I.getAlign().value()));
+    Args.push_back(B.getInt32(getMemoryAccessAlignment(I.getAlign())));
   } else {
     IntrinsicId = Intrinsic::spv_atomic_store;
     Args.push_back(B.getInt8(static_cast<uint8_t>(I.getOrdering())));
@@ -3186,12 +3199,12 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
   // by llvm IR general logic.
   deduceElementTypeHelper(&GV, false);
 
+  const SPIRVSubtarget *STI = TM.getSubtargetImpl();
   Constant *Init = nullptr;
-  if (hasInitializer(&GV)) {
+  if (hasInitializer(&GV, *STI)) {
     Init = GV.getInitializer();
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
-      const SPIRVSubtarget *STI = TM.getSubtargetImpl();
       bool UsePoison =
           isa<PoisonValue>(Init) &&
           STI->canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
@@ -3698,10 +3711,11 @@ Type *SPIRVEmitIntrinsicsImpl::deduceFunParamElementType(
 
   SmallPtrSet<Value *, 0> Visited;
   SmallVector<std::pair<Function *, unsigned>> Lookup;
-  // search in function's call sites
+  // search in function's call sites, i.e. calls whose callee is F, not calls
+  // that pass F as an argument
   for (User *U : F->users()) {
     CallInst *CI = dyn_cast<CallInst>(U);
-    if (!CI || OpIdx >= CI->arg_size())
+    if (!CI || CI->getCalledOperand() != F || OpIdx >= CI->arg_size())
       continue;
     Value *OpArg = CI->getArgOperand(OpIdx);
     if (!isPointerTy(OpArg->getType()))
@@ -3773,10 +3787,11 @@ void SPIRVEmitIntrinsicsImpl::processParamTypesByFunHeader(Function *F,
       GR->buildAssignPtr(B, ElemTy, Arg);
       continue;
     }
-    // search in function's call sites
+    // search in function's call sites, i.e. calls whose callee is F, not calls
+    // that pass F as an argument
     for (User *U : F->users()) {
       CallInst *CI = dyn_cast<CallInst>(U);
-      if (!CI || OpIdx >= CI->arg_size())
+      if (!CI || CI->getCalledOperand() != F || OpIdx >= CI->arg_size())
         continue;
       Value *OpArg = CI->getArgOperand(OpIdx);
       if (!isPointerTy(OpArg->getType()))
