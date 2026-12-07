@@ -3565,6 +3565,10 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
       passthrough.push_back(rewriter.getStrArrayAttr(
           {"stack-protector-buffer-size",
            llvm::utostr(langOpts.getSspBufferSize())}));
+      if (uint32_t loopAlignment = langOpts.getLoopAlignment()) {
+        passthrough.push_back(rewriter.getStrArrayAttr(
+            {"align-loops", llvm::utostr(loopAlignment)}));
+      }
     }
   }
 
