@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/StructuralHash.h"
+#include "llvm/IR/Attributes.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalVariable.h"
@@ -95,6 +96,52 @@ class StructuralHashImpl {
     stable_hash Result = stable_hash_combine(Hashes);
     HashedTypeCache[ValueType] = Result;
     return Result;
+  }
+
+  stable_hash hashABIAttributes(const AttributeList &Attrs) {
+    // Keep ABI distinctions without partitioning on optimization hints.
+    static constexpr Attribute::AttrKind Kinds[] = {
+        Attribute::ByVal,          Attribute::ByRef,
+        Attribute::InAlloca,       Attribute::Preallocated,
+        Attribute::StructRet,      Attribute::InReg,
+        Attribute::SExt,           Attribute::ZExt,
+        Attribute::Nest,           Attribute::SwiftSelf,
+        Attribute::SwiftError,     Attribute::SwiftAsync,
+        Attribute::Returned,       Attribute::NoExt,
+        Attribute::StackAlignment, Attribute::Alignment,
+    };
+    SmallVector<stable_hash> Hashes;
+    for (unsigned Index : Attrs.indexes()) {
+      AttributeSet Set = Attrs.getAttributes(Index);
+      bool HasIndirectArg = Set.hasAttribute(Attribute::ByVal) ||
+                            Set.hasAttribute(Attribute::ByRef) ||
+                            Set.hasAttribute(Attribute::InAlloca) ||
+                            Set.hasAttribute(Attribute::Preallocated) ||
+                            Set.hasAttribute(Attribute::StructRet);
+      SmallVector<stable_hash> AttrHashes;
+      for (Attribute::AttrKind Kind : Kinds) {
+        if (Kind == Attribute::Alignment && !HasIndirectArg)
+          continue;
+        Attribute Attr = Set.getAttribute(Kind);
+        if (!Attr.isValid())
+          continue;
+        AttrHashes.emplace_back(Kind);
+        if (Attr.isTypeAttribute())
+          AttrHashes.emplace_back(hashType(Attr.getValueAsType()));
+        else if (Attr.isIntAttribute())
+          AttrHashes.emplace_back(Attr.getValueAsInt());
+      }
+      if (!AttrHashes.empty()) {
+        Hashes.emplace_back(Index);
+        Hashes.emplace_back(stable_hash_combine(AttrHashes));
+      }
+    }
+    return stable_hash_combine(Hashes);
+  }
+
+  stable_hash hashABI(FunctionType *Ty, CallingConv::ID CC,
+                      const AttributeList &Attrs) {
+    return stable_hash_combine(hashType(Ty), CC, hashABIAttributes(Attrs));
   }
 
 public:
@@ -273,6 +320,8 @@ public:
     if (const auto *LP = dyn_cast<LandingPadInst>(&Inst))
       Hashes.emplace_back(LP->isCleanup());
     if (const auto *CB = dyn_cast<CallBase>(&Inst)) {
+      Hashes.emplace_back(hashABI(CB->getFunctionType(), CB->getCallingConv(),
+                                  CB->getAttributes()));
       Hashes.emplace_back(CB->getNumOperandBundles());
       for (unsigned I = 0; I != CB->getNumOperandBundles(); ++I) {
         OperandBundleUse Bundle = CB->getOperandBundleAt(I);
@@ -346,7 +395,8 @@ public:
     Hashes.emplace_back(F.isVarArg());
     Hashes.emplace_back(F.arg_size());
     if (DetailedHash)
-      Hashes.emplace_back(hashType(F.getFunctionType()));
+      Hashes.emplace_back(
+          hashABI(F.getFunctionType(), F.getCallingConv(), F.getAttributes()));
 
     SmallVector<const BasicBlock *, 8> BBs;
     SmallPtrSet<const BasicBlock *, 16> VisitedBBs;
