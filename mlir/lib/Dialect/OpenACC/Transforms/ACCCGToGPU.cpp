@@ -87,6 +87,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "ACCBarrierAnalysis.h"
 #include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
@@ -135,7 +136,6 @@
 namespace mlir {
 namespace acc {
 #define GEN_PASS_DEF_ACCCGTOGPU
-#define GEN_PASS_DEF_ACCMARKBARRIERFREELOOPS
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
 } // namespace acc
 } // namespace mlir
@@ -145,8 +145,13 @@ namespace acc {
 namespace {
 using namespace mlir;
 using namespace mlir::acc;
+using namespace mlir::acc::detail;
 
 enum class PrivateMemScope { Thread, Worker, Gang, None };
+
+/// Parallelism scope of the private buffer backing \p memref in \p region.
+static PrivateMemScope getPrivateScopeForMemref(Value memref,
+                                                acc::ComputeRegionOp region);
 
 /// Device label used in compiler remarks (e.g. "NVIDIA GPU").
 static std::string getDeviceRemarkQualifier(DeviceType deviceType) {
@@ -476,36 +481,6 @@ static void emitGPUBarrierRow(OpBuilder &builder, Location loc,
   NVVM::SyncWarpOp::create(builder, loc, mask);
 }
 
-/// The storage that a set of memory accesses refers to, identified by the value
-/// that names it (see getStorageRoot). \c unknown is set when an access refers
-/// to storage that could not be identified, which then may alias anything.
-struct SharedStorage {
-  /// Maps a root to one of its accesses when they all touch the same element
-  /// that only the accessing lane owns (see isSameOwnElement), else to null.
-  llvm::SmallDenseMap<Value, Operation *, 8> roots;
-  bool unknown = false;
-  /// The compute region when lanes own elements for the accesses, else null.
-  Operation *region = nullptr;
-
-  bool empty() const { return roots.empty() && !unknown; }
-  bool isSameOwnElement(Operation *a, Operation *b) const;
-  void insert(Value root, Operation *access) {
-    auto [it, isNew] = roots.try_emplace(root, access);
-    if (!isNew && !isSameOwnElement(it->second, access))
-      it->second = nullptr;
-  }
-  void insert(const SharedStorage &other) {
-    for (auto [root, access] : other.roots)
-      insert(root, access);
-    unknown |= other.unknown;
-  }
-};
-
-/// Set on a ThreadX loop when its lanes need no barrier after it. A loop
-/// without it gets the barrier, so dropping the attribute is always safe.
-static constexpr llvm::StringLiteral noBarrierAfterAttrName =
-    "acc.no_barrier_after";
-
 /// Lowers a single `acc.compute_region` to GPU dialect IR.
 class ACCCGToGPULowering {
 public:
@@ -521,10 +496,6 @@ public:
 
   /// Main entry point: emit launch (if needed) and lower the region body.
   LogicalResult rewrite();
-
-  /// Marks the ThreadX loops of the region whose lanes need no barrier after
-  /// them. Runs on the region before it is lowered.
-  void markLoopsWithoutBarrier();
 
   gpu::LaunchOp getLaunch() const { return launch; }
 
@@ -646,32 +617,6 @@ private:
   /// the loop iterations have stored their results unless the loop is followed
   /// by a barrier.
   bool needsBarrierAfterThreadLoop(scf::ParallelOp loop);
-
-  /// True when the barrier after the ThreadX loop \p loop orders nothing: each
-  /// two accesses to shared storage that run before and after it, one of them
-  /// a write, are to the same element, which their lane owns.
-  bool hasOnlyOwnElementsAround(scf::ParallelOp loop);
-
-  /// True when \p root may read (\p reads) or write (\p writes) memory that is
-  /// not private to a single thread. Storage allocated inside \p localScope is
-  /// private to it. With \p workerLevel, worker-private storage also counts as
-  /// private, because the lanes of a worker-partitioned loop do not share it
-  /// with other workers. Operations inside \p ignore are skipped. When
-  /// \p collect is given, the walk does not stop at the first access and
-  /// records the storage of every shared access in it. When \p filter is given,
-  /// accesses to storage known to differ from the storage in \p filter are
-  /// ignored.
-  bool mayAccessSharedMemory(Operation *root, bool reads, bool writes,
-                             bool workerLevel, Operation *localScope,
-                             Operation *ignore = nullptr,
-                             SharedStorage *collect = nullptr,
-                             const SharedStorage *filter = nullptr);
-
-  /// Parallelism scope (thread, worker, or gang) of a privatized variable.
-  PrivateMemScope getPrivateMemScope(acc::PrivatizeOp privatizeOp);
-
-  /// Parallelism scope of the private buffer backing \p memref.
-  PrivateMemScope getPrivateScopeForMemref(Value memref);
 
   /// `acc.privatize` that materialized the private buffer for \p memref.
   acc::PrivatizeOp getPrivatizeForMemref(Value memref);
@@ -2368,10 +2313,9 @@ static bool isAllocatedInside(Value memref, Operation *scope) {
   }
   return false;
 }
+} // namespace
 
-/// True when \p op is a loop whose iterations run one after the other and are
-/// repeated by every thread that reaches it.
-static bool isRedundantSequentialLoop(Operation *op) {
+bool mlir::acc::detail::isRedundantSequentialLoop(Operation *op) {
   if (isa<scf::ForOp, scf::WhileOp>(op))
     return true;
   scf::ParallelOp par = dyn_cast<scf::ParallelOp>(op);
@@ -2384,6 +2328,7 @@ static bool isRedundantSequentialLoop(Operation *op) {
          });
 }
 
+namespace {
 /// The value that names the storage \p memref refers to, found by looking
 /// through effect-free view and conversion ops, or null when the storage cannot
 /// be identified. Two accesses with different non-null roots refer to
@@ -2432,151 +2377,12 @@ static Value getStorageRoot(Value memref) {
       v = def->getOperand(0);
   }
 }
+} // namespace
 
-/// True when \p a and \p b are the same value, the induction variables of
-/// parallel loops that spread their iterations alike, or the results of
-/// equivalent side-effect-free ops on such values.
-static bool isSameValue(Value a, Value b) {
-  if (a == b)
-    return true;
-  auto argA = dyn_cast<BlockArgument>(a);
-  auto argB = dyn_cast<BlockArgument>(b);
-  if (argA && argB) {
-    auto loopA = dyn_cast<scf::ParallelOp>(argA.getOwner()->getParentOp());
-    auto loopB = dyn_cast<scf::ParallelOp>(argB.getOwner()->getParentOp());
-    return loopA && loopB && loopA.getNumLoops() == 1 &&
-           loopB.getNumLoops() == 1 &&
-           mlir::acc::getParDimsAttr(loopA) ==
-               mlir::acc::getParDimsAttr(loopB) &&
-           isSameValue(loopA.getLowerBound()[0], loopB.getLowerBound()[0]) &&
-           isSameValue(loopA.getStep()[0], loopB.getStep()[0]);
-  }
-  Operation *defA = a.getDefiningOp(), *defB = b.getDefiningOp();
-  if (!defA || !defB || defA->getNumRegions() || !isMemoryEffectFree(defA) ||
-      cast<OpResult>(a).getResultNumber() !=
-          cast<OpResult>(b).getResultNumber())
-    return false;
-  return OperationEquivalence::isEquivalentTo(
-      defA, defB, [](Value x, Value y) { return success(isSameValue(x, y)); },
-      /*markEquivalent=*/nullptr, OperationEquivalence::IgnoreLocations);
-}
-
-/// True when all threads of a block see the same \p v at every visit: it is
-/// computed without effects from values defined outside \p region, the
-/// arguments of the region and the induction variables of gang loops.
-static bool isBlockInvariant(Value v, Operation *region) {
-  Operation *def = v.getDefiningOp();
-  if (!def) {
-    Operation *owner = cast<BlockArgument>(v).getOwner()->getParentOp();
-    if (!region->isProperAncestor(owner))
-      return true;
-    auto loop = dyn_cast<scf::ParallelOp>(owner);
-    mlir::acc::GPUParallelDimsAttr dims =
-        loop ? mlir::acc::getParDimsAttr(loop) : nullptr;
-    return dims && dims.hasOnlyBlockLevel();
-  }
-  if (!region->isProperAncestor(def))
-    return true;
-  return !def->getNumRegions() && isMemoryEffectFree(def) &&
-         llvm::all_of(def->getOperands(), [&](Value operand) {
-           return isBlockInvariant(operand, region);
-         });
-}
-
-/// The block argument that \p v adds block-invariant values to or subtracts
-/// them from, or null. Distinct values of the argument give distinct \p v.
-static Value getOffsetBase(Value v, Operation *region) {
-  while (Operation *def = v.getDefiningOp()) {
-    if (!isa<arith::AddIOp, arith::SubIOp, arith::MulIOp>(def))
-      return Value();
-    auto isNeutral = [&](Value operand) {
-      return isa<arith::MulIOp>(def) ? matchPattern(operand, m_One())
-                                     : isBlockInvariant(operand, region);
-    };
-    if (isNeutral(def->getOperand(1)))
-      v = def->getOperand(0);
-    else if (isNeutral(def->getOperand(0)))
-      v = def->getOperand(1);
-    else
-      return Value();
-  }
-  return v;
-}
-
-/// True when \p factor is one of the factors of the product \p v.
-static bool hasFactor(Value v, Value factor) {
-  if (v == factor)
-    return true;
-  auto mulOp = v.getDefiningOp<arith::MulIOp>();
-  return mulOp && (hasFactor(mulOp.getLhs(), factor) ||
-                   hasFactor(mulOp.getRhs(), factor));
-}
-
-/// True when \p loop is partitioned across the lanes of a row.
-static bool isLaneLoop(scf::ParallelOp loop) {
-  mlir::acc::GPUParallelDimsAttr dims = mlir::acc::getParDimsAttr(loop);
-  return dims && dims.getArray().size() == 1 &&
-         dims.getArray().front().isThreadX();
-}
-
-/// True when equal values of \p iv are seen by the same lane of a row: the
-/// induction variable of a ThreadX loop (the lane id), or of a grid-stride
-/// loop that starts at the lane id and steps by a multiple of the lane count.
-static bool isLaneIV(Value iv, Operation *region) {
-  auto getLoop = [](Value v) {
-    auto arg = dyn_cast_if_present<BlockArgument>(v);
-    auto loop = arg ? dyn_cast<scf::ParallelOp>(arg.getOwner()->getParentOp())
-                    : nullptr;
-    return loop && loop.getNumLoops() == 1 ? loop : nullptr;
-  };
-  scf::ParallelOp loop = getLoop(iv);
-  if (!loop)
-    return false;
-  if (isLaneLoop(loop))
-    return true;
-  scf::ParallelOp lanes =
-      getLoop(getOffsetBase(loop.getLowerBound()[0], region));
-  return isRedundantSequentialLoop(loop) && lanes && isLaneLoop(lanes) &&
-         matchPattern(lanes.getLowerBound()[0], m_Zero()) &&
-         matchPattern(lanes.getStep()[0], m_One()) &&
-         hasFactor(loop.getStep()[0], lanes.getUpperBound()[0]);
-}
-
-/// The operand number of the first index of the load or store \p access that
-/// is a lane's induction variable plus or minus block-invariant values, or 0.
-/// The memref must be block-invariant too: a view that moves between visits
-/// maps the same index to the elements of other lanes.
-static unsigned getOwnElementIndex(Operation *access, Operation *region) {
-  if (!access || !region || !isa<memref::LoadOp, memref::StoreOp>(access))
-    return 0;
-  unsigned first = isa<memref::StoreOp>(access) ? 2 : 1;
-  if (!isBlockInvariant(access->getOperand(first - 1), region))
-    return 0;
-  for (unsigned i = first, e = access->getNumOperands(); i < e; ++i)
-    if (isLaneIV(getOffsetBase(access->getOperand(i), region), region))
-      return i;
-  return 0;
-}
-
-bool SharedStorage::isSameOwnElement(Operation *a, Operation *b) const {
-  unsigned indexA = getOwnElementIndex(a, region);
-  unsigned indexB = getOwnElementIndex(b, region);
-  if (!indexA || !indexB)
-    return false;
-  // A store has the stored value ahead of the memref.
-  unsigned memrefA = isa<memref::StoreOp>(a) ? 1 : 0;
-  unsigned memrefB = isa<memref::StoreOp>(b) ? 1 : 0;
-  return indexA - memrefA == indexB - memrefB &&
-         a->getOperand(memrefA) == b->getOperand(memrefB) &&
-         isSameValue(a->getOperand(indexA), b->getOperand(indexB));
-}
-
-bool ACCCGToGPULowering::mayAccessSharedMemory(Operation *root, bool reads,
-                                               bool writes, bool workerLevel,
-                                               Operation *localScope,
-                                               Operation *ignore,
-                                               SharedStorage *collect,
-                                               const SharedStorage *filter) {
+bool mlir::acc::detail::mayAccessSharedMemory(
+    acc::ComputeRegionOp computeRegion, Operation *root, bool reads,
+    bool writes, bool workerLevel, Operation *localScope, Operation *ignore,
+    SharedStorage *collect, const SharedStorage *filter) {
   bool found = false;
   // Reports a shared access to \p target (null when unknown). Without
   // \p collect the walk stops here; with it the storage is recorded and the
@@ -2628,7 +2434,7 @@ bool ACCCGToGPULowering::mayAccessSharedMemory(Operation *root, bool reads,
         continue;
       Value target = effect.getValue();
       if (target) {
-        PrivateMemScope scope = getPrivateScopeForMemref(target);
+        PrivateMemScope scope = getPrivateScopeForMemref(target, computeRegion);
         if (scope == PrivateMemScope::Thread ||
             (workerLevel && scope == PrivateMemScope::Worker))
           continue;
@@ -2643,6 +2449,7 @@ bool ACCCGToGPULowering::mayAccessSharedMemory(Operation *root, bool reads,
   return found;
 }
 
+namespace {
 bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   mlir::acc::GPUParallelDimsAttr loopDims = mlir::acc::getParDimsAttr(loop);
   if (!loopDims || loopDims.getArray().size() != 1)
@@ -2716,9 +2523,11 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   // are told apart afterwards, with all that the barrier orders.
   if (!inSequentialNest)
     written.region = touched.region = computeRegion;
-  mayAccessSharedMemory(loop, /*reads=*/false, /*writes=*/true, workerLevel,
+  mayAccessSharedMemory(computeRegion, loop, /*reads=*/false, /*writes=*/true,
+                        workerLevel,
                         /*localScope=*/loop, /*ignore=*/nullptr, &written);
-  mayAccessSharedMemory(loop, /*reads=*/true, /*writes=*/false, workerLevel,
+  mayAccessSharedMemory(computeRegion, loop, /*reads=*/true, /*writes=*/false,
+                        workerLevel,
                         /*localScope=*/loop, /*ignore=*/nullptr, &touched);
   touched.insert(written);
   if (touched.empty())
@@ -2728,12 +2537,14 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   // True when \p op, executed after the loop, conflicts with it.
   auto conflictsWithLoop = [&](Operation *op, Operation *localScope,
                                Operation *ignore) {
-    if (loopWrites && mayAccessSharedMemory(
-                          op, /*reads=*/true, /*writes=*/false, workerLevel,
-                          localScope, ignore, /*collect=*/nullptr, &written))
+    if (loopWrites &&
+        mayAccessSharedMemory(computeRegion, op, /*reads=*/true,
+                              /*writes=*/false, workerLevel, localScope, ignore,
+                              /*collect=*/nullptr, &written))
       return true;
-    return mayAccessSharedMemory(op, /*reads=*/false, /*writes=*/true,
-                                 workerLevel, localScope, ignore,
+    return mayAccessSharedMemory(computeRegion, op, /*reads=*/false,
+                                 /*writes=*/true, workerLevel, localScope,
+                                 ignore,
                                  /*collect=*/nullptr, &touched);
   };
 
@@ -2770,7 +2581,8 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
       // the next iteration: the loop is assumed to store the same elements from
       // the same threads each time.
       if (loopWrites && mayAccessSharedMemory(
-                            loop, /*reads=*/true, /*writes=*/false, workerLevel,
+                            computeRegion, loop, /*reads=*/true,
+                            /*writes=*/false, workerLevel,
                             /*localScope=*/cur,
                             /*ignore=*/nullptr, /*collect=*/nullptr, &written))
         return true;
@@ -2783,61 +2595,9 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   return false;
 }
 
-void ACCCGToGPULowering::markLoopsWithoutBarrier() {
-  computeRegion->walk([&](scf::ParallelOp loop) {
-    if (hasOnlyOwnElementsAround(loop))
-      loop->setAttr(noBarrierAfterAttrName, rewriter.getUnitAttr());
-  });
-}
-
-bool ACCCGToGPULowering::hasOnlyOwnElementsAround(scf::ParallelOp loop) {
-  // The caller of a routine runs code before and after it that is not seen.
-  if (!isLaneLoop(loop) || isInsideACCSpecializedRoutine(computeRegion))
-    return false;
-  // The ops that run before and after the point that follows the loop: the
-  // earlier and later ops of every enclosing block, and the whole body of
-  // every enclosing sequential loop, which is repeated.
-  SmallVector<Operation *, 16> before{loop}, after;
-  for (Operation *cur = loop; cur != computeRegion.getOperation();
-       cur = cur->getParentOp()) {
-    Operation *parent = cur->getParentOp();
-    if (isa<scf::WhileOp>(parent))
-      return false;
-    bool repeats = isRedundantSequentialLoop(parent);
-    for (Operation &op : *cur->getBlock()) {
-      if (repeats || op.isBeforeInBlock(cur))
-        before.push_back(&op);
-      if (repeats || cur->isBeforeInBlock(&op))
-        after.push_back(&op);
-    }
-  }
-  SharedStorage written, touched;
-  written.region = touched.region = computeRegion;
-  for (Operation *op : before) {
-    mayAccessSharedMemory(op, /*reads=*/false, /*writes=*/true,
-                          /*workerLevel=*/false, /*localScope=*/op,
-                          /*ignore=*/nullptr, &written);
-    mayAccessSharedMemory(op, /*reads=*/true, /*writes=*/false,
-                          /*workerLevel=*/false, /*localScope=*/op,
-                          /*ignore=*/nullptr, &touched);
-  }
-  touched.insert(written);
-  // A later read conflicts with an earlier write and a later write with any
-  // earlier access, unless both are to the same own element.
-  return llvm::none_of(after, [&](Operation *op) {
-    return mayAccessSharedMemory(op, /*reads=*/true, /*writes=*/true,
-                                 /*workerLevel=*/false, /*localScope=*/op,
-                                 /*ignore=*/nullptr, /*collect=*/nullptr,
-                                 &written) ||
-           mayAccessSharedMemory(op, /*reads=*/false, /*writes=*/true,
-                                 /*workerLevel=*/false, /*localScope=*/op,
-                                 /*ignore=*/nullptr, /*collect=*/nullptr,
-                                 &touched);
-  });
-}
-
-PrivateMemScope
-ACCCGToGPULowering::getPrivateMemScope(acc::PrivatizeOp privatizeOp) {
+/// Parallelism scope (thread, worker, or gang) of a privatized variable.
+static PrivateMemScope getPrivateMemScope(acc::PrivatizeOp privatizeOp,
+                                          acc::ComputeRegionOp computeRegion) {
   bool hasBlock = false;
   bool hasThreadX = false;
   bool hasThreadY = false;
@@ -2885,9 +2645,11 @@ static acc::PrivateLocalOp getPrivateLocalForMemref(Value memref) {
   return nullptr;
 }
 
-PrivateMemScope ACCCGToGPULowering::getPrivateScopeForMemref(Value memref) {
+static PrivateMemScope
+getPrivateScopeForMemref(Value memref, acc::ComputeRegionOp computeRegion) {
   if (auto privateLocal = getPrivateLocalForMemref(memref))
-    return getPrivateMemScope(getPrivatizeOp(privateLocal, computeRegion));
+    return getPrivateMemScope(getPrivatizeOp(privateLocal, computeRegion),
+                              computeRegion);
   return PrivateMemScope::None;
 }
 
@@ -2901,7 +2663,8 @@ void ACCCGToGPULowering::collectSharedPrivateStores(
     Operation *root, llvm::SmallPtrSetImpl<Operation *> &gangPrivatizes,
     llvm::SmallPtrSetImpl<Operation *> &workerPrivatizes) {
   root->walk([&](memref::StoreOp storeOp) {
-    PrivateMemScope scope = getPrivateScopeForMemref(storeOp.getMemref());
+    PrivateMemScope scope =
+        getPrivateScopeForMemref(storeOp.getMemref(), computeRegion);
     if (scope != PrivateMemScope::Gang && scope != PrivateMemScope::Worker)
       return;
     acc::PrivatizeOp privatize = getPrivatizeForMemref(storeOp.getMemref());
@@ -2917,7 +2680,7 @@ void ACCCGToGPULowering::collectSharedPrivateStores(
 bool ACCCGToGPULowering::isMatchingPrivateMemref(
     Value memref, PrivateMemScope storeScope,
     const llvm::SmallPtrSetImpl<Operation *> &storePrivatizes) {
-  if (getPrivateScopeForMemref(memref) != storeScope)
+  if (getPrivateScopeForMemref(memref, computeRegion) != storeScope)
     return false;
   acc::PrivatizeOp usePrivatize = getPrivatizeForMemref(memref);
   return usePrivatize && storePrivatizes.contains(usePrivatize.getOperation());
@@ -3246,8 +3009,9 @@ void ACCCGToGPULowering::processPredicateRegion(
           return;
         // A private destination has a copy per block (or finer), so no other
         // block writes it and the store must stay a plain store.
-        if (blockReduceKind && getPrivateScopeForMemref(storeOp.getMemref()) !=
-                                   PrivateMemScope::None)
+        if (blockReduceKind &&
+            getPrivateScopeForMemref(storeOp.getMemref(), computeRegion) !=
+                PrivateMemScope::None)
           blockReduceKind.reset();
         if (blockReduceKind) {
           Value input = mapping.lookupOrDefault(storeOp.getValueToStore());
@@ -5153,27 +4917,6 @@ public:
                                       std::move(patterns)))) {
       signalPassFailure();
     }
-  }
-};
-
-/// Decides which barriers after vector loops are not needed, ahead of the
-/// lowering, which only reads the result.
-class ACCMarkBarrierFreeLoops
-    : public acc::impl::ACCMarkBarrierFreeLoopsBase<ACCMarkBarrierFreeLoops> {
-public:
-  void runOnOperation() override {
-    FunctionOpInterface funcOp = getOperation();
-    std::optional<std::reference_wrapper<acc::OpenACCSupport>> cachedAnalysis =
-        getCachedParentAnalysis<acc::OpenACCSupport>(funcOp->getParentOp());
-    acc::OpenACCSupport &accSupport = cachedAnalysis
-                                          ? cachedAnalysis->get()
-                                          : getAnalysis<acc::OpenACCSupport>();
-    ACCCGToGPUOptions options;
-    IRRewriter rewriter(funcOp->getContext());
-    funcOp->walk([&](acc::ComputeRegionOp op) {
-      ACCCGToGPULowering(op, rewriter, accSupport, options)
-          .markLoopsWithoutBarrier();
-    });
   }
 };
 } // namespace
