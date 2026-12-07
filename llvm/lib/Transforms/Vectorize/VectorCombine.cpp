@@ -5380,7 +5380,7 @@ bool VectorCombine::foldReduceAddCmpZero(Instruction &I) {
   // Summing NumElts lanes can consume up to log2(NumElts) sign bits. Require
   // strictly more headroom than that so the sum cannot wrap to zero.
   unsigned NumElts = VecTy->getNumElements();
-  unsigned NumSignBits = computeNumSignBits(Vec, *DL, SQ.AC, &I, &DT);
+  unsigned NumSignBits = computeNumSignBits(Vec, SQ);
   if (Log2_32(NumElts) >= NumSignBits)
     return false;
 
