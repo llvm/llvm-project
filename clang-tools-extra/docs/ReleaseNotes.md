@@ -72,6 +72,11 @@ infrastructure are described first, followed by tool-specific sections.
   the binding has the same name as the member. It is controlled by the
   `InlayHints.Designators` configuration option.
 
+- Designator hints in C struct initializers are now shown for every field,
+  e.g. `struct Point p = {.x=1, .y=2};`. Before, some of them could be
+  missing. They are controlled by the `InlayHints.Designators` configuration
+  option.
+
 #### Diagnostics
 
 - Query-based custom clang-tidy checks can now be enabled with the
@@ -369,8 +374,14 @@ infrastructure are described first, followed by tool-specific sections.
   forward as an integer.
 
 - Improved {doc}`modernize-use-equals-default
-  <clang-tidy/checks/modernize/use-equals-default>` check to also capture
-  default constructor with explicit default-initialization of parents.
+  <clang-tidy/checks/modernize/use-equals-default>` check:
+
+  - Also capture default constructors with explicit default-initialization of
+    parents.
+
+  - Fixed fix-its for constructors with member-initializer lists to remove the
+    leading `:` and separating `,` tokens instead of relying on post-fix
+    cleanup (e.g. when using `--export-fixes`).
 
 - Fixed a crash in {doc}`modernize-use-noexcept
   <clang-tidy/checks/modernize/use-noexcept>` when analyzing malformed template

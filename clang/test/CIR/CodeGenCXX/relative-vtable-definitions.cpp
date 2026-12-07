@@ -101,6 +101,11 @@ void *makeE() { return new E; }
 // LLVM-DAG: @_ZTV1C = unnamed_addr alias { [5 x i32], [3 x i32] }, ptr @_ZTV1C.local
 // LLVM-DAG: @_ZTV1D = linkonce_odr unnamed_addr alias { [5 x i32], [5 x i32] }, ptr @_ZTV1D.local
 
+// A vtable that is defined elsewhere is declared with the entries of the
+// layout too.
+// CIR-DAG: cir.global "private" constant external{{ +}}unnamed_addr @_ZTV1V : !{{.*}}align(4)
+// LLVM-DAG: @_ZTV1V = external {{(unnamed_addr )?}}constant { [4 x i32] }, align 4
+
 // A VTT refers to the vtable by the name it is defined under, as the
 // constructors do.
 // LLVM-DAG: @_ZTT1D = linkonce_odr unnamed_addr constant [2 x ptr] [ptr getelementptr inbounds{{( nuw)?}} inrange(-12, 8) (i8, ptr @_ZTV1D.local, i64 12), ptr getelementptr inbounds{{( nuw)?}} inrange(-12, 8) (i8, ptr @_ZTV1D.local, i64 32)], comdat, align 8
