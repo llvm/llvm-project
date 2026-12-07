@@ -636,7 +636,9 @@ SmallVector<SectionCommand *, 0> ScriptParser::readOverlay() {
       max = std::max(max, cast<OutputDesc>(cmd)->osec.size);
     return addrExpr().getValue() + max;
   };
-  v.push_back(make<SymbolAssignment>(".", moveDot, 0, getCurrentLocation()));
+  auto *endDot = make<SymbolAssignment>(".", moveDot, 0, getCurrentLocation());
+  endDot->isOverlayEnd = true;
+  v.push_back(endDot);
   return v;
 }
 

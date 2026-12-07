@@ -113,6 +113,9 @@ struct SymbolAssignment : SectionCommand {
   // This assignment references DATA_SEGMENT_RELRO_END.
   bool dataSegmentRelroEnd = false;
 
+  // This assignment advances '.' at the end of an OVERLAY command.
+  bool isOverlayEnd = false;
+
   unsigned symOrder;
 
   // Holds file name and line number for error reporting.

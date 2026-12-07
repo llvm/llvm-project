@@ -926,10 +926,11 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
 // We want to find how similar two ranks are.
 // The more branches in getSectionRank that match, the more similar they are.
 // Since each branch corresponds to a bit flag, we can just use
-// countLeadingZeros.
+// countLeadingZeros. Overlay sections share VMA/LMA constraints and cannot
+// anchor orphan sections.
 static int getRankProximity(OutputSection *a, SectionCommand *b) {
   auto *osd = dyn_cast<OutputDesc>(b);
-  return (osd && osd->osec.hasInputSections)
+  return (osd && osd->osec.hasInputSections && !osd->osec.inOverlay)
              ? llvm::countl_zero(a->sortRank ^ osd->osec.sortRank)
              : -1;
 }
@@ -1021,9 +1022,13 @@ findOrphanPos(Ctx &ctx, SmallVectorImpl<SectionCommand *>::iterator b,
       i = j + 1;
     }
   } else {
-    for (; i != b; --i)
+    for (; i != b; --i) {
       if (isOutputSecWithInputSections(i[-1]))
         break;
+      if (auto *assign = dyn_cast<SymbolAssignment>(i[-1]);
+          assign && assign->isOverlayEnd)
+        break;
+    }
   }
 
   // As a special case, if the orphan section is the last section, put

@@ -1,0 +1,134 @@
+# REQUIRES: x86
+## Do not place orphan sections inside an OVERLAY block (neither between
+## overlay sections nor before the overlay's closing dot assignment).
+
+# RUN: rm -rf %t && split-file %s %t && cd %t
+# RUN: llvm-mc -filetype=obj -triple=x86_64 a.s -o a.o
+
+## Case 1: An orphan with the same rank as an overlay section must not anchor
+## to the overlay section and get inserted between .ov1 and .ov2.
+# RUN: ld.lld a.o -T anchor.t -o anchor
+# RUN: llvm-readelf -S -l anchor | FileCheck %s --check-prefix=ANCHOR
+
+# ANCHOR:      Name       Type     Address          Off    Size
+# ANCHOR:      .ro_orphan PROGBITS 0000000000001000 {{.*}} 000008
+# ANCHOR-NEXT: .text      PROGBITS 0000000000001008 {{.*}} 000001
+# ANCHOR-NEXT: .ov1       PROGBITS 0000000000002000 {{.*}} 000020
+# ANCHOR-NEXT: .ov2       PROGBITS 0000000000002000 {{.*}} 000100
+
+## Case 2: Backward orphan scan from a section after an OVERLAY must stop after
+## the overlay's closing dot assignment rather than stepping inside the overlay.
+# RUN: ld.lld a.o -T after-overlay.t -o after-overlay
+# RUN: llvm-readelf -S -s -l after-overlay | FileCheck %s --check-prefix=AFTER
+
+# AFTER:      Name       Type     Address          Off    Size
+# AFTER:      .ov1       PROGBITS 0000000000001000 {{.*}} 000100
+# AFTER-NEXT: .ov2       PROGBITS 0000000000001000 {{.*}} 000020
+# AFTER-NEXT: .ro_orphan PROGBITS 0000000000001100 {{.*}} 000008
+# AFTER-NEXT: .text      PROGBITS 0000000000002000 {{.*}} 000001
+# AFTER:      Type Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+# AFTER-NEXT: LOAD 0x001000 0x0000000000001000 0x0000000000004000 0x000100 0x000100 R   0x1000
+# AFTER-NEXT: LOAD 0x002000 0x0000000000001000 0x0000000000004100 0x000020 0x000020 RW  0x1000
+# AFTER-NEXT: LOAD 0x002100 0x0000000000001100 0x0000000000004200 0x000008 0x000008 R   0x1000
+# AFTER-NEXT: LOAD 0x003000 0x0000000000002000 0x0000000000005100 0x000001 0x000001 R E 0x1000
+# AFTER:      Symbol table '.symtab'
+# AFTER:      0000000000001100 {{.*}} after_ov
+
+## Case 3: With PHDRS (mustAfter), an orphan matching an overlay section's rank
+## anchors to the non-overlay section and stays outside the overlay.
+# RUN: ld.lld a.o -T phdrs.t -o phdrs
+# RUN: llvm-readelf -S -l phdrs | FileCheck %s --check-prefix=PHDRS
+
+# PHDRS:      Name       Type     Address          Off    Size
+# PHDRS:      .text      PROGBITS 0000000000001000 {{.*}} 000001
+# PHDRS-NEXT: .ro_orphan PROGBITS 0000000000001001 {{.*}} 000008
+# PHDRS-NEXT: .ov1       PROGBITS 0000000000002000 {{.*}} 000020
+# PHDRS-NEXT: .ov2       PROGBITS 0000000000002000 {{.*}} 000100
+# PHDRS:      Section to Segment mapping:
+# PHDRS:       00     .text .ro_orphan
+# PHDRS-NEXT:  01     .ov1
+# PHDRS-NEXT:  02     .ov2
+
+## Case 4: When all scripted sections are in an OVERLAY, orphans are placed
+## after the overlay's closing dot assignment.
+# RUN: ld.lld a.o -T only-overlay.t -o only-overlay
+# RUN: llvm-readelf -S -l only-overlay | FileCheck %s --check-prefix=ONLY
+
+# ONLY:      Name       Type     Address          Off    Size
+# ONLY:      .ov1       PROGBITS 0000000000001000 {{.*}} 000100
+# ONLY-NEXT: .ov2       PROGBITS 0000000000001000 {{.*}} 000020
+# ONLY-NEXT: .ro_orphan PROGBITS 0000000000001100 {{.*}} 000008
+# ONLY-NEXT: .text      PROGBITS 0000000000001108 {{.*}} 000001
+# ONLY:      Type Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+# ONLY-NEXT: LOAD 0x001000 0x0000000000001000 0x0000000000004000 0x000100 0x000100 R   0x1000
+# ONLY-NEXT: LOAD 0x002000 0x0000000000001000 0x0000000000004100 0x000020 0x000020 RW  0x1000
+# ONLY-NEXT: LOAD 0x002100 0x0000000000001100 0x0000000000004200 0x000008 0x000008 R   0x1000
+# ONLY-NEXT: LOAD 0x002108 0x0000000000001108 0x0000000000004208 0x000001 0x000001 R E 0x1000
+
+#--- a.s
+.globl _start
+.text
+_start:
+  nop
+
+.section .ov1_small, "a", @progbits
+.space 0x20
+
+.section .ov1_big, "a", @progbits
+.space 0x100
+
+.section .ov2_big, "aw", @progbits
+.space 0x100
+
+.section .ov2_small, "aw", @progbits
+.space 0x20
+
+.section .ro_orphan, "a", @progbits
+.quad 0
+
+#--- anchor.t
+SECTIONS {
+  . = 0x1000;
+  .text : { *(.text) }
+  OVERLAY 0x2000 : {
+    .ov1 { *(.ov1_small) }
+    .ov2 { *(.ov2_big) }
+  }
+  /DISCARD/ : { *(.ov1_big .ov2_small) }
+}
+
+#--- after-overlay.t
+SECTIONS {
+  OVERLAY 0x1000 : AT(0x4000) {
+    .ov1 { *(.ov1_big) }
+    .ov2 { *(.ov2_small) }
+  }
+  after_ov = .;
+  . = ALIGN(0x1000);
+  .text : { *(.text) }
+  /DISCARD/ : { *(.ov1_small .ov2_big) }
+}
+
+#--- phdrs.t
+PHDRS {
+  text PT_LOAD;
+  ov1 PT_LOAD;
+  ov2 PT_LOAD;
+}
+SECTIONS {
+  .text 0x1000 : { *(.text) } :text
+  OVERLAY 0x2000 : AT(0x4000) {
+    .ov1 { *(.ov1_small) } :ov1
+    .ov2 { *(.ov2_big) } :ov2
+  }
+  /DISCARD/ : { *(.ov1_big .ov2_small) }
+}
+
+#--- only-overlay.t
+SECTIONS {
+  OVERLAY 0x1000 : AT(0x4000) {
+    .ov1 { *(.ov1_big) }
+    .ov2 { *(.ov2_small) }
+  }
+  /DISCARD/ : { *(.ov1_small .ov2_big) }
+}
