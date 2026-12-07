@@ -793,3 +793,77 @@ func.func @_QPcycle(%arg0: !fir.ref<i32> {fir.bindc_name = "n"}) {
   %8 = fir.coordinate_of %2, v {test.ptr = "new.v"} : (!fir.heap<!fir.type<_QFcycleTnode{v:i32,self:!fir.box<!fir.heap<!fir.type<_QFcycleTnode>>>}>>) -> !fir.ref<i32>
   return
 }
+
+// -----
+
+// The extent of the new buffer, read from its descriptor, is stored into x.
+// The bounds of a descriptor come from its shape, not from the address of its
+// data, so the new buffer does not escape.
+
+// CHECK-LABEL: Testing : "_QPstored_extent"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+
+func.func @_QPstored_extent(%arg0: !fir.ref<i64> {fir.bindc_name = "x"}, %arg1: index) {
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFstored_extentEx") {test.ptr = "x"} : (!fir.ref<i64>, !fir.dscope) -> !fir.ref<i64>
+  %2 = fir.allocmem !fir.array<?xf32>, %arg1 {test.ptr = "new"}
+  %3 = fir.shape %arg1 : (index) -> !fir.shape<1>
+  %4 = fir.embox %2(%3) : (!fir.heap<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.heap<!fir.array<?xf32>>>
+  %5:3 = fir.box_dims %4, %c0 : (!fir.box<!fir.heap<!fir.array<?xf32>>>, index) -> (index, index, index)
+  %6 = fir.convert %5#1 : (index) -> i64
+  fir.store %6 to %1 : !fir.ref<i64>
+  return
+}
+
+// -----
+
+// The index of a load from x is computed from the address of the new buffer,
+// and the loaded value is stored into y. The memory of x could hold the address
+// only after a store of it, so the new buffer does not escape.
+
+// CHECK-LABEL: Testing : "_QPload_index"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+// CHECK-DAG: y#0 <-> new#0: NoAlias
+
+func.func @_QPload_index(%arg0: !fir.ref<!fir.array<2xi64>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i64> {fir.bindc_name = "y"}) {
+  %c0_i64 = arith.constant 0 : i64
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %s = fir.shape %c2 : (index) -> !fir.shape<1>
+  %1 = fir.declare %arg0(%s) dummy_scope %0 arg 1 uniq_name("_QFload_indexEx") {test.ptr = "x"} : (!fir.ref<!fir.array<2xi64>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<2xi64>>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFload_indexEy") {test.ptr = "y"} : (!fir.ref<i64>, !fir.dscope) -> !fir.ref<i64>
+  %3 = fir.allocmem i32 {test.ptr = "new"}
+  %4 = fir.convert %3 : (!fir.heap<i32>) -> i64
+  %5 = arith.cmpi ne, %4, %c0_i64 : i64
+  %6 = arith.index_cast %5 : i1 to index
+  %7 = fir.convert %1 : (!fir.ref<!fir.array<2xi64>>) -> memref<2xi64>
+  %8 = memref.load %7[%6] : memref<2xi64>
+  fir.store %8 to %2 : !fir.ref<i64>
+  return
+}
+
+// -----
+
+// The lower bound of the new buffer, read from its descriptor, is a part of the
+// index of a load from the buffer, and the loaded value is stored into y.
+// Neither the bound nor the loaded value holds the address, so the new buffer
+// does not escape.
+
+// CHECK-LABEL: Testing : "_QPbound_index"
+// CHECK-DAG: y#0 <-> new#0: NoAlias
+
+func.func @_QPbound_index(%arg0: !fir.ref<f32> {fir.bindc_name = "y"}, %arg1: index, %arg2: index, %arg3: index) {
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFbound_indexEy") {test.ptr = "y"} : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  %2 = fir.allocmem !fir.array<?xf32>, %arg1 {test.ptr = "new"}
+  %3 = fir.shape_shift %arg2, %arg1 : (index, index) -> !fir.shapeshift<1>
+  %4 = fir.embox %2(%3) : (!fir.heap<!fir.array<?xf32>>, !fir.shapeshift<1>) -> !fir.box<!fir.heap<!fir.array<?xf32>>>
+  %5:3 = fir.box_dims %4, %c0 : (!fir.box<!fir.heap<!fir.array<?xf32>>>, index) -> (index, index, index)
+  %6 = arith.subi %arg3, %5#0 : index
+  %7 = fir.convert %2 : (!fir.heap<!fir.array<?xf32>>) -> memref<?xf32>
+  %8 = memref.load %7[%6] : memref<?xf32>
+  fir.store %8 to %1 : !fir.ref<f32>
+  return
+}

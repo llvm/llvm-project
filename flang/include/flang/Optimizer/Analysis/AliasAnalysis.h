@@ -496,9 +496,10 @@ private:
   /// Find where the address of \p allocation is stored, following the values
   /// that may hold it: the views of the allocation, the values forwarded by
   /// select-like operations, branches and region terminators, and the
-  /// results of other operations that cannot store it. An operation that may
-  /// store the address, or pass it on in a way that the walk does not know,
-  /// makes the result Unknown.
+  /// results of other operations that cannot store it, except loads and
+  /// inquiries of descriptors. An operation that may store the address, or
+  /// pass it on in a way that the walk does not know, makes the result
+  /// Unknown.
   AllocationPublication getAllocationPublication(mlir::OpResult allocation);
 
   /// Build an intermediate Source rooted at the declare captured by the

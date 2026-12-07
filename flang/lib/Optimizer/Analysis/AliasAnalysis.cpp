@@ -1801,14 +1801,6 @@ static mlir::Value walkBlockArgPassThroughs(mlir::Value v) {
   return v;
 }
 
-/// Whether \p op produces a result by reading the memory at \p address.
-static bool isLoadFrom(mlir::Operation *op, mlir::Value address) {
-  auto load = mlir::dyn_cast<fir::FortranObjectLoadOpInterface>(op);
-  return load && llvm::any_of(op->getResults(), [&](mlir::OpResult result) {
-           return load.getLoadSource(result) == address;
-         });
-}
-
 AliasAnalysis::AllocationPublication
 AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
   if (sourceCacheEnabled) {
@@ -1903,8 +1895,21 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
         if (view.getViewSource(result) == value)
           carry(result);
     }
-    // The results of a load are read from the allocation.
-    if (isLoadFrom(user, value))
+    // The results of a load are read from memory, whichever operand holds the
+    // address, e.g. an index. The memory holds the address only after a store
+    // that the walk records.
+    if (auto load = mlir::dyn_cast<fir::FortranObjectLoadOpInterface>(user)) {
+      described = true;
+      for (mlir::OpResult result : user->getResults())
+        if (!load.getLoadSource(result))
+          carry(result);
+    }
+    // An inquiry of a descriptor returns a field other than the address of the
+    // data, e.g. a bound, which comes from the shape of the descriptor.
+    if (mlir::isa<fir::BoxCharLenOp, fir::BoxDimsOp, fir::BoxEleSizeOp,
+                  fir::BoxIsAllocOp, fir::BoxIsArrayOp, fir::BoxIsPtrOp,
+                  fir::BoxRankOp, fir::BoxTotalElementsOp, fir::BoxTypeCodeOp,
+                  fir::BoxTypeDescOp, fir::IsContiguousBoxOp>(user))
       described = true;
     if (auto select = mlir::dyn_cast<mlir::SelectLikeOpInterface>(user)) {
       described = true;
