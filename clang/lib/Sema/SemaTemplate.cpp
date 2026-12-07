@@ -1403,7 +1403,7 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
     // rvalue reference type. Check these conditions first to prefer a "local"
     // reason over a more distant one. structural_type only exempts a class
     // from access checks.
-    const bool IgnoreAccess = RD->hasAttr<StructuralTypeAttr>();
+    bool IgnoreAccess = RD->hasAttr<StructuralTypeAttr>();
     for (const FieldDecl *FD : RD->fields()) {
       if (!IgnoreAccess && FD->getAccess() != AS_public) {
         Diag(FD->getLocation(), diag::note_not_structural_non_public) << T << 0;

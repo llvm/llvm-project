@@ -2218,7 +2218,7 @@ def TrivialABI : InheritableAttr {
 }
 
 def StructuralType : InheritableAttr {
-  let Spellings = [ClangGCC<"structural_type", /*allowInC=*/0>];
+  let Spellings = [GCC<"structural_type", /*allowInC=*/0>];
   let Subjects = SubjectList<[CXXRecord]>;
   let Documentation = [StructuralTypeDocs];
   let LangOpts = [CPlusPlus];

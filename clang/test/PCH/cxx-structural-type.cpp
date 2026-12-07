@@ -5,7 +5,7 @@
 
 #define HEADER_INCLUDED
 
-struct [[clang::structural_type]] Annotated {
+struct [[gnu::structural_type]] Annotated {
   constexpr Annotated(int n) : n(n) {}
 private:
   int n;

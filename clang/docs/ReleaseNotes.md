@@ -503,7 +503,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Attribute Changes in Clang
 
-- Clang now supports `[[gnu::structural_type]]` and `[[clang::structural_type]]`
+- Clang now supports `[[gnu::structural_type]]`
   (and `__attribute__((structural_type))`), which exempt a class from the C++20
   requirement that every base and non-static data member of a structural type
   is public. Other structural-type rules are unchanged. This is the compiler

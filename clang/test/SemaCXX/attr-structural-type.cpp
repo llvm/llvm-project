@@ -16,7 +16,7 @@ private:
 static_assert(__is_same(Id<Gnu{1}>, Id<Gnu{1}>));
 static_assert(!__is_same(Id<Gnu{1}>, Id<Gnu{2}>));
 
-struct [[clang::structural_type]] Protected {
+struct [[gnu::structural_type]] Protected {
   constexpr Protected(int n) : n(n) {}
 protected:
   int n;
@@ -43,19 +43,26 @@ static_assert(!__is_same(Id<Box<int>{1}>, Id<Box<int>{2}>));
 struct PublicMembers {
   int x;
 };
-struct [[clang::structural_type]] PrivateBase : private PublicMembers {
+struct [[gnu::structural_type]] PrivateBase : private PublicMembers {
   constexpr PrivateBase(int x) : PublicMembers{x} {}
 };
 static_assert(__is_same(Id<PrivateBase{1}>, Id<PrivateBase{1}>));
 static_assert(!__is_same(Id<PrivateBase{1}>, Id<PrivateBase{2}>));
 
-struct [[clang::structural_type]] Forward;
+struct [[gnu::structural_type]] Forward;
 struct Forward {
   constexpr Forward(int n) : n(n) {}
 private:
   int n;
 };
 static_assert(__is_same(Id<Forward{1}>, Id<Forward{1}>));
+
+
+struct [[gnu::structural_type]] {
+} s;
+
+static_assert(__is_same(Id<decltype(s){}>, Id<decltype(s){}>));
+
 
 struct Late {
   constexpr Late(int n) : n(n) {}
@@ -66,7 +73,7 @@ template <Late> struct UseLate; // expected-error {{is not a structural type}}
 // expected-note@#late-member {{'Late' is not a structural type because it has a non-static data member that is not public}}
 
 template <class T>
-struct [[clang::structural_type]] View {
+struct [[gnu::structural_type]] View {
   constexpr View(const T *p, __SIZE_TYPE__ n) : p(p), n(n) {}
 private:
   const T *p;
@@ -80,7 +87,7 @@ static_assert(!__is_same(Id<View<char>{hello, 2}>, Id<View<char>{hello, 1}>));
 static_assert(!__is_same(Id<View<char>{hello, 2}>, Id<View<char>{hello_again, 2}>));
 
 template <class T>
-struct [[clang::structural_type]] Optional {
+struct [[gnu::structural_type]] Optional {
   constexpr Optional() : engaged(false), value() {}
   constexpr Optional(T v) : engaged(true), value(v) {}
 private:
@@ -93,7 +100,7 @@ static_assert(!__is_same(Id<Optional<int>{}>, Id<Optional<int>{0}>));
 static_assert(!__is_same(Id<Optional<int>{7}>, Id<Optional<int>{8}>));
 
 template <class T>
-struct [[clang::structural_type]] OptionalRef {
+struct [[gnu::structural_type]] OptionalRef {
   constexpr OptionalRef() : p(nullptr) {}
   constexpr OptionalRef(T &r) : p(&r) {}
 private:
@@ -105,7 +112,7 @@ static_assert(!__is_same(Id<OptionalRef<const int>{one}>, Id<OptionalRef<const i
 static_assert(!__is_same(Id<OptionalRef<const int>{one}>, Id<OptionalRef<const int>{}>));
 
 template <class T, class U>
-struct [[clang::structural_type]] Variant {
+struct [[gnu::structural_type]] Variant {
   constexpr Variant(T v) : index(0), storage(v) {}
   constexpr Variant(U v) : index(1), storage(v) {}
 private:
@@ -121,7 +128,7 @@ private:
 static_assert(__is_same(Id<Variant<int, long>{1}>, Id<Variant<int, long>{1}>));
 static_assert(!__is_same(Id<Variant<int, long>{1}>, Id<Variant<int, long>{1L}>));
 
-union [[clang::structural_type]] Union {
+union [[gnu::structural_type]] Union {
   constexpr Union(int n) : n(n) {}
 private:
   int n;
@@ -137,19 +144,19 @@ private:
 template <Private> struct UsePrivate; // expected-error {{is not a structural type}}
 // expected-note@#private-member {{'Private' is not a structural type because it has a non-static data member that is not public}}
 
-struct [[clang::structural_type]] Mutable {
+struct [[gnu::structural_type]] Mutable {
   mutable int n; // #mutable-member
 };
 template <Mutable> struct UseMutable; // expected-error {{is not a structural type}}
 // expected-note@#mutable-member {{'Mutable' is not a structural type because it has a mutable non-static data member}}
 
-struct [[clang::structural_type]] RValueRef {
+struct [[gnu::structural_type]] RValueRef {
   int &&r; // #rvalue-ref-member
 };
 template <RValueRef> struct UseRValueRef; // expected-error {{is not a structural type}}
 // expected-note@#rvalue-ref-member {{'RValueRef' is not a structural type because it has a non-static data member of rvalue reference type}}
 
-struct [[clang::structural_type]] NotLiteral { // #not-literal
+struct [[gnu::structural_type]] NotLiteral { // #not-literal
   NotLiteral();
 private:
   int n;
@@ -157,7 +164,7 @@ private:
 template <NotLiteral> struct UseNotLiteral; // expected-error {{non-literal type 'NotLiteral'}}
 // expected-note@#not-literal {{'NotLiteral' is not literal because}}
 
-struct [[clang::structural_type]] HasNonStructuralMember {
+struct [[gnu::structural_type]] HasNonStructuralMember {
   constexpr HasNonStructuralMember() {}
 private:
   NonStructural m; // #non-structural-member
@@ -166,7 +173,7 @@ template <HasNonStructuralMember> struct UseMember; // expected-error {{is not a
 // expected-note@#non-structural-member {{'HasNonStructuralMember' is not a structural type because it has a non-static data member of non-structural type 'NonStructural'}}
 // expected-note@#nonstructural-member {{'NonStructural' is not a structural type because it has a non-static data member that is not public}}
 
-struct [[clang::structural_type]] HasNonStructuralBase : private NonStructural { // #non-structural-base
+struct [[gnu::structural_type]] HasNonStructuralBase : private NonStructural { // #non-structural-base
   constexpr HasNonStructuralBase() {}
 };
 template <HasNonStructuralBase> struct UseBase; // expected-error {{is not a structural type}}
@@ -177,14 +184,14 @@ template <Box<NonStructural>> struct UseBox; // expected-error {{is not a struct
 // expected-note@#box-member {{'Box<NonStructural>' is not a structural type because it has a non-static data member of non-structural type 'NonStructural'}}
 // expected-note@#nonstructural-member {{'NonStructural' is not a structural type because it has a non-static data member that is not public}}
 
-[[clang::structural_type]] int variable; // expected-warning {{'clang::structural_type' attribute only applies to classes}}
-[[clang::structural_type]] void function(); // expected-warning {{'clang::structural_type' attribute only applies to classes}}
-[[clang::structural_type]] typedef int Alias; // expected-warning {{'clang::structural_type' attribute only applies to classes}}
-enum [[clang::structural_type]] Enum { Enumerator }; // expected-warning {{'clang::structural_type' attribute only applies to classes}}
+[[gnu::structural_type]] int variable; // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
+[[gnu::structural_type]] void function(); // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
+[[gnu::structural_type]] typedef int Alias; // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
+enum [[gnu::structural_type]] Enum { Enumerator }; // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
 struct WithMembers {
-  [[clang::structural_type]] void member(); // expected-warning {{'clang::structural_type' attribute only applies to classes}}
-  [[clang::structural_type]] int field; // expected-warning {{'clang::structural_type' attribute only applies to classes}}
+  [[gnu::structural_type]] void member(); // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
+  [[gnu::structural_type]] int field; // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
 };
-template <class T> [[clang::structural_type]] T variable_template = T(); // expected-warning {{'clang::structural_type' attribute only applies to classes}}
+template <class T> [[gnu::structural_type]] T variable_template = T(); // expected-warning {{'gnu::structural_type' attribute only applies to classes}}
 
-struct [[clang::structural_type(1)]] TakesNoArgs {}; // expected-error {{'clang::structural_type' attribute takes no arguments}}
+struct [[gnu::structural_type(1)]] TakesNoArgs {}; // expected-error {{'gnu::structural_type' attribute takes no arguments}}
