@@ -1864,6 +1864,27 @@ func.func @dead_load(%base: memref<?xf32>, %indices: vector<16xi32>,
   iterator_types = ["parallel", "parallel", "reduction"]
 }
 
+// The first input and the accumulator use the same zero value. Only the
+// accumulator is replaced.
+
+// CHECK-LABEL: func @contraction_zero_lhs_and_acc
+//  CHECK-SAME:   %[[B:[0-9a-zA-Z]+]]: vector<2x2xi8>
+//  CHECK-SAME:   %[[C:[0-9a-zA-Z]+]]: vector<2x2xi8>
+//       CHECK:   %[[ZERO:.*]] = arith.constant dense<0> : vector<2x2xi8>
+//   CHECK-NOT:   arith.addi
+//       CHECK:   %[[D:.*]] = vector.contract {{.*}} %[[ZERO]], %[[B]], %[[C]]
+//   CHECK-NOT:   arith.addi
+//       CHECK:   return %[[D]]
+func.func @contraction_zero_lhs_and_acc(%b: vector<2x2xi8>, %c: vector<2x2xi8>)
+  -> vector<2x2xi8>
+{
+  %zero = arith.constant dense<0>: vector<2x2xi8>
+  %0 = vector.contract #contraction_trait0 %zero, %b, %zero:
+    vector<2x2xi8>, vector<2x2xi8> into vector<2x2xi8>
+  %1 = arith.addi %0, %c: vector<2x2xi8>
+  return %1: vector<2x2xi8>
+}
+
 // CHECK-LABEL: func @contractions
 //  CHECK-SAME:   %[[A:[0-9a-zA-Z]+]]: vector<2x3xf32>
 //  CHECK-SAME:   %[[B:[0-9a-zA-Z]+]]: vector<3x4xf32>
@@ -1895,6 +1916,26 @@ func.func @contractions(%a: vector<2x3xf32>, %b: vector<3x4xf32>, %c: vector<2x4
 
   // CHECK: return %[[D]], %[[D_I8]]
   return %1, %i8_1: vector<2x4xf32>, vector<2x4xi8>
+}
+
+// The add is not folded into a `maxnumf` contract.
+
+// CHECK-LABEL: func @negative_contractions_maxnumf
+//  CHECK-SAME:   %[[A:[0-9a-zA-Z]+]]: vector<2x3xf32>
+//  CHECK-SAME:   %[[B:[0-9a-zA-Z]+]]: vector<3x4xf32>
+//  CHECK-SAME:   %[[C:[0-9a-zA-Z]+]]: vector<2x4xf32>
+//       CHECK:   %[[ZERO:.*]] = arith.constant dense<0.000000e+00>
+//       CHECK:   %[[D:.*]] = vector.contract {{.*}}kind = #vector.kind<maxnumf>{{.*}} %[[A]], %[[B]], %[[ZERO]]
+//       CHECK:   %[[E:.*]] = arith.addf %[[D]], %[[C]]
+//       CHECK:   return %[[E]]
+func.func @negative_contractions_maxnumf(%a: vector<2x3xf32>, %b: vector<3x4xf32>, %c: vector<2x4xf32>)
+  -> vector<2x4xf32>
+{
+  %vf_0 = arith.constant dense <0.0>: vector<2x4xf32>
+  %0 = vector.contract {indexing_maps = #contraction_accesses0, iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<maxnumf>}
+    %a, %b, %vf_0 : vector<2x3xf32>, vector<3x4xf32> into vector<2x4xf32>
+  %1 = arith.addf %0, %c: vector<2x4xf32>
+  return %1: vector<2x4xf32>
 }
 
 // -----
@@ -4548,6 +4589,38 @@ func.func @no_fold_contiguous_gather_tensor(%base: tensor<8xf32>, %mask: vector<
 
 // -----
 
+// Not folded: vector.maskedload requires a unit stride in the most minor dim.
+// CHECK-LABEL: @no_fold_contiguous_gather_non_unit_stride
+//       CHECK:   vector.gather
+//   CHECK-NOT:   vector.maskedload
+func.func @no_fold_contiguous_gather_non_unit_stride(%base: memref<4xf32, strided<[3]>>,
+    %mask: vector<2xi1>, %pass_thru: vector<2xf32>) -> vector<2xf32> {
+  %c0 = arith.constant 0 : index
+  %indices = arith.constant dense<[0, 1]> : vector<2xindex>
+  %0 = vector.gather %base[%c0][%indices], %mask, %pass_thru :
+    memref<4xf32, strided<[3]>>, vector<2xindex>, vector<2xi1>, vector<2xf32> into vector<2xf32>
+  return %0 : vector<2xf32>
+}
+
+// -----
+
+// Folded: a single-element vector.maskedload has no stride requirement.
+// CHECK-LABEL: @contiguous_gather_1elem_non_unit_stride
+//  CHECK-SAME:   (%[[BASE:.*]]: memref<4xf32, strided<[3]>>, %[[MASK:.*]]: vector<1xi1>, %[[PASSTHRU:.*]]: vector<1xf32>)
+//       CHECK:   %[[C0:.*]] = arith.constant 0 : index
+//       CHECK:   %[[R:.*]] = vector.maskedload %[[BASE]][%[[C0]]], %[[MASK]], %[[PASSTHRU]] : memref<4xf32, strided<[3]>>, vector<1xi1>, vector<1xf32> into vector<1xf32>
+//       CHECK:   return %[[R]]
+func.func @contiguous_gather_1elem_non_unit_stride(%base: memref<4xf32, strided<[3]>>,
+    %mask: vector<1xi1>, %pass_thru: vector<1xf32>) -> vector<1xf32> {
+  %c0 = arith.constant 0 : index
+  %indices = arith.constant dense<[0]> : vector<1xindex>
+  %0 = vector.gather %base[%c0][%indices], %mask, %pass_thru :
+    memref<4xf32, strided<[3]>>, vector<1xindex>, vector<1xi1>, vector<1xf32> into vector<1xf32>
+  return %0 : vector<1xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @gather_broadcast(
 // TODO: Broadcast is not supported yet
 //       CHECK:   %[[R:.*]] = vector.gather
@@ -4622,6 +4695,37 @@ func.func @no_fold_contiguous_scatter_tensor(%base: tensor<16xf32>,
   %0 = vector.scatter %base[%c0] [%indices], %mask, %value
       : tensor<16xf32>, vector<16xi32>, vector<16xi1>, vector<16xf32> -> tensor<16xf32>
   return %0 : tensor<16xf32>
+}
+
+// -----
+
+// Not folded: vector.maskedstore requires a unit stride in the most minor dim.
+// CHECK-LABEL: @no_fold_contiguous_scatter_non_unit_stride
+//       CHECK:   vector.scatter
+//   CHECK-NOT:   vector.maskedstore
+func.func @no_fold_contiguous_scatter_non_unit_stride(%base: memref<4xf32, strided<[3]>>,
+    %mask: vector<2xi1>, %value: vector<2xf32>) {
+  %c0 = arith.constant 0 : index
+  %indices = vector.step : vector<2xindex>
+  vector.scatter %base[%c0][%indices], %mask, %value :
+    memref<4xf32, strided<[3]>>, vector<2xindex>, vector<2xi1>, vector<2xf32>
+  return
+}
+
+// -----
+
+// Folded: a single-element vector.maskedstore has no stride requirement.
+// CHECK-LABEL: @contiguous_scatter_1elem_non_unit_stride
+//  CHECK-SAME:   (%[[BASE:.*]]: memref<4xf32, strided<[3]>>, %[[MASK:.*]]: vector<1xi1>, %[[VALUE:.*]]: vector<1xf32>)
+//       CHECK:   %[[C0:.*]] = arith.constant 0 : index
+//       CHECK:   vector.maskedstore %[[BASE]][%[[C0]]], %[[MASK]], %[[VALUE]] : memref<4xf32, strided<[3]>>, vector<1xi1>, vector<1xf32>
+func.func @contiguous_scatter_1elem_non_unit_stride(%base: memref<4xf32, strided<[3]>>,
+    %mask: vector<1xi1>, %value: vector<1xf32>) {
+  %c0 = arith.constant 0 : index
+  %indices = arith.constant dense<[0]> : vector<1xindex>
+  vector.scatter %base[%c0][%indices], %mask, %value :
+    memref<4xf32, strided<[3]>>, vector<1xindex>, vector<1xi1>, vector<1xf32>
+  return
 }
 
 // -----

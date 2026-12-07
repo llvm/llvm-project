@@ -1,0 +1,40 @@
+! Saved MANAGED pointers and allocatables are accepted, including those given an
+! implicit MANAGED attribute by -gpu=managed. A saved MANAGED object that is
+! neither is still an error.
+
+! RUN: not bbc -fcuda -gpu=managed -emit-hlfir -o /dev/null %s 2>&1 | FileCheck %s
+
+! Only the MANAGED array 'x' in s5 may be diagnosed.
+! CHECK-NOT: Saved object
+! CHECK: error: Saved object 'x' in host code may not have ATTRIBUTES(MANAGED) unless allocatable
+! CHECK-NOT: error:
+
+subroutine s1()
+  integer, pointer, save :: m(:) => null()
+  if (.not. associated(m)) allocate(m(10))
+end subroutine
+
+subroutine s2()
+  integer, pointer, save :: p
+end subroutine
+
+subroutine s3()
+  integer, pointer :: p
+  save :: p
+end subroutine
+
+subroutine s4()
+  integer, allocatable, save :: m(:)
+end subroutine
+
+subroutine s5()
+  integer, managed, save :: x(10)
+end subroutine
+
+subroutine s6()
+  integer, pointer, managed, save :: q(:) => null()
+end subroutine
+
+subroutine s7()
+  integer, allocatable, managed, save :: q(:)
+end subroutine

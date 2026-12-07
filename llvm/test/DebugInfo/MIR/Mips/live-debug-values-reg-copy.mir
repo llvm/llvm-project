@@ -199,7 +199,7 @@ body:             |
     JAL @externFunc, csr_n64, implicit-def dead $r31, implicit $f12, implicit-def $r29, implicit-def dead $f0, debug-location !19
     renamable $r4_64 = SLL64_32 renamable $r16, implicit $r16_64, debug-location !19
     JAL @externFunc3, csr_n64, implicit-def dead $r31, implicit $r4_64, implicit-def $r29, implicit-def $r2, debug-location !19
-    renamable $f0 = PseudoCVT_S_W killed renamable $r2, debug-location !19
+    renamable $f0 = PseudoCVT_S_W killed renamable $r2, implicit $fcr31, debug-location !19
     ; This instruction is inserted additionally in order to test moving from one register to another
     $r17_64 = OR64 killed $r16_64, $r0_64, debug-location !19
     renamable $r1_64 = LUi64 target-flags(mips-highest) %const.2
@@ -231,7 +231,7 @@ body:             |
     renamable $r16 = COPY $r2, debug-location !19
     $f12 = COPY renamable $f24, debug-location !19
     JAL @externFunc, csr_n64, implicit-def dead $r31, implicit $f12, implicit-def $r29, implicit-def dead $f0, debug-location !19
-    renamable $f0 = PseudoCVT_S_W killed renamable $r16, debug-location !19
+    renamable $f0 = PseudoCVT_S_W killed renamable $r16, implicit $fcr31, debug-location !19
     renamable $f0 = FADD_S killed renamable $f25, killed renamable $f0, implicit $fcr31, debug-location !19
     ; This instruction is inserted additionally in order to test moving variable's value from one float register to another.
     $f26 = FMOV_S killed $f24, debug-location !19

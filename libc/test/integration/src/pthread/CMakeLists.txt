@@ -243,7 +243,6 @@ add_integration_test(
   SRCS
     pthread_once_test.cpp
   DEPENDS
-    libc.hdr.stdint_proxy
     libc.include.pthread
     libc.src.pthread.pthread_once
     libc.src.pthread.pthread_mutex_destroy
@@ -253,6 +252,8 @@ add_integration_test(
     libc.src.pthread.pthread_create
     libc.src.pthread.pthread_join
     libc.src.__support.CPP.atomic
+    libc.src.__support.threads.callonce
+    libc.test.integration.src.__support.threads.thread_test_support
 )
 
 add_integration_test(
@@ -374,6 +375,41 @@ add_integration_test(
     libc.src.sys.mman.mmap
     libc.src.sys.mman.munmap
     libc.src.unistd.sysconf
+)
+
+add_integration_test(
+  pthread_default_stacksize_test
+  SUITE
+    libc-pthread-integration-tests
+  SRCS
+    pthread_default_stacksize_test.cpp
+  DEPENDS
+    libc.hdr.sys_resource_macros
+    libc.hdr.sys_wait_macros
+    libc.hdr.types.pid_t
+    libc.hdr.types.pthread_attr_t
+    libc.hdr.types.pthread_t
+    libc.hdr.types.size_t
+    libc.hdr.types.struct_rlimit
+    libc.include.threads
+    libc.src.__support.CPP.string_view
+    libc.src.__support.threads.stack_size
+    libc.src.pthread.pthread_attr_destroy
+    libc.src.pthread.pthread_attr_getstacksize
+    libc.src.pthread.pthread_attr_init
+    libc.src.pthread.pthread_create
+    libc.src.pthread.pthread_getattr_np
+    libc.src.pthread.pthread_getstack_np
+    libc.src.pthread.pthread_join
+    libc.src.pthread.pthread_self
+    libc.src.stdlib._Exit
+    libc.src.sys.resource.getrlimit
+    libc.src.sys.resource.setrlimit
+    libc.src.sys.wait.waitpid
+    libc.src.threads.thrd_create
+    libc.src.threads.thrd_join
+    libc.src.unistd.execve
+    libc.src.unistd.fork
 )
 
 add_integration_test(
