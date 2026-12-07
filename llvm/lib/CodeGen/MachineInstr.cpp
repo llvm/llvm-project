@@ -2311,11 +2311,15 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
       MO.setIsUndef(IsUndef);
   if (!isBundle())
     return;
-  // Bundled instructions share the header's slot index, so their subregister
-  // defs of Reg carry the same flag as the header's.
+  // The header's flag describes the lanes of Reg live into the bundle. A
+  // bundled def also reads the lanes written by earlier bundled instructions,
+  // so only the first bundled instruction that defines Reg can be read-undef.
+  bool DefinedEarlier = false;
   MachineBasicBlock::instr_iterator It = getIterator();
-  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It)))
-    BundledMI.setRegisterDefReadUndef(Reg, IsUndef);
+  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It))) {
+    BundledMI.setRegisterDefReadUndef(Reg, IsUndef && !DefinedEarlier);
+    DefinedEarlier |= BundledMI.definesRegister(Reg, /*TRI=*/nullptr);
+  }
 }
 
 void MachineInstr::addRegisterDefined(Register Reg,

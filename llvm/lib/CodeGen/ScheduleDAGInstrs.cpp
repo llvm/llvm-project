@@ -395,8 +395,9 @@ void ScheduleDAGInstrs::addVRegDefDeps(SUnit *SU, unsigned OperIdx) {
     }
 
     // Clear the undef flag. It is restored later once the first subregister def
-    // is known. Register pressure tracking also reads defs inside a bundle, so
-    // clear those as well.
+    // is known. Only this header operand is cleared, because the flags of later
+    // operands are still read above. Register pressure tracking also reads the
+    // defs inside a bundle, which this walk never visits, so clear them here.
     MO.setIsUndef(false);
     if (MI->isBundle()) {
       MachineBasicBlock::instr_iterator It = MI->getIterator();
