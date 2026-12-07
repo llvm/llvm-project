@@ -862,8 +862,8 @@ static kmp_int32 __kmp_region_deplist_len(kmp_taskgraph_region_dep_t *list) {
   return len;
 }
 
-static void __kmp_region_deplist_free(kmp_info_t *thread,
-                                      kmp_taskgraph_region_dep_t *list) {
+void __kmp_region_deplist_free(kmp_info_t *thread,
+                               kmp_taskgraph_region_dep_t *list) {
   while (list) {
     kmp_taskgraph_region_dep_t *next = list->next;
     __kmp_fast_free(thread, list);
@@ -877,9 +877,8 @@ static void __kmp_region_dep_recycle(kmp_taskgraph_region_dep_t **recycled,
   *recycled = dep;
 }
 
-static void
-__kmp_region_deplist_recycle(kmp_taskgraph_region_dep_t **recycled,
-                             kmp_taskgraph_region_dep_t *list) {
+void __kmp_region_deplist_recycle(kmp_taskgraph_region_dep_t **recycled,
+                                  kmp_taskgraph_region_dep_t *list) {
   while (list) {
     kmp_taskgraph_region_dep_t *next = list->next;
     __kmp_region_dep_recycle(recycled, list);
@@ -2678,6 +2677,14 @@ bool __kmp_taskgraph_trace() {
     trace_enabled = getenv("KMP_TASKGRAPH_TRACE") != nullptr;
   }
   return trace_enabled;
+}
+
+bool __kmp_taskgraph_check_lifetime() {
+  static int check_enabled = -1;
+  if (check_enabled == -1) {
+    check_enabled = getenv("KMP_TASKGRAPH_CHECK_LIFETIME") != nullptr;
+  }
+  return check_enabled;
 }
 
 /// Build a nested region structure from a "raw" recorded taskgraph, and mark

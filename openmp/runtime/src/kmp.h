@@ -2809,11 +2809,20 @@ typedef struct kmp_taskgraph_record {
   // (then we can avoid blocking at the end of the taskgraph region on replay,
   // at least).
   bool nogroup_taskgroup = false;
+  // Set when this record has been reset, but has not yet been removed because
+  // it is still in use for a replay.  Prevents another replay from using this
+  // record.
+  bool expired = false;
+  // Number of replays currently using this taskgraph record.  At present we
+  // don't expect this to be above 1 because we don't yet support concurrent
+  // replay.
+  std::atomic<int> replay_users{0};
   struct kmp_taskgraph_record *next = nullptr;
 } kmp_taskgraph_record_t;
 
 typedef struct kmp_taskgraph_header {
   kmp_taskgraph_record_t *first;
+  kmp_taskgraph_record_t *expiring;
   kmp_lock_t header_lock;
 } kmp_taskgraph_header_t;
 
@@ -4516,6 +4525,10 @@ extern kmp_int32 __kmp_omp_task(kmp_int32 gtid, kmp_task_t *new_task,
 extern kmp_int32 __kmp_build_taskgraph(kmp_int32 gtid,
                                        kmp_taskdata_t *current_taskdata,
                                        kmp_taskgraph_record_t *taskgraph);
+extern void __kmp_region_deplist_free(kmp_info_t *thread,
+                                      kmp_taskgraph_region_dep_t *list);
+extern void __kmp_region_deplist_recycle(kmp_taskgraph_region_dep_t **recycled,
+                                         kmp_taskgraph_region_dep_t *list);
 extern kmp_int32
 __kmp_taskgraph_topological_order(kmp_taskgraph_region_t *region,
                                   kmp_taskgraph_region_t **order_out,
@@ -4529,6 +4542,10 @@ extern void __kmp_taskgraph_release_locks(kmp_int32 gtid,
 // True if the user asked for tracing of taskgraph structure and replay via the
 // KMP_TASKGRAPH_TRACE environment variable.
 extern bool __kmp_taskgraph_trace();
+// An optional runtime verification check for taskgraph lifetime: make sure that
+// in-progress replays don't have their taskgraph record freed from underneath
+// them.
+extern bool __kmp_taskgraph_check_lifetime();
 #endif
 
 KMP_EXPORT kmp_int32 __kmpc_cancel(ident_t *loc_ref, kmp_int32 gtid,

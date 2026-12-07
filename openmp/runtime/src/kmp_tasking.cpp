@@ -5999,6 +5999,32 @@ bool __kmpc_omp_has_task_team(kmp_int32 gtid) {
 
 #if OMP_TASKGRAPH_EXPERIMENTAL
 
+// Reset a taskgraph record so that it can be reused without allocating a fresh
+// one.  The KEEP_RECYCLED_DEPS flag can be set to reuse the previous record's
+// recycled dep list into the new record.
+static void __kmp_taskgraph_reset(kmp_taskgraph_record_t *rec, kmp_int32 gtid,
+                                  kmp_intptr_t graph_id,
+                                  bool keep_recycled_deps = false) {
+  rec->status = KMP_TDG_RECORDING;
+  rec->gtid = gtid;
+  rec->graph_id = graph_id;
+  rec->record_map = nullptr;
+  rec->alloc_root = nullptr;
+  // A reused record was only handed back because it had no users left, and a
+  // fresh one is raw memory, so this is an initialisation either way.
+  KMP_ATOMIC_ST_RLX(&rec->replay_users, 0);
+  rec->expired = false;
+  if (!keep_recycled_deps)
+    rec->recycled_deps = nullptr;
+  rec->num_tasks = 0;
+  rec->nodes_allocated = 0;
+  rec->num_mutexes = 0;
+  rec->node_mutexes = nullptr;
+  rec->exec_descrs = nullptr;
+  rec->num_exec_descrs = 0;
+  rec->next = nullptr;
+}
+
 static kmp_taskgraph_record_t *__kmp_taskgraph_alloc(kmp_int32 gtid,
                                                      kmp_intptr_t graph_id) {
   kmp_info_t *thread = __kmp_threads[gtid];
@@ -6006,26 +6032,119 @@ static kmp_taskgraph_record_t *__kmp_taskgraph_alloc(kmp_int32 gtid,
       (kmp_taskgraph_record_t *)__kmp_fast_allocate(
           thread, sizeof(kmp_taskgraph_record_t));
   __kmp_init_lock(&new_rec->map_lock);
-  new_rec->status = KMP_TDG_RECORDING;
-  new_rec->gtid = gtid;
-  new_rec->graph_id = graph_id;
-  new_rec->record_map = nullptr;
-  new_rec->alloc_root = nullptr;
-  new_rec->recycled_deps = nullptr;
-  new_rec->num_tasks = 0;
-  new_rec->nodes_allocated = 0;
-  new_rec->num_mutexes = 0;
-  new_rec->node_mutexes = nullptr;
-  new_rec->exec_descrs = nullptr;
-  new_rec->num_exec_descrs = 0;
-  new_rec->next = nullptr;
+  __kmp_taskgraph_reset(new_rec, gtid, graph_id,
+                        /*keep_recycled_deps=*/false);
   return new_rec;
+}
+
+// Recursively release metadata hanging off a taskgraph region (owned by the
+// region).  The RECYCLED pointer is used to gather dependency-edge lists from
+// any irreducible regions found within.
+static void
+__kmp_taskgraph_free_region_metadata(kmp_info_t *thread,
+                                     kmp_taskgraph_region_t *region,
+                                     kmp_taskgraph_region_dep_t **recycled) {
+  if (recycled) {
+    __kmp_region_deplist_recycle(recycled, region->predecessors);
+    __kmp_region_deplist_recycle(recycled, region->successors);
+  } else {
+    __kmp_region_deplist_free(thread, region->predecessors);
+    __kmp_region_deplist_free(thread, region->successors);
+  }
+  region->predecessors = nullptr;
+  region->successors = nullptr;
+  if (region->reduce_input) {
+    __kmp_fast_free(thread, region->reduce_input->reduce_data);
+    __kmp_fast_free(thread, region->reduce_input);
+  }
+  if (region->mutexset) {
+    __kmp_fast_free(thread, region->mutexset);
+  }
+  switch (region->type) {
+  case TASKGRAPH_REGION_ENTRY:
+  case TASKGRAPH_REGION_EXIT:
+  case TASKGRAPH_REGION_WAIT:
+  case TASKGRAPH_REGION_NODE:
+    break;
+  case TASKGRAPH_REGION_PARALLEL:
+  case TASKGRAPH_REGION_SEQUENTIAL:
+  case TASKGRAPH_REGION_EXCLUSIVE:
+  case TASKGRAPH_REGION_IRREDUCIBLE: {
+    for (int k = 0; k < region->inner.num_children; k++) {
+      __kmp_taskgraph_free_region_metadata(thread, region->inner.children[k],
+                                           recycled);
+    }
+    break;
+  }
+  default:
+    KMP_ASSERT2(false, "unreachable");
+  }
+}
+
+static void __kmp_taskgraph_free(kmp_int32 gtid, kmp_taskgraph_record_t *rec,
+                                 bool keep_rec = false) {
+  kmp_info_t *thread = __kmp_threads[gtid];
+
+  if (__kmp_taskgraph_check_lifetime()) {
+    int users = KMP_ATOMIC_LD_ACQ(&rec->replay_users);
+    if (users != 0)
+      fprintf(stderr,
+              "taskgraph lifetime check: tearing down record %p with %d "
+              "replay user(s) still attached\n",
+              rec, users);
+  }
+
+  if (rec->root)
+    __kmp_taskgraph_free_region_metadata(
+        thread, rec->root, keep_rec ? &rec->recycled_deps : nullptr);
+
+  for (size_t task = 0; task < rec->num_tasks; task++) {
+    // Skip entries that don't have an associated task (e.g. taskwait nodes
+    // recorded by __kmpc_taskgraph_taskwait).
+    if (rec->record_map[task].task == nullptr)
+      continue;
+    kmp_taskdata *taskdata = KMP_TASK_TO_TASKDATA(rec->record_map[task].task);
+    // Setting this here keeps an assertion in __kmp_free_task happy: the
+    // clone may never have been replayed, in which case 'complete' will be
+    // zero here, as initialized.
+    taskdata->td_flags.complete = 1;
+    // We never decrement td_allocated_child_tasks for taskgraph tasks.  This
+    // keeps another assertion happy in __kmp_free_task.
+    KMP_ATOMIC_ST_RLX(&taskdata->td_allocated_child_tasks, 0);
+    __kmp_free_task(gtid, taskdata, thread);
+  }
+  if (rec->record_map)
+    __kmp_thread_free(thread, rec->record_map);
+
+  // This loop frees region storage only: any linked data has already been freed
+  // by __kmp_taskgraph_free_region_metadata above.
+  kmp_taskgraph_region_t *region = rec->alloc_root;
+  while (region) {
+    kmp_taskgraph_region_t *next_region = region->alloc_chain;
+    __kmp_fast_free(thread, region);
+    region = next_region;
+  }
+
+  if (rec->exec_descrs)
+    __kmp_thread_free(thread, rec->exec_descrs);
+
+  if (rec->node_mutexes) {
+    for (int i = 0; i < rec->num_mutexes; i++)
+      __kmp_destroy_lock(&rec->node_mutexes[i]);
+    __kmp_thread_free(thread, rec->node_mutexes);
+  }
+
+  if (!keep_rec) {
+    __kmp_destroy_lock(&rec->map_lock);
+    __kmp_fast_free(thread, rec);
+  }
 }
 
 static kmp_taskgraph_header_t *__kmp_taskgraph_header_alloc(kmp_int32 gtid) {
   kmp_taskgraph_header_t *new_hdr =
       (kmp_taskgraph_header_t *)__kmp_allocate(sizeof(kmp_taskgraph_header_t));
   new_hdr->first = nullptr;
+  new_hdr->expiring = nullptr;
   __kmp_init_lock(&new_hdr->header_lock);
   return new_hdr;
 }
@@ -6061,6 +6180,41 @@ static kmp_task_t *__kmp_taskgraph_clone_task(kmp_info_t *thread,
   return KMP_TASKDATA_TO_TASK(copy_td);
 }
 
+// Go through list of taskgraph records and free any that are no longer being
+// executed.  For now, this just frees everything in the list immediately: when
+// multiple concurrent playbacks are implemented, it should only free records
+// with zero usage counts.
+//
+// When available (and if WANT_REUSE is true), a kmp_taskgraph_record_t
+// structure is returned for reuse by a subsequent taskgraph recording.
+
+static kmp_taskgraph_record_t *__kmp_expire_taskgraph_records(
+    kmp_int32 gtid, kmp_taskgraph_record_t **expiring_p, bool want_reuse) {
+  kmp_taskgraph_record_t *record = nullptr;
+
+  while (*expiring_p) {
+    kmp_taskgraph_record_t *expiring = *expiring_p;
+    if (KMP_ATOMIC_LD_ACQ(&expiring->replay_users) != 0) {
+      if (__kmp_taskgraph_check_lifetime())
+        fprintf(stderr,
+                "taskgraph lifetime check: deferring record %p with %d "
+                "replay user(s)\n",
+                expiring, KMP_ATOMIC_LD_ACQ(&expiring->replay_users));
+      expiring_p = &expiring->next;
+      continue;
+    }
+    *expiring_p = expiring->next;
+    if (want_reuse && !record) {
+      record = expiring;
+      __kmp_taskgraph_free(gtid, record, /*keep_rec=*/true);
+    } else {
+      __kmp_taskgraph_free(gtid, expiring, /*keep_rec=*/false);
+    }
+  }
+
+  return record;
+}
+
 // Format LOC_REF as "file:line:col" for a fatal error message, which is why
 // the result is never freed.
 static char *__kmp_taskgraph_src_loc(ident_t *loc_ref) {
@@ -6079,7 +6233,8 @@ static char *__kmp_taskgraph_src_loc(ident_t *loc_ref) {
 // tdg_handle:  Handle of taskgraph -- the address of a slot in the host
 //              program that we write the taskgraph (list) pointer back to.
 // graph_id:    Graph ID for the taskgraph.
-// graph_reset: Not used yet.
+// graph_reset: 1 to reset taskgraph for this taskgraph/graph_id, 0 to replay
+//              (or record, initially).
 // nogroup:     1 to omit implicit taskgroup, 0 to include it.
 // entry:       Pointer to the entry function
 // args:        Pointer to the function arguments
@@ -6115,8 +6270,38 @@ void __kmpc_taskgraph(ident_t *loc_ref, kmp_int32 gtid,
     if ((*record_p)->graph_id == graph_id)
       break;
   record = *record_p;
+  kmp_taskgraph_record_t *reuse_record = nullptr;
+  if (record && graph_reset) {
+    kmp_taskgraph_status_t old_status = KMP_ATOMIC_LD_ACQ(&record->status);
+    // Sanity check: if the graph is not ready, it means another thread is
+    // already performing a record operation for this taskgraph/graph_id.
+    // That's likely a bug, so fail with an error.
+    if (old_status != KMP_TDG_READY) {
+      char *src_loc = __kmp_taskgraph_src_loc(loc_ref);
+      // A graph_id is as wide as a pointer, which no integer conversion of the
+      // message catalogue is on every target.
+      char id_str[24];
+      KMP_SNPRINTF(id_str, sizeof(id_str), "%llu",
+                   (unsigned long long)graph_id);
+      KMP_FATAL(OmpTaskgraphConcurrentRecord, src_loc, id_str);
+    }
+    // Move the existing record to the header's expiring list.  It can't be used
+    // for new replays from here on.
+    record->expired = true;
+    *record_p = record->next;
+    record->next = header->expiring;
+    header->expiring = record;
+    reuse_record = __kmp_expire_taskgraph_records(gtid, &header->expiring,
+                                                  /*want_reuse=*/true);
+    record = nullptr;
+  }
   if (!record) {
-    record = __kmp_taskgraph_alloc(gtid, graph_id);
+    if (reuse_record) {
+      record = reuse_record;
+      __kmp_taskgraph_reset(record, gtid, graph_id,
+                            /*keep_recycled_deps=*/true);
+    } else
+      record = __kmp_taskgraph_alloc(gtid, graph_id);
     // We record 'nogroup' here.  We always create a group for recording the
     // taskgraph, but we could avoid doing so for replay.  That's not done
     // yet though.
@@ -6128,7 +6313,11 @@ void __kmpc_taskgraph(ident_t *loc_ref, kmp_int32 gtid,
     taskgroup->taskgraph.recording_task = thread->th.th_current_task;
     KMP_ATOMIC_ST_REL(&taskgroup->taskgraph.recording, record);
   }
+  // Decide between recording and replaying while the header lock is still
+  // held, and increment the usage count if we're going to replay.
   kmp_taskgraph_status_t status = KMP_ATOMIC_LD_ACQ(&record->status);
+  if (status == KMP_TDG_READY)
+    KMP_ATOMIC_INC(&record->replay_users);
   __kmp_release_lock(&header->header_lock, gtid);
 
   if (status == KMP_TDG_RECORDING)
@@ -6142,6 +6331,14 @@ void __kmpc_taskgraph(ident_t *loc_ref, kmp_int32 gtid,
     __kmp_replay_taskgraph(gtid, current_taskdata, record, graph_id, taskgroup);
     __kmpc_end_taskgroup(loc_ref, gtid);
     __kmp_release_lock(&record->map_lock, gtid);
+    // Decrement usage count and expire our record if it was 'graph_reset' by
+    // some thread during this replay.
+    if (KMP_ATOMIC_DEC(&record->replay_users) == 1) {
+      __kmp_acquire_lock(&header->header_lock, gtid);
+      __kmp_expire_taskgraph_records(gtid, &header->expiring,
+                                     /*want_reuse=*/false);
+      __kmp_release_lock(&header->header_lock, gtid);
+    }
     return;
   }
 
