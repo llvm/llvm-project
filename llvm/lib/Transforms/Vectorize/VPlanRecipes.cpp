@@ -1271,6 +1271,11 @@ Value *VPInstruction::generate(VPTransformState &State,
   }
 }
 
+static VPValue *stripFreeze(VPValue *Cond) {
+  match(Cond, m_Freeze(m_VPValue(Cond)));
+  return Cond;
+}
+
 InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
     unsigned Opcode, ElementCount VF, VPCostContext &Ctx) const {
   Type *ScalarTy = this->getScalarType();
@@ -1460,9 +1465,10 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
     if (!IsScalarCond && VF.isVector())
       CondTy = VectorType::get(CondTy, VF);
 
+    VPValue *Cond = stripFreeze(getOperand(0));
     llvm::CmpPredicate Pred;
-    if (!match(getOperand(0), m_Cmp(Pred, m_VPValue(), m_VPValue())))
-      if (auto *CondIRV = dyn_cast<VPIRValue>(getOperand(0)))
+    if (!match(Cond, m_Cmp(Pred, m_VPValue(), m_VPValue())))
+      if (auto *CondIRV = dyn_cast<VPIRValue>(Cond))
         if (auto *Cmp = dyn_cast<CmpInst>(CondIRV->getValue()))
           Pred = Cmp->getPredicate();
     Type *VectorTy = toVectorTy(this->getScalarType(), VF);
@@ -1507,7 +1513,7 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   switch (getOpcode()) {
   case Instruction::Select: {
     llvm::CmpPredicate Pred = CmpInst::BAD_ICMP_PREDICATE;
-    match(getOperand(0), m_Cmp(Pred, m_VPValue(), m_VPValue()));
+    match(stripFreeze(getOperand(0)), m_Cmp(Pred, m_VPValue(), m_VPValue()));
     auto *CondTy = getOperand(0)->getScalarType();
     auto *VecTy = getOperand(1)->getScalarType();
     if (!vputils::onlyFirstLaneUsed(this)) {

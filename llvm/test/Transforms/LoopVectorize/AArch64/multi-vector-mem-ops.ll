@@ -545,10 +545,10 @@ define i64 @find_last_i64_scaled_load(i64 %n, ptr noalias %data, i64 %threshold)
 ; CHECK-UF2-TF-NEXT:    [[WIDE_MASKED_LOAD12:%.*]] = call <vscale x 2 x i64> @llvm.vector.extract.nxv2i64.nxv4i64(<vscale x 4 x i64> [[TMP8]], i64 2)
 ; CHECK-UF2-TF-NEXT:    [[TMP15:%.*]] = icmp slt <vscale x 2 x i64> [[BROADCAST_SPLAT]], [[WIDE_MASKED_LOAD11]]
 ; CHECK-UF2-TF-NEXT:    [[TMP16:%.*]] = icmp slt <vscale x 2 x i64> [[BROADCAST_SPLAT]], [[WIDE_MASKED_LOAD12]]
-; CHECK-UF2-TF-NEXT:    [[TMP19:%.*]] = select <vscale x 2 x i1> [[ACTIVE_LANE_MASK5]], <vscale x 2 x i1> [[TMP15]], <vscale x 2 x i1> zeroinitializer
-; CHECK-UF2-TF-NEXT:    [[TMP20:%.*]] = select <vscale x 2 x i1> [[ACTIVE_LANE_MASK6]], <vscale x 2 x i1> [[TMP16]], <vscale x 2 x i1> zeroinitializer
-; CHECK-UF2-TF-NEXT:    [[TMP23:%.*]] = freeze <vscale x 2 x i1> [[TMP19]]
-; CHECK-UF2-TF-NEXT:    [[TMP24:%.*]] = freeze <vscale x 2 x i1> [[TMP20]]
+; CHECK-UF2-TF-NEXT:    [[TMP12:%.*]] = freeze <vscale x 2 x i1> [[TMP15]]
+; CHECK-UF2-TF-NEXT:    [[TMP13:%.*]] = freeze <vscale x 2 x i1> [[TMP16]]
+; CHECK-UF2-TF-NEXT:    [[TMP23:%.*]] = select <vscale x 2 x i1> [[ACTIVE_LANE_MASK5]], <vscale x 2 x i1> [[TMP12]], <vscale x 2 x i1> zeroinitializer
+; CHECK-UF2-TF-NEXT:    [[TMP24:%.*]] = select <vscale x 2 x i1> [[ACTIVE_LANE_MASK6]], <vscale x 2 x i1> [[TMP13]], <vscale x 2 x i1> zeroinitializer
 ; CHECK-UF2-TF-NEXT:    [[TMP27:%.*]] = or <vscale x 2 x i1> [[TMP23]], [[TMP24]]
 ; CHECK-UF2-TF-NEXT:    [[TMP28:%.*]] = call i1 @llvm.vector.reduce.or.nxv2i1(<vscale x 2 x i1> [[TMP27]])
 ; CHECK-UF2-TF-NEXT:    [[TMP31]] = select i1 [[TMP28]], <vscale x 2 x i1> [[TMP23]], <vscale x 2 x i1> [[TMP5]]
