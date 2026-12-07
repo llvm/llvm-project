@@ -3800,6 +3800,10 @@ TEST(MemorySanitizer, getgroups_zero) {
   ASSERT_GE(n, 0);
 }
 
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wfortify-source"
+#endif
 TEST(MemorySanitizer, getgroups_negative) {
   gid_t group;
   int n = getgroups(-1, 0);
@@ -3808,6 +3812,9 @@ TEST(MemorySanitizer, getgroups_negative) {
   n = getgroups(-1, 0);
   ASSERT_EQ(-1, n);
 }
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#endif
 
 TEST(MemorySanitizer, wordexp_empty) {
   wordexp_t w;
