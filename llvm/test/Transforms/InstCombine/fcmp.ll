@@ -2835,3 +2835,63 @@ define <2 x i1> @fabs_uitofp_sub_vec_bf16_no_fold(<2 x i16> %x, <2 x i16> %y) {
   %cmp = fcmp olt <2 x bfloat> %abs, splat (bfloat 0xR3F80)
   ret <2 x i1> %cmp
 }
+
+; Negative thresholds must not be folded: fabs(..) is never below a negative
+; constant, so these comparisons are always true.
+
+define i1 @fabs_uitofp_sub_oge_neg_one(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_uitofp_sub_oge_neg_one(
+; CHECK-NEXT:    [[A:%.*]] = shl i16 [[X:%.*]], 5
+; CHECK-NEXT:    [[B:%.*]] = shl i16 [[Y:%.*]], 5
+; CHECK-NEXT:    [[FA:%.*]] = uitofp i16 [[A]] to half
+; CHECK-NEXT:    [[FB:%.*]] = uitofp i16 [[B]] to half
+; CHECK-NEXT:    [[SUB:%.*]] = fsub half [[FA]], [[FB]]
+; CHECK-NEXT:    [[ABS:%.*]] = call half @llvm.fabs.f16(half [[SUB]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge half [[ABS]], -1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = shl i16 %x, 5
+  %b = shl i16 %y, 5
+  %fa = uitofp i16 %a to half
+  %fb = uitofp i16 %b to half
+  %sub = fsub half %fa, %fb
+  %abs = call half @llvm.fabs.f16(half %sub)
+  %cmp = fcmp oge half %abs, -1.0
+  ret i1 %cmp
+}
+
+define i1 @fabs_uitofp_sub_uge_neg_one(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_uitofp_sub_uge_neg_one(
+; CHECK-NEXT:    ret i1 true
+;
+  %fx = uitofp i16 %x to float
+  %fy = uitofp i16 %y to float
+  %sub = fsub float %fx, %fy
+  %abs = call float @llvm.fabs.f32(float %sub)
+  %cmp = fcmp uge float %abs, -1.0
+  ret i1 %cmp
+}
+
+define i1 @fabs_sitofp_sub_ogt_neg_half(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_sitofp_sub_ogt_neg_half(
+; CHECK-NEXT:    ret i1 true
+;
+  %fx = sitofp i16 %x to float
+  %fy = sitofp i16 %y to float
+  %sub = fsub float %fx, %fy
+  %abs = call float @llvm.fabs.f32(float %sub)
+  %cmp = fcmp ogt float %abs, -0.5
+  ret i1 %cmp
+}
+
+define i1 @fabs_sitofp_sub_ugt_neg_half(i16 %x, i16 %y) {
+; CHECK-LABEL: @fabs_sitofp_sub_ugt_neg_half(
+; CHECK-NEXT:    ret i1 true
+;
+  %fx = sitofp i16 %x to float
+  %fy = sitofp i16 %y to float
+  %sub = fsub float %fx, %fy
+  %abs = call float @llvm.fabs.f32(float %sub)
+  %cmp = fcmp ugt float %abs, -0.5
+  ret i1 %cmp
+}
