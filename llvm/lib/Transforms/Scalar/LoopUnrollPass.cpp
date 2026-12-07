@@ -1210,9 +1210,12 @@ tryToUnrollLoop(Loop *L, DominatorTree &DT, LoopInfo *LI, ScalarEvolution &SE,
   // This is used to allow runtime unrolling with a remainder for convergent
   // loops when all threads agree on the trip count. A value that comes out of
   // a loop with a divergent exit is uniform where it is defined, so SCEV can
-  // make a divergent count look uniform. Also require uniform exiting branches:
-  // the count is computable, so every exiting block dominates the latch, and
-  // all threads then leave the loop in the same iteration.
+  // make a divergent count look uniform. Also require uniform exiting branches.
+  // isSCEVUniform() rejects SCEVCouldNotCompute, and getBackedgeTakenCount()
+  // only computes a count if every exit that can be taken is in a block that
+  // dominates the latch. So threads that enter the loop together reach the
+  // same exiting branches in each iteration, and if those branches are
+  // uniform, they leave the loop in the same iteration.
   const SCEV *BTC = SE.getBackedgeTakenCount(L);
   bool TripCountIsUniform =
       UI && isSCEVUniform(BTC, *UI) && hasUniformExitingBranches(L, *UI);
