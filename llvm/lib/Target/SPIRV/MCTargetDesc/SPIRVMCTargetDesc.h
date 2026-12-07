@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_SPIRV_MCTARGETDESC_SPIRVMCTARGETDESC_H
 #define LLVM_LIB_TARGET_SPIRV_MCTARGETDESC_SPIRVMCTARGETDESC_H
 
+#include "llvm/MC/MCRegister.h"
 #include "llvm/Support/DataTypes.h"
 #include <cassert>
 
@@ -48,9 +49,9 @@ MCAsmBackend *createSPIRVAsmBackend(const Target &T, const MCSubtargetInfo &STI,
 #include "SPIRVGenSubtargetInfo.inc"
 
 namespace llvm::SPIRV {
-inline unsigned getIDFromRegister(unsigned Reg) {
-  assert(Reg & (1U << 31));
-  return Reg & ~(1U << 31);
+inline unsigned getIDFromRegister(MCRegister Reg) {
+  assert(Reg.isTargetVirtual());
+  return Reg.virtRegIndex();
 }
 } // namespace llvm::SPIRV
 
