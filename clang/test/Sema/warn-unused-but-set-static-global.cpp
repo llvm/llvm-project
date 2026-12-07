@@ -13,6 +13,8 @@ _Static_assert(!__has_feature(tls), "z/OS has tls now.  Re-enable the thread_loc
 // Warning should respect attributes.
 [[maybe_unused]] static int with_maybe_unused;
 __attribute__((unused)) static int with_unused_attr;
+[[gnu::used]] static int with_used;
+__attribute__((used)) static int with_used_attr;
 
 void f0() {
 #ifndef __MVS__
@@ -28,6 +30,9 @@ void f0() {
 
   with_maybe_unused = 4;
   with_unused_attr = 5;
+
+  with_used = 6;
+  with_used_attr = 7;
 }
 
 // Named namespace.

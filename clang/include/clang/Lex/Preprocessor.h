@@ -1087,6 +1087,10 @@ private:
   /// imported.
   llvm::SmallSetVector<Module *, 2> AffectingClangModules;
 
+  /// The files that were found by \#embed or __has_embed, in the order they
+  /// were first encountered.
+  llvm::SmallSetVector<FileEntryRef, 2> EmbeddedFiles;
+
   /// The set of known macros exported from modules.
   llvm::UniquingSet<ModuleMacro> ModuleMacros;
 
@@ -1556,6 +1560,13 @@ public:
   /// imported.
   const llvm::SmallSetVector<Module *, 2> &getAffectingClangModules() const {
     return AffectingClangModules;
+  }
+
+  /// Get the set of files that were found by \c #embed or \c __has_embed. These
+  /// affect the result of compilation, but are not considered source files in
+  /// \c SourceManager.
+  const llvm::SmallSetVector<FileEntryRef, 2> &getEmbeddedFiles() const {
+    return EmbeddedFiles;
   }
 
   /// Mark the file as included.

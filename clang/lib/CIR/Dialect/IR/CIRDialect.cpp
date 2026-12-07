@@ -99,6 +99,10 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
       os << "tbaa_char";
       return AliasResult::OverridableAlias;
     }
+    if (mlir::isa<cir::TBAAVTablePointerAttr>(attr)) {
+      os << "tbaa_vptr";
+      return AliasResult::OverridableAlias;
+    }
     if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(attr)) {
       os << "tbaa_scalar_" << scalar.getId();
       return AliasResult::OverridableAlias;
@@ -109,6 +113,10 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
     }
     if (mlir::isa<cir::TBAATagAttr>(attr)) {
       os << "tbaa_tag";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAStructFieldAttr>(attr)) {
+      os << "tbaa_field";
       return AliasResult::OverridableAlias;
     }
     return AliasResult::NoAlias;
@@ -591,18 +599,14 @@ void cir::AllocaOp::build(mlir::OpBuilder &odsBuilder,
 }
 
 bool cir::usesRelativeVTables(mlir::ModuleOp mod) {
-  auto loweringOpts = mod->getAttrOfType<cir::LoweringOptionsAttr>(
-      cir::CIRDialect::getLoweringOptionsAttrName());
-  return loweringOpts && loweringOpts.getRelativeCxxAbiVtables();
+  mlir::DataLayoutSpecInterface spec = mod.getDataLayoutSpec();
+  return spec && cir::VTableEntryType::usesRelativeLayout(
+                     spec.getSpecForType<cir::VTableEntryType>());
 }
 
-uint64_t cir::getVTableEntrySize(mlir::ModuleOp mod,
+uint64_t cir::getVTableEntrySize(mlir::MLIRContext *ctx,
                                  const mlir::DataLayout &dataLayout) {
-  // Relative layout entries are 32-bit offsets.
-  if (usesRelativeVTables(mod))
-    return 4;
-  return dataLayout.getTypeSize(
-      cir::PointerType::get(cir::VoidType::get(mod.getContext())));
+  return dataLayout.getTypeSize(cir::VTableEntryType::get(ctx));
 }
 
 cir::AllocaOp cir::getUnderlyingAlloca(mlir::Value addr) {
@@ -1390,15 +1394,21 @@ static Value tryFoldCastChain(cir::CastOp op) {
   return {};
 }
 
-OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
-  if (mlir::isa_and_present<cir::PoisonAttr>(adaptor.getSrc())) {
-    // Propagate poison value
-    return cir::PoisonAttr::get(getContext(), getType());
-  }
+/// Returns `#cir.undef` or `#cir.poison` of type \p type when \p attr is that
+/// constant, and null otherwise.
+static mlir::Attribute propagateUndefOrPoison(mlir::Attribute attr,
+                                              mlir::Type type) {
+  if (mlir::isa_and_present<cir::UndefAttr>(attr))
+    return cir::UndefAttr::get(type);
+  if (mlir::isa_and_present<cir::PoisonAttr>(attr))
+    return cir::PoisonAttr::get(type);
+  return {};
+}
 
-  // Propagate Undef value
-  if (mlir::isa_and_present<cir::UndefAttr>(adaptor.getSrc()))
-    return cir::UndefAttr::get(getType());
+OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
+  if (mlir::Attribute result =
+          propagateUndefOrPoison(adaptor.getSrc(), getType()))
+    return result;
 
   if (getSrc().getType() == getType()) {
     switch (getKind()) {
@@ -1459,6 +1469,18 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
     }
   }
   return {};
+}
+
+//===----------------------------------------------------------------------===//
+// DynamicCastOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::DynamicCastOp::verify() {
+  // Only a cast to void pointer is lowered to a vtable pointer load.
+  if (getTbaa() && !isCastToVoid())
+    return emitOpError("TBAA access tag is only allowed on a cast to a void "
+                       "pointer");
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -4952,11 +4974,13 @@ LogicalResult cir::ComplexCreateOp::verify() {
 OpFoldResult cir::ComplexCreateOp::fold(FoldAdaptor adaptor) {
   mlir::Attribute real = adaptor.getReal();
   mlir::Attribute imag = adaptor.getImag();
-  if (!real || !imag)
+  // The operation folds into a `#cir.const_complex`, which holds int or float
+  // literals only. Any other constant part, such as undef or poison, leaves
+  // the operation in place.
+  constexpr auto isLiteral = llvm::IsaAndPresentPred<cir::IntAttr, cir::FPAttr>;
+  if (!isLiteral(real) || !isLiteral(imag))
     return {};
 
-  // When both of real and imag are constants, we can fold the operation into an
-  // `#cir.const_complex` operation.
   auto realAttr = mlir::cast<mlir::TypedAttr>(real);
   auto imagAttr = mlir::cast<mlir::TypedAttr>(imag);
   return cir::ConstComplexAttr::get(realAttr, imagAttr);
@@ -4965,6 +4989,40 @@ OpFoldResult cir::ComplexCreateOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 // ComplexRealOp
 //===----------------------------------------------------------------------===//
+
+namespace {
+/// The real and imaginary parts of a complex value, as far as a folder knows
+/// them. An unknown part is null.
+struct ComplexParts {
+  mlir::OpFoldResult real;
+  mlir::OpFoldResult imag;
+};
+} // namespace
+
+/// Returns the parts of \p complexValue, whose constant value is
+/// \p complexAttr (if any), as values or attributes of type \p partTy.
+static ComplexParts getComplexParts(mlir::Value complexValue,
+                                    mlir::Attribute complexAttr,
+                                    mlir::Type partTy) {
+  if (auto create = complexValue.getDefiningOp<cir::ComplexCreateOp>())
+    return {create.getReal(), create.getImag()};
+  if (!complexAttr)
+    return {};
+  if (auto constant = mlir::dyn_cast<cir::ConstComplexAttr>(complexAttr))
+    return {constant.getReal(), constant.getImag()};
+
+  // `#cir.zero`, `#cir.undef` and `#cir.poison` give both parts the same value.
+  mlir::Attribute part;
+  if (mlir::isa<cir::ZeroAttr>(complexAttr)) {
+    if (mlir::isa<cir::IntType>(partTy))
+      part = cir::IntAttr::get(partTy, 0);
+    else
+      part = cir::FPAttr::getZero(partTy);
+  } else {
+    part = propagateUndefOrPoison(complexAttr, partTy);
+  }
+  return {part, part};
+}
 
 LogicalResult cir::ComplexRealOp::verify() {
   mlir::Type operandTy = getOperand().getType();
@@ -4983,12 +5041,7 @@ OpFoldResult cir::ComplexRealOp::fold(FoldAdaptor adaptor) {
   if (!mlir::isa<cir::ComplexType>(getOperand().getType()))
     return nullptr;
 
-  if (auto complexCreateOp = getOperand().getDefiningOp<cir::ComplexCreateOp>())
-    return complexCreateOp.getOperand(0);
-
-  auto complex =
-      mlir::cast_if_present<cir::ConstComplexAttr>(adaptor.getOperand());
-  return complex ? complex.getReal() : nullptr;
+  return getComplexParts(getOperand(), adaptor.getOperand(), getType()).real;
 }
 
 //===----------------------------------------------------------------------===//
@@ -5012,12 +5065,7 @@ OpFoldResult cir::ComplexImagOp::fold(FoldAdaptor adaptor) {
   if (!mlir::isa<cir::ComplexType>(getOperand().getType()))
     return nullptr;
 
-  if (auto complexCreateOp = getOperand().getDefiningOp<cir::ComplexCreateOp>())
-    return complexCreateOp.getOperand(1);
-
-  auto complex =
-      mlir::cast_if_present<cir::ConstComplexAttr>(adaptor.getOperand());
-  return complex ? complex.getImag() : nullptr;
+  return getComplexParts(getOperand(), adaptor.getOperand(), getType()).imag;
 }
 
 //===----------------------------------------------------------------------===//
