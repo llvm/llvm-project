@@ -2246,7 +2246,7 @@ vunpcklps         (%rax){1to16}, %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  1      11    1.00    *                   vfmsub231ss	(%rax), %xmm17, %xmm19
 # CHECK-NEXT:  1      4     1.00                        vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  1      11    1.00    *                   vfmsub231ss	(%rax), %xmm17, %xmm19 {%k1}
-# CHECK-NEXT:  1      2     1.00                        vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      4     1.00                        vfmsub231ss	%xmm16, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      11    1.00    *                   vfmsub231ss	(%rax), %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      4     1.00                        vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  1      4     1.00                        vfmsub231ss	{rd-sae}, %xmm16, %xmm17, %xmm19 {%k1}
