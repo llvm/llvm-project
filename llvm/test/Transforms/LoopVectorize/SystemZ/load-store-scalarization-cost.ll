@@ -39,10 +39,10 @@ define void @predicated_store(ptr noalias %dst, ptr %src.float, ptr %src.i32.0, 
 ; COMMON-LABEL: LV: Checking a loop in 'predicated_store'
 ; COMMON:  Cost of 0 for VF 2: REPLICATE ir<%load.0> = load ir<%gep.0>
 ; VPLAN: Cost of 1 for VF 2: REPLICATE store ir<0>, ir<%dst>
-; DEFAULT:    Cost of 0 for VF 2: REPLICATE store ir<0>, ir<%dst>
+; DEFAULT:    Cost of 1 for VF 2: REPLICATE store ir<0>, ir<%dst>
 ; COMMON:  Cost of 0 for VF 4: REPLICATE ir<%load.0> = load ir<%gep.0>
 ; VPLAN: Cost of 2 for VF 4: REPLICATE store ir<0>, ir<%dst>
-; DEFAULT:    Cost of 0 for VF 4: REPLICATE store ir<0>, ir<%dst>
+; DEFAULT:    Cost of 2 for VF 4: REPLICATE store ir<0>, ir<%dst>
 ;
 entry:
   br label %loop

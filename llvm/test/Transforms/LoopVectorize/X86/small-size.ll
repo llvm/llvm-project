@@ -143,62 +143,95 @@ define void @example2(i32 %n, i32 %x) optsize {
 ; CHECK-NEXT:    [[VEC_IND15:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, [[VECTOR_PH7]] ], [ [[VEC_IND_NEXT25:%.*]], [[PRED_STORE_CONTINUE23]] ]
 ; CHECK-NEXT:    [[TMP20:%.*]] = icmp ule <4 x i64> [[VEC_IND15]], [[BROADCAST_SPLAT12]]
 ; CHECK-NEXT:    [[TMP21:%.*]] = add i64 [[I_0_LCSSA]], [[INDEX14]]
+; CHECK-NEXT:    [[TMP30:%.*]] = add i64 [[TMP21]], 1
+; CHECK-NEXT:    [[TMP38:%.*]] = add i64 [[TMP21]], 2
+; CHECK-NEXT:    [[TMP46:%.*]] = add i64 [[TMP21]], 3
 ; CHECK-NEXT:    [[TMP22:%.*]] = extractelement <4 x i1> [[TMP20]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_STORE_IF16:%.*]], label [[PRED_STORE_CONTINUE17:%.*]]
-; CHECK:       pred.store.if16:
+; CHECK:       pred.load.if:
 ; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds [2048 x i32], ptr @b, i64 0, i64 [[TMP21]]
 ; CHECK-NEXT:    [[TMP24:%.*]] = load i32, ptr [[TMP23]], align 4
+; CHECK-NEXT:    [[TMP28:%.*]] = insertelement <4 x i32> poison, i32 [[TMP24]], i64 0
 ; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr inbounds [2048 x i32], ptr @c, i64 0, i64 [[TMP21]]
 ; CHECK-NEXT:    [[TMP26:%.*]] = load i32, ptr [[TMP25]], align 4
-; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP21]]
-; CHECK-NEXT:    [[TMP28:%.*]] = and i32 [[TMP26]], [[TMP24]]
-; CHECK-NEXT:    store i32 [[TMP28]], ptr [[TMP27]], align 4
+; CHECK-NEXT:    [[TMP35:%.*]] = insertelement <4 x i32> poison, i32 [[TMP26]], i64 0
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE17]]
-; CHECK:       pred.store.continue17:
+; CHECK:       pred.load.continue:
+; CHECK-NEXT:    [[TMP36:%.*]] = phi <4 x i32> [ poison, [[VECTOR_BODY13]] ], [ [[TMP28]], [[PRED_STORE_IF16]] ]
+; CHECK-NEXT:    [[TMP43:%.*]] = phi <4 x i32> [ poison, [[VECTOR_BODY13]] ], [ [[TMP35]], [[PRED_STORE_IF16]] ]
 ; CHECK-NEXT:    [[TMP29:%.*]] = extractelement <4 x i1> [[TMP20]], i64 1
 ; CHECK-NEXT:    br i1 [[TMP29]], label [[PRED_STORE_IF18:%.*]], label [[PRED_STORE_CONTINUE19:%.*]]
-; CHECK:       pred.store.if18:
-; CHECK-NEXT:    [[TMP30:%.*]] = add i64 [[TMP21]], 1
+; CHECK:       pred.load.if16:
 ; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds [2048 x i32], ptr @b, i64 0, i64 [[TMP30]]
 ; CHECK-NEXT:    [[TMP32:%.*]] = load i32, ptr [[TMP31]], align 4
+; CHECK-NEXT:    [[TMP44:%.*]] = insertelement <4 x i32> [[TMP36]], i32 [[TMP32]], i64 1
 ; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [2048 x i32], ptr @c, i64 0, i64 [[TMP30]]
 ; CHECK-NEXT:    [[TMP34:%.*]] = load i32, ptr [[TMP33]], align 4
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP30]]
-; CHECK-NEXT:    [[TMP36:%.*]] = and i32 [[TMP34]], [[TMP32]]
-; CHECK-NEXT:    store i32 [[TMP36]], ptr [[TMP35]], align 4
+; CHECK-NEXT:    [[TMP54:%.*]] = insertelement <4 x i32> [[TMP43]], i32 [[TMP34]], i64 1
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE19]]
-; CHECK:       pred.store.continue19:
+; CHECK:       pred.load.continue17:
+; CHECK-NEXT:    [[TMP56:%.*]] = phi <4 x i32> [ [[TMP36]], [[PRED_STORE_CONTINUE17]] ], [ [[TMP44]], [[PRED_STORE_IF18]] ]
+; CHECK-NEXT:    [[TMP57:%.*]] = phi <4 x i32> [ [[TMP43]], [[PRED_STORE_CONTINUE17]] ], [ [[TMP54]], [[PRED_STORE_IF18]] ]
 ; CHECK-NEXT:    [[TMP37:%.*]] = extractelement <4 x i1> [[TMP20]], i64 2
 ; CHECK-NEXT:    br i1 [[TMP37]], label [[PRED_STORE_IF20:%.*]], label [[PRED_STORE_CONTINUE21:%.*]]
-; CHECK:       pred.store.if20:
-; CHECK-NEXT:    [[TMP38:%.*]] = add i64 [[TMP21]], 2
+; CHECK:       pred.load.if18:
 ; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [2048 x i32], ptr @b, i64 0, i64 [[TMP38]]
 ; CHECK-NEXT:    [[TMP40:%.*]] = load i32, ptr [[TMP39]], align 4
+; CHECK-NEXT:    [[TMP62:%.*]] = insertelement <4 x i32> [[TMP56]], i32 [[TMP40]], i64 2
 ; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds [2048 x i32], ptr @c, i64 0, i64 [[TMP38]]
 ; CHECK-NEXT:    [[TMP42:%.*]] = load i32, ptr [[TMP41]], align 4
-; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP44:%.*]] = and i32 [[TMP42]], [[TMP40]]
-; CHECK-NEXT:    store i32 [[TMP44]], ptr [[TMP43]], align 4
+; CHECK-NEXT:    [[TMP63:%.*]] = insertelement <4 x i32> [[TMP57]], i32 [[TMP42]], i64 2
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE21]]
-; CHECK:       pred.store.continue21:
+; CHECK:       pred.load.continue19:
+; CHECK-NEXT:    [[TMP70:%.*]] = phi <4 x i32> [ [[TMP56]], [[PRED_STORE_CONTINUE19]] ], [ [[TMP62]], [[PRED_STORE_IF20]] ]
+; CHECK-NEXT:    [[TMP71:%.*]] = phi <4 x i32> [ [[TMP57]], [[PRED_STORE_CONTINUE19]] ], [ [[TMP63]], [[PRED_STORE_IF20]] ]
 ; CHECK-NEXT:    [[TMP45:%.*]] = extractelement <4 x i1> [[TMP20]], i64 3
-; CHECK-NEXT:    br i1 [[TMP45]], label [[PRED_STORE_IF22:%.*]], label [[PRED_STORE_CONTINUE23]]
-; CHECK:       pred.store.if22:
-; CHECK-NEXT:    [[TMP46:%.*]] = add i64 [[TMP21]], 3
+; CHECK-NEXT:    br i1 [[TMP45]], label [[PRED_LOAD_IF20:%.*]], label [[PRED_LOAD_CONTINUE21:%.*]]
+; CHECK:       pred.load.if20:
 ; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [2048 x i32], ptr @b, i64 0, i64 [[TMP46]]
 ; CHECK-NEXT:    [[TMP48:%.*]] = load i32, ptr [[TMP47]], align 4
+; CHECK-NEXT:    [[TMP55:%.*]] = insertelement <4 x i32> [[TMP70]], i32 [[TMP48]], i64 3
 ; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds [2048 x i32], ptr @c, i64 0, i64 [[TMP46]]
 ; CHECK-NEXT:    [[TMP50:%.*]] = load i32, ptr [[TMP49]], align 4
-; CHECK-NEXT:    [[TMP51:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP46]]
-; CHECK-NEXT:    [[TMP52:%.*]] = and i32 [[TMP50]], [[TMP48]]
+; CHECK-NEXT:    [[TMP58:%.*]] = insertelement <4 x i32> [[TMP71]], i32 [[TMP50]], i64 3
+; CHECK-NEXT:    br label [[PRED_LOAD_CONTINUE21]]
+; CHECK:       pred.load.continue21:
+; CHECK-NEXT:    [[TMP59:%.*]] = phi <4 x i32> [ [[TMP70]], [[PRED_STORE_CONTINUE21]] ], [ [[TMP55]], [[PRED_LOAD_IF20]] ]
+; CHECK-NEXT:    [[TMP60:%.*]] = phi <4 x i32> [ [[TMP71]], [[PRED_STORE_CONTINUE21]] ], [ [[TMP58]], [[PRED_LOAD_IF20]] ]
+; CHECK-NEXT:    [[TMP61:%.*]] = and <4 x i32> [[TMP60]], [[TMP59]]
+; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_STORE_IF22:%.*]], label [[PRED_STORE_CONTINUE24:%.*]]
+; CHECK:       pred.store.if22:
+; CHECK-NEXT:    [[TMP51:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP21]]
+; CHECK-NEXT:    [[TMP52:%.*]] = extractelement <4 x i32> [[TMP61]], i64 0
 ; CHECK-NEXT:    store i32 [[TMP52]], ptr [[TMP51]], align 4
-; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE23]]
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE24]]
 ; CHECK:       pred.store.continue23:
+; CHECK-NEXT:    br i1 [[TMP29]], label [[PRED_STORE_IF24:%.*]], label [[PRED_STORE_CONTINUE25:%.*]]
+; CHECK:       pred.store.if24:
+; CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP65:%.*]] = extractelement <4 x i32> [[TMP61]], i64 1
+; CHECK-NEXT:    store i32 [[TMP65]], ptr [[TMP64]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE25]]
+; CHECK:       pred.store.continue25:
+; CHECK-NEXT:    br i1 [[TMP37]], label [[PRED_STORE_IF26:%.*]], label [[PRED_STORE_CONTINUE27:%.*]]
+; CHECK:       pred.store.if26:
+; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP67:%.*]] = extractelement <4 x i32> [[TMP61]], i64 2
+; CHECK-NEXT:    store i32 [[TMP67]], ptr [[TMP66]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE27]]
+; CHECK:       pred.store.continue27:
+; CHECK-NEXT:    br i1 [[TMP45]], label [[PRED_STORE_IF28:%.*]], label [[PRED_STORE_CONTINUE23]]
+; CHECK:       pred.store.if28:
+; CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds [2048 x i32], ptr @a, i64 0, i64 [[TMP46]]
+; CHECK-NEXT:    [[TMP69:%.*]] = extractelement <4 x i32> [[TMP61]], i64 3
+; CHECK-NEXT:    store i32 [[TMP69]], ptr [[TMP68]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE23]]
+; CHECK:       pred.store.continue29:
 ; CHECK-NEXT:    [[INDEX_NEXT24]] = add nuw i64 [[INDEX14]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT25]] = add nuw <4 x i64> [[VEC_IND15]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP53:%.*]] = icmp eq i64 [[INDEX_NEXT24]], [[N_VEC9]]
-; CHECK-NEXT:    br i1 [[TMP53]], label [[MIDDLE_BLOCK26:%.*]], label [[VECTOR_BODY13]], !llvm.loop [[LOOP4:![0-9]+]]
-; CHECK:       middle.block26:
+; CHECK-NEXT:    br i1 [[TMP53]], label [[MIDDLE_BLOCK32:%.*]], label [[VECTOR_BODY13]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK:       middle.block32:
 ; CHECK-NEXT:    br label [[DOT_CRIT_EDGE_LOOPEXIT:%.*]]
 ; CHECK:       ._crit_edge.loopexit:
 ; CHECK-NEXT:    br label [[DOT_CRIT_EDGE]]
@@ -453,47 +486,69 @@ define void @example23c(ptr noalias nocapture %src, ptr noalias nocapture %dst) 
 ; CHECK-NEXT:    [[NEXT_GEP7:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x i1> [[TMP1]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP10]], label [[PRED_STORE_IF:%.*]], label [[PRED_STORE_CONTINUE:%.*]]
-; CHECK:       pred.store.if:
+; CHECK:       pred.load.if:
 ; CHECK-NEXT:    [[TMP11:%.*]] = load i16, ptr [[NEXT_GEP]], align 2
-; CHECK-NEXT:    [[TMP12:%.*]] = zext i16 [[TMP11]] to i32
-; CHECK-NEXT:    [[TMP13:%.*]] = shl nuw nsw i32 [[TMP12]], 7
-; CHECK-NEXT:    store i32 [[TMP13]], ptr [[NEXT_GEP4]], align 4
+; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <4 x i16> poison, i16 [[TMP11]], i64 0
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE]]
-; CHECK:       pred.store.continue:
+; CHECK:       pred.load.continue:
+; CHECK-NEXT:    [[TMP13:%.*]] = phi <4 x i16> [ poison, [[VECTOR_BODY]] ], [ [[TMP12]], [[PRED_STORE_IF]] ]
 ; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i1> [[TMP1]], i64 1
 ; CHECK-NEXT:    br i1 [[TMP14]], label [[PRED_STORE_IF8:%.*]], label [[PRED_STORE_CONTINUE9:%.*]]
-; CHECK:       pred.store.if8:
+; CHECK:       pred.load.if8:
 ; CHECK-NEXT:    [[TMP15:%.*]] = load i16, ptr [[NEXT_GEP1]], align 2
-; CHECK-NEXT:    [[TMP16:%.*]] = zext i16 [[TMP15]] to i32
-; CHECK-NEXT:    [[TMP17:%.*]] = shl nuw nsw i32 [[TMP16]], 7
-; CHECK-NEXT:    store i32 [[TMP17]], ptr [[NEXT_GEP5]], align 4
+; CHECK-NEXT:    [[TMP16:%.*]] = insertelement <4 x i16> [[TMP13]], i16 [[TMP15]], i64 1
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE9]]
-; CHECK:       pred.store.continue9:
+; CHECK:       pred.load.continue9:
+; CHECK-NEXT:    [[TMP17:%.*]] = phi <4 x i16> [ [[TMP13]], [[PRED_STORE_CONTINUE]] ], [ [[TMP16]], [[PRED_STORE_IF8]] ]
 ; CHECK-NEXT:    [[TMP18:%.*]] = extractelement <4 x i1> [[TMP1]], i64 2
 ; CHECK-NEXT:    br i1 [[TMP18]], label [[PRED_STORE_IF10:%.*]], label [[PRED_STORE_CONTINUE11:%.*]]
-; CHECK:       pred.store.if10:
+; CHECK:       pred.load.if10:
 ; CHECK-NEXT:    [[TMP19:%.*]] = load i16, ptr [[NEXT_GEP2]], align 2
-; CHECK-NEXT:    [[TMP20:%.*]] = zext i16 [[TMP19]] to i32
-; CHECK-NEXT:    [[TMP21:%.*]] = shl nuw nsw i32 [[TMP20]], 7
-; CHECK-NEXT:    store i32 [[TMP21]], ptr [[NEXT_GEP6]], align 4
+; CHECK-NEXT:    [[TMP20:%.*]] = insertelement <4 x i16> [[TMP17]], i16 [[TMP19]], i64 2
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE11]]
-; CHECK:       pred.store.continue11:
+; CHECK:       pred.load.continue11:
+; CHECK-NEXT:    [[TMP21:%.*]] = phi <4 x i16> [ [[TMP17]], [[PRED_STORE_CONTINUE9]] ], [ [[TMP20]], [[PRED_STORE_IF10]] ]
 ; CHECK-NEXT:    [[TMP22:%.*]] = extractelement <4 x i1> [[TMP1]], i64 3
-; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_STORE_IF12:%.*]], label [[PRED_STORE_CONTINUE13]]
-; CHECK:       pred.store.if12:
+; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_LOAD_IF12:%.*]], label [[PRED_LOAD_CONTINUE13:%.*]]
+; CHECK:       pred.load.if12:
 ; CHECK-NEXT:    [[TMP23:%.*]] = load i16, ptr [[NEXT_GEP3]], align 2
-; CHECK-NEXT:    [[TMP24:%.*]] = zext i16 [[TMP23]] to i32
-; CHECK-NEXT:    [[TMP25:%.*]] = shl nuw nsw i32 [[TMP24]], 7
+; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <4 x i16> [[TMP21]], i16 [[TMP23]], i64 3
+; CHECK-NEXT:    br label [[PRED_LOAD_CONTINUE13]]
+; CHECK:       pred.load.continue13:
+; CHECK-NEXT:    [[TMP31:%.*]] = phi <4 x i16> [ [[TMP21]], [[PRED_STORE_CONTINUE11]] ], [ [[TMP24]], [[PRED_LOAD_IF12]] ]
+; CHECK-NEXT:    [[TMP32:%.*]] = zext <4 x i16> [[TMP31]] to <4 x i32>
+; CHECK-NEXT:    [[TMP33:%.*]] = shl nuw nsw <4 x i32> [[TMP32]], splat (i32 7)
+; CHECK-NEXT:    br i1 [[TMP10]], label [[PRED_STORE_IF1:%.*]], label [[PRED_STORE_CONTINUE1:%.*]]
+; CHECK:       pred.store.if:
+; CHECK-NEXT:    [[TMP28:%.*]] = extractelement <4 x i32> [[TMP33]], i64 0
+; CHECK-NEXT:    store i32 [[TMP28]], ptr [[NEXT_GEP4]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE1]]
+; CHECK:       pred.store.continue:
+; CHECK-NEXT:    br i1 [[TMP14]], label [[PRED_STORE_IF14:%.*]], label [[PRED_STORE_CONTINUE15:%.*]]
+; CHECK:       pred.store.if14:
+; CHECK-NEXT:    [[TMP29:%.*]] = extractelement <4 x i32> [[TMP33]], i64 1
+; CHECK-NEXT:    store i32 [[TMP29]], ptr [[NEXT_GEP5]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE15]]
+; CHECK:       pred.store.continue15:
+; CHECK-NEXT:    br i1 [[TMP18]], label [[PRED_STORE_IF16:%.*]], label [[PRED_STORE_CONTINUE17:%.*]]
+; CHECK:       pred.store.if16:
+; CHECK-NEXT:    [[TMP30:%.*]] = extractelement <4 x i32> [[TMP33]], i64 2
+; CHECK-NEXT:    store i32 [[TMP30]], ptr [[NEXT_GEP6]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE17]]
+; CHECK:       pred.store.continue17:
+; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_STORE_IF18:%.*]], label [[PRED_STORE_CONTINUE13]]
+; CHECK:       pred.store.if18:
+; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x i32> [[TMP33]], i64 3
 ; CHECK-NEXT:    store i32 [[TMP25]], ptr [[NEXT_GEP7]], align 4
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE13]]
-; CHECK:       pred.store.continue13:
+; CHECK:       pred.store.continue19:
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw <4 x i16> [[VEC_IND]], splat (i16 4)
 ; CHECK-NEXT:    [[TMP26:%.*]] = icmp eq i64 [[INDEX_NEXT]], 260
 ; CHECK-NEXT:    br i1 [[TMP26]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
 ; CHECK:       middle.block:
 ; CHECK-NEXT:    br label [[TMP27:%.*]]
-; CHECK:       27:
+; CHECK:       33:
 ; CHECK-NEXT:    ret void
 ;
   br label %1
@@ -545,47 +600,69 @@ define i64 @example23d(ptr noalias nocapture %src, ptr noalias nocapture %dst) o
 ; CHECK-NEXT:    [[NEXT_GEP7:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x i1> [[TMP1]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP10]], label [[PRED_STORE_IF:%.*]], label [[PRED_STORE_CONTINUE:%.*]]
-; CHECK:       pred.store.if:
+; CHECK:       pred.load.if:
 ; CHECK-NEXT:    [[TMP11:%.*]] = load i16, ptr [[NEXT_GEP]], align 2
-; CHECK-NEXT:    [[TMP12:%.*]] = zext i16 [[TMP11]] to i32
-; CHECK-NEXT:    [[TMP13:%.*]] = shl nuw nsw i32 [[TMP12]], 7
-; CHECK-NEXT:    store i32 [[TMP13]], ptr [[NEXT_GEP4]], align 4
+; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <4 x i16> poison, i16 [[TMP11]], i64 0
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE]]
-; CHECK:       pred.store.continue:
+; CHECK:       pred.load.continue:
+; CHECK-NEXT:    [[TMP13:%.*]] = phi <4 x i16> [ poison, [[VECTOR_BODY]] ], [ [[TMP12]], [[PRED_STORE_IF]] ]
 ; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i1> [[TMP1]], i64 1
 ; CHECK-NEXT:    br i1 [[TMP14]], label [[PRED_STORE_IF8:%.*]], label [[PRED_STORE_CONTINUE9:%.*]]
-; CHECK:       pred.store.if8:
+; CHECK:       pred.load.if8:
 ; CHECK-NEXT:    [[TMP15:%.*]] = load i16, ptr [[NEXT_GEP1]], align 2
-; CHECK-NEXT:    [[TMP16:%.*]] = zext i16 [[TMP15]] to i32
-; CHECK-NEXT:    [[TMP17:%.*]] = shl nuw nsw i32 [[TMP16]], 7
-; CHECK-NEXT:    store i32 [[TMP17]], ptr [[NEXT_GEP5]], align 4
+; CHECK-NEXT:    [[TMP16:%.*]] = insertelement <4 x i16> [[TMP13]], i16 [[TMP15]], i64 1
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE9]]
-; CHECK:       pred.store.continue9:
+; CHECK:       pred.load.continue9:
+; CHECK-NEXT:    [[TMP17:%.*]] = phi <4 x i16> [ [[TMP13]], [[PRED_STORE_CONTINUE]] ], [ [[TMP16]], [[PRED_STORE_IF8]] ]
 ; CHECK-NEXT:    [[TMP18:%.*]] = extractelement <4 x i1> [[TMP1]], i64 2
 ; CHECK-NEXT:    br i1 [[TMP18]], label [[PRED_STORE_IF10:%.*]], label [[PRED_STORE_CONTINUE11:%.*]]
-; CHECK:       pred.store.if10:
+; CHECK:       pred.load.if10:
 ; CHECK-NEXT:    [[TMP19:%.*]] = load i16, ptr [[NEXT_GEP2]], align 2
-; CHECK-NEXT:    [[TMP20:%.*]] = zext i16 [[TMP19]] to i32
-; CHECK-NEXT:    [[TMP21:%.*]] = shl nuw nsw i32 [[TMP20]], 7
-; CHECK-NEXT:    store i32 [[TMP21]], ptr [[NEXT_GEP6]], align 4
+; CHECK-NEXT:    [[TMP20:%.*]] = insertelement <4 x i16> [[TMP17]], i16 [[TMP19]], i64 2
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE11]]
-; CHECK:       pred.store.continue11:
+; CHECK:       pred.load.continue11:
+; CHECK-NEXT:    [[TMP21:%.*]] = phi <4 x i16> [ [[TMP17]], [[PRED_STORE_CONTINUE9]] ], [ [[TMP20]], [[PRED_STORE_IF10]] ]
 ; CHECK-NEXT:    [[TMP22:%.*]] = extractelement <4 x i1> [[TMP1]], i64 3
-; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_STORE_IF12:%.*]], label [[PRED_STORE_CONTINUE13]]
-; CHECK:       pred.store.if12:
+; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_LOAD_IF12:%.*]], label [[PRED_LOAD_CONTINUE13:%.*]]
+; CHECK:       pred.load.if12:
 ; CHECK-NEXT:    [[TMP23:%.*]] = load i16, ptr [[NEXT_GEP3]], align 2
-; CHECK-NEXT:    [[TMP24:%.*]] = zext i16 [[TMP23]] to i32
-; CHECK-NEXT:    [[TMP25:%.*]] = shl nuw nsw i32 [[TMP24]], 7
+; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <4 x i16> [[TMP21]], i16 [[TMP23]], i64 3
+; CHECK-NEXT:    br label [[PRED_LOAD_CONTINUE13]]
+; CHECK:       pred.load.continue13:
+; CHECK-NEXT:    [[TMP31:%.*]] = phi <4 x i16> [ [[TMP21]], [[PRED_STORE_CONTINUE11]] ], [ [[TMP24]], [[PRED_LOAD_IF12]] ]
+; CHECK-NEXT:    [[TMP32:%.*]] = zext <4 x i16> [[TMP31]] to <4 x i32>
+; CHECK-NEXT:    [[TMP33:%.*]] = shl nuw nsw <4 x i32> [[TMP32]], splat (i32 7)
+; CHECK-NEXT:    br i1 [[TMP10]], label [[PRED_STORE_IF1:%.*]], label [[PRED_STORE_CONTINUE1:%.*]]
+; CHECK:       pred.store.if:
+; CHECK-NEXT:    [[TMP28:%.*]] = extractelement <4 x i32> [[TMP33]], i64 0
+; CHECK-NEXT:    store i32 [[TMP28]], ptr [[NEXT_GEP4]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE1]]
+; CHECK:       pred.store.continue:
+; CHECK-NEXT:    br i1 [[TMP14]], label [[PRED_STORE_IF14:%.*]], label [[PRED_STORE_CONTINUE15:%.*]]
+; CHECK:       pred.store.if14:
+; CHECK-NEXT:    [[TMP29:%.*]] = extractelement <4 x i32> [[TMP33]], i64 1
+; CHECK-NEXT:    store i32 [[TMP29]], ptr [[NEXT_GEP5]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE15]]
+; CHECK:       pred.store.continue15:
+; CHECK-NEXT:    br i1 [[TMP18]], label [[PRED_STORE_IF16:%.*]], label [[PRED_STORE_CONTINUE17:%.*]]
+; CHECK:       pred.store.if16:
+; CHECK-NEXT:    [[TMP30:%.*]] = extractelement <4 x i32> [[TMP33]], i64 2
+; CHECK-NEXT:    store i32 [[TMP30]], ptr [[NEXT_GEP6]], align 4
+; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE17]]
+; CHECK:       pred.store.continue17:
+; CHECK-NEXT:    br i1 [[TMP22]], label [[PRED_STORE_IF18:%.*]], label [[PRED_STORE_CONTINUE13]]
+; CHECK:       pred.store.if18:
+; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x i32> [[TMP33]], i64 3
 ; CHECK-NEXT:    store i32 [[TMP25]], ptr [[NEXT_GEP7]], align 4
 ; CHECK-NEXT:    br label [[PRED_STORE_CONTINUE13]]
-; CHECK:       pred.store.continue13:
+; CHECK:       pred.store.continue19:
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw <4 x i16> [[VEC_IND]], splat (i16 4)
 ; CHECK-NEXT:    [[TMP26:%.*]] = icmp eq i64 [[INDEX_NEXT]], 260
 ; CHECK-NEXT:    br i1 [[TMP26]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
 ; CHECK:       middle.block:
 ; CHECK-NEXT:    br label [[TMP27:%.*]]
-; CHECK:       27:
+; CHECK:       33:
 ; CHECK-NEXT:    ret i64 257
 ;
   br label %1

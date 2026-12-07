@@ -508,19 +508,19 @@ define void @load_outside_replicate_region(ptr %p, i64 %n) #0 {
 ;
 ; CHECK-LATENCY2-LABEL: define void @load_outside_replicate_region(
 ; CHECK-LATENCY2-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-LATENCY2:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[TMP1:%.*]], align 4
+; CHECK-LATENCY2:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0:%.*]], align 4
 ;
 ; CHECK-LATENCY8-LABEL: define void @load_outside_replicate_region(
 ; CHECK-LATENCY8-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-LATENCY8:    [[WIDE_LOAD3:%.*]] = load <4 x i32>, ptr [[TMP3:%.*]], align 4
+; CHECK-LATENCY8:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0:%.*]], align 4
 ;
 ; CHECK-A510-LABEL: define void @load_outside_replicate_region(
 ; CHECK-A510-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR1]] {
-; CHECK-A510:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[TMP1:%.*]], align 4
+; CHECK-A510:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0:%.*]], align 4
 ;
 ; CHECK-A320-LABEL: define void @load_outside_replicate_region(
 ; CHECK-A320-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR1]] {
-; CHECK-A320:    [[WIDE_LOAD3:%.*]] = load <4 x i32>, ptr [[TMP3:%.*]], align 4
+; CHECK-A320:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0:%.*]], align 4
 ;
 ; CHECK-A510-SVE-LABEL: define void @load_outside_replicate_region(
 ; CHECK-A510-SVE-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) #[[ATTR1]] {

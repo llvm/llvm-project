@@ -12,7 +12,7 @@ target triple = "aarch64--linux-gnu"
 ; -force-vector-interleave=1 to disable all interleaving calculations.
 ;
 ; COST-LABEL:  predicated_udiv_scalarized_operand
-; COST:        Cost of 5 for VF 2: REPLICATE ir<%var4> = udiv ir<%var2>, ir<%var3> (S->V)
+; COST:        Cost of 7 for VF 2: REPLICATE ir<%var4> = udiv ir<%var2>, ir<%var3> (S->V)
 ;
 ;
 define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
@@ -21,6 +21,8 @@ define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_UDIV_CONTINUE2:.*]] ]
@@ -28,11 +30,12 @@ define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp sgt <2 x i64> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = add nsw <2 x i64> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x i1> [[TMP1]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP2]], label %[[PRED_UDIV_IF:.*]], label %[[PRED_UDIV_CONTINUE:.*]]
 ; CHECK:       [[PRED_UDIV_IF]]:
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = add nsw i64 [[TMP3]], [[X]]
+; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i64> [[TMP5]], i64 0
 ; CHECK-NEXT:    [[TMP6:%.*]] = udiv i64 [[TMP3]], [[TMP4]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <2 x i64> poison, i64 [[TMP6]], i64 0
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE]]
@@ -42,7 +45,7 @@ define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
 ; CHECK-NEXT:    br i1 [[TMP9]], label %[[PRED_UDIV_IF1:.*]], label %[[PRED_UDIV_CONTINUE2]]
 ; CHECK:       [[PRED_UDIV_IF1]]:
 ; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 1
-; CHECK-NEXT:    [[TMP11:%.*]] = add nsw i64 [[TMP10]], [[X]]
+; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <2 x i64> [[TMP5]], i64 1
 ; CHECK-NEXT:    [[TMP13:%.*]] = udiv i64 [[TMP10]], [[TMP11]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = insertelement <2 x i64> [[TMP8]], i64 [[TMP13]], i64 1
 ; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE2]]
@@ -64,6 +67,8 @@ define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
 ; PARTIALRDX-NEXT:  [[ENTRY:.*:]]
 ; PARTIALRDX-NEXT:    br label %[[VECTOR_PH:.*]]
 ; PARTIALRDX:       [[VECTOR_PH]]:
+; PARTIALRDX-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[X]], i64 0
+; PARTIALRDX-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; PARTIALRDX-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; PARTIALRDX:       [[VECTOR_BODY]]:
 ; PARTIALRDX-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_UDIV_CONTINUE2:.*]] ]
@@ -71,11 +76,12 @@ define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
 ; PARTIALRDX-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[INDEX]]
 ; PARTIALRDX-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP0]], align 4
 ; PARTIALRDX-NEXT:    [[TMP1:%.*]] = icmp sgt <2 x i64> [[WIDE_LOAD]], zeroinitializer
+; PARTIALRDX-NEXT:    [[TMP16:%.*]] = add nsw <2 x i64> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
 ; PARTIALRDX-NEXT:    [[TMP2:%.*]] = extractelement <2 x i1> [[TMP1]], i64 0
 ; PARTIALRDX-NEXT:    br i1 [[TMP2]], label %[[PRED_UDIV_IF:.*]], label %[[PRED_UDIV_CONTINUE:.*]]
 ; PARTIALRDX:       [[PRED_UDIV_IF]]:
 ; PARTIALRDX-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 0
-; PARTIALRDX-NEXT:    [[TMP4:%.*]] = add nsw i64 [[TMP3]], [[X]]
+; PARTIALRDX-NEXT:    [[TMP4:%.*]] = extractelement <2 x i64> [[TMP16]], i64 0
 ; PARTIALRDX-NEXT:    [[TMP5:%.*]] = udiv i64 [[TMP3]], [[TMP4]]
 ; PARTIALRDX-NEXT:    [[TMP6:%.*]] = insertelement <2 x i64> poison, i64 [[TMP5]], i64 0
 ; PARTIALRDX-NEXT:    br label %[[PRED_UDIV_CONTINUE]]
@@ -85,7 +91,7 @@ define i64 @predicated_udiv_scalarized_operand(ptr %a, i64 %x) {
 ; PARTIALRDX-NEXT:    br i1 [[TMP8]], label %[[PRED_UDIV_IF1:.*]], label %[[PRED_UDIV_CONTINUE2]]
 ; PARTIALRDX:       [[PRED_UDIV_IF1]]:
 ; PARTIALRDX-NEXT:    [[TMP9:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 1
-; PARTIALRDX-NEXT:    [[TMP10:%.*]] = add nsw i64 [[TMP9]], [[X]]
+; PARTIALRDX-NEXT:    [[TMP10:%.*]] = extractelement <2 x i64> [[TMP16]], i64 1
 ; PARTIALRDX-NEXT:    [[TMP11:%.*]] = udiv i64 [[TMP9]], [[TMP10]]
 ; PARTIALRDX-NEXT:    [[TMP12:%.*]] = insertelement <2 x i64> [[TMP7]], i64 [[TMP11]], i64 1
 ; PARTIALRDX-NEXT:    br label %[[PRED_UDIV_CONTINUE2]]
@@ -129,5 +135,3 @@ for.end:
   %var7 = phi i64 [ %var6, %for.inc ]
   ret i64 %var7
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; COST: {{.*}}

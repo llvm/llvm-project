@@ -3743,6 +3743,9 @@ InstructionCost LoopVectorizationCostModel::computePredInstDiscount(
   while (!Worklist.empty()) {
     Instruction *I = Worklist.pop_back_val();
 
+    if (!CanBeScalarized(I))
+      continue;
+
     // If we've already analyzed the instruction, there's nothing to do.
     if (ScalarCosts.contains(I))
       continue;
@@ -3762,26 +3765,10 @@ InstructionCost LoopVectorizationCostModel::computePredInstDiscount(
     InstructionCost ScalarCost =
         VF.getFixedValue() * getInstructionCost(I, ElementCount::getFixed(1));
 
-    // Compute the scalarization overhead of the needed inserts/extracts.
-    if (isScalarWithPredication(I, VF)) {
-      ScalarCost += getScalarizationOverhead(I, VF);
-
-      // If this is an insert, additionally estimate cost of the PHI.
-      if (!I->getType()->isVoidTy() &&
-          (!isa<LoadInst>(I) || !TTI.supportsEfficientVectorElementLoadStore()))
-        ScalarCost += VF.getFixedValue() *
-                      TTI.getCFInstrCost(Instruction::PHI, Config.CostKind);
-    }
-
-    // Add the Instruction's operands that can be scalarized to the worklist.
-    for (Value *V : I->operands()) {
-      if (auto *J = dyn_cast<Instruction>(V)) {
-        assert(canVectorizeTy(J->getType()) &&
-               "Instruction has non-scalar type");
-        if (CanBeScalarized(J))
-          Worklist.push_back(J);
-      }
-    }
+    // Compute the scalarization overhead of the needed inserts/extracts, and
+    // push operands onto the Worklist.
+    ScalarCost += getScalarizationOverhead(I, VF);
+    append_range(Worklist, make_isa_range<Instruction>(I->operands()));
 
     // Scale the total scalar cost by block probability.
     ScalarCost /= getPredBlockCostDivisor(Config.CostKind, I->getParent());
@@ -4077,7 +4064,7 @@ LoopVectorizationCostModel::getScalarizationOverhead(Instruction *I,
   else if (isa<StoreInst>(I))
     VIC = TTI::VectorInstrContext::Store;
 
-  // Cost the needed insertelments.
+  // Cost the needed insertelments and the PHI.
   Type *RetTy = toVectorizedTy(I->getType(), VF);
   if (!RetTy->isVoidTy() &&
       (!isa<LoadInst>(I) || !TTI.supportsEfficientVectorElementLoadStore())) {
@@ -4086,6 +4073,8 @@ LoopVectorizationCostModel::getScalarizationOverhead(Instruction *I,
           cast<VectorType>(VectorTy), APInt::getAllOnes(VF.getFixedValue()),
           /*Insert=*/true, /*Extract=*/false, Config.CostKind,
           /*ForPoisonSrc=*/true, {}, VIC);
+      Cost += VF.getFixedValue() *
+              TTI.getCFInstrCost(Instruction::PHI, Config.CostKind);
     }
   }
 
@@ -4105,7 +4094,7 @@ LoopVectorizationCostModel::getScalarizationOverhead(Instruction *I,
   SmallPtrSet<Value *, 4> SeenOps;
   for (Value *Op : Ops) {
     if (needsExtract(Op, VF) && SeenOps.insert(Op).second) {
-      Type *OpTy = maybeVectorizeType(Op->getType(), VF);
+      Type *OpTy = toVectorizedTy(Op->getType(), VF);
       for (auto *VectorTy : getContainedTypes(OpTy))
         Cost += TTI.getScalarizationOverhead(
             cast<VectorType>(VectorTy), APInt::getAllOnes(VF.getFixedValue()),
