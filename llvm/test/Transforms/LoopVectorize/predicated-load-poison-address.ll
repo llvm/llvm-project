@@ -224,10 +224,70 @@ latch:
 exit:
   ret i64 %count.next
 }
+
+; The add is nsw, but it overflows on iterations the scalar loop does not
+; execute. The flag must be dropped, as for inbounds.
+define i64 @signed_overflow(ptr noalias dereferenceable(16) %p) {
+; CHECK-LABEL: define i64 @signed_overflow(
+; CHECK-SAME: ptr noalias dereferenceable(16) [[P:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x i64> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[PREDPHI:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 9223372036854775804
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 [[TMP1]], 9223372036854775804
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 [[TMP2]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP3]], align 1
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i64>
+; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i64> [[VEC_PHI]], [[TMP4]]
+; CHECK-NEXT:    [[PREDPHI]] = select <4 x i1> [[TMP0]], <4 x i64> [[TMP5]], <4 x i64> [[VEC_PHI]]
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
+; CHECK-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[TMP7:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[PREDPHI]])
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i64 [[TMP7]]
+;
+entry:
+  br label %header
+
+header:
+  %iv = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %count = phi i64 [ 0, %entry ], [ %count.next, %latch ]
+  %active = icmp ult i64 %iv, 4
+  br i1 %active, label %body, label %latch
+
+body:
+  %far = add nsw i64 %iv, 9223372036854775804
+  %offset = sub i64 %far, 9223372036854775804
+  %addr = getelementptr i8, ptr %p, i64 %offset
+  %v = load i8, ptr %addr, align 1
+  %z = zext i8 %v to i64
+  %updated = add i64 %count, %z
+  br label %latch
+
+latch:
+  %count.next = phi i64 [ %count, %header ], [ %updated, %body ]
+  %next = add nuw nsw i64 %iv, 1
+  %done = icmp eq i64 %next, 16
+  br i1 %done, label %exit, label %header
+
+exit:
+  ret i64 %count.next
+}
 ;.
 ; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
 ; CHECK: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
 ; CHECK: [[LOOP3]] = distinct !{[[LOOP3]], [[META1]], [[META2]]}
 ; CHECK: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
+; CHECK: [[LOOP5]] = distinct !{[[LOOP5]], [[META1]], [[META2]]}
 ;.
