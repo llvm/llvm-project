@@ -59,7 +59,8 @@ void configureACCAtomicConversionLegality(ConversionTarget &target);
 void populateACCAtomicPatterns(
     const LLVMTypeConverter &converter, RewritePatternSet &patterns,
     acc::OpenACCSupport &accSupport,
-    ACCAtomicLoadAddressCallback getLoadAddress = {});
+    ACCAtomicLoadAddressCallback getLoadAddress = {},
+    StringRef syncScope = {});
 
 /// Configure conversion legality for OpenACC data directives.
 void configureACCDataDirectiveConversionLegality(ConversionTarget &target);
