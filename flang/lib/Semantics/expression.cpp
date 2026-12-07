@@ -3106,7 +3106,11 @@ static bool CheckCompatibleArguments(
 static constexpr int cudaInfMatchingValue{common::numeric_limits<int>::max()};
 
 struct CudaMatchingDistance {
+  // One distance per present actual argument, in the dummy argument order of
+  // the specific, including the passed object (at the position of its dummy).
   std::vector<int> perArg;
+  // The position in perArg of the passed object's distance (a PASS binding).
+  std::optional<std::size_t> passedObjectIndex;
   bool isInfinite{false};
 };
 
@@ -3122,6 +3126,29 @@ static int CompareCudaMatchingDistance(
   }
   if (x.isInfinite) {
     return 0;
+  }
+  if (x.passedObjectIndex.has_value() != y.passedObjectIndex.has_value()) {
+    // A PASS and a NOPASS candidate: the list of the PASS candidate has one
+    // more distance, that of the passed object. Compare the lists as they are,
+    // element by element. When the NOPASS list is a prefix of the PASS list,
+    // the last distance of the PASS list decides: if it is 0 the lists are
+    // equal, otherwise the NOPASS candidate is preferred.
+    // FIXME: the passed object shifts the positions of the dummy arguments of
+    // a PASS candidate, so this compares the distances of different arguments.
+    // Go back to comparing the sum of the distances, or compare
+    // lexicographically in the order of the actual arguments. With three or
+    // more candidates the result can also depend on the order of the specifics.
+    const CudaMatchingDistance &pass{x.passedObjectIndex ? x : y};
+    const CudaMatchingDistance &nopass{x.passedObjectIndex ? y : x};
+    int passResult{0}; // -1: PASS is better, 1: NOPASS is better
+    auto [passIter, nopassIter]{std::mismatch(pass.perArg.begin(),
+        pass.perArg.end(), nopass.perArg.begin(), nopass.perArg.end())};
+    if (nopassIter != nopass.perArg.end()) {
+      passResult = *passIter < *nopassIter ? -1 : 1;
+    } else if (pass.perArg.back() != 0) {
+      passResult = 1;
+    }
+    return x.passedObjectIndex ? passResult : -passResult;
   }
   CHECK(x.perArg.size() == y.perArg.size());
   if (std::lexicographical_compare(
@@ -3342,6 +3369,9 @@ static CudaMatchingDistance ComputeCudaMatchingDistance(
     if (d == cudaInfMatchingValue) {
       distance.isInfinite = true;
       return distance;
+    }
+    if (actual->isPassedObject()) {
+      distance.passedObjectIndex = distance.perArg.size();
     }
     distance.perArg.push_back(d);
   }
