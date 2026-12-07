@@ -22,7 +22,12 @@
 namespace mlir {
 class RewritePatternSet;
 
+namespace scf {
+class ForOp;
+} // namespace scf
+
 namespace xegpu {
+class LoadNdOp;
 
 /// Options to control the XeGPU unrolling. Its main purpose is to
 /// provide a way to customize the native shape of the operation.
@@ -119,6 +124,11 @@ void runContiguityAnalysis(Operation *root);
 ///   to re-assemble the slices into the original shape.
 void populateXeGPUUnrollPatterns(RewritePatternSet &patterns,
                                  const UnrollOptions &options);
+
+/// Checks whether the workgroup-level `load` is eligible for
+/// `xegpu-insert-prefetch` in the direct body of `forOp`. Requires a known Xe
+/// target and subgroup count. Does not inspect tuning attributes or trip counts.
+bool canPrefetchAhead(scf::ForOp forOp, LoadNdOp load);
 
 } // namespace xegpu
 } // namespace mlir

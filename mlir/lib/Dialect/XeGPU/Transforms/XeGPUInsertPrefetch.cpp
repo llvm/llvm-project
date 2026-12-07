@@ -19,6 +19,7 @@
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h"
+#include "mlir/Dialect/XeGPU/Transforms/Transforms.h"
 #include "mlir/Dialect/XeGPU/Transforms/XeGPULayoutImpl.h"
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
 #include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
@@ -44,12 +45,38 @@ using namespace mlir;
 
 static constexpr llvm::StringLiteral kPrefetchDistanceAttr =
     "xegpu.prefetch_distance";
+static constexpr llvm::StringLiteral kPrefetchPlacementAttr =
+    "xegpu.prefetch_placement";
 
-/// Returns the prefetch distance attached to `op`, if any.
-static std::optional<int64_t> getPrefetchDistance(Operation *op) {
-  if (auto attr = op->getAttrOfType<IntegerAttr>(kPrefetchDistanceAttr))
-    return attr.getInt();
-  return std::nullopt;
+enum class Placement { BeforeLoad, LoopTop };
+
+struct PrefetchOptions {
+  int64_t distance = 0;
+  Placement placement = Placement::BeforeLoad;
+};
+
+static FailureOr<PrefetchOptions>
+consumePrefetchOptions(Operation *op, PrefetchOptions options = {}) {
+  if (Attribute attr = op->getAttr(kPrefetchDistanceAttr)) {
+    auto distance = dyn_cast<IntegerAttr>(attr);
+    if (!distance || !distance.getType().isSignlessInteger(64))
+      return op->emitError() << "expected " << kPrefetchDistanceAttr
+                             << " to be an i64";
+    options.distance = distance.getInt();
+  }
+  if (Attribute attr = op->getAttr(kPrefetchPlacementAttr)) {
+    auto placement = dyn_cast<StringAttr>(attr);
+    if (placement && placement.getValue() == "loop_top")
+      options.placement = Placement::LoopTop;
+    else if (placement && placement.getValue() == "before_load")
+      options.placement = Placement::BeforeLoad;
+    else
+      return op->emitError() << "expected " << kPrefetchPlacementAttr
+                             << " to be \"before_load\" or \"loop_top\"";
+  }
+  op->removeAttr(kPrefetchDistanceAttr);
+  op->removeAttr(kPrefetchPlacementAttr);
+  return options;
 }
 
 /// Secondary induction variables of `forOp`: iter_args whose yielded value is
@@ -61,6 +88,8 @@ static DenseMap<Value, Value> findSecondaryIVs(scf::ForOp forOp,
   auto yield = cast<scf::YieldOp>(forOp.getBody()->getTerminator());
   for (auto [arg, yielded] :
        llvm::zip_equal(forOp.getRegionIterArgs(), yield.getOperands())) {
+    if (!arg.getType().isIntOrIndex())
+      continue;
     auto add = yielded.getDefiningOp<arith::AddIOp>();
     if (!add)
       continue;
@@ -82,6 +111,7 @@ struct PrefetchCandidate {
   xegpu::LoadNdOp load;
   xegpu::CreateNdDescOp desc;
   int64_t distance;
+  Placement placement;
   /// Loop-body ops computing the dynamic offsets, in topological order.
   SetVector<Operation *> slice;
   /// Induction variables (primary or secondary) the offsets depend on.
@@ -89,28 +119,20 @@ struct PrefetchCandidate {
 };
 } // namespace
 
-/// Returns false if the target is known and its 2D block prefetch cannot
-/// cover the tile read by `load`, e.g. a tile narrower than the minimum block
-/// width. Uses the same layout selection as layout propagation, so a prefetch
-/// is only inserted when propagation will be able to give it a layout.
+/// Checks whether the target can assign a workgroup prefetch layout.
 static bool isPrefetchable(xegpu::LoadNdOp load) {
-  std::optional<std::string> chip = xegpu::getChipStr(load);
-  const xegpu::uArch::uArch *uArch =
-      chip ? xegpu::uArch::getUArch(*chip) : nullptr;
-  if (!uArch)
-    return true;
-  xegpu::TensorDescType tdescTy = load.getTensorDescType().dropLayouts();
-  // The block shape alone, independent of how the tile is split.
-  if (!xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind::InstData, tdescTy,
-                                          /*numSg=*/0, uArch))
+  xegpu::TensorDescType tdescTy = load.getTensorDescType();
+  if (tdescTy.getRank() < 2)
     return false;
-  // The subgroup count comes from known_block_size, as in layout propagation.
+  const xegpu::uArch::uArch *uArch =
+      xegpu::uArch::getUArch(xegpu::getChipStr(load).value_or(""));
+  if (!uArch)
+    return false;
   FailureOr<int64_t> numSg =
       xegpu::getNumSubgroupsFromBlockSize(load, uArch->getSubgroupSize());
-  if (failed(numSg))
-    return true;
-  return xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind::Subgroup,
-                                            tdescTy, *numSg, uArch) != nullptr;
+  return succeeded(numSg) &&
+         xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind::Subgroup,
+                                          tdescTy.dropLayouts(), *numSg, uArch);
 }
 
 /// Checks whether the offsets of `load` can be recomputed for an arbitrary
@@ -186,24 +208,26 @@ static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
   return true;
 }
 
+bool xegpu::canPrefetchAhead(scf::ForOp forOp, xegpu::LoadNdOp load) {
+  if (load->getBlock() != forOp.getBody())
+    return false;
+  DominanceInfo dom;
+  PrefetchCandidate cand;
+  return analyzeLoad(forOp, load, findSecondaryIVs(forOp, dom), dom, cand);
+}
+
 /// Returns `base + k * inc`. Folds to a single constant when `base` and `inc`
 /// are constants.
 static Value advance(OpBuilder &b, Location loc, Value base, Value inc,
                      int64_t k) {
   if (k == 0)
     return base;
-  Type ty = base.getType();
-  std::optional<int64_t> cBase = getConstantIntValue(base);
-  std::optional<int64_t> cInc = getConstantIntValue(inc);
-  auto makeConst = [&](int64_t v) -> Value {
-    return arith::ConstantOp::create(b, loc, ty, b.getIntegerAttr(ty, v));
-  };
-  if (cBase && cInc)
-    return makeConst(*cBase + k * *cInc);
-  Value scaled = cInc     ? makeConst(k * *cInc)
-                 : k == 1 ? inc
-                          : arith::MulIOp::create(b, loc, makeConst(k), inc);
-  return arith::AddIOp::create(b, loc, base, scaled);
+  if (k != 1) {
+    Value factor = arith::ConstantOp::create(
+        b, loc, b.getIntegerAttr(inc.getType(), k));
+    inc = b.createOrFold<arith::MulIOp>(loc, inc, factor);
+  }
+  return b.createOrFold<arith::AddIOp>(loc, base, inc);
 }
 
 namespace {
@@ -255,28 +279,30 @@ static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
                               cached, cached, cached, /*layout=*/nullptr);
 }
 
-static void insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
-  std::optional<int64_t> loopDistance = getPrefetchDistance(forOp);
-  forOp->removeAttr(kPrefetchDistanceAttr);
+static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
+  FailureOr<PrefetchOptions> loopOptions = consumePrefetchOptions(forOp);
+  if (failed(loopOptions))
+    return failure();
 
   DenseMap<Value, Value> secondaryIVs = findSecondaryIVs(forOp, dom);
 
   SmallVector<PrefetchCandidate> candidates;
   for (auto load : forOp.getBody()->getOps<xegpu::LoadNdOp>()) {
-    std::optional<int64_t> distance = getPrefetchDistance(load);
-    load->removeAttr(kPrefetchDistanceAttr);
-    if (!distance)
-      distance = loopDistance;
-    if (!distance || *distance <= 0)
+    FailureOr<PrefetchOptions> options = consumePrefetchOptions(load, *loopOptions);
+    if (failed(options))
+      return failure();
+    if (options->distance <= 0)
       continue;
     PrefetchCandidate cand;
     if (!analyzeLoad(forOp, load, secondaryIVs, dom, cand))
       continue;
-    cand.distance = *distance;
+    cand.distance = options->distance;
+    cand.placement = options->placement;
     candidates.push_back(std::move(cand));
   }
-  if (candidates.empty())
-    return;
+  std::optional<APInt> tripCount = forOp.getStaticTripCount();
+  if (candidates.empty() || (tripCount && tripCount->isZero()))
+    return success();
 
   Location loc = forOp.getLoc();
   OpBuilder b(forOp);
@@ -311,27 +337,62 @@ static void insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
   int64_t maxDistance = 0;
   for (PrefetchCandidate &cand : candidates)
     maxDistance = std::max(maxDistance, cand.distance);
-  if (std::optional<APInt> tripCount = forOp.getStaticTripCount())
-    maxDistance = std::min<uint64_t>(maxDistance, tripCount->getZExtValue());
+  if (tripCount)
+    maxDistance = tripCount->getLimitedValue(maxDistance);
+  // Once the loop is known to enter, ub - lb is the exact unsigned
+  // distance even for signed IVs. Advance the guard using the remaining
+  // distance, not a potentially wrapped future IV. Once false, it stays false.
+  // A guarded prologue adds one branch per unrolled iteration.
+  Value executes, remaining;
+  if (!tripCount && !forOp->getParentOfType<LoopLikeOpInterface>())
+    executes = arith::CmpIOp::create(
+        b, loc,
+        forOp.getUnsignedCmp() ? arith::CmpIPredicate::ult
+                               : arith::CmpIPredicate::slt,
+        forOp.getLowerBound(), forOp.getUpperBound());
   for (int64_t j = 0; j < maxDistance; ++j) {
+    OpBuilder::InsertionGuard guard(b);
     IterationValues iteration(b, loc, entryValues, incs, j);
+    if (executes) {
+      if (j != 0) {
+        remaining = arith::SubIOp::create(
+            b, loc, j == 1 ? forOp.getUpperBound() : remaining,
+            j == 1 ? forOp.getLowerBound() : forOp.getStep());
+        Value next = arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult,
+                                         forOp.getStep(), remaining);
+        executes = arith::AndIOp::create(b, loc, executes, next);
+      }
+      auto ifOp = scf::IfOp::create(b, loc, executes,
+                                    /*withElseRegion=*/false);
+      b.setInsertionPoint(ifOp.thenBlock()->getTerminator());
+    }
     for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs))
       if (j < cand.distance)
         emitPrefetch(b, cand, desc, iteration);
   }
 
-  // Steady state: iteration `iv + distance`, right before the load. Loads are
-  // visited in program order, so values materialized for one load dominate
-  // the later loads that reuse them.
+  // Steady state: iteration `iv + distance`, at the start of the body or right
+  // before the load. Loop-top prefetches are emitted first and loads are
+  // visited in program order, so materialized values dominate later reuses.
+  // With a static trip count, a distance that reaches past the last iteration
+  // in every iteration needs no in-loop prefetch.
   DenseMap<int64_t, std::unique_ptr<IterationValues>> ahead;
-  for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs)) {
-    b.setInsertionPoint(cand.load);
-    auto &iteration = ahead[cand.distance];
-    if (!iteration)
-      iteration = std::make_unique<IterationValues>(b, loc, bodyValues, incs,
-                                                    cand.distance);
-    emitPrefetch(b, cand, desc, *iteration);
+  b.setInsertionPointToStart(forOp.getBody());
+  for (Placement placement : {Placement::LoopTop, Placement::BeforeLoad}) {
+    for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs)) {
+      if (cand.placement != placement ||
+          (tripCount && tripCount->ule(cand.distance)))
+        continue;
+      if (placement == Placement::BeforeLoad)
+        b.setInsertionPoint(cand.load);
+      auto &iteration = ahead[cand.distance];
+      if (!iteration)
+        iteration = std::make_unique<IterationValues>(b, loc, bodyValues,
+                                                      incs, cand.distance);
+      emitPrefetch(b, cand, desc, *iteration);
+    }
   }
+  return success();
 }
 
 namespace {
@@ -339,16 +400,20 @@ struct XeGPUInsertPrefetchPass final
     : public xegpu::impl::XeGPUInsertPrefetchBase<XeGPUInsertPrefetchPass> {
   void runOnOperation() override {
     SmallVector<scf::ForOp> loops;
+    auto annotated = [](Operation *op) {
+      return op->hasAttr(kPrefetchDistanceAttr) ||
+             op->hasAttr(kPrefetchPlacementAttr);
+    };
     getOperation()->walk([&](scf::ForOp forOp) {
-      if (forOp->hasAttr(kPrefetchDistanceAttr) ||
-          llvm::any_of(
-              forOp.getBody()->getOps<xegpu::LoadNdOp>(),
-              [](auto load) { return load->hasAttr(kPrefetchDistanceAttr); }))
+      if (annotated(forOp) ||
+          llvm::any_of(forOp.getBody()->getOps<xegpu::LoadNdOp>(),
+                       [&](auto load) { return annotated(load); }))
         loops.push_back(forOp);
     });
     DominanceInfo dom(getOperation());
     for (scf::ForOp forOp : loops)
-      insertPrefetches(forOp, dom);
+      if (failed(insertPrefetches(forOp, dom)))
+        return signalPassFailure();
   }
 };
 } // namespace

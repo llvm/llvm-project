@@ -112,22 +112,31 @@ def XeGPUInsertPrefetch : Pass<"xegpu-insert-prefetch"> {
       - a prologue before the loop prefetching iterations 0 .. N-1, and
       - a prefetch right before the load for iteration `%iv + N * %s`.
     With a static trip count below N, the prologue only prefetches the
-    iterations the loop executes.
+    iterations the loop executes, and a load whose distance is not below the
+    trip count gets no in-loop prefetch. Without a static trip count, each
+    prologue prefetch is guarded by an overflow-safe check that its iteration
+    executes, unless the loop is nested in another loop.
+
+    The discardable string attribute `xegpu.prefetch_placement`, on the loop
+    or overriding it per load, selects where the in-loop prefetch goes:
+    `"before_load"` (the default) or `"loop_top"`, the start of the loop body.
 
     Load offsets may be computed from the induction variable, from loop
-    invariant values, and from secondary induction variables: iter_args whose
+    invariant values, and from scalar integer or index iter_args whose
     yielded value is `iter_arg + invariant`. Loads with any other offset
     dependence are left alone.
 
     The inserted `prefetch_nd` ops use a fresh `create_nd_tdesc` and carry no
     layout. Layout propagation assigns them a cooperative layout that splits
     the tile across all subgroups. The pass is meant to run at workgroup level,
-    before layout propagation. It removes the `xegpu.prefetch_distance`
-    attributes it consumes.
+    before layout propagation. It skips loads whose descriptors have rank
+    below two or whose prefetch layout cannot be determined from the Xe target
+    and kernel `known_block_size`. It removes the `xegpu.prefetch_distance`
+    and `xegpu.prefetch_placement` attributes it consumes.
 
-    The last N iterations prefetch past the loop's upper bound. No guard is
-    emitted: block prefetches outside the tensor descriptor's shape are
-    dropped by hardware.
+    In-loop prefetches are not guarded, so the last N iterations prefetch past
+    the loop's upper bound. Block prefetches outside the tensor descriptor's
+    shape are dropped by hardware.
   }];
   let dependentDialects = ["arith::ArithDialect"];
 }
