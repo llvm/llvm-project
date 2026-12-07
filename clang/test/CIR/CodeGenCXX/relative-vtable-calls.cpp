@@ -115,7 +115,7 @@ const std::type_info &t(B *b) { return typeid(*b); }
 // LLVM:         load i32, ptr [[PTR]]
 // CIR-LABEL: cir.func {{.*}}@_Z4mostP1B(
 // CIR:         %[[VPTR:.*]] = cir.load {{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr
-// CIR:         cir.vtable.get_offset %[[VPTR]][-2] : !cir.vptr -> !s64i
+// CIR:         cir.vtable.get_offset inbounds %[[VPTR]][-2] : !cir.vptr -> !s64i
 void *most(B *b) { return dynamic_cast<void *>(b); }
 
 // LLVM-LABEL: define {{.*}} @_Z2dcP1B(

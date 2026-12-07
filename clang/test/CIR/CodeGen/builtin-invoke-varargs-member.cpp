@@ -22,6 +22,6 @@ void test() {
 // CIR-DAG: !cir.func<(!cir.ptr<!void>, !s32i, ...) -> !s32i>
 // CIR: cir.call %{{.*}}(%{{.*}}, %{{.*}}) : (!cir.ptr<!cir.func<(!cir.ptr<!void>, !s32i, ...) -> !s32i>>, !cir.ptr<!void> {{.*}}, !s32i {{.*}}) -> (!s32i
 
-// LLVM: call noundef i32 (ptr, i32, ...) %{{.*}}(ptr noundef %{{.*}}, i32 noundef 1)
+// LLVM: call noundef i32 (ptr, i32, ...) %{{.*}}(ptr noundef nonnull align 1 dereferenceable(1) %{{.*}}, i32 noundef 1)
 
 // OGCG: call noundef i32 (ptr, i32, ...) %{{.*}}(ptr noundef{{.*}} %{{.*}}, i32 noundef 1)
