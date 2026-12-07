@@ -3667,8 +3667,9 @@ static void lowerSubDwordLoadVGPR(LegalizerHelper &Helper, GAnyLoad &Ld) {
   Ld.eraseFromParent();
 }
 
-// Lower a naturally aligned 8- or 16-bit store on AMDGPUAS::VGPR: read the
-// dword containing it, insert the bits and write the dword back.
+// Lower a naturally aligned 8- or 16-bit store on AMDGPUAS::VGPR to one
+// G_AMDGPU_REG_STORE_BITS, which reads the dword containing it and writes it
+// back, so that a divergent index puts the whole of it in one waterfall loop.
 static void lowerSubDwordStoreVGPR(LegalizerHelper &Helper, GStore &St) {
   MachineIRBuilder &B = Helper.MIRBuilder;
   MachineFunction &MF = B.getMF();
@@ -3683,26 +3684,20 @@ static void lowerSubDwordStoreVGPR(LegalizerHelper &Helper, GStore &St) {
          "only scalar truncating stores are formed");
 
   const SubDwordPosition Pos = getSubDwordPosition(Helper, St);
-  MachineMemOperand *LoadMMO = AMDGPU::getVGPRDwordMemOperand(
-      MF, (MMO.getFlags() & ~MachineMemOperand::MOStore) |
-              MachineMemOperand::MOLoad);
-  auto Dword = B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {I32}, {Pos.Index})
-                   .addMemOperand(LoadMMO);
 
   // The value is shifted into place under a mask of its bits. Selection folds
   // the mask of a variable shift amount away.
   if (ValTy != IntTy)
     Value = B.buildBitcast(IntTy, Value).getReg(0);
   Value = B.buildAnyExtOrTrunc(I32, Value).getReg(0);
+  auto ShiftedValue = B.buildShl(I32, Value, Pos.BitOffset);
   auto ValueMask = B.buildConstant(I32, maskTrailingOnes<uint32_t>(MemSize));
   auto Mask = B.buildShl(I32, ValueMask, Pos.BitOffset);
-  auto NewBits = B.buildAnd(I32, B.buildShl(I32, Value, Pos.BitOffset), Mask);
-  auto OldBits = B.buildAnd(I32, Dword, B.buildNot(I32, Mask));
-  auto NewDword = B.buildOr(I32, NewBits, OldBits);
-  MachineMemOperand *StoreMMO =
-      AMDGPU::getVGPRDwordMemOperand(MF, MMO.getFlags());
-  B.buildInstr(AMDGPU::G_AMDGPU_REG_STORE, {}, {NewDword, Pos.Index})
-      .addMemOperand(StoreMMO);
+  MachineMemOperand *DwordMMO = AMDGPU::getVGPRDwordMemOperand(
+      MF, MMO.getFlags() | MachineMemOperand::MOLoad);
+  B.buildInstr(AMDGPU::G_AMDGPU_REG_STORE_BITS, {},
+               {ShiftedValue, Pos.Index, Mask})
+      .addMemOperand(DwordMMO);
   St.eraseFromParent();
 }
 

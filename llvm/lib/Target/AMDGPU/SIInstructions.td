@@ -1105,11 +1105,12 @@ foreach rc = [VGPR_32, VReg_64, VReg_96, VReg_128, VReg_160, VReg_192,
 
 // A store of the bits of $data that $mask selects into a dword, which reads the
 // dword and writes it back. It is one node through SelectionDAG, which takes
-// stores to different bytes to be independent, and one access for
-// SIFixSGPRCopies, so that a divergent index puts the whole of it in one
-// waterfall loop. The custom inserter then expands it into the whole-dword
-// load and store of the same form and a V_BFI. Their memory operands name no IR
-// value, so later passes keep them in order with other accesses.
+// stores to different bytes to be independent, and one access where a
+// divergent index is waterfalled (SIFixSGPRCopies, or register bank
+// legalization for GlobalISel), so that the whole of it is in one loop. The
+// custom inserter then expands it into the whole-dword load and store of the
+// same form and a V_BFI. Their memory operands name no IR value, so later
+// passes keep them in order with other accesses.
 let UseNamedOperandTable = 1, hasSideEffects = 0, mayLoad = 1, mayStore = 1,
     Uses = [M0, EXEC], usesCustomInserter = 1, VGPRAsMem = 1 in {
   def V_STORE_IDX_BITS
@@ -4951,6 +4952,14 @@ def G_AMDGPU_REG_LOAD : AMDGPUGenericInstruction {
   let InOperandList = (ins type1:$dword_index);
   let hasSideEffects = 0;
   let mayLoad = 1;
+}
+
+def G_AMDGPU_REG_STORE_BITS : AMDGPUGenericInstruction {
+  let OutOperandList = (outs);
+  let InOperandList = (ins type0:$data, type0:$dword_index, type0:$mask);
+  let hasSideEffects = 0;
+  let mayLoad = 1;
+  let mayStore = 1;
 }
 
 def G_AMDGPU_REG_STORE : AMDGPUGenericInstruction {

@@ -13581,7 +13581,7 @@ static SDValue lowerSubDwordLoadVGPR(LoadSDNode *Load,
       {Load->getChain(), Pos.Index}, MVT::i32, MMO);
   SDValue Bits = DAG.getNode(ISD::SRL, DL, MVT::i32, Dword, Pos.BitOffset);
   SDValue Value = getSubDwordLoadValue(DCI, Load, Bits);
-  return DCI.CombineTo(Load, Value, Dword.getValue(1));
+  return DAG.getMergeValues({Value, Dword.getValue(1)}, DL);
 }
 
 // Lower a naturally aligned 8- or 16-bit VGPR ("as memory") store to one
@@ -13677,8 +13677,8 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
     Value = getLoadExtOrTrunc(DAG, Load->getExtensionType(),
                               DAG.getBitcast(MemVT, Value), DL,
                               Load->getValueType(0));
-    return DCI.CombineTo(Load, Value,
-                         InOrder ? Chain : DAG.getTokenFactor(DL, Chains));
+    SDValue LoadChain = InOrder ? Chain : DAG.getTokenFactor(DL, Chains);
+    return DAG.getMergeValues({Value, LoadChain}, DL);
   }
 
   auto *Store = cast<StoreSDNode>(MemOp);
@@ -13764,7 +13764,7 @@ static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp,
     Value = DAG.getZExtOrTrunc(Wide, DL, VT);
     break;
   }
-  return DCI.CombineTo(Load, Value, Wide.getValue(1));
+  return DAG.getMergeValues({Value, Wide.getValue(1)}, DL);
 }
 
 // Lower a VGPR ("as memory") load or store to REG_LOAD / REG_STORE nodes

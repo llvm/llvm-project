@@ -119,12 +119,12 @@ define void @store_f16(ptr addrspace(13) inreg %p, half %v) {
 ; GFX7-GISEL-LABEL: store_f16:
 ; GFX7-GISEL:       ; %bb.0:
 ; GFX7-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX7-GISEL-NEXT:    s_lshr_b32 m0, s16, 2
 ; GFX7-GISEL-NEXT:    s_lshl_b32 s4, s16, 3
-; GFX7-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
-; GFX7-GISEL-NEXT:    s_lshl_b32 s5, 0xffff, s4
+; GFX7-GISEL-NEXT:    s_lshr_b32 m0, s16, 2
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s4, v0
-; GFX7-GISEL-NEXT:    v_bfi_b32 v0, s5, v0, v1
+; GFX7-GISEL-NEXT:    s_lshl_b32 s4, 0xffff, s4
+; GFX7-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
+; GFX7-GISEL-NEXT:    v_bfi_b32 v0, s4, v0, v1
 ; GFX7-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
   store half %v, ptr addrspace(13) %p
@@ -156,21 +156,21 @@ define void @store_bf16_align1(ptr addrspace(13) inreg %p, bfloat %v) {
 ; GFX7-GISEL-LABEL: store_bf16_align1:
 ; GFX7-GISEL:       ; %bb.0:
 ; GFX7-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX7-GISEL-NEXT:    s_lshr_b32 m0, s16, 2
 ; GFX7-GISEL-NEXT:    s_lshl_b32 s5, s16, 3
 ; GFX7-GISEL-NEXT:    v_bfe_u32 v1, v0, 8, 8
-; GFX7-GISEL-NEXT:    v_movrels_b32_e32 v2, v0
-; GFX7-GISEL-NEXT:    s_lshl_b32 s6, 0xff, s5
+; GFX7-GISEL-NEXT:    s_lshr_b32 m0, s16, 2
 ; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s5, v0
+; GFX7-GISEL-NEXT:    s_lshl_b32 s5, 0xff, s5
+; GFX7-GISEL-NEXT:    v_movrels_b32_e32 v2, v0
 ; GFX7-GISEL-NEXT:    s_add_u32 s4, s16, 1
-; GFX7-GISEL-NEXT:    v_bfi_b32 v0, s6, v0, v2
+; GFX7-GISEL-NEXT:    v_bfi_b32 v0, s5, v0, v2
 ; GFX7-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX7-GISEL-NEXT:    s_lshr_b32 m0, s4, 2
 ; GFX7-GISEL-NEXT:    s_lshl_b32 s4, s4, 3
-; GFX7-GISEL-NEXT:    v_movrels_b32_e32 v0, v0
-; GFX7-GISEL-NEXT:    s_lshl_b32 s5, 0xff, s4
-; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v1, s4, v1
-; GFX7-GISEL-NEXT:    v_bfi_b32 v0, s5, v1, v0
+; GFX7-GISEL-NEXT:    v_lshlrev_b32_e32 v0, s4, v1
+; GFX7-GISEL-NEXT:    s_lshl_b32 s4, 0xff, s4
+; GFX7-GISEL-NEXT:    v_movrels_b32_e32 v1, v0
+; GFX7-GISEL-NEXT:    v_bfi_b32 v0, s4, v0, v1
 ; GFX7-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX7-GISEL-NEXT:    s_setpc_b64 s[30:31]
   store bfloat %v, ptr addrspace(13) %p, align 1
