@@ -6582,6 +6582,48 @@ void CreateDefaultMapInfos(llvm::OpenMPIRBuilder &OmpBuilder,
 }
 } // namespace
 
+TEST_F(OpenMPIRBuilderTest, WriteTeamsForKernel) {
+  struct TeamBounds {
+    int32_t Lower;
+    int32_t Upper;
+    StringRef NumTeams;
+    StringRef AMDGPUUpper;
+    StringRef NVPTXUpper;
+  };
+  const TeamBounds Cases[] = {
+      {2, 2, "2", "2,1,1", "2"},
+      {0, 0, "", "", ""},
+      {3, 0, "", "", ""},
+      {4, 5, "", "5,1,1", "5"},
+  };
+
+  for (const Triple &T :
+       {Triple("amdgcn-amd-amdhsa"), Triple("nvptx64-nvidia-cuda"),
+        Triple("spirv64-intel")}) {
+    SCOPED_TRACE(T.str());
+    for (const TeamBounds &Case : Cases) {
+      SCOPED_TRACE(testing::Message() << Case.Lower << ":" << Case.Upper);
+      Function *Kernel = Function::Create(
+          F->getFunctionType(), Function::ExternalLinkage, "kernel", M.get());
+      OpenMPIRBuilder::writeTeamsForKernel(T, *Kernel, Case.Lower, Case.Upper);
+
+      auto CheckAttr = [&](StringRef Name, StringRef Expected) {
+        if (!Expected.empty()) {
+          ASSERT_TRUE(Kernel->hasFnAttribute(Name));
+          EXPECT_EQ(Kernel->getFnAttribute(Name).getValueAsString(), Expected);
+        } else {
+          EXPECT_FALSE(Kernel->hasFnAttribute(Name));
+        }
+      };
+      CheckAttr("omp_target_num_teams", Case.NumTeams);
+      CheckAttr("amdgpu-max-num-workgroups",
+                T.isAMDGPU() ? Case.AMDGPUUpper : StringRef());
+      CheckAttr("nvvm.maxclusterrank",
+                T.isNVPTX() ? Case.NVPTXUpper : StringRef());
+    }
+  }
+}
+
 TEST_F(OpenMPIRBuilderTest, TargetRegion) {
   using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
   OpenMPIRBuilder OMPBuilder(*M);
