@@ -677,8 +677,7 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
         return isa<FixedVectorType>(Ty) && NestedMM && NestedMM->isSigned();
       };
 
-      if (!CanPossiblyEvaluateOperand(Op0) ||
-          !CanPossiblyEvaluateOperand(Op1))
+      if (!CanPossiblyEvaluateOperand(Op0) || !CanPossiblyEvaluateOperand(Op1))
         break;
     } else {
       APInt Mask =
