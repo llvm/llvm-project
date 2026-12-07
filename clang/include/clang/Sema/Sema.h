@@ -15576,6 +15576,7 @@ public:
   bool checkArrayTooLarge(QualType ElementType, const llvm::APSInt &NumElements,
                           SourceLocation Loc,
                           SourceRange Range = SourceRange());
+  static bool isPackedBitIntVectorTooLarge(QualType EltTy, uint64_t NumElts);
   QualType BuildVectorType(QualType T, Expr *VecSize, SourceLocation AttrLoc);
 
   /// Build an ext-vector type.

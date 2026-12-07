@@ -545,6 +545,24 @@ bool Type::isPackedVectorBoolType(const ASTContext &ctx) const {
   return isExtVectorBoolType();
 }
 
+bool Type::isPackedBitIntVectorType() const {
+  if (const auto *VT = getAs<VectorType>())
+    if (const auto *BIT = VT->getElementType()->getAs<BitIntType>())
+      return !llvm::isPowerOf2_32(BIT->getNumBits()) || BIT->getNumBits() < 8;
+  return false;
+}
+
+unsigned Type::getPackedVectorElementBits(const ASTContext &Ctx) const {
+  if (isPackedVectorBoolType(Ctx))
+    return 1;
+  if (isPackedBitIntVectorType())
+    return castAs<VectorType>()
+        ->getElementType()
+        ->castAs<BitIntType>()
+        ->getNumBits();
+  return 0;
+}
+
 BitIntType::BitIntType(bool IsUnsigned, unsigned NumBits)
     : Type(BitInt, QualType{}, TypeDependence::None), IsUnsigned(IsUnsigned),
       NumBits(NumBits) {}

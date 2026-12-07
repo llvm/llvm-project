@@ -150,8 +150,12 @@ ABIArgInfo WebAssemblyABIInfo::classifyArgumentType(QualType Ty) const {
     // Lower single-element structs to just pass a regular value. TODO: We
     // could do reasonable-size multiple-element structs too, using getExpand(),
     // though watch out for things like bitfields.
-    if (const Type *SeltTy = isSingleElementRecord(Ty, getContext()))
-      return ABIArgInfo::getDirect(CGT.ConvertType(QualType(SeltTy, 0)));
+    if (const Type *SeltTy = isSingleElementRecord(Ty, getContext())) {
+      QualType SeltQT(SeltTy, 0);
+      return ABIArgInfo::getDirect(SeltTy->isPackedBitIntVectorType()
+                                       ? CGT.ConvertTypeForMem(SeltQT)
+                                       : CGT.ConvertType(SeltQT));
+    }
     // For the experimental multivalue ABI, fully expand all other aggregates
     if (Kind == WebAssemblyABIKind::ExperimentalMV) {
       if (Ty->getAs<ComplexType>())
@@ -186,8 +190,12 @@ ABIArgInfo WebAssemblyABIInfo::classifyReturnType(QualType RetTy) const {
       // Lower single-element structs to just return a regular value. TODO: We
       // could do reasonable-size multiple-element structs too, using
       // ABIArgInfo::getDirect().
-      if (const Type *SeltTy = isSingleElementRecord(RetTy, getContext()))
-        return ABIArgInfo::getDirect(CGT.ConvertType(QualType(SeltTy, 0)));
+      if (const Type *SeltTy = isSingleElementRecord(RetTy, getContext())) {
+        QualType SeltQT(SeltTy, 0);
+        return ABIArgInfo::getDirect(SeltTy->isPackedBitIntVectorType()
+                                         ? CGT.ConvertTypeForMem(SeltQT)
+                                         : CGT.ConvertType(SeltQT));
+      }
       // For the experimental multivalue ABI, return all other aggregates
       if (Kind == WebAssemblyABIKind::ExperimentalMV)
         return ABIArgInfo::getDirect();
