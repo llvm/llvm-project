@@ -2140,6 +2140,36 @@ TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithFlaggedOperand) {
   });
 }
 
+// The simplified compare of a umin with one of its operands has no samesign,
+// as the other operands need not have the same sign as the compared operand.
+TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinDropsSameSign) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @foo(i32 %x, i32 %y) { "
+                          "  ret void "
+                          "} ",
+                          Err, C);
+
+  ASSERT_TRUE(M && "Could not parse module?");
+  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *X = SE.getSCEV(getArgByName(F, "x"));
+    const SCEV *Y = SE.getSCEV(getArgByName(F, "y"));
+    const SCEV *UMin = SE.getUMinExpr(X, Y);
+    ASSERT_TRUE(isa<SCEVUMinExpr>(UMin));
+
+    CmpPredicate Pred(ICmpInst::ICMP_ULT, /*HasSameSign=*/true);
+    SCEVUse LHS = UMin, RHS = Y;
+    EXPECT_TRUE(SE.SimplifyICmpOperands(Pred, LHS, RHS));
+    EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
+    EXPECT_FALSE(Pred.hasSameSign());
+    EXPECT_EQ(LHS.getPointer(), X);
+    EXPECT_EQ(RHS.getPointer(), Y);
+  });
+}
+
 // Same as above, with the use flag on an operand of the umin operand.
 TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithNestedFlaggedOperand) {
   LLVMContext C;
