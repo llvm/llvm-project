@@ -205,6 +205,19 @@ define i1 @load_icmp_variable(i64 %x, i8 %y) {
   ret i1 %c
 }
 
+define i8 @load_atomic(i64 %x) {
+; CHECK-LABEL: @load_atomic(
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[X:%.*]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[X]] to i8
+; CHECK-NEXT:    [[V:%.*]] = add nsw i8 [[TMP2]], -2
+; CHECK-NEXT:    ret i8 [[V]]
+;
+  %p = getelementptr inbounds i8, ptr @i8_wrap, i64 %x
+  %v = load atomic i8, ptr %p unordered, align 1
+  ret i8 %v
+}
+
 define i8 @load_volatile(i64 %x) {
 ; CHECK-LABEL: @load_volatile(
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @i8_wrap, i64 [[X:%.*]]
