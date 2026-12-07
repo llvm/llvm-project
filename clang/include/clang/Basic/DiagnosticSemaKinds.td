@@ -897,6 +897,8 @@ def err_arm_invalid_specialreg : Error<"invalid special register for builtin">;
 def err_arm_invalid_coproc : Error<"coprocessor %0 must be configured as "
   "%select{GCP|CDE}1">;
 def warn_invalid_cpu_supports : Warning<"invalid cpu feature string for builtin">;
+def err_cpu_builtin_string_literal_char_width : Error<
+  "CPU builtin argument must be a narrow string literal">;
 def err_invalid_cpu_is : Error<"invalid cpu name for builtin">;
 def err_invalid_cpu_specific_dispatch_value : Error<
 "invalid option '%0' for %select{cpu_specific|cpu_dispatch}1">;
@@ -13980,7 +13982,8 @@ def err_hlsl_semantic_invalid_type
             "%select{scalar|scalar or vector of up to %2 components|vector of %2 components}1 of "
             "%select{16 or 32 bit integer|32 bit integer|"
             "16 or 32 bit floating-point|16 or 32 bit unsigned integer|"
-            "32 bit unsigned integer|bool or 32 bit integer}3 type "
+            "32 bit unsigned integer|bool or 32 bit integer|"
+            "32 bit floating-point}3 type "
             "(was %4)">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;

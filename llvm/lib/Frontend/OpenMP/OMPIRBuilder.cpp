@@ -11617,8 +11617,7 @@ OpenMPIRBuilder::createAtomicWrite(const LocationDescription &Loc,
 OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicUpdate(
     const LocationDescription &Loc, InsertPointTy AllocaIP, AtomicOpValue &X,
     Value *Expr, AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
-    AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr, AtomicControl AC) {
   assert(!isConflictIP(Loc.IP, AllocaIP) && "IPs must not be ambiguous");
   if (!updateToLocation(Loc))
     return Loc.IP;
@@ -11633,9 +11632,9 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicUpdate(
            "OMP atomic update expected a scalar or struct type");
   });
 
-  Expected<std::pair<Value *, Value *>> AtomicResult = emitAtomicUpdate(
-      AllocaIP, X.Var, X.ElemTy, Expr, AO, RMWOp, UpdateOp, X.IsVolatile,
-      IsXBinopExpr, IsIgnoreDenormalMode, IsFineGrainedMemory, IsRemoteMemory);
+  Expected<std::pair<Value *, Value *>> AtomicResult =
+      emitAtomicUpdate(AllocaIP, X.Var, X.ElemTy, Expr, AO, RMWOp, UpdateOp,
+                       X.IsVolatile, IsXBinopExpr, AC);
   if (!AtomicResult)
     return AtomicResult.takeError();
   return Builder.saveIP();
@@ -11705,11 +11704,24 @@ static AtomicOrdering TransformReleaseAcquireRelease(AtomicOrdering AO) {
   return LoadAO;
 }
 
+static void setAtomicRMWMetadata(AtomicRMWInst *RMWInst, const Triple &T,
+                                 AtomicControl AC) {
+  MDNode *Empty = MDNode::get(RMWInst->getContext(), {});
+  if (AC.IgnoreDenormalMode)
+    RMWInst->setMetadata(LLVMContext::MD_atomic_ignore_denormal_mode, Empty);
+  if (T.isAMDGPU()) {
+    if (!AC.FineGrainedMemory)
+      RMWInst->setMetadata("amdgpu.no.fine.grained.memory", Empty);
+    if (!AC.RemoteMemory)
+      RMWInst->setMetadata("amdgpu.no.remote.memory", Empty);
+  }
+}
+
 Expected<std::pair<Value *, Value *>> OpenMPIRBuilder::emitAtomicUpdate(
     InsertPointTy AllocaIP, Value *X, Type *XElemTy, Value *Expr,
     AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
     AtomicUpdateCallbackTy &UpdateOp, bool VolatileX, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicControl AC) {
   // TODO: handle the case where XElemTy is not byte-sized or not a power of 2.
   bool emitRMWOp = false;
   switch (RMWOp) {
@@ -11744,17 +11756,7 @@ Expected<std::pair<Value *, Value *>> OpenMPIRBuilder::emitAtomicUpdate(
   if (emitRMWOp) {
     AtomicRMWInst *RMWInst =
         Builder.CreateAtomicRMW(RMWOp, X, Expr, llvm::MaybeAlign(), AO);
-    if (IsIgnoreDenormalMode)
-      RMWInst->setMetadata(llvm::LLVMContext::MD_atomic_ignore_denormal_mode,
-                           llvm::MDNode::get(Builder.getContext(), {}));
-    if (T.isAMDGPU()) {
-      if (!IsFineGrainedMemory)
-        RMWInst->setMetadata("amdgpu.no.fine.grained.memory",
-                             llvm::MDNode::get(Builder.getContext(), {}));
-      if (!IsRemoteMemory)
-        RMWInst->setMetadata("amdgpu.no.remote.memory",
-                             llvm::MDNode::get(Builder.getContext(), {}));
-    }
+    setAtomicRMWMetadata(RMWInst, T, AC);
     Res.first = RMWInst;
     // not needed except in case of postfix captures. Generate anyway for
     // consistency with the else part. Will be removed with any DCE pass.
@@ -11888,7 +11890,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicCapture(
     AtomicOpValue &V, Value *Expr, AtomicOrdering AO,
     AtomicRMWInst::BinOp RMWOp, AtomicUpdateCallbackTy &UpdateOp,
     bool UpdateExpr, bool IsPostfixUpdate, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicControl AC) {
   if (!updateToLocation(Loc))
     return Loc.IP;
 
@@ -11905,9 +11907,9 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicCapture(
   // If UpdateExpr is 'x' updated with some `expr` not based on 'x',
   // 'x' is simply atomically rewritten with 'expr'.
   AtomicRMWInst::BinOp AtomicOp = (UpdateExpr ? RMWOp : AtomicRMWInst::Xchg);
-  Expected<std::pair<Value *, Value *>> AtomicResult = emitAtomicUpdate(
-      AllocaIP, X.Var, X.ElemTy, Expr, AO, AtomicOp, UpdateOp, X.IsVolatile,
-      IsXBinopExpr, IsIgnoreDenormalMode, IsFineGrainedMemory, IsRemoteMemory);
+  Expected<std::pair<Value *, Value *>> AtomicResult =
+      emitAtomicUpdate(AllocaIP, X.Var, X.ElemTy, Expr, AO, AtomicOp, UpdateOp,
+                       X.IsVolatile, IsXBinopExpr, AC);
   if (!AtomicResult)
     return AtomicResult.takeError();
   Value *CapturedVal =
@@ -11921,18 +11923,20 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
     AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
     omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-    bool IsFailOnly, bool IsWeak) {
+    bool IsFailOnly, bool IsWeak, AtomicControl AC, SyncScope::ID SSID) {
 
   AtomicOrdering Failure = AtomicCmpXchgInst::getStrongestFailureOrdering(AO);
   return createAtomicCompare(Loc, X, V, R, E, D, AO, Op, IsXBinopExpr,
-                             IsPostfixUpdate, IsFailOnly, Failure, IsWeak);
+                             IsPostfixUpdate, IsFailOnly, Failure, IsWeak, AC,
+                             SSID);
 }
 
 OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
     AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
     omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-    bool IsFailOnly, AtomicOrdering Failure, bool IsWeak) {
+    bool IsFailOnly, AtomicOrdering Failure, bool IsWeak, AtomicControl AC,
+    SyncScope::ID SSID) {
 
   if (!updateToLocation(Loc))
     return Loc.IP;
@@ -11990,7 +11994,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // Load X atomically.
       LoadInst *XCurr = Builder.CreateLoad(IntCastTy, X.Var,
                                            X.Var->getName() + ".atomic.load");
-      XCurr->setAtomic(AtomicOrdering::Monotonic);
+      XCurr->setAtomic(AtomicOrdering::Monotonic, SSID);
       Value *XFP = Builder.CreateBitCast(XCurr, X.ElemTy);
 
       // IEEE 754: NaN != NaN, but cmpxchg would succeed if E and X have
@@ -12036,7 +12040,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // ZeroBB: cmpxchg with X's loaded bit-pattern.
       Builder.SetInsertPoint(ZeroBB);
       AtomicCmpXchgInst *ResZero = Builder.CreateAtomicCmpXchg(
-          X.Var, XCurr, DBCast, MaybeAlign(), AO, Failure);
+          X.Var, XCurr, DBCast, MaybeAlign(), AO, Failure, SSID);
       ResZero->setWeak(IsWeak);
       Value *OldZero = Builder.CreateExtractValue(ResZero, /*Idxs=*/0);
       Value *OkZero = Builder.CreateExtractValue(ResZero, /*Idxs=*/1);
@@ -12045,7 +12049,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // NormalBB: original bitwise cmpxchg.
       Builder.SetInsertPoint(NormalBB);
       AtomicCmpXchgInst *ResNormal = Builder.CreateAtomicCmpXchg(
-          X.Var, EBCast, DBCast, MaybeAlign(), AO, Failure);
+          X.Var, EBCast, DBCast, MaybeAlign(), AO, Failure, SSID);
       ResNormal->setWeak(IsWeak);
       Value *OldNormal = Builder.CreateExtractValue(ResNormal, /*Idxs=*/0);
       Value *OkNormal = Builder.CreateExtractValue(ResNormal, /*Idxs=*/1);
@@ -12082,10 +12086,10 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
         Value *EBCast = Builder.CreateBitCast(E, IntCastTy);
         Value *DBCast = Builder.CreateBitCast(D, IntCastTy);
         Result = Builder.CreateAtomicCmpXchg(X.Var, EBCast, DBCast,
-                                             MaybeAlign(), AO, Failure);
+                                             MaybeAlign(), AO, Failure, SSID);
       } else {
-        Result =
-            Builder.CreateAtomicCmpXchg(X.Var, E, D, MaybeAlign(), AO, Failure);
+        Result = Builder.CreateAtomicCmpXchg(X.Var, E, D, MaybeAlign(), AO,
+                                             Failure, SSID);
       }
       Result->setWeak(IsWeak);
 
@@ -12238,7 +12242,8 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     }
 
     AtomicRMWInst *OldValue =
-        Builder.CreateAtomicRMW(NewOp, X.Var, E, MaybeAlign(), AO);
+        Builder.CreateAtomicRMW(NewOp, X.Var, E, MaybeAlign(), AO, SSID);
+    setAtomicRMWMetadata(OldValue, T, AC);
     if (V.Var) {
       Value *CapturedValue = nullptr;
       if (IsPostfixUpdate) {
