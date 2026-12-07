@@ -199,9 +199,10 @@ void NVPTXDwarfDebug::beginInstruction(const MachineInstr *MI) {
   const DISubprogram *SP = MI->getMF()->getFunction().getSubprogram();
   if (!SP || SP->getUnit()->getEmissionKind() == DICompileUnit::NoDebug)
     return;
-  const DebugLoc &DL = MI->getDebugLoc();
-  if (DL)
-    recordIntermediateLoc(DL, /*SkipIfUnchanged=*/true);
+  // An instruction without a DebugLoc may get a line-0 .loc. Pass its empty
+  // DebugLoc on so that PrevIRLayers is cleared and the next instruction with
+  // layers prints them again.
+  recordIntermediateLoc(MI->getDebugLoc(), /*SkipIfUnchanged=*/true);
 }
 
 void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
@@ -232,16 +233,14 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
   // layer. Each DILayerLoc carries its file/line/column directly (no scope and
   // no discriminator).
   const unsigned CUID = Asm->OutStreamer->getContext().getDwarfCompileUnitID();
+  auto *TS =
+      static_cast<NVPTXTargetStreamer *>(Asm->OutStreamer->getTargetStreamer());
   for (unsigned I = 0, E = Layers->getNumLayers(); I != E; ++I) {
     // The verifier guarantees each entry is a non-null DILayerLoc whose file is
     // a non-null DIFile, so no null checks are needed here.
     const DILayerLoc *Layer = Layers->getLayer(I);
     const unsigned Line = Layer->getLine();
     const DIFile *OrigFile = Layer->getFile();
-    // Skip the DWARF "no line" sentinel (line 0 is valid IR, not a verifier
-    // invariant).
-    if (!Line)
-      continue;
     // A .loc_intermediate is only meaningful alongside the intermediate source
     // it points into: the consumer rejects a reference to a file that has no
     // .code_block. So a layer whose file carries no source text is dropped here
@@ -274,8 +273,6 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
     }
     const unsigned FileNo = CacheIt->second;
     const unsigned Col = Layer->getColumn();
-    auto *TS = static_cast<NVPTXTargetStreamer *>(
-        Asm->OutStreamer->getTargetStreamer());
     TS->emitDwarfLocIntermediateDirective(FileNo, Line, Col,
                                           OrigFile->getFilename());
     // First encounter wins. DIFiles that collapse onto one number share content

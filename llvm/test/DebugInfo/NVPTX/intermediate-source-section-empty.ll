@@ -5,8 +5,10 @@
 ;; consumer cannot resolve a reference without it. With no layer left, no source
 ;; section is emitted either, not even an empty one.
 
-;; PTX is still produced.
-; CHECK: .target sm_{{[0-9]+}}
+;; The store's own location is still emitted, with nothing between it and the
+;; store.
+; CHECK:      .loc 1 2 5
+; CHECK-NEXT: st.b64
 ;; The layer leaves no trace: no .loc_intermediate, no secondary .file and no
 ;; source section.
 ; CHECK-NOT: .loc_intermediate

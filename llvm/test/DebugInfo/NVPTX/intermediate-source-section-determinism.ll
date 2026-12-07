@@ -18,22 +18,24 @@ attributes #0 = { noinline optnone "target-cpu"="sm_75" }
 ; CHECK-DAG: .file [[FBBB:[0-9]+]] "{{.*}}22222222222222222222222222222222"
 ; CHECK-DAG: .file [[FAAA:[0-9]+]] "{{.*}}11111111111111111111111111111111"
 
-; CHECK: .nv_intermediate_source_section {
+; CHECK:      .nv_intermediate_source_section {
 ;; bbb's block comes first.
-; CHECK:      .code_block {
-; CHECK-NEXT:   .ir_name: "intermediate ir"
-; CHECK-NEXT:   .sourceFileName: [[FBBB]]
-; CHECK-NEXT:   .source_begin
-; CHECK-NEXT:   bbb source line
-; CHECK-NEXT:   .source_end
+; CHECK-NEXT:   .code_block {
+; CHECK-NEXT:     .ir_name: "intermediate ir"
+; CHECK-NEXT:     .sourceFileName: [[FBBB]]
+; CHECK-NEXT:     .source_begin
+; CHECK-NEXT:     bbb source line
+; CHECK-NEXT:     .source_end
+; CHECK-NEXT:   }
 ;; aaa's block comes second, though its name sorts first.
-; CHECK:      .code_block {
-; CHECK-NEXT:   .ir_name: "intermediate ir"
-; CHECK-NEXT:   .sourceFileName: [[FAAA]]
-; CHECK-NEXT:   .source_begin
-; CHECK-NEXT:   aaa source line
-; CHECK-NEXT:   .source_end
-; CHECK: }
+; CHECK-NEXT:   .code_block {
+; CHECK-NEXT:     .ir_name: "intermediate ir"
+; CHECK-NEXT:     .sourceFileName: [[FAAA]]
+; CHECK-NEXT:     .source_begin
+; CHECK-NEXT:     aaa source line
+; CHECK-NEXT:     .source_end
+; CHECK-NEXT:   }
+; CHECK-NEXT: }
 
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!2, !3}

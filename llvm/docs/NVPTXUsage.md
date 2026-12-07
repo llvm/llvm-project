@@ -233,11 +233,12 @@ contributes no `.loc_intermediate`, no `.file` entry, and no `.code_block`. A
 producer that wants intermediate positions in the output must therefore also
 carry the intermediate text.
 
-Layer positions are preserved across inlining and location merging. A layer
-attaches to the inline frame it originated from, and emission resolves an
-instruction to the nearest enclosing frame that carries one, so code inlined into
-a layered region is attributed to the enclosing layer position rather than
-losing its intermediate attribution.
+Layer positions are preserved across inlining. Merging two locations keeps only
+the layers common to both, so the merged location may carry fewer layers or
+none. A layer attaches to the inline frame it originated from, and emission
+resolves an instruction to the nearest enclosing frame that carries one, so code
+inlined into a layered region is attributed to the enclosing layer position
+rather than losing its intermediate attribution.
 
 (nvptx-arch-hierarchy)=
 
