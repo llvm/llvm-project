@@ -1684,13 +1684,28 @@ alias(
 )
 
 alias(
+    name = "sigaddset",
+    actual = "//libc/src/signal:sigaddset",
+)
+
+alias(
     name = "sigaltstack",
     actual = "//libc/src/signal:sigaltstack",
 )
 
 alias(
+    name = "sigemptyset",
+    actual = "//libc/src/signal:sigemptyset",
+)
+
+alias(
     name = "signal",
     actual = "//libc/src/signal",
+)
+
+alias(
+    name = "sigprocmask",
+    actual = "//libc/src/signal:sigprocmask",
 )
 
 alias(
