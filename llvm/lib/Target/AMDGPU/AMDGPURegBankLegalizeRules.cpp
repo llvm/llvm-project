@@ -382,7 +382,7 @@ SetOfRulesForOpcode::findMappingForMI(const MachineInstr &MI,
     else
       Slot = getFastPredicateSlot(LLTToId(MRI.getType(Reg)));
 
-    if (Slot != -1) 
+    if (Slot != -1)
       return (MUI.isUniformAtDef(Reg) && !onlyDivergentPHIUse(Reg, MRI, MUI))
                  ? &Uni[Slot]
                  : &Div[Slot];
@@ -745,7 +745,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Div(S64, {{Vgpr64}, {}})
       .Any({{UniPtr32, _}, {{SgprPtr32}, {}}})
       .Any({{UniPtr64, _}, {{SgprPtr64}, {}}});
-      
+
   addRulesForGOpcs({G_FCONSTANT}, Standard)
       .Uni(S16, {{Sgpr16}, {}})
       .Uni(S32, {{Sgpr32}, {}})

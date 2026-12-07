@@ -26,7 +26,6 @@
 #include "llvm/CodeGen/MachineUniformityAnalysis.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/InitializePasses.h"
-// #include <cstdio>
 
 #define DEBUG_TYPE "amdgpu-reg-bank-select"
 
@@ -115,8 +114,8 @@ public:
 
   const RegisterBank *getRegBankToAssign(Register Reg) {
 
-    if (((!isTemporalDivergenceCopy(Reg) &&
-          (MUI.isUniformAtDef(Reg) && !onlyDivergentPHIUse(Reg, MRI, MUI))) ||
+    if (!isTemporalDivergenceCopy(Reg) &&
+        ((MUI.isUniformAtDef(Reg) && !onlyDivergentPHIUse(Reg, MRI, MUI)) ||
          ILMA.isS32S64LaneMask(Reg)))
       return SgprRB;
     if (MRI.getType(Reg) == LLT::scalar(1))

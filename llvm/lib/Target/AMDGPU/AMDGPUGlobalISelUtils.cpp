@@ -28,6 +28,9 @@ bool AMDGPU::onlyDivergentPHIUse(Register Reg, const MachineRegisterInfo &MRI,
   if (MRI.getVRegDef(Reg)->getOpcode() != AMDGPU::G_CONSTANT &&
       MRI.getVRegDef(Reg)->getOpcode() != AMDGPU::G_FCONSTANT)
     return false;
+  
+  if (MRI.use_nodbg_empty(Reg))
+    return false;
 
   for (auto &Use : make_early_inc_range(MRI.use_nodbg_instructions(Reg))) {
     if (Use.getOpcode() != AMDGPU::G_PHI ||
