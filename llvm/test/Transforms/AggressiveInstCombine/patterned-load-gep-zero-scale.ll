@@ -5,11 +5,13 @@ target datalayout = "p:64:64:64:8"
 
 @g = constant [2 x i8] c"\01\01"
 
-define i8 @load_gep_same_index_strides_wrap_to_zero(i8 %v) {
+; %v is scaled by 128 twice. 128 + 128 = 256 wraps to 0 in the 8-bit index
+; width, so the address is always @g and the load folds to 1.
+define i8 @load_gep_same_index_strides_wrap_to_zero(i32 %v) {
 ; CHECK-LABEL: @load_gep_same_index_strides_wrap_to_zero(
 ; CHECK-NEXT:    ret i8 1
 ;
-  %gep = getelementptr [1 x [128 x i8]], ptr @g, i8 %v, i8 %v
+  %gep = getelementptr [1 x [128 x i8]], ptr @g, i32 %v, i32 %v
   %x = load i8, ptr %gep
   ret i8 %x
 }

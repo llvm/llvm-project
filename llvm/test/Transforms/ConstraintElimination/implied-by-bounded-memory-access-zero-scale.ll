@@ -3,6 +3,9 @@
 
 target datalayout = "p:64:64:64:8"
 
+; %v is scaled by 128 twice. 128 + 128 = 256 wraps to 0 in the 8-bit index
+; width, so %v does not change the address and the access does not bound %v.
+; The index type must match the index width for the access to be used.
 define i1 @gep_same_index_strides_wrap_to_zero(i8 %v) {
 ; CHECK-LABEL: @gep_same_index_strides_wrap_to_zero(
 ; CHECK-NEXT:    [[A:%.*]] = alloca [2 x i8], align 1
