@@ -436,6 +436,8 @@ TEST_F(BackgroundIndexTest, NestedTemplateInstantiationBaseOfMultiFile) {
     #include "b.hpp"
     class Bar {};
     class Foo : B<Bar> {};
+    class Erm {};
+    B<Erm> var;
   )cpp";
 
   llvm::StringMap<std::string> Storage;
@@ -447,6 +449,7 @@ TEST_F(BackgroundIndexTest, NestedTemplateInstantiationBaseOfMultiFile) {
 
   indexTUsInOrder(Idx, CDB, {"root/first.cpp", "root/foo.cpp"});
   EXPECT_THAT(transitiveImplementations(Idx, "Bar"), Contains("Foo"));
+  EXPECT_THAT(transitiveImplementations(Idx, "Erm"), Contains("B"));
 }
 
 TEST_F(BackgroundIndexTest, MainFileRefs) {
