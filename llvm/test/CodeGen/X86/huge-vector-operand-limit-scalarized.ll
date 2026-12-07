@@ -1,7 +1,7 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -mattr=+avx512bw -O0 | FileCheck %s
 ; UNSUPPORTED: expensive_checks
 
-; Shapes that scalarize into more than 65535 values (#214666, #7622). The type
+; Shapes that scalarize into more than 65535 values (#214666). The type
 ; legalizer's expensive checks walk the whole DAG for every node, which takes
 ; minutes here.
 
