@@ -952,8 +952,9 @@ bool xegpu::matchUnitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
 // Checks if dst shape is an expansion of src shape where each dimension in src
 // is split into one or more consecutive dimensions in dst whose product equals
 // the original dimension. Populates splitDimGroups with groups of dst indices
-// that correspond to each src dimension. Example: src=[6,4], dst=[2,3,2,2] ->
-// true. Shapes that only insert unit dimensions are  rejected here.
+// for each src dimension; later groups hold higher dims. Example: src=[6,4],
+// dst=[2,3,2,2] -> [[0, 1], [2, 3]]. Shapes that only insert unit dimensions
+// are rejected here.
 bool xegpu::matchSplitDimExpansion(
     ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
     SmallVector<SmallVector<int64_t>> &splitDimGroups) {
