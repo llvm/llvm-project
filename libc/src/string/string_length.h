@@ -18,6 +18,7 @@
 #include "hdr/stdint_proxy.h" // uintptr_t
 #include "hdr/types/size_t.h"
 #include "src/__support/CPP/type_traits.h" // cpp::is_same_v
+#include "src/__support/CPP/limits.h" // cpp::numeric_limits
 
 #if LIBC_HAS_VECTOR_TYPE
 #include "src/string/memory_utils/generic/inline_strlen.h"
