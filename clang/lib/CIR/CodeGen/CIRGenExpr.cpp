@@ -519,7 +519,8 @@ void CIRGenFunction::emitStoreOfScalar(mlir::Value value, Address addr,
     // TODO(CIR): Use `ABIInfo::getOptimalVectorMemoryType` once it upstreamed
     assert(!cir::MissingFeatures::cirgenABIInfo());
     if (clangVecTy->getNumElements() == 3 && !getLangOpts().PreserveVec3Type &&
-        !getTarget().getTriple().isAMDGCN())
+        !getTarget().getTriple().isAMDGCN() &&
+        cgm.getDataLayout().getTypeSizeInBits(ty).getFixedValue() == 96)
       cgm.errorNYI(addr.getPointer().getLoc(),
                    "emitStoreOfScalar Vec3 & PreserveVec3Type disabled");
   }
@@ -781,7 +782,8 @@ mlir::Value CIRGenFunction::emitLoadOfScalar(Address addr, bool isVolatile,
     // Handle vectors of size 3 like size 4 for better performance.
     assert(!cir::MissingFeatures::cirgenABIInfo());
     if (clangVecTy->getNumElements() == 3 && !getLangOpts().PreserveVec3Type &&
-        !getTarget().getTriple().isAMDGCN())
+        !getTarget().getTriple().isAMDGCN() &&
+        cgm.getDataLayout().getTypeSizeInBits(ty).getFixedValue() == 96)
       cgm.errorNYI(addr.getPointer().getLoc(),
                    "emitLoadOfScalar Vec3 & PreserveVec3Type disabled");
   }

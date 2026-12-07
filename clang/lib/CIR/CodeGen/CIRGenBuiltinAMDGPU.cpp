@@ -1422,9 +1422,9 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_b64:
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_b96:
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_b128:
-    return emitBuiltinWithOneOverloadedType<5>(expr,
-                                               "amdgcn.raw.ptr.buffer.store",
-                                               convertType(expr->getType()))
+    return emitBuiltinWithOneOverloadedType<5>(
+               expr, "amdgcn.raw.ptr.buffer.store",
+               cir::VoidType::get(builder.getContext()))
         .getValue();
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_format_v4f32:
   case AMDGPU::BI__builtin_amdgcn_raw_buffer_store_format_v4f16:
