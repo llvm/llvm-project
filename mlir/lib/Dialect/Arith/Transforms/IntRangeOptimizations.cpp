@@ -601,6 +601,8 @@ struct NarrowLoopBounds final : OpInterfaceRewritePattern<LoopLikeOpInterface> {
               solver, ValueRange{maybeLb, maybeUb, maybeStep, indVar}, ranges)))
         continue;
 
+      const ConstantIntRanges &lbRange = ranges[0];
+      const ConstantIntRanges &ubRange = ranges[1];
       const ConstantIntRanges &stepRange = ranges[2];
       const ConstantIntRanges &indVarRange = ranges[3];
 
@@ -627,6 +629,17 @@ struct NarrowLoopBounds final : OpInterfaceRewritePattern<LoopLikeOpInterface> {
         }
 
         if (castKind == CastKind::None)
+          continue;
+
+        // Check if lower bound and upper bound can overflow.
+        ConstantIntRanges lowerUpperBoundRange(
+            lbRange.smin().sadd_sat(ubRange.smin()),
+            lbRange.smax().sadd_sat(ubRange.smax()),
+            lbRange.umin().uadd_sat(ubRange.umin()),
+            lbRange.umax().uadd_sat(ubRange.umax()));
+
+        if (checkTruncatability(lowerUpperBoundRange, targetBitwidth) !=
+            CastKind::Both)
           continue;
 
         // Check if indVar + step fits in the narrowed type.
