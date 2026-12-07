@@ -27,7 +27,7 @@ class ValueObject;
 
 class ValueObjectConstResultCast : public ValueObjectCast {
 public:
-  ValueObjectConstResultCast(ValueObject &parent, ConstString name,
+  ValueObjectConstResultCast(ValueObject &parent, std::string name,
                              const CompilerType &cast_type,
                              lldb::addr_t live_address = LLDB_INVALID_ADDRESS);
 
@@ -39,10 +39,10 @@ public:
     return ValueObjectCast::GetCompilerType();
   }
 
-  lldb::ValueObjectSP
-  GetSyntheticChildAtOffset(uint32_t offset, const CompilerType &type,
-                            bool can_create,
-                            llvm::StringRef name = {}) override;
+  lldb::ValueObjectSP GetSyntheticChildAtOffset(uint32_t offset,
+                                                const CompilerType &type,
+                                                bool can_create,
+                                                std::string name = {}) override;
 
   lldb::ValueObjectSP AddressOf(Status &error) override;
 

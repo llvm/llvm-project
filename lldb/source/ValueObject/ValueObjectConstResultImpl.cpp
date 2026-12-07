@@ -72,7 +72,7 @@ ValueObject *ValueObjectConstResultImpl::CreateChildAtIndex(size_t idx) {
                    "could not find child: {0}");
     return nullptr;
   }
-  const ChildTypeInfo &child = *child_or_err;
+  ChildTypeInfo &child = *child_or_err;
 
   lldb::addr_t child_live_addr = LLDB_INVALID_ADDRESS;
   // Transfer the live address (with offset) to the child.  But if
@@ -84,7 +84,7 @@ ValueObject *ValueObjectConstResultImpl::CreateChildAtIndex(size_t idx) {
     child_live_addr = m_live_address + child.byte_offset;
 
   return new ValueObjectConstResultChild(
-      *m_impl_backend, child.type, ConstString(child.name), child.byte_size,
+      *m_impl_backend, child.type, std::move(child.name), child.byte_size,
       child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
       child.is_base_class, child.is_deref_of_parent, child_live_addr,
       child.language_flags);
@@ -131,7 +131,7 @@ ValueObjectConstResultImpl::CreateSyntheticArrayMember(size_t idx) {
   if (m_live_address != LLDB_INVALID_ADDRESS && !compiler_type.IsPointerType())
     child_live_addr = m_live_address + child.byte_offset;
   return new ValueObjectConstResultChild(
-      *m_impl_backend, child.type, ConstString(child.name), child.byte_size,
+      *m_impl_backend, child.type, std::move(child.name), child.byte_size,
       child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
       child.is_base_class, child.is_deref_of_parent, child_live_addr,
       child.language_flags);
@@ -139,12 +139,12 @@ ValueObjectConstResultImpl::CreateSyntheticArrayMember(size_t idx) {
 
 lldb::ValueObjectSP ValueObjectConstResultImpl::GetSyntheticChildAtOffset(
     uint32_t offset, const CompilerType &type, bool can_create,
-    llvm::StringRef name) {
+    std::string name) {
   if (m_impl_backend == nullptr)
     return lldb::ValueObjectSP();
 
   return m_impl_backend->ValueObject::GetSyntheticChildAtOffset(
-      offset, type, can_create, name);
+      offset, type, can_create, std::move(name));
 }
 
 lldb::ValueObjectSP ValueObjectConstResultImpl::AddressOf(Status &error) {
@@ -160,11 +160,11 @@ lldb::ValueObjectSP ValueObjectConstResultImpl::AddressOf(Status &error) {
         &m_live_address, sizeof(lldb::addr_t)));
 
     std::string new_name("&");
-    new_name.append(m_impl_backend->GetName().AsCString(""));
+    new_name += m_impl_backend->GetName();
     ExecutionContext exe_ctx(m_impl_backend->GetExecutionContextRef());
     m_address_of_backend = ValueObjectConstResult::Create(
         exe_ctx.GetBestExecutionContextScope(), compiler_type.GetPointerType(),
-        ConstString(new_name), buffer, endian::InlHostByteOrder(),
+        std::move(new_name), buffer, endian::InlHostByteOrder(),
         exe_ctx.GetAddressByteSize(), LLDB_INVALID_ADDRESS,
         m_impl_backend->GetManager());
 
@@ -181,9 +181,9 @@ ValueObjectConstResultImpl::Cast(const CompilerType &compiler_type) {
   if (m_impl_backend == nullptr)
     return lldb::ValueObjectSP();
 
-  ValueObjectConstResultCast *result_cast =
-      new ValueObjectConstResultCast(*m_impl_backend, m_impl_backend->GetName(),
-                                     compiler_type, m_live_address);
+  ValueObjectConstResultCast *result_cast = new ValueObjectConstResultCast(
+      *m_impl_backend, m_impl_backend->GetName().str(), compiler_type,
+      m_live_address);
   return result_cast->GetSP();
 }
 

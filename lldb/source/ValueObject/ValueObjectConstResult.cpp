@@ -53,7 +53,7 @@ ValueObjectConstResult::ValueObjectConstResult(ExecutionContextScope *exe_scope,
 
 ValueObjectSP ValueObjectConstResult::Create(ExecutionContextScope *exe_scope,
                                              const CompilerType &compiler_type,
-                                             ConstString name,
+                                             std::string name,
                                              const DataExtractor &data,
                                              lldb::addr_t address,
                                              ValueObjectManager *manager) {
@@ -66,7 +66,7 @@ ValueObjectSP ValueObjectConstResult::Create(ExecutionContextScope *exe_scope,
 
 ValueObjectConstResult::ValueObjectConstResult(
     ExecutionContextScope *exe_scope, ValueObjectManager &manager,
-    const CompilerType &compiler_type, ConstString name,
+    const CompilerType &compiler_type, std::string name,
     const DataExtractor &data, lldb::addr_t address)
     : ValueObject(exe_scope, manager), m_impl(this, address) {
   m_data = data;
@@ -80,7 +80,7 @@ ValueObjectConstResult::ValueObjectConstResult(
   m_value.GetScalar() = (uintptr_t)m_data.GetDataStart();
   m_value.SetValueType(Value::ValueType::HostAddress);
   m_value.SetCompilerType(compiler_type);
-  m_name = name;
+  m_name = std::move(name);
   SetIsConstant();
   SetValueIsValid(true);
   SetAddressTypeOfChildren(eAddressTypeLoad);
@@ -88,7 +88,7 @@ ValueObjectConstResult::ValueObjectConstResult(
 
 ValueObjectSP ValueObjectConstResult::Create(
     ExecutionContextScope *exe_scope, const CompilerType &compiler_type,
-    ConstString name, const lldb::DataBufferSP &data_sp,
+    std::string name, const lldb::DataBufferSP &data_sp,
     lldb::ByteOrder data_byte_order, uint32_t data_addr_size,
     lldb::addr_t address, ValueObjectManager *manager) {
   std::shared_ptr<ValueObjectManager> manager_sp =
@@ -100,7 +100,7 @@ ValueObjectSP ValueObjectConstResult::Create(
 }
 
 ValueObjectSP ValueObjectConstResult::Create(ExecutionContextScope *exe_scope,
-                                             Value &value, ConstString name,
+                                             Value &value, std::string name,
                                              Module *module,
                                              ValueObjectManager *manager) {
   std::shared_ptr<ValueObjectManager> manager_sp =
@@ -111,7 +111,7 @@ ValueObjectSP ValueObjectConstResult::Create(ExecutionContextScope *exe_scope,
 
 ValueObjectSP ValueObjectConstResult::Create(ExecutionContextScope *exe_scope,
                                              const CompilerType &compiler_type,
-                                             Scalar &scalar, ConstString name,
+                                             Scalar &scalar, std::string name,
                                              Module *module,
                                              ValueObjectManager *manager) {
   std::shared_ptr<ValueObjectManager> manager_sp =
@@ -123,7 +123,7 @@ ValueObjectSP ValueObjectConstResult::Create(ExecutionContextScope *exe_scope,
 
 ValueObjectConstResult::ValueObjectConstResult(
     ExecutionContextScope *exe_scope, ValueObjectManager &manager,
-    const CompilerType &compiler_type, ConstString name,
+    const CompilerType &compiler_type, std::string name,
     const lldb::DataBufferSP &data_sp, lldb::ByteOrder data_byte_order,
     uint32_t data_addr_size, lldb::addr_t address)
     : ValueObject(exe_scope, manager), m_impl(this, address) {
@@ -133,7 +133,7 @@ ValueObjectConstResult::ValueObjectConstResult(
   m_value.GetScalar() = (uintptr_t)data_sp->GetBytes();
   m_value.SetValueType(Value::ValueType::HostAddress);
   m_value.SetCompilerType(compiler_type);
-  m_name = name;
+  m_name = std::move(name);
   SetIsConstant();
   SetValueIsValid(true);
   SetAddressTypeOfChildren(eAddressTypeLoad);
@@ -141,7 +141,7 @@ ValueObjectConstResult::ValueObjectConstResult(
 
 ValueObjectSP ValueObjectConstResult::Create(
     ExecutionContextScope *exe_scope, const CompilerType &compiler_type,
-    ConstString name, lldb::addr_t address, AddressType address_type,
+    std::string name, lldb::addr_t address, AddressType address_type,
     uint32_t addr_byte_size, ValueObjectManager *manager) {
   std::shared_ptr<ValueObjectManager> manager_sp =
       CreateManagerIfEmpty(manager);
@@ -152,7 +152,7 @@ ValueObjectSP ValueObjectConstResult::Create(
 
 ValueObjectConstResult::ValueObjectConstResult(
     ExecutionContextScope *exe_scope, ValueObjectManager &manager,
-    const CompilerType &compiler_type, ConstString name, lldb::addr_t address,
+    const CompilerType &compiler_type, std::string name, lldb::addr_t address,
     AddressType address_type, uint32_t addr_byte_size)
     : ValueObject(exe_scope, manager), m_type_name(), m_impl(this, address) {
   m_value.GetScalar() = address;
@@ -174,7 +174,7 @@ ValueObjectConstResult::ValueObjectConstResult(
     break;
   }
   m_value.SetCompilerType(compiler_type);
-  m_name = name;
+  m_name = std::move(name);
   SetIsConstant();
   SetValueIsValid(true);
   SetAddressTypeOfChildren(eAddressTypeLoad);
@@ -201,10 +201,10 @@ ValueObjectConstResult::ValueObjectConstResult(ExecutionContextScope *exe_scope,
 ValueObjectConstResult::ValueObjectConstResult(ExecutionContextScope *exe_scope,
                                                ValueObjectManager &manager,
                                                const Value &value,
-                                               ConstString name, Module *module)
+                                               std::string name, Module *module)
     : ValueObject(exe_scope, manager), m_impl(this) {
   m_value = value;
-  m_name = name;
+  m_name = std::move(name);
   ExecutionContext exe_ctx;
   exe_scope->CalculateExecutionContext(exe_ctx);
   m_error = m_value.GetValueAsData(&exe_ctx, m_data, module);
@@ -212,13 +212,13 @@ ValueObjectConstResult::ValueObjectConstResult(ExecutionContextScope *exe_scope,
 
 ValueObjectConstResult::ValueObjectConstResult(
     ExecutionContextScope *exe_scope, ValueObjectManager &manager,
-    const CompilerType &compiler_type, const Scalar &scalar, ConstString name,
+    const CompilerType &compiler_type, const Scalar &scalar, std::string name,
     Module *module)
     : ValueObject(exe_scope, manager), m_impl(this) {
   m_value = Value(scalar);
   m_value.SetCompilerType(compiler_type);
   m_value.SetValueType(Value::ValueType::Scalar);
-  m_name = name;
+  m_name = std::move(name);
   ExecutionContext exe_ctx;
   exe_scope->CalculateExecutionContext(exe_ctx);
   m_error = m_value.GetValueAsData(&exe_ctx, m_data, module);
@@ -290,8 +290,9 @@ lldb::ValueObjectSP ValueObjectConstResult::Dereference(Status &error) {
 
 lldb::ValueObjectSP ValueObjectConstResult::GetSyntheticChildAtOffset(
     uint32_t offset, const CompilerType &type, bool can_create,
-    llvm::StringRef name) {
-  return m_impl.GetSyntheticChildAtOffset(offset, type, can_create, name);
+    std::string name) {
+  return m_impl.GetSyntheticChildAtOffset(offset, type, can_create,
+                                          std::move(name));
 }
 
 lldb::ValueObjectSP ValueObjectConstResult::AddressOf(Status &error) {
