@@ -1,7 +1,3 @@
-# Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-# See https://llvm.org/LICENSE.txt for license information.
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-
 name: Clang-Doc Documentation
 
 permissions:
@@ -39,8 +35,6 @@ jobs:
     if: >-
       (github.repository_owner == 'llvm' || github.event_name == 'workflow_dispatch') &&
       github.event.action != 'closed'
-    permissions:
-      contents: read
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/llvm/ci-ubuntu-26.04:latest@sha256:7ac659feb90ac48dd8676e4eb305b9aa5b31fc8b329b7e39379c38af06efc6e1
