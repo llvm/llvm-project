@@ -1539,6 +1539,9 @@ public:
   /// for frontends that want to build on Clang's target-configuration logic.
   void addDefaultFunctionDefinitionAttributes(llvm::AttrBuilder &attrs);
 
+  /// Add optsize and minsize as requested by -Os and -Oz.
+  void addOptimizeForSizeAttrs(llvm::AttrBuilder &Attrs) const;
+
   StringRef getMangledName(GlobalDecl GD);
   std::string getMangledNameIgnoringAsmLabel(GlobalDecl GD,
                                              const NamedDecl *ND);

@@ -3271,11 +3271,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining)
       B.addAttribute(llvm::Attribute::NoInline);
 
-    if (CodeGenOpts.OptimizeSize)
-      B.addAttribute(llvm::Attribute::OptimizeForSize);
-    if (CodeGenOpts.OptimizeSize == 2)
-      B.addAttribute(llvm::Attribute::MinSize);
-
+    addOptimizeForSizeAttrs(B);
     F->addFnAttrs(B);
     return;
   }
@@ -3380,12 +3376,8 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   }
 
   // OptimizeNone wins over OptimizeForSize and MinSize.
-  if (!OptNone && !D->hasAttr<OptimizeNoneAttr>()) {
-    if (CodeGenOpts.OptimizeSize)
-      B.addAttribute(llvm::Attribute::OptimizeForSize);
-    if (CodeGenOpts.OptimizeSize == 2)
-      B.addAttribute(llvm::Attribute::MinSize);
-  }
+  if (!OptNone)
+    addOptimizeForSizeAttrs(B);
 
   // Add other optimization related attributes if we are optimizing this
   // function.

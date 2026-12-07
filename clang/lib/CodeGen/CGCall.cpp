@@ -2645,11 +2645,15 @@ void CodeGenModule::getDefaultFunctionAttributes(StringRef Name,
     addMergableDefaultFunctionAttributes(CodeGenOpts, FuncAttrs);
 }
 
+void CodeGenModule::addOptimizeForSizeAttrs(llvm::AttrBuilder &Attrs) const {
+  ::addOptimizeForSizeAttrs(CodeGenOpts, Attrs);
+}
+
 void CodeGenModule::addDefaultFunctionDefinitionAttributes(
     llvm::AttrBuilder &attrs) {
   getDefaultFunctionAttributes(/*function name*/ "", /*optnone*/ false,
                                /*for call*/ false, attrs);
-  addOptimizeForSizeAttrs(CodeGenOpts, attrs);
+  addOptimizeForSizeAttrs(attrs);
   addZeroCallUsedRegsAttr(CodeGenOpts, attrs);
   GetCPUAndFeaturesAttributes(GlobalDecl(), attrs);
 }
