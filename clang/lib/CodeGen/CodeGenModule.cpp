@@ -3393,9 +3393,9 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   if (CodeGenOpts.DisableOutlining || D->hasAttr<NoOutlineAttr>())
     B.addAttribute(llvm::Attribute::NoOutline);
 
-  // An inline function or template instantiation defined in the main source
-  // file is (ignoring unusual setups like #include-ing a .cpp file) not
-  // referenced or emitted by any other translation unit.
+  // An inline function or template instantiation declared+defined in the main
+  // source file is (ignoring unusual setups like #include-ing a .cpp file) not
+  // referenced or emitted by any other translation unit. Emit a hint.
   if (CodeGenOpts.ModuleLocalHints && !F->hasLocalLinkage()) {
     const auto *FD = dyn_cast<FunctionDecl>(D);
     const SourceManager &SM = getContext().getSourceManager();
@@ -3411,11 +3411,17 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       if (const FunctionDecl *Pattern = FD->getTemplateInstantiationPattern())
         DeclToCheck = Pattern;
 
-      bool AllDeclsInMainFile =
-          llvm::all_of(DeclToCheck->redecls(), [&](const FunctionDecl *R) {
-            return SM.isInMainFile(R->getLocation());
-          });
-      if (AllDeclsInMainFile)
+      // Don't just check where the definition comes from:
+      // (1) if even the (first) declaration is in the main file, that's an
+      //     even stronger signal that the entity function is TU local
+      // (2) if a declaration is in a header, other TUs can reference the
+      //     function and end up relying on this TU's linkonce_odr copy. For
+      //     templates, that's ill-formed NDR ([temp.pre]/reach.def), but it
+      //     does unfortunately occur in real code, and can break linking when
+      //     the likely_module_local hint makes inlining happen more.
+      // So instead, require the first declaration to be in the main file.
+      DeclToCheck = DeclToCheck->getFirstDecl();
+      if (SM.isInMainFile(DeclToCheck->getLocation()))
         B.addAttribute(llvm::Attribute::LikelyModuleLocal);
     }
   }
