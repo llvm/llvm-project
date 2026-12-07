@@ -52,13 +52,14 @@ subroutine test_list_directed()
 end subroutine
 
 subroutine test_unformatted()
+  ! Valid: F2023 12.6.3 p6 places no restriction on unformatted I/O.
   use enum_io_mod
   type(color) :: c
+  integer :: len
   c = red
-  !ERROR: Enumeration type is not supported in unformatted I/O
   write(10) c
-  !ERROR: Enumeration type is not supported in unformatted I/O
   read(10) c
+  inquire(iolength=len) c
 end subroutine
 
 subroutine test_component_io()
@@ -71,9 +72,8 @@ subroutine test_component_io()
   print *, d
   !ERROR: List-directed input item has a component 'c' of enumeration type
   read *, d
-  !ERROR: Enumeration type is not supported in unformatted I/O
+  ! Valid: unformatted I/O of a derived type with an enumeration component
   write(10) d
-  !ERROR: Enumeration type is not supported in unformatted I/O
   read(10) d
 end subroutine
 

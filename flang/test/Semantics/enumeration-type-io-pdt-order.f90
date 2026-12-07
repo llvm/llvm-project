@@ -1,7 +1,7 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1
 !
 ! This test verifies that the transversal order for enumeration type components
-! does not impact the correct recognition/reporting of unformatted output
+! does not impact the correct recognition/reporting of list-directed output
 ! errors.
 
 module enum_pdt_order_mod
@@ -19,8 +19,8 @@ module enum_pdt_order_mod
     type(leaf(k)) :: item
   end type
 
-  ! Defined unformatted output for leaf(1) ONLY.
-  interface write(unformatted)
+  ! Defined formatted output for leaf(1) ONLY.
+  interface write(formatted)
     module procedure wleaf1
   end interface
 
@@ -55,44 +55,42 @@ module enum_pdt_order_mod
   end type
 
 contains
-  subroutine wleaf1(dtv, unit, iostat, iomsg)
+  subroutine wleaf1(dtv, unit, iotype, vlist, iostat, iomsg)
     class(leaf(1)), intent(in) :: dtv
     integer, intent(in) :: unit
+    character(*), intent(in) :: iotype
+    integer, intent(in) :: vlist(:)
     integer, intent(out) :: iostat
     character(*), intent(in out) :: iomsg
-    integer :: tmp
-    ! Do not write dtv%c directly; an enumeration value may not appear in
-    ! unformatted I/O.  Write a surrogate integer instead.
-    tmp = int(dtv%c)
-    write(unit, iostat=iostat, iomsg=iomsg) tmp
+    write(unit, '(I4)', iostat=iostat, iomsg=iomsg) dtv%c
   end subroutine
 
   ! Positive control A: a lone shielded instantiation.  leaf(1) has matching
-  ! defined unformatted output, so branch(1) expands to a single shielded item
+  ! defined formatted output, so branch(1) expands to a single shielded item
   ! and NO error is expected.
   subroutine test_shielded(u)
     integer, intent(in) :: u
     type(branch(1)) :: x
-    write(u) x
+    write(u, *) x
   end subroutine
 
   ! Positive control B: a lone UNSHIELDED instantiation.  leaf(2) has no
-  ! matching defined unformatted output, so its enumeration component is
+  ! matching defined formatted output, so its enumeration component is
   ! reached and the write is rejected.  This proves the branch(2)/leaf(2)
   ! subtree really is detectable on its own.
   subroutine test_unshielded(u)
     integer, intent(in) :: u
     type(branch(2)) :: y
-    !ERROR: Enumeration type is not supported in unformatted I/O
-    write(u) y
+    !ERROR: List-directed output item has a component 'c' of enumeration type
+    write(u, *) y
   end subroutine
 
   ! Expected (correct, post-fix) behavior: the error below is emitted.
   subroutine test_order_bug(u)
     integer, intent(in) :: u
     type(container) :: z
-    !ERROR: Enumeration type is not supported in unformatted I/O
-    write(u) z
+    !ERROR: List-directed output item has a component 'c' of enumeration type
+    write(u, *) z
   end subroutine
 
   ! Same as above, but the unshielded branch(2) is visited first in SourceName
@@ -100,8 +98,8 @@ contains
   subroutine test_order_bug_rev(u)
     integer, intent(in) :: u
     type(container_rev) :: z
-    !ERROR: Enumeration type is not supported in unformatted I/O
-    write(u) z
+    !ERROR: List-directed output item has a component 'c' of enumeration type
+    write(u, *) z
   end subroutine
 
   ! Failing branch(2) is declared first but sorts last (a_safe < b_bad), so it
@@ -110,7 +108,7 @@ contains
   subroutine test_order_bug_rev_decl(u)
     integer, intent(in) :: u
     type(container_rev_decl) :: z
-    !ERROR: Enumeration type is not supported in unformatted I/O
-    write(u) z
+    !ERROR: List-directed output item has a component 'c' of enumeration type
+    write(u, *) z
   end subroutine
 end module
