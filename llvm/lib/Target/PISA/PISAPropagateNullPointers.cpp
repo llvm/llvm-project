@@ -177,7 +177,7 @@ bool PISAPropagateNullPointersLegacy::runOnModule(Module &M) {
   return propagateNullPointers(M);
 }
 
-ModulePass *llvm::createPISAPropagateNullPointersPass() {
+ModulePass *llvm::createPISAPropagateNullPointersLegacyPass() {
   return new PISAPropagateNullPointersLegacy();
 }
 

@@ -598,7 +598,9 @@ void PISALayoutImpl::layoutBlocks(Function &F) {
   }
 }
 
-FunctionPass *llvm::createPISALayoutPass() { return new PISALayoutLegacy(); }
+FunctionPass *llvm::createPISALayoutLegacyPass() {
+  return new PISALayoutLegacy();
+}
 
 PreservedAnalyses PISALayoutPass::run(Function &F,
                                       FunctionAnalysisManager &FAM) {
