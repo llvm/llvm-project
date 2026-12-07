@@ -6,7 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 ///
-/// This file provides late RISC-V branch optimizations.
+/// This pass folds conditional branches with known outcomes into unconditional
+/// branches or fallthroughs. When optimizing for size, it can also replace a
+/// small constant load before BEQ or BNE with an ADDI that subtracts the
+/// constant in place, allowing the branch to use C.BEQZ or C.BNEZ.
 ///
 //===----------------------------------------------------------------------===//
 
