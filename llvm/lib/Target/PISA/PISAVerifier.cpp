@@ -110,7 +110,8 @@ void PISAVerifierImpl::verifyKernelArg(Argument &Arg) {
             "\nArg no: " + Twine(Arg.getArgNo()));
 }
 
-void PISAVerifierImpl::verifyRoundingMode(IntrinsicInst &I, bool HasSaturation) {
+void PISAVerifierImpl::verifyRoundingMode(IntrinsicInst &I,
+                                          bool HasSaturation) {
   const llvm::Function *F = I.getCalledFunction();
   unsigned RndOpndIdx =
       HasSaturation ? I.getNumOperands() - 3 : I.getNumOperands() - 2;
@@ -132,7 +133,7 @@ void PISAVerifierImpl::verifyRoundingMode(IntrinsicInst &I, bool HasSaturation) 
 }
 
 void PISAVerifierImpl::verifyEnumArg(IntrinsicInst &I, unsigned ArgIdx,
-                                 unsigned MaxVal, StringRef ArgName) {
+                                     unsigned MaxVal, StringRef ArgName) {
   const llvm::Function *F = I.getCalledFunction();
   uint64_t Val = cast<ConstantInt>(I.getArgOperand(ArgIdx))->getZExtValue();
   if (Val > MaxVal)
@@ -233,7 +234,7 @@ void PISAVerifierImpl::verifyFunction(Function &F) {
 // name (a string). The backend lowers it to the ".host_access" variable
 // directive documented in the PISA spec (intel.github.io/pisa/variables.html).
 void PISAVerifierImpl::verifyHostAccessMetadata(const GlobalVariable &GV,
-                                            ArrayRef<const MDNode *> MDs) {
+                                                ArrayRef<const MDNode *> MDs) {
   if (MDs.size() != 1) {
     illegal("!intel_host_access metadata attached more than once to global '" +
             GV.getName() + "'");
