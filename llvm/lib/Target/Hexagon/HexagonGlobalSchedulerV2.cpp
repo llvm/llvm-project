@@ -4462,7 +4462,12 @@ bool GlobalScheduler::lastChanceGlobalPullup(
       continue;
 
     // We have our candidate; Check if we can place it in the outer scope.
+    // Its def must not reach another successor of the predecessor.
     auto *Pred = Loop->getLoopPredecessor();
+    if (Pred && any_of(Pred->successors(), [&](MachineBasicBlock *Succ) {
+          return Succ != MBB && HLV->isDefLiveIn(Cand.first, Succ);
+        }))
+      continue;
 
     if (Pred) {
       auto TargetPacket = findInsertPtSpec(Cand.first, Pred, false, true);
