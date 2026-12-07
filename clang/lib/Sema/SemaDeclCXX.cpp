@@ -11390,7 +11390,8 @@ void Sema::ActOnFinishCXXMemberSpecification(
   AdjustDeclIfTemplate(TagDecl);
 
   for (const ParsedAttr &AL : AttrList) {
-    if (AL.getKind() != ParsedAttr::AT_Visibility)
+    if (AL.getKind() != ParsedAttr::AT_Visibility &&
+        AL.getKind() != ParsedAttr::AT_StructuralType)
       continue;
     AL.setInvalid();
     Diag(AL.getLoc(), diag::warn_attribute_after_definition_ignored) << AL;
