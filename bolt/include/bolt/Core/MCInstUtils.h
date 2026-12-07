@@ -360,7 +360,7 @@ class SymbolWithSpecifier {
     if (!Op.isExpr())
       return false;
 
-    // TODO Do we also have to handle MCSymbolRefExpr on non-AArch64 targets?
+    // FIXME Do we also have to handle MCSymbolRefExpr on non-AArch64 targets?
     auto *Expr = dyn_cast<MCSpecifierExpr>(Op.getExpr());
     if (!Expr || Expr->getSpecifier() != Specifier)
       return false;

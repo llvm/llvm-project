@@ -325,9 +325,9 @@ jump_table_unsafe_reg_2:
         .word   2b-1b
         .word   3b-1b
 
-// Basic checks are performed by gadget scanner to make sure the entire jump table
-// fits in a read-only section. As the limit is technically specified via two
-// immediate operands of CMP instruction (aliased to SUBS), test both.
+// Basic checks are performed by the gadget scanner to make sure the entire jump
+// table fits in a read-only section. As the limit is technically specified via
+// two immediate operands of CMP instruction (aliased to SUBS), test both.
 
         .text
         .p2align 2
@@ -1020,7 +1020,7 @@ main:
         .size   main, .-main
 
         // Assuming that the .text section is the only one placed into the
-        // R+X segment, put a jump table at its end. As currently gadget
+        // R+X segment, put a jump table at its end. As currently the gadget
         // scanner only tests for non-writability, this trick can be used to
         // test handling of the jump tables that overflow their segments.
         //
