@@ -21,6 +21,7 @@
 #include "llvm/Analysis/OverflowInstAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/ConstantRange.h"
@@ -5343,6 +5344,10 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
     auto *MaskedInst = cast<IntrinsicInst>(TrueVal);
     if (isa<UndefValue>(MaskedInst->getArgOperand(2)))
       MaskedInst->setArgOperand(2, FalseVal /* Zero */);
+    // The select hid any poison that the result annotations (e.g. range)
+    // create in the inactive lanes, so drop them.
+    MaskedInst->removeRetAttrs(AttributeFuncs::getPoisonGeneratingAttributes());
+    MaskedInst->dropPoisonGeneratingMetadata();
     return replaceInstUsesWith(SI, MaskedInst);
   }
 
@@ -5365,6 +5370,9 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
       auto *MaskedInst = cast<IntrinsicInst>(FalseVal);
       if (isa<UndefValue>(MaskedInst->getArgOperand(2)))
         MaskedInst->setArgOperand(2, TrueVal /* Zero */);
+      MaskedInst->removeRetAttrs(
+          AttributeFuncs::getPoisonGeneratingAttributes());
+      MaskedInst->dropPoisonGeneratingMetadata();
       return replaceInstUsesWith(SI, MaskedInst);
     }
   }

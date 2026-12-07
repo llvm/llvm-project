@@ -209,6 +209,45 @@ define <8 x i16> @fold_sel_into_masked_load_drop_attrs(ptr %ptr, <8 x i1> %mask,
   ret <8 x i16> %sel
 }
 
+; Drop range from the load. Without the select it makes the inactive lanes poison.
+define <8 x i16> @masked_load_and_zero_inactive_drop_range(ptr %ptr, <8 x i1> %mask) {
+; CHECK-LABEL: @masked_load_and_zero_inactive_drop_range(
+; CHECK-NEXT:    [[LOAD:%.*]] = call <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 2 [[PTR:%.*]], <8 x i1> [[MASK:%.*]], <8 x i16> zeroinitializer)
+; CHECK-NEXT:    ret <8 x i16> [[LOAD]]
+;
+  %load = call range(i16 1, 2) <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 2 %ptr, <8 x i1> %mask, <8 x i16> zeroinitializer)
+  %masked = select <8 x i1> %mask, <8 x i16> %load, <8 x i16> zeroinitializer
+  ret <8 x i16> %masked
+}
+
+; As above but with !range metadata. Lane 0 can be zero.
+define i1 @masked_load_and_zero_inactive_drop_range_md(ptr %ptr, <8 x i1> %mask) {
+; CHECK-LABEL: @masked_load_and_zero_inactive_drop_range_md(
+; CHECK-NEXT:    [[LOAD:%.*]] = call <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 2 [[PTR:%.*]], <8 x i1> [[MASK:%.*]], <8 x i16> <i16 0, i16 poison, i16 poison, i16 poison, i16 poison, i16 poison, i16 poison, i16 poison>)
+; CHECK-NEXT:    [[LANE0:%.*]] = extractelement <8 x i16> [[LOAD]], i64 0
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i16 [[LANE0]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %load = call <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 2 %ptr, <8 x i1> %mask, <8 x i16> zeroinitializer), !range !10
+  %masked = select <8 x i1> %mask, <8 x i16> %load, <8 x i16> zeroinitializer
+  %lane0 = extractelement <8 x i16> %masked, i64 0
+  %cmp = icmp ne i16 %lane0, 0
+  ret i1 %cmp
+}
+
+; As above but with a select mask that doesn't overlap with the load mask.
+define <8 x i16> @masked_load_and_zero_inactive_inv_mask_drop_range(ptr %ptr, <8 x i1> %inv_mask) {
+; CHECK-LABEL: @masked_load_and_zero_inactive_inv_mask_drop_range(
+; CHECK-NEXT:    [[MASK:%.*]] = xor <8 x i1> [[INV_MASK:%.*]], splat (i1 true)
+; CHECK-NEXT:    [[LOAD:%.*]] = call <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 2 [[PTR:%.*]], <8 x i1> [[MASK]], <8 x i16> zeroinitializer)
+; CHECK-NEXT:    ret <8 x i16> [[LOAD]]
+;
+  %mask = xor <8 x i1> %inv_mask, splat (i1 true)
+  %load = call range(i16 1, 2) <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 2 %ptr, <8 x i1> %mask, <8 x i16> zeroinitializer)
+  %masked = select <8 x i1> %inv_mask, <8 x i16> zeroinitializer, <8 x i16> %load
+  ret <8 x i16> %masked
+}
+
 !0 = !{!1, !1, i64 0}
 !1 = !{!"int", !2, i64 0}
 !2 = !{!"omnipotent char", !8, i64 0}
@@ -219,6 +258,7 @@ define <8 x i16> @fold_sel_into_masked_load_drop_attrs(ptr %ptr, <8 x i1> %mask,
 !7 = distinct !{!7, !5, !"noscope"}
 !8 = !{!"Simple C/C++ TBAA"}
 !9 = !{i32 0, i32 2}
+!10 = !{i16 1, i16 2}
 
 
 declare <8 x float> @llvm.masked.load.v8f32.p0(ptr, i32 immarg, <8 x i1>, <8 x float>)
