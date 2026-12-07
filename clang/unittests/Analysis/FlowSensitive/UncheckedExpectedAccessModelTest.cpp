@@ -1853,6 +1853,16 @@ TEST_P(UncheckedExpectedAccessTest, Transform) {
       return *e;
     }
   )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return *std::move(e).transform([](int &&v) { return v; });
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, TransformToVoid) {
@@ -1965,6 +1975,16 @@ TEST_P(UncheckedExpectedAccessTest, TransformError) {
       return e.error();
     }
   )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      if (e)
+        return 0;
+      return std::move(e).transform_error([](int &&v) { return v; }).error();
+    }
+  )");
 }
 
 TEST_P(UncheckedExpectedAccessTest, TransformErrorUnchecked) {
@@ -2053,6 +2073,71 @@ TEST_P(UncheckedExpectedAccessTest, MapUnchecked) {
 
     int target($ns::expected<int, int> e) {
       return e.map_error(add_one).error(); // [[unsafe:error]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, MapToReference) {
+  // `map` and `map_error` are only provided by `tl`. They decay the result of
+  // the callable.
+  if (GetParam().NamespaceName != "tl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int &identity(int &v);
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return *e.map(identity);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int &identity(int &v);
+
+    int target($ns::expected<int, int> e) {
+      if (e)
+        return 0;
+      return e.map_error(identity).error();
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, MapErrorToVoid) {
+  // Only `tl` allows mapping the error to `void`.
+  if (GetParam().NamespaceName != "tl")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      if (!e)
+        return 0;
+      return *e.map_error([](int) {});
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      if (e)
+        return;
+      e.map_error([](int) {}).error();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> e) {
+      return *e.map_error([](int) {}); // [[unsafe]]
     }
   )");
 }
