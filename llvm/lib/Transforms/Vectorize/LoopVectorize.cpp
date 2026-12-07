@@ -3289,6 +3289,9 @@ LoopVectorizationPlanner::selectInterleaveCount(VPlan &Plan, ElementCount VF,
   if (hasConditionalInductionPhi(Plan))
     return 1;
 
+  if (Legal->LoopContainsVectors && !Opts.interleave_revec_loops)
+    return 1;
+
   const bool HasReductions =
       any_of(Plan.getVectorLoopRegion()->getEntryBasicBlock()->phis(),
              IsaPred<VPReductionPHIRecipe>);
