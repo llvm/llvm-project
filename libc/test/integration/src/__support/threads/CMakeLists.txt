@@ -51,6 +51,21 @@ if(TARGET libc.src.__support.threads.callonce AND
   )
 endif()
 
+if(TARGET libc.src.__support.threads.cleanup_scope AND
+    TARGET libc.test.integration.src.__support.threads.thread_test_support)
+  add_integration_test(
+    cleanup_scope_test
+    SUITE
+      libc-support-threads-integration-tests
+    SRCS
+      cleanup_scope_test.cpp
+    DEPENDS
+      .thread_test_support
+      libc.hdr.stdint_proxy
+      libc.src.__support.threads.cleanup_scope
+  )
+endif()
+
 if(TARGET libc.src.__support.threads.callonce_cleanup AND
     TARGET libc.test.integration.src.__support.threads.thread_test_support)
   add_integration_test(

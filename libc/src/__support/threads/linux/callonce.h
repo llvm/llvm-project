@@ -33,6 +33,7 @@ struct NoopCallOnceGuard {
   LIBC_INLINE constexpr explicit NoopCallOnceGuard(CallOnceFlag *) {}
   NoopCallOnceGuard(const NoopCallOnceGuard &) = delete;
   NoopCallOnceGuard &operator=(const NoopCallOnceGuard &) = delete;
+  LIBC_INLINE constexpr void dismiss() {}
 };
 
 // Resets |flag| to NOT_CALLED and wakes all waiting callers if the active
@@ -58,6 +59,7 @@ LIBC_NOINLINE LIBC_COLD int callonce_slowpath(CallOnceFlag *flag,
       {
         Guard guard(flag);
         callback();
+        guard.dismiss();
       }
       if (flag->exchange(FINISH, cpp::MemoryOrder::RELEASE) == WAITING)
         flag->notify_all();

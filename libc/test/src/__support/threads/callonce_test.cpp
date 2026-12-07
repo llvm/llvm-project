@@ -20,8 +20,10 @@ namespace {
 
 struct GuardTrace {
   int entered = 0;
+  int dismissed = 0;
   int exited = 0;
   LIBC_NAMESPACE::CallOnceFlag::value_type state_on_enter = 0;
+  LIBC_NAMESPACE::CallOnceFlag::value_type state_on_dismiss = 0;
   LIBC_NAMESPACE::CallOnceFlag::value_type state_on_exit = 0;
 };
 
@@ -37,6 +39,12 @@ struct RecordingGuard {
 
   RecordingGuard(const RecordingGuard &) = delete;
   RecordingGuard &operator=(const RecordingGuard &) = delete;
+
+  void dismiss() {
+    ++active_trace->dismissed;
+    active_trace->state_on_dismiss =
+        flag->load(LIBC_NAMESPACE::cpp::MemoryOrder::ACQUIRE);
+  }
 
   ~RecordingGuard() {
     ++active_trace->exited;
@@ -95,20 +103,25 @@ TEST(LlvmLibcSupportThreadsCallOnceTest, GuardWrapsCallbackBeforeFinish) {
       [] { RecordingGuard::active_trace = nullptr; });
 
   int entered_during_cb = 0;
+  int dismissed_during_cb = 0;
   int exited_during_cb = 0;
 
   auto record_guard_state = [&] {
     entered_during_cb = trace.entered;
+    dismissed_during_cb = trace.dismissed;
     exited_during_cb = trace.exited;
   };
   int ret = LIBC_NAMESPACE::callonce<RecordingGuard>(&flag, record_guard_state);
   ASSERT_EQ(ret, 0);
 
   EXPECT_EQ(entered_during_cb, 1);
+  EXPECT_EQ(dismissed_during_cb, 0);
   EXPECT_EQ(exited_during_cb, 0);
   EXPECT_EQ(trace.entered, 1);
+  EXPECT_EQ(trace.dismissed, 1);
   EXPECT_EQ(trace.exited, 1);
   EXPECT_EQ(trace.state_on_enter, LIBC_NAMESPACE::callonce_impl::START);
+  EXPECT_EQ(trace.state_on_dismiss, LIBC_NAMESPACE::callonce_impl::START);
   EXPECT_EQ(trace.state_on_exit, LIBC_NAMESPACE::callonce_impl::START);
   EXPECT_EQ(flag.load(LIBC_NAMESPACE::cpp::MemoryOrder::ACQUIRE),
             LIBC_NAMESPACE::callonce_impl::FINISH);
@@ -117,6 +130,7 @@ TEST(LlvmLibcSupportThreadsCallOnceTest, GuardWrapsCallbackBeforeFinish) {
   auto noop = [] {};
   ASSERT_EQ(LIBC_NAMESPACE::callonce<RecordingGuard>(&flag, noop), 0);
   EXPECT_EQ(trace.entered, 1);
+  EXPECT_EQ(trace.dismissed, 1);
   EXPECT_EQ(trace.exited, 1);
 
   // Slow path on an already-finished flag must not construct the guard either.
@@ -124,6 +138,7 @@ TEST(LlvmLibcSupportThreadsCallOnceTest, GuardWrapsCallbackBeforeFinish) {
                 &flag, noop),
             0);
   EXPECT_EQ(trace.entered, 1);
+  EXPECT_EQ(trace.dismissed, 1);
   EXPECT_EQ(trace.exited, 1);
 }
 
