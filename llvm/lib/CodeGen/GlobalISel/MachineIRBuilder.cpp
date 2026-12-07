@@ -367,13 +367,12 @@ MachineInstrBuilder MachineIRBuilder::buildConstant(const DstOp &Res,
   assert(EltTy.getScalarSizeInBits() == Val.getBitWidth() &&
          "creating constant with the wrong size");
 
-  assert(!Ty.isScalableVector() &&
-         "unexpected scalable vector in buildConstant");
-
-  if (Ty.isFixedVector()) {
+  if (Ty.isVector()) {
     auto Const = buildInstr(TargetOpcode::G_CONSTANT)
     .addDef(getMRI()->createGenericVirtualRegister(EltTy))
     .addCImm(&Val);
+    if (Ty.isScalableVector())
+      return buildSplatVector(Res, Const);
     return buildSplatBuildVector(Res, Const);
   }
 
@@ -619,15 +618,14 @@ MachineInstrBuilder MachineIRBuilder::buildExtOrTrunc(unsigned ExtOpc,
          Op.getLLTTy(*getMRI()).isScalar());
 
   unsigned Opcode = TargetOpcode::COPY;
-  if (Res.getLLTTy(*getMRI()).getSizeInBits() >
-      Op.getLLTTy(*getMRI()).getSizeInBits())
+  TypeSize ResSize = Res.getLLTTy(*getMRI()).getSizeInBits();
+  TypeSize OpSize = Op.getLLTTy(*getMRI()).getSizeInBits();
+  if (TypeSize::isKnownGT(ResSize, OpSize))
     Opcode = ExtOpc;
-  else if (Res.getLLTTy(*getMRI()).getSizeInBits() <
-           Op.getLLTTy(*getMRI()).getSizeInBits())
+  else if (TypeSize::isKnownLT(ResSize, OpSize))
     Opcode = TargetOpcode::G_TRUNC;
   else
-    assert(Res.getLLTTy(*getMRI()).getSizeInBits() ==
-           Op.getLLTTy(*getMRI()).getSizeInBits());
+    assert(ResSize == OpSize);
 
   return buildInstr(Opcode, Res, Op);
 }

@@ -37,6 +37,30 @@ TEST_F(AArch64GISelMITest, TestBuildConstantFConstant) {
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
 }
 
+TEST_F(AArch64GISelMITest, TestBuildScalableConstantAndExtOrTrunc) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  LLT NxV2I32 = LLT::scalable_vector(2, LLT::integer(32));
+  LLT NxV2I64 = LLT::scalable_vector(2, LLT::integer(64));
+
+  auto Const = B.buildConstant(NxV2I32, 7);
+  auto SExt = B.buildSExtOrTrunc(NxV2I64, Const);
+  B.buildSExtOrTrunc(NxV2I32, SExt);
+  B.buildSExtOrTrunc(NxV2I64, SExt);
+
+  auto CheckStr = R"(
+  CHECK: [[CONST:%[0-9]+]]:_(i32) = G_CONSTANT i32 7
+  CHECK: [[SPLAT:%[0-9]+]]:_(<vscale x 2 x i32>) = G_SPLAT_VECTOR [[CONST]]
+  CHECK: [[SEXT:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SEXT [[SPLAT]]
+  CHECK: {{%[0-9]+}}:_(<vscale x 2 x i32>) = G_TRUNC [[SEXT]]
+  CHECK: {{%[0-9]+}}:_(<vscale x 2 x i64>) = COPY [[SEXT]]
+  )";
+
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
 TEST_F(AArch64GISelMITest, TestBuildFConstantBFloatSemantics) {
   setUp();
   if (!TM)
