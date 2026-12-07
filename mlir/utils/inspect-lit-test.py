@@ -95,7 +95,7 @@ def parse_run_arg(arg, num_run_lines):
 def isolate_chunk(lines, func):
     def_re = func_def_re(func)
 
-    # Find the start of the chunk containing the function
+    # Find the start of the chunk containing the function
     start = 0
     for i, line in enumerate(lines):
         if line.startswith(SPLIT_MARKER):
@@ -105,14 +105,14 @@ def isolate_chunk(lines, func):
     else:
         sys.exit(f"error: function @{func} not found")
 
-    # Find the end of the chunk containing the function
+    # Find the end of the chunk containing the function
     end = len(lines)
     for j in range(i, len(lines)):
         if lines[j].startswith(SPLIT_MARKER):
             end = j
             break
 
-    # We replace the other chunks with blank lines, so that line numbers in
+    # We replace the other chunks with blank lines, so that line numbers in
     # diagnostics and FileCheck errors match the test file.
     blank_lines = ["\n"] * start
     return blank_lines + lines[start:end]
@@ -129,7 +129,7 @@ def extract_func(output, func):
             continue
         if not line.rstrip().endswith("{"):
             return line
-        indent = line[:len(line) - len(line.lstrip())]
+        indent = line[: len(line) - len(line.lstrip())]
         for j in range(i + 1, len(lines)):
             if lines[j].rstrip() == indent + "}":
                 return "".join(lines[i : j + 1])
