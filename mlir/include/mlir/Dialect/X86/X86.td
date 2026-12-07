@@ -753,8 +753,6 @@ def AMXTileF32 : AMXTileOf<[F32]>;
 
 def AMXTileF16OrBF16OrF8 : AMXTileOf<[F16, BF16, F8E4M3FN, F8E5M2]>;
 
-def AMXTileF32OrI32 : AMXTileOf<[F32, I32]>;
-
 def AMXTileI32 : AMXTileOf<[I32]>;
 
 def AMXTileI8 : AMXTileOf<[I8]>;
@@ -963,29 +961,36 @@ def TileStoreOp : AMX_Op<"tile_store", [
 // AMX Tile Mov Row
 //===----------------------------------------------------------------------===//
 
-def TileMovRowOp :
-  AMX_Op<"tile_mov_row", [Pure, X86IntrinsicOpInterface]> {
+def TileMovRowOp : AMX_Op<"tile_mov_row", [Pure]> {
 
   let summary = "Extract one AMX tile row as vector.";
   let description = [{
-  Extracts a single row from an AMX tile and returns it as a vector.
+  Extracts a single row from an AMX tile and returns it as a 512-bit vector
+  with the tile's element type, e.g. `vector<16xf32>` for an f32 tile or
+  `vector<32xbf16>` for a bf16 tile. Use `vector.bitcast` to reinterpret the
+  data as another type.
 
   The operation takes the source AMX tile (`tile`) and the zero-based row
   offset (`rowIndex`) of the row to extract. The tile dimensions passed to
   the intrinsic are derived from the tile type.
 
+  Following the `TILEMOVROW` semantics, bytes past the tile's row width are
+  zero and a row offset past the tile's rows yields an all-zero vector. A
+  constant out-of-bounds row offset is rejected by the verifier.
+
   Example:
   ```mlir
       %0 = x86.amx.tile_mov_row %tile[%row]
-        : !x86.amx.tile<16x16xi32> -> vector<16xi32>
+        : !x86.amx.tile<16x16xf32> -> vector<16xf32>
   ```
   }];
 
   let arguments = (ins
-    AMXTileF32OrI32:$tile,
+    AnyAMXTile:$tile,
     Index:$rowIndex
   );
-  let results = (outs VectorOfLengthAndType<[16], [I32]>:$result);
+  let results = (outs VectorOfRankAndType<[1],
+      [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>:$result);
 
    let extraClassDeclaration = [{
 

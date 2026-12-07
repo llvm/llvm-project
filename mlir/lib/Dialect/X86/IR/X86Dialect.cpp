@@ -285,6 +285,15 @@ LogicalResult x86::amx::TileMovRowOp::verify() {
   if (failed(verifyTileSize(*this, tileType)))
     return failure();
 
+  VectorType resultType = getResult().getType();
+  Type elemType = tileType.getElementType();
+  if (resultType.getElementType() != elemType)
+    return emitOpError("result element type ")
+           << resultType.getElementType()
+           << " does not match tile element type " << elemType;
+  if (resultType.getNumElements() * elemType.getIntOrFloatBitWidth() != 512)
+    return emitOpError("expected a 512-bit result vector");
+
   // Verify the row index if it is a constant.
   APInt row;
   if (matchPattern(getRowIndex(), m_ConstantInt(&row)) &&
