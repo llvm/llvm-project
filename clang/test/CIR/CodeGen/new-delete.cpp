@@ -13,7 +13,7 @@ A *a() {
 }
 
 // CIR: cir.func {{.*}} @_Z1av() -> !cir.ptr<!rec_A>{{.*}} {
-// CIR:   %[[RETVAL:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!cir.ptr<!rec_A>>
+// CIR:   %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!cir.ptr<!rec_A>>
 // CIR:   %[[NEW_RESULT:.*]] = cir.alloca "__new_result" {{.*}} : !cir.ptr<!cir.ptr<!rec_A>>
 // CIR:   %[[ALLOC_SIZE:.*]] = cir.const #cir.int<8> : !u64i
 // CIR:   %[[PTR:.*]] = cir.call @_Znwm(%[[ALLOC_SIZE]]) {{{.*}}builtin, memory_effects = #cir.memory_effects<other = none, arg_mem = none, inaccessible_mem = readwrite, errno_mem = write, target_mem0 = none, target_mem1 = none>}
@@ -29,7 +29,6 @@ A *a() {
 // CIR:   }
 
 // LLVM: define {{.*}} ptr @_Z1av() {{.*}} personality ptr @__gxx_personality_v0 {
-// LLVM:   %[[RETVAL:.*]] = alloca ptr
 // LLVM:   %[[NEW_RESULT:.*]] = alloca ptr
 // LLVM:   %[[PTR:.*]] = call noalias nonnull ptr @_Znwm(i64 8) #[[ATTR_BUILTIN_NEW:.*]]
 // LLVM:   br label %[[EH_SCOPE:.*]]
@@ -54,9 +53,7 @@ A *a() {
 // LLVM:   resume { ptr, i32 } %[[EXN_INSERT_2]]
 // LLVM: [[EH_SCOPE_END]]:
 // LLVM:   %[[LOAD:.*]] = load ptr, ptr %[[NEW_RESULT]]
-// LLVM:   store ptr %[[LOAD]], ptr %[[RETVAL]]
-// LLVM:   %[[RET:.*]] = load ptr, ptr %[[RETVAL]]
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[LOAD]]
 
 // OGCG: define {{.*}} ptr @_Z1av() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG:   %[[EXN_SLOT:.*]] = alloca ptr
@@ -73,7 +70,7 @@ A *a() {
 // OGCG:   store ptr %[[EXN_PTR]], ptr %[[EXN_SLOT]]
 // OGCG:   %[[TYPEID:.*]] = extractvalue { ptr, i32 } %[[EXN]], 1
 // OGCG:   store i32 %[[TYPEID]], ptr %[[EHSELECTOR_SLOT]]
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]]) #[[OGCG_ATTR_BUILTIN_DEL:.*]]
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[OGCG_ATTR_BUILTIN_DEL:.*]]
 // OGCG:   br label %[[EH_RESUME:.*]]
 // OGCG: [[EH_RESUME]]:
 // OGCG:   %[[EXN_PTR:.*]] = load ptr, ptr %[[EXN_SLOT]]
@@ -88,7 +85,7 @@ A *b() {
 }
 
 // CIR: cir.func {{.*}} @_Z1bv() -> !cir.ptr<!rec_A>{{.*}} {
-// CIR:   %[[RETVAL:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!cir.ptr<!rec_A>>
+// CIR:   %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!cir.ptr<!rec_A>>
 // CIR:   %[[NEW_RESULT:.*]] = cir.alloca "__new_result" {{.*}} : !cir.ptr<!cir.ptr<!rec_A>>
 // CIR:   %[[ALLOC_SIZE:.*]] = cir.const #cir.int<8> : !u64i
 // CIR:   %[[PTR:.*]] = cir.call @_Znwm(%[[ALLOC_SIZE]]) {{{.*}}builtin, memory_effects = #cir.memory_effects<other = none, arg_mem = none, inaccessible_mem = readwrite, errno_mem = write, target_mem0 = none, target_mem1 = none>}
@@ -104,7 +101,6 @@ A *b() {
 // CIR:   }
 
 // LLVM: define {{.*}} ptr @_Z1bv() {{.*}} personality ptr @__gxx_personality_v0 {
-// LLVM:   %[[RETVAL:.*]] = alloca ptr
 // LLVM:   %[[NEW_RESULT:.*]] = alloca ptr
 // LLVM:   %[[PTR:.*]] = call noalias nonnull ptr @_Znwm(i64 8) #[[ATTR_BUILTIN_NEW]]
 // LLVM:   br label %[[EH_SCOPE:.*]]
@@ -132,9 +128,7 @@ A *b() {
 // LLVM:   resume { ptr, i32 } %[[EXN_INSERT_2]]
 // LLVM: [[EH_SCOPE_END]]:
 // LLVM:   %[[LOAD:.*]] = load ptr, ptr %[[NEW_RESULT]]
-// LLVM:   store ptr %[[LOAD]], ptr %[[RETVAL]]
-// LLVM:   %[[RET:.*]] = load ptr, ptr %[[RETVAL]]
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[LOAD]]
 
 // OGCG: define {{.*}} ptr @_Z1bv() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG:   %[[EXN_SLOT:.*]] = alloca ptr
@@ -154,7 +148,7 @@ A *b() {
 // OGCG:   store ptr %[[EXN_PTR]], ptr %[[EXN_SLOT]]
 // OGCG:   %[[TYPEID:.*]] = extractvalue { ptr, i32 } %[[EXN]], 1
 // OGCG:   store i32 %[[TYPEID]], ptr %[[EHSELECTOR_SLOT]]
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]]) #[[OGCG_ATTR_BUILTIN_DEL]]
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[OGCG_ATTR_BUILTIN_DEL]]
 // OGCG:   br label %[[EH_RESUME:.*]]
 // OGCG: [[EH_RESUME]]:
 // OGCG:   %[[EXN_PTR:.*]] = load ptr, ptr %[[EXN_SLOT]]
@@ -178,7 +172,7 @@ B *c() {
 }
 
 // CIR: cir.func {{.*}} @_Z1cv() -> !cir.ptr<!rec_B>{{.*}} {
-// CIR:   %[[RETVAL:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!cir.ptr<!rec_B>>
+// CIR:   %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!cir.ptr<!rec_B>>
 // CIR:   %[[NEW_RESULT:.*]] = cir.alloca "__new_result" {{.*}} : !cir.ptr<!cir.ptr<!rec_B>>
 // CIR:   %[[ALLOC_SIZE:.*]] = cir.const #cir.int<4> : !u64i
 // CIR:   %[[PTR:.*]] = cir.call @_ZN1BnwEm(%[[ALLOC_SIZE]]) : (!u64i) -> !cir.ptr<!void>
@@ -194,7 +188,6 @@ B *c() {
 // CIR:   }
 
 // LLVM: define {{.*}} ptr @_Z1cv() {{.*}} personality ptr @__gxx_personality_v0 {
-// LLVM:   %[[RETVAL:.*]] = alloca ptr
 // LLVM:   %[[NEW_RESULT:.*]] = alloca ptr
 // LLVM:   %[[PTR:.*]] = call ptr @_ZN1BnwEm(i64 4)
 // LLVM:   br label %[[EH_SCOPE:.*]]
@@ -219,9 +212,7 @@ B *c() {
 // LLVM:   resume { ptr, i32 } %[[EXN_INSERT_2]]
 // LLVM: [[EH_SCOPE_END]]:
 // LLVM:   %[[LOAD:.*]] = load ptr, ptr %[[NEW_RESULT]]
-// LLVM:   store ptr %[[LOAD]], ptr %[[RETVAL]]
-// LLVM:   %[[RET:.*]] = load ptr, ptr %[[RETVAL]]
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[LOAD]]
 
 // OGCG: define {{.*}} ptr @_Z1cv() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG:   %[[EXN_SLOT:.*]] = alloca ptr
@@ -325,7 +316,7 @@ C *test_new_delete_conditional(bool cond) {
 // OGCG:   br i1 %[[OG_ACTIVE]], label %[[OG_DO_DEL:.*]], label %[[OG_SKIP_DEL:.*]]
 // OGCG: [[OG_DO_DEL]]:
 // OGCG:   %[[OG_LOAD:.*]] = load ptr, ptr %[[OG_SAVE]], align 8
-// OGCG:   call void @_ZdlPv(ptr %[[OG_LOAD]]) #[[OGCG_ATTR_BUILTIN_DEL]]
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[OG_LOAD]]) #[[OGCG_ATTR_BUILTIN_DEL]]
 // OGCG:   resume
 
 void *operator new(unsigned long, int);

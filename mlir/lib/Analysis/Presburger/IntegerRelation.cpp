@@ -619,41 +619,6 @@ bool IntegerRelation::hasInvalidConstraint() const {
   return check(/*isEq=*/false);
 }
 
-/// Eliminate variable from constraint at `rowIdx` based on coefficient at
-/// pivotRow, pivotCol. Columns in range [elimColStart, pivotCol) will not be
-/// updated as they have already been eliminated.
-static void eliminateFromConstraint(IntegerRelation *constraints,
-                                    unsigned rowIdx, unsigned pivotRow,
-                                    unsigned pivotCol, unsigned elimColStart,
-                                    bool isEq) {
-  // Skip if equality 'rowIdx' if same as 'pivotRow'.
-  if (isEq && rowIdx == pivotRow)
-    return;
-  auto at = [&](unsigned i, unsigned j) -> DynamicAPInt {
-    return isEq ? constraints->atEq(i, j) : constraints->atIneq(i, j);
-  };
-  DynamicAPInt leadCoeff = at(rowIdx, pivotCol);
-  // Skip if leading coefficient at 'rowIdx' is already zero.
-  if (leadCoeff == 0)
-    return;
-  DynamicAPInt pivotCoeff = constraints->atEq(pivotRow, pivotCol);
-  int sign = (leadCoeff * pivotCoeff > 0) ? -1 : 1;
-  DynamicAPInt lcm = llvm::lcm(pivotCoeff, leadCoeff);
-  DynamicAPInt pivotMultiplier = sign * (lcm / abs(pivotCoeff));
-  DynamicAPInt rowMultiplier = lcm / abs(leadCoeff);
-
-  unsigned numCols = constraints->getNumCols();
-  for (unsigned j = 0; j < numCols; ++j) {
-    // Skip updating column 'j' if it was just eliminated.
-    if (j >= elimColStart && j < pivotCol)
-      continue;
-    DynamicAPInt v = pivotMultiplier * constraints->atEq(pivotRow, j) +
-                     rowMultiplier * at(rowIdx, j);
-    isEq ? constraints->atEq(rowIdx, j) = v
-         : constraints->atIneq(rowIdx, j) = v;
-  }
-}
-
 /// Returns the position of the variable that has the minimum <number of lower
 /// bounds> times <number of upper bounds> from the specified range of
 /// variables [start, end). It is often best to eliminate in the increasing
@@ -1098,19 +1063,9 @@ unsigned IntegerRelation::gaussianEliminateVars(unsigned posStart,
       continue;
     }
 
-    // Eliminate variable at 'pivotCol' from each equality row.
-    for (unsigned i = 0, e = getNumEqualities(); i < e; ++i) {
-      eliminateFromConstraint(this, i, *pivotRow, pivotCol, posStart,
-                              /*isEq=*/true);
-      equalities.normalizeRow(i);
-    }
-
-    // Eliminate variable at 'pivotCol' from each inequality row.
-    for (unsigned i = 0, e = getNumInequalities(); i < e; ++i) {
-      eliminateFromConstraint(this, i, *pivotRow, pivotCol, posStart,
-                              /*isEq=*/false);
-      inequalities.normalizeRow(i);
-    }
+    // Eliminate variable at 'pivotCol' from every other constraint.
+    eliminateVarUsingEquality(pivotCol, *pivotRow);
+    normalizeConstraintsByGCD();
     removeEquality(*pivotRow);
     gcdTightenInequalities();
   }
@@ -1156,13 +1111,15 @@ bool IntegerRelation::gaussianEliminate() {
       *pivotRow = nowDone;
     }
 
-    // Normalize all lower equations and all inequalities.
+    // Normalize all lower equations and all inequalities. Only rows other
+    // than the pivot row are modified, so this view of it stays valid.
+    ArrayRef<DynamicAPInt> pivot = equalities.getRow(*pivotRow);
     for (unsigned i = nowDone + 1; i < eqs; ++i) {
-      eliminateFromConstraint(this, i, *pivotRow, firstVar, 0, true);
+      equalities.eliminateColumnUsingRow(firstVar, pivot, i);
       equalities.normalizeRow(i);
     }
     for (unsigned i = 0, ineqs = getNumInequalities(); i < ineqs; ++i) {
-      eliminateFromConstraint(this, i, *pivotRow, firstVar, firstVar, false);
+      inequalities.eliminateColumnUsingRow(firstVar, pivot, i);
       inequalities.normalizeRow(i);
     }
     gcdTightenInequalities();
@@ -1231,13 +1188,21 @@ void IntegerRelation::removeRedundantConstraints() {
   gcdTightenInequalities();
   Simplex simplex(*this);
   simplex.detectRedundant();
+  removeRedundantConstraintsFromSimplex(simplex, /*offset=*/0);
+}
+
+void IntegerRelation::removeRedundantConstraintsFromSimplex(
+    const Simplex &simplex, unsigned offset) {
+  unsigned numIneqs = getNumInequalities();
+  assert(offset + numIneqs + 2 * getNumEqualities() <=
+             simplex.getNumConstraints() &&
+         "simplex does not contain all constraints of this relation");
 
   unsigned pos = 0;
-  unsigned numIneqs = getNumInequalities();
   // Scan to get rid of all inequalities marked redundant, in-place. In Simplex,
   // the first constraints added are the inequalities.
   for (unsigned r = 0; r < numIneqs; r++) {
-    if (!simplex.isMarkedRedundant(r))
+    if (!simplex.isMarkedRedundant(offset + r))
       inequalities.copyRow(r, pos++);
   }
   inequalities.resizeVertically(pos);
@@ -1248,11 +1213,26 @@ void IntegerRelation::removeRedundantConstraints() {
   // redundant.
   pos = 0;
   for (unsigned r = 0, e = getNumEqualities(); r < e; r++) {
-    if (!(simplex.isMarkedRedundant(numIneqs + 2 * r) &&
-          simplex.isMarkedRedundant(numIneqs + 2 * r + 1)))
+    if (!(simplex.isMarkedRedundant(offset + numIneqs + 2 * r) &&
+          simplex.isMarkedRedundant(offset + numIneqs + 2 * r + 1)))
       equalities.copyRow(r, pos++);
   }
   equalities.resizeVertically(pos);
+}
+
+void IntegerRelation::eliminateVarUsingEquality(unsigned col, unsigned eqIdx) {
+  assert(eqIdx < getNumEqualities() && "equality index out of bounds");
+  assert(col < getNumVars() && "column must be a variable");
+  assert(atEq(eqIdx, col) != 0 &&
+         "equality must have non-zero coefficient at col");
+  // Only rows other than the pivot row are modified, so this view of it stays
+  // valid.
+  ArrayRef<DynamicAPInt> eq = equalities.getRow(eqIdx);
+  for (unsigned i = 0, e = getNumEqualities(); i < e; ++i)
+    if (i != eqIdx)
+      equalities.eliminateColumnUsingRow(col, eq, i);
+  for (unsigned i = 0, e = getNumInequalities(); i < e; ++i)
+    inequalities.eliminateColumnUsingRow(col, eq, i);
 }
 
 std::optional<DynamicAPInt> IntegerRelation::computeVolume() const {
@@ -1457,18 +1437,12 @@ void IntegerRelation::removeRedundantLocalVars() {
     if (i == e)
       break;
 
-    // Use the ith equality to simplify other equalities. If any changes
-    // are made to an equality constraint, it is normalized by GCD.
-    for (unsigned k = 0, t = getNumEqualities(); k < t; ++k) {
-      if (atEq(k, j) != 0) {
-        eliminateFromConstraint(this, k, i, j, j, /*isEq=*/true);
-        equalities.normalizeRow(k);
-      }
-    }
-
-    // Use the ith equality to simplify inequalities.
-    for (unsigned k = 0, t = getNumInequalities(); k < t; ++k)
-      eliminateFromConstraint(this, k, i, j, j, /*isEq=*/false);
+    // Use the ith equality to eliminate the local variable from every other
+    // constraint. Equalities are then normalized by GCD; this only affects
+    // the ones that changed, since the others are already normalized.
+    eliminateVarUsingEquality(j, i);
+    for (unsigned k = 0, t = getNumEqualities(); k < t; ++k)
+      equalities.normalizeRow(k);
 
     // Remove the ith equality and the found local variable.
     removeVar(j);
@@ -2593,35 +2567,13 @@ IntegerRelation IntegerRelation::rangeProduct(const IntegerRelation &rel) {
   assert(getNumDomainVars() == rel.getNumDomainVars() &&
          "Range product is only defined for relations with equal domains");
 
-  // explicit copy of `this`
+  // Extend `this` with the range variables of `rel` and `rel` with the range
+  // variables of `this`, then intersect them, which also merges their locals.
   IntegerRelation result = *this;
-  unsigned relRangeVarStart = rel.getVarKindOffset(VarKind::Range);
-  unsigned numThisRangeVars = getNumRangeVars();
-  unsigned numNewSymbolVars = result.getNumSymbolVars() - getNumSymbolVars();
-
   result.appendVar(VarKind::Range, rel.getNumRangeVars());
-
-  // Copy each equality from `rel` and update the copy to account for range
-  // variables from `this`. The `rel` equality is a list of coefficients of the
-  // variables from `rel`, and so the range variables need to be shifted right
-  // by the number of `this` range variables and symbols.
-  for (unsigned i = 0; i < rel.getNumEqualities(); ++i) {
-    SmallVector<DynamicAPInt> copy =
-        SmallVector<DynamicAPInt>(rel.getEquality(i));
-    copy.insert(copy.begin() + relRangeVarStart,
-                numThisRangeVars + numNewSymbolVars, DynamicAPInt(0));
-    result.addEquality(copy);
-  }
-
-  for (unsigned i = 0; i < rel.getNumInequalities(); ++i) {
-    SmallVector<DynamicAPInt> copy =
-        SmallVector<DynamicAPInt>(rel.getInequality(i));
-    copy.insert(copy.begin() + relRangeVarStart,
-                numThisRangeVars + numNewSymbolVars, DynamicAPInt(0));
-    result.addInequality(copy);
-  }
-
-  return result;
+  IntegerRelation other = rel;
+  other.insertVar(VarKind::Range, 0, getNumRangeVars());
+  return result.intersect(other);
 }
 
 void IntegerRelation::printSpace(raw_ostream &os) const {
@@ -2744,7 +2696,9 @@ void IntegerRelation::print(raw_ostream &os) const {
   os << '\n';
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void IntegerRelation::dump() const { print(llvm::errs()); }
+#endif
 
 unsigned IntegerPolyhedron::insertVar(VarKind kind, unsigned pos,
                                       unsigned num) {

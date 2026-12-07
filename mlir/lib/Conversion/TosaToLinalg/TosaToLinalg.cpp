@@ -227,16 +227,19 @@ static Value createLinalgBodyCalculationForElementwiseOp(
 
       if (hasInZp && hasOutZp) {
         // Compute the maximum value that can occur in the intermediate buffer.
+        // Zero points can only be non-zero for int8, so their sum fits in
+        // int64_t. The bound is computed with 128 bits so that it cannot
+        // overflow for 64-bit inputs.
         const int64_t zpAdd = inZp + outZp;
-        const int64_t maxValue =
-            APInt::getSignedMaxValue(inputBitWidth).getSExtValue() +
+        const APInt maxValue =
+            APInt::getSignedMaxValue(inputBitWidth).sext(128) +
             std::abs(zpAdd) + 1;
 
         // Convert that maximum value into the maximum bitwidth needed to
         // represent it.
-        if (maxValue <= APInt::getSignedMaxValue(16).getSExtValue()) {
+        if (maxValue.sle(APInt::getSignedMaxValue(16).getSExtValue())) {
           intermediateBitWidth = 16;
-        } else if (maxValue <= APInt::getSignedMaxValue(32).getSExtValue()) {
+        } else if (maxValue.sle(APInt::getSignedMaxValue(32).getSExtValue())) {
           intermediateBitWidth = 32;
         }
 
@@ -762,8 +765,6 @@ static Value createLinalgBodyCalculationForElementwiseOp(
   return nullptr;
 }
 
-using IndexPool = DenseMap<int64_t, Value>;
-
 // Emit an 'arith.constant' op for the given index if it has not been created
 // yet, or return an existing constant. This will prevent an excessive creation
 // of redundant constants, easing readability of emitted code for unit tests.
@@ -811,9 +812,10 @@ static bool operandsAndResultsRanked(Operation *operation) {
 // If the target size was inferred directly from one dominating operand, that
 // operand is returned in 'masterOperand'. If the target size is inferred from
 // multiple operands, 'masterOperand' is set to nullptr.
-static std::pair<OpFoldResult, Value>
-computeTargetSize(PatternRewriter &rewriter, Location loc, IndexPool &indexPool,
-                  ValueRange operands, int64_t dim) {
+std::pair<OpFoldResult, Value>
+mlir::tosa::computeTargetSize(PatternRewriter &rewriter, Location loc,
+                              IndexPool &indexPool, ValueRange operands,
+                              int64_t dim) {
   // If any input operand contains a static size greater than 1 for this
   // dimension, that is the target size. An occurrence of an additional static
   // dimension greater than 1 with a different value is undefined behavior.
@@ -1164,21 +1166,27 @@ static TypedAttr createInitialValueForReduceOp(Operation *op, Type elementTy,
   if (isa<tosa::ReduceAnyOp>(op) && elementTy.isInteger(1))
     return rewriter.getIntegerAttr(elementTy, APInt::getZero(1));
 
-  if (isa<tosa::ArgMaxOp>(op) && isa<FloatType>(elementTy))
-    return rewriter.getFloatAttr(
-        elementTy,
-        getFloatMinMaxIdentity(cast<FloatType>(elementTy).getFloatSemantics(),
-                               /*negative=*/true, allowNonFinites));
+  if (isa<tosa::ArgMaxOp, tosa::ArgMinOp>(op) && isa<FloatType>(elementTy)) {
+    const bool isMax = isa<tosa::ArgMaxOp>(op);
+    const auto nanMode = isMax ? cast<tosa::ArgMaxOp>(op).getNanMode()
+                               : cast<tosa::ArgMinOp>(op).getNanMode();
+
+    auto floatTy = dyn_cast<FloatType>(elementTy);
+    const auto &semantics = floatTy.getFloatSemantics();
+
+    const bool useNaN = nanMode == NanPropagationMode::IGNORE &&
+                        APFloat::semanticsHasNaN(semantics);
+    const auto seed =
+        useNaN ? APFloat::getQNaN(semantics)
+               : getFloatMinMaxIdentity(semantics, /*negative=*/isMax,
+                                        allowNonFinites);
+
+    return rewriter.getFloatAttr(floatTy, seed);
+  }
 
   if (isa<tosa::ArgMaxOp>(op) && isa<IntegerType>(elementTy))
     return rewriter.getIntegerAttr(
         elementTy, APInt::getSignedMinValue(elementTy.getIntOrFloatBitWidth()));
-
-  if (isa<tosa::ArgMinOp>(op) && isa<FloatType>(elementTy))
-    return rewriter.getFloatAttr(
-        elementTy,
-        getFloatMinMaxIdentity(cast<FloatType>(elementTy).getFloatSemantics(),
-                               /*negative=*/false, allowNonFinites));
 
   if (isa<tosa::ArgMinOp>(op) && isa<IntegerType>(elementTy))
     return rewriter.getIntegerAttr(
@@ -1255,11 +1263,13 @@ static LogicalResult reduceMatchAndRewriteHelper(OpTy op, uint64_t axis,
   auto elementTy = resultTy.getElementType();
   Value input = op->getOperand(0);
 
-  // Figure out the accType if needed
-  bool widenAccTy = std::is_same_v<OpTy, tosa::ReduceSumOp> &&
-                    isa<FloatType>(elementTy) &&
-                    cast<FloatType>(elementTy).isBF16();
-  Type accTy = widenAccTy ? rewriter.getF32Type() : elementTy;
+  // Accumulate BF16 sums and products in FP32.
+  constexpr bool isArithmeticReduction =
+      std::is_same_v<OpTy, tosa::ReduceSumOp> ||
+      std::is_same_v<OpTy, tosa::ReduceProductOp>;
+  Type accTy =
+      isArithmeticReduction ? getAccumulationType(elementTy) : elementTy;
+  bool widenAccTy = accTy != elementTy;
 
   SmallVector<int64_t> reduceShape;
   SmallVector<Value> dynDims;
@@ -1334,7 +1344,7 @@ static LogicalResult reduceMatchAndRewriteHelper(OpTy op, uint64_t axis,
         std::array<Value, 2> binaryArgs{
             blockArgs[0], isNanIgnoreMode ? blockArgs[2] : blockArgs[1]};
 
-        // If reduction type differs then extend (applicable to reduce_sum)
+        // If reduction type differs then extend
         if (binaryArgs[0].getType() != accTy)
           binaryArgs[0] = arith::ExtFOp::create(
               nestedBuilder, nestedLoc, TypeRange{accTy},
@@ -1577,14 +1587,61 @@ MatMulTOperands mlir::tosa::prepareMatMulOperands(PatternRewriter &rewriter,
 
   Value zero = arith::ConstantOp::create(
       rewriter, loc, rewriter.getZeroAttr(outputType.getElementType()));
-  Value emptyTensor = tensor::EmptyOp::create(
-      rewriter, loc, outputType.getShape(), outputType.getElementType(),
-      condenseValues(dynamicDims));
+  Value emptyTensor = tensor::EmptyOp::create(rewriter, loc, outputType,
+                                              condenseValues(dynamicDims));
   Value zeroTensor = linalg::FillOp::create(rewriter, loc, ValueRange{zero},
                                             ValueRange{emptyTensor})
                          .result();
 
   return {a, b, zeroTensor};
+}
+
+Type mlir::tosa::getAccumulationType(Type requestedType) {
+  if (requestedType.isBF16())
+    return Float32Type::get(requestedType.getContext());
+  return requestedType;
+}
+
+/// Truncate an FP32 tensor to BF16 without changing shape or encoding.
+Value mlir::tosa::truncateToOutputType(PatternRewriter &rewriter, Location loc,
+                                       Value input,
+                                       RankedTensorType targetType) {
+  auto inputType = cast<RankedTensorType>(input.getType());
+
+  if (inputType == targetType)
+    return input;
+
+  assert(inputType.getShape() == targetType.getShape() &&
+         "element conversion must preserve shape");
+  assert(inputType.getEncoding() == targetType.getEncoding() &&
+         "element conversion must preserve encoding");
+
+  Type targetElementType = targetType.getElementType();
+
+  assert(inputType.getElementType().isF32() && targetElementType.isBF16() &&
+         "expected FP32-to-BF16 truncation");
+
+  SmallVector<Value> dynamicDims;
+  for (int64_t dim = 0; dim < targetType.getRank(); ++dim) {
+    if (targetType.isDynamicDim(dim))
+      dynamicDims.push_back(tensor::DimOp::create(rewriter, loc, input, dim));
+  }
+
+  auto empty = tensor::EmptyOp::create(rewriter, loc, targetType, dynamicDims);
+  auto identityMap = rewriter.getMultiDimIdentityMap(targetType.getRank());
+
+  auto converted = linalg::GenericOp::create(
+      rewriter, loc, targetType, ValueRange{input},
+      ValueRange{empty.getResult()},
+      ArrayRef<AffineMap>{identityMap, identityMap},
+      getNParallelLoopsAttrs(targetType.getRank()),
+      [&](OpBuilder &builder, Location nestedLoc, ValueRange args) {
+        Value truncated = arith::TruncFOp::create(builder, nestedLoc,
+                                                  targetElementType, args[0]);
+        linalg::YieldOp::create(builder, nestedLoc, truncated);
+      });
+
+  return converted.getResult(0);
 }
 
 namespace {
@@ -1740,6 +1797,9 @@ static void setupLinalgGenericOpInputAndIndexingMap(
     bool isConstant, tosa::RescaleOp op, Value &constant, int64_t &arg,
     bool isShift = false) {
 
+  assert(!(isConstant && values.empty()) &&
+         "constant rescale operand must have values");
+
   auto loc = op.getLoc();
   auto inputTy = cast<ShapedType>(op.getInput().getType());
   unsigned rank = inputTy.getRank();
@@ -1862,6 +1922,17 @@ public:
       return rewriter.notifyMatchFailure(
           op, "only support integer output types up to 32 bits");
 
+    // Zero points are already validated by tosa-validate under
+    // strict-op-spec-alignment, but reject invalid values here as well so
+    // that conversion without validation fails instead of silently
+    // generating incorrect arithmetic.
+    FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
+    if (succeeded(maybeIZp) && op.verifyInputZeroPoint(*maybeIZp).failed())
+      return rewriter.notifyMatchFailure(op, "unsupported input zero point");
+    FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
+    if (succeeded(maybeOZp) && op.verifyOutputZeroPoint(*maybeOZp).failed())
+      return rewriter.notifyMatchFailure(op, "unsupported output zero point");
+
     SmallVector<Value> dynDims;
     for (int i = 0; i < outputTy.getRank(); i++) {
       if (outputTy.isDynamicDim(i)) {
@@ -1870,31 +1941,28 @@ public:
     }
 
     DenseElementsAttr shiftElems;
-    bool isShiftConstant = false;
-    if (matchPattern(op.getShift(), m_Constant(&shiftElems)))
-      isShiftConstant = true;
-
+    bool isShiftConstant = matchPattern(op.getShift(), m_Constant(&shiftElems));
     DenseElementsAttr multiplierElems;
-    bool isMultiplierConstant = false;
-    if (matchPattern(op.getMultiplier(), m_Constant(&multiplierElems)))
-      isMultiplierConstant = true;
+    bool isMultiplierConstant =
+        matchPattern(op.getMultiplier(), m_Constant(&multiplierElems));
 
     llvm::SmallVector<int32_t> shiftValues;
     llvm::SmallVector<int32_t> multiplierValues;
     bool doubleRound;
-
-    if (isMultiplierConstant && isShiftConstant) {
-      // explicit cast is required here
-      shiftValues = llvm::map_to_vector(
-          shiftElems.getValues<IntegerAttr>(), [](IntegerAttr attr) -> int32_t {
-            return static_cast<int32_t>(attr.getInt());
-          });
+    if (isMultiplierConstant) {
       multiplierValues =
           llvm::map_to_vector(multiplierElems.getValues<IntegerAttr>(),
                               [](IntegerAttr attr) -> int32_t {
                                 return static_cast<int32_t>(attr.getInt());
                               });
-
+    }
+    if (isShiftConstant) {
+      shiftValues = llvm::map_to_vector(
+          shiftElems.getValues<IntegerAttr>(), [](IntegerAttr attr) -> int32_t {
+            return static_cast<int32_t>(attr.getInt());
+          });
+    }
+    if (isMultiplierConstant && isShiftConstant) {
       // If we shift by more than the bitwidth, this just sets to 0.
       for (int i = 0, s = multiplierValues.size(); i < s; i++) {
         if (shiftValues[i] > 63) {
@@ -1935,8 +2003,6 @@ public:
     // broadcastMap = affine_map<(d0, d1) -> ()>
     // It would affect as broadcast for scalar values in linalg::GenericOp.
     AffineMap broadcastMap = AffineMap::get(rank, 0, {}, rewriter.getContext());
-    FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-    FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
     // The inputZp and outputZp may be either constant or non-constant,
     // depending on whether dynamic extension is enabled.
     // - If the zp's are non-constant, add them as an inputs to
@@ -2636,6 +2702,16 @@ struct TileConverter : public OpConversionPattern<tosa::TileOp> {
   LogicalResult
   matchAndRewrite(tosa::TileOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
+    SmallVector<int64_t> multiples;
+    if (failed(op.getConstantMultiples(multiples)))
+      return failure();
+
+    // Avoid constructing invalid tensor types when validation is skipped.
+    // Preserve the existing handling of -1 below.
+    if (llvm::any_of(multiples, [](int64_t v) { return v <= 0 && v != -1; }))
+      return rewriter.notifyMatchFailure(op,
+                                         "unsupported non-positive multiples");
+
     auto loc = op.getLoc();
     auto input = op.getInput1();
     auto inputTy = cast<ShapedType>(input.getType());
@@ -2643,10 +2719,6 @@ struct TileConverter : public OpConversionPattern<tosa::TileOp> {
     auto resultTy = cast<ShapedType>(op.getType());
     auto elementTy = inputTy.getElementType();
     int64_t rank = inputTy.getRank();
-
-    SmallVector<int64_t> multiples;
-    if (failed(op.getConstantMultiples(multiples)))
-      return failure();
 
     // Broadcast the newly added dimensions to their appropriate multiple.
     SmallVector<int64_t, 2> genericShape;
@@ -2803,10 +2875,16 @@ public:
             if (argOp.getNanMode() == NanPropagationMode::IGNORE) {
               // Only update index & value for non NaN values. If all
               // values are NaNs, the initial index will be return which is 0.
-              predicate = arith::CmpFOp::create(
+              Value comparison = arith::CmpFOp::create(
                   rewriter, nestedLoc,
-                  isMin ? arith::CmpFPredicate::OLT : arith::CmpFPredicate::OGT,
+                  isMin ? arith::CmpFPredicate::ULT : arith::CmpFPredicate::UGT,
                   newValue, oldValue);
+              Value newNonNaN = arith::CmpFOp::create(rewriter, nestedLoc,
+                                                      arith::CmpFPredicate::ORD,
+                                                      newValue, newValue);
+              predicate = arith::AndIOp::create(rewriter, nestedLoc,
+                                                rewriter.getI1Type(),
+                                                comparison, newNonNaN);
             } else {
               // Update value if either of the following is true:
               // - new value is smaller/bigger
