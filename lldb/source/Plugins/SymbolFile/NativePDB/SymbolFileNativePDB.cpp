@@ -849,6 +849,9 @@ SymbolFileNativePDB::CreateAliasType(PdbTypeSymId type_id,
                                      const llvm::codeview::AliasRecord &record,
                                      CompilerType ct) {
   lldb::TypeSP underlying_type = GetOrCreateType(record.UnderlyingType);
+  if (!underlying_type)
+    return nullptr;
+
   return MakeType(
       toOpaqueUid(type_id), ConstString(record.Name),
       llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
@@ -3389,7 +3392,7 @@ SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
                      ConstString(parser.GetSpecifiers().back().GetBaseName()));
 
     std::vector<TypeIndex> possible_parents = tpi.findRecordsByName(
-        parser.GetSpecifiers()[n_specs - 1].GetFullName());
+        parser.GetSpecifiers()[n_specs - 2].GetFullName());
     if (!possible_parents.empty())
       parent = possible_parents.front();
   } else if (IsTagRecord(type)) {
