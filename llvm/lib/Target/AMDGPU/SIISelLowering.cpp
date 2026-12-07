@@ -20651,8 +20651,9 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
   // destination overlaps a source. Make the VGPR destination early-clobber so
   // that register allocation never assigns it a source register. GlobalISel
   // calls this from InstructionSelect, SelectionDAG from FinalizeISel after
-  // SIFixSGPRCopies, so it sees all TRANS instructions before LiveIntervals.
-  // Only 16 and 32 bit results can be duplicated.
+  // SIFixSGPRCopies. If a TRANS created later lacks the flag and its
+  // destination overlaps a source, the workaround cannot duplicate it and may
+  // need a wait. Only 16 and 32 bit results can be duplicated.
   if (ST.hasTransResultEarlyClobber()) {
     for (MachineBasicBlock &MBB : MF) {
       for (MachineInstr &MI : MBB) {
