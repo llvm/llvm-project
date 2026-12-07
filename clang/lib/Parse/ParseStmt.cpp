@@ -2472,11 +2472,10 @@ StmtResult Parser::ParseBreakOrContinueStatement(bool IsContinue) {
     Target =
         Actions.LookupExistingLabel(Tok.getIdentifierInfo(), Tok.getLocation());
     LabelLoc = ConsumeToken();
-    if (!getLangOpts().NamedLoops)
-      Diag(LabelLoc, getLangOpts().CPlusPlus
-                         ? diag::err_cxx29_labeled_break_continue
-                         : diag::err_c2y_labeled_break_continue)
-          << IsContinue;
+    DiagCompat(LabelLoc, getLangOpts().CPlusPlus
+                             ? diag_compat::cxx_labeled_break_continue
+                             : diag_compat::c_labeled_break_continue)
+        << IsContinue;
     if (!Target) {
       Diag(LabelLoc, diag::err_break_continue_label_not_found) << IsContinue;
       return StmtError();

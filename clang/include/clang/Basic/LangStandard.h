@@ -159,9 +159,6 @@ public:
   /// isOpenCL - Language is a OpenCL variant.
   bool isOpenCL() const { return Flags & OpenCL; }
 
-  /// hasNamedLoops - Language supports `break label` and `continue label`.
-  bool hasNamedLoops() const { return isC2y() || isCPlusPlus29(); }
-
   static Kind getLangKind(StringRef Name);
   static Kind getHLSLLangKind(StringRef Name);
   static const LangStandard &getLangStandardForKind(Kind K);
