@@ -246,6 +246,53 @@ int map_error_unchecked(tl::expected<int, int> e) {
   // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: unchecked access to 'tl::expected' error [bugprone-unchecked-expected-access]
 }
 
+int map_rvalue(tl::expected<int, int> e) {
+  if (!e)
+    return 0;
+  return *std::move(e).map([](int &&v) { return v; });
+}
+
+int map_error_rvalue(tl::expected<int, int> e) {
+  if (e)
+    return 0;
+  return std::move(e).map_error([](int &&v) { return v; }).error();
+}
+
+// `map` and `map_error` decay the result of the callable.
+
+int &identity(int &v);
+
+int map_to_reference(tl::expected<int, int> e) {
+  if (!e)
+    return 0;
+  return *e.map(identity);
+}
+
+int map_error_to_reference(tl::expected<int, int> e) {
+  if (e)
+    return 0;
+  return e.map_error(identity).error();
+}
+
+// Unlike `std::expected`, `tl::expected` allows mapping the error to `void`.
+
+int map_error_to_void_value_access(tl::expected<int, int> e) {
+  if (!e)
+    return 0;
+  return *e.map_error([](int) {});
+}
+
+void map_error_to_void_error_access(tl::expected<int, int> e) {
+  if (e)
+    return;
+  e.map_error([](int) {}).error();
+}
+
+int map_error_to_void_unchecked(tl::expected<int, int> e) {
+  return *e.map_error([](int) {});
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'tl::expected' value [bugprone-unchecked-expected-access]
+}
+
 // Comparisons. Unlike for `std::expected`, these call operators that are
 // declared for both operand orders, and `operator!=` is declared explicitly.
 
