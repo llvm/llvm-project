@@ -4826,6 +4826,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,
   SDValue Data = N->getValue();
   Align Alignment = N->getBaseAlign();
   SDLoc DL(N);
+  MachineMemOperand::Flags MMOFlags = N->getMemOperand()->getFlags();
 
   SDValue DataLo, DataHi;
   if (getTypeAction(Data.getValueType()) == TargetLowering::TypeSplitVector)
@@ -4853,7 +4854,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,
 
   SDValue Lo, Hi, Res;
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
-      N->getPointerInfo(), MachineMemOperand::MOStore,
+      N->getPointerInfo(), MMOFlags,
       LocationSize::beforeOrAfterPointer(), Alignment,
       MMOMetadata(N->getAAInfo(), N->getRanges(), N->getMemCacheHint()));
 
@@ -4880,7 +4881,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,
           LoMemVT.getStoreSize().getFixedValue());
 
     MMO = DAG.getMachineFunction().getMachineMemOperand(
-        MPI, MachineMemOperand::MOStore, LocationSize::beforeOrAfterPointer(),
+        MPI, MMOFlags, LocationSize::beforeOrAfterPointer(),
         Alignment,
         MMOMetadata(N->getAAInfo(), N->getRanges(), N->getMemCacheHint()));
 

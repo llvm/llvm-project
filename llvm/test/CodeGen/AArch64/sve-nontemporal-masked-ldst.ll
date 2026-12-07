@@ -339,8 +339,8 @@ define void @masked_store_v8i32(<8 x i32> %x, ptr %a, <8 x i1> %mask) nounwind {
 ; CHECK-NEXT:    shl v2.4s, v2.4s, #31
 ; CHECK-NEXT:    cmpne p1.s, p0/z, z3.s, #0
 ; CHECK-NEXT:    cmpne p2.s, p0/z, z2.s, #0
-; CHECK-NEXT:    st1w { z1.s }, p1, [x0, x8, lsl #2]
-; CHECK-NEXT:    st1w { z0.s }, p2, [x0]
+; CHECK-NEXT:    stnt1w { z1.s }, p1, [x0, x8, lsl #2]
+; CHECK-NEXT:    stnt1w { z0.s }, p2, [x0]
 ; CHECK-NEXT:    ret
   call void @llvm.masked.store.v8i32.p0(<8 x i32> %x, ptr %a, i32 1, <8 x i1> %mask), !nontemporal !0
   ret void
