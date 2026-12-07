@@ -101,6 +101,12 @@ private:
   using BranchSite = std::pair<ConcatInputSection *, Relocation *>;
   using DeferredBranch =
       std::tuple<ConcatInputSection *, Relocation *, Defined *>;
+  struct ChunkResult {
+    llvm::SmallVector<BranchSite, 0> needsThunk;
+    llvm::SmallVector<BranchSite, 0> uniqueCallers;
+    llvm::SmallVector<DeferredBranch, 0> deferred;
+    size_t redirected = 0;
+  };
 
   std::vector<ConcatInputSection *> thunks;
   /// \return true if the target in \p r is in range from the location in \p
@@ -130,14 +136,18 @@ private:
   /// Scan branch relocations in inputs[begin..end), redirecting finalized
   /// targets with an existing in-range thunk and recording branches that need a
   /// thunk or deferral.
-  void scanBatch(size_t begin, size_t end,
-                 llvm::SmallVectorImpl<BranchSite> &needsThunk,
-                 llvm::SmallVectorImpl<DeferredBranch> &deferred);
+  void scanChunk(size_t begin, size_t end, ChunkResult &res) const;
   /// Resolve deferred branches once all inputs are finalized, returning the
   /// number of branches redirected to thunks.
   size_t
   resolveDeferredBranches(ArrayRef<DeferredBranch> deferred,
                           std::optional<uint64_t> estimatedStubsEnd) const;
+  /// Redirect branches in \p needsThunk to thunks created in Phase 2 (or defer
+  /// unfinalized targets on non-final batches), returning the number of
+  /// redirected branches.
+  size_t redirectChunk(ArrayRef<BranchSite> needsThunk, bool isFinalBatch,
+                       std::optional<uint64_t> estimatedStubsEnd,
+                       llvm::SmallVectorImpl<DeferredBranch> *deferred) const;
   /// The number of relocations updated to point to thunks.
   size_t thunkCallCount = 0;
 };
