@@ -130,7 +130,6 @@ unchecked_sigaction(int signal, const struct sigaction *__restrict libc_new,
   if (libc_new) {
     kernel_new = *libc_new;
 #ifdef SA_RESTORER
-    vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
     if (!(kernel_new.sa_flags & SA_RESTORER)) {
       vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
       kernel_new.sa_flags |= SA_RESTORER;
