@@ -15,6 +15,7 @@
 
 #include "llvm/Analysis/ReplayInlineAdvisor.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
+#include "llvm/IR/InstrTypes.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -96,7 +97,10 @@ std::unique_ptr<InlineAdvice> ReplayInlineAdvisor::getAdviceImpl(CallBase &CB) {
 
   // Decision not made by replay system. Remarks only name direct callees, so
   // there is no replay decision for an indirect call either.
-  if (!hasInlineAdvice(*CB.getFunction()) || !CB.getCalledFunction()) {
+  bool HasInlineAdvice =
+      (ReplaySettings.ReplayScope == ReplayInlinerSettings::Scope::Module) ||
+      CallersToReplay.contains(CB.getFunction()->getName());
+  if (!HasInlineAdvice || !CB.getCalledFunction()) {
     // If there's a registered original advisor, return its decision
     if (OriginalAdvisor)
       return OriginalAdvisor->getAdvice(CB);

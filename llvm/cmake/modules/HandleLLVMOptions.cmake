@@ -18,7 +18,15 @@ include(CheckSymbolExists)
 include(CMakeDependentOption)
 include(LLVMProcessSources)
 
-if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD" OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
+# CMake's CMAKE_C_COMPILER_LINKER_* variables are only populated when compiler
+# ABI detection succeeds, which can fail during cross-compilation (e.g. when
+# cross-compiling for Windows with LLVM_WINSYSROOT, since /winsysroot is only
+# added later in this file). Fall back to CMAKE_LINKER in that case.
+get_filename_component(_linker_name "${CMAKE_LINKER}" NAME)
+
+if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD"
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld")
+  OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
   set(LINKER_IS_LLD TRUE)
 else()
   set(LINKER_IS_LLD FALSE)
@@ -26,11 +34,14 @@ endif()
 
 if((CMAKE_C_COMPILER_LINKER_FRONTEND_VARIANT STREQUAL "MSVC" AND
     CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD")
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld-link")
   OR (MSVC AND (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD)))
   set(LINKER_IS_LLD_LINK TRUE)
 else()
   set(LINKER_IS_LLD_LINK FALSE)
 endif()
+
+unset(_linker_name)
 
 set(LLVM_ENABLE_LTO OFF CACHE STRING "Build LLVM with LTO. May be specified as Thin or Full to use a particular kind of LTO")
 string(TOUPPER "${LLVM_ENABLE_LTO}" uppercase_LLVM_ENABLE_LTO)

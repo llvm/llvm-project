@@ -639,6 +639,7 @@ void Process::Finalize(bool destructing) {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_next_event_action_up.reset();
@@ -1563,11 +1564,29 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
   LanguageRuntimeCollection::iterator pos;
   pos = m_language_runtimes.find(language);
   if (pos == m_language_runtimes.end() || !pos->second) {
+    // A language runtime plugin that was added, removed, enabled or disabled
+    // since the last check can change which runtimes are missing.
+    const uint32_t plugin_generation =
+        PluginManager::GetLanguageRuntimePluginGeneration();
+    if (plugin_generation != m_missing_languages_plugin_generation) {
+      m_missing_languages.clear();
+      m_missing_languages_plugin_generation = plugin_generation;
+    }
+
+    // An earlier search found no runtime, and nothing that can bring one has
+    // happened since.
+    if (m_missing_languages.contains(language))
+      return nullptr;
+
     lldb::LanguageRuntimeSP runtime_sp(
         LanguageRuntime::FindPlugin(this, language));
 
     m_language_runtimes[language] = runtime_sp;
     runtime = runtime_sp.get();
+    if (runtime)
+      m_missing_languages.erase(language);
+    else
+      m_missing_languages.insert(language);
   } else
     runtime = pos->second.get();
 
@@ -1579,6 +1598,11 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     assert(runtime->GetLanguageType() == Language::GetPrimaryLanguage(language));
 
   return runtime;
+}
+
+void Process::ClearMissingLanguageRuntimes() {
+  std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
+  m_missing_languages.clear();
 }
 
 bool Process::IsPossibleDynamicValue(ValueObject &in_value) {
@@ -2859,15 +2883,20 @@ Process::GetHeaderBytesCacheKey(const FileSpec &file_spec, const UUID &uuid,
     LazyBool private_shared_cache;
     FileSpec sc_filepath;
     std::optional<uint64_t> size;
-    // Without the shared cache range we can't tell if this binary is
-    // in it, and a key without the shared cache UUID may not be unique.
+    // Without the shared cache UUID, a key for a binary in the shared
+    // cache may not be unique.
     if (!dyld->GetSharedCacheInformation(
             base_addr, shared_cache_uuid, using_shared_cache,
             private_shared_cache, sc_filepath, size) ||
-        !size || !shared_cache_uuid.IsValid() ||
-        base_addr == LLDB_INVALID_ADDRESS)
+        !shared_cache_uuid.IsValid())
       return {};
-    if (header_addr >= base_addr && header_addr - base_addr < *size)
+    // Older debugservers don't report the shared cache size, so we can't
+    // tell if this binary is in the shared cache.  Including the shared
+    // cache UUID keeps the key unique either way; a binary outside the
+    // shared cache just gets a new key when the shared cache changes.
+    const bool range_known = size && base_addr != LLDB_INVALID_ADDRESS;
+    if (!range_known ||
+        (header_addr >= base_addr && header_addr - base_addr < *size))
       return llvm::formatv("{0}-{1}-sharedcache-{2}-headerbytes",
                            file_spec.GetFilename(), uuid.GetAsString(),
                            shared_cache_uuid.GetAsString());
@@ -3185,6 +3214,12 @@ Status Process::LoadCore() {
   GetTarget().ClearAllLoadedSections();
   Status error = DoLoadCore();
   if (error.Success()) {
+    // Some core plugins announce each module before they set its load address,
+    // and some language runtimes only accept a module that is loaded. Every
+    // module is loaded now, so clear the list of missing runtimes. The next
+    // GetLanguageRuntime call for each of them searches again.
+    ClearMissingLanguageRuntimes();
+
     ListenerSP listener_sp(
         Listener::MakeListener("lldb.process.load_core_listener"));
     HijackProcessEvents(listener_sp);
@@ -6505,6 +6540,7 @@ void Process::DidExec() {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_thread_list.DiscardThreadPlans();
@@ -6553,6 +6589,8 @@ addr_t Process::ResolveIndirectFunction(const Address *address, Status &error) {
 }
 
 void Process::ModulesDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+
   // Inform the system runtime of the modified modules.
   SystemRuntime *sys_runtime = GetSystemRuntime();
   if (sys_runtime)
@@ -6584,6 +6622,12 @@ void Process::ModulesDidLoad(ModuleList &module_list) {
     if (pair.second)
       pair.second->ModulesDidLoad(*this, module_list);
   }
+}
+
+void Process::SymbolsDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+  for (LanguageRuntime *runtime : GetLanguageRuntimes())
+    runtime->SymbolsDidLoad(module_list);
 }
 
 void Process::PrintWarningOptimization(const SymbolContext &sc) {
