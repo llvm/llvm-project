@@ -2256,7 +2256,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     LLVM_DEBUG({
       dbgs() << "Condition ";
       dumpUnpackedICmp(dbgs(), Pred, A, B);
-      dbgs() << " implied by signed min/max operand deomposition\n";
+      dbgs() << " implied by signed min/max operand decomposition\n";
       Info.getCS(/*IsSigned*/ true).dump();
     });
     return true;
