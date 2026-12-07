@@ -1276,6 +1276,7 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   bool Poisoned = readBit(Bits);
   bool ExtensionToken = readBit(Bits);
   bool HasMacroDefinition = readBit(Bits);
+  bool HasMacroDefinitionInDeps = readBit(Bits);
 
   assert(Bits == 0 && "Extra bits in the identifier?");
   DataLen -= sizeof(uint16_t) * 2;
@@ -1316,7 +1317,7 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
 
     if (MacroDirectivesOffset)
       Reader.addPendingMacro(II, &F, MacroDirectivesOffset);
-    else
+    if (!MacroDirectivesOffset || HasMacroDefinitionInDeps)
       hasMacroDefinitionInDependencies = true;
   }
 
@@ -2663,7 +2664,7 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
   }
 
   struct ModuleMacroRecord {
-    SubmoduleID SubModID;
+    Module *Owner;
     MacroInfo *MI;
     SmallVector<SubmoduleID, 8> Overrides;
   };
@@ -2698,10 +2699,17 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
       break;
 
     case PP_MODULE_MACRO: {
+      unsigned Idx = 0;
+      SubmoduleID SubModID = getGlobalSubmoduleID(M, Record[Idx++]);
+      Module *Owner = getSubmodule(SubModID);
+      // If this (Owner, II) module macro was already loaded from another AST
+      // file (or created locally), PP.addModuleMacro would ignore it; skip
+      // deserializing its MacroInfo and override list.
+      if (Owner && PP.getModuleMacro(Owner, II))
+        continue;
       ModuleMacros.push_back(ModuleMacroRecord());
       auto &Info = ModuleMacros.back();
-      unsigned Idx = 0;
-      Info.SubModID = getGlobalSubmoduleID(M, Record[Idx++]);
+      Info.Owner = Owner;
       Info.MI = getMacro(ReadMacroID(M, Record, Idx));
       for (int I = Idx, N = Record.size(); I != N; ++I)
         Info.Overrides.push_back(getGlobalSubmoduleID(M, Record[I]));
@@ -2732,8 +2740,10 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
       }
 
       bool Inserted = false;
-      Module *Owner = getSubmodule(MMR.SubModID);
-      PP.addModuleMacro(Owner, II, MMR.MI, Overrides, Inserted);
+      ModuleMacro *MM =
+          PP.addModuleMacro(MMR.Owner, II, MMR.MI, Overrides, Inserted);
+      if (Inserted && MM)
+        MM->setFromAST(true);
     }
   }
 
@@ -10883,18 +10893,52 @@ void ASTReader::finishPendingActions() {
       SmallVector<PendingMacroInfo, 2> GlobalIDs;
       GlobalIDs.swap(PendingMacroIDs.begin()[I].second);
       // Initialize the macro history from chained-PCHs ahead of module imports.
-      for (unsigned IDIdx = 0, NumIDs = GlobalIDs.size(); IDIdx != NumIDs;
-           ++IDIdx) {
-        const PendingMacroInfo &Info = GlobalIDs[IDIdx];
-        if (!Info.M->isModule())
+      unsigned NumPendingModules = 0;
+      PendingMacroInfo *SingleModule = nullptr;
+      for (PendingMacroInfo &Info : GlobalIDs) {
+        if (!Info.M->isModule()) {
           resolvePendingMacro(II, Info);
+          Info.M = nullptr;
+        } else {
+          ++NumPendingModules;
+          SingleModule = &Info;
+        }
       }
-      // Handle module imports.
-      for (unsigned IDIdx = 0, NumIDs = GlobalIDs.size(); IDIdx != NumIDs;
-           ++IDIdx) {
-        const PendingMacroInfo &Info = GlobalIDs[IDIdx];
-        if (Info.M->isModule())
-          resolvePendingMacro(II, Info);
+      // Handle module imports in forward visitation order (preserving sibling
+      // order for ambiguous macros), while resolving any pending transitive
+      // dependencies of a module before resolving that module itself so
+      // overridden module macros exist before their overrides. Note that
+      // ModuleManager::visit appends entries in reverse-dependency order
+      // (importers before dependencies), so we cannot simply iterate in
+      // reverse without also flipping sibling order for ambiguous macros (or
+      // breaking across multiple visits accumulated during nested
+      // deserialization).
+      if (NumPendingModules == 1) {
+        resolvePendingMacro(II, *SingleModule);
+      } else if (NumPendingModules > 1) {
+        llvm::SmallDenseMap<ModuleFile *, PendingMacroInfo *, 8> PendingByMod;
+        for (PendingMacroInfo &Info : GlobalIDs) {
+          if (Info.M)
+            PendingByMod.try_emplace(Info.M, &Info);
+        }
+        auto ResolveRec = [&](auto &&Self, PendingMacroInfo &Info) -> void {
+          if (!Info.M)
+            return;
+          PendingMacroInfo Saved = Info;
+          Info.M = nullptr;
+          if (!Saved.M->ModuleOffsetMap.empty())
+            ReadModuleOffsetMap(*Saved.M);
+          for (ModuleFile *Dep : Saved.M->TransitiveImports) {
+            auto It = PendingByMod.find(Dep);
+            if (It != PendingByMod.end() && It->second->M)
+              Self(Self, *It->second);
+          }
+          resolvePendingMacro(II, Saved);
+        };
+        for (PendingMacroInfo &Info : GlobalIDs) {
+          if (Info.M)
+            ResolveRec(ResolveRec, Info);
+        }
       }
     }
     PendingMacroIDs.clear();
