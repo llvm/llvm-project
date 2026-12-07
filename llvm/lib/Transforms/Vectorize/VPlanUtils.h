@@ -58,7 +58,8 @@ getSCEVExprForVPValue(const VPValue *V, PredicatedScalarEvolution &PSE,
 
 /// If the pointer operand \p Addr of a memory access is an affine AddRec
 /// w.r.t. \p L with a constant stride, return the stride in units of
-/// \p AccessTy. Otherwise return std::nullopt.
+/// \p AccessTy. Otherwise, or if \p AccessTy is irregular, return
+/// std::nullopt.
 std::optional<int64_t> getConstantStride(VPValue *Addr, Type *AccessTy,
                                          PredicatedScalarEvolution &PSE,
                                          const Loop *L);
@@ -150,8 +151,8 @@ VPIRFlags getFlagsForInduction(const InductionDescriptor &ID,
 
 /// Search \p Start's users for a recipe satisfying \p Pred, looking through
 /// recipes with definitions.
-template <typename PredT>
-inline VPRecipeBase *findRecipe(VPValue *Start, PredT Pred) {
+template <typename RecipeTy, typename PredT>
+inline RecipeTy *findUserRecursively(VPValue *Start, PredT Pred) {
   SetVector<VPValue *> Worklist;
   Worklist.insert(Start);
   for (unsigned I = 0; I != Worklist.size(); ++I) {
@@ -160,7 +161,7 @@ inline VPRecipeBase *findRecipe(VPValue *Start, PredT Pred) {
     if (!R)
       continue;
     if (Pred(R))
-      return R;
+      return cast<RecipeTy>(R);
     for (VPUser *U : Cur->users()) {
       for (VPValue *V : cast<VPRecipeBase>(U)->definedValues())
         Worklist.insert(V);
@@ -249,7 +250,7 @@ DenseMap<const VPBasicBlock *, std::optional<VPExecutionFrequency>>
 computeExecutionFrequencies(ArrayRef<VPBasicBlock *> Blocks);
 
 /// Get the value type of a VPInstruction or VPReplicateRecipe load or store.
-inline Type *getLoadStoreValueType(VPSingleDefRecipe *R) {
+inline Type *getLoadStoreValueType(const VPSingleDefRecipe *R) {
   bool IsLoad = vputils::getOpcode(R) == Instruction::Load;
   return (IsLoad ? R : R->getOperand(0))->getScalarType();
 }
@@ -318,8 +319,9 @@ class VPSCEVExpander {
 
 public:
   VPSCEVExpander(VPBuilder &Builder, ScalarEvolution &SE, DebugLoc DL,
-                 const Loop *HoistOutOf = nullptr)
-      : Builder(Builder), SE(SE), DL(DL), HoistOutOf(HoistOutOf) {}
+                 const Loop *HoistOutOf = nullptr, bool SafeUDivMode = false)
+      : Builder(Builder), SE(SE), DL(DL), SafeUDivMode(SafeUDivMode),
+        HoistOutOf(HoistOutOf) {}
 
   /// Expand \p S into recipes and live-ins using the builder.
   VPValue *expand(const SCEV *S);

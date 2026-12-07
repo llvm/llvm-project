@@ -104,6 +104,7 @@ defset list<DXILOpClass> OpClasses = {
   def cutStream : DXILOpClass;
   def cycleCounterLegacy : DXILOpClass;
   def debugBreak : DXILOpClass;
+  def isDebuggingEnabled : DXILOpClass;
   def discard : DXILOpClass;
   def dispatchMesh : DXILOpClass;
   def dispatchRaysDimensions : DXILOpClass;
@@ -1173,6 +1174,25 @@ def SampleIndex : DXILOp<90, sampleIndex> {
   let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
 }
 
+def Coverage : DXILOp<91, coverage> {
+  let Doc = "returns the coverage mask input in a pixel shader";
+  let intrinsics = [IntrinSelect<int_dx_coverage>];
+  let result = OverloadTy;
+  let overloads = [Overloads<DXIL1_0, [Int32Ty]>];
+  let stages = [Stages<DXIL1_0, [pixel]>];
+  let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
+}
+
+def InnerCoverage : DXILOp<92, innerCoverage> {
+  let Doc = "returns underestimated coverage input from conservative "
+            "rasterization in a pixel shader";
+  let intrinsics = [IntrinSelect<int_dx_inner_coverage>];
+  let result = OverloadTy;
+  let overloads = [Overloads<DXIL1_0, [Int32Ty]>];
+  let stages = [Stages<DXIL1_0, [pixel]>];
+  let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
+}
+
 def ThreadId : DXILOp<93, threadId> {
   let Doc = "Reads the thread ID";
   let intrinsics = [IntrinSelect<int_dx_thread_id>];
@@ -1718,5 +1738,13 @@ def DebugBreak : DXILOp<343, debugBreak> {
   let intrinsics = [IntrinSelect<int_debugtrap>];
   let arguments = [];
   let result = VoidTy;
+  let stages = [Stages<DXIL1_10, [all_stages]>];
+}
+
+def IsDebuggingEnabled : DXILOp<344, isDebuggingEnabled> {
+  let Doc = "query if debugging is enabled";
+  let intrinsics = [IntrinSelect<int_dx_isdebuggingenabled>];
+  let arguments = [];
+  let result = Int1Ty;
   let stages = [Stages<DXIL1_10, [all_stages]>];
 }
