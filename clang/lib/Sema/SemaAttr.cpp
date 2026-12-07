@@ -335,8 +335,12 @@ enum class CaptureMapping {
 
 struct StdCaptureRule {
   StringRef MethodName;
-  /// Drop a leading non-reference parameter (iterator position/hint or
-  /// `std::initializer_list`).
+  /// Drop a leading non-reference parameter such as an iterator position/hint
+  /// (e.g. vector::emplace, forward_list::emplace_after, map::emplace_hint,
+  /// hinted try_emplace/insert_or_assign) or `std::initializer_list`
+  /// (optional::emplace). Assumes the stored value/key is never passed by value
+  /// in position 0 (emplace forwards via `Args&&...` and
+  /// try_emplace/insert_or_assign take `key_type` by reference).
   bool SkipLeadingByVal;
   CaptureMapping Mapping;
 };
@@ -363,6 +367,11 @@ QualType lookupMemberType(ASTContext &Context, const CXXRecordDecl *RD,
   return QualType();
 }
 
+// Apply [[clang::lifetime_capture_by(this)]] to gsl::Pointer and gsl::Owner
+// reference parameters when StoredTy is a known gsl::Pointer (preventing false
+// positives on owning containers such as basic_string::insert,
+// vector<string>::emplace_back(sv), set<string>::insert(sv), and
+// map<K, string>::insert_or_assign(k, sv)).
 void annotateBorrowingParams(ASTContext &Context, QualType StoredTy,
                              ArrayRef<ParmVarDecl *> Params) {
   if (StoredTy.isNull() || !lifetimes::isGslPointerType(StoredTy))
@@ -396,6 +405,9 @@ void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
   };
 
   if (!MD->getIdentifier()) {
+    // Infer for map's operator[]:
+    //   std::map<string_view, ...> m;
+    //   m[ReturnString(...)] = ...; // dangling key reference in m.
     if (MD->getOverloadedOperator() == OO_Subscript &&
         !Lookup("mapped_type").isNull())
       annotateBorrowingParams(Context, Lookup("key_type"), MD->parameters());
