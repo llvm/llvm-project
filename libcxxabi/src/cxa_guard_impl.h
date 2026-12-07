@@ -425,16 +425,22 @@ void PlatformFutexWake(int* addr) {
   __tsan_release(addr);
   futex(reinterpret_cast<volatile uint32_t*>(addr), WAKE, INT_MAX, NULL, NULL);
 }
-#elif defined(SYS_futex)
+#elif defined(__linux__) && (defined(SYS_futex) || defined(SYS_futex_time64))
+// On 32-bit architectures with 64-bit time_t, SYS_futex is replaced by SYS_futex_time64.
+#  if defined(SYS_futex)
+constexpr long FUTEX_SYSCALL = SYS_futex;
+#  else
+constexpr long FUTEX_SYSCALL = SYS_futex_time64;
+#  endif
 void PlatformFutexWait(int* addr, int expect) {
   constexpr int WAIT = 0;
-  syscall(SYS_futex, addr, WAIT, expect, 0);
+  syscall(FUTEX_SYSCALL, addr, WAIT, expect, 0);
   __tsan_acquire(addr);
 }
 void PlatformFutexWake(int* addr) {
   constexpr int WAKE = 1;
   __tsan_release(addr);
-  syscall(SYS_futex, addr, WAKE, INT_MAX);
+  syscall(FUTEX_SYSCALL, addr, WAKE, INT_MAX);
 }
 #else
 constexpr void (*PlatformFutexWait)(int*, int) = nullptr;
