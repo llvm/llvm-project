@@ -22,6 +22,11 @@
 // RUN: %clang --target=x86_64-pc-linux -time -nostdlib -o /dev/null %s 2>&1 \
 // RUN:     | FileCheck %s --check-prefix=COMPILE-AND-LINK
 
+// -time runs cc1 in a separate process to get its statistics, so it is timed
+// even if -fintegrated-cc1 is given.
+// RUN: %clang --target=x86_64-pc-linux -time -fintegrated-cc1 -c -o /dev/null \
+// RUN:     %s 2>&1 | FileCheck %s --check-prefix=COMPILE-ONLY
+
 // COMPILE-ONLY: # {{.+}} {{[0-9]+(.[0-9]+)?}} {{[0-9]+(.[0-9]+)?}}
 // COMPILE-ONLY-NOT: {{.}}
 
