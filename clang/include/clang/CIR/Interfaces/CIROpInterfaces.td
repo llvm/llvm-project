@@ -73,6 +73,17 @@ let cppNamespace = "::cir" in {
                       /*defaultImplementation=*/[{
                         return $_op.getInlineKindAttrName();
                       }]>,
+      InterfaceMethod<"Return the calling convention of the call site",
+                      "cir::CallingConv", "getCallingConv", (ins), [{}],
+                      /*defaultImplementation=*/[{
+                        return $_op.getCallingConv();
+                      }]>,
+      InterfaceMethod<"Set the calling convention of the call site",
+                      "void", "setCallingConv",
+                      (ins "cir::CallingConv":$callingConv), [{}],
+                      /*defaultImplementation=*/[{
+                        $_op.setCallingConv(callingConv);
+                      }]>,
     ];
   }
 
@@ -187,6 +198,12 @@ let cppNamespace = "::cir" in {
       }]
       >,
       InterfaceMethod<"",
+      "cir::VisibilityKind", "getGlobalVisibility", (ins), [{}],
+      /*defaultImplementation=*/[{
+        return $_op.getGlobalVisibility();
+      }]
+      >,
+      InterfaceMethod<"",
       "void", "setGlobalVisibility", (ins "cir::VisibilityKind":$val), [{}],
       /*defaultImplementation=*/[{
         $_op.setGlobalVisibility(val);
@@ -251,47 +268,6 @@ let cppNamespace = "::cir" in {
       bool hasDefaultVisibility();
       bool canBenefitFromLocalAlias();
     }];
-  }
-
-  def CIR_FPEnvConstrainedOpInterface
-      : OpInterface<"FPEnvConstrainedOpInterface"> {
-    let description = [{
-      Interface for floating-point operations that carry an optional
-      `#cir.fenv` attribute. It provides effective values for each field,
-      substituting the floating-point environment defaults for absent fields.
-    }];
-
-    let methods = [
-      InterfaceMethod<
-        "Return the `#cir.fenv` attribute, or a null attribute if absent.",
-        "cir::FenvAttr", "getFenvAttr", (ins), [{}],
-        /*defaultImplementation=*/[{
-          return $_op.getFenvAttr();
-        }]>,
-      InterfaceMethod<
-        "Return the effective dynamic rounding mode.",
-        "cir::FPDynamicRoundingMode", "getFenvDynamicRoundingMode", (ins),
-        [{}], /*defaultImplementation=*/[{
-          cir::FenvAttr fenv = $_op.getFenvAttr();
-          return fenv ? fenv.getDynamicRoundingModeOrDefault()
-                      : cir::FenvAttr::getDefaultDynamicRoundingMode();
-        }]>,
-      InterfaceMethod<
-        "Return the effective floating-point exception mode.",
-        "cir::FPExceptionMode", "getFenvExceptionMode", (ins), [{}],
-        /*defaultImplementation=*/[{
-          cir::FenvAttr fenv = $_op.getFenvAttr();
-          return fenv ? fenv.getExceptionModeOrDefault()
-                      : cir::FenvAttr::getDefaultExceptionMode();
-        }]>,
-      InterfaceMethod<
-        "Return the effective strict-exception flag.",
-        "bool", "getFenvStrictExcept", (ins), [{}],
-        /*defaultImplementation=*/[{
-          cir::FenvAttr fenv = $_op.getFenvAttr();
-          return fenv ? fenv.getStrictExceptOrDefault() : false;
-        }]>,
-    ];
   }
 
   def CIR_BinaryOpInterface : OpInterface<"BinaryOpInterface"> {

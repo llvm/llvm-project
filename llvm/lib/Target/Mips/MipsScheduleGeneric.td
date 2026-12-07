@@ -22,7 +22,7 @@ def MipsGenericModel : SchedMachineModel {
   int MispredictPenalty = 4;
 
   int HighLatency = 37;
-  list<Predicate> UnsupportedFeatures = [];
+  list<Predicate> UnsupportedFeatures = [HasNanoMips];
 
   let CompleteModel = 1;
   let PostRAScheduler = 1;
@@ -285,7 +285,7 @@ def GenericWriteJumpAndLink : SchedWriteRes<[GenericIssueCTISTD]> {
 // jalr, jr.hb, jr, jalr.hb, jarlc, jialc
 def : InstRW<[GenericWriteJump], (instrs B, BAL, BAL_BR, BEQ, BNE, BGTZ, BGEZ,
                                   BLEZ, BLTZ, BLTZAL, J, JALX, JR, JR_HB, ERET,
-                                  ERet, ERETNC, DERET, NAL)>;
+                                  ERet, ERETNC, DERET, NAL, JR_HB_MM)>;
 
 def : InstRW<[GenericWriteJump], (instrs BEQL, BNEL, BGEZL, BGTZL, BLEZL,
                                   BLTZL)>;
@@ -296,7 +296,7 @@ def : InstRW<[GenericWriteJump], (instrs TAILCALL, TAILCALLREG,
                                   RetRA)>;
 
 def : InstRW<[GenericWriteJumpAndLink], (instrs BGEZAL, JAL, JALR, JALR_HB,
-                                         JALRHBPseudo, JALRPseudo)>;
+                                         JALRHBPseudo, JALRPseudo, JALR_HB_MM)>;
 
 def : InstRW<[GenericWriteJumpAndLink], (instrs BGEZALL, BLTZALL)>;
 
@@ -313,7 +313,7 @@ def : InstRW<[GenericWriteTrap], (instrs BREAK, SYSCALL, TEQ, TEQI,
 def : InstRW<[GenericWriteJumpAndLink], (instrs BALC, BEQZALC, BGEZALC,
                                          BGTZALC, BLEZALC, BLTZALC,
                                          BNEZALC,
-                                         JIALC)>;
+                                         JIALC, JAL_R6)>;
 
 def : InstRW<[GenericWriteJump], (instrs BC, BC2EQZ, BC2NEZ, BEQC, BEQZC, BGEC,
                                   BGEUC, BGEZC, BGTZC, BLEZC, BLTC, BLTUC,
@@ -321,7 +321,8 @@ def : InstRW<[GenericWriteJump], (instrs BC, BC2EQZ, BC2NEZ, BEQC, BEQZC, BGEC,
                                   SIGRIE, PseudoIndirectBranchR6,
                                   PseudoIndrectHazardBranchR6)>;
 
-def : InstRW<[GenericWriteJump], (instrs TAILCALLR6REG, TAILCALLHBR6REG)>;
+def : InstRW<[GenericWriteJump], (instrs TAILCALLR6REG, TAILCALLHBR6REG,
+                                  TAILCALL_R6)>;
 
 def : InstRW<[GenericWriteTrap], (instrs SDBBP_R6)>;
 
@@ -446,8 +447,8 @@ def GenericWriteCOP0Short : SchedWriteRes<[GenericIssueCOP0]>;
 def : InstRW<[GenericWriteCOP0TLB], (instrs TLBP, TLBR, TLBWI, TLBWR)>;
 def : InstRW<[GenericWriteCOP0TLB], (instrs TLBINV, TLBINVF)>;
 
-def : InstRW<[GenericReadCOP0], (instrs MFC0)>;
-def : InstRW<[GenericWriteCOP0], (instrs MTC0)>;
+def : InstRW<[GenericReadCOP0], (instrs MFC0, MFC0_MM)>;
+def : InstRW<[GenericWriteCOP0], (instrs MTC0, MTC0_MM)>;
 
 def : InstRW<[GenericWriteCOP0], (instrs EVP, DVP)>;
 
@@ -852,7 +853,7 @@ def : InstRW<[GenericWriteFPUDivS], (instrs FDIV_S)>;
 def : InstRW<[GenericWriteFPUDivD], (instrs FDIV_D32, FDIV_D64)>;
 
 // sqrt.[ds], sqrt.ps
-def : InstRW<[GenericWriteFPUSqrtS], (instrs FSQRT_S)>;
+def : InstRW<[GenericWriteFPUSqrtS], (instrs FSQRT_S, FSQRT_S_R5900)>;
 def : InstRW<[GenericWriteFPUSqrtD], (instrs FSQRT_D32, FSQRT_D64)>;
 
 // rsqrt.[ds], recip.[ds]
@@ -870,8 +871,7 @@ def : InstRW<[GenericWriteFPUMoveGPRFPU], (instrs BuildPairF64,
                                            ExtractElementF64_64, CFC1, CTC1,
                                            MFC1, MFC1_D64, MFHC1_D32,
                                            MFHC1_D64, MTC1, MTC1_D64,
-                                           MTHC1_D32, MTHC1_D64,
-                                           BuildPairF64_FPR)>;
+                                           MTHC1_D32, MTHC1_D64)>;
 
 // swc1, swxc1
 def : InstRW<[GenericWriteFPUStore], (instrs SDC1, SDC164, SDXC1, SDXC164,

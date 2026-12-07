@@ -49,6 +49,24 @@ class ROCDL_ConcreteNonMemIntrOp<string mnemonic, list<Trait> traits,
     list<string> immArgNames = []>
   : ROCDL_IntrOp<mnemonic, [], [], traits, numResults, 0, 0, 0,
       immArgPositions, immArgNames>;
+
+// Op partitions: see dialect documentation for what operations go in which one.
+// Note that if you add a new partition, you'll need to also update the CMake
+// for the dialect and update the umbrella `ROCDLDialect.h` header.
+def ROCDL_IndexPartition : Partition<"Index">;
+def ROCDL_LanePartition : Partition<"Lane">;
+def ROCDL_SyncPartition : Partition<"Sync">;
+def ROCDL_SchedPartition : Partition<"Sched">;
+def ROCDL_MfmaPartition : Partition<"Mfma">;
+def ROCDL_WmmaPartition : Partition<"Wmma">;
+def ROCDL_DotPartition : Partition<"Dot">;
+def ROCDL_MathPartition : Partition<"Math">;
+def ROCDL_ConvertPartition : Partition<"Convert">;
+def ROCDL_BufferPartition : Partition<"Buffer">;
+def ROCDL_LDSDMAPartition : Partition<"LDSDMA">;
+def ROCDL_MemoryPartition : Partition<"Memory">;
+def ROCDL_DeprecatedPartition : Partition<"Deprecated">;
+
 //===----------------------------------------------------------------------===//
 // ROCDL special register op definitions
 //===----------------------------------------------------------------------===//
@@ -56,6 +74,7 @@ class ROCDL_ConcreteNonMemIntrOp<string mnemonic, list<Trait> traits,
 class ROCDL_SpecialIdRegisterOp<string mnemonic> :
     ROCDL_IntrPure1Op<mnemonic>,
     Arguments<(ins OptionalAttr<LLVM_ConstantRangeAttr>:$range)> {
+  let partition = ROCDL_IndexPartition;
   string llvmBuilder = baseLlvmBuilder # setRangeRetAttrCode # baseLlvmBuilderCoda;
   string mlirBuilder = baseMlirBuilder # importRangeRetAttrCode # baseMlirBuilderCoda;
 
@@ -126,6 +145,7 @@ def ROCDL_V32F32Type : ROCDL_ConcreteVector<F32, 32>;
 // Wave-level primitives
 //===----------------------------------------------------------------------===//
 
+let partition = ROCDL_LanePartition in {
 class ROCDL_MbcntOp<string mnemonic> :
     ROCDL_IntrOp<"mbcnt." # mnemonic, [], [], [Pure], 1,
     0, 0, /*requiresArgAndResultAttrs=*/1> {
@@ -277,6 +297,7 @@ def ROCDL_ReadlaneOp : ROCDL_IntrOp<"readlane", [], [0], [AllTypesMatch<["res", 
     $src0 `,` $src1  attr-dict `:` `(` type($src0) `,` type($src1) `)` `->` type($res)
   }];
 }
+} // let partition = ROCDL_LanePartition
 
 //===----------------------------------------------------------------------===//
 // Thread, Block and Cluster index
@@ -305,6 +326,11 @@ def ROCDL_WavefrontSizeOp : ROCDL_SpecialIdRegisterOp<"wavefrontsize">;
 // Synchronization primitives
 //===----------------------------------------------------------------------===//
 
+def ROCDLGlobalBuffer : LLVM_PointerInAddressSpace<1>;
+def ROCDLBufferLDS : LLVM_PointerInAddressSpace<3>;
+def ROCDLBarrier : LLVM_PointerInAddressSpace<15>;
+
+let partition = ROCDL_SyncPartition in {
 // Emits the waintcnt instruction. The bitfield's semantics depend
 // on the target chipset
 def ROCDL_SWaitcntOp : ROCDL_ConcreteNonMemIntrOp<"s.waitcnt", [], 0, [0], ["bitfield"]>,
@@ -318,34 +344,6 @@ def ROCDL_SWaitcntOp : ROCDL_ConcreteNonMemIntrOp<"s.waitcnt", [], 0, [0], ["bit
     ```mlir
     // Wait for all counters to reach zero.
     rocdl.s.waitcnt 0
-    ```
-  }];
-}
-
-def ROCDL_SSleepOp : ROCDL_ConcreteNonMemIntrOp<"s.sleep", [], 0, [0], ["count"]>,
-  Arguments<(ins I32Attr:$count)> {
-  let assemblyFormat = "attr-dict $count";
-  let description = [{
-    Sleep for a number of clock cycles.
-
-    Example:
-    ```mlir
-    // Sleep for a minimum duration.
-    rocdl.s.sleep 0
-    ```
-  }];
-}
-
-def ROCDL_SNopOp : ROCDL_ConcreteNonMemIntrOp<"s.nop", [], 0, [0], ["count"]>,
-  Arguments<(ins I16Attr:$count)> {
-  let assemblyFormat = "attr-dict $count";
-  let description = [{
-    Insert a number of NOP cycles.
-
-    Example:
-    ```mlir
-    // Insert a no-op.
-    rocdl.s.nop 0
     ```
   }];
 }
@@ -402,10 +400,6 @@ def ROCDL_WaveBarrierOp : ROCDL_ConcreteNonMemIntrOp<"wave.barrier", [], 0> {
     ```
   }];
 }
-
-def ROCDLGlobalBuffer : LLVM_PointerInAddressSpace<1>;
-def ROCDLBufferLDS : LLVM_PointerInAddressSpace<3>;
-def ROCDLBarrier : LLVM_PointerInAddressSpace<15>;
 
 def ROCDL_BarrierInitOp : ROCDL_IntrOp<"s.barrier.init", [], [], [], 0, 0, 0, 0, [1], ["memberCnt"]>,
   Arguments<(ins Arg<ROCDLBarrier, "", []>:$ptr, I32Attr:$memberCnt)> {
@@ -675,8 +669,9 @@ def ROCDL_WaitTensorcntOp: ROCDL_ConcreteNonMemIntrOp<"s.wait.tensorcnt", [], 0,
   let assemblyFormat = "$count attr-dict";
 }
 
-def ROCDL_AsyncmarkOp : ROCDL_ConcreteNonMemIntrOp<"asyncmark", [], 0>,
-    Arguments<(ins)> {
+def ROCDL_AsyncmarkOp : ROCDL_ConcreteNonMemIntrOp<"asyncmark", [], 0, [0], ["stages"]>,
+    Arguments<(ins DefaultValuedAttr<ROCDL_AsyncStagesAttr,
+                     "::mlir::ROCDL::AsyncStages::all">:$stages)> {
   let summary = "Mark the end of a group of asynchronous operations";
   let description = [{
       This operation, in conjunction with `rocdl.wait.asyncmark`, forms the
@@ -685,24 +680,31 @@ def ROCDL_AsyncmarkOp : ROCDL_ConcreteNonMemIntrOp<"asyncmark", [], 0>,
       and gfx1250's tensor loads.
 
       Details of its behavior can be found in
-      [the LLVM documentation on async tracking](/llvm/docs/AMDGPUAsyncOperations.rst).
+      [the LLVM documentation on async tracking](/llvm/docs/AMDGPUAsyncOperations.md).
 
       See `rocdl.wait.asyncmark`'s documentation for a usage example.
 
+      `stages` is a mask of the async stages to mark: the mark is appended to
+      the sequence of every stage it names. `all` names every stage.
+
       Example:
       ```mlir
-      // Mark the end of an async operation group.
+      // Mark the end of an async operation group in every stage.
       rocdl.asyncmark
+      // Mark the end of a group of tensor loads and stores alone.
+      rocdl.asyncmark stages = tensor
       ```
 
       Available on gfx9 and later.
   }];
   let results = (outs);
-  let assemblyFormat = "attr-dict";
+  let assemblyFormat = "(`stages` `=` enum($stages)^)? attr-dict";
 }
 
-def ROCDL_WaitAsyncmarkOp: ROCDL_ConcreteNonMemIntrOp<"wait.asyncmark", [], 0, [0], ["count"]>,
-    Arguments<(ins I16Attr:$count)> {
+def ROCDL_WaitAsyncmarkOp: ROCDL_ConcreteNonMemIntrOp<"wait.asyncmark", [], 0, [0, 1], ["count", "stages"]>,
+    Arguments<(ins I16Attr:$count,
+                   DefaultValuedAttr<ROCDL_AsyncStagesAttr,
+                     "::mlir::ROCDL::AsyncStages::all">:$stages)> {
   let summary = "Wait until N or fewer async operation groups are unexecuted";
   let description = [{
       This operation, along with `rocdl.asyncmark`, forms the compiler-provided
@@ -712,8 +714,12 @@ def ROCDL_WaitAsyncmarkOp: ROCDL_ConcreteNonMemIntrOp<"wait.asyncmark", [], 0, [
       that were parts of any async group (established by asyncmark in program order)
       other than the `count` previously-added ones will have finished executing.
 
+      `stages` is a mask of the async stages to wait on: each stage it names
+      is waited on separately, using its own sequence of asyncmarks. `all`
+      names every stage.
+
       For more detail, including on how this mechanism composes with function calls,
-      see [the LLVM documentation on async tracking](/llvm/docs/AMDGPUAsyncOperations.rst).
+      see [the LLVM documentation on async tracking](/llvm/docs/AMDGPUAsyncOperations.md).
 
       Available on gfx9 and later.
 
@@ -721,6 +727,8 @@ def ROCDL_WaitAsyncmarkOp: ROCDL_ConcreteNonMemIntrOp<"wait.asyncmark", [], 0, [
       ```mlir
       // Wait until at most N async groups remain outstanding.
       rocdl.wait.asyncmark 1
+      // The same, counting the tensor groups alone.
+      rocdl.wait.asyncmark 1 stages = tensor
       ```
 
       Usage example:
@@ -739,7 +747,37 @@ def ROCDL_WaitAsyncmarkOp: ROCDL_ConcreteNonMemIntrOp<"wait.asyncmark", [], 0, [
       ```
   }];
   let results = (outs);
-  let assemblyFormat = "$count attr-dict";
+  let assemblyFormat = "$count (`stages` `=` enum($stages)^)? attr-dict";
+}
+} // let partition = ROCDL_SyncPartition
+
+let partition = ROCDL_SchedPartition in {
+def ROCDL_SSleepOp : ROCDL_ConcreteNonMemIntrOp<"s.sleep", [], 0, [0], ["count"]>,
+  Arguments<(ins I32Attr:$count)> {
+  let assemblyFormat = "attr-dict $count";
+  let description = [{
+    Sleep for a number of clock cycles.
+
+    Example:
+    ```mlir
+    // Sleep for a minimum duration.
+    rocdl.s.sleep 0
+    ```
+  }];
+}
+
+def ROCDL_SNopOp : ROCDL_ConcreteNonMemIntrOp<"s.nop", [], 0, [0], ["count"]>,
+  Arguments<(ins I16Attr:$count)> {
+  let assemblyFormat = "attr-dict $count";
+  let description = [{
+    Insert a number of NOP cycles.
+
+    Example:
+    ```mlir
+    // Insert a no-op.
+    rocdl.s.nop 0
+    ```
+  }];
 }
 
 def ROCDL_SetPrioOp : ROCDL_ConcreteNonMemIntrOp<"s.setprio", [], 0, [0], ["priority"]>,
@@ -812,10 +850,12 @@ def ROCDL_IglpOpt : ROCDL_ConcreteNonMemIntrOp<"iglp.opt", [], 0, [0], ["variant
     ```
   }];
 }
+} // let partition = ROCDL_SchedPartition
 
 //===---------------------------------------------------------------------===//
 // Xdlops intrinsics
 
+let partition = ROCDL_MfmaPartition in {
 class ROCDL_Mfma_IntrOpBase<string mnemonic, ROCDL_NamedType ABType,
                             ROCDL_NamedType CDType, Attr blgpAttr> :
   ROCDL_IntrOp<mnemonic, [], [], [], 1, 0, 0, 0, [3, 4, 5], ["cbsz", "abid", "blgp"]>,
@@ -1029,10 +1069,12 @@ def ROCDL_smfmac_f32_32x32x64_bf8_bf8 : ROCDL_Smfmac_IntrOp<"smfmac.f32.32x32x64
 def ROCDL_smfmac_f32_32x32x64_bf8_fp8 : ROCDL_Smfmac_IntrOp<"smfmac.f32.32x32x64.bf8.fp8", ROCDL_ConcreteVector<I32, 4>, ROCDL_ConcreteVector<I32, 8>, ROCDL_ConcreteVector<F32, 16>>;
 def ROCDL_smfmac_f32_32x32x64_fp8_bf8 : ROCDL_Smfmac_IntrOp<"smfmac.f32.32x32x64.fp8.bf8", ROCDL_ConcreteVector<I32, 4>, ROCDL_ConcreteVector<I32, 8>, ROCDL_ConcreteVector<F32, 16>>;
 def ROCDL_smfmac_f32_32x32x64_fp8_fp8 : ROCDL_Smfmac_IntrOp<"smfmac.f32.32x32x64.fp8.fp8", ROCDL_ConcreteVector<I32, 4>, ROCDL_ConcreteVector<I32, 8>, ROCDL_ConcreteVector<F32, 16>>;
-
+} // let partition = ROCDL_MfmaPartition
 
 //===---------------------------------------------------------------------===//
 // WMMA intrinsics
+
+let partition = ROCDL_WmmaPartition in {
 class ROCDL_WMMA_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
     [0], [0], [], 1, 0, 0, 0, [], []>,
   Arguments<(ins
@@ -1359,10 +1401,12 @@ def ROCDL_wmma_scale_f32_16x16x128_f8f6f4   : ROCDL_WMMA_Scale_IntrOp<"wmma.scal
 def ROCDL_wmma_scale16_f32_16x16x128_f8f6f4 : ROCDL_WMMA_Scale_IntrOp<"wmma.scale16.f32.16x16x128.f8f6f4", AnyInteger, F32, I64>;
 def ROCDL_wmma_scale_f32_32x16x128_f4       : ROCDL_WMMA_Scale_F4_IntrOp<"wmma.scale.f32.32x16x128.f4", AnyInteger, F32, I32>;
 def ROCDL_wmma_scale16_f32_32x16x128_f4     : ROCDL_WMMA_Scale_F4_IntrOp<"wmma.scale16.f32.32x16x128.f4", AnyInteger, F32, I64>;
-
+} // let partition = ROCDL_WmmaPartition
 
 //===---------------------------------------------------------------------===//
 // Dot product intrinsics (v_dot*)
+
+let partition = ROCDL_DotPartition in {
 class ROCDL_Dot_IntrOp<string mnemonic, ROCDL_NamedType A, ROCDL_NamedType B,
                        ROCDL_NamedType C> :
     ROCDL_ConcreteNonMemIntrOp<mnemonic, [Pure], 1, [3], ["clamp"]>,
@@ -1478,10 +1522,12 @@ def ROCDL_dot4_f32_bf8_fp8 : ROCDL_Dot_NoClamp_IntrOp<"dot4.f32.bf8.fp8",
     ROCDL_Scalar<I32>, ROCDL_Scalar<I32>, ROCDL_Scalar<F32>>;
 def ROCDL_dot4_f32_bf8_bf8 : ROCDL_Dot_NoClamp_IntrOp<"dot4.f32.bf8.bf8",
     ROCDL_Scalar<I32>, ROCDL_Scalar<I32>, ROCDL_Scalar<F32>>;
-
+} // let partition = ROCDL_DotPartition
 
 //===---------------------------------------------------------------------===//
 // SWMMAC intrinsics
+
+let partition = ROCDL_WmmaPartition in {
 class ROCDL_SWMMAC_V0_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
     [0], [0, 1, 3], [], 1, 0, 0, 0, [], []>,
   Arguments<(ins
@@ -1603,11 +1649,12 @@ def ROCDL_swmmac_f16_16x16x128_fp8_bf8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f1
 def ROCDL_swmmac_f16_16x16x128_bf8_fp8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f16.16x16x128.bf8.fp8", AnyInteger, AnyInteger, F16>;
 def ROCDL_swmmac_f16_16x16x128_bf8_bf8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f16.16x16x128.bf8.bf8", AnyInteger, AnyInteger, F16>;
 def ROCDL_swmmac_i32_16x16x128_iu8 : ROCDL_SWMMAC_ModsABClamp_IntrOp<"swmmac.i32.16x16x128.iu8", AnyInteger, AnyInteger, AnyInteger>;
-
+} // let partition = ROCDL_WmmaPartition
 
 //===---------------------------------------------------------------------===//
 // LDS transpose intrinsics (available in GFX950)
 
+let partition = ROCDL_MemoryPartition in {
 class ROCDL_LDS_Read_Tr_IntrOp<string mnemonic> :
   ROCDL_IntrOp<mnemonic, [1], [], [], 1, 0, 1> {
   dag args = (ins Arg<ROCDLBufferLDS, "", [MemRead]>:$ptr);
@@ -1624,8 +1671,7 @@ def ROCDL_ds_read_tr4_b64 : ROCDL_LDS_Read_Tr_IntrOp<"ds.read.tr4.b64">;
 def ROCDL_ds_read_tr8_b64 : ROCDL_LDS_Read_Tr_IntrOp<"ds.read.tr8.b64">;
 def ROCDL_ds_read_tr6_b96 : ROCDL_LDS_Read_Tr_IntrOp<"ds.read.tr6.b96">;
 def ROCDL_ds_read_tr16_b64 : ROCDL_LDS_Read_Tr_IntrOp<"ds.read.tr16.b64">;
-
-
+} // let partition = ROCDL_MemoryPartition
 
 //===---------------------------------------------------------------------===//
 // Glb/DS load-transpose intrinsics (available in GFX1250+)
@@ -1646,6 +1692,7 @@ class ROCDL_TrLoadOpMeta<AddrKind kind, int inElemBits, int outElemBits> {
   string mnemonic = addrKind.name # ".load.tr" # inBitsEnc # ".b" # outBits;
 }
 
+let partition = ROCDL_MemoryPartition in {
 class ROCDL_TrLoadOp<ROCDL_TrLoadOpMeta meta> :
   ROCDL_IntrOp<meta.mnemonic, [1], [], [], 1, 0, 1> {
 
@@ -1691,11 +1738,13 @@ def ROCDL_DsLoadTr4_B64 : ROCDL_TrLoadOp<ROCDL_TrLoadOpMeta<DSAddrKind, 4, 64>>;
 def ROCDL_DsLoadTr8_B64 : ROCDL_TrLoadOp<ROCDL_TrLoadOpMeta<DSAddrKind, 8, 64>>;
 def ROCDL_DsLoadTr6_B96 : ROCDL_TrLoadOp<ROCDL_TrLoadOpMeta<DSAddrKind, 6, 96>>;
 def ROCDL_DsLoadTr16_B128 : ROCDL_TrLoadOp<ROCDL_TrLoadOpMeta<DSAddrKind, 16, 128>>;
+} // let partition = ROCDL_MemoryPartition
 
 //===---------------------------------------------------------------------===//
 // Load to LDS intrinsic (available in GFX9 and GFX10)
 //===---------------------------------------------------------------------===//
 
+let partition = ROCDL_LDSDMAPartition in {
 def ROCDL_LoadToLDSOp :
   ROCDL_IntrOp<"load.to.lds", [], [0], [], 0, 0, 1, 0, [2, 3, 4], ["size", "offset", "aux"]> {
   dag args = (ins Arg<LLVM_AnyPointer, "", [MemRead]>:$globalPtr,
@@ -1750,7 +1799,7 @@ def ROCDL_LoadAsyncToLDSOp :
     stored values to - you need to use the `rocdl.asyncmark` and `rocdl.wait.asyncmark`
     operations to explicitly group these operations and wait for their completion.
 
-    Available on gfx10 and earlier with varying suppported values of `size`.
+    Available on gfx10 and earlier with varying supported values of `size`.
 
     Example:
     ```mlir
@@ -1978,6 +2027,7 @@ class ROCDL_TensorLDSIntrOp<string mnemonic> :
 // Tensor load and store operations
 def ROCDL_TensorLoadToLDSOp : ROCDL_TensorLDSIntrOp<"tensor.load.to.lds">;
 def ROCDL_TensorStoreFromLDSOp : ROCDL_TensorLDSIntrOp<"tensor.store.from.lds">;
+} // let partition = ROCDL_LDSDMAPartition
 
 //===---------------------------------------------------------------------===//
 // Operations on raw buffer resources (stride of 0, bounds checks either off or in
@@ -1986,6 +2036,7 @@ def ROCDL_TensorStoreFromLDSOp : ROCDL_TensorLDSIntrOp<"tensor.store.from.lds">;
 
 def ROCDLBufferRsrc : LLVM_PointerInAddressSpace<8>;
 
+let partition = ROCDL_BufferPartition in {
 def ROCDL_MakeBufferRsrcOp :
   ROCDL_IntrOp<"make.buffer.rsrc", [0], [0, 2], [Pure], 1>,
   Arguments<(ins LLVM_AnyPointer:$base,
@@ -2138,16 +2189,36 @@ def ROCDL_RawPtrBufferAtomicSmaxOp : ROCDL_RawPtrBufferAtomicRet<"smax">;
 def ROCDL_RawPtrBufferAtomicUminOp : ROCDL_RawPtrBufferAtomicRet<"umin">;
 // Note: not supported on all architectures
 def ROCDL_RawPtrBufferAtomicFaddOp : ROCDL_RawPtrBufferAtomicRet<"fadd">;
+} // let partition = ROCDL_BufferPartition
+
+//===---------------------------------------------------------------------===//
+// Deprecated raw buffer ops taking a vector<4xi32> resource
+
+// Shared documentation for the ops that take their buffer resource as a
+// vector<4xi32> and map to the deprecated llvm.amdgcn.raw.buffer.* intrinsics.
+// `suffix` is the part of the intrinsic name after "raw.buffer.", and also
+// selects the rocdl.raw.ptr.buffer.* replacement.
+class ROCDL_DeprecatedV4I32BufferDoc<string suffix> {
+  string description = [{
+    Deprecated. This op takes its buffer resource as a `vector<4xi32>` and maps
+    to `llvm.amdgcn.raw.buffer.}] # suffix # [{`, which is deprecated and will
+    be removed in a future LLVM release. Use `rocdl.raw.ptr.buffer.}]
+    # suffix # [{`, which takes a `!llvm.ptr<8>` resource produced by
+    `rocdl.make.buffer.rsrc`, instead.
+  }];
+}
 
 //===---------------------------------------------------------------------===//
 // Raw buffer load/store intrinsics
 
+let partition = ROCDL_DeprecatedPartition in {
 def ROCDL_RawBufferLoadOp :
   ROCDL_IntrOp<"raw.buffer.load", [0], [], [], 1, 0, 0, 0, [3], ["aux"]>,
   Arguments<(ins ROCDL_V4I32Type:$rsrc,
                  I32:$offset,
                  I32:$soffset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux)> {
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"load">.description;
   let assemblyFormat = "$rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($res)";
 }
 
@@ -2158,6 +2229,7 @@ def ROCDL_RawBufferStoreOp :
                  I32:$offset,
                  I32:$soffset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux)>{
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"store">.description;
   let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
 }
 
@@ -2170,6 +2242,7 @@ def ROCDL_RawBufferAtomicCmpSwap :
                  I32:$offset,
                  I32:$soffset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"atomic.cmpswap">.description;
   let assemblyFormat = [{
     attr-dict `(` $src `,` $cmp `,` $rsrc `,` $offset `,` $soffset `,`
     custom<CachePolicy>($aux) `)` `:` type($res) `,` type($rsrc)
@@ -2177,8 +2250,70 @@ def ROCDL_RawBufferAtomicCmpSwap :
 }
 
 //===---------------------------------------------------------------------===//
+// MI-100 and MI-200 buffer atomic floating point add intrinsic
+
+def ROCDL_RawBufferAtomicFAddOp :
+  ROCDL_IntrOp<"raw.buffer.atomic.fadd", [0], [],
+               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
+  Arguments<(ins LLVM_Type:$vdata,
+                 ROCDL_V4I32Type:$rsrc,
+                 I32:$offset,
+                 I32:$soffset,
+                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"atomic.fadd">.description;
+  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
+}
+
+//===---------------------------------------------------------------------===//
+// Buffer atomic floating point max intrinsic. GFX9 does not support fp32.
+
+def ROCDL_RawBufferAtomicFMaxOp :
+  ROCDL_IntrOp<"raw.buffer.atomic.fmax", [0], [],
+               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
+  Arguments<(ins LLVM_Type:$vdata,
+                 ROCDL_V4I32Type:$rsrc,
+                 I32:$offset,
+                 I32:$soffset,
+                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"atomic.fmax">.description;
+  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
+}
+
+//===---------------------------------------------------------------------===//
+// Buffer atomic signed integer max intrinsic.
+
+def ROCDL_RawBufferAtomicSMaxOp :
+  ROCDL_IntrOp<"raw.buffer.atomic.smax", [0], [],
+               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
+  Arguments<(ins LLVM_Type:$vdata,
+                 ROCDL_V4I32Type:$rsrc,
+                 I32:$offset,
+                 I32:$soffset,
+                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"atomic.smax">.description;
+  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
+}
+
+//===---------------------------------------------------------------------===//
+// Buffer atomic unsigned integer min intrinsic.
+
+def ROCDL_RawBufferAtomicUMinOp :
+  ROCDL_IntrOp<"raw.buffer.atomic.umin", [0], [],
+               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
+  Arguments<(ins LLVM_Type:$vdata,
+                 ROCDL_V4I32Type:$rsrc,
+                 I32:$offset,
+                 I32:$soffset,
+                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
+  let description = ROCDL_DeprecatedV4I32BufferDoc<"atomic.umin">.description;
+  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
+}
+} // let partition = ROCDL_DeprecatedPartition
+
+//===---------------------------------------------------------------------===//
 // Memory prefetch intrinsics
 
+let partition = ROCDL_MemoryPartition in {
 def ROCDL_GlobalPrefetchOp :
   ROCDL_IntrOp<"global.prefetch", [], [], [], 0, 0, 1, 0, [1], ["cachePolicy"]> {
   dag args = (ins Arg<LLVM_PointerInAddressSpace<1>, "", [MemWrite, MemRead]>:$ptr,
@@ -2226,10 +2361,12 @@ def ROCDL_FlatPrefetchOp :
     }
   }];
 }
+} // let partition = ROCDL_MemoryPartition
 
 //===---------------------------------------------------------------------===//
 // Atomic barrier intrinsic (LDS memory barriers).
 
+let partition = ROCDL_SyncPartition in {
 def ROCDL_DsAtomicBarrierArriveRtnOp :
   ROCDL_IntrOp<"ds.atomic.barrier.arrive.rtn.b64", [], [], [], 1, 0, 1, 0, [], []> {
   dag args = (ins Arg<ROCDLBufferLDS, "", [MemRead, MemWrite]>:$barrierPtr,
@@ -2280,63 +2417,26 @@ def ROCDL_DsAtomicAsyncBarrierArriveOp :
     }
   }];
 }
+} // let partition = ROCDL_SyncPartition
 
-//===---------------------------------------------------------------------===//
-// MI-100 and MI-200 buffer atomic floating point add intrinsic
+class ROCDL_ConcretePair<Type elem0, Type elem1> :
+  Type<And<[
+    LLVM_AnyStruct.predicate,
+    SubstLeaves<
+         "$_self",
+         "::llvm::cast<::mlir::LLVM::LLVMStructType>($_self).getBody()[0]",
+         elem0.predicate>,
+      SubstLeaves<
+         "$_self",
+         "::llvm::cast<::mlir::LLVM::LLVMStructType>($_self).getBody()[1]",
+         elem1.predicate>
+  ]>,
+  "LLVM dialect-compatible struct of " # elem0.summary # "and" # elem1.summary,
+  "::mlir::LLVM::LLVMStructType">,
+  BuildableType<"::mlir::LLVM::LLVMStructType::getLiteral($_builder.getContext(), "
+  "{" # elem0.builderCall # ", " # elem1.builderCall # "})">;
 
-def ROCDL_RawBufferAtomicFAddOp :
-  ROCDL_IntrOp<"raw.buffer.atomic.fadd", [0], [],
-               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
-  Arguments<(ins LLVM_Type:$vdata,
-                 ROCDL_V4I32Type:$rsrc,
-                 I32:$offset,
-                 I32:$soffset,
-                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
-  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
-}
-
-//===---------------------------------------------------------------------===//
-// Buffer atomic floating point max intrinsic. GFX9 does not support fp32.
-
-def ROCDL_RawBufferAtomicFMaxOp :
-  ROCDL_IntrOp<"raw.buffer.atomic.fmax", [0], [],
-               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
-  Arguments<(ins LLVM_Type:$vdata,
-                 ROCDL_V4I32Type:$rsrc,
-                 I32:$offset,
-                 I32:$soffset,
-                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
-  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
-}
-
-//===---------------------------------------------------------------------===//
-// Buffer atomic signed integer max intrinsic.
-
-def ROCDL_RawBufferAtomicSMaxOp :
-  ROCDL_IntrOp<"raw.buffer.atomic.smax", [0], [],
-               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
-  Arguments<(ins LLVM_Type:$vdata,
-                 ROCDL_V4I32Type:$rsrc,
-                 I32:$offset,
-                 I32:$soffset,
-                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
-  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
-}
-
-//===---------------------------------------------------------------------===//
-// Buffer atomic unsigned integer min intrinsic.
-
-def ROCDL_RawBufferAtomicUMinOp :
-  ROCDL_IntrOp<"raw.buffer.atomic.umin", [0], [],
-               [AllTypesMatch<["res", "vdata"]>], 1, 0, 0, 0, [4], ["aux"]>,
-  Arguments<(ins LLVM_Type:$vdata,
-                 ROCDL_V4I32Type:$rsrc,
-                 I32:$offset,
-                 I32:$soffset,
-                 ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux)>{
-  let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)";
-}
-
+let partition = ROCDL_LanePartition in {
 // DPP Update intrinsic
 def ROCDL_DPPUpdateOp : ROCDL_IntrOp<"update.dpp", [], [0],
     [AllTypesMatch<["res", "src", "old"]>], 1, 0, 0, 0,
@@ -2373,23 +2473,6 @@ def ROCDL_PermlaneX16Op : ROCDL_IntrOp<"permlanex16", [], [0],
     ```
   }];
 }
-
-class ROCDL_ConcretePair<Type elem0, Type elem1> :
-  Type<And<[
-    LLVM_AnyStruct.predicate,
-    SubstLeaves<
-         "$_self",
-         "::llvm::cast<::mlir::LLVM::LLVMStructType>($_self).getBody()[0]",
-         elem0.predicate>,
-      SubstLeaves<
-         "$_self",
-         "::llvm::cast<::mlir::LLVM::LLVMStructType>($_self).getBody()[1]",
-         elem1.predicate>
-  ]>,
-  "LLVM dialect-compatible struct of " # elem0.summary # "and" # elem1.summary,
-  "::mlir::LLVM::LLVMStructType">,
-  BuildableType<"::mlir::LLVM::LLVMStructType::getLiteral($_builder.getContext(), "
-  "{" # elem0.builderCall # ", " # elem1.builderCall # "})">;
 
 // Permlane16 swap intrinsic operation
 def ROCDL_Permlane16SwapOp : ROCDL_IntrOp<"permlane16.swap", [], [],
@@ -2495,10 +2578,13 @@ def ROCDL_PermlaneX16VarOp : ROCDL_IntrOp<"permlanex16.var", [], [],
     ```
   }];
 }
+} // let partition = ROCDL_LanePartition
 
 //===---------------------------------------------------------------------===//
 // 16-bit float intrinsics
 //===---------------------------------------------------------------------===//
+
+let partition = ROCDL_ConvertPartition in {
 def ROCDL_CvtPkRtz:
     ROCDL_IntrOp<"cvt.pkrtz", [], [], [Pure], 1>,
     Arguments<(ins F32:$srcA, F32:$srcB)> {
@@ -2667,6 +2753,7 @@ def ROCDL_CvtSrFp8F32Op :
     attr-dict $srcA `,` $srcB `->` $old `[` $byteSel `]` `:` type($res)
   }];
 }
+} // let partition = ROCDL_ConvertPartition
 
 //===---------------------------------------------------------------------===//
 // Scaled float conversion intrinsics
@@ -2681,6 +2768,7 @@ class ScaleArgInfo<TypeConstraint argTyVal, string typeName> {
   string nameForOp = typeName;
 }
 
+let partition = ROCDL_ConvertPartition in {
 //===---------------------------------------------------------------------===//
 // Scaled {fp4,bf8,fp8} to {bf16,f16,f32} conversion intrinsics
 //===---------------------------------------------------------------------===//
@@ -3137,11 +3225,13 @@ def ROCDL_CvtScaleF32PkFp4F32Op :
     attr-dict $src0 `,` $src1 `,` $scale `->` $oldVdst `[` $dstSelIndex `]` `:` type($res)
   }];
 }
+} // let partition = ROCDL_ConvertPartition
 
 //===----------------------------------------------------------------------===//
 // FMED3 operations
 //===----------------------------------------------------------------------===//
 
+let partition = ROCDL_MathPartition in {
 def ROCDL_FMed3Op : ROCDL_IntrOp<"fmed3", [0], [], [Pure, AllTypesMatch<["res", "src0", "src1", "src2"]>], 1>,
   Arguments<(ins LLVM_ScalarOrVectorOf<LLVM_AnyFloat>:$src0,
                  LLVM_ScalarOrVectorOf<LLVM_AnyFloat>:$src1,
@@ -3201,6 +3291,7 @@ def ROCDLExp2 : ROCDL_Math_IntrOp<"exp2">;
 def ROCDLLog : ROCDL_Math_IntrOp<"log">;
 def ROCDLSqrt : ROCDL_Math_IntrOp<"sqrt">;
 def ROCDLRsq : ROCDL_Math_IntrOp<"rsq">;
+} // let partition = ROCDL_MathPartition
 
 //===----------------------------------------------------------------------===//
 // ROCDL target attribute.

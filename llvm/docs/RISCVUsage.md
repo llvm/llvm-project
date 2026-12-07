@@ -72,8 +72,10 @@ ISA naming string. Currently supported profiles:
 - `rva22s64`
 - `rva23u64`
 - `rva23s64`
+- `rva23p1s64`
 - `rvb23u64`
 - `rvb23s64`
+- `rvb23p1s64`
 
 Note that you can also append additional extension names to be enabled, e.g.
 `rva20u64_zicond` will enable the `zicond` extension in addition to those
@@ -83,18 +85,16 @@ Profiles that are not yet ratified cannot be used unless
 `-menable-experimental-extensions` (or equivalent for other tools) is
 specified. This applies to the following profiles:
 
-- `rva23p1s64`
-- `rvb23p1s64`
 - `rvm23u32`
 
 The `rva23p1s64` and `rvb23p1s64` profiles enable the same mandatory extensions
 as `rva23s64` and `rvb23s64`, respectively. Their additional optional extensions
 must be requested explicitly, for example
-`-march=rva23p1s64_ssctr -menable-experimental-extensions`.
+`-march=rva23p1s64_ssctr`.
 
 (riscv-extensions)=
 
-## Extensions
+## Ratified Extensions
 
 The following table provides a status summary for extensions which have been
 ratified and thus have finalized specifications. When relevant, detailed notes
@@ -195,6 +195,7 @@ on support follow.
 | `Zfinx` | Supported |
 | `Zhinx` | Supported |
 | `Zhinxmin` | Supported |
+| `Zibi` | Supported ([See note](#riscv-zibi-note)) |
 | `Zic64b` | Supported ([See note](#riscv-profiles-extensions-note)) |
 | `Zicbom` | Assembly Support |
 | `Zicbop` | Supported |
@@ -279,7 +280,10 @@ Supported
 
 `E`
 
-: Support of RV32E/RV64E and ilp32e/lp64e ABIs are experimental. To be compatible with the implementation of ilp32e in GCC, we don't use aligned registers to pass variadic arguments. Furthermore, we set the stack alignment to 4 bytes for types with length of 2*XLEN.
+: LLVM support for RV32E with the `ilp32e` ABI and RV64E with the `lp64e` ABI is experimental.
+  As in GCC, a variadic argument twice the width of an integer register can start in an odd-numbered argument register such as `a1`.
+  When passed entirely on the stack, arguments of this size are aligned to 4 bytes for `ilp32e` and 8 bytes for `lp64e`.
+  LLVM 24 introduced this behavior for `__int128` arguments in the `lp64e` ABI.
 
 (riscv-scalar-crypto-note1)=
 
@@ -327,6 +331,12 @@ Supported
 
 : The compiler will not generate amocas.d on RV32 or amocas.q on RV64 due to ABI compatibility. These can only be used in the assembler.
 
+(riscv-zibi-note)=
+
+`Zibi`
+
+: LLVM implements the [1.0 release specification](https://github.com/riscv/zibi/releases/tag/v1.0).
+
 ## Atomics ABIs
 
 At the time of writing there are three atomics mappings (ABIs) [defined for RISC-V](https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/master/riscv-elf.adoc#tag_riscv_atomic_abi-14-uleb128version). As of LLVM 19, LLVM defaults to "A6S", which is compatible with both the original "A6" and the future "A7" ABI. See [the psABI atomics document](https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/master/riscv-atomic.adoc) for more information on these mappings.
@@ -342,10 +352,6 @@ The primary goal of experimental support is to assist in the process of ratifica
 `experimental-p`
 
 : LLVM implements the [0.21 draft specification](https://github.com/riscv/riscv-p-spec/blob/master/P-ext-proposal.adoc).
-
-`experimental-zibi`
-
-: LLVM implements the [0.1 release specification](https://github.com/riscv/zibi/releases/tag/v0.1.0).
 
 `experimental-zicfilp`, `experimental-zicfiss`
 
@@ -498,6 +504,10 @@ The current vendor extensions supported are:
 `Xsfvfwmaccqqq`
 
 : LLVM implements [version 1.0.0 of the Matrix Multiply Accumulate Instruction Extension Specification](https://sifive.cdn.prismic.io/sifive/c391d53e-ffcf-4091-82f6-c37bf3e883ed_xsfvfwmaccqqq-spec.pdf) by SiFive. All instructions are prefixed with `sf.` as described in the specification linked above.
+
+`Xsfvfofp4min`
+
+: LLVM implements the [0.1 draft specification](https://www.sifive.com/document-file/ofp4-conversion-instruction-xsfvfofp4min-extension) by SiFive.
 
 `XCVbitmanip`
 
@@ -729,6 +739,10 @@ The small data limit threshold is also used to separate small constants into sec
 
 Data suggests that these options can produce significant improvements across a range of benchmarks.
 
+## Save/Restore Support
+
+In some circumstances, LLVM may not emit `__riscv_restore_<N>` tail calls when it has used `__riscv_save_<N>` to save GPRs. This is done intentionally -- specifically when the `__riscv_restore_<N>` call does not support functionality that can be emitted inline before or after a `__riscv_save<N>` call. We still emit the `__riscv_save_<N>` call so that the code size impact of inlining the restore sequence is not as severe as if we also inlined the save sequence.
+
 ## Sanitizers
 
 :::{note}
@@ -802,3 +816,13 @@ There are some rules for the list of directives, though:
 3. If a feature implies other features -- for example, `short-forward-branch-imul` implies `short-forward-branch-ialu` -- then the _implied_ features are subject to the previous two rules, too. For example, we cannot write _"short-forward-branch-imul,no-short-forward-branch-ialu"_, because the feature implied by `short-forward-branch-imul` violates rule 2.
 
 In addition to the rules listed above, right now, this string only accepts directives that are explicitly supported by the tune CPU. For example, _"sifive-x280:prefer-w-inst"_ is not a valid string as `prefer-w-inst` is not supported by `sifive-x280` at this moment. Vendors of these processors are expected to maintain the compatibility of their supported directives across different versions. There have been lots of discussions on having "generic" features that are universally supported by all RISC-V CPUs, yet many concerns -- including the difficulty to maintain compatibility across _all_ CPU targets and versions -- make us decide to table this issue until we find a reliable process to select such features.
+
+
+## Global Instruction Selection
+
+There is only partial support for using LLVM's GlobalISel framework for RISC-V instruction selection, and users should consider the implementation to be experimental at this time.
+
+Please do not file issues for unsupported, incomplete, or crashing RISC-V GlobalISel code generation cases, especially if these cases have come from a fuzzer or other automated exploration tool.
+It is not neccessary to file an issue before making improvements to LLVM, and this especially applies to RISC-V GlobalISel.
+
+

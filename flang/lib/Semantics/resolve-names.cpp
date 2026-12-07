@@ -44,7 +44,7 @@
 #include "flang/Support/default-kinds.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/StringSwitch.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <list>
 #include <map>
@@ -172,18 +172,6 @@ public:
   }
   bool IsIntrinsic(
       const SourceName &name, std::optional<Symbol::Flag> flag) const {
-    // TEMPORARY (enumeration-type feature gating): NEXT and PREVIOUS are only
-    // recognized as intrinsic names when the enumeration-type feature is
-    // enabled, so that pre-F2023 programs may still use those names for
-    // implicit external procedures.  This gating is removed once the
-    // enumeration-type feature is fully implemented.
-    if (!context_->languageFeatures().IsEnabled(
-            common::LanguageFeature::EnumerationType)) {
-      const std::string nameStr{name.ToString()};
-      if (nameStr == "next" || nameStr == "previous") {
-        return false;
-      }
-    }
     if (!flag) {
       return context_->intrinsics().IsIntrinsic(name.ToString());
     } else if (flag == Symbol::Flag::Function) {
@@ -201,6 +189,7 @@ public:
 
   // Make a placeholder symbol for a Name that otherwise wouldn't have one.
   // It is not in any scope and always has MiscDetails.
+  Symbol *MakePlaceholder(parser::CharBlock name, MiscDetails::Kind kind);
   void MakePlaceholder(const parser::Name &, MiscDetails::Kind);
 
   template <typename T> common::IfNoLvalue<T, T> FoldExpr(T &&expr) {
@@ -232,7 +221,7 @@ public:
   MaybeSubscriptIntExpr EvaluateSubscriptIntExpr(const T &expr) {
     if (MaybeIntExpr maybeIntExpr{EvaluateIntExpr(expr)}) {
       return FoldExpr(evaluate::ConvertToType<evaluate::SubscriptInteger>(
-          std::move(*maybeIntExpr)));
+          evaluate::SubscriptIntegerKind, std::move(*maybeIntExpr)));
     } else {
       return std::nullopt;
     }
@@ -646,7 +635,8 @@ public:
   Symbol *FindInTypeOrParents(const Scope &, const parser::Name &);
   Symbol *FindInTypeOrParents(const parser::Name &);
   Symbol *FindInScopeOrBlockConstructs(const Scope &, SourceName);
-  Symbol *FindSeparateModuleProcedureInterface(const parser::Name &);
+  Symbol *FindSeparateModuleProcedureInterface(
+      const parser::Name &, bool emitError = true);
   void EraseSymbol(const parser::Name &);
   void EraseSymbol(const Symbol &symbol) { currScope().erase(symbol.name()); }
   // Make a new symbol with the name and attrs of an existing one
@@ -835,6 +825,13 @@ protected:
     // of the specification part, since the declaration typing the index's
     // name may follow the DATA statement (F'2023 19.4 p5)
     std::vector<MutableSymbolRef> deferredDataIDoVars;
+    std::vector<const parser::ScalarLogicalConstantExpr *>
+        ompAssumesNoParallelismConditions;
+    // !DIR$ ALIGN requests, resolved at the end of the specification part
+    // since the declaration of a name may follow the directive
+    std::vector<std::pair<std::uint64_t, const parser::Name *>> alignRequests;
+    // The alignment requested so far for each object, recorded or ignored
+    std::map<const Symbol *, std::uint64_t> requestedAlignments;
     // Info about SAVE statements and attributes in current scope
     struct {
       std::optional<SourceName> saveAll; // "SAVE" without entity list
@@ -1186,6 +1183,7 @@ public:
   void LegacyDataInitialization(const parser::Name &,
       const std::list<common::Indirection<parser::DataStmtValue>> &values);
   void CheckExplicitInterface(const parser::Name &);
+  void CheckInterfaceNameDeclaredBeforeUse(const parser::Name &);
   void CheckBindings(const parser::TypeBoundProcedureStmt::WithoutInterface &);
 
   const parser::Name *ResolveDesignator(const parser::Designator &);
@@ -1863,6 +1861,49 @@ public:
   bool Pre(const parser::OmpClause::To &);
   bool Pre(const parser::OmpClause::From &);
 
+  bool Pre(const parser::OmpClause::NoParallelism &) {
+    return !inSpecificationPart_;
+  }
+
+  void Post(const parser::OmpAssumesDirective &x) {
+    if (Symbol * symbol{currScope().symbol()}) {
+      llvm::omp::Clauses clauses;
+      llvm::omp::Directives absent;
+      for (const parser::OmpClause &clause : x.v.Clauses().v) {
+        if (std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u)) {
+          clauses.set(clause.Id());
+        } else if (const auto *noParallelism{
+                       std::get_if<parser::OmpClause::NoParallelism>(
+                           &clause.u)}) {
+          if (const auto &condition{noParallelism->v}) {
+            specPartState_.ompAssumesNoParallelismConditions.push_back(
+                &condition->v);
+          } else {
+            clauses.set(clause.Id());
+          }
+        } else if (const auto *absentClause{
+                       std::get_if<parser::OmpClause::Absent>(&clause.u)}) {
+          clauses.set(clause.Id());
+          for (llvm::omp::Directive directive : absentClause->v.v) {
+            absent.set(directive);
+          }
+        }
+      }
+      common::visit(
+          [&](auto &details) {
+            if constexpr (std::is_convertible_v<decltype(details),
+                              WithOmpDeclarative &>) {
+              details.set_version(context().langOptions().getOpenMPVersion());
+              details.set_ompAssumes(details.ompAssumes() | clauses);
+              for (llvm::omp::Directive directive : absent) {
+                details.add_ompAssumesAbsent(directive);
+              }
+            }
+          },
+          symbol->details());
+    }
+  }
+
   // Make sure that the following code is properly handled:
   //
   // function baz(a)
@@ -2058,6 +2099,13 @@ bool OmpVisitor::Pre(const parser::OmpStylizedDeclaration &x) {
   BeginDecl();
   Walk(x.type.get());
   Walk(x.var);
+  // The special variables (omp_in, omp_out, omp_priv, omp_orig) are data
+  // objects. Make them object entities explicitly, so that a reference like
+  // omp_out(1) is not reinterpreted as a call to an external function.
+  // See issue #193431.
+  if (auto *symbol{std::get<parser::ObjectName>(x.var.t).symbol}) {
+    ConvertToObjectEntity(*symbol);
+  }
   return true;
 }
 
@@ -2151,50 +2199,25 @@ void OmpVisitor::ProcessMapperSpecifier(const parser::OmpMapperSpecifier &spec,
   PopScope();
 }
 
-parser::CharBlock MakeNameFromOperator(
-    const parser::DefinedOperator::IntrinsicOperator &op,
-    SemanticsContext &context) {
-  switch (op) {
-  case parser::DefinedOperator::IntrinsicOperator::Multiply:
-    return parser::CharBlock{"op.*", 4};
-  case parser::DefinedOperator::IntrinsicOperator::Add:
-    return parser::CharBlock{"op.+", 4};
-  case parser::DefinedOperator::IntrinsicOperator::Subtract:
-    return parser::CharBlock{"op.-", 4};
-
-  case parser::DefinedOperator::IntrinsicOperator::AND:
-    return parser::CharBlock{"op.AND", 6};
-  case parser::DefinedOperator::IntrinsicOperator::OR:
-    return parser::CharBlock{"op.OR", 5};
-  case parser::DefinedOperator::IntrinsicOperator::EQV:
-    return parser::CharBlock{"op.EQV", 6};
-  case parser::DefinedOperator::IntrinsicOperator::NEQV:
-    return parser::CharBlock{"op.NEQV", 7};
-
-  default:
-    context.Say("Unsupported operator in DECLARE REDUCTION"_err_en_US);
-    return parser::CharBlock{"op.?", 4};
-  }
-}
-
-parser::CharBlock MangleSpecialFunctions(const parser::CharBlock &name) {
-  return llvm::StringSwitch<parser::CharBlock>(name.ToString())
-      .Case("max", {"op.max", 6})
-      .Case("min", {"op.min", 6})
-      .Case("iand", {"op.iand", 7})
-      .Case("ior", {"op.ior", 6})
-      .Case("ieor", {"op.ieor", 7})
-      .Default(name);
-}
-
-std::string MangleDefinedOperator(const parser::CharBlock &name) {
-  CHECK(name[0] == '.' && name[name.size() - 1] == '.');
-  return "op" + name.ToString();
-}
-
 void OmpVisitor::ProcessReductionSpecifier(
     const parser::OmpReductionSpecifier &spec,
     const parser::OmpClauseList &clauses) {
+  // Even if this directive is invalid or ignored for any reason, there is
+  // still some processing that needs to happen in order for all Name's
+  // embedded in the reduction specifier and the clauses to have symbols.
+  bool ignore{false};
+
+  // Ignore declarative METADIRECTIVEs for now. Those are not handled yet.
+  // Also, the top of the declaratives_ stack can be a nullptr if this
+  // directive is (incorrectly) placed in the execution part.
+  const parser::OpenMPDeclarativeConstruct *ompDecl{declaratives_.back()};
+  auto dirId = ompDecl
+      ? parser::omp::GetOmpDirectiveSpecification(*ompDecl).DirId()
+      : llvm::omp::Directive::OMPD_nothing;
+  if (dirId != llvm::omp::OMPD_declare_reduction) {
+    ignore = true;
+  }
+
   const parser::Name *name{nullptr};
   parser::CharBlock mangledName;
   UserReductionDetails reductionDetailsTemp;
@@ -2215,8 +2238,7 @@ void OmpVisitor::ProcessReductionSpecifier(
       mangledName = context().SaveTempName(MangleDefinedOperator(name->source));
     } else {
       mangledName = MakeNameFromOperator(
-          std::get<parser::DefinedOperator::IntrinsicOperator>(defOp.u),
-          context());
+          std::get<parser::DefinedOperator::IntrinsicOperator>(defOp.u));
     }
   }
 
@@ -2226,7 +2248,7 @@ void OmpVisitor::ProcessReductionSpecifier(
   UserReductionDetails *reductionDetails{&reductionDetailsTemp};
   // Use scope-local lookup to avoid false matches from parent scopes.
   Symbol *symbol{FindInScope(currScope(), mangledName)};
-  if (symbol) {
+  if (!ignore && symbol) {
     if (symbol->detailsIf<UseDetails>()) {
       // USE-associated reduction: shadow it with a new local declaration.
       EraseSymbol(*symbol);
@@ -2245,22 +2267,29 @@ void OmpVisitor::ProcessReductionSpecifier(
     }
   }
 
-  reductionDetails->AddDecl(declaratives_.back());
-
   // Do not walk OmpTypeNameList. The types on the list will be visited
-  // during procesing of OmpCombinerExpression.
+  // during procesing of OmpCombinerExpression. The traversal of
+  // OmpCombinerExpression will also create symbols for omp_* variables,
+  // so it has to run regardless of whether this directive is valid
+  // or not.
   Walk(std::get<std::optional<parser::OmpCombinerExpression>>(spec.t));
   Walk(clauses);
 
-  for (auto &type : std::get<parser::OmpTypeNameList>(spec.t).v) {
-    // The declTypeSpec can be null if there is some semantic error.
-    if (type.declTypeSpec) {
-      reductionDetails->AddType(*type.declTypeSpec);
+  if (!ignore) {
+    reductionDetails->AddDecl(declaratives_.back());
+
+    for (auto &type : std::get<parser::OmpTypeNameList>(spec.t).v) {
+      // The declTypeSpec can be null if there is some semantic error.
+      if (type.declTypeSpec) {
+        reductionDetails->AddType(*type.declTypeSpec);
+      }
     }
   }
 
-  if (!symbol) {
-    symbol = &MakeSymbol(mangledName, Attrs{}, std::move(*reductionDetails));
+  if (ignore || !symbol) {
+    symbol = ignore
+        ? MakePlaceholder(mangledName, MiscDetails::Kind::None)
+        : &MakeSymbol(mangledName, Attrs{}, std::move(*reductionDetails));
   }
   if (name) {
     name->symbol = symbol;
@@ -2416,6 +2445,7 @@ public:
   void Post(const parser::AssignStmt &);
   void Post(const parser::AssignedGotoStmt &);
   void Post(const parser::CompilerDirective &);
+  void Post(const parser::EndTypeStmt &);
 
   bool Pre(const parser::SectionSubscript &);
 
@@ -2451,6 +2481,11 @@ private:
   std::optional<Symbol::Flag> expectedProcFlag_;
   std::optional<SourceName> prevImportStmt_;
   Scope &topScope_;
+  // !DIR$ ALIGN requests among the components of the derived type being
+  // defined, resolved at its END TYPE statement since the declaration of a
+  // component may follow the directive
+  std::vector<std::pair<std::uint64_t, const parser::Name *>>
+      componentAlignRequests_;
 
   void PreSpecificationConstruct(const parser::SpecificationConstruct &);
   void EarlyDummyTypeDeclaration(
@@ -2460,6 +2495,7 @@ private:
   void CreateObjectSymbols(const std::list<parser::ObjectDecl> &, Attr);
   void CreateGeneric(const parser::GenericSpec &);
   void FinishSpecificationPart(const std::list<parser::DeclarationConstruct> &);
+  void ApplyAlignDirective(const parser::Name &, Symbol &, std::uint64_t);
   void AnalyzeStmtFunctionStmt(const parser::StmtFunctionStmt &);
   void CheckImports();
   void CheckImport(const SourceName &, const SourceName &);
@@ -2572,11 +2608,15 @@ template <typename T> void BaseVisitor::Walk(const T &x) {
   parser::Walk(x, *this_);
 }
 
+Symbol *BaseVisitor::MakePlaceholder(
+    parser::CharBlock name, MiscDetails::Kind kind) {
+  return &context_->globalScope().MakeSymbol(name, Attrs{}, MiscDetails{kind});
+}
+
 void BaseVisitor::MakePlaceholder(
     const parser::Name &name, MiscDetails::Kind kind) {
   if (!name.symbol) {
-    name.symbol = &context_->globalScope().MakeSymbol(
-        name.source, Attrs{}, MiscDetails{kind});
+    name.symbol = MakePlaceholder(name.source, kind);
   }
 }
 
@@ -2621,8 +2661,11 @@ void AttrsVisitor::SetBindNameOn(Symbol &symbol) {
     return;
   }
   symbol.SetIsCDefined(isCDefined_);
-  std::optional<std::string> label{
-      evaluate::GetScalarConstantValue<evaluate::Ascii>(bindName_)};
+  std::optional<std::string> label;
+  if (auto charVal{evaluate::GetScalarConstantValue<evaluate::Ascii>(
+          evaluate::AsciiKind, bindName_)}) {
+    label = charVal->AsStdString();
+  }
   // 18.9.2(2): discard leading and trailing blanks
   if (label) {
     symbol.SetIsExplicitBindName(true);
@@ -3295,6 +3338,24 @@ Scope &ScopeHandler::NonDerivedTypeScope() {
   return currScope_->IsDerivedType() ? currScope_->parent() : *currScope_;
 }
 
+// True when the scope is that of a CUDA Fortran device subprogram (DEVICE,
+// GLOBAL or GRID_GLOBAL), or of a BLOCK construct in one. The objects of such
+// a scope implicitly get the CUDA DEVICE attribute.
+static bool InCUDADeviceSubprogram(const Scope &scope) {
+  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
+          ? GetProgramUnitContaining(scope).GetSymbol()
+          : scope.GetSymbol()};
+  if (const auto *details{
+          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
+    if (auto attrs{details->cudaSubprogramAttrs()}) {
+      return *attrs == common::CUDASubprogramAttrs::Device ||
+          *attrs == common::CUDASubprogramAttrs::Global ||
+          *attrs == common::CUDASubprogramAttrs::Grid_Global;
+    }
+  }
+  return false;
+}
+
 static void SetImplicitCUDADevice(Symbol &symbol) {
   if (auto *object{symbol.detailsIf<ObjectEntityDetails>()}) {
     if (!object->cudaDataAttr() && !IsValue(symbol) &&
@@ -3344,30 +3405,13 @@ void ScopeHandler::PopScope() {
   // Entities that are not yet classified as objects or procedures are now
   // assumed to be objects.
   // TODO: Statement functions
-  bool inDeviceSubprogram{false};
-  const Symbol *scopeSym{currScope().GetSymbol()};
-  if (currScope().kind() == Scope::Kind::BlockConstruct) {
-    scopeSym = GetProgramUnitContaining(currScope()).GetSymbol();
-  }
-  if (scopeSym) {
-    if (auto *details{scopeSym->detailsIf<SubprogramDetails>()}) {
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
-      }
-    }
-  }
   for (auto &pair : currScope()) {
     ConvertToObjectEntity(*pair.second);
   }
 
   // Apply CUDA device attributes if in a device subprogram
-  if (inDeviceSubprogram && currScope().kind() == Scope::Kind::BlockConstruct) {
+  if (currScope().kind() == Scope::Kind::BlockConstruct &&
+      InCUDADeviceSubprogram(currScope())) {
     for (auto &pair : currScope()) {
       SetImplicitCUDADevice(*pair.second);
     }
@@ -3452,6 +3496,12 @@ Symbol &ScopeHandler::MakeHostAssocSymbol(
   // attribute would fail.
   symbol.implicitAttrs() |= hostSymbol.implicitAttrs() & Attrs{Attr::SAVE};
   symbol.flags() = hostSymbol.flags();
+  // Locality is a property of a DO CONCURRENT construct entity and its own
+  // storage; a host-associated name never inherits it (e.g. a VOLATILE
+  // statement in a BLOCK, or a locality-spec in a nested DO CONCURRENT).
+  symbol.flags() &= ~Symbol::Flags{Symbol::Flag::LocalityLocal,
+      Symbol::Flag::LocalityLocalInit, Symbol::Flag::LocalityReduce,
+      Symbol::Flag::LocalityShared};
   return symbol;
 }
 Symbol &ScopeHandler::CopySymbol(const SourceName &name, const Symbol &symbol) {
@@ -4066,19 +4116,9 @@ void ModuleVisitor::AddUseForCommonBlocks() {
 }
 
 void ModuleVisitor::AddImplicitUseModules() {
-  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram) {
+  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram ||
+      InCUDADeviceSubprogram(currScope())) {
     return;
-  }
-  if (const Symbol *symbol{currScope().symbol()}) {
-    if (const auto *details{symbol->detailsIf<SubprogramDetails>()}) {
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          return;
-        }
-      }
-    }
   }
   for (const std::string &module : context().implicitUseModules()) {
     if (module.empty()) {
@@ -4301,6 +4341,15 @@ static bool CheckCompatibleDistinctUltimates(SemanticsContext &context,
   return true; // don't try to merge generics (or whatever)
 }
 
+// Check whether two symbols identify the same procedure. Otherwise, require
+// matching names and procedure kinds: intrinsic procedures must both be
+// intrinsic, module procedures must identify the same module symbol, and
+// external procedures must both be declared by interface bodies with equal
+// characteristics.
+// For intrinsic-module compatibility rules, a future, separate check could
+// compare the basic shapes of host and CUDA specifics, including dummy argument
+// and result types and ranks, while ignoring CUDA-specific attributes.
+// That shape comparison is not performed here.
 static bool AreSameProcedureForUseAssociation(
     SemanticsContext &context, const Symbol &p1, const Symbol &p2) {
   const Symbol &ultimate1{p1.GetUltimate()};
@@ -4352,20 +4401,26 @@ static bool HasCUDADummyDataAttribute(const Symbol &procedure) {
 
 struct IntrinsicModuleUseAssociationRule {
   const char *moduleName;
-  const char *genericName;
-  bool (*matches)(SemanticsContext &, const GenericDetails &, const Symbol &);
+  bool (*matches)(SemanticsContext &, const Symbol &, const Symbol &);
 };
 
-static bool MatchesCublasGemm(SemanticsContext &context,
-    const GenericDetails &generic, const Symbol &other) {
-  const Symbol *specific{generic.specific()};
+static bool MatchesCublasBlas(
+    SemanticsContext &context, const Symbol &generic, const Symbol &other) {
+  // Exclude CUBLAS-prefixed API names from the legacy BLAS compatibility rule.
+  const SourceName &genericName{generic.GetUltimate().name()};
+  const llvm::StringRef genericNameRef{genericName.begin(), genericName.size()};
+  if (genericNameRef.starts_with("cublas")) {
+    return false;
+  }
+  const auto &details{generic.get<GenericDetails>()};
+  const Symbol *specific{details.specific()};
   if (!specific ||
       !AreSameProcedureForUseAssociation(context, *specific, other)) {
     return false;
   }
   bool containsSpecific{false};
   bool hasCUDAOverload{false};
-  for (const Symbol &candidate : generic.specificProcs()) {
+  for (const Symbol &candidate : details.specificProcs()) {
     containsSpecific |= &candidate.GetUltimate() == &specific->GetUltimate();
     hasCUDAOverload |= HasCUDADummyDataAttribute(candidate);
   }
@@ -4378,9 +4433,8 @@ FindIntrinsicModuleUseAssociationRule(
   // Add entries here for intrinsic module generics that should take precedence
   // over an equivalent external interface during USE association.
   static const IntrinsicModuleUseAssociationRule rules[]{
-      {"cublas", "sgemm", MatchesCublasGemm},
-      {"cublas", "dgemm", MatchesCublasGemm},
-      {"cublas", "zgemm", MatchesCublasGemm},
+      {"cublas", MatchesCublasBlas},
+      {"cublas_v2", MatchesCublasBlas},
   };
   const Scope &owner{generic.GetUltimate().owner()};
   if (!owner.IsModule() || !owner.parent().IsIntrinsicModules() ||
@@ -4389,8 +4443,7 @@ FindIntrinsicModuleUseAssociationRule(
   }
   for (const auto &rule : rules) {
     if (owner.GetName().value() == rule.moduleName &&
-        generic.GetUltimate().name() == rule.genericName &&
-        rule.matches(context, generic.get<GenericDetails>(), other)) {
+        rule.matches(context, generic, other)) {
       return &rule;
     }
   }
@@ -4399,6 +4452,19 @@ FindIntrinsicModuleUseAssociationRule(
 
 void ModuleVisitor::DoAddUse(SourceName location, SourceName localName,
     Symbol &originalLocal, const Symbol &useSymbol) {
+  // These attributes are never inherited from the use-associated symbol:
+  // PUBLIC/PRIVATE accessibility and SAVE are properties of the local
+  // declaration, not of the entity being use-associated.
+  static constexpr Attrs notInheritedFromUseAttrs{
+      Attr::PUBLIC, Attr::PRIVATE, Attr::SAVE};
+  // Shared bookkeeping for the UseErrorDetails and UseDetails cases below,
+  // which must stay in sync with each other.
+  auto copyAttrsAndFlags{[&](Symbol &local, const Symbol &used) {
+    local.attrs() = used.attrs() & ~notInheritedFromUseAttrs;
+    local.implicitAttrs() =
+        local.attrs() & Attrs{Attr::ASYNCHRONOUS, Attr::VOLATILE};
+    local.flags() = used.flags();
+  }};
   Symbol *localSymbol{&originalLocal};
   if (auto *details{localSymbol->detailsIf<UseErrorDetails>()}) {
     details->add_occurrence(location, useSymbol);
@@ -4421,13 +4487,20 @@ void ModuleVisitor::DoAddUse(SourceName location, SourceName localName,
       // be copied.
       localSymbol->set_details(GenericDetails{});
       localSymbol->get<GenericDetails>().set_kind(useGeneric->kind());
+    } else if (const auto *useError{useSymbol.detailsIf<UseErrorDetails>()}) {
+      // The module being use-associated wholesale already has an ambiguous
+      // name at this position (e.g. two distinct USEs of the same name that
+      // are themselves never referenced there, which F2023 14.2.2 p8 allows).
+      // Propagate that ambiguity to the local symbol rather than silently
+      // resolving it to one of the ambiguous module's own USE details; the
+      // latter would produce a local UseDetails whose target module file
+      // omits the name, so it would not survive a module file round trip.
+      localSymbol->set_details(UseErrorDetails{*useError});
+      copyAttrsAndFlags(*localSymbol, useSymbol);
+      return;
     } else { // just create UseDetails
       localSymbol->set_details(UseDetails{localName, useSymbol});
-      localSymbol->attrs() =
-          useSymbol.attrs() & ~Attrs{Attr::PUBLIC, Attr::PRIVATE, Attr::SAVE};
-      localSymbol->implicitAttrs() =
-          localSymbol->attrs() & Attrs{Attr::ASYNCHRONOUS, Attr::VOLATILE};
-      localSymbol->flags() = useSymbol.flags();
+      copyAttrsAndFlags(*localSymbol, useSymbol);
       return;
     }
   }
@@ -5598,6 +5671,11 @@ void SubprogramVisitor::Post(const parser::FunctionStmt &stmt) {
 Symbol &SubprogramVisitor::PostSubprogramStmt() {
   Symbol &symbol{*currScope().symbol()};
   SetExplicitAttrs(symbol, EndAttrs());
+  if (symbol.get<SubprogramDetails>().moduleInterface()) {
+    // An omitted MODULE prefix accepted as an extension still defines the
+    // separate module procedure declared by the interface body.
+    SetExplicitAttr(symbol, Attr::MODULE);
+  }
   if (symbol.attrs().test(Attr::MODULE)) {
     symbol.attrs().set(Attr::EXTERNAL, false);
     symbol.implicitAttrs().set(Attr::EXTERNAL, false);
@@ -5848,7 +5926,7 @@ void SubprogramVisitor::PostEntryStmt(const parser::EntryStmt &stmt) {
 }
 
 Symbol *ScopeHandler::FindSeparateModuleProcedureInterface(
-    const parser::Name &name) {
+    const parser::Name &name, bool emitError) {
   auto *symbol{FindSymbol(name)};
   if (symbol && symbol->has<SubprogramNameDetails>()) {
     const Scope *parent{nullptr};
@@ -5867,7 +5945,9 @@ Symbol *ScopeHandler::FindSeparateModuleProcedureInterface(
     symbol = const_cast<Symbol *>(defnIface);
   }
   if (!IsSeparateModuleProcedureInterface(symbol)) {
-    Say(name, "'%s' was not declared a separate module procedure"_err_en_US);
+    if (emitError) {
+      Say(name, "'%s' was not declared a separate module procedure"_err_en_US);
+    }
     symbol = nullptr;
   }
   return symbol;
@@ -5911,7 +5991,11 @@ bool SubprogramVisitor::BeginSubprogram(const parser::Name &name,
     const parser::LanguageBindingSpec *bindingSpec,
     const ProgramTree::EntryStmtList *entryStmts) {
   bool isValid{true};
-  if (hasModulePrefix && !currScope().IsModule() &&
+  if (hasModulePrefix && isAbstract()) { // C1547
+    Say(name,
+        "'%s' may not have a MODULE prefix in an ABSTRACT interface body"_err_en_US);
+    isValid = false;
+  } else if (hasModulePrefix && !currScope().IsModule() &&
       !currScope().IsSubmodule()) { // C1547
     Say(name,
         "'%s' is a MODULE procedure which must be declared within a MODULE or SUBMODULE"_err_en_US);
@@ -5932,6 +6016,25 @@ bool SubprogramVisitor::BeginSubprogram(const parser::Name &name,
       } else {
         EraseSymbol(name);
       }
+    }
+  } else if (isValid && !inInterfaceBlock() && !InModuleFile() &&
+      currScope().IsSubmodule() &&
+      context().IsEnabled(common::LanguageFeature::ImplicitModulePrefix)) {
+    // Repair only definitions in the current source: a module file already
+    // records whether its producer treated the subprogram as MODULE.
+    if (Symbol *iface{
+            FindSeparateModuleProcedureInterface(name, /*emitError=*/false)};
+        iface && &iface->owner() != &currScope()) {
+      // Repairing a same-scope interface would also require replacing its
+      // existing symbol, as the explicit MODULE path above does. That case
+      // seems less likely than a missing prefix on an ancestor interface.
+      moduleInterface = iface;
+      context().messages().Warn(/*isInModuleFile=*/false,
+          context().languageFeatures(),
+          common::LanguageFeature::ImplicitModulePrefix, name.source,
+          "Assuming a missing MODULE prefix on '%s' to repair the separate module procedure interface '%s:%s'"_port_en_US,
+          name.source, moduleInterface->owner().GetName().value(),
+          moduleInterface->name());
     }
   }
   Symbol *newSymbol{
@@ -6060,7 +6163,8 @@ const Symbol *SubprogramVisitor::CheckExtantProc(
 Symbol *SubprogramVisitor::PushSubprogramScope(const parser::Name &name,
     Symbol::Flag subpFlag, const parser::LanguageBindingSpec *bindingSpec,
     bool hasModulePrefix) {
-  if (!inInterfaceBlock() && currScope().IsSubmodule() && !hasModulePrefix) {
+  if (!inInterfaceBlock() && currScope().IsSubmodule() && !hasModulePrefix &&
+      !context().IsEnabled(common::LanguageFeature::ImplicitModulePrefix)) {
     const Scope &parent{currScope().parent()};
     if (parent.IsModule() || parent.IsSubmodule()) {
       if (const Symbol *host{parent.FindSymbol(name.source)}) {
@@ -6451,7 +6555,7 @@ bool DeclarationVisitor::Pre(const parser::Enumerator &enumerator) {
     // Enumerators are treated as PARAMETER (section 7.6 paragraph (4))
     symbol = &MakeSymbol(name, Attrs{Attr::PARAMETER}, ObjectEntityDetails{});
     symbol->SetType(context().MakeNumericType(
-        TypeCategory::Integer, evaluate::CInteger::kind));
+        TypeCategory::Integer, evaluate::CIntegerKind));
   }
 
   if (auto &init{std::get<std::optional<parser::ScalarIntConstantExpr>>(
@@ -6462,7 +6566,7 @@ bool DeclarationVisitor::Pre(const parser::Enumerator &enumerator) {
       // F2023 7.6.1 errata f23/013: a BOZ enumerator initializer
       // has the value specified by INT(boz-literal-constant, C_INT).
       const evaluate::DynamicType cIntType{
-          TypeCategory::Integer, evaluate::CInteger::kind};
+          TypeCategory::Integer, evaluate::CIntegerKind};
       if (MaybeExpr maybeExpr{EvaluateExpr(expr)}) {
         if (auto converted{
                 evaluate::ConvertToType(cIntType, std::move(*maybeExpr))}) {
@@ -6488,8 +6592,8 @@ bool DeclarationVisitor::Pre(const parser::Enumerator &enumerator) {
 
   if (symbol) {
     if (enumerationState_.value) {
-      symbol->get<ObjectEntityDetails>().set_init(SomeExpr{
-          evaluate::Expr<evaluate::CInteger>{*enumerationState_.value}});
+      symbol->get<ObjectEntityDetails>().set_init(
+          SomeExpr{evaluate::MakeCIntegerExpr(*enumerationState_.value)});
     } else {
       context().SetError(*symbol);
     }
@@ -6508,16 +6612,6 @@ void DeclarationVisitor::Post(const parser::EnumDef &) {
 // F2023 R766 EnumerationTypeDef — scope is pushed in Post(EnumerationTypeStmt)
 // and popped in Post(EndEnumerationTypeStmt).
 bool DeclarationVisitor::Pre(const parser::EnumerationTypeDef &x) {
-  const auto &source{
-      std::get<parser::Statement<parser::EnumerationTypeStmt>>(x.t).source};
-  // ENUMERATION TYPE is an experimental feature: semantics are partially
-  // implemented.  FIR lowering is not implemented.
-  if (!context().IsEnabled(common::LanguageFeature::EnumerationType)) {
-    Say(source, "F2023 ENUMERATION TYPEs are not yet implemented"_err_en_US);
-    return false;
-  }
-  Say(source,
-      "ENUMERATION TYPE support is incomplete and should be enabled only for testing"_warn_en_US);
   BeginAttrs();
   return true;
 }
@@ -6563,7 +6657,7 @@ void DeclarationVisitor::Post(const parser::EnumerationTypeStmt &x) {
   Symbol &ordinalSym{MakeSymbol(currScope(), ordinalName, Attrs{})};
   ordinalSym.set_details(ObjectEntityDetails{});
   ordinalSym.SetType(
-      currScope().MakeNumericType(TypeCategory::Integer, KindExpr{4}));
+      currScope().MakeNumericType(TypeCategory::Integer, MakeKindExpr(4)));
   ordinalSym.set(Symbol::Flag::CompilerCreated);
   symbol.get<DerivedTypeDetails>().add_component(ordinalSym);
 }
@@ -6582,6 +6676,13 @@ bool DeclarationVisitor::Pre(const parser::EnumerationEnumeratorStmt &x) {
   DeclTypeSpec &declType{enclosingScope.MakeDerivedType(
       DeclTypeSpec::TypeDerived, std::move(enumTypeSpec))};
   for (const parser::Name &name : x.v) {
+    // A repeated enumerator name would make MakeSymbol return the existing
+    // symbol, whose set_details() below would then abort.
+    if (Symbol *prev{FindInScope(enclosingScope, name.source)};
+        prev && !prev->has<UnknownDetails>()) {
+      SayAlreadyDeclared(name, *prev);
+      continue;
+    }
     int ordinal{typeDetails.enumeratorCount() + 1};
     // Create the enumerator symbol in the enclosing scope, not the
     // enumeration type's own DerivedType scope.
@@ -6593,7 +6694,7 @@ bool DeclarationVisitor::Pre(const parser::EnumerationEnumeratorStmt &x) {
     enumerator.SetType(declType);
     // Store the init as a StructureConstructor of the enumeration type with
     // the ordinal in the hidden __ordinal component.  This gives each
-    // enumerator a distinct Constant<SomeDerived> value.
+    // enumerator a distinct Constant<Type<TypeCategory::Derived>> value.
     evaluate::StructureConstructor enumCtor{declType.derivedTypeSpec()};
     // Look up the __ordinal component symbol in the type's scope.
     auto ordinalIter{
@@ -6602,10 +6703,11 @@ bool DeclarationVisitor::Pre(const parser::EnumerationEnumeratorStmt &x) {
     CHECK(ordinalIter != currScope().end());
     const Symbol &ordinalSym{*ordinalIter->second};
     enumCtor.Add(ordinalSym,
-        evaluate::AsGenericExpr(evaluate::Expr<evaluate::CInteger>{ordinal}));
+        evaluate::AsGenericExpr(evaluate::MakeCIntegerExpr(ordinal)));
     enumerator.get<ObjectEntityDetails>().set_init(
-        SomeExpr{evaluate::Expr<evaluate::SomeDerived>{
-            evaluate::Constant<evaluate::SomeDerived>{std::move(enumCtor)}}});
+        SomeExpr{evaluate::Expr<evaluate::Type<common::TypeCategory::Derived>>{
+            evaluate::Constant<evaluate::Type<common::TypeCategory::Derived>>{
+                std::move(enumCtor)}}});
     typeDetails.set_enumeratorCount(ordinal);
   }
   return false;
@@ -6832,7 +6934,11 @@ Symbol &DeclarationVisitor::DeclareUnknownEntity(
       ConvertToObjectEntity(symbol);
     }
     if (attrs.test(Attr::BIND_C)) {
-      SetBindNameOn(symbol);
+      if (symbol.detailsIf<ProcEntityDetails>() ||
+          symbol.detailsIf<ObjectEntityDetails>() ||
+          symbol.detailsIf<EntityDetails>()) {
+        SetBindNameOn(symbol);
+      }
     }
     return symbol;
   }
@@ -7002,7 +7108,7 @@ void DeclarationVisitor::Post(const parser::IntrinsicTypeSpec::Character &) {
   }
   if (!charInfo_.kind) {
     charInfo_.kind =
-        KindExpr{context().GetDefaultKind(TypeCategory::Character)};
+        MakeKindExpr(context().GetDefaultKind(TypeCategory::Character));
   }
   SetDeclTypeSpec(currScope().MakeCharacterType(
       std::move(*charInfo_.length), std::move(*charInfo_.kind)));
@@ -7199,9 +7305,23 @@ void DeclarationVisitor::Post(const parser::DerivedTypeSpec &x) {
   if (!spec) {
     return;
   }
+  const auto &typeParamSpecs{std::get<std::list<parser::TypeParamSpec>>(x.t)};
+  // Enumeration types are a special case of derived types and are handled
+  // differently.
+  if (spec->typeSymbol().get<DerivedTypeDetails>().isEnumerationType()) {
+    if (!typeParamSpecs.empty()) { // F2023 7.6.2
+      Say(typeName.source,
+          "Enumeration type '%s' has no type parameters"_err_en_US);
+    }
+    spec->set_category(DerivedTypeSpec::Category::EnumerationType);
+    DeclTypeSpec &type{currScope().MakeDerivedType(
+        GetDeclTypeSpecCategory(), std::move(*spec))};
+    SetDeclTypeSpec(type);
+    x.derivedTypeSpec = &GetDeclTypeSpec()->derivedTypeSpec();
+    return;
+  }
   bool seenAnyName{false};
-  for (const auto &typeParamSpec :
-      std::get<std::list<parser::TypeParamSpec>>(x.t)) {
+  for (const auto &typeParamSpec : typeParamSpecs) {
     const auto &optKeyword{
         std::get<std::optional<parser::Keyword>>(typeParamSpec.t)};
     std::optional<SourceName> name;
@@ -7231,17 +7351,6 @@ void DeclarationVisitor::Post(const parser::DerivedTypeSpec &x) {
   // in the current scope, this spec will be moved into that collection.
   const auto &dtDetails{spec->typeSymbol().get<DerivedTypeDetails>()};
   auto category{GetDeclTypeSpecCategory()};
-
-  // Enumeration types are a special case of derived types and are handled
-  // differently.
-  if (dtDetails.isEnumerationType()) {
-    spec->set_category(DerivedTypeSpec::Category::EnumerationType);
-    DeclTypeSpec &type{currScope().MakeDerivedType(category, std::move(*spec))};
-    SetDeclTypeSpec(type);
-    x.derivedTypeSpec = &GetDeclTypeSpec()->derivedTypeSpec();
-    return;
-  }
-
   if (dtDetails.isForwardReferenced()) {
     DeclTypeSpec &type{currScope().MakeDerivedType(category, std::move(*spec))};
     SetDeclTypeSpec(type);
@@ -8531,6 +8640,15 @@ Symbol &DeclarationVisitor::FindOrDeclareEnclosingEntity(
     prev = &MakeSymbol(InclusiveScope(), name.source, Attrs{});
     ConvertToObjectEntity(*prev);
     ApplyImplicitRules(*prev);
+  } else {
+    // A name in a locality-spec must be a variable (F2023 C1126). An entity
+    // declared in an enclosing BLOCK is not classified as an object or a
+    // procedure until the end of the BLOCK, so classify it now; the locality
+    // checks then diagnose a name that cannot be a variable. A nested BLOCK
+    // can reach the entity through a host-association symbol (for example,
+    // after an ASYNCHRONOUS or VOLATILE statement), so classify the ultimate
+    // entity. The locality checks still use prev, which has those attributes.
+    ConvertToObjectEntity(prev->GetUltimate());
   }
   return *prev;
 }
@@ -8704,6 +8822,11 @@ std::optional<DerivedTypeSpec> DeclarationVisitor::ResolveExtendsType(
       Say(extendsName->source,
           "Derived type '%s' cannot extend itself"_err_en_US);
     } else if (auto dtSpec{ResolveDerivedType(*extendsName)}) {
+      // Reject now so that no parent component of enumeration type is made.
+      if (IsEnumerationType(dtSpec->typeSymbol())) {
+        Say(extendsName->source, "The parent type is not extensible"_err_en_US);
+        return std::nullopt;
+      }
       if (!dtSpec->IsForwardReferenced()) {
         return dtSpec;
       }
@@ -8733,6 +8856,28 @@ void DeclarationVisitor::CheckExplicitInterface(const parser::Name &name) {
       Say(name,
           "'%s' must be an abstract interface or a procedure with an explicit interface"_err_en_US,
           symbol->name());
+    }
+  }
+}
+
+// C1515: a name that is declared by a procedure-declaration-stmt may be
+// used as an interface name only after that declaration.
+void DeclarationVisitor::CheckInterfaceNameDeclaredBeforeUse(
+    const parser::Name &name) {
+  if (const Symbol *symbol{name.symbol}) {
+    // A declaration in a different cooked source, such as a module file,
+    // comes from an earlier compilation and cannot follow the use.
+    const parser::CookedSource *cooked{
+        context().allCookedSources().Find(name.source)};
+    if (!context().HasError(*symbol) && symbol->has<ProcEntityDetails>() &&
+        symbol->HasExplicitInterface() && cooked &&
+        cooked->AsCharBlock().Contains(symbol->name()) &&
+        name.source.begin() < symbol->name().begin()) {
+      Say(name,
+          "'%s' must be declared before it is used as a procedure interface"_err_en_US,
+          symbol->name())
+          .Attach(symbol->name(), "Later declaration of '%s'"_en_US,
+              symbol->name());
     }
   }
 }
@@ -9379,13 +9524,11 @@ void ConstructVisitor::SetTypeFromAssociation(Symbol &symbol) {
   if (*pexpr) {
     const SomeExpr &expr{**pexpr};
     if (std::optional<evaluate::DynamicType> type{expr.GetType()}) {
-      if (const auto *charExpr{
-              evaluate::UnwrapExpr<evaluate::Expr<evaluate::SomeCharacter>>(
-                  expr)}) {
-        symbol.SetType(ToDeclTypeSpec(std::move(*type),
-            FoldExpr(common::visit(
-                [](const auto &kindChar) { return kindChar.LEN(); },
-                charExpr->u))));
+      if (const auto *charExpr{evaluate::UnwrapExpr<
+              evaluate::Expr<evaluate::Type<common::TypeCategory::Character>>>(
+              expr)}) {
+        symbol.SetType(
+            ToDeclTypeSpec(std::move(*type), FoldExpr(charExpr->LEN())));
       } else {
         symbol.SetType(ToDeclTypeSpec(std::move(*type)));
       }
@@ -9480,11 +9623,11 @@ const DeclTypeSpec &ConstructVisitor::ToDeclTypeSpec(
   if (length) {
     return currScope().MakeCharacterType(
         ParamValue{SomeIntExpr{*std::move(length)}, common::TypeParamAttr::Len},
-        KindExpr{type.kind()});
+        MakeKindExpr(type.kind()));
   } else {
     return currScope().MakeCharacterType(
         ParamValue::Deferred(common::TypeParamAttr::Len),
-        KindExpr{type.kind()});
+        MakeKindExpr(type.kind()));
   }
 }
 
@@ -9696,12 +9839,14 @@ public:
   bool Pre(const parser::IoControlSpec::Asynchronous &async) {
     if (auto folded{evaluate::Fold(
             context_.foldingContext(), AnalyzeExpr(context_, async.v))}) {
-      if (auto str{
-              evaluate::GetScalarConstantValue<evaluate::Ascii>(*folded)}) {
-        for (char ch : *str) {
-          if (ch != ' ') {
-            inAsyncIO_ = ch == 'y' || ch == 'Y';
-            break;
+      if (auto charVal{evaluate::GetScalarConstantValue<evaluate::Ascii>(
+              evaluate::AsciiKind, *folded)}) {
+        if (auto str{charVal->AsStdString()}) {
+          for (char ch : *str) {
+            if (ch != ' ') {
+              inAsyncIO_ = ch == 'y' || ch == 'Y';
+              break;
+            }
           }
         }
       }
@@ -11075,6 +11220,138 @@ void ResolveNamesVisitor::FinishSpecificationPart(
     // procedure declaration in an interface block
     CheckEquivalenceSets();
   }
+  if (Symbol * symbol{currScope().symbol()}) {
+    for (const auto *condition :
+        specPartState_.ompAssumesNoParallelismConditions) {
+      Walk(*condition);
+      if (auto value{EvaluateExpr(*condition)};
+          value && omp::GetLogicalValue(*value).value_or(false)) {
+        common::visit(
+            [&](auto &details) {
+              if constexpr (std::is_convertible_v<decltype(details),
+                                WithOmpDeclarative &>) {
+                llvm::omp::Clauses clauses{details.ompAssumes()};
+                clauses.set(llvm::omp::Clause::OMPC_no_parallelism);
+                details.set_ompAssumes(clauses);
+              }
+            },
+            symbol->details());
+      }
+    }
+  }
+  // Resolve the names of the !DIR$ ALIGN directives now that every
+  // declaration of this specification part has been seen. The scope must
+  // declare the name itself; no symbol is created for it.
+  for (const auto &[value, name] : specPartState_.alignRequests) {
+    auto iter{currScope().find(name->source)};
+    Symbol *symbol{iter == currScope().end() ? nullptr : &*iter->second};
+    if (symbol && !symbol->has<UseDetails>() &&
+        !symbol->has<UseErrorDetails>() && !symbol->has<HostAssocDetails>()) {
+      ApplyAlignDirective(*name, *symbol, value);
+    } else {
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not declared in this specification part"_warn_en_US,
+          name->source);
+    }
+  }
+  specPartState_.alignRequests.clear();
+}
+
+// Resolve the names of the !DIR$ ALIGN directives among the components of a
+// derived type now that every component has been declared. The type
+// definition must declare the name itself; an inherited component does not
+// qualify.
+void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
+  for (const auto &[value, name] : componentAlignRequests_) {
+    if (auto iter{currScope().find(name->source)}; iter != currScope().end()) {
+      ApplyAlignDirective(*name, *iter->second, value);
+    } else {
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not a component declared in this derived type definition"_warn_en_US,
+          name->source);
+    }
+  }
+  componentAlignRequests_.clear();
+}
+
+// Record a !DIR$ ALIGN request on an object declared in the current scope.
+// A request that is ignored is not recorded, so that neither lowering nor
+// the module file sees it.
+void ResolveNamesVisitor::ApplyAlignDirective(
+    const parser::Name &name, Symbol &symbol, std::uint64_t value) {
+  Resolve(name, &symbol);
+  // Detect duplicate (via iter->second) and the first use. Note that multiple
+  // align directives with the same alignment value are allowed.
+  auto [iter, inserted]{
+      specPartState_.requestedAlignments.emplace(&symbol, value)};
+  if (iter->second != value) {
+    SayWithDecl(name, symbol,
+        "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
+    return;
+  }
+  // The lambda below uses a copy, because a structured binding cannot be
+  // captured before C++20.
+  bool isFirstRequest{inserted};
+  // A name gets one warning, however many directives name it.
+  auto ignore{[&](parser::MessageFixedText &&text) {
+    if (isFirstRequest) {
+      context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+          std::move(text), name.source);
+    }
+  }};
+  // An ignored request must not change what the name is: a dummy argument
+  // that has only a type so far may still turn out to be a procedure. So
+  // these two are tested before the name is made an object.
+  if (IsDummy(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a dummy argument"_warn_en_US);
+    return;
+  } else if (IsFunctionResult(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a function result"_warn_en_US);
+    return;
+  }
+  ConvertToObjectEntity(symbol);
+  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
+  if (!object) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is not a variable"_warn_en_US);
+  } else if (IsNamedConstant(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a named constant"_warn_en_US);
+  } else if (evaluate::IsCoarray(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a coarray"_warn_en_US);
+  } else if (symbol.test(Symbol::Flag::CrayPointee)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a Cray pointee"_warn_en_US);
+  } else if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
+    // The placement of an object in COMMON or EQUIVALENCE storage is fixed
+    // by storage association.
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
+  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+    // The storage of a CUDA Fortran variable is not aligned yet. A local
+    // variable of a device subprogram gets the DEVICE attribute implicitly,
+    // after the specification part.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
+  } else if (symbol.attrs().test(Attr::BIND_C)) {
+    // Neither is the storage of a BIND(C) variable, or of an ALLOCATABLE or
+    // POINTER object.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US);
+  } else if (IsAllocatableOrPointer(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US);
+  } else if (symbol.owner().IsDerivedType()) {
+    // The layout of a derived type does not take the request into account
+    // yet.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US);
+  } else {
+    object->set_alignment(value);
+  }
 }
 
 // Analyze the bodies of statement functions now that the symbols in this
@@ -11442,6 +11719,40 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
         }
       }
     }
+  } else if (const auto *align{
+                 std::get_if<parser::CompilerDirective::Align>(&x.u)}) {
+    // !DIR$ ALIGN(n) :: names -- request an alignment for each named object.
+    if (currScope().IsTopLevel()) {
+      // No scope contains the source of a directive outside every program
+      // unit, and context().Warn() needs one.
+      if (context().ShouldWarn(common::UsageWarning::IgnoredDirective)) {
+        Say(x.source,
+            "!DIR$ ALIGN directive is ignored because it is not in a program unit"_warn_en_US)
+            .set_usageWarning(common::UsageWarning::IgnoredDirective);
+      }
+      return;
+    } else if (!inSpecificationPart_) {
+      context().Warn(common::UsageWarning::IgnoredDirective, x.source,
+          "!DIR$ ALIGN directive is ignored because it is not in the specification part"_warn_en_US);
+      return;
+    }
+    constexpr std::uint64_t maxAlignment{std::uint64_t{1} << 28};
+    std::uint64_t value{std::get<std::uint64_t>(align->t)};
+    if (!llvm::isPowerOf2_64(value) || value > maxAlignment) {
+      Say(x.source,
+          "The alignment in !DIR$ ALIGN must be a power of two no greater than %jd"_err_en_US,
+          static_cast<std::intmax_t>(maxAlignment));
+      return;
+    }
+    // The declaration of a name may follow the directive, so the names are
+    // resolved later: at the END TYPE statement among the components of a
+    // derived type, and otherwise at the end of the specification part.
+    auto &requests{currScope().IsDerivedType() ? componentAlignRequests_
+                                               : specPartState_.alignRequests};
+    for (const parser::Name &name :
+        std::get<std::list<parser::Name>>(align->t)) {
+      requests.emplace_back(value, &name);
+    }
   } else if (const auto *inlineAlways{
                  std::get_if<parser::CompilerDirective::InlineAlways>(&x.u)}) {
     if (!inlineAlways->v.has_value()) {
@@ -11464,9 +11775,14 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
 }
 
 bool ResolveNamesVisitor::Pre(const parser::ProgramUnit &x) {
+  // Compiler entry points reject recovered parses before name resolution.
+  CHECK(!std::holds_alternative<parser::ErrorRecovery>(x.u));
   if (std::holds_alternative<common::Indirection<parser::CompilerDirective>>(
           x.u)) {
     // TODO: global directives
+    // The directive is in no program unit: leave the scope of the previous
+    // one.
+    SetScope(topScope_);
     return true;
   }
   if (std::holds_alternative<
@@ -11549,7 +11865,12 @@ bool ResolveNamesVisitor::Pre(const parser::Program &x) {
       }
     }
     for (SourceName used : common::visit(
-             [](const auto &indUnit) { return GetUses(indUnit.value()); },
+             common::visitors{
+                 [](const parser::ErrorRecovery &) -> std::set<SourceName> {
+                   // The variant requires this arm, but it must never execute.
+                   DIE("Parser error recovery reached name resolution");
+                 },
+                 [](const auto &indUnit) { return GetUses(indUnit.value()); }},
              progUnit.u)) {
       uses.insert(used);
     }
@@ -11668,7 +11989,9 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
       },
       node.stmt());
   Walk(node.spec());
-  bool inDeviceSubprogram{false};
+  // Check the current procedure is a device procedure to apply implicit
+  // attribute at the end.
+  bool inDeviceSubprogram{InCUDADeviceSubprogram(scope)};
   // If this is a function, convert result to an object. This is to prevent the
   // result from being converted later to a function symbol if it is called
   // inside the function.
@@ -11681,15 +12004,6 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
     if (auto *details{symbol->detailsIf<SubprogramDetails>()}) {
       if (details->isFunction()) {
         ConvertToObjectEntity(const_cast<Symbol &>(details->result()));
-      }
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
       }
     }
   }
@@ -11898,6 +12212,7 @@ public:
   void Post(const parser::ProcInterface &pi) {
     if (const auto *name{std::get_if<parser::Name>(&pi.u)}) {
       resolver_.CheckExplicitInterface(*name);
+      resolver_.CheckInterfaceNameDeclaredBeforeUse(*name);
     }
   }
   bool Pre(const parser::EntityDecl &decl) {
@@ -11913,7 +12228,9 @@ public:
     return false;
   }
   void Post(const parser::TypeBoundProcedureStmt::WithInterface &tbps) {
-    resolver_.CheckExplicitInterface(std::get<parser::Name>(tbps.t));
+    const auto &name{std::get<parser::Name>(tbps.t)};
+    resolver_.CheckExplicitInterface(name);
+    resolver_.CheckInterfaceNameDeclaredBeforeUse(name);
   }
   void Post(const parser::TypeBoundProcedureStmt::WithoutInterface &tbps) {
     if (outerScope_) {

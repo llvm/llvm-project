@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/Dwarf.h"
@@ -30,6 +31,7 @@
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/Module.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCInstrItineraries.h"
 #include "llvm/Support/CommandLine.h"
@@ -110,13 +112,14 @@ static bool isAsmComment(const char *Str, const MCAsmInfo &MAI) {
 /// simple--i.e. not a logical or arithmetic expression--size values without
 /// the optional fill value. This is primarily used for creating arbitrary
 /// sized inline asm blocks for testing purposes.
-unsigned TargetInstrInfo::getInlineAsmLength(
-  const char *Str,
-  const MCAsmInfo &MAI, const TargetSubtargetInfo *STI) const {
+unsigned TargetInstrInfo::getInlineAsmLength(const char *Str,
+                                             const MCAsmInfo &MAI,
+                                             unsigned MaxInstLength) const {
   // Count the number of instructions in the asm.
   bool AtInsnStart = true;
   unsigned Length = 0;
-  const unsigned MaxInstLength = MAI.getMaxInstLength(STI);
+  if (MaxInstLength == 0)
+    MaxInstLength = MAI.getMaxInstLength();
   for (; *Str; ++Str) {
     if (*Str == '\n' || strncmp(Str, MAI.getSeparatorString(),
                                 strlen(MAI.getSeparatorString())) == 0) {
@@ -232,6 +235,8 @@ MachineInstr *TargetInstrInfo::commuteInstructionImpl(MachineInstr &MI,
   SmallVector<unsigned> UpdateImplicitDefIdx;
   if (HasDef && MI.hasImplicitDef()) {
     for (auto [OpNo, MO] : llvm::enumerate(MI.implicit_operands())) {
+      if (!MO.isReg())
+        continue;
       Register ImplReg = MO.getReg();
       if ((ImplReg.isVirtual() && ImplReg == Reg0) ||
           (ImplReg.isPhysical() && Reg0.isPhysical() &&
@@ -480,7 +485,7 @@ TargetInstrInfo::duplicate(MachineBasicBlock &MBB,
   // CFI instructions are marked as non-duplicable, because Darwin compact
   // unwind info emission can't handle multiple prologue setups.
   assert((!Orig.isNotDuplicable() ||
-          (!MF.getTarget().getTargetTriple().isOSDarwin() &&
+          (!MF.getFunction().getParent()->getTargetTriple().isOSDarwin() &&
            Orig.isCFIInstruction())) &&
          "Instruction cannot be duplicated");
 
@@ -887,8 +892,7 @@ static void transferImplicitOperands(MachineInstr *MI,
   }
 }
 
-void TargetInstrInfo::lowerCopy(
-    MachineInstr *MI, const TargetRegisterInfo * /*Remove me*/) const {
+void TargetInstrInfo::lowerCopy(MachineInstr *MI) const {
   if (MI->allDefsAreDead()) {
     MI->setDesc(get(TargetOpcode::KILL));
     return;
@@ -1064,7 +1068,7 @@ bool TargetInstrInfo::getAccumulatorReassociationPatterns(
   if (!MRI.hasOneNonDBGUser(Root.getOperand(0).getReg()))
     return false;
 
-  auto User = MRI.use_instr_begin(Root.getOperand(0).getReg());
+  auto User = MRI.use_instr_nodbg_begin(Root.getOperand(0).getReg());
   if (User->getOpcode() == Opc)
     return false;
 
@@ -1122,8 +1126,8 @@ void TargetInstrInfo::reduceAccumulatorTree(
     // Create the new reduction instruction.
     MachineInstrBuilder MIB =
         BuildMI(MF, MIMetadata(Root), TII->get(ReduceOpCode), Dest)
-            .addReg(RHS, getKillRegState(true))
-            .addReg(LHS, getKillRegState(true));
+            .addReg(RHS)
+            .addReg(LHS);
     // Copy any flags needed from the original instruction.
     MIB->setFlags(Root.getFlags());
     InsInstrs.push_back(MIB);
@@ -1135,6 +1139,307 @@ void TargetInstrInfo::reduceAccumulatorTree(
     NewRegs.push_back(RegistersToReduce[RegistersToReduce.size() - 1]);
 
   RegistersToReduce = std::move(NewRegs);
+}
+
+static bool isPlainVirtRegOperand(const MachineOperand &MO) {
+  return MO.isReg() && MO.getReg().isVirtual() && !MO.getSubReg() &&
+         !MO.isUndef();
+}
+
+static int getFMAChainAccOpIdx(const TargetInstrInfo::FMAChainLinkInfo &Info,
+                               const MachineInstr &Link,
+                               const MachineInstr &Prev) {
+  if (Info.isFused())
+    return Info.AccOpIdx;
+  // An unfused link accumulates the source defined by the previous link.
+  return Link.getOperand(1).getReg() == Prev.getOperand(0).getReg() ? 1 : 2;
+}
+
+// Collect the FP accumulation chain ending at Root, leaf first and Root last,
+// or return an empty chain if Root does not end a chain that can be split.
+static SmallVector<MachineInstr *> collectFMAChain(const TargetInstrInfo &TII,
+                                                   MachineInstr &Root) {
+  MachineBasicBlock &MBB = *Root.getParent();
+  MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
+
+  // The split reorders the additions and rounds one product separately, which
+  // may change the result by a rounding and the sign of a zero.
+  auto GetInfo = [&](const MachineInstr &MI)
+      -> std::optional<TargetInstrInfo::FMAChainLinkInfo> {
+    if (!MI.getFlag(MachineInstr::MIFlag::FmReassoc) ||
+        !MI.getFlag(MachineInstr::MIFlag::FmNsz) || MI.mayRaiseFPException())
+      return std::nullopt;
+    return TII.getFMAChainLinkInfo(MI);
+  };
+
+  std::optional<TargetInstrInfo::FMAChainLinkInfo> RootInfo = GetInfo(Root);
+  if (!RootInfo || !isPlainVirtRegOperand(Root.getOperand(0)) ||
+      Root.getOperand(0).isDead())
+    return {};
+  Register RootReg = Root.getOperand(0).getReg();
+  if (MRI.use_nodbg_empty(RootReg))
+    return {};
+
+  // All links share the add joining the halves, which takes their results.
+  auto GetLinkInfo = [&](const MachineInstr &MI)
+      -> std::optional<TargetInstrInfo::FMAChainLinkInfo> {
+    std::optional<TargetInstrInfo::FMAChainLinkInfo> Info = GetInfo(MI);
+    if (Info && Info->AddOpc != RootInfo->AddOpc)
+      return std::nullopt;
+    return Info;
+  };
+
+  auto GetLinkDef = [&](const MachineOperand &MO) -> MachineInstr * {
+    if (!isPlainVirtRegOperand(MO) || !MRI.hasOneNonDBGUse(MO.getReg()))
+      return nullptr;
+    MachineInstr *Def = MRI.getUniqueVRegDef(MO.getReg());
+    if (!Def || Def->getParent() != &MBB || !GetLinkInfo(*Def) ||
+        !isPlainVirtRegOperand(Def->getOperand(0)) ||
+        Def->getOperand(0).getReg() != MO.getReg())
+      return nullptr;
+    return Def;
+  };
+
+  // Both sources of an unfused link must be renamable, as its increment
+  // becomes the accumulator of the next link when the link is dropped.
+  auto GetPrevLink = [&](const MachineInstr &MI) -> MachineInstr * {
+    std::optional<TargetInstrInfo::FMAChainLinkInfo> Info = GetLinkInfo(MI);
+    if (!Info)
+      return nullptr;
+    if (Info->isFused())
+      return GetLinkDef(MI.getOperand(Info->AccOpIdx));
+    if (!isPlainVirtRegOperand(MI.getOperand(1)) ||
+        !isPlainVirtRegOperand(MI.getOperand(2)))
+      return nullptr;
+    if (MachineInstr *Def = GetLinkDef(MI.getOperand(1)))
+      return Def;
+    return GetLinkDef(MI.getOperand(2));
+  };
+
+  // Split only at the chain end, as shorter prefixes are not worth splitting.
+  if (MachineOperand *Use = MRI.getOneNonDBGUse(RootReg)) {
+    MachineInstr &User = *Use->getParent();
+    if (User.getParent() == &MBB && GetPrevLink(User) == &Root)
+      return {};
+  }
+
+  SmallVector<MachineInstr *> Chain = {&Root};
+  for (MachineInstr *Link = GetPrevLink(Root); Link; Link = GetPrevLink(*Link))
+    Chain.push_back(Link);
+  std::reverse(Chain.begin(), Chain.end());
+  // Each half needs at least two links to reduce the depth.
+  if (Chain.size() < 4)
+    return {};
+
+  // The upper half moves to Root, so moved links cannot cross conflicting
+  // memory or physical register accesses.
+  unsigned SplitIdx = Chain.size() / 2;
+  const TargetRegisterInfo *TRI = &TII.getRegisterInfo();
+  SmallSet<Register, 2> ImplicitPhysRegs;
+  bool MovesLoad = false;
+  auto NextMoved = Chain.begin() + SplitIdx;
+  for (MachineInstr &MI :
+       llvm::make_range(Chain[SplitIdx]->getIterator(), MBB.instr_end())) {
+    if (&MI == *NextMoved) {
+      ++NextMoved;
+      if (MI.isBundled() || MI.mayStore() || MI.isNotDuplicable() ||
+          TII.isGlobalMemoryObject(&MI))
+        return {};
+      for (const MachineOperand &MO : llvm::drop_begin(MI.operands())) {
+        if (MO.isRegMask())
+          return {};
+        if (!MO.isReg())
+          continue;
+        if (MO.isDef())
+          return {};
+        if (!MO.getReg().isPhysical())
+          continue;
+        if (!MO.isImplicit())
+          return {};
+        if (!MO.isUndef())
+          ImplicitPhysRegs.insert(MO.getReg());
+      }
+      if (!MovesLoad && MI.mayLoad() && !MI.isDereferenceableInvariantLoad())
+        MovesLoad = true;
+      if (NextMoved == Chain.end())
+        break;
+      continue;
+    }
+    if (&MI == &Root)
+      return {};
+    if (MI.isDebugInstr())
+      continue;
+    if (MovesLoad && (MI.mayStore() || MI.isLifetimeMarker() ||
+                      TII.isGlobalMemoryObject(&MI)))
+      return {};
+    if (llvm::any_of(ImplicitPhysRegs, [&](Register Reg) {
+          return MI.modifiesRegister(Reg, TRI);
+        }))
+      return {};
+  }
+  if (NextMoved != Chain.end())
+    return {};
+  return Chain;
+}
+
+static MachineInstr *buildFMAChainAdd(const TargetInstrInfo &TII,
+                                      MachineInstr &Root, Register Lower,
+                                      Register Upper) {
+  return BuildMI(*Root.getMF(), MIMetadata(Root),
+                 TII.get(TII.getFMAChainLinkInfo(Root)->AddOpc),
+                 Root.getOperand(0).getReg())
+      .addReg(Lower)
+      .addReg(Upper);
+}
+
+// The split costs an add, so require accumulator forwarding between fused
+// links and, in a loop, a shorter recurrence through the PHI.
+static bool isFMASplitProfitable(const TargetInstrInfo &TII,
+                                 ArrayRef<MachineInstr *> Chain) {
+  MachineInstr &Root = *Chain.back();
+  const MachineInstr &Leaf = *Chain.front();
+  MachineFunction &MF = *Root.getMF();
+  TargetSchedModel SchedModel;
+  SchedModel.init(&MF.getSubtarget());
+  if (!SchedModel.hasInstrSchedModelOrItineraries())
+    return false;
+
+  // Sum upper-half accumulator latencies and require forwarding between fused
+  // links.
+  unsigned SplitIdx = Chain.size() / 2;
+  unsigned UpperAccLat = 0;
+  bool PrevFused = TII.getFMAChainLinkInfo(Leaf)->isFused();
+  for (auto [I, Prev, Link] :
+       llvm::enumerate(Chain.drop_back(), Chain.drop_front())) {
+    TargetInstrInfo::FMAChainLinkInfo Info = *TII.getFMAChainLinkInfo(*Link);
+    unsigned Lat = SchedModel.computeOperandLatency(
+        Prev, 0, Link, getFMAChainAccOpIdx(Info, *Link, *Prev));
+    if (Info.isFused() && PrevFused &&
+        Lat >= SchedModel.computeInstrLatency(Prev))
+      return false;
+    if (I >= SplitIdx - 1)
+      UpperAccLat += Lat;
+    PrevFused = Info.isFused();
+  }
+
+  // Find the leaf operand reading Root through a PHI, which closes a loop
+  // recurrence.
+  int PhiOpIdx = -1;
+  for (const MachineInstr &MI :
+       MF.getRegInfo().use_nodbg_instructions(Root.getOperand(0).getReg())) {
+    if (!MI.isPHI())
+      continue;
+    PhiOpIdx = Leaf.findRegisterUseOperandIdx(MI.getOperand(0).getReg(),
+                                              /*TRI=*/nullptr);
+    if (PhiOpIdx >= 0)
+      break;
+  }
+  if (PhiOpIdx < 0)
+    return true;
+
+  // The split replaces the upper-half chain and old backedge with the add,
+  // whose scheduling class may depend on the instruction.
+  Register LowerReg = Chain[SplitIdx - 1]->getOperand(0).getReg();
+  MachineInstr *Add = buildFMAChainAdd(TII, Root, LowerReg,
+                                       Chain[SplitIdx]->getOperand(0).getReg());
+  unsigned AddLat =
+      SchedModel.computeOperandLatency(Chain[SplitIdx - 1], 0, Add, 1) +
+      SchedModel.computeOperandLatency(Add, 0, &Leaf, PhiOpIdx);
+  MF.deleteMachineInstr(Add);
+  unsigned BackedgeLat =
+      SchedModel.computeOperandLatency(&Root, 0, &Leaf, PhiOpIdx);
+  return AddLat < UpperAccLat + BackedgeLat;
+}
+
+// Add MachineCombinerPattern::FMA_CHAIN if Root ends an FP accumulation chain
+// worth splitting into two shorter chains.
+static bool getFMAChainPatterns(const TargetInstrInfo &TII, MachineInstr &Root,
+                                SmallVectorImpl<unsigned> &Patterns,
+                                bool DoRegPressureReduce) {
+  // The split adds an instruction and a second live accumulator.
+  if (DoRegPressureReduce || !Root.getFlag(MachineInstr::MIFlag::FmReassoc) ||
+      !Root.getFlag(MachineInstr::MIFlag::FmNsz))
+    return false;
+  const MachineFunction &MF = *Root.getMF();
+  if (MF.getTarget().getOptLevel() != CodeGenOptLevel::Aggressive ||
+      MF.getFunction().hasOptSize())
+    return false;
+  SmallVector<MachineInstr *> Chain = collectFMAChain(TII, Root);
+  if (Chain.empty() || !isFMASplitProfitable(TII, Chain))
+    return false;
+  Patterns.push_back(MachineCombinerPattern::FMA_CHAIN);
+  return true;
+}
+
+// Split the chain ending at Root into two chains joined by an add, e.g.
+//   X -> FMA0 -> FMA1 -> FMA2 -> FMA3 -> FMA4 -> FMA5
+// becomes
+//   X -> FMA0 -> FMA1 -> FMA2 --+
+//        MUL3 -> FMA4 -> FMA5 --+-> ADD
+static void
+reassociateFMAChain(const TargetInstrInfo &TII, MachineInstr &Root,
+                    SmallVectorImpl<MachineInstr *> &InsInstrs,
+                    SmallVectorImpl<MachineInstr *> &DelInstrs,
+                    DenseMap<Register, unsigned> &InstrIdxForVirtReg) {
+  MachineFunction *MF = Root.getMF();
+  MachineRegisterInfo &MRI = MF->getRegInfo();
+  SmallVector<MachineInstr *> Chain = collectFMAChain(TII, Root);
+  assert(!Chain.empty() && "expected an FMA chain");
+  unsigned SplitIdx = Chain.size() / 2;
+
+  uint32_t Flags = ~0u;
+  for (MachineInstr *Link : llvm::drop_begin(Chain, SplitIdx))
+    Flags &= Link->getFlags();
+
+  DelInstrs.append(Chain.begin() + SplitIdx, Chain.end());
+  const TargetRegisterClass *RC =
+      Root.getRegClassConstraint(0, &TII, &TII.getRegisterInfo());
+
+  // Start the upper chain at an unfused link, if any, so that its increment
+  // becomes the initial accumulator and no fused link becomes a multiply.
+  MachineInstr *Unfused = nullptr;
+  Register UpperAcc;
+  for (unsigned I : llvm::seq<unsigned>(SplitIdx, Chain.size())) {
+    TargetInstrInfo::FMAChainLinkInfo Info =
+        *TII.getFMAChainLinkInfo(*Chain[I]);
+    if (Info.isFused())
+      continue;
+    int AccIdx = getFMAChainAccOpIdx(Info, *Chain[I], *Chain[I - 1]);
+    UpperAcc = Chain[I]->getOperand(AccIdx == 1 ? 2 : 1).getReg();
+    Unfused = Chain[I];
+    break;
+  }
+
+  for (unsigned I : llvm::seq<unsigned>(SplitIdx, Chain.size())) {
+    MachineInstr *Link = Chain[I];
+    if (Link == Unfused)
+      continue;
+    TargetInstrInfo::FMAChainLinkInfo Info = *TII.getFMAChainLinkInfo(*Link);
+    int AccIdx = getFMAChainAccOpIdx(Info, *Link, *Chain[I - 1]);
+    Register NewDst = MRI.createVirtualRegister(RC);
+    MachineInstr *NewInstr = MF->CloneMachineInstr(Link);
+    // The add joining the halves may read registers a moved link killed.
+    NewInstr->clearKillInfo();
+    if (!UpperAcc) {
+      NewInstr->untieRegOperand(0);
+      NewInstr->removeOperand(AccIdx);
+      NewInstr->setDesc(TII.get(Info.MulOpc));
+    } else {
+      NewInstr->getOperand(AccIdx).setReg(UpperAcc);
+    }
+    NewInstr->getOperand(0).setReg(NewDst);
+    NewInstr->setFlags(Flags);
+    InstrIdxForVirtReg.try_emplace(NewDst, InsInstrs.size());
+    InsInstrs.push_back(NewInstr);
+    UpperAcc = NewDst;
+  }
+
+  MachineInstr *Add = buildFMAChainAdd(
+      TII, Root, Chain[SplitIdx - 1]->getOperand(0).getReg(), UpperAcc);
+  Add->setFlags(Flags);
+  if (unsigned OldRootNum = Root.peekDebugInstrNum())
+    Add->setDebugInstrNum(OldRootNum);
+  InsInstrs.push_back(Add);
 }
 
 // The concept of the reassociation pass is that these operations can benefit
@@ -1161,6 +1466,10 @@ void TargetInstrInfo::reduceAccumulatorTree(
 bool TargetInstrInfo::getMachineCombinerPatterns(
     MachineInstr &Root, SmallVectorImpl<unsigned> &Patterns,
     bool DoRegPressureReduce) const {
+  // The split of a whole chain goes first. The reassociation of a single pair
+  // stays as a fallback if the machine combiner rejects the split.
+  bool FoundFMAChain =
+      getFMAChainPatterns(*this, Root, Patterns, DoRegPressureReduce);
   bool Commute;
   if (isReassociationCandidate(Root, Commute)) {
     // We found a sequence of instructions that may be suitable for a
@@ -1179,7 +1488,7 @@ bool TargetInstrInfo::getMachineCombinerPatterns(
   if (getAccumulatorReassociationPatterns(Root, Patterns))
     return true;
 
-  return false;
+  return FoundFMAChain;
 }
 
 /// Return true when a code sequence can improve loop throughput.
@@ -1191,6 +1500,7 @@ CombinerObjective
 TargetInstrInfo::getCombinerObjective(unsigned Pattern) const {
   switch (Pattern) {
   case MachineCombinerPattern::ACC_CHAIN:
+  case MachineCombinerPattern::FMA_CHAIN:
     return CombinerObjective::MustReduceDepth;
   default:
     return CombinerObjective::Default;
@@ -1370,17 +1680,12 @@ void TargetInstrInfo::reassociateOps(
   InstrIdxForVirtReg.insert(std::make_pair(NewVR, 0));
 
   auto [NewRootOpc, NewPrevOpc] = getReassociationOpcodes(Pattern, Root, Prev);
-  bool KillA = OpA.isKill();
-  bool KillX = OpX.isKill();
-  bool KillY = OpY.isKill();
-  bool KillNewVR = true;
 
   auto [SwapRootOperands, SwapPrevOperands] = mustSwapOperands(Pattern);
 
   if (SwapPrevOperands) {
     std::swap(RegX, RegY);
     std::swap(SubRegX, SubRegY);
-    std::swap(KillX, KillY);
   }
 
   unsigned PrevFirstOpIdx, PrevSecondOpIdx;
@@ -1432,9 +1737,9 @@ void TargetInstrInfo::reassociateOps(
     if (Idx == 0)
       continue;
     if (Idx == PrevFirstOpIdx)
-      MIB1.addReg(RegX, getKillRegState(KillX), SubRegX);
+      MIB1.addReg(RegX, {}, SubRegX);
     else if (Idx == PrevSecondOpIdx)
-      MIB1.addReg(RegY, getKillRegState(KillY), SubRegY);
+      MIB1.addReg(RegY, {}, SubRegY);
     else
       MIB1.add(MO);
   }
@@ -1443,7 +1748,6 @@ void TargetInstrInfo::reassociateOps(
   if (SwapRootOperands) {
     std::swap(RegA, NewVR);
     std::swap(SubRegA, SubRegNewVR);
-    std::swap(KillA, KillNewVR);
   }
 
   MachineInstrBuilder MIB2 =
@@ -1454,9 +1758,9 @@ void TargetInstrInfo::reassociateOps(
     if (Idx == 0)
       continue;
     if (Idx == RootFirstOpIdx)
-      MIB2 = MIB2.addReg(RegA, getKillRegState(KillA), SubRegA);
+      MIB2 = MIB2.addReg(RegA, {}, SubRegA);
     else if (Idx == RootSecondOpIdx)
-      MIB2 = MIB2.addReg(NewVR, getKillRegState(KillNewVR), SubRegNewVR);
+      MIB2 = MIB2.addReg(NewVR, {}, SubRegNewVR);
     else
       MIB2 = MIB2.add(MO);
   }
@@ -1554,13 +1858,11 @@ void TargetInstrInfo::genAlternativeCodeSequence(
         unsigned OpCode = getAccumulationStartOpcode(Root.getOpcode());
 
         MIB = BuildMI(MF, MIMetadata(*Instr), TII->get(OpCode), AccReg)
-                  .addReg(Instr->getOperand(2).getReg(),
-                          getKillRegState(Instr->getOperand(2).isKill()))
-                  .addReg(Instr->getOperand(3).getReg(),
-                          getKillRegState(Instr->getOperand(3).isKill()));
+                  .addReg(Instr->getOperand(2).getReg())
+                  .addReg(Instr->getOperand(3).getReg());
       } else {
         // For the remaining cases, we need to use an output register of one of
-        // the newly inserted instuctions as operand 1
+        // the newly inserted instructions as operand 1
         AccReg = Instr->getOperand(0).getReg() == Root.getOperand(0).getReg()
                      ? MRI.createVirtualRegister(
                            MRI.getRegClass(Root.getOperand(0).getReg()))
@@ -1570,11 +1872,9 @@ void TargetInstrInfo::genAlternativeCodeSequence(
             ChainRegs[Depth - (IndexedReg.index() - MaxWidth) - 1];
         MIB = BuildMI(MF, MIMetadata(*Instr), TII->get(Instr->getOpcode()),
                       AccReg)
-                  .addReg(AccumulatorInput, getKillRegState(true))
-                  .addReg(Instr->getOperand(2).getReg(),
-                          getKillRegState(Instr->getOperand(2).isKill()))
-                  .addReg(Instr->getOperand(3).getReg(),
-                          getKillRegState(Instr->getOperand(3).isKill()));
+                  .addReg(AccumulatorInput)
+                  .addReg(Instr->getOperand(2).getReg())
+                  .addReg(Instr->getOperand(3).getReg());
       }
 
       MIB->setFlags(Instr->getFlags());
@@ -1596,6 +1896,9 @@ void TargetInstrInfo::genAlternativeCodeSequence(
 
     break;
   }
+  case MachineCombinerPattern::FMA_CHAIN:
+    reassociateFMAChain(*this, Root, InsInstrs, DelInstrs, InstIdxForVirtReg);
+    break;
   }
 }
 
@@ -1748,13 +2051,14 @@ CreateTargetPostRAHazardRecognizer(const InstrItineraryData *II,
 }
 
 // Default implementation of getMemOperandWithOffset.
-bool TargetInstrInfo::getMemOperandWithOffset(
-    const MachineInstr &MI, const MachineOperand *&BaseOp, int64_t &Offset,
-    bool &OffsetIsScalable, const TargetRegisterInfo * /*RemoveMe*/) const {
+bool TargetInstrInfo::getMemOperandWithOffset(const MachineInstr &MI,
+                                              const MachineOperand *&BaseOp,
+                                              int64_t &Offset,
+                                              bool &OffsetIsScalable) const {
   SmallVector<const MachineOperand *, 4> BaseOps;
   LocationSize Width = LocationSize::precise(0);
   if (!getMemOperandsWithOffsetWidth(MI, BaseOps, Offset, OffsetIsScalable,
-                                     Width, &TRI) ||
+                                     Width) ||
       BaseOps.size() != 1)
     return false;
   BaseOp = BaseOps.front();
@@ -1853,6 +2157,23 @@ bool TargetInstrInfo::hasLowDefLatency(const TargetSchedModel &SchedModel,
   return DefCycle && DefCycle <= 1U;
 }
 
+bool TargetInstrInfo::isFunctionSafeToOutlineFrom(
+    MachineFunction &MF, bool OutlineFromLinkOnceODRs) const {
+  const Function &F = MF.getFunction();
+
+  // Can F be deduplicated by the linker? If it can, don't outline from it.
+  if (!OutlineFromLinkOnceODRs && F.hasLinkOnceODRLinkage())
+    return false;
+
+  // Allow outlining from named section functions if the target can place the
+  // outlined function in the   same section.
+  if (F.hasSection() && !supportsSectionAwareOutlining())
+    return false;
+
+  // It's safe to outline from MF.
+  return true;
+}
+
 bool TargetInstrInfo::isFunctionSafeToSplit(const MachineFunction &MF) const {
   // TODO: We don't split functions where a section attribute has been set
   // since the split part may not be placed in a contiguous region. It may also
@@ -1916,7 +2237,7 @@ TargetInstrInfo::describeLoadedValue(const MachineInstr &MI,
       return std::nullopt;
 
     const MachineOperand *BaseOp;
-    if (!getMemOperandWithOffset(MI, BaseOp, Offset, OffsetIsScalable, &TRI))
+    if (!getMemOperandWithOffset(MI, BaseOp, Offset, OffsetIsScalable))
       return std::nullopt;
 
     // FIXME: Scalable offsets are not yet handled in the offset code below.
@@ -1932,13 +2253,20 @@ TargetInstrInfo::describeLoadedValue(const MachineInstr &MI,
     if (MI.getNumExplicitDefs() != 1)
       return std::nullopt;
 
+    // DW_OP_deref_size needs a known, fixed size that fits in its one-byte
+    // operand and is no larger than the size of an address.
+    if (!MMO->getSize().hasValue() || MMO->getSize().isScalable() ||
+        !isUInt<8>(MMO->getSize().getValue().getFixedValue()) ||
+        MMO->getSize().getValue().getFixedValue() >
+            MF->getDataLayout().getPointerSize())
+      return std::nullopt;
+
     // TODO: In what way do we need to take Reg into consideration here?
 
     SmallVector<uint64_t, 8> Ops;
     DIExpression::appendOffset(Ops, Offset);
     Ops.push_back(dwarf::DW_OP_deref_size);
-    Ops.push_back(MMO->getSize().hasValue() ? MMO->getSize().getValue()
-                                            : ~UINT64_C(0));
+    Ops.push_back(MMO->getSize().getValue().getFixedValue());
     Expr = DIExpression::prependOpcodes(Expr, Ops);
     return ParamLoadedValue(*BaseOp, Expr);
   }
@@ -2053,9 +2381,9 @@ bool TargetInstrInfo::getInsertSubregInputs(
 }
 
 // Returns a MIRPrinter comment for this machine operand.
-std::string TargetInstrInfo::createMIROperandComment(
-    const MachineInstr &MI, const MachineOperand &Op, unsigned OpIdx,
-    const TargetRegisterInfo * /*RemoveMe*/) const {
+std::string TargetInstrInfo::createMIROperandComment(const MachineInstr &MI,
+                                                     const MachineOperand &Op,
+                                                     unsigned OpIdx) const {
 
   if (!MI.isInlineAsm())
     return "";
@@ -2081,10 +2409,11 @@ std::string TargetInstrInfo::createMIROperandComment(
   OS << F.getKindName();
 
   unsigned RCID;
-  if (!F.isImmKind() && !F.isMemKind() && F.hasRegClassConstraint(RCID))
+  if (!F.isImmKind() && !F.isMemKind() && !F.isFuncKind() &&
+      F.hasRegClassConstraint(RCID))
     OS << ':' << TRI.getRegClassName(TRI.getRegClass(RCID));
 
-  if (F.isMemKind()) {
+  if (F.isMemKind() || F.isFuncKind()) {
     InlineAsm::ConstraintCode MCID = F.getMemoryConstraintID();
     OS << ":" << InlineAsm::getMemConstraintName(MCID);
   }
@@ -2140,6 +2469,9 @@ TargetInstrInfo::getOutliningType(const MachineModuleInfo &MMI,
 
   // Labels generally can't safely be outlined.
   if (MI.isLabel())
+    return outliner::InstrType::Illegal;
+
+  if (MI.getFlag(MachineInstr::NoMerge))
     return outliner::InstrType::Illegal;
 
   // Don't let debug instructions impact analysis.
@@ -2221,7 +2553,7 @@ bool TargetInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
     return false;
 
   if (Last != First && Last->isReturn()) {
-    --Last;
+    Last = prev_nodbg(Last, First, /*SkipPseudoOp=*/false);
     if (Last->getOpcode() == TargetOpcode::PATCHABLE_FUNCTION_EXIT ||
         Last->getOpcode() == TargetOpcode::PATCHABLE_TAIL_CALL)
       return false;

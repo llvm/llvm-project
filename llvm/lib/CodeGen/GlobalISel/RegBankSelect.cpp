@@ -16,6 +16,7 @@
 #include "llvm/CodeGen/GlobalISel/LegalizerInfo.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
@@ -888,7 +889,7 @@ uint64_t RegBankSelectImpl::getRepairCost(
     // We would also need to propagate this information in the
     // repairing placement.
     unsigned Cost = RBI->copyCost(*DesiredRegBank, *CurRegBank,
-                                  RBI->getSizeInBits(MO.getReg(), *MRI, *TRI));
+                                  TRI->getRegSizeInBits(MO.getReg(), *MRI));
     if (Cost != ImpossibleRepairCost)
       return Cost;
     // Return the legalization cost of that repairing.
@@ -1774,7 +1775,7 @@ bool RegBankSelectLegacy::runOnMachineFunction(MachineFunction &MF) {
 }
 
 RegBankSelectPass::RegBankSelectPass(RegBankSelectMode RunningMode)
-    : OptMode(RunningMode) {}
+    : OptMode(computeOptMode(RunningMode)) {}
 
 PreservedAnalyses RegBankSelectPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {

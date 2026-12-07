@@ -73,6 +73,7 @@
 #include "GCNSubtarget.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -181,6 +182,8 @@ private:
   SmallVector<MachineInstr *, 4> KillInstrs;
   SmallVector<MachineInstr *, 4> InitExecInstrs;
   SmallVector<MachineInstr *, 4> SetInactiveInstrs;
+  SmallPtrSet<const MachineInstr *, 16> StrictInstrs;
+  SmallVector<MachineOperand *> StrictDefs;
 
   void printInfo();
 
@@ -198,6 +201,13 @@ private:
   void propagateInstruction(MachineInstr &MI, std::vector<WorkItem> &Worklist);
   void propagateBlock(MachineBasicBlock &MBB, std::vector<WorkItem> &Worklist);
   char analyzeFunction(MachineFunction &MF);
+
+  LaneBitmask getOperandLaneMask(const MachineOperand &MO) const;
+  bool dropImplicitDefs(const MachineOperand &Def,
+                        ArrayRef<MachineInstr *> ImplicitDefs);
+  bool isolateStrictSubRegDef(MachineOperand &Def);
+  bool fixStrictDefLiveness(MachineOperand &Def);
+  bool fixStrictLiveness();
 
   MachineBasicBlock::iterator saveSCC(MachineBasicBlock &MBB,
                                       MachineBasicBlock::iterator Before);
@@ -242,6 +252,7 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<LiveIntervalsWrapperPass>();
+    AU.addRequired<MachineDominatorTreeWrapperPass>();
     AU.addPreserved<SlotIndexesWrapperPass>();
     AU.addPreserved<LiveIntervalsWrapperPass>();
     AU.addPreserved<MachineDominatorTreeWrapperPass>();
@@ -266,10 +277,6 @@ INITIALIZE_PASS_END(SIWholeQuadModeLegacy, DEBUG_TYPE, "SI Whole Quad Mode",
                     false, false)
 
 char &llvm::SIWholeQuadModeID = SIWholeQuadModeLegacy::ID;
-
-FunctionPass *llvm::createSIWholeQuadModeLegacyPass() {
-  return new SIWholeQuadModeLegacy;
-}
 
 #ifndef NDEBUG
 LLVM_DUMP_METHOD void SIWholeQuadMode::printInfo() {
@@ -759,6 +766,136 @@ char SIWholeQuadMode::analyzeFunction(MachineFunction &MF) {
   return GlobalFlags;
 }
 
+LaneBitmask
+SIWholeQuadMode::getOperandLaneMask(const MachineOperand &MO) const {
+  if (unsigned SubReg = MO.getSubReg())
+    return TRI->getSubRegIndexLaneMask(SubReg);
+  return MRI->getMaxLaneMaskForVReg(MO.getReg());
+}
+
+/// Drop the IMPLICIT_DEFs in \p ImplicitDefs if the strict \p Def dominates all
+/// of them, so the value stays live wherever a strict use may read it.
+bool SIWholeQuadMode::dropImplicitDefs(const MachineOperand &Def,
+                                       ArrayRef<MachineInstr *> ImplicitDefs) {
+  // TODO: Handle IMPLICIT_DEFs that are not dominated by the strict def.
+  if (!llvm::all_of(ImplicitDefs, [&](const MachineInstr *ImplicitDef) {
+        return MDT->dominates(Def.getParent(), ImplicitDef);
+      }))
+    return false;
+
+  const Register Reg = Def.getReg();
+  LLVM_DEBUG(dbgs() << "Dropping IMPLICIT_DEFs of strict value "
+                    << printReg(Reg, TRI) << '\n');
+  for (MachineInstr *ImplicitDef : ImplicitDefs) {
+    LIS->RemoveMachineInstrFromMaps(*ImplicitDef);
+    ImplicitDef->eraseFromParent();
+  }
+  MRI->clearKillFlags(Reg);
+  LIS->removeInterval(Reg);
+  LIS->createAndComputeVirtRegInterval(Reg);
+  return true;
+}
+
+/// Pull a sub-reg \p Def into a separate virtual register, so the wider
+/// register is not allocated as a WWM register. The wider register receives
+/// the value through a copy after the strict region.
+bool SIWholeQuadMode::isolateStrictSubRegDef(MachineOperand &Def) {
+  MachineInstr &MI = *Def.getParent();
+  const Register Reg = Def.getReg();
+  const unsigned SubReg = Def.getSubReg();
+  const LaneBitmask DefLanes = getOperandLaneMask(Def);
+  const TargetRegisterClass *NewRC =
+      TRI->getSubRegisterClass(MRI->getRegClass(Reg), SubReg);
+  assert(NewRC && "cannot get sub-register class for SubReg");
+  // TODO: Support tied strict defs.
+  if (Def.isTied())
+    return false;
+  SmallVector<MachineOperand *> StrictUses;
+  for (MachineOperand &MO : MRI->use_nodbg_operands(Reg)) {
+    if (!StrictInstrs.contains(MO.getParent()) ||
+        (getOperandLaneMask(MO) & DefLanes).none())
+      continue;
+    // TODO: Support tied and partially overlapping strict uses.
+    if (MO.getSubReg() != SubReg || MO.isTied())
+      return false;
+    StrictUses.push_back(&MO);
+  }
+
+  const Register NewReg = MRI->createVirtualRegister(NewRC);
+  LLVM_DEBUG(dbgs() << "Isolating strict def of " << printReg(Reg, TRI, SubReg)
+                    << " into " << printReg(NewReg, TRI) << '\n');
+  const bool IsUndef = Def.isUndef();
+  Def.setReg(NewReg);
+  Def.setSubReg(0);
+  Def.setIsUndef(false);
+  for (MachineOperand *MO : StrictUses) {
+    MO->setReg(NewReg);
+    MO->setSubReg(0);
+    MO->setIsKill(false);
+  }
+
+  // Place the copy after the strict region.
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineBasicBlock::iterator I = std::find_if(
+      std::next(MachineBasicBlock::iterator(MI)), MBB.end(),
+      [&](const MachineInstr &I) { return StateTransition.contains(&I); });
+  assert(I != MBB.end() && "strict def without a region exit");
+  MachineInstr *Copy =
+      BuildMI(MBB, std::next(I), MI.getDebugLoc(), TII->get(AMDGPU::COPY))
+          .addReg(Reg, RegState::Define | getUndefRegState(IsUndef), SubReg)
+          .addReg(NewReg);
+  LIS->InsertMachineInstrInMaps(*Copy);
+  LIS->removeInterval(Reg);
+  LIS->createAndComputeVirtRegInterval(Reg);
+  LIS->createAndComputeVirtRegInterval(NewReg);
+  return true;
+}
+
+/// A register written in a strict mode is allocated as a WWM register using
+/// per-thread liveness. That is only sound if no other definition of the
+/// register writes just the active lanes.
+bool SIWholeQuadMode::fixStrictDefLiveness(MachineOperand &Def) {
+  const Register Reg = Def.getReg();
+  if (MRI->hasOneDef(Reg))
+    return false;
+
+  const LaneBitmask DefLanes = getOperandLaneMask(Def);
+  SmallVector<MachineInstr *> ImplicitDefs;
+  bool HasRealNonStrictDefs = false;
+  bool HasOverlappingNonStrictDefs = false;
+  for (MachineOperand &MO : MRI->def_operands(Reg)) {
+    if (&MO == &Def)
+      continue;
+    MachineInstr &DefMI = *MO.getParent();
+    // TODO: Handle more than one strict definition.
+    if (StrictInstrs.contains(&DefMI))
+      return false;
+    if (DefMI.isImplicitDef())
+      ImplicitDefs.push_back(&DefMI);
+    else
+      HasRealNonStrictDefs = true;
+    HasOverlappingNonStrictDefs |= (getOperandLaneMask(MO) & DefLanes).any();
+  }
+
+  if (Def.getSubReg()) {
+    // TODO: Handle sub-register strict defs with overlapping non-strict defs.
+    if (!HasOverlappingNonStrictDefs)
+      return isolateStrictSubRegDef(Def);
+  } else {
+    // TODO: Handle full-register strict defs with other non-strict defs.
+    if (!HasRealNonStrictDefs)
+      return dropImplicitDefs(Def, ImplicitDefs);
+  }
+  return false;
+}
+
+bool SIWholeQuadMode::fixStrictLiveness() {
+  bool Changed = false;
+  for (MachineOperand *Def : StrictDefs)
+    Changed |= fixStrictDefLiveness(*Def);
+  return Changed;
+}
+
 MachineBasicBlock::iterator
 SIWholeQuadMode::saveSCC(MachineBasicBlock &MBB,
                          MachineBasicBlock::iterator Before) {
@@ -825,8 +962,7 @@ void SIWholeQuadMode::splitBlock(MachineInstr *TermMI) {
       DTUpdates.push_back({DomTreeT::Delete, BB, Succ});
     }
     DTUpdates.push_back({DomTreeT::Insert, BB, SplitBB});
-    if (MDT)
-      MDT->applyUpdates(DTUpdates);
+    MDT->applyUpdates(DTUpdates);
     if (PDT)
       PDT->applyUpdates(DTUpdates);
   }
@@ -1088,6 +1224,14 @@ void SIWholeQuadMode::lowerBlock(MachineBasicBlock &MBB, BlockInfo &BI) {
 
   for (MachineInstr &MI : llvm::make_early_inc_range(
            llvm::make_range(MBB.getFirstNonPHI(), MBB.end()))) {
+    if ((State & StateStrict) && !MI.isMetaInstruction()) {
+      StrictInstrs.insert(&MI);
+      for (MachineOperand &MO : MI.defs()) {
+        const Register Reg = MO.getReg();
+        if (Reg.isVirtual() && SIRegisterInfo::hasVGPRs(MRI->getRegClass(Reg)))
+          StrictDefs.push_back(&MO);
+      }
+    }
     auto MIState = StateTransition.find(&MI);
     if (MIState != StateTransition.end())
       State = MIState->second;
@@ -1474,6 +1618,7 @@ void SIWholeQuadMode::processBlock(MachineBasicBlock &MBB, BlockInfo &BI,
 
         toStrictMode(MBB, Before, SavedNonStrictReg, Needs);
         State = Needs;
+        BI.NeedsLowering = true;
       } else {
         if (WQMToExact) {
           if (!WQMFromExec && (OutNeeds & StateWQM)) {
@@ -1697,7 +1842,7 @@ void SIWholeQuadMode::lowerInitExec(MachineInstr &MI) {
                    .addReg(CountReg)
                    .addImm(0);
   auto CmpMI = BuildMI(*MBB, FirstMI, DL, TII->get(AMDGPU::S_CMP_EQ_U32))
-                   .addReg(CountReg, RegState::Kill)
+                   .addReg(CountReg)
                    .addImm(WavefrontSize);
   auto CmovMI =
       BuildMI(*MBB, FirstMI, DL, TII->get(LMC.CMovOpc), LMC.ExecReg).addImm(-1);
@@ -1754,6 +1899,8 @@ bool SIWholeQuadMode::run(MachineFunction &MF) {
   InitExecInstrs.clear();
   SetInactiveInstrs.clear();
   StateTransition.clear();
+  StrictInstrs.clear();
+  StrictDefs.clear();
 
   const char GlobalFlags = analyzeFunction(MF);
   bool Changed = false;
@@ -1820,6 +1967,7 @@ bool SIWholeQuadMode::run(MachineFunction &MF) {
     // Lowering blocks causes block splitting so perform as a second pass.
     for (auto &BII : Blocks)
       lowerBlock(*BII.first, BII.second);
+    fixStrictLiveness();
     Changed = true;
   }
 
@@ -1841,8 +1989,8 @@ bool SIWholeQuadMode::run(MachineFunction &MF) {
 
 bool SIWholeQuadModeLegacy::runOnMachineFunction(MachineFunction &MF) {
   LiveIntervals *LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
-  auto *MDTWrapper = getAnalysisIfAvailable<MachineDominatorTreeWrapperPass>();
-  MachineDominatorTree *MDT = MDTWrapper ? &MDTWrapper->getDomTree() : nullptr;
+  MachineDominatorTree *MDT =
+      &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   auto *PDTWrapper =
       getAnalysisIfAvailable<MachinePostDominatorTreeWrapperPass>();
   MachinePostDominatorTree *PDT =
@@ -1857,8 +2005,7 @@ SIWholeQuadModePass::run(MachineFunction &MF,
   MFPropsModifier _(*this, MF);
 
   LiveIntervals *LIS = &MFAM.getResult<LiveIntervalsAnalysis>(MF);
-  MachineDominatorTree *MDT =
-      MFAM.getCachedResult<MachineDominatorTreeAnalysis>(MF);
+  MachineDominatorTree *MDT = &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   MachinePostDominatorTree *PDT =
       MFAM.getCachedResult<MachinePostDominatorTreeAnalysis>(MF);
   SIWholeQuadMode Impl(MF, LIS, MDT, PDT);

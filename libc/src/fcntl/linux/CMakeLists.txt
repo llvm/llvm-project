@@ -56,8 +56,12 @@ add_entrypoint_object(
   HDRS
     ../openat.h
   DEPENDS
+    libc.hdr.fcntl_macros
     libc.hdr.types.mode_t
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.linux.syscall_wrappers.openat
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.errno.errno
 )
 
@@ -99,4 +103,21 @@ add_entrypoint_object(
     libc.src.__support.OSUtil.linux.syscall_wrappers.fallocate
     libc.src.__support.common
     libc.src.__support.macros.config
+)
+
+add_entrypoint_object(
+  splice
+  SRCS
+    splice.cpp
+  HDRS
+    ../splice.h
+  DEPENDS
+    libc.hdr.types.off64_t
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.errno.errno
 )

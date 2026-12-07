@@ -10,6 +10,7 @@
 #include "AMDGPUGenSubtargetInfo.inc"
 #include "AMDGPUTargetMachine.h"
 #include "GCNSubtarget.h"
+#include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
@@ -226,6 +227,28 @@ TEST_F(AMDGPUTestBase, TestSGPRLimitsPerOccupancy) {
   testGPRLimits("SGPR", false, test);
 }
 
+// Pre-RA SGPR pressure can exceed what a wave can allocate. The excess is
+// spilled, so it must not lower the occupancy estimate further.
+TEST_F(AMDGPUTestBase, TestSGPROccupancySaturates) {
+  for (unsigned SubArch = Triple::FirstAMDGPUSubArch;
+       SubArch <= Triple::LastAMDGPUSubArch; ++SubArch) {
+    auto SubArchType = static_cast<Triple::SubArchType>(SubArch);
+    auto TM = createAMDGPUTargetMachine(Triple(Triple::amdgpu, SubArchType),
+                                        /*CPU=*/"", /*FS=*/"");
+    if (!TM)
+      continue;
+    GCNSubtarget ST(TM->getTargetTriple(), std::string(TM->getTargetCPU()),
+                    std::string(TM->getTargetFeatureString()), *TM);
+    StringRef ArchName = AMDGPU::getArchNameFromSubArch(SubArchType);
+
+    unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(1, /*Addressable=*/false);
+    unsigned Occ = ST.getOccupancyWithNumSGPRs(MaxNumSGPRs);
+    for (unsigned NumSGPRs : {MaxNumSGPRs + 1, 2 * MaxNumSGPRs, 1024u})
+      EXPECT_EQ(Occ, ST.getOccupancyWithNumSGPRs(NumSGPRs))
+          << ArchName << " with " << NumSGPRs << " SGPRs";
+  }
+}
+
 static void testAbsoluteLimits(llvm::Triple::SubArchType SubArch, StringRef FS,
                                unsigned DynamicVGPRBlockSize,
                                unsigned ExpectedMinOcc, unsigned ExpectedMaxOcc,
@@ -354,6 +377,21 @@ TEST_F(AMDGPUTestBase, TestReverseComposeSubRegIndices) {
       }
     }
   }
+}
+
+TEST_F(AMDGPUTestBase, TestDefaultDepCtrEncodingPerSubtarget) {
+  auto TM1010 = createAMDGPUTargetMachine(
+      Triple(Triple::amdgpu, Triple::AMDGPUSubArch1010), "", "");
+  auto TM1030 = createAMDGPUTargetMachine(
+      Triple(Triple::amdgpu, Triple::AMDGPUSubArch1030), "", "");
+  if (!TM1010 || !TM1030)
+    return;
+  const MCSubtargetInfo &STI1010 = TM1010->getMCSubtargetInfo();
+  const MCSubtargetInfo &STI1030 = TM1030->getMCSubtargetInfo();
+
+  EXPECT_EQ(AMDGPU::DepCtr::getDefaultDepCtrEncoding(STI1010), 0xff1f);
+  EXPECT_EQ(AMDGPU::DepCtr::getDefaultDepCtrEncoding(STI1030), 0xff9f);
+  EXPECT_EQ(AMDGPU::DepCtr::getDefaultDepCtrEncoding(STI1010), 0xff1f);
 }
 
 TEST_F(AMDGPUTestBase, TestGetNamedOperandIdx) {
