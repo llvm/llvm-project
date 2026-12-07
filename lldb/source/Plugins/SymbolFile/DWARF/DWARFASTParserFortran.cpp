@@ -38,6 +38,13 @@ DWARFASTParserFortran::DWARFASTParserFortran(
 
 DWARFASTParserFortran::~DWARFASTParserFortran() {}
 
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserFortran::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemFortran>(&type_system))
+    return std::make_unique<DWARFASTParserFortran>(*ast);
+  return nullptr;
+}
+
 TypeSP DWARFASTParserFortran::UpdateSymbolContextScopeForType(
     const SymbolContext &sc, const DWARFDIE &die, TypeSP type_sp) {
   if (!type_sp)

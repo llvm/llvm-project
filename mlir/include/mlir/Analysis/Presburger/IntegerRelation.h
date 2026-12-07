@@ -939,6 +939,13 @@ protected:
   void removeRedundantConstraintsFromSimplex(const Simplex &simplex,
                                              unsigned offset);
 
+  /// Eliminates the variable at column `col` from every other equality and
+  /// every inequality of `this` using the equality at index `eqIdx` (see
+  /// IntMatrix::eliminateColumnUsingRow), leaving that equality itself
+  /// unchanged. Constraints are not normalized afterwards. The equality at
+  /// `eqIdx` must have a non-zero coefficient at `col`.
+  void eliminateVarUsingEquality(unsigned col, unsigned eqIdx);
+
   /// Returns false if the fields corresponding to various variable counts, or
   /// equality/inequality buffer sizes aren't consistent; true otherwise. This
   /// is meant to be used within an assert internally.
