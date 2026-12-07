@@ -1,10 +1,10 @@
 program frameVariable
   implicit none
 
-  real  :: num_real
-  integer :: num_int
-  logical :: num_logical
-  complex :: num_complex
+  real(KIND=4)  :: num_real
+  integer(KIND=2)  :: num_int
+  logical(KIND=1)  :: num_logical
+  complex(KIND=8)  :: num_complex
 
 
   num_int    = 152

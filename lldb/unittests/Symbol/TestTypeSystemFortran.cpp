@@ -370,6 +370,8 @@ TEST_F(TestTypeSystemFortran, TestGetTypeInfo) {
       m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, ConstString());
   CompilerType complex_type = m_ast->CreateBaseType(
       llvm::dwarf::DW_ATE_complex_float, 64, ConstString());
+  CompilerType logical_type =
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_boolean, 32, ConstString());
   llvm::SmallVector<CompilerType, 0> parameters;
   llvm::SmallVector<llvm::StringRef, 0> parameter_names;
   CompilerType function_type = m_ast->CreateFortranFunction(
@@ -392,6 +394,12 @@ TEST_F(TestTypeSystemFortran, TestGetTypeInfo) {
   EXPECT_TRUE(complex_flags & eTypeHasValue);
   EXPECT_TRUE(complex_flags & eTypeIsComplex);
   EXPECT_TRUE(complex_flags & eTypeIsScalar);
+
+  uint32_t logical_flags = logical_type.GetTypeInfo();
+  EXPECT_TRUE(logical_flags & eTypeIsBuiltIn);
+  EXPECT_TRUE(logical_flags & eTypeHasValue);
+  EXPECT_TRUE(logical_flags & eTypeIsInteger);
+  EXPECT_TRUE(logical_flags & eTypeIsScalar);
 
   uint32_t function_flags = function_type.GetTypeInfo();
   EXPECT_TRUE(function_flags & eTypeIsFuncPrototype);

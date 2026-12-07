@@ -25,28 +25,65 @@ using namespace lldb_private::plugin::fortran;
 
 LLDB_PLUGIN_DEFINE(TypeSystemFortran)
 
+// FIXME: DumpDataExtractor does not support bfloat16 (i.e. REAL(KIND=3)).
 static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
-                        lldb::offset_t &offset, size_t data_byte_size) {
-  if (sizeof(float) * 2 == data_byte_size) {
-    float f32_1 = data.GetFloat(&offset);
-    float f32_2 = data.GetFloat(&offset);
-
-    s << formatv("({0}, {1})", f32_1, f32_2);
-  } else if (sizeof(double) * 2 == data_byte_size) {
-    double d64_1 = data.GetDouble(&offset);
-    double d64_2 = data.GetDouble(&offset);
-
-    s << formatv("({0}, {1})", d64_1, d64_2);
-  } else if (sizeof(long double) * 2 == data_byte_size) {
-    long double ld64_1 = data.GetLongDouble(&offset);
-    long double ld64_2 = data.GetLongDouble(&offset);
-    s << formatv("({0}, {1})", ld64_1, ld64_2);
-  } else {
-    s << formatv("error: unsupported byte size ({0}"
-                 ") for complex float format",
+                        lldb::offset_t &offset, size_t data_byte_size,
+                        ExecutionContextScope *exe_scope,
+                        bool is_quad_precision = false) {
+  if (data_byte_size == 0 || data_byte_size % 2 != 0) {
+    s << formatv("error: unsupported byte size ({0}) for complex float format",
                  data_byte_size);
     return false;
   }
+
+  const size_t elem_byte_size = data_byte_size / 2;
+  const lldb::Format elem_format =
+      is_quad_precision ? lldb::eFormatFloat128 : lldb::eFormatFloat;
+
+  StreamString real_str;
+  lldb::offset_t end_real =
+      DumpDataExtractor(data, &real_str, offset, elem_format, elem_byte_size, 1,
+                        1, LLDB_INVALID_ADDRESS, 0, 0, exe_scope);
+  if (end_real == offset)
+    return false;
+
+  StreamString imag_str;
+  lldb::offset_t imag_offset = offset + elem_byte_size;
+  lldb::offset_t end_imag = DumpDataExtractor(
+      data, &imag_str, imag_offset, elem_format, elem_byte_size, 1, 1,
+      LLDB_INVALID_ADDRESS, 0, 0, exe_scope);
+  if (end_imag == imag_offset)
+    return false;
+
+  offset += data_byte_size;
+  s << formatv("({0}, {1})", real_str.GetString(), imag_str.GetString());
+  return true;
+}
+
+static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
+                        lldb::offset_t &offset, size_t data_byte_size) {
+  uint64_t val = 0;
+  if (data_byte_size <= 8)
+    val = data.GetMaxU64(&offset, data_byte_size);
+  else if (data_byte_size == 16) {
+    const ByteOrder byte_order = data.GetByteOrder();
+    if (byte_order == lldb::eByteOrderLittle) {
+      val = data.GetU64(&offset);
+      offset += 8;
+    } else if (byte_order == lldb::eByteOrderBig) {
+      offset += 8;
+      val = data.GetU64(&offset);
+    } else {
+      s << "error: unsupported byte order for 16-byte logical type";
+      return false;
+    }
+  } else {
+    s << formatv("error: unsupported byte size ({0}"
+                 ") for logical type",
+                 data_byte_size);
+    return false;
+  }
+  s << ((val & 1) != 0 ? ".TRUE." : ".FALSE.");
   return true;
 }
 
@@ -207,7 +244,7 @@ TypeSystemFortran::GetTypeInfo(opaque_compiler_type_t type,
   case FortranType::KIND_INTEGER:
     return builtin_type_flags | eTypeIsInteger | eTypeIsSigned;
   case FortranType::KIND_LOGICAL:
-    return builtin_type_flags | eTypeIsFloat;
+    return builtin_type_flags | eTypeIsInteger;
   case FortranType::KIND_COMPLEX:
     return builtin_type_flags | eTypeIsComplex;
   case FortranType::KIND_FUNCTION:
@@ -365,7 +402,9 @@ Format TypeSystemFortran::GetFormat(opaque_compiler_type_t type) {
   case FortranType::KIND_INTEGER:
     return eFormatDecimal;
   case FortranType::KIND_REAL:
-    return eFormatFloat;
+    return static_cast<FortranType *>(type)->GetBitSize() == 128
+               ? eFormatFloat128
+               : eFormatFloat;
   case FortranType::KIND_LOGICAL:
     return eFormatBoolean;
   case FortranType::KIND_COMPLEX:
@@ -453,22 +492,28 @@ bool TypeSystemFortran::DumpTypeValue(
   switch (static_cast<FortranType *>(type)->GetKind()) {
   case FortranType::KIND_INTEGER:
   case FortranType::KIND_REAL:
-  case FortranType::KIND_LOGICAL:
     format_data.SetData(data, 0, data.GetByteSize());
     format_data.SetAddressByteSize(data.GetAddressByteSize());
     format_data.SetByteOrder(m_byte_order);
-
     return DumpDataExtractor(format_data, &s, data_offset, format,
                              data_byte_size, 1 /*item_count*/, UINT32_MAX,
                              LLDB_INVALID_ADDRESS, bitfield_bit_size,
                              bitfield_bit_offset, exe_scope);
+
+  case FortranType::KIND_LOGICAL:
+    // For Logical we print either .FALSE. or .TRUE.
+    format_data.SetData(data, 0, data.GetByteSize());
+    format_data.SetAddressByteSize(data.GetAddressByteSize());
+    format_data.SetByteOrder(m_byte_order);
+    return DumpLogical(s, format_data, data_offset, data_byte_size);
 
   case FortranType::KIND_COMPLEX:
     // For Complex we print the value exactly how Fortran prints it.
     format_data.SetData(data, 0, data.GetByteSize());
     format_data.SetAddressByteSize(data.GetAddressByteSize());
     format_data.SetByteOrder(m_byte_order);
-    return DumpComplex(s, format_data, data_offset, data_byte_size);
+    return DumpComplex(s, format_data, data_offset, data_byte_size, exe_scope,
+                       static_cast<FortranType *>(type)->GetBitSize() == 256);
 
   default:
     Host::SystemLog(lldb::eSeverityError,

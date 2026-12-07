@@ -20,7 +20,7 @@ class FortranTestFrameVariable(TestBase):
         )
 
         self.expect(
-            "frame variable num_int", substrs=["(INTEGER(KIND=4)) num_int = 152"]
+            "frame variable num_int", substrs=["(INTEGER(KIND=2)) num_int = 152"]
         )
 
         self.expect(
@@ -29,10 +29,10 @@ class FortranTestFrameVariable(TestBase):
 
         self.expect(
             "frame variable num_logical",
-            substrs=["(LOGICAL(KIND=4)) num_logical = true"],
+            substrs=["(LOGICAL(KIND=1)) num_logical = .TRUE."],
         )
 
         self.expect(
             "frame variable num_complex",
-            substrs=["(COMPLEX(KIND=4)) num_complex = (1.30, 2.60)"],
+            substrs=["(COMPLEX(KIND=8)) num_complex = (1.30, 2.60)"],
         )
