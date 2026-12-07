@@ -1,4 +1,5 @@
 // RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.Return
@@ -39,12 +40,14 @@ spirv.func @dont_inline() "DontInline" {
   spirv.Return
 }
 
-// CHECK-LABEL: llvm.func @pure() attributes {passthrough = ["readonly"]}
+// CHECK-LABEL: llvm.func @pure()
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = read, argMem = read, inaccessibleMem = read, errnoMem = read, targetMem0 = read, targetMem1 = read>
 spirv.func @pure() "Pure" {
   spirv.Return
 }
 
-// CHECK-LABEL: llvm.func @const() attributes {passthrough = ["readnone"]}
+// CHECK-LABEL: llvm.func @const()
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
 spirv.func @const() "Const" {
   spirv.Return
 }
@@ -92,4 +95,31 @@ spirv.func @value_scalar(%arg0: i32, %arg1: i1, %arg2: f64) -> i32 "None" {
 
 spirv.func @value_vector(%arg0: vector<2xi64>, %arg1: vector<2xf32>) -> vector<2xf32> "None" {
   spirv.ReturnValue %arg1: vector<2xf32>
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.INTEL.ConstantFunctionPointer
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: llvm.func @constant_function_pointer
+spirv.func @constant_function_pointer() -> !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL> "None" {
+  // CHECK: %[[FP:.*]] = llvm.mlir.addressof @value_scalar : !llvm.ptr
+  // CHECK: llvm.return %[[FP]] : !llvm.ptr
+  %0 = spirv.INTEL.ConstantFunctionPointer @value_scalar : !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>
+  spirv.ReturnValue %0 : !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.INTEL.FunctionPointerCall
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: llvm.func @function_pointer_calls
+// CHECK-SAME: %[[FP:.*]]: !llvm.ptr, %[[VFP:.*]]: !llvm.ptr, %[[ARG0:.*]]: i32, %[[ARG1:.*]]: i1, %[[ARG2:.*]]: f64
+spirv.func @function_pointer_calls(%fp: !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>, %vfp: !spirv.ptr<() -> (), CodeSectionINTEL>, %arg0: i32, %arg1: i1, %arg2: f64) -> i32 "None" {
+  // CHECK: llvm.call %[[VFP]]() : !llvm.ptr, () -> ()
+  // CHECK: %[[RES:.*]] = llvm.call %[[FP]](%[[ARG0]], %[[ARG1]], %[[ARG2]]) : !llvm.ptr, (i32, i1, f64) -> i32
+  // CHECK: llvm.return %[[RES]] : i32
+  spirv.INTEL.FunctionPointerCall %vfp() : !spirv.ptr<() -> (), CodeSectionINTEL>, () -> ()
+  %0 = spirv.INTEL.FunctionPointerCall %fp(%arg0, %arg1, %arg2) : !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>, (i32, i1, f64) -> i32
+  spirv.ReturnValue %0 : i32
 }

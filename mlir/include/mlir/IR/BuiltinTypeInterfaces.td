@@ -22,6 +22,7 @@ include "mlir/IR/OpBase.td"
 
 def VectorElementTypeInterface : TypeInterface<"VectorElementTypeInterface"> {
   let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
   let description = [{
     Implementing this interface establishes a contract between this type and the
     vector type, indicating that this type can be used as element of vectors.
@@ -47,6 +48,7 @@ def VectorElementTypeInterface : TypeInterface<"VectorElementTypeInterface"> {
 
 def DenseElementTypeInterface : TypeInterface<"DenseElementType"> {
   let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
   let description = [{
     This interface allows custom types to be used as element types in
     DenseElementsAttr. Types implementing this interface define:
@@ -100,12 +102,40 @@ def DenseElementTypeInterface : TypeInterface<"DenseElementType"> {
 }
 
 //===----------------------------------------------------------------------===//
+// MemRefElementTypeInterface
+//===----------------------------------------------------------------------===//
+
+def MemRefElementTypeInterface : TypeInterface<"MemRefElementTypeInterface"> {
+  let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
+  let description = [{
+    Indication that this type can be used as element in memref types.
+
+    Implementing this interface establishes a contract between this type and the
+    memref type indicating that this type can be used as element of ranked or
+    unranked memrefs. The type is expected to:
+
+      - model an entity stored in memory;
+      - have non-zero size.
+
+    For example, scalar values such as integers can implement this interface,
+    but indicator types such as `void` or `unit` should not.
+
+    The interface currently has no methods and is used by types to opt into
+    being memref elements. This may change in the future, in particular to
+    require types to provide their size or alignment given a data layout.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // FloatTypeInterface
 //===----------------------------------------------------------------------===//
 
 def FloatTypeInterface : TypeInterface<"FloatType",
-    [DenseElementTypeInterface, VectorElementTypeInterface]> {
+    [DenseElementTypeInterface, MemRefElementTypeInterface,
+     VectorElementTypeInterface]> {
   let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
   let description = [{
     This type interface should be implemented by all floating-point types. It
     defines the LLVM APFloat semantics and provides a few helper functions.
@@ -159,36 +189,12 @@ def FloatTypeInterface : TypeInterface<"FloatType",
 }
 
 //===----------------------------------------------------------------------===//
-// MemRefElementTypeInterface
-//===----------------------------------------------------------------------===//
-
-def MemRefElementTypeInterface : TypeInterface<"MemRefElementTypeInterface"> {
-  let cppNamespace = "::mlir";
-  let description = [{
-    Indication that this type can be used as element in memref types.
-
-    Implementing this interface establishes a contract between this type and the
-    memref type indicating that this type can be used as element of ranked or
-    unranked memrefs. The type is expected to:
-
-      - model an entity stored in memory;
-      - have non-zero size.
-
-    For example, scalar values such as integers can implement this interface,
-    but indicator types such as `void` or `unit` should not.
-
-    The interface currently has no methods and is used by types to opt into
-    being memref elements. This may change in the future, in particular to
-    require types to provide their size or alignment given a data layout.
-  }];
-}
-
-//===----------------------------------------------------------------------===//
 // PtrLikeTypeInterface
 //===----------------------------------------------------------------------===//
 
 def PtrLikeTypeInterface : TypeInterface<"PtrLikeTypeInterface"> {
   let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
   let description = [{
     A ptr-like type represents an object storing a memory address. This object
     is constituted by:
@@ -242,15 +248,17 @@ def PtrLikeTypeInterface : TypeInterface<"PtrLikeTypeInterface"> {
 
 def ShapedTypeInterface : TypeInterface<"ShapedType"> {
   let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
   let description = [{
     This interface provides a common API for interacting with multi-dimensional
     container types. These types contain a shape and an element type.
 
-    A shape is a list of sizes corresponding to the dimensions of the container.
-    If the number of dimensions in the shape is unknown, the shape is "unranked".
-    If the number of dimensions is known, the shape "ranked". The sizes of the
-    dimensions of the shape must be positive, or kDynamic (in which case the
-    size of the dimension is dynamic, or not statically known).
+    A shape is a list of sizes corresponding to the dimensions of the
+    container. If the number of dimensions in the shape is unknown, the shape is
+    "unranked". If the number of dimensions is known, the shape is "ranked". The
+    size of each dimension must be positive and not larger than "signed int64
+    max", or `kDynamic` (in which case the size of the dimension is dynamic, or
+    not statically known).
   }];
   let methods = [
     InterfaceMethod<[{

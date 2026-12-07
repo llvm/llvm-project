@@ -855,16 +855,69 @@ public:
   uint16_t SectionIdOfExceptionHandler = 0;
   FrameProcedureOptions Flags = FrameProcedureOptions::None;
 
+  static constexpr FrameProcedureOptions NonFlagsMask =
+      FrameProcedureOptions::EncodedPointersMask |
+      FrameProcedureOptions::CoroutineKindMask;
+
+  FrameProcedureOptions getFlags() const { return Flags & ~NonFlagsMask; }
+
+  void setFlags(FrameProcedureOptions O) {
+    Flags = (Flags & NonFlagsMask) | (O & ~NonFlagsMask);
+  }
+
+  void setEncodedLocalFramePtrReg(EncodedFramePtrReg R) {
+    FrameProcedureOptions RegFlags{(static_cast<uint32_t>(R) & 3U) << 14U};
+    Flags = (Flags & ~FrameProcedureOptions::EncodedLocalBasePointerMask) |
+            RegFlags;
+  }
+
+  void setLocalFramePtrReg(RegisterId Reg, CPUType CPU) {
+    setEncodedLocalFramePtrReg(encodeFramePtrReg(Reg, CPU));
+  }
+
+  void setEncodedParamFramePtrReg(EncodedFramePtrReg R) {
+    FrameProcedureOptions RegFlags{(static_cast<uint32_t>(R) & 3U) << 16U};
+    Flags = (Flags & ~FrameProcedureOptions::EncodedParamBasePointerMask) |
+            RegFlags;
+  }
+
+  void setParamFramePtrReg(RegisterId Reg, CPUType CPU) {
+    setEncodedParamFramePtrReg(encodeFramePtrReg(Reg, CPU));
+  }
+
+  EncodedFramePtrReg getEncodedLocalFramePtrReg() const {
+    return EncodedFramePtrReg((uint32_t(Flags) >> 14U) & 0x3U);
+  }
+
   /// Extract the register this frame uses to refer to local variables.
   RegisterId getLocalFramePtrReg(CPUType CPU) const {
-    return decodeFramePtrReg(
-        EncodedFramePtrReg((uint32_t(Flags) >> 14U) & 0x3U), CPU);
+    return decodeFramePtrReg(getEncodedLocalFramePtrReg(), CPU);
+  }
+
+  EncodedFramePtrReg getEncodedParamFramePtrReg() const {
+    return EncodedFramePtrReg((uint32_t(Flags) >> 16U) & 0x3U);
   }
 
   /// Extract the register this frame uses to refer to parameters.
   RegisterId getParamFramePtrReg(CPUType CPU) const {
-    return decodeFramePtrReg(
-        EncodedFramePtrReg((uint32_t(Flags) >> 16U) & 0x3U), CPU);
+    return decodeFramePtrReg(getEncodedParamFramePtrReg(), CPU);
+  }
+
+  static constexpr uint32_t CoroutineKindMask =
+      static_cast<uint32_t>(FrameProcedureOptions::CoroutineKindMask);
+  static constexpr unsigned CoroutineKindShift =
+      countr_zero_constexpr(CoroutineKindMask);
+
+  CoroutineKind getCoroutineKind() const {
+    return CoroutineKind((static_cast<uint32_t>(Flags) & CoroutineKindMask) >>
+                         CoroutineKindShift);
+  }
+
+  void setCoroutineKind(CoroutineKind K) {
+    uint32_t Encoded =
+        (static_cast<uint32_t>(K) << CoroutineKindShift) & CoroutineKindMask;
+    Flags = static_cast<FrameProcedureOptions>(
+        (static_cast<uint32_t>(Flags) & ~CoroutineKindMask) | Encoded);
   }
 
   uint32_t RecordOffset = 0;
@@ -1094,6 +1147,26 @@ public:
   uint32_t CodeOffset = 0;
   uint16_t Segment = 0;
   std::vector<StringRef> Strings;
+
+  uint32_t RecordOffset = 0;
+};
+
+/// `S_ASSOCIATION` - Associates a symbol with another one.
+///
+/// For coroutines, the associated symbol is the primary coroutine function in
+/// case this symbol is contained in an init/resume/destroy coroutine. It's also
+/// present in the primary coroutine function where it points to one of the
+/// generated init/resume/destroy symbols.
+class AssociationSym : public SymbolRecord {
+public:
+  explicit AssociationSym(SymbolRecordKind Kind) : SymbolRecord(Kind) {}
+  explicit AssociationSym(uint32_t RecordOffset)
+      : SymbolRecord(SymbolRecordKind::AssociationSym),
+        RecordOffset(RecordOffset) {}
+
+  AssociationKind AssocKind = AssociationKind::None;
+  uint32_t CodeOffset = 0;
+  uint16_t Segment = 0;
 
   uint32_t RecordOffset = 0;
 };

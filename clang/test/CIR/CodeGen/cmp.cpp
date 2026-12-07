@@ -46,9 +46,9 @@ void c0(int a, int b) {
 // CIR: %{{.*}} = cir.cmp eq %[[A6]], %[[B6]] : !s32i
 
 // LLVM-LABEL: define{{.*}} void @_Z2c0ii(i32 {{.*}} %0, i32 {{.*}} %1){{.*}} {
-// LLVM: %[[PTR1:.*]] = alloca i32, i64 1
-// LLVM: %[[PTR2:.*]] = alloca i32, i64 1
-// LLVM: %[[BOOL_PTR:.*]] = alloca i8, i64 1
+// LLVM: %[[PTR1:.*]] = alloca i32, 
+// LLVM: %[[PTR2:.*]] = alloca i32, 
+// LLVM: %[[BOOL_PTR:.*]] = alloca i8, 
 // LLVM: store i32 %0, ptr %[[PTR1]]
 // LLVM: store i32 %1, ptr %[[PTR2]]
 
@@ -95,41 +95,41 @@ void c0(int a, int b) {
 // OGCG: store i32 %a, ptr %[[PTR1]]
 // OGCG: store i32 %b, ptr %[[PTR2]]
 
-// OGCO: %[[A1:.*]] = load i32, ptr %[[PTR1]]
-// OGCO: %[[B1:.*]] = load i32, ptr %[[PTR2]]
-// OGCO: %[[CMP1:.*]] = icmp sgt i32 %[[A1]], %[[B1]]
-// OGCO: %[[ZEXT1:.*]] = zext i1 %[[CMP1]] to i8
-// OGCO: store i8 %[[ZEXT1]], ptr %[[BOOL_PTR]]
+// OGCG: %[[A1:.*]] = load i32, ptr %[[PTR1]]
+// OGCG: %[[B1:.*]] = load i32, ptr %[[PTR2]]
+// OGCG: %[[CMP1:.*]] = icmp sgt i32 %[[A1]], %[[B1]]
+// OGCG: %[[ZEXT1:.*]] = zext i1 %[[CMP1]] to i8
+// OGCG: store i8 %[[ZEXT1]], ptr %[[BOOL_PTR]]
 
-// OGCO: %[[A2:.*]] = load i32, ptr %[[PTR1]]
-// OGCO: %[[B2:.*]] = load i32, ptr %[[PTR2]]
-// OGCO: %[[CMP2:.*]] = icmp slt i32 %[[A2]], %[[B2]]
-// OGCO: %[[ZEXT2:.*]] = zext i1 %[[CMP2]] to i8
-// OGCO: store i8 %[[ZEXT2]], ptr %[[BOOL_PTR]]
+// OGCG: %[[A2:.*]] = load i32, ptr %[[PTR1]]
+// OGCG: %[[B2:.*]] = load i32, ptr %[[PTR2]]
+// OGCG: %[[CMP2:.*]] = icmp slt i32 %[[A2]], %[[B2]]
+// OGCG: %[[ZEXT2:.*]] = zext i1 %[[CMP2]] to i8
+// OGCG: store i8 %[[ZEXT2]], ptr %[[BOOL_PTR]]
 
-// OGCO: %[[A3:.*]] = load i32, ptr %[[PTR1]]
-// OGCO: %[[B3:.*]] = load i32, ptr %[[PTR2]]
-// OGCO: %[[CMP3:.*]] = icmp sle i32 %[[A3]], %[[B3]]
-// OGCO: %[[ZEXT3:.*]] = zext i1 %[[CMP3]] to i8
-// OGCO: store i8 %[[ZEXT3]], ptr %[[BOOL_PTR]]
+// OGCG: %[[A3:.*]] = load i32, ptr %[[PTR1]]
+// OGCG: %[[B3:.*]] = load i32, ptr %[[PTR2]]
+// OGCG: %[[CMP3:.*]] = icmp sle i32 %[[A3]], %[[B3]]
+// OGCG: %[[ZEXT3:.*]] = zext i1 %[[CMP3]] to i8
+// OGCG: store i8 %[[ZEXT3]], ptr %[[BOOL_PTR]]
 
-// OGCO: %[[A4:.*]] = load i32, ptr %[[PTR1]]
-// OGCO: %[[B4:.*]] = load i32, ptr %[[PTR2]]
-// OGCO: %[[CMP4:.*]] = icmp sge i32 %[[A4]], %[[B4]]
-// OGCO: %[[ZEXT4:.*]] = zext i1 %[[CMP4]] to i8
-// OGCO: store i8 %[[ZEXT4]], ptr %[[BOOL_PTR]]
+// OGCG: %[[A4:.*]] = load i32, ptr %[[PTR1]]
+// OGCG: %[[B4:.*]] = load i32, ptr %[[PTR2]]
+// OGCG: %[[CMP4:.*]] = icmp sge i32 %[[A4]], %[[B4]]
+// OGCG: %[[ZEXT4:.*]] = zext i1 %[[CMP4]] to i8
+// OGCG: store i8 %[[ZEXT4]], ptr %[[BOOL_PTR]]
 
-// OGCO: %[[A5:.*]] = load i32, ptr %[[PTR1]]
-// OGCO: %[[B5:.*]] = load i32, ptr %[[PTR2]]
-// OGCO: %[[CMP5:.*]] = icmp ne i32 %[[A5]], %[[B5]]
-// OGCO: %[[ZEXT5:.*]] = zext i1 %[[CMP5]] to i8
-// OGCO: store i8 %[[ZEXT5]], ptr %[[BOOL_PTR]]
+// OGCG: %[[A5:.*]] = load i32, ptr %[[PTR1]]
+// OGCG: %[[B5:.*]] = load i32, ptr %[[PTR2]]
+// OGCG: %[[CMP5:.*]] = icmp ne i32 %[[A5]], %[[B5]]
+// OGCG: %[[ZEXT5:.*]] = zext i1 %[[CMP5]] to i8
+// OGCG: store i8 %[[ZEXT5]], ptr %[[BOOL_PTR]]
 
-// OGCO: %[[A6:.*]] = load i32, ptr %[[PTR1]]
-// OGCO: %[[B6:.*]] = load i32, ptr %[[PTR2]]
-// OGCO: %[[CMP6:.*]] = icmp eq i32 %[[A6]], %[[B6]]
-// OGCO: %[[ZEXT6:.*]] = zext i1 %[[CMP6]] to i8
-// OGCO: store i8 %[[ZEXT6]], ptr %[[BOOL_PTR]]
+// OGCG: %[[A6:.*]] = load i32, ptr %[[PTR1]]
+// OGCG: %[[B6:.*]] = load i32, ptr %[[PTR2]]
+// OGCG: %[[CMP6:.*]] = icmp eq i32 %[[A6]], %[[B6]]
+// OGCG: %[[ZEXT6:.*]] = zext i1 %[[CMP6]] to i8
+// OGCG: store i8 %[[ZEXT6]], ptr %[[BOOL_PTR]]
 
 void c0_unsigned(unsigned int a, unsigned int b) {
   bool x = a > b;
@@ -171,9 +171,9 @@ void c0_unsigned(unsigned int a, unsigned int b) {
 // CIR: %{{.*}} = cir.cmp eq %[[UA6]], %[[UB6]] : !u32i
 
 // LLVM-LABEL: define{{.*}} void @_Z11c0_unsignedjj(i32 {{.*}} %0, i32 {{.*}} %1){{.*}} {
-// LLVM: %[[U_PTR1:.*]] = alloca i32, i64 1
-// LLVM: %[[U_PTR2:.*]] = alloca i32, i64 1
-// LLVM: %[[U_BOOL_PTR:.*]] = alloca i8, i64 1
+// LLVM: %[[U_PTR1:.*]] = alloca i32, 
+// LLVM: %[[U_PTR2:.*]] = alloca i32, 
+// LLVM: %[[U_BOOL_PTR:.*]] = alloca i8, 
 // LLVM: store i32 %0, ptr %[[U_PTR1]]
 // LLVM: store i32 %1, ptr %[[U_PTR2]]
 

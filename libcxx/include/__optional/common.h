@@ -48,7 +48,7 @@ public:
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
-[[noreturn]] inline _LIBCPP_HIDE_FROM_ABI void __throw_bad_optional_access() {
+[[noreturn]] inline void __throw_bad_optional_access() {
 #  if _LIBCPP_HAS_EXCEPTIONS
   throw bad_optional_access();
 #  else
@@ -63,9 +63,6 @@ inline constexpr bool __is_std_optional_v = false;
 
 template <class _Tp>
 inline constexpr bool __is_std_optional_v<optional<_Tp>> = true;
-
-template <class _Tp, bool = is_reference<_Tp>::value>
-struct __optional_storage_base;
 
 #  if _LIBCPP_STD_VER < 26
 template <class _Tp>

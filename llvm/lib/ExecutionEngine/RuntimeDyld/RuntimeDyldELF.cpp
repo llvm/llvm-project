@@ -19,6 +19,7 @@
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Target/Hexagon/HexagonRelocation.h"
 #include "llvm/TargetParser/Triple.h"
 
 using namespace llvm;
@@ -1069,6 +1070,7 @@ void RuntimeDyldELF::resolvePPC32Relocation(const SectionEntry &Section,
                                             uint64_t Offset, uint64_t Value,
                                             uint32_t Type, int64_t Addend) {
   uint8_t *LocalAddress = Section.getAddressWithOffset(Offset);
+  uint32_t FinalAddress = Section.getLoadAddressWithOffset(Offset);
   switch (Type) {
   default:
     report_fatal_error("Relocation type not implemented yet!");
@@ -1081,6 +1083,26 @@ void RuntimeDyldELF::resolvePPC32Relocation(const SectionEntry &Section,
     break;
   case ELF::R_PPC_ADDR16_HA:
     writeInt16BE(LocalAddress, applyPPCha(Value + Addend));
+    break;
+  case ELF::R_PPC_ADDR32:
+    writeInt32BE(LocalAddress, Value + Addend);
+    break;
+  case ELF::R_PPC_REL16_LO:
+    writeInt16BE(LocalAddress, applyPPClo(Value - FinalAddress + Addend));
+    break;
+  case ELF::R_PPC_REL16_HA:
+    writeInt16BE(LocalAddress, applyPPCha(Value - FinalAddress + Addend));
+    break;
+  case ELF::R_PPC_REL24: {
+    int32_t Delta = static_cast<int32_t>(Value - FinalAddress + Addend);
+    if (SignExtend32<26>(Delta) != Delta)
+      report_fatal_error("Relocation R_PPC_REL24 overflow");
+    // Keep the opcode and the AA and LK bits.
+    uint32_t Inst = readBytesUnaligned(LocalAddress, 4);
+    writeInt32BE(LocalAddress, (Inst & 0xFC000003) | (Delta & 0x03FFFFFC));
+  } break;
+  case ELF::R_PPC_REL32:
+    writeInt32BE(LocalAddress, Value - FinalAddress + Addend);
     break;
   }
 }
@@ -1231,6 +1253,215 @@ void RuntimeDyldELF::resolveSystemZRelocation(const SectionEntry &Section,
     writeInt64BE(LocalAddress, Value + Addend);
     break;
   }
+}
+
+#ifdef HEXAGON_TARGET_ENABLED
+// Hexagon relocations that need GOT, TLS, GP-relative or dynamic-linker
+// semantics. RuntimeDyld implements none of these, and resolving them as a
+// plain S + A would silently produce a wrong value, so they are rejected.
+static bool isUnsupportedHexagonRelocation(uint32_t Type) {
+  switch (Type) {
+  case ELF::R_HEX_GPREL16_0:
+  case ELF::R_HEX_GPREL16_1:
+  case ELF::R_HEX_GPREL16_2:
+  case ELF::R_HEX_GPREL16_3:
+  case ELF::R_HEX_COPY:
+  case ELF::R_HEX_GLOB_DAT:
+  case ELF::R_HEX_JMP_SLOT:
+  case ELF::R_HEX_RELATIVE:
+  case ELF::R_HEX_GOTREL_LO16:
+  case ELF::R_HEX_GOTREL_HI16:
+  case ELF::R_HEX_GOTREL_32:
+  case ELF::R_HEX_GOT_LO16:
+  case ELF::R_HEX_GOT_HI16:
+  case ELF::R_HEX_GOT_32:
+  case ELF::R_HEX_GOT_16:
+  case ELF::R_HEX_DTPMOD_32:
+  case ELF::R_HEX_DTPREL_LO16:
+  case ELF::R_HEX_DTPREL_HI16:
+  case ELF::R_HEX_DTPREL_32:
+  case ELF::R_HEX_DTPREL_16:
+  case ELF::R_HEX_GD_PLT_B22_PCREL:
+  case ELF::R_HEX_GD_GOT_LO16:
+  case ELF::R_HEX_GD_GOT_HI16:
+  case ELF::R_HEX_GD_GOT_32:
+  case ELF::R_HEX_GD_GOT_16:
+  case ELF::R_HEX_IE_LO16:
+  case ELF::R_HEX_IE_HI16:
+  case ELF::R_HEX_IE_32:
+  case ELF::R_HEX_IE_GOT_LO16:
+  case ELF::R_HEX_IE_GOT_HI16:
+  case ELF::R_HEX_IE_GOT_32:
+  case ELF::R_HEX_IE_GOT_16:
+  case ELF::R_HEX_TPREL_LO16:
+  case ELF::R_HEX_TPREL_HI16:
+  case ELF::R_HEX_TPREL_32:
+  case ELF::R_HEX_TPREL_16:
+  case ELF::R_HEX_GOTREL_32_6_X:
+  case ELF::R_HEX_GOTREL_16_X:
+  case ELF::R_HEX_GOTREL_11_X:
+  case ELF::R_HEX_GOT_32_6_X:
+  case ELF::R_HEX_GOT_16_X:
+  case ELF::R_HEX_GOT_11_X:
+  case ELF::R_HEX_DTPREL_32_6_X:
+  case ELF::R_HEX_DTPREL_16_X:
+  case ELF::R_HEX_DTPREL_11_X:
+  case ELF::R_HEX_GD_GOT_32_6_X:
+  case ELF::R_HEX_GD_GOT_16_X:
+  case ELF::R_HEX_GD_GOT_11_X:
+  case ELF::R_HEX_IE_32_6_X:
+  case ELF::R_HEX_IE_16_X:
+  case ELF::R_HEX_IE_GOT_32_6_X:
+  case ELF::R_HEX_IE_GOT_16_X:
+  case ELF::R_HEX_IE_GOT_11_X:
+  case ELF::R_HEX_TPREL_32_6_X:
+  case ELF::R_HEX_TPREL_16_X:
+  case ELF::R_HEX_TPREL_11_X:
+  case ELF::R_HEX_LD_PLT_B22_PCREL:
+  case ELF::R_HEX_LD_GOT_LO16:
+  case ELF::R_HEX_LD_GOT_HI16:
+  case ELF::R_HEX_LD_GOT_32:
+  case ELF::R_HEX_LD_GOT_16:
+  case ELF::R_HEX_LD_GOT_32_6_X:
+  case ELF::R_HEX_LD_GOT_16_X:
+  case ELF::R_HEX_LD_GOT_11_X:
+  case ELF::R_HEX_GD_PLT_B22_PCREL_X:
+  case ELF::R_HEX_GD_PLT_B32_PCREL_X:
+  case ELF::R_HEX_LD_PLT_B22_PCREL_X:
+  case ELF::R_HEX_LD_PLT_B32_PCREL_X:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// Hexagon call/branch immediates are encoded as the displacement from the
+// instruction's own address, not the absolute target address, so these
+// relocation types must have the instruction's load address subtracted out
+// before LLVMHexagonApplyRelocation scatters the value into the instruction.
+static bool isHexagonPCRelRelocation(uint32_t Type) {
+  switch (Type) {
+  case ELF::R_HEX_B22_PCREL:
+  case ELF::R_HEX_B15_PCREL:
+  case ELF::R_HEX_B7_PCREL:
+  case ELF::R_HEX_B13_PCREL:
+  case ELF::R_HEX_B9_PCREL:
+  case ELF::R_HEX_B32_PCREL_X:
+  case ELF::R_HEX_B22_PCREL_X:
+  case ELF::R_HEX_B15_PCREL_X:
+  case ELF::R_HEX_B13_PCREL_X:
+  case ELF::R_HEX_B9_PCREL_X:
+  case ELF::R_HEX_B7_PCREL_X:
+  case ELF::R_HEX_32_PCREL:
+  case ELF::R_HEX_PLT_B22_PCREL:
+  case ELF::R_HEX_6_PCREL_X:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// The branch relocation that follows an extender applies only displacement
+// bits 5:0; the extender's relocation carries the rest. The branch's ABI range
+// therefore does not apply to the full displacement.
+static bool isHexagonExtendedBranchLowRelocation(uint32_t Type) {
+  switch (Type) {
+  case ELF::R_HEX_B22_PCREL_X:
+  case ELF::R_HEX_B15_PCREL_X:
+  case ELF::R_HEX_B13_PCREL_X:
+  case ELF::R_HEX_B9_PCREL_X:
+  case ELF::R_HEX_B7_PCREL_X:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// Number of bytes a relocation reads and writes at its site. Data relocations
+// are narrower than an instruction word, so a 4-byte access could run past
+// the end of the section.
+static unsigned getHexagonRelocationSize(uint32_t Type) {
+  switch (Type) {
+  case ELF::R_HEX_8:
+    return 1;
+  case ELF::R_HEX_16:
+    return 2;
+  default:
+    return 4;
+  }
+}
+
+#endif // HEXAGON_TARGET_ENABLED
+
+void RuntimeDyldELF::resolveHexagonRelocation(const SectionEntry &Section,
+                                              uint64_t Offset, uint64_t Value,
+                                              uint32_t Type, int64_t Addend) {
+#ifdef HEXAGON_TARGET_ENABLED
+  if (Type == ELF::R_HEX_NONE)
+    return;
+
+  // Report the first failure through the RuntimeDyld error state and leave the
+  // relocation site untouched.
+  auto Fail = [&](const Twine &Msg) {
+    if (!HasError) {
+      HasError = true;
+      ErrorStr = Msg.str();
+    }
+  };
+
+  LLVMHexagonRelocInfo Info;
+  if (!LLVMHexagonGetRelocationInfo(Type, &Info))
+    return Fail("Unknown Hexagon relocation type " + Twine(Type));
+
+  unsigned Size = getHexagonRelocationSize(Type);
+  if (Offset > Section.getSize() || Size > Section.getSize() - Offset)
+    return Fail(Twine(Info.Name) + " relocation at offset 0x" +
+                utohexstr(Offset) + " is outside its section");
+
+  // Keep S + A (- P) wide until it has been validated; narrowing first could
+  // turn an unrepresentable value into a plausible-looking one.
+  int64_t Wide = static_cast<int64_t>(Value + Addend);
+  if (isHexagonPCRelRelocation(Type))
+    Wide -= static_cast<int64_t>(Section.getLoadAddressWithOffset(Offset));
+
+  // The relocation table records whether the ABI verifies a relocation's range
+  // and alignment; relocations that are allowed to truncate must not be
+  // rejected.
+  if (Info.VerifyRange && !isHexagonExtendedBranchLowRelocation(Type) &&
+      !(Info.IsSigned ? isInt<32>(Wide) : isUInt<32>(Wide)))
+    return Fail(Twine(Info.Name) + " relocation out of range");
+
+  uint32_t Reloc = static_cast<uint32_t>(Wide);
+  if (Info.VerifyAlignment && !LLVMHexagonVerifyAlignment(Type, Reloc))
+    return Fail(Twine(Info.Name) + " relocation target 0x" + utohexstr(Reloc) +
+                " is not " + Twine(Info.Alignment) + "-byte aligned");
+
+  // LLVMHexagonVerifyRange expects the value after the relocation's shift.
+  if (Info.VerifyRange && !isHexagonExtendedBranchLowRelocation(Type)) {
+    uint32_t Shifted =
+        Info.IsSigned
+            ? static_cast<uint32_t>(static_cast<int32_t>(Reloc) >> Info.Shift)
+            : Reloc >> Info.Shift;
+    if (!LLVMHexagonVerifyRange(Type, Shifted))
+      return Fail(Twine(Info.Name) + " relocation out of range: 0x" +
+                  utohexstr(Reloc) + " does not fit in " +
+                  Twine(Info.EffectiveBits) + " bits");
+  }
+
+  uint8_t *TargetPtr = Section.getAddressWithOffset(Offset);
+  LLVM_DEBUG(dbgs() << "resolveHexagonRelocation, LocalAddress: "
+                    << Section.getAddressWithOffset(Offset) << " FinalAddress: "
+                    << format("%p", Section.getLoadAddressWithOffset(Offset))
+                    << " Value: " << format("%x", Reloc)
+                    << " Type: " << format("%x", Type)
+                    << " Addend: " << format("%llx", Addend) << "\n");
+  uint32_t Insn = readBytesUnaligned(TargetPtr, Size);
+  LLVM_DEBUG(dbgs() << " Ins: " << format("%x", Insn));
+  Insn = LLVMHexagonApplyRelocation(Type, Insn, Reloc);
+  writeBytesUnaligned(Insn, TargetPtr, Size);
+#else
+  llvm_unreachable("Hexagon target not enabled");
+#endif
 }
 
 void RuntimeDyldELF::resolveBPFRelocation(const SectionEntry &Section,
@@ -1418,6 +1649,101 @@ void RuntimeDyldELF::resolveRISCVRelocation(const SectionEntry &Section,
   }
 }
 
+// R_RISCV_CALL and R_RISCV_CALL_PLT describe a PC-relative call
+// encoded by an adjacent auipc+jalr pair. If the call target is in
+// the same section, its section-relative displacement can be checked
+// before final load addresses are known. If the displacement is
+// encodable by the auipc+jalr pair, we resolve the relocation directly
+// instead of creating a stub. Otherwise, return false so that the
+// caller creates a stub.
+bool RuntimeDyldELF::resolveRISCVShortBranch(
+    unsigned SectionID, relocation_iterator RelI,
+    const RelocationValueRef &Value) {
+  uint64_t TargetOffset;
+  unsigned TargetSectionID;
+  if (Value.SymbolName) {
+    auto Loc = GlobalSymbolTable.find(Value.SymbolName);
+
+    // Don't create direct branch for external symbols.
+    if (Loc == GlobalSymbolTable.end())
+      return false;
+
+    const auto &SymInfo = Loc->second;
+
+    TargetSectionID = SymInfo.getSectionID();
+    TargetOffset = SymInfo.getOffset();
+  } else {
+    TargetSectionID = Value.SectionID;
+    TargetOffset = 0;
+  }
+
+  // We don't actually know the load addresses at this point, so if the
+  // branch is cross-section, we don't know exactly how far away it is.
+  if (TargetSectionID != SectionID)
+    return false;
+
+  uint64_t SourceOffset = RelI->getOffset();
+
+  // The auipc+jalr pair used by R_RISCV_CALL/R_RISCV_CALL_PLT can only encode
+  // offsets in the range [-0x80000800, 0x7ffff7ff]. If the distance between the
+  // source and the target is out of this range, a stub is required.
+  int64_t Delta = TargetOffset + Value.Addend - SourceOffset;
+  if (!isInt<32>((uint64_t)Delta + 0x800))
+    return false;
+
+  RelocationEntry RE(SectionID, SourceOffset, RelI->getType(), Value.Addend);
+  if (Value.SymbolName)
+    addRelocationForSymbol(RE, Value.SymbolName);
+  else
+    addRelocationForSection(RE, Value.SectionID);
+
+  return true;
+}
+
+// Resolve the R_RISCV_CALL or R_RISCV_CALL_PLT relocation. Reuse an
+// existing stub when possible; otherwise, try direct same-section
+// resolution and create a stub if direct resolution is not possible.
+void RuntimeDyldELF::resolveRISCVBranch(unsigned SectionID,
+                                        const RelocationValueRef &Value,
+                                        relocation_iterator RelI,
+                                        StubMap &Stubs) {
+  LLVM_DEBUG(dbgs() << "\t\tThis is a RISC-V branch relocation.");
+  SectionEntry &Section = Sections[SectionID];
+
+  uint64_t Offset = RelI->getOffset();
+  unsigned RelType = RelI->getType();
+  // Look for an existing stub.
+  StubMap::const_iterator i = Stubs.find(Value);
+  if (i != Stubs.end()) {
+    resolveRelocation(Section, Offset,
+                      Section.getLoadAddressWithOffset(i->second), RelType, 0);
+    LLVM_DEBUG(dbgs() << " Stub function found\n");
+  } else if (!resolveRISCVShortBranch(SectionID, RelI, Value)) {
+    // Create a new stub function.
+    LLVM_DEBUG(dbgs() << " Create a new stub function\n");
+    Stubs[Value] = Section.getStubOffset();
+    uint8_t *StubTargetAddr = createStubFunction(
+        Section.getAddressWithOffset(Section.getStubOffset()));
+
+    // The stub's embedded 8-byte literal (at offset 16 within the stub,
+    // see createStubFunction) holds the absolute target address. Fill it
+    // in via the existing R_RISCV_64 relocation handling, deferred the same
+    // way as any other relocation so it still works for external symbols
+    // whose address isn't known yet at this point.
+    RelocationEntry RE(SectionID, StubTargetAddr - Section.getAddress() + 16,
+                       ELF::R_RISCV_64, Value.Addend);
+    if (Value.SymbolName)
+      addRelocationForSymbol(RE, Value.SymbolName);
+    else
+      addRelocationForSection(RE, Value.SectionID);
+
+    resolveRelocation(Section, Offset,
+                      Section.getLoadAddressWithOffset(Section.getStubOffset()),
+                      RelType, 0);
+    Section.advanceStubOffset(getMaxStubSize());
+  }
+}
+
 // The target location for the relocation is described by RE.SectionID and
 // RE.Offset.  RE.SectionID can be used to find the SectionEntry.  Each
 // SectionEntry has three members describing its location.
@@ -1470,6 +1796,9 @@ void RuntimeDyldELF::resolveRelocation(const SectionEntry &Section,
     break;
   case Triple::loongarch64:
     resolveLoongArch64Relocation(Section, Offset, Value, Type, Addend);
+    break;
+  case Triple::hexagon:
+    resolveHexagonRelocation(Section, Offset, Value, Type, Addend);
     break;
   case Triple::ppc: // Fall through.
   case Triple::ppcle:
@@ -1642,6 +1971,23 @@ RuntimeDyldELF::processRelocationRef(
     ObjSectionToIDMap &ObjSectionToID, StubMap &Stubs) {
   const auto &Obj = cast<ELFObjectFileBase>(O);
   uint64_t RelType = RelI->getType();
+  if (Arch == Triple::hexagon) {
+#ifdef HEXAGON_TARGET_ENABLED
+    LLVMHexagonRelocInfo Info;
+    if (isUnsupportedHexagonRelocation(RelType) ||
+        !LLVMHexagonGetRelocationInfo(RelType, &Info)) {
+      SmallString<32> TypeName;
+      RelI->getTypeName(TypeName);
+      return make_error<RuntimeDyldError>(("Unsupported Hexagon relocation " +
+                                           TypeName + " (" + Twine(RelType) +
+                                           ")")
+                                              .str());
+    }
+#else
+    return make_error<RuntimeDyldError>(
+        "Hexagon relocations require an LLVM build with the Hexagon target");
+#endif
+  }
   int64_t Addend = 0;
   if (Expected<int64_t> AddendOrErr = ELFRelocationRef(*RelI).getAddend())
     Addend = *AddendOrErr;
@@ -1983,6 +2329,38 @@ RuntimeDyldELF::processRelocationRef(
       processSimpleRelocation(SectionID, Offset, RelType, Value);
     }
 
+  } else if (Arch == Triple::ppc) {
+    if (RelType == ELF::R_PPC_PLTREL24) {
+      // The addend selects the GOT pointer of a PLT call stub. It is not an
+      // offset from the symbol.
+      Value.Addend -= Addend;
+      RelType = ELF::R_PPC_REL24;
+    }
+
+    // A branch needs a stub if its target is external or out of range.
+    SectionEntry &Section = Sections[SectionID];
+    bool NeedsStub = RelType == ELF::R_PPC_REL24 &&
+                     (Value.SymbolName ||
+                      !isInt<26>(Sections[Value.SectionID].getAddressWithOffset(
+                                     Value.Addend) -
+                                 Section.getAddressWithOffset(Offset)));
+    if (!NeedsStub) {
+      processSimpleRelocation(SectionID, Offset, RelType, Value);
+    } else {
+      auto [It, Inserted] = Stubs.try_emplace(Value, Section.getStubOffset());
+      if (Inserted) {
+        createStubFunction(Section.getAddressWithOffset(It->second));
+        // The relocations apply to the low half of the lis and the ori.
+        processSimpleRelocation(SectionID, It->second + 2, ELF::R_PPC_ADDR16_HI,
+                                Value);
+        processSimpleRelocation(SectionID, It->second + 6, ELF::R_PPC_ADDR16_LO,
+                                Value);
+        Section.advanceStubOffset(getMaxStubSize());
+      }
+      resolveRelocation(Section, Offset,
+                        Section.getLoadAddressWithOffset(It->second), RelType,
+                        0);
+    }
   } else if (Arch == Triple::ppc64 || Arch == Triple::ppc64le) {
     if (RelType == ELF::R_PPC64_REL24) {
       // Determine ABI variant in use for this object.
@@ -2323,7 +2701,14 @@ RuntimeDyldELF::processRelocationRef(
       RelocationEntry RE(SectionID, Offset, RelType, Addend);
       PendingRelocs.push_back({Value, RE});
     }
-    processSimpleRelocation(SectionID, Offset, RelType, Value);
+
+    if (Arch == Triple::riscv64 &&
+        (RelType == ELF::R_RISCV_CALL || RelType == ELF::R_RISCV_CALL_PLT) &&
+        MemMgr.allowStubAllocation()) {
+      resolveRISCVBranch(SectionID, Value, RelI, Stubs);
+    } else {
+      processSimpleRelocation(SectionID, Offset, RelType, Value);
+    }
   } else {
     if (Arch == Triple::x86) {
       Value.Addend += support::ulittle32_t::ref(
@@ -2674,7 +3059,11 @@ size_t RuntimeDyldELF::getGOTEntrySize() {
     break;
   case Triple::x86:
   case Triple::arm:
+  case Triple::ppc:
   case Triple::thumb:
+    Result = sizeof(uint32_t);
+    break;
+  case Triple::hexagon:
     Result = sizeof(uint32_t);
     break;
   case Triple::mips:

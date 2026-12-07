@@ -79,10 +79,6 @@ def riscv_fcvt_x
 def riscv_fcvt_xu
     : RVSDNode<"FCVT_XU", SDT_RISCVFCVT_X>;
 
-// Floating point fmax and fmin matching the RISC-V instruction semantics.
-def riscv_fmin : RVSDNode<"FMIN", SDTFPBinOp>;
-def riscv_fmax : RVSDNode<"FMAX", SDTFPBinOp>;
-
 let IsStrictFP = true in {
   // FP to 32 bit int conversions for RV64. These are used to keep track of the
   // result being sign extended to 64 bit. These saturate out of range inputs.
@@ -113,8 +109,9 @@ def any_fma_nsz : PatFrag<(ops node:$rs1, node:$rs2, node:$rs3),
 
 def GPRAsFPR32 : AsmOperandClass {
   let Name = "GPRAsFPR32";
-  let ParserMethod = "parseGPRAsFPR";
-  let RenderMethod = "addRegOperands";
+  let PredicateMethod = "isGPRForFP";
+  let PredicateUsesSubtarget = true;
+  let RenderMethod = "addGPRAsFPR32Operands";
   let DiagnosticString = "register must be a GPR when used as an FP operand";
 }
 
@@ -200,7 +197,7 @@ let hasSideEffects = 0, mayLoad = 1, mayStore = 0 in
 class FPLoad_r<bits<3> funct3, string opcodestr, DAGOperand rty,
                SchedWrite sw>
     : RVInstI<funct3, OPC_LOAD_FP, (outs rty:$rd),
-              (ins BasePtr:$rs1, simm12_lo:$imm12),
+              (ins BasePtr:$rs1, simm12_lo_optional:$imm12),
               opcodestr, "$rd, ${imm12}(${rs1})">,
       Sched<[sw, ReadFMemBase]>;
 
@@ -208,7 +205,7 @@ let hasSideEffects = 0, mayLoad = 0, mayStore = 1 in
 class FPStore_r<bits<3> funct3, string opcodestr, DAGOperand rty,
                 SchedWrite sw>
     : RVInstS<funct3, OPC_STORE_FP, (outs),
-              (ins rty:$rs2, BasePtr:$rs1, simm12_lo:$imm12),
+              (ins rty:$rs2, BasePtr:$rs1, simm12_lo_optional:$imm12),
               opcodestr, "$rs2, ${imm12}(${rs1})">,
       Sched<[sw, ReadFStoreData, ReadFMemBase]>;
 
@@ -476,9 +473,6 @@ def : InstAlias<"fsflagsi $imm",      (CSRRWI      X0, SysRegFFLAGS.Encoding, ui
 } // Predicates = [HasStdExtFOrZfinx]
 
 let Predicates = [HasStdExtF] in {
-def : InstAlias<"flw $rd, (${rs1})",  (FLW FPR32:$rd,  GPR:$rs1, 0), 0>;
-def : InstAlias<"fsw $rs2, (${rs1})", (FSW FPR32:$rs2, GPR:$rs1, 0), 0>;
-
 def : InstAlias<"fmv.s $rd, $rs",  (FSGNJ_S  FPR32:$rd, FPR32:$rs, FPR32:$rs)>;
 def : InstAlias<"fabs.s $rd, $rs", (FSGNJX_S FPR32:$rd, FPR32:$rs, FPR32:$rs)>;
 def : InstAlias<"fneg.s $rd, $rs", (FSGNJN_S FPR32:$rd, FPR32:$rs, FPR32:$rs)>;
@@ -662,8 +656,6 @@ foreach Ext = FExts in {
   defm : PatFprFpr_m<fmaxnum, FMAX_S, Ext>;
   defm : PatFprFpr_m<fminimumnum, FMIN_S, Ext>;
   defm : PatFprFpr_m<fmaximumnum, FMAX_S, Ext>;
-  defm : PatFprFpr_m<riscv_fmin, FMIN_S, Ext>;
-  defm : PatFprFpr_m<riscv_fmax, FMAX_S, Ext>;
   let Predicates = Ext.Predicates in {
     def : Pat<(f32 (fcanonicalize Ext.PrimaryTy:$rs1)),
               (!cast<Instruction>("FMIN_S"#Ext.Suffix) $rs1, $rs1)>;
