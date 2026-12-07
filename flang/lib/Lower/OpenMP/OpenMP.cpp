@@ -1188,7 +1188,9 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
                              semantics::Symbol::Flag::OmpThreadprivate,
                              /*collectSymbols=*/true,
                              /*collectHostAssociatedSymbols=*/true);
-  std::set<semantics::SourceName> threadprivateSymNames;
+  // Store symbols using pointers to prevent combining of variables with the
+  // same name.
+  llvm::SmallPtrSet<const semantics::Symbol *, 8> threadprivateSymPtrs;
 
   // For a COMMON block, the ThreadprivateOp is generated for itself instead of
   // its members, so only bind the value of the new copied ThreadprivateOp
@@ -1209,9 +1211,8 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
     mlir::Value symThreadprivateValue;
     // The variable may be used more than once, and each reference has one
     // symbol with the same name. Only do once for references of one variable.
-    if (threadprivateSymNames.find(sym->name()) != threadprivateSymNames.end())
+    if (!threadprivateSymPtrs.insert(&sym->GetUltimate()).second)
       continue;
-    threadprivateSymNames.insert(sym->name());
     if (const semantics::Symbol *common =
             semantics::FindCommonBlockContaining(sym->GetUltimate())) {
       mlir::Value commonThreadprivateValue;
@@ -1297,7 +1298,9 @@ static void groupprivatizeVars(lower::AbstractConverter &converter,
                              semantics::Symbol::Flag::OmpGroupPrivate,
                              /*collectSymbols=*/true,
                              /*collectHostAssociatedSymbols=*/true);
-  llvm::SmallSet<semantics::SourceName, 8> groupprivateSymNames;
+  // Store symbols using pointers to prevent combining of variables with the
+  // same name.
+  llvm::SmallPtrSet<const semantics::Symbol *, 8> groupprivateSymPtrs;
 
   // For a COMMON block, the GroupprivateOp is generated for the block itself
   // instead of its members.
@@ -1307,7 +1310,7 @@ static void groupprivatizeVars(lower::AbstractConverter &converter,
     mlir::Value symGroupprivateValue;
     // The variable may be used more than once, and each reference has one
     // symbol with the same name. Only do once for references of one variable.
-    if (!groupprivateSymNames.insert(sym->name()).second)
+    if (!groupprivateSymPtrs.insert(&sym->GetUltimate()).second)
       continue;
 
     if (const semantics::Symbol *common =
