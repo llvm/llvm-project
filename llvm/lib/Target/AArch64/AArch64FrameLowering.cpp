@@ -938,6 +938,8 @@ AArch64FrameLowering::findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
 bool AArch64FrameLowering::canUseAsPrologue(
     const MachineBasicBlock &MBB) const {
   const MachineFunction *MF = MBB.getParent();
+  if (!enableShrinkWrapping(*MF))
+    return false;
   if (MF->usesWindowsUnwindInfo() && !enableWindowsCFIShrinkWrapping(*MF))
     return false;
 
@@ -977,6 +979,13 @@ bool AArch64FrameLowering::canUseAsPrologue(
       return false;
 
   return true;
+}
+
+bool AArch64FrameLowering::enableShrinkWrapping(
+    const MachineFunction &MF) const {
+  // Returns that bypass the shrink-wrapped frame still need to pop incoming
+  // stack arguments, but they won't get an epilogue.
+  return MF.getInfo<AArch64FunctionInfo>()->getArgumentStackToRestore() == 0;
 }
 
 bool AArch64FrameLowering::enableWindowsCFIShrinkWrapping(
@@ -3826,14 +3835,9 @@ MachineBasicBlock::iterator tryMergeAdjacentSTG(MachineBasicBlock::iterator II,
 
 void AArch64FrameLowering::processFunctionBeforeFrameIndicesReplaced(
     MachineFunction &MF, RegScavenger *RS = nullptr) const {
-  bool MergeSetTag = MF.getSubtarget<AArch64Subtarget>()
-                         .getCLOpts()
-                         .stack_tagging_merge_settag;
   for (auto &BB : MF)
-    for (MachineBasicBlock::iterator II = BB.begin(); II != BB.end();) {
-      if (MergeSetTag)
-        II = tryMergeAdjacentSTG(II, this, RS);
-    }
+    for (MachineBasicBlock::iterator II = BB.begin(); II != BB.end();)
+      II = tryMergeAdjacentSTG(II, this, RS);
 
   // By the time this method is called, most of the prologue/epilogue code is
   // already emitted, whether its location was affected by the shrink-wrapping

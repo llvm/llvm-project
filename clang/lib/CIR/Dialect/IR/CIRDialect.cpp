@@ -46,6 +46,7 @@ using namespace cir;
 //===----------------------------------------------------------------------===//
 // CIR Dialect
 //===----------------------------------------------------------------------===//
+
 namespace {
 struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
   using OpAsmDialectInterface::OpAsmDialectInterface;
@@ -94,13 +95,36 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
       os << cmpThreeWayInfoAttr.getAlias();
       return AliasResult::FinalAlias;
     }
+    if (mlir::isa<cir::TBAAOmnipotentCharAttr>(attr)) {
+      os << "tbaa_char";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAVTablePointerAttr>(attr)) {
+      os << "tbaa_vptr";
+      return AliasResult::OverridableAlias;
+    }
+    if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(attr)) {
+      os << "tbaa_scalar_" << scalar.getId();
+      return AliasResult::OverridableAlias;
+    }
+    if (auto record = mlir::dyn_cast<cir::TBAAStructAttr>(attr)) {
+      os << "tbaa_struct_" << record.getId();
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAATagAttr>(attr)) {
+      os << "tbaa_tag";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAStructFieldAttr>(attr)) {
+      os << "tbaa_field";
+      return AliasResult::OverridableAlias;
+    }
     return AliasResult::NoAlias;
   }
 };
 } // namespace
 
 void cir::CIRDialect::initialize() {
-  registerCIRDialectOperations(this);
   addInterfaces<CIROpAsmDialectInterface>();
   detail::addBytecodeInterface(this);
 }
@@ -1446,6 +1470,18 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
 }
 
 //===----------------------------------------------------------------------===//
+// DynamicCastOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::DynamicCastOp::verify() {
+  // Only a cast to void pointer is lowered to a vtable pointer load.
+  if (getTbaa() && !isCastToVoid())
+    return emitOpError("TBAA access tag is only allowed on a cast to a void "
+                       "pointer");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // BuiltinIntCastOp
 //===----------------------------------------------------------------------===//
 
@@ -2692,6 +2728,8 @@ mlir::LogicalResult cir::GlobalOp::verify() {
         !getDtorRegion().empty())
       return emitOpError("global alias shall not have an initializer or "
                          "constructor/destructor regions");
+    if (getTypeMetadata())
+      return emitOpError("global alias shall not have type metadata");
   }
 
   // TODO(CIR): Many other checks for properties that haven't been upstreamed
@@ -4574,12 +4612,13 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
-  // Do not fold when fenv is present.
-  // TODO(cir): This is overly conservative. We could fold comparisons as long
-  //            as we can prove that the operation wouldn't raise exceptions or
-  //            when the fenv attribute does not require strict exception
-  //            semantics.
-  if (getFenvAttr())
+  // Folding drops the exceptions the comparison would raise, such as invalid
+  // for a signaling NaN, or for any NaN in a signaling comparison, so a
+  // constrained comparison folds only when it can ignore exceptions. The
+  // rounding mode does not affect a comparison.
+  // TODO(cir): This is still conservative. We could also fold when we can
+  //            prove that the operation wouldn't raise exceptions.
+  if (cir::FenvAttr fenv = getFenvAttr(); fenv && !fenv.canIgnoreExceptions())
     return {};
 
   cir::FCmpOpKind kind = getKind();
@@ -4852,6 +4891,13 @@ LogicalResult cir::LdexpOp::verify() {
       (srcVecTy && srcVecTy.getSize() != expVecTy.getSize()))
     return emitOpError()
            << "exponent must have the same number of elements as the value";
+  return success();
+}
+
+LogicalResult cir::Exp10Op::verify() {
+  if (getFenvAttr())
+    return emitOpError()
+           << "cannot have an FP environment: LLVM has no constrained exp10";
   return success();
 }
 
