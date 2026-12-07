@@ -9,7 +9,7 @@ legalized:       true
 body: |
   bb.0:
     ; CHECK-LABEL: name: test_fconstant_f32_1
-    ; CHECK: [[C:%[0-9]+]]:sgpr(s32) = G_FCONSTANT float 1.000000e+00
+    ; CHECK: [[C:%[0-9]+]]:vgpr(s32) = G_FCONSTANT float 1.000000e+00
     %0:_(s32) = G_FCONSTANT float 1.0
 ...
 ---
@@ -18,7 +18,7 @@ legalized:       true
 body: |
   bb.0:
     ; CHECK-LABEL: name: test_fconstant_f64_1
-    ; CHECK: [[C:%[0-9]+]]:sgpr(s64) = G_FCONSTANT double 1.000000e+00
+    ; CHECK: [[C:%[0-9]+]]:vgpr(s64) = G_FCONSTANT double 1.000000e+00
     %0:_(s64) = G_FCONSTANT double 1.0
 ...
 ---

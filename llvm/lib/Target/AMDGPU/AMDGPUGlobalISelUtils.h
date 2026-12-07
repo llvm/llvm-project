@@ -10,6 +10,7 @@
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUGLOBALISELUTILS_H
 
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/CodeGen/MachineUniformityAnalysis.h"
 #include "llvm/CodeGen/Register.h"
 #include <utility>
 
@@ -23,6 +24,9 @@ class MachineIRBuilder;
 class RegisterBankInfo;
 
 namespace AMDGPU {
+
+bool onlyDivergentPHIUse(Register Reg, const MachineRegisterInfo &MRI,
+                             const MachineUniformityInfo &MUI);
 
 /// Return whether div.fmas can use ordinary FMA without changing denormals.
 bool isUnscaledIEEEDivFmas(const MachineInstr &MI,
