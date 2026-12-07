@@ -756,6 +756,26 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
     // below, which requires them to be in the same block.
     if (elemental->getBlock() != assign->getBlock())
       return mlir::failure();
+    // The loads from the LHS would index it with the lower bounds added,
+    // which ElementalAssignBufferization cannot see through to turn the
+    // elemental into an in-place update. The temporary is then still needed
+    // for the elemental, so keep the original form for variables that may
+    // have such bounds.
+    hlfir::Entity lhs{assign.getLhs()};
+    if (lhs.mayHaveNonDefaultLowerBounds())
+      return mlir::failure();
+    // The hlfir.apply are replaced by loads of the elements from the LHS,
+    // which requires a trivial element type that the hlfir.apply also yield
+    // (the elemental may convert them to the element type of the LHS).
+    mlir::Type eleTy = lhs.getFortranElementType();
+    if (!fir::isa_trivial(eleTy) ||
+        llvm::any_of(applies, [&](hlfir::ApplyOp apply) {
+          return apply.getType() != eleTy;
+        }))
+      return mlir::failure();
+    // The LHS will be used at the elemental, so it must be defined before it.
+    if (!mlir::DominanceInfo{}.properlyDominates(lhs, elemental))
+      return mlir::failure();
   }
   if (!assign || assign.isAllocatableAssignment())
     return mlir::failure();
@@ -791,25 +811,6 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
   if (evalInMem->getBlock() != consumer->getBlock())
     return mlir::failure();
   if (elemental) {
-    // The hlfir.apply are replaced by loads of the elements from the LHS,
-    // which requires a trivial element type that the hlfir.apply also yield
-    // (the elemental may convert them to the element type of the LHS).
-    mlir::Type eleTy = lhs.getFortranElementType();
-    if (!fir::isa_trivial(eleTy) ||
-        llvm::any_of(applies, [&](hlfir::ApplyOp apply) {
-          return apply.getType() != eleTy;
-        }))
-      return mlir::failure();
-    // The loads from the LHS would index it with the lower bounds added, which
-    // ElementalAssignBufferization cannot see through to turn the elemental
-    // into an in-place update. The temporary is then still needed for the
-    // elemental, so keep the original form for variables that may have such
-    // bounds.
-    if (lhs.mayHaveNonDefaultLowerBounds())
-      return mlir::failure();
-    // The LHS is used at the elemental, so it must be defined before it.
-    if (!mlir::DominanceInfo{}.properlyDominates(assign.getLhs(), elemental))
-      return mlir::failure();
     // The LHS holds the evaluated expression from the elemental on, instead of
     // from the assignment on. Neither the elemental nor the operations between
     // it and the assignment may therefore access the LHS, or they would see the
