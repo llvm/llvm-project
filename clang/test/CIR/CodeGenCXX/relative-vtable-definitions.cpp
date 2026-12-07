@@ -167,6 +167,11 @@ void G::f() {}
 // LLVM-DAG: (i8, ptr @_ZTVN10__cxxabiv120__si_class_type_infoE, i
 // LLVM-DAG: 8), ptr @_ZTS1G, ptr @_ZTI1A }
 
+// A vtable that is defined elsewhere is declared with the entries of the
+// layout too.
+// CIR-DAG: cir.global "private" constant external{{ +}}unnamed_addr @_ZTV1V : !{{.*}}align(4)
+// LLVM-DAG: @_ZTV1V = external {{(unnamed_addr )?}}constant { [4 x i32] }, align 4
+
 // A VTT refers to the vtable by the name it is defined under, as the
 // constructors do.
 // LLVM-DAG: @_ZTT1D = linkonce_odr unnamed_addr constant [2 x ptr] [ptr getelementptr inbounds

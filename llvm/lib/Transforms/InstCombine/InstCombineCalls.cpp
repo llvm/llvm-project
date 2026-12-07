@@ -4240,7 +4240,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateLogicalAnd(CurrCond, NextCond));
+        Value *AndCond = Builder.CreateLogicalAnd(CurrCond, NextCond);
+        if (SelectInst *SI = dyn_cast<SelectInst>(AndCond))
+          setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+        replaceOperand(*II, 0, AndCond);
       }
       eraseInstFromFunction(*NextInst);
       return II;
