@@ -11,8 +11,6 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "PISAKernelByValArgsLowering.h"
-
 #include "PISA.h"
 #include "PISADefines.h"
 
@@ -282,8 +280,8 @@ ModulePass *llvm::createPISAKernelByValArgsLoweringLegacyPass() {
   return new PISAKernelByValArgsLoweringLegacy();
 }
 
-PreservedAnalyses KernelByValArgsLoweringPass::run(Module &M,
-                                                   ModuleAnalysisManager &) {
+PreservedAnalyses
+PISAKernelByValArgsLoweringPass::run(Module &M, ModuleAnalysisManager &) {
   SmallVector<Function *> ToErase;
 
   for (Function &F : M) {
