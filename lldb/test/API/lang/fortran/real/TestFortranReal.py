@@ -25,14 +25,10 @@ class FortranTestReal(TestBase):
         self.assertSuccess(float_four.GetError(), "Failed to fetch float_four")
         self.assertEqual(float_four.GetTypeName(), "REAL(KIND=4)")
         self.assertEqual(float_four.GetByteSize(), 4)
-        self.assertTrue(
-            float_four.GetValue().startswith("3.14"), "float_four value is correct"
-        )
+        self.assertEqual(float_four.GetValue(), "3.1415925")
 
         float_eight = frame.FindVariable("float_eight")
         self.assertSuccess(float_eight.GetError(), "Failed to fetch float_eight")
         self.assertEqual(float_eight.GetTypeName(), "REAL(KIND=8)")
         self.assertEqual(float_eight.GetByteSize(), 8)
-        self.assertTrue(
-            float_eight.GetValue().startswith("2.718"), "float_eight value is correct"
-        )
+        self.assertEqual(float_eight.GetValue(), "2.7182818284590451")
