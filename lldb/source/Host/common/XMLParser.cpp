@@ -187,14 +187,12 @@ llvm::Error Parser::Decode(llvm::StringRef input) {
       return MakeError("invalid UTF-16 input");
     bool big_endian = input[0] == '\xFE';
     std::vector<llvm::UTF16> units;
-    for (size_t i = 2; i < input.size(); i += 2) {
+    for (size_t i = 0; i < input.size(); i += 2) {
       uint8_t first = input[i], second = input[i + 1];
       units.push_back(big_endian ? (first << 8 | second)
                                  : (second << 8 | first));
     }
-    if ((!units.empty() &&
-         (units.front() == 0xFEFF || units.front() == 0xFFFE)) ||
-        !llvm::convertUTF16ToUTF8String(units, m_utf8))
+    if (!llvm::convertUTF16ToUTF8String(units, m_utf8))
       return MakeError("invalid UTF-16 input");
     input = m_utf8;
     m_utf16 = true;
@@ -302,10 +300,12 @@ llvm::Error Parser::ParseXMLDecl() {
           return llvm::isAlnum(c) || c == '.' || c == '_' || c == '-';
         }))
       return MakeError("invalid encoding name");
-    bool matches = m_utf16 ? encoding.equals_insensitive("UTF-16")
-                           : encoding.equals_insensitive("UTF-8");
-    if (!matches)
+    bool utf16 = encoding.equals_insensitive("UTF-16");
+    if (!utf16 && !encoding.equals_insensitive("UTF-8"))
       return MakeError("unsupported encoding '" + encoding + "'");
+    if (utf16 != m_utf16)
+      return MakeError("encoding '" + encoding +
+                       "' does not match the encoding of the document");
   }
 
   found = ParseDeclAttribute("standalone", standalone);

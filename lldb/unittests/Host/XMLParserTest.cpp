@@ -103,6 +103,18 @@ TEST(XMLParserTest, UTF16) {
                        llvm::HasValue("<r>\xC3\xA9</r>"));
   EXPECT_THAT_EXPECTED(ParseToString("\xFF\xFE\xFF\xFE" + utf16le.substr(2)),
                        llvm::Failed());
+  EXPECT_THAT_EXPECTED(ParseToString("\xFF\xFE\xFE\xFF" + utf16le.substr(2)),
+                       llvm::Failed());
+  std::string utf8_decl = "\xFF\xFE";
+  for (char c : llvm::StringRef("<?xml version='1.0' encoding='UTF-8'?><r/>"))
+    utf8_decl += {c, '\0'};
+  EXPECT_THAT_EXPECTED(
+      ParseToString(utf8_decl),
+      llvm::FailedWithMessage("line 1: encoding 'UTF-8' does not match the "
+                              "encoding of the document"));
+  EXPECT_THAT_EXPECTED(
+      ParseToString("<?xml version='1.0' encoding='ISO-8859-1'?><r/>"),
+      llvm::FailedWithMessage("line 1: unsupported encoding 'ISO-8859-1'"));
 }
 
 TEST(XMLParserTest, DeepNesting) {
