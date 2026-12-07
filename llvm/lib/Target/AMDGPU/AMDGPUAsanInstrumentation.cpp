@@ -7,7 +7,6 @@
 //===-------------------------------------------------------------===//
 
 #include "AMDGPUAsanInstrumentation.h"
-#include "AMDGPUInstrInfo.h"
 
 #define DEBUG_TYPE "amdgpu-asan-instrumentation"
 
@@ -322,19 +321,6 @@ void getInterestingMemoryOperands(
       break;
     }
     default:
-      if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
-              AMDGPU::lookupBufferIntrinsic(CI->getIntrinsicID());
-          BufInfo && (BufInfo->Kind == AMDGPU::BufferKindLoad ||
-                      BufInfo->Kind == AMDGPU::BufferKindSLoad ||
-                      BufInfo->Kind == AMDGPU::BufferKindStore)) {
-        unsigned PtrOpNo = BufInfo->RsrcArg;
-        bool IsWrite = BufInfo->Kind == AMDGPU::BufferKindStore;
-        Value *Ptr = CI->getArgOperand(PtrOpNo);
-        Type *Ty = IsWrite ? Ptr->getType() : CI->getType();
-        MaybeAlign Alignment = Ptr->getPointerAlignment(DL);
-        Interesting.emplace_back(I, PtrOpNo, IsWrite, Ty, Alignment);
-        break;
-      }
       for (unsigned ArgNo = 0; ArgNo < CI->arg_size(); ArgNo++) {
         if (Type *Ty = CI->getParamByRefType(ArgNo)) {
           Interesting.emplace_back(I, ArgNo, false, Ty, Align(1));

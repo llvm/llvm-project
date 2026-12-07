@@ -38,6 +38,7 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 
   const HexagonSubtarget &ST;
   const HexagonTargetLowering &TLI;
+  CodeGenOptLevel OptLevel;
   // Set when the function is annotated `hexagon_hmx`, meaning it is intended
   // to run on a thread dedicated to HMX work. See areInlineCompatible for why
   // HVX must be kept out of such a function.
@@ -57,12 +58,13 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 public:
   explicit HexagonTTIImpl(const HexagonTargetMachine *TM, const Function &F)
       : BaseT(TM, F.getDataLayout()), ST(*TM->getSubtargetImpl(F)),
-        TLI(*ST.getTargetLowering()), IsHMX(F.hasFnAttribute("hexagon_hmx")) {}
+        TLI(*ST.getTargetLowering()), OptLevel(TM->getOptLevel()),
+        IsHMX(F.hasFnAttribute("hexagon_hmx")) {}
 
   /// \name Scalar TTI Implementations
   /// @{
 
-  // The Hexagon target can unroll loops with run-time trip counts.
+  // Partial unrolling is enabled only at -O3. Runtime unrolling is disabled.
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
                                TTI::UnrollingPreferences &UP,
                                OptimizationRemarkEmitter *ORE) const override;

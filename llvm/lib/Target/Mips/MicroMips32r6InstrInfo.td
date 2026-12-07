@@ -1770,3 +1770,15 @@ def : MipsPat<(brcond (i32 (setule GPR32:$lhs, GPR32:$rhs)), bb:$dst),
 
 def : MipsPat<(brcond GPR32:$cond, bb:$dst),
               (BNEZC_MMR6 GPR32:$cond, bb:$dst)>, ISA_MICROMIPS32R6;
+
+// llvm.is_fpclass operations.
+def : MipsPat<(is_fpclass f32:$lhs, i32:$imm),
+              (SLTu_MM R0, (ANDI_MMR6 (MFC1_MMR6 (CLASS_S_MMR6 f32:$lhs)),
+                                      (to_fclass_mask imm:$imm)))>,
+      ISA_MICROMIPS32R6;
+def : MipsPat<(is_fpclass f64:$lhs, i32:$imm),
+              (SLTu_MM R0, (ANDI_MMR6 (MFC1_MMR6 (EXTRACT_SUBREG
+                                                  (CLASS_D_MMR6 f64:$lhs),
+                                                  sub_lo)),
+                                      (to_fclass_mask imm:$imm)))>,
+      ISA_MICROMIPS32R6;

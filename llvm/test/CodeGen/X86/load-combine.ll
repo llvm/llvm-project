@@ -467,19 +467,19 @@ define i32 @load_i32_by_i8_bswap_store_in_between(ptr %arg, ptr %arg1) nounwind 
 ; X86-LABEL: load_i32_by_i8_bswap_store_in_between:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl 12(%esp), %ecx
-; X86-NEXT:    movl 8(%esp), %eax
-; X86-NEXT:    movzbl (%eax), %edx
+; X86-NEXT:    movl 12(%esp), %eax
+; X86-NEXT:    movl 8(%esp), %ecx
+; X86-NEXT:    movzbl (%ecx), %edx
 ; X86-NEXT:    shll $24, %edx
-; X86-NEXT:    movzbl 1(%eax), %esi
-; X86-NEXT:    movl $0, (%ecx)
+; X86-NEXT:    movzbl 1(%ecx), %esi
+; X86-NEXT:    movl $0, (%eax)
 ; X86-NEXT:    shll $16, %esi
 ; X86-NEXT:    orl %edx, %esi
-; X86-NEXT:    movzbl 2(%eax), %ecx
-; X86-NEXT:    shll $8, %ecx
-; X86-NEXT:    orl %esi, %ecx
-; X86-NEXT:    movzbl 3(%eax), %eax
-; X86-NEXT:    orl %ecx, %eax
+; X86-NEXT:    movzbl 2(%ecx), %edx
+; X86-NEXT:    shll $8, %edx
+; X86-NEXT:    orl %esi, %edx
+; X86-NEXT:    movzbl 3(%ecx), %eax
+; X86-NEXT:    orl %edx, %eax
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    retl
 ;
@@ -1186,9 +1186,9 @@ define i32 @zext_load_i32_by_i8_bswap(ptr %arg) nounwind {
 ;
 ; X86-MOVBE-LABEL: zext_load_i32_by_i8_bswap:
 ; X86-MOVBE:       # %bb.0:
-; X86-MOVBE-NEXT:    movl 4(%esp), %eax
-; X86-MOVBE-NEXT:    movbew (%eax), %ax
-; X86-MOVBE-NEXT:    movzwl %ax, %eax
+; X86-MOVBE-NEXT:    movl 4(%esp), %ecx
+; X86-MOVBE-NEXT:    xorl %eax, %eax
+; X86-MOVBE-NEXT:    movbew (%ecx), %ax
 ; X86-MOVBE-NEXT:    retl
 ;
 ; X64-BSWAP-LABEL: zext_load_i32_by_i8_bswap:
@@ -1200,8 +1200,8 @@ define i32 @zext_load_i32_by_i8_bswap(ptr %arg) nounwind {
 ;
 ; X64-MOVBE-LABEL: zext_load_i32_by_i8_bswap:
 ; X64-MOVBE:       # %bb.0:
+; X64-MOVBE-NEXT:    xorl %eax, %eax
 ; X64-MOVBE-NEXT:    movbew (%rdi), %ax
-; X64-MOVBE-NEXT:    movzwl %ax, %eax
 ; X64-MOVBE-NEXT:    retq
   %tmp1 = getelementptr inbounds i8, ptr %arg, i32 1
   %tmp2 = load i8, ptr %tmp1, align 1
