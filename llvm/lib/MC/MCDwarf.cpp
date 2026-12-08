@@ -1949,6 +1949,8 @@ const MCSymbol &FrameEmitterImpl::EmitCIE(const MCDwarfFrameInfo &Frame) {
     if (Frame.IsNonHintPAuthFrame)
       Augmentation += "N";
     Streamer.emitBytes(Augmentation);
+  } else if (Frame.IsSignalFrame) {
+    Streamer.emitInt8('S');
   }
   Streamer.emitInt8(0);
 
@@ -2129,8 +2131,8 @@ struct CIEKey {
   bool operator<(const CIEKey &Other) const {
     assert(IsEH == Other.IsEH);
     if (!IsEH)
-      return std::make_tuple(RAReg, IsSimple) <
-             std::make_tuple(Other.RAReg, Other.IsSimple);
+      return std::make_tuple(RAReg, IsSimple, IsSignalFrame) <
+             std::make_tuple(Other.RAReg, Other.IsSimple, Other.IsSignalFrame);
 
     return std::make_tuple(PersonalityName(), PersonalityEncoding, LsdaEncoding,
                            IsSignalFrame, IsSimple, RAReg, IsBKeyFrame,
@@ -2144,7 +2146,8 @@ struct CIEKey {
   bool operator==(const CIEKey &Other) const {
     assert(IsEH == Other.IsEH);
     if (!IsEH)
-      return RAReg == Other.RAReg && IsSimple == Other.IsSimple;
+      return RAReg == Other.RAReg && IsSimple == Other.IsSimple &&
+             IsSignalFrame == Other.IsSignalFrame;
 
     return Personality == Other.Personality &&
            PersonalityEncoding == Other.PersonalityEncoding &&
@@ -2215,15 +2218,16 @@ void MCDwarfFrameEmitter::emit(MCObjectStreamer &Streamer, bool IsEH) {
   // This isn't technically necessary according to the DWARF standard,
   // but the Android libunwindstack rejects eh_frame sections where
   // an FDE refers to a CIE other than the closest previous CIE.
-  std::vector<MCDwarfFrameInfo> FrameArrayX(FrameArray.begin(), FrameArray.end());
-  llvm::stable_sort(FrameArrayX, [IsEH](const MCDwarfFrameInfo &X,
-                                        const MCDwarfFrameInfo &Y) {
-    return CIEKey(X, IsEH) < CIEKey(Y, IsEH);
-  });
+  SmallVector<const MCDwarfFrameInfo *, 0> Frames(
+      llvm::make_pointer_range(FrameArray));
+  llvm::stable_sort(
+      Frames, [IsEH](const MCDwarfFrameInfo *X, const MCDwarfFrameInfo *Y) {
+        return CIEKey(*X, IsEH) < CIEKey(*Y, IsEH);
+      });
   CIEKey LastKey;
   const MCSymbol *LastCIEStart = nullptr;
-  for (auto I = FrameArrayX.begin(), E = FrameArrayX.end(); I != E;) {
-    const MCDwarfFrameInfo &Frame = *I;
+  for (auto I = Frames.begin(), E = Frames.end(); I != E;) {
+    const MCDwarfFrameInfo &Frame = **I;
     ++I;
     if (CanOmitDwarf && Frame.CompactUnwindEncoding !=
           MOFI->getCompactUnwindDwarfEHFrameOnly() && IsEH)
