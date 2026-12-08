@@ -250,7 +250,7 @@ public:
   enable_if_property_t<Property, Property> get_property() const {
     throw sycl::exception(
         sycl::make_error_code(sycl::errc::invalid),
-        "a local accessor doesn't have the requested property");
+        "local accessors don't support any properties");
   }
 
   // The following functions may only be called from within a command.
