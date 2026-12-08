@@ -17,7 +17,6 @@
 #include "PPCSubtarget.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
 #include "llvm/IR/DataLayout.h"
-#include "llvm/Passes/PassBuilder.h"
 #include "llvm/Target/LastSubtargetCache.h"
 #include <optional>
 

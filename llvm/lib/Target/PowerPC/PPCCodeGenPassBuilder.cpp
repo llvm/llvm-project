@@ -222,7 +222,7 @@ void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
     // TODO(XFabian): Add PPCTLSDynamicCallPass
   }
   if (getTM().getCLOpts().extra_toc_reg_deps) {
-    // TODO(XFabian): Add PPCTOCRegDepsPass
+    addMachineFunctionPass(PPCTOCRegDepsPass(), PMW);
   }
 }
 
