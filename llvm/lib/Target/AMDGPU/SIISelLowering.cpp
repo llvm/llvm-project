@@ -9459,14 +9459,19 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
     Register Reg = cast<RegisterSDNode>(N->getOperand(1))->getReg();
     SDValue SrcVal = N->getOperand(2);
 
-    // This lowering may run again on the same node, so it must recognize its
-    // own output. A readfirstlane wider than 32 bits is legalized to a
-    // BUILD_VECTOR of 32-bit readfirstlanes, bitcast back to the original type
-    // if needed.
+    // A value wider than 32 bits is known to be in SGPRs if all of its pieces
+    // are. This lowering may run again on the same node, so it must recognize
+    // its own output: a wide readfirstlane is legalized to a BUILD_VECTOR of
+    // 32-bit readfirstlanes, bitcast back to the original type if needed. A
+    // 64-bit inreg argument is a BUILD_PAIR of live-in vregs, or a
+    // CONCAT_VECTORS of them for a vector of 16-bit elements.
     SDValue Src = peekThroughBitcasts(SrcVal);
-    bool IsKnownSGPR = Src.getOpcode() == ISD::BUILD_VECTOR
-                           ? all_of(Src->op_values(), IsKnownSGPRValue)
-                           : IsKnownSGPRValue(Src);
+    unsigned SrcOpc = Src.getOpcode();
+    bool IsAggregate = SrcOpc == ISD::BUILD_VECTOR ||
+                       SrcOpc == ISD::BUILD_PAIR ||
+                       SrcOpc == ISD::CONCAT_VECTORS;
+    bool IsKnownSGPR = IsAggregate ? all_of(Src->op_values(), IsKnownSGPRValue)
+                                   : IsKnownSGPRValue(Src);
 
     if (SGPRInputRegs.count(Reg) && !IsKnownSGPR) {
       SDValue ReadFirstLaneID =
