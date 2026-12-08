@@ -2076,4 +2076,20 @@ OpenACCReducibleLogicalModel::getAtomicRMWKind(
   }
 }
 
+std::optional<mlir::acc::ReductionOperator>
+OpenACCReducibleLogicalModel::getReductionOperator(mlir::Type type,
+                                                   mlir::Operation *op) const {
+  return llvm::TypeSwitch<mlir::Operation *,
+                          std::optional<mlir::acc::ReductionOperator>>(op)
+      .Case<fir::LogicalAndOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccLand; })
+      .Case<fir::LogicalOrOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccLor; })
+      .Case<fir::EqvOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccEqv; })
+      .Case<fir::NeqvOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccNeqv; })
+      .Default([](mlir::Operation *) { return std::nullopt; });
+}
+
 } // namespace fir::acc
