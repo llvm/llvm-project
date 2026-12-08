@@ -560,8 +560,10 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
           Inst.getParent() == &Inst.getFunction()->getEntryBlock())
         return Samples->getHeadSamples() + 1;
     }
-    // Ignore the suspend switch because its source line records the co_await
-    // count, not the suspend count.
+    // Ignore the suspend switch. It carries the source line of the co_await, so
+    // any samples at its location can come from other code on that line (such
+    // as await_ready), not from actual suspends. The block weight comes from
+    // llvm.coro.suspend instead.
     if (const auto *SW = dyn_cast<SwitchInst>(&Inst)) {
       if (const auto *CSI = dyn_cast<IntrinsicInst>(SW->getCondition()))
         if (CSI->getIntrinsicID() == Intrinsic::coro_suspend)
@@ -617,6 +619,7 @@ SampleProfileLoader::lookupCoroCloneSamples(const Function &F,
 }
 
 FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
+  assert(F.isPresplitCoroutine() && !F.isDeclaration());
   CoroRampSamples = lookupCoroCloneSamples(F, "");
   CoroResumeSamples =
       lookupCoroCloneSamples(F, FunctionSamples::CoroResumeSuffix);
@@ -642,39 +645,40 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
     Merged.setFunction(CoroResumeSamples->getFunction());
   }
 
-  if (CoroResumeSamples) {
-    for (const auto &[Loc, Rec] : CoroResumeSamples->getBodySamples()) {
-      // Skip the record at (0, 0). This record counts the switch that
-      // CoroSplit adds at the entry of .resume to select the resume point. The
-      // pre-split function does not have this switch. If the merged profile
-      // keeps this record, the entry block and the initial suspend point get
-      // the number of resumes, not the number of calls.
-      if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
-        continue;
-      // Skip a record that has 0 samples and no call targets. .resume has a
-      // copy of the code after each suspend point. If the coroutine never
-      // suspends at a point, the copy of the code after it gets 0 samples. The
-      // pre-split function also runs this code when co_await does not suspend.
-      // If the merged profile keeps the record, this code becomes Known-Zero.
-      if (Rec.getSamples() == 0 && Rec.getCallTargetSum() == 0)
-        continue;
-      if (Rec.getSamples() > 0)
-        Merged.addBodySamples(Loc.LineOffset, Loc.Discriminator,
-                              Rec.getSamples());
-      for (const auto &[Target, Count] : Rec.getCallTargets()) {
-        if (Count > 0)
-          Merged.addCalledTargetSamples(Loc.LineOffset, Loc.Discriminator,
-                                        Target, Count);
-      }
-    }
-
-    Merged.updateTotalSamples();
-  }
-
   // Return the merged profile. The caller sets Samples to it. Set
   // IsAdaptingPresplitCoro so that getInstWeight applies the coroutine rules
   // to this function.
   IsAdaptingPresplitCoro = true;
+
+  if (!CoroResumeSamples)
+    return &Merged;
+
+  for (const auto &[Loc, Rec] : CoroResumeSamples->getBodySamples()) {
+    // Skip the record at (0, 0). This record counts the switch that
+    // CoroSplit adds at the entry of .resume to select the resume point. The
+    // pre-split function does not have this switch. If the merged profile
+    // keeps this record, the entry block and the initial suspend point get
+    // the number of resumes, not the number of calls.
+    if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
+      continue;
+    // Skip a record that has 0 samples and no call targets. .resume has a
+    // copy of the code after each suspend point. If the coroutine never
+    // suspends at a point, the copy of the code after it gets 0 samples. The
+    // pre-split function also runs this code when co_await does not suspend.
+    // If the merged profile keeps the record, this code becomes Known-Zero.
+    if (Rec.getSamples() == 0 && Rec.getCallTargetSum() == 0)
+      continue;
+    if (Rec.getSamples() > 0)
+      Merged.addBodySamples(Loc.LineOffset, Loc.Discriminator,
+                            Rec.getSamples());
+    for (const auto &[Target, Count] : Rec.getCallTargets()) {
+      if (Count > 0)
+        Merged.addCalledTargetSamples(Loc.LineOffset, Loc.Discriminator, Target,
+                                      Count);
+    }
+  }
+
+  Merged.updateTotalSamples();
   return &Merged;
 }
 

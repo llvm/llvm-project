@@ -1145,17 +1145,6 @@ bool SampleProfileReaderExtBinaryBase::collectFuncsFromModule() {
     if (F.isPresplitCoroutine())
       FuncsToUse.insert(
           Saver.save(CanonName + FunctionSamples::CoroResumeSuffix));
-    // Await-suspend wrappers have ".__uniq.<hash_id>" in the middle of their
-    // name but this unique hash id is not used in the sample PGO profile.
-    size_t MarkerPos =
-        F.getName().find(FunctionSamples::CoroAwaitSuspendWrapperMarker);
-    if (MarkerPos != StringRef::npos) {
-      StringRef Prefix = F.getName().substr(0, MarkerPos);
-      StringRef CanonPrefix = FunctionSamples::getCanonicalFnName(Prefix);
-      if (CanonPrefix != Prefix)
-        FuncsToUse.insert(
-            Saver.save(CanonPrefix + F.getName().substr(MarkerPos)));
-    }
   }
   return true;
 }
