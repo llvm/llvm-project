@@ -235,3 +235,37 @@ while.cond.i..exit_crit_edge.us: ; preds = %for.cond.i.preheader.us
 exit78:                      ; preds = %while.cond.i..exit_crit_edge.us, %for.body.lr.ph, %entry
   ret void
 }
+
+define void @copy_vectors(ptr %src, ptr %dst, i64 %limit) {
+; CHECK-LABEL: copy_vectors:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    mov x8, xzr
+; CHECK-NEXT:  .LBB1_1: // %loop
+; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    ldr z0, [x0]
+; CHECK-NEXT:    incb x8
+; CHECK-NEXT:    incb x0
+; CHECK-NEXT:    str z0, [x1]
+; CHECK-NEXT:    incb x1
+; CHECK-NEXT:    cmp x8, x2
+; CHECK-NEXT:    b.lo .LBB1_1
+; CHECK-NEXT:  // %bb.2: // %exit
+; CHECK-NEXT:    ret
+entry:
+  %vscale = call i64 @llvm.vscale.i64()
+  %step = shl i64 %vscale, 4
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %src.addr = getelementptr i8, ptr %src, i64 %i
+  %v = load <vscale x 2 x i64>, ptr %src.addr, align 8
+  %dst.addr = getelementptr i8, ptr %dst, i64 %i
+  store <vscale x 2 x i64> %v, ptr %dst.addr, align 8
+  %next = add i64 %i, %step
+  %more = icmp ult i64 %next, %limit
+  br i1 %more, label %loop, label %exit
+
+exit:
+  ret void
+}
