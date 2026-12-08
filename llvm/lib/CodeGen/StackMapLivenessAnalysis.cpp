@@ -12,12 +12,16 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/StackMapLivenessAnalysis.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/CommandLine.h"
@@ -38,98 +42,59 @@ STATISTIC(NumBBsVisited,          "Number of basic blocks visited");
 STATISTIC(NumBBsHaveNoStackmap,   "Number of basic blocks with no stackmap");
 STATISTIC(NumStackMaps,           "Number of StackMaps visited");
 
-namespace {
-/// This pass calculates the liveness information for each basic block in
-/// a function and attaches the register live-out information to a patchpoint
-/// intrinsic if present.
-///
-/// This pass can be disabled via the -enable-patchpoint-liveness=false flag.
-/// The pass skips functions that don't have any patchpoint intrinsics. The
-/// information provided by this pass is optional and not required by the
-/// aformentioned intrinsic to function.
-class StackMapLiveness : public MachineFunctionPass {
-  const TargetRegisterInfo *TRI = nullptr;
-  LivePhysRegs LiveRegs;
-
-public:
-  static char ID;
-
-  /// Default construct and initialize the pass.
-  StackMapLiveness();
-
-  /// Tell the pass manager which passes we depend on and what
-  /// information we preserve.
-  void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-  MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().setNoVRegs();
-  }
-
-  /// Calculate the liveness information for the given machine function.
-  bool runOnMachineFunction(MachineFunction &MF) override;
-
-private:
-  /// Performs the actual liveness calculation for the function.
-  bool calculateLiveness(MachineFunction &MF);
-
-  /// Add the current register live set to the instruction.
-  void addLiveOutSetToMI(MachineFunction &MF, MachineInstr &MI);
-
-  /// Create a register mask and initialize it with the registers from
-  /// the register live set.
-  uint32_t *createRegisterMask(MachineFunction &MF) const;
-};
-} // namespace
-
-char StackMapLiveness::ID = 0;
-char &llvm::StackMapLivenessID = StackMapLiveness::ID;
-INITIALIZE_PASS(StackMapLiveness, "stackmap-liveness",
-                "StackMap Liveness Analysis", false, false)
-
-/// Default construct and initialize the pass.
-StackMapLiveness::StackMapLiveness() : MachineFunctionPass(ID) {}
-
-/// Tell the pass manager which passes we depend on and what information we
-/// preserve.
-void StackMapLiveness::getAnalysisUsage(AnalysisUsage &AU) const {
-  // We preserve all information.
-  AU.setPreservesAll();
-  AU.setPreservesCFG();
-  MachineFunctionPass::getAnalysisUsage(AU);
+/// Registers without a DWARF number in their super-register chain
+/// (e.g. MXCSR/FPCR/FPC) return false.
+static bool hasDwarfRegNum(MCRegister Reg, const TargetRegisterInfo *TRI) {
+  for (MCPhysReg SR : TRI->superregs_inclusive(Reg))
+    if (TRI->getDwarfRegNum(SR, /*isEH=*/false) >= 0)
+      return true;
+  return false;
 }
 
-/// Calculate the liveness information for the given machine function.
-bool StackMapLiveness::runOnMachineFunction(MachineFunction &MF) {
-  if (!EnablePatchPointLiveness)
-    return false;
+/// Create a register mask and initialize it with the registers from the
+/// register live set.
+static uint32_t *createRegisterMask(MachineFunction &MF,
+                                    const TargetRegisterInfo *TRI,
+                                    const LivePhysRegs &LiveRegs) {
+  // The mask is owned and cleaned up by the Machine Function.
+  uint32_t *Mask = MF.allocateRegMask();
+  for (auto Reg : LiveRegs)
+    if (hasDwarfRegNum(Reg, TRI))
+      Mask[Reg / 32] |= 1U << (Reg % 32);
 
-  TRI = MF.getSubtarget().getRegisterInfo();
-  ++NumStackMapFuncVisited;
+  // Give the target a chance to adjust the mask.
+  TRI->adjustStackMapLiveOutMask(Mask);
 
-  // Skip this function if there are no patchpoints to process.
-  if (!MF.getFrameInfo().hasPatchPoint()) {
-    ++NumStackMapFuncSkipped;
-    return false;
-  }
-  return calculateLiveness(MF);
+  return Mask;
+}
+
+/// Add the current register live set to the instruction.
+static void addLiveOutSetToMI(MachineFunction &MF, MachineInstr &MI,
+                              const TargetRegisterInfo *TRI,
+                              const LivePhysRegs &LiveRegs) {
+  uint32_t *Mask = createRegisterMask(MF, TRI, LiveRegs);
+  MachineOperand MO = MachineOperand::CreateRegLiveOut(Mask);
+  MI.addOperand(MF, MO);
 }
 
 /// Performs the actual liveness calculation for the function.
-bool StackMapLiveness::calculateLiveness(MachineFunction &MF) {
+static bool calculateLiveness(MachineFunction &MF,
+                              const TargetRegisterInfo *TRI) {
   LLVM_DEBUG(dbgs() << "********** COMPUTING STACKMAP LIVENESS: "
                     << MF.getName() << " **********\n");
   bool HasChanged = false;
   // For all basic blocks in the function.
+  LivePhysRegs LiveRegs(*TRI);
   for (auto &MBB : MF) {
     LLVM_DEBUG(dbgs() << "****** BB " << MBB.getName() << " ******\n");
-    LiveRegs.init(*TRI);
+    LiveRegs.clear();
     LiveRegs.addLiveOuts(MBB);
     bool HasStackMap = false;
     // Reverse iterate over all instructions and add the current live register
     // set to an instruction if we encounter a patchpoint instruction.
     for (MachineInstr &MI : llvm::reverse(MBB)) {
       if (MI.getOpcode() == TargetOpcode::PATCHPOINT) {
-        addLiveOutSetToMI(MF, MI);
+        addLiveOutSetToMI(MF, MI, TRI, LiveRegs);
         HasChanged = true;
         HasStackMap = true;
         ++NumStackMaps;
@@ -144,34 +109,71 @@ bool StackMapLiveness::calculateLiveness(MachineFunction &MF) {
   return HasChanged;
 }
 
-/// Add the current register live set to the instruction.
-void StackMapLiveness::addLiveOutSetToMI(MachineFunction &MF,
-                                         MachineInstr &MI) {
-  uint32_t *Mask = createRegisterMask(MF);
-  MachineOperand MO = MachineOperand::CreateRegLiveOut(Mask);
-  MI.addOperand(MF, MO);
+/// Calculate the liveness information for the given machine function.
+static bool runStackMapLiveness(MachineFunction &MF) {
+  if (!EnablePatchPointLiveness)
+    return false;
+
+  auto *TRI = MF.getSubtarget().getRegisterInfo();
+  ++NumStackMapFuncVisited;
+
+  // Skip this function if there are no patchpoints to process.
+  if (!MF.getFrameInfo().hasPatchPoint()) {
+    ++NumStackMapFuncSkipped;
+    return false;
+  }
+  return calculateLiveness(MF, TRI);
 }
 
-/// Registers without a DWARF number in their super-register chain
-/// (e.g. MXCSR/FPCR/FPC) return false.
-static bool hasDwarfRegNum(MCRegister Reg, const TargetRegisterInfo *TRI) {
-  for (MCPhysReg SR : TRI->superregs_inclusive(Reg))
-    if (TRI->getDwarfRegNum(SR, /*isEH=*/false) >= 0)
-      return true;
-  return false;
+namespace {
+/// This pass calculates the liveness information for each basic block in
+/// a function and attaches the register live-out information to a patchpoint
+/// intrinsic if present.
+///
+/// This pass can be disabled via the -enable-patchpoint-liveness=false flag.
+/// The pass skips functions that don't have any patchpoint intrinsics. The
+/// information provided by this pass is optional and not required by the
+/// aformentioned intrinsic to function.
+
+class StackMapLivenessLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  /// Default construct and initialize the pass.
+  StackMapLivenessLegacy() : MachineFunctionPass(ID) {}
+
+  /// Tell the pass manager which passes we depend on and what
+  /// information we preserve.
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+};
+} // end anonymous namespace
+
+PreservedAnalyses
+StackMapLivenessPass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  if (!runStackMapLiveness(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
 
-/// Create a register mask and initialize it with the registers from the
-/// register live set.
-uint32_t *StackMapLiveness::createRegisterMask(MachineFunction &MF) const {
-  // The mask is owned and cleaned up by the Machine Function.
-  uint32_t *Mask = MF.allocateRegMask();
-  for (auto Reg : LiveRegs)
-    if (hasDwarfRegNum(Reg, TRI))
-      Mask[Reg / 32] |= 1U << (Reg % 32);
+char StackMapLivenessLegacy::ID = 0;
+char &llvm::StackMapLivenessID = StackMapLivenessLegacy::ID;
 
-  // Give the target a chance to adjust the mask.
-  TRI->adjustStackMapLiveOutMask(Mask);
+INITIALIZE_PASS(StackMapLivenessLegacy, "stackmap-liveness",
+                "StackMap Liveness Analysis", false, false)
 
-  return Mask;
+bool StackMapLivenessLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return runStackMapLiveness(MF);
 }
