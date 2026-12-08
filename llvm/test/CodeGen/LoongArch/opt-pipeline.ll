@@ -190,6 +190,7 @@
 ; LAXX-NEXT:       Insert XRay ops
 ; LAXX-NEXT:       Implement the 'patchable-function' attribute
 ; O2-NEXT:         Machine Copy Propagation Pass
+; O2-NEXT:         LoongArch Late Branch Optimisation Pass
 ; O2-NEXT:         LoongArch Post-RA Fold Load Offset Pass
 ; LAXX-NEXT:       Branch relaxation pass
 ; LAXX-NEXT:       Contiguously Lay Out Funclets
