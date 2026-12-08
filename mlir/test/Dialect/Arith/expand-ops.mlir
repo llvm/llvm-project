@@ -594,9 +594,47 @@ func.func @extf_vector_f8E8M0FNU_to_bf16(%arg0 : vector<4xf8E8M0FNU>) -> vector<
     return %0 : vector<4xbf16>
 }
 
-// CHECK-LABEL: @extf_vector_f8E8M0FNU_to_bf16
-// CHECK-NOT: arith.extf
-// CHECK: return
+// CHECK-LABEL: func.func @extf_vector_f8E8M0FNU_to_bf16(
+// CHECK-SAME:      %[[ARG0:.+]]: vector<4xf8E8M0FNU>) -> vector<4xbf16>
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : vector<4xf8E8M0FNU> to vector<4xi8>
+// CHECK-NEXT:    %[[C23:.+]] = arith.constant dense<23> : vector<4xi32>
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : vector<4xi8> to vector<4xi32>
+// CHECK-NEXT:    %[[SHLI:.+]] = arith.shli %[[EXTUI]], %[[C23]] : vector<4xi32>
+// CHECK-NEXT:    %[[CF8MIN:.+]] = arith.constant dense<0> : vector<4xi8>
+// CHECK-NEXT:    %[[CF32MIN:.+]] = arith.constant dense<4194304> : vector<4xi32>
+// CHECK-NEXT:    %[[IS_MIN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8MIN]] : vector<4xi8>
+// CHECK-NEXT:    %[[SELECT_MIN:.+]] = arith.select %[[IS_MIN]], %[[CF32MIN]], %[[SHLI]] : vector<4xi1>, vector<4xi32>
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant dense<-1> : vector<4xi8>
+// CHECK-NEXT:    %[[CF32NAN:.+]] = arith.constant dense<2143289344> : vector<4xi32>
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : vector<4xi8>
+// CHECK-NEXT:    %[[SELECT_NAN:.+]] = arith.select %[[IS_NAN]], %[[CF32NAN]], %[[SELECT_MIN]] : vector<4xi1>, vector<4xi32>
+// CHECK-NEXT:    %[[C16:.+]] = arith.constant dense<16> : vector<4xi32>
+// CHECK-NEXT:    %[[HIGH:.+]] = arith.shrui %[[SELECT_NAN]], %[[C16]] : vector<4xi32>
+// CHECK-NEXT:    %[[BITS:.+]] = arith.trunci %[[HIGH]] : vector<4xi32> to vector<4xi16>
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[BITS]] : vector<4xi16> to vector<4xbf16>
+// CHECK-NEXT:    return %[[RESULT]] : vector<4xbf16>
+
+// -----
+
+func.func @extf_vector_f8E8M0FNU_to_f64(%arg0 : vector<4xf8E8M0FNU>) -> vector<4xf64> {
+    %0 = arith.extf %arg0 : vector<4xf8E8M0FNU> to vector<4xf64>
+    return %0 : vector<4xf64>
+}
+
+// CHECK-LABEL: func.func @extf_vector_f8E8M0FNU_to_f64(
+// CHECK-SAME:      %[[ARG0:.+]]: vector<4xf8E8M0FNU>) -> vector<4xf64>
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : vector<4xf8E8M0FNU> to vector<4xi8>
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : vector<4xi8> to vector<4xi64>
+// CHECK-NEXT:    %[[C896:.+]] = arith.constant dense<896> : vector<4xi64>
+// CHECK-NEXT:    %[[EXP:.+]] = arith.addi %[[EXTUI]], %[[C896]] : vector<4xi64>
+// CHECK-NEXT:    %[[C52:.+]] = arith.constant dense<52> : vector<4xi64>
+// CHECK-NEXT:    %[[BITS:.+]] = arith.shli %[[EXP]], %[[C52]] : vector<4xi64>
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant dense<-1> : vector<4xi8>
+// CHECK-NEXT:    %[[CF64NAN:.+]] = arith.constant dense<9221120237041090560> : vector<4xi64>
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : vector<4xi8>
+// CHECK-NEXT:    %[[SELECT:.+]] = arith.select %[[IS_NAN]], %[[CF64NAN]], %[[BITS]] : vector<4xi1>, vector<4xi64>
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[SELECT]] : vector<4xi64> to vector<4xf64>
+// CHECK-NEXT:    return %[[RESULT]] : vector<4xf64>
 
 // -----
 
