@@ -99,6 +99,11 @@ TEST_F(LlvmLibcSwprintfTest, StringConv) {
                                "isn't", 12, 10, "important. Ever.");
   EXPECT_STREQ_LEN(written, buff, L" beginning is   important.");
 
+  const char badstr[] = {'A', static_cast<char>(0xFF), 'A', '\0'};
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%s", badstr);
+  EXPECT_EQ(written, -1);
+  ASSERT_ERRNO_EQ(EILSEQ);
+
 #ifndef LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
   written = LIBC_NAMESPACE::swprintf(buff, N, L"%s", nullptr);
   EXPECT_STREQ_LEN(written, buff, L"(null)");
