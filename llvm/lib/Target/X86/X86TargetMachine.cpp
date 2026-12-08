@@ -208,20 +208,33 @@ X86TargetMachine::~X86TargetMachine() = default;
 
 const X86Subtarget *
 X86TargetMachine::getSubtargetImpl(const Function &F) const {
-  Attribute CPUAttr = F.getFnAttribute("target-cpu");
-  Attribute TuneAttr = F.getFnAttribute("tune-cpu");
-  Attribute FSAttr = F.getFnAttribute("target-features");
+  AttributeSet FnAttrs = F.getAttributes().getFnAttrs();
+  const Module *M = F.getParent();
+  if (const X86Subtarget *ST = LastSubtarget.lookup(FnAttrs, M))
+    return ST;
+
+  SubtargetAttrs Attrs;
+  Attrs.CPU = FnAttrs.getAttribute("target-cpu");
+  Attrs.TuneCPU = FnAttrs.getAttribute("tune-cpu");
+  Attrs.FS = FnAttrs.getAttribute("target-features");
+  Attrs.PreferVecWidth = FnAttrs.getAttribute("prefer-vector-width");
+  Attrs.MinLegalVecWidth = FnAttrs.getAttribute("min-legal-vector-width");
+  Attrs.SoftFloat = FnAttrs.getAttribute("use-soft-float");
+  Attrs.StackAlignOverride = M->getOverrideStackAlignment();
+
+  if (const X86Subtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
+    return ST;
 
   StringRef CPU =
-      CPUAttr.isValid() ? CPUAttr.getValueAsString() : (StringRef)TargetCPU;
+      Attrs.CPU.isValid() ? Attrs.CPU.getValueAsString() : (StringRef)TargetCPU;
   // "x86-64" is a default target setting for many front ends. In these cases,
   // they actually request for "generic" tuning unless the "tune-cpu" was
   // specified.
-  StringRef TuneCPU = TuneAttr.isValid() ? TuneAttr.getValueAsString()
-                      : CPU == "x86-64"  ? "generic"
-                                         : (StringRef)CPU;
+  StringRef TuneCPU = Attrs.TuneCPU.isValid() ? Attrs.TuneCPU.getValueAsString()
+                      : CPU == "x86-64"       ? "generic"
+                                              : (StringRef)CPU;
   StringRef FS =
-      FSAttr.isValid() ? FSAttr.getValueAsString() : (StringRef)TargetFS;
+      Attrs.FS.isValid() ? Attrs.FS.getValueAsString() : (StringRef)TargetFS;
 
   SmallString<512> Key;
   // The additions here are ordered so that the definitely short strings are
@@ -231,9 +244,8 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
 
   // Extract prefer-vector-width attribute.
   unsigned PreferVectorWidthOverride = 0;
-  Attribute PreferVecWidthAttr = F.getFnAttribute("prefer-vector-width");
-  if (PreferVecWidthAttr.isValid()) {
-    StringRef Val = PreferVecWidthAttr.getValueAsString();
+  if (Attrs.PreferVecWidth.isValid()) {
+    StringRef Val = Attrs.PreferVecWidth.getValueAsString();
     unsigned Width;
     if (!Val.getAsInteger(0, Width)) {
       Key += 'p';
@@ -244,9 +256,8 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
 
   // Extract min-legal-vector-width attribute.
   unsigned RequiredVectorWidth = UINT32_MAX;
-  Attribute MinLegalVecWidthAttr = F.getFnAttribute("min-legal-vector-width");
-  if (MinLegalVecWidthAttr.isValid()) {
-    StringRef Val = MinLegalVecWidthAttr.getValueAsString();
+  if (Attrs.MinLegalVecWidth.isValid()) {
+    StringRef Val = Attrs.MinLegalVecWidth.getValueAsString();
     unsigned Width;
     if (!Val.getAsInteger(0, Width)) {
       Key += 'm';
@@ -254,6 +265,9 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
       RequiredVectorWidth = Width;
     }
   }
+
+  if (Attrs.StackAlignOverride)
+    raw_svector_ostream(Key) << 's' << Attrs.StackAlignOverride;
 
   // Add CPU to the Key.
   Key += CPU;
@@ -269,7 +283,7 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
   // function before we can generate a subtarget. We also need to use
   // it as a key for the subtarget since that can be the only difference
   // between two functions.
-  bool SoftFloat = F.getFnAttribute("use-soft-float").getValueAsBool();
+  bool SoftFloat = Attrs.SoftFloat.getValueAsBool();
   // If the soft float attribute is set on the function turn on the soft float
   // subtarget feature.
   if (SoftFloat)
@@ -283,11 +297,12 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
 
   auto &I = SubtargetMap[Key];
   if (!I) {
-    I = std::make_unique<X86Subtarget>(
-        TargetTriple, CPU, TuneCPU, FS, *this,
-        MaybeAlign(F.getParent()->getOverrideStackAlignment()),
-        PreferVectorWidthOverride, RequiredVectorWidth);
+    I = std::make_unique<X86Subtarget>(TargetTriple, CPU, TuneCPU, FS, *this,
+                                       MaybeAlign(Attrs.StackAlignOverride),
+                                       PreferVectorWidthOverride,
+                                       RequiredVectorWidth);
   }
+  LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
 }
 
@@ -317,7 +332,10 @@ bool X86TargetMachine::isNoopAddrSpaceCast(const DataLayout &DL, unsigned SrcAS,
   return SrcAS < 256 && DestAS < 256;
 }
 
-void X86TargetMachine::reset() { SubtargetMap.clear(); }
+void X86TargetMachine::reset() {
+  SubtargetMap.clear();
+  LastSubtarget.clear();
+}
 
 ScheduleDAGInstrs *
 X86TargetMachine::createMachineScheduler(MachineSchedContext *C) const {
@@ -370,12 +388,12 @@ public:
   bool addPreISel() override;
   void addMachineSSAOptimization() override;
   void addPreRegAlloc() override;
-  bool addRegAssignAndRewriteFast() override;
+  void addRegAssignAndRewriteFast() override;
   void addPostRegAlloc() override;
   void addPreEmitPass() override;
   void addPreEmitPass2() override;
   void addPreSched2() override;
-  bool addRegAssignAndRewriteOptimized() override;
+  void addRegAssignAndRewriteOptimized() override;
 
   std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
 };
@@ -511,10 +529,9 @@ void X86PassConfig::addPreRegAlloc() {
     addPass(createX86FastPreTileConfigLegacyPass());
 }
 
-bool X86PassConfig::addRegAssignAndRewriteFast() {
-  bool ToReturn = TargetPassConfig::addRegAssignAndRewriteFast();
+void X86PassConfig::addRegAssignAndRewriteFast() {
+  TargetPassConfig::addRegAssignAndRewriteFast();
   addPass(createX86FastTileConfigLegacyPass());
-  return ToReturn;
 }
 
 void X86PassConfig::addMachineSSAOptimization() {
@@ -578,11 +595,6 @@ void X86PassConfig::addPreEmitPass2() {
   addPass(createX86IndirectThunksLegacyPass());
   addPass(createX86ReturnThunksLegacyPass());
 
-  // Insert extra int3 instructions after trailing call instructions to avoid
-  // issues in the unwinder.
-  if (TT.isOSWindows() && TT.isX86_64())
-    addPass(createX86AvoidTrailingCallLegacyPass());
-
   // Verify basic block incoming and outgoing cfa offset and register values and
   // correct CFA calculation rule where needed by inserting appropriate CFI
   // instructions. CFIInstrInserter self-skips targets that do not use DWARF
@@ -614,6 +626,11 @@ void X86PassConfig::addPreEmitPass2() {
              M->getFunction("objc_unsafeClaimAutoreleasedReturnValue")));
   }));
 
+  // Insert call padding after layout and bundle expansion, before the unwind
+  // passes inspect the final instructions.
+  if (TT.isOSWindowsOrUEFI() && TT.isX86_64())
+    addPass(createX86AvoidTrailingCallLegacyPass());
+
   // Analyzes and emits pseudos to support Win x64 Unwind V2. This pass must run
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
@@ -633,12 +650,12 @@ static bool onlyAllocateTileRegisters(const TargetRegisterInfo &TRI,
   return static_cast<const X86RegisterInfo &>(TRI).isTileRegisterClass(RC);
 }
 
-bool X86PassConfig::addRegAssignAndRewriteOptimized() {
+void X86PassConfig::addRegAssignAndRewriteOptimized() {
   // Don't support tile RA when RA is specified by command line "-regalloc".
   if (!isCustomizedRegAlloc() && getX86TargetMachine().getCLOpts().tile_ra) {
     // Allocate tile register first.
     addPass(createGreedyRegisterAllocator(onlyAllocateTileRegisters));
     addPass(createX86TileConfigLegacyPass());
   }
-  return TargetPassConfig::addRegAssignAndRewriteOptimized();
+  TargetPassConfig::addRegAssignAndRewriteOptimized();
 }

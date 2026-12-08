@@ -11,6 +11,7 @@
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPU_H
 
 #include "llvm/Analysis/CGSCCPassManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Pass.h"
@@ -107,6 +108,7 @@ FunctionPass *createSIAnnotateControlFlowLegacyPass();
 FunctionPass *createSILowerI1CopiesLegacyPass();
 FunctionPass *createSIShrinkInstructionsLegacyPass();
 FunctionPass *createSIMemoryLegalizerPass();
+FunctionPass *createSIInsertAsyncBarrierArriveWorkaroundPass();
 FunctionPass *createSIInsertWaitcntsPass();
 
 FunctionPass *createAMDGPUImageIntrinsicOptimizerPass(const TargetMachine *);
@@ -486,6 +488,13 @@ public:
                         MachineFunctionAnalysisManager &AM);
 };
 
+class SIInsertAsyncBarrierArriveWorkaroundPass
+    : public RequiredPassInfoMixin<SIInsertAsyncBarrierArriveWorkaroundPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
 class SIInsertWaitcntsPass
     : public RequiredPassInfoMixin<SIInsertWaitcntsPass> {
 public:
@@ -599,6 +608,8 @@ extern char &AMDGPULowerVGPREncodingLegacyID;
 void initializeSIInsertHardClausesLegacyPass(PassRegistry &);
 extern char &SIInsertHardClausesID;
 
+void initializeSIInsertAsyncBarrierArriveWorkaroundLegacyPass(PassRegistry &);
+
 void initializeSIInsertWaitcntsLegacyPass(PassRegistry &);
 extern char &SIInsertWaitcntsID;
 
@@ -671,6 +682,9 @@ enum TargetIndex {
 
 static inline bool addrspacesMayAlias(unsigned AS1, unsigned AS2) {
   if (AS1 > AMDGPUAS::MAX_AMDGPU_ADDRESS || AS2 > AMDGPUAS::MAX_AMDGPU_ADDRESS)
+    return true;
+
+  if (isReservedAddressSpace(AS1) || isReservedAddressSpace(AS2))
     return true;
 
   // clang-format off

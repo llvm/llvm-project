@@ -27,8 +27,10 @@ include "clang/CIR/Interfaces/ASTAttrInterfaces.td"
 // CIR Attrs
 //===----------------------------------------------------------------------===//
 
-class CIR_Attr<string name, string attrMnemonic, list<Trait> traits = []>
-    : AttrDef<CIR_Dialect, name, traits> {
+class CIR_Attr<string name, string attrMnemonic, list<Trait> traits = [],
+               string baseCppClass = "::mlir::Attribute">
+    : AttrDef<CIR_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["clang/CIR/Dialect/IR/CIRAttrs.h"];
   let mnemonic = attrMnemonic;
   // Setting this to 0 will make the CXXABILowering always consider this
   // attribute 'legal', so that it won't require any transformation. This should
@@ -200,6 +202,10 @@ def CIR_RecordLayoutAttr : CIR_Attr<"RecordLayout", "record_layout", [
     - `transparent_union`: whether the record is a union with
       `__attribute__((transparent_union))`, which is passed as its first
       member.  False, the default, is omitted from the printed form.
+    - `flexible_array_member`: from `RecordDecl::hasFlexibleArrayMember()`,
+      which is also set when the last field is a record that has one.  A
+      zero-length array is not a flexible array member.  False, the default,
+      is omitted from the printed form.
 
     Example:
     ```
@@ -223,7 +229,8 @@ def CIR_RecordLayoutAttr : CIR_Attr<"RecordLayout", "record_layout", [
     "bool":$has_trivial_dtor,
     "uint64_t":$record_align,
     "uint64_t":$unadjusted_align,
-    DefaultValuedParameter<"bool", "false">:$transparent_union
+    DefaultValuedParameter<"bool", "false">:$transparent_union,
+    DefaultValuedParameter<"bool", "false">:$flexible_array_member
   );
 
   let builders = [
@@ -232,7 +239,8 @@ def CIR_RecordLayoutAttr : CIR_Attr<"RecordLayout", "record_layout", [
                      "uint64_t":$record_align), [{
       return $_get($_ctxt, arg_passing_kind, has_trivial_dtor, record_align,
                    /*unadjusted_align=*/record_align,
-                   /*transparent_union=*/false);
+                   /*transparent_union=*/false,
+                   /*flexible_array_member=*/false);
     }]>
   ];
 
@@ -726,12 +734,12 @@ def CIR_MethodAttr : CIR_ValueLikeAttr<"Method", "method"> {
     If the member function is a non-virtual function, the `symbol` parameter
     gives the global symbol for the non-virtual member function.
 
-    If the member function is a virtual function, the `vtable_offset` parameter
-    gives the offset of the vtable entry corresponding to the virtual member
-    function.
+    If the member function is a virtual function, the `vtable_index` parameter
+    gives the index of the vtable entry corresponding to the virtual member
+    function, counted from the address point.
 
-    `symbol` and `vtable_offset` cannot be present at the same time. If both of
-    `symbol` and `vtable_offset` are not present, the attribute represents a
+    `symbol` and `vtable_index` cannot be present at the same time. If both of
+    `symbol` and `vtable_index` are not present, the attribute represents a
     null pointer constant.
 
     Examples:
@@ -741,7 +749,7 @@ def CIR_MethodAttr : CIR_ValueLikeAttr<"Method", "method"> {
              !cir.method<!cir.func<(!s32i)> in !rec_S>
 
     // Virtual method
-    %1 = cir.const #cir.method<vtable_offset = 8> :
+    %1 = cir.const #cir.method<vtable_index = 1> :
              !cir.method<!cir.func<(!s32i)> in !rec_S>
 
     // Null method pointer
@@ -755,7 +763,7 @@ def CIR_MethodAttr : CIR_ValueLikeAttr<"Method", "method"> {
                         OptionalParameter<
                             "std::optional<mlir::FlatSymbolRefAttr>">:$symbol,
                         OptionalParameter<
-                            "std::optional<uint64_t>">:$vtable_offset);
+                            "std::optional<uint64_t>">:$vtable_index);
 
   let builders = [
     AttrBuilderWithInferredContext<(ins "cir::MethodType":$type), [{
@@ -766,8 +774,8 @@ def CIR_MethodAttr : CIR_ValueLikeAttr<"Method", "method"> {
       return $_get(type.getContext(), type, symbol, std::nullopt);
     }]>,
     AttrBuilderWithInferredContext<(ins "cir::MethodType":$type,
-                                        "uint64_t":$vtable_offset), [{
-      return $_get(type.getContext(), type, std::nullopt, vtable_offset);
+                                        "uint64_t":$vtable_index), [{
+      return $_get(type.getContext(), type, std::nullopt, vtable_index);
     }]>,
   ];
 
@@ -780,11 +788,11 @@ def CIR_MethodAttr : CIR_ValueLikeAttr<"Method", "method"> {
 
   let extraClassDeclaration = [{
     bool isNull() const {
-      return !getSymbol().has_value() && !getVtableOffset().has_value();
+      return !getSymbol().has_value() && !getVtableIndex().has_value();
     }
 
     bool isVirtual() const {
-      return getVtableOffset().has_value();
+      return getVtableIndex().has_value();
     }
   }];
 }
@@ -909,8 +917,7 @@ def CIR_FenvAttr : CIR_Attr<"Fenv", "fenv"> {
   let description = [{
     The `#cir.fenv` attribute describes constraints on the floating-point
     handling of a floating-point operation. It is attached to floating-point
-    operations to capture rounding and exception behavior. All of its
-    parameters are optional.
+    operations to capture rounding and exception behavior.
 
     - `dynamic_rounding_mode`: the known dynamic rounding mode at the point the
       instruction is executed. Otherwise the behavior is undefined.
@@ -921,49 +928,42 @@ def CIR_FenvAttr : CIR_Attr<"Fenv", "fenv"> {
       This means the FP status is written non-deterministically, and, if
       exceptions are unmasked, the instruction traps non-deterministically.
 
-    An absent `dynamic_rounding_mode` defaults to `unknown`, an absent
-    `except_mode` defaults to `masked`, and an absent `strict_except` defaults
-    to `false`.
+    Each parameter defaults to its value in the default floating-point
+    environment: `dynamic_rounding_mode` to `tonearest`, `except_mode` to
+    `masked`, and `strict_except` to `false`. A parameter that has its default
+    value is not printed, so `#cir.fenv<>` is the default environment.
+
+    An operation without the attribute is not constrained. An operation that
+    carries it is constrained, even when the attribute is `#cir.fenv<>`: it is
+    modelled as reading and writing the floating-point environment, so
+    transformations that respect memory effects do not move it across
+    operations that change the environment or read the status flags.
 
     Example:
     ```
-    #cir.fenv<dynamic_rounding_mode = tonearest, except_mode = unknown,
+    #cir.fenv<dynamic_rounding_mode = upward, except_mode = unknown,
               strict_except = true>
     ```
   }];
 
   let parameters = (ins
-    OptionalParameter<
-        "std::optional<cir::FPDynamicRoundingMode>">:$dynamic_rounding_mode,
-    OptionalParameter<"std::optional<cir::FPExceptionMode>">:$except_mode,
-    OptionalParameter<"mlir::BoolAttr">:$strict_except);
+    DefaultValuedParameter<"cir::FPDynamicRoundingMode",
+                           "cir::FPDynamicRoundingMode::ToNearest">
+        :$dynamic_rounding_mode,
+    DefaultValuedParameter<"cir::FPExceptionMode",
+                           "cir::FPExceptionMode::Masked">:$except_mode,
+    DefaultValuedParameter<"bool", "false">:$strict_except);
 
   let assemblyFormat = [{
     `<` struct($dynamic_rounding_mode, $except_mode, $strict_except) `>`
   }];
 
   let extraClassDeclaration = [{
-    static constexpr cir::FPDynamicRoundingMode
-    getDefaultDynamicRoundingMode() {
-      return cir::FPDynamicRoundingMode::Unknown;
-    }
-
-    static constexpr cir::FPExceptionMode getDefaultExceptionMode() {
-      return cir::FPExceptionMode::Masked;
-    }
-
-    cir::FPDynamicRoundingMode getDynamicRoundingModeOrDefault() const {
-      return getDynamicRoundingMode().value_or(
-          getDefaultDynamicRoundingMode());
-    }
-
-    cir::FPExceptionMode getExceptionModeOrDefault() const {
-      return getExceptMode().value_or(getDefaultExceptionMode());
-    }
-
-    bool getStrictExceptOrDefault() const {
-      mlir::BoolAttr strictExcept = getStrictExcept();
-      return strictExcept && strictExcept.getValue();
+    /// Whether exceptions are masked and not strict. The operation then
+    /// cannot trap and need not raise its exception flags.
+    bool canIgnoreExceptions() const {
+      return getExceptMode() == cir::FPExceptionMode::Masked &&
+             !getStrictExcept();
     }
   }];
 
@@ -1037,6 +1037,12 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
     - `parallel`: the loop's iterations are independent, so its memory
       accesses are parallel accesses.
     - `code_align`: the alignment of the loop, in bytes.
+    - `vectorized`: the loop is the result of vectorizing another one. This is
+      only valid on the hints in `unroll_and_jam_inner`.
+    - `unroll_and_jam_inner`: only valid when the loop is unrolled and jammed.
+      It holds the hints that apply to the first loop inside of this one after
+      it has been jammed. That loop's own hints only have what happens before
+      the jam.
 
     Example:
     ```
@@ -1044,6 +1050,8 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
     #cir.loop_hint< must_progress>
     #cir.loop_hint< must_progress vectorize_enable = true interleave_count = 2
                     unroll_count = 4>
+    #cir.loop_hint< must_progress unroll_and_jam = enable
+                    unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4>>
     ```
   }];
 
@@ -1063,7 +1071,13 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
     OptionalParameter<"uint32_t">:$pipeline_initiation_interval,
     CIR_FlagParam<"licm_disabled">:$licm_disabled,
     CIR_FlagParam<"parallel">:$parallel,
-    OptionalParameter<"uint32_t">:$code_align);
+    OptionalParameter<"uint32_t">:$code_align,
+    CIR_FlagParam<"vectorized">:$vectorized,
+    // This is a LoopHintAttr, but the attribute can't have a parameter of its
+    // own type, so this is checked by the verifier.
+    OptionalParameter<"mlir::Attribute">:$unroll_and_jam_inner);
+
+  let genVerifyDecl = 1;
 
   let assemblyFormat = [{
     `<`
@@ -1083,6 +1097,8 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
       (` ` $licm_disabled^)?
       (` ` $parallel^)?
       (` ` `code_align` `=` $code_align^)?
+      (` ` $vectorized^)?
+      (` ` `unroll_and_jam_inner` `=` $unroll_and_jam_inner^)?
     `>`
   }];
 
@@ -1097,10 +1113,18 @@ def CIR_LoopHintAttr : CIR_Attr<"LoopHint", "loop_hint"> {
              !getUnroll() && !getUnrollCount() && !getUnrollAndJam() &&
              !getUnrollAndJamCount() && !getDistribute() &&
              !getPipelineDisabled() && !getPipelineInitiationInterval() &&
-             !getLicmDisabled() && !getParallel() && !getCodeAlign();
+             !getLicmDisabled() && !getParallel() && !getCodeAlign() &&
+             !getVectorized() && !getUnrollAndJamInner();
+    }
+
+    /// The hints for the first loop inside of this one, after this one has
+    /// been unrolled and jammed. Null if there are none.
+    cir::LoopHintAttr getUnrollAndJamInnerHints() const {
+      return mlir::cast_or_null<cir::LoopHintAttr>(getUnrollAndJamInner());
     }
   }];
 
+  let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -1137,6 +1161,47 @@ def CIR_FastMathFlags : CIR_I32BitEnum<
 }
 
 def CIR_FastMathFlagsAttr : CIR_EnumAttr<CIR_FastMathFlags, "fastmath">;
+
+//===----------------------------------------------------------------------===//
+// OverflowFlags
+//===----------------------------------------------------------------------===//
+
+// `nuw` is listed first so the flags print in LLVM IR order, `nuw nsw`.
+def CIR_OFNone : I32BitEnumCaseNone<"None", "none">;
+def CIR_OFNoSignedWrap : I32BitEnumCaseBit<"NoSignedWrap", 0, "nsw">;
+def CIR_OFNoUnsignedWrap : I32BitEnumCaseBit<"NoUnsignedWrap", 1, "nuw">;
+
+def CIR_OverflowFlags : CIR_I32BitEnum<
+    "OverflowFlags", "integer overflow flags", [
+  CIR_OFNone, CIR_OFNoUnsignedWrap, CIR_OFNoSignedWrap
+]> {
+  let separator = " ";
+}
+
+//===----------------------------------------------------------------------===//
+// VTableOffsetAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableOffsetAttr : CIR_ValueLikeAttr<"VTableOffset", "vtable_offset"> {
+  let summary = "Holds an offset for a vtable entry";
+  let parameters = (ins
+    AttributeSelfTypeParameter<"", "::cir::VTableEntryType">:$type,
+    "int64_t":$value);
+  let description = [{
+    A `#cir.vtable_offset` is a vtable entry that is not a reference to a symbol
+    because it is an offset, such as the offset to top or the offset of a
+    virtual base.  It can also be 0 for an entry that is unused.
+
+    Example:
+
+    ```
+    #cir.vtable_offset<-8> : !cir.vtable_entry
+    ```
+  }];
+  let assemblyFormat = [{
+    `<` $value `>`
+  }];
+}
 
 //===----------------------------------------------------------------------===//
 // GlobalViewAttr
@@ -1271,22 +1336,29 @@ def CIR_GlobalOffsetAttr : CIR_ValueLikeAttr<"GlobalOffset", "global_offset"> {
     ```
     @p = global ptr getelementptr (i8, ptr @s, i64 4)
     ```
+
+    The optional `inbounds` marks the address as being inside of the object, as
+    classic codegen does for the address point of the vtable of the runtime that
+    a type_info refers to in the relative layout, and the lowering marks the GEP
+    inbounds.
   }];
 
   let parameters = (ins AttributeSelfTypeParameter<"">:$type,
                         "mlir::FlatSymbolRefAttr":$symbol,
-                        "int64_t":$offset);
+                        "int64_t":$offset,
+                        DefaultValuedParameter<"bool", "false">:$inbounds);
 
   let builders = [
     AttrBuilderWithInferredContext<(ins "mlir::Type":$type,
                                         "mlir::FlatSymbolRefAttr":$symbol,
-                                        "int64_t":$offset), [{
-      return $_get(type.getContext(), type, symbol, offset);
+                                        "int64_t":$offset,
+                                        CArg<"bool", "false">:$inbounds), [{
+      return $_get(type.getContext(), type, symbol, offset, inbounds);
     }]>
   ];
 
   let assemblyFormat = [{
-    `<` $symbol `,` $offset `>`
+    `<` $symbol `,` $offset (`,` `inbounds` $inbounds^)? `>`
   }];
 }
 
@@ -1304,6 +1376,10 @@ def CIR_VTableAttr : CIR_ValueLikeAttr<"VTable", "vtable"> {
     in the case of multiple inheritence, the anonymous structure may contain
     multiple arrays, each of which is a vtable.
 
+    The `address_points` parameter holds the `#cir.address_point` object for
+    each entry in the vtable array. The address point is the 'split' location
+    between the offset/RTTI components and the virtual table elements.
+
     Example 1 (single vtable):
     ```
     cir.global linkonce_odr @_ZTV6Mother =
@@ -1314,7 +1390,7 @@ def CIR_VTableAttr : CIR_ValueLikeAttr<"VTable", "vtable"> {
           #cir.global_view<@_ZN6Mother9MotherFooEv> : !cir.ptr<!u8i>,
           #cir.global_view<@_ZN6Mother10MotherFoo2Ev> : !cir.ptr<!u8i>
         ]> : !cir.array<!cir.ptr<!u8i> x 4>
-      }> : !rec_anon_struct1
+      }, address_points = [<index = 0, offset = 2>]> : !rec_anon_struct1
     ```
 
     Example 2 (multiple vtables):
@@ -1332,7 +1408,7 @@ def CIR_VTableAttr : CIR_ValueLikeAttr<"VTable", "vtable"> {
           #cir.global_view<@_ZTI5Child> : !cir.ptr<!u8i>,
           #cir.global_view<@_ZN6Father9FatherFooEv> : !cir.ptr<!u8i>
         ]> : !cir.array<!cir.ptr<!u8i> x 3>
-      }> : !rec_anon_struct2
+      }, address_points = [<index = 0, offset = 2>, <index = 1, offset = 2>]> : !rec_anon_struct2
     ```
   }];
 
@@ -1340,19 +1416,22 @@ def CIR_VTableAttr : CIR_ValueLikeAttr<"VTable", "vtable"> {
   // vtable information.
   let parameters = (ins
     AttributeSelfTypeParameter<"">:$type,
-    "mlir::ArrayAttr":$data
+    "mlir::ArrayAttr":$data,
+    "mlir::ArrayAttr":$address_points
   );
 
   let builders = [
     AttrBuilderWithInferredContext<(ins "mlir::Type":$type,
-                                        "mlir::ArrayAttr":$data), [{
-      return $_get(type.getContext(), type, data);
+                                        "mlir::ArrayAttr":$data,
+                                        "mlir::ArrayAttr":$address_points), [{
+      return $_get(type.getContext(), type, data, address_points);
     }]>
   ];
 
   let genVerifyDecl = 1;
   let assemblyFormat = [{
-    `<` custom<RecordMembers>($data) `>`
+    `<` custom<RecordMembers>($data) `,` `address_points` `=`
+    $address_points `>`
   }];
 }
 
@@ -1537,6 +1616,91 @@ def CIR_PtrSpecAttr : CIR_Attr<"PtrSpec", "ptr_spec"> {
 }
 
 //===----------------------------------------------------------------------===//
+// BitIntSpecAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_BitIntSpecAttr : CIR_Attr<"BitIntSpec", "bitint_spec"> {
+  let summary = "!cir.int _BitInt data layout spec";
+  let description = [{
+    Upper bound, in bits, on the language alignment of a `_BitInt`. This is
+    `TargetInfo::getBitIntMaxAlign()`. The language alignment of `_BitInt(N)`
+    is `min(PowerOf2Ceil(N), max_align)` bits, and at least one byte. The cap
+    does not apply to the `_BitInt`'s ABI alignment, which is the alignment
+    of the integer that holds it, or 1 when it is held as bytes.
+
+    Used as the value of the `!cir.int<u, 1, bitint>`-keyed data-layout
+    entry. The key names the `_BitInt` class. Its width is not a layout
+    input.
+
+    ```mlir
+    #dlti.dl_spec<!cir.int<u, 1, bitint> =
+        #cir.bitint_spec<max_align = 64>>
+    ```
+  }];
+  let parameters = (ins "uint32_t":$max_align);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VTableKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableKind : CIR_I32Enum<"VTableKind", "layout of the C++ vtables", [
+    I32EnumCase<"Standard", 0, "standard">,
+    I32EnumCase<"Relative", 1, "relative">
+]>;
+
+def CIR_VTableKindAttr : CIR_Attr<"VTableKind", "vtable_kind"> {
+  let summary = "!cir.vtable_entry data layout spec";
+  let description = [{
+    The layout kind of a vtable at a module level.  A `standard` layout vtable
+    entry is a pointer, and a `relative` layout is a 32-bit offset from the
+    address point of the vtable. If not specified, this defaults to `standard`.
+
+    Used as the value of the `!cir.vtable_entry`-keyed data-layout entry.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+    ```
+  }];
+  let parameters = (ins EnumParameter<CIR_VTableKind>:$kind);
+  let assemblyFormat = "`<` $kind `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VectorSpecAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VectorSpecAttr : CIR_Attr<"VectorSpec", "vector_spec"> {
+  let summary = "!cir.vector data layout spec";
+  let description = [{
+    Upper bound, in bits, on the language alignment of a vector. This is
+    `TargetInfo::getMaxVectorAlign()`. The language alignment of a vector is
+    its size in bytes rounded up to a power of two, and then at most
+    `max_align` bits. The cap does not apply to the vector's ABI alignment,
+    which is the alignment of the LLVM vector type it lowers to. A target
+    that leaves the maximum at 0 records no entry, and the vector's
+    language alignment equals its ABI alignment.
+
+    Used as the value of the `!cir.vector<1 x !cir.int<u, 8>>`-keyed
+    data-layout entry. The key names the vector class. Its element type
+    and element count are not layout inputs.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vector<1 x !cir.int<u, 8>> =
+        #cir.vector_spec<max_align = 128>>
+    ```
+  }];
+  let parameters = (ins "uint32_t":$max_align);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // ConstComplexAttr
 //===----------------------------------------------------------------------===//
 
@@ -1584,10 +1748,14 @@ def CIR_ConstComplexAttr : CIR_ValueLikeAttr<"ConstComplex", "const_complex"> {
 // VisibilityKind
 //===----------------------------------------------------------------------===//
 
+def CIR_VisibilityDefault : I32EnumCase<"Default", 0, "default">;
+def CIR_VisibilityHidden : I32EnumCase<"Hidden", 1, "hidden">;
+def CIR_VisibilityProtected : I32EnumCase<"Protected", 2, "protected">;
+
 def CIR_VisibilityKind : CIR_I32Enum<"VisibilityKind", "C/C++ visibility", [
-  I32EnumCase<"Default", 0, "default">,
-  I32EnumCase<"Hidden", 1, "hidden">,
-  I32EnumCase<"Protected", 2, "protected">
+  CIR_VisibilityDefault,
+  CIR_VisibilityHidden,
+  CIR_VisibilityProtected
 ]>;
 
 //===----------------------------------------------------------------------===//
@@ -1658,6 +1826,28 @@ def CIR_FramePointerKindAttr
     }
     ```
   }];
+}
+
+//===----------------------------------------------------------------------===//
+// MaxWorkGroupSizeAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_MaxWorkGroupSizeAttr
+    : CIR_Attr<"MaxWorkGroupSize", "max_work_group_size"> {
+  let summary = "Maximum kernel work-group size";
+  let description = [{
+    Stores the maximum work-group size of a kernel, emitted to LLVM IR as
+    `max_work_group_size` function metadata.
+  }];
+
+  let parameters = (ins
+    "uint32_t":$x,
+    "uint32_t":$y,
+    "uint32_t":$z
+  );
+
+  let assemblyFormat = "`<` $x `,` $y `,` $z `>`";
+  let canHaveIllegalCXXABIType = 0;
 }
 
 //===----------------------------------------------------------------------===//
@@ -2102,8 +2292,10 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
     The verifier enforces that the output type is always a `!cir.record`,
     and that the ArrayAttr element types match the equivalent member type
-    for the resulting record, i.e, a GlobalViewAttr for symbol reference or
-    an IntAttr for flags.
+    for the resulting record, i.e, a GlobalViewAttr or a GlobalOffsetAttr for
+    symbol reference or an IntAttr for flags. A GlobalOffsetAttr is how the
+    type_info refers to the vtable of the runtime in the relative layout, where
+    the offset is that of the address point, as in classic codegen.
 
     Example:
 
@@ -2123,7 +2315,7 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
   let parameters = (ins
     AttributeSelfTypeParameter<"">:$type,
-    CIR_IntOrGlobalViewArrayAttr:$data
+    CIR_IntOrGlobalAddressArrayAttr:$data
   );
 
   let builders = [
@@ -2444,6 +2636,31 @@ def CIR_DynamicInitGuardAttr : CIR_Attr<"DynamicInitGuard",
 }
 
 //===----------------------------------------------------------------------===//
+// SanitizerMetadataAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_SanitizerMetadataAttr : CIR_Attr<"SanitizerMetadata",
+                                         "sanitizer_metadata"> {
+  let summary = "Sanitizer instrumentation settings for a global variable";
+  let description = [{
+    Models a subset of `llvm::GlobalValue::SanitizerMetadata`. `no_address`
+    and `no_hw_address` exclude the global from AddressSanitizer and
+    HWAddressSanitizer instrumentation respectively. The `Memtag` and
+    `IsDynInit` fields are not modeled yet.
+
+    Example:
+    ```
+    cir.global external @g = #cir.int<0> : !s32i
+        sanitizer_metadata<no_address = true>
+    ```
+  }];
+  let parameters = (ins DefaultValuedParameter<"bool", "false">:$no_address,
+                        DefaultValuedParameter<"bool", "false">:$no_hw_address);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // ThreadLocalGlobalWrapperInitAttr
 //===----------------------------------------------------------------------===//
 
@@ -2683,14 +2900,16 @@ def CIR_LoweringOptionsAttr
 
     The following fields come from `LangOptions`.  Each bool field mirrors the
     like-named `LangOptions` member: `exceptions`,
-    `threadsafe_statics`, `cuda`, `cuda_is_device`, `hip`, `hlsl`, `gpu_rdc`,
-    `openmp` (`LangOpts.OpenMP != 0`; only its on/off state matters), and
-    `openmp_is_target_device`. `clang_abi_compat` is an `i32` mirroring
-    `LangOptions::ClangABI`; it is an `i32` rather than a CIR enum because
-    `ClangABI` gains an enumerator every Clang release (see
-    `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine within a
-    single toolchain. `no_trapping_math` is true when
+    `threadsafe_statics`, `cuda`, `cuda_is_device`, `hip`, `hlsl`,
+    `sycl_is_device`, `gpu_rdc`, `openmp` (`LangOpts.OpenMP != 0`; only its
+    on/off state matters), and `openmp_is_target_device`. `clang_abi_compat`
+    is an `i32` mirroring `LangOptions::ClangABI`; it is an `i32` rather than
+    a CIR enum because `ClangABI` gains an enumerator every Clang release
+    (see `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine
+    within a single toolchain. `no_trapping_math` is true when
     `LangOptions::getDefaultExceptionMode()` is `FPE_Ignore`.
+    `sanitize_address`, `sanitize_kernel_address` and `sanitize_hwaddress`
+    mirror the like-named bits of `LangOptions::Sanitize`.
 
     The following fields come from `CodeGenOptions`.
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
@@ -2709,10 +2928,12 @@ def CIR_LoweringOptionsAttr
     ```
     module attributes {cir.lowering_options = #cir.lowering_options<
       exceptions = false, threadsafe_statics = true, cuda = false,
-      cuda_is_device = false, hip = false, hlsl = false, gpu_rdc = false,
-      openmp = false, openmp_is_target_device = false, clang_abi_compat = 17,
-      long_double_size = 0, enable_noundef_attrs = false,
-      no_trapping_math = true, ssp_buffer_size = 8>} { }
+      cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+      gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+      clang_abi_compat = 17, long_double_size = 0, sanitize_address = false,
+      sanitize_kernel_address = false, sanitize_hwaddress = false,
+      enable_noundef_attrs = false, no_trapping_math = true,
+      ssp_buffer_size = 8>} { }
     ```
   }];
 
@@ -2723,11 +2944,15 @@ def CIR_LoweringOptionsAttr
     "bool":$cuda_is_device,
     "bool":$hip,
     "bool":$hlsl,
+    "bool":$sycl_is_device,
     "bool":$gpu_rdc,
     "bool":$openmp,
     "bool":$openmp_is_target_device,
     "int32_t":$clang_abi_compat,
     "int32_t":$long_double_size,
+    "bool":$sanitize_address,
+    "bool":$sanitize_kernel_address,
+    "bool":$sanitize_hwaddress,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
     "uint32_t":$ssp_buffer_size
@@ -2735,9 +2960,11 @@ def CIR_LoweringOptionsAttr
 
   let assemblyFormat = [{
     `<` struct($exceptions, $threadsafe_statics, $cuda, $cuda_is_device, $hip,
-               $hlsl, $gpu_rdc, $openmp, $openmp_is_target_device,
-               $clang_abi_compat, $long_double_size, $enable_noundef_attrs,
-               $no_trapping_math, $ssp_buffer_size) `>`
+               $hlsl, $sycl_is_device, $gpu_rdc, $openmp,
+               $openmp_is_target_device, $clang_abi_compat, $long_double_size,
+               $sanitize_address, $sanitize_kernel_address,
+               $sanitize_hwaddress, $enable_noundef_attrs, $no_trapping_math,
+               $ssp_buffer_size) `>`
   }];
 
   let canHaveIllegalCXXABIType = 0;
@@ -2748,9 +2975,15 @@ def CIR_LoweringOptionsAttr
 //===----------------------------------------------------------------------===//
 
 def CIR_AnnotationAttr : CIR_Attr<"Annotation", "annotation"> {
-  let summary = "Annotation attribute for global variables and functions";
+  let summary = "A C/C++ `annotate` attribute";
   let description = [{
-    Represents a C/C++ `__attribute__((annotate(...)))` in CIR.
+    Represents a C/C++ `__attribute__((annotate(...)))` in CIR. Global
+    variables and functions carry these in their `annotations` attribute; local
+    variables, parameters, record fields, and `__builtin_annotation` use them
+    through the `cir.var_annotation`, `cir.ptr_annotation`, and
+    `cir.annotation` operations. The source file and line of an annotation are
+    taken from the location of the operation that carries it, and its strings
+    are emitted as globals in the `llvm.metadata` section.
 
     Example C code:
     ```c
@@ -2775,8 +3008,38 @@ def CIR_AnnotationArrayAttr
     : CIR_TypedArrayAttrBase<CIR_AnnotationAttr,
                              "array of cir.annotation attributes">;
 
+//===----------------------------------------------------------------------===//
+// TypeMetadataAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TypeMetadataAttr : CIR_Attr<"TypeMetadata", "type_metadata"> {
+  let summary = "LLVM !type metadata entry";
+  let description = [{
+    Type identifier `type_id` at byte `offset` of a global, lowered to LLVM
+    `!type` metadata. `internal` ids are lowered to distinct nodes.
+
+    ```
+    #cir.type_metadata<16, "_ZTS1A">
+    #cir.type_metadata<16, "_ZTSN12_GLOBAL__N_11BE", internal true>
+    ```
+  }];
+
+  let parameters = (ins "uint64_t":$offset,
+                        "mlir::StringAttr":$type_id,
+                        DefaultValuedParameter<"bool", "false">:$internal);
+
+  let assemblyFormat = [{
+    `<` $offset `,` $type_id (`,` `internal` $internal^)? `>`
+  }];
+}
+
+def CIR_TypeMetadataArrayAttr
+    : CIR_TypedArrayAttrBase<CIR_TypeMetadataAttr,
+                             "array of cir.type_metadata attributes">;
+
 include "clang/CIR/Dialect/IR/CIROpenCLAttrs.td"
 include "clang/CIR/Dialect/IR/CIRCUDAAttrs.td"
+include "clang/CIR/Dialect/IR/CIRTBAAAttrs.td"
 
 //===----------------------------------------------------------------------===//
 // CXXModuleInitAttr

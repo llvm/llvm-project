@@ -9,6 +9,7 @@ buffer_load_dwordx4 v[0:3], v0, s[0:3], 0, offen offset:4092 slc
 // CHECK-NEXT: ;  <MCOperand Imm:0>
 // CHECK-NEXT: ;  <MCOperand Imm:4092>
 // CHECK-NEXT: ;  <MCOperand Imm:2>
+// CHECK-NEXT: ;  <MCOperand Imm:0>
 // CHECK-NEXT: ;  <MCOperand Imm:0>>
 buffer_store_dword v0, v1, s[0:3], 0 offen slc
 // CHECK: buffer_store_b32 v0, v1, s[0:3], 0 offen slc ; <MCInst #{{[0-9]+}} BUFFER_STORE_DWORD_OFFEN_gfx11
@@ -18,6 +19,7 @@ buffer_store_dword v0, v1, s[0:3], 0 offen slc
 // CHECK-NEXT: ;  <MCOperand Imm:0>
 // CHECK-NEXT: ;  <MCOperand Imm:0>
 // CHECK-NEXT: ;  <MCOperand Imm:2>
+// CHECK-NEXT: ;  <MCOperand Imm:0>
 // CHECK-NEXT: ;  <MCOperand Imm:0>>
 
 ; tbuffer ops use autogenerate asm parsers

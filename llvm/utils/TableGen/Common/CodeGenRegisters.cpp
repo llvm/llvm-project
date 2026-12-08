@@ -236,12 +236,20 @@ CodeGenRegister::computeSubRegs(CodeGenRegBank &RegBank) {
 
   // Clone inherited subregs and place duplicate entries in Orphans.
   // Here the order is important - earlier subregs take precedence.
-  for (CodeGenRegister *ESR : ExplicitSubRegs) {
+  for (auto [ESR, Idx] : zip_equal(ExplicitSubRegs, ExplicitSubRegIndices)) {
     const SubRegMap &Map = ESR->computeSubRegs(RegBank);
     HasDisjunctSubRegs |= ESR->HasDisjunctSubRegs;
 
+    // An inherited subreg can only keep its index if it is at the same offset
+    // in this register as it is in the explicit subreg that it is inherited
+    // from. That is not the case if the explicit subreg is at a known non-zero
+    // offset, so the inherited subregs are orphans.
+    bool KnownNonZeroOffset = any_of(Idx->Range, [](const auto &ModeAndRange) {
+      return static_cast<int32_t>(ModeAndRange.second.Offset) > 0;
+    });
+
     for (const auto &SR : Map) {
-      if (!SubRegs.insert(SR).second)
+      if (KnownNonZeroOffset || !SubRegs.insert(SR).second)
         Orphans.insert(SR.second);
     }
   }
@@ -1373,6 +1381,21 @@ CodeGenRegBank::CodeGenRegBank(const RecordKeeper &Records,
   for (auto [Idx, RC] : enumerate(RegClasses))
     RC.EnumValue = Idx;
   CodeGenRegisterClass::computeSubClasses(*this);
+
+  for (const CodeGenRegisterClass &RC : RegClasses) {
+    if (!RC.Allocatable || RC.getMembers().empty())
+      continue;
+    for (unsigned I = 0, E = RC.getNumOrders(); I != E; ++I) {
+      if (!RC.getOrder(I).empty())
+        continue;
+      const Record *Def = RC.getDef();
+      PrintError(Def ? Def->getLoc() : ArrayRef<SMLoc>(),
+                 "allocatable register class '" + RC.getName() +
+                     "' has an empty allocation order" +
+                     (I == 0 ? Twine() : " for AltOrder " + Twine(I - 1)) +
+                     (Def ? "" : "; define the inferred class explicitly"));
+    }
+  }
 
   // Read in the register category definitions.
   for (const Record *R : Records.getAllDerivedDefinitions("RegisterCategory"))

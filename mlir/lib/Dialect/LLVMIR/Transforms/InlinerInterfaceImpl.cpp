@@ -13,7 +13,17 @@
 
 #include "mlir/Dialect/LLVMIR/Transforms/InlinerInterfaceImpl.h"
 #include "mlir/Analysis/SliceWalk.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCodeGenIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMGeneralIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMVarArgOps.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
@@ -167,7 +177,8 @@ deepCloneAliasScopes(iterator_range<Region::iterator> inlinedBlocks) {
   // uniquer.
   walker.addWalk([&](LLVM::AliasScopeDomainAttr domainAttr) {
     mapping[domainAttr] = LLVM::AliasScopeDomainAttr::get(
-        domainAttr.getContext(), domainAttr.getDescription());
+        domainAttr.getContext(), domainAttr.getDescription(),
+        domainAttr.getDisjointScopes());
   });
 
   walker.addWalk([&](LLVM::AliasScopeAttr scopeAttr) {
@@ -566,6 +577,25 @@ handleMemProfMetadata(Operation *call,
   }
 }
 
+static void
+handleInlinedLocations(Operation *call,
+                       iterator_range<Region::iterator> inlinedBlocks) {
+  if (!isa<UnknownLoc>(call->getLoc()))
+    return;
+  auto func = call->getParentOfType<FunctionOpInterface>();
+  if (!func ||
+      !func->getLoc()->findInstanceOf<FusedLocWith<LLVM::DISubprogramAttr>>())
+    return;
+
+  // LLVM requires a callsite location in the caller's debug scope.
+  Location callSiteLoc =
+      FileLineColLoc::get(call->getContext(), "<unknown>", 0, 0);
+  for (Block &block : inlinedBlocks)
+    block.walk([&](Operation *op) {
+      op->setLoc(CallSiteLoc::get(op->getLoc(), callSiteLoc));
+    });
+}
+
 /// Updates locations inside loop annotations to reflect that they were inlined.
 static void
 handleLoopAnnotations(Operation *call,
@@ -716,6 +746,7 @@ static Value handleByValArgumentInit(OpBuilder &builder, Location loc,
       builder.getArrayAttr({builder.getDictionaryAttr({dstAlignAttr})});
   LLVM::MemcpyOp::create(builder, loc, allocaOp, argument, copySize,
                          /*isVolatile=*/false,
+                         /*tbaa_struct=*/nullptr,
                          /*access_groups=*/nullptr, /*alias_scopes=*/nullptr,
                          /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr, argAttrs,
                          /*res_attrs=*/nullptr);
@@ -765,7 +796,6 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
             StringAttr::get(dialect->getContext(), "noduplicate"),
             StringAttr::get(dialect->getContext(), "presplitcoroutine"),
             StringAttr::get(dialect->getContext(), "returns_twice"),
-            StringAttr::get(dialect->getContext(), "strictfp"),
         }) {}
 
   bool isLegalToInline(Operation *call, Operation *callable,
@@ -788,6 +818,10 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     }
     if (funcOp.isNoInline()) {
       LDBG() << "Cannot inline: function is marked no_inline";
+      return false;
+    }
+    if (funcOp.getStrictfp()) {
+      LDBG() << "Cannot inline: function is marked strictfp";
       return false;
     }
     if (funcOp.isVarArg()) {
@@ -867,10 +901,8 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     op->erase();
   }
 
-  bool allowSingleBlockOptimization(
-      iterator_range<Region::iterator> inlinedBlocks) const final {
-    return !(!inlinedBlocks.empty() &&
-             isa<LLVM::UnreachableOp>(inlinedBlocks.begin()->getTerminator()));
+  bool allowSingleBlockOptimization(Block *inlinedBlock) const final {
+    return !isa<LLVM::UnreachableOp>(inlinedBlock->getTerminator());
   }
 
   /// Handle the given inlined return by replacing the uses of the call with the
@@ -930,6 +962,7 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     handleAliasScopes(call, inlinedBlocks);
     handleAccessGroups(call, inlinedBlocks);
     handleMemProfMetadata(call, inlinedBlocks);
+    handleInlinedLocations(call, inlinedBlocks);
     handleLoopAnnotations(call, inlinedBlocks);
   }
 

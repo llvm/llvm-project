@@ -512,6 +512,16 @@ func.func @test_vector.transfer_read(%arg0: memref<?x?xvector<2x3xf32>>) {
 
 // -----
 
+func.func @test_vector.transfer_read_element_type_mismatch(
+    %arg0: memref<8xi32>, %pad: i32, %c0: index) -> vector<4xi64> {
+  // expected-error@+1 {{requires source and vector element types to match}}
+  %0 = vector.transfer_read %arg0[%c0], %pad {in_bounds = [true]} :
+    memref<8xi32>, vector<4xi64>
+  return %0 : vector<4xi64>
+}
+
+// -----
+
 func.func @test_vector.transfer_read(%arg0: memref<?xindex>) -> vector<3x4xindex> {
   %c3 = arith.constant 3 : index
   // expected-error@+1 {{expected a custom permutation_map when rank(source) != rank(destination)}}
@@ -664,6 +674,17 @@ func.func @test_vector.transfer_write(%arg0: memref<?xvector<2xindex>>, %arg1: v
   // expected-error@+1 {{expected a custom permutation_map when rank(source) != rank(destination)}}
   vector.transfer_write %arg1, %arg0[%c3, %c3] : vector<2x3x4xindex>, memref<?xvector<2xindex>>
 }
+
+// -----
+
+func.func @test_vector.transfer_write_element_type_mismatch(
+    %arg0: memref<8xi32>, %value: vector<4xi64>, %c0: index) {
+  // expected-error@+1 {{requires source and vector element types to match}}
+  vector.transfer_write %value, %arg0[%c0] {in_bounds = [true]} :
+    vector<4xi64>, memref<8xi32>
+  return
+}
+
 
 // -----
 
@@ -957,6 +978,16 @@ func.func @contraction(%arg0: vector<7x8x16x15xf32>, %arg1: vector<8x16x7x5xf32>
   // expected-error@+1 {{invalid accumulator/result vector shape}}
   %0 = vector.contract #contraction_trait %arg0, %arg1, %arg2
       : vector<7x8x16x15xf32>, vector<8x16x7x5xf32> into vector<88x15x5xf32>
+}
+
+// -----
+
+func.func @contraction_scalar_acc_0d_result(%arg0: vector<10xf32>, %arg1: vector<10xf32>, %acc: f32) {
+  // expected-error@+1 {{expected same accumulator and result type}}
+  %0 = "vector.contract"(%arg0, %arg1, %acc) <{
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = [#vector.iterator_type<reduction>],
+    kind = #vector.kind<add>}> : (vector<10xf32>, vector<10xf32>, f32) -> vector<f32>
 }
 
 // -----
@@ -2093,6 +2124,53 @@ func.func @vector_mask_non_empty_mixed_return(%t: tensor<?xf32>, %idx: index,
   } : vector<16xi1> -> (vector<16xf32>, vector<16xf32>)
 
   return %0#0, %0#1 : vector<16xf32>, vector<16xf32>
+}
+
+// -----
+
+func.func @mask_transfer_read_vector_element_memref(
+    %base: memref<4xvector<4xf32>>, %m: vector<4xi1>) -> vector<4x4xf32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant dense<0.0> : vector<4xf32>
+  // expected-error@+1 {{does not support masking a transfer operation on a source with vector element type}}
+  %r = vector.mask %m {
+    vector.transfer_read %base[%c0], %pad
+      : memref<4xvector<4xf32>>, vector<4x4xf32>
+  } : vector<4xi1> -> vector<4x4xf32>
+  return %r : vector<4x4xf32>
+}
+
+// -----
+
+func.func @mask_transfer_write_vector_element_memref(
+    %v: vector<4x4xf32>, %base: memref<4xvector<4xf32>>, %m: vector<4xi1>) {
+  %c0 = arith.constant 0 : index
+  // expected-error@+1 {{does not support masking a transfer operation on a source with vector element type}}
+  vector.mask %m {
+    vector.transfer_write %v, %base[%c0]
+      : vector<4x4xf32>, memref<4xvector<4xf32>>
+  } : vector<4xi1>
+  return
+}
+
+// -----
+
+func.func @vector_mask_already_masked_transfer_read(%base: memref<?xf32>, %c0: index, %pad: f32, %m: vector<4xi1>) -> vector<4xf32> {
+  // expected-error@+1 {{doesn't expect a mask operand for the masked transfer operation}}
+  %0 = vector.mask %m {
+    vector.transfer_read %base[%c0], %pad, %m {in_bounds = [true]} : memref<?xf32>, vector<4xf32>
+  } : vector<4xi1> -> vector<4xf32>
+  return %0 : vector<4xf32>
+}
+
+// -----
+
+func.func @vector_mask_already_masked_transfer_write(%base: memref<?xf32>, %c0: index, %v: vector<4xf32>, %m: vector<4xi1>) {
+  // expected-error@+1 {{doesn't expect a mask operand for the masked transfer operation}}
+  vector.mask %m {
+    vector.transfer_write %v, %base[%c0], %m {in_bounds = [true]} : vector<4xf32>, memref<?xf32>
+  } : vector<4xi1>
+  return
 }
 
 // -----
