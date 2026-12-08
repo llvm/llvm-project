@@ -155,6 +155,13 @@ TypeSystem::GetPromotedIntegerType(lldb::opaque_compiler_type_t type) {
   return CompilerType();
 }
 
+bool TypeSystem::IsOverloadedOperator(llvm::StringRef spelling,
+                                      llvm::ArrayRef<CompilerType> operands,
+                                      SourceLanguage language,
+                                      ExecutionContextScope *exe_scope) {
+  return true;
+}
+
 bool TypeSystem::IsTemplateType(lldb::opaque_compiler_type_t type) {
   return false;
 }

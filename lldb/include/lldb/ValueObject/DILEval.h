@@ -96,6 +96,13 @@ private:
   llvm::Expected<lldb::TypeSystemSP> GetTypeSystem(CompilerType compiler_type,
                                                    uint32_t location);
 
+  /// Fails if the type system says that \a spelling may be overloaded for the
+  /// operand types, so that DIL does not apply its built-in operator.
+  llvm::Error CheckOverloadedOperator(llvm::StringRef spelling,
+                                      CompilerType lhs,
+                                      std::optional<CompilerType> rhs,
+                                      uint32_t location);
+
   /// Perform usual unary conversions on a value. At the moment this
   /// includes array-to-pointer and integral promotion for eligible types.
   llvm::Expected<lldb::ValueObjectSP>
@@ -166,7 +173,7 @@ private:
 
   llvm::Expected<lldb::ValueObjectSP>
   EvaluateAssignment(lldb::ValueObjectSP lhs, lldb::ValueObjectSP rhs,
-                     uint32_t location);
+                     uint32_t location, bool check_overloaded = true);
 
   /// A helper function for VerifyCastType (below). This performs
   /// arithmetic-specific checks. It should only be called if the target_type
@@ -193,6 +200,7 @@ private:
   bool m_check_ptr_vs_member;
   bool m_allow_var_updates;
   bool m_allow_globals = true;
+  bool m_ignore_operator_overloading = false;
 };
 
 } // namespace lldb_private::dil

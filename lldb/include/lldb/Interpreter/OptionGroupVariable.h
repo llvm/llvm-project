@@ -37,6 +37,7 @@ public:
       show_globals : 1,   // Frame option only (include_frame_options == true)
       show_synthetic : 1, // Frame option only (include_frame_options == true)
       use_regex : 1, show_scope : 1, show_decl : 1;
+  bool ignore_operator_overloading : 1; // Frame option only
   OptionValueString summary;        // the name of a named summary
   OptionValueString summary_string; // a summary string
 

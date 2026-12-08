@@ -954,6 +954,11 @@ public:
   CompilerType
   GetPromotedIntegerType(lldb::opaque_compiler_type_t type) override;
 
+  bool IsOverloadedOperator(llvm::StringRef spelling,
+                            llvm::ArrayRef<CompilerType> operands,
+                            SourceLanguage language,
+                            ExecutionContextScope *exe_scope) override;
+
 #define LLDB_INVALID_DECL_LEVEL UINT32_MAX
   // LLDB_INVALID_DECL_LEVEL is returned by CountDeclLevels if child_decl_ctx
   // could not be found in decl_ctx.

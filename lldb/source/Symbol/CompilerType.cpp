@@ -387,6 +387,21 @@ bool CompilerType::IsPromotableIntegerType() const {
   return false;
 }
 
+bool CompilerType::IsOverloadedOperator(
+    llvm::StringRef spelling, std::optional<CompilerType> rhs,
+    SourceLanguage language, ExecutionContextScope *exe_scope) const {
+  if (!IsValid())
+    return false;
+  auto type_system_sp = GetTypeSystem();
+  if (!type_system_sp)
+    return false;
+  llvm::SmallVector<CompilerType, 2> operands = {*this};
+  if (rhs)
+    operands.push_back(*rhs);
+  return type_system_sp->IsOverloadedOperator(spelling, operands, language,
+                                              exe_scope);
+}
+
 bool CompilerType::IsPointerToVoid() const {
   if (!IsValid())
     return false;

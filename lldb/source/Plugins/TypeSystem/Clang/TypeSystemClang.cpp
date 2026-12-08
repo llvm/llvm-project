@@ -76,6 +76,8 @@
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Interpreter/CommandObject.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
+#include "lldb/Symbol/Block.h"
+#include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Target/ExecutionContext.h"
@@ -7440,6 +7442,96 @@ TypeSystemClang::GetPromotedIntegerType(lldb::opaque_compiler_type_t type) {
     return CompilerType();
   clang::QualType qual_type(GetCanonicalQualType(type));
   return GetType(getASTContext().getPromotedIntegerType(qual_type));
+}
+
+/// Whether the function of \a sc may be a candidate for \a operands, none of
+/// which is a class.
+static bool IsNonMemberCandidate(const SymbolContext &sc,
+                                 llvm::ArrayRef<CompilerType> operands) {
+  CompilerType function_type;
+  if (sc.block && sc.block->GetInlinedFunctionInfo()) {
+    // An inlined call site names its caller in sc.function, inspect the
+    // inlined block's declaration instead.
+    CompilerDeclContext decl_ctx = sc.block->GetDeclContext();
+    auto *ts =
+        llvm::dyn_cast_or_null<TypeSystemClang>(decl_ctx.GetTypeSystem());
+    auto *func_decl = TypeSystemClang::DeclContextGetAsFunctionDecl(decl_ctx);
+    if (!ts || !func_decl)
+      return true;
+    if (llvm::isa<clang::CXXMethodDecl>(func_decl))
+      return false;
+    function_type = ts->GetType(func_decl->getType());
+  } else if (sc.function) {
+    if (auto *func_decl = TypeSystemClang::DeclContextGetAsFunctionDecl(
+            sc.function->GetDeclContext());
+        func_decl && llvm::isa<clang::CXXMethodDecl>(func_decl))
+      return false;
+    function_type = sc.function->GetCompilerType();
+  } else {
+    return true;
+  }
+  function_type = function_type.GetCanonicalType();
+  int num_params = function_type.GetFunctionArgumentCount();
+  if (num_params < 0)
+    return true;
+  if (static_cast<size_t>(num_params) != operands.size())
+    return false;
+  for (size_t i = 0; i < operands.size(); ++i) {
+    CompilerType operand = operands[i].GetNonReferenceType().GetCanonicalType();
+    // The parameter has the enumeration operand's type, or refers to it.
+    if (operand.IsEnumerationType() &&
+        operand.CompareTypes(function_type.GetFunctionArgumentTypeAtIndex(i)
+                                 .GetNonReferenceType()))
+      return true;
+  }
+  return false;
+}
+
+/// Whether a function in the debug info of \a target can implement operator
+/// \a spelling for \a operands, none of which is a class.
+static bool HasNonMemberCandidate(Target &target, llvm::StringRef spelling,
+                                  llvm::ArrayRef<CompilerType> operands) {
+  llvm::SmallString<16> op_name("operator");
+  op_name += spelling;
+  SymbolContextList sc_list;
+  ModuleFunctionSearchOptions options;
+  options.include_symbols = false;
+  options.include_inlines = true;
+  target.GetImages().FindFunctions(
+      ConstString(op_name), lldb::eFunctionNameTypeBase, options, sc_list);
+  return llvm::any_of(sc_list, [&](const SymbolContext &sc) {
+    return IsNonMemberCandidate(sc, operands);
+  });
+}
+
+bool TypeSystemClang::IsOverloadedOperator(
+    llvm::StringRef spelling, llvm::ArrayRef<CompilerType> operands,
+    SourceLanguage language, ExecutionContextScope *exe_scope) {
+  if (language.IsC() || language.IsObjC())
+    return false;
+
+  auto is_class = [](const CompilerType &type) {
+    clang::QualType qt = ClangUtil::GetQualType(type);
+    return !qt.isNull() && qt.getNonReferenceType()->isRecordType();
+  };
+  auto is_class_or_enum = [](const CompilerType &type) {
+    clang::QualType qt = ClangUtil::GetQualType(type);
+    if (qt.isNull())
+      return false;
+    qt = qt.getNonReferenceType();
+    return qt->isRecordType() || qt->isEnumeralType();
+  };
+  // An operator with no class or enumeration operand is built-in.
+  if (llvm::none_of(operands, is_class_or_enum))
+    return false;
+  // `=` has no non-member candidates, so it needs a class left operand.
+  if (spelling == "=" && !is_class(operands.front()))
+    return false;
+  // Without a class operand, only a non-member operator function can apply.
+  if (llvm::none_of(operands, is_class) && exe_scope)
+    if (lldb::TargetSP target_sp = exe_scope->CalculateTarget())
+      return HasNonMemberCandidate(*target_sp, spelling, operands);
+  return true;
 }
 
 clang::EnumDecl *TypeSystemClang::GetAsEnumDecl(const CompilerType &type) {
