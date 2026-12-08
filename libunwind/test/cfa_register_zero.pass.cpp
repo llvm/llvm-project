@@ -20,6 +20,8 @@
 // UNSUPPORTED: msan
 
 #undef NDEBUG
+#include "../src/config.h"
+
 #include <assert.h>
 #include <libunwind.h>
 #include <stdint.h>
@@ -47,9 +49,9 @@ __attribute__((naked)) void cfa_in_reg0() {
           ".cfi_def_cfa_offset 16\n"
           "leaq    16(%rsp), %rax\n"
           ".cfi_def_cfa %rax, 0\n"
-          "leaq    reg0_context(%rip), %rdi\n"
-          "callq   unw_getcontext@PLT\n"
-          "callq   check_step\n"
+          "leaq    " SYMBOL_NAME(reg0_context) "(%rip), %rdi\n"
+          "callq   " SYMBOL_NAME(unw_getcontext) "@PLT\n"
+          "callq   " SYMBOL_NAME(check_step) "\n"
           "addq    $8, %rsp\n"
           ".cfi_def_cfa %rsp, 8\n"
           "retq\n");
