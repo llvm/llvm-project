@@ -491,6 +491,13 @@ getNonUnitDimMapping(memref::ReinterpretCastOp rc) {
   if (!hasStaticZeroOffset(rc))
     return std::nullopt;
 
+  // The rewrite maps load indices directly onto the source, so the source must
+  // be a contiguous memref with a zero offset. A non-identity layout (for
+  // example, a subview with a nonzero offset) would make the result indices
+  // refer to a different base element than the source indices.
+  if (!inputTy.getLayout().isIdentity())
+    return std::nullopt;
+
   // Dynamic sizes/strides prevent precise reasoning about the underlying
   // reinterpret_cast, so only fully static shape metadata is accepted.
   if (llvm::any_of(rc.getStaticSizes(), ShapedType::isDynamic) ||

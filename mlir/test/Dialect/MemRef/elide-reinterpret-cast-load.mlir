@@ -554,3 +554,17 @@ func.func private @negative_diff_non_unit_size(
   %0 = memref.load %reinterpret_cast[%idx_1, %idx_2] : memref<1x99xf32>
   return
 }
+
+// CHECK-LABEL: func.func private @negative_non_identity_source_offset(
+// CHECK-SAME:    %[[SRC:.*]]: memref<1xi32, strided<[1], offset: 2>>) {
+func.func private @negative_non_identity_source_offset(
+    %src : memref<1xi32, strided<[1], offset: 2>>) {
+  %c0 = arith.constant 0 : index
+  // CHECK:       %[[RC:.*]] = memref.reinterpret_cast %[[SRC]]
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [0], sizes: [1], strides: [1]
+    : memref<1xi32, strided<[1], offset: 2>> to memref<1xi32, strided<[1]>>
+  // CHECK:       memref.load %[[RC]]
+  %0 = memref.load %reinterpret_cast[%c0] : memref<1xi32, strided<[1]>>
+  return
+}
