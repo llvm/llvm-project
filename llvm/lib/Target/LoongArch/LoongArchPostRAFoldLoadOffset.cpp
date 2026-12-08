@@ -16,11 +16,13 @@
 #include "LoongArch.h"
 #include "LoongArchInstrInfo.h"
 #include "LoongArchSubtarget.h"
+#include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/Support/MathExtras.h"
+#include <iterator>
 
 using namespace llvm;
 
@@ -103,9 +105,17 @@ static bool foldAround(MachineInstr &Addi, MachineInstr &Load,
   if (!isInt<12>(CombinedOffset))
     return false;
 
+  // Undefine all debug instructions using |Dst| as an operand.
+  for (auto I = std::next(Addi.getIterator()), E = Load.getIterator(); I != E;
+       ++I)
+    if (I->isDebugValue() && I->hasDebugOperandForReg(Dst))
+      I->setDebugValueUndef();
+
   Load.getOperand(1).setReg(AddiBase.getReg());
-  Load.getOperand(1).setIsUndef(false);
-  Load.getOperand(1).setIsKill(false);
+  Load.getOperand(1).setSubReg(AddiBase.getSubReg());
+  Load.getOperand(1).setIsUndef(AddiBase.isUndef());
+  Load.getOperand(1).setIsKill(AddiBase.isKill());
+  Load.getOperand(1).setIsRenamable(AddiBase.isRenamable());
   Load.getOperand(2).setImm(CombinedOffset);
   Addi.eraseFromParent();
   return true;
@@ -117,21 +127,13 @@ static bool runPostRAFoldLoadOffset(MachineFunction &MF) {
                                     : LoongArch::ADDI_W;
 
   bool Changed = false;
-  bool LocalChange;
-  do {
-    LocalChange = false;
-    for (MachineBasicBlock &MBB : MF) {
-      for (auto I = MBB.begin(), E = MBB.end(); I != E;) {
-        MachineInstr &Addi = *I++;
-        if (I == E)
-          break;
-        if (!foldAround(Addi, *I, LegalAddiOpc))
-          continue;
-        LocalChange = true;
-      }
-    }
-    Changed |= LocalChange;
-  } while (LocalChange);
+  for (MachineBasicBlock &MBB : MF) {
+    auto RInstrs = instructionsWithoutDebug(MBB.rbegin(), MBB.rend(),
+                                            /*SkipPseudoOp=*/false);
+    for (auto I = RInstrs.begin(), E = RInstrs.end(); I != E; ++I)
+      while (std::next(I) != E && foldAround(*std::next(I), *I, LegalAddiOpc))
+        Changed = true;
+  }
   return Changed;
 }
 
