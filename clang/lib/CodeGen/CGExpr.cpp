@@ -59,6 +59,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/xxhash.h"
+#include "llvm/Transforms/Utils/Instrumentation.h"
 #include "llvm/Transforms/Utils/SanitizerStats.h"
 
 #include <numeric>
@@ -4167,16 +4168,12 @@ llvm::Constant *CodeGenFunction::EmitCheckSourceLocation(SourceLocation Loc) {
   if (PLoc.isValid()) {
     StringRef FilenameString = PLoc.getFilename();
 
-    SmallString<256> RelativeName;
+    std::string RelativeName;
     StringRef CompDir = CGM.getSanitizeCompilationDir();
-    if (!CompDir.empty() && llvm::sys::path::is_absolute(FilenameString)) {
-      RelativeName = FilenameString;
-      llvm::sys::path::remove_dots(RelativeName, /*remove_dot_dot=*/true);
-      SmallString<256> Prefix(CompDir);
-      if (!llvm::sys::path::is_separator(Prefix.back()))
-        Prefix += llvm::sys::path::get_separator();
-      if (llvm::sys::path::replace_path_prefix(RelativeName, Prefix, ""))
-        FilenameString = RelativeName;
+    if (!CompDir.empty()) {
+      RelativeName =
+          llvm::getPathRelativeToCompilationDir(FilenameString, CompDir);
+      FilenameString = RelativeName;
     }
 
     int PathComponentsToStrip =
