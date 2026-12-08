@@ -57,7 +57,7 @@ public:
   _LIBCPP_HIDE_FROM_ABI error_condition(int __val, const error_category& __cat) _NOEXCEPT
       : __val_(__val),
         __cat_(&__cat) {}
-  error_condition(int __val, const error_category&& __cat) = delete;
+  error_condition(int, const error_category&&) = delete;
 
   template <class _Ep, __enable_if_t<is_error_condition_enum<_Ep>::value, int> = 0>
   _LIBCPP_HIDE_FROM_ABI error_condition(_Ep __e) _NOEXCEPT {
@@ -69,7 +69,7 @@ public:
     __val_ = __val;
     __cat_ = &__cat;
   }
-  void assign(int __val, const error_category&& __cat) = delete;
+  void assign(int, const error_category&&) = delete;
 
   template <class _Ep, __enable_if_t<is_error_condition_enum<_Ep>::value, int> = 0>
   _LIBCPP_HIDE_FROM_ABI error_condition& operator=(_Ep __e) _NOEXCEPT {

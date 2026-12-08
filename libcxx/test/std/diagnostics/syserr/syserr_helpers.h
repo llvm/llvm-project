@@ -6,16 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+#ifndef TEST_SYSERR_HELPERS_H
+#define TEST_SYSERR_HELPERS_H
 
-// <system_error>
-
-// class error_condition
-
-//   void assign(int val, const error_category&& cat) = delete;
-
-#include <string>
 #include <system_error>
+#include <string>
+#include <type_traits>
 
 #include "test_macros.h"
 
@@ -25,9 +21,15 @@ public:
   std::string message(int) const /*final*/ { return std::string(); }
 };
 
-void test() {
-  std::error_condition ec;
+template <class EC, int Val, class ECat, class = void>
+struct has_member_assign : std::false_type {};
 
-  // expected-error@+1 {{call to deleted member function 'assign'}}
-  ec.assign(50, custom_category());
-}
+template <class EC, int Val, class ECat>
+struct has_member_assign<
+    EC,
+    Val,
+    ECat,
+    typename std::enable_if<std::is_same<decltype(std::declval<EC&>().assign(Val, std::declval<ECat>())), void>::value>::type>
+    : std::true_type {};
+
+#endif // TEST_SYSERR_HELPERS_H
