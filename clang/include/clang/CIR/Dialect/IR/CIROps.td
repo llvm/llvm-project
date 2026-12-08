@@ -226,7 +226,6 @@ def CIR_FenvOpTrait : NativeOpTrait<"FenvOpTrait"> {
 }
 
 defvar CIR_FenvOpTraits = [
-  CIR_FPEnvConstrainedOpInterface,
   ConditionallySpeculatable,
   MemoryEffectsOpInterface,
   CIR_FenvOpTrait
@@ -587,20 +586,36 @@ def CIR_PtrStrideOp : CIR_Op<"ptr_stride", [
     and an integer stride, similar to a single-index `getelementptr` in LLVM IR.
     It moves the pointer by `stride * sizeof(element_type)` bytes.
 
+    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the
+    semantics of the same flags on LLVM's `getelementptr`.  With `inbounds`,
+    unless `stride` is zero, `base` and the result both point into the same
+    allocated object, or to its end.  `inbounds` also guarantees that scaling
+    `stride` by the element size does not overflow as a signed value, and that
+    adding that signed offset to the unsigned address of `base` does not wrap.
+    With `nuw`, the scaling and the addition do not wrap when `stride` and the
+    address are both treated as unsigned.  The result is poison if the
+    guarantee of a present flag does not hold.
+
     ```
     %2 = cir.const #cir.int<1> : !s32i
     %3 = cir.ptr_stride %1, %2 : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+    %4 = cir.ptr_stride inbounds nuw %1, %u : (!cir.ptr<!s32i>, !u32i)
+      -> !cir.ptr<!s32i>
     ```
   }];
 
   let arguments = (ins
     CIR_PointerType:$base,
-    CIR_AnyFundamentalIntType:$stride
+    CIR_AnyFundamentalIntType:$stride,
+    UnitProp:$in_bounds,
+    UnitProp:$no_unsigned_wrap
   );
 
   let results = (outs CIR_PointerType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
+    (`nuw` $no_unsigned_wrap^)?
     $base`,` $stride `:` functional-type(operands, results) attr-dict
   }];
 
@@ -2793,6 +2808,15 @@ def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
     }]>
   ];
 
+  let extraClassDeclaration = [{
+    /// The comparison of `lhs` and `rhs` as a `#cir.bool`, when both are
+    /// integer or boolean constants; null otherwise.
+    // TODO: Make this the op's folder. That folds constant comparisons in
+    // the default pipeline too.
+    mlir::Attribute foldConstantOperands(mlir::Attribute lhs,
+                                         mlir::Attribute rhs);
+  }];
+
   let hasVerifier = 1;
   let isLLVMLoweringRecursive = true;
   let hasCXXABILowering = true;
@@ -3712,6 +3736,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
     The `type_metadata` attribute holds `!type` entries, see
     `#cir.type_metadata`.
+
+    The `sanitizer_metadata` attribute controls sanitizer instrumentation of
+    the global, see `SanitizerMetadataAttr`.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3741,7 +3768,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
-                       OptionalAttr<I32Attr>:$init_priority
+                       OptionalAttr<I32Attr>:$init_priority,
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3771,6 +3799,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`sanitizer_metadata` `` $sanitizer_metadata^)?
     attr-dict
   }];
 
@@ -5160,6 +5189,10 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
 
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
+
+    bool $cppClass::isNoReturn() {
+      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+    }
 
     void $cppClass::setCalleeFromCallable(
         ::mlir::CallInterfaceCallable callee) {

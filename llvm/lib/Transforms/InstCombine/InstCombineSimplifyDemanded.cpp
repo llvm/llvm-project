@@ -606,6 +606,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     if (DemandedFromOps.isSubsetOf(LHSKnown.Zero))
       return I->getOperand(1);
 
+    // (add X, -1) --> X if bit 0 isn't demanded and X is known odd
+    if (!DemandedMask[0] && match(I->getOperand(1), m_AllOnes()) &&
+        LHSKnown.One[0])
+      return I->getOperand(0);
+
     // (add X, C) --> (xor X, C) IFF C is equal to the top bit of the DemandMask
     {
       const APInt *C;
@@ -727,7 +732,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         if (I->hasNoSignedWrap()) {
           unsigned NumHiDemandedBits = BitWidth - DemandedMask.countr_zero();
           unsigned SignBits =
-              computeNumSignBits(I->getOperand(0), Q.CtxI, Depth + 1);
+              llvm::computeNumSignBits(I->getOperand(0), Q, Depth + 1);
           if (SignBits > ShiftAmt && SignBits - ShiftAmt >= NumHiDemandedBits)
             return I->getOperand(0);
         }
@@ -809,7 +814,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         // need to shift.
         unsigned NumHiDemandedBits = BitWidth - DemandedMask.countr_zero();
         unsigned SignBits =
-            computeNumSignBits(I->getOperand(0), Q.CtxI, Depth + 1);
+            llvm::computeNumSignBits(I->getOperand(0), Q, Depth + 1);
         if (SignBits >= NumHiDemandedBits)
           return I->getOperand(0);
 
@@ -860,7 +865,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     break;
   }
   case Instruction::AShr: {
-    unsigned SignBits = computeNumSignBits(I->getOperand(0), Q.CtxI, Depth + 1);
+    unsigned SignBits =
+        llvm::computeNumSignBits(I->getOperand(0), Q, Depth + 1);
 
     // If we only want bits that already match the signbit then we don't need
     // to shift.
@@ -1130,6 +1136,22 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         RHSKnown >>= BitWidth - ShiftAmt;
         Known = LHSKnown.unionWith(RHSKnown);
         KnownBitsComputed = true;
+        break;
+      }
+      case Intrinsic::scmp: {
+        // scmp(X, 0) and X share the same sign bit (or sext X if the result is
+        // wider).
+        Value *X = II->getArgOperand(0);
+        if (!DemandedMask.isSignMask() ||
+            !match(II->getArgOperand(1), m_Zero()))
+          break;
+        if (II->getType() == X->getType())
+          return X;
+        if (BitWidth > X->getType()->getScalarSizeInBits()) {
+          auto *SExt = new SExtInst(X, VTy);
+          SExt->takeName(I);
+          return InsertNewInstWith(SExt, I->getIterator());
+        }
         break;
       }
       case Intrinsic::umax: {
@@ -1586,8 +1608,8 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
   if (!I) return nullptr;        // Only analyze instructions.
 
   bool MadeChange = false;
-  auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum,
-                              APInt Demanded, APInt &Undef) {
+  auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum, APInt Demanded,
+                              APInt &Undef) {
     auto *II = dyn_cast<IntrinsicInst>(Inst);
     Value *Op = II ? II->getArgOperand(OpNum) : Inst->getOperand(OpNum);
     if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
@@ -2012,6 +2034,11 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
           simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts);
           PoisonEltsAcc |= OpPoisonElts;
         }
+        // Changes may introduce poison for undemanded lanes, conservatively
+        // assume this happens and drop attributes that would turn poison
+        // into UB.
+        if (MadeChange)
+          II->dropUBImplyingAttrsAndMetadata();
         // A result lane is poison if any operand lane is poison, but only for
         // intrinsics that are known to propagate poison elementwise.
         if (intrinsicPropagatesPoison(IID))

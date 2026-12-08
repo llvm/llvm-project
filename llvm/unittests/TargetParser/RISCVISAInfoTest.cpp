@@ -727,50 +727,50 @@ TEST(ParseArchString, RejectsDuplicateExtensionNames) {
 TEST(ParseArchString,
      RejectsExperimentalExtensionsIfNotEnableExperimentalExtension) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rv64izibi", false).takeError()),
+      toString(RISCVISAInfo::parseArchString("rv64izilx", false).takeError()),
       "requires '-menable-experimental-extensions' for experimental extension "
-      "'zibi'");
+      "'zilx'");
 }
 
 TEST(ParseArchString,
      AcceptsExperimentalExtensionsIfEnableExperimentalExtension) {
-  // Note: If zibi becomes none-experimental, this test will need
+  // Note: If zilx becomes none-experimental, this test will need
   // updating (and unfortunately, it will still pass). The failure of
   // RejectsExperimentalExtensionsIfNotEnableExperimentalExtension will
   // hopefully serve as a reminder to update.
-  auto MaybeISAInfo = RISCVISAInfo::parseArchString("rv64izibi", true, false);
+  auto MaybeISAInfo = RISCVISAInfo::parseArchString("rv64izilx", true, false);
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
   const auto &Exts = (*MaybeISAInfo)->getExtensions();
   EXPECT_EQ(Exts.size(), 2UL);
-  EXPECT_EQ(Exts.count("zibi"), 1U);
-  auto MaybeISAInfo2 = RISCVISAInfo::parseArchString("rv64izibi0p1", true);
+  EXPECT_EQ(Exts.count("zilx"), 1U);
+  auto MaybeISAInfo2 = RISCVISAInfo::parseArchString("rv64izilx0p1", true);
   ASSERT_THAT_EXPECTED(MaybeISAInfo2, Succeeded());
   const auto &Exts2 = (*MaybeISAInfo2)->getExtensions();
   EXPECT_EQ(Exts2.size(), 2UL);
-  EXPECT_EQ(Exts2.count("zibi"), 1U);
+  EXPECT_EQ(Exts2.count("zilx"), 1U);
 }
 
 TEST(ParseArchString,
      RequiresExplicitVersionNumberForExperimentalExtensionByDefault) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rv64izibi", true).takeError()),
-      "experimental extension requires explicit version number `zibi`");
+      toString(RISCVISAInfo::parseArchString("rv64izilx", true).takeError()),
+      "experimental extension requires explicit version number `zilx`");
 }
 
 TEST(ParseArchString,
      AcceptsUnrecognizedVersionIfNotExperimentalExtensionVersionCheck) {
   auto MaybeISAInfo =
-      RISCVISAInfo::parseArchString("rv64izibi9p9", true, false);
+      RISCVISAInfo::parseArchString("rv64izilx9p9", true, false);
   ASSERT_THAT_EXPECTED(MaybeISAInfo, Succeeded());
   const auto &Exts = (*MaybeISAInfo)->getExtensions();
   EXPECT_EQ(Exts.size(), 2UL);
-  EXPECT_TRUE(Exts.at("zibi") == (RISCVISAUtils::ExtensionVersion{9, 9}));
+  EXPECT_TRUE(Exts.at("zilx") == (RISCVISAUtils::ExtensionVersion{9, 9}));
 }
 
 TEST(ParseArchString, RejectsUnrecognizedVersionForExperimentalExtension) {
   EXPECT_EQ(
-      toString(RISCVISAInfo::parseArchString("rv64izibi9p9", true).takeError()),
-      "unsupported version number 9.9 for experimental extension 'zibi' "
+      toString(RISCVISAInfo::parseArchString("rv64izilx9p9", true).takeError()),
+      "unsupported version number 9.9 for experimental extension 'zilx' "
       "(this compiler supports 0.1)");
   EXPECT_EQ(
       toString(RISCVISAInfo::parseArchString("rv64y0p97", true).takeError()),
@@ -1625,6 +1625,7 @@ R"(All available -march extensions for RISC-V
     b                    1.0
     v                    1.0
     h                    1.0
+    zibi                 1.0
     zic64b               1.0
     zicbom               1.0
     zicbop               1.0
@@ -1860,7 +1861,6 @@ R"(All available -march extensions for RISC-V
 Experimental extensions
     y                    0.911
     p                    0.21
-    zibi                 0.1
     zicfilp              1.0       This is a long dummy description
     zilx                 0.1
     zyhybrid             0.911
@@ -1885,19 +1885,19 @@ Experimental extensions
     zvvmtls              0.1
     zvvmttls             0.1
     zvzip                0.3
-    smcsps               0.20
-    smehv                0.20
-    smidctrl             0.20
-    smijt                0.20
-    smip                 0.20
-    smnip                0.20
+    smcsps               0.21
+    smehv                0.21
+    smidctrl             0.21
+    smijt                0.21
+    smip                 0.21
+    smnip                0.21
     smpmpmt              0.6
-    sscsps               0.20
-    ssehv                0.20
-    ssidctrl             0.20
-    ssijt                0.20
-    ssip                 0.20
-    ssnip                0.20
+    sscsps               0.21
+    ssehv                0.21
+    ssidctrl             0.21
+    ssijt                0.21
+    ssip                 0.21
+    ssnip                0.21
     svukte               1.0
     xqccmi               0.2
     xqccmt               0.1
