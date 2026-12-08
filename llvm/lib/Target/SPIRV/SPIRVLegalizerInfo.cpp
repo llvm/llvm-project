@@ -200,6 +200,19 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       ST.canUseExtension(SPIRV::Extension::SPV_KHR_bit_instructions) ||
       ST.canUseExtension(SPIRV::Extension::SPV_INTEL_int4);
   bool IsLongVecs = ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector);
+  // True when operand 0 is a scalar integer wider than 64 bits (notably i128)
+  // and the SPV_ALTERA_arbitrary_precision_integers extension is NOT enabled. Such
+  // scalars narrow to i64 pairs; when the extension IS enabled the wide type is handled
+  // by the extension path (OpTypeInt 128) and must not be narrowed. Queries the subtarget
+  // at runtime (not a captured bool) because --spirv-ext is applied after the legalizer is
+  // constructed, matching how ExtendedIntScalarsAndVectors resolves the extension.
+  auto NarrowI128ToI64 = [&ST](const LegalityQuery &Q) {
+    if (ST.canUseExtension(
+            SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+      return false;
+    const LLT Ty = Q.Types[0];
+    return Ty.isScalar() && !Ty.isPointer() && Ty.getScalarSizeInBits() > 64;
+  };
   auto ExtendedIntScalarsAndVectors =
       [IsExtendedInts](const LegalityQuery &Query) {
         const LLT Ty = Query.Types[0];
@@ -246,6 +259,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
           .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                            LegalizeMutations::changeElementCountTo(
                                0, ElementCount::getFixed(MaxVectorSize)))
+          .narrowScalarIf(NarrowI128ToI64,
+                          LegalizeMutations::changeTo(0, LLT::scalar(64)))
           .custom();
       break;
     }
@@ -259,6 +274,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            0, ElementCount::getFixed(MaxVectorSize)))
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .custom();
 
   getActionDefinitionsBuilder(G_SELECT)
@@ -268,6 +285,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            0, ElementCount::getFixed(MaxVectorSize)))
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .custom();
 
   getActionDefinitionsBuilder({G_FMA, G_STRICT_FMA})
@@ -365,9 +384,18 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .scalarize(2)
       .lower();
 
+  getActionDefinitionsBuilder(G_MERGE_VALUES)
+      // Scalar merge/unmerge pairs are legalization artifacts produced when
+      // narrowing wider scalars. Keep scalar merges legal so the artifact
+      // combiner or later passes can eliminate them.
+      .legalIf([&ST](const LegalityQuery &Q) { return !ST.canUseExtension(SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers) && isScalar(0)(Q); })
+      .legalIf(LegalityPredicates::any(typeOfLongVectors(0, IsLongVecs),
+                                       typeOfLongVectors(1, IsLongVecs)));
+
   // Illegal G_UNMERGE_VALUES instructions should be handled
   // during the combine phase.
   getActionDefinitionsBuilder(G_UNMERGE_VALUES)
+      .legalIf([&ST](const LegalityQuery &Q) { return !ST.canUseExtension(SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers) && isScalar(1)(Q); })
       .legalIf(LegalityPredicates::any(typeOfLongVectors(0, IsLongVecs),
                                        typeOfLongVectors(1, IsLongVecs)))
       .legalIf(vectorElementCountIsLessThanOrEqualTo(1, MaxVectorSize));
@@ -385,6 +413,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(typeIs(1, p9))
       .legalForCartesianProduct(allowedVectorTypes, allPtrs)
       .legalForCartesianProduct(allPtrs, allPtrs)
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .legalIf(isScalar(0))
       .legalIf(typeOfLongVectors(0, IsLongVecs))
       .custom();
@@ -392,6 +422,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   getActionDefinitionsBuilder({G_SMIN, G_SMAX, G_UMIN, G_UMAX, G_ABS,
                                G_BITREVERSE, G_SADDSAT, G_UADDSAT, G_SSUBSAT,
                                G_USUBSAT})
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .legalFor(allIntScalars)
       .legalFor(allowedIntVectorTypes)
       .legalIf(ExtendedIntScalarsAndVectors)
@@ -430,11 +462,24 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                                 allScalarsAndVectors);
 
   getActionDefinitionsBuilder(G_CTPOP)
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .legalForCartesianProduct(allIntScalarsAndVectors)
       .legalIf(ExtendedScalarsAndVectorsProduct)
       .legalIf(typeOfLongVectors(0, IsLongVecs));
 
   getActionDefinitionsBuilder({G_TRUNC, G_ZEXT, G_SEXT, G_ANYEXT})
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
+      .narrowScalarIf([&ST](const LegalityQuery &Q) {
+                      if (ST.canUseExtension(
+                              SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+                        return false;
+                      const LLT Ty = Q.Types[1];
+                      return Ty.isScalar() && !Ty.isPointer() &&
+                             Ty.getScalarSizeInBits() > 64;
+                    },
+                      LegalizeMutations::changeTo(1, LLT::scalar(64)))
       .legalForCartesianProduct(allowedScalarsAndVectors)
       .legalIf(ExtendedScalarsAndVectorsProduct)
       .legalIf(typeOfLongVectors(0, IsLongVecs))
@@ -444,6 +489,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)));
 
   getActionDefinitionsBuilder(G_SEXT_INREG)
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .lowerIf(typeOfLongVectors(0, IsLongVecs))
       .moreElementsToNextPow2(0)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
@@ -452,6 +499,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .lower();
 
   getActionDefinitionsBuilder(G_PHI)
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .legalIf(typeOfLongVectors(0, IsLongVecs))
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
@@ -468,6 +517,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
           typeInSet(1, allPtrsScalarsAndVectors)));
 
   getActionDefinitionsBuilder({G_IMPLICIT_DEF, G_FREEZE})
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .legalFor({s1, s128})
       .legalFor(allFloatAndIntScalarsAndPtrs)
       .legalFor(allowedVectorTypes)
@@ -483,6 +534,15 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   getActionDefinitionsBuilder({G_STACKSAVE, G_STACKRESTORE}).alwaysLegal();
 
   getActionDefinitionsBuilder(G_INTTOPTR)
+      .narrowScalarIf([&ST](const LegalityQuery &Q) {
+                      if (ST.canUseExtension(
+                              SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+                        return false;
+                      const LLT Ty = Q.Types[1];
+                      return Ty.isScalar() && !Ty.isPointer() &&
+                             Ty.getScalarSizeInBits() > 64;
+                    },
+                      LegalizeMutations::changeTo(1, LLT::scalar(64)))
       .legalForCartesianProduct(allPtrs, allIntScalars)
       .legalIf(
           all(typeInSet(0, allPtrs), typeOfExtendedScalars(1, IsExtendedInts)))
@@ -494,6 +554,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                DstTy.getNumElements() == SrcTy.getNumElements();
       });
   getActionDefinitionsBuilder(G_PTRTOINT)
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .legalForCartesianProduct(allIntScalars, allPtrs)
       .legalIf(
           all(typeOfExtendedScalars(0, IsExtendedInts), typeInSet(1, allPtrs)))
@@ -505,11 +567,29 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                DstTy.getNumElements() == SrcTy.getNumElements();
       });
   getActionDefinitionsBuilder(G_PTR_ADD)
+      .narrowScalarIf([&ST](const LegalityQuery &Q) {
+                      if (ST.canUseExtension(
+                              SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+                        return false;
+                      const LLT Ty = Q.Types[1];
+                      return Ty.isScalar() && !Ty.isPointer() &&
+                             Ty.getScalarSizeInBits() > 64;
+                    },
+                      LegalizeMutations::changeTo(1, LLT::scalar(64)))
       .legalForCartesianProduct(allPtrs, allIntScalars)
       .legalIf(
           all(typeInSet(0, allPtrs), typeOfExtendedScalars(1, IsExtendedInts)));
 
   getActionDefinitionsBuilder(G_PTRMASK)
+      .narrowScalarIf([&ST](const LegalityQuery &Q) {
+                      if (ST.canUseExtension(
+                              SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+                        return false;
+                      const LLT Ty = Q.Types[1];
+                      return Ty.isScalar() && !Ty.isPointer() &&
+                             Ty.getScalarSizeInBits() > 64;
+                    },
+                      LegalizeMutations::changeTo(1, LLT::scalar(64)))
       .legalForCartesianProduct(allPtrs, allIntScalars)
       .legalIf(
           all(typeInSet(0, allPtrs), typeOfExtendedScalars(1, IsExtendedInts)))
@@ -532,6 +612,15 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .fewerElementsIf(vectorElementCountIsGreaterThan(1, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            1, ElementCount::getFixed(MaxVectorSize)))
+      .narrowScalarIf([&ST](const LegalityQuery &Q) {
+                      if (ST.canUseExtension(
+                              SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+                        return false;
+                      const LLT Ty = Q.Types[1];
+                      return Ty.isScalar() && !Ty.isPointer() &&
+                             Ty.getScalarSizeInBits() > 64;
+                    },
+                      LegalizeMutations::changeTo(1, LLT::scalar(64)))
       .legalIf([IsExtendedInts, &ST](const LegalityQuery &Query) {
         const LLT Ty = Query.Types[1];
         return IsExtendedInts && Ty.isValid() &&
@@ -571,9 +660,22 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   getActionDefinitionsBuilder(G_PREFETCH).alwaysLegal();
 
   getActionDefinitionsBuilder({G_UADDO, G_USUBO, G_UMULO, G_SMULO})
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
       .alwaysLegal();
 
-  getActionDefinitionsBuilder({G_SADDO, G_SSUBO}).lower();
+  getActionDefinitionsBuilder({G_SADDO, G_SSUBO})
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
+      .lower();
+
+  // SPIR-V has no add/sub-with-carry-in instructions. narrowScalarAddSub
+  // emits these when splitting wider-than-native scalars; lower them to
+  // basic arithmetic for the narrowed scalar parts.
+  getActionDefinitionsBuilder({G_UADDE, G_USUBE, G_SADDE, G_SSUBE})
+      .narrowScalarIf(NarrowI128ToI64,
+                      LegalizeMutations::changeTo(0, LLT::scalar(64)))
+      .lowerFor({s1, s8, s16, s32, s64});
 
   // Lowering widens s64 to s128, which needs
   // SPV_ALTERA_arbitrary_precision_integers. Mark s64 unsupported otherwise.
@@ -665,11 +767,16 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   if (ST.canUseExtInstSet(SPIRV::InstructionSet::OpenCL_std)) {
     getActionDefinitionsBuilder(
         {G_CTTZ, G_CTTZ_ZERO_POISON, G_CTLZ, G_CTLZ_ZERO_POISON})
+        .narrowScalarIf(NarrowI128ToI64,
+                        LegalizeMutations::changeTo(0, LLT::scalar(64)))
         .legalForCartesianProduct(allIntScalarsAndVectors,
                                   allIntScalarsAndVectors);
 
     // Struct return types become a single scalar, so cannot easily legalize.
-    getActionDefinitionsBuilder({G_SMULH, G_UMULH}).alwaysLegal();
+    getActionDefinitionsBuilder({G_SMULH, G_UMULH})
+        .narrowScalarIf(NarrowI128ToI64,
+                        LegalizeMutations::changeTo(0, LLT::scalar(64)))
+        .alwaysLegal();
   }
 
   getActionDefinitionsBuilder(G_IS_FPCLASS).lower();

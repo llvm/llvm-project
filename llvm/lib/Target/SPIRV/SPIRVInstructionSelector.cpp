@@ -1293,10 +1293,70 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
   case TargetOpcode::G_PTRMASK:
     return selectPtrMask(ResVReg, ResType, I);
   case TargetOpcode::G_PTR_ADD: {
-    // Currently, we get G_PTR_ADD only applied to global variables, possibly
-    // through an address space cast.
+    // G_PTR_ADD is normally applied to global variables, possibly through an
+    // address space cast. Legalization can also create it on runtime pointers
+    // (e.g. function parameters, when narrowing wide loads/stores to i64
+    // pairs); those must not become OpSpecConstantOp, which is only valid at
+    // global scope, so they get an in-function access chain instead.
     assert(I.getOperand(1).isReg() && I.getOperand(2).isReg());
     Register GV = I.getOperand(1).getReg();
+    SPIRVTypeInst GVType = GR.getSPIRVTypeForVReg(GV);
+    if (GVType && GVType.isPointer() &&
+        GR.getPointerStorageClass(GVType) ==
+            SPIRV::StorageClass::Function) {
+      const bool IsInBounds = I.getFlag(MachineInstr::MIFlag::InBounds);
+      if (GVType->getOpcode() == SPIRV::OpTypeUntypedPointerKHR) {
+        // Untyped access chains take the byte offset directly, so the base
+        // is used as is.
+        unsigned Opcode =
+            IsInBounds ? SPIRV::OpUntypedInBoundsPtrAccessChainKHR
+                       : SPIRV::OpUntypedPtrAccessChainKHR;
+        BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(Opcode))
+            .addDef(ResVReg)
+            .addUse(GR.getSPIRVTypeID(ResType))
+            .addUse(
+                GR.getSPIRVTypeID(GR.getOrCreateSPIRVIntegerType(8, I, TII)))
+            .addUse(GV)
+            .addUse(I.getOperand(2).getReg())
+            .constrainAllUses(TII, TRI, RBI);
+        return true;
+      }
+      // The offset of G_PTR_ADD is a byte count. Bitcast the typed base to
+      // i8* in the same storage class so that the Element operand is not
+      // scaled by the pointee size, and retype the result vreg to the i8*
+      // type so that finalizeLowering's access chain validation (which
+      // requires the base pointee to match the result pointee) does not
+      // insert a bitcast undoing the byte addressing. Loads and stores that
+      // use the result insert their own (address-preserving) bitcasts.
+      SPIRVTypeInst I8PtrTy =
+          getUcharPtrType(I, SPIRV::StorageClass::Function);
+      Register ChainBase = GV;
+      if (GVType != I8PtrTy) {
+        Register Tmp = createTempVReg(I8PtrTy);
+        BuildMI(*I.getParent(), I, I.getDebugLoc(),
+                TII.get(SPIRV::OpBitcast))
+            .addDef(Tmp)
+            .addUse(GR.getSPIRVTypeID(I8PtrTy))
+            .addUse(GV)
+            .constrainAllUses(TII, TRI, RBI);
+        ChainBase = Tmp;
+      }
+      GR.assignSPIRVTypeToVReg(I8PtrTy, ResVReg, *I.getMF());
+      unsigned Opcode;
+      if (STI.isLogicalSPIRV())
+        Opcode = IsInBounds ? SPIRV::OpInBoundsAccessChain
+                            : SPIRV::OpAccessChain;
+      else
+        Opcode = IsInBounds ? SPIRV::OpInBoundsPtrAccessChain
+                            : SPIRV::OpPtrAccessChain;
+      BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(Opcode))
+          .addDef(ResVReg)
+          .addUse(GR.getSPIRVTypeID(I8PtrTy))
+          .addUse(ChainBase)
+          .addUse(I.getOperand(2).getReg())
+          .constrainAllUses(TII, TRI, RBI);
+      return true;
+    }
     MachineRegisterInfo::def_instr_iterator II = MRI->def_instr_begin(GV);
     const bool IsAddrSpaceCast =
         (*II).getOpcode() == TargetOpcode::G_ADDRSPACE_CAST;
@@ -1341,7 +1401,6 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
     // Type is i8 and the offset is the Element index as is. The opcode is
     // picked by the result type alone because an untyped access chain accepts
     // a typed base while a typed access chain rejects an untyped result.
-    SPIRVTypeInst GVType = GR.getSPIRVTypeForVReg(GV);
     const bool UseUntypedPointers =
         ResType->getOpcode() == SPIRV::OpTypeUntypedPointerKHR;
     if (UseUntypedPointers) {
@@ -2744,22 +2803,33 @@ bool SPIRVInstructionSelector::selectOverflowArith(Register ResVReg,
                                                    unsigned Opcode) const {
   Type *ResTy = nullptr;
   StringRef ResName;
-  if (!GR.findValueAttrs(&I, ResTy, ResName))
-    return diagnoseUnsupported(
-        I,
-        "Not enough info to select the arithmetic with overflow instruction");
-  if (!ResTy || !ResTy->isStructTy())
-    return diagnoseUnsupported(I,
-                               "Expect struct type result for the arithmetic "
-                               "with overflow instruction");
-  // "Result Type must be from OpTypeStruct. The struct must have two members,
-  // and the two members must be the same type."
-  Type *ResElemTy = cast<StructType>(ResTy)->getElementType(0);
-  ResTy = StructType::get(ResElemTy, ResElemTy);
-  // Build SPIR-V types and constant(s) if needed.
+  bool HaveValueAttrs = GR.findValueAttrs(&I, ResTy, ResName);
   MachineIRBuilder MIRBuilder(I);
-  SPIRVTypeInst StructType = GR.getOrCreateSPIRVType(
-      ResTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, false);
+  SPIRVTypeInst StructType = nullptr;
+  if (HaveValueAttrs && ResTy && ResTy->isStructTy()) {
+    // "Result Type must be from OpTypeStruct. The struct must have two members,
+    // and the two members must be the same type."
+    llvm::Type *ResElemTy =
+        llvm::cast<llvm::StructType>(ResTy)->getElementType(0);
+    ResTy = llvm::StructType::get(ResElemTy, ResElemTy);
+    StructType = GR.getOrCreateSPIRVType(
+        ResTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, false);
+  } else {
+    // Fallback for instructions created during legalization (e.g. i128
+    // narrowing): synthesize a SPIR-V struct {ResType, ResType}.
+    const llvm::Type *ElemLLVMTy = GR.getTypeForSPIRVType(ResType);
+    llvm::LLVMContext &Ctx = MIRBuilder.getMF().getFunction().getContext();
+    if (!ElemLLVMTy) {
+      unsigned BW = GR.getScalarOrVectorBitWidth(ResType);
+      ElemLLVMTy = (BW == 1) ? llvm::Type::getInt1Ty(Ctx)
+                             : llvm::Type::getIntNTy(Ctx, BW);
+    }
+    llvm::Type *PairTy = llvm::StructType::get(
+        const_cast<llvm::Type *>(ElemLLVMTy),
+        const_cast<llvm::Type *>(ElemLLVMTy));
+    StructType = GR.getOrCreateSPIRVType(
+        PairTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, false);
+  }
   assert(I.getNumDefs() > 1 && "Not enought operands");
   SPIRVTypeInst BoolType = GR.getOrCreateSPIRVBoolType(I, TII);
   unsigned N = GR.getScalarOrVectorComponentCount(ResType);
