@@ -33,6 +33,10 @@ class SubobjectVisitorBase {
   template <typename Class> using ptr_t = typename Ptr<Class>::type;
 
 public:
+  // Derived classes can befriend this type alias to grant access to
+  // private members of the derived class.
+  using SubobjectVisitorAccess = SubobjectVisitorBase;
+
   SubobjectVisitorBase(ASTContext &Ctx) : Ctx(Ctx) {}
 
   /// Return a reference to the derived class.

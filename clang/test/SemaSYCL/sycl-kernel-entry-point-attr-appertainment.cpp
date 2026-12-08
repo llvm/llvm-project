@@ -405,3 +405,14 @@ struct B45 {
   void bad45(this B45);
 };
 #endif
+
+// expected-error@+2 2{{a reference to array type cannot be used as a parameter type for a function declared with the 'clang::sycl_kernel_entry_point' attribute}}
+[[clang::sycl_kernel_entry_point(BADKN<46>)]]
+void bad46(int(&)[2], const long(&)[2]);
+
+// expected-error@+3 {{a reference to array type cannot be used as a parameter type for a function declared with the 'clang::sycl_kernel_entry_point' attribute}}
+template<typename KN, typename T>
+[[clang::sycl_kernel_entry_point(BADKN<47>)]]
+void bad47(T&) {}
+// expected-note@+1 {{in instantiation of function template specialization 'bad47<BADKN<47>, int[2]>' requested here}}
+template void bad47<BADKN<47>>(int(&)[2]);
