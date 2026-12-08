@@ -159,6 +159,7 @@ add_libc_test(
     libc.src.stdio.ferror
     libc.src.stdio.fflush
     libc.src.stdio.fgetc
+    libc.src.stdio.fileno
     libc.src.stdio.fmemopen
     libc.src.stdio.fread
     libc.src.stdio.fseek
@@ -188,6 +189,7 @@ add_libc_test(
     libc.src.stdio.feof
     libc.src.stdio.ferror
     libc.src.stdio.fflush
+    libc.src.stdio.fileno
     libc.src.stdio.fopencookie
     libc.src.stdio.fread
     libc.src.stdio.fseek
@@ -234,7 +236,9 @@ add_fp_unittest(
   DEPENDS
     libc.src.stdio.sprintf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
     libc.src.__support.printf_core.printf_config
+    libc.src.__support.sign
     libc.include.inttypes
     ${wchar_deps}
   COMPILE_OPTIONS
@@ -521,6 +525,27 @@ add_libc_test(
     libc.src.stdio.ferror
     libc.src.stdio.fopen
     libc.src.stdio.fread
+)
+
+add_libc_test(
+  putc_unlocked_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    putc_unlocked_test.cpp
+  DEPENDS
+    libc.hdr.stdio_macros
+    libc.src.__support.CPP.scope
+    libc.src.stdio.fclose
+    libc.src.stdio.ferror
+    libc.src.stdio.flockfile
+    libc.src.stdio.fopen
+    libc.src.stdio.fread
+    libc.src.stdio.funlockfile
+    libc.src.stdio.putc_unlocked
+    libc.src.string.memcmp
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
 )
 
 add_libc_test(

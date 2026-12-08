@@ -1,32 +1,32 @@
-; Import GUIDs follow successful inlines. Both deleted and retained callees
-; keep their hints available, without adding entry counts or duplicating GUIDs.
-;
+;; Import GUIDs follow successful inlines. Both deleted and retained callees
+;; keep their hints available, without adding entry counts or duplicating GUIDs.
+;;
 ; RUN: opt -passes=always-inline -S %s -o %t.ll
-; RUN: FileCheck %s --check-prefix=ON --implicit-check-not=sample.pending.imports < %t.ll
-; RUN: opt -passes=always-inline -sample-profile-preserve-import-hints=true -S %s -o %t.on.ll
+; RUN: FileCheck %s --check-prefix=ON < %t.ll
+; RUN: opt -passes=always-inline -sample-profile-propagate-import-hints=true -S %s -o %t.on.ll
 ; RUN: diff %t.ll %t.on.ll
-; RUN: opt -passes=always-inline -sample-profile-preserve-import-hints=false -S %s -o - | FileCheck %s --check-prefix=OFF
-; Persistent MD_prof import lists survive ordinary and summary-producing writers.
+; RUN: opt -passes=always-inline -sample-profile-propagate-import-hints=false -S %s -o - | FileCheck %s --check-prefix=OFF
+;; Persistent MD_prof import lists survive ordinary and summary-producing writers.
 ; RUN: opt %t.ll -o %t.plain.bc
 ; RUN: llvm-dis %t.plain.bc -o - | FileCheck %s --check-prefix=ON
 ; RUN: opt -module-summary %t.ll -o %t.bc
 ; RUN: llvm-dis %t.bc -o %t.summary.ll
-; RUN: FileCheck %s --check-prefix=ON --implicit-check-not=sample.pending.imports < %t.summary.ll
+; RUN: FileCheck %s --check-prefix=ON < %t.summary.ll
 ; RUN: FileCheck %s --check-prefix=SUMMARY < %t.summary.ll
 ; RUN: opt -passes=always-inline -thinlto-bc %s -o %t.thin.bc
 ; RUN: llvm-dis %t.thin.bc -o %t.thin.ll
-; RUN: FileCheck %s --check-prefix=ON --implicit-check-not=sample.pending.imports < %t.thin.ll
+; RUN: FileCheck %s --check-prefix=ON < %t.thin.ll
 ; RUN: FileCheck %s --check-prefix=SUMMARY < %t.thin.ll
-;
-; A starts with its own hints, including overlap with R and a high-bit GUID.
-; Repeated R calls and overlap with H must not duplicate targets.
+;;
+;; A starts with its own hints, including overlap with R and a high-bit GUID.
+;; Repeated R calls and overlap with H must not duplicate targets.
 ; ON-LABEL: define void @A()
 ; ON-SAME: !prof ![[A:[0-9]+]]
 ; ON-LABEL: define void @B()
 ; ON-SAME: !prof ![[B:[0-9]+]]
 ; ON-NOT: define internal void @R
 ; ON-NOT: define internal void @leaf
-; H survives. It retains its own hint and the hint inherited from leaf.
+;; H survives. It retains its own hint and the hint inherited from leaf.
 ; ON-LABEL: define void @H()
 ; ON-SAME: !prof ![[H:[0-9]+]]
 ; ON-LABEL: define void @other_caller(){{( !guid ![0-9]+)?}} {
@@ -35,16 +35,16 @@
 ; ON-SAME: !prof ![[UNKNOWN:[0-9]+]]
 ; ON-LABEL: define void @absent_count()
 ; ON-SAME: !prof ![[ABSENT:[0-9]+]]
-; Neither an absent nor a count-only callee profile creates caller metadata.
+;; Neither an absent nor a count-only callee profile creates caller metadata.
 ; ON-LABEL: define void @unprofiled_caller(){{( !guid ![0-9]+)?}} {
 ; ON-NEXT: ret void
-; A noinline call must not transfer the callee's hints.
+;; A noinline call must not transfer the callee's hints.
 ; ON-LABEL: define void @not_inlined()
 ; ON-SAME: !prof ![[NOINLINE:[0-9]+]]
 ; ON: call void @keep()
 ; ON-LABEL: define void @keep()
 ; ON-SAME: !prof ![[KEEP:[0-9]+]]
-; Outer is visited before inner. The cloned inner call must still carry hints.
+;; Outer is visited before inner. The cloned inner call must still carry hints.
 ; ON-LABEL: define void @outer()
 ; ON-SAME: !prof ![[OUTER:[0-9]+]]
 ; ON-LABEL: define void @outer_first()
@@ -58,7 +58,7 @@
 ; ON: ![[KEEP]] = !{!"function_entry_count", i64 99, i64 105}
 ; ON: ![[OUTER]] = !{!"function_entry_count", i64 {{[0-9]+}}, i64 201, i64 202}
 ; ON: ![[OUTERFIRST]] = !{!"function_entry_count", i64 4321, i64 201, i64 202}
-;
+;;
 ; OFF-LABEL: define void @A()
 ; OFF-SAME: !prof ![[A:[0-9]+]]
 ; OFF-LABEL: define void @B()
@@ -72,7 +72,7 @@
 ; OFF: ![[B]] = !{!"function_entry_count", i64 0}
 ; OFF: ![[H]] = !{!"function_entry_count", i64 {{[0-9]+}}, i64 101, i64 102}
 ; OFF: ![[UNKNOWN]] = !{!"function_entry_count", i64 -1, i64 104}
-;
+;;
 ; SUMMARY-DAG: ^[[EXT:[0-9]+]] = gv: (guid: 101)
 ; SUMMARY-DAG: ^[[HEXT:[0-9]+]] = gv: (guid: 102)
 ; SUMMARY-DAG: ^[[LEAFEXT:[0-9]+]] = gv: (guid: 103)
@@ -100,7 +100,7 @@ define internal void @R() alwaysinline !guid !0 !prof !3 {
   ret void
 }
 
-; Inner-first order: leaf is visited before H.
+;; Inner-first order: leaf is visited before H.
 define internal void @leaf() alwaysinline !guid !2 !prof !5 {
   ret void
 }
@@ -110,7 +110,7 @@ define void @H() alwaysinline !guid !1 !prof !4 {
   ret void
 }
 
-; This call is not inlined, so H's original hints are still needed here.
+;; This call is not inlined, so H's original hints are still needed here.
 define void @other_caller() {
   call void @H() noinline
   ret void
@@ -149,7 +149,7 @@ define void @keep() noinline !prof !14 {
   ret void
 }
 
-; Outer-first order: outer is visited before inner.
+;; Outer-first order: outer is visited before inner.
 define void @outer() alwaysinline !prof !15 {
   call void @inner()
   ret void

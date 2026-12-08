@@ -18,6 +18,7 @@ add_lldb_unittest(DAPTests
   ProtocolUtilsTest.cpp
   ProgressEventTest.cpp
   RunInTerminalTest.cpp
+  ServerTest.cpp
   TestBase.cpp
   VariablesTest.cpp
 

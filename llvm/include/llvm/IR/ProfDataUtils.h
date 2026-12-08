@@ -24,6 +24,10 @@
 #include <type_traits>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 struct MDProfLabels {
   LLVM_ABI static const char *BranchWeights;
   LLVM_ABI static const char *ValueProfile;
@@ -33,6 +37,10 @@ struct MDProfLabels {
 };
 
 extern LLVM_ABI cl::opt<bool> ProfcheckDisableMetadataFixes;
+
+/// Return -profcheck-in-pipeline.
+LLVM_ABI bool
+getProfcheckInPipeline(const cl::LibraryOptionsContext &LibraryOptions);
 
 /// Union the callee's import GUIDs into the caller's profile metadata after a
 /// successful inline. Preserve the caller's entry count (or keep it unknown)
