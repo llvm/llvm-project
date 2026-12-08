@@ -186,21 +186,21 @@ static std::string getLeadingText(bool IsFirstTypedefInGroup,
   // QualifiedTypeLoc has no source range.
   // Keep everything before the type except the `typedef` keyword, which may
   // also come after a qualifier, as in `const typedef int T;`.
-  SourceLocation Begin = ReplaceRange.getBegin();
+  const SourceLocation Begin = ReplaceRange.getBegin();
   if (Begin.isMacroID() || TypeRange.getBegin().isMacroID())
     return {};
-  auto Range = CharSourceRange::getCharRange(Begin, TypeRange.getBegin());
+  const auto Range = CharSourceRange::getCharRange(Begin, TypeRange.getBegin());
   std::optional<std::string> MaybeText = getSourceText(Range, SM, LO);
   if (!MaybeText)
     return {};
   std::vector<Token> Tokens = lexer::getRawTokens(Range, SM, LO);
-  auto Typedef = llvm::find_if(Tokens, [](const Token &Tok) {
+  const auto Typedef = llvm::find_if(Tokens, [](const Token &Tok) {
     return Tok.is(tok::raw_identifier) && Tok.getRawIdentifier() == "typedef";
   });
   if (Typedef == Tokens.end())
     return {};
 
-  unsigned TypedefBegin =
+  const unsigned TypedefBegin =
       SM.getFileOffset(Typedef->getLocation()) - SM.getFileOffset(Begin);
   StringRef Text = MaybeText.value();
   if (TypedefBegin + Typedef->getLength() > Text.size())
