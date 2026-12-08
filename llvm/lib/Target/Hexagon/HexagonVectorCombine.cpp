@@ -551,7 +551,7 @@ private:
   bool matchMStore(Instruction &In) const;
   Value *processMLoad(Instruction &In) const;
   Value *processMStore(Instruction &In) const;
-  uint64_t getAlignment(Instruction &In, Value *Ptr) const;
+  Align getAlignment(Instruction &In, Value *Ptr) const;
 
   // Vector manipulations for Ripple
   bool matchScatter(Instruction &In) const;
@@ -2798,7 +2798,7 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
 // aligned to the minimum of: each base's alignment and offset, the difference
 // between two sums reaching the same value, and each variable index's known
 // trailing zeros. Facts are queried where the value is used.
-uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
+Align HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
   Align KnownAlign = getKnownAlignment(Ptr, HVC.DL, &In, &HVC.AC, &HVC.DT);
   LLVM_DEBUG(dbgs() << "[getAlignment] for : " << *Ptr << "\n  VC align("
                     << KnownAlign.value() << ")\n");
@@ -2818,11 +2818,14 @@ uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
   bool SawBase = false;
   while (!Worklist.empty()) {
     auto [V, Ctx, Offset] = Worklist.pop_back_val();
+    // Each edge is visited once. PHIs and GEPs expand only on the first visit
+    // of V, but a base is queried on every visit: each edge has its own
+    // context instruction, and a fact may hold at one but not another.
     auto [It, IsNew] = FirstOffset.try_emplace(V, Offset);
     if (!IsNew)
       LimitTo(Offset - It->second);
     if (FirstOffset.size() > 32) // Compile-time cap.
-      return KnownAlign.value();
+      return KnownAlign;
 
     if (auto *Phi = dyn_cast<PHINode>(V)) {
       if (IsNew)
@@ -2835,8 +2838,7 @@ uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
     if (auto *GEP = dyn_cast<GetElementPtrInst>(V)) {
       SmallMapVector<Value *, APInt, 4> VarOffsets;
       APInt ConstOffset(BW, 0);
-      if (HVC.DL.getIndexTypeSizeInBits(GEP->getType()) == BW &&
-          GEP->collectOffset(HVC.DL, BW, VarOffsets, ConstOffset)) {
+      if (GEP->collectOffset(HVC.DL, BW, VarOffsets, ConstOffset)) {
         if (IsNew) {
           for (auto &[Idx, Scale] : VarOffsets) {
             KnownBits Known =
@@ -2858,10 +2860,10 @@ uint64_t HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
                       << ") offset(" << Offset << ")\n");
   }
   if (!SawBase) // Unreachable cycle.
-    return KnownAlign.value();
-  uint64_t WalkAlign = uint64_t(1) << MinTZ;
-  LLVM_DEBUG(dbgs() << "  walk align(" << WalkAlign << ")\n");
-  return std::max(KnownAlign.value(), WalkAlign);
+    return KnownAlign;
+  Align WalkAlign(uint64_t(1) << MinTZ);
+  LLVM_DEBUG(dbgs() << "  walk align(" << WalkAlign.value() << ")\n");
+  return std::max(KnownAlign, WalkAlign);
 }
 
 Value *HvxIdioms::processMStore(Instruction &In) const {
@@ -2879,10 +2881,9 @@ Value *HvxIdioms::processMStore(Instruction &In) const {
   assert(CI && "Expected llvm.masked.store to be a call");
   Align HaveAlign = CI->getParamAlign(1).valueOrOne();
 
-  uint64_t KA = getAlignment(In, In.getOperand(1)); // ptr operand
+  Align EffA = getAlignment(In, In.getOperand(1)); // ptr operand
   LLVM_DEBUG(dbgs() << "  HaveAlign(" << HaveAlign.value() << ") KnownAlign("
-                    << KA << ")\n");
-  Align EffA(KA);
+                    << EffA.value() << ")\n");
 
   if (EffA < HaveAlign)
     return nullptr;
@@ -2909,14 +2910,11 @@ Value *HvxIdioms::processMLoad(Instruction &In) const {
   // The pointer is operand #0, and its param attribute index is also 0.
   Align HaveAlign = CI->getParamAlign(0).valueOrOne();
 
-  // Compute best-known alignment KA from analysis.
-  uint64_t KA = getAlignment(In, In.getOperand(0)); // ptr operand
-
-  Align EffA(KA);
+  Align EffA = getAlignment(In, In.getOperand(0)); // ptr operand
   if (EffA < HaveAlign)
     return nullptr;
   LLVM_DEBUG(dbgs() << "  HaveAlign(" << HaveAlign.value() << ") KnownAlign("
-                    << KA << ")\n");
+                    << EffA.value() << ")\n");
 
   // Attach/replace the param attribute on pointer param #0.
   AttrBuilder AttrB(CI->getContext());

@@ -258,4 +258,49 @@ exit:
   ret void
 }
 
+; Back edges +192 and +320 (multiples of 64 only): align 64.
+; CHECK-LABEL: @non_pow2_latches_store(
+; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 64 %p,
+define void @non_pow2_latches_store(ptr align 128 %base, ptr %src, i32 %len, ptr %f) #0 {
+entry:
+  %value = load <32 x float>, ptr %src, align 4
+  %mask = call <32 x i1> @llvm.get.active.lane.mask.v32i1.i32(i32 0, i32 %len)
+  br label %loop
+loop:
+  %p = phi ptr [ %base, %entry ], [ %p.a, %la ], [ %p.b, %lb ]
+  call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 4 %p, <32 x i1> %mask)
+  %c = load volatile i1, ptr %f
+  br i1 %c, label %la, label %lb
+la:
+  %p.a = getelementptr i8, ptr %p, i32 192
+  %ca = load volatile i1, ptr %f
+  br i1 %ca, label %loop, label %exit
+lb:
+  %p.b = getelementptr i8, ptr %p, i32 320
+  %cb = load volatile i1, ptr %f
+  br i1 %cb, label %loop, label %exit
+exit:
+  ret void
+}
+
+; +48 +80 per trip: align 128.
+; CHECK-LABEL: @non_pow2_steps_sum_store(
+; CHECK: call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 128 %p,
+define void @non_pow2_steps_sum_store(ptr %base, ptr %src, i32 %len, ptr %f) #0 {
+entry:
+  call void @llvm.assume(i1 true) [ "align"(ptr %base, i32 128) ]
+  %value = load <32 x float>, ptr %src, align 4
+  %mask = call <32 x i1> @llvm.get.active.lane.mask.v32i1.i32(i32 0, i32 %len)
+  br label %loop
+loop:
+  %p = phi ptr [ %base, %entry ], [ %p.next, %loop ]
+  call void @llvm.masked.store.v32f32.p0(<32 x float> %value, ptr align 4 %p, <32 x i1> %mask)
+  %q = getelementptr i8, ptr %p, i32 48
+  %p.next = getelementptr i8, ptr %q, i32 80
+  %c = load volatile i1, ptr %f
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
+}
+
 attributes #0 = { "target-cpu"="hexagonv79" "target-features"="+hvxv79,+hvx-length128b" }
