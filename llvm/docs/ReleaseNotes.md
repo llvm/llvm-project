@@ -316,10 +316,10 @@ Makes programs 10x faster by doing Special New Thing.
 - The IR Outliner has been removed, due to lack of a maintainer and the presence
   of correctness issues.
 
-- PGO profile use now marks functions with hash mismatches whose recorded
-  profile counters are all zero as cold (`entry_count = 0` and `cold`
-  attribute) by default. Use `-pgo-treat-zero-mismatch-as-cold=false` to
-  restore the previous behavior.
+- Added `-pgo-treat-zero-mismatch-as-cold` (off by default) to opt in to
+  marking functions with hash mismatches whose recorded profile counters are
+  all zero as cold (`entry_count = 0` and `cold` attribute) during PGO profile
+  use.
 
 ### Changes to Vectorizers
 
