@@ -4540,6 +4540,8 @@ add_header_library(
     exp2_integer_utils.h
   DEPENDS
     libc.hdr.fenv_macros
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.frac64
@@ -4763,12 +4765,10 @@ add_header_library(
   HDRS
     exp10_integer_eval.h
   DEPENDS
-    .exp2_integer_utils
-    .exp2_integer_eval # ?
+    .exp2_integer_eval
     libc.hdr.fenv_macros
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.frac64
     libc.src.__support.frac128
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config

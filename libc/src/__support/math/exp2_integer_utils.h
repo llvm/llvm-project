@@ -16,6 +16,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_MATH_EXP2_INTEGER_UTILS_H
 
 #include "hdr/fenv_macros.h"
+#include "src/__support/CPP/type_traits/is_same.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"
@@ -28,16 +29,18 @@
 
 // TODO: to be merged back as exp_integer_utils, after exp_integer_eval also
 // migrate to share with exp2_integer_eval.
-// TODO: update the exp test suite to follow the newer conventions
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 namespace static_rounding {
 
 // 2^x for x from 0 to (0b1111/2^4) = 15/16
+// > prec = 500; display = hexadecimal;
 // > for i from 0 to 15 do {
-//   print(1+round(2^(i/16), 128, RN));
-// };
+//     c = round(2^(i/16) * 2^127, 128, RN);
+//     hi = floor(c * 2^(-64)); lo = c - hi * 2^64;
+//     print(1 + lo * 2^(-64), 1 + hi * 2^(-64));
+//   };
 // LSB(EXP2_MID_128[i]) = 2^-127
 LIBC_INLINE_VAR constexpr Frac128 EXP2_MID_128[] = {
     Frac128({0x0000'0000'0000'0000, 0x8000'0000'0000'0000}),
@@ -106,32 +109,139 @@ LIBC_INLINE_VAR constexpr Frac128 EXP2_COEFFS_128[] = {
 };
 
 // 64-bit polynomial approximation of 2^x coefficients generated with Sollya:
+// > prec = 500; display = hexadecimal;
 // > P = fpminimax(2^x, 7, [|1, 64...|], [0, 1/16], absolute, fixed);
+// > for i from 1 to 7 do print(1 + coeff(P, i));
 // Store the fractional part of the coefficients below
 // > dirtyinfnorm(2^x - P(x), [0, 1/16]);
 // 0x1.999e...p-67
 // This is different from EXPF_COEFFS: EXPF_COEFFS is for approximating for x in
 // range of [0, 1]
+//
 // LSB(EXP2_COEFFS_64[i]) = 2^-64
 LIBC_INLINE_VAR constexpr Frac64 EXP2_COEFFS_64[] = {
     // degree-0 = 1, add back afterwards to reduce calc ops
     Frac64(0xb172'17f7'd1cf'7aac), Frac64(0x3d7f'7bff'0589'89ce),
-    Frac64(0x0e35'846b'8328'7490), Frac64(0x0276'556d'c04e'4f50),
-    Frac64(0x0057'6207'1b69'46c2), Frac64(0x000a'17b9'1240'dbe4),
-    Frac64(0x0001'0575'65fa'e20c),
+    Frac64(0x0e35'846b'8328'748f), Frac64(0x0276'556d'c04e'4f50),
+    Frac64(0x0057'6207'1b69'46c2), Frac64(0x000a'17b9'1240'dbe5),
+    Frac64(0x0001'0575'65fa'e1fd),
 };
 
-// TODO: adapt to exp2
+// Rounds the fractional result and combines it with its exponent.
 template <typename TFrac>
-LIBC_INLINE uint64_t exp2_handle_rounding(TFrac result_frac, bool is_neg, int d,
-                                          uint64_t e_y,
+LIBC_INLINE uint64_t exp2_handle_rounding(TFrac result_frac, bool is_neg,
+                                          int exp_below_min,
+                                          uint64_t biased_exp_bits,
                                           [[maybe_unused]] int rounding) {
-  return 0;
+  constexpr bool IS_FRAC64_PATH = cpp::is_same<TFrac, Frac64>::value;
+
+  uint64_t result_bits;
+  bool is_sticky = false;
+  if constexpr (IS_FRAC64_PATH) {
+    result_bits = result_frac.val[0];
+  } else {
+    result_bits = result_frac.val[1];
+    is_sticky = result_frac.val[0] != 0;
+  }
+
+  bool is_subnormal = is_neg && exp_below_min >= 0;
+  uint32_t shift =
+      is_subnormal ? static_cast<uint32_t>(12 + exp_below_min) : 11;
+  uint64_t result = shift == 64 ? 0 : result_bits >> shift;
+  uint64_t half = uint64_t(1) << (shift - 1);
+  bool round_bit = (result_bits & half) != 0;
+  is_sticky |= (result_bits & (half - 1)) != 0;
+
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  rounding = FE_TONEAREST;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  if (LIBC_UNLIKELY(rounding != FE_TONEAREST)) {
+    if (rounding == FE_UPWARD)
+      result += round_bit || is_sticky;
+  } else
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    result += round_bit && (is_sticky || (result & 1));
+
+  // The normal significand already includes the implicit leading bit.
+  return is_subnormal
+             ? result
+             : result + ((biased_exp_bits - (uint64_t(1) << 20)) << 32);
 }
 
-LIBC_INLINE Frac64 exp2_fast_path() { return Frac64(0); }
+// Evaluates the reduced input with 64-bit precision.
+LIBC_ALWAYS_INLINE Frac64 exp2_fast_path(uint64_t scaled_frac_u) {
+  // Extract the top 4 fractional bits for the LUT index.
+  constexpr uint64_t MID_MASK = 0xf;
+  constexpr uint64_t LOW_MASK = 0x0fff'ffff'ffff'ffffULL;
+  uint16_t x_mid = static_cast<uint16_t>((scaled_frac_u >> 60) & MID_MASK);
 
-LIBC_INLINE Frac128 exp2_accurate_path() { return Frac128(0); }
+  // The remaining 60 bits are the polynomial input.
+  uint64_t x_lo = scaled_frac_u & LOW_MASK;
+
+  // Fast path: 64-bit calculations first
+
+  // Don't << 4, as the polynomial approximation is correct in range [0, 1/16],
+  // and x_lo is already in that range.
+  // LSB(x_lo_frac) = 2^-64
+  Frac64 x_lo_frac(x_lo);
+
+  // Optimizations brought over from exp2f_integer_utils.h (2-way Estrin-Horner)
+  // Will fallback to normal fputil::polyeval conditions aren't met.
+
+#if defined(LIBC_TYPES_HAS_INT128) && !defined(LIBC_MATH_HAS_SMALL_TABLES)
+  Frac64 p = fputil::estrin_polyeval(x_lo_frac, EXP2_COEFFS_64);
+#else  // !defined(LIBC_TYPES_HAS_INT128) || defined(LIBC_MATH_HAS_SMALL_TABLES)
+  Frac64 p = fputil::loop_polyeval(x_lo_frac, EXP2_COEFFS_64);
+#endif // defined(LIBC_TYPES_HAS_INT128) && !defined(LIBC_MATH_HAS_SMALL_TABLES)
+  p *= x_lo_frac;
+
+  // With:
+  //  - p = 2^lo - 1 --> 2^lo = p + 1
+  //  - mid_val = 2^mid = EXP2_MID[x_mid]
+  // We have:
+  //  2^mid * 2^lo = mid_val * (p + 1)
+  // The same applies for both of the 64-bit and 128-bit paths
+  // (Workaround because we're dealing with fractional representation of things)
+  Frac64 mid_val = EXP2_MID_64[x_mid];
+  Frac64 result = fputil::multiply_add(mid_val, p, mid_val);
+
+  return result;
+}
+
+// Evaluates and rounds the reduced input with 128-bit precision.
+LIBC_ALWAYS_INLINE uint64_t exp2_accurate_path(Frac128 scaled_frac, bool is_neg,
+                                               int exp_below_min,
+                                               uint64_t biased_exp_bits,
+                                               int rounding) {
+  constexpr uint64_t MID_MASK = 0xf;
+  constexpr uint64_t LOW_MASK = 0x0fff'ffff'ffff'ffffULL;
+  uint16_t x_mid = static_cast<uint16_t>((scaled_frac.val[1] >> 60) & MID_MASK);
+
+  Frac128 x_lo_frac = scaled_frac;
+  x_lo_frac.val[1] &= LOW_MASK;
+
+#if defined(LIBC_TYPES_HAS_INT128) && !defined(LIBC_MATH_HAS_SMALL_TABLES)
+  Frac128 p = fputil::estrin_polyeval(x_lo_frac, EXP2_COEFFS_128);
+#else  // !defined(LIBC_TYPES_HAS_INT128) || defined(LIBC_MATH_HAS_SMALL_TABLES)
+  Frac128 p = fputil::loop_polyeval(x_lo_frac, EXP2_COEFFS_128);
+#endif // defined(LIBC_TYPES_HAS_INT128) && !defined(LIBC_MATH_HAS_SMALL_TABLES)
+  p *= x_lo_frac;
+
+  Frac128 mid_val = EXP2_MID_128[x_mid];
+  Frac128 result = fputil::multiply_add(mid_val, p, mid_val);
+
+  // Apply the "same" correction technique used in exp2_accurate_128.h on tiny
+  // negative inputs
+  if (is_neg &&
+      biased_exp_bits ==
+          (uint64_t(fputil::FPBits<double>::EXP_BIAS - 1) << 20) &&
+      x_mid == 15)
+    result += Frac128(5);
+
+  return exp2_handle_rounding(result, is_neg, exp_below_min, biased_exp_bits,
+                              rounding);
+}
 
 } // namespace static_rounding
 } // namespace math
