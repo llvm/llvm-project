@@ -4,12 +4,10 @@
 define float @sign(float %x) {
 ; CHECK-LABEL: define float @sign(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ogt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp olt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SLT]], [[ZGT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP2]], float [[TMP3]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SIGN]]
 ;
   %gt = fcmp ogt float %x, 0.0
@@ -24,12 +22,10 @@ define float @sign(float %x) {
 define float @sign_commuted(float %x) {
 ; CHECK-LABEL: define float @sign_commuted(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ogt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp olt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[ZGT]], [[SLT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP2]], float [[TMP3]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SIGN]]
 ;
   %gt = fcmp ogt float %x, 0.0
@@ -44,12 +40,11 @@ define float @sign_commuted(float %x) {
 define float @neg_sign(float %x) {
 ; CHECK-LABEL: define float @neg_sign(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ogt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp olt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZLT:%.*]] = zext i1 [[LT]] to i32
-; CHECK-NEXT:    [[SGT:%.*]] = sext i1 [[GT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SGT]], [[ZLT]]
-; CHECK-NEXT:    [[NEGSIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[TMP4:%.*]] = fneg float [[TMP3]]
+; CHECK-NEXT:    [[NEGSIGN:%.*]] = select i1 [[TMP2]], float [[TMP4]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[NEGSIGN]]
 ;
   %gt = fcmp ogt float %x, 0.0
@@ -64,12 +59,10 @@ define float @neg_sign(float %x) {
 define float @sign_unordered(float %x) {
 ; CHECK-LABEL: define float @sign_unordered(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ugt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp ult float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SLT]], [[ZGT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP2]], float [[TMP3]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SIGN]]
 ;
   %gt = fcmp ugt float %x, 0.0
@@ -84,12 +77,10 @@ define float @sign_unordered(float %x) {
 define float @sign_negzero(float %x) {
 ; CHECK-LABEL: define float @sign_negzero(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ogt float [[X]], -0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp olt float [[X]], -0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SLT]], [[ZGT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP2]], float [[TMP3]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SIGN]]
 ;
   %gt = fcmp ogt float %x, -0.0
@@ -105,12 +96,9 @@ define float @sign_negzero(float %x) {
 define float @sign_noundef(float noundef %x) {
 ; CHECK-LABEL: define float @sign_noundef(
 ; CHECK-SAME: float noundef [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ogt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp olt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SLT]], [[ZGT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = fcmp one float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[TMP2:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[X]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP1]], float [[TMP2]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SIGN]]
 ;
   %gt = fcmp ogt float %x, 0.0
@@ -126,12 +114,10 @@ define float @sign_noundef(float noundef %x) {
 define float @sign_fmf(float %x) {
 ; CHECK-LABEL: define float @sign_fmf(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp nnan ninf ogt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp nnan olt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SLT]], [[ZGT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp nnan one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call nnan float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP2]], float [[TMP3]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SIGN]]
 ;
   %gt = fcmp nnan ninf ogt float %x, 0.0
@@ -147,12 +133,10 @@ define float @sign_fmf(float %x) {
 define float @sign_x_other_use(float %x) {
 ; CHECK-LABEL: define float @sign_x_other_use(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[GT:%.*]] = fcmp ogt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[LT:%.*]] = fcmp olt float [[X]], 0.000000e+00
-; CHECK-NEXT:    [[ZGT:%.*]] = zext i1 [[GT]] to i32
-; CHECK-NEXT:    [[SLT:%.*]] = sext i1 [[LT]] to i32
-; CHECK-NEXT:    [[INT:%.*]] = add nsw i32 [[SLT]], [[ZGT]]
-; CHECK-NEXT:    [[SIGN:%.*]] = sitofp i32 [[INT]] to float
+; CHECK-NEXT:    [[TMP1:%.*]] = freeze float [[X]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp one float [[TMP1]], 0.000000e+00
+; CHECK-NEXT:    [[TMP3:%.*]] = call float @llvm.copysign.f32(float 1.000000e+00, float [[TMP1]])
+; CHECK-NEXT:    [[SIGN:%.*]] = select i1 [[TMP2]], float [[TMP3]], float 0.000000e+00
 ; CHECK-NEXT:    [[ABS:%.*]] = call float @llvm.fabs.f32(float [[X]])
 ; CHECK-NEXT:    [[R:%.*]] = fmul float [[SIGN]], [[ABS]]
 ; CHECK-NEXT:    ret float [[R]]
