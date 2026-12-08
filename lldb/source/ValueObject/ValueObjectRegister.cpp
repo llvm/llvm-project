@@ -236,19 +236,33 @@ CompilerType ValueObjectRegister::GetCompilerTypeImpl() {
       return m_compiler_type;
   }
 
-  auto *exe_module = target->GetExecutableModulePointer();
-  if (!exe_module)
-    return {};
-  auto type_system_or_err =
-      exe_module->GetTypeSystemForLanguage(eLanguageTypeC);
-  if (auto err = type_system_or_err.takeError()) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), std::move(err),
-                   "Unable to get CompilerType from TypeSystem: {0}");
-  } else {
-    if (auto ts = *type_system_or_err)
-      m_compiler_type = ts->GetBuiltinTypeForEncodingAndBitSize(
-          m_reg_info.encoding, m_reg_info.byte_size * 8);
+  auto get_builtin_type =
+      [&](llvm::Expected<lldb::TypeSystemSP> type_system_or_err) {
+        if (auto err = type_system_or_err.takeError()) {
+          LLDB_LOG_ERROR(GetLog(LLDBLog::Types), std::move(err),
+                         "Unable to get CompilerType from TypeSystem: {0}");
+          return CompilerType();
+        }
+        if (auto ts = *type_system_or_err)
+          return ts->GetBuiltinTypeForEncodingAndBitSize(
+              m_reg_info.encoding, m_reg_info.byte_size * 8);
+        return CompilerType();
+      };
+
+  if (auto *exe_module = target->GetExecutableModulePointer()) {
+    m_compiler_type =
+        get_builtin_type(exe_module->GetTypeSystemForLanguage(eLanguageTypeC));
+    return m_compiler_type;
   }
+
+  // No module means no compile unit, so use target.language, then LLDB's
+  // default if target.language has no type for this register.
+  if (SourceLanguage language = target->GetLanguage())
+    m_compiler_type = get_builtin_type(
+        target->GetScratchTypeSystemForLanguage(language.AsLanguageType()));
+  if (!m_compiler_type.IsValid())
+    m_compiler_type = get_builtin_type(
+        target->GetScratchTypeSystemForLanguage(eLanguageTypeUnknown));
   return m_compiler_type;
 }
 
