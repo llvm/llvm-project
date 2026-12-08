@@ -4,8 +4,6 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu10.30--amdpal < %s | FileCheck -check-prefix=GFX10-DAGISEL %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu10.30--amdpal < %s | FileCheck -check-prefix=GFX10-GISEL %s
 
-declare amdgpu_gfx void @gfx_callee()
-
 ; Inputs in s32 and s33 => the FP goes after them and after the SP (and for GFX10
 ; also after the wave offset).
 define amdgpu_cs void @fp_input_in_s33(ptr addrspace(1) inreg %out, <32 x i32> inreg %a) "frame-pointer"="all" {
