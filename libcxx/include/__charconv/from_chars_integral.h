@@ -175,7 +175,7 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX23 from_chars_result
 __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int __base) {
   if (__base == 10) {
     // Wide integers have no decimal fast path, so they use the generic accumulator.
-    if constexpr (!__is_wide_bitint_v<_Tp>)
+    if constexpr (__has_native_charconv_conversion<_Tp>::value)
       return std::__from_chars_atoi(__first, __last, __value);
   }
 
@@ -184,7 +184,7 @@ __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int
       __last,
       __value,
       [](const char* __p, const char* __lastp, _Tp& __val, int __b) -> from_chars_result {
-        if constexpr (__is_wide_bitint_v<_Tp>) {
+        if constexpr (!__has_native_charconv_conversion<_Tp>::value) {
           // A floating-point digit estimate is not precise enough for arbitrarily wide integers.
           auto __x = __checked_int<_Tp>(0);
           for (; __p != __lastp; ++__p) {
@@ -242,7 +242,7 @@ __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 from_chars_result
 from_chars(const char* __first, const char* __last, _Tp& __value) {
-  if constexpr (__is_wide_bitint_v<_Tp>)
+  if constexpr (!__has_native_charconv_conversion<_Tp>::value)
     return std::__from_chars_integral(__first, __last, __value, 10);
   else
     return std::__from_chars_atoi(__first, __last, __value);
