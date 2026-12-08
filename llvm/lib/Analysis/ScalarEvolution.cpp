@@ -15827,6 +15827,23 @@ static const SCEV *applyDivisibilityOnMinMaxExpr(const SCEV *MinMaxExpr,
   return SE.getMinMaxExpr(MinMaxExpr->getSCEVType(), Ops);
 }
 
+/// Returns the signed and unsigned extreme values of the condition of \p SI
+/// that lead to a successor other than \p Dest.
+static SmallVector<APInt, 4> getExcludedExtremeValues(const SwitchInst *SI,
+                                                      const BasicBlock *Dest) {
+  auto *Ty = cast<IntegerType>(SI->getCondition()->getType());
+  unsigned BitWidth = Ty->getBitWidth();
+  SmallVector<APInt, 4> Values;
+  for (const APInt &C :
+       {APInt::getZero(BitWidth), APInt::getMaxValue(BitWidth),
+        APInt::getSignedMinValue(BitWidth), APInt::getSignedMaxValue(BitWidth)})
+    if (!is_contained(Values, C) &&
+        SI->findCaseValue(ConstantInt::get(Ty->getContext(), C))
+                ->getCaseSuccessor() != Dest)
+      Values.push_back(C);
+  return Values;
+}
+
 void ScalarEvolution::LoopGuards::collectFromBlock(
     ScalarEvolution &SE, ScalarEvolution::LoopGuards &Guards,
     const BasicBlock *Block, const BasicBlock *Pred,
@@ -16093,6 +16110,7 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   // TODO: share this logic with isLoopEntryGuardedByCond.
   unsigned NumCollectedConditions = 0;
   unsigned NumDomTreeSteps = 0;
+  SmallDenseMap<const SwitchInst *, const BasicBlock *, 2> SwitchDests;
   VisitedBlocks.insert(Block);
   std::pair<const BasicBlock *, const BasicBlock *> Pair(Pred, Block);
   for (;; Pair = SE.getPredecessorWithUniqueSuccessorForBB(Pair.first)) {
@@ -16114,13 +16132,13 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
     }
     VisitedBlocks.insert(Pair.second);
 
-    // Taking a switch edge implies cond != 0 if the value 0 leads to a
-    // different successor. The switch itself is queued as the term.
+    // Taking a switch edge implies cond != C for each signed or unsigned
+    // extreme value C that leads to a different successor. The switch itself
+    // is queued as the term.
     if (const auto *SI = dyn_cast<SwitchInst>(Pair.first->getTerminator())) {
-      auto *Zero =
-          ConstantInt::get(cast<IntegerType>(SI->getCondition()->getType()), 0);
-      if (SI->findCaseValue(Zero)->getCaseSuccessor() == Pair.second)
+      if (getExcludedExtremeValues(SI, Pair.second).empty())
         continue;
+      SwitchDests[SI] = Pair.second;
       Terms.emplace_back(const_cast<SwitchInst *>(SI), false);
     } else if (const auto *LoopEntryPredicate =
                    dyn_cast<CondBrInst>(Pair.first->getTerminator())) {
@@ -16147,8 +16165,9 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   for (auto [Term, EnterIfTrue] : reverse(Terms)) {
     if (auto *SI = dyn_cast<SwitchInst>(Term)) {
       const SCEV *Cond = SE.getSCEV(SI->getCondition());
-      GuardsToProcess.emplace_back(CmpInst::ICMP_NE, Cond,
-                                   SE.getZero(Cond->getType()));
+      for (const APInt &C :
+           getExcludedExtremeValues(SI, SwitchDests.lookup(SI)))
+        GuardsToProcess.emplace_back(CmpInst::ICMP_NE, Cond, SE.getConstant(C));
       continue;
     }
     SmallVector<Value *, 8> Worklist;

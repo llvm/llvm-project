@@ -154,11 +154,11 @@ define void @switch_default_ne_smax_and_zero_two_exits(ptr %p, i8 %n) {
 ; CHECK-NEXT:  Determining loop execution counts for: @switch_default_ne_smax_and_zero_two_exits
 ; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
 ; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
-; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:    exit count for latch: ((-1 + (2 smax %n))<nsw> /u 2)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 62
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((-1 + (2 smax %n))<nsw> /u 2)
 ; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
-; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: ((-1 + (2 smax %n))<nsw> /u 2)
 ;
 entry:
   switch i8 %n, label %loop [
@@ -185,11 +185,11 @@ define void @switch_default_ne_umax_two_exits(ptr %p, i8 %n) {
 ; CHECK-NEXT:  Determining loop execution counts for: @switch_default_ne_umax_two_exits
 ; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
 ; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
-; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:    exit count for latch: ((-1 + (2 umax %n)) /u 2)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 126
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((-1 + (2 umax %n)) /u 2)
 ; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
-; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: ((-1 + (2 umax %n)) /u 2)
 ;
 entry:
   switch i8 %n, label %loop [

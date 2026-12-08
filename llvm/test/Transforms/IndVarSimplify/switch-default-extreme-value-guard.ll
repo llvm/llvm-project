@@ -24,10 +24,9 @@ define i1 @stride2_switch_default_ne_smax_nonneg_check(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[IN_BOUNDS:%.*]] = icmp slt i64 [[IV_1]], [[N]]
 ; CHECK-NEXT:    br i1 [[IN_BOUNDS]], label %[[CHECK_NEG:.*]], label %[[LATCH]]
 ; CHECK:       [[CHECK_NEG]]:
-; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i64 [[IV]], 0
-; CHECK-NEXT:    br i1 [[NEG]], label %[[TRAP:.*]], label %[[LATCH]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 2
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 2
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[EXIT_LOOPEXIT:.*]]
 ; CHECK:       [[EXIT_LOOPEXIT]]:
