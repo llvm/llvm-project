@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/Statistic.h"
@@ -779,14 +780,9 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
   // Some blocks may have become unreachable as a result. Find and delete them.
   {
-    SmallPtrSet<BasicBlock *, 16> ReachableBlocks;
-    SmallVector<BasicBlock *, 16> Worklist;
-    Worklist.push_back(&*Begin);
-    while (!Worklist.empty()) {
-      BasicBlock *BB = Worklist.pop_back_val();
-      if (ReachableBlocks.insert(BB).second)
-        append_range(Worklist, successors(BB));
-    }
+    df_iterator_default_set<BasicBlock *, 16> ReachableBlocks;
+    for (BasicBlock *BB : depth_first_ext(&*Begin, ReachableBlocks))
+      (void)BB;
 
     SmallVector<BasicBlock *, 16> UnreachableBlocks;
     for (BasicBlock &BB : make_range(Begin, NewFunc->end()))

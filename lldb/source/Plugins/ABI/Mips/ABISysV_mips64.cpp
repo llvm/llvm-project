@@ -889,7 +889,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
             }
 
             return_valobj_sp = ValueObjectConstResult::Create(
-                &thread, return_compiler_type, ConstString(""), return_ext);
+                &thread, return_compiler_type, "", return_ext);
             return return_valobj_sp;
           }
         }
@@ -898,7 +898,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsStructUnion || type_flags & eTypeIsClass ||
              type_flags & eTypeIsVector) {
     // Any structure of up to 16 bytes in size is returned in the registers.
@@ -1014,7 +1014,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
           // The result is in our data buffer.  Create a variable object out of
           // it
           return_valobj_sp = ValueObjectConstResult::Create(
-              &thread, return_compiler_type, ConstString(""), return_ext);
+              &thread, return_compiler_type, "", return_ext);
 
           return return_valobj_sp;
         }
@@ -1109,7 +1109,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
         // The result is in our data buffer.  Create a variable object out of
         // it
         return_valobj_sp = ValueObjectConstResult::Create(
-            &thread, return_compiler_type, ConstString(""), return_ext);
+            &thread, return_compiler_type, "", return_ext);
       }
       return return_valobj_sp;
     }

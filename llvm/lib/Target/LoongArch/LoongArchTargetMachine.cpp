@@ -116,26 +116,44 @@ LoongArchTargetMachine::LoongArchTargetMachine(
 
 LoongArchTargetMachine::~LoongArchTargetMachine() = default;
 
+void LoongArchTargetMachine::reset() {
+  SubtargetMap.clear();
+  LastSubtarget.clear();
+}
+
 const LoongArchSubtarget *
 LoongArchTargetMachine::getSubtargetImpl(const Function &F) const {
-  Attribute CPUAttr = F.getFnAttribute("target-cpu");
-  Attribute TuneAttr = F.getFnAttribute("tune-cpu");
-  Attribute FSAttr = F.getFnAttribute("target-features");
+  AttributeSet FnAttrs = F.getAttributes().getFnAttrs();
+  const Module *M = F.getParent();
+  if (const LoongArchSubtarget *ST = LastSubtarget.lookup(FnAttrs, M))
+    return ST;
 
-  std::string CPU =
-      CPUAttr.isValid() ? CPUAttr.getValueAsString().str() : TargetCPU;
+  SubtargetAttrs Attrs;
+  Attrs.TargetCPU = FnAttrs.getAttribute("target-cpu");
+  Attrs.TuneCPU = FnAttrs.getAttribute("tune-cpu");
+  Attrs.TargetFeatures = FnAttrs.getAttribute("target-features");
+  Attrs.TargetABI = getTargetABIName(*M);
+
+  if (const LoongArchSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
+    return ST;
+
+  std::string CPU = Attrs.TargetCPU.isValid()
+                        ? Attrs.TargetCPU.getValueAsString().str()
+                        : TargetCPU;
   std::string TuneCPU =
-      TuneAttr.isValid() ? TuneAttr.getValueAsString().str() : CPU;
-  std::string FS =
-      FSAttr.isValid() ? FSAttr.getValueAsString().str() : TargetFS;
+      Attrs.TuneCPU.isValid() ? Attrs.TuneCPU.getValueAsString().str() : CPU;
+  std::string FS = Attrs.TargetFeatures.isValid()
+                       ? Attrs.TargetFeatures.getValueAsString().str()
+                       : TargetFS;
 
   StringRef ABIName = getTargetABIName(*F.getParent());
   std::string Key = CPU + TuneCPU + FS + ABIName.str();
   auto &I = SubtargetMap[Key];
   if (!I) {
     I = std::make_unique<LoongArchSubtarget>(TargetTriple, CPU, TuneCPU, FS,
-                                             ABIName, *this);
+                                             Attrs.TargetABI, *this);
   }
+  LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
 }
 

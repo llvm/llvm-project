@@ -40,6 +40,7 @@ class IntType;
 class MethodType;
 class PointerType;
 class RecordType;
+class VTableEntryType;
 class VectorType;
 } // namespace cir
 

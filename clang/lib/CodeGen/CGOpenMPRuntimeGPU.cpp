@@ -2304,7 +2304,10 @@ void CGOpenMPRuntimeGPU::emitFunctionProlog(CodeGenFunction &CGF,
 
 Address CGOpenMPRuntimeGPU::getAddressOfLocalVariable(CodeGenFunction &CGF,
                                                         const VarDecl *VD) {
-  if (VD && VD->hasAttr<OMPAllocateDeclAttr>()) {
+  if (!VD)
+    return Address::invalid();
+
+  if (VD->hasAttr<OMPAllocateDeclAttr>()) {
     const auto *A = VD->getAttr<OMPAllocateDeclAttr>();
     auto AS = LangAS::Default;
     switch (A->getAllocatorType()) {
@@ -2343,6 +2346,12 @@ Address CGOpenMPRuntimeGPU::getAddressOfLocalVariable(CodeGenFunction &CGF,
                     VD->getType().getAddressSpace()))),
         VarTy, Align);
   }
+
+  // A local variable of an untied task is kept in the task, so that it
+  // survives the task returning at a task scheduling point and being resumed.
+  if (Address UntiedAddr = CGOpenMPRuntime::getAddressOfLocalVariable(CGF, VD);
+      UntiedAddr.isValid())
+    return UntiedAddr;
 
   if (getDataSharingMode() != CGOpenMPRuntimeGPU::DS_Generic)
     return Address::invalid();
