@@ -38,7 +38,8 @@ public:
   /// Create a SimInst that references \p MI.
   SimInst createSimInst(const MachineInstr &MI) const;
 
-  /// Return the MachineInstr repeat rate, treating VOPD as one paired issue.
+  /// Return the MachineInstr repeat rate. A VOPD repeats at the rate of its
+  /// slower component.
   unsigned getRepeatRate(const SimInst &SI) const override;
 
   /// Return whether \p SI is a VALU with a repeat rate greater than one.
