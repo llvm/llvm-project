@@ -45,6 +45,7 @@ extern "C" void check_step() {
 }
 
 __attribute__((naked)) void cfa_in_reg0() {
+  // clang-format off
   __asm__("subq    $8, %rsp\n"
           ".cfi_def_cfa_offset 16\n"
           "leaq    16(%rsp), %rax\n"
@@ -55,6 +56,7 @@ __attribute__((naked)) void cfa_in_reg0() {
           "addq    $8, %rsp\n"
           ".cfi_def_cfa %rsp, 8\n"
           "retq\n");
+  // clang-format on
 }
 
 int main(int, char **) {
