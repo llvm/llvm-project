@@ -530,6 +530,7 @@ static bool isSignSensitiveOp(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case TargetOpcode::G_ASHR:
   case TargetOpcode::G_SDIV:
+  case TargetOpcode::G_SEXT:
   case TargetOpcode::G_SREM:
   case TargetOpcode::G_SITOFP:
   case TargetOpcode::G_SMIN:
@@ -665,6 +666,18 @@ static void widenSignSensitiveOps(MachineFunction &MF, SPIRVGlobalRegistry *GR,
     Register Dst = MI->getOperand(0).getReg();
     if (auto It = Info.OrigWidth.find(Dst); It != Info.OrigWidth.end())
       MaskResult(*MI, It->second);
+
+    // If the widened source is now as wide as the result, the G_SEXT must be
+    // dropped else the verifier complains.
+    if (MI->getOpcode() != TargetOpcode::G_SEXT)
+      continue;
+    Register Res = MI->getOperand(0).getReg();
+    Register Src = MI->getOperand(1).getReg();
+    if (MRI.getType(Res).getScalarSizeInBits() ==
+        MRI.getType(Src).getScalarSizeInBits()) {
+      MRI.replaceRegWith(Res, Src);
+      MI->eraseFromParent();
+    }
   }
 }
 
