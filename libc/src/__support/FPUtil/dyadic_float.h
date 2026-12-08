@@ -286,37 +286,41 @@ template <size_t Bits> struct DyadicFloat {
     StorageType result =
         DstRep::create_value(sign, out_biased_exp, out_mantissa).uintval();
 
+    // Skip rounding-mode detection on exact conversions: quick_get_round()
+    // performs inexact float arithmetic and would spuriously raise FE_INEXACT.
+    if (round || sticky) {
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-    if (round && (lsb || sticky))
-      ++result;
-#else
-    switch (quick_get_round()) {
-    case FE_TONEAREST:
       if (round && (lsb || sticky))
         ++result;
-      break;
-    case FE_DOWNWARD:
-      if (sign.is_neg() && (round || sticky))
-        ++result;
-      break;
-    case FE_UPWARD:
-      if (sign.is_pos() && (round || sticky))
-        ++result;
-      break;
-    default:
-      break;
-    }
+#else
+      switch (quick_get_round()) {
+      case FE_TONEAREST:
+        if (round && (lsb || sticky))
+          ++result;
+        break;
+      case FE_DOWNWARD:
+        if (sign.is_neg())
+          ++result;
+        break;
+      case FE_UPWARD:
+        if (sign.is_pos())
+          ++result;
+        break;
+      default:
+        break;
+      }
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
-    if (ShouldSignalExceptions && (round || sticky)) {
-      if (DstRep(result).is_inf()) {
-        set_errno_if_required(ERANGE);
-        raise_overflow_except_if_required<ExceptT>();
-      } else if (underflow) {
-        set_errno_if_required(ERANGE);
-        raise_underflow_except_if_required<ExceptT>();
-      } else {
-        raise_except_if_required(FE_INEXACT);
+      if constexpr (ShouldSignalExceptions) {
+        if (DstRep(result).is_inf()) {
+          set_errno_if_required(ERANGE);
+          raise_overflow_except_if_required<ExceptT>();
+        } else if (underflow) {
+          set_errno_if_required(ERANGE);
+          raise_underflow_except_if_required<ExceptT>();
+        } else {
+          raise_except_if_required(FE_INEXACT);
+        }
       }
     }
 
@@ -407,7 +411,7 @@ template <size_t Bits> struct DyadicFloat {
     bool sticky_bit = !(mantissa & sticky_mask).is_zero();
     int round_and_sticky = int(round_bit) * 2 + int(sticky_bit);
 
-    T d_lo;
+    T d_lo{};
 
     if (LIBC_UNLIKELY(exp_lo <= 0)) {
       // d_lo is denormal, but the output is normal.
@@ -754,6 +758,20 @@ LIBC_INLINE constexpr DyadicFloat<Bits>
 multiply_add(const DyadicFloat<Bits> &a, const DyadicFloat<Bits> &b,
              const DyadicFloat<Bits> &c) {
   return quick_add(c, quick_mul(a, b));
+}
+
+template <size_t Bits>
+LIBC_INLINE constexpr DyadicFloat<Bits>
+multiply_sub(const DyadicFloat<Bits> &a, const DyadicFloat<Bits> &b,
+             const DyadicFloat<Bits> &c) {
+  return quick_sub(quick_mul(a, b), c);
+}
+
+template <size_t Bits>
+LIBC_INLINE constexpr DyadicFloat<Bits>
+sub_multiply(const DyadicFloat<Bits> &a, const DyadicFloat<Bits> &b,
+             const DyadicFloat<Bits> &c) {
+  return quick_sub(a, quick_mul(b, c));
 }
 
 // Simple exponentiation implementation for printf. Only handles positive

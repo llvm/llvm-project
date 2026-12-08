@@ -144,8 +144,9 @@ stackFrameIncludesInlinedCallStack(ArrayRef<Frame> ProfileCallStack,
 }
 
 static bool isAllocationWithHotColdVariant(const InstrumentationOptions &Opts,
-                                           const Function *Callee,
+                                           const CallBase &CB,
                                            const TargetLibraryInfo &TLI) {
+  const Function *Callee = CB.getCalledFunction();
   if (!Callee)
     return false;
   LibFunc Func = TLI.getLibFunc(*Callee);
@@ -173,7 +174,18 @@ static bool isAllocationWithHotColdVariant(const InstrumentationOptions &Opts,
   case LibFunc_ZnamSt11align_val_tRKSt9nothrow_t12__hot_cold_t:
   case LibFunc_size_returning_new_hot_cold:
   case LibFunc_size_returning_new_aligned_hot_cold:
-    return Opts.memprof_match_hot_cold_new;
+    if (!Opts.memprof_match_hot_cold_new)
+      return false;
+    // Skip calls that already pass a compile-time constant 0 (coldest) hint.
+    // Taking the minimum with any compiler hint leaves 0 unchanged, and
+    // matching them only triggers no-op ThinLTO cloning.
+    if (!CB.arg_empty()) {
+      if (const auto *Hint =
+              dyn_cast<ConstantInt>(CB.getArgOperand(CB.arg_size() - 1)))
+        if (Hint->isZero())
+          return false;
+    }
+    return true;
   default:
     return false;
   }
@@ -263,8 +275,7 @@ memprof::extractCallsFromIR(Module &M, const TargetLibraryInfo &TLI,
         StringRef CalleeName = CalledFunction->getName();
         // True if we are calling a heap allocation function that supports
         // hot/cold variants.
-        bool IsAlloc =
-            isAllocationWithHotColdVariant(Opts, CalledFunction, TLI);
+        bool IsAlloc = isAllocationWithHotColdVariant(Opts, *CB, TLI);
         // True for the first iteration below, indicating that we are looking at
         // a leaf node.
         bool IsLeaf = true;
@@ -816,7 +827,7 @@ readMemprof(const InstrumentationOptions &Opts, Module &M, Function &F,
       // allocation context with the same leaf.
       if (AllocInfoIter != LocHashToAllocInfo.end() &&
           // Only consider allocations which support hinting.
-          isAllocationWithHotColdVariant(Opts, CI->getCalledFunction(), TLI))
+          isAllocationWithHotColdVariant(Opts, *CI, TLI))
         handleAllocSite(Opts, I, CI, InlinedCallStack, Ctx, ORE, MaxColdSize,
                         AllocInfoIter->second, FullStackIdToAllocMatchInfo);
       else if (CallSitesIter != LocHashToCallSites.end())

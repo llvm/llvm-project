@@ -5840,6 +5840,25 @@ struct AccGangArgList {
   WRAPPER_CLASS_BOILERPLATE(AccGangArgList, std::list<AccGangArg>);
 };
 
+// [length:]int-expr, static:size-expr, unroll:size-expr
+struct AccVectorArg {
+  UNION_CLASS_BOILERPLATE(AccVectorArg);
+  WRAPPER_CLASS(Length, ScalarIntExpr);
+  WRAPPER_CLASS(Static, AccSizeExpr);
+  WRAPPER_CLASS(Unroll, AccSizeExpr);
+  std::variant<Length, Static, Unroll> u;
+  CharBlock source;
+};
+
+struct AccVectorArgList {
+  WRAPPER_CLASS_BOILERPLATE(AccVectorArgList, std::list<AccVectorArg>);
+};
+
+// unroll:size-expr
+struct AccSeqArg {
+  WRAPPER_CLASS_BOILERPLATE(AccSeqArg, AccSizeExpr);
+};
+
 struct AccCollapseArg {
   TUPLE_CLASS_BOILERPLATE(AccCollapseArg);
   std::tuple<bool, ScalarIntConstantExpr> t;

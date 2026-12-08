@@ -20,3 +20,108 @@ entry:
   store i64 %bf.set, ptr null, align 8
   ret void
 }
+
+declare float @llvm.fmuladd.f32(float, float, float)
+
+define float @insert_one_elem_vec_arg(<1 x float> %v) {
+; CHECK-LABEL: define float @insert_one_elem_vec_arg(
+; CHECK-SAME: <1 x float> [[V:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = call <2 x float> @llvm.fmuladd.v2f32(<2 x float> zeroinitializer, <2 x float> zeroinitializer, <2 x float> zeroinitializer)
+; CHECK-NEXT:    [[TMP1:%.*]] = fmul <2 x float> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x float> [[TMP1]], <2 x float> poison, <1 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x float> [[TMP1]], i64 1
+; CHECK-NEXT:    ret float [[TMP3]]
+;
+entry:
+  %0 = call float @llvm.fmuladd.f32(float 0.000000e+00, float 0.000000e+00, float 0.000000e+00)
+  %mul0 = fmul float %0, 0.000000e+00
+  %ins = insertelement <1 x float> %v, float %mul0, i64 0
+  %1 = call float @llvm.fmuladd.f32(float 0.000000e+00, float 0.000000e+00, float 0.000000e+00)
+  %mul1 = fmul float %1, 0.000000e+00
+  ret float %mul1
+}
+
+define <1 x i64> @insert_one_elem_vec_live(<1 x i64> %v, ptr %src, ptr %dst) {
+; CHECK-LABEL: define <1 x i64> @insert_one_elem_vec_live(
+; CHECK-SAME: <1 x i64> [[V:%.*]], ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i64>, ptr [[SRC]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = or <2 x i64> [[TMP0]], <i64 3, i64 4>
+; CHECK-NEXT:    [[TMP2:%.*]] = add <2 x i64> [[TMP1]], <i64 5, i64 6>
+; CHECK-NEXT:    [[TMP3:%.*]] = xor <2 x i64> [[TMP2]], <i64 7, i64 8>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[TMP3]], <2 x i64> poison, <1 x i32> <i32 1>
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP3]], i64 0
+; CHECK-NEXT:    store i64 [[TMP5]], ptr [[DST]], align 8
+; CHECK-NEXT:    ret <1 x i64> [[TMP4]]
+;
+entry:
+  %a = load i64, ptr %src, align 8
+  %src1 = getelementptr inbounds i64, ptr %src, i64 1
+  %b = load i64, ptr %src1, align 8
+  %or0 = or i64 %a, 3
+  %add0 = add i64 %or0, 5
+  %xor0 = xor i64 %add0, 7
+  %or1 = or i64 %b, 4
+  %add1 = add i64 %or1, 6
+  %xor1 = xor i64 %add1, 8
+  %ins = insertelement <1 x i64> %v, i64 %xor1, i64 0
+  store i64 %xor0, ptr %dst, align 8
+  ret <1 x i64> %ins
+}
+
+define <1 x i64> @insert_one_elem_vec_dyn_base(<1 x i64> %v, i64 %x, i64 %idx, ptr %src, ptr %dst) {
+; CHECK-LABEL: define <1 x i64> @insert_one_elem_vec_dyn_base(
+; CHECK-SAME: <1 x i64> [[V:%.*]], i64 [[X:%.*]], i64 [[IDX:%.*]], ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[BASE:%.*]] = insertelement <1 x i64> [[V]], i64 [[X]], i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i64>, ptr [[SRC]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = or <2 x i64> [[TMP0]], <i64 3, i64 4>
+; CHECK-NEXT:    [[TMP2:%.*]] = add <2 x i64> [[TMP1]], <i64 5, i64 6>
+; CHECK-NEXT:    [[TMP3:%.*]] = xor <2 x i64> [[TMP2]], <i64 7, i64 8>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[TMP3]], <2 x i64> poison, <1 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP3]], i64 1
+; CHECK-NEXT:    store i64 [[TMP5]], ptr [[DST]], align 8
+; CHECK-NEXT:    ret <1 x i64> [[TMP4]]
+;
+entry:
+  %base = insertelement <1 x i64> %v, i64 %x, i64 %idx
+  %a = load i64, ptr %src, align 8
+  %src1 = getelementptr inbounds i64, ptr %src, i64 1
+  %b = load i64, ptr %src1, align 8
+  %or0 = or i64 %a, 3
+  %add0 = add i64 %or0, 5
+  %xor0 = xor i64 %add0, 7
+  %or1 = or i64 %b, 4
+  %add1 = add i64 %or1, 6
+  %xor1 = xor i64 %add1, 8
+  %ins = insertelement <1 x i64> %base, i64 %xor0, i64 0
+  store i64 %xor1, ptr %dst, align 8
+  ret <1 x i64> %ins
+}
+
+define <2 x i64> @insert_two_elem_vec_full_overwrite(<2 x i64> %v, ptr %src, ptr %dst) {
+; CHECK-LABEL: define <2 x i64> @insert_two_elem_vec_full_overwrite(
+; CHECK-SAME: <2 x i64> [[V:%.*]], ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i64>, ptr [[SRC]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = add <2 x i64> [[TMP0]], <i64 1, i64 2>
+; CHECK-NEXT:    [[TMP2:%.*]] = xor <2 x i64> [[TMP1]], <i64 3, i64 4>
+; CHECK-NEXT:    store <2 x i64> [[TMP2]], ptr [[DST]], align 8
+; CHECK-NEXT:    ret <2 x i64> [[TMP2]]
+;
+entry:
+  %a = load i64, ptr %src, align 8
+  %src1 = getelementptr inbounds i64, ptr %src, i64 1
+  %b = load i64, ptr %src1, align 8
+  %add0 = add i64 %a, 1
+  %add1 = add i64 %b, 2
+  %xor0 = xor i64 %add0, 3
+  %xor1 = xor i64 %add1, 4
+  store i64 %xor0, ptr %dst, align 8
+  %dst1 = getelementptr inbounds i64, ptr %dst, i64 1
+  store i64 %xor1, ptr %dst1, align 8
+  %ins0 = insertelement <2 x i64> %v, i64 %xor0, i64 0
+  %ins1 = insertelement <2 x i64> %ins0, i64 %xor1, i64 1
+  ret <2 x i64> %ins1
+}
