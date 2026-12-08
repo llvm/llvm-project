@@ -8,10 +8,7 @@ no_debug_caller_intermediate(int input, debug_callee callee)
   return return_value;
 }
 
-int side_call(int input)
-{
-  return input;
-}
+int side_call(int input) { return input; }
 
 int
 no_debug_caller (int input, debug_callee callee)
