@@ -306,9 +306,15 @@ def executeBuiltinRm(cmd, cmd_shenv):
                     shutil.rmtree(path, onerror=on_rm_error if force else None)
             else:
                 path = lit.util.get_windows_extended_path(path)
-                if force and not os.access(path, os.W_OK):
+                try:
+                    os.remove(path)
+                except PermissionError:
+                    # Windows cannot delete a read-only file. Clear the flag
+                    # and retry.
+                    if not force or platform.system() != "Windows":
+                        raise
                     os.chmod(path, stat.S_IMODE(os.stat(path).st_mode) | stat.S_IWRITE)
-                os.remove(path)
+                    os.remove(path)
         except OSError as err:
             stderr.write("Error: 'rm' command failed, %s" % str(err))
             exitCode = 1
