@@ -507,6 +507,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
   `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
 
+- Added `#pragma clang fp accuracy(N)` to allow floating-point division and
+  square root within a scope to be computed with up to `N` ULP of error. This
+  is emitted as `!fpmath` metadata. Support can be tested with
+  `__has_extension(pragma_clang_fp_accuracy)`.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
