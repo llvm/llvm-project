@@ -319,6 +319,8 @@ func.func @exp_scalable_vector(%arg0: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK-DAG:       %[[VAL_18:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK-DAG:       %[[VAL_19:.*]] = arith.constant -5.000000e-01 : f32
 // CHECK-DAG:       %[[VAL_20:.*]] = arith.constant 1.17549435E-38 : f32
+// CHECK-DAG:       %[[TWO_P23:.*]] = arith.constant 0x4B000000 : f32
+// CHECK-DAG:       %[[TWENTY_THREE:.*]] = arith.constant 2.300000e+01 : f32
 // CHECK-DAG:       %[[VAL_21:.*]] = arith.constant 0xFF800000 : f32
 // CHECK-DAG:       %[[VAL_22:.*]] = arith.constant 0x7F800000 : f32
 // CHECK-DAG:       %[[VAL_23:.*]] = arith.constant 0x7FC00000 : f32
@@ -364,8 +366,9 @@ func.func @exp_scalable_vector(%arg0: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK-DAG:       %[[VAL_63:.*]] = arith.cmpf ueq, %[[VAL_62]], %[[VAL_1]] : f32
 // CHECK-DAG:       %[[VAL_64:.*]] = arith.subf %[[VAL_62]], %[[VAL_1]] : f32
 // CHECK-DAG:       %[[VAL_65:.*]] = arith.cmpf oeq, %[[VAL_64]], %[[VAL_2]] : f32
-// CHECK-DAG:       %[[VAL_66:.*]] = arith.cmpf ugt, %[[VAL_62]], %[[VAL_20]] : f32
-// CHECK-DAG:       %[[VAL_67:.*]] = arith.select %[[VAL_66]], %[[VAL_62]], %[[VAL_20]] : f32
+// CHECK-DAG:       %[[VAL_66:.*]] = arith.cmpf olt, %[[VAL_62]], %[[VAL_20]] : f32
+// CHECK-DAG:       %[[SCALED:.*]] = arith.mulf %[[VAL_62]], %[[TWO_P23]] : f32
+// CHECK-DAG:       %[[VAL_67:.*]] = arith.select %[[VAL_66]], %[[SCALED]], %[[VAL_62]] : f32
 // CHECK-DAG:       %[[VAL_68:.*]] = arith.bitcast %[[VAL_67]] : f32 to i32
 // CHECK-DAG:       %[[VAL_69:.*]] = arith.andi %[[VAL_68]], %[[VAL_35]] : i32
 // CHECK-DAG:       %[[VAL_70:.*]] = arith.ori %[[VAL_69]], %[[VAL_36]] : i32
@@ -373,7 +376,9 @@ func.func @exp_scalable_vector(%arg0: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK-DAG:       %[[VAL_72:.*]] = arith.bitcast %[[VAL_67]] : f32 to i32
 // CHECK-DAG:       %[[VAL_73:.*]] = arith.shrui %[[VAL_72]], %[[VAL_16]] : i32
 // CHECK-DAG:       %[[VAL_74:.*]] = arith.sitofp %[[VAL_73]] : i32 to f32
-// CHECK-DAG:       %[[VAL_75:.*]] = arith.subf %[[VAL_74]], %[[VAL_34]] : f32
+// CHECK-DAG:       %[[EXP:.*]] = arith.subf %[[VAL_74]], %[[VAL_34]] : f32
+// CHECK-DAG:       %[[EXP_ADJ:.*]] = arith.select %[[VAL_66]], %[[TWENTY_THREE]], %[[VAL_18]] : f32
+// CHECK-DAG:       %[[VAL_75:.*]] = arith.subf %[[EXP]], %[[EXP_ADJ]] : f32
 // CHECK-DAG:       %[[VAL_76:.*]] = arith.cmpf olt, %[[VAL_71]], %[[VAL_24]] : f32
 // CHECK-DAG:       %[[VAL_77:.*]] = arith.select %[[VAL_76]], %[[VAL_71]], %[[VAL_18]] : f32
 // CHECK-DAG:       %[[VAL_78:.*]] = arith.subf %[[VAL_71]], %[[VAL_1]] : f32
@@ -463,8 +468,11 @@ func.func @expm1_scalable_vector(%arg0: vector<8x[8]xf32>) -> vector<8x[8]xf32> 
 // CHECK-DAG:       %[[VAL_20:.*]] = arith.constant 1056964608 : i32
 // CHECK-DAG:       %[[VAL_21:.*]] = arith.constant 23 : i32
 // CHECK-DAG:       %[[VAL_22:.*]] = arith.constant 0.693147182 : f32
-// CHECK:           %[[VAL_23:.*]] = arith.cmpf ugt, %[[X]], %[[VAL_4]] : f32
-// CHECK:           %[[VAL_24:.*]] = arith.select %[[VAL_23]], %[[X]], %[[VAL_4]] : f32
+// CHECK-DAG:       %[[TWO_P23:.*]] = arith.constant 0x4B000000 : f32
+// CHECK-DAG:       %[[TWENTY_THREE:.*]] = arith.constant 2.300000e+01 : f32
+// CHECK:           %[[IS_DENORMAL:.*]] = arith.cmpf olt, %[[X]], %[[VAL_4]] : f32
+// CHECK:           %[[SCALED:.*]] = arith.mulf %[[X]], %[[TWO_P23]] : f32
+// CHECK:           %[[VAL_24:.*]] = arith.select %[[IS_DENORMAL]], %[[SCALED]], %[[X]] : f32
 // CHECK-NOT:       frexp
 // CHECK:           %[[VAL_25:.*]] = arith.bitcast %[[VAL_24]] : f32 to i32
 // CHECK:           %[[VAL_26:.*]] = arith.andi %[[VAL_25]], %[[VAL_19]] : i32
@@ -473,7 +481,9 @@ func.func @expm1_scalable_vector(%arg0: vector<8x[8]xf32>) -> vector<8x[8]xf32> 
 // CHECK:           %[[VAL_29:.*]] = arith.bitcast %[[VAL_24]] : f32 to i32
 // CHECK:           %[[VAL_30:.*]] = arith.shrui %[[VAL_29]], %[[VAL_21]] : i32
 // CHECK:           %[[VAL_31:.*]] = arith.sitofp %[[VAL_30]] : i32 to f32
-// CHECK:           %[[VAL_32:.*]] = arith.subf %[[VAL_31]], %[[VAL_18]] : f32
+// CHECK:           %[[EXP:.*]] = arith.subf %[[VAL_31]], %[[VAL_18]] : f32
+// CHECK:           %[[EXP_ADJ:.*]] = arith.select %[[IS_DENORMAL]], %[[TWENTY_THREE]], %[[VAL_1]] : f32
+// CHECK:           %[[VAL_32:.*]] = arith.subf %[[EXP]], %[[EXP_ADJ]] : f32
 // CHECK:           %[[VAL_33:.*]] = arith.cmpf olt, %[[VAL_28]], %[[VAL_8]] : f32
 // CHECK:           %[[VAL_34:.*]] = arith.select %[[VAL_33]], %[[VAL_28]], %[[VAL_1]] : f32
 // CHECK:           %[[VAL_35:.*]] = arith.subf %[[VAL_28]], %[[VAL_2]] : f32
@@ -510,7 +520,7 @@ func.func @log_scalar(%arg0: f32) -> f32 {
 // CHECK-LABEL:   func @log_vector(
 // CHECK-SAME:                     %[[VAL_0:.*]]: vector<8xf32>) -> vector<8xf32> {
 // CHECK:           %[[CST_LN2:.*]] = arith.constant dense<0.693147182> : vector<8xf32>
-// CHECK-COUNT-5:   select
+// CHECK-COUNT-6:   select
 // CHECK:           %[[VAL_71:.*]] = arith.select
 // CHECK:           return %[[VAL_71]] : vector<8xf32>
 // CHECK:         }
@@ -522,7 +532,7 @@ func.func @log_vector(%arg0: vector<8xf32>) -> vector<8xf32> {
 // CHECK-LABEL:   func @log_scalable_vector(
 // CHECK-SAME:                     %{{.*}}: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK:           %[[CST_LN2:.*]] = arith.constant dense<0.693147182> : vector<[8]xf32>
-// CHECK-COUNT-5:   select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
+// CHECK-COUNT-6:   select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
 // CHECK:           %[[VAL_71:.*]] = arith.select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
 // CHECK:           return %[[VAL_71]] : vector<[8]xf32>
 // CHECK:         }
@@ -534,7 +544,7 @@ func.func @log_scalable_vector(%arg0: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK-LABEL:   func @log2_scalar(
 // CHECK-SAME:                      %[[VAL_0:.*]]: f32) -> f32 {
 // CHECK:           %[[CST_LOG2E:.*]] = arith.constant 1.44269502 : f32
-// CHECK-COUNT-5:   select
+// CHECK-COUNT-6:   select
 // CHECK:           %[[VAL_65:.*]] = arith.select
 // CHECK:           return %[[VAL_65]] : f32
 // CHECK:         }
@@ -546,7 +556,7 @@ func.func @log2_scalar(%arg0: f32) -> f32 {
 // CHECK-LABEL:   func @log2_vector(
 // CHECK-SAME:                      %[[VAL_0:.*]]: vector<8xf32>) -> vector<8xf32> {
 // CHECK:           %[[CST_LOG2E:.*]] = arith.constant dense<1.44269502> : vector<8xf32>
-// CHECK-COUNT-5:   select
+// CHECK-COUNT-6:   select
 // CHECK:           %[[VAL_71:.*]] = arith.select
 // CHECK:           return %[[VAL_71]] : vector<8xf32>
 // CHECK:         }
@@ -558,7 +568,7 @@ func.func @log2_vector(%arg0: vector<8xf32>) -> vector<8xf32> {
 // CHECK-LABEL:   func @log2_scalable_vector(
 // CHECK-SAME:                      %{{.*}}: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK:           %[[CST_LOG2E:.*]] = arith.constant dense<1.44269502> : vector<[8]xf32>
-// CHECK-COUNT-5:   select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
+// CHECK-COUNT-6:   select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
 // CHECK:           %[[VAL_71:.*]] = arith.select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
 // CHECK:           return %[[VAL_71]] : vector<[8]xf32>
 // CHECK:         }
@@ -573,7 +583,7 @@ func.func @log2_scalable_vector(%arg0: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK:           %[[U:.*]] = arith.addf %[[X]], %[[CST_ONE]] : f32
 // CHECK:           %[[U_SMALL:.*]] = arith.cmpf oeq, %[[U]], %[[CST_ONE]] : f32
 // CHECK-NOT:       log
-// CHECK-COUNT-5:   select
+// CHECK-COUNT-6:   select
 // CHECK:           %[[LOG_U:.*]] = arith.select
 // CHECK:           %[[U_INF:.*]] = arith.cmpf oeq, %[[U]], %[[LOG_U]] : f32
 // CHECK:           %[[VAL_69:.*]] = arith.subf %[[U]], %[[CST_ONE]] : f32
@@ -591,7 +601,7 @@ func.func @log1p_scalar(%arg0: f32) -> f32 {
 // CHECK-LABEL:   func @log1p_vector(
 // CHECK-SAME:                       %[[VAL_0:.*]]: vector<8xf32>) -> vector<8xf32> {
 // CHECK:           %[[CST_ONE:.*]] = arith.constant dense<1.000000e+00> : vector<8xf32>
-// CHECK-COUNT-6:   select
+// CHECK-COUNT-7:   select
 // CHECK:           %[[VAL_79:.*]] = arith.select
 // CHECK:           return %[[VAL_79]] : vector<8xf32>
 // CHECK:         }
@@ -603,7 +613,7 @@ func.func @log1p_vector(%arg0: vector<8xf32>) -> vector<8xf32> {
 // CHECK-LABEL:   func @log1p_scalable_vector(
 // CHECK-SAME:                       %[[VAL_0:.*]]: vector<[8]xf32>) -> vector<[8]xf32> {
 // CHECK:           %[[CST_ONE:.*]] = arith.constant dense<1.000000e+00> : vector<[8]xf32>
-// CHECK-COUNT-6:   select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
+// CHECK-COUNT-7:   select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
 // CHECK:           %[[VAL_79:.*]] = arith.select {{.*}} : vector<[8]xi1>, vector<[8]xf32>
 // CHECK:           return %[[VAL_79]] : vector<[8]xf32>
 // CHECK:         }

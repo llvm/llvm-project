@@ -101,7 +101,7 @@ func.func @log() {
 
   // Denormal inputs 2^-149 and 2^-127, the smallest normal 2^-126, and a
   // negative denormal.
-  // CHECK: -87.3365, -87.3365, -87.3365, nan
+  // CHECK: -103.279, -88.0297, -87.3365, nan
   %denormal_vec = arith.constant dense<[0x00000001, 0x00400000, 0x00800000, 0x80000001]> : vector<4xf32>
   call @log_4xf32(%denormal_vec) : (vector<4xf32>) -> ()
 
@@ -157,7 +157,7 @@ func.func @log2() {
 
   // Denormal inputs 2^-149 and 2^-127, the smallest normal 2^-126, and a
   // negative denormal.
-  // CHECK: -126, -126, -126, nan
+  // CHECK: -149, -127, -126, nan
   %denormal_vec = arith.constant dense<[0x00000001, 0x00400000, 0x00800000, 0x80000001]> : vector<4xf32>
   call @log2_4xf32(%denormal_vec) : (vector<4xf32>) -> ()
 
