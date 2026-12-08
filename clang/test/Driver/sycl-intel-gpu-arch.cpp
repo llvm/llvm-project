@@ -100,13 +100,16 @@
 // RUN:   -nocudalib --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-CUDA %s
 // CHK-CUDA: error: unsupported CUDA gpu architecture: xe-pvc
+// CHK-CUDA-NOT: note: valid Intel GPU names
 
 /// On a plain SPIR-V target, a SYCL device must be an Intel GPU or CPU, an IGCA
-/// target (e.g. igca_20ca) or "generic".
+/// target (e.g. igca_20ca) or "generic". A note lists the Intel GPU names, so
+/// the user can see what to type instead.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pcv -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH %s
 // CHK-BAD-ARCH: error: unsupported SYCL gpu architecture: xe-pcv
+// CHK-BAD-ARCH-NEXT: note: valid Intel GPU names are: {{.*}}xe-pvc{{.*}}xe-dg2{{.*}}xe-arl-u
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=bmg_g21 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-OLD %s
@@ -138,6 +141,14 @@
 // RUN:   --offload-arch=xe_40.11.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-UNLISTED-INFER %s
 // CHK-BAD-ARCH-UNLISTED-INFER: error: unsupported offload gpu architecture: xe_40.11.0
+// CHK-BAD-ARCH-UNLISTED-INFER-NEXT: note: valid Intel GPU names are: {{.*}}xe-pvc
+
+/// A bad IGCA target is not a GPU name, so the GPU names are not listed.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_42a -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-BAD-IGCA-INFER %s
+// CHK-BAD-IGCA-INFER: error: unsupported offload gpu architecture: igca_42a
+// CHK-BAD-IGCA-INFER-NOT: note: valid Intel GPU names
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc:garbage -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-SUFFIX %s
