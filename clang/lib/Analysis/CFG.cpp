@@ -1983,7 +1983,8 @@ void CFGBuilder::addAutomaticObjHandling(LocalScope::const_iterator B,
 
 /// Add CFG elements corresponding to call destructor and end of lifetime
 /// of all automatic variables with trivial and non-trivial destructors in
-/// range [B, E). This includes AutomaticObjectDtor, CleanupFunction, and LifetimeEnds elements.
+/// range [B, E). This includes AutomaticObjectDtor, CleanupFunction, and
+/// LifetimeEnds elements.
 void CFGBuilder::addAutomaticObjDestruction(
     llvm::iterator_range<LocalScope::const_iterator> R, Stmt *S) {
   if (!BuildOpts.AddImplicitDtors && !BuildOpts.AddLifetime)
