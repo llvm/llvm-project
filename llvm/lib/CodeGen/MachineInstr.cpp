@@ -1511,17 +1511,21 @@ static bool MemOperandsHaveAlias(const MachineFrameInfo &MFI,
     if (PSVb && ValA && !PSVb->mayAlias(&MFI))
       return false;
     if (PSVa && PSVb) {
-      if (PSVa == PSVb)
+      if (PSVa == PSVb) {
         SameVal = true;
-      else {
-        // A non-fixed spill slot is disjoint from every other memory object,
-        // including TargetCustom ones.
+      } else {
+        // A non-fixed spill slot is disjoint from every other memory object
+        // except TargetCustom ones, which are target defined and may alias.
         auto IsSpillSlot = [&](const PseudoSourceValue *PSV) {
           const auto *FS = dyn_cast<FixedStackPseudoSourceValue>(PSV);
           return FS && !MFI.isFixedObjectIndex(FS->getFrameIndex()) &&
                  MFI.isSpillSlotObjectIndex(FS->getFrameIndex());
         };
-        if (IsSpillSlot(PSVa) || IsSpillSlot(PSVb))
+        auto IsDisjointFromSpillSlot = [](const PseudoSourceValue *PSV) {
+          return PSV->kind() < PseudoSourceValue::TargetCustom;
+        };
+        if ((IsSpillSlot(PSVa) && IsDisjointFromSpillSlot(PSVb)) ||
+            (IsSpillSlot(PSVb) && IsDisjointFromSpillSlot(PSVa)))
           return false;
       }
     }
