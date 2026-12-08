@@ -254,8 +254,7 @@ void PlistPrinter::ReportControlFlow(raw_ostream &o,
   ++indent;
   Indent(o, indent) << "<array>\n";
   ++indent;
-  for (PathDiagnosticControlFlowPiece::const_iterator I=P.begin(), E=P.end();
-       I!=E; ++I) {
+  for (const PathDiagnosticLocationPair &Edge : P) {
     Indent(o, indent) << "<dict>\n";
     ++indent;
 
@@ -264,12 +263,12 @@ void PlistPrinter::ReportControlFlow(raw_ostream &o,
     // logic for clients.
     Indent(o, indent) << "<key>start</key>\n";
     SourceRange StartEdge(
-        SM.getExpansionLoc(I->getStart().asRange().getBegin()));
+        SM.getExpansionLoc(Edge.getStart().asRange().getBegin()));
     EmitRange(o, SM, Lexer::getAsCharRange(StartEdge, SM, LangOpts), FM,
               indent + 1);
 
     Indent(o, indent) << "<key>end</key>\n";
-    SourceRange EndEdge(SM.getExpansionLoc(I->getEnd().asRange().getBegin()));
+    SourceRange EndEdge(SM.getExpansionLoc(Edge.getEnd().asRange().getBegin()));
     EmitRange(o, SM, Lexer::getAsCharRange(EndEdge, SM, LangOpts), FM,
               indent + 1);
 
@@ -349,8 +348,8 @@ void PlistPrinter::ReportCall(raw_ostream &o, const PathDiagnosticCallPiece &P,
     ReportPiece(o, *callEnterWithinCaller, indent, depth,
                 /*includeControlFlow*/ true);
 
-  for (PathPieces::const_iterator I = P.path.begin(), E = P.path.end();I!=E;++I)
-    ReportPiece(o, **I, indent, depth, /*includeControlFlow*/ true);
+  for (const auto &Piece : P.path)
+    ReportPiece(o, *Piece, indent, depth, /*includeControlFlow*/ true);
 
   --depth;
 
@@ -576,16 +575,13 @@ void ento::createPlistMultiFileDiagnosticConsumer(
 void PlistDiagnostics::printBugPath(llvm::raw_ostream &o, const FIDMap &FM,
                                     const PathPieces &Path) {
   PlistPrinter Printer(FM, PP, CTU, MacroExpansions);
-  assert(std::is_partitioned(Path.begin(), Path.end(),
-                             [](const PathDiagnosticPieceRef &E) {
-                               return E->getKind() == PathDiagnosticPiece::Note;
-                             }) &&
+  auto IsNote = [](const PathDiagnosticPieceRef &E) {
+    return E->getKind() == PathDiagnosticPiece::Note;
+  };
+  assert(llvm::is_partitioned(Path, IsNote) &&
          "PathDiagnostic is not partitioned so that notes precede the rest");
 
-  PathPieces::const_iterator FirstNonNote =
-      llvm::partition_point(Path, [](const PathDiagnosticPieceRef &E) {
-        return E->getKind() == PathDiagnosticPiece::Note;
-      });
+  auto FirstNonNote = llvm::partition_point(Path, IsNote);
 
   PathPieces::const_iterator I = Path.begin();
 
@@ -685,12 +681,9 @@ void PlistDiagnostics::FlushDiagnosticsImpl(
   o << " <key>diagnostics</key>\n"
        " <array>\n";
 
-  for (std::vector<const PathDiagnostic*>::iterator DI=Diags.begin(),
-       DE = Diags.end(); DI!=DE; ++DI) {
-
+  for (const PathDiagnostic *D : Diags) {
     o << "  <dict>\n";
 
-    const PathDiagnostic *D = *DI;
     printBugPath(o, FM, D->path);
 
     // Output the bug type and bug category.
@@ -782,9 +775,7 @@ void PlistDiagnostics::FlushDiagnosticsImpl(
       StringRef lastName;
       PDFileEntry::ConsumerFiles *files = filesMade->getFiles(*D);
       if (files) {
-        for (PDFileEntry::ConsumerFiles::const_iterator CI = files->begin(),
-                CE = files->end(); CI != CE; ++CI) {
-          StringRef newName = CI->first;
+        for (const auto &[newName, fileName] : *files) {
           if (newName != lastName) {
             if (!lastName.empty()) {
               o << "  </array>\n";
@@ -793,7 +784,7 @@ void PlistDiagnostics::FlushDiagnosticsImpl(
             o <<  "  <key>" << lastName << "_files</key>\n";
             o << "  <array>\n";
           }
-          o << "   <string>" << CI->second << "</string>\n";
+          o << "   <string>" << fileName << "</string>\n";
         }
         o << "  </array>\n";
       }

@@ -72,7 +72,7 @@
 ; CHECK-NEXT: declare void @__atomic_store_2(ptr captures(none), i16 zeroext, i32) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare void @__atomic_store_4(ptr captures(none), i32, i32) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare void @__atomic_store_8(ptr captures(none), i64, i32) [[ATOMIC_ATTRS]]
-; CHECK-NEXT: declare void @__clear_cache(ptr, ptr)
+; CHECK-NEXT: declare void @__clear_cache(ptr captures(none), ptr captures(none)) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare i32 @__clzdi2(i64) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i32 @__clzsi2(i32) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i32 @__clzti2(i128) [[NOMEM_ATTRS]]
@@ -299,6 +299,7 @@
 ; CHECK-NEXT: declare zeroext i16 @__sync_lock_test_and_set_2(ptr captures(none), i16 zeroext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare i32 @__sync_lock_test_and_set_4(ptr captures(none), i32) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare i64 @__sync_lock_test_and_set_8(ptr captures(none), i64) [[ATOMIC_ATTRS]]
+; CHECK-NEXT: declare void @__sync_synchronize() [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare zeroext i8 @__sync_val_compare_and_swap_1(ptr captures(none), i8 zeroext, i8 zeroext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare i128 @__sync_val_compare_and_swap_16(ptr captures(none), i128, i128) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare zeroext i16 @__sync_val_compare_and_swap_2(ptr captures(none), i16 zeroext, i16 zeroext) [[ATOMIC_ATTRS]]
@@ -462,6 +463,23 @@
 ; LINUX-NEXT: declare double @__adddf3(double, double) [[NOMEM_ATTRS:#[0-9]+]]
 ; LINUX-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @__asan_alloca_poison(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_allocas_unpoison(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_before_dynamic_init(i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_poison_stack_memory(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_register_elf_globals(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_load_n(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_store_n(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n_noabort(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n_noabort(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unpoison_stack_memory(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unregister_elf_globals(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -522,7 +540,7 @@
 ; LINUX-NEXT: declare void @__atomic_store_2(ptr captures(none), i16 zeroext, i32) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare void @__atomic_store_4(ptr captures(none), i32, i32) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare void @__atomic_store_8(ptr captures(none), i64, i32) [[ATOMIC_ATTRS]]
-; LINUX-NEXT: declare void @__clear_cache(ptr, ptr)
+; LINUX-NEXT: declare void @__clear_cache(ptr captures(none), ptr captures(none)) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare i32 @__clzdi2(i64) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__clzsi2(i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__clzti2(i128) [[NOMEM_ATTRS]]
@@ -690,6 +708,8 @@
 ; LINUX-NEXT: declare double @__powidf2(double, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_cmp(i32, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_sub(i32, i32) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; LINUX-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -749,6 +769,7 @@
 ; LINUX-NEXT: declare zeroext i16 @__sync_lock_test_and_set_2(ptr captures(none), i16 zeroext) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare i32 @__sync_lock_test_and_set_4(ptr captures(none), i32) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare i64 @__sync_lock_test_and_set_8(ptr captures(none), i64) [[ATOMIC_ATTRS]]
+; LINUX-NEXT: declare void @__sync_synchronize() [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare zeroext i8 @__sync_val_compare_and_swap_1(ptr captures(none), i8 zeroext, i8 zeroext) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare i128 @__sync_val_compare_and_swap_16(ptr captures(none), i128, i128) [[ATOMIC_ATTRS]]
 ; LINUX-NEXT: declare zeroext i16 @__sync_val_compare_and_swap_2(ptr captures(none), i16 zeroext, i16 zeroext) [[ATOMIC_ATTRS]]
@@ -893,6 +914,7 @@
 ; LINUX-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; LINUX-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
+; LINUX-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; LINUX-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; LINUX-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; LINUX-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }

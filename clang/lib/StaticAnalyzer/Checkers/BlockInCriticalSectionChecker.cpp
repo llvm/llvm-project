@@ -25,6 +25,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
 
 #include <iterator>
@@ -307,8 +308,9 @@ void BlockInCriticalSectionChecker::handleUnlock(
 
 bool BlockInCriticalSectionChecker::isBlockingInCritSection(
     const CallEvent &Call, CheckerContext &C) const {
-  return BlockingFunctions.contains(Call) &&
-         !C.getState()->get<ActiveCritSections>().isEmpty();
+  // Checking the lock state is cheaper than matching the call.
+  return !C.getState()->get<ActiveCritSections>().isEmpty() &&
+         BlockingFunctions.contains(Call);
 }
 
 void BlockInCriticalSectionChecker::checkPostCall(const CallEvent &Call,
@@ -417,10 +419,11 @@ BlockInCriticalSectionChecker::createCritSectionNote(CritSectionMarker M,
     // Get the lock events for the mutex of the current line's lock event.
     const auto CritSectionBegins =
         BR.getErrorNode()->getState()->get<ActiveCritSections>();
-    llvm::SmallVector<CritSectionMarker, 4> LocksForMutex;
-    llvm::copy_if(
-        CritSectionBegins, std::back_inserter(LocksForMutex),
-        [M](const auto &Marker) { return Marker.LockReg == M.LockReg; });
+    auto IsSameMutex = [M](const auto &Marker) {
+      return Marker.LockReg == M.LockReg;
+    };
+    auto LocksForMutex =
+        llvm::filter_to_vector<4>(CritSectionBegins, IsSameMutex);
     if (LocksForMutex.empty())
       return;
 

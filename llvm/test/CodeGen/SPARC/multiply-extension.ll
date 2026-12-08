@@ -5,15 +5,26 @@
 define i128 @signed_multiply_extend(i64 %0, i64 %1) nounwind {
 ; V9-LABEL: signed_multiply_extend:
 ; V9:       ! %bb.0:
-; V9-NEXT:    save %sp, -176, %sp
-; V9-NEXT:    mov %i1, %o1
-; V9-NEXT:    mov %i0, %o3
-; V9-NEXT:    srax %i0, 63, %o2
-; V9-NEXT:    call __multi3
-; V9-NEXT:    srax %i1, 63, %o0
-; V9-NEXT:    mov %o0, %i0
-; V9-NEXT:    ret
-; V9-NEXT:    restore %g0, %o1, %o1
+; V9-NEXT:    srl %o0, 0, %o2
+; V9-NEXT:    srax %o1, 32, %o3
+; V9-NEXT:    mulx %o3, %o2, %o4
+; V9-NEXT:    srl %o1, 0, %o1
+; V9-NEXT:    mulx %o1, %o2, %o2
+; V9-NEXT:    srlx %o2, 32, %o5
+; V9-NEXT:    add %o4, %o5, %o4
+; V9-NEXT:    srax %o4, 32, %o5
+; V9-NEXT:    srl %o4, 0, %o4
+; V9-NEXT:    srax %o0, 32, %o0
+; V9-NEXT:    mulx %o1, %o0, %o1
+; V9-NEXT:    add %o1, %o4, %o1
+; V9-NEXT:    srax %o1, 32, %o4
+; V9-NEXT:    add %o5, %o4, %o4
+; V9-NEXT:    mulx %o3, %o0, %o0
+; V9-NEXT:    add %o0, %o4, %o0
+; V9-NEXT:    sllx %o1, 32, %o1
+; V9-NEXT:    srl %o2, 0, %o2
+; V9-NEXT:    retl
+; V9-NEXT:    or %o2, %o1, %o1
 ;
 ; VIS3-LABEL: signed_multiply_extend:
 ; VIS3:       ! %bb.0:
@@ -36,15 +47,26 @@ define i128 @signed_multiply_extend(i64 %0, i64 %1) nounwind {
 define i128 @unsigned_multiply_extend(i64 %0, i64 %1) nounwind {
 ; V9-LABEL: unsigned_multiply_extend:
 ; V9:       ! %bb.0:
-; V9-NEXT:    save %sp, -176, %sp
-; V9-NEXT:    mov %i1, %o1
-; V9-NEXT:    mov %i0, %o3
-; V9-NEXT:    mov %g0, %o0
-; V9-NEXT:    call __multi3
-; V9-NEXT:    mov %g0, %o2
-; V9-NEXT:    mov %o0, %i0
-; V9-NEXT:    ret
-; V9-NEXT:    restore %g0, %o1, %o1
+; V9-NEXT:    srl %o0, 0, %o2
+; V9-NEXT:    srlx %o1, 32, %o3
+; V9-NEXT:    mulx %o3, %o2, %o4
+; V9-NEXT:    srl %o1, 0, %o1
+; V9-NEXT:    mulx %o1, %o2, %o2
+; V9-NEXT:    srlx %o2, 32, %o5
+; V9-NEXT:    add %o4, %o5, %o4
+; V9-NEXT:    srlx %o4, 32, %o5
+; V9-NEXT:    srl %o4, 0, %o4
+; V9-NEXT:    srlx %o0, 32, %o0
+; V9-NEXT:    mulx %o1, %o0, %o1
+; V9-NEXT:    add %o1, %o4, %o1
+; V9-NEXT:    srlx %o1, 32, %o4
+; V9-NEXT:    add %o5, %o4, %o4
+; V9-NEXT:    mulx %o3, %o0, %o0
+; V9-NEXT:    add %o0, %o4, %o0
+; V9-NEXT:    sllx %o1, 32, %o1
+; V9-NEXT:    srl %o2, 0, %o2
+; V9-NEXT:    retl
+; V9-NEXT:    or %o2, %o1, %o1
 ;
 ; VIS3-LABEL: unsigned_multiply_extend:
 ; VIS3:       ! %bb.0:
@@ -56,4 +78,130 @@ define i128 @unsigned_multiply_extend(i64 %0, i64 %1) nounwind {
   %4 = zext i64 %1 to i128
   %5 = mul nuw i128 %4, %3
   ret i128 %5
+}
+
+define i64 @unsigned_multiply_high(i64 %0, i64 %1) nounwind {
+; V9-LABEL: unsigned_multiply_high:
+; V9:       ! %bb.0:
+; V9-NEXT:    srl %o0, 0, %o2
+; V9-NEXT:    srlx %o1, 32, %o3
+; V9-NEXT:    mulx %o3, %o2, %o4
+; V9-NEXT:    srl %o1, 0, %o1
+; V9-NEXT:    mulx %o1, %o2, %o2
+; V9-NEXT:    srlx %o2, 32, %o2
+; V9-NEXT:    add %o4, %o2, %o2
+; V9-NEXT:    srlx %o2, 32, %o4
+; V9-NEXT:    srl %o2, 0, %o2
+; V9-NEXT:    srlx %o0, 32, %o0
+; V9-NEXT:    mulx %o1, %o0, %o1
+; V9-NEXT:    add %o1, %o2, %o1
+; V9-NEXT:    srlx %o1, 32, %o1
+; V9-NEXT:    add %o4, %o1, %o1
+; V9-NEXT:    mulx %o3, %o0, %o0
+; V9-NEXT:    retl
+; V9-NEXT:    add %o0, %o1, %o0
+;
+; VIS3-LABEL: unsigned_multiply_high:
+; VIS3:       ! %bb.0:
+; VIS3-NEXT:    retl
+; VIS3-NEXT:    umulxhi %o1, %o0, %o0
+  %3 = zext i64 %0 to i128
+  %4 = zext i64 %1 to i128
+  %5 = mul nuw i128 %4, %3
+  %6 = lshr i128 %5, 64
+  %7 = trunc i128 %6 to i64
+  ret i64 %7
+}
+
+define i64 @signed_multiply_high(i64 %0, i64 %1) nounwind {
+; V9-LABEL: signed_multiply_high:
+; V9:       ! %bb.0:
+; V9-NEXT:    srl %o0, 0, %o2
+; V9-NEXT:    srax %o1, 32, %o3
+; V9-NEXT:    mulx %o3, %o2, %o4
+; V9-NEXT:    srl %o1, 0, %o1
+; V9-NEXT:    mulx %o1, %o2, %o2
+; V9-NEXT:    srlx %o2, 32, %o2
+; V9-NEXT:    add %o4, %o2, %o2
+; V9-NEXT:    srax %o2, 32, %o4
+; V9-NEXT:    srl %o2, 0, %o2
+; V9-NEXT:    srax %o0, 32, %o0
+; V9-NEXT:    mulx %o1, %o0, %o1
+; V9-NEXT:    add %o1, %o2, %o1
+; V9-NEXT:    srax %o1, 32, %o1
+; V9-NEXT:    add %o4, %o1, %o1
+; V9-NEXT:    mulx %o3, %o0, %o0
+; V9-NEXT:    retl
+; V9-NEXT:    add %o0, %o1, %o0
+;
+; VIS3-LABEL: signed_multiply_high:
+; VIS3:       ! %bb.0:
+; VIS3-NEXT:    srax %o0, 63, %o2
+; VIS3-NEXT:    and %o2, %o1, %o2
+; VIS3-NEXT:    srax %o1, 63, %o3
+; VIS3-NEXT:    and %o3, %o0, %o3
+; VIS3-NEXT:    add %o3, %o2, %o2
+; VIS3-NEXT:    umulxhi %o1, %o0, %o0
+; VIS3-NEXT:    retl
+; VIS3-NEXT:    sub %o0, %o2, %o0
+  %3 = sext i64 %0 to i128
+  %4 = sext i64 %1 to i128
+  %5 = mul nsw i128 %4, %3
+  %6 = lshr i128 %5, 64
+  %7 = trunc i128 %6 to i64
+  ret i64 %7
+}
+
+define i128 @mixed_multiply_extend(i64 %0, i64 %1) nounwind {
+; V9-LABEL: mixed_multiply_extend:
+; V9:       ! %bb.0:
+; V9-NEXT:    save %sp, -176, %sp
+; V9-NEXT:    mov %i1, %o1
+; V9-NEXT:    mov %i0, %o3
+; V9-NEXT:    srax %i1, 63, %o0
+; V9-NEXT:    call __multi3
+; V9-NEXT:    mov %g0, %o2
+; V9-NEXT:    mov %o0, %i0
+; V9-NEXT:    ret
+; V9-NEXT:    restore %g0, %o1, %o1
+;
+; VIS3-LABEL: mixed_multiply_extend:
+; VIS3:       ! %bb.0:
+; VIS3-NEXT:    srax %o1, 63, %o2
+; VIS3-NEXT:    umulxhi %o1, %o0, %o3
+; VIS3-NEXT:    mulx %o2, %o0, %o2
+; VIS3-NEXT:    add %o3, %o2, %o2
+; VIS3-NEXT:    mulx %o1, %o0, %o1
+; VIS3-NEXT:    retl
+; VIS3-NEXT:    mov %o2, %o0
+  %3 = zext i64 %0 to i128
+  %4 = sext i64 %1 to i128
+  %5 = mul i128 %4, %3
+  ret i128 %5
+}
+
+define i128 @full_multiply(i128 %0, i128 %1) nounwind {
+; V9-LABEL: full_multiply:
+; V9:       ! %bb.0:
+; V9-NEXT:    save %sp, -176, %sp
+; V9-NEXT:    mov %i3, %o1
+; V9-NEXT:    mov %i2, %o0
+; V9-NEXT:    mov %i1, %o3
+; V9-NEXT:    call __multi3
+; V9-NEXT:    mov %i0, %o2
+; V9-NEXT:    mov %o0, %i0
+; V9-NEXT:    ret
+; V9-NEXT:    restore %g0, %o1, %o1
+;
+; VIS3-LABEL: full_multiply:
+; VIS3:       ! %bb.0:
+; VIS3-NEXT:    mulx %o3, %o0, %o0
+; VIS3-NEXT:    umulxhi %o3, %o1, %o4
+; VIS3-NEXT:    add %o4, %o0, %o0
+; VIS3-NEXT:    mulx %o2, %o1, %o2
+; VIS3-NEXT:    add %o0, %o2, %o0
+; VIS3-NEXT:    retl
+; VIS3-NEXT:    mulx %o3, %o1, %o1
+  %3 = mul i128 %1, %0
+  ret i128 %3
 }

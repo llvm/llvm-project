@@ -351,3 +351,19 @@
 // RUN: %clang_cc1 -E -dM -triple hexagon-unknown-elf %s | FileCheck \
 // RUN: %s -check-prefix CHECK-C-GNU
 // CHECK-C-GNU-NOT: #define _GNU_SOURCE
+
+// Validate the addition of "+audio" feature.
+// RUN: %clang_cc1 -E -dM -triple hexagon-unknown-elf -target-cpu hexagonv83 \
+// RUN: -target-feature +audio %s | FileCheck %s -check-prefix CHECK-V83-AUDIO
+// CHECK-V83-AUDIO: #define __HEXAGON_ARCH__ 83
+// CHECK-V83-AUDIO: #define __HEXAGON_AUDIO__ 1
+// CHECK-V83-AUDIO: #define __HEXAGON_PHYSICAL_SLOTS__ 4
+// CHECK-V83-AUDIO: #define __hexagon__ 1
+
+// Validate that "-audio" feature does not define __HEXAGON_AUDIO__.
+// RUN: %clang_cc1 -E -dM -triple hexagon-unknown-elf -target-cpu hexagonv83 \
+// RUN: -target-feature -audio %s | FileCheck %s -check-prefix CHECK-V83-NO-AUDIO
+// CHECK-V83-NO-AUDIO: #define __HEXAGON_ARCH__ 83
+// CHECK-V83-NO-AUDIO-NOT: __HEXAGON_AUDIO__
+// CHECK-V83-NO-AUDIO: #define __HEXAGON_PHYSICAL_SLOTS__ 4
+// CHECK-V83-NO-AUDIO: #define __hexagon__ 1
