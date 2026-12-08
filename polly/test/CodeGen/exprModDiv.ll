@@ -15,7 +15,7 @@
 
 ; A[i % 127]
 ; CHECK:  %pexp.pdiv_r = urem i64 %polly.indvar, 127
-; CHECK:  %polly.access.A9 = getelementptr float, ptr %A, i64 %pexp.pdiv_r
+; CHECK:  %polly.access.A9 = getelementptr [4 x i8], ptr %A, i64 %pexp.pdiv_r
 
 ; A[floor(i / 127)]
 ;
@@ -25,27 +25,27 @@
 ;       each value of i to indeed be mapped to a value.
 ;
 ; CHECK:  %pexp.p_div_q = udiv i64 %polly.indvar, 127
-; CHECK:  %polly.access.B10 = getelementptr float, ptr %B, i64 %pexp.p_div_q
+; CHECK:  %polly.access.B10 = getelementptr [4 x i8], ptr %B, i64 %pexp.p_div_q
 
 ; A[p % 128]
 
 ; A[p / 127]
 ; CHECK:  %pexp.div = sdiv exact i64 %p, 127
-; CHECK:  %polly.access.B12 = getelementptr float, ptr %B, i64 %pexp.div
+; CHECK:  %polly.access.B12 = getelementptr [4 x i8], ptr %B, i64 %pexp.div
 
 ; A[i % 128]
 ; POW2:  %pexp.pdiv_r = urem i64 %polly.indvar, 128
-; POW2:  %polly.access.A9 = getelementptr float, ptr %A, i64 %pexp.pdiv_r
+; POW2:  %polly.access.A9 = getelementptr [4 x i8], ptr %A, i64 %pexp.pdiv_r
 
 ; A[floor(i / 128)]
 ; POW2:  %pexp.p_div_q = udiv i64 %polly.indvar, 128
-; POW2:  %polly.access.B10 = getelementptr float, ptr %B, i64 %pexp.p_div_q
+; POW2:  %polly.access.B10 = getelementptr [4 x i8], ptr %B, i64 %pexp.p_div_q
 
 ; A[p % 128]
 
 ; A[p / 128]
 ; POW2:  %pexp.div = sdiv exact i64 %p, 128
-; POW2:  %polly.access.B12 = getelementptr float, ptr %B, i64 %pexp.div
+; POW2:  %polly.access.B12 = getelementptr [4 x i8], ptr %B, i64 %pexp.div
 
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 

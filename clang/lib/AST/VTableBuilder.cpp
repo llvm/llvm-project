@@ -1575,10 +1575,13 @@ void ItaniumVTableBuilder::AddMethods(
             ReturnAdjustment ReturnAdjustment =
               ComputeReturnAdjustment(ReturnAdjustmentOffset);
 
+            const CXXMethodDecl *OrigMD =
+                VTables.findOriginalMethodInMap(OverriddenMD);
+
             // This is a virtual thunk for the most derived class, add it.
             AddThunk(Overrider.Method,
                      ThunkInfo(ThisAdjustment, ReturnAdjustment,
-                               OverriddenMD->getThisType().getTypePtr()));
+                               OrigMD->getThisType().getTypePtr(), OrigMD));
           }
         }
 
@@ -2378,7 +2381,7 @@ ItaniumVTableContext::getVirtualBaseOffsetOffset(const CXXRecordDecl *RD,
 }
 
 GlobalDecl ItaniumVTableContext::findOriginalMethod(GlobalDecl GD) {
-  const auto *MD = cast<CXXMethodDecl>(GD.getDecl());
+  const auto *MD = cast<CXXMethodDecl>(GD.getDecl()->getCanonicalDecl());
   computeVTableRelatedInformation(MD->getParent());
   const CXXMethodDecl *OriginalMD = findOriginalMethodInMap(MD);
 
@@ -2996,7 +2999,12 @@ void VFTableBuilder::CalculateVtordispAdjustment(
       Context.getTypeSizeInChars(Context.IntTy).getQuantity() *
       VTables.getVBTableIndex(MostDerivedClass, Overrider.VirtualBase);
 
-  TA.NonVirtual = (ThisOffset - Overrider.Offset).getQuantity();
+  // The vbtable lookup yields the virtual base that contains the overrider,
+  // so the static part is relative to that base. The overrider's class need
+  // not be at offset zero inside it.
+  CharUnits OffsetOfOverriderVBase =
+      MostDerivedClassLayout.getVBaseClassOffset(Overrider.VirtualBase);
+  TA.NonVirtual = (ThisOffset - OffsetOfOverriderVBase).getQuantity();
 }
 
 static void GroupNewVirtualOverloads(
