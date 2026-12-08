@@ -226,7 +226,9 @@ StringRef MIPS_MC::selectMipsCPU(const Triple &TT, StringRef CPU) {
       else
         CPU = "mips64r6";
     } else {
-      if (TT.isMIPS32())
+      if (TT.isNanoMips())
+        CPU = "nanomips";
+      else if (TT.isMIPS32())
         CPU = "mips32";
       else
         CPU = "mips64";
@@ -247,10 +249,23 @@ static MCRegisterInfo *createMipsMCRegisterInfo(const Triple &TT) {
   return X;
 }
 
+void MIPS_MC::setDefaultFP64(MCSubtargetInfo &STI, StringRef FS) {
+  for (StringRef Feature : llvm::split(FS, ','))
+    if (Feature == "+fp64" || Feature == "-fp64")
+      return;
+  if ((STI.hasFeature(Mips::FeatureMips3) ||
+       STI.hasFeature(Mips::FeatureMips32r6)) &&
+      !STI.hasFeature(Mips::FeatureFP64Bit))
+    STI.ToggleFeature(Mips::FeatureFP64Bit);
+}
+
 static MCSubtargetInfo *createMipsMCSubtargetInfo(const Triple &TT,
                                                   StringRef CPU, StringRef FS) {
   CPU = MIPS_MC::selectMipsCPU(TT, CPU);
-  return createMipsMCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
+  MCSubtargetInfo *STI =
+      createMipsMCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
+  MIPS_MC::setDefaultFP64(*STI, FS);
+  return STI;
 }
 
 static MCAsmInfo *createMipsMCAsmInfo(const MCRegisterInfo &MRI,
@@ -347,8 +362,9 @@ static MCInstrAnalysis *createMipsMCInstrAnalysis(const MCInstrInfo *Info) {
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeMipsTargetMC() {
   static opt::RegisterLibraryOptions<MipsMCOptions> O;
-  for (Target *T : {&getTheMipsTarget(), &getTheMipselTarget(),
-                    &getTheMips64Target(), &getTheMips64elTarget()}) {
+  for (Target *T :
+       {&getTheMipsTarget(), &getTheMipselTarget(), &getTheMips64Target(),
+        &getTheMips64elTarget(), &getTheNanoMipsTarget()}) {
     // Register the MC asm info.
     RegisterMCAsmInfoFn X(*T, createMipsMCAsmInfo);
 
@@ -389,6 +405,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeMipsTargetMC() {
   for (Target *T : {&getTheMipsTarget(), &getTheMips64Target()})
     TargetRegistry::RegisterMCCodeEmitter(*T, createMipsMCCodeEmitterEB);
 
-  for (Target *T : {&getTheMipselTarget(), &getTheMips64elTarget()})
+  for (Target *T : {&getTheMipselTarget(), &getTheMips64elTarget(),
+                    &getTheNanoMipsTarget()})
     TargetRegistry::RegisterMCCodeEmitter(*T, createMipsMCCodeEmitterEL);
 }

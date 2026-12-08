@@ -158,10 +158,10 @@ define i32 @foo_vec(i32 %a, i32 %b, ptr %p, ptr %q) nounwind {
 ; RV32-NO-VEXT-NEXT:    lw a0, 16(sp)
 ; RV32-NO-VEXT-NEXT:    lw a1, 12(sp)
 ; RV32-NO-VEXT-NEXT:    add a0, a0, a1
-; RV32-NO-VEXT-NEXT:    sw s2, 0(s1)
-; RV32-NO-VEXT-NEXT:    sw s3, 4(s1)
 ; RV32-NO-VEXT-NEXT:    sw s4, 8(s1)
 ; RV32-NO-VEXT-NEXT:    sw s5, 12(s1)
+; RV32-NO-VEXT-NEXT:    sw s3, 4(s1)
+; RV32-NO-VEXT-NEXT:    sw s2, 0(s1)
 ; RV32-NO-VEXT-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
 ; RV32-NO-VEXT-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
 ; RV32-NO-VEXT-NEXT:    lw s1, 36(sp) # 4-byte Folded Reload
@@ -227,8 +227,8 @@ define i32 @foo_vec(i32 %a, i32 %b, ptr %p, ptr %q) nounwind {
 ; RV64-NO-VEXT-NEXT:    lw a0, 4(sp)
 ; RV64-NO-VEXT-NEXT:    lw a1, 0(sp)
 ; RV64-NO-VEXT-NEXT:    addw a0, a0, a1
-; RV64-NO-VEXT-NEXT:    sd s2, 0(s1)
 ; RV64-NO-VEXT-NEXT:    sd s3, 8(s1)
+; RV64-NO-VEXT-NEXT:    sd s2, 0(s1)
 ; RV64-NO-VEXT-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64-NO-VEXT-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64-NO-VEXT-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload

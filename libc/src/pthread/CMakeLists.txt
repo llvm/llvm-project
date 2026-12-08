@@ -8,6 +8,7 @@ add_header_library(
     libc.hdr.types.pthread_attr_t
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.threads.stack_size
     libc.src.__support.threads.thread
 )
 
@@ -1111,6 +1112,21 @@ add_entrypoint_object(
   DEPENDS
     libc.hdr.types.pthread_t
     libc.hdr.types.struct_sched_param
+    libc.src.__support.macros.null_check
+    libc.src.__support.threads.thread
+)
+
+add_entrypoint_object(
+  pthread_getcpuclockid
+  SRCS
+    pthread_getcpuclockid.cpp
+  HDRS
+    pthread_getcpuclockid.h
+  DEPENDS
+    libc.hdr.types.clockid_t
+    libc.hdr.types.pthread_t
+    libc.src.__support.common
+    libc.src.__support.macros.config
     libc.src.__support.macros.null_check
     libc.src.__support.threads.thread
 )

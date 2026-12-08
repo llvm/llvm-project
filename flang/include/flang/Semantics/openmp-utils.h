@@ -106,6 +106,8 @@ bool IsStructureComponent(const Symbol &sym);
 bool IsPrivatizable(const Symbol &sym);
 bool IsVarOrFunctionRef(const MaybeExpr &expr);
 
+bool IsCoindexedObject(const parser::OmpObject &object);
+
 bool IsWholeAssumedSizeArray(const parser::OmpObject &object);
 
 bool IsExtendedListItem(
@@ -261,6 +263,13 @@ public:
 private:
   std::string features_;
 };
+
+/// Append the construct traits contributed by \p directive.
+///
+/// Combined and composite directives contribute their leaf constructs in
+/// source order. Informational directives do not contribute.
+void AppendDirectiveContextTraits(llvm::omp::Directive directive,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits);
 
 struct MetadirectiveCandidate {
   MetadirectiveCandidate(const parser::OmpDirectiveSpecification *spec,
