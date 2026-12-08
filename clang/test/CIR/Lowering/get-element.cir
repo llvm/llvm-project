@@ -42,9 +42,10 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 // LLVM-LABEL: define ptr @nuw(
 // LLVM:         getelementptr nuw [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
 
-// A block-argument index is not widened, so the zero takes its i16 type.
+// Both GEP indices use the pointer's index width.
 // LLVM-LABEL: define ptr @s16_index(
-// LLVM:         getelementptr inbounds [4 x i32], ptr %{{.*}}, i16 0, i16 %{{.*}}
+// LLVM:         %[[EXT:.*]] = sext i16 %{{.*}} to i64
+// LLVM:         getelementptr inbounds [4 x i32], ptr %{{.*}}, i64 0, i64 %[[EXT]]
 
 // LLVM-LABEL: define ptr @inbounds_nuw(
 // LLVM:         getelementptr inbounds nuw [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}

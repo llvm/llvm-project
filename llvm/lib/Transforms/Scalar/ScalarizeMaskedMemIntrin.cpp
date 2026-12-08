@@ -16,7 +16,6 @@
 #include "llvm/Transforms/Scalar/ScalarizeMaskedMemIntrin.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
-#include "llvm/Analysis/MetadataUtils.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/BasicBlock.h"
@@ -39,6 +38,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <optional>
 
@@ -160,7 +160,6 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
   BasicBlock *IfBlock = CI->getParent();
 
   // Short-cut if the mask is all-true.
@@ -342,7 +341,6 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
 
   // Short-cut if the mask is all-true.
   if (isa<Constant>(Mask) && cast<Constant>(Mask)->isAllOnesValue()) {
@@ -745,7 +743,6 @@ static void scalarizeMaskedExpandLoad(const DataLayout &DL,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
   BasicBlock *IfBlock = CI->getParent();
 
   unsigned VectorWidth = VecType->getNumElements();
@@ -887,7 +884,6 @@ static void scalarizeMaskedCompressStore(const DataLayout &DL,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
   BasicBlock *IfBlock = CI->getParent();
 
   Type *EltTy = VecType->getElementType();

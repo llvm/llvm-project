@@ -123,6 +123,7 @@ struct Configuration {
   bool forceLoadObjC = false;
   bool forceLoadSwift = false; // Only applies to LC_LINKER_OPTIONs.
   bool staticLink = false;
+  bool preload = false;
   bool implicitDylibs = false;
   bool isPic = false;
   bool headerPadMaxInstallNames = false;
@@ -140,6 +141,7 @@ struct Configuration {
   bool emitChainedFixups = false;
   bool noFixupChainsIgnored = false;
   uint16_t chainedFixupsPointerFormat = 0;
+  bool bindAtLoad = false;
   bool emitRelativeMethodLists = false;
   bool thinLTOEmitImportsFiles;
   bool thinLTOEmitIndexFiles;
@@ -259,6 +261,7 @@ struct Configuration {
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;
   llvm::cl::LibraryOptionsContext libraryOptions;
   llvm::SmallVector<llvm::StringRef, 0> passPlugins;
+  llvm::SmallVector<llvm::StringRef, 0> passPluginArgs;
 
   bool zeroModTime = true;
   bool generateUuid = true;

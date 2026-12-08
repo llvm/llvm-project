@@ -3774,4 +3774,65 @@ define i1 @icmp_eq_arg_derefable_and_global(ptr dereferenceable(24) %p) {
 
 declare void @escape(ptr)
 
+; samesign describes the original operands. After removing a common addend it
+; only holds for the remaining operands if both adds are nuw and nsw.
+
+define i1 @icmp_samesign_ult_add_nuw_common_addend(i4 %s, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nuw_common_addend(
+; CHECK-NEXT:    [[E:%.*]] = sext i4 [[S:%.*]] to i8
+; CHECK-NEXT:    [[X:%.*]] = add nuw i8 [[E]], [[C:%.*]]
+; CHECK-NEXT:    [[Y:%.*]] = add nuw i8 [[C]], -128
+; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %e = sext i4 %s to i8
+  %x = add nuw i8 %e, %c
+  %y = add nuw i8 %c, -128
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_ult_add_nuw_nsw_common_addend(i4 %s, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nuw_nsw_common_addend(
+; CHECK-NEXT:    ret i1 false
+;
+  %e = sext i4 %s to i8
+  %x = add nuw nsw i8 %e, %c
+  %y = add nuw nsw i8 %c, -128
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+; samesign does not hold for the dividends after removing a common divisor.
+
+define i1 @icmp_samesign_ult_lshr_exact_common_shift(i4 %s, i8 %k) {
+; CHECK-LABEL: @icmp_samesign_ult_lshr_exact_common_shift(
+; CHECK-NEXT:    [[E:%.*]] = sext i4 [[S:%.*]] to i8
+; CHECK-NEXT:    [[L:%.*]] = lshr exact i8 [[E]], [[K:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = lshr exact i8 -128, [[K]]
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i8 [[L]], [[R]]
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %e = sext i4 %s to i8
+  %l = lshr exact i8 %e, %k
+  %r = lshr exact i8 -128, %k
+  %c = icmp samesign ult i8 %l, %r
+  ret i1 %c
+}
+
+define i1 @icmp_samesign_ult_udiv_exact_common_divisor(i4 %s, i8 %k) {
+; CHECK-LABEL: @icmp_samesign_ult_udiv_exact_common_divisor(
+; CHECK-NEXT:    [[E:%.*]] = sext i4 [[S:%.*]] to i8
+; CHECK-NEXT:    [[L:%.*]] = udiv exact i8 [[E]], [[K:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = udiv exact i8 -128, [[K]]
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i8 [[L]], [[R]]
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %e = sext i4 %s to i8
+  %l = udiv exact i8 %e, %k
+  %r = udiv exact i8 -128, %k
+  %c = icmp samesign ult i8 %l, %r
+  ret i1 %c
+}
+
 attributes #0 = { null_pointer_is_valid }
