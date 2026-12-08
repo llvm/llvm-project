@@ -1092,6 +1092,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure when parsing an invalid or incomplete `decltype(...)` during code completion or signature help. (#GH150727, #GH200470)
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
 
 #### Bug Fixes to Compiler Builtins
 
