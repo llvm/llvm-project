@@ -9385,8 +9385,8 @@ void AMDGPUAsmParser::cvtMubufImpl(MCInst &Inst, const OperandVector &Operands,
       continue;
     }
 
-    // Handle tokens like 'offen' which are sometimes hard-coded into the
-    // asm string.  There are no MCInst operands for these.
+    // Skip the 'off' token, which stands for no vaddr in the asm string.
+    // There is no MCInst operand for it.
     if (Op.isToken()) {
       continue;
     }

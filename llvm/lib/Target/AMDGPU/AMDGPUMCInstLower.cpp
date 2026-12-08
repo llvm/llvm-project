@@ -132,15 +132,15 @@ bool AMDGPUMCInstLower::lowerOperand(const MachineOperand &MO,
 
 static void addBUFModifierOperands(unsigned Opcode, MCInst &OutMI) {
   unsigned MCOpcode = OutMI.getOpcode();
-  auto AddOperand = [&](AMDGPU::OpName Name, bool Value) {
+  auto AddOperand = [&](AMDGPU::OpName Name, bool (*GetValue)(unsigned Opc)) {
     if (AMDGPU::getNamedOperandIdx(MCOpcode, Name) >=
         (int)OutMI.getNumOperands())
-      OutMI.addOperand(MCOperand::createImm(Value));
+      OutMI.addOperand(MCOperand::createImm(GetValue(Opcode)));
   };
-  AddOperand(AMDGPU::OpName::tfe, AMDGPU::getMUBUFTfe(Opcode));
-  AddOperand(AMDGPU::OpName::idxen, AMDGPU::getBUFIdxen(Opcode));
-  AddOperand(AMDGPU::OpName::offen, AMDGPU::getBUFOffen(Opcode));
-  AddOperand(AMDGPU::OpName::addr64, AMDGPU::getBUFAddr64(Opcode));
+  AddOperand(AMDGPU::OpName::tfe, AMDGPU::getMUBUFTfe);
+  AddOperand(AMDGPU::OpName::idxen, AMDGPU::getBUFIdxen);
+  AddOperand(AMDGPU::OpName::offen, AMDGPU::getBUFOffen);
+  AddOperand(AMDGPU::OpName::addr64, AMDGPU::getBUFAddr64);
 }
 
 // Lower true16 D16 Pseudo instruction to d16_lo/d16_hi MCInst based on
