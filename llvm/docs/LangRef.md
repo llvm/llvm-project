@@ -1383,7 +1383,8 @@ Currently, only the following parameter attributes are defined:
     interpreted as a call to memcpy with the allocation size of the specified type,
     instead of loading from the pointee and storing back into the copy in the type.
     In particular, the padding between field types of a struct type is still copied.
-    The type's allocation size must be known at compile time.
+    The type's allocation size must be known at compile time. The argument
+    points to the copy, an object of the allocation size of the type.
 
     The byval attribute also supports specifying an alignment with the
     `align` attribute. It indicates the alignment of the stack slot to
@@ -1400,12 +1401,10 @@ Currently, only the following parameter attributes are defined:
     on the stack. This implies the pointer is dereferenceable up to
     the storage size of the type.
 
-    During the execution of the function, memory accessed through pointer
-    values {ref}`based <pointeraliasing>` on the argument must lie within the
-    allocation size of the type, or within the number of bytes given by
-    `dereferenceable` if that is larger, starting at the argument; otherwise
-    the behavior is undefined. The argument may point into a larger object:
-    this restricts only accesses based on the argument.
+    The type does not bound the memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument: the argument may point
+    into a larger object, and such accesses may lie outside the allocation
+    size of the type.
 
     It is not generally permissible to introduce a write to a
     `byref` pointer. The pointer may have any address space and may
@@ -1445,12 +1444,7 @@ Currently, only the following parameter attributes are defined:
     site. If the alignment is not specified, then the code generator
     makes a target-specific assumption.
 
-    During the execution of the function, memory accessed through pointer
-    values {ref}`based <pointeraliasing>` on the argument must lie within the
-    allocation size of the type, or within the number of bytes given by
-    `dereferenceable` if that is larger, starting at the argument; otherwise
-    the behavior is undefined. The argument may point into a larger object:
-    this restricts only accesses based on the argument.
+    The argument points to an object of the allocation size of the type.
 
 (attr_inalloca)=
 
@@ -1477,12 +1471,10 @@ Currently, only the following parameter attributes are defined:
     must be cleared off with {ref}`llvm.stackrestore
     <int_stackrestore>`.
 
-    During the execution of the function, memory accessed through pointer
-    values {ref}`based <pointeraliasing>` on the argument must lie within the
-    allocation size of the type, or within the number of bytes given by
-    `dereferenceable` if that is larger, starting at the argument; otherwise
-    the behavior is undefined. The argument may point into a larger object:
-    this restricts only accesses based on the argument.
+    The type does not bound the memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument: the argument may point
+    into a larger object, and such accesses may lie outside the allocation
+    size of the type.
 
     The `inalloca` attribute requires a type argument.
 
@@ -1498,12 +1490,10 @@ Currently, only the following parameter attributes are defined:
 
     The sret type argument specifies the in-memory type.
 
-    During the execution of the function, memory accessed through pointer
-    values {ref}`based <pointeraliasing>` on the argument must lie within the
-    allocation size of the type, or within the number of bytes given by
-    `dereferenceable` if that is larger, starting at the argument; otherwise
-    the behavior is undefined. The argument may point into a larger object:
-    this restricts only accesses based on the argument.
+    The type does not bound the memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument: the argument may point
+    into a larger object, and such accesses may lie outside the allocation
+    size of the type.
 
     A function that accepts an `sret` argument must return `void`.
     A return value may not be `sret`.
