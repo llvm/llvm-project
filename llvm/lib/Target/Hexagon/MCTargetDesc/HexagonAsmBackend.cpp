@@ -63,7 +63,19 @@ public:
                     StringRef CPU)
       : MCAsmBackend(llvm::endianness::little), OSABI(OSABI), CPU(CPU),
         relaxedCnt(0), MCII(T.createMCInstrInfo()), RelaxTarget(new MCInst *),
-        Extender(nullptr), MaxPacketSize(HexagonMCInstrInfo::packetSize(CPU)) {}
+        Extender(nullptr), MaxPacketSize(HexagonMCInstrInfo::packetSize(CPU)) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/Hexagon.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_HEX_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_HEX_8},
+        {{"BFD_RELOC_16"}, ELF::R_HEX_16},
+        {{"BFD_RELOC_32"}, ELF::R_HEX_32},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {
@@ -80,21 +92,6 @@ public:
     MCInst * Result = Extender;
     const_cast<HexagonAsmBackend *>(this)->Extender = nullptr;
     return Result;
-  }
-
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override {
-    unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/Hexagon.def"
-#undef ELF_RELOC
-                        .Case("BFD_RELOC_NONE", ELF::R_HEX_NONE)
-                        .Case("BFD_RELOC_8", ELF::R_HEX_8)
-                        .Case("BFD_RELOC_16", ELF::R_HEX_16)
-                        .Case("BFD_RELOC_32", ELF::R_HEX_32)
-                        .Default(-1u);
-    if (Type == -1u)
-      return std::nullopt;
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
   }
 
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override {
