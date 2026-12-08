@@ -219,7 +219,7 @@ namespace integer_eval {
 LIBC_ALWAYS_INLINE double exp2(double x) {
   // If testing against CORE-MATH, uncomment the code snippet below
   // int rounding = fputil::quick_get_round();
-  // return static_rounding::exp10(x, rounding);
+  // return static_rounding::exp2(x, rounding);
 
   return static_rounding::exp2(x, FE_TONEAREST);
 }
