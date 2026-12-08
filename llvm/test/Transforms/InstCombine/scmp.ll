@@ -1574,6 +1574,38 @@ define i1 @scmp_zero_signbit_chain(i32 %x, i32 %y) {
   ret i1 %r
 }
 
+define i1 @scmp_zero_and_signbit_wider(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_and_signbit_wider(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i64 @llvm.scmp.i64.i32(i32 [[X]], i32 0)
+; CHECK-NEXT:    [[B:%.*]] = call i64 @llvm.scmp.i64.i32(i32 [[Y]], i32 0)
+; CHECK-NEXT:    [[V:%.*]] = and i64 [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i64 @llvm.scmp.i64.i32(i32 %x, i32 0)
+  %b = call i64 @llvm.scmp.i64.i32(i32 %y, i32 0)
+  %v = and i64 %a, %b
+  %r = icmp slt i64 %v, 0
+  ret i1 %r
+}
+
+define <2 x i1> @scmp_zero_and_signbit_wider_vec(<2 x i32> %x, <2 x i32> %y) {
+; CHECK-LABEL: define <2 x i1> @scmp_zero_and_signbit_wider_vec(
+; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x i32> [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> [[X]], <2 x i32> zeroinitializer)
+; CHECK-NEXT:    [[B:%.*]] = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> [[Y]], <2 x i32> zeroinitializer)
+; CHECK-NEXT:    [[V:%.*]] = and <2 x i64> [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i64> [[V]], zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %a = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> %x, <2 x i32> zeroinitializer)
+  %b = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> %y, <2 x i32> zeroinitializer)
+  %v = and <2 x i64> %a, %b
+  %r = icmp slt <2 x i64> %v, zeroinitializer
+  ret <2 x i1> %r
+}
+
 ; Negative test: all bits are demanded, not just the sign bit.
 define i1 @scmp_zero_and_eq_zero(i32 %x, i32 %y) {
 ; CHECK-LABEL: define i1 @scmp_zero_and_eq_zero(
@@ -1626,8 +1658,8 @@ define i1 @scmp_zero_lhs_and_signbit(i32 %x, i32 %y) {
 }
 
 ; Negative test: result type differs from the operand type.
-define i1 @scmp_zero_and_signbit_diff_width(i32 %x, i32 %y) {
-; CHECK-LABEL: define i1 @scmp_zero_and_signbit_diff_width(
+define i1 @scmp_zero_and_signbit_narrower(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_and_signbit_narrower(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[X]], i32 0)
 ; CHECK-NEXT:    [[B:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[Y]], i32 0)
