@@ -56,7 +56,6 @@ struct MLUCandidate {
 
   // Bookkeeping for the accumulation loop and operands.
   scf::ForOp accLoop;
-  Value accInitVal;
 
   bool accIsZeroInit = false;
   vector::TransferReadOp lhsRead;
@@ -70,9 +69,14 @@ struct MLUCandidate {
   scf::ForOp slicedAccLoop;
   scf::ForOp slicedInnerAccLoop;
 
-  // Keep track of operations that should be deleted after transformation
-  // (depending on which ops could be integrated into the new loop nest).
-  SmallVector<Operation *> opsToDelete;
+  // An optional epilogue sequence, i.e. a single-user chain of operations that
+  // we can safely reconstruct with the native accumulator shape inside the loop
+  // nest. The original ops will be deleted.
+  SmallVector<Operation *> epilogueOps;
+
+  // Track the original accumulator write to mark it for deletion if it can be
+  // fused into the loop nest.
+  vector::TransferWriteOp accWrite;
 };
 
 // A target-specific function that inspects the given types and shape of a
@@ -132,6 +136,16 @@ static bool noMemoryEffectsBetween(Operation *start, Operation *end) {
       return false;
   }
   return true;
+}
+
+// An operation can be fused into the loop nest if it is free of side-effects
+// and its semantics allow it to be reconstructed with a smaller shape. The
+// unary op restriction is an implementation limitation that could be relaxed in
+// the future.
+static bool isFusable(Operation *op) {
+  return op->getNumOperands() == 1 && op->getNumResults() == 1 &&
+         isa<VectorType>(op->getOperand(0).getType()) && isPure(op) &&
+         OpTrait::hasElementwiseMappableTraits(op);
 }
 
 // Create a rank-reducing subview of a memref that matches the target vector
@@ -551,7 +565,6 @@ static LogicalResult matchAccumulationLoop(MLUCandidate &candidate,
     return failure();
 
   candidate.accLoop = accLoop;
-  candidate.accInitVal = accInitVal;
   candidate.accIsZeroInit = accIsZeroInit;
   candidate.lhsRead = lhsRead;
   candidate.rhsRead = rhsRead;
@@ -562,6 +575,21 @@ static LogicalResult matchAccumulationLoop(MLUCandidate &candidate,
 //----------------------------------------------------------------------------//
 // Transformation
 //----------------------------------------------------------------------------//
+
+// Scan for a single-user chain of operations that can be fused into the loop
+// nest, and record it in the candidate struct.
+static void discoverEpilogue(MLUCandidate &candidate) {
+  Block *block = candidate.accLoop->getBlock();
+  Value curRes = candidate.accLoop->getResult(0);
+  while (curRes.hasOneUse()) {
+    Operation *user = *curRes.getUsers().begin();
+    if (user->getBlock() != block || !isFusable(user))
+      break;
+
+    candidate.epilogueOps.push_back(user);
+    curRes = user->getResult(0);
+  }
+}
 
 // Ensure that the initial accumulator value can be sliced into register-tile
 // shaped vectors. Unless it is zero-initialized, we need it to be backed
@@ -580,8 +608,8 @@ static void makeAccInitializationBackedByMemory(MLUCandidate &candidate,
   rewriter.setInsertionPoint(candidate.accLoop);
   auto loc = candidate.accLoop.getLoc();
 
-  if (auto accRead =
-          candidate.accInitVal.getDefiningOp<vector::TransferReadOp>();
+  Value accInit = candidate.accLoop.getInitArgs()[0];
+  if (auto accRead = accInit.getDefiningOp<vector::TransferReadOp>();
       accRead && isSimpleTransferOp(accRead) &&
       noMemoryEffectsBetween(accRead, candidate.accLoop)) {
     candidate.accMemIn =
@@ -596,17 +624,17 @@ static void makeAccInitializationBackedByMemory(MLUCandidate &candidate,
 
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
   SmallVector<Value, 2> zeroIndices(candidate.accType.getRank(), c0);
-  vector::TransferWriteOp::create(rewriter, loc, candidate.accInitVal,
-                                  candidate.accMemIn, zeroIndices);
+  vector::TransferWriteOp::create(rewriter, loc, accInit, candidate.accMemIn,
+                                  zeroIndices);
 }
 
 // Ensure that slices of the result of the accumulator loop can be stored, so
 // again we need it to be backed by memory.
 //
-// If the only user of the result is a simple vector.transfer_write, and its
-// base and indices are defined before the accumulator loop, we can derive a
-// subview. The transfer_write will be deleted after building the loop nest,
-// which at that point incorporates its effect.
+// If the only user of the loop result (or the last epilogue operation) is a
+// simple vector.transfer_write, and its base and indices are defined before the
+// accumulator loop, we can derive a subview. The transfer_write will be deleted
+// after building the loop nest, which at that point incorporates its effect.
 //
 // Otherwise, we fall back to buffering the result and rematerializing it after
 // the loop. If we already had a stack allocation for the initial value, we
@@ -617,12 +645,17 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
   rewriter.setInsertionPoint(candidate.accLoop);
   auto loc = candidate.accLoop.getLoc();
 
-  auto accRes = candidate.accLoop.getResult(0);
+  // Final accumulation result after optional epilogue.
+  Value accRes = candidate.epilogueOps.empty()
+                     ? candidate.accLoop->getResult(0)
+                     : candidate.epilogueOps.back()->getResult(0);
+
   vector::TransferWriteOp accWrite;
   if (accRes.hasOneUse())
     accWrite = dyn_cast<vector::TransferWriteOp>(*accRes.getUsers().begin());
 
-  Block *accLoopBlock = candidate.accLoop->getBlock();
+  // Subview case: if the write is present and suitable, create a subview into
+  // its base memref and reconstruct the write inside of the loop nest.
   if (accWrite && isSimpleTransferOp(accWrite) &&
       noMemoryEffectsBetween(candidate.accLoop, accWrite)) {
 
@@ -643,6 +676,7 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
                                             getAsOpFoldResult(accWriteIndices));
     };
 
+    Block *accLoopBlock = candidate.accLoop->getBlock();
     auto isDefinedBeforeAccLoop = [&](Value v) {
       Operation *defOp = v.getDefiningOp();
       // No need for full dominance check, as we already know that accLoop and
@@ -656,31 +690,35 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
       candidate.accMemOut =
           makeRankReducingSubview(rewriter, loc, accWriteBase, accWriteIndices,
                                   accWrite.getVectorType());
-      candidate.opsToDelete.push_back(accWrite);
-      candidate.opsToDelete.push_back(candidate.accLoop);
+      // Mark for deletion.
+      candidate.accWrite = accWrite;
       return;
     }
   }
 
+  // Fallback case: Rematerialize the result of the accumulation and epilogue
+  // from a temporary buffer after the loop nest. The buffer for the initial
+  // value can only be reused if types match (e.g. they wouldn't if the epilogue
+  // contains a type conversion).
+  VectorType accResType = cast<VectorType>(accRes.getType());
+  auto accBufferType =
+      MemRefType::get(accResType.getShape(), accResType.getElementType());
   if (!candidate.accIsZeroInit &&
-      isa<memref::AllocaOp>(candidate.accMemIn.getDefiningOp())) {
+      isa<memref::AllocaOp>(candidate.accMemIn.getDefiningOp()) &&
+      candidate.accMemIn.getType() == accBufferType)
     candidate.accMemOut = candidate.accMemIn;
-  } else {
-    auto accBufferType = MemRefType::get(candidate.accType.getShape(),
-                                         candidate.accType.getElementType());
+  else
     candidate.accMemOut =
         memref::AllocaOp::create(rewriter, loc, accBufferType);
-  }
 
   rewriter.setInsertionPointAfter(candidate.accLoop);
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
-  SmallVector<Value, 2> zeroIndices(candidate.accType.getRank(), c0);
+  SmallVector<Value, 2> zeroIndices(accResType.getRank(), c0);
   auto accRemat = vector::TransferReadOp::create(
-      rewriter, loc, candidate.accType, candidate.accMemOut, zeroIndices,
+      rewriter, loc, accResType, candidate.accMemOut, zeroIndices,
       /*padding=*/std::nullopt);
 
-  rewriter.replaceAllUsesWith(candidate.accLoop.getResult(0), accRemat);
-  candidate.opsToDelete.push_back(candidate.accLoop);
+  rewriter.replaceAllUsesWith(accRes, accRemat);
 }
 
 // Create the loop nest for iterating over the M and N dimensions of the
@@ -746,7 +784,7 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
   SmallVector<OpFoldResult, 2> accViewStrides = {b.getI64IntegerAttr(1),
                                                  b.getI64IntegerAttr(1)};
 
-  Operation *accInit;
+  Value accInit;
   if (candidate.accIsZeroInit) {
     accInit = arith::ConstantOp::create(
         b, loc, b.getZeroAttr(candidate.accRegTileType));
@@ -762,7 +800,7 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
   }
 
   SmallVector<Value> accInitSliced =
-      slice(b, loc, accInit->getResult(0), candidate.accNativeType);
+      slice(b, loc, accInit, candidate.accNativeType);
 
   // Iteration space for accumulation loop (nest).
   Value lbK = candidate.accLoop.getLowerBound();
@@ -820,10 +858,48 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
   Value accViewOut =
       memref::SubViewOp::create(b, loc, candidate.accMemOut, accViewOffsets,
                                 accViewSizes, accViewStrides);
-  auto accWrite = vector::TransferWriteOp::create(
-      b, loc, accSpliced, accViewOut, ValueRange{c0, c0});
 
-  setNativeShapeAttr(accWrite, candidate.accNativeType);
+  if (candidate.epilogueOps.empty()) {
+    auto accWrite = vector::TransferWriteOp::create(
+        b, loc, accSpliced, accViewOut, ValueRange{c0, c0});
+
+    setNativeShapeAttr(accWrite, candidate.accNativeType);
+    return;
+  }
+
+  // Create native-shape clones of the epilogue operations here manually to
+  // control their order: We prefer independent chains of operations and
+  // write-back to reduce lifetimes of (potentially large) vector values.
+  auto accNativeShape = candidate.accNativeType.getShape();
+  for (int64_t m = 0; m < accRegTileShape[0]; m += accNativeShape[0]) {
+    for (int64_t n = 0; n < accRegTileShape[1]; n += accNativeShape[1]) {
+      Value slice = vector::ExtractStridedSliceOp::create(
+          b, loc, accSpliced, ArrayRef<int64_t>{m, n},
+          ArrayRef<int64_t>{accNativeShape[0], accNativeShape[1]},
+          ArrayRef<int64_t>{1, 1});
+
+      IRMapping mapping;
+      mapping.map(candidate.accLoop->getResult(0), slice);
+      for (Operation *epiOp : candidate.epilogueOps) {
+        assert(isFusable(epiOp) && "Cannot shrink a non-fusable op");
+        auto epiType = cast<VectorType>(epiOp->getResult(0).getType());
+        Type newType =
+            VectorType::get(accNativeShape, epiType.getElementType());
+        Operation::CloneOptions opts;
+        opts.cloneOperands().withResultTypes(SmallVector<Type>{newType});
+        Operation *clonedOp = b.insert(epiOp->clone(mapping, opts));
+        mapping.map(epiOp->getResult(0), clonedOp->getResult(0));
+      }
+
+      SmallVector<Value> writeIndices{
+          arith::ConstantIndexOp::create(b, loc, m),
+          arith::ConstantIndexOp::create(b, loc, n)};
+      Value epiResult =
+          mapping.lookup(candidate.epilogueOps.back()->getResult(0));
+      vector::TransferWriteOp::create(b, loc, epiResult, accViewOut,
+                                      writeIndices);
+    }
+  }
 }
 
 // Rebuild the accumulation loop with [lhs|rhs]RegTileType-shaped operations,
@@ -935,14 +1011,20 @@ struct VectorContractMultiLevelUnroll
         failed(matchAccumulationLoop(candidate, rewriter)))
       return failure();
 
+    discoverEpilogue(candidate);
     makeAccInitializationBackedByMemory(candidate, rewriter);
     makeAccResultBackedByMemory(candidate, rewriter);
     buildLoopNestForCandidate(candidate, rewriter);
     if (candidate.slicedInnerAccLoop)
       moveLoopInvariantCode(candidate.slicedInnerAccLoop);
     moveLoopInvariantCode(candidate.slicedAccLoop);
-    for (auto *op : candidate.opsToDelete)
+
+    // Clean-up replaced ops in reverse order.
+    if (candidate.accWrite)
+      rewriter.eraseOp(candidate.accWrite);
+    for (auto *op : reverse(candidate.epilogueOps))
       rewriter.eraseOp(op);
+    rewriter.eraseOp(candidate.accLoop);
 
     return success();
   }

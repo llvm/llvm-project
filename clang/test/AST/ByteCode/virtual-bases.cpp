@@ -517,3 +517,20 @@ namespace DtorReturn {
   }
   static_assert(f() == 7);
 }
+
+namespace ErrorInInit {
+  struct A {
+    constexpr A() { ; }
+  };
+
+  struct B : virtual A {
+    constexpr B(int *i) : A(foo()) {} // both-error {{use of undeclared identifier 'foo'}}
+  };
+
+  constexpr int bar(int x) {
+    B b(&x);
+    return x;
+  }
+
+  static_assert(bar(0), ""); // both-error {{not an integral constant expression}}
+}

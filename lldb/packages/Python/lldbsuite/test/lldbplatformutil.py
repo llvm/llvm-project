@@ -101,6 +101,7 @@ def finalize_build_dictionary(dictionary):
     platform_name_to_uname = {
         "linux": "Linux",
         "netbsd": "NetBSD",
+        "openbsd": "OpenBSD",
         "freebsd": "FreeBSD",
         "windows": "Windows_NT",
         "macosx": "Darwin",
