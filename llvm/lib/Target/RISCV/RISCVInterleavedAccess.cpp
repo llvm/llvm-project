@@ -173,8 +173,7 @@ static bool getMemOperands(unsigned Factor, bool NonSegmented, VectorType *VTy,
       return false;
 
     auto *FactorC = ConstantInt::get(WideEVL->getType(), Factor);
-    VL = Builder.CreateZExtOrBitCast(Builder.CreateExactUDiv(WideEVL, FactorC),
-                                     VLTy);
+    VL = Builder.CreateZExt(Builder.CreateExactUDiv(WideEVL, FactorC), VLTy);
     return true;
   }
   case Intrinsic::masked_load: {
