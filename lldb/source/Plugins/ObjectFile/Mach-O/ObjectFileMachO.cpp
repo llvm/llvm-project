@@ -5945,11 +5945,9 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
     LLDB_LOGF(log, "LC_NOTE 'all image infos' found version %d with %d images",
               version, imgcount);
     payload_offset = entries_fileoff;
-    // sizeof(struct image_entry)
-    const offset_t image_entry_size = 8 + sizeof(uuid_t) + 8 + 8 + 4 + 4;
     for (uint32_t i = 0; i < imgcount; i++) {
       if (!m_data_nsp->ValidOffsetForDataOfSize(payload_offset,
-                                                image_entry_size))
+                                                sizeof(image_entry)))
         break;
       // Read the struct image_entry.
       offset_t filepath_offset = m_data_nsp->GetU64(&payload_offset);
@@ -5970,8 +5968,8 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
 
       offset_t seg_vmaddrs_offset = seg_addrs_offset;
       for (uint32_t j = 0; j < segment_count; j++) {
-        // sizeof(struct segment_vmaddr)
-        if (!m_data_nsp->ValidOffsetForDataOfSize(seg_vmaddrs_offset, 32))
+        if (!m_data_nsp->ValidOffsetForDataOfSize(seg_vmaddrs_offset,
+                                                  sizeof(segment_vmaddr)))
           break;
         char segname[17];
         m_data_nsp->CopyData(seg_vmaddrs_offset, 16, segname);
