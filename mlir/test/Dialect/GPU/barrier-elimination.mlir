@@ -194,6 +194,22 @@ attributes {__parallel_region_boundary_for_test} {
   return %3 : f32
 }
 
+// CHECK-LABEL: @write_read_select_cast_multi_alias
+func.func @write_read_select_cast_multi_alias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<42xf32>) -> f32
+attributes {__parallel_region_boundary_for_test} {
+  %0 = memref.alloc() : memref<42xf32>
+  %1, %2 = builtin.unrealized_conversion_cast %0 : memref<42xf32> to index, memref<42xf32>
+  %3 = arith.select %arg0, %2, %arg3 : memref<42xf32>
+  // CHECK: store
+  memref.store %arg2, %0[%arg1] : memref<42xf32>
+  // This cannot be removed because the select may forward the second result of the cast.
+  // CHECK: barrier
+  gpu.barrier
+  // CHECK: load
+  %4 = memref.load %3[%arg1] : memref<42xf32>
+  return %4 : f32
+}
+
 // CHECK-LABEL: @write_read_uncaptured_noalias
 func.func @write_read_uncaptured_noalias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<?xf32>, %arg4: memref<?xf32>) -> f32
 attributes {__parallel_region_boundary_for_test} {
