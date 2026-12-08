@@ -567,45 +567,39 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     }
   }
 
-  ExplodedNodeSet dstPreVisit{Pred}; // Will be eliminated in next step
+  ProgramStateRef State = Pred->getState();
+  const StackFrame *SF = Pred->getStackFrame();
 
-  for (ExplodedNodeSet::iterator I = dstPreVisit.begin(), E = dstPreVisit.end();
-       I!=E; ++I) {
-    ExplodedNode *N = *I;
-    ProgramStateRef State = N->getState();
-    const StackFrame *SF = N->getStackFrame();
+  // Decls without InitExpr are not initialized explicitly.
+  if (const Expr *InitEx = VD->getInit()) {
 
-    // Decls without InitExpr are not initialized explicitly.
-    if (const Expr *InitEx = VD->getInit()) {
+    SVal InitVal = State->getSVal(InitEx, SF);
 
-      SVal InitVal = State->getSVal(InitEx, SF);
-
-      assert(DS->isSingleDecl());
-      if (getObjectUnderConstruction(State, DS, SF)) {
-        State = finishObjectConstruction(State, DS, SF);
-        // We constructed the object directly in the variable.
-        // No need to bind anything.
-        Dst.insert(Engine.makePostStmtNode(DS, State, N));
-      } else {
-        // Recover some path-sensitivity if a scalar value evaluated to
-        // UnknownVal.
-        if (InitVal.isUnknown()) {
-          QualType Ty = InitEx->getType();
-          if (InitEx->isGLValue()) {
-            Ty = getContext().getPointerType(Ty);
-          }
-
-          InitVal = svalBuilder.conjureSymbolVal(
-              /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-              getNumVisitedCurrent());
+    assert(DS->isSingleDecl());
+    if (getObjectUnderConstruction(State, DS, SF)) {
+      State = finishObjectConstruction(State, DS, SF);
+      // We constructed the object directly in the variable.
+      // No need to bind anything.
+      Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    } else {
+      // Recover some path-sensitivity if a scalar value evaluated to
+      // UnknownVal.
+      if (InitVal.isUnknown()) {
+        QualType Ty = InitEx->getType();
+        if (InitEx->isGLValue()) {
+          Ty = getContext().getPointerType(Ty);
         }
 
-        evalBind(Dst, DS, N, State->getLValue(VD, SF), InitVal, true);
+        InitVal = svalBuilder.conjureSymbolVal(
+            /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
+            getNumVisitedCurrent());
       }
+
+      evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
     }
-    else {
-      Dst.insert(Engine.makePostStmtNode(DS, State, N));
-    }
+  }
+  else {
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
   }
 }
 
