@@ -1,6 +1,6 @@
 """
-Test that lldb-server reports the exit of a process that exits while
-lldb-server stops it, rather than a stop of a thread that is gone.
+Test that when a process exits while lldb-server is stopping it, lldb-server
+reports the exit, not a stop of a thread that is gone.
 """
 
 import os
@@ -29,14 +29,16 @@ class TestGdbRemoteExitWhileStopping(gdbremote_testcase.GdbRemoteTestCaseBase):
         lldbutil.wait_for_file_on_target(self, ready_path)
         self.addTearDownHook(lambda: self.kill_if_left(pid))
 
-        # The main thread stays as a zombie until the process exits.
+        # /proc lists the exited main thread, as a zombie, until the process
+        # exits. The other thread is the one held in vfork.
         tids = [int(tid) for tid in os.listdir("/proc/{}/task".format(pid))]
         tids.remove(pid)
         self.assertEqual(len(tids), 1)
         return pid, tids[0]
 
     def pending_signals(self, pid, tid):
-        """The mask of the signals pending for the thread alone."""
+        """Return the mask of the signals pending for the thread itself, not
+        for the whole process."""
         with open("/proc/{}/task/{}/status".format(pid, tid)) as status:
             for line in status:
                 name, _, value = line.partition(":")
@@ -45,8 +47,9 @@ class TestGdbRemoteExitWhileStopping(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.fail("thread {} has no SigPnd in its status".format(tid))
 
     def wait_for_stop_request(self, pid, tid):
-        """Wait until lldb-server has asked the thread to stop: the SIGSTOP it
-        sends stays pending while the thread waits."""
+        """Wait until lldb-server has asked the thread to stop. The SIGSTOP
+        that lldb-server sends stays pending while the thread waits in
+        vfork."""
         sigstop = 1 << (int(signal.SIGSTOP) - 1)
         deadline = time.monotonic() + self.DEFAULT_TIMEOUT
         while not self.pending_signals(pid, tid) & sigstop:
@@ -56,16 +59,17 @@ class TestGdbRemoteExitWhileStopping(gdbremote_testcase.GdbRemoteTestCaseBase):
 
     def kill_held_process(self, pid):
         """Kill the process, whose thread then exits instead of stopping, and
-        return the exit's stop reply."""
+        return the stop reply that reports the exit."""
         os.kill(pid, signal.SIGKILL)
         return "X{:02x}".format(int(signal.SIGKILL))
 
     def kill_if_left(self, pid):
-        """Kill the process if a failure ended the test before it did. Its
-        thread waits for the vfork child, which runs until the process is
-        gone, so neither would end after lldb-server is gone."""
+        """Kill the process if the test failed before killing it. Its thread
+        waits for the vfork child, and the child runs until the process is
+        gone, so neither would ever end on its own."""
         try:
-            # While the process lives, its main thread is a zombie.
+            # Until the process exits, its main thread is a zombie. In any
+            # other state, the PID belongs to another process now.
             with open("/proc/{}/task/{}/stat".format(pid, pid)) as stat:
                 if stat.read().rpartition(")")[2].split()[0] == "Z":
                     os.kill(pid, signal.SIGKILL)
@@ -76,8 +80,8 @@ class TestGdbRemoteExitWhileStopping(gdbremote_testcase.GdbRemoteTestCaseBase):
     @skipIfRemote  # Reads /proc and signals the inferior.
     @add_test_categories(["llgs"])
     def test_interrupt(self):
-        """The reply to an interrupt that the process exits before it stops is
-        the exit."""
+        """If the process exits before an interrupt stops it, the reply to the
+        interrupt is the exit."""
         pid, tid = self.run_until_held(["read packet: $vCont;c#a8"])
         self.test_sequence.add_log_lines(["read packet: {}".format(chr(3))], True)
         self.expect_gdbremote_sequence()
@@ -94,8 +98,8 @@ class TestGdbRemoteExitWhileStopping(gdbremote_testcase.GdbRemoteTestCaseBase):
     @skipIfRemote  # Reads /proc and signals the inferior.
     @add_test_categories(["llgs"])
     def test_vCont_t_nonstop(self):
-        """In non-stop mode, the stop notification for a vCont;t that the
-        process exits before it stops is the exit."""
+        """In non-stop mode, if the process exits before a vCont;t stops it,
+        the stop notification is the exit."""
         pid, tid = self.run_until_held(
             [
                 "read packet: $QNonStop:1#00",

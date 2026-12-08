@@ -1965,16 +1965,16 @@ void NativeProcessLinux::SignalIfAllThreadsStopped() {
   // We have a pending notification and all threads have stopped.
   Log *log = GetLog(LLDBLog::Process | LLDBLog::Breakpoints);
 
-  // The thread that the stop is for can exit instead of stopping: Interrupt
-  // picks a running thread, and that thread, or the whole process, may be
-  // exiting. Then report the interrupt for a thread that is still alive. If
-  // none is, the process is exiting, and its exit, reported once its last
-  // thread is gone, takes the place of the stop.
+  // The thread to report the stop for may have exited instead of stopping:
+  // Interrupt picks a running thread, and that thread, or the whole process,
+  // may be exiting. If so, report the stop for a thread that is still alive.
+  // If no thread is alive, report no stop: the process is exiting, and its
+  // exit, reported once its last thread is gone, answers the interrupt.
   if (!GetThreadByID(m_pending_notification_tid)) {
     NativeThreadLinux *alive_thread = nullptr;
     for (const auto &thread_up : m_threads) {
-      // m_threads keeps a thread until its exit is reported, but a thread of
-      // a killed process can no longer be traced before that.
+      // m_threads keeps a thread until its exit is reported, but ptrace
+      // already fails with ESRCH for the threads of a killed process.
       siginfo_t info;
       if (GetSignalInfo(thread_up->GetID(), &info).GetError() != ESRCH) {
         alive_thread = static_cast<NativeThreadLinux *>(thread_up.get());
