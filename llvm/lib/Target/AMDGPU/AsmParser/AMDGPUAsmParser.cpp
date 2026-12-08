@@ -121,9 +121,6 @@ public:
     ImmTyNone,
     ImmTyGDS,
     ImmTyLDS,
-    ImmTyOffen,
-    ImmTyIdxen,
-    ImmTyAddr64,
     ImmTyOffset,
     ImmTyInstOffset,
     ImmTyOffset0,
@@ -230,6 +227,12 @@ public:
 
   bool isSymbolRefExpr() const {
     return isExpr() && Expr && isa<MCSymbolRefExpr>(Expr);
+  }
+
+  bool hasSymbolSpecifier() const {
+    return isSymbolRefExpr() &&
+           AMDGPU::getSpecifier(cast<MCSymbolRefExpr>(Expr)) !=
+               AMDGPUMCExpr::S_None;
   }
 
   bool isImm() const override { return Kind == Immediate; }
@@ -368,15 +371,10 @@ public:
   bool isR128A16() const { return isImmTy(ImmTyR128A16); }
   bool isOff() const { return isImmTy(ImmTyOff); }
   bool isExpTgt() const { return isImmTy(ImmTyExpTgt); }
-  bool isOffen() const { return isImmTy(ImmTyOffen); }
-  bool isIdxen() const { return isImmTy(ImmTyIdxen); }
-  bool isAddr64() const { return isImmTy(ImmTyAddr64); }
   bool isSMEMOffsetMod() const { return isImmTy(ImmTySMEMOffsetMod); }
   bool isFlatOffset() const {
     return isImmTy(ImmTyOffset) || isImmTy(ImmTyInstOffset);
   }
-  bool isGDS() const { return isImmTy(ImmTyGDS); }
-  bool isLDS() const { return isImmTy(ImmTyLDS); }
   bool isCPol() const { return isImmTy(ImmTyCPol); }
   bool isIndexKey8bit() const { return isImmTy(ImmTyIndexKey8bit); }
   bool isIndexKey16bit() const { return isImmTy(ImmTyIndexKey16bit); }
@@ -387,7 +385,6 @@ public:
   bool isMatrixBScale() const { return isImmTy(ImmTyMatrixBScale); }
   bool isMatrixAScaleFmt() const { return isImmTy(ImmTyMatrixAScaleFmt); }
   bool isMatrixBScaleFmt() const { return isImmTy(ImmTyMatrixBScaleFmt); }
-  bool isTFE() const { return isImmTy(ImmTyTFE); }
   bool isFormat() const { return isImmTy(ImmTyFormat) && isUInt<7>(getImm()); }
   bool isFormatOp() const {
     return isImmTy(ImmTyFormatOp) && isUInt<7>(getImm());
@@ -404,8 +401,6 @@ public:
   bool isOpSelHi() const { return isImmTy(ImmTyOpSelHi); }
   bool isNegLo() const { return isImmTy(ImmTyNegLo); }
   bool isNegHi() const { return isImmTy(ImmTyNegHi); }
-  bool isDone() const { return isImmTy(ImmTyDone); }
-  bool isRowEn() const { return isImmTy(ImmTyRowEn); }
 
   bool isRegOrImm() const { return isReg() || isImm(); }
 
@@ -747,6 +742,8 @@ public:
 
   bool isSOPPBrTarget() const { return isExpr() || isImm(); }
 
+  bool isSMEMOffsetPCRel() const { return isExpr() || isImm(); }
+
   bool isSWaitCnt() const;
   bool isDepCtr() const;
   bool isSDelayALU() const;
@@ -873,9 +870,6 @@ public:
     case ImmTyNone: OS << "None"; break;
     case ImmTyGDS: OS << "GDS"; break;
     case ImmTyLDS: OS << "LDS"; break;
-    case ImmTyOffen: OS << "Offen"; break;
-    case ImmTyIdxen: OS << "Idxen"; break;
-    case ImmTyAddr64: OS << "Addr64"; break;
     case ImmTyOffset: OS << "Offset"; break;
     case ImmTyInstOffset: OS << "InstOffset"; break;
     case ImmTyOffset0: OS << "Offset0"; break;
@@ -1432,7 +1426,7 @@ public:
   ParseStatus tryParseRegister(MCRegister &Reg, SMLoc &StartLoc,
                                SMLoc &EndLoc) override;
   unsigned checkTargetMatchPredicate(MCInst &Inst) override;
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                       unsigned Kind) override;
   bool matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                OperandVector &Operands, MCStreamer &Out,
@@ -1464,8 +1458,7 @@ public:
 
   ParseStatus
   parseNamedBit(StringRef Name, OperandVector &Operands,
-                AMDGPUOperand::ImmTy ImmTy = AMDGPUOperand::ImmTyNone,
-                bool IgnoreNegative = false);
+                AMDGPUOperand::ImmTy ImmTy = AMDGPUOperand::ImmTyNone);
   unsigned getCPolKind(StringRef Id, StringRef Mnemo, bool &Disabling) const;
   ParseStatus parseCPol(OperandVector &Operands);
   ParseStatus parseScope(OperandVector &Operands, int64_t &Scope);
@@ -1722,6 +1715,7 @@ public:
   ParseStatus parseInterpSlot(OperandVector &Operands);
   ParseStatus parseInterpAttr(OperandVector &Operands);
   ParseStatus parseSOPPBrTarget(OperandVector &Operands);
+  ParseStatus parseSMEMOffsetPCRel(OperandVector &Operands);
   ParseStatus parseBoolReg(OperandVector &Operands);
 
   bool parseSwizzleOperand(int64_t &Op, const unsigned MinVal,
@@ -2288,6 +2282,14 @@ void AMDGPUOperand::addLiteralImmOperand(MCInst &Inst, int64_t Val,
       // checked earlier in isLiteralImm()
 
       Val = FPLiteral.bitcastToAPInt().getZExtValue();
+
+      // On GFX11+, an f16 inline constant for a V2FP16_SPLAT operand should be
+      // replicated into both halves.
+      if (OpTy == AMDGPU::OPERAND_REG_IMM_V2FP16_SPLAT &&
+          Lit == LitModifier::None && AsmParser->isGFX11Plus() &&
+          AMDGPU::isInlinableLiteralFP16(static_cast<int16_t>(Val),
+                                         AsmParser->hasInv2PiInlineImm()))
+        Val = (Val << 16) | Val;
       break;
     }
     default:
@@ -4686,7 +4688,7 @@ bool AMDGPUAsmParser::validateSMEMOffset(const MCInst &Inst,
 // GFX12+ SMEM prefetches and probes encode an immediate sdata in 5 bits.
 bool AMDGPUAsmParser::validateSMEMSData(const MCInst &Inst,
                                         const OperandVector &Operands) {
-  if (!isGFX12Plus() || !SIInstrFlags::isSMRD(MII, Inst))
+  if (!isGFX12Plus())
     return true;
 
   int OpNum =
@@ -4988,7 +4990,8 @@ bool AMDGPUAsmParser::validateDPP(const MCInst &Inst,
   int Dpp8Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::dpp8);
   bool IsDPP = DppCtrlIdx >= 0 || Dpp8Idx >= 0;
 
-  if (IsDPP && !hasDPPSrc1SGPR(getSTI())) {
+  if (IsDPP && (!hasDPPSrc1SGPR(getSTI()) ||
+                AMDGPU::isVOP3DPPSrc1RevOpc(getSTI(), Opc))) {
     int Src1Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1);
     if (Src1Idx >= 0) {
       const MCOperand &Src1 = Inst.getOperand(Src1Idx);
@@ -5497,15 +5500,17 @@ bool AMDGPUAsmParser::validateCFSBits(const MCInst &Inst,
 bool AMDGPUAsmParser::validateTFE(const MCInst &Inst,
                                   const OperandVector &Operands) {
   const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
-  if (Desc.mayStore() && SIInstrFlags::isBuffer(Desc)) {
-    SMLoc Loc = getImmLoc(AMDGPUOperand::ImmTyTFE, Operands);
-    if (Loc != getInstLoc(Operands)) {
-      Error(Loc, "TFE modifier has no meaning for store instructions");
-      return false;
-    }
-  }
+  if (!Desc.mayStore() || !SIInstrFlags::isBuffer(Desc))
+    return true;
 
-  return true;
+  int TFEIdx =
+      AMDGPU::getNamedOperandIdx(Inst.getOpcode(), AMDGPU::OpName::tfe);
+  if (TFEIdx == -1 || !Inst.getOperand(TFEIdx).getImm())
+    return true;
+
+  Error(getImmLoc(AMDGPUOperand::ImmTyTFE, Operands),
+        "TFE modifier has no meaning for store instructions");
+  return false;
 }
 
 bool AMDGPUAsmParser::validateWMMA(const MCInst &Inst,
@@ -7414,16 +7419,13 @@ ParseStatus AMDGPUAsmParser::parseOperandArrayWithPrefix(
 
 ParseStatus AMDGPUAsmParser::parseNamedBit(StringRef Name,
                                            OperandVector &Operands,
-                                           AMDGPUOperand::ImmTy ImmTy,
-                                           bool IgnoreNegative) {
+                                           AMDGPUOperand::ImmTy ImmTy) {
   int64_t Bit;
   SMLoc S = getLoc();
 
   if (trySkipId(Name)) {
     Bit = 1;
   } else if (trySkipId("no", Name)) {
-    if (IgnoreNegative)
-      return ParseStatus::Success;
     Bit = 0;
   } else {
     return ParseStatus::NoMatch;
@@ -7433,12 +7435,6 @@ ParseStatus AMDGPUAsmParser::parseNamedBit(StringRef Name,
     return Error(S, "r128 modifier is not supported on this GPU");
   if (Name == "a16" && !hasA16())
     return Error(S, "a16 modifier is not supported on this GPU");
-
-  if (Bit == 0 && Name == "gds") {
-    StringRef Mnemo = ((AMDGPUOperand &)*Operands[0]).getToken();
-    if (Mnemo.starts_with("ds_gws"))
-      return Error(S, "nogds is not allowed");
-  }
 
   if (isGFX9() && ImmTy == AMDGPUOperand::ImmTyA16)
     ImmTy = AMDGPUOperand::ImmTyR128A16;
@@ -8091,18 +8087,16 @@ void AMDGPUAsmParser::cvtExp(MCInst &Inst, const OperandVector &Operands) {
       continue;
     }
 
-    if (Op.isToken() && (Op.getToken() == "done" || Op.getToken() == "row_en"))
-      continue;
-
     // Handle optional arguments
     OptionalIdx[Op.getImmTy()] = i;
   }
 
   assert(SrcIdx == 4);
 
-  bool Compr = false;
-  if (OptionalIdx.find(AMDGPUOperand::ImmTyExpCompr) != OptionalIdx.end()) {
-    Compr = true;
+  auto ComprIt = OptionalIdx.find(AMDGPUOperand::ImmTyExpCompr);
+  bool Compr = ComprIt != OptionalIdx.end() &&
+               ((AMDGPUOperand &)*Operands[ComprIt->second]).getImm();
+  if (Compr) {
     Inst.getOperand(OperandIdx[1]) = Inst.getOperand(OperandIdx[2]);
     Inst.getOperand(OperandIdx[2]).setReg(MCRegister());
     Inst.getOperand(OperandIdx[3]).setReg(MCRegister());
@@ -8119,6 +8113,9 @@ void AMDGPUAsmParser::cvtExp(MCInst &Inst, const OperandVector &Operands) {
                         AMDGPUOperand::ImmTyExpCompr);
 
   Inst.addOperand(MCOperand::createImm(EnMask));
+
+  addOptionalImmOperand(Inst, Operands, OptionalIdx, AMDGPUOperand::ImmTyDone);
+  addOptionalImmOperand(Inst, Operands, OptionalIdx, AMDGPUOperand::ImmTyRowEn);
 }
 
 //===----------------------------------------------------------------------===//
@@ -9325,6 +9322,21 @@ ParseStatus AMDGPUAsmParser::parseSOPPBrTarget(OperandVector &Operands) {
   return ParseStatus::Success;
 }
 
+ParseStatus AMDGPUAsmParser::parseSMEMOffsetPCRel(OperandVector &Operands) {
+  if (isRegister() || isModifier())
+    return ParseStatus::NoMatch;
+  if (!parseExpr(Operands))
+    return ParseStatus::Failure;
+  AMDGPUOperand &Opr = ((AMDGPUOperand &)*Operands[Operands.size() - 1]);
+  assert(Opr.isImm() || Opr.isExpr());
+  // Numeric operands are the encoded offset and are range-checked later.
+  // Labels are resolved by fixup_si_smem_pcrel.
+  if (Opr.isExpr() && (!Opr.isSymbolRefExpr() || Opr.hasSymbolSpecifier()))
+    Error(Opr.getStartLoc(),
+          "expected an absolute expression or an unqualified label");
+  return ParseStatus::Success;
+}
+
 //===----------------------------------------------------------------------===//
 // Boolean holding registers
 //===----------------------------------------------------------------------===//
@@ -9389,6 +9401,16 @@ void AMDGPUAsmParser::cvtMubufImpl(MCInst &Inst, const OperandVector &Operands,
   // way as the SWZ operand.
   if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::IsAsync))
     Inst.addOperand(MCOperand::createImm(0));
+  // The D16 loads have vdata_in tied to vdata.
+  const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+  int TiedTo = Desc.getOperandConstraint(Inst.getNumOperands(), MCOI::TIED_TO);
+  if (TiedTo != -1)
+    Inst.addOperand(Inst.getOperand(TiedTo));
+  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::lds)) {
+    addOptionalImmOperand(Inst, Operands, OptionalIdx, AMDGPUOperand::ImmTyLDS);
+  }
+  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::tfe))
+    addOptionalImmOperand(Inst, Operands, OptionalIdx, AMDGPUOperand::ImmTyTFE);
 }
 
 //===----------------------------------------------------------------------===//
@@ -10790,53 +10812,23 @@ ParseStatus AMDGPUAsmParser::parseCustomOperand(OperandVector &Operands,
   switch (MCK) {
   case MCK_addr64:
     return parseTokenOp("addr64", Operands);
-  case MCK_done:
-    return parseNamedBit("done", Operands, AMDGPUOperand::ImmTyDone, true);
   case MCK_idxen:
     return parseTokenOp("idxen", Operands);
-  case MCK_lds:
-    return parseNamedBit("lds", Operands, AMDGPUOperand::ImmTyLDS,
-                         /*IgnoreNegative=*/true);
   case MCK_offen:
     return parseTokenOp("offen", Operands);
   case MCK_off:
     return parseTokenOp("off", Operands);
-  case MCK_row_95_en:
-    return parseNamedBit("row_en", Operands, AMDGPUOperand::ImmTyRowEn, true);
-  case MCK_gds:
-    return parseNamedBit("gds", Operands, AMDGPUOperand::ImmTyGDS);
-  case MCK_tfe:
-    return parseNamedBit("tfe", Operands, AMDGPUOperand::ImmTyTFE);
   }
   return tryCustomParseOperand(Operands, MCK);
 }
 
 // This function should be defined after auto-generated include so that we have
 // MatchClassKind enum defined
-unsigned AMDGPUAsmParser::validateTargetOperandClass(MCParsedAsmOperand &Op,
-                                                     unsigned Kind) {
-  // Tokens like "glc" would be parsed as immediate operands in ParseOperand().
-  // But MatchInstructionImpl() expects to meet token and fails to validate
-  // operand. This method checks if we are given immediate operand but expect to
-  // get corresponding token.
-  AMDGPUOperand &Operand = (AMDGPUOperand &)Op;
+unsigned
+AMDGPUAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &Op,
+                                            unsigned Kind) {
+  const AMDGPUOperand &Operand = static_cast<const AMDGPUOperand &>(Op);
   switch (Kind) {
-  case MCK_addr64:
-    return Operand.isAddr64() ? Match_Success : Match_InvalidOperand;
-  case MCK_gds:
-    return Operand.isGDS() ? Match_Success : Match_InvalidOperand;
-  case MCK_lds:
-    return Operand.isLDS() ? Match_Success : Match_InvalidOperand;
-  case MCK_idxen:
-    return Operand.isIdxen() ? Match_Success : Match_InvalidOperand;
-  case MCK_offen:
-    return Operand.isOffen() ? Match_Success : Match_InvalidOperand;
-  case MCK_tfe:
-    return Operand.isTFE() ? Match_Success : Match_InvalidOperand;
-  case MCK_done:
-    return Operand.isDone() ? Match_Success : Match_InvalidOperand;
-  case MCK_row_95_en:
-    return Operand.isRowEn() ? Match_Success : Match_InvalidOperand;
   case MCK_SSrc_b32:
     // When operands have expression values, they will return true for isToken,
     // because it is not possible to distinguish between a token and an

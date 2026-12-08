@@ -949,15 +949,15 @@ define <8 x bfloat> @addv(<8 x bfloat> %a, <8 x bfloat> %b) nounwind {
 ; SSE2-NEXT:    shrq $32, %rsi
 ; SSE2-NEXT:    movdqa %xmm0, %xmm2
 ; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm2 = xmm2[1],xmm0[1]
-; SSE2-NEXT:    movq %xmm2, %r10
-; SSE2-NEXT:    movq %r10, %rdi
+; SSE2-NEXT:    movq %xmm2, %r9
+; SSE2-NEXT:    movq %r9, %rdi
 ; SSE2-NEXT:    shrq $48, %rdi
 ; SSE2-NEXT:    movdqa %xmm1, %xmm3
 ; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm3 = xmm3[1],xmm1[1]
 ; SSE2-NEXT:    movq %xmm3, %r11
 ; SSE2-NEXT:    movq %r11, %r8
 ; SSE2-NEXT:    shrq $48, %r8
-; SSE2-NEXT:    shrq $32, %r10
+; SSE2-NEXT:    shrq $32, %r9
 ; SSE2-NEXT:    shrq $32, %r11
 ; SSE2-NEXT:    movdqa %xmm3, %xmm4
 ; SSE2-NEXT:    pslld $16, %xmm4
@@ -966,38 +966,38 @@ define <8 x bfloat> @addv(<8 x bfloat> %a, <8 x bfloat> %b) nounwind {
 ; SSE2-NEXT:    addss %xmm4, %xmm5
 ; SSE2-NEXT:    movd %xmm5, %ebx
 ; SSE2-NEXT:    btl $16, %ebx
-; SSE2-NEXT:    movl %ebx, %r9d
-; SSE2-NEXT:    adcl $32767, %r9d # imm = 0x7FFF
+; SSE2-NEXT:    movl %ebx, %r10d
+; SSE2-NEXT:    adcl $32767, %r10d # imm = 0x7FFF
 ; SSE2-NEXT:    orl $4194304, %ebx # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm5, %xmm5
-; SSE2-NEXT:    cmovnpl %r9d, %ebx
+; SSE2-NEXT:    cmovnpl %r10d, %ebx
 ; SSE2-NEXT:    shrl $16, %ebx
 ; SSE2-NEXT:    psrld $16, %xmm3
 ; SSE2-NEXT:    pslld $16, %xmm3
 ; SSE2-NEXT:    psrld $16, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
 ; SSE2-NEXT:    addss %xmm3, %xmm2
-; SSE2-NEXT:    movd %xmm2, %r9d
-; SSE2-NEXT:    btl $16, %r9d
-; SSE2-NEXT:    movl %r9d, %ebp
+; SSE2-NEXT:    movd %xmm2, %r10d
+; SSE2-NEXT:    btl $16, %r10d
+; SSE2-NEXT:    movl %r10d, %ebp
 ; SSE2-NEXT:    adcl $32767, %ebp # imm = 0x7FFF
-; SSE2-NEXT:    orl $4194304, %r9d # imm = 0x400000
+; SSE2-NEXT:    orl $4194304, %r10d # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm2, %xmm2
-; SSE2-NEXT:    cmovnpl %ebp, %r9d
-; SSE2-NEXT:    andl $-65536, %r9d # imm = 0xFFFF0000
-; SSE2-NEXT:    orl %ebx, %r9d
+; SSE2-NEXT:    cmovnpl %ebp, %r10d
+; SSE2-NEXT:    andl $-65536, %r10d # imm = 0xFFFF0000
+; SSE2-NEXT:    orl %ebx, %r10d
 ; SSE2-NEXT:    movd %r11d, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
-; SSE2-NEXT:    movd %r10d, %xmm3
+; SSE2-NEXT:    movd %r9d, %xmm3
 ; SSE2-NEXT:    pslld $16, %xmm3
 ; SSE2-NEXT:    addss %xmm2, %xmm3
-; SSE2-NEXT:    movd %xmm3, %r10d
-; SSE2-NEXT:    btl $16, %r10d
-; SSE2-NEXT:    movl %r10d, %r11d
+; SSE2-NEXT:    movd %xmm3, %r9d
+; SSE2-NEXT:    btl $16, %r9d
+; SSE2-NEXT:    movl %r9d, %r11d
 ; SSE2-NEXT:    adcl $32767, %r11d # imm = 0x7FFF
-; SSE2-NEXT:    orl $4194304, %r10d # imm = 0x400000
+; SSE2-NEXT:    orl $4194304, %r9d # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm3, %xmm3
-; SSE2-NEXT:    cmovnpl %r11d, %r10d
+; SSE2-NEXT:    cmovnpl %r11d, %r9d
 ; SSE2-NEXT:    movd %r8d, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
 ; SSE2-NEXT:    movd %edi, %xmm3
@@ -1011,9 +1011,9 @@ define <8 x bfloat> @addv(<8 x bfloat> %a, <8 x bfloat> %b) nounwind {
 ; SSE2-NEXT:    ucomiss %xmm3, %xmm3
 ; SSE2-NEXT:    cmovnpl %r8d, %edi
 ; SSE2-NEXT:    shrl $16, %edi
-; SSE2-NEXT:    shldl $16, %r10d, %edi
+; SSE2-NEXT:    shldl $16, %r9d, %edi
 ; SSE2-NEXT:    shlq $32, %rdi
-; SSE2-NEXT:    orq %r9, %rdi
+; SSE2-NEXT:    orq %r10, %rdi
 ; SSE2-NEXT:    movdqa %xmm1, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
 ; SSE2-NEXT:    movdqa %xmm0, %xmm3
@@ -1960,27 +1960,16 @@ define <8 x bfloat> @fptrunc_v8f32(<8 x float> %a) nounwind {
 ; SSE2-NEXT:    shldl $16, %edx, %eax
 ; SSE2-NEXT:    shlq $32, %rax
 ; SSE2-NEXT:    orq %rcx, %rax
-; SSE2-NEXT:    movd %xmm1, %edx
-; SSE2-NEXT:    btl $16, %edx
-; SSE2-NEXT:    movl %edx, %ecx
-; SSE2-NEXT:    adcl $32767, %ecx # imm = 0x7FFF
-; SSE2-NEXT:    orl $4194304, %edx # imm = 0x400000
+; SSE2-NEXT:    movd %xmm1, %ecx
+; SSE2-NEXT:    btl $16, %ecx
+; SSE2-NEXT:    movl %ecx, %edx
+; SSE2-NEXT:    adcl $32767, %edx # imm = 0x7FFF
+; SSE2-NEXT:    orl $4194304, %ecx # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm1, %xmm1
-; SSE2-NEXT:    cmovnpl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
+; SSE2-NEXT:    cmovnpl %edx, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
 ; SSE2-NEXT:    movaps %xmm1, %xmm0
 ; SSE2-NEXT:    shufps {{.*#+}} xmm0 = xmm0[1,1],xmm1[1,1]
-; SSE2-NEXT:    movd %xmm0, %ecx
-; SSE2-NEXT:    btl $16, %ecx
-; SSE2-NEXT:    movl %ecx, %esi
-; SSE2-NEXT:    adcl $32767, %esi # imm = 0x7FFF
-; SSE2-NEXT:    orl $4194304, %ecx # imm = 0x400000
-; SSE2-NEXT:    ucomiss %xmm0, %xmm0
-; SSE2-NEXT:    cmovnpl %esi, %ecx
-; SSE2-NEXT:    andl $-65536, %ecx # imm = 0xFFFF0000
-; SSE2-NEXT:    orl %edx, %ecx
-; SSE2-NEXT:    movdqa %xmm1, %xmm0
-; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm1[1]
 ; SSE2-NEXT:    movd %xmm0, %edx
 ; SSE2-NEXT:    btl $16, %edx
 ; SSE2-NEXT:    movl %edx, %esi
@@ -1988,6 +1977,17 @@ define <8 x bfloat> @fptrunc_v8f32(<8 x float> %a) nounwind {
 ; SSE2-NEXT:    orl $4194304, %edx # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm0, %xmm0
 ; SSE2-NEXT:    cmovnpl %esi, %edx
+; SSE2-NEXT:    andl $-65536, %edx # imm = 0xFFFF0000
+; SSE2-NEXT:    orl %ecx, %edx
+; SSE2-NEXT:    movdqa %xmm1, %xmm0
+; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm1[1]
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    btl $16, %ecx
+; SSE2-NEXT:    movl %ecx, %esi
+; SSE2-NEXT:    adcl $32767, %esi # imm = 0x7FFF
+; SSE2-NEXT:    orl $4194304, %ecx # imm = 0x400000
+; SSE2-NEXT:    ucomiss %xmm0, %xmm0
+; SSE2-NEXT:    cmovnpl %esi, %ecx
 ; SSE2-NEXT:    shufps {{.*#+}} xmm1 = xmm1[3,3,3,3]
 ; SSE2-NEXT:    movd %xmm1, %esi
 ; SSE2-NEXT:    btl $16, %esi
@@ -1997,9 +1997,9 @@ define <8 x bfloat> @fptrunc_v8f32(<8 x float> %a) nounwind {
 ; SSE2-NEXT:    ucomiss %xmm1, %xmm1
 ; SSE2-NEXT:    cmovnpl %edi, %esi
 ; SSE2-NEXT:    shrl $16, %esi
-; SSE2-NEXT:    shldl $16, %edx, %esi
+; SSE2-NEXT:    shldl $16, %ecx, %esi
 ; SSE2-NEXT:    shlq $32, %rsi
-; SSE2-NEXT:    orq %rcx, %rsi
+; SSE2-NEXT:    orq %rdx, %rsi
 ; SSE2-NEXT:    movq %rsi, %xmm1
 ; SSE2-NEXT:    movq %rax, %xmm0
 ; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
@@ -2179,27 +2179,16 @@ define <16 x bfloat> @fptrunc_v16f32(<16 x float> %a) nounwind {
 ; SSE2-NEXT:    shldl $16, %edi, %edx
 ; SSE2-NEXT:    shlq $32, %rdx
 ; SSE2-NEXT:    orq %rsi, %rdx
-; SSE2-NEXT:    movd %xmm1, %edi
-; SSE2-NEXT:    btl $16, %edi
-; SSE2-NEXT:    movl %edi, %esi
-; SSE2-NEXT:    adcl $32767, %esi # imm = 0x7FFF
-; SSE2-NEXT:    orl $4194304, %edi # imm = 0x400000
+; SSE2-NEXT:    movd %xmm1, %esi
+; SSE2-NEXT:    btl $16, %esi
+; SSE2-NEXT:    movl %esi, %edi
+; SSE2-NEXT:    adcl $32767, %edi # imm = 0x7FFF
+; SSE2-NEXT:    orl $4194304, %esi # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm1, %xmm1
-; SSE2-NEXT:    cmovnpl %esi, %edi
-; SSE2-NEXT:    shrl $16, %edi
+; SSE2-NEXT:    cmovnpl %edi, %esi
+; SSE2-NEXT:    shrl $16, %esi
 ; SSE2-NEXT:    movaps %xmm1, %xmm0
 ; SSE2-NEXT:    shufps {{.*#+}} xmm0 = xmm0[1,1],xmm1[1,1]
-; SSE2-NEXT:    movd %xmm0, %esi
-; SSE2-NEXT:    btl $16, %esi
-; SSE2-NEXT:    movl %esi, %r8d
-; SSE2-NEXT:    adcl $32767, %r8d # imm = 0x7FFF
-; SSE2-NEXT:    orl $4194304, %esi # imm = 0x400000
-; SSE2-NEXT:    ucomiss %xmm0, %xmm0
-; SSE2-NEXT:    cmovnpl %r8d, %esi
-; SSE2-NEXT:    andl $-65536, %esi # imm = 0xFFFF0000
-; SSE2-NEXT:    orl %edi, %esi
-; SSE2-NEXT:    movdqa %xmm1, %xmm0
-; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm1[1]
 ; SSE2-NEXT:    movd %xmm0, %edi
 ; SSE2-NEXT:    btl $16, %edi
 ; SSE2-NEXT:    movl %edi, %r8d
@@ -2207,6 +2196,17 @@ define <16 x bfloat> @fptrunc_v16f32(<16 x float> %a) nounwind {
 ; SSE2-NEXT:    orl $4194304, %edi # imm = 0x400000
 ; SSE2-NEXT:    ucomiss %xmm0, %xmm0
 ; SSE2-NEXT:    cmovnpl %r8d, %edi
+; SSE2-NEXT:    andl $-65536, %edi # imm = 0xFFFF0000
+; SSE2-NEXT:    orl %esi, %edi
+; SSE2-NEXT:    movdqa %xmm1, %xmm0
+; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm1[1]
+; SSE2-NEXT:    movd %xmm0, %esi
+; SSE2-NEXT:    btl $16, %esi
+; SSE2-NEXT:    movl %esi, %r8d
+; SSE2-NEXT:    adcl $32767, %r8d # imm = 0x7FFF
+; SSE2-NEXT:    orl $4194304, %esi # imm = 0x400000
+; SSE2-NEXT:    ucomiss %xmm0, %xmm0
+; SSE2-NEXT:    cmovnpl %r8d, %esi
 ; SSE2-NEXT:    shufps {{.*#+}} xmm1 = xmm1[3,3,3,3]
 ; SSE2-NEXT:    movd %xmm1, %r8d
 ; SSE2-NEXT:    btl $16, %r8d
@@ -2216,9 +2216,9 @@ define <16 x bfloat> @fptrunc_v16f32(<16 x float> %a) nounwind {
 ; SSE2-NEXT:    ucomiss %xmm1, %xmm1
 ; SSE2-NEXT:    cmovnpl %r9d, %r8d
 ; SSE2-NEXT:    shrl $16, %r8d
-; SSE2-NEXT:    shldl $16, %edi, %r8d
+; SSE2-NEXT:    shldl $16, %esi, %r8d
 ; SSE2-NEXT:    shlq $32, %r8
-; SSE2-NEXT:    orq %rsi, %r8
+; SSE2-NEXT:    orq %rdi, %r8
 ; SSE2-NEXT:    movq %r8, %xmm1
 ; SSE2-NEXT:    movq %rdx, %xmm0
 ; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
@@ -2260,16 +2260,16 @@ define <16 x bfloat> @fptrunc_v16f32(<16 x float> %a) nounwind {
 ; AVX2-NEXT:    vblendvps %ymm1, %ymm5, %ymm6, %ymm1
 ; AVX2-NEXT:    vpsrld $16, %ymm1, %ymm1
 ; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm5
-; AVX2-NEXT:    vpackusdw %xmm5, %xmm1, %xmm9
-; AVX2-NEXT:    vmovq %xmm9, %rax
+; AVX2-NEXT:    vpackusdw %xmm5, %xmm1, %xmm6
+; AVX2-NEXT:    vmovq %xmm6, %rax
 ; AVX2-NEXT:    movl %eax, %ecx
 ; AVX2-NEXT:    shrl $16, %ecx
 ; AVX2-NEXT:    vmovd %ecx, %xmm5
 ; AVX2-NEXT:    movq %rax, %rcx
 ; AVX2-NEXT:    shrq $32, %rcx
-; AVX2-NEXT:    vmovd %ecx, %xmm6
+; AVX2-NEXT:    vmovd %ecx, %xmm7
 ; AVX2-NEXT:    shrq $48, %rax
-; AVX2-NEXT:    vmovd %eax, %xmm7
+; AVX2-NEXT:    vmovd %eax, %xmm9
 ; AVX2-NEXT:    vpextrq $1, %xmm8, %rax
 ; AVX2-NEXT:    movl %eax, %ecx
 ; AVX2-NEXT:    shrl $16, %ecx
@@ -2280,10 +2280,10 @@ define <16 x bfloat> @fptrunc_v16f32(<16 x float> %a) nounwind {
 ; AVX2-NEXT:    vmovd %ecx, %xmm11
 ; AVX2-NEXT:    shrq $48, %rax
 ; AVX2-NEXT:    vmovd %eax, %xmm12
-; AVX2-NEXT:    vpextrq $1, %xmm9, %rax
+; AVX2-NEXT:    vpextrq $1, %xmm6, %rax
 ; AVX2-NEXT:    movl %eax, %ecx
 ; AVX2-NEXT:    shrl $16, %ecx
-; AVX2-NEXT:    vmovd %ecx, %xmm9
+; AVX2-NEXT:    vmovd %ecx, %xmm6
 ; AVX2-NEXT:    vmovd %eax, %xmm13
 ; AVX2-NEXT:    movq %rax, %rcx
 ; AVX2-NEXT:    shrq $32, %rcx
@@ -2291,20 +2291,20 @@ define <16 x bfloat> @fptrunc_v16f32(<16 x float> %a) nounwind {
 ; AVX2-NEXT:    shrq $48, %rax
 ; AVX2-NEXT:    vmovd %eax, %xmm15
 ; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm14 = xmm14[0],xmm15[0],xmm14[1],xmm15[1],xmm14[2],xmm15[2],xmm14[3],xmm15[3]
-; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm9 = xmm13[0],xmm9[0],xmm13[1],xmm9[1],xmm13[2],xmm9[2],xmm13[3],xmm9[3]
-; AVX2-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm14[0],xmm9[1],xmm14[1]
+; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm6 = xmm13[0],xmm6[0],xmm13[1],xmm6[1],xmm13[2],xmm6[2],xmm13[3],xmm6[3]
+; AVX2-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm14[0],xmm6[1],xmm14[1]
 ; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm11 = xmm11[0],xmm12[0],xmm11[1],xmm12[1],xmm11[2],xmm12[2],xmm11[3],xmm12[3]
 ; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm8 = xmm10[0],xmm8[0],xmm10[1],xmm8[1],xmm10[2],xmm8[2],xmm10[3],xmm8[3]
 ; AVX2-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm11[0],xmm8[1],xmm11[1]
-; AVX2-NEXT:    vinserti128 $1, %xmm9, %ymm8, %ymm8
-; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1],xmm6[2],xmm7[2],xmm6[3],xmm7[3]
+; AVX2-NEXT:    vinserti128 $1, %xmm6, %ymm8, %ymm6
+; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm7 = xmm7[0],xmm9[0],xmm7[1],xmm9[1],xmm7[2],xmm9[2],xmm7[3],xmm9[3]
 ; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm1 = xmm1[0],xmm5[0],xmm1[1],xmm5[1],xmm1[2],xmm5[2],xmm1[3],xmm5[3]
-; AVX2-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm1[0],xmm6[0],xmm1[1],xmm6[1]
+; AVX2-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm1[0],xmm7[0],xmm1[1],xmm7[1]
 ; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
 ; AVX2-NEXT:    vpunpcklwd {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1],xmm0[2],xmm2[2],xmm0[3],xmm2[3]
 ; AVX2-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[1],xmm3[1]
 ; AVX2-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
-; AVX2-NEXT:    vpunpcklqdq {{.*#+}} ymm0 = ymm0[0],ymm8[0],ymm0[2],ymm8[2]
+; AVX2-NEXT:    vpunpcklqdq {{.*#+}} ymm0 = ymm0[0],ymm6[0],ymm0[2],ymm6[2]
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: fptrunc_v16f32:
@@ -3562,9 +3562,9 @@ define <16 x i16> @pr230367(<16 x bfloat> %a) {
 ; SSE2-LABEL: pr230367:
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movdqa %xmm0, %xmm2
-; SSE2-NEXT:    movdqa %xmm1, %xmm4
-; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm4 = xmm4[1],xmm1[1]
-; SSE2-NEXT:    movq %xmm4, %rcx
+; SSE2-NEXT:    movdqa %xmm1, %xmm3
+; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm3 = xmm3[1],xmm1[1]
+; SSE2-NEXT:    movq %xmm3, %rcx
 ; SSE2-NEXT:    movq %rcx, %rax
 ; SSE2-NEXT:    shrq $32, %rax
 ; SSE2-NEXT:    shrq $48, %rcx
@@ -3578,36 +3578,36 @@ define <16 x i16> @pr230367(<16 x bfloat> %a) {
 ; SSE2-NEXT:    movq %r8, %rdi
 ; SSE2-NEXT:    shrq $32, %rdi
 ; SSE2-NEXT:    shrq $48, %r8
-; SSE2-NEXT:    movq %xmm0, %r10
-; SSE2-NEXT:    movq %r10, %r9
-; SSE2-NEXT:    shrq $32, %r9
-; SSE2-NEXT:    shrq $48, %r10
+; SSE2-NEXT:    movq %xmm0, %r9
+; SSE2-NEXT:    movq %r9, %r10
+; SSE2-NEXT:    shrq $32, %r10
+; SSE2-NEXT:    shrq $48, %r9
 ; SSE2-NEXT:    pslld $16, %xmm0
-; SSE2-NEXT:    xorps %xmm3, %xmm3
+; SSE2-NEXT:    xorps %xmm4, %xmm4
 ; SSE2-NEXT:    xorl %r11d, %r11d
-; SSE2-NEXT:    ucomiss %xmm0, %xmm3
+; SSE2-NEXT:    ucomiss %xmm0, %xmm4
 ; SSE2-NEXT:    seta %r11b
 ; SSE2-NEXT:    negl %r11d
 ; SSE2-NEXT:    movd %r11d, %xmm0
 ; SSE2-NEXT:    psrld $16, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
 ; SSE2-NEXT:    xorl %r11d, %r11d
-; SSE2-NEXT:    ucomiss %xmm2, %xmm3
+; SSE2-NEXT:    ucomiss %xmm2, %xmm4
 ; SSE2-NEXT:    seta %r11b
 ; SSE2-NEXT:    negl %r11d
 ; SSE2-NEXT:    movd %r11d, %xmm2
 ; SSE2-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1],xmm0[2],xmm2[2],xmm0[3],xmm2[3]
-; SSE2-NEXT:    movd %r10d, %xmm2
+; SSE2-NEXT:    movd %r9d, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
-; SSE2-NEXT:    xorl %r10d, %r10d
-; SSE2-NEXT:    ucomiss %xmm2, %xmm3
-; SSE2-NEXT:    seta %r10b
-; SSE2-NEXT:    negl %r10d
-; SSE2-NEXT:    movd %r10d, %xmm2
-; SSE2-NEXT:    movd %r9d, %xmm6
+; SSE2-NEXT:    xorl %r9d, %r9d
+; SSE2-NEXT:    ucomiss %xmm2, %xmm4
+; SSE2-NEXT:    seta %r9b
+; SSE2-NEXT:    negl %r9d
+; SSE2-NEXT:    movd %r9d, %xmm2
+; SSE2-NEXT:    movd %r10d, %xmm6
 ; SSE2-NEXT:    pslld $16, %xmm6
 ; SSE2-NEXT:    xorl %r9d, %r9d
-; SSE2-NEXT:    ucomiss %xmm6, %xmm3
+; SSE2-NEXT:    ucomiss %xmm6, %xmm4
 ; SSE2-NEXT:    seta %r9b
 ; SSE2-NEXT:    negl %r9d
 ; SSE2-NEXT:    movd %r9d, %xmm6
@@ -3616,14 +3616,14 @@ define <16 x i16> @pr230367(<16 x bfloat> %a) {
 ; SSE2-NEXT:    movdqa %xmm5, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
 ; SSE2-NEXT:    xorl %r9d, %r9d
-; SSE2-NEXT:    ucomiss %xmm2, %xmm3
+; SSE2-NEXT:    ucomiss %xmm2, %xmm4
 ; SSE2-NEXT:    seta %r9b
 ; SSE2-NEXT:    negl %r9d
 ; SSE2-NEXT:    movd %r9d, %xmm2
 ; SSE2-NEXT:    psrld $16, %xmm5
 ; SSE2-NEXT:    pslld $16, %xmm5
 ; SSE2-NEXT:    xorl %r9d, %r9d
-; SSE2-NEXT:    ucomiss %xmm5, %xmm3
+; SSE2-NEXT:    ucomiss %xmm5, %xmm4
 ; SSE2-NEXT:    seta %r9b
 ; SSE2-NEXT:    negl %r9d
 ; SSE2-NEXT:    movd %r9d, %xmm5
@@ -3631,14 +3631,14 @@ define <16 x i16> @pr230367(<16 x bfloat> %a) {
 ; SSE2-NEXT:    movd %r8d, %xmm5
 ; SSE2-NEXT:    pslld $16, %xmm5
 ; SSE2-NEXT:    xorl %r8d, %r8d
-; SSE2-NEXT:    ucomiss %xmm5, %xmm3
+; SSE2-NEXT:    ucomiss %xmm5, %xmm4
 ; SSE2-NEXT:    seta %r8b
 ; SSE2-NEXT:    negl %r8d
 ; SSE2-NEXT:    movd %r8d, %xmm5
 ; SSE2-NEXT:    movd %edi, %xmm6
 ; SSE2-NEXT:    pslld $16, %xmm6
 ; SSE2-NEXT:    xorl %edi, %edi
-; SSE2-NEXT:    ucomiss %xmm6, %xmm3
+; SSE2-NEXT:    ucomiss %xmm6, %xmm4
 ; SSE2-NEXT:    seta %dil
 ; SSE2-NEXT:    negl %edi
 ; SSE2-NEXT:    movd %edi, %xmm6
@@ -3648,14 +3648,14 @@ define <16 x i16> @pr230367(<16 x bfloat> %a) {
 ; SSE2-NEXT:    movdqa %xmm1, %xmm2
 ; SSE2-NEXT:    pslld $16, %xmm2
 ; SSE2-NEXT:    xorl %edi, %edi
-; SSE2-NEXT:    ucomiss %xmm2, %xmm3
+; SSE2-NEXT:    ucomiss %xmm2, %xmm4
 ; SSE2-NEXT:    seta %dil
 ; SSE2-NEXT:    negl %edi
 ; SSE2-NEXT:    movd %edi, %xmm2
 ; SSE2-NEXT:    psrld $16, %xmm1
 ; SSE2-NEXT:    pslld $16, %xmm1
 ; SSE2-NEXT:    xorl %edi, %edi
-; SSE2-NEXT:    ucomiss %xmm1, %xmm3
+; SSE2-NEXT:    ucomiss %xmm1, %xmm4
 ; SSE2-NEXT:    seta %dil
 ; SSE2-NEXT:    negl %edi
 ; SSE2-NEXT:    movd %edi, %xmm1
@@ -3663,50 +3663,50 @@ define <16 x i16> @pr230367(<16 x bfloat> %a) {
 ; SSE2-NEXT:    movd %esi, %xmm1
 ; SSE2-NEXT:    pslld $16, %xmm1
 ; SSE2-NEXT:    xorl %esi, %esi
-; SSE2-NEXT:    ucomiss %xmm1, %xmm3
+; SSE2-NEXT:    ucomiss %xmm1, %xmm4
 ; SSE2-NEXT:    seta %sil
 ; SSE2-NEXT:    negl %esi
 ; SSE2-NEXT:    movd %esi, %xmm1
 ; SSE2-NEXT:    movd %edx, %xmm5
 ; SSE2-NEXT:    pslld $16, %xmm5
 ; SSE2-NEXT:    xorl %edx, %edx
-; SSE2-NEXT:    ucomiss %xmm5, %xmm3
+; SSE2-NEXT:    ucomiss %xmm5, %xmm4
 ; SSE2-NEXT:    seta %dl
 ; SSE2-NEXT:    negl %edx
 ; SSE2-NEXT:    movd %edx, %xmm5
 ; SSE2-NEXT:    punpcklwd {{.*#+}} xmm5 = xmm5[0],xmm1[0],xmm5[1],xmm1[1],xmm5[2],xmm1[2],xmm5[3],xmm1[3]
 ; SSE2-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm5[0],xmm2[1],xmm5[1]
-; SSE2-NEXT:    movdqa %xmm4, %xmm1
+; SSE2-NEXT:    movdqa %xmm3, %xmm1
 ; SSE2-NEXT:    pslld $16, %xmm1
 ; SSE2-NEXT:    xorl %edx, %edx
-; SSE2-NEXT:    ucomiss %xmm1, %xmm3
+; SSE2-NEXT:    ucomiss %xmm1, %xmm4
 ; SSE2-NEXT:    seta %dl
 ; SSE2-NEXT:    negl %edx
 ; SSE2-NEXT:    movd %edx, %xmm1
-; SSE2-NEXT:    psrld $16, %xmm4
-; SSE2-NEXT:    pslld $16, %xmm4
+; SSE2-NEXT:    psrld $16, %xmm3
+; SSE2-NEXT:    pslld $16, %xmm3
 ; SSE2-NEXT:    xorl %edx, %edx
-; SSE2-NEXT:    ucomiss %xmm4, %xmm3
+; SSE2-NEXT:    ucomiss %xmm3, %xmm4
 ; SSE2-NEXT:    seta %dl
 ; SSE2-NEXT:    negl %edx
-; SSE2-NEXT:    movd %edx, %xmm4
-; SSE2-NEXT:    punpcklwd {{.*#+}} xmm1 = xmm1[0],xmm4[0],xmm1[1],xmm4[1],xmm1[2],xmm4[2],xmm1[3],xmm4[3]
-; SSE2-NEXT:    movd %ecx, %xmm4
-; SSE2-NEXT:    pslld $16, %xmm4
+; SSE2-NEXT:    movd %edx, %xmm3
+; SSE2-NEXT:    punpcklwd {{.*#+}} xmm1 = xmm1[0],xmm3[0],xmm1[1],xmm3[1],xmm1[2],xmm3[2],xmm1[3],xmm3[3]
+; SSE2-NEXT:    movd %ecx, %xmm3
+; SSE2-NEXT:    pslld $16, %xmm3
 ; SSE2-NEXT:    xorl %ecx, %ecx
-; SSE2-NEXT:    ucomiss %xmm4, %xmm3
+; SSE2-NEXT:    ucomiss %xmm3, %xmm4
 ; SSE2-NEXT:    seta %cl
 ; SSE2-NEXT:    negl %ecx
-; SSE2-NEXT:    movd %ecx, %xmm4
+; SSE2-NEXT:    movd %ecx, %xmm3
 ; SSE2-NEXT:    movd %eax, %xmm5
 ; SSE2-NEXT:    pslld $16, %xmm5
 ; SSE2-NEXT:    xorl %eax, %eax
-; SSE2-NEXT:    ucomiss %xmm5, %xmm3
+; SSE2-NEXT:    ucomiss %xmm5, %xmm4
 ; SSE2-NEXT:    seta %al
 ; SSE2-NEXT:    negl %eax
-; SSE2-NEXT:    movd %eax, %xmm3
-; SSE2-NEXT:    punpcklwd {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3]
-; SSE2-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm3[0],xmm1[1],xmm3[1]
+; SSE2-NEXT:    movd %eax, %xmm4
+; SSE2-NEXT:    punpcklwd {{.*#+}} xmm4 = xmm4[0],xmm3[0],xmm4[1],xmm3[1],xmm4[2],xmm3[2],xmm4[3],xmm3[3]
+; SSE2-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm4[0],xmm1[1],xmm4[1]
 ; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
 ; SSE2-NEXT:    movdqa %xmm2, %xmm1
 ; SSE2-NEXT:    retq
