@@ -8,8 +8,8 @@ define i8 @sub_same_operand(i8 %x) {
 ; CHECK-SAME: i8 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 1
-; CHECK-NEXT:    [[R:%.*]] = sub nuw nsw i8 [[XA]], [[XA]]
-; CHECK-NEXT:    [[S:%.*]] = add nuw nsw i8 [[R]], 127
+; CHECK-NEXT:    [[R:%.*]] = sub nsw i8 [[XA]], [[XA]]
+; CHECK-NEXT:    [[S:%.*]] = add i8 [[R]], 127
 ; CHECK-NEXT:    ret i8 [[S]]
 ;
 entry:
@@ -42,7 +42,7 @@ define i8 @add_negated_operand(i8 %x) {
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 1
 ; CHECK-NEXT:    [[N:%.*]] = sub nsw i8 0, [[XA]]
 ; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[XA]], [[N]]
-; CHECK-NEXT:    [[S:%.*]] = add nuw nsw i8 [[R]], 127
+; CHECK-NEXT:    [[S:%.*]] = add i8 [[R]], 127
 ; CHECK-NEXT:    ret i8 [[S]]
 ;
 entry:
@@ -136,7 +136,7 @@ define i8 @ssub_same_operand_no_overflow_edge(i8 %y) {
 ; CHECK-NEXT:    br i1 [[OV]], label %[[OVERFLOW:.*]], label %[[CONT:.*]]
 ; CHECK:       [[CONT]]:
 ; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
-; CHECK-NEXT:    [[S:%.*]] = add nuw nsw i8 [[R]], 127
+; CHECK-NEXT:    [[S:%.*]] = add i8 [[R]], 127
 ; CHECK-NEXT:    ret i8 [[S]]
 ; CHECK:       [[OVERFLOW]]:
 ; CHECK-NEXT:    ret i8 0
@@ -189,7 +189,7 @@ define i8 @sub_shared_operand_nuw(i8 %x) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 100
 ; CHECK-NEXT:    [[P:%.*]] = add nuw i8 [[XA]], 5
-; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[P]], [[XA]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[P]], [[XA]]
 ; CHECK-NEXT:    ret i8 [[D]]
 ;
 entry:
@@ -221,7 +221,7 @@ define i8 @usub_sat_shared_operand(i8 %x) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 100
 ; CHECK-NEXT:    [[P:%.*]] = add nuw i8 [[XA]], 5
-; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[P]], [[XA]]
+; CHECK-NEXT:    [[D:%.*]] = call i8 @llvm.usub.sat.i8(i8 [[P]], i8 [[XA]])
 ; CHECK-NEXT:    ret i8 [[D]]
 ;
 entry:
@@ -252,7 +252,7 @@ define i1 @sub_same_operand_compare(i8 %x) {
 ; CHECK-SAME: i8 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 1
-; CHECK-NEXT:    [[R:%.*]] = sub nuw nsw i8 [[XA]], [[XA]]
+; CHECK-NEXT:    [[R:%.*]] = sub nsw i8 [[XA]], [[XA]]
 ; CHECK-NEXT:    ret i1 true
 ;
 entry:
@@ -275,7 +275,7 @@ define i8 @ssub_same_operand_fact_in_scope(i8 %y, i8 %z) {
 ; CHECK:       [[CONT]]:
 ; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
 ; CHECK-NEXT:    call void @use(i8 [[R]])
-; CHECK-NEXT:    [[T:%.*]] = add nsw i8 [[Z]], 1
+; CHECK-NEXT:    [[T:%.*]] = add i8 [[Z]], 1
 ; CHECK-NEXT:    ret i8 [[T]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i8 0
@@ -385,8 +385,8 @@ define i8 @mul_of_cancelled_operand(i8 %x) {
 ; CHECK-SAME: i8 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 1
-; CHECK-NEXT:    [[R:%.*]] = sub nuw nsw i8 [[XA]], [[XA]]
-; CHECK-NEXT:    [[M:%.*]] = mul nuw nsw i8 [[R]], -128
+; CHECK-NEXT:    [[R:%.*]] = sub nsw i8 [[XA]], [[XA]]
+; CHECK-NEXT:    [[M:%.*]] = mul i8 [[R]], -128
 ; CHECK-NEXT:    ret i8 [[M]]
 ;
 entry:
@@ -417,8 +417,8 @@ define i8 @shl_of_cancelled_operand(i8 %x) {
 ; CHECK-SAME: i8 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i8 [[X]], 1
-; CHECK-NEXT:    [[R:%.*]] = sub nuw nsw i8 [[XA]], [[XA]]
-; CHECK-NEXT:    [[S:%.*]] = shl nuw nsw i8 [[R]], 7
+; CHECK-NEXT:    [[R:%.*]] = sub nsw i8 [[XA]], [[XA]]
+; CHECK-NEXT:    [[S:%.*]] = shl i8 [[R]], 7
 ; CHECK-NEXT:    ret i8 [[S]]
 ;
 entry:
@@ -449,8 +449,8 @@ define i8 @trunc_of_cancelled_operand(i16 %x) {
 ; CHECK-SAME: i16 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[XA:%.*]] = and i16 [[X]], 1
-; CHECK-NEXT:    [[R:%.*]] = sub nuw nsw i16 [[XA]], [[XA]]
-; CHECK-NEXT:    [[T:%.*]] = trunc nuw nsw i16 [[R]] to i8
+; CHECK-NEXT:    [[R:%.*]] = sub nsw i16 [[XA]], [[XA]]
+; CHECK-NEXT:    [[T:%.*]] = trunc nsw i16 [[R]] to i8
 ; CHECK-NEXT:    ret i8 [[T]]
 ;
 entry:
