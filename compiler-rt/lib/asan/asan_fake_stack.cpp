@@ -243,7 +243,7 @@ ALWAYS_INLINE void FakeStack::ForEachAllocatedFrame(Fn fn) {
 // we are notified about all such events by HandleNoReturn().
 // If we recently had such no-return event we need to collect garbage frames.
 // We do it based on their 'real_stack' values -- everything that is lower
-// than the current real_stack is garbage.
+// than the current real_stack is garbage (higher where the stack grows up).
 NOINLINE void FakeStack::GC(uptr real_stack) {
   AsanThread* curr_thread = GetCurrentThread();
   if (!curr_thread)
@@ -254,8 +254,13 @@ NOINLINE void FakeStack::GC(uptr real_stack) {
     return;  // Not the default stack.
 
   ForEachAllocatedFrame([&](FakeFrame* ff, uptr class_id, u8* flag) {
+#if SANITIZER_STACK_GROWS_UP
+    // GC only on the default stack, which grows up.
+    if (real_stack < ff->real_stack && ff->real_stack < top) {
+#else
     // GC only on the default stack.
     if (bottom < ff->real_stack && ff->real_stack < real_stack) {
+#endif
       *flag = 0;
       // Poison the frame, so any access will be reported as UAR.
       SetShadow(reinterpret_cast<uptr>(ff), BytesInSizeClass(class_id),

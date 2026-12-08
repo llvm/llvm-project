@@ -339,6 +339,9 @@
 #  define SANITIZER_HPPA 0
 #endif
 
+// The stack grows towards higher addresses.
+#define SANITIZER_STACK_GROWS_UP SANITIZER_HPPA
+
 #if defined(__AMDGPU__)
 #  define SANITIZER_AMDGPU 1
 #else
