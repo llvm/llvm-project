@@ -2245,6 +2245,15 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
     if (match(IIOperand, m_SRem(m_Value(X), m_APInt(C))) && *C == 2)
       return BinaryOperator::CreateAnd(X, ConstantInt::get(II->getType(), 1));
 
+    // abs(srem X, C) -> urem(abs(X, false), abs(C)).
+    if (match(IIOperand, m_OneUse(m_SRem(m_Value(X), m_APInt(C)))) &&
+        !C->isZero()) {
+      Value *AbsX =
+          Builder.CreateBinaryIntrinsic(Intrinsic::abs, X, Builder.getFalse());
+      return BinaryOperator::CreateURem(
+          AbsX, ConstantInt::get(II->getType(), C->abs()));
+    }
+
     break;
   }
   case Intrinsic::umin: {

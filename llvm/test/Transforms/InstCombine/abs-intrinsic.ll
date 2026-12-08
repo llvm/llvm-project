@@ -551,15 +551,81 @@ define <3 x i82> @srem_by_2(<3 x i82> %x, ptr %p) {
   ret <3 x i82> %r
 }
 
-; TODO: A more general transform could sink the srem and turn it into urem.
+define i32 @srem_by_3_imin_is_poison(i32 %x) {
+; CHECK-LABEL: @srem_by_3_imin_is_poison(
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[R:%.*]] = urem i32 [[TMP1]], 3
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %s = srem i32 %x, 3
+  %r = call i32 @llvm.abs.i32(i32 %s, i1 true)
+  ret i32 %r
+}
 
-define i32 @srem_by_3(i32 %x) {
-; CHECK-LABEL: @srem_by_3(
+define i32 @srem_by_3_imin_is_not_poison(i32 %x) {
+; CHECK-LABEL: @srem_by_3_imin_is_not_poison(
+; CHECK-NEXT:    [[ABS:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[R:%.*]] = urem i32 [[ABS]], 3
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %s = srem i32 %x, 3
+  %r = call i32 @llvm.abs.i32(i32 %s, i1 false)
+  ret i32 %r
+}
+
+define i32 @srem_by_minus_3(i32 %x) {
+; CHECK-LABEL: @srem_by_minus_3(
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[R:%.*]] = urem i32 [[TMP1]], 3
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %s = srem i32 %x, -3
+  %r = call i32 @llvm.abs.i32(i32 %s, i1 true)
+  ret i32 %r
+}
+
+define i32 @srem_min_i32(i32 %x) {
+; CHECK-LABEL: @srem_min_i32(
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[R:%.*]] = and i32 [[TMP1]], 2147483647
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %s = srem i32 %x, -2147483648
+  %r = call i32 @llvm.abs.i32(i32 %s, i1 true)
+  ret i32 %r
+}
+
+define i32 @srem_by_variable_imin_is_poison(i32 %x, i32 %v) {
+; CHECK-LABEL: @srem_by_variable_imin_is_poison(
+; CHECK-NEXT:    [[S:%.*]] = srem i32 [[X:%.*]], [[V:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.abs.i32(i32 [[S]], i1 true)
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %s = srem i32 %x, %v
+  %r = call i32 @llvm.abs.i32(i32 %s, i1 true)
+  ret i32 %r
+}
+
+define i32 @srem_by_variable_imin_is_not_poison(i32 %x, i32 %v) {
+; CHECK-LABEL: @srem_by_variable_imin_is_not_poison(
+; CHECK-NEXT:    [[S:%.*]] = srem i32 [[X:%.*]], [[V:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.abs.i32(i32 [[S]], i1 true)
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %s = srem i32 %x, %v
+  %r = call i32 @llvm.abs.i32(i32 %s, i1 true)
+  ret i32 %r
+}
+
+define i32 @srem_multiple_uses(i32 %x, ptr %p) {
+; CHECK-LABEL: @srem_multiple_uses(
 ; CHECK-NEXT:    [[S:%.*]] = srem i32 [[X:%.*]], 3
+; CHECK-NEXT:    store i32 [[S]], ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.abs.i32(i32 [[S]], i1 true)
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %s = srem i32 %x, 3
+  store i32 %s, ptr %p
   %r = call i32 @llvm.abs.i32(i32 %s, i1 true)
   ret i32 %r
 }
