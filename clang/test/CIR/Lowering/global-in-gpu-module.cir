@@ -1,0 +1,16 @@
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s
+
+// A global inside a nested symbol table, such as a gpu.module, is replaced in
+// that table and not in the table of the enclosing module.
+
+!s32i = !cir.int<s, 32>
+
+module {
+  gpu.module @kernels {
+    // CHECK: gpu.module @kernels {
+    // CHECK:   llvm.mlir.global external @g(42 : i32) {{.*}} : i32
+    cir.global external @g = #cir.int<42> : !s32i
+    // CHECK:   llvm.mlir.global external constant @tbl
+    cir.global constant external @tbl = #cir.const_array<[#cir.int<1> : !s32i, #cir.int<2> : !s32i]> : !cir.array<!s32i x 2>
+  }
+}

@@ -3761,9 +3761,11 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
   // to the appropriate value.
   const mlir::Location loc = op.getLoc();
   mlir::ModuleOp moduleOp = op->getParentOfType<mlir::ModuleOp>();
+  // The global may be inside a nested symbol table, such as a gpu.module.
+  mlir::Operation *symbolTableOp = mlir::SymbolTable::getNearestSymbolTable(op);
   // Build the cached table before the replacement exists, so the swap below
   // drops a real entry instead of depending on duplicate tolerance.
-  auto &symbolTable = symbolTables.getSymbolTable(moduleOp);
+  auto &symbolTable = symbolTables.getSymbolTable(symbolTableOp);
   // Create the replacement beside the root op, not via replaceOp: the table
   // swap below and the visit both need the old op alive.
   rewriter.setInsertionPoint(op);
@@ -3851,7 +3853,7 @@ replaceCirGlobal(mlir::SymbolTableCollection &symbolTables, cir::GlobalOp op,
                  mlir::SymbolRefAttr comdatAttr,
                  llvm::ArrayRef<mlir::NamedAttribute> attributes,
                  mlir::ConversionPatternRewriter &rewriter) {
-  mlir::ModuleOp modOp = op->getParentOfType<mlir::ModuleOp>();
+  mlir::Operation *modOp = mlir::SymbolTable::getNearestSymbolTable(op);
   symbolTables.getSymbolTable(modOp).remove(op);
   auto newGlobalOp = rewriter.replaceOpWithNewOp<mlir::LLVM::GlobalOp>(
       op, llvmType, isConst, linkage, symbol, init, alignment, addrSpace,
