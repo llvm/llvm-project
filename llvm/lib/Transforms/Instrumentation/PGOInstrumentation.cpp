@@ -2066,7 +2066,7 @@ static void verifyFuncBFI(const InstrumentationOptions &Opts, PGOUseFunc &Func,
 }
 
 // Annotate functions whose profile record lookup failed due to zero-count hash
-// mismatch or missing profile data (when opted in via -pgo-use-missing-func).
+// mismatch or missing profile data (when opted in via -pgo-treat-missing-func).
 static void annotateOnLookupFailure(const InstrumentationOptions &Opts,
                                     Function &F,
                                     PGOUseFunc::RecordLookupState LookupState,
@@ -2092,7 +2092,7 @@ static void annotateOnLookupFailure(const InstrumentationOptions &Opts,
   if (ProgramMaxCount == 0 || F.getEntryCount() || skipPGOGen(Opts, F))
     return;
 
-  switch (Opts.pgo_use_missing_func) {
+  switch (Opts.pgo_treat_missing_func) {
   case PGOMissingFuncBehavior::None:
     return;
   case PGOMissingFuncBehavior::Cold:

@@ -1,7 +1,7 @@
 ; RUN: llvm-profdata merge %S/Inputs/cs_vs_nocs.proftext -o %t.profdata
 ; RUN: opt < %s -passes=pgo-instr-use -pgo-warn-missing-function=true -pgo-test-profile-file=%t.profdata -S 2>&1 | FileCheck %s
-; RUN: opt < %s -passes='default<O2>' -pgo-kind=pgo-instr-use-pipeline -cspgo-kind=cspgo-instr-use-pipeline -pgo-use-missing-func=cold -profile-file=%t.profdata -S | FileCheck %s --check-prefixes=CSPGO,CSPGO-COLD
-; RUN: opt < %s -passes='default<O2>' -pgo-kind=pgo-instr-use-pipeline -cspgo-kind=cspgo-instr-use-pipeline -pgo-use-missing-func=hot -profile-file=%t.profdata -S | FileCheck %s --check-prefixes=CSPGO,CSPGO-HOT
+; RUN: opt < %s -passes='default<O2>' -pgo-kind=pgo-instr-use-pipeline -cspgo-kind=cspgo-instr-use-pipeline -pgo-treat-missing-func=cold -profile-file=%t.profdata -S | FileCheck %s --check-prefixes=CSPGO,CSPGO-COLD
+; RUN: opt < %s -passes='default<O2>' -pgo-kind=pgo-instr-use-pipeline -cspgo-kind=cspgo-instr-use-pipeline -pgo-treat-missing-func=hot -profile-file=%t.profdata -S | FileCheck %s --check-prefixes=CSPGO,CSPGO-HOT
 
 ; CHECK: warning: {{.+}}: no profile data available for function bar
 ; CHECK-NOT: warning: {{.+}}: function control flow change detected (hash mismatch)
@@ -17,7 +17,7 @@ entry:
 }
 
 ; Unprofiled function missing from both base and CS profiles is annotated
-; according to -pgo-use-missing-func.
+; according to -pgo-treat-missing-func.
 ; CSPGO-COLD: Function Attrs: {{.*}}cold
 ; CSPGO-COLD-NEXT: define {{.*}}i32 @missing()
 ; CSPGO-HOT: Function Attrs: {{.*}}hot

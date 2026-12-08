@@ -668,17 +668,30 @@ defm : ValueField<"pgo-test-profile-remapping-file", "StringRef", "",
   "Specify the path of profile remapping file. This is mainly for test purpose">;
 defm : ValueField<"pgo-trace-func-hash", "StringRef", "\"-\"",
   "Trace the hash of the function with this name">;
-defm : BoolField<"pgo-treat-unknown-as-cold", "false",
-  "For cold function instrumentation, treat count unknown(e.g. unprofiled) functions as cold">;
-defm : BoolField<"pgo-treat-zero-mismatch-as-cold", "false",
-  "Treat functions with all-zero mismatched profile counters as cold during PGO profile use">;
-defm : EnumField<"pgo-use-missing-func", "PGOMissingFuncBehavior",
+// Controls how PGO profile use annotates instrumentable functions missing from
+// the profile. Unlike -pgo-treat-unknown-as-cold, which only applies during
+// cold-function instrumentation (-pgo-instrument-cold-function-only) to decide
+// whether functions without an entry count should be instrumented, this option
+// applies during PGO profile use to annotate missing functions. Functions
+// skipped by PGO instrumentation (noprofile, skipprofile), functions with
+// conflicting user hot/cold attributes, and functions that already have an
+// entry count (e.g., from base PGO during CS-PGO) are left untouched.
+defm : EnumField<"pgo-treat-missing-func", "PGOMissingFuncBehavior",
   "PGOMissingFuncBehavior::None",
   "none,cold,hot",
   ["PGOMissingFuncBehavior::None", "PGOMissingFuncBehavior::Cold",
    "PGOMissingFuncBehavior::Hot"],
   "How PGO profile use treats instrumentable functions missing from the profile "
-  "(none: leave unannotated, cold: mark cold with entry count 0, hot: mark hot)">;
+  "(none: leave unannotated, cold: mark cold with entry count 0, hot: mark hot). "
+  "Unlike -pgo-treat-unknown-as-cold (which only controls cold-function "
+  "instrumentation under -pgo-instrument-cold-function-only), this annotates "
+  "functions during PGO profile use; functions skipped by PGO instrumentation "
+  "(noprofile, skipprofile), with conflicting hot/cold attributes, or with an "
+  "existing entry count (e.g., from base PGO during CS-PGO) are left untouched">;
+defm : BoolField<"pgo-treat-unknown-as-cold", "false",
+  "For cold function instrumentation, treat count unknown(e.g. unprofiled) functions as cold">;
+defm : BoolField<"pgo-treat-zero-mismatch-as-cold", "false",
+  "Treat functions with all-zero mismatched profile counters as cold during PGO profile use">;
 defm : BoolField<"pgo-verify-bfi", "false",
   "Print out mismatched BFI counts after setting profile metadata The print is enabled under -Rpass-analysis=pgo, or internal option -pass-remarks-analysis=pgo">;
 defm : ValueField<"pgo-verify-bfi-cutoff", "unsigned", "5",
