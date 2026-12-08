@@ -5669,7 +5669,7 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
           TTI.isLegalAddressingMode(LU.AccessTy.MemTy, /*BaseGV=*/nullptr,
                                     /*BaseOffset=*/0, /*HasBaseReg=*/true,
                                     /*Scale=*/1, LU.AccessTy.AddrSpace);
-      if (NumReqRegsToFind != 0 && !(LoneReg && !CanFoldBaseAdd)) {
+      if (NumReqRegsToFind != 0 && (!LoneReg || CanFoldBaseAdd)) {
         // If none of the formulae satisfied the required registers, then we could
         // clear ReqRegs and try again. Currently, we simply give up in this case.
         continue;
