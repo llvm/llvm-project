@@ -496,3 +496,59 @@ t:
 e:
   ret i32 0
 }
+
+; %m is reached from two indirect targets, %b and %c, which each have a
+; landingpad, so the PHI in %v takes a PHI of the two in %m. The landingpad in
+; %a, which doesn't reach %m, comes first, so this checks that the uses aren't
+; rewritten before every landingpad is in.
+define i32 @test_merge_after_other_dest(i1 %z) {
+; CHECK-LABEL: @test_merge_after_other_dest(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[Z:%.*]], label [[W:%.*]], label [[V:%.*]]
+; CHECK:       w:
+; CHECK-NEXT:    [[TMP0:%.*]] = callbr i32 asm "", "=r,!i,!i,!i"()
+; CHECK-NEXT:            to label [[X:%.*]] [label [[A:%.*]], label [[B:%.*]], label [[C:%.*]]]
+; CHECK:       a:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    ret i32 1
+; CHECK:       b:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[M:%.*]]
+; CHECK:       c:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[TMP0]])
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    [[TMP4:%.*]] = phi i32 [ [[TMP3]], [[C]] ], [ [[TMP2]], [[B]] ]
+; CHECK-NEXT:    br label [[V]]
+; CHECK:       x:
+; CHECK-NEXT:    ret i32 42
+; CHECK:       v:
+; CHECK-NEXT:    [[TMP5:%.*]] = phi i32 [ [[TMP4]], [[M]] ], [ 7, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret i32 [[TMP5]]
+;
+entry:
+  br i1 %z, label %w, label %v
+
+w:
+  %0 = callbr i32 asm "", "=r,!i,!i,!i"()
+  to label %x [label %a, label %b, label %c]
+
+a:
+  ret i32 1
+
+b:
+  br label %m
+
+c:
+  br label %m
+
+m:
+  br label %v
+
+x:
+  ret i32 42
+
+v:
+  %1 = phi i32 [ %0, %m ], [ 7, %entry ]
+  ret i32 %1
+}
