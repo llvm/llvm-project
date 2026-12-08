@@ -27,7 +27,7 @@ define void @stored(<4 x i32> %v, ptr addrspace(1) %p) !dbg !10 {
 ; CHECK-NEXT:    v_add_u32_e32 v1, 1, v1
 ; CHECK-NEXT:    v_add_u32_e32 v0, 1, v0
 ; CHECK-NEXT:  .Ltmp1:
-; CHECK-NEXT:    ;DEBUG_VALUE: stored:r <- undef
+; CHECK-NEXT:    ;DEBUG_VALUE: stored:r <- $vgpr0_vgpr1_vgpr2_vgpr3
 ; CHECK-NEXT:    global_store_dwordx4 v[4:5], v[0:3], off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
@@ -55,13 +55,19 @@ define <4 x i32> @returned(<4 x i32> %v) !dbg !20 {
 ; CHECK-NEXT:  .Ltmp3:
 ; CHECK-NEXT:    .loc 1 1 0 prologue_end ; :1
 ; CHECK-NEXT:    v_add_u32_e32 v0, v0, v0
-; CHECK-NEXT:    v_add_u32_e32 v1, v1, v1
-; CHECK-NEXT:    v_add_u32_e32 v2, v2, v2
-; CHECK-NEXT:    v_add_u32_e32 v3, v3, v3
 ; CHECK-NEXT:  .Ltmp4:
-; CHECK-NEXT:    ;DEBUG_VALUE: returned:r <- undef
-; CHECK-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-NEXT:    ;DEBUG_VALUE: returned:r <- [DW_OP_LLVM_fragment 0 32] $vgpr0
+; CHECK-NEXT:    v_add_u32_e32 v1, v1, v1
 ; CHECK-NEXT:  .Ltmp5:
+; CHECK-NEXT:    ;DEBUG_VALUE: returned:r <- [DW_OP_LLVM_fragment 32 32] $vgpr1
+; CHECK-NEXT:    v_add_u32_e32 v2, v2, v2
+; CHECK-NEXT:  .Ltmp6:
+; CHECK-NEXT:    ;DEBUG_VALUE: returned:r <- [DW_OP_LLVM_fragment 64 32] $vgpr2
+; CHECK-NEXT:    v_add_u32_e32 v3, v3, v3
+; CHECK-NEXT:  .Ltmp7:
+; CHECK-NEXT:    ;DEBUG_VALUE: returned:r <- [DW_OP_LLVM_fragment 96 32] $vgpr3
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-NEXT:  .Ltmp8:
   %r = add <4 x i32> %v, %v, !dbg !22
     #dbg_value(<4 x i32> %r, !21, !DIExpression(), !22)
   ret <4 x i32> %r, !dbg !22
@@ -81,20 +87,30 @@ define <4 x i32> @chained(<4 x i32> %v) !dbg !30 {
 ; CHECK-NEXT:    .cfi_undefined 2562
 ; CHECK-NEXT:    .cfi_undefined 2563
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:  .Ltmp6:
+; CHECK-NEXT:  .Ltmp9:
 ; CHECK-NEXT:    .loc 1 1 0 prologue_end ; :1
 ; CHECK-NEXT:    v_lshl_add_u32 v3, v3, 1, v3
+; CHECK-NEXT:  .Ltmp10:
+; CHECK-NEXT:    ;DEBUG_VALUE: chained:r <- [DW_OP_LLVM_fragment 96 32] $vgpr3
 ; CHECK-NEXT:    v_lshl_add_u32 v2, v2, 1, v2
+; CHECK-NEXT:  .Ltmp11:
+; CHECK-NEXT:    ;DEBUG_VALUE: chained:r <- [DW_OP_LLVM_fragment 64 32] $vgpr2
 ; CHECK-NEXT:    v_lshl_add_u32 v1, v1, 1, v1
+; CHECK-NEXT:  .Ltmp12:
+; CHECK-NEXT:    ;DEBUG_VALUE: chained:r <- [DW_OP_LLVM_fragment 32 32] $vgpr1
 ; CHECK-NEXT:    v_lshl_add_u32 v0, v0, 1, v0
-; CHECK-NEXT:  .Ltmp7:
-; CHECK-NEXT:    ;DEBUG_VALUE: chained:r <- undef
+; CHECK-NEXT:  .Ltmp13:
+; CHECK-NEXT:    ;DEBUG_VALUE: chained:r <- [DW_OP_LLVM_fragment 0 32] $vgpr0
 ; CHECK-NEXT:    v_xor_b32_e32 v0, 5, v0
+; CHECK-NEXT:  .Ltmp14:
 ; CHECK-NEXT:    v_xor_b32_e32 v1, 5, v1
+; CHECK-NEXT:  .Ltmp15:
 ; CHECK-NEXT:    v_xor_b32_e32 v2, 5, v2
+; CHECK-NEXT:  .Ltmp16:
 ; CHECK-NEXT:    v_xor_b32_e32 v3, 5, v3
+; CHECK-NEXT:  .Ltmp17:
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
-; CHECK-NEXT:  .Ltmp8:
+; CHECK-NEXT:  .Ltmp18:
   %r = mul <4 x i32> %v, splat (i32 3), !dbg !32
     #dbg_value(<4 x i32> %r, !31, !DIExpression(), !32)
   %x = xor <4 x i32> %r, splat (i32 5), !dbg !32
@@ -115,16 +131,20 @@ define <4 x i32> @in_fragment(<4 x i32> %v) !dbg !40 {
 ; CHECK-NEXT:    .cfi_undefined 2562
 ; CHECK-NEXT:    .cfi_undefined 2563
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:  .Ltmp9:
+; CHECK-NEXT:  .Ltmp19:
 ; CHECK-NEXT:    .loc 1 1 0 prologue_end ; :1
 ; CHECK-NEXT:    v_add_u32_e32 v0, v0, v0
+; CHECK-NEXT:  .Ltmp20:
+; CHECK-NEXT:    ;DEBUG_VALUE: in_fragment:r <- [DW_OP_LLVM_fragment 0 32] $vgpr0
 ; CHECK-NEXT:    v_add_u32_e32 v1, v1, v1
+; CHECK-NEXT:  .Ltmp21:
+; CHECK-NEXT:    ;DEBUG_VALUE: in_fragment:r <- [DW_OP_LLVM_fragment 32 32] $vgpr1
 ; CHECK-NEXT:    v_add_u32_e32 v2, v2, v2
+; CHECK-NEXT:  .Ltmp22:
+; CHECK-NEXT:    ;DEBUG_VALUE: in_fragment:r <- [DW_OP_LLVM_fragment 64 16] $vgpr2
 ; CHECK-NEXT:    v_add_u32_e32 v3, v3, v3
-; CHECK-NEXT:  .Ltmp10:
-; CHECK-NEXT:    ;DEBUG_VALUE: in_fragment:r <- [DW_OP_LLVM_fragment 0 80] undef
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
-; CHECK-NEXT:  .Ltmp11:
+; CHECK-NEXT:  .Ltmp23:
   %r = add <4 x i32> %v, %v, !dbg !42
     #dbg_value(<4 x i32> %r, !41, !DIExpression(DW_OP_LLVM_fragment, 0, 80), !42)
   ret <4 x i32> %r, !dbg !42
@@ -144,16 +164,20 @@ define <4 x i32> @concat(<2 x i32> %a, <2 x i32> %b) !dbg !50 {
 ; CHECK-NEXT:    .cfi_undefined 2562
 ; CHECK-NEXT:    .cfi_undefined 2563
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:  .Ltmp12:
+; CHECK-NEXT:  .Ltmp24:
 ; CHECK-NEXT:    .loc 1 1 0 prologue_end ; :1
 ; CHECK-NEXT:    v_add_u32_e32 v0, v0, v0
 ; CHECK-NEXT:    v_add_u32_e32 v1, v1, v1
+; CHECK-NEXT:  .Ltmp25:
+; CHECK-NEXT:    ;DEBUG_VALUE: concat:r <- [DW_OP_LLVM_fragment 32 32] $vgpr1
 ; CHECK-NEXT:    v_add_u32_e32 v2, v2, v2
 ; CHECK-NEXT:    v_add_u32_e32 v3, v3, v3
-; CHECK-NEXT:  .Ltmp13:
-; CHECK-NEXT:    ;DEBUG_VALUE: concat:r <- undef
+; CHECK-NEXT:  .Ltmp26:
+; CHECK-NEXT:    ;DEBUG_VALUE: concat:r <- [DW_OP_LLVM_fragment 96 32] $vgpr3
+; CHECK-NEXT:    ;DEBUG_VALUE: concat:r <- [DW_OP_LLVM_fragment 64 32] $vgpr2
+; CHECK-NEXT:    ;DEBUG_VALUE: concat:r <- [DW_OP_LLVM_fragment 0 32] $vgpr0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
-; CHECK-NEXT:  .Ltmp14:
+; CHECK-NEXT:  .Ltmp27:
   %x = add <2 x i32> %a, %a, !dbg !52
   %y = add <2 x i32> %b, %b, !dbg !52
   %r = shufflevector <2 x i32> %x, <2 x i32> %y, <4 x i32> <i32 0, i32 1, i32 2, i32 3>, !dbg !52
@@ -175,16 +199,16 @@ define <4 x i32> @complex(<4 x i32> %v) !dbg !60 {
 ; CHECK-NEXT:    .cfi_undefined 2562
 ; CHECK-NEXT:    .cfi_undefined 2563
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:  .Ltmp15:
+; CHECK-NEXT:  .Ltmp28:
 ; CHECK-NEXT:    .loc 1 1 0 prologue_end ; :1
 ; CHECK-NEXT:    v_add_u32_e32 v0, v0, v0
 ; CHECK-NEXT:    v_add_u32_e32 v1, v1, v1
 ; CHECK-NEXT:    v_add_u32_e32 v2, v2, v2
 ; CHECK-NEXT:    v_add_u32_e32 v3, v3, v3
-; CHECK-NEXT:  .Ltmp16:
+; CHECK-NEXT:  .Ltmp29:
 ; CHECK-NEXT:    ;DEBUG_VALUE: complex:r <- undef
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
-; CHECK-NEXT:  .Ltmp17:
+; CHECK-NEXT:  .Ltmp30:
   %r = add <4 x i32> %v, %v, !dbg !62
     #dbg_value(<4 x i32> %r, !61, !DIExpression(DW_OP_constu, 1, DW_OP_plus, DW_OP_stack_value), !62)
   ret <4 x i32> %r, !dbg !62
