@@ -37,7 +37,8 @@ class LLVM_LIBRARY_VISIBILITY SystemZTargetInfo : public TargetInfo {
 
 public:
   SystemZTargetInfo(const llvm::Triple &Triple, const TargetOptions &)
-      : TargetInfo(Triple), ISARevision(getISARevision("z10")),
+      : TargetInfo(Triple),
+        ISARevision(getISARevision(Triple.isOSzOS() ? "z13" : "z10")),
         HasTransactionalExecution(false), HasVector(false), SoftFloat(false),
         UnalignedSymbols(false) {
     IntMaxType = SignedLong;
@@ -170,7 +171,7 @@ public:
   initFeatureMap(llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags,
                  StringRef CPU,
                  const std::vector<std::string> &FeaturesVec) const override {
-    int ISARevision = getISARevision(CPU);
+    int ISARevision = CPU.empty() ? this->ISARevision : getISARevision(CPU);
     if (ISARevision >= 10)
       Features["transactional-execution"] = true;
     if (ISARevision >= 11)
