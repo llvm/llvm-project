@@ -886,9 +886,9 @@ CIRABIClassifierCommon::classifyIndirectCall(cir::CIRCallOpInterface call) {
   llvm::CallingConv::ID callConv = convertCallingConv(call.getCallingConv());
   if (call.getNumArgOperands() > funcTy.getNumInputs())
     return classifyVariadicCall(call, funcTy, targetInfo, callConv);
-  return classifySignature(
-      funcTy.getReturnType(), funcTy.getInputs(), requiredArgs(funcTy),
-      targetInfo, callConv, [&]() { return call->emitOpError(); });
+  return classifySignature(funcTy.getReturnType(), funcTy.getInputs(),
+                           requiredArgs(funcTy), targetInfo, callConv,
+                           [&]() { return call->emitOpError(); });
 }
 
 /// Record on \p fc whether \p returnType is CIR's void.  classifySignature
