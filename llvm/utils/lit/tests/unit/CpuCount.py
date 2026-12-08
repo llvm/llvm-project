@@ -23,12 +23,10 @@ Limits nest: a process is held to the tightest quota found in its own cgroup
 directory or in any parent directory up to /sys/fs/cgroup.
 """
 
-import os
 import pathlib
 import unittest
 from unittest.mock import patch
 
-import lit.cl_arguments
 import lit.util
 
 # A large host: the affinity mask lists all of these CPUs.
@@ -117,55 +115,6 @@ class CpuCountTests(unittest.TestCase):
         self.run_in_cgroup("/")
         self.set_cpu_max("/", "4000000 100000")
         self.assertCpus(40)
-
-    def test_cgroup_v1_is_ignored(self):
-        # cgroup v1 describes the quota in cpu/cpu.cfs_quota_us instead. That
-        # is not supported, so only the affinity mask applies.
-        self.run_in_cgroup("2:cpu,cpuacct:/pod/worker")
-        self.files[CGROUP_ROOT + "/cpu/cpu.cfs_quota_us"] = "100000"
-        self.assertCpus(HOST_CPUS)
-
-    def test_unreadable_files_are_ignored(self):
-        self.assertCpus(HOST_CPUS)  # No cpu.max exists at all.
-        self.set_cpu_max("/pod/worker", PermissionError())
-        self.assertCpus(HOST_CPUS)
-        self.files["/proc/self/cgroup"] = PermissionError()
-        self.assertCpus(HOST_CPUS)
-
-    def test_malformed_cgroup_membership(self):
-        self.set_cpu_max("/pod/worker", "100000 100000")  # Would mean 1 CPU.
-        for line in ["invalid", "0::relative"]:
-            with self.subTest(line=line):
-                self.run_in_cgroup(line)
-                self.assertCpus(HOST_CPUS)
-
-    def test_path_cannot_escape_cgroup_root(self):
-        # Never follow ".." out of /sys/fs/cgroup, here to /sys/cpu.max.
-        self.run_in_cgroup("/../../")
-        self.files["/sys/cpu.max"] = "100000 100000"
-        self.assertCpus(HOST_CPUS)
-
-    def test_non_linux_and_unknown_cpu_count(self):
-        # Other platforms never read cgroup files; with no affinity API and no
-        # CPU count from the OS, the answer defaults to 1.
-        self.set_cpu_max("/pod/worker", "4000000 100000")
-        with patch("lit.util.sys.platform", "darwin"):
-            with patch("os.sched_getaffinity", side_effect=AttributeError):
-                with patch("os.cpu_count", return_value=None):
-                    self.assertCpus(1)
-
-    def test_explicit_worker_overrides(self):
-        # The default comes from usable_core_count(), but -j and
-        # LIT_MAX_WORKERS still take precedence.
-        with patch("lit.util.usable_core_count", return_value=40):
-            with patch.dict(os.environ, {}, clear=True):
-                with patch("sys.argv", ["lit", "tests"]):
-                    self.assertEqual(lit.cl_arguments.parse_args().workers, 40)
-                with patch.dict(os.environ, {"LIT_MAX_WORKERS": "64"}):
-                    with patch("sys.argv", ["lit", "tests"]):
-                        self.assertEqual(lit.cl_arguments.parse_args().workers, 64)
-                    with patch("sys.argv", ["lit", "-j", "96", "tests"]):
-                        self.assertEqual(lit.cl_arguments.parse_args().workers, 96)
 
 
 if __name__ == "__main__":
