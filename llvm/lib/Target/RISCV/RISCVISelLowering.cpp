@@ -25795,8 +25795,9 @@ static SDValue combineMinMaxToSat(SDNode *N,
 
   SDLoc DL(N);
   if (MinC == ~MaxC)
-    return DAG.getNode(RISCVISD::SATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one() + 1, DL, XLenVT));
+    return DAG.getNode(
+        RISCVISD::SATI, DL, VT, Input,
+        DAG.getTargetConstant(MinC.countr_one() + 1, DL, XLenVT));
   if (MaxC == 0)
     return DAG.getNode(RISCVISD::USATI, DL, VT, Input,
                        DAG.getTargetConstant(MinC.countr_one(), DL, XLenVT));

@@ -10319,7 +10319,6 @@ define <2 x i32> @mm_pusati_30_v2i32(<2 x i32> %x) {
   ret <2 x i32> %b
 }
 
-; Negative tests: byte-width vectors have no psati.b/pusati.b.
 define <8 x i8> @mm_psati_v8i8_neg(<8 x i8> %x) {
 ; RV32-LABEL: mm_psati_v8i8_neg:
 ; RV32:       # %bb.0:

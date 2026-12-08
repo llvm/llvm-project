@@ -4634,7 +4634,6 @@ define <2 x i16> @mm_pusati_15_v2i16(<2 x i16> %x) {
   ret <2 x i16> %b
 }
 
-; Negative tests: byte-width vectors have no psati.b/pusati.b.
 define <4 x i8> @mm_psati_v4i8_neg(<4 x i8> %x) {
 ; CHECK-LABEL: mm_psati_v4i8_neg:
 ; CHECK:       # %bb.0:
@@ -4660,7 +4659,6 @@ define <4 x i8> @mm_pusati_v4i8_neg(<4 x i8> %x) {
   ret <4 x i8> %b
 }
 
-; Negative tests: non-splat, non-power-of-two, and mismatched bounds.
 define <2 x i16> @mm_psati_nonsplat_v2i16_neg(<2 x i16> %x) {
 ; RV32-LABEL: mm_psati_nonsplat_v2i16_neg:
 ; RV32:       # %bb.0:
