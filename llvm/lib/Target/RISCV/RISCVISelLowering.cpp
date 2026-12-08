@@ -1481,6 +1481,13 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           continue;
         SetCommonPromoteToF32Actions(VT);
       }
+    } else if (Subtarget.hasVendorXAndesVPackFPH()) {
+      for (MVT VT : F16VecVTs) {
+        if (!isTypeLegal(VT))
+          continue;
+        // FIXME: More operations should be supported.
+        setOperationAction(ISD::CONCAT_VECTORS, VT, Custom);
+      }
     }
 
     if (Subtarget.hasVInstructionsBF16()) {
