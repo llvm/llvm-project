@@ -185,6 +185,11 @@ static TypedAttr getReductionIdentityValueAttr(arith::AtomicRMWKind kind,
 
 Value createIdentityValue(OpBuilder &b, Location loc, Type type,
                           arith::AtomicRMWKind kind, bool useOnlyFiniteValue) {
+  if (auto reducible = dyn_cast<ReducibleType>(type)) {
+    if (Value id =
+            reducible.createIdentityValue(b, loc, translateAtomicRMWKind(kind)))
+      return id;
+  }
   TypedAttr typedAttr =
       getReductionIdentityValueAttr(kind, type, b, loc, useOnlyFiniteValue);
   assert(typedAttr && "expected identity attribute");
