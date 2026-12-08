@@ -30,7 +30,8 @@ OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {
 }
 
 llvm::IntelGPU::IGCATarget OffloadArch::igcaTarget() const {
-  assert(isIntelIGCA() && "cannot get IGCA target from a non-IGCA OffloadArch");
+  assert(isIntelGPUVirtualArch() &&
+         "cannot get IGCA target from a non-IGCA OffloadArch");
   return llvm::IntelGPU::IGCATarget::unpack(Kind);
 }
 

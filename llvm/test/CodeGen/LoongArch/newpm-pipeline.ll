@@ -125,6 +125,7 @@
 ; O2-NEXT:     loongarch-dead-register-definitions
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
+; O2-NEXT:     regalloc-scoring
 ; O2-NEXT:     stack-slot-coloring
 ; O2-NEXT:     machine-cp
 ; O2-NEXT:     machinelicm

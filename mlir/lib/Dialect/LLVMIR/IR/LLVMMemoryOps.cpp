@@ -1049,6 +1049,10 @@ LogicalResult LLVM::LoadOp::ensureOnlySafeAccesses(
 LogicalResult LLVM::StoreOp::ensureOnlySafeAccesses(
     const MemorySlot &slot, SmallVectorImpl<MemorySlot> &mustBeSafelyUsed,
     const DataLayout &dataLayout) {
+  // Storing the slot pointer itself makes it escape: accesses performed
+  // through the copy in memory cannot be checked.
+  if (getValue() == slot.ptr)
+    return failure();
   return success(getAddr() != slot.ptr ||
                  isValidAccessType(slot, getValue().getType(), dataLayout));
 }

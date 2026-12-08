@@ -4730,7 +4730,10 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     uint8_t LHSBitsOrig = LHSBits;
     uint8_t RHSBitsOrig = RHSBits;
 
-    auto LHSOp = BitOp3_Op(LHS, Src);
+    // Only fold an operand if this is its only user.
+    auto LHSOp = In->isOnlyUserOf(LHS.getNode())
+                     ? BitOp3_Op(LHS, Src)
+                     : std::pair<unsigned, uint8_t>();
     if (LHSOp.first) {
       NumOpcodes += LHSOp.first;
       LHSBits = LHSOp.second;
@@ -4738,7 +4741,9 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
 
     SmallVector<SDValue, 3> SrcAfterLHS(Src.begin(), Src.end());
 
-    auto RHSOp = BitOp3_Op(RHS, Src);
+    auto RHSOp = In->isOnlyUserOf(RHS.getNode())
+                     ? BitOp3_Op(RHS, Src)
+                     : std::pair<unsigned, uint8_t>();
     if (RHSOp.first) {
       NumOpcodes += RHSOp.first;
       RHSBits = RHSOp.second;
