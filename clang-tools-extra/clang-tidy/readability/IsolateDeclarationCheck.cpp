@@ -235,12 +235,14 @@ static StringRef stripLeadingComments(StringRef Snippet) {
     if (Snippet.starts_with("//")) {
       const size_t Newline = Snippet.find('\n');
       if (Newline == StringRef::npos)
-        return ""; // Entire snippet is a comment.
+        return "";
+
       Snippet = Snippet.substr(Newline + 1).ltrim();
     } else if (Snippet.starts_with("/*")) {
       const size_t End = Snippet.find("*/");
       if (End == StringRef::npos)
-        return Snippet; // Malformed block comment
+        return "";
+
       Snippet = Snippet.substr(End + 2).ltrim();
     } else {
       break;
@@ -263,26 +265,23 @@ createIsolatedDecls(llvm::ArrayRef<StringRef> Snippets) {
   for (std::size_t I = 1; I < Snippets.size(); ++I) {
     StringRef DeclSnippet = Snippets[I];
 
-    // For subsequent declarations, check if a leading comment belongs to the
-    // previous declaration.
+    // Check if a leading comment belongs to the previous declaration.
+    // For all but the first Decl
     if (I > 1) {
       StringRef FirstLine = DeclSnippet.split('\n').first;
-      StringRef FirstLineStripped = stripLeadingComments(FirstLine);
 
       // If the first line consists entirely of a comment, it belongs to the
       // previous declaration.
-      if (FirstLineStripped.trim().empty()) {
+      if (stripLeadingComments(FirstLine).empty()) {
         StringRef FullyStripped = stripLeadingComments(DeclSnippet);
+        assert(!FullyStripped.empty() &&
+               "Declarator snippet must contain a declarator");
 
-        if (!FullyStripped.ltrim().empty()) {
-          StringRef CommentPart =
-              DeclSnippet.substr(0, DeclSnippet.size() - FullyStripped.size());
-          CommentPart = CommentPart.rtrim();
+        StringRef CommentPart =
+            DeclSnippet.substr(0, DeclSnippet.size() - FullyStripped.size());
 
-          if (!CommentPart.empty())
-            Decls[I - 2] += CommentPart.str();
-          DeclSnippet = FullyStripped;
-        }
+        Decls[I - 2] += CommentPart.rtrim();
+        DeclSnippet = FullyStripped;
       }
     }
 
