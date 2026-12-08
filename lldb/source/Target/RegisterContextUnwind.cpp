@@ -2202,8 +2202,6 @@ bool RegisterContextUnwind::ReadFrameAddress(
     RegisterNumber cfa_reg(m_thread, row_register_kind,
                            fa.GetRegisterNumber());
     if (ReadGPRValue(cfa_reg, cfa_reg_contents)) {
-      // The ABI constrains the CFA, not the register it is computed from: a
-      // frame pointer doesn't need the alignment of the CFA, e.g. on RISC-V.
       addr_t cfa = cfa_reg_contents + fa.GetOffset();
       if (!CallFrameAddressIsValid(abi_sp, cfa)) {
         UNWIND_LOG(log,

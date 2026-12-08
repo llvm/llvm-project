@@ -134,7 +134,9 @@ class LinuxCoreTestCase(TestBase):
         """Test that lldb unwinds a riscv64 frame whose CFA is computed from a
         frame pointer that isn't 16-byte aligned, like in .NET JIT generated
         code. Only the CFA has to be 16-byte aligned."""
-        target = self.dbg.CreateTarget("linux-riscv64.unaligned-fp.out")
+        exe_path = self.getBuildArtifact("linux-riscv64.unaligned-fp.out")
+        self.yaml2obj(self.getSourcePath("linux-riscv64.unaligned-fp.yaml"), exe_path)
+        target = self.dbg.CreateTarget(exe_path)
         process = target.LoadCore("linux-riscv64.unaligned-fp.core")
         self.assertTrue(process, PROCESS_IS_VALID)
         thread = process.GetSelectedThread()
