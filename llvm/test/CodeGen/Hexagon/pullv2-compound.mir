@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -run-pass global-schedV2 -predicate-all-inst -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass global-schedV2 -predicate-all-inst -verify-machineinstrs %s -o - | FileCheck %s
 
 # PullupV2 generated a wrong compound instruction from a compare with -1:
 #   J4_cmpeqi_tp0_jump_nt killed $r22, -1, %bb.3

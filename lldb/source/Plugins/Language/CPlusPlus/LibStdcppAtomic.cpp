@@ -32,7 +32,7 @@ public:
 
   ValueObjectSP GetChildAtIndex(uint32_t idx) override {
     if (idx == 0 && m_inner)
-      return m_inner->GetSP()->Clone(k_inner_name);
+      return m_inner->GetSP()->Clone(k_inner_name.str());
 
     return {};
   }
@@ -93,7 +93,7 @@ public:
   }
 
 private:
-  inline static const ConstString k_inner_name = ConstString("Value");
+  inline static constexpr llvm::StringLiteral k_inner_name = "Value";
   ValueObject *m_inner = nullptr;
 };
 

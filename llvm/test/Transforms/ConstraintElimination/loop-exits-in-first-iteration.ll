@@ -204,8 +204,7 @@ define void @latch_tested_samesign_uge_start_uge_bound(i32 %start, i32 %n) {
 ; CHECK-NEXT:    [[T_1:%.*]] = icmp eq i32 [[IV]], [[START]]
 ; CHECK-NEXT:    call void @use(i1 [[T_1]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign uge i32 [[IV]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT]], label %[[LOOP]]
+; CHECK-NEXT:    br i1 true, label %[[EXIT]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;

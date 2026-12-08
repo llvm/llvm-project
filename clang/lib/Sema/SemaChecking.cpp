@@ -1524,17 +1524,37 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
     break;
   }
 
-  case Builtin::BIgetlogin_r: {
-    DiagID = diag::warn_fortify_source_size_mismatch;
-    AccessSize = Checker.ComputeExplicitObjectSizeArgument(1);
-    BufferSize = Checker.ComputeSizeArgument(0);
-    break;
-  }
-
-  case Builtin::BIttyname_r:
-  case Builtin::BIptsname_r:
-  case Builtin::BIconfstr: {
-    DiagID = diag::warn_fortify_source_size_mismatch;
+  case Builtin::BIsend:
+  case Builtin::BIsendto: {
+    unsigned ExpectedArgs = BuiltinID == Builtin::BIsend ? 4 : 6;
+    if (TheCall->getNumArgs() != ExpectedArgs ||
+        !TheCall->getArg(0)->getType()->isIntegerType() ||
+        !TheCall->getArg(1)->getType()->isPointerType() ||
+        !TheCall->getArg(2)->getType()->isIntegerType() ||
+        !TheCall->getArg(3)->getType()->isIntegerType())
+      return;
+    if (BuiltinID == Builtin::BIsendto) {
+      // Under _GNU_SOURCE in C mode, glibc's <sys/socket.h> declares sendto's
+      // dest_addr parameter as a transparent_union (__CONST_SOCKADDR_ARG) whose
+      // first field is 'const struct sockaddr *'.
+      QualType AddrTy = TheCall->getArg(4)->getType();
+      const RecordDecl *UnionRD = AddrTy->getAsRecordDecl();
+      if (UnionRD && UnionRD->isUnion() &&
+          UnionRD->hasAttr<TransparentUnionAttr>()) {
+        assert(!UnionRD->field_empty() &&
+               "sema created an empty transparent union");
+        AddrTy = UnionRD->field_begin()->getType();
+      }
+      QualType AddrPointeeTy = AddrTy->getPointeeType();
+      if (AddrPointeeTy.isNull())
+        return;
+      const RecordDecl *RD = AddrPointeeTy->getAsRecordDecl();
+      if (!RD || !RD->getIdentifier() || RD->getName() != "sockaddr")
+        return;
+      if (!TheCall->getArg(5)->getType()->isIntegerType())
+        return;
+    }
+    DiagID = diag::warn_fortify_source_overread;
     AccessSize = Checker.ComputeExplicitObjectSizeArgument(2);
     BufferSize = Checker.ComputeSizeArgument(1);
     break;
@@ -2570,13 +2590,21 @@ static bool BuiltinCpu(Sema &S, const TargetInfo &TI, CallExpr *TheCall,
            << SourceRange(TheCall->getBeginLoc(), TheCall->getEndLoc());
 
   Expr *Arg = TheCall->getArg(0)->IgnoreParenImpCasts();
+
+  StringLiteral *Literal = dyn_cast<StringLiteral>(Arg);
   // Check if the argument is a string literal.
-  if (!isa<StringLiteral>(Arg))
+  if (!Literal)
     return S.Diag(TheCall->getBeginLoc(), diag::err_expr_not_string_literal)
            << Arg->getSourceRange();
 
+  // Validate the Character Width
+  if (Literal->getCharByteWidth() != 1)
+    return S.Diag(TheCall->getBeginLoc(),
+                  diag::err_cpu_builtin_string_literal_char_width)
+           << Arg->getSourceRange();
+
   // Check the contents of the string.
-  StringRef Feature = cast<StringLiteral>(Arg)->getString();
+  StringRef Feature = Literal->getString();
   if (IsCPUSupports && !TheTI->validateCpuSupports(Feature)) {
     S.Diag(TheCall->getBeginLoc(), diag::warn_invalid_cpu_supports)
         << Arg->getSourceRange();
@@ -6988,7 +7016,9 @@ bool Sema::BuiltinArithmeticFence(CallExpr *TheCall) {
     return false;
 
   QualType ArgTy = Arg->getType();
-  if (!ArgTy->hasFloatingRepresentation())
+  if (!ArgTy->hasFloatingRepresentation() &&
+      !(ArgTy->isSveVLSBuiltinType() &&
+        ArgTy->getSveEltType(Context)->isFloatingType()))
     return Diag(TheCall->getEndLoc(), diag::err_typecheck_expect_flt_or_vector)
            << ArgTy;
   if (Arg->isLValue()) {
@@ -9451,6 +9481,20 @@ bool CheckPrintfHandler::HandlePrintfSpecifier(
   // FreeBSD kernel extensions.
   if (CS.getKind() == ConversionSpecifier::FreeBSDbArg ||
       CS.getKind() == ConversionSpecifier::FreeBSDDArg) {
+    // The OpenBSD kernel's %b takes length modifiers (e.g. %llb) and reads
+    // the value with the type they give, like %x.
+    bool IsOpenBSDbArg =
+        CS.getKind() == ConversionSpecifier::FreeBSDbArg &&
+        S.getASTContext().getTargetInfo().getTriple().isOSOpenBSD();
+    if (IsOpenBSDbArg) {
+      if (!FS.hasValidLengthModifier(S.getASTContext().getTargetInfo(),
+                                     S.getLangOpts()))
+        HandleInvalidLengthModifier(FS, CS, startSpecifier, specifierLen,
+                                    diag::warn_format_nonsensical_length);
+      else if (!FS.hasStandardLengthModifier())
+        HandleNonStandardLengthModifier(FS, startSpecifier, specifierLen);
+    }
+
     // We need at least two arguments.
     if (!CheckNumArgs(FS, CS, startSpecifier, specifierLen, argIndex + 1))
       return false;
@@ -9459,19 +9503,25 @@ bool CheckPrintfHandler::HandlePrintfSpecifier(
       // Claim the second argument.
       CoveredArgs.set(argIndex + 1);
 
-      // Type check the first argument (int for %b, pointer for %D)
       const Expr *Ex = getDataArg(argIndex);
-      const analyze_printf::ArgType &AT =
-          (CS.getKind() == ConversionSpecifier::FreeBSDbArg)
-              ? ArgType(S.Context.IntTy)
-              : ArgType::CPointerTy;
-      if (AT.isValid() && !AT.matchesType(S.Context, Ex->getType()))
-        EmitFormatDiagnostic(
-            S.PDiag(diag::warn_format_conversion_argument_type_mismatch)
-                << AT.getRepresentativeTypeName(S.Context) << Ex->getType()
-                << false << Ex->getSourceRange(),
-            Ex->getBeginLoc(), /*IsStringLocation*/ false,
-            getSpecifierRange(startSpecifier, specifierLen));
+      if (IsOpenBSDbArg) {
+        // Type check the first argument against the length modifier.
+        if (!checkFormatExpr(FS, startSpecifier, specifierLen, Ex))
+          return false;
+      } else {
+        // Type check the first argument (int for %b, pointer for %D)
+        const analyze_printf::ArgType &AT =
+            (CS.getKind() == ConversionSpecifier::FreeBSDbArg)
+                ? ArgType(S.Context.IntTy)
+                : ArgType::CPointerTy;
+        if (AT.isValid() && !AT.matchesType(S.Context, Ex->getType()))
+          EmitFormatDiagnostic(
+              S.PDiag(diag::warn_format_conversion_argument_type_mismatch)
+                  << AT.getRepresentativeTypeName(S.Context) << Ex->getType()
+                  << false << Ex->getSourceRange(),
+              Ex->getBeginLoc(), /*IsStringLocation*/ false,
+              getSpecifierRange(startSpecifier, specifierLen));
+      }
 
       // Type check the second argument (char * for both %b and %D)
       Ex = getDataArg(argIndex + 1);
