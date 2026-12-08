@@ -118,6 +118,12 @@ public:
   void disable() NO_THREAD_SAFETY_ANALYSIS;
   void enable(bool IsChild) NO_THREAD_SAFETY_ANALYSIS;
 
+  // Intentionally not implemented for the 32-bit primary: 32-bit virtual
+  // address space is too constrained to permanently abandon freelist or tail
+  // blocks. See SizeClassAllocator64::abandonFreeLists().
+  static constexpr bool SupportsAbandonFreeLists = false;
+  uptr abandonFreeLists() { return 0; }
+
   template <typename F> void iterateOverBlocks(F Callback);
 
   void getStats(ScopedString *Str);

@@ -308,6 +308,42 @@ public:
   }
   void drainCaches() { TSDRegistry.drainCaches(this); }
 
+  // Drops current free blocks in TSD caches, quarantine, and primary freelists
+  // and moves each primary region's carve point to a page boundary, so
+  // subsequent allocations land on fresh pages (e.g., avoiding copy-on-write
+  // faults on pages shared with a parent after fork(), or separating cold
+  // fragmented pages in a long-running process).
+  //
+  // Only Primary, TSD caches, and Quarantine are abandoned; Secondary cache
+  // entries are left untouched (callers should invoke M_PURGE_ALL beforehand
+  // if Secondary cache pages should also be released). Note that abandoned and
+  // skipped primary blocks are never reused or released to the OS and are
+  // accounted as in-use in Primary64::getStats(), whereas
+  // GlobalStats[StatAllocated] continues to track only live user allocations.
+  //
+  // Intended for one-shot or low-frequency use (repeated calls consume virtual
+  // address space). Must be called while the process is single threaded (for
+  // both exclusive and shared TSD registries, as stats, TSD caches, primary
+  // regions, and global quarantine are not synchronized atomically across
+  // concurrent threads). Returns true if supported and freelists were
+  // abandoned.
+  bool abandonFreeLists() {
+    if constexpr (!PrimaryT::SupportsAbandonFreeLists)
+      return false;
+    initThreadMaybe();
+    // Dropped cached and freelist blocks were counted in StatFree; they are now
+    // neither free nor allocated. Per-TSD StatFree counters may wrap
+    // unsignedly, while GlobalStats::get() sums across all TSDs and stays
+    // exact. Quarantined chunks and batch metadata blocks remain counted in
+    // StatAllocated.
+    const uptr CachedBytes = TSDRegistry.abandonCaches();
+    const uptr PrimaryBytes = Primary.abandonFreeLists();
+    if (!AllocatorConfig::getQuarantineDisabled())
+      Quarantine.abandon();
+    Stats.sub(StatFree, CachedBytes + PrimaryBytes);
+    return true;
+  }
+
   ALWAYS_INLINE void *getHeaderTaggedPointer(void *Ptr) {
     if (!allocatorSupportsMemoryTagging<AllocatorConfig>())
       return Ptr;

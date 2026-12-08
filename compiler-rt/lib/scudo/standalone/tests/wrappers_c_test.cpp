@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <malloc.h>
+#include <set>
 #include <stdlib.h>
 #include <unistd.h>
 #include <vector>
@@ -71,6 +72,9 @@
 extern "C" {
 void malloc_enable(void);
 void malloc_disable(void);
+#if !SCUDO_FUCHSIA && !SCUDO_ANDROID
+int malloc_abandon_freelists(void);
+#endif
 int malloc_iterate(uintptr_t base, size_t size,
                    void (*callback)(uintptr_t base, size_t size, void *arg),
                    void *arg);
@@ -656,6 +660,102 @@ TEST_F(ScudoWrappersCTest, MallOpt) {
     EXPECT_EQ(mallopt(M_CACHE_RESIDENT_BYTES_MAX, 1024 * 1024 * 14), 1);
   }
 }
+
+// On Android, scudo_wrappers_unit_tests links dynamically against Bionic's
+// libc.so, which hides scudo_malloc_* internal entry points and exposes this
+// operation via android_mallopt(M_ABANDON_FREELISTS, ...), tested in Bionic's
+// malloc_test.cpp.
+#if !SCUDO_ANDROID
+TEST_F(ScudoWrappersCTest, AbandonFreeLists) {
+  const size_t PageSize = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+  const size_t AllocSize = 48U;
+  auto Untag = [](void *P) -> uintptr_t {
+    const uintptr_t U = reinterpret_cast<uintptr_t>(P);
+    return scudo::archSupportsMemoryTagging() ? scudo::untagPointer(U) : U;
+  };
+  std::vector<void *> Old;
+  for (size_t I = 0; I < 256U; ++I) {
+    void *P = malloc(AllocSize);
+    ASSERT_NE(P, nullptr);
+    Old.push_back(P);
+  }
+  std::set<uintptr_t> Freed;
+  std::set<uintptr_t> OldPages;
+  for (size_t I = 0; I < Old.size(); ++I) {
+    const uintptr_t U = Untag(Old[I]);
+    OldPages.insert(U / PageSize);
+    OldPages.insert((U + AllocSize - 1) / PageSize);
+    if ((I % 2) == 0) {
+      free(Old[I]);
+      Freed.insert(U);
+    }
+  }
+
+  pid_t Pid = fork();
+  ASSERT_GE(Pid, 0) << strerror(errno);
+  if (Pid == 0) {
+    const int Res = malloc_abandon_freelists();
+#if defined(__LP64__)
+    if (Res != 1)
+      _exit(1);
+#else
+    if (Res != 0)
+      _exit(1);
+#endif
+    std::vector<void *> ChildAllocs;
+    for (size_t I = 0; I < 256U; ++I) {
+      void *P = malloc(AllocSize);
+      if (!P)
+        _exit(2);
+      memset(P, 0x5A, AllocSize);
+      const uintptr_t U = Untag(P);
+#if defined(__LP64__)
+      if (Freed.count(U) != 0U || OldPages.count(U / PageSize) != 0U)
+        _exit(3);
+#endif
+      ChildAllocs.push_back(P);
+    }
+    for (void *P : ChildAllocs)
+      free(P);
+    if (mallopt(M_PURGE_ALL, 0) != 1)
+      _exit(4);
+    for (size_t I = 0; I < 256U; ++I) {
+      void *P = malloc(AllocSize);
+      if (!P)
+        _exit(5);
+      const uintptr_t U = Untag(P);
+#if defined(__LP64__)
+      if (Freed.count(U) != 0U)
+        _exit(6);
+#endif
+      free(P);
+    }
+    for (size_t I = 1; I < Old.size(); I += 2)
+      free(Old[I]);
+    _exit(0);
+  }
+
+  int Status = 0;
+  ASSERT_EQ(waitpid(Pid, &Status, 0), Pid);
+  EXPECT_TRUE(WIFEXITED(Status));
+  EXPECT_EQ(WEXITSTATUS(Status), 0);
+
+  // Verify the parent allocator remains healthy after the child runs.
+  std::vector<void *> ParentPostFork;
+  ParentPostFork.reserve(64U);
+  for (size_t I = 0; I < 64U; ++I) {
+    void *P = malloc(AllocSize);
+    ASSERT_NE(P, nullptr);
+    memset(P, 0xA5, AllocSize);
+    ParentPostFork.push_back(P);
+  }
+  for (void *P : ParentPostFork)
+    free(P);
+
+  for (size_t I = 1; I < Old.size(); I += 2)
+    free(Old[I]);
+}
+#endif
 #endif
 
 TEST_F(ScudoWrappersCTest, OtherAlloc) {

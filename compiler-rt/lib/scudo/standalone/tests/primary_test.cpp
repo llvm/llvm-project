@@ -21,9 +21,14 @@
 #include <condition_variable>
 #include <mutex>
 #include <random>
+#include <set>
 #include <stdlib.h>
 #include <thread>
 #include <vector>
+
+#if !SCUDO_FUCHSIA
+#include <sys/mman.h>
+#endif
 
 // Note that with small enough regions, the SizeClassAllocator64 also works on
 // 32-bit architectures. It's not something we want to encourage, but we still
@@ -613,5 +618,181 @@ TEST(ScudoPrimaryTest, PushBlocksDifferentGroups) {
         << "Array not ordered: index " << I - 1 << " is < index " << I;
 
   SizeClassAllocator.destroy(nullptr);
+}
+#endif
+
+// After abandonFreeLists(), blocks that were free before the call must not be
+// handed out again, new blocks must not share a page with any block carved
+// before the call (in a forked child those pages are still shared with the
+// parent), and dropped blocks must stay unused even after
+// ReleaseToOS::ForceAll or a subsequent abandonFreeLists() (double-fork).
+SCUDO_TYPED_TEST(ScudoPrimaryTest, AbandonFreeLists) {
+  using Base = SizeClassAllocator<TypeParam, scudo::DefaultSizeClassMap>;
+  // The blocks skipped up to the page boundary are never pushed back, so the
+  // "all blocks released" check of TestAllocator does not apply here.
+  struct Primary : public Base {
+    ~Primary() { this->unmapTestOnly(); }
+    void *operator new(size_t size) {
+      void *p = nullptr;
+      EXPECT_EQ(0, posix_memalign(&p, alignof(Primary), size));
+      return p;
+    }
+    void operator delete(void *ptr) { free(ptr); }
+  };
+  std::unique_ptr<Primary> Allocator(new Primary);
+  Allocator->init(/*ReleaseToOsInterval=*/-1);
+  typename Primary::SizeClassAllocatorT SizeClassAllocator;
+  SizeClassAllocator.init(nullptr, Allocator.get());
+  const scudo::uptr PageSize = scudo::getPageSizeCached();
+  const scudo::uptr Size = 48U;
+  const scudo::uptr ClassId = Primary::SizeClassMap::getClassIdBySize(Size);
+  const scudo::uptr BlockSize =
+      Primary::SizeClassMap::getSizeByClassId(ClassId);
+
+  std::vector<void *> Old;
+  for (scudo::uptr I = 0; I < 1000U; I++)
+    Old.push_back(SizeClassAllocator.allocate(ClassId));
+  // Free every other block and push everything back to the primary so the
+  // free list is non-empty.
+  std::set<void *> Freed;
+  for (scudo::uptr I = 0; I < Old.size(); I += 2) {
+    SizeClassAllocator.deallocate(ClassId, Old[I]);
+    Freed.insert(Old[I]);
+  }
+  SizeClassAllocator.drain();
+
+  std::set<scudo::uptr> OldPages;
+  for (void *P : Old) {
+    const scudo::uptr B = reinterpret_cast<scudo::uptr>(P);
+    OldPages.insert(B / PageSize);
+    OldPages.insert((B + BlockSize - 1) / PageSize);
+  }
+
+  const scudo::uptr Dropped1 = Allocator->abandonFreeLists();
+  if (Primary::SupportsAbandonFreeLists) {
+    EXPECT_GE(Dropped1, Freed.size() * BlockSize);
+    // Freelists are now empty, so immediate release or a back-to-back abandon
+    // must report zero free bytes.
+    EXPECT_EQ(Allocator->releaseToOS(scudo::ReleaseToOS::ForceAll), 0U);
+    EXPECT_EQ(Allocator->abandonFreeLists(), 0U);
+  } else {
+    EXPECT_EQ(Dropped1, 0U);
+  }
+
+  std::vector<void *> New;
+  for (scudo::uptr I = 0; I < 1000U; I++) {
+    void *P = SizeClassAllocator.allocate(ClassId);
+    ASSERT_NE(P, nullptr);
+    memset(P, 'A', Size);
+    New.push_back(P);
+    if (Primary::SupportsAbandonFreeLists) {
+      const scudo::uptr B = reinterpret_cast<scudo::uptr>(P);
+      EXPECT_EQ(OldPages.count(B / PageSize), 0U);
+    }
+  }
+
+  // Blocks freed after the abandon are reused as usual, and stats/release
+  // paths remain consistent without re-exposing abandoned blocks.
+  for (void *P : New)
+    SizeClassAllocator.deallocate(ClassId, P);
+  SizeClassAllocator.drain();
+  scudo::ScopedString Stats;
+  Allocator->getStats(&Stats);
+  Allocator->getFragmentationInfo(&Stats);
+  Allocator->releaseToOS(scudo::ReleaseToOS::ForceAll);
+
+  scudo::uptr Reused = 0;
+  std::vector<void *> Again;
+  for (scudo::uptr I = 0; I < 3000U; I++) {
+    void *P = SizeClassAllocator.allocate(ClassId);
+    ASSERT_NE(P, nullptr);
+    Reused += Freed.count(P);
+    Again.push_back(P);
+  }
+  if (Primary::SupportsAbandonFreeLists)
+    EXPECT_EQ(Reused, 0U);
+
+  // Verify a second abandonFreeLists() (e.g. after a second fork) only reports
+  // newly freed blocks and drops them cleanly as well.
+  std::set<void *> Freed2;
+  for (scudo::uptr I = 0; I < Again.size(); I += 2) {
+    SizeClassAllocator.deallocate(ClassId, Again[I]);
+    Freed2.insert(Again[I]);
+  }
+  SizeClassAllocator.drain();
+  const scudo::uptr Dropped2 = Allocator->abandonFreeLists();
+  if (Primary::SupportsAbandonFreeLists)
+    EXPECT_GE(Dropped2, Freed2.size() * BlockSize);
+  else
+    EXPECT_EQ(Dropped2, 0U);
+
+  std::vector<void *> Gen3;
+  scudo::uptr Reused2 = 0;
+  for (scudo::uptr I = 0; I < 1000U; I++) {
+    void *P = SizeClassAllocator.allocate(ClassId);
+    ASSERT_NE(P, nullptr);
+    Reused2 += Freed.count(P) + Freed2.count(P);
+    Gen3.push_back(P);
+  }
+  if (Primary::SupportsAbandonFreeLists)
+    EXPECT_EQ(Reused2, 0U);
+
+  for (void *P : Gen3)
+    SizeClassAllocator.deallocate(ClassId, P);
+  for (scudo::uptr I = 1; I < Again.size(); I += 2)
+    SizeClassAllocator.deallocate(ClassId, Again[I]);
+  for (scudo::uptr I = 1; I < Old.size(); I += 2)
+    SizeClassAllocator.deallocate(ClassId, Old[I]);
+
+  // Also exercise a >= PageSize size class (>= 64 KB) so multi-page blocks
+  // work identically across page boundaries.
+  scudo::uptr LargeClassId = 0;
+  for (scudo::uptr C = 1; C < Primary::SizeClassMap::NumClasses; ++C) {
+    if (Primary::SizeClassMap::getSizeByClassId(C) >= 64U * 1024U) {
+      LargeClassId = C;
+      break;
+    }
+  }
+  if (LargeClassId != 0) {
+    const scudo::uptr LargeBlockSize =
+        Primary::SizeClassMap::getSizeByClassId(LargeClassId);
+    void *L1 = SizeClassAllocator.allocate(LargeClassId);
+    void *L2 = SizeClassAllocator.allocate(LargeClassId);
+    ASSERT_NE(L1, nullptr);
+    ASSERT_NE(L2, nullptr);
+    SizeClassAllocator.deallocate(LargeClassId, L1);
+    SizeClassAllocator.drain();
+    const scudo::uptr LargeDropped = Allocator->abandonFreeLists();
+    if (Primary::SupportsAbandonFreeLists)
+      EXPECT_GE(LargeDropped, LargeBlockSize);
+    void *L3 = SizeClassAllocator.allocate(LargeClassId);
+    ASSERT_NE(L3, nullptr);
+    if (Primary::SupportsAbandonFreeLists)
+      EXPECT_NE(L3, L1);
+    SizeClassAllocator.deallocate(LargeClassId, L2);
+    SizeClassAllocator.deallocate(LargeClassId, L3);
+  }
+
+  SizeClassAllocator.destroy(nullptr);
+}
+
+#if !SCUDO_FUCHSIA
+// Abandoning an already-empty local cache must not write to its memory, so
+// untouched TSD cache pages stay shared copy-on-write across fork().
+SCUDO_TYPED_TEST(ScudoPrimaryTest, AbandonEmptyCacheDoesNotDirtyPages) {
+  using Primary = SizeClassAllocator<TypeParam, scudo::DefaultSizeClassMap>;
+  using CacheT = typename Primary::SizeClassAllocatorT;
+  const scudo::uptr PageSize = scudo::getPageSizeCached();
+  const scudo::uptr MapSize = scudo::roundUp(sizeof(CacheT), PageSize);
+  void *Mem = ::mmap(nullptr, MapSize, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(Mem, MAP_FAILED);
+  auto *Cache = reinterpret_cast<CacheT *>(Mem);
+  Cache->init(nullptr, nullptr);
+  ASSERT_EQ(::mprotect(Mem, MapSize, PROT_READ), 0);
+  // Any store to an already-zero PerClass entry faults on the read-only
+  // mapping.
+  EXPECT_EQ(Cache->abandon(), 0U);
+  ASSERT_EQ(::munmap(Mem, MapSize), 0);
 }
 #endif

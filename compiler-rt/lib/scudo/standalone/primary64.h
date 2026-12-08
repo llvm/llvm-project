@@ -112,6 +112,22 @@ public:
   void disable() NO_THREAD_SAFETY_ANALYSIS;
   void enable(bool IsChild) NO_THREAD_SAFETY_ANALYSIS;
 
+  static constexpr bool SupportsAbandonFreeLists = true;
+
+  // Drops all free blocks in every non-exhausted region and advances each
+  // region's carve point to the first block boundary at or past the next page
+  // boundary (unless that exceeds MappedUser, in which case OldAllocatedUser is
+  // kept), so following allocations come from untouched pages. See
+  // Allocator::abandonFreeLists().
+  //
+  // Dropped blocks are never handed out again, even after
+  // ReleaseToOS::ForceAll, so pages holding only dropped blocks remain shared
+  // copy-on-write with the parent. Returns the number of user bytes dropped
+  // from the freelists (excluding BatchClass).
+  //
+  // Must be called while the process is single threaded.
+  uptr abandonFreeLists();
+
   template <typename F> void iterateOverBlocks(F Callback);
 
   void getStats(ScopedString *Str);
@@ -173,6 +189,9 @@ private:
     uptr MappedUser = 0;
     // Bytes allocated for user memory.
     uptr AllocatedUser = 0;
+    // AllocatedUser recorded by the most recent abandonFreeLists() call, used
+    // to keep back-to-back calls idempotent on non-power-of-two size classes.
+    uptr LastAbandonedAllocatedUser = 0;
   };
 
   struct UnpaddedRegionInfo {
@@ -526,6 +545,63 @@ void SizeClassAllocator64<Config>::verifyAllBlocksAreReleasedTestOnly() {
   const uptr BlocksInUse =
       Region->FreeListInfo.PoppedBlocks - Region->FreeListInfo.PushedBlocks;
   DCHECK_EQ(BlocksInUse, BatchClassUsedInFreeLists);
+}
+
+template <typename Config>
+uptr SizeClassAllocator64<Config>::abandonFreeLists() {
+  const uptr PageSize = getPageSizeCached();
+  uptr DroppedBytes = 0;
+
+  for (uptr I = 0; I < NumClasses; I++) {
+    RegionInfo *Region = getRegionInfo(I);
+    ScopedLock ML(Region->MMLock);
+
+    // Exhausted regions cannot carve new blocks; leave them alone.
+    if (Region->MemMapInfo.AllocatedUser == 0 || Region->Exhausted)
+      continue;
+
+    ScopedFLLock FL(Region->FLLock, Region);
+    const uptr Size = getSizeByClassId(I);
+    const uptr OldAllocatedUser = Region->MemMapInfo.AllocatedUser;
+
+    // Keep AllocatedUser a multiple of the block size. Skip advancing if no
+    // new blocks were carved since the previous abandonFreeLists() call so
+    // back-to-back calls remain idempotent for non-power-of-two size classes.
+    // If the next block boundary at or past the page boundary is not mapped
+    // yet, keep carving at OldAllocatedUser (at most one shared partial page
+    // for this class).
+    uptr NewAllocatedUser = OldAllocatedUser;
+    if (OldAllocatedUser != Region->MemMapInfo.LastAbandonedAllocatedUser) {
+      NewAllocatedUser =
+          roundUpSlow(roundUp(Region->RegionBeg + OldAllocatedUser, PageSize) -
+                          Region->RegionBeg,
+                      Size);
+      if (NewAllocatedUser > Region->MemMapInfo.MappedUser)
+        NewAllocatedUser = OldAllocatedUser;
+    }
+    Region->MemMapInfo.AllocatedUser = NewAllocatedUser;
+    Region->MemMapInfo.LastAbandonedAllocatedUser = NewAllocatedUser;
+
+    DCHECK_GE(Region->FreeListInfo.PoppedBlocks,
+              Region->FreeListInfo.PushedBlocks);
+    const uptr InUseBlocks =
+        Region->FreeListInfo.PoppedBlocks - Region->FreeListInfo.PushedBlocks;
+    DCHECK_GE(OldAllocatedUser, InUseBlocks * Size);
+    const uptr OldBytesInFreeList = OldAllocatedUser - InUseBlocks * Size;
+    if (I != SizeClassMap::BatchClassId)
+      DroppedBytes += OldBytesInFreeList;
+
+    // Both the dropped freelist blocks and the skipped tail blocks are never
+    // handed out again; count them as in use so that BytesInFreeList stays
+    // equal to the bytes actually held in BlockList (0 right now).
+    Region->FreeListInfo.BlockList.clear();
+    Region->FreeListInfo.PoppedBlocks =
+        Region->FreeListInfo.PushedBlocks + NewAllocatedUser / Size;
+    Region->ReleaseInfo.BytesInFreeListAtLastCheckpoint = 0;
+    Region->ReleaseInfo.PendingPushedBytesDelta = 0;
+  }
+
+  return DroppedBytes;
 }
 
 template <typename Config>
