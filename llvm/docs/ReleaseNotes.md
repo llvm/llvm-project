@@ -576,6 +576,11 @@ Makes programs 10x faster by doing Special New Thing.
   pointer and an integer selector (for example `{}`). Such a landingpad is now
   rejected with a clean "unsupported" diagnostic instead of an assertion
   failure.
+* SelectionDAG and GlobalISel now emit optimization remarks for tail calls.
+  Calls lowered as tail calls get a `TailCall` remark (`-pass-remarks=sdagisel`
+  or `-pass-remarks=gisel-ir-translator`; `-Rpass=isel` in Clang). Calls
+  marked `tail` that are in tail position but could not be lowered as tail
+  calls get a `NoTailCall` missed-optimization remark.
 
 ### Changes to the Metadata Info
 
