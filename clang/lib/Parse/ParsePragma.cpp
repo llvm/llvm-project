@@ -14,6 +14,7 @@
 #include "clang/Basic/DiagnosticParse.h"
 #include "clang/Basic/PragmaKinds.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/Lex/LiteralSupport.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Lex/Token.h"
 #include "clang/Parse/LoopHint.h"
@@ -3371,8 +3372,57 @@ struct TokFPAnnotValue {
   std::optional<LangOptions::FPModeKind> ReciprocalValue;
   std::optional<LangOptions::FPExceptionModeKind> ExceptionsValue;
   std::optional<LangOptions::FPEvalMethodKind> EvalMethodValue;
+  // Encoded as in FPOptions::encodeFPAccuracy.
+  std::optional<unsigned> AccuracyValue;
 };
 } // end anonymous namespace
+
+/// Parse the argument of '#pragma clang fp accuracy' and return the encoded
+/// accuracy, or std::nullopt after emitting a diagnostic.
+static std::optional<unsigned> parseFPAccuracyValue(Preprocessor &PP,
+                                                    const Token &Tok) {
+  if (Tok.is(tok::kw_default))
+    return FPOptions::FPAccuracyUnspecified;
+
+  if (Tok.is(tok::numeric_constant)) {
+    SmallString<32> SpellingBuffer;
+    bool Invalid = false;
+    StringRef Spelling = PP.getSpelling(Tok, SpellingBuffer, &Invalid);
+    if (Invalid)
+      return std::nullopt;
+
+    NumericLiteralParser Literal(Spelling, Tok.getLocation(),
+                                 PP.getSourceManager(), PP.getLangOpts(),
+                                 PP.getTargetInfo(), PP.getDiagnostics());
+    if (Literal.hadError)
+      return std::nullopt;
+
+    if (!Literal.isImaginary && !Literal.isFixedPointLiteral() &&
+        !Literal.hasUDSuffix()) {
+      // Round toward zero, since a smaller bound is always valid. Values too
+      // large for the literal's type are clamped like any other large value.
+      llvm::APFloat Val(llvm::APFloat::IEEEdouble());
+      if (Literal.isFloatingLiteral()) {
+        Literal.GetFloatValue(Val, llvm::RoundingMode::TowardZero);
+      } else {
+        llvm::APInt IntVal(64, 0);
+        if (Literal.GetIntegerValue(IntVal))
+          return FPOptions::FPAccuracyMaxCode;
+        Val.convertFromAPInt(IntVal, /*IsSigned=*/false,
+                             llvm::RoundingMode::TowardZero);
+      }
+
+      bool LosesInfo;
+      Val.convert(llvm::APFloat::IEEEsingle(), llvm::RoundingMode::TowardZero,
+                  &LosesInfo);
+      return FPOptions::encodeFPAccuracy(Val.convertToFloat());
+    }
+  }
+
+  PP.Diag(Tok.getLocation(), diag::err_pragma_fp_invalid_argument)
+      << PP.getSpelling(Tok) << "accuracy" << PFK_Accuracy;
+  return std::nullopt;
+}
 
 void PragmaFPHandler::HandlePragma(Preprocessor &PP,
                                    PragmaIntroducer Introducer, Token &Tok) {
@@ -3404,6 +3454,7 @@ void PragmaFPHandler::HandlePragma(Preprocessor &PP,
             .Case("exceptions", PFK_Exceptions)
             .Case("eval_method", PFK_EvalMethod)
             .Case("reciprocal", PFK_Reciprocal)
+            .Case("accuracy", PFK_Accuracy)
             .Default(std::nullopt);
     if (!FlagKind) {
       PP.Diag(Tok.getLocation(), diag::err_pragma_fp_invalid_option)
@@ -3421,8 +3472,12 @@ void PragmaFPHandler::HandlePragma(Preprocessor &PP,
     bool isEvalMethodDouble =
         Tok.is(tok::kw_double) && FlagKind == PFK_EvalMethod;
 
-    // Don't diagnose if we have an eval_metod pragma with "double" kind.
-    if (Tok.isNot(tok::identifier) && !isEvalMethodDouble) {
+    if (FlagKind == PFK_Accuracy) {
+      AnnotValue->AccuracyValue = parseFPAccuracyValue(PP, Tok);
+      if (!AnnotValue->AccuracyValue)
+        return;
+    } else if (Tok.isNot(tok::identifier) && !isEvalMethodDouble) {
+      // Don't diagnose if we have an eval_method pragma with "double" kind.
       PP.Diag(Tok.getLocation(), diag::err_pragma_fp_invalid_argument)
           << PP.getSpelling(Tok) << OptionInfo->getName()
           << static_cast<int>(*FlagKind);
@@ -3586,6 +3641,11 @@ void Parser::HandlePragmaFP() {
   if (AnnotValue->EvalMethodValue)
     Actions.ActOnPragmaFPEvalMethod(Tok.getLocation(),
                                     *AnnotValue->EvalMethodValue);
+  if (AnnotValue->AccuracyValue) {
+    Actions.ActOnPragmaFPAccuracy(Tok.getLocation(),
+                                  *AnnotValue->AccuracyValue);
+  }
+
   ConsumeAnnotationToken();
 }
 

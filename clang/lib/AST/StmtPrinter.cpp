@@ -245,6 +245,12 @@ void StmtPrinter::PrintFPPragmas(CompoundStmt *S) {
     }
     OS << NL;
   }
+
+  if (FPO.hasFPAccuracyOverride()) {
+    Indent() << "#pragma clang fp accuracy(";
+    FPOptions::printFPAccuracy(OS, FPO.getFPAccuracyOverride());
+    OS << ')' << NL;
+  }
 }
 
 void StmtPrinter::PrintRawDecl(Decl *D) {
