@@ -15889,7 +15889,10 @@ static SDValue tryToFoldExtOfLoad(SelectionDAG &DAG, DAGCombiner &Combiner,
       if (Use.getResNo() != 0)
         continue;
       SDNode *User = Use.getUser();
-      // Any user of the loaded value can veto the fold.
+      // The zext nneg being folded disappears into the extending load.
+      if (User == N)
+        continue;
+      // Any surviving user of the loaded value can veto the fold.
       if (TLI.isTypeDesirableForOp(User, SrcVT) &&
           !TLI.isTypeDesirableForOp(User, VT)) {
         PreferSigned = false;

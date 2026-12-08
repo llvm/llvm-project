@@ -269,14 +269,10 @@ define i128 @select_i64_i128(ptr %p, i128 %b) nounwind {
 ; X64-LABEL: select_i64_i128:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movq (%rdi), %rax
-; X64-NEXT:    movq %rax, %rcx
-; X64-NEXT:    sarq $63, %rcx
-; X64-NEXT:    xorl %edi, %edi
-; X64-NEXT:    movl $100, %r8d
-; X64-NEXT:    cmpq %rax, %r8
-; X64-NEXT:    sbbq %rcx, %rdi
-; X64-NEXT:    cmovgeq %rsi, %rax
-; X64-NEXT:    cmovlq %rcx, %rdx
+; X64-NEXT:    xorl %ecx, %ecx
+; X64-NEXT:    cmpq $101, %rax
+; X64-NEXT:    cmovlq %rsi, %rax
+; X64-NEXT:    cmovgeq %rcx, %rdx
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: select_i64_i128:
