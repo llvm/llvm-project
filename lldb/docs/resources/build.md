@@ -348,9 +348,9 @@ are commonly used on Windows.
   Third-party tools that link against `liblldb.dll` can do
   the same: link the installed `lldbHostScriptInterpreterRuntimeLoader` static
   library, delay-load `liblldb.dll`, and call
-  `lldb_private::ScriptInterpreterRuntimeLoader::Get(lldb::eScriptLanguagePython)`
-  followed by `Load()` from `lldb/Host/ScriptInterpreterRuntimeLoader.h`
-  before the first call into `liblldb.dll`.
+  `lldb::LoadScriptInterpreterRuntime(lldb::eScriptLanguagePython)` from
+  `lldb/lldb-runtime-loader.h` before the first call into `liblldb.dll`. It
+  returns `nullptr` on success, or a description of the failure otherwise.
 
 Sample command line:
 

@@ -11,6 +11,7 @@
 #if LLDB_ENABLE_PYTHON
 
 #include "lldb/Host/ScriptInterpreterRuntimeLoader.h"
+#include "lldb/lldb-runtime-loader.h"
 #include "llvm/Support/Error.h"
 #include "gtest/gtest.h"
 
@@ -32,6 +33,23 @@ TEST(PythonRuntimeLoaderTest, LoadIsIdempotent) {
   llvm::consumeError(std::move(second));
 
   EXPECT_EQ(first_result, second_result);
+
+  // The public entry point reports the same cached outcome, and keeps
+  // returning the same message.
+  const char *public_result =
+      lldb::LoadScriptInterpreterRuntime(lldb::eScriptLanguagePython);
+  EXPECT_EQ(first_result, public_result != nullptr);
+  EXPECT_EQ(public_result,
+            lldb::LoadScriptInterpreterRuntime(lldb::eScriptLanguagePython));
+}
+
+TEST(PythonRuntimeLoaderTest, PublicLoadUnsupportedLanguage) {
+  const char *error =
+      lldb::LoadScriptInterpreterRuntime(lldb::eScriptLanguageLua);
+  ASSERT_NE(error, nullptr);
+  EXPECT_STRNE(error, "");
+  EXPECT_EQ(error,
+            lldb::LoadScriptInterpreterRuntime(lldb::eScriptLanguageLua));
 }
 
 #endif // LLDB_ENABLE_PYTHON
