@@ -655,23 +655,23 @@ bool BuiltinNameEmitter::CanReuseSignature(
 
   // Lists can share a table entry only if every overload agrees on all emitted
   // properties; compare sorted keys since the overload order may differ.
-  auto MakeKeys = [](const std::vector<std::pair<const Record *, unsigned>>
-                         &Sigs) {
-    using KeyTy = std::tuple<unsigned, bool, bool, bool, int64_t, int64_t,
-                             StringRef>;
-    std::vector<KeyTy> Keys;
-    for (const auto &Sig : Sigs) {
-      const Record *Rec = Sig.first;
-      Keys.emplace_back(
-          Sig.second, Rec->getValueAsBit("IsPure"),
-          Rec->getValueAsBit("IsConst"), Rec->getValueAsBit("IsConv"),
-          Rec->getValueAsDef("MinVersion")->getValueAsInt("ID"),
-          Rec->getValueAsDef("MaxVersion")->getValueAsInt("ID"),
-          Rec->getValueAsDef("Extension")->getName());
-    }
-    llvm::sort(Keys);
-    return Keys;
-  };
+  auto MakeKeys =
+      [](const std::vector<std::pair<const Record *, unsigned>> &Sigs) {
+        using KeyTy =
+            std::tuple<unsigned, bool, bool, bool, int64_t, int64_t, StringRef>;
+        std::vector<KeyTy> Keys;
+        for (const auto &Sig : Sigs) {
+          const Record *Rec = Sig.first;
+          Keys.emplace_back(
+              Sig.second, Rec->getValueAsBit("IsPure"),
+              Rec->getValueAsBit("IsConst"), Rec->getValueAsBit("IsConv"),
+              Rec->getValueAsDef("MinVersion")->getValueAsInt("ID"),
+              Rec->getValueAsDef("MaxVersion")->getValueAsInt("ID"),
+              Rec->getValueAsDef("Extension")->getName());
+        }
+        llvm::sort(Keys);
+        return Keys;
+      };
   return MakeKeys(SignatureListMap.find(Candidate)->second.Signatures) ==
          MakeKeys(SignatureList);
 }
