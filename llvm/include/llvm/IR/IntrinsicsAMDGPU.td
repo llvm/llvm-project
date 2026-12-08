@@ -3039,6 +3039,12 @@ let TargetFeatures = "architected-sgprs" in {
 def int_amdgcn_wave_id :
   ClangBuiltin<"__builtin_amdgcn_wave_id">,
   PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
+
+// i32 @llvm.amdgcn.dispatch.index(). Returns the hardware dispatch index
+// for this execution on architectures that provide it (gfx12 and newer).
+def int_amdgcn_dispatch_index :
+  ClangBuiltin<"__builtin_amdgcn_dispatch_index">,
+  PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
 } // end TargetFeatures = "architected-sgprs"
 
 def int_amdgcn_s_prefetch_data :
