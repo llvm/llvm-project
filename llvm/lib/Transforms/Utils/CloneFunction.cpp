@@ -1066,14 +1066,18 @@ void llvm::moveAndPruneFunctionInto(
   // The cloner classifies calls by their original callee, so record the calls
   // through a value before it is replaced.
   auto ReplaceUses = [&](Value *Old, Value *New) {
-    for (User *U : Old->users()) {
-      if (CallBase *Call = dyn_cast<CallBase>(U)) {
-        if (Call->getCalledOperand() == Old)
-          CodeInfo.OriginallyIndirectCalls.insert(Call);
-      }
-    }
+    if (Old->hasValueHandle())
+      ValueHandleBase::ValueIsRAUWd(Old, New);
+    if (Old->isUsedByMetadata())
+      ValueAsMetadata::handleRAUW(Old, New);
 
-    Old->replaceAllUsesWith(New);
+    while (!Old->use_empty()) {
+      Use &U = *Old->use_begin();
+      CallBase *Call = dyn_cast<CallBase>(U.getUser());
+      if (Call && Call->isCallee(&U))
+        CodeInfo.OriginallyIndirectCalls.insert(Call);
+      U.set(New);
+    }
   };
 
   // RAUW drops metadata references to a function-local value when the
