@@ -8,6 +8,7 @@
 
 #include "common.h"
 #include "memtag.h"
+#include "report_linux.h"
 #include "scudo/interface.h"
 #include "tests/scudo_unit_test.h"
 
@@ -23,37 +24,48 @@
 #endif
 
 #if SCUDO_FUCHSIA
+// Enable all checks that can cause aborts.
+#define VERIFY_FREE_SIZED_DEATH 1
+#define VERIFY_FREE_SIZED_TYPE_DEATH 1
+#define VERIFY_FREE_ALIGNED_SIZED_DEATH 1
+#define VERIFY_FREE_ALIGNED_SIZED_TYPE_DEATH 1
+
 // Fuchsia only has valloc
 #define HAVE_VALLOC 1
-
-#define VERIFY_FREE_SIZED_DEATH 1
-#define VERIFY_FREE_ALIGNED_SIZED_DEATH 1
 #elif SCUDO_ANDROID
 // Android only has pvalloc/valloc on 32 bit
 #if !defined(__LP64__)
 #define HAVE_PVALLOC 1
 #define HAVE_VALLOC 1
 #endif // !defined(__LP64__)
-
-// Disable all size/aligned checks since they are disabled on Android.
-#define VERIFY_FREE_SIZED_DEATH 0
-#define VERIFY_FREE_ALIGNED_SIZED_DEATH 0
 #else
 // All others assumed to support both functions.
 #define HAVE_PVALLOC 1
 #define HAVE_VALLOC 1
-
-// Assume all others will not die on these calls.
-#define VERIFY_FREE_SIZED_DEATH 0
-#define VERIFY_FREE_ALIGNED_SIZED_DEATH 0
 #endif
 
 // GWP-Asan doesn't do these checks.
 #if defined(GWP_ASAN_HOOKS)
 #undef VERIFY_FREE_SIZED_DEATH
+#undef VERIFY_FREE_SIZED_TYPE_DEATH
 #undef VERIFY_FREE_ALIGNED_SIZED_DEATH
+#undef VERIFY_FREE_ALIGNED_SIZED_TYPE_DEATH
+#endif
+
+#ifndef VERIFY_FREE_SIZED_DEATH
 #define VERIFY_FREE_SIZED_DEATH 0
+#endif
+
+#ifndef VERIFY_FREE_SIZED_TYPE_DEATH
+#define VERIFY_FREE_SIZED_TYPE_DEATH 0
+#endif
+
+#ifndef VERIFY_FREE_ALIGNED_SIZED_DEATH
 #define VERIFY_FREE_ALIGNED_SIZED_DEATH 0
+#endif
+
+#ifndef VERIFY_FREE_ALIGNED_SIZED_TYPE_DEATH
+#define VERIFY_FREE_ALIGNED_SIZED_TYPE_DEATH 0
 #endif
 
 extern "C" {
@@ -64,6 +76,7 @@ int malloc_iterate(uintptr_t base, size_t size,
                    void *arg);
 void free_sized(void *ptr, size_t size);
 void free_aligned_sized(void *ptr, size_t alignment, size_t size);
+void *reallocarray(void *ptr, size_t nmemb, size_t size);
 void *valloc(size_t size);
 void *pvalloc(size_t size);
 
@@ -312,10 +325,25 @@ TEST_F(ScudoWrappersCTest, AlignedAlloc) {
   free(P);
   verifyDeallocHookPtr(P);
 
-  errno = 0;
+  // The aligned_alloc standard was relaxed, so verify that Size not a multiple
+  // of Alignment works.
   P = aligned_alloc(Alignment, Size);
+  EXPECT_NE(P, nullptr);
+  free(P);
+
+#if defined(__has_warning) && __has_warning("-Wnon-power-of-two-alignment")
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnon-power-of-two-alignment"
+#endif
+  // Verify that a non-power of two alignment fails.
+  errno = 0;
+  P = aligned_alloc(13, Size);
   EXPECT_EQ(P, nullptr);
   EXPECT_EQ(errno, EINVAL);
+#if defined(__has_warning) && __has_warning("-Wnon-power-of-two-alignment")
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnon-power-of-two-alignment"
+#endif
 }
 
 TEST_F(ScudoWrappersCDeathTest, Realloc) {
@@ -419,14 +447,17 @@ TEST_F(ScudoWrappersCTest, Reallocarray) {
 TEST_F(ScudoWrappersCTest, MallocFreeSized) {
   void *P = malloc(Size);
   EXPECT_NE(P, nullptr);
-  EXPECT_LE(Size, malloc_usable_size(P));
+  const size_t UsableSize = malloc_usable_size(P);
+  EXPECT_LE(Size, UsableSize);
   EXPECT_EQ(reinterpret_cast<uintptr_t>(P) % FIRST_32_SECOND_64(8U, 16U), 0U);
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_SIZED_DEATH) {
+  if constexpr (VERIFY_FREE_SIZED_DEATH) {
+    // Verify abort on incorrect size.
+    // NOTE: The size allowed is anything from Size to UsableSize inclusive.
     SCUDO_EXPECT_DEATH(free_sized(P, Size - 1), "");
-    SCUDO_EXPECT_DEATH(free_sized(P, Size + 1), "");
+    SCUDO_EXPECT_DEATH(free_sized(P, UsableSize + 1), "");
 
     // An update to this warning in Clang now triggers in this line, but it's ok
     // because the check is expecting a bad pointer and should fail.
@@ -446,7 +477,7 @@ TEST_F(ScudoWrappersCTest, MallocFreeSized) {
   free_sized(P, Size);
   verifyDeallocHookPtr(P);
 
-  if (VERIFY_FREE_SIZED_DEATH)
+  if constexpr (VERIFY_FREE_SIZED_DEATH)
     SCUDO_EXPECT_DEATH(free_sized(P, Size), "");
 }
 
@@ -455,16 +486,19 @@ TEST_F(ScudoWrappersCTest, AlignedAllocFreeAlignedSized) {
   const size_t Size = Alignment * 4U;
   void *P = aligned_alloc(Alignment, Size);
   EXPECT_NE(P, nullptr);
-  EXPECT_LE(Size, malloc_usable_size(P));
+  const size_t UsableSize = malloc_usable_size(P);
+  EXPECT_LE(Size, UsableSize);
   EXPECT_EQ(reinterpret_cast<uintptr_t>(P) % Alignment, 0U);
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_ALIGNED_SIZED_DEATH) {
+  if constexpr (VERIFY_FREE_ALIGNED_SIZED_DEATH) {
+    // Verify abort on incorrect size.
+    // NOTE: The size allowed is anything from Size to UsableSize inclusive.
     SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, Size - 1), "");
-    SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, Size + 1), "");
-    SCUDO_EXPECT_DEATH(
-        free_aligned_sized(P, size_t{1} << (sizeof(size_t) * 8 - 1), Size), "");
+    SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, UsableSize + 1), "");
+    // Verify abort on unaligned value.
+    SCUDO_EXPECT_DEATH(free_aligned_sized(P, 3, Size), "");
 
     // An update to this warning in Clang now triggers in this line, but it's ok
     // because the check is expecting a bad pointer and should fail.
@@ -472,6 +506,7 @@ TEST_F(ScudoWrappersCTest, AlignedAllocFreeAlignedSized) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wfree-nonheap-object"
 #endif
+    // Verify abort on bad pointer.
     SCUDO_EXPECT_DEATH(
         free_aligned_sized(
             reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(P) | 1U),
@@ -495,10 +530,9 @@ TEST_F(ScudoWrappersCDeathTest, MallocFreeAlignedSized) {
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_ALIGNED_SIZED_DEATH) {
+  if constexpr (VERIFY_FREE_ALIGNED_SIZED_TYPE_DEATH) {
+    // Verify abort on type mismatch (unaligned alloc/aligned free).
     SCUDO_EXPECT_DEATH(free_aligned_sized(P, 8, Size), "");
-    SCUDO_EXPECT_DEATH(free_aligned_sized(P, alignof(std::max_align_t), Size),
-                       "");
   }
 
   free_sized(P, Size);
@@ -515,8 +549,10 @@ TEST_F(ScudoWrappersCDeathTest, AlignedAllocFreeSized) {
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_SIZED_DEATH)
+  if constexpr (VERIFY_FREE_SIZED_TYPE_DEATH) {
+    // Verify abort on type mismatch (aligned alloc/unaligned free).
     SCUDO_EXPECT_DEATH(free_sized(P, Size), "");
+  }
 
   free_aligned_sized(P, Alignment, Size);
   verifyDeallocHookPtr(P);
@@ -533,8 +569,10 @@ TEST_F(ScudoWrappersCDeathTest, PosixMemalignFreeSized) {
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_SIZED_DEATH)
+  if constexpr (VERIFY_FREE_SIZED_TYPE_DEATH) {
+    // Verify abort on type mismatch (aligned alloc/unaligned free).
     SCUDO_EXPECT_DEATH(free_sized(P, Size), "");
+  }
 
   free(P);
   verifyDeallocHookPtr(P);
@@ -550,8 +588,10 @@ TEST_F(ScudoWrappersCDeathTest, MemalignFreeSized) {
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_SIZED_DEATH)
+  if constexpr (VERIFY_FREE_SIZED_TYPE_DEATH) {
+    // Verify abort on type mismatch (aligned alloc/unaligned free).
     SCUDO_EXPECT_DEATH(free_sized(P, Size), "");
+  }
 
   free(P);
   verifyDeallocHookPtr(P);
@@ -566,8 +606,10 @@ TEST_F(ScudoWrappersCDeathTest, PvallocFreeSized) {
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_SIZED_DEATH)
+  if constexpr (VERIFY_FREE_SIZED_TYPE_DEATH) {
+    // Verify abort on type mismatch (aligned alloc/unaligned free).
     SCUDO_EXPECT_DEATH(free_sized(P, Size), "");
+  }
 
   free(P);
   verifyDeallocHookPtr(P);
@@ -583,8 +625,10 @@ TEST_F(ScudoWrappersCDeathTest, VallocFreeSized) {
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
-  if (VERIFY_FREE_SIZED_DEATH)
+  if constexpr (VERIFY_FREE_SIZED_TYPE_DEATH) {
+    // Verify abort on type mismatch (aligned alloc/unaligned free).
     SCUDO_EXPECT_DEATH(free_sized(P, Size), "");
+  }
 
   free(P);
   verifyDeallocHookPtr(P);
@@ -771,6 +815,36 @@ TEST_F(ScudoWrappersCDeathTest, MallocDisableDeadlock) {
       },
       "");
 }
+
+// Only implmented on linux based OSes.
+#if SCUDO_LINUX || SCUDO_ANDROID || SCUDO_TRUSTY
+#if SCUDO_ANDROID || SCUDO_TRUSTY
+// On Android and Trusty, it will always display a description string.
+#define ERROR_DESC_STRING "\\(error desc=.*\\)"
+#else
+// Elsewhere the description is only available with glibc >= 2.32 (at the
+// runtime's build time), otherwise the errno value is printed.
+#define ERROR_DESC_STRING "\\((error desc=.*|errno=.*)\\)"
+#endif
+
+// Reporting a map failure must not allocate, as it can happen while the
+// allocator holds its own locks, e.g. when the initial reservation fails under
+// a low RLIMIT_AS. glibc's strerror() allocates (through gettext), which used
+// to deadlock. With the allocator disabled, any allocation blocks until the
+// alarm kills the process, before the expected message is printed.
+TEST_F(ScudoWrappersCDeathTest, ReportMapErrorDoesNotAllocate) {
+  SCUDO_EXPECT_DEATH(
+      {
+        malloc_disable();
+        alarm(5);
+        errno = ENOMEM;
+        scudo::reportMapError(1U << 20);
+      },
+      "Scudo ERROR: internal map failure " ERROR_DESC_STRING
+      " requesting 1024KB");
+}
+#undef ERROR_DESC_STRING
+#endif
 
 TEST_F(ScudoWrappersCTest, MallocInfo) {
   // Use volatile so that the allocations don't get optimized away.

@@ -11,15 +11,18 @@
 
 #include "DWARFDefines.h"
 #include "lldb/Core/PluginInterface.h"
-#include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Symbol/CompilerDecl.h"
 #include "lldb/Symbol/CompilerDeclContext.h"
+#include "lldb/Symbol/SymbolFile.h"
 #include "lldb/lldb-enumerations.h"
+#include "llvm/Support/ExtensibleRTTI.h"
+#include <memory>
 #include <optional>
 
 namespace lldb_private {
 class CompileUnit;
 class ExecutionContext;
+class TypeSystem;
 }
 
 namespace lldb_private::plugin {
@@ -27,10 +30,30 @@ namespace dwarf {
 class DWARFDIE;
 class SymbolFileDWARF;
 
-class DWARFASTParser {
+/// Parses DWARF into the types of a type system. Plugins provide a parser for
+/// their type system with RegisterPlugin(), and each type system has one
+/// parser, which GetParser() creates on first use.
+class DWARFASTParser
+    : public llvm::RTTIExtends<DWARFASTParser, llvm::RTTIRoot> {
 public:
-  enum class Kind { DWARFASTParserClang, DWARFASTParserFortran };
-  DWARFASTParser(Kind kind) : m_kind(kind) {}
+  /// LLVM RTTI support
+  static char ID;
+
+  /// Returns a new parser for \p type_system, or nullptr if the plugin doesn't
+  /// parse DWARF into \p type_system.
+  typedef std::unique_ptr<DWARFASTParser> (*CreateInstanceCallback)(
+      TypeSystem &type_system);
+
+  static void RegisterPlugin(CreateInstanceCallback create_callback);
+
+  /// Undoes one RegisterPlugin() of \p create_callback.
+  static void UnregisterPlugin(CreateInstanceCallback create_callback);
+
+  /// Returns the parser of \p type_system, or nullptr if no plugin parses DWARF
+  /// into \p type_system. The first plugin that supports \p type_system
+  /// creates the parser on first use, and may ask for the parser of another
+  /// type system while it does.
+  static DWARFASTParser *GetParser(TypeSystem &type_system);
 
   virtual ~DWARFASTParser() = default;
 
@@ -68,10 +91,7 @@ public:
 
   static lldb::AccessType GetAccessTypeFromDWARF(uint32_t dwarf_accessibility);
 
-  Kind GetKind() const { return m_kind; }
-
-private:
-  const Kind m_kind;
+  static DWARFDIE GetAnnotation(const DWARFDIE &die, llvm::StringRef name);
 };
 } // namespace dwarf
 } // namespace lldb_private::plugin

@@ -9,7 +9,7 @@ define void @no_sext_fat_pointer(ptr addrspace(2) %a, i32 %i, i32 %j) {
 ; CHECK-LABEL: @no_sext_fat_pointer(
 ; CHECK-NEXT:    [[V2:%.*]] = getelementptr float, ptr addrspace(2) [[A:%.*]], i32 [[I:%.*]]
 ; CHECK-NEXT:    call void @foo(ptr addrspace(2) [[V2]])
-; CHECK-NEXT:    [[V3:%.*]] = getelementptr float, ptr addrspace(2) [[V2]], i32 [[J:%.*]]
+; CHECK-NEXT:    [[V3:%.*]] = getelementptr [4 x i8], ptr addrspace(2) [[V2]], i32 [[J:%.*]]
 ; CHECK-NEXT:    call void @foo(ptr addrspace(2) [[V3]])
 ; CHECK-NEXT:    ret void
 ;
@@ -58,7 +58,7 @@ define void @drop_nuw_nsw(ptr addrspace(2) %a, i32 %i, i32 %j, i32 %k) {
 ; CHECK-NEXT:    [[ADD0:%.*]] = add i32 [[I:%.*]], [[J:%.*]]
 ; CHECK-NEXT:    [[V2:%.*]] = getelementptr float, ptr addrspace(2) [[A:%.*]], i32 [[ADD0]]
 ; CHECK-NEXT:    call void @foo(ptr addrspace(2) [[V2]])
-; CHECK-NEXT:    [[V3:%.*]] = getelementptr float, ptr addrspace(2) [[V2]], i32 [[K:%.*]]
+; CHECK-NEXT:    [[V3:%.*]] = getelementptr [4 x i8], ptr addrspace(2) [[V2]], i32 [[K:%.*]]
 ; CHECK-NEXT:    call void @foo(ptr addrspace(2) [[V3]])
 ; CHECK-NEXT:    ret void
 ;

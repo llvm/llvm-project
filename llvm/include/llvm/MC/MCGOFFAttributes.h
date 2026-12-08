@@ -51,6 +51,7 @@ struct SDAttr {
 // Attributes for ED symbols.
 struct EDAttr {
   bool IsReadOnly = false;
+  bool IsRemovable = false;
   GOFF::ESDRmode Rmode;
   GOFF::ESDNameSpaceId NameSpace = GOFF::ESD_NS_NormalName;
   GOFF::ESDTextStyle TextStyle = GOFF::ESD_TS_ByteOriented;
@@ -62,7 +63,7 @@ struct EDAttr {
 
 // Attributes for LD symbols.
 struct LDAttr {
-  bool IsRenamable = false;
+  bool IsRenameable = true;
   GOFF::ESDExecutable Executable = GOFF::ESD_EXE_Unspecified;
   GOFF::ESDBindingStrength BindingStrength = GOFF::ESD_BST_Strong;
   GOFF::ESDLinkageType Linkage = GOFF::ESD_LT_XPLink;
@@ -72,7 +73,7 @@ struct LDAttr {
 
 // Attributes for PR symbols.
 struct PRAttr {
-  bool IsRenamable = false;
+  bool IsRenameable = true;
   GOFF::ESDExecutable Executable = GOFF::ESD_EXE_Unspecified;
   GOFF::ESDBindingStrength BindingStrength = GOFF::ESD_BST_Strong;
   GOFF::ESDLinkageType Linkage = GOFF::ESD_LT_XPLink;
@@ -82,6 +83,7 @@ struct PRAttr {
 
 // Attributes for ER symbols.
 struct ERAttr {
+  bool IsRenameable = true;
   bool IsIndirectReference = false;
   GOFF::ESDExecutable Executable = GOFF::ESD_EXE_Unspecified;
   GOFF::ESDBindingStrength BindingStrength = GOFF::ESD_BST_Strong;

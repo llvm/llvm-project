@@ -375,6 +375,13 @@ tgtok::TokKind TGLexer::LexString() {
       CurStrVal += '\n';
       ++CurPtr;
       break;
+    case 'x': {
+      if (!isHexDigit(CurPtr[1]) || !isHexDigit(CurPtr[2]))
+        return ReturnError(CurPtr, "\\x escape requires two hex digits");
+      CurStrVal += static_cast<char>(hexFromNibbles(CurPtr[1], CurPtr[2]));
+      CurPtr += 3;
+      break;
+    }
 
     case '\n':
     case '\r':
@@ -487,7 +494,6 @@ bool TGLexer::LexInclude() {
     return true;
   }
 
-  Dependencies.insert(IncludedFile);
   // Save the line number and lex buffer of the includer.
   CurBuf = SrcMgr.getMemoryBuffer(CurBuffer)->getBuffer();
   CurPtr = CurBuf.begin();

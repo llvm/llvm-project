@@ -201,7 +201,7 @@ class VPatBinarySDNode_VF<SDPatternOperator vop,
                           DAGOperand xop_kind,
                           bit isSEWAware = 0> :
     Pat<(result_type (vop (vop_type vop_reg_class:$rs1),
-                          (vop_type (SplatFPOp xop_kind:$rs2)))),
+                          (vop_type (SplatFPPat (xop_type xop_kind:$rs2))))),
         (!cast<Instruction>(
                      !if(isSEWAware,
                          instruction_name#"_"#vlmul.MX#"_E"#!shl(1, log2sew),
@@ -223,7 +223,7 @@ class VPatBinarySDNode_VF_RM<SDPatternOperator vop,
                              DAGOperand xop_kind,
                              bit isSEWAware = 0> :
     Pat<(result_type (vop (vop_type vop_reg_class:$rs1),
-                          (vop_type (SplatFPOp xop_kind:$rs2)))),
+                          (vop_type (SplatFPPat (xop_type xop_kind:$rs2))))),
         (!cast<Instruction>(
                      !if(isSEWAware,
                          instruction_name#"_"#vlmul.MX#"_E"#!shl(1, log2sew),
@@ -276,7 +276,7 @@ multiclass VPatBinaryFPSDNode_R_VF_RM<SDPatternOperator vop, string instruction_
                                       bit isSEWAware = 0> {
   foreach fvti = vtilist in
     let Predicates = GetVTypePredicates<fvti>.Predicates in
-    def : Pat<(fvti.Vector (vop (fvti.Vector (SplatFPOp fvti.Scalar:$rs2)),
+    def : Pat<(fvti.Vector (vop (fvti.Vector (SplatFPPat fvti.Scalar:$rs2)),
                                 (fvti.Vector fvti.RegClass:$rs1))),
               (!cast<Instruction>(
                            !if(isSEWAware,
@@ -359,12 +359,12 @@ multiclass VPatFPSetCCSDNode_VV_VF_FV<CondCode cc,
                 (!cast<Instruction>(inst_name#alt#"_VV_"#fvti.LMul.MX)
                     fvti.RegClass:$rs1, fvti.RegClass:$rs2, fvti.AVL, fvti.Log2SEW)>;
       def : Pat<(fvti.Mask (setcc (fvti.Vector fvti.RegClass:$rs1),
-                                  (SplatFPOp fvti.ScalarRegClass:$rs2),
+                                  (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs2)),
                                   cc)),
                 (!cast<Instruction>(inst_name#alt#"_V"#fvti.ScalarSuffix#"_"#fvti.LMul.MX)
                     fvti.RegClass:$rs1, fvti.ScalarRegClass:$rs2,
                     fvti.AVL, fvti.Log2SEW)>;
-      def : Pat<(fvti.Mask (setcc (SplatFPOp fvti.ScalarRegClass:$rs2),
+      def : Pat<(fvti.Mask (setcc (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs2)),
                                   (fvti.Vector fvti.RegClass:$rs1),
                                   cc)),
                 (!cast<Instruction>(swapped_op_inst_name#alt#"_V"#fvti.ScalarSuffix#"_"#fvti.LMul.MX)
@@ -581,7 +581,7 @@ multiclass VPatWidenBinaryFPSDNode_VV_VF<SDNode op, string instruction_name> {
                                      (vti.Vector vti.RegClass:$rs2),
                                      (vti.Mask true_mask), (XLenVT srcvalue))),
                     (wti.Vector (riscv_fpextend_vl_sameuser
-                                     (vti.Vector (SplatFPOp vti.ScalarRegClass:$rs1)),
+                                     (vti.Vector (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1))),
                                      (vti.Mask true_mask), (XLenVT srcvalue)))),
                 (!cast<Instruction>(instruction_name#"_V"#vti.ScalarSuffix#"_"#vti.LMul.MX)
                    (wti.Vector (IMPLICIT_DEF)), vti.RegClass:$rs2,
@@ -622,7 +622,7 @@ multiclass VPatWidenBinaryFPSDNode_VV_VF_RM<SDNode op, string instruction_name> 
                                      (vti.Vector vti.RegClass:$rs2),
                                      (vti.Mask true_mask), (XLenVT srcvalue))),
                     (wti.Vector (riscv_fpextend_vl_sameuser
-                                     (vti.Vector (SplatFPOp (vti.Scalar vti.ScalarRegClass:$rs1))),
+                                     (vti.Vector (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1))),
                                      (vti.Mask true_mask), (XLenVT srcvalue)))),
                 (!cast<Instruction>(instruction_name#alt#"_V"#vti.ScalarSuffix#"_"#suffix)
                    (wti.Vector (IMPLICIT_DEF)), vti.RegClass:$rs2,
@@ -667,7 +667,7 @@ multiclass VPatWidenBinaryFPSDNode_WV_WF_RM<SDNode op, string instruction_name> 
                    TAIL_AGNOSTIC)>;
       def : Pat<(op (wti.Vector wti.RegClass:$rs2),
                     (wti.Vector (riscv_fpextend_vl_oneuse
-                                     (vti.Vector (SplatFPOp vti.ScalarRegClass:$rs1)),
+                                     (vti.Vector (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs1))),
                                      (vti.Mask true_mask), (XLenVT srcvalue)))),
                 (!cast<Instruction>(instruction_name#alt#"_W"#vti.ScalarSuffix#"_"#suffix)
                    (wti.Vector (IMPLICIT_DEF)), wti.RegClass:$rs2,
@@ -1238,6 +1238,10 @@ foreach mti = AllMasks in {
     def : Pat<(mti.Mask rvv_vmnot_op:$rs),
               (!cast<Instruction>("PseudoVMNAND_MM_"#mti.BX)
                    VR:$rs, VR:$rs, mti.AVL, mti.Log2SEW)>;
+
+    def : Pat<(mti.Mask (mask_beforefirst VR:$vs2)),
+              (!cast<Instruction>("PseudoVMSBF_M_"#mti.BX)
+                   VR:$vs2, mti.AVL, mti.Log2SEW)>;
   }
 }
 
@@ -1306,7 +1310,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
 
     // The choice of VFMADD here is arbitrary, vfmadd.vf and vfmacc.vf are equally
     // commutable.
-    def : Pat<(fvti.Vector (any_fma (SplatFPOp fvti.ScalarRegClass:$rs1),
+    def : Pat<(fvti.Vector (any_fma (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1)),
                                     fvti.RegClass:$rd, fvti.RegClass:$rs2)),
               (!cast<Instruction>("PseudoVFMADD" # alt # "_V" # fvti.ScalarSuffix # "_" # suffix)
                    fvti.RegClass:$rd, fvti.ScalarRegClass:$rs1, fvti.RegClass:$rs2,
@@ -1314,7 +1318,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
                    // RISCVInsertReadWriteCSR
                    FRM_DYN,
                    fvti.AVL, fvti.Log2SEW, TAIL_AGNOSTIC)>;
-    def : Pat<(fvti.Vector (any_fma (SplatFPOp fvti.ScalarRegClass:$rs1),
+    def : Pat<(fvti.Vector (any_fma (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1)),
                                     fvti.RegClass:$rd, (fneg fvti.RegClass:$rs2))),
               (!cast<Instruction>("PseudoVFMSUB" # alt # "_V" # fvti.ScalarSuffix # "_" # suffix)
                    fvti.RegClass:$rd, fvti.ScalarRegClass:$rs1, fvti.RegClass:$rs2,
@@ -1323,7 +1327,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
                    FRM_DYN,
                    fvti.AVL, fvti.Log2SEW, TAIL_AGNOSTIC)>;
 
-    def : Pat<(fvti.Vector (any_fma (SplatFPOp fvti.ScalarRegClass:$rs1),
+    def : Pat<(fvti.Vector (any_fma (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1)),
                                     (fneg fvti.RegClass:$rd), (fneg fvti.RegClass:$rs2))),
               (!cast<Instruction>("PseudoVFNMADD" # alt # "_V" # fvti.ScalarSuffix # "_" # suffix)
                    fvti.RegClass:$rd, fvti.ScalarRegClass:$rs1, fvti.RegClass:$rs2,
@@ -1331,7 +1335,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
                    // RISCVInsertReadWriteCSR
                    FRM_DYN,
                    fvti.AVL, fvti.Log2SEW, TAIL_AGNOSTIC)>;
-    def : Pat<(fvti.Vector (any_fma (SplatFPOp fvti.ScalarRegClass:$rs1),
+    def : Pat<(fvti.Vector (any_fma (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1)),
                                     (fneg fvti.RegClass:$rd), fvti.RegClass:$rs2)),
               (!cast<Instruction>("PseudoVFNMSUB" # alt # "_V" # fvti.ScalarSuffix # "_" # suffix)
                    fvti.RegClass:$rd, fvti.ScalarRegClass:$rs1, fvti.RegClass:$rs2,
@@ -1341,7 +1345,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
                    fvti.AVL, fvti.Log2SEW, TAIL_AGNOSTIC)>;
 
     // The splat might be negated.
-    def : Pat<(fvti.Vector (any_fma (fneg (SplatFPOp fvti.ScalarRegClass:$rs1)),
+    def : Pat<(fvti.Vector (any_fma (fneg (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1))),
                                     fvti.RegClass:$rd, (fneg fvti.RegClass:$rs2))),
               (!cast<Instruction>("PseudoVFNMADD" # alt # "_V" # fvti.ScalarSuffix # "_" # suffix)
                    fvti.RegClass:$rd, fvti.ScalarRegClass:$rs1, fvti.RegClass:$rs2,
@@ -1349,7 +1353,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
                    // RISCVInsertReadWriteCSR
                    FRM_DYN,
                    fvti.AVL, fvti.Log2SEW, TAIL_AGNOSTIC)>;
-    def : Pat<(fvti.Vector (any_fma (fneg (SplatFPOp fvti.ScalarRegClass:$rs1)),
+    def : Pat<(fvti.Vector (any_fma (fneg (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1))),
                                     fvti.RegClass:$rd, fvti.RegClass:$rs2)),
               (!cast<Instruction>("PseudoVFNMSUB" # alt # "_V" # fvti.ScalarSuffix # "_" # suffix)
                    fvti.RegClass:$rd, fvti.ScalarRegClass:$rs1, fvti.RegClass:$rs2,
@@ -1433,7 +1437,7 @@ foreach vti = AllFloatAndBF16Vectors in {
                    (vti.Vector (IMPLICIT_DEF)),
                    vti.RegClass:$rs1, vti.RegClass:$rs2, vti.AVL, vti.Log2SEW, TA_MA)>;
     def : Pat<(vti.Vector (fcopysign (vti.Vector vti.RegClass:$rs1),
-                                     (vti.Vector (SplatFPOp vti.ScalarRegClass:$rs2)))),
+                                     (vti.Vector (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs2))))),
               (!cast<Instruction>("PseudoVFSGNJ" # alt # "_V" # vti.ScalarSuffix #
                                   "_" # suffix)
                    (vti.Vector (IMPLICIT_DEF)),
@@ -1445,7 +1449,7 @@ foreach vti = AllFloatAndBF16Vectors in {
                    (vti.Vector (IMPLICIT_DEF)),
                    vti.RegClass:$rs1, vti.RegClass:$rs2, vti.AVL, vti.Log2SEW, TA_MA)>;
     def : Pat<(vti.Vector (fcopysign (vti.Vector vti.RegClass:$rs1),
-                                     (vti.Vector (fneg (SplatFPOp vti.ScalarRegClass:$rs2))))),
+                                     (vti.Vector (fneg (SplatFPPat (vti.Scalar vti.ScalarRegClass:$rs2)))))),
               (!cast<Instruction>("PseudoVFSGNJN" # alt # "_V" # vti.ScalarSuffix #
                                   "_" # suffix)
                    (vti.Vector (IMPLICIT_DEF)),
@@ -1507,7 +1511,7 @@ foreach fvti = AllFloatAndBF16Vectors in {
 
   let Predicates = GetVTypePredicates<fvti>.Predicates in
     def : Pat<(fvti.Vector (vselect (fvti.Mask VMV0:$vm),
-                                    (SplatFPOp fvti.ScalarRegClass:$rs1),
+                                    (SplatFPPat (fvti.Scalar fvti.ScalarRegClass:$rs1)),
                                     fvti.RegClass:$rs2)),
               (!cast<Instruction>("PseudoVFMERGE"#
                                   !if(!eq(fvti.Scalar, bf16), "_ALT", "")#
