@@ -3,6 +3,10 @@ import itertools
 from lit.ShCommands import Command, GlobItem, Pipeline, Seq
 
 
+class ShParseError(Exception):
+    pass
+
+
 class ShLexer:
     def __init__(self, data, win32Escapes=False):
         self.data = data
@@ -83,7 +87,7 @@ class ShLexer:
                 # Outside of a string, '\\' escapes everything.
                 self.eat()
                 if self.pos == self.end:
-                    raise ValueError("escape at end of argument in: %r" % self.data)
+                    raise ShParseError("escape at end of argument in: %r" % self.data)
                 parts.append(self.eat())
             elif c in "*?":
                 unquoted_glob_char = True
@@ -126,7 +130,7 @@ class ShLexer:
                 # Inside a '"' quoted string, '\\' only escapes the quote
                 # character and backslash, otherwise it is preserved.
                 if self.pos == self.end:
-                    raise ValueError(
+                    raise ShParseError(
                         "escape at end of quoted argument in: %r" % self.data
                     )
                 c = self.eat()
@@ -138,7 +142,7 @@ class ShLexer:
                     parts.extend(["\\", c])
             else:
                 parts.append(c)
-        raise ValueError("missing quote character in %r" % self.data)
+        raise ShParseError("missing quote character in %r" % self.data)
 
     def lex_arg_checked(self, c):
         pos = self.pos
@@ -220,9 +224,9 @@ class ShParser:
     def parse_command(self):
         tok = self.lex()
         if not tok:
-            raise ValueError("empty command!")
+            raise ShParseError("empty command!")
         if isinstance(tok, tuple):
-            raise ValueError("syntax error near unexpected token %r" % tok[0])
+            raise ShParseError("syntax error near unexpected token %r" % tok[0])
 
         args = [tok]
         redirects = []
@@ -247,7 +251,7 @@ class ShParser:
             op = self.lex()
             arg = self.lex()
             if not arg or isinstance(arg, tuple):
-                raise ValueError("syntax error near token %r" % op[0])
+                raise ShParseError("syntax error near token %r" % op[0])
             redirects.append((op, arg))
 
         return Command(args, redirects)
@@ -269,7 +273,7 @@ class ShParser:
             assert isinstance(operator, tuple) and len(operator) == 1
 
             if not self.look():
-                raise ValueError("missing argument to operator %r" % operator[0])
+                raise ShParseError("missing argument to operator %r" % operator[0])
 
             # FIXME: Operator precedence!!
             lhs = Seq(lhs, operator[0], self.parse_pipeline())

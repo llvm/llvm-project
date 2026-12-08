@@ -3,7 +3,7 @@
 import unittest
 
 from lit.ShCommands import GlobItem
-from lit.ShUtil import Command, Pipeline, Seq, ShLexer, ShParser
+from lit.ShUtil import Command, Pipeline, Seq, ShLexer, ShParseError, ShParser
 
 
 class TestShLexer(unittest.TestCase):
@@ -41,7 +41,7 @@ class TestShLexer(unittest.TestCase):
 
     def test_errors(self):
         for bad in ("'unterminated", '"unterminated', "a\\", '"a\\', '"\\'):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(ShParseError):
                 self.lex(bad)
 
 
@@ -158,7 +158,7 @@ class TestShParse(unittest.TestCase):
 
     def test_errors(self):
         for bad in ("", "| a", "a |", "a >", "a > | b", "a &&"):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(ShParseError):
                 self.parse(bad)
 
 
