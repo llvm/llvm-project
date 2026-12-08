@@ -24,7 +24,7 @@ define void @numsignbits_shl_zext(i8 %x) {
   %ashr = ashr i8 %x, 5
   %zext = zext i8 %ashr to i16
   %nsb4 = shl i16 %zext, 10
-  ; Validate ComputeNumSignBits using this simplification:
+  ; Validate computeNumSignBits using this simplification:
   ;   (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   ; 4 sign bits: Goal is to fold away the add for bits 12-14.
   %and14 = and i16 %nsb4, 16384
@@ -60,7 +60,7 @@ define void @numsignbits_shl_zext_shift_amounr_matches_extend(i8 %x) {
   %ashr = ashr i8 %x, 2
   %zext = zext i8 %ashr to i16
   %nsb3 = shl i16 %zext, 8
-  ; Validate ComputeNumSignBits using this simplification:
+  ; Validate computeNumSignBits using this simplification:
   ;   (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   ; 3 sign bits: Goal is to fold away the add for bits 13-14.
   %and14 = and i16 %nsb3, 16384
@@ -89,7 +89,7 @@ define void @numsignbits_shl_zext_extended_bits_remains(i8 %x) {
   %ashr = ashr i8 %x, 5
   %zext = zext i8 %ashr to i16
   %nsb1 = shl i16 %zext, 7
-  ; Validate ComputeNumSignBits using this simplification:
+  ; Validate computeNumSignBits using this simplification:
   ;   (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   ; 1 sign bit: The add can't be folded away here.
   %and14 = and i16 %nsb1, 16384
@@ -112,7 +112,7 @@ define void @numsignbits_shl_zext_all_bits_shifted_out(i8 %x) {
   %ashr = ashr i8 %x, 5
   %zext = zext i8 %ashr to i16
   %nsb1 = shl i16 %zext, 14
-  ; Validate ComputeNumSignBits using this simplification:
+  ; Validate computeNumSignBits using this simplification:
   ;   (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   ; 1 sign bit: The add can't be folded away here.
   %and14 = and i16 %nsb1, 16384
@@ -141,7 +141,7 @@ define void @numsignbits_shl_zext_vector(<2 x i8> %x) {
   %ashr = ashr <2 x i8> %x, <i8 5, i8 5>
   %zext = zext <2 x i8> %ashr to <2 x i16>
   %nsb4 = shl <2 x i16> %zext, <i16 10, i16 10>
-  ; Validate ComputeNumSignBits using this simplification:
+  ; Validate computeNumSignBits using this simplification:
   ;   (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   ; 4 sign bits: Goal is to fold away the add for bits 12-14.
   %and14 = and <2 x i16> %nsb4, <i16 16384, i16 16384>

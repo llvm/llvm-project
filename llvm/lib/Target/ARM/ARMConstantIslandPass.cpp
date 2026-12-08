@@ -1948,8 +1948,8 @@ bool ARMConstantIslands::optimizeThumb2Branches() {
   };
 
   auto TryConvertToLE = [this](ImmBranch &Br, ImmCompare &Cmp) {
-    if (Br.MI->getOpcode() != ARM::t2Bcc || !STI->hasLOB() ||
-        STI->hasMinSize())
+    if (Br.MI->getOpcode() != ARM::t2Bcc || !STI->hasV8_1MMainlineOps() ||
+        !STI->hasLOB() || STI->hasMinSize())
       return false;
 
     MachineBasicBlock *MBB = Br.MI->getParent();

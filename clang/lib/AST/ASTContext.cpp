@@ -1018,6 +1018,12 @@ ASTContext::setExternalSource(IntrusiveRefCntPtr<ExternalASTSource> Source) {
   ExternalSource = std::move(Source);
 }
 
+bool ASTContext::isDeclVisible(const NamedDecl *D) const {
+  if (D->isUnconditionallyVisible())
+    return true;
+  return DeclVisibilityCallback && DeclVisibilityCallback(D);
+}
+
 void ASTContext::addType(Type *T) const {
   ++NumTypes[T->getTypeClass()];
   if (isa<RecordType, InjectedClassNameType>(T))
@@ -1834,6 +1840,16 @@ const llvm::fltSemantics &ASTContext::getFloatTypeSemantics(QualType T) const {
       return AuxTarget->getFloat128Format();
     return Target->getFloat128Format();
   }
+}
+
+// In a CUDA/HIP device compilation, a global uses the host's minimum global
+// alignment so that host and device agree on its address alignment.
+static const TargetInfo &getAlignTargetForVar(const ASTContext &Context,
+                                              const VarDecl *VD) {
+  if (Context.getLangOpts().CUDAIsDevice && VD && VD->hasGlobalStorage())
+    if (const TargetInfo *Aux = Context.getAuxTargetInfo())
+      return *Aux;
+  return Context.getTargetInfo();
 }
 
 CharUnits ASTContext::getDeclAlign(const Decl *D, bool ForAlignof) const {
@@ -2820,7 +2836,7 @@ unsigned ASTContext::getMinGlobalAlignOfVar(uint64_t Size,
   // Make the default handling as that of a non-weak definition in the
   // current translation unit.
   bool HasNonWeakDef = !VD || (VD->hasDefinition() && !VD->isWeak());
-  return getTargetInfo().getMinGlobalAlign(Size, HasNonWeakDef);
+  return getAlignTargetForVar(*this, VD).getMinGlobalAlign(Size, HasNonWeakDef);
 }
 
 CharUnits ASTContext::getOffsetOfBaseWithVBPtr(const CXXRecordDecl *RD) const {
@@ -4951,7 +4967,7 @@ QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
   auto *New = new (*this, TypeAlignment) CooperativeMatrixType(
       ElementTy, Scope, NumRows, NumColumns, Use, Canonical);
   CooperativeMatrixTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 

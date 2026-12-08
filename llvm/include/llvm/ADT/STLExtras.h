@@ -2146,6 +2146,13 @@ auto partition_point(R &&Range, Predicate P) {
   return std::partition_point(adl_begin(Range), adl_end(Range), P);
 }
 
+/// Return true if all elements of \p Range for which \p P returns true precede
+/// all those for which it returns false. An empty range is partitioned.
+template <typename R, typename UnaryPredicate>
+bool is_partitioned(R &&Range, UnaryPredicate P) {
+  return std::is_partitioned(adl_begin(Range), adl_end(Range), P);
+}
+
 template<typename Range, typename Predicate>
 auto unique(Range &&R, Predicate P) {
   return std::unique(adl_begin(R), adl_end(R), P);
