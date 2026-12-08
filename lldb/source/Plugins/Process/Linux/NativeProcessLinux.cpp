@@ -1973,13 +1973,17 @@ void NativeProcessLinux::SignalIfAllThreadsStopped() {
   if (!GetThreadByID(m_pending_notification_tid)) {
     NativeThreadLinux *alive_thread = nullptr;
     for (const auto &thread_up : m_threads) {
-      // m_threads keeps a thread until its exit is reported, but ptrace
-      // already fails with ESRCH for the threads of a killed process.
+      // m_threads keeps a thread until its exit is reported. ptrace fails
+      // with ESRCH for the threads of a killed process, except in the
+      // PTRACE_EVENT_EXIT stop that each makes on its way out.
       siginfo_t info;
-      if (GetSignalInfo(thread_up->GetID(), &info).GetError() != ESRCH) {
-        alive_thread = static_cast<NativeThreadLinux *>(thread_up.get());
-        break;
-      }
+      Status error = GetSignalInfo(thread_up->GetID(), &info);
+      if (error.GetError() == ESRCH ||
+          (error.Success() &&
+           info.si_code == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))))
+        continue;
+      alive_thread = static_cast<NativeThreadLinux *>(thread_up.get());
+      break;
     }
     if (!alive_thread) {
       LLDB_LOG(log, "pid {0}: tid {1} and all other threads exited", GetID(),
@@ -1989,7 +1993,13 @@ void NativeProcessLinux::SignalIfAllThreadsStopped() {
     }
     LLDB_LOG(log, "pid {0}: tid {1} exited, reporting the stop for tid {2}",
              GetID(), m_pending_notification_tid, alive_thread->GetID());
-    alive_thread->SetStoppedBySignal(SIGSTOP);
+    // Don't replace a stop reason that the thread already has, such as a
+    // breakpoint that it hit before Interrupt picked another thread.
+    ThreadStopInfo stop_info;
+    std::string description;
+    if (alive_thread->GetStopReason(stop_info, description) &&
+        stop_info.reason == eStopReasonNone)
+      alive_thread->SetStoppedBySignal(SIGSTOP);
     m_pending_notification_tid = alive_thread->GetID();
   }
 
