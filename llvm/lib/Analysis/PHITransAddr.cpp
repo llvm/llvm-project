@@ -121,9 +121,8 @@ static void RemoveInstInputs(Value *V,
   assert(!isa<PHINode>(I) && "Error, removing something that isn't an input");
 
   // Otherwise, it must have instruction inputs itself.  Zap them recursively.
-  for (Value *Op : I->operands())
-    if (Instruction *OpInst = dyn_cast<Instruction>(Op))
-      RemoveInstInputs(OpInst, InstInputs);
+  for (auto *OpInst : make_isa_range<Instruction>(I->operands()))
+    RemoveInstInputs(OpInst, InstInputs);
 }
 
 Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,

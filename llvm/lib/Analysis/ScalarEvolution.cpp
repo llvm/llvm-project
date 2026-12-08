@@ -8619,10 +8619,9 @@ void ScalarEvolution::forgetValues(ArrayRef<Value *> Values) {
   SmallVector<Instruction *, 16> Worklist;
   SmallPtrSet<Instruction *, 8> Visited;
   SmallVector<SCEVUse, 8> ToForget;
-  for (Value *V : Values)
-    if (auto *I = dyn_cast<Instruction>(V))
-      if (Visited.insert(I).second)
-        Worklist.push_back(I);
+  for (auto *I : make_isa_range<Instruction>(Values))
+    if (Visited.insert(I).second)
+      Worklist.push_back(I);
   visitAndClearUsers(Worklist, Visited, ToForget);
 
   forgetMemoizedResults(ToForget);
@@ -15186,11 +15185,11 @@ public:
   const SCEV *visitUnknown(const SCEVUnknown *Expr) {
     if (Pred) {
       if (auto *U = dyn_cast<SCEVUnionPredicate>(Pred)) {
-        for (const auto *Pred : U->getPredicates())
-          if (const auto *IPred = dyn_cast<SCEVComparePredicate>(Pred))
-            if (IPred->getLHS() == Expr &&
-                IPred->getPredicate() == ICmpInst::ICMP_EQ)
-              return IPred->getRHS();
+        for (const auto *IPred :
+             make_isa_range<SCEVComparePredicate>(U->getPredicates()))
+          if (IPred->getLHS() == Expr &&
+              IPred->getPredicate() == ICmpInst::ICMP_EQ)
+            return IPred->getRHS();
       } else if (const auto *IPred = dyn_cast<SCEVComparePredicate>(Pred)) {
         if (IPred->getLHS() == Expr &&
             IPred->getPredicate() == ICmpInst::ICMP_EQ)
