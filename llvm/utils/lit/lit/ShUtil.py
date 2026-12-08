@@ -1,6 +1,20 @@
-import itertools
+from __future__ import annotations
 
-from lit.ShCommands import Command, GlobItem, Pipeline, Seq
+import itertools
+from typing import Iterator, Union
+
+from lit.ShCommands import (
+    Arg,
+    Command,
+    GlobItem,
+    Operator,
+    Pipeline,
+    Redirect,
+    Seq,
+    ShellCommand,
+)
+
+Token = Union[Arg, Operator]
 
 
 class ShParseError(Exception):
@@ -8,21 +22,21 @@ class ShParseError(Exception):
 
 
 class ShLexer:
-    def __init__(self, data, win32Escapes=False):
+    def __init__(self, data: str, win32Escapes: bool = False) -> None:
         self.data = data
         self.pos = 0
         self.end = len(data)
         self.win32Escapes = win32Escapes
 
-    def eat(self):
+    def eat(self) -> str:
         c = self.data[self.pos]
         self.pos += 1
         return c
 
-    def look(self):
+    def look(self) -> str:
         return self.data[self.pos]
 
-    def maybe_eat(self, c):
+    def maybe_eat(self, c: str) -> bool:
         """
         maybe_eat(c) - Consume the character c if it is the next character,
         returning True if a character was consumed."""
@@ -31,7 +45,7 @@ class ShLexer:
             return True
         return False
 
-    def lex_arg_fast(self, c):
+    def lex_arg_fast(self, c: str) -> Arg | None:
         # Get the leading whitespace free section.
         chunk = self.data[self.pos - 1 :].split(None, 1)[0]
 
@@ -51,7 +65,7 @@ class ShLexer:
         self.pos = self.pos - 1 + len(chunk)
         return GlobItem(chunk) if "*" in chunk or "?" in chunk else chunk
 
-    def lex_arg_slow(self, c):
+    def lex_arg_slow(self, c: str) -> Token:
         if c in "'\"":
             parts = [self.lex_arg_quoted(c)]
         else:
@@ -110,8 +124,8 @@ class ShLexer:
         token = "".join(parts)
         return GlobItem(token) if unquoted_glob_char else token
 
-    def lex_arg_quoted(self, delim):
-        parts = []
+    def lex_arg_quoted(self, delim: str) -> str:
+        parts: list[str] = []
         while self.pos != self.end:
             c = self.eat()
             if c == delim:
@@ -144,7 +158,7 @@ class ShLexer:
                 parts.append(c)
         raise ShParseError("missing quote character in %r" % self.data)
 
-    def lex_arg_checked(self, c):
+    def lex_arg_checked(self, c: str) -> Token:
         pos = self.pos
         res = self.lex_arg_fast(c)
         end = self.pos
@@ -158,10 +172,10 @@ class ShLexer:
                 raise ValueError("Fast path failure: %r != %r" % (self.pos, end))
         return reference
 
-    def lex_arg(self, c):
+    def lex_arg(self, c: str) -> Token:
         return self.lex_arg_fast(c) or self.lex_arg_slow(c)
 
-    def lex_one_token(self):
+    def lex_one_token(self) -> Token:
         """
         lex_one_token - Lex a single 'sh' token."""
 
@@ -193,7 +207,7 @@ class ShLexer:
 
         return self.lex_arg(c)
 
-    def lex(self):
+    def lex(self) -> Iterator[Token]:
         while self.pos != self.end:
             if self.look().isspace():
                 self.eat()
@@ -205,31 +219,33 @@ class ShLexer:
 
 
 class ShParser:
-    def __init__(self, data, win32Escapes=False, pipefail=False):
+    def __init__(
+        self, data: str, win32Escapes: bool = False, pipefail: bool = False
+    ) -> None:
         self.data = data
         self.pipefail = pipefail
-        self.tokens = ShLexer(data, win32Escapes=win32Escapes).lex()
+        self.tokens: Iterator[Token] = ShLexer(data, win32Escapes=win32Escapes).lex()
 
-    def lex(self):
+    def lex(self) -> Token | None:
         for item in self.tokens:
             return item
         return None
 
-    def look(self):
+    def look(self) -> Token | None:
         token = self.lex()
         if token is not None:
             self.tokens = itertools.chain([token], self.tokens)
         return token
 
-    def parse_command(self):
+    def parse_command(self) -> Command:
         tok = self.lex()
         if not tok:
             raise ShParseError("empty command!")
         if isinstance(tok, tuple):
             raise ShParseError("syntax error near unexpected token %r" % tok[0])
 
-        args = [tok]
-        redirects = []
+        args: list[Arg] = [tok]
+        redirects: list[Redirect] = []
         while 1:
             tok = self.look()
 
@@ -239,7 +255,9 @@ class ShParser:
 
             # If this is an argument, just add it to the current command.
             if isinstance(tok, (str, GlobItem)):
-                args.append(self.lex())
+                arg = self.lex()
+                assert isinstance(arg, (str, GlobItem))
+                args.append(arg)
                 continue
 
             # Otherwise see if it is a terminator.
@@ -249,6 +267,7 @@ class ShParser:
 
             # Otherwise it must be a redirection.
             op = self.lex()
+            assert isinstance(op, tuple)
             arg = self.lex()
             if not arg or isinstance(arg, tuple):
                 raise ShParseError("syntax error near token %r" % op[0])
@@ -256,7 +275,7 @@ class ShParser:
 
         return Command(args, redirects)
 
-    def parse_pipeline(self):
+    def parse_pipeline(self) -> Pipeline:
         negate = False
 
         commands = [self.parse_command()]
@@ -265,8 +284,8 @@ class ShParser:
             commands.append(self.parse_command())
         return Pipeline(commands, negate, self.pipefail)
 
-    def parse(self):
-        lhs = self.parse_pipeline()
+    def parse(self) -> ShellCommand:
+        lhs: ShellCommand = self.parse_pipeline()
 
         while self.look():
             operator = self.lex()
