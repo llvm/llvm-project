@@ -588,22 +588,22 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
   for (ExplodedNodeSet::iterator I = dstPreVisit.begin(), E = dstPreVisit.end();
        I!=E; ++I) {
     ExplodedNode *N = *I;
-    ProgramStateRef state = N->getState();
+    ProgramStateRef State = N->getState();
     const StackFrame *SF = N->getStackFrame();
 
     // Decls without InitExpr are not initialized explicitly.
     if (const Expr *InitEx = VD->getInit()) {
 
-      // Note in the state that the initialization has occurred.
+      // Note in the State that the initialization has occurred.
       ExplodedNode *UpdatedN = N;
-      SVal InitVal = state->getSVal(InitEx, SF);
+      SVal InitVal = State->getSVal(InitEx, SF);
 
       assert(DS->isSingleDecl());
-      if (getObjectUnderConstruction(state, DS, SF)) {
-        state = finishObjectConstruction(state, DS, SF);
+      if (getObjectUnderConstruction(State, DS, SF)) {
+        State = finishObjectConstruction(State, DS, SF);
         // We constructed the object directly in the variable.
         // No need to bind anything.
-        dstEvaluated.insert(Engine.makePostStmtNode(DS, state, UpdatedN));
+        dstEvaluated.insert(Engine.makePostStmtNode(DS, State, UpdatedN));
       } else {
         // Recover some path-sensitivity if a scalar value evaluated to
         // UnknownVal.
@@ -618,12 +618,12 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
               getNumVisitedCurrent());
         }
 
-        evalBind(dstEvaluated, DS, UpdatedN, state->getLValue(VD, SF), InitVal,
+        evalBind(dstEvaluated, DS, UpdatedN, State->getLValue(VD, SF), InitVal,
                  true);
       }
     }
     else {
-      dstEvaluated.insert(Engine.makePostStmtNode(DS, state, N));
+      dstEvaluated.insert(Engine.makePostStmtNode(DS, State, N));
     }
   }
 
