@@ -40,9 +40,8 @@
 
 /** Creates a std::basic_format_context as-if the formatting function takes no locale. */
 template <class OutIt, class CharT>
-TEST_CONSTEXPR_CXX26 std::basic_format_context<OutIt, CharT> test_format_context_create(
-    OutIt out_it,
-    std::basic_format_args<std::basic_format_context<OutIt, CharT>> args) {
+TEST_CONSTEXPR_CXX26 std::basic_format_context<OutIt, CharT>
+test_format_context_create(OutIt out_it, std::basic_format_args<std::basic_format_context<OutIt, CharT>> args) {
   return std::__format_context_create(std::move(out_it), args);
 }
 
@@ -50,9 +49,7 @@ TEST_CONSTEXPR_CXX26 std::basic_format_context<OutIt, CharT> test_format_context
 /** Creates a std::basic_format_context as-if the formatting function takes locale. */
 template <class OutIt, class CharT>
 TEST_CONSTEXPR_CXX26 std::basic_format_context<OutIt, CharT> test_format_context_create(
-    OutIt out_it,
-    std::basic_format_args<std::basic_format_context<OutIt, CharT>> args,
-    std::locale loc) {
+    OutIt out_it, std::basic_format_args<std::basic_format_context<OutIt, CharT>> args, std::locale loc) {
   return std::__format_context_create(std::move(out_it), args, std::move(loc));
 }
 #  endif // TEST_HAS_NO_LOCALIZATION
