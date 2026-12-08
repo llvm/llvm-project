@@ -4338,28 +4338,6 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     if (isSingleScalar())
       return ScalarCost;
 
-    // If any of the operands is from a different replicate region and has its
-    // cost skipped, it may have been forced to scalar. Fall back to legacy cost
-    // model to avoid cost mis-match.
-    if (!Ctx.Opts.force_vplan_cost_model) {
-      switch (UI->getOpcode()) {
-      case Instruction::SDiv:
-      case Instruction::UDiv:
-      case Instruction::SRem:
-      case Instruction::URem:
-        if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
-              auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
-              if (!PredR)
-                return false;
-              return Ctx.skipCostComputation(
-                  dyn_cast_or_null<Instruction>(
-                      PredR->getOperand(0)->getUnderlyingValue()),
-                  VF.isVector());
-            }))
-          return Ctx.getLegacyCost(UI, VF);
-      }
-    }
-
     Type *ResTy = this->getScalarType();
     if (!ResTy->isVoidTy() && vputils::onlyScalarValuesUsed(this))
       ResTy = Type::getVoidTy(ResTy->getContext());
