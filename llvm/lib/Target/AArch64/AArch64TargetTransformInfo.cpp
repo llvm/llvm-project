@@ -5012,13 +5012,31 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return Idx == 0 || (RegWidth != 0 && (Idx * EltSz) % RegWidth == 0);
     };
 
-    // Check if this ExtractElement will extract from lane 0.
-    auto IsLaneZeroExtract = [&](const ExtractElementInst *EE) {
+    // Check if this is an ExtractElement that's suitable for being merged into
+    // an fmul.
+    auto CanExtractLane = [&](const Value *V) {
+      // We must have an extract
+      const auto *EE = dyn_cast<ExtractElementInst>(V);
+      if (!EE)
+        return false;
+      // Only extracts from fixed vectors are suitable
+      if (!isa<FixedVectorType>(EE->getVectorOperand()->getType()))
+        return false;
+      // The extract index must be a constant that fits in an i64
       const auto *IdxOp = dyn_cast<ConstantInt>(EE->getIndexOperand());
-      // Index operand must be a constant that fits in an i64
       if (!IdxOp || !IdxOp->getValue().isIntN(64))
         return false;
-      return IsExtractLaneEquivalentToZero(
+      return true;
+    };
+
+    // Check if this is a suitable ExtractElement that extracts from a nonzero
+    // lane.
+    auto IsNonLaneZeroExtract = [&](const Value *V) {
+      if (!CanExtractLane(V))
+        return false;
+      const auto *EE = cast<ExtractElementInst>(V);
+      const auto *IdxOp = cast<ConstantInt>(EE->getIndexOperand());
+      return !IsExtractLaneEquivalentToZero(
           IdxOp->getValue().getZExtValue(),
           EE->getType()->getScalarSizeInBits());
     };
@@ -5061,35 +5079,38 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
         // We need an extract if both operands are the Scalar
         if (Op0 == Scalar && Op1 == Scalar)
           return false;
-        // If the other operand is an extract with nonzero lane then we'll
-        // need an extract.
-        const auto *OtherEE =
-            dyn_cast<ExtractElementInst>(Op0 == Scalar ? Op1 : Op0);
-        if (OtherEE && !IsLaneZeroExtract(OtherEE))
+        // If the other operand is an extract with nonzero lane then it will
+        // currently be costed as free, and adding another extract would cause
+        // one of the two to have a cost.
+        if (IsNonLaneZeroExtract(Op0 == Scalar ? Op1 : Op0))
           return false;
       }
       assert(HasScalarUser && "Scalar missing from ScalarUserAndIdx");
-    } else {
-      const auto *EE = cast<ExtractElementInst>(I);
+      // If we've reached this point then every user of Scalar in
+      // ScalarUserAndIdx is a suitable fmul.
+      return true;
+    }
 
-      const auto *IdxOp = dyn_cast<ConstantInt>(EE->getIndexOperand());
-      if (!IdxOp)
+    // I needs to be an extract that can be merged into an FMul
+    if (!CanExtractLane(I))
+      return false;
+
+    return !I->users().empty() && all_of(I->users(), [&](const User *U) {
+      // Every user of this extract must be a suitable FMul
+      if (!IsUserFMulScalarTy(U))
         return false;
 
-      return !EE->users().empty() && all_of(EE->users(), [&](const User *U) {
-        // Every user of this extract must be a suitable FMul
-        if (!IsUserFMulScalarTy(U))
-          return false;
+      // The second operand of a mul can extract from a lane. So if I is used
+      // in the second operand only then the extract is free.
+      const auto *BO = cast<BinaryOperator>(U);
+      if (BO->getOperand(0) != I && BO->getOperand(1) == I)
+        return true;
 
-        // If the other operand of this mul is an extractelement then it must
-        // be an extract from a lane equivalent to 0.
-        const auto *BO = cast<BinaryOperator>(U);
-        const auto *OtherEE = dyn_cast<ExtractElementInst>(
-            BO->getOperand(0) == EE ? BO->getOperand(1) : BO->getOperand(0));
-        return !OtherEE || IsLaneZeroExtract(OtherEE);
-      });
-    }
-    return true;
+      // If this is the first operand then we can eliminate the extract by
+      // swapping the operands. This will only happen if the second operand
+      // isn't also a nonzero extract.
+      return !IsNonLaneZeroExtract(BO->getOperand(1));
+    });
   };
 
   if (Opcode == Instruction::ExtractElement && (I || Scalar) &&
