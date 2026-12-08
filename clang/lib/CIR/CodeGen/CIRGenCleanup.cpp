@@ -932,7 +932,7 @@ void CIRGenFunction::popCleanupBlock(bool forDeactivation) {
   // pass handles lowering the structured cleanup scope.
   ehStack.popCleanup();
   bool emitInTerminateScope = !requiresNormalCleanup && requiresEHCleanup &&
-                         !getEHPersonality(*this).isMSVCPersonality();
+                              !getEHPersonality(*this).isMSVCPersonality();
   if (emitInTerminateScope)
     ehStack.pushTerminate();
   emitCleanup(*this, cleanupScope, cleanup.getCleanup(), cleanup.getFlags(),

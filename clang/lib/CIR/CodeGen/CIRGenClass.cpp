@@ -1028,9 +1028,9 @@ void CIRGenFunction::emitCXXAggrConstructorCall(
   // (signalled by a valid endOfInit), our loop body will keep that cleanup's
   // upper bound up to date, so we don't need a separate per-element
   // partial-destruction region on the cir::ArrayCtor op.
-  bool needsPartialArrayCleanup =
-      shouldEmitEHCleanup() && !ctor->getParent()->hasTrivialDestructor() &&
-      !endOfInit.isValid();
+  bool needsPartialArrayCleanup = shouldEmitEHCleanup() &&
+                                  !ctor->getParent()->hasTrivialDestructor() &&
+                                  !endOfInit.isValid();
 
   auto emitCtorBody = [&](mlir::OpBuilder &b, mlir::Location l) {
     mlir::BlockArgument arg =
