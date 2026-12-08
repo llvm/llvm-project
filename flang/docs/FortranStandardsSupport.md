@@ -32,7 +32,19 @@ were introduced in F2023 and are not present in F2018.  These warnings are on
 by default and there are other ways to disable them other than using
 `-std=f2018`.  (Namely, `-Wno-system-clock-strict` will disable the only the
 warnings for violations of the `SYSTEM_CLOCK` argument restrictions.)
+Note: While the `-std=` flag accepts `f2018`, `f2023`, and `f2028` as
+arguments, these standard flags are not strict, and do not disable any
+features.  These standard flags will, on a best-effort basis, issue warnings
+when features not in the specified standard are used.
 
+For example, `-std=f2018` will
+disable warnings about `SYSTEM_CLOCK` argument restrictions. These restrictions
+were introduced in F2023 and are not present in F2018.  
+
+Note that these warnings can be disabled in other ways, i.e. without resorting
+to the `-std=` option. For example, `-Wno-system-clock-strict` can be used to
+disable only the warnings for violations of the `SYSTEM_CLOCK` argument
+restrictions described above.
 ## Fortran 2023
 See [document](F202X.md) for a brief discussion about the new features in Fortran 2023. The following table summarizes the
 status of all important Fortran 2023 features. The table entries are based on the document [The new features in Fortran 2023](https://wg5-fortran.org/N2201-N2250/N2212.pdf).

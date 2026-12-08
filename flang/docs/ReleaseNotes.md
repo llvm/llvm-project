@@ -245,15 +245,16 @@ page](https://llvm.org/releases/).
     explicit interface.  A CALL to an external subroutine with either name is
     unaffected.
 
-- Arugments to the `SYSTEM_CLOCK` intrinsic function have two new restrictions
+- Arguments to the `SYSTEM_CLOCK` intrinsic function have two new restrictions
   matching F2023 16.9.202:
   - All integer arguments must have a kind parameter no smaller than that of the
     default integer (F2023 16.9.202 p3).
   - In a single `SYSTEM_CLOCK` call, all integer arguments must have the same
     kind (F2023 16.9.202 p4).
-  By default, violoations of the above restrictions will issue warnings but
+  By default, violations of the above restrictions will issue warnings but
   otherwise the code will be accepted. `-Werror` will, of course, cause these
   warnings to become errors.  `-w`, `-std=f2018`, and `-Wno-system-clock-strict`
+  warnings to become errors.  Any of `-w`, `-std=f2018`, or `-Wno-system-clock-strict`
   will disable these warnings.
 
 ## Build System Changes
