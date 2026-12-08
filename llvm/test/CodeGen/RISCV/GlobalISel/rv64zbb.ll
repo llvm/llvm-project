@@ -1203,8 +1203,7 @@ define i32 @zext_i16_i32(i1 %z, ptr %x, i32 %y) {
 ; RV64ZBB-NEXT:    mv a0, a2
 ; RV64ZBB-NEXT:    ret
 ; RV64ZBB-NEXT:  .LBB35_2:
-; RV64ZBB-NEXT:    lh a0, 0(a1)
-; RV64ZBB-NEXT:    zext.h a0, a0
+; RV64ZBB-NEXT:    lhu a0, 0(a1)
 ; RV64ZBB-NEXT:    ret
   %w = load i16, ptr %x
   %a = freeze i16 %w
@@ -1237,7 +1236,6 @@ define i32 @sext_i16_i32(i1 %z, ptr %x, i32 %y) {
 ; RV64ZBB-NEXT:    ret
 ; RV64ZBB-NEXT:  .LBB36_2:
 ; RV64ZBB-NEXT:    lh a0, 0(a1)
-; RV64ZBB-NEXT:    sext.h a0, a0
 ; RV64ZBB-NEXT:    ret
   %w = load i16, ptr %x
   %a = freeze i16 %w

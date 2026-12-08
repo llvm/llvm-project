@@ -171,6 +171,25 @@ void llvm::DeleteDeadBlocks(ArrayRef <BasicBlock *> BBs, DomTreeUpdater *DTU,
       BB->eraseFromParent();
 }
 
+SmallVector<bool> llvm::computeReachableBlocks(const BasicBlock &Entry) {
+  SmallVector<bool> Reachable(Entry.getParent()->getMaxBlockNumber());
+  Reachable[Entry.getNumber()] = true;
+
+  SmallVector<const BasicBlock *, 16> Worklist = {&Entry};
+
+  while (!Worklist.empty()) {
+    const BasicBlock *BB = Worklist.pop_back_val();
+    for (const BasicBlock *Succ : successors(BB)) {
+      if (!Reachable[Succ->getNumber()]) {
+        Reachable[Succ->getNumber()] = true;
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  return Reachable;
+}
+
 bool llvm::EliminateUnreachableBlocks(Function &F, DomTreeUpdater *DTU,
                                       bool KeepOneInputPHIs) {
   df_iterator_default_set<BasicBlock*> Reachable;
@@ -1734,7 +1753,6 @@ void llvm::SplitBlockAndInsertForEachLane(
     std::function<void(IRBuilderBase &, Value *)> Func) {
 
   IRBuilder<> IRB(InsertBefore);
-  IRB.disableGEPCanonicalization();
   Type *Ty = EVL->getType();
 
   if (!isa<ConstantInt>(EVL)) {

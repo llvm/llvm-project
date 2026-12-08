@@ -606,6 +606,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     if (DemandedFromOps.isSubsetOf(LHSKnown.Zero))
       return I->getOperand(1);
 
+    // (add X, -1) --> X if bit 0 isn't demanded and X is known odd
+    if (!DemandedMask[0] && match(I->getOperand(1), m_AllOnes()) &&
+        LHSKnown.One[0])
+      return I->getOperand(0);
+
     // (add X, C) --> (xor X, C) IFF C is equal to the top bit of the DemandMask
     {
       const APInt *C;
@@ -1133,6 +1138,22 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         KnownBitsComputed = true;
         break;
       }
+      case Intrinsic::scmp: {
+        // scmp(X, 0) and X share the same sign bit (or sext X if the result is
+        // wider).
+        Value *X = II->getArgOperand(0);
+        if (!DemandedMask.isSignMask() ||
+            !match(II->getArgOperand(1), m_Zero()))
+          break;
+        if (II->getType() == X->getType())
+          return X;
+        if (BitWidth > X->getType()->getScalarSizeInBits()) {
+          auto *SExt = new SExtInst(X, VTy);
+          SExt->takeName(I);
+          return InsertNewInstWith(SExt, I->getIterator());
+        }
+        break;
+      }
       case Intrinsic::umax: {
         // UMax(A, C) == A if ...
         // The lowest non-zero bit of DemandMask is higher than the highest
@@ -1587,8 +1608,8 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
   if (!I) return nullptr;        // Only analyze instructions.
 
   bool MadeChange = false;
-  auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum,
-                              APInt Demanded, APInt &Undef) {
+  auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum, APInt Demanded,
+                              APInt &Undef) {
     auto *II = dyn_cast<IntrinsicInst>(Inst);
     Value *Op = II ? II->getArgOperand(OpNum) : Inst->getOperand(OpNum);
     if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
@@ -2013,6 +2034,11 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
           simplifyAndSetOp(II, OpNo, DemandedElts, OpPoisonElts);
           PoisonEltsAcc |= OpPoisonElts;
         }
+        // Changes may introduce poison for undemanded lanes, conservatively
+        // assume this happens and drop attributes that would turn poison
+        // into UB.
+        if (MadeChange)
+          II->dropUBImplyingAttrsAndMetadata();
         // A result lane is poison if any operand lane is poison, but only for
         // intrinsics that are known to propagate poison elementwise.
         if (intrinsicPropagatesPoison(IID))

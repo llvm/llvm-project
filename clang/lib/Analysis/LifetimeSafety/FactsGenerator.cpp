@@ -506,13 +506,24 @@ void FactsGenerator::handleAssignment(const Expr *TargetExpr,
   }
   // Kill the old loans of the destination origin and flow the new loans
   // from the source origin.
-  flow(LHSList->peelOuterOrigin(), RHSList, /*Kill=*/true);
+  OriginList *Dst = LHSList->peelOuterOrigin();
+  if (Dst->getLength() == RHSList->getLength())
+    flow(Dst, RHSList, /*Kill=*/true);
+  else
+    // A user-defined operator= may take another type, e.g. a GSL pointer
+    // assigned from `int **`. Like construction from a raw pointer, flow only
+    // the outermost origin.
+    CurrentBlockFacts.push_back(FactMgr.createFact<OriginFlowFact>(
+        Dst->getOuterOriginID(), RHSList->getOuterOriginID(), /*Kill=*/true));
 
-  // In C, assignment expressions are not GLValues, so the assignment result has
-  // the assigned value origins, not the LHS storage origin.
-  if (IsCMode)
-    LHSList = LHSList->peelOuterOrigin();
-  flow(getOriginsList(*TargetExpr), LHSList, /*Kill=*/true);
+  // A prvalue result (any assignment in C, or an operator= returning by value)
+  // has the assigned value origins, not the LHS storage origin. An operator=
+  // returning an unrelated type gets no origins from the LHS.
+  if (!TargetExpr->isGLValue())
+    LHSList = Dst;
+  if (OriginList *Result = getOriginsList(*TargetExpr);
+      Result && Result->getLength() == LHSList->getLength())
+    flow(Result, LHSList, /*Kill=*/true);
 }
 
 void FactsGenerator::handlePointerArithmetic(const BinaryOperator *BO) {

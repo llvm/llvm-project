@@ -744,6 +744,14 @@ def gi_SplatPat_simm5 : GIComplexOperandMatcher<s32, "selectVSplatSimm5">,
                         GIComplexPatternEquiv<SplatPat_simm5>;
 def gi_SplatPat : GIComplexOperandMatcher<s32, "selectVSplat">,
                   GIComplexPatternEquiv<SplatPat>;
+def gi_SplatPat_uimm5 : GIComplexOperandMatcher<s32, "selectVSplatUimmBits<5>">,
+                        GIComplexPatternEquiv<SplatPat_uimm5>;
+def gi_SplatPat_simm5_plus1
+    : GIComplexOperandMatcher<s32, "selectVSplatSimm5Plus1">,
+      GIComplexPatternEquiv<SplatPat_simm5_plus1>;
+def gi_SplatPat_simm5_plus1_nonzero
+    : GIComplexOperandMatcher<s32, "selectVSplatSimm5Plus1NonZero">,
+      GIComplexPatternEquiv<SplatPat_simm5_plus1_nonzero>;
 
 // Selects extends or truncates of splats where we only care about the lowest 8
 // bits of each element.

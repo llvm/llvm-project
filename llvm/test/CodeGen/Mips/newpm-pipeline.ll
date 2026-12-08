@@ -69,6 +69,7 @@
 ; MIPS-NEXT:     machine-scheduler
 ; MIPS-NEXT:     greedy<all>
 ; MIPS-NEXT:     virt-reg-rewriter
+; MIPS-NEXT:     regalloc-scoring
 ; MIPS-NEXT:     stack-slot-coloring
 ; MIPS-NEXT:     machine-cp
 ; MIPS-NEXT:     machinelicm
@@ -168,6 +169,7 @@
 ; MIPS-OS16-NEXT:     machine-scheduler
 ; MIPS-OS16-NEXT:     greedy<all>
 ; MIPS-OS16-NEXT:     virt-reg-rewriter
+; MIPS-OS16-NEXT:     regalloc-scoring
 ; MIPS-OS16-NEXT:     stack-slot-coloring
 ; MIPS-OS16-NEXT:     machine-cp
 ; MIPS-OS16-NEXT:     machinelicm
@@ -266,6 +268,7 @@
 ; MIPS-MFIX4300-NEXT:     machine-scheduler
 ; MIPS-MFIX4300-NEXT:     greedy<all>
 ; MIPS-MFIX4300-NEXT:     virt-reg-rewriter
+; MIPS-MFIX4300-NEXT:     regalloc-scoring
 ; MIPS-MFIX4300-NEXT:     stack-slot-coloring
 ; MIPS-MFIX4300-NEXT:     machine-cp
 ; MIPS-MFIX4300-NEXT:     machinelicm

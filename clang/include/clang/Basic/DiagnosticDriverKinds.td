@@ -506,6 +506,11 @@ def warn_drv_preprocessed_input_file_unused : Warning<
 def warn_drv_unused_argument : Warning<
   "argument unused during compilation: '%0'">,
   InGroup<UnusedCommandLineArgument>;
+def warn_drv_xarch_intel_gpu : Warning<
+  "'-Xarch_%0' has no effect: device code for '%0' is compiled as part of "
+  "IGCA target '%1'; use '-Xarch_%1', which applies to every GPU of that "
+  "target">,
+  InGroup<UnusedCommandLineArgument>;
 def warn_drv_unused_x : Warning<
   "'-x %0' after last input file has no effect">,
   InGroup<UnusedCommandLineArgument>;
@@ -997,11 +1002,6 @@ def warn_drv_openacc_without_cir
     : Warning<"OpenACC directives will result in no runtime behavior; use "
               "-fclangir to enable runtime effect">,
       InGroup<SourceUsesOpenACC>;
-
-def warn_drv_gcc_install_dir_libstdcxx : Warning<
-    "future releases of the clang compiler will prefer GCC installations "
-    "containing libstdc++ include directories; '%0' would be chosen over '%1'">,
-    InGroup<DiagGroup<"gcc-install-dir-libstdcxx">>;
 
 def err_drv_reflection_requires_cxx26 : Error<
   "option '%0' is only supported when compiling in C++26 mode">;

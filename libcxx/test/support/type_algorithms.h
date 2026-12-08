@@ -177,6 +177,11 @@ using bit_ints_8_16_32_64 =
               unsigned _BitInt(64)>;
 #endif
 
+// TODO: Consider renaming integer_types to nonbool_integer_types (or something similar).
+// N5054 [basic.fundamental]/11:
+// "The character types, bool, the signed and unsigned integer types, and cv-qualified versions
+// ([basic.type.qualifier]) thereof, are collectively termed integral types.
+// A synonym for integral type is integer type."
 using integer_types = concatenate_t<character_types, signed_integer_types, unsigned_integer_types>;
 
 using integral_types = concatenate_t<integer_types, type_list<bool> >;
@@ -185,58 +190,10 @@ using floating_point_types = type_list<float, double, long double>;
 
 using arithmetic_types = concatenate_t<integral_types, floating_point_types>;
 
-#if TEST_HAS_BITINT
-template <std::size_t N, bool B = (N <= __BITINT_MAXWIDTH__)>
-struct get_bit_int {
-  using both_types    = type_list<>;
-  using signed_type   = type_list<>;
-  using unsigned_type = type_list<>;
-};
-
-template <std::size_t N>
-struct get_bit_int<N, true> {
-  using both_types    = type_list<_BitInt(N), unsigned _BitInt(N)>;
-  using signed_type   = type_list<_BitInt(N)>;
-  using unsigned_type = type_list<unsigned _BitInt(N)>;
-};
-
-template <std::size_t... Ns>
-struct bit_sints_of_widths {
-  using type = concatenate_t<typename get_bit_int<Ns>::signed_type...>;
-};
-
-template <std::size_t... Ns>
-struct bit_uints_of_widths {
-  using type = concatenate_t<typename get_bit_int<Ns>::unsigned_type...>;
-};
-
-template <std::size_t... Ns>
-struct bit_ints_of_widths {
-  using type = concatenate_t<typename get_bit_int<Ns>::both_types...>;
-};
-#else
-template <std::size_t...>
-struct bit_uints_of_widths {
-  using type = type_list<>;
-};
-template <std::size_t...>
-struct bit_sints_of_widths {
-  using type = type_list<>;
-};
-template <std::size_t...>
-struct bit_ints_of_widths {
-  using type = type_list<>;
-};
-#endif // TEST_HAS_BITINT
-
-template <std::size_t... Ns>
-using bit_uints_of_widths_t = typename bit_uints_of_widths<Ns...>::type;
-
-template <std::size_t... Ns>
-using bit_sints_of_widths_t = typename bit_sints_of_widths<Ns...>::type;
-
-template <std::size_t... Ns>
-using bit_ints_of_widths_t = typename bit_ints_of_widths<Ns...>::type;
+// N5054 [charconv.syn]/1:
+// "When a function is specified with a type placeholder of integer-type, the implementation
+// provides overloads for char and all signed and unsigned integer types in lieu of integer-type."
+using charconv_integer_types = concatenate_t<type_list<char>, signed_integer_types, unsigned_integer_types>;
 
 template <class T>
 using cv_qualified_versions = type_list<T, const T, volatile T, const volatile T>;

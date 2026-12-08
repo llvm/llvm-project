@@ -5822,7 +5822,8 @@ void RewriteInstance::updateELFSymbolTable(
         }
       }
     }
-    if (Function.hasConstantIsland()) {
+    // Non-emitted functions keep their input markers.
+    if (Function.hasConstantIsland() && Function.isEmitted()) {
       uint64_t DataMark = Function.getOutputDataAddress();
       uint64_t CISize = getConstantIslandSize(Function);
       uint64_t CodeMark = DataMark + CISize;
@@ -5838,7 +5839,8 @@ void RewriteInstance::updateELFSymbolTable(
       Symbols.emplace_back(DataMarkSym);
       Symbols.emplace_back(CodeMarkSym);
     }
-    if (Function.hasConstantIsland() && Function.isSplit()) {
+    if (Function.hasConstantIsland() && Function.isEmitted() &&
+        Function.isSplit()) {
       uint64_t DataMark = Function.getOutputColdDataAddress();
       uint64_t CISize = getConstantIslandSize(Function);
       uint64_t CodeMark = DataMark + CISize;
@@ -6054,14 +6056,14 @@ void RewriteInstance::updateELFSymbolTable(
             NewSymbol.st_shndx = getNewSectionIndex(Symbol.st_shndx);
         }
 
-        // Drop AArch64/RISC-V marker symbols ($d, $x) inside functions —
-        // BOLT generates its own via addExtraSymbols.
-        if (IsMarkerSymbol() &&
-            BC->getBinaryFunctionContainingAddress(Symbol.st_value,
-                                                   /*CheckPastEnd=*/false,
-                                                   /*UseMaxSize=*/true)) {
-          assert(!IsDynSym && "cannot delete symbol");
-          continue;
+        // Emitted functions get new markers from addExtraSymbols.
+        if (IsMarkerSymbol()) {
+          const BinaryFunction *BF = BC->getBinaryFunctionContainingAddress(
+              Symbol.st_value, /*CheckPastEnd=*/false, /*UseMaxSize=*/true);
+          if (BF && BF->isEmitted()) {
+            assert(!IsDynSym && "cannot delete symbol");
+            continue;
+          }
         }
       }
     }

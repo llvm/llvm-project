@@ -149,3 +149,103 @@ define <vscale x 4 x i1> @icmp_eq_imm_100(<vscale x 4 x i32> %x) {
   %r = icmp eq <vscale x 4 x i32> %x, splat (i32 100)
   ret <vscale x 4 x i1> %r
 }
+
+define <vscale x 4 x i32> @shl_imm_3(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: shl_imm_3:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsll.vi v8, v8, 3
+; CHECK-NEXT:    ret
+  %r = shl <vscale x 4 x i32> %x, splat (i32 3)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @lshr_imm_31(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: lshr_imm_31:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsrl.vi v8, v8, 31
+; CHECK-NEXT:    ret
+  %r = lshr <vscale x 4 x i32> %x, splat (i32 31)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @ashr_imm_7(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: ashr_imm_7:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsra.vi v8, v8, 7
+; CHECK-NEXT:    ret
+  %r = ashr <vscale x 4 x i32> %x, splat (i32 7)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 8 x i8> @shl_imm_nxv8i8_7(<vscale x 8 x i8> %x) {
+; CHECK-LABEL: shl_imm_nxv8i8_7:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vsll.vi v8, v8, 7
+; CHECK-NEXT:    ret
+  %r = shl <vscale x 8 x i8> %x, splat (i8 7)
+  ret <vscale x 8 x i8> %r
+}
+
+define <vscale x 4 x i1> @icmp_slt_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_slt_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsle.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp slt <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_slt_imm_16(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_slt_imm_16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsle.vi v0, v8, 15
+; CHECK-NEXT:    ret
+  %r = icmp slt <vscale x 4 x i32> %x, splat (i32 16)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_sge_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_sge_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsgt.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp sge <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_ult_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_ult_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsleu.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp ult <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_uge_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_uge_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsgtu.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp uge <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_sgt_imm_5_swapped(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_sgt_imm_5_swapped:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsle.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp sgt <vscale x 4 x i32> splat (i32 5), %x
+  ret <vscale x 4 x i1> %r
+}
