@@ -198,7 +198,7 @@ define void @unreachable_exit_with_coro_end(ptr noalias %ptr, i1 %cond) presplit
 ; CHECK-LABEL: @unreachable_exit_with_coro_end(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id.async(i32 16, i32 16, i32 1, ptr null)
-; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin(token [[ID]], ptr null)
+; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin.p0(token [[ID]], ptr null)
 ; CHECK-NEXT:    store i8 0, ptr [[PTR:%.*]], align 1
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
