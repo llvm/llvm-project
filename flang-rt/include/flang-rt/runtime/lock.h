@@ -34,10 +34,11 @@ namespace Fortran::runtime {
 
 class Lock {
 public:
-  // LockType: for "Lock"s that are declared with the "static" attribute,
-  // define their type to be of Lock::IsGlobal, where ~Lock() will act as
-  // a noop.
-  enum LockType { IsLocal, IsGlobal };
+  // Lock::LifeTime
+  // for "Lock"s that are declared with the "static" attribute,
+  // define their type to be of Lock::LifeTime::Permanent, where ~Lock() will
+  // act as a noop, thus not changing the state of the Lock.
+  enum LifeTime { Temporary, Permanent };
 
 #if RT_USE_PSEUDO_LOCK
   // No lock implementation, e.g. for using together
@@ -45,6 +46,7 @@ public:
   // The users of Lock class may use it under
   // USE_PTHREADS and otherwise, so it has to provide
   // all the interfaces.
+  RT_API_ATTRS void Lock(LifeTime) {}
   RT_API_ATTRS void Take() {}
   RT_API_ATTRS bool Try() { return true; }
   RT_API_ATTRS void Drop() {}
@@ -52,13 +54,13 @@ public:
 #elif USE_PTHREADS
 
   // "Lock"s defined with the "static" attribute should initialize the
-  // variables with LockType IsGlobal.
-  Lock(LockType lockType = IsLocal) {
-    lockType_ = lockType;
+  // variables with LifeTime::Permanent.
+  Lock(LifeTime lifeTime = Temporary) {
+    lifeTime_ = lifeTime;
     pthread_mutex_init(&mutex_, nullptr);
   }
   ~Lock() {
-    if (lockType_ == IsLocal) {
+    if (lifeTime_ == Temporary) {
       // Only destroy "Lock"s that are not declared with the "static" attribute.
       pthread_mutex_destroy(&mutex_);
     }
@@ -89,12 +91,20 @@ public:
     pthread_mutex_unlock(&mutex_);
   }
 #elif defined(_WIN32)
-  Lock() { InitializeCriticalSection(&cs_); }
-  ~Lock() { DeleteCriticalSection(&cs_); }
+  Lock(LifeTime lifeTime = Temporary) {
+    lockTime_ = lifeTime;
+    InitializeCriticalSection(&cs_);
+  }
+  ~Lock() {
+    if (lifeTime_ == Temporary) {
+      DeleteCriticalSection(&cs_);
+    }
+  }
   void Take() { EnterCriticalSection(&cs_); }
   bool Try() { return TryEnterCriticalSection(&cs_); }
   void Drop() { LeaveCriticalSection(&cs_); }
 #else
+  void Lock(LifeTime) {}
   void Take() { mutex_.lock(); }
   bool Try() { return mutex_.try_lock(); }
   void Drop() { mutex_.unlock(); }
@@ -111,7 +121,7 @@ private:
 #if RT_USE_PSEUDO_FILE_UNIT
   // No state.
 #elif USE_PTHREADS
-  LockType lockType_{IsLocal};
+  LifeTime lifeTime_{Temporary};
   pthread_mutex_t mutex_{};
   volatile bool isBusy_{false};
   volatile pthread_t holder_;
