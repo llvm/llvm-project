@@ -26,7 +26,8 @@ contains
   end function
 end module
 
-! The STAT= write must be visible to the second assignment: no fusion.
+! The STAT= write must be done for all indices (saved in run 1) before
+! either assignment is evaluated.
 subroutine next_stat_then_read(a, n, st, r)
   use forall_writes_m
   type(color) :: a(3), n(3)
