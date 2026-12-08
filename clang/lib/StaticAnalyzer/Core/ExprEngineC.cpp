@@ -563,7 +563,9 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     // Ignore parentheses and implict casts.
     if (const auto *DR = dyn_cast<DeclRefExpr>(EI->IgnoreParenImpCasts())) {
       if (VD == DR->getDecl() && !VD->getType()->isReferenceType()) {
-        Dst.insert(Pred);
+        ExplodedNodeSet DstPre;
+        getCheckerManager().runCheckersForPreStmt(DstPre, Pred, DS, *this);
+        getCheckerManager().runCheckersForPostStmt(Dst, DstPre, DS, *this);
         return;
       }
     }
