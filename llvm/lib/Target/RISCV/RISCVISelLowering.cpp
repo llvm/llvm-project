@@ -3698,8 +3698,8 @@ static SDValue lowerINT_TO_FP(SDValue Op, SelectionDAG &DAG,
     // Going through f64 relies on the custom lowering of f64 -> bf16.
     bool HasF64ToBF16 =
         DAG.getTargetLoweringInfo().isOperationCustom(ISD::FP_ROUND, MVT::bf16);
-    MVT InterimVT = HasF64ToBF16 && isIntToBF16ExactViaF64(Op, DAG) ? MVT::f64
-                                                                    : MVT::f32;
+    MVT InterimVT =
+        HasF64ToBF16 && isIntToBF16ExactViaF64(Op, DAG) ? MVT::f64 : MVT::f32;
     return DAG.getNode(
         ISD::FP_ROUND, DL, Op.getValueType(),
         DAG.getNode(Op.getOpcode(), DL, InterimVT, Op.getOperand(0)),
