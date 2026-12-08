@@ -585,22 +585,23 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     // We constructed the object directly in the variable.
     // No need to bind anything.
     Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
-  } else {
-    // Recover some path-sensitivity if a scalar value evaluated to
-    // UnknownVal.
-    if (InitVal.isUnknown()) {
-      QualType Ty = InitEx->getType();
-      if (InitEx->isGLValue()) {
-        Ty = getContext().getPointerType(Ty);
-      }
+    return;
+  }
 
-      InitVal = svalBuilder.conjureSymbolVal(
-          /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-          getNumVisitedCurrent());
+  // Recover some path-sensitivity if a scalar value evaluated to
+  // UnknownVal.
+  if (InitVal.isUnknown()) {
+    QualType Ty = InitEx->getType();
+    if (InitEx->isGLValue()) {
+      Ty = getContext().getPointerType(Ty);
     }
 
-    evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
+    InitVal = svalBuilder.conjureSymbolVal(
+        /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
+        getNumVisitedCurrent());
   }
+
+  evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
 }
 
 void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
