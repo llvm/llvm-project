@@ -12,14 +12,13 @@ define void @latch_value_used_in_header_and_exit(i1 %c1, i1 %c2, ptr %p) {
 ; CHECK-NEXT:    [[C2_INV:%.*]] = xor i1 [[C2]], true
 ; CHECK-NEXT:    br label %[[HEADER:.*]]
 ; CHECK:       [[HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[TMP0:%.*]], %[[FLOW:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[FLOW:.*]] ]
 ; CHECK-NEXT:    br i1 [[C1]], label %[[BODY:.*]], label %[[FLOW]]
 ; CHECK:       [[BODY]]:
 ; CHECK-NEXT:    [[I_NEXT:%.*]] = add i32 [[I]], 1
 ; CHECK-NEXT:    br i1 [[C2_INV]], label %[[LATCH:.*]], label %[[FLOW1:.*]]
 ; CHECK:       [[FLOW]]:
-; CHECK-NEXT:    [[TMP0]] = phi i32 [ [[I_NEXT]], %[[FLOW1]] ], [ [[I]], %[[HEADER]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = phi i32 [ [[I_NEXT]], %[[FLOW1]] ], [ [[I]], %[[HEADER]] ]
+; CHECK-NEXT:    [[TMP1]] = phi i32 [ [[I_NEXT]], %[[FLOW1]] ], [ [[I]], %[[HEADER]] ]
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi i1 [ [[TMP3:%.*]], %[[FLOW1]] ], [ true, %[[HEADER]] ]
 ; CHECK-NEXT:    br i1 [[TMP2]], label %[[EXIT:.*]], label %[[HEADER]]
 ; CHECK:       [[LATCH]]:

@@ -354,6 +354,19 @@ public:
   /// predecessors to calculate the available value for each one and fill in
   /// the incoming values for a new PHI.
   void FindAvailableVals(BlockListTy *BlockList) {
+    // Resolve blocks whose predecessors all carry the same value first, going
+    // forward through the CFG so that a block sees its predecessors' final
+    // values. Otherwise FindExistingPHI below may check a block before such a
+    // predecessor is resolved, expect a PHI there, and reject an existing PHI
+    // that uses the value directly.
+    bool Changed;
+    do {
+      Changed = false;
+      for (BBInfo *Info : llvm::reverse(*BlockList))
+        if (Info->DefBB == Info && !Info->AvailableVal && FindSingularVal(Info))
+          Changed = true;
+    } while (Changed);
+
     // Go through the worklist in forward order (i.e., backward through the CFG)
     // and check if existing PHIs can be used.  If not, create empty PHIs where
     // they are needed.

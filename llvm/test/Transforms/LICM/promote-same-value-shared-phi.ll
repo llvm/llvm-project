@@ -27,12 +27,11 @@ define void @promote_two(i32 %v, i32 %w, i1 %c1, i1 %c2, i1 %c3) {
 ; CHECK:       [[OTHER]]:
 ; CHECK-NEXT:    br label %[[X]]
 ; CHECK:       [[X]]:
-; CHECK-NEXT:    [[LQ2:%.*]] = phi i32 [ [[W]], %[[OTHER]] ], [ [[V]], %[[JOIN]] ]
 ; CHECK-NEXT:    [[LP1:%.*]] = phi i32 [ [[W]], %[[OTHER]] ], [ [[V]], %[[JOIN]] ]
-; CHECK-NEXT:    call void @use(i32 [[LP1]], i32 [[LQ2]])
+; CHECK-NEXT:    call void @use(i32 [[LP1]], i32 [[LP1]])
 ; CHECK-NEXT:    br i1 [[C3]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[LQ2_LCSSA:%.*]] = phi i32 [ [[LQ2]], %[[X]] ]
+; CHECK-NEXT:    [[LQ2_LCSSA:%.*]] = phi i32 [ [[LP1]], %[[X]] ]
 ; CHECK-NEXT:    [[LP1_LCSSA:%.*]] = phi i32 [ [[LP1]], %[[X]] ]
 ; CHECK-NEXT:    store i32 [[LP1_LCSSA]], ptr [[P]], align 4
 ; CHECK-NEXT:    store i32 [[LQ2_LCSSA]], ptr [[Q]], align 4
