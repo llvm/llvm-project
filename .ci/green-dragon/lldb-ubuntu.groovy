@@ -9,6 +9,12 @@ pipeline {
         string(name: 'BUILD_TYPE', defaultValue: params.BUILD_TYPE ?: 'Release', description: 'Default CMake build type; one of: Release, Debug, ...')
     }
 
+    environment {
+        // The swift-ci-ubuntu2404 image ships Ubuntu's CMake (3.28), which is
+        // older than LLVM's minimum. Use a Kitware release instead.
+        CMAKE_VERSION = '3.31.8'
+    }
+
     agent {
         node {
             label env.JOB_NAME.contains('aarch64') ? 'linux-aarch64' : 'linux-x86_64'
@@ -48,12 +54,31 @@ pipeline {
             }
         }
 
+        stage('Download CMake') {
+            steps {
+                timeout(10) {
+                    sh '''
+                        CMAKE_DIR="cmake-${CMAKE_VERSION}-linux-$(uname -m)"
+                        CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}"
+                        rm -rf cmake "${CMAKE_DIR}" "${CMAKE_DIR}.tar.gz" cmake-SHA-256.txt
+                        curl -fsSL --retry 3 -o "${CMAKE_DIR}.tar.gz" "${CMAKE_URL}/${CMAKE_DIR}.tar.gz"
+                        curl -fsSL --retry 3 -o cmake-SHA-256.txt "${CMAKE_URL}/cmake-${CMAKE_VERSION}-SHA-256.txt"
+                        grep " ${CMAKE_DIR}.tar.gz$" cmake-SHA-256.txt | sha256sum -c -
+                        tar -xzf "${CMAKE_DIR}.tar.gz"
+                        mv "${CMAKE_DIR}" cmake
+                        rm -f "${CMAKE_DIR}.tar.gz" cmake-SHA-256.txt
+                    '''
+                }
+            }
+        }
+
         stage('Print Machine Info') {
             steps {
                 sh """
                     docker run --rm \\
+                        -v "\${WORKSPACE}/cmake:/workspace/cmake:ro" \\
                         ${env.DOCKER_IMAGE} \\
-                        bash -c "cmake --version; ninja --version; python3 --version; swig -version"
+                        bash -c "/workspace/cmake/bin/cmake --version; ninja --version; python3 --version; swig -version"
                 """
             }
         }
@@ -67,7 +92,7 @@ set -ex
 
 pip3 install --break-system-packages -r /workspace/llvm-zorg/zorg/jenkins/jobs/requirements.txt
 
-/usr/bin/cmake -G Ninja \
+/workspace/cmake/bin/cmake -G Ninja \
     -S /workspace/llvm-project/llvm \
     -B /workspace/llvm-build \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
