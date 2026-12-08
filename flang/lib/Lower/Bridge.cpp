@@ -5795,9 +5795,8 @@ private:
            attr == Fortran::common::CUDADataAttr::Device;
   }
 
-  /// A scalar CHARACTER whose length is only known at run time is a
-  /// fir.boxchar. cuf.data_transfer takes addresses and descriptors, so pass
-  /// the descriptor of such an operand, which carries the length.
+  /// Return \p val as a cuf.data_transfer operand: a fir.boxchar is converted
+  /// to a descriptor, any other value is returned unchanged.
   static mlir::Value genCUDATransferOperand(fir::FirOpBuilder &builder,
                                             mlir::Location loc,
                                             mlir::Value val) {
