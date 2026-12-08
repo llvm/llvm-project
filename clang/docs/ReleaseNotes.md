@@ -957,6 +957,10 @@ latest release, please see the [Clang Web Site](https://clang.llvm.org) or the
   boundaries.  (#GH207066)
 - Fixed a crash when constant evaluation accessed a base class or member of an object wrapped in `_Atomic`. (#GH203328)
 
+- Fixed equivalent redeclarations of templates being rejected as redefinitions
+  or ambiguous overloads when they refer to the same variable template, once
+  directly and once through a using-declaration. (#GH249390)
+
 #### Bug Fixes to AST Handling
 
 - Fixed a bug where explicit nullability property attributes were not stored in AST nodes in Objective-C. (#GH179703)
