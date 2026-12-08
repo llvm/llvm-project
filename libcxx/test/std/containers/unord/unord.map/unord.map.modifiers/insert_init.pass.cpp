@@ -20,13 +20,15 @@
 #include <string>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "test_iterators.h"
 #include "min_allocator.h"
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int>> C;
     typedef std::pair<int, std::string> P;
     C c;
     c.insert({
@@ -44,12 +46,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(c.at(4) == "four");
   }
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
     C c;
     c.insert({
@@ -71,8 +70,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
+  test<support::constexpr_hash>();
   test();
   return 0;
 }
