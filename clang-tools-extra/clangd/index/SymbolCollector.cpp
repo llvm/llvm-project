@@ -911,7 +911,8 @@ void SymbolCollector::processRelations(
   }
 }
 
-void SymbolCollector::collectTemplatedInheritance(const ClassTemplateSpecializationDecl *CTSD) {
+void SymbolCollector::collectTemplatedInheritance(
+    const ClassTemplateSpecializationDecl *CTSD) {
   auto ID = getSymbolIDCached(CTSD);
   auto Loc = CTSD->getPointOfInstantiation();
   if (!Loc.isValid())
