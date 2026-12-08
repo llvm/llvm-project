@@ -31594,7 +31594,7 @@ void BoUpSLP::computeMinimumValueSizes() {
           return ConstantRange(Constant->getValue().zextOrTrunc(UWidth));
         return ConstantRange::getFull(UWidth);
       };
-      auto TrackWrapFlags = [&](Instruction *UI, bool Demoted) -> bool {
+      auto TryToHandleWrapFlags = [&](Instruction *UI, bool Demoted) -> bool {
         auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
         if (!OBO || !UI->hasPoisonGeneratingFlags() ||
             (!Demoted && !WillWrapFlagsBeDroppedFor(UI)))
@@ -31620,7 +31620,7 @@ void BoUpSLP::computeMinimumValueSizes() {
           PendingWrapFlagUsers[UI] |= Mask;
         return true;
       };
-      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser, TrackWrapFlags);
+      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser, TryToHandleWrapFlags);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
