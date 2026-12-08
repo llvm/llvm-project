@@ -3,7 +3,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
 // RUN: FileCheck --input-file=%t-cir.ll %s --check-prefix=LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefix=OGCG
+// RUN: FileCheck --input-file=%t.ll %s --check-prefix=LLVM
 
 struct Delegating {
   Delegating();
@@ -173,7 +173,7 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // LLVM:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // LLVM:   store ptr %[[VPTR]], ptr %[[THIS]]
-// LLVM:   %[[VTT_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 1
+// LLVM:   %[[VTT_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
 // LLVM:   %[[VPTR_BASE:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // LLVM:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // LLVM:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -32
@@ -181,7 +181,7 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   %[[BASE_PTR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 %[[BASE_OFFSET]]
 // LLVM:   store ptr %[[VPTR_BASE]], ptr %[[BASE_PTR]]
 // LLVM:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// LLVM:   %[[SQUAWK_FN_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i32 0
+// LLVM:   %[[SQUAWK_FN_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
 // LLVM:   %[[SQUAWK:.*]] = load ptr, ptr %[[SQUAWK_FN_ADDR]]
 // LLVM:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
 // LLVM:   ret void
@@ -262,10 +262,10 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   store ptr %[[INVOID_ARG]], ptr %[[INVOID_ADDR]]
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // LLVM:   call void @_ZN4BaseC2Ev(ptr {{.*}} %[[THIS]])
-// LLVM:   store ptr getelementptr inbounds nuw inrange(-32, 8) (i8, ptr @_ZTV7Derived, i64 32), ptr %[[THIS]]
-// LLVM:   store ptr getelementptr inbounds nuw inrange(-32, 8) (i8, ptr @_ZTV7Derived, i64 32), ptr %[[THIS]]
+// LLVM:   store ptr getelementptr inbounds {{(nuw )?}}inrange(-32, 8) (i8, ptr @_ZTV7Derived, i64 32), ptr %[[THIS]]
+// LLVM:   store ptr getelementptr inbounds {{(nuw )?}}inrange(-32, 8) (i8, ptr @_ZTV7Derived, i64 32), ptr %[[THIS]]
 // LLVM:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// LLVM:   %[[SQUAWK_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i32 0
+// LLVM:   %[[SQUAWK_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
 // LLVM:   %[[SQUAWK:.*]] = load ptr, ptr %[[SQUAWK_ADDR]]
 // LLVM:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
 // LLVM:   ret void
@@ -302,9 +302,9 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVM:   store ptr getelementptr inbounds nuw inrange(-16, 8) (i8, ptr @_ZTV4Base, i64 16), ptr %[[THIS]]
+// LLVM:   store ptr getelementptr inbounds {{(nuw )?}}inrange(-16, 8) (i8, ptr @_ZTV4Base, i64 16), ptr %[[THIS]]
 // LLVM:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// LLVM:   %[[SQUAWK_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i32 0
+// LLVM:   %[[SQUAWK_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
 // LLVM:   %[[SQUAWK:.*]] = load ptr, ptr %[[SQUAWK_ADDR]]
 // LLVM:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
 // LLVM:   ret void

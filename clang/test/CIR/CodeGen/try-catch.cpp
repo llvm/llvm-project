@@ -55,7 +55,7 @@ void try_catch_with_empty_catch_all() {
 // CIR:   }
 // CIR: }
 
-// CIR: cir.func private dso_local @__gxx_personality_v0(...) -> !s32i
+// CIR: cir.func private @__gxx_personality_v0(...) -> !s32i
 
 // LLVM:   %[[A_ADDR:.*]] = alloca i32, align 4
 // LLVM:   store i32 1, ptr %[[A_ADDR]], align 4

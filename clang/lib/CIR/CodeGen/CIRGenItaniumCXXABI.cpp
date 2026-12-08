@@ -954,8 +954,10 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     // classic-codegen does here: it just does a getOrInsertGlobal at the module
     // level. However, the above function does MOST of what we want, except it
     // sets the global as constant, when we don't want that.  So set it here
-    // instead.
+    // instead. The same goes for the alignment, which classic codegen does not
+    // give to a declaration.
     vTable.setConstant(false);
+    vTable.removeAlignmentAttr();
   }
 
   // The vtable address point is 2 entries into it. Whatever the type of the
@@ -1400,8 +1402,7 @@ void CIRGenItaniumCXXABI::emitBadTypeidCall(CIRGenFunction &cgf,
             mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
 
   cgf.emitRuntimeCall(
-      loc, cgf.cgm.createRuntimeFunction(fnTy, "__cxa_bad_typeid", attrs), {},
-      attrs);
+      loc, cgf.cgm.createRuntimeFunction(fnTy, "__cxa_bad_typeid"), {}, attrs);
   cir::UnreachableOp::create(cgf.getBuilder(), loc);
 }
 

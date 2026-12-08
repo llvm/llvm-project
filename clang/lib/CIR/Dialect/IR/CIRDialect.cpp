@@ -1671,6 +1671,9 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
   if (parser.parseOptionalKeyword("musttail").succeeded())
     result.addAttribute(CIRDialect::getMustTailAttrName(),
                         mlir::UnitAttr::get(parser.getContext()));
+  else if (parser.parseOptionalKeyword("tail").succeeded())
+    result.addAttribute(CIRDialect::getTailAttrName(),
+                        mlir::UnitAttr::get(parser.getContext()));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
     result.addAttribute(CIRDialect::getNoThrowAttrName(),
@@ -1781,6 +1784,8 @@ static void printCallCommon(mlir::Operation *op,
 
   if (op->hasAttr(CIRDialect::getMustTailAttrName()))
     printer << " musttail";
+  else if (op->hasAttr(CIRDialect::getTailAttrName()))
+    printer << " tail";
 
   if (isNothrow)
     printer << " nothrow";
@@ -1795,6 +1800,7 @@ static void printCallCommon(mlir::Operation *op,
       CIRDialect::getCalleeAttrName(),
       CIRDialect::getCallingConvAttrName(),
       CIRDialect::getMustTailAttrName(),
+      CIRDialect::getTailAttrName(),
       CIRDialect::getNoThrowAttrName(),
       CIRDialect::getNoUnwindAttrName(),
       CIRDialect::getWillReturnAttrName(),

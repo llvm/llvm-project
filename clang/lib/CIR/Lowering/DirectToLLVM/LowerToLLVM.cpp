@@ -2610,6 +2610,7 @@ static mlir::LogicalResult rewriteCallOrInvoke(
   // The replace below erases the root op, so read what the CallOp branch
   // needs first.
   const bool mustTail = op->hasAttr(CIRDialect::getMustTailAttrName());
+  const bool tail = op->hasAttr(CIRDialect::getTailAttrName());
   const std::optional<cir::InlineKind> inlineKind = call.getInlineKind();
   if (landingPadBlock) {
     assert(!cir::MissingFeatures::opCallInvokeAttrs());
@@ -2630,6 +2631,8 @@ static mlir::LogicalResult rewriteCallOrInvoke(
     newOp.setNoreturn(noReturn);
     if (mustTail)
       newOp.setTailCallKind(mlir::LLVM::TailCallKind::MustTail);
+    else if (tail)
+      newOp.setTailCallKind(mlir::LLVM::TailCallKind::Tail);
 
     if (inlineKind) {
       newOp.setNoInline(*inlineKind == cir::InlineKind::NoInline);
@@ -6585,9 +6588,12 @@ mlir::LogicalResult CIRToLLVMVTableGetVirtualFnOpLowering::matchAndRewrite(
 
   // The entry is the function pointer itself: load it from its slot.
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  mlir::Value index = mlir::LLVM::ConstantOp::create(
+      rewriter, op.getLoc(), rewriter.getI64Type(),
+      rewriter.getI64IntegerAttr(op.getIndex()));
   mlir::Value slot = mlir::LLVM::GEPOp::create(
       rewriter, op.getLoc(), ptrTy, ptrTy, adaptor.getVptr(),
-      llvm::ArrayRef<mlir::LLVM::GEPArg>{static_cast<int32_t>(op.getIndex())},
+      llvm::ArrayRef<mlir::LLVM::GEPArg>{index},
       mlir::LLVM::GEPNoWrapFlags::inbounds);
   rewriter.replaceOpWithNewOp<mlir::LLVM::LoadOp>(
       op, resultType, slot, dataLayout.getTypeABIAlignment(ptrTy),
@@ -6604,11 +6610,17 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
   if (!resultType)
     return emitTypeConversionError(op, op.getType());
 
+  // Like classic codegen, the sanitizers are not to instrument the access to
+  // the vtable.
+  mlir::UnitAttr noSanitize = rewriter.getUnitAttr();
+  llvm::StringRef noSanitizeName = cir::CIRDialect::getNoSanitizeAttrName();
+
   if (usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>())) {
     // The entry is a function pointer relative to the address point.
-    rewriter.replaceOp(op, createVTableLoadRelative(rewriter, op.getLoc(),
-                                                    adaptor.getVptr(),
-                                                    adaptor.getOffset()));
+    mlir::Value fn = createVTableLoadRelative(
+        rewriter, op.getLoc(), adaptor.getVptr(), adaptor.getOffset());
+    fn.getDefiningOp()->setAttr(noSanitizeName, noSanitize);
+    rewriter.replaceOp(op, fn);
     return mlir::success();
   }
 
@@ -6618,8 +6630,11 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
   mlir::Value slot = mlir::LLVM::GEPOp::create(
       rewriter, op.getLoc(), ptrTy, rewriter.getI8Type(), adaptor.getVptr(),
       llvm::ArrayRef<mlir::LLVM::GEPArg>{adaptor.getOffset()});
-  rewriter.replaceOpWithNewOp<mlir::LLVM::LoadOp>(
-      op, resultType, slot, dataLayout.getTypeABIAlignment(ptrTy));
+  slot.getDefiningOp()->setAttr(noSanitizeName, noSanitize);
+  auto fn = mlir::LLVM::LoadOp::create(rewriter, op.getLoc(), resultType, slot,
+                                       dataLayout.getTypeABIAlignment(ptrTy));
+  fn->setAttr(noSanitizeName, noSanitize);
+  rewriter.replaceOp(op, fn.getResult());
   return mlir::success();
 }
 
@@ -6721,7 +6736,10 @@ mlir::LogicalResult CIRToLLVMVTTAddrPointOpLowering::matchAndRewrite(
       return mlir::success();
     }
 
-    offsets.push_back(adaptor.getOffset());
+    mlir::Value offset = mlir::LLVM::ConstantOp::create(
+        rewriter, op.getLoc(), rewriter.getI64Type(),
+        rewriter.getI64IntegerAttr(op.getOffset()));
+    offsets.push_back(offset);
     eltType = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
   } else {
     llvmAddr =

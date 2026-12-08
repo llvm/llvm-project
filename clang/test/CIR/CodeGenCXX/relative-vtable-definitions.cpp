@@ -111,7 +111,7 @@ void G::f() {}
 // The type_infos refer to the address point of the vtable of the runtime with
 // an offset in bytes from its symbol, 2 entries of 4 bytes, which is declared
 // as an array of pointers, whatever the layout of the vtables.
-// CIR: @_ZTVN10__cxxabiv117__class_type_infoE : !cir.array<!cir.ptr<!u8i> x 0> align(8)
+// CIR: @_ZTVN10__cxxabiv117__class_type_infoE : !cir.array<!cir.ptr<!u8i> x 0> loc(
 // CIR: @_ZTI1A = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8, inbounds true> : !cir.ptr<!u8i>, #cir.global_view<@_ZTS1A> : !cir.ptr<!u8i>}>
 // CIR: @_ZTI1G = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv120__si_class_type_infoE, 8, inbounds true> : !cir.ptr<!u8i>, #cir.global_view<@_ZTS1G> : !cir.ptr<!u8i>, #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>}>
 
@@ -156,8 +156,8 @@ void G::f() {}
 
 // The runtime's vtables that are only declared are arrays of pointers. CIR also
 // gives them an alignment.
-// LLVM-DAG: @_ZTVN10__cxxabiv117__class_type_infoE = external global [0 x ptr]
-// LLVM-DAG: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global [0 x ptr]
+// LLVM-DAG: @_ZTVN10__cxxabiv117__class_type_infoE = external global [0 x ptr]{{$}}
+// LLVM-DAG: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global [0 x ptr]{{$}}
 
 // When the runtime's vtable is defined in this TU, the type_info refers to its
 // alias, like it does to the declaration of one that is not.

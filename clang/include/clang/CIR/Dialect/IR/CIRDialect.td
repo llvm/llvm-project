@@ -73,6 +73,7 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getLikelyModuleLocalAttrName() {
       return "likely_module_local";
     }
+    static llvm::StringRef getNoSanitizeAttrName() { return "cir.nosanitize"; }
     static llvm::StringRef getSYCLModuleIdAttrName() { return "sycl-module-id"; }
     static llvm::StringRef getDontCallErrorAttrName() { return "dontcall-error"; }
     static llvm::StringRef getDontCallWarnAttrName() { return "dontcall-warn"; }
@@ -158,6 +159,7 @@ def CIR_Dialect : Dialect {
     // Hash of the -cuid compilation unit ID. Absent when no CUID was given.
     static llvm::StringRef getCUIDHashAttrName() { return "cir.cuid_hash"; }
     static llvm::StringRef getMustTailAttrName() { return "musttail"; }
+    static llvm::StringRef getTailAttrName() { return "tail"; }
     static llvm::StringRef getCatchCopyThunkAttrName() { return "cir.eh.catch_copy_thunk"; }
 
     static llvm::StringRef getAMDGPUCodeObjectVersionAttrName() { return "cir.amdhsa_code_object_version"; }
