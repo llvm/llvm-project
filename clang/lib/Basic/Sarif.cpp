@@ -228,8 +228,9 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
     uint32_t Idx = static_cast<uint32_t>(CurrentArtifacts.size());
     const SarifArtifactLocation &Location =
         SarifArtifactLocation::create(FileURI).setIndex(Idx);
-    const char *Role =
-        SourceMgr.isMainFile(FE->getFileEntry()) ? "analysisTarget" : "resultFile";
+    const char *Role = SourceMgr.isMainFile(FE->getFileEntry())
+                           ? "analysisTarget"
+                           : "resultFile";
     const SarifArtifact &Artifact = SarifArtifact::create(Location)
                                         .setRoles({Role})
                                         .setLength(FE->getSize())
