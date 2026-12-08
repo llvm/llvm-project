@@ -1078,3 +1078,13 @@ def PopMSVCCE : SuccessOpcode;
 def GetStringPtr : SuccessOpcode {
   let Args = [ArgExpr];
 }
+
+def CopyString : Opcode {
+  let Types = [FixedSizeIntegralTypeClass];
+  let HasGroup = 1;
+  let NeedsOpPC = 0;
+}
+
+def InvalidAccessIndexAttr : Opcode {
+  let Args = [ArgValueDecl, ArgTypePtr];
+}

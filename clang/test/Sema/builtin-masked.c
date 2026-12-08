@@ -69,6 +69,20 @@ void c(v8b mask, const v8i v, int *ptr) {
   __builtin_masked_store(mask, v, ptr);
 }
 
+void test_invalid_pointee(v8b mask, v8i idx, int **ptr, void *vp) {
+  __builtin_masked_load(mask, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_store(mask, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_gather(mask, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_scatter(mask, idx, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_load(mask, vp); // expected-error {{invalid vector element type 'void'}}
+  __builtin_masked_gather(mask, idx, vp); // expected-error {{invalid vector element type 'void'}}
+}
+
+void test_bitint_pointee(v8b mask, _BitInt(32) *valid, _BitInt(3) *invalid) {
+  (void)__builtin_masked_load(mask, valid);
+  (void)__builtin_masked_load(mask, invalid); // expected-error {{'_BitInt' vector element width must be a power of 2}}
+}
+
 void readonly(v8b mask, v8i v, const int *ptr, const int *s) {
   (void)__builtin_masked_store(mask, v, ptr); // expected-error {{sending 'const int *' to parameter of incompatible type 'int *': type mismatch at 2nd parameter ('const int *' vs 'int *')}}
   (void)__builtin_masked_compress_store(mask, v, ptr); // expected-error {{sending 'const int *' to parameter of incompatible type 'int *': type mismatch at 2nd parameter ('const int *' vs 'int *')}}
