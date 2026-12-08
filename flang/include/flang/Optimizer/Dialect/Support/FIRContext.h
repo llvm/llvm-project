@@ -124,6 +124,14 @@ void setIsPIE(mlir::ModuleOp mod, bool value);
 /// Get whether the module is compiled as a position-independent executable.
 bool getIsPIE(mlir::ModuleOp mod);
 
+/// Set whether memory accesses may be to misaligned addresses. This is the case
+/// under -fno-align-commons, where COMMON block members are not padded, so
+/// the compiler cannot assume the natural alignment of a loaded or stored type.
+void setAssumeUnalignedAccess(mlir::ModuleOp mod, bool value);
+
+/// Get whether memory accesses may be to misaligned addresses.
+bool getAssumeUnalignedAccess(mlir::ModuleOp mod);
+
 /// Host heap allocator selected under -gpu=mem:unified|managed, recorded on the
 /// module by lowering and consumed by the allocation placement passes.
 enum class CudaHeapAllocMode { None, Unified, Managed };

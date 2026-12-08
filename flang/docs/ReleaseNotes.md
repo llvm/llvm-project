@@ -164,8 +164,17 @@ page](https://llvm.org/releases/).
   be misaligned, and the size of a block is the sum of its member sizes. The
   alignment of the block itself is still the largest alignment of its members.
   COMMON blocks with the `BIND(C)` attribute are always padded so that they
-  match the corresponding C struct. Code that shares a COMMON block must be
-  compiled with the same setting.
+  match the corresponding C struct. On POWER other than AIX, COMMON blocks are
+  always padded and `-fno-align-commons` has no effect. Code that shares a
+  COMMON block must be compiled with the same setting.
+  Because a member, and any object reached through a dummy argument, may then
+  be misaligned, with `-fno-align-commons` the compiler no longer assumes the
+  natural alignment of the data it loads and stores. Loads and stores are
+  emitted with `align 1` in the whole compilation unit, which can reduce
+  optimization of accesses whose alignment is not otherwise known. This is not
+  done on AIX, which handles misaligned accesses efficiently. Calls to the
+  Fortran runtime that receive the address of a misaligned member are not
+  adjusted.
 
 ## New Compiler Flags
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of

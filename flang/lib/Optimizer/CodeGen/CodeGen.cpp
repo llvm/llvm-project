@@ -129,18 +129,24 @@ static unsigned getLenParamFieldId(mlir::Type ty) {
 
 /// Set LLVM alignment operand attributes on a memcpy op using the ABI
 /// alignment of the given type (for dst and src; size has no alignment).
+/// If \p assumeUnalignedSrc is set, the source may be misaligned, so its
+/// alignment is 1.
 static void setMemcpyAlignmentArgAttrs(
     mlir::LLVM::MemcpyOp memcpy, mlir::ConversionPatternRewriter &rewriter,
-    const mlir::DataLayout &dataLayout, mlir::Type llvmType) {
+    const mlir::DataLayout &dataLayout, mlir::Type llvmType,
+    bool assumeUnalignedSrc = false) {
+  auto getAlignDict = [&](unsigned alignValue) {
+    mlir::NamedAttribute alignNamedAttr(
+        mlir::StringAttr::get(rewriter.getContext(),
+                              mlir::LLVM::LLVMDialect::getAlignAttrName()),
+        rewriter.getI64IntegerAttr(alignValue));
+    return rewriter.getDictionaryAttr(alignNamedAttr);
+  };
   unsigned alignValue = dataLayout.getTypeABIAlignment(llvmType);
-  mlir::IntegerAttr alignAttr = rewriter.getI64IntegerAttr(alignValue);
-  mlir::NamedAttribute alignNamedAttr(
-      mlir::StringAttr::get(rewriter.getContext(),
-                            mlir::LLVM::LLVMDialect::getAlignAttrName()),
-      alignAttr);
-  mlir::DictionaryAttr alignDict = rewriter.getDictionaryAttr(alignNamedAttr);
+  mlir::DictionaryAttr dstDict = getAlignDict(alignValue);
+  mlir::DictionaryAttr srcDict = assumeUnalignedSrc ? getAlignDict(1) : dstDict;
   memcpy.setArgAttrsAttr(rewriter.getArrayAttr(
-      {alignDict, alignDict, rewriter.getDictionaryAttr({})}));
+      {dstDict, srcDict, rewriter.getDictionaryAttr({})}));
 }
 
 static llvm::SmallVector<mlir::NamedAttribute>
@@ -4186,7 +4192,8 @@ struct LoadOpConversion : public fir::FIROpConversion<fir::LoadOp> {
           computeBoxSize(loc, boxTypePair, inputBoxStorage, rewriter);
       auto memcpy = mlir::LLVM::MemcpyOp::create(
           rewriter, loc, newBoxStorage, inputBoxStorage, boxSize, isVolatile);
-      setMemcpyAlignmentArgAttrs(memcpy, rewriter, getDataLayout(), llvmLoadTy);
+      setMemcpyAlignmentArgAttrs(memcpy, rewriter, getDataLayout(), llvmLoadTy,
+                                 this->options.assumeUnalignedAccess);
 
       if (std::optional<mlir::ArrayAttr> optionalTag = load.getTbaa())
         memcpy.setTBAATags(*optionalTag);
@@ -4202,6 +4209,8 @@ struct LoadOpConversion : public fir::FIROpConversion<fir::LoadOp> {
       mlir::LLVM::LoadOp loadOp = mlir::LLVM::LoadOp::create(
           rewriter, load.getLoc(), llvmLoadTy, adaptor.getOperands().front());
       loadOp->setDiscardableAttrs(load->getDiscardableAttrDictionary());
+      if (this->options.assumeUnalignedAccess)
+        loadOp.setAlignment(1);
       loadOp.setVolatile_(isVolatile);
       loadOp.setNontemporal(load.getNontemporal());
       if (std::optional<mlir::ArrayAttr> optionalTag = load.getTbaa())
@@ -4344,6 +4353,9 @@ struct StoreOpConversion : public fir::FIROpConversion<fir::StoreOp> {
     } else {
       mlir::LLVM::StoreOp storeOp =
           mlir::LLVM::StoreOp::create(rewriter, loc, llvmValue, llvmMemref);
+
+      if (this->options.assumeUnalignedAccess)
+        storeOp.setAlignment(1);
 
       if (isVolatile)
         storeOp.setVolatile_(true);
@@ -5240,6 +5252,8 @@ public:
 
     if (!forcedTargetFeatures.empty())
       fir::setTargetFeatures(mod, forcedTargetFeatures);
+
+    options.assumeUnalignedAccess = fir::getAssumeUnalignedAccess(mod);
 
     if (typeDescriptorsRenamedForAssembly)
       options.typeDescriptorsRenamedForAssembly =

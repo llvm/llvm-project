@@ -1926,6 +1926,15 @@ bool CompilerInvocation::createFromArgs(
 
   success &= parseFrontendArgs(invoc.getFrontendOpts(), args, diags);
   parseTargetArgs(invoc.getTargetOpts(), args);
+
+  // COMMON blocks are always padded on POWER other than AIX, so
+  // -fno-align-commons has no effect there.
+  {
+    llvm::Triple triple(invoc.getTargetOpts().triple);
+    if (triple.isPPC() && !triple.isOSAIX())
+      invoc.getFrontendOpts().features.Enable(
+          Fortran::common::LanguageFeature::AlignCommons);
+  }
   parsePreprocessorArgs(invoc.getPreprocessorOpts(), args);
   parseCodeGenArgs(invoc.getCodeGenOpts(), args, diags);
   success &= parseDoConcurrentMapping(invoc.getCodeGenOpts(), args, diags);
