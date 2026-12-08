@@ -32,6 +32,9 @@ namespace target {
 /// graph has not been claimed yet, so libomp then replays it on the host.
 bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
+/// Release everything the plan holds for \p Graph, for teardown.
+void releaseTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
+
 } // namespace target
 } // namespace omp
 } // namespace llvm

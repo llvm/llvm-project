@@ -40,6 +40,7 @@ namespace target {
 class TaskGraphPlanner {
 public:
   static bool buildTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
+  static void releaseTaskGraphPlan(DeviceTy &Device, TaskGraphTy &Graph);
 
 private:
   /// What a map does to its region's reference count, which is what decides
@@ -477,10 +478,54 @@ bool TaskGraphPlanner::buildTaskGraphPlan(DeviceTy &Device,
     }
   }
 
+  // A backend launches each kernel many times from one lowering, so what a
+  // launch outside a graph works out every time -- the geometry, the dynamic
+  // group memory and the launch environment -- is calculated once, here, and
+  // cached.  A leaf whose launch cannot be calculated leaves the graph to the
+  // host, as a backend meeting something it cannot express does.
+  for (TaskGraphNode *Node : Graph.leaves()) {
+    auto *Leaf = dyn_cast<TaskGraphTargetNode>(Node);
+    if (!Leaf)
+      continue;
+    // libomptarget's own handle for the kernel, which is what its launch
+    // information is kept under.
+    void *Kernel = getDeviceKernelEntry(Graph.DeviceId, Leaf->HostPtr);
+    if (!Kernel) {
+      ODBG(ODT_Device) << "device " << Device.DeviceID << " declined taskgraph "
+                       << &Graph
+                       << ": target leaf's kernel is not loaded on this device";
+      return false;
+    }
+    SmallVector<void *, 3> Allocations;
+    Error Err = Device.cacheKernelLaunch(
+        Kernel, *static_cast<const KernelArgsTy *>(Leaf->KernelArgs),
+        Leaf->Launch, Allocations);
+    llvm::append_range(Plan.LaunchAllocations, Allocations);
+    if (Err) {
+      ODBG(ODT_Device) << "device " << Device.DeviceID << " declined taskgraph "
+                       << &Graph << ": " << toString(std::move(Err));
+      return false;
+    }
+  }
   return true;
+}
+
+void TaskGraphPlanner::releaseTaskGraphPlan(DeviceTy &Device,
+                                            TaskGraphTy &Graph) {
+  for (void *Ptr : Graph.Plan.LaunchAllocations)
+    if (Error Err = Device.freeCtxMem(Ptr))
+      REPORT() << "taskgraph could not release the device memory of a cached "
+                  "kernel launch: "
+               << toString(std::move(Err));
+  Graph.Plan.LaunchAllocations.clear();
 }
 
 bool llvm::omp::target::buildTaskGraphPlan(DeviceTy &Device,
                                            TaskGraphTy &Graph) {
   return TaskGraphPlanner::buildTaskGraphPlan(Device, Graph);
+}
+
+void llvm::omp::target::releaseTaskGraphPlan(DeviceTy &Device,
+                                             TaskGraphTy &Graph) {
+  TaskGraphPlanner::releaseTaskGraphPlan(Device, Graph);
 }

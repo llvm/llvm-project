@@ -1559,6 +1559,63 @@ prepareDynamicLaunchState(DeviceTy &Device, uint32_t OmpABIVersion,
   return llvm::Error::success();
 }
 
+llvm::Error
+DeviceTy::cacheKernelLaunch(void *TgtEntryPtr, const KernelArgsTy &KernelArgs,
+                            CachedKernelLaunchTy &Launch,
+                            llvm::SmallVectorImpl<void *> &Allocations) {
+  KernelLaunchInfoTy KernelLaunchInfo = getKernelLaunchInfo(TgtEntryPtr);
+  LaunchConfigTy Config = buildLaunchConfig(KernelArgs);
+  if (auto Err = resolveLaunchGeometry(
+          GeometryProps, getConfig().RequiresLatestKernelArgVersion, KernelArgs,
+          KernelLaunchInfo, Config))
+    return Err;
+
+  const auto &NumGroups = Config.Size.NumGroups;
+  const auto &GroupSize = Config.Size.GroupSize;
+  Launch.Size.Dimensions = 3;
+  Launch.Size.NumGroups = {uint32_t(NumGroups.x), uint32_t(NumGroups.y),
+                           uint32_t(NumGroups.z)};
+  Launch.Size.GroupSize = {uint32_t(GroupSize.x), uint32_t(GroupSize.y),
+                           uint32_t(GroupSize.z)};
+  Launch.Cooperative = Config.Cooperative;
+
+  // The geometry is fixed, so the fallback for dynamic group memory is
+  // allocated once rather than per launch.
+  auto DynBlockMemConfOrErr =
+      prepareBlockMemory(*this, KernelLaunchInfo, KernelArgs.DynCGroupMem,
+                         static_cast<DynCGroupMemFallbackType>(
+                             KernelArgs.Flags.DynCGroupMemFallback),
+                         NumGroups.x * NumGroups.y * NumGroups.z);
+  if (!DynBlockMemConfOrErr)
+    return DynBlockMemConfOrErr.takeError();
+  const DynBlockMemConfTy &DynBlockMemConf = *DynBlockMemConfOrErr;
+  if (DynBlockMemConf.FallbackPtr)
+    Allocations.push_back(DynBlockMemConf.FallbackPtr);
+  Launch.Size.DynSharedMemory = DynBlockMemConf.NativeSize;
+
+  // The environment is written once and reused by every launch.  That needs
+  // at most one launch to be running at a time; the reduction's teams-done
+  // counter resets itself, so nothing in the environment has to be
+  // reinitialised between launches.
+  KernelLaunchEnvironmentTy KLE;
+  auto KLEOrErr = buildKernelLaunchEnvironment(
+      *this, KernelArgs.Version, KernelLaunchInfo, DynBlockMemConf,
+      KernelArgs.DynCGroupMem, NumGroups.x, KLE,
+      [&](void *Ptr) { Allocations.push_back(Ptr); });
+  if (!KLEOrErr)
+    return KLEOrErr.takeError();
+  Launch.LaunchEnvironment = *KLEOrErr;
+  if (*KLEOrErr == reinterpret_cast<KernelLaunchEnvironmentTy *>(~0))
+    return llvm::Error::success();
+
+  if (submitDataSync(*KLEOrErr, &KLE, sizeof(KLE), /*Entry=*/nullptr,
+                     /*HDTTMapPtr=*/nullptr, /*Loc=*/nullptr,
+                     /*Name=*/"KernelLaunchEnv") != OFFLOAD_SUCCESS)
+    return createError(ErrorCode::BackendFailure,
+                       "failed to copy the kernel launch environment");
+  return llvm::Error::success();
+}
+
 int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
                                ptrdiff_t *TgtOffsets, KernelArgsTy &KernelArgs,
                                KernelReplayOutcomeTy *ReplayOutcome,

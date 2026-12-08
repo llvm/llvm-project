@@ -316,6 +316,11 @@ struct TaskGraphTargetNode : TaskGraphNode {
   void *KernelArgs = nullptr;
   /// The kernel's explicit parameters, in the kernel's order.
   inline llvm::ArrayRef<TaskGraphKernelParamTy> kernelParams() const;
+  /// The geometry, dynamic group memory and launch environment every replay
+  /// launches the kernel with: what a launch outside a graph works out every
+  /// time, calculated once when libomptarget builds the plan.  The device
+  /// memory behind them belongs to the plan.
+  const CachedKernelLaunchTy &launch() const { return Launch; }
 
   TaskGraphTargetNode() : TaskGraphNode(TGKind::TargetNode) {}
   static bool classof(const TaskGraphElement *E) {
@@ -328,6 +333,7 @@ private:
   // Set when the plan is built.
   TaskGraphKernelParamTy *Params = nullptr;
   uint32_t NumParams = 0;
+  CachedKernelLaunchTy Launch;
 };
 
 /// Base for target enter/exit/update data ops.  The specific op is encoded by
@@ -534,6 +540,9 @@ private:
   std::vector<TaskGraphOpTy> Ops;
   /// Every target leaf's kernel parameters, end to end.
   std::vector<TaskGraphKernelParamTy> KernelParams;
+  /// Device memory the cached launches own: launch environments, reduction
+  /// buffers and global-memory fallbacks for dynamic group memory.
+  std::vector<void *> LaunchAllocations;
 };
 
 llvm::ArrayRef<TaskGraphOpTy> TaskGraphNode::ops() const {

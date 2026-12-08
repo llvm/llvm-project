@@ -94,6 +94,20 @@ static_assert(sizeof(KernelArgsTy) ==
                    4 * sizeof(void **) + 2 * sizeof(int64_t *)),
               "Invalid struct size");
 
+/// The launch parameters of a kernel, calculated once (see
+/// DeviceTy::cacheKernelLaunch) to launch it with any number of times.
+struct CachedKernelLaunchTy {
+  /// The geometry and the dynamic group memory provided natively.
+  ol_kernel_launch_size_args_t Size = {/*Dimensions=*/3,
+                                       {1, 1, 1},
+                                       {1, 1, 1},
+                                       /*DynSharedMemory=*/0};
+  /// The value of the kernel's launch-environment (dyn_ptr) argument.
+  void *LaunchEnvironment = nullptr;
+  /// Whether the kernel was spawned as cooperative.
+  bool Cooperative = false;
+};
+
 /// Array of pointers to kernel launch arguments and the size of that array.
 struct KernelLaunchParamsTy {
   /// Number of kernel arguments in \p Args.

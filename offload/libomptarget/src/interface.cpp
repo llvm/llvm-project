@@ -696,6 +696,7 @@ EXTERN void *__tgt_get_mapped_ptr(int64_t DeviceId, const void *HostPtr) {
 //===----------------------------------------------------------------------===//
 
 using llvm::omp::target::buildTaskGraphPlan;
+using llvm::omp::target::releaseTaskGraphPlan;
 using llvm::omp::target::TaskGraphBuilder;
 using llvm::omp::target::TaskGraphDebugDump;
 using llvm::omp::target::TaskGraphEdge;
@@ -958,6 +959,7 @@ EXTERN int __tgt_taskgraph_finalize(void *Graph) {
     llvm::errs() << "Target graph plan:\n";
     TaskGraphDebugDump(*G, llvm::errs()).dumpDataPlan(/*ForReplay=*/false);
   }
+  releaseTaskGraphPlan(Device, *G);
   return OFFLOAD_FAIL;
 }
 

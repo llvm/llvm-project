@@ -281,6 +281,17 @@ struct DeviceTy {
                        KernelReplayOutcomeTy *ReplayOutcome,
                        AsyncInfoTy &AsyncInfo);
 
+  /// Calculate, once, what launchKernel works out on every launch of the
+  /// kernel \p TgtEntryPtr with \p KernelArgs, and cache it in \p Launch: the
+  /// geometry, the dynamic group memory and the launch environment.  The
+  /// device memory it allocates is appended to \p Allocations, for the caller
+  /// to free with freeCtxMem once nothing launches from \p Launch any more.
+  /// Launches from one \p Launch must not overlap.
+  llvm::Error cacheKernelLaunch(void *TgtEntryPtr,
+                                const KernelArgsTy &KernelArgs,
+                                CachedKernelLaunchTy &Launch,
+                                llvm::SmallVectorImpl<void *> &Allocations);
+
   /// Synchronize device/queue/event based on \p AsyncInfo and return
   /// OFFLOAD_SUCCESS/OFFLOAD_FAIL when succeeds/fails.
   int32_t synchronize(AsyncInfoTy &AsyncInfo);
