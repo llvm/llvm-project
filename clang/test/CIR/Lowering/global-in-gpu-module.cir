@@ -23,12 +23,11 @@ module {
     // CHECK:     llvm.mlir.addressof @g
     cir.global external @a alias(@g) : !s32i
 
-    // Aggregates of addresses of the globals of the gpu.module.
-    // CHECK:   llvm.mlir.global external constant @ptrs()
-    // CHECK:     llvm.mlir.addressof @g
+    // Aggregates of addresses of the globals of the gpu.module are built as
+    // constants, which needs the symbol from the table of the gpu.module.
+    // CHECK:   llvm.mlir.global external constant @ptrs([@g, @g])
     cir.global constant external @ptrs = #cir.const_array<[#cir.global_view<@g> : !cir.ptr<!s32i>, #cir.global_view<@g> : !cir.ptr<!s32i>]> : !cir.array<!cir.ptr<!s32i> x 2>
-    // CHECK:   llvm.mlir.global external constant @rec()
-    // CHECK:     llvm.mlir.addressof @g
+    // CHECK:   llvm.mlir.global external constant @rec([@g, 1 : i32])
     cir.global constant external @rec = #cir.const_record<{#cir.global_view<@g> : !cir.ptr<!s32i>, #cir.int<1> : !s32i}> : !rec_S
   }
 }
