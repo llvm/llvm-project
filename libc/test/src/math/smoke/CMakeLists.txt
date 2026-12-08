@@ -2708,6 +2708,22 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  modff80_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    modff80_test.cpp
+  HDRS
+    ModfTest.h
+  DEPENDS
+    libc.src.__support.FPUtil.float80
+    libc.src.math.modff80
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.nearest_integer_operations
+)
+
+add_fp_unittest(
   modfbf16_test
   SUITE
     libc-math-smoke-tests

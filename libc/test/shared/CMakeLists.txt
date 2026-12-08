@@ -414,6 +414,7 @@ else()
       libc.src.__support.math.modff
       libc.src.__support.math.modff128
       libc.src.__support.math.modff16
+      libc.src.__support.math.modff80
       libc.src.__support.math.modfl
       libc.src.__support.math.nan
       libc.src.__support.math.nanbf16
@@ -794,6 +795,7 @@ else()
       libc.src.__support.math.modff
       libc.src.__support.math.modff128
       libc.src.__support.math.modff16
+      libc.src.__support.math.modff80
       libc.src.__support.math.modfl
       libc.src.__support.math.nan
       libc.src.__support.math.nanbf16
