@@ -245,6 +245,38 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  msgqnum_t
+  HDRS
+    msgqnum_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.msgqnum_t
+)
+
+add_proxy_header_library(
+  msglen_t
+  HDRS
+    msglen_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.msglen_t
+)
+
+add_proxy_header_library(
+  struct_msqid_ds
+  HDRS
+    struct_msqid_ds.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_msqid_ds
+)
+
+add_proxy_header_library(
+  struct_msginfo
+  HDRS
+    struct_msginfo.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_msginfo
+)
+
+add_proxy_header_library(
   struct_statfs
   HDRS
     struct_statfs.h

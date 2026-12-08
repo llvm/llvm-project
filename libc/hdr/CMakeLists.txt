@@ -254,6 +254,14 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  sys_msg_macros
+  HDRS
+    sys_msg_macros.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-macros.sys_msg_macros
+)
+
+add_proxy_header_library(
   sys_select_macros
   HDRS
     sys_select_macros.h

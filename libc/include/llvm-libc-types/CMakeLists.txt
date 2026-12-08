@@ -219,6 +219,19 @@ add_header(
     .struct_ipc_perm
     .time_t
 )
+add_header(msgqnum_t HDR msgqnum_t.h)
+add_header(msglen_t HDR msglen_t.h)
+add_header(
+  struct_msqid_ds
+  HDR struct_msqid_ds.h
+  DEPENDS
+    .msglen_t
+    .msgqnum_t
+    .pid_t
+    .struct_ipc_perm
+    .time_t
+)
+add_header(struct_msginfo HDR struct_msginfo.h)
 add_header(struct_timeval HDR struct_timeval.h DEPENDS .suseconds_t .time_t)
 add_header(struct_itimerval HDR struct_itimerval.h DEPENDS .struct_timeval)
 add_header(struct_rusage HDR struct_rusage.h DEPENDS .struct_timeval)

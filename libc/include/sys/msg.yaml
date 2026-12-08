@@ -1,0 +1,52 @@
+header: sys/msg.h
+# POSIX.1-2024 requires <sys/msg.h> to include <sys/ipc.h>.
+public_includes:
+  - sys/ipc.h
+standards:
+  - posix
+macros:
+  - macro_name: MSG_NOERROR
+    macro_header: sys-msg-macros.h
+    standards:
+      - posix
+  - macro_name: MSG_EXCEPT
+    macro_header: sys-msg-macros.h
+    standards:
+      - linux
+  - macro_name: MSG_COPY
+    macro_header: sys-msg-macros.h
+    standards:
+      - linux
+  - macro_name: MSG_STAT
+    macro_header: sys-msg-macros.h
+    standards:
+      - linux
+  - macro_name: MSG_INFO
+    macro_header: sys-msg-macros.h
+    standards:
+      - linux
+  - macro_name: MSG_STAT_ANY
+    macro_header: sys-msg-macros.h
+    standards:
+      - linux
+types:
+  - type_name: msglen_t
+  - type_name: msgqnum_t
+  - type_name: pid_t
+  - type_name: struct_ipc_perm
+  - type_name: struct_msqid_ds
+  - type_name: struct_msginfo
+    standards:
+      - linux
+  - type_name: time_t
+enums: []
+objects: []
+functions:
+  - name: msgctl
+    standards:
+      - posix
+    return_type: int
+    arguments:
+      - type: int
+      - type: int
+      - type: struct msqid_ds *

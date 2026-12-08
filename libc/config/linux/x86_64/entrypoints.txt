@@ -384,6 +384,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.mount.umount
     libc.src.sys.mount.umount2
 
+    # sys/msg.h entrypoints
+    libc.src.sys.msg.msgctl
+
     # sys/random.h entrypoints
     libc.src.sys.random.getrandom
     libc.src.sys.random.getentropy
