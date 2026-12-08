@@ -4717,6 +4717,7 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
 // `clang::CallingConv`.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
+  I32EnumCase<"PreserveNone", 6, "preserve_none">,
   I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
   I32EnumCase<"SpirFunction", 2, "spir_function">,
   I32EnumCase<"SpirKernel", 3, "spir_kernel">,
