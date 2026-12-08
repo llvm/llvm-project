@@ -214,8 +214,8 @@ bool ICF::equalsConstant(const ConcatInputSection *ia,
     // However, in thunk modes, two different relocations can reference
     // identical `keepUnique` functions that will be distinguished later via
     // thunks, so we need to handle this case explicitly.
-    if (isecA != isecB && ((isecA->keepUnique && isCodeSection(isecA)) ||
-                           (isecB->keepUnique && isCodeSection(isecB)))) {
+    if (isecA != isecB && ((isecA->keepUnique && isCodeSection(*isecA)) ||
+                           (isecB->keepUnique && isCodeSection(*isecB)))) {
       // In `relaxed_thunks` mode, we can fold functions with direct calls to
       // equivalent functions.
       if (config->icfLevel != ICFLevel::relaxed_thunks ||
