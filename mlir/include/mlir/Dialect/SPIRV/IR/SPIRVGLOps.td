@@ -517,7 +517,7 @@ def SPIRV_GLMatrixInverseOp : SPIRV_GLOp<"MatrixInverse", 34,
   );
 
   let results = (outs
-    SPIRV_MatrixOf<SPIRV_Float>:$result
+    SPIRV_GLSquareMatrixOf<SPIRV_Float>:$result
   );
 
   let assemblyFormat = "$matrix attr-dict `:` type($matrix)";
