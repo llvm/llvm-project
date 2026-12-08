@@ -2196,6 +2196,34 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
   return std::nullopt;
 }
 
+namespace {
+struct NulledPointer {
+  std::string path; // from the omitted component, e.g. "c%q"
+  // For each array component on the path, outermost first, the length of the
+  // part of path that ends with it (e.g. {4, 6} for "list%h%q").
+  std::vector<std::size_t> arrayEnds;
+  const Symbol *pointer{nullptr};
+};
+using NulledPointers = std::vector<NulledPointer>;
+} // namespace
+
+// True when a component's constant bounds make it an array of zero size.  A
+// bound that is not a constant (e.g., one that depends on a length type
+// parameter) is not known to make it empty, so the result is then false.
+static bool IsZeroSizeComponent(const Symbol &component) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    for (const semantics::ShapeSpec &spec : object->shape()) {
+      auto lb{evaluate::ToInt64(spec.lbound().GetExplicit())};
+      auto ub{evaluate::ToInt64(spec.ubound().GetExplicit())};
+      if (lb && ub && *ub < *lb) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Returns the value that default initialization gives to a component that has
 // no corresponding value in a structure constructor (F'2023 7.5.10 p3), if the
 // component has default initialization.  That is either its own initializer
@@ -2203,9 +2231,13 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
 // initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
 // value is a structure constructor, and no value is returned when a
 // nonpointer, nonallocatable subcomponent has no default value, because the
-// constructor would leave that subcomponent undefined.
+// constructor would leave that subcomponent undefined.  A pointer subcomponent
+// without default initialization is left undefined by default initialization;
+// the value makes it NULL() instead, and when nullPointers is not null, that
+// pointer is appended to it with its path from the component (e.g. "c%q"),
+// unless an array component of zero size contains it.
 static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
-    const Symbol &component) {
+    const Symbol &component, NulledPointers *nullPointers = nullptr) {
   if (const auto *object{
           component.detailsIf<semantics::ObjectEntityDetails>()}) {
     if (object->init()) {
@@ -2217,18 +2249,44 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
           derived &&
           derived->HasDefaultInitialization(
               /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
+        if (IsZeroSizeComponent(component)) {
+          nullPointers = nullptr; // no elements, so no pointers to report
+        }
         StructureConstructor value{*derived};
+        std::size_t firstNullPointer{nullPointers ? nullPointers->size() : 0};
         for (const Symbol &subcomponent :
             semantics::OrderedComponentIterator{*derived}) {
           if (subcomponent.test(Symbol::Flag::ParentComp)) {
             continue;
           }
-          if (auto init{GetComponentDefaultInitialization(subcomponent)}) {
+          if (auto init{GetComponentDefaultInitialization(
+                  subcomponent, nullPointers)}) {
             value.Add(subcomponent, std::move(*init));
           } else if (IsAllocatableOrPointer(subcomponent)) {
             value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+            if (nullPointers && IsPointer(subcomponent)) {
+              nullPointers->push_back(NulledPointer{
+                  subcomponent.name().ToString(), {}, &subcomponent});
+            }
           } else {
+            if (nullPointers) {
+              nullPointers->resize(firstNullPointer);
+            }
             return std::nullopt;
+          }
+        }
+        if (nullPointers) {
+          std::string prefix{component.name().ToString() + '%'};
+          for (auto iter{nullPointers->begin() + firstNullPointer};
+              iter != nullPointers->end(); ++iter) {
+            for (std::size_t &end : iter->arrayEnds) {
+              end += prefix.size();
+            }
+            if (component.Rank() > 0) {
+              iter->arrayEnds.insert(
+                  iter->arrayEnds.begin(), component.name().size());
+            }
+            iter->path = prefix + iter->path;
           }
         }
         return AsGenericExpr(
@@ -2237,8 +2295,11 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
     }
   } else if (const auto *proc{
                  component.detailsIf<semantics::ProcEntityDetails>()};
-      proc && proc->init() && *proc->init()) {
-    return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+      proc && proc->init()) {
+    if (*proc->init()) {
+      return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+    }
+    return Expr<SomeType>{NullPointer{}}; // => NULL()
   }
   return std::nullopt;
 }
@@ -2552,8 +2613,37 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      if (auto init{GetComponentDefaultInitialization(symbol)}) {
+      NulledPointers nullPointers;
+      if (auto init{GetComponentDefaultInitialization(symbol, &nullPointers)}) {
         result.Add(symbol, std::move(*init));
+        for (const NulledPointer &nulled : nullPointers) {
+          if (!nulled.arrayEnds.empty()) {
+            // "h%q" is not a valid designator when h is an array, so name the
+            // arrays from the innermost out, e.g. "'h' in each element of
+            // 'list'" for "list%h%q".
+            const auto &ends{nulled.arrayEnds};
+            std::string arrays;
+            for (std::size_t j{ends.size()}; j-- > 0;) {
+              std::size_t start{j == 0 ? 0 : ends[j - 1] + 1};
+              if (!arrays.empty()) {
+                arrays += " in each element of ";
+              }
+              arrays +=
+                  '\'' + nulled.path.substr(start, ends[j] - start) + '\'';
+            }
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' in each element of %s undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path.substr(ends.back() + 1), arrays),
+                *nulled.pointer);
+          } else {
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path),
+                *nulled.pointer);
+          }
+        }
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
         if (IsPointer(symbol)) {
@@ -2940,10 +3030,18 @@ static bool CheckCompatibleArgument(bool isElemental,
             if ((x.attrs.test(
                      characteristics::DummyDataObject::Attr::Pointer) ||
                     x.attrs.test(
-                        characteristics::DummyDataObject::Attr::Allocatable)) &&
+                        characteristics::DummyDataObject::Attr::Allocatable) ||
+                    x.attrs.test(
+                        characteristics::DummyDataObject::Attr::Optional)) &&
                 IsBareNullPointer(expr)) {
-              // NULL() without MOLD= is compatible with any dummy data pointer
-              // or allocatable, but cannot be allowed to lead to ambiguity.
+              // NULL() without MOLD= is compatible with any dummy data pointer,
+              // allocatable, or optional dummy (it is then treated as an
+              // absent argument), but cannot be allowed to lead to ambiguity.
+              // This includes an optional assumed-rank dummy, although
+              // F2023 16.9.155 p6 asks for MOLD= with an assumed-rank dummy:
+              // an absent argument has no meaningful rank, direct references
+              // already accept it (see check-call.cpp), and so do other
+              // compilers.
               return true;
             } else if (!isElemental && actual.Rank() != x.type.Rank() &&
                 !x.type.attrs().test(
@@ -3016,7 +3114,11 @@ static bool CheckCompatibleArguments(
 static constexpr int cudaInfMatchingValue{common::numeric_limits<int>::max()};
 
 struct CudaMatchingDistance {
+  // One distance per present actual argument, in the dummy argument order of
+  // the specific, including the passed object (at the position of its dummy).
   std::vector<int> perArg;
+  // The position in perArg of the passed object's distance (a PASS binding).
+  std::optional<std::size_t> passedObjectIndex;
   bool isInfinite{false};
 };
 
@@ -3032,6 +3134,29 @@ static int CompareCudaMatchingDistance(
   }
   if (x.isInfinite) {
     return 0;
+  }
+  if (x.passedObjectIndex.has_value() != y.passedObjectIndex.has_value()) {
+    // A PASS and a NOPASS candidate: the list of the PASS candidate has one
+    // more distance, that of the passed object. Compare the lists as they are,
+    // element by element. When the NOPASS list is a prefix of the PASS list,
+    // the last distance of the PASS list decides: if it is 0 the lists are
+    // equal, otherwise the NOPASS candidate is preferred.
+    // FIXME: the passed object shifts the positions of the dummy arguments of
+    // a PASS candidate, so this compares the distances of different arguments.
+    // Go back to comparing the sum of the distances, or compare
+    // lexicographically in the order of the actual arguments. With three or
+    // more candidates the result can also depend on the order of the specifics.
+    const CudaMatchingDistance &pass{x.passedObjectIndex ? x : y};
+    const CudaMatchingDistance &nopass{x.passedObjectIndex ? y : x};
+    int passResult{0}; // -1: PASS is better, 1: NOPASS is better
+    auto [passIter, nopassIter]{std::mismatch(pass.perArg.begin(),
+        pass.perArg.end(), nopass.perArg.begin(), nopass.perArg.end())};
+    if (nopassIter != nopass.perArg.end()) {
+      passResult = *passIter < *nopassIter ? -1 : 1;
+    } else if (pass.perArg.back() != 0) {
+      passResult = 1;
+    }
+    return x.passedObjectIndex ? passResult : -passResult;
   }
   CHECK(x.perArg.size() == y.perArg.size());
   if (std::lexicographical_compare(
@@ -3253,6 +3378,9 @@ static CudaMatchingDistance ComputeCudaMatchingDistance(
       distance.isInfinite = true;
       return distance;
     }
+    if (actual->isPassedObject()) {
+      distance.passedObjectIndex = distance.perArg.size();
+    }
     distance.perArg.push_back(d);
   }
   return distance;
@@ -3404,7 +3532,11 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
   const Symbol *nonElemental{nullptr}; // matching non-elemental specific
   const auto *genericDetails{ultimate.detailsIf<semantics::GenericDetails>()};
   if (genericDetails) {
-    std::optional<CudaMatchingDistance> crtMatchingDistance;
+    struct Match {
+      const Symbol *specific;
+      CudaMatchingDistance distance;
+    };
+    std::vector<Match> elementalMatches, nonElementalMatches;
     bool inHostCode{
         context_.languageFeatures().IsEnabled(common::LanguageFeature::CUDA) &&
         !GetContextualMessages().at().empty() &&
@@ -3445,42 +3577,63 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
                   *procedure, localActuals, foldingContext_)) {
             CudaMatchingDistance d{ComputeCudaMatchingDistance(
                 context_, *procedure, localActuals)};
-            if ((procedure->IsElemental() && elemental) ||
-                (!procedure->IsElemental() && nonElemental)) {
-              if (crtMatchingDistance) {
-                int cmp{CompareCudaMatchingDistance(d, *crtMatchingDistance)};
-                if (cmp > 0) {
-                  continue;
-                }
-                if (cmp == 0) {
-                  // 16.9.144(6): a bare NULL() is not allowed as an actual
-                  // argument to a generic procedure if the specific procedure
-                  // cannot be unambiguously distinguished
-                  // Underspecified external procedure actual arguments can
-                  // also lead to ambiguity.
-                  return {
-                      nullptr, true /* due to ambiguity */, std::move(tried)};
-                }
-                // Matching distance is smaller than the previously matched
-                // specific. Let it go through so the current procedure is
-                // picked.
-              }
-            }
-            if (!procedure->IsElemental()) {
-              // takes priority over elemental match
-              nonElemental = specific;
-            } else {
-              elemental = specific;
-            }
-            crtMatchingDistance = std::move(d);
+            auto &matches{procedure->IsElemental() ? elementalMatches
+                                                   : nonElementalMatches};
+            matches.push_back({specific, std::move(d)});
           }
         }
       }
-      if (!skipDeviceOnly || nonElemental || elemental) {
+      if (!skipDeviceOnly || !nonElementalMatches.empty() ||
+          !elementalMatches.empty()) {
         break;
       }
       skipDeviceOnly = false;
       tried.erase(tried.begin() + triedBefore, tried.end());
+    }
+    // A non-elemental specific is preferred to an elemental one (F2023 15.5.5.2
+    // and 15.5.6 p2), whatever their distances, so rank only the non-elemental
+    // matches when there are any. All the matches are collected first so that
+    // an early tie cannot hide a better match found later, and the result does
+    // not depend on the order of the specifics.
+    const auto &matches{
+        nonElementalMatches.empty() ? elementalMatches : nonElementalMatches};
+    // The best match is one that no other match beats, and the call is
+    // ambiguous when another match ties with it. Comparing every pair, rather
+    // than each match with the best so far, keeps the result independent of the
+    // order of the specifics: a PASS and a NOPASS candidate can tie without the
+    // ties being transitive.
+    const Match *best{nullptr};
+    for (const Match &match : matches) {
+      if (std::none_of(matches.begin(), matches.end(), [&](const Match &other) {
+            return CompareCudaMatchingDistance(other.distance, match.distance) <
+                0;
+          })) {
+        best = &match;
+        break;
+      }
+    }
+    // The comparison has no cycles, so there is a best match whenever there are
+    // matches.
+    CHECK(matches.empty() || best);
+    bool ambiguous{best &&
+        std::any_of(matches.begin(), matches.end(), [&](const Match &other) {
+          return &other != best &&
+              CompareCudaMatchingDistance(other.distance, best->distance) == 0;
+        })};
+    if (ambiguous) {
+      // F2023 16.9.155 p6: a bare NULL() is not allowed as an actual
+      // argument to a generic procedure if the specific procedure
+      // cannot be unambiguously distinguished
+      // Underspecified external procedure actual arguments can
+      // also lead to ambiguity.
+      return {nullptr, true /* due to ambiguity */, std::move(tried)};
+    }
+    if (best) {
+      if (nonElementalMatches.empty()) {
+        elemental = best->specific;
+      } else {
+        nonElemental = best->specific;
+      }
     }
   }
   // Is there a derived type of the same name?
