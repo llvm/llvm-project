@@ -572,18 +572,17 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
 
   ++NumSkipped;
   assert(!CurTokenLexer && "Conditional PP block cannot appear in a macro!");
-  assert(CurPPLexer && "Conditional PP block must be in a file!");
-  assert(CurLexer && "Conditional PP block but no current lexer set!");
+  assert(CurLexer && "Skipping a conditional block requires an active lexer");
 
   if (PreambleConditionalStack.reachedEOFWhileSkipping())
     PreambleConditionalStack.clearSkipInfo();
   else
-    CurPPLexer->pushConditionalLevel(IfTokenLoc, /*isSkipping*/ false,
-                                     FoundNonSkipPortion, FoundElse);
+    CurLexer->pushConditionalLevel(IfTokenLoc, /*isSkipping*/ false,
+                                   FoundNonSkipPortion, FoundElse);
 
   // Enter raw mode to disable identifier lookup (and thus macro expansion),
   // disabling warnings, etc.
-  CurPPLexer->LexingRawMode = true;
+  CurLexer->LexingRawMode = true;
   Token Tok;
   SourceLocation endLoc;
 
@@ -672,22 +671,21 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           if (II->getName()[0] == 'm') { // module
             // HandleModuleContextualKeyword changes the lexer state, so we need
             // to save RawLexingMode
-            llvm::SaveAndRestore RestoreLexingRawMode(CurPPLexer->LexingRawMode,
+            llvm::SaveAndRestore RestoreLexingRawMode(CurLexer->LexingRawMode,
                                                       false);
             if (HandleModuleContextualKeyword(Tok)) {
               // We just parsed a # character at the start of a line, so we're
               // in directive mode.  Tell the lexer this so any newlines we see
               // will be converted into an EOD token (this terminates the
               // macro).
-              CurPPLexer->ParsingPreprocessorDirective = true;
+              CurLexer->ParsingPreprocessorDirective = true;
               SourceLocation StartLoc = Tok.getLocation();
               SourceLocation End = DiscardUntilEndOfDirective().getEnd();
               Diag(StartLoc, diag::err_pp_cond_span_module_decl)
                   << SourceRange(StartLoc, End);
-              CurPPLexer->ParsingPreprocessorDirective = false;
+              CurLexer->ParsingPreprocessorDirective = false;
               // Restore comment saving mode.
-              if (CurLexer)
-                CurLexer->resetExtendedTokenMode();
+              CurLexer->resetExtendedTokenMode();
               continue;
             }
           }
@@ -718,8 +716,8 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
     // We just parsed a # character at the start of a line, so we're in
     // directive mode.  Tell the lexer this so any newlines we see will be
     // converted into an EOD token (this terminates the macro).
-    CurPPLexer->ParsingPreprocessorDirective = true;
-    if (CurLexer) CurLexer->SetKeepWhitespaceMode(false);
+    CurLexer->ParsingPreprocessorDirective = true;
+    CurLexer->SetKeepWhitespaceMode(false);
 
     assert(Tok.is(tok::hash));
     const char *Hashptr = CurLexer->getBufferLocation() - Tok.getLength();
@@ -731,9 +729,9 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
     // If this isn't an identifier directive (e.g. is "# 1\n" or "#\n", or
     // something bogus), skip it.
     if (Tok.isNot(tok::raw_identifier)) {
-      CurPPLexer->ParsingPreprocessorDirective = false;
+      CurLexer->ParsingPreprocessorDirective = false;
       // Restore comment saving mode.
-      if (CurLexer) CurLexer->resetExtendedTokenMode();
+      CurLexer->resetExtendedTokenMode();
       continue;
     }
 
@@ -747,9 +745,9 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
     char FirstChar = RI[0];
     if (FirstChar >= 'a' && FirstChar <= 'z' &&
         FirstChar != 'i' && FirstChar != 'e') {
-      CurPPLexer->ParsingPreprocessorDirective = false;
+      CurLexer->ParsingPreprocessorDirective = false;
       // Restore comment saving mode.
-      if (CurLexer) CurLexer->resetExtendedTokenMode();
+      CurLexer->resetExtendedTokenMode();
       continue;
     }
 
@@ -764,9 +762,9 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
       std::string DirectiveStr = getSpelling(Tok);
       size_t IdLen = DirectiveStr.size();
       if (IdLen >= 20) {
-        CurPPLexer->ParsingPreprocessorDirective = false;
+        CurLexer->ParsingPreprocessorDirective = false;
         // Restore comment saving mode.
-        if (CurLexer) CurLexer->resetExtendedTokenMode();
+        CurLexer->resetExtendedTokenMode();
         continue;
       }
       memcpy(DirectiveBuf, &DirectiveStr[0], IdLen);
@@ -781,9 +779,9 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
         // We know the entire #if/#ifdef/#ifndef block will be skipped, don't
         // bother parsing the condition.
         DiscardUntilEndOfDirective();
-        CurPPLexer->pushConditionalLevel(Tok.getLocation(), /*wasskipping*/true,
-                                       /*foundnonskip*/false,
-                                       /*foundelse*/false);
+        CurLexer->pushConditionalLevel(Tok.getLocation(), /*wasskipping*/ true,
+                                       /*foundnonskip*/ false,
+                                       /*foundelse*/ false);
       } else {
         SuggestTypoedDirective(Tok, Directive);
       }
@@ -792,7 +790,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
       if (Sub == "ndif") {  // "endif"
         PPConditionalInfo CondInfo;
         CondInfo.WasSkipping = true; // Silence bogus warning.
-        bool InCond = CurPPLexer->popConditionalLevel(CondInfo);
+        bool InCond = CurLexer->popConditionalLevel(CondInfo);
         (void)InCond;  // Silence warning in no-asserts mode.
         assert(!InCond && "Can't be skipping if not in a conditional!");
 
@@ -801,9 +799,9 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           SkippingRangeState.endLexPass(Hashptr);
           // Restore the value of LexingRawMode so that trailing comments
           // are handled correctly, if we've reached the outermost block.
-          CurPPLexer->LexingRawMode = false;
+          CurLexer->LexingRawMode = false;
           endLoc = CheckEndOfDirective("endif");
-          CurPPLexer->LexingRawMode = true;
+          CurLexer->LexingRawMode = true;
           if (Callbacks)
             Callbacks->Endif(Tok.getLocation(), CondInfo.IfLoc);
           break;
@@ -814,7 +812,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
         // #else directive in a skipping conditional.  If not in some other
         // skipping conditional, and if #else hasn't already been seen, enter it
         // as a non-skipping conditional.
-        PPConditionalInfo &CondInfo = CurPPLexer->peekConditionalLevel();
+        PPConditionalInfo &CondInfo = CurLexer->peekConditionalLevel();
 
         if (!CondInfo.WasSkipping)
           SkippingRangeState.endLexPass(Hashptr);
@@ -832,9 +830,9 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           CondInfo.FoundNonSkip = true;
           // Restore the value of LexingRawMode so that trailing comments
           // are handled correctly.
-          CurPPLexer->LexingRawMode = false;
+          CurLexer->LexingRawMode = false;
           endLoc = CheckEndOfDirective("else");
-          CurPPLexer->LexingRawMode = true;
+          CurLexer->LexingRawMode = true;
           if (Callbacks)
             Callbacks->Else(Tok.getLocation(), CondInfo.IfLoc);
           break;
@@ -842,7 +840,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
           DiscardUntilEndOfDirective();  // C99 6.10p4.
         }
       } else if (Sub == "lif") {  // "elif".
-        PPConditionalInfo &CondInfo = CurPPLexer->peekConditionalLevel();
+        PPConditionalInfo &CondInfo = CurLexer->peekConditionalLevel();
 
         if (!CondInfo.WasSkipping)
           SkippingRangeState.endLexPass(Hashptr);
@@ -862,15 +860,15 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
         } else {
           // Restore the value of LexingRawMode so that identifiers are
           // looked up, etc, inside the #elif expression.
-          assert(CurPPLexer->LexingRawMode && "We have to be skipping here!");
-          CurPPLexer->LexingRawMode = false;
+          assert(CurLexer->LexingRawMode && "We have to be skipping here!");
+          CurLexer->LexingRawMode = false;
           IdentifierLoc IfNDefMacro;
           DirectiveEvalResult DER = EvaluateDirectiveExpression(IfNDefMacro);
           // Stop if Lexer became invalid after hitting code completion token.
-          if (!CurPPLexer)
+          if (!CurLexer)
             return;
           const bool CondValue = DER.Conditional;
-          CurPPLexer->LexingRawMode = true;
+          CurLexer->LexingRawMode = true;
           if (Callbacks) {
             Callbacks->Elif(
                 Tok.getLocation(), DER.ExprRange,
@@ -886,7 +884,7 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
       } else if (Sub == "lifdef" ||  // "elifdef"
                  Sub == "lifndef") { // "elifndef"
         bool IsElifDef = Sub == "lifdef";
-        PPConditionalInfo &CondInfo = CurPPLexer->peekConditionalLevel();
+        PPConditionalInfo &CondInfo = CurLexer->peekConditionalLevel();
         Token DirectiveToken = Tok;
 
         if (!CondInfo.WasSkipping)
@@ -914,11 +912,11 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
         } else {
           // Restore the value of LexingRawMode so that identifiers are
           // looked up, etc, inside the #elif[n]def expression.
-          assert(CurPPLexer->LexingRawMode && "We have to be skipping here!");
-          CurPPLexer->LexingRawMode = false;
+          assert(CurLexer->LexingRawMode && "We have to be skipping here!");
+          CurLexer->LexingRawMode = false;
           Token MacroNameTok;
           ReadMacroName(MacroNameTok);
-          CurPPLexer->LexingRawMode = true;
+          CurLexer->LexingRawMode = true;
 
           // If the macro name token is tok::eod, there was an error that was
           // already reported.
@@ -958,23 +956,22 @@ void Preprocessor::SkipExcludedConditionalBlock(SourceLocation HashTokenLoc,
       SuggestTypoedDirective(Tok, Directive);
     }
 
-    CurPPLexer->ParsingPreprocessorDirective = false;
+    CurLexer->ParsingPreprocessorDirective = false;
     // Restore comment saving mode.
-    if (CurLexer) CurLexer->resetExtendedTokenMode();
+    CurLexer->resetExtendedTokenMode();
   }
 
   // Finally, if we are out of the conditional (saw an #endif or ran off the end
   // of the file, just stop skipping and return to lexing whatever came after
   // the #if block.
-  CurPPLexer->LexingRawMode = false;
+  CurLexer->LexingRawMode = false;
 
   // The last skipped range isn't actually skipped yet if it's truncated
   // by the end of the preamble; we'll resume parsing after the preamble.
   if (Callbacks && (Tok.isNot(tok::eof) || !isRecordingPreamble()))
     Callbacks->SourceRangeSkipped(
-        SourceRange(HashTokenLoc, endLoc.isValid()
-                                      ? endLoc
-                                      : CurPPLexer->getSourceLocation()),
+        SourceRange(HashTokenLoc,
+                    endLoc.isValid() ? endLoc : CurLexer->getSourceLocation()),
         Tok.getLocation());
 }
 
@@ -1127,7 +1124,7 @@ OptionalFileEntryRef Preprocessor::LookupFile(
     if (LangOpts.MSVCCompat && !isAngled) {
       for (IncludeStackInfo &ISEntry : llvm::reverse(IncludeMacroStack)) {
         if (IsFileLexer(ISEntry))
-          if ((FileEnt = ISEntry.ThePPLexer->getFileEntry()))
+          if ((FileEnt = ISEntry.TheLexer->getFileEntry()))
             Includers.push_back(std::make_pair(*FileEnt, FileEnt->getDir()));
       }
     }
@@ -1170,7 +1167,7 @@ OptionalFileEntryRef Preprocessor::LookupFile(
   // to one of the headers on the #include stack.  Walk the list of the current
   // headers on the #include stack and pass them to HeaderInfo.
   if (IsFileLexer()) {
-    if ((CurFileEnt = CurPPLexer->getFileEntry())) {
+    if ((CurFileEnt = CurLexer->getFileEntry())) {
       if (OptionalFileEntryRef FE = HeaderInfo.LookupSubframeworkHeader(
               Filename, *CurFileEnt, SearchPath, RelativePath, RequestingModule,
               SuggestedModule)) {
@@ -1181,7 +1178,7 @@ OptionalFileEntryRef Preprocessor::LookupFile(
 
   for (IncludeStackInfo &ISEntry : llvm::reverse(IncludeMacroStack)) {
     if (IsFileLexer(ISEntry)) {
-      if ((CurFileEnt = ISEntry.ThePPLexer->getFileEntry())) {
+      if ((CurFileEnt = ISEntry.TheLexer->getFileEntry())) {
         if (OptionalFileEntryRef FE = HeaderInfo.LookupSubframeworkHeader(
                 Filename, *CurFileEnt, SearchPath, RelativePath,
                 RequestingModule, SuggestedModule)) {
@@ -1321,19 +1318,19 @@ void Preprocessor::HandleDirective(Token &Result) {
   // We just parsed a # or @ character at the start of a line, so we're in
   // directive mode.  Tell the lexer this so any newlines we see will be
   // converted into an EOD token (which terminates the directive).
-  CurPPLexer->ParsingPreprocessorDirective = true;
-  if (CurLexer) CurLexer->SetKeepWhitespaceMode(false);
+  CurLexer->ParsingPreprocessorDirective = true;
+  CurLexer->SetKeepWhitespaceMode(false);
 
   bool ImmediatelyAfterTopLevelIfndef =
-      CurPPLexer->MIOpt.getImmediatelyAfterTopLevelIfndef();
-  CurPPLexer->MIOpt.resetImmediatelyAfterTopLevelIfndef();
+      CurLexer->MIOpt.getImmediatelyAfterTopLevelIfndef();
+  CurLexer->MIOpt.resetImmediatelyAfterTopLevelIfndef();
 
   ++NumDirectives;
 
   // We are about to read a token.  For the multiple-include optimization FA to
   // work, we have to remember if we had read any tokens *before* this
   // pp-directive.
-  bool ReadAnyTokensBeforeDirective =CurPPLexer->MIOpt.getHasReadAnyTokensVal();
+  bool ReadAnyTokensBeforeDirective = CurLexer->MIOpt.getHasReadAnyTokensVal();
 
   // Save the directive-introducing token ('#', '@', or import/module in C++20)
   // in case we need to return it later.
@@ -1390,13 +1387,13 @@ void Preprocessor::HandleDirective(Token &Result) {
     // Ignore the null directive with regards to the multiple-include
     // optimization, i.e. allow the null directive to appear outside of the
     // include guard and still enable the multiple-include optimization.
-    CurPPLexer->MIOpt.SetReadToken(ReadAnyTokensBeforeDirective);
+    CurLexer->MIOpt.SetReadToken(ReadAnyTokensBeforeDirective);
     return;   // null directive.
   case tok::code_completion:
     setCodeCompletionReached();
     if (CodeComplete)
-      CodeComplete->CodeCompleteDirective(
-                                    CurPPLexer->getConditionalStackDepth() > 0);
+      CodeComplete->CodeCompleteDirective(CurLexer->getConditionalStackDepth() >
+                                          0);
     return;
   case tok::numeric_constant:  // # 7  GNU line marker directive.
     // In a .S file "# 4" may be a comment so don't treat it as a preprocessor
@@ -1672,7 +1669,7 @@ void Preprocessor::HandleLineDirective() {
                         false, FileKind);
 
   if (Callbacks)
-    Callbacks->FileChanged(CurPPLexer->getSourceLocation(),
+    Callbacks->FileChanged(CurLexer->getSourceLocation(),
                            PPCallbacks::RenameFile, FileKind);
 }
 
@@ -1817,7 +1814,7 @@ void Preprocessor::HandleDigitDirective(Token &DigitTok) {
     else if (IsFileExit)
       Reason = PPCallbacks::ExitFile;
 
-    Callbacks->FileChanged(CurPPLexer->getSourceLocation(), Reason, FileKind);
+    Callbacks->FileChanged(CurLexer->getSourceLocation(), Reason, FileKind);
   }
 }
 
@@ -2140,8 +2137,8 @@ Preprocessor::getIncludeNextStart(const Token &IncludeNextTok) const {
   } else if (CurLexerSubmodule) {
     // Start looking up in the directory *after* the one in which the current
     // file would be found, if any.
-    assert(CurPPLexer && "#include_next directive in macro?");
-    if (auto FE = CurPPLexer->getFileEntry())
+    assert(CurLexer && "#include_next directive in macro?");
+    if (auto FE = CurLexer->getFileEntry())
       LookupFromFile = *FE;
     Lookup = nullptr;
   } else if (!Lookup) {
@@ -3094,8 +3091,8 @@ MacroInfo *Preprocessor::ReadOptionalMacroParameterListAndBody(
   if (Tok.is(tok::eod)) {
     if (ImmediatelyAfterHeaderGuard) {
       // Save this macro information since it may part of a header guard.
-      CurPPLexer->MIOpt.SetDefinedMacro(MacroNameTok.getIdentifierInfo(),
-                                        MacroNameTok.getLocation());
+      CurLexer->MIOpt.SetDefinedMacro(MacroNameTok.getIdentifierInfo(),
+                                      MacroNameTok.getLocation());
     }
     // If there is no body to this macro, we have no special handling here.
   } else if (Tok.hasLeadingSpace()) {
@@ -3521,16 +3518,16 @@ void Preprocessor::HandleIfdefDirective(Token &Result,
   auto MD = getMacroDefinition(MII);
   MacroInfo *MI = MD.getMacroInfo();
 
-  if (CurPPLexer->getConditionalStackDepth() == 0) {
+  if (CurLexer->getConditionalStackDepth() == 0) {
     // If the start of a top-level #ifdef and if the macro is not defined,
     // inform MIOpt that this might be the start of a proper include guard.
     // Otherwise it is some other form of unknown conditional which we can't
     // handle.
     if (!ReadAnyTokensBeforeDirective && !MI) {
       assert(isIfndef && "#ifdef shouldn't reach here");
-      CurPPLexer->MIOpt.EnterTopLevelIfndef(MII, MacroNameTok.getLocation());
+      CurLexer->MIOpt.EnterTopLevelIfndef(MII, MacroNameTok.getLocation());
     } else
-      CurPPLexer->MIOpt.EnterTopLevelConditional();
+      CurLexer->MIOpt.EnterTopLevelConditional();
   }
 
   // If there is a macro, process it.
@@ -3551,9 +3548,9 @@ void Preprocessor::HandleIfdefDirective(Token &Result,
   if (PPOpts.SingleFileParseMode && !MI) {
     // In 'single-file-parse mode' undefined identifiers trigger parsing of all
     // the directive blocks.
-    CurPPLexer->pushConditionalLevel(DirectiveTok.getLocation(),
-                                     /*wasskip*/false, /*foundnonskip*/false,
-                                     /*foundelse*/false);
+    CurLexer->pushConditionalLevel(DirectiveTok.getLocation(),
+                                   /*wasskip*/ false, /*foundnonskip*/ false,
+                                   /*foundelse*/ false);
   } else if (PPOpts.SingleModuleParseMode && !MI) {
     // In 'single-module-parse mode' undefined identifiers trigger skipping of
     // all the directive blocks. We lie here and set FoundNonSkipPortion so that
@@ -3563,9 +3560,9 @@ void Preprocessor::HandleIfdefDirective(Token &Result,
         /*FoundNonSkipPortion=*/true, /*FoundElse=*/false);
   } else if (!MI == isIfndef || RetainExcludedCB) {
     // Yes, remember that we are inside a conditional, then lex the next token.
-    CurPPLexer->pushConditionalLevel(DirectiveTok.getLocation(),
-                                     /*wasskip*/false, /*foundnonskip*/true,
-                                     /*foundelse*/false);
+    CurLexer->pushConditionalLevel(DirectiveTok.getLocation(),
+                                   /*wasskip*/ false, /*foundnonskip*/ true,
+                                   /*foundelse*/ false);
   } else {
     // No, skip the contents of this block.
     SkipExcludedConditionalBlock(HashToken.getLocation(),
@@ -3589,17 +3586,17 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
   const IdentifierInfo *IfNDefMacroInfo = IfNDefMacro.getIdentifierInfo();
   // Lexer might become invalid if we hit code completion point while evaluating
   // expression.
-  if (!CurPPLexer)
+  if (!CurLexer)
     return;
 
   // If this condition is equivalent to #ifndef X, and if this is the first
   // directive seen, handle it for the multiple-include optimization.
-  if (CurPPLexer->getConditionalStackDepth() == 0) {
+  if (CurLexer->getConditionalStackDepth() == 0) {
     if (!ReadAnyTokensBeforeDirective && IfNDefMacroInfo && ConditionalTrue)
-      CurPPLexer->MIOpt.EnterTopLevelIfndef(IfNDefMacroInfo,
-                                            IfNDefMacro.getLoc());
+      CurLexer->MIOpt.EnterTopLevelIfndef(IfNDefMacroInfo,
+                                          IfNDefMacro.getLoc());
     else
-      CurPPLexer->MIOpt.EnterTopLevelConditional();
+      CurLexer->MIOpt.EnterTopLevelConditional();
   }
 
   if (Callbacks)
@@ -3614,8 +3611,8 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
   if (PPOpts.SingleFileParseMode && DER.IncludedUndefinedIds) {
     // In 'single-file-parse mode' undefined identifiers trigger parsing of all
     // the directive blocks.
-    CurPPLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/false,
-                                     /*foundnonskip*/false, /*foundelse*/false);
+    CurLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/ false,
+                                   /*foundnonskip*/ false, /*foundelse*/ false);
   } else if (PPOpts.SingleModuleParseMode && DER.IncludedUndefinedIds) {
     // In 'single-module-parse mode' undefined identifiers trigger skipping of
     // all the directive blocks. We lie here and set FoundNonSkipPortion so that
@@ -3625,8 +3622,8 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
                                  /*FoundElse=*/false);
   } else if (ConditionalTrue || RetainExcludedCB) {
     // Yes, remember that we are inside a conditional, then lex the next token.
-    CurPPLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/false,
-                                   /*foundnonskip*/true, /*foundelse*/false);
+    CurLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/ false,
+                                   /*foundnonskip*/ true, /*foundelse*/ false);
   } else {
     // No, skip the contents of this block.
     SkipExcludedConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
@@ -3644,17 +3641,17 @@ void Preprocessor::HandleEndifDirective(Token &EndifToken) {
   CheckEndOfDirective("endif");
 
   PPConditionalInfo CondInfo;
-  if (CurPPLexer->popConditionalLevel(CondInfo)) {
+  if (CurLexer->popConditionalLevel(CondInfo)) {
     // No conditionals on the stack: this is an #endif without an #if.
     Diag(EndifToken, diag::err_pp_endif_without_if);
     return;
   }
 
   // If this the end of a top-level #endif, inform MIOpt.
-  if (CurPPLexer->getConditionalStackDepth() == 0)
-    CurPPLexer->MIOpt.ExitTopLevelConditional();
+  if (CurLexer->getConditionalStackDepth() == 0)
+    CurLexer->MIOpt.ExitTopLevelConditional();
 
-  assert(!CondInfo.WasSkipping && !CurPPLexer->LexingRawMode &&
+  assert(!CondInfo.WasSkipping && !CurLexer->LexingRawMode &&
          "This code should only be reachable in the non-skipping case!");
 
   if (Callbacks)
@@ -3670,14 +3667,14 @@ void Preprocessor::HandleElseDirective(Token &Result, const Token &HashToken) {
   CheckEndOfDirective("else");
 
   PPConditionalInfo CI;
-  if (CurPPLexer->popConditionalLevel(CI)) {
+  if (CurLexer->popConditionalLevel(CI)) {
     Diag(Result, diag::pp_err_else_without_if);
     return;
   }
 
   // If this is a top-level #else, inform the MIOpt.
-  if (CurPPLexer->getConditionalStackDepth() == 0)
-    CurPPLexer->MIOpt.EnterTopLevelConditional();
+  if (CurLexer->getConditionalStackDepth() == 0)
+    CurLexer->MIOpt.EnterTopLevelConditional();
 
   // If this is a #else with a #else before it, report the error.
   if (CI.FoundElse) Diag(Result, diag::pp_err_else_after_else);
@@ -3691,8 +3688,8 @@ void Preprocessor::HandleElseDirective(Token &Result, const Token &HashToken) {
   if ((PPOpts.SingleFileParseMode && !CI.FoundNonSkip) || RetainExcludedCB) {
     // In 'single-file-parse mode' undefined identifiers trigger parsing of all
     // the directive blocks.
-    CurPPLexer->pushConditionalLevel(CI.IfLoc, /*wasskip*/false,
-                                     /*foundnonskip*/false, /*foundelse*/true);
+    CurLexer->pushConditionalLevel(CI.IfLoc, /*wasskip*/ false,
+                                   /*foundnonskip*/ false, /*foundelse*/ true);
     return;
   }
 
@@ -3729,14 +3726,14 @@ void Preprocessor::HandleElifFamilyDirective(Token &ElifToken,
   SourceRange ConditionRange = DiscardUntilEndOfDirective();
 
   PPConditionalInfo CI;
-  if (CurPPLexer->popConditionalLevel(CI)) {
+  if (CurLexer->popConditionalLevel(CI)) {
     Diag(ElifToken, diag::pp_err_elif_without_if) << DirKind;
     return;
   }
 
   // If this is a top-level #elif, inform the MIOpt.
-  if (CurPPLexer->getConditionalStackDepth() == 0)
-    CurPPLexer->MIOpt.EnterTopLevelConditional();
+  if (CurLexer->getConditionalStackDepth() == 0)
+    CurLexer->MIOpt.EnterTopLevelConditional();
 
   // If this is a #elif with a #else before it, report the error.
   if (CI.FoundElse)
@@ -3766,8 +3763,8 @@ void Preprocessor::HandleElifFamilyDirective(Token &ElifToken,
   if ((PPOpts.SingleFileParseMode && !CI.FoundNonSkip) || RetainExcludedCB) {
     // In 'single-file-parse mode' undefined identifiers trigger parsing of all
     // the directive blocks.
-    CurPPLexer->pushConditionalLevel(ElifToken.getLocation(), /*wasskip*/false,
-                                     /*foundnonskip*/false, /*foundelse*/false);
+    CurLexer->pushConditionalLevel(ElifToken.getLocation(), /*wasskip*/ false,
+                                   /*foundnonskip*/ false, /*foundelse*/ false);
     return;
   }
 
@@ -4422,14 +4419,14 @@ void Preprocessor::HandleCXXModuleDirective(Token ModuleTok) {
   bool IsGMFIntroducer = DirToks.size() == 2 && DirToks[0].is(tok::kw_module) &&
                          DirToks[1].is(tok::semi);
   bool IsSynthesizedGMF = IsGMFIntroducer && HasSynthesizedGMF &&
-                          CurPPLexer->getFileID() == getPredefinesFileID();
+                          CurLexer->getFileID() == getPredefinesFileID();
 
   if (!IncludeMacroStack.empty() && !IsSynthesizedGMF) {
     Diag(StartLoc, diag::err_pp_module_decl_in_header)
         << SourceRange(StartLoc, End);
   }
 
-  if (CurPPLexer->getConditionalStackDepth() != 0) {
+  if (CurLexer->getConditionalStackDepth() != 0) {
     Diag(StartLoc, diag::err_pp_cond_span_module_decl)
         << SourceRange(StartLoc, End);
   }
