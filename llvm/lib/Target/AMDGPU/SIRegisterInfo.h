@@ -492,6 +492,21 @@ public:
                               const TargetRegisterClass &RC,
                               bool IncludeCalls = true) const;
 
+  /// \returns the number of VGPRs \p MF reports in its resource usage. A wave
+  /// running \p MF is given at least that many. In a function with calls or
+  /// tail calls, the count leaves out VGPRs that only calls and meta
+  /// instructions name, such as the inactive lanes kept for a chain call: meta
+  /// instructions emit no code, and a callee reports what its call reads and
+  /// writes, the counts being combined over the call graph later. Such a
+  /// function is walked, so compute the count once per function.
+  unsigned getNumReportedVGPRs(const MachineFunction &MF) const;
+
+  /// \returns whether \p Reg can be the last VGPR a wave owns when the wave is
+  /// known to own at least \p NumVGPRs. A wave owns a whole number of VGPR
+  /// allocation granules, so \p Reg must end a granule and none of the
+  /// \p NumVGPRs can be above it.
+  bool mayBeLastAllocatedVGPR(MCRegister Reg, unsigned NumVGPRs) const;
+
   std::optional<uint8_t> getVRegFlagValue(StringRef Name) const override {
     return Name == "WWM_REG" ? AMDGPU::VirtRegFlag::WWM_REG
                              : std::optional<uint8_t>{};
