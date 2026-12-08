@@ -124,6 +124,18 @@ static LogicalResult verifyTileSize(Operation *op, x86::amx::TileType tp) {
   return success();
 }
 
+/// Verify that the tile has the fixed ACE (palette 2) shape: 16 rows of 64
+/// bytes.
+static LogicalResult verifyACETileSize(Operation *op, x86::amx::TileType tp) {
+  int64_t rows = tp.getDimSize(0);
+  int64_t rowBytes =
+      tp.getDimSize(1) * tp.getElementType().getIntOrFloatBitWidth() / 8;
+  if (rows != 16 || rowBytes != 64)
+    return op->emitOpError("expected an ACE tile of 16 rows x 64 bytes, got ")
+           << rows << " rows x " << rowBytes << " bytes";
+  return success();
+}
+
 /// Verify that AMX supports the multiplication.
 static LogicalResult verifyMultShape(Operation *op, x86::amx::TileType atp,
                                      x86::amx::TileType btp,
@@ -358,6 +370,100 @@ SmallVector<Value> x86::amx::TileMulIOp::getIntrinsicOperands(
   SmallVector<Value> intrinsicOperands = {tsza[0],          tszb[1],
                                           tsza[1],          adaptor.getAcc(),
                                           adaptor.getLhs(), adaptor.getRhs()};
+
+  return intrinsicOperands;
+}
+
+LogicalResult x86::ace::TileMulFOutProdOp::verify() {
+  VectorType lhsType = cast<VectorType>(getLhs().getType());
+  VectorType rhsType = cast<VectorType>(getRhs().getType());
+
+  if (failed(verifyACETileSize(*this, getAccTileType())))
+    return failure();
+
+  Type lhsElem = lhsType.getElementType();
+  Type rhsElem = rhsType.getElementType();
+  if (lhsElem.isBF16() || rhsElem.isBF16()) {
+    if (lhsElem != rhsElem)
+      return emitOpError("expected both input vectors to be BF16");
+    if (lhsType.getNumElements() != 32 || rhsType.getNumElements() != 32)
+      return emitOpError("expected 32-element BF16 input vectors");
+    if (getLhsScaleGroup() || getRhsScaleGroup())
+      return emitOpError("unexpected scale groups for BF16 input vectors");
+    return success();
+  }
+
+  if (lhsType.getNumElements() != 64 || rhsType.getNumElements() != 64)
+    return emitOpError("expected 64-element FP8 input vectors");
+  if (!hasScaleGroups())
+    return emitOpError("expected lhs and rhs scale groups for FP8 input "
+                       "vectors");
+
+  return success();
+}
+
+LogicalResult x86::ace::TileMulIOutProdOp::verify() {
+  if (failed(verifyACETileSize(*this, getAccTileType())))
+    return failure();
+
+  if (getLhsScaleGroup().has_value() != getRhsScaleGroup().has_value())
+    return emitOpError("expected both lhs and rhs scale groups");
+
+  bool isF32Acc = getAccTileType().getElementType().isF32();
+  if (hasScaleGroups()) {
+    if (!isF32Acc)
+      return emitOpError("expected an F32 accumulator with scale groups");
+    if (getIsZextLhs() || getIsZextRhs())
+      return emitOpError("unexpected zext with scale groups");
+  } else if (isF32Acc) {
+    return emitOpError("expected an I32 accumulator without scale groups");
+  }
+
+  return success();
+}
+
+// Packs the lhs (A) and rhs (B) scale groups into the TOP4MX* imm8.
+static Value createScaleSelector(Location loc, uint8_t lhsGroup,
+                                 uint8_t rhsGroup, RewriterBase &rewriter) {
+  return LLVM::ConstantOp::create(
+      rewriter, loc, rewriter.getIntegerType(8),
+      rewriter.getI8IntegerAttr((rhsGroup << 3) | lhsGroup));
+}
+
+SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  auto loc = getLoc();
+  Adaptor adaptor(operands, *this);
+
+  x86::amx::TileType accType = getAccTileType();
+  SmallVector<Value> tszacc = getTileSizes(loc, accType, rewriter);
+
+  SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
+  if (hasScaleGroups())
+    intrinsicOperands.push_back(createScaleSelector(
+        loc, *getLhsScaleGroup(), *getRhsScaleGroup(), rewriter));
+  intrinsicOperands.append(
+      {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
+
+  return intrinsicOperands;
+}
+
+SmallVector<Value> x86::ace::TileMulIOutProdOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  auto loc = getLoc();
+  Adaptor adaptor(operands, *this);
+
+  x86::amx::TileType accType = getAccTileType();
+  SmallVector<Value> tszacc = getTileSizes(loc, accType, rewriter);
+
+  SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
+  if (hasScaleGroups())
+    intrinsicOperands.push_back(createScaleSelector(
+        loc, *getLhsScaleGroup(), *getRhsScaleGroup(), rewriter));
+  intrinsicOperands.append(
+      {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
 
   return intrinsicOperands;
 }

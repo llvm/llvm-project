@@ -1093,4 +1093,218 @@ def TileMulIOp : AMX_Op<"tile_muli", [Pure,
   let hasVerifier = 1;
 }
 
+//===----------------------------------------------------------------------===//
+// ACE Op definitions
+//===----------------------------------------------------------------------===//
+
+class ACE_Op<string mnemonic, list<Trait> traits = []>
+    : Op<X86_Dialect, "ace." # mnemonic, traits> {
+  let cppNamespace = X86_Dialect.cppNamespace # "::ace";
+}
+
+// Index of a block scale group within one operand's half of BSR.
+def ACE_ScaleGroupAttr : ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>;
+
+def BlockScaleInitOp : ACE_Op<"block_scale_init", [
+    X86IntrinsicOpInterface,
+    MemoryEffects<[MemWrite]>
+  ]> {
+  let summary = "Initialize Block Scale Register";
+  let description = [{
+    Initializes the implicit Block Scale Register (BSR), setting all 128
+    scale bytes to 0x7F (the E8M0 encoding of 1.0).
+
+    BSR holds the block scales read by the FP8 `x86.ace.tile_mulf` and
+    scaled INT8 `x86.ace.tile_muli` variants (the `top4mx*` instructions);
+    their `scale_sel` groups pick which scales are applied.
+
+    The operation is eventually lowered into the LLVM intrinsic
+    `llvm.x86.acev1.bsr0init`, which is selected to the `BSRINIT`
+    machine instruction.
+
+    Example:
+
+    ```mlir
+      x86.ace.block_scale_init
+    ```
+  }];
+
+  let arguments = (ins);
+  let results = (outs);
+
+  let extraClassDeclaration = [{
+    std::string getIntrinsicName() {
+      return "llvm.x86.acev1.bsr0init";
+    }
+
+    SmallVector<Value> getIntrinsicOperands(
+        ::mlir::ArrayRef<Value> operands,
+        const ::mlir::LLVMTypeConverter &typeConverter,
+        ::mlir::RewriterBase &rewriter) {
+      return {};
+    }
+  }];
+
+  let assemblyFormat = "attr-dict";
+}
+
+//===----------------------------------------------------------------------===//
+// ACE Tile Multiply
+//===----------------------------------------------------------------------===//
+
+def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
+    X86IntrinsicOpInterface,
+    AllTypesMatch<["acc", "res"]>
+  ]> {
+  let summary = "tile outer-product multiplication operation (floating-point)";
+  let description = [{
+    Computes the outer-product of two floating-point vectors and
+    accumulates the result into an F32 AMX tile accumulator. Supports
+    "f32 <- bf16 x bf16" with 32-element vectors and
+    "f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN" with 64-element vectors and
+    block scales from BSR.
+
+    The accumulator must have the fixed ACE tile shape of 16 rows x 64 bytes,
+    i.e. `!x86.amx.tile<16x16xf32>`.
+
+    Each input holds 16 groups of K consecutive elements (K = 2 for BF16,
+    K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK slice: group `i` of
+    `lhs` feeds accumulator row `i` and group `j` of `rhs` feeds
+    accumulator column `j`:
+
+    ```
+    acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]
+    ```
+
+    The operation is eventually lowered into one of the "top2bf16ps",
+    "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
+    instructions, selected from the `lhs`/`rhs` element types.
+
+    Example:
+
+    ```mlir
+      %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+        : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
+      %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(1, 2)
+        : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
+    ```
+  }];
+
+  let arguments = (ins
+      VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$lhs,
+      VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$rhs,
+      AMXTileF32:$acc,
+      OptionalAttr<ACE_ScaleGroupAttr>:$lhsScaleGroup,
+      OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup);
+  let results = (outs AMXTileF32:$res);
+  let extraClassDeclaration = [{
+    AMXTileType getAccTileType() {
+      return ::llvm::cast<AMXTileType>(getAcc().getType());
+    }
+
+    bool hasScaleGroups() { return getLhsScaleGroup() && getRhsScaleGroup(); }
+
+    std::string getIntrinsicName() {
+      auto lhsElemType =
+          ::llvm::cast<::mlir::VectorType>(getLhs().getType()).getElementType();
+      auto rhsElemType =
+          ::llvm::cast<::mlir::VectorType>(getRhs().getType()).getElementType();
+      if (lhsElemType.isBF16())
+        return "llvm.x86.acev1.top2bf16ps.internal";
+
+      std::string intr = "llvm.x86.acev1.top4mx";
+      // bf8 (f8E5M2) maps to "b"; hf8 (f8E4M3FN) maps to "h".
+      intr += lhsElemType.isF8E5M2() ? "b" : "h";
+      if (lhsElemType != rhsElemType)
+        intr += rhsElemType.isF8E5M2() ? "b" : "h";
+      intr += "f8ps.internal";
+      return intr;
+    }
+
+    SmallVector<Value> getIntrinsicOperands(
+        ::mlir::ArrayRef<Value> operands,
+        const ::mlir::LLVMTypeConverter &typeConverter,
+        ::mlir::RewriterBase &rewriter);
+  }];
+  let assemblyFormat = "$lhs `,` $rhs `,` $acc "
+                       "(`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? "
+                       "attr-dict `:` "
+                       "qualified(type($lhs)) `,` qualified(type($rhs))"
+                       " `,` qualified(type($acc)) ";
+  let hasVerifier = 1;
+}
+
+def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
+    X86IntrinsicOpInterface,
+    AllTypesMatch<["lhs", "rhs"]>,
+    AllTypesMatch<["acc", "res"]>
+  ]> {
+  let summary = "tile outer-product multiplication operation (integer)";
+  let description = [{
+    Computes the outer-product of two INT8 vectors and accumulates the
+    result into an AMX tile accumulator.
+
+    The operation accepts two 64-element INT8 vectors (`lhs` and `rhs`) and
+    an AMX tile accumulator (`acc`). It produces an updated tile containing
+    the accumulated outer-product result. The accumulator must have the fixed
+    ACE tile shape of 16 rows x 64 bytes (`16x16xi32` or `16x16xf32`).
+
+    The operand layout matches `x86.ace.tile_mulf` with K = 4: each input
+    holds 16 groups of 4 consecutive bytes, and
+    `acc[i][j] += sum(k < 4) lhs[i * 4 + k] * rhs[j * 4 + k]`.
+   
+    Without `scale_sel`, the accumulator is I32 and inputs are sign-extended
+    unless marked `zext`. The operation is eventually lowered into one of the
+    "top4bssd", "top4bsud", "top4busd", or "top4buud" instructions.
+
+    With `scale_sel(lhsGroup, rhsGroup)`, both inputs are signed MX INT8
+    values scaled by the selected BSR scale groups (see `x86.ace.tile_mulf`
+    for their encoding), and the accumulator is F32. `zext` is not allowed.
+    The operation is lowered into the "top4mxbssps" instruction.
+
+    Example:
+
+    ```mlir
+      %0 = x86.ace.tile_muli %lhs, %rhs, %acc
+        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
+      %1 = x86.ace.tile_muli %lhs, %rhs, %facc scale_sel(1, 2)
+        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
+    ```
+  }];
+  let arguments = (ins VectorOfLengthAndType<[64], [I8]>:$lhs,
+                       VectorOfLengthAndType<[64], [I8]>:$rhs,
+                       AnyTypeOf<[AMXTileI32, AMXTileF32]>:$acc,
+                       UnitAttr:$isZextLhs,
+                       UnitAttr:$isZextRhs,
+                       OptionalAttr<ACE_ScaleGroupAttr>:$lhsScaleGroup,
+                       OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup
+                       );
+  let results = (outs AnyTypeOf<[AMXTileI32, AMXTileF32]>:$res);
+  let extraClassDeclaration = [{
+    AMXTileType getAccTileType() {
+      return ::llvm::cast<AMXTileType>(getAcc().getType());
+    }
+
+    bool hasScaleGroups() { return getLhsScaleGroup() && getRhsScaleGroup(); }
+
+    std::string getIntrinsicName() {
+      if (hasScaleGroups())
+        return "llvm.x86.acev1.top4mxbssps.internal";
+      std::string intr = "llvm.x86.acev1.top4b";
+      intr += getIsZextLhs() ? "u" : "s";
+      intr += getIsZextRhs() ? "u" : "s";
+      intr += "d.internal";
+      return intr;
+    }
+    SmallVector<Value> getIntrinsicOperands(
+        ::mlir::ArrayRef<Value> operands,
+        const ::mlir::LLVMTypeConverter &typeConverter,
+        ::mlir::RewriterBase &rewriter);
+  }];
+  let assemblyFormat = "$lhs (`zext` $isZextLhs^)? `,` $rhs (`zext` $isZextRhs^)? `,` $acc "
+                       "(`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? attr-dict `:` "
+                       "qualified(type($lhs)) `,` qualified(type($rhs)) `,` qualified(type($acc)) ";
+  let hasVerifier = 1;
+}
+
 #endif // X86_OPS
