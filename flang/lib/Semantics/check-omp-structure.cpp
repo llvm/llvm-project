@@ -7045,15 +7045,15 @@ void OmpStructureChecker::Enter(const parser::OpenMPInteropConstruct &x) {
                   }
                 }
                 // The brace form is new in OpenMP 6.0.
-                auto isBraced{
+                auto isBraced =
                     [](const parser::OmpPreferenceSpecification &prefSpec) {
                       return std::holds_alternative<
                           std::list<parser::OmpPreferenceSelector>>(prefSpec.u);
-                    }};
+                    };
                 llvm::omp::Version v60{60};
                 if (version < v60 && llvm::any_of(preferType->v, isBraced)) {
-                  auto &desc{llvm::omp::getDescriptor(
-                      llvm::omp::Modifier::PreferType)};
+                  auto &desc =
+                      llvm::omp::getDescriptor(llvm::omp::Modifier::PreferType);
                   context_.Warn(common::UsageWarning::OpenMPFuture,
                       OmpGetModifierSource(modifiers, preferType),
                       "A preference-selector in the '%s' modifier is an %s feature, %s"_warn_en_US,
