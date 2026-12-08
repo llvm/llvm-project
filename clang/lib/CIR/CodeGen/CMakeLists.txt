@@ -17,6 +17,7 @@ add_clang_library(clangCIR
   CIRGenBuiltinNVPTX.cpp
   CIRGenAMDGPU.cpp
   CIRGenBuiltinRISCV.cpp
+  CIRGenBuiltinSPIRV.cpp
   CIRGenBuiltinX86.cpp
   CIRGenCall.cpp
   CIRGenClass.cpp
@@ -53,13 +54,16 @@ add_clang_library(clangCIR
   CIRGenStmtOpenACCLoop.cpp
   CIRGenStmtOpenMP.cpp
   CIRGenSYCL.cpp
+  CIRGenTBAA.cpp
   CIRGenTypes.cpp
   CIRGenVTables.cpp
+  SanitizerMetadata.cpp
   TargetInfo.cpp
   Targets/AArch64.cpp
   Targets/AMDGPU.cpp
   Targets/NVPTX.cpp
   Targets/SPIRV.cpp
+  Targets/SystemZ.cpp
 
   DISABLE_PCH_REUSE # PCH contains private headers
   PRECOMPILE_HEADERS

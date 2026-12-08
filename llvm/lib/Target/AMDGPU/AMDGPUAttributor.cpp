@@ -24,12 +24,6 @@
 
 using namespace llvm;
 
-static cl::opt<unsigned> IndirectCallSpecializationThreshold(
-    "amdgpu-indirect-call-specialization-threshold",
-    cl::desc(
-        "A threshold controls whether an indirect call will be specialized"),
-    cl::init(3));
-
 #define AMDGPU_ATTRIBUTE(Name, Str) Name##_POS,
 
 enum ImplicitArgumentPositions {
@@ -141,6 +135,7 @@ static bool isDSAddress(const Constant *C) {
 static bool hasSanitizerAttributes(const Function &F) {
   return F.hasFnAttribute(Attribute::SanitizeAddress) ||
          F.hasFnAttribute(Attribute::SanitizeThread) ||
+         F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
          F.hasFnAttribute(Attribute::SanitizeMemory) ||
          F.hasFnAttribute(Attribute::SanitizeHWAddress) ||
          F.hasFnAttribute(Attribute::SanitizeMemTag);
@@ -1695,32 +1690,36 @@ AAAMDGPUClusterDims::createForPosition(const IRPosition &IRP, Attributor &A) {
 
 static bool runImpl(SetVector<Function *> &Functions, bool IsModulePass,
                     bool DeleteFns, Module &M, AnalysisGetter &AG,
-                    TargetMachine &TM, AMDGPUAttributorOptions Options,
+                    CallGraphUpdater &CGUpdater, TargetMachine &TM,
+                    AMDGPUAttributorOptions Options,
                     ThinOrFullLTOPhase LTOPhase) {
-
-  CallGraphUpdater CGUpdater;
   BumpPtrAllocator Allocator;
   AMDGPUInformationCache InfoCache(M, AG, Allocator, nullptr, TM);
-  DenseSet<const char *> Allowed(
-      {&AAAMDAttributes::ID, &AAUniformWorkGroupSize::ID,
-       &AAPotentialValues::ID, &AAAMDFlatWorkGroupSize::ID,
-       &AAAMDMaxNumWorkgroups::ID, &AAAMDWavesPerEU::ID,
-       &AAAMDGPUMinAGPRAlloc::ID, &AACallEdges::ID, &AAPointerInfo::ID,
-       &AAPotentialConstantValues::ID, &AAUnderlyingObjects::ID,
-       &AANoAliasAddrSpace::ID, &AAAddressSpace::ID, &AAIndirectCallInfo::ID,
-       &AAAMDGPUClusterDims::ID, &AAAMDGPUNoLDSDMA::ID, &AAAlign::ID});
+  static constexpr AAKindSet Allowed =
+      AAKindSet::get<AAAMDAttributes, AAUniformWorkGroupSize, AAPotentialValues,
+                     AAAMDFlatWorkGroupSize, AAAMDMaxNumWorkgroups,
+                     AAAMDWavesPerEU, AAAMDGPUMinAGPRAlloc, AACallEdges,
+                     AAPointerInfo, AAPotentialConstantValues,
+                     AAUnderlyingObjects, AANoAliasAddrSpace, AAAddressSpace,
+                     AAIndirectCallInfo, AAAMDGPUClusterDims, AAAMDGPUNoLDSDMA,
+                     AAAlign, AAInstanceInfo>();
 
   AttributorConfig AC(CGUpdater);
   AC.IsClosedWorldModule = Options.IsClosedWorld;
-  AC.Allowed = &Allowed;
+  AC.Allowed = Allowed;
   AC.IsModulePass = IsModulePass;
   AC.DeleteFns = DeleteFns;
   AC.DefaultInitializeLiveInternals = false;
   // AAIsDead is not allowed, so nothing is ever assumed dead.
   AC.UseLiveness = false;
+  unsigned IndirectCallSpecializationThreshold =
+      static_cast<const AMDGPUTargetMachine &>(TM)
+          .getCLOpts()
+          .indirect_call_specialization_threshold;
   AC.IndirectCalleeSpecializationCallback =
-      [](Attributor &A, const AbstractAttribute &AA, CallBase &CB,
-         Function &Callee, unsigned NumAssumedCallees) {
+      [IndirectCallSpecializationThreshold](
+          Attributor &A, const AbstractAttribute &AA, CallBase &CB,
+          Function &Callee, unsigned NumAssumedCallees) {
         return !AMDGPU::isEntryFunctionCC(Callee.getCallingConv()) &&
                (NumAssumedCallees <= IndirectCallSpecializationThreshold);
       };
@@ -1799,11 +1798,17 @@ PreservedAnalyses llvm::AMDGPUAttributorPass::run(Module &M,
       Functions.insert(&F);
   }
 
-  // TODO: Probably preserves CFG
-  return runImpl(Functions, /*IsModulePass=*/true, /*DeleteFns=*/true, M, AG,
-                 TM, Options, LTOPhase)
-             ? PreservedAnalyses::none()
-             : PreservedAnalyses::all();
+  // Clear the analyses of deleted functions.
+  CallGraphUpdater CGUpdater;
+  CGUpdater.initialize(FAM);
+  if (!runImpl(Functions, /*IsModulePass=*/true, /*DeleteFns=*/true, M, AG,
+               CGUpdater, TM, Options, LTOPhase))
+    return PreservedAnalyses::all();
+
+  // Specializing indirect calls can change the CFG.
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  return PA;
 }
 
 PreservedAnalyses llvm::AMDGPUAttributorCGSCCPass::run(LazyCallGraph::SCC &C,
@@ -1826,8 +1831,9 @@ PreservedAnalyses llvm::AMDGPUAttributorCGSCCPass::run(LazyCallGraph::SCC &C,
   Module *M = C.begin()->getFunction().getParent();
   // In the CGSCC pipeline, avoid untracked call graph modifications by
   // disabling function deletion, mirroring the generic AttributorCGSCCPass.
+  CallGraphUpdater CGUpdater;
   return runImpl(Functions, /*IsModulePass=*/false, /*DeleteFns=*/false, *M, AG,
-                 TM, Options, ThinOrFullLTOPhase::None)
+                 CGUpdater, TM, Options, ThinOrFullLTOPhase::None)
              ? PreservedAnalyses::none()
              : PreservedAnalyses::all();
 }
