@@ -8,6 +8,7 @@ add_header_library(
     libc.hdr.types.pthread_attr_t
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.threads.stack_size
     libc.src.__support.threads.thread
 )
 
@@ -575,6 +576,23 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  pthread_mutex_timedlock
+  SRCS
+    pthread_mutex_timedlock.cpp
+  HDRS
+    pthread_mutex_timedlock.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.struct_timespec
+    libc.include.pthread
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.null_check
+    libc.src.__support.threads.mutex
+    libc.src.__support.time.abs_timeout
+)
+
+add_entrypoint_object(
   pthread_mutex_trylock
   SRCS
     pthread_mutex_trylock.cpp
@@ -612,6 +630,7 @@ add_entrypoint_object(
     libc.hdr.types.pthread_attr_t
     libc.hdr.types.pthread_t
     libc.include.pthread
+    libc.src.__support.CPP.optional
     libc.src.__support.common
     libc.src.__support.macros.config
     libc.src.__support.threads.thread
@@ -1093,6 +1112,21 @@ add_entrypoint_object(
   DEPENDS
     libc.hdr.types.pthread_t
     libc.hdr.types.struct_sched_param
+    libc.src.__support.macros.null_check
+    libc.src.__support.threads.thread
+)
+
+add_entrypoint_object(
+  pthread_getcpuclockid
+  SRCS
+    pthread_getcpuclockid.cpp
+  HDRS
+    pthread_getcpuclockid.h
+  DEPENDS
+    libc.hdr.types.clockid_t
+    libc.hdr.types.pthread_t
+    libc.src.__support.common
+    libc.src.__support.macros.config
     libc.src.__support.macros.null_check
     libc.src.__support.threads.thread
 )
