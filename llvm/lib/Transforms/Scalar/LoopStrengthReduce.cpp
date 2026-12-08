@@ -5639,6 +5639,22 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (LU.Regs.count(S))
       ReqRegs.insert(S);
 
+  // Consider a dedicated pointer when neither an index nor an access-sized
+  // offset folds into the address. Otherwise prefer reusing a register.
+  bool RequireRegReuse = true;
+  if (!ReqRegs.empty() && LU.Kind == LSRUse::Address &&
+      !(AMK & TTI::AMK_PostIndexed) && LU.AccessTy.MemTy->isSized()) {
+    TypeSize Size = SE.getDataLayout().getTypeStoreSize(LU.AccessTy.MemTy);
+    Immediate Offset =
+        Immediate::get(Size.getKnownMinValue(), Size.isScalable());
+    RequireRegReuse =
+        isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr,
+                             Immediate::getZero(), /*HasBaseReg=*/true,
+                             /*Scale=*/1) ||
+        isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr, Offset,
+                             /*HasBaseReg=*/true, /*Scale=*/0);
+  }
+
   SmallPtrSet<const SCEV *, 16> NewRegs;
   Cost NewCost(Opts, L, SE, TTI, AMK);
   for (const Formula &F : LU.Formulae) {
@@ -5658,18 +5674,9 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
             break;
         }
       }
-      // A lone register needs no base adds. If the target cannot fold a
-      // second register into the addressing mode, reusing a required
-      // register would add an instruction, so let the cost model choose
-      // between them.
       bool LoneReg = F.getNumRegs() == 1 && !F.ScaledReg &&
                      F.UnfoldedOffset.isZero() && !F.BaseGV;
-      bool CanFoldBaseAdd =
-          LU.Kind != LSRUse::Address ||
-          TTI.isLegalAddressingMode(LU.AccessTy.MemTy, /*BaseGV=*/nullptr,
-                                    /*BaseOffset=*/0, /*HasBaseReg=*/true,
-                                    /*Scale=*/1, LU.AccessTy.AddrSpace);
-      if (NumReqRegsToFind != 0 && (!LoneReg || CanFoldBaseAdd)) {
+      if (NumReqRegsToFind != 0 && (!LoneReg || RequireRegReuse)) {
         // If none of the formulae satisfied the required registers, then we could
         // clear ReqRegs and try again. Currently, we simply give up in this case.
         continue;
