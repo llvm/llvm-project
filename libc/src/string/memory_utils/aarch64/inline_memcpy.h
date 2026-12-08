@@ -122,7 +122,8 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
          src, count);
   if constexpr (USE_PIPELINED_LOOP)
     return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
-  return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
+  else
+    return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
 #endif
 }
 

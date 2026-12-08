@@ -156,12 +156,15 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
     Align::forward(dst, src, count);
     if constexpr (USE_PIPELINED_LOOP)
       return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
-    return generic::Memmove<LoopType>::loop_and_tail_forward(dst, src, count);
+    else
+      return generic::Memmove<LoopType>::loop_and_tail_forward(dst, src, count);
   } else {
     Align::backward(dst, src, count);
     if constexpr (USE_PIPELINED_LOOP)
       return loop_and_tail_pipelined_backward_aarch64(dst, src, count);
-    return generic::Memmove<LoopType>::loop_and_tail_backward(dst, src, count);
+    else
+      return generic::Memmove<LoopType>::loop_and_tail_backward(dst, src,
+                                                                count);
   }
 }
 
