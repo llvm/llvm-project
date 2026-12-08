@@ -4631,6 +4631,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/Utils/*.h",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         hdrs = glob(
             [
@@ -4659,6 +4660,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/MCTargetDesc/*.def",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         copts = llvm_copts,
         features = [
@@ -4686,7 +4688,7 @@ gentbl_cc_library(
             ":config",
             ":" + target["name"] + "CommonTableGen",
             ":" + target["name"] + "Info",
-        ] + target.get("tbl_deps", []),
+        ] + target.get("tbl_deps", []) + ([":HexagonUtils"] if target["name"] == "Hexagon" else []),
     )],
     [cc_library(
         name = target["name"] + "CodeGen",
@@ -4854,6 +4856,25 @@ gentbl_cc_library(
     )],
 ] for target in llvm_target_lib_list]
 
+# Standalone relocation-application helpers used by RuntimeDyldELF without
+# pulling in Hexagon's MCTargetDesc, TargetInfo, or TableGen targets.
+cc_library(
+    name = "HexagonUtils",
+    srcs = [
+        "lib/Target/Hexagon/Utils/HexagonFindMask.cpp",
+        "lib/Target/Hexagon/Utils/HexagonRelocationInfo.h",
+    ],
+    copts = llvm_copts,
+    textual_hdrs = [
+        "lib/Target/Hexagon/Utils/HexagonDepMask.h",
+    ],
+    deps = [
+        ":BinaryFormat",
+        ":Support",
+        ":Target",
+    ],
+)
+
 cc_library(
     name = "AllTargetsCodeGens",
     copts = llvm_copts,
@@ -5016,7 +5037,7 @@ cc_shared_library(
             "Info",
             "UtilsAndDesc",
         ]
-    ],
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
@@ -5180,7 +5201,7 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":config",
-    ] + ([":HexagonUtilsAndDesc"] if "Hexagon" in llvm_targets else []),
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(

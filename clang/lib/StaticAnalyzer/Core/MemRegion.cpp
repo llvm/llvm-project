@@ -1345,12 +1345,9 @@ static bool isValidBaseClass(const CXXRecordDecl *BaseClass,
   if (IsVirtual)
     return Class->isVirtuallyDerivedFrom(BaseClass);
 
-  for (const auto &I : Class->bases()) {
-    if (I.getType()->getAsCXXRecordDecl()->getCanonicalDecl() == BaseClass)
-      return true;
-  }
-
-  return false;
+  return llvm::any_of(Class->bases(), [BaseClass](const CXXBaseSpecifier &I) {
+    return I.getType()->getAsCXXRecordDecl()->getCanonicalDecl() == BaseClass;
+  });
 }
 
 const CXXBaseObjectRegion *
@@ -1565,12 +1562,9 @@ static bool isImmediateBase(const CXXRecordDecl *Child,
   // Note that we do NOT canonicalize the base class here, because
   // ASTRecordLayout doesn't either. If that leads us down the wrong path,
   // so be it; at least we won't crash.
-  for (const auto &I : Child->bases()) {
-    if (I.getType()->getAsCXXRecordDecl() == Base)
-      return true;
-  }
-
-  return false;
+  return llvm::any_of(Child->bases(), [Base](const CXXBaseSpecifier &I) {
+    return I.getType()->getAsCXXRecordDecl() == Base;
+  });
 }
 
 static RegionOffset calculateOffset(const MemRegion *R) {
