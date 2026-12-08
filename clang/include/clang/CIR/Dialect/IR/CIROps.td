@@ -4095,18 +4095,24 @@ def CIR_VTableGetOffsetOp : CIR_Op<"vtable.get_offset", [
 
     The result is the value of the offset, in bytes.
 
+    The optional `inbounds` flag has the semantics of the same flag on LLVM's
+    `getelementptr` that addresses the entry: the entry is within the vtable.
+
     Example:
     ```
     %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_D> -> !cir.ptr<!cir.vptr>
     %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
     %5 = cir.vtable.get_offset %4[-4] : !cir.vptr -> !s64i
+    %6 = cir.vtable.get_offset inbounds %4[-2] : !cir.vptr -> !s64i
     ```
   }];
 
-  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index);
+  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index,
+                       UnitProp:$in_bounds);
   let results = (outs CIR_IntType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
     $vptr `[` $index `]` attr-dict
     `:` qualified(type($vptr)) `->` qualified(type($result))
   }];
