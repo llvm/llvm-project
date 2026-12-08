@@ -60,6 +60,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -2833,92 +2834,77 @@ static void CompactMacroExpandedPieces(PathPieces &path,
   llvm::append_range(path, Pieces);
 }
 
-/// Suppress reports that might lead to known false positives.
-///
-/// Currently this suppresses reports based on locations of bugs. It only
-/// inspects the error node and the report, so it doesn't need to walk the path.
-static void suppressLikelyFalsePositives(const ExplodedNode *N,
-                                         BugReporterContext &BRC,
-                                         PathSensitiveBugReport &BR) {
-  static int Tag = 0;
-  void *const FalsePositiveSuppressionTag = &Tag;
-  // Here we suppress false positives coming from system headers. This list is
-  // based on known issues.
-  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
-  const Decl *D = N->getStackFrame()->getDecl();
-
-  if (AnalysisDeclContext::isInStdNamespace(D)) {
-    // Skip reports within the 'std' namespace. Although these can sometimes be
-    // the user's fault, we currently don't report them very well, and
-    // Note that this will not help for any other data structure libraries, like
-    // TR1, Boost, or llvm/ADT.
-    if (Options.ShouldSuppressFromCXXStandardLibrary) {
-      BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
-      return;
-    } else {
-      // If the complete 'std' suppression is not enabled, suppress reports
-      // from the 'std' namespace that are known to produce false positives.
-
-      // The analyzer issues a false use-after-free when std::list::pop_front
-      // or std::list::pop_back are called multiple times because we cannot
-      // reason about the internal invariants of the data structure.
-      if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "list") {
-          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
-          return;
-        }
-      }
-
-      // The analyzer issues a false positive when the constructor of
-      // std::__independent_bits_engine from algorithms is used.
-      if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "__independent_bits_engine") {
-          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
-          return;
-        }
-      }
-
-      for (const StackFrame &SF : N->stackframes()) {
-        const auto *MD = dyn_cast<CXXMethodDecl>(SF.getDecl());
-        if (!MD)
-          continue;
-
-        const CXXRecordDecl *CD = MD->getParent();
-        // The analyzer issues a false positive on
-        //   std::basic_string<uint8_t> v; v.push_back(1);
-        // and
-        //   std::u16string s; s += u'a';
-        // because we cannot reason about the internal invariants of the
-        // data structure.
-        if (CD->getName() == "basic_string") {
-          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
-          return;
-        }
-
-        // The analyzer issues a false positive on
-        //    std::shared_ptr<int> p(new int(1)); p = nullptr;
-        // because it does not reason properly about temporary destructors.
-        if (CD->getName() == "shared_ptr") {
-          BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
-          return;
-        }
-      }
-    }
-  }
-
+/// Checks common false positive patterns based on the error node of a report.
+static bool
+shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
+                                   const BugReporterContext &BRC,
+                                   const PathSensitiveBugReport &BR) {
   // Skip reports within the sys/queue.h macros as we do not have the ability to
   // reason about data structure shapes.
   const SourceManager &SM = BRC.getSourceManager();
   FullSourceLoc Loc = BR.getLocation().asLocation();
   while (Loc.isMacroID()) {
     Loc = Loc.getSpellingLoc();
-    if (SM.getFilename(Loc).ends_with("sys/queue.h")) {
-      BR.markInvalid(FalsePositiveSuppressionTag, nullptr);
-      return;
-    }
+    if (SM.getFilename(Loc).ends_with("sys/queue.h"))
+      return true;
   }
+
+  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
+  const Decl *D = N->getStackFrame()->getDecl();
+
+  if (!AnalysisDeclContext::isInStdNamespace(D))
+    return false;
+
+  // The rest suppresses known false positives within the 'std' namespace.
+
+  // Skip reports within the 'std' namespace. Although these can sometimes be
+  // the user's fault, we currently don't report them very well, and
+  // Note that this will not help for any other data structure libraries, like
+  // TR1, Boost, or llvm/ADT.
+  if (Options.ShouldSuppressFromCXXStandardLibrary)
+    return true;
+
+  // If the complete 'std' suppression is not enabled, suppress reports
+  // from the 'std' namespace that are known to produce false positives.
+
+  // The analyzer issues a false use-after-free when std::list::pop_front
+  // or std::list::pop_back are called multiple times because we cannot
+  // reason about the internal invariants of the data structure.
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
+    if (MD->getParent()->getName() == "list")
+      return true;
+  }
+
+  // The analyzer issues a false positive when the constructor of
+  // std::__independent_bits_engine from algorithms is used.
+  if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
+    if (MD->getParent()->getName() == "__independent_bits_engine")
+      return true;
+  }
+
+  auto MethodFrames = make_isa_range<CXXMethodDecl>(
+      map_range(N->stackframes(), std::mem_fn(&StackFrame::getDecl)));
+
+  for (const CXXMethodDecl *MD : MethodFrames) {
+    const CXXRecordDecl *CD = MD->getParent();
+
+    // The analyzer issues a false positive on
+    //   std::basic_string<uint8_t> v; v.push_back(1);
+    // and
+    //   std::u16string s; s += u'a';
+    // because we cannot reason about the internal invariants of the
+    // data structure.
+    if (CD->getName() == "basic_string")
+      return true;
+
+    // The analyzer issues a false positive on
+    //    std::shared_ptr<int> p(new int(1)); p = nullptr;
+    // because it does not reason properly about temporary destructors.
+    if (CD->getName() == "shared_ptr")
+      return true;
+  }
+
+  return false;
 }
 
 /// Generate notes from all visitors.
@@ -2997,9 +2983,11 @@ std::optional<PathDiagnosticBuilder> PathDiagnosticBuilder::findValidReport(
     BugReporterContext BRC(Reporter);
 
     // Suppress the report before walking the path if possible.
-    suppressLikelyFalsePositives(ErrorNode, BRC, *R);
-    if (!R->isValid())
+    if (shouldSuppressLikelyFalsePositives(ErrorNode, BRC, *R)) {
+      static int FalsePositiveSuppressionTag;
+      R->markInvalid(&FalsePositiveSuppressionTag, nullptr);
       continue;
+    }
 
     // Register additional node visitors.
     R->addVisitor<NilReceiverBRVisitor>();

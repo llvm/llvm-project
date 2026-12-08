@@ -405,7 +405,8 @@ define riscv_vector_cc void @test_vector_callee_realign_rvv_local() {
 ; SPILL-O2-NEXT:    addi s0, sp, 48
 ; SPILL-O2-NEXT:    .cfi_def_cfa s0, 0
 ; SPILL-O2-NEXT:    csrr a0, vlenb
-; SPILL-O2-NEXT:    slli a0, a0, 3
+; SPILL-O2-NEXT:    li a1, 6
+; SPILL-O2-NEXT:    mul a0, a0, a1
 ; SPILL-O2-NEXT:    sub sp, sp, a0
 ; SPILL-O2-NEXT:    csrr a0, vlenb
 ; SPILL-O2-NEXT:    sub a0, s0, a0

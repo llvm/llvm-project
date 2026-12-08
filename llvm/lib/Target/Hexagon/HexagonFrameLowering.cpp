@@ -1863,14 +1863,54 @@ MachineBasicBlock::iterator HexagonFrameLowering::eliminateCallFramePseudoInstr(
   return MBB.erase(I);
 }
 
+/// Returns true if the non-fixed frame object \p I is moved to the VTCM stack:
+/// an HLX register spill slot or a local object containing HLX vectors.
+static bool isVTCMStackObject(const MachineFrameInfo &MFI,
+                              const HexagonSubtarget &HST, int I) {
+  if (MFI.isDeadObjectIndex(I) || MFI.isVariableSizedObjectIndex(I) ||
+      MFI.isObjectPreAllocated(I))
+    return false;
+  if (MFI.isSpillSlotObjectIndex(I)) {
+    const auto &HRI = *HST.getRegisterInfo();
+    int64_t Size = MFI.getObjectSize(I);
+    return Size == HRI.getSpillSize(Hexagon::HlxLRRegClass) ||
+           Size == HRI.getSpillSize(Hexagon::HlxLLRRegClass);
+  }
+  const AllocaInst *AI = MFI.getObjectAllocation(I);
+  return AI && containsHLXObject(HST, AI->getAllocatedType());
+}
+
+/// Returns true if \p MF has or will have objects on the VTCM stack. Their
+/// frame indices are rewritten through scalar virtual registers holding
+/// VSP-based addresses (see HexagonRegisterInfo::eliminateFrameIndex), which
+/// need the scavenger.
+static bool usesVTCMStack(const MachineFunction &MF) {
+  const auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  if (!HST.hasV85OpsOnly() || !HST.useHLXOps())
+    return false;
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  for (int I = MFI.getObjectIndexBegin(), E = MFI.getObjectIndexEnd(); I != E;
+       ++I) {
+    // Fixed NoAlloc objects are incoming HLX stack arguments.
+    if (MFI.isFixedObjectIndex(I) ? MFI.getStackID(I) == TargetStackID::NoAlloc
+                                  : isVTCMStackObject(MFI, HST, I))
+      return true;
+  }
+  // HLX callee-saved registers are spilled to the VTCM stack. Their slots are
+  // created after determineCalleeSaves.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  for (const MCPhysReg *R = HST.getRegisterInfo()->getCalleeSavedRegs(&MF); *R;
+       ++R)
+    if (Hexagon::HlxLRRegClass.contains(*R) && MRI.isPhysRegModified(*R))
+      return true;
+  return false;
+}
+
 void HexagonFrameLowering::computeVTCMStackOffsets(MachineFunction &MF) const {
   MachineFrameInfo &MFI = MF.getFrameInfo();
   const auto &HST = MF.getSubtarget<HexagonSubtarget>();
-  const auto &HRI = *HST.getRegisterInfo();
   auto &HMFI = *MF.getInfo<HexagonMachineFunctionInfo>();
   MachineFrameInfo &VTCMFrameInfo = HMFI.getVTCMFrameInfo();
-  const int64_t HlxLRSize = HRI.getSpillSize(Hexagon::HlxLRRegClass);
-  const int64_t HlxLLRSize = HRI.getSpillSize(Hexagon::HlxLLRRegClass);
 
   // Incoming HLX stack arguments are just above the VTCM frame. NoAlloc
   // fixed objects are incoming HLX stack arguments (see LowerFormalArguments).
@@ -1884,17 +1924,9 @@ void HexagonFrameLowering::computeVTCMStackOffsets(MachineFunction &MF) const {
 
   int64_t Offset = 0;
   for (int I = 0, E = MFI.getObjectIndexEnd(); I != E; ++I) {
-    bool IsHlxSpill =
-        MFI.isSpillSlotObjectIndex(I) && (MFI.getObjectSize(I) == HlxLRSize ||
-                                          MFI.getObjectSize(I) == HlxLLRSize);
-    if (MFI.isDeadObjectIndex(I) || MFI.isFixedObjectIndex(I) ||
-        (!IsHlxSpill && MFI.isSpillSlotObjectIndex(I)) ||
-        MFI.isVariableSizedObjectIndex(I) || MFI.isObjectPreAllocated(I))
+    if (!isVTCMStackObject(MFI, HST, I))
       continue;
-    const AllocaInst *AI = MFI.getObjectAllocation(I);
-    if (!IsHlxSpill && (!AI || !containsHLXObject(HST, AI->getAllocatedType())))
-      continue;
-
+    bool IsHlxSpill = MFI.isSpillSlotObjectIndex(I);
     int64_t Size = MFI.getObjectSize(I);
     Align Alignment = MFI.getObjectAlign(I);
     int VTCMIndex =
@@ -2706,7 +2738,7 @@ void HexagonFrameLowering::determineCalleeSaves(MachineFunction &MF,
 
   // We need to reserve a spill slot if scavenging could potentially require
   // spilling a scavenged register.
-  if (!NewRegs.empty() || mayOverflowFrameOffset(MF)) {
+  if (!NewRegs.empty() || mayOverflowFrameOffset(MF) || usesVTCMStack(MF)) {
     MachineFrameInfo &MFI = MF.getFrameInfo();
     MachineRegisterInfo &MRI = MF.getRegInfo();
     SetVector<const TargetRegisterClass*> SpillRCs;

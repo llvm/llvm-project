@@ -26,9 +26,9 @@ void test_outer_product(void) {
 
 void test_bsr_clobber(void) {
   // CHECK-LABEL: @test_bsr_clobber
-  // CHECK: call void asm sideeffect "bsrinit %bsr0 \0A\09",
+  // CHECK: call void asm sideeffect "bsrinit \0A\09",
   // CHECK-SAME: "~{memory},~{bsr0},~{dirflag},~{fpsr},~{flags}"()
-  __asm__ volatile("bsrinit %%bsr0 \n\t" ::: "memory", "bsr0");
+  __asm__ volatile("bsrinit \n\t" ::: "memory", "bsr0");
 }
 
 void test_tile_and_bsr_clobber(void) {

@@ -379,9 +379,9 @@ BugReporterVisitor::getDefaultEndPath(const BugReporterContext &BRC,
 
 bool NoStateChangeFuncVisitor::isModifiedInFrame(const ExplodedNode *N) {
   const StackFrame *SF = N->getStackFrame();
-  if (!FramesModifyingCalculated.count(SF))
+  if (!FramesModifyingCalculated.contains(SF))
     findModifyingFrames(N);
-  return FramesModifying.count(SF);
+  return FramesModifying.contains(SF);
 }
 
 void NoStateChangeFuncVisitor::markFrameAsModifying(const StackFrame *SF) {
@@ -646,8 +646,7 @@ static bool isPointerToConst(QualType Ty) {
 PathDiagnosticPieceRef NoStoreFuncVisitor::maybeEmitNoteForParameters(
     PathSensitiveBugReport &R, const CallEvent &Call, const ExplodedNode *N) {
   ArrayRef<ParmVarDecl *> Parameters = Call.parameters();
-  for (unsigned I = 0; I < Call.getNumArgs() && I < Parameters.size(); ++I) {
-    const ParmVarDecl *PVD = Parameters[I];
+  for (auto [I, PVD] : enumerate(Parameters.take_front(Call.getNumArgs()))) {
     SVal V = Call.getArgSVal(I);
     bool ParamIsReferenceType = PVD->getType()->isReferenceType();
     std::string ParamName = PVD->getNameAsString();
@@ -1405,7 +1404,7 @@ static const Expr *tryExtractInitializerFromList(const InitListExpr *ILE,
 
   // Push each sub-region onto the stack.
   std::stack<const TypedValueRegion *> TVRStack;
-  while (isa<FieldRegion>(TVR) || isa<ElementRegion>(TVR)) {
+  while (isa<FieldRegion, ElementRegion>(TVR)) {
     // We found a region that matches the type of the init list,
     // so we assume this is the outer-most region. This can happen
     // if the initializer list is inside a class. If our assumption
@@ -1546,7 +1545,7 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
 
           std::stack<const SubRegion *> SRStack;
           const SubRegion *SR = cast<SubRegion>(R);
-          while (isa<FieldRegion>(SR) || isa<ElementRegion>(SR)) {
+          while (isa<FieldRegion, ElementRegion>(SR)) {
             SRStack.push(SR);
             SR = cast<SubRegion>(SR->getSuperRegion());
           }
@@ -1765,7 +1764,7 @@ const char *TrackConstraintBRVisitor::getTag() {
 }
 
 bool TrackConstraintBRVisitor::isZeroCheck() const {
-  return !Assumption && Constraint.getAs<Loc>();
+  return !Assumption && isa<Loc>(Constraint);
 }
 
 bool TrackConstraintBRVisitor::isUnderconstrained(const ExplodedNode *N) const {
@@ -3270,12 +3269,9 @@ UndefOrNullArgVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
   // Check if one of the arguments is the region the visitor is tracking.
   CallEventManager &CEMgr = BRC.getStateManager().getCallEventManager();
   CallEventRef<> Call = CEMgr.getCaller(CEnter->getCalleeStackFrame(), State);
-  unsigned Idx = 0;
-  ArrayRef<ParmVarDecl *> parms = Call->parameters();
 
-  for (const auto ParamDecl : parms) {
+  for (auto [Idx, ParamDecl] : llvm::enumerate(Call->parameters())) {
     const MemRegion *ArgReg = Call->getArgSVal(Idx).getAsRegion();
-    ++Idx;
 
     // Are we tracking the argument or its subregion?
     if ( !ArgReg || !R->isSubRegionOf(ArgReg->StripCasts()))
