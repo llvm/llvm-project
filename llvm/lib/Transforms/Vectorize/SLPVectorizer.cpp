@@ -31621,7 +31621,8 @@ void BoUpSLP::computeMinimumValueSizes() {
           PendingWrapFlagUsers[UI] |= Mask;
         return true;
       };
-      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser, TryToHandleWrapFlags);
+      return NumBits > MaxBitWidth &&
+             HasUnsafePoisonUsers(I, IsDemotedUser, TryToHandleWrapFlags);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
