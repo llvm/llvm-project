@@ -6504,9 +6504,10 @@ unsigned TargetLowering::AsmOperandInfo::getMatchedOperand() const {
 /// AsmOperandInfo::MayFoldRegister). This includes "g", which Clang expands to
 /// "imr": immediate codes are still tried first for a constant, so they don't
 /// affect the choice between 'r' and 'm'.
-static bool shouldPreferFoldableRegister(
-    const TargetLowering &TLI, const TargetRegisterInfo *TRI,
-    const TargetLowering::AsmOperandInfo &OpInfo, const CallBase &Call) {
+static bool
+shouldPreferFoldableRegister(const TargetLowering &TLI,
+                             const TargetRegisterInfo *TRI,
+                             const TargetLowering::AsmOperandInfo &OpInfo) {
   // Without a fold to fall back on, 'm' is the only choice that can't run out
   // of registers.
   if (!TLI.supportsRegMemInlineAsmFolding())
@@ -6521,11 +6522,6 @@ static bool shouldPreferFoldableRegister(
   // memory (see SelectionDAGBuilder), so it takes the register regardless.
   if (OpInfo.Type != InlineAsm::isOutput &&
       TLI.getTargetMachine().getOptLevel() == CodeGenOptLevel::None)
-    return false;
-
-  // The greedy allocator reloads a folded asm goto output tied to an input
-  // after the asm, where the indirect targets don't see it.
-  if (isa<CallBrInst>(Call) && OpInfo.hasMatchingInput())
     return false;
 
   // Codes stays empty for a constraint with alternatives ("r|m") until one is
@@ -6639,8 +6635,7 @@ TargetLowering::ParseConstraints(const DataLayout &DL,
       ArgNo++;
     }
 
-    OpInfo.MayFoldRegister =
-        shouldPreferFoldableRegister(*this, TRI, OpInfo, Call);
+    OpInfo.MayFoldRegister = shouldPreferFoldableRegister(*this, TRI, OpInfo);
   }
 
   // If we have multiple alternative constraints, select the best alternative.

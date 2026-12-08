@@ -702,6 +702,15 @@ int X86LoadValueInjectionLoadHardeningImpl::insertFences(
           MBB = &MF.front();
           InsertionPt = MBB->begin();
           Prev = nullptr;
+        } else if (MI->getOpcode() == TargetOpcode::INLINEASM_BR &&
+                   MI->mayLoad()) {
+          // An LFENCE in front of an asm goto would come before what the asm
+          // loads, so put it in front of the edge's destination instead, which
+          // runs after the asm on that path.
+          MachineInstr *DestMI = E.getDest()->getValue();
+          MBB = DestMI->getParent();
+          InsertionPt = DestMI;
+          Prev = DestMI->getPrevNode();
         } else if (MI->isBranch()) { // insert the LFENCE before the branch
           MBB = MI->getParent();
           InsertionPt = MI;

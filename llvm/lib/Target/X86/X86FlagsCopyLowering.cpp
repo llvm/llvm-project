@@ -190,17 +190,17 @@ static void addSuccessorsFrom(MachineBasicBlock &MBB,
 ///
 /// The walk over the uses follows the copied EFLAGS forward from the copy and
 /// checks that the test block dominates each block it reaches. That's enough
-/// when a block can only be left from its end. An INLINEASM_BR leaves its
-/// block from the middle, though, so a block that the test block dominates
-/// may still be entered along a path that skipped the test, or that brings
-/// other EFLAGS in around the copy. Merging those would need a PHI.
+/// when a block's terminators only read EFLAGS. An INLINEASM_BR is a
+/// terminator that can define them, though, so a block that the test block
+/// dominates may still be entered along a path that brings the asm's EFLAGS in
+/// around the copy. Merging those would need a PHI.
 ///
 /// This is a forward dataflow over \p MF. \p TestPos, \p CopyI, and any other
 /// copy from the register that \p CopyI copies put the copied EFLAGS in place,
-/// and any other def of EFLAGS replaces them. A block is entered with them only
-/// if every edge into it carries them, including an INLINEASM_BR's edge from
-/// the middle of its block. The entry block, EH pads, and the test block itself
-/// are entered from places that don't have them.
+/// and any other def of EFLAGS, an INLINEASM_BR's included, replaces them. A
+/// block is entered with them only if every edge into it carries them. The
+/// entry block, EH pads, and the test block itself are entered from places
+/// that don't have them.
 static SmallPtrSet<MachineBasicBlock *, 16>
 findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
                              MachineBasicBlock::instr_iterator TestPos,
@@ -262,13 +262,12 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
 /// Keep EFLAGS live out of \p MBB when an INLINEASM_BR in it has an indirect
 /// target that reads them as a live-in.
 ///
-/// The asm branches to its indirect targets from the middle of the block, but
-/// MIR can't say a register is live out of the middle of a block, so the
-/// target's live-in needs EFLAGS live at the end of the asm's block instead.
-/// Lowering a copy can end that: erasing the copy that put the EFLAGS back
-/// after a clobber leaves the clobber's dead def last, and a rewritten use
-/// kills the EFLAGS it reads. Undo both for the last def and the uses after
-/// it.
+/// The asm is a terminator, so the target's live-in needs EFLAGS live at the
+/// end of the asm's block. Lowering a copy can end that: erasing the copy that
+/// put the EFLAGS back after a clobber leaves the clobber's dead def last, and
+/// a rewritten use kills the EFLAGS it reads. Undo both for the last def and
+/// the uses after it. From IR, a target only reads the EFLAGS that the asm
+/// itself defines as flag outputs, after any copy, so this is only a guard.
 static void keepEFLAGSLiveOutForIndirectTargets(MachineBasicBlock &MBB,
                                                 const TargetRegisterInfo &TRI) {
   if (!MBB.getInlineAsmBr())
@@ -479,7 +478,8 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
       }))
     return false;
 
-  // An INLINEASM_BR leaves its block from the middle, which the checks on the
+  // An INLINEASM_BR is a terminator that can define EFLAGS and pass them to its
+  // successors, where they can meet the copied EFLAGS, which the checks on the
   // uses of a copy below assume can't happen. Do the extra work to handle that
   // only in a function that has one.
   bool HasInlineAsmBr = any_of(MF, [](const MachineBasicBlock &MBB) {
@@ -708,8 +708,10 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
                           });
 
       // Don't hoist into a block that can be left from the middle, such as one
-      // with an INLINEASM_BR. A path that leaves early skips a test at the end
-      // of the block.
+      // with a call that can unwind to a landing pad: a path that leaves early
+      // skips a test at the end of the block. Nor into an INLINEASM_BR's
+      // block, where the test would go in front of the asm, whose outputs may
+      // be the EFLAGS that the test reads.
       if (!HoistMBB->isLegalToHoistInto())
         break;
 
@@ -813,7 +815,7 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
         FlagsKilled = MI.modifiesRegister(X86::EFLAGS, TRI);
 
         // An INLINEASM_BR that leaves EFLAGS alone passes the copied EFLAGS to
-        // its indirect targets, even if they're redefined later in the block.
+        // its indirect targets.
         if (!FlagsKilled)
           addInlineAsmBrTargets(MI, LiveOutMBBs);
 
@@ -868,9 +870,8 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
 
       // Unless the flags were killed, the copied EFLAGS reach the block's
       // successors too. Scanning from the copy, that's only the ones the end of
-      // the block goes to, not those of an INLINEASM_BR before the copy.
-      // Scanning to the copy, it's none of them, as the scan from the copy
-      // already covered the end of the block.
+      // the block goes to. Scanning to the copy, it's none of them, as the scan
+      // from the copy already covered the end of the block.
       if (!FlagsKilled) {
         if (ScanFromCopy)
           addSuccessorsFrom(UseMBB, UseMBB.getFirstInstrTerminator(),
@@ -913,8 +914,8 @@ bool X86FlagsCopyLoweringImpl::runOnMachineFunction(MachineFunction &MF) {
           }
 
           // An INLINEASM_BR can still bring other EFLAGS into a dominated use
-          // block, along an indirect path around the test or the copy. That
-          // would need a PHI too.
+          // block, along a path from the asm around the copy. That would need a
+          // PHI too.
           if (HasInlineAsmBr) {
             if (!EnteredWithoutCopy)
               EnteredWithoutCopy = findBlocksEnteredWithoutCopy(

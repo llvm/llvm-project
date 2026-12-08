@@ -49,7 +49,9 @@ static bool processBlock(MachineBasicBlock &ReturnMBB,
   for (MachineBasicBlock *Pred : ReturnMBB.predecessors()) {
     bool OtherReference = false, BlockChanged = false;
 
-    if (Pred->empty())
+    // Only an unconditional branch may follow an INLINEASM_BR, so a branch
+    // after one has to stay a branch.
+    if (Pred->empty() || Pred->getInlineAsmBr())
       continue;
 
     for (MachineBasicBlock::iterator J = Pred->getLastNonDebugInstr();;) {
@@ -140,7 +142,10 @@ static bool processBlock(MachineBasicBlock &ReturnMBB,
     // by-layout predecessor.
     if (ReturnMBB.pred_size() == 1) {
       MachineBasicBlock &PrevMBB = **ReturnMBB.pred_begin();
-      if (PrevMBB.isLayoutSuccessor(&ReturnMBB) && PrevMBB.canFallThrough()) {
+
+      // The blr can't follow an INLINEASM_BR that falls through to it either.
+      if (PrevMBB.isLayoutSuccessor(&ReturnMBB) && PrevMBB.canFallThrough() &&
+          !PrevMBB.getInlineAsmBr()) {
         // Move the blr into the preceding block.
         PrevMBB.splice(PrevMBB.end(), &ReturnMBB, I);
         PrevMBB.removeSuccessor(&ReturnMBB, true);

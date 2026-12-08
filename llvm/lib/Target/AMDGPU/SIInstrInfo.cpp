@@ -3499,8 +3499,10 @@ unsigned SIInstrInfo::removeBranch(MachineBasicBlock &MBB,
   unsigned Count = 0;
   unsigned RemovedSize = 0;
   for (MachineInstr &MI : llvm::make_early_inc_range(MBB.terminators())) {
-    // Skip over artificial terminators when removing instructions.
-    if (MI.isBranch() || MI.isReturn()) {
+    // Skip over artificial terminators when removing instructions, and over an
+    // INLINEASM_BR, which isn't a branch that insertBranch() can put back.
+    if ((MI.isBranch() || MI.isReturn()) &&
+        MI.getOpcode() != TargetOpcode::INLINEASM_BR) {
       RemovedSize += getInstSizeInBytes(MI);
       MI.eraseFromParent();
       ++Count;
@@ -3812,6 +3814,10 @@ void SIInstrInfo::insertSelect(MachineBasicBlock &MBB,
 }
 
 bool SIInstrInfo::isXcntDrain(const MachineInstr &MI) {
+  // An asm goto is a branch, but its asm is opaque and may not branch at all,
+  // so like any other inline asm, it isn't known to drain XCNT.
+  if (MI.isInlineAsm())
+    return false;
 
   if (MI.isBranch() || MI.isCall() || MI.isReturn() || MI.isIndirectBranch())
     return true;

@@ -39,45 +39,45 @@ define i32 @test2(i32 %out1, i32 %out2) nounwind {
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %edi
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; CHECK-NEXT:    cmpl %edi, %esi
-; CHECK-NEXT:    jge .LBB1_6
+; CHECK-NEXT:    jge .LBB1_3
 ; CHECK-NEXT:  # %bb.1: # %if.then
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    testl %esi, %esi
 ; CHECK-NEXT:    testl %edi, %esi
-; CHECK-NEXT:    jne .LBB1_7
+; CHECK-NEXT:    jne .LBB1_2
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    jmp .LBB1_2
-; CHECK-NEXT:  .LBB1_7: # Inline asm indirect target
+; CHECK-NEXT:    jmp .LBB1_4
+; CHECK-NEXT:  .LBB1_2: # Inline asm indirect target
 ; CHECK-NEXT:    # %if.then.label_true_crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:    jmp .LBB1_8
-; CHECK-NEXT:  .LBB1_6: # %if.else
+; CHECK-NEXT:    jmp .LBB1_9
+; CHECK-NEXT:  .LBB1_3: # %if.else
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    testl %esi, %edi
 ; CHECK-NEXT:    testl %esi, %edi
-; CHECK-NEXT:    jne .LBB1_4
+; CHECK-NEXT:    jne .LBB1_7
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:  .LBB1_2: # %if.then.if.end_crit_edge
+; CHECK-NEXT:  .LBB1_4: # %if.then.if.end_crit_edge
 ; CHECK-NEXT:    movl %esi, %eax
 ; CHECK-NEXT:    addl %edi, %eax
-; CHECK-NEXT:  .LBB1_9: # %return
+; CHECK-NEXT:  .LBB1_5: # %return
 ; CHECK-NEXT:    popl %esi
 ; CHECK-NEXT:    popl %edi
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:  .LBB1_3: # Inline asm indirect target
+; CHECK-NEXT:  .LBB1_6: # Inline asm indirect target
 ; CHECK-NEXT:    # %if.then.return_crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:  .LBB1_4: # Inline asm indirect target
+; CHECK-NEXT:  .LBB1_7: # Inline asm indirect target
 ; CHECK-NEXT:    # %if.else.return_crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    movl $-1, %eax
-; CHECK-NEXT:    jmp .LBB1_9
-; CHECK-NEXT:  .LBB1_5: # Inline asm indirect target
+; CHECK-NEXT:    jmp .LBB1_5
+; CHECK-NEXT:  .LBB1_8: # Inline asm indirect target
 ; CHECK-NEXT:    # %if.else.label_true_crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:  .LBB1_8: # %label_true
+; CHECK-NEXT:  .LBB1_9: # %label_true
 ; CHECK-NEXT:    movl $-2, %eax
-; CHECK-NEXT:    jmp .LBB1_9
+; CHECK-NEXT:    jmp .LBB1_5
 entry:
   %cmp = icmp slt i32 %out1, %out2
   br i1 %cmp, label %if.then, label %if.else
@@ -165,32 +165,32 @@ define i32 @test4(i32 %out1, i32 %out2) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    testl %eax, %eax
 ; CHECK-NEXT:    testl %ecx, %eax
-; CHECK-NEXT:    jne .LBB3_5
+; CHECK-NEXT:    jne .LBB3_4
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:  # %bb.1: # %asm.fallthrough
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    testl %eax, %ecx
 ; CHECK-NEXT:    testl %eax, %ecx
-; CHECK-NEXT:    jne .LBB3_4
+; CHECK-NEXT:    jne .LBB3_6
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:  # %bb.2: # %asm.fallthrough2
 ; CHECK-NEXT:    addl %ecx, %eax
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:  .LBB3_3: # Inline asm indirect target
-; CHECK-NEXT:    # %entry.return_crit_edge
-; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:  .LBB3_4: # Inline asm indirect target
-; CHECK-NEXT:    # %asm.fallthrough.return_crit_edge
-; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:    movl $-1, %eax
-; CHECK-NEXT:    retl
-; CHECK-NEXT:  .LBB3_5: # Inline asm indirect target
 ; CHECK-NEXT:    # %entry.label_true_crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:  .LBB3_6: # Inline asm indirect target
+; CHECK-NEXT:  .LBB3_5: # Inline asm indirect target
 ; CHECK-NEXT:    # %asm.fallthrough.label_true_crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    movl $-2, %eax
+; CHECK-NEXT:    retl
+; CHECK-NEXT:  .LBB3_6: # Inline asm indirect target
+; CHECK-NEXT:    # %asm.fallthrough.return_crit_edge
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:  .LBB3_3: # Inline asm indirect target
+; CHECK-NEXT:    # %entry.return_crit_edge
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    movl $-1, %eax
 ; CHECK-NEXT:    retl
 entry:
   %0 = callbr { i32, i32 } asm sideeffect "testl $0, $0; testl $1, $2; jne ${3:l}", "=r,=r,r,!i,!i"(i32 %out1)
@@ -225,9 +225,9 @@ define dso_local void @test5() {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:  # %bb.2:
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:  .LBB4_2: # Inline asm indirect target
+; CHECK-NEXT:  .LBB4_1: # Inline asm indirect target
 ; CHECK-NEXT:    # %._crit_edge
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    retl

@@ -38,10 +38,13 @@ class EdgeBundles {
   /// Blocks - Map each bundle to a list of basic block numbers.
   SmallVector<SmallVector<unsigned, 8>, 4> Blocks;
 
-  void init();
   EdgeBundles(MachineFunction &MF);
 
 public:
+  /// Compute the bundles of the function anew, as a pass that changes its CFG
+  /// has to before it can use them again.
+  LLVM_ABI void recalculate();
+
   /// getBundle - Return the ingoing (Out = false) or outgoing (Out = true)
   /// bundle number for basic block #N
   unsigned getBundle(unsigned N, bool Out) const { return EC[2 * N + Out]; }

@@ -17,7 +17,7 @@
 //   value cannot be copied to the appropriate virtual registers right after
 //   the asm: on an indirect edge, the jump occurs within the user-provided
 //   assembly blob, and on the default edge, nothing may follow the
-//   INLINEASM_BR once it is a terminator.
+//   INLINEASM_BR, which is a terminator.
 //
 //   Instead, those copies must occur separately at the beginning of each
 //   successor, the default destination included. That requires that we create
@@ -245,7 +245,7 @@ static bool onlyAllowsRegisters(ArrayRef<std::string> Codes,
 /// Return true if \p OpInfo is an indirect output that ISel puts in a register
 /// ("=*r", "=*q", "=*{eax}", or a flag output such as X86's "=*{@ccz}") and
 /// stores through its pointer after the asm, which can't follow an
-/// INLINEASM_BR once it's a terminator. An indirect output that ISel puts in
+/// INLINEASM_BR, since it's a terminator. An indirect output that ISel puts in
 /// memory ("=*m", "=*rm") is written by the asm itself and needs no store.
 ///
 /// This sets OpInfo.ConstraintCode to the code that ISel picks.
@@ -599,8 +599,8 @@ static bool eraseLandingPads(CallBrInst *CBR) {
 /// If \p CBR's output is unused, kill the locations of the debug records that
 /// describe it. They aren't uses, so a callbr whose output only they refer to
 /// counts as unused and gets no landingpads: adding them for debug info alone
-/// would let -g change codegen. Once the asm is a terminator, the callbr's
-/// value is gone in every successor, so there's nothing left to describe.
+/// would let -g change codegen. The asm is a terminator, so the callbr's value
+/// is gone in every successor, and there's nothing left to describe.
 /// Returns true if any record changed.
 static bool killDbgOnlyUses(CallBrInst *CBR) {
   if (CBR->getType()->isVoidTy() || !CBR->use_empty())

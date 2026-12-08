@@ -156,6 +156,9 @@ unsigned PISAInstrInfo::removeBranch(MachineBasicBlock &MBB,
 
   unsigned Count = 0;
   for (MachineInstr &MI : llvm::make_early_inc_range(MBB.terminators())) {
+    // An INLINEASM_BR isn't a branch that insertBranch() can put back.
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+      continue;
     assert(MI.isBranch() && "not a branch?");
     MI.eraseFromParent();
     Count++;

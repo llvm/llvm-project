@@ -428,25 +428,6 @@ void CSKYConstantIslandImpl::doInitialPlacement(
   LLVM_DEBUG(BB->dump());
 }
 
-/// BBHasFallthrough - Return true if the specified basic block can fallthrough
-/// into the block immediately after it.
-static bool bbHasFallthrough(MachineBasicBlock *MBB) {
-  // Get the next machine basic block in the function.
-  MachineFunction::iterator MBBI = MBB->getIterator();
-  // Can't fall off end of function.
-  if (std::next(MBBI) == MBB->getParent()->end())
-    return false;
-
-  MachineBasicBlock *NextBB = &*std::next(MBBI);
-  for (MachineBasicBlock::succ_iterator I = MBB->succ_begin(),
-                                        E = MBB->succ_end();
-       I != E; ++I)
-    if (*I == NextBB)
-      return true;
-
-  return false;
-}
-
 /// findConstPoolEntry - Given the constpool index and CONSTPOOL_ENTRY MI,
 /// look up the corresponding CPEntry.
 CSKYConstantIslandImpl::CPEntry *
@@ -494,7 +475,7 @@ void CSKYConstantIslandImpl::initializeFunctionInfo(
   for (MachineBasicBlock &MBB : *MF) {
     // If this block doesn't fall through into the next MBB, then this is
     // 'water' that a constant pool island could be placed.
-    if (!bbHasFallthrough(&MBB))
+    if (!MBB.canFallThrough())
       WaterList.push_back(&MBB);
     for (MachineInstr &MI : MBB) {
       if (MI.isDebugInstr())
@@ -974,7 +955,7 @@ void CSKYConstantIslandImpl::createNewWater(unsigned CPUserIndex,
 
   // If the block does not end in an unconditional branch already, and if the
   // end of the block is within range, make new water there.
-  if (bbHasFallthrough(UserMBB)) {
+  if (UserMBB->canFallThrough()) {
     // Size of branch to insert.
     unsigned Delta = 4;
     // Compute the offset where the CPE will begin.
@@ -1296,7 +1277,7 @@ bool CSKYConstantIslandImpl::fixupConditionalBr(ImmBranch &Br) {
   // split the MBB before the next instruction.
   MachineBasicBlock *MBB = MI->getParent();
   MachineInstr *BMI = &MBB->back();
-  bool NeedSplit = (BMI != MI) || !bbHasFallthrough(MBB);
+  bool NeedSplit = (BMI != MI) || !MBB->canFallThrough();
 
   ++NumCBrFixed;
   if (BMI != MI) {

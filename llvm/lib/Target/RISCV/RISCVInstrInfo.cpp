@@ -1545,14 +1545,16 @@ bool RISCVInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
     return false;
 
   // Count the number of terminators and find the first unconditional or
-  // indirect branch.
+  // indirect branch. Skip an INLINEASM_BR: it's an indirect branch that can
+  // fall through, so the branch to its default destination after it isn't
+  // dead.
   MachineBasicBlock::iterator FirstUncondOrIndirectBr = MBB.end();
   int NumTerminators = 0;
   for (auto J = I.getReverse(); J != MBB.rend() && isUnpredicatedTerminator(*J);
        J++) {
     NumTerminators++;
     if (J->getDesc().isUnconditionalBranch() ||
-        J->getDesc().isIndirectBranch()) {
+        (J->getDesc().isIndirectBranch() && J->getDesc().isBarrier())) {
       FirstUncondOrIndirectBr = J.getReverse();
     }
   }

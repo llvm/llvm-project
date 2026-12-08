@@ -1240,8 +1240,13 @@ def INLINEASM_BR : StandardPseudoInstruction {
   let AsmString = "";
   // Unlike INLINEASM, this is always treated as having side-effects.
   let hasSideEffects = true;
-  // Despite potentially branching, this instruction is intentionally _not_
-  // marked as a terminator or a branch.
+  // The asm goes to one of its labels or falls through to its default
+  // destination, so only a branch there may follow it. It's an indirect
+  // branch, which analyzeBranch() and other passes already leave alone, but
+  // not a barrier, since it can fall through.
+  let isTerminator = true;
+  let isBranch = true;
+  let isIndirectBranch = true;
 }
 def CFI_INSTRUCTION : StandardPseudoInstruction {
   let OutOperandList = (outs);

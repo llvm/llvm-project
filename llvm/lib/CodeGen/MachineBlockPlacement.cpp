@@ -2960,7 +2960,12 @@ void MachineBlockPlacement::buildCFGChains() {
     //     TBB = FBB = nullptr;
     //   }
     // }
-    if (!TII->analyzeBranch(*PrevBB, TBB, FBB, Cond)) {
+    //
+    // updateTerminator() handles an INLINEASM_BR's block itself, though
+    // analyzeBranch() can't, which drops a branch to the asm's default
+    // destination once that destination follows it.
+    if (PrevBB->getInlineAsmBr() ||
+        !TII->analyzeBranch(*PrevBB, TBB, FBB, Cond)) {
       PrevBB->updateTerminator(OriginalLayoutSuccessors[PrevBB->getNumber()]);
     }
   }
@@ -2968,7 +2973,8 @@ void MachineBlockPlacement::buildCFGChains() {
   // Fixup the last block.
   Cond.clear();
   MachineBasicBlock *TBB = nullptr, *FBB = nullptr; // For analyzeBranch.
-  if (!TII->analyzeBranch(F->back(), TBB, FBB, Cond)) {
+  if (F->back().getInlineAsmBr() ||
+      !TII->analyzeBranch(F->back(), TBB, FBB, Cond)) {
     MachineBasicBlock *PrevBB = &F->back();
     PrevBB->updateTerminator(OriginalLayoutSuccessors[PrevBB->getNumber()]);
   }
@@ -3695,9 +3701,11 @@ void MachineBlockPlacement::assignBlockOrder(
     }
 
     // It might be possible to optimize branches by flipping the condition.
+    // updateTerminator() handles an INLINEASM_BR's block, which
+    // analyzeBranch() can't.
     Cond.clear();
     MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
-    if (TII->analyzeBranch(MBB, TBB, FBB, Cond))
+    if (!MBB.getInlineAsmBr() && TII->analyzeBranch(MBB, TBB, FBB, Cond))
       continue;
     MBB.updateTerminator(FTMBB);
   }

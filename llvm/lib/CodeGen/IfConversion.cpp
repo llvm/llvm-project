@@ -991,6 +991,13 @@ bool IfConverterImpl::ValidDiamond(BBInfo &TrueBBI, BBInfo &FalseBBI,
     return false;
   if (!TT && (TrueBBI.IsBrAnalyzable || FalseBBI.IsBrAnalyzable))
     return false;
+
+  // Neither side can be analyzed, so they have to end in the same
+  // instructions, which become the head's tail. That tail can fall through to
+  // only one block, so a side that can fall through, such as one that ends in
+  // an INLINEASM_BR with no branch after it, would lose its fallthrough.
+  if (!TT && (TrueBBI.BB->canFallThrough() || FalseBBI.BB->canFallThrough()))
+    return false;
   if  (TrueBBI.BB->pred_size() > 1 || FalseBBI.BB->pred_size() > 1)
     return false;
 
@@ -2249,12 +2256,10 @@ void IfConverterImpl::MergeBlocks(BBInfo &ToBBI, BBInfo &FromBBI,
 
   // If we're about to splice an INLINEASM_BR from FromBBI, we need to update
   // ToBBI's successor list accordingly.
-  if (FromMBB.getInlineAsmBr())
-    for (MachineInstr &MI : FromMBB)
-      if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
-        for (MachineOperand &MO : MI.operands())
-          if (MO.isMBB() && !ToBBI.BB->isSuccessor(MO.getMBB()))
-            ToBBI.BB->addSuccessor(MO.getMBB(), BranchProbability::getZero());
+  if (const MachineInstr *AsmBr = FromMBB.getInlineAsmBr())
+    for (const MachineOperand &MO : AsmBr->operands())
+      if (MO.isMBB() && !ToBBI.BB->isSuccessor(MO.getMBB()))
+        ToBBI.BB->addSuccessor(MO.getMBB(), BranchProbability::getZero());
 
   // In case FromMBB contains terminators (e.g. return instruction),
   // first move the non-terminator instructions, then the terminators.

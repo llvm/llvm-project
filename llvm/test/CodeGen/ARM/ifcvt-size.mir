@@ -503,9 +503,10 @@ body:             |
 name:            fn9
 alignment:       2
 
-# The INLINEASM_BR instructions aren't analyzable, but they are identical so we
-# can still do diamond if-conversion. From a code-size POV, they are common
-# instructions, so one will be removed, and they don't need an IT block slot.
+# Blocks that end in INLINEASM_BR aren't analyzable, but the INLINEASM_BRs and
+# the branches after them are identical, so we can still do diamond
+# if-conversion. From a code-size POV, they are common instructions, so one
+# copy will be removed, and they don't need an IT block slot.
 
 # CHECK-LABEL: name:            fn9
 # CHECK:      tCMPi8
@@ -514,6 +515,7 @@ alignment:       2
 # CHECK-NEXT: tLDRi
 # CHECK-NEXT: t2LDRSHi12
 # CHECK-NEXT: INLINEASM_BR
+# CHECK-NEXT: tB %bb.
 
 # DEBUG-LABEL: Ifcvt: function ({{[0-9]+}}) 'fn9'
 # DEBUG: MeetIfcvtSizeLimit(BranchBytes=2, CommonBytes=8, NumPredicatedInstructions=4, ExtraPredicateBytes=2)
@@ -527,24 +529,29 @@ body:             |
     t2Bcc %bb.3, 1, killed $cpsr
 
   bb.1.if.then:
-    successors:  %bb.5(0x7fffffff)
+    successors: %bb.4(0x40000000), %bb.5(0x40000000)
     liveins: $r0, $r2
 
     renamable $r0 = tLDRi killed renamable $r0, 0, 14, $noreg
-    INLINEASM_BR &"b ${0:l}", 1, 13, blockaddress(@fn9, %ir-block.lab1)
-    tBX_RET 14, $noreg, implicit $r2
+    INLINEASM_BR &"b ${0:l}", sideeffect attdialect, imm, %bb.5
+    tB %bb.4, 14, $noreg
 
   bb.3.if.else:
-    successors: %bb.5(0x7fffffff)
+    successors: %bb.4(0x40000000), %bb.5(0x40000000)
     liveins: $r1, $r2
 
     renamable $r0 = tLDRi killed renamable $r1, 0, 14, $noreg
     renamable $r0 = tLDRi killed renamable $r0, 0, 14, $noreg
     renamable $r0 = t2LDRSHi12 killed renamable $r0, 0, 14, $noreg
-    INLINEASM_BR &"b ${0:l}", 1, 13, blockaddress(@fn9, %ir-block.lab1)
+    INLINEASM_BR &"b ${0:l}", sideeffect attdialect, imm, %bb.5
+    tB %bb.4, 14, $noreg
+
+  bb.4:
+    liveins: $r2
+
     tBX_RET 14, $noreg, implicit $r2
-    
-  bb.5.lab1 (ir-block-address-taken %ir-block.lab1):
+
+  bb.5.lab1 (inlineasm-br-indirect-target):
     liveins: $r0
 
     renamable $r0, dead $cpsr = nsw tADDi8 killed renamable $r0, 5, 14, $noreg

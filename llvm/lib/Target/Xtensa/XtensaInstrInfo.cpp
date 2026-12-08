@@ -739,7 +739,11 @@ bool XtensaInstrInfo::isBranch(const MachineBasicBlock::iterator &MI,
     return true;
 
   default:
-    assert(!MI->getDesc().isBranch() && "Unknown branch opcode");
+    // An INLINEASM_BR is a branch too, but its destinations are operands of
+    // the asm, which nothing here can describe.
+    assert((!MI->getDesc().isBranch() ||
+            MI->getOpcode() == TargetOpcode::INLINEASM_BR) &&
+           "Unknown branch opcode");
     return false;
   }
 }

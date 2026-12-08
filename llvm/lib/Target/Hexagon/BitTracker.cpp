@@ -923,6 +923,17 @@ void BT::visitBranchesFrom(const MachineInstr &BI) {
       dbgs() << "Visit BR(" << printMBBReference(B) << "): " << MI;
     assert(MI.isBranch() && "Expecting branch instruction");
     InstrExec.insert(&MI);
+
+    // An INLINEASM_BR is a branch that defines the asm's outputs. Only the
+    // targets of a branch are evaluated, and the asm can put any value in the
+    // outputs anyway, so they're "ref", like the defs of a non-branch that
+    // can't be evaluated. Without a cell, a phi would take its other inputs.
+    for (const MachineOperand &MO : MI.all_defs()) {
+      RegisterRef RD(MO);
+      if (RD.Reg.isVirtual() && putRefCell(RD))
+        visitUsesOf(RD.Reg);
+    }
+
     bool Eval = ME.evaluate(MI, Map, BTs, FallsThrough);
     if (!Eval) {
       // If the evaluation failed, we will add all targets. Keep going in
@@ -946,9 +957,6 @@ void BT::visitBranchesFrom(const MachineInstr &BI) {
     }
     ++It;
   } while (FallsThrough && It != End);
-
-  if (B.getInlineAsmBr())
-    DefaultToAll = true;
 
   if (!DefaultToAll) {
     // Need to add all CFG successors that lead to EH landing pads.

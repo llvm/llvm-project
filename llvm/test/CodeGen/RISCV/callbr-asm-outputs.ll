@@ -52,10 +52,10 @@ define void @same_dest(i1 %c) {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    li a1, -1
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:  # %bb.1: # %m
+; CHECK-NEXT:  .LBB1_1: # %m
 ; CHECK-NEXT:    andi a0, a0, 1
 ; CHECK-NEXT:    beqz a0, .LBB1_3
-; CHECK-NEXT:  .LBB1_2: # %t
+; CHECK-NEXT:  # %bb.2: # %t
 ; CHECK-NEXT:    sext.w a0, a1
 ; CHECK-NEXT:    call g
 ; CHECK-NEXT:  .LBB1_3: # %e
@@ -65,12 +65,10 @@ define void @same_dest(i1 %c) {
 ; CHECK-NEXT:    .cfi_def_cfa_offset 0
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB1_4: # Inline asm indirect target
-; CHECK-NEXT:    # %entry.m_crit_edge
+; CHECK-NEXT:    # %entry.m_crit_edge1
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    .cfi_restore_state
-; CHECK-NEXT:    andi a0, a0, 1
-; CHECK-NEXT:    beqz a0, .LBB1_3
-; CHECK-NEXT:    j .LBB1_2
+; CHECK-NEXT:    j .LBB1_1
 entry:
   %r = callbr i32 asm "li $0, -1", "=r,!i"()
           to label %m [label %m]

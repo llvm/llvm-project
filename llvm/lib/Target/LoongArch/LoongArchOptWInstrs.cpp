@@ -651,7 +651,9 @@ static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
         // smaller depth may be hotter than UseMBB.
         // The sign-extension is inserted before the terminators of the
         // incoming block, which is too late if control flow may leave the
-        // block earlier, i.e. at an INLINEASM_BR or a call that may unwind.
+        // block earlier, as at a call that may unwind, and too early in an
+        // INLINEASM_BR's block, where the incoming value may be one of the
+        // asm's outputs.
         if (PHIFixes && MI->isPHI()) {
           const MachineBasicBlock *InMBB = MI->getOperand(I + 1).getMBB();
           const MachineLoop *InLoop = MLI->getLoopFor(InMBB);

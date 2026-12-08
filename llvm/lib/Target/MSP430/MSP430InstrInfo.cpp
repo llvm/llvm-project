@@ -182,9 +182,9 @@ bool MSP430InstrInfo::analyzeBranch(MachineBasicBlock &MBB,
     if (!I->isBranch())
       return true;
 
-    // Cannot handle indirect branches.
-    if (I->getOpcode() == MSP430::Br ||
-        I->getOpcode() == MSP430::Bm)
+    // Cannot handle indirect branches, which include an INLINEASM_BR.
+    if (I->getOpcode() == MSP430::Br || I->getOpcode() == MSP430::Bm ||
+        I->getOpcode() == TargetOpcode::INLINEASM_BR)
       return true;
 
     // Handle unconditional branches.

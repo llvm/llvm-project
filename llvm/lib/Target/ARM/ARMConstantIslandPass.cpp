@@ -713,11 +713,15 @@ bool ARMConstantIslands::BBHasFallthrough(MachineBasicBlock *MBB) {
     return false;
 
   // Try to analyze the end of the block. A potential fallthrough may already
-  // have an unconditional branch for whatever reason.
+  // have an unconditional branch for whatever reason. A block that can't be
+  // analyzed, such as one that ends in an asm goto, falls through unless it
+  // ends in a barrier, such as the unconditional branch after the asm.
   MachineBasicBlock *TBB, *FBB;
   SmallVector<MachineOperand, 4> Cond;
-  bool TooDifficult = TII->analyzeBranch(*MBB, TBB, FBB, Cond);
-  return TooDifficult || FBB == nullptr;
+  if (TII->analyzeBranch(*MBB, TBB, FBB, Cond))
+    return MBB->canFallThrough();
+
+  return FBB == nullptr;
 }
 
 /// findConstPoolEntry - Given the constpool index and CONSTPOOL_ENTRY MI,

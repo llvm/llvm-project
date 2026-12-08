@@ -190,8 +190,8 @@ join:
 
 ; The output's only users are debug records, which aren't uses, so the callbr
 ; counts as unused and gets no landingpads or splits: adding them for debug
-; info alone would let -g change codegen. Once the asm is a terminator, the
-; callbr's value is gone in every successor, so the records' locations are
+; info alone would let -g change codegen. The asm is a terminator, so the
+; callbr's value is gone in every successor, and the records' locations are
 ; killed in both.
 define void @test_dbg_only_use() !dbg !14 {
 ; CHECK-LABEL: define void @test_dbg_only_use(

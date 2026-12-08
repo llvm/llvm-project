@@ -650,6 +650,12 @@ bool R600InstrInfo::analyzeBranch(MachineBasicBlock &MBB,
   // handled
   if (isBranch(I->getOpcode()))
     return true;
+
+  // Nor is a block with an INLINEASM_BR, whether or not a JUMP to its default
+  // destination follows it. The code below would take the asm for a
+  // non-terminator and the block for one that falls through.
+  if (MBB.getInlineAsmBr())
+    return true;
   if (!isJump(I->getOpcode())) {
     return false;
   }

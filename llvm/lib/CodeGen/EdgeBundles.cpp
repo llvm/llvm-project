@@ -52,9 +52,9 @@ bool EdgeBundlesWrapperLegacy::runOnMachineFunction(MachineFunction &MF) {
   return false;
 }
 
-EdgeBundles::EdgeBundles(MachineFunction &MF) : MF(&MF) { init(); }
+EdgeBundles::EdgeBundles(MachineFunction &MF) : MF(&MF) { recalculate(); }
 
-void EdgeBundles::init() {
+void EdgeBundles::recalculate() {
   EC.clear();
   EC.grow(2 * MF->getNumBlockIDs());
 

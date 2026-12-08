@@ -11137,8 +11137,8 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
     if (OpInfo.AssignedRegs.Regs.empty())
       continue;
 
-    // Once INLINEASM_BR is a terminator, nothing may follow it in its block,
-    // so record where each output is, and let the landingpads read it.
+    // Nothing may follow an INLINEASM_BR in its block, so record where each
+    // output is, and let the landingpads read it.
     if (CallBrOuts) {
       // InlineAsmPrepare makes the register outputs it knows how to make
       // direct. The rest would need a store after the asm, which has nowhere
@@ -13542,9 +13542,10 @@ void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
   }
 
   // Read only the outputs that this block uses, which are the only ones live
-  // into it. The asm's block may clobber an unused one's registers after the
-  // asm, such as EFLAGS, which a live-in would contradict. An unused one can
-  // still be exported, such as at -O0, so it gets an undefined value instead.
+  // into it. An unused one's read would be left with no users, which -O0
+  // doesn't delete, and X86 can't lower a copy of EFLAGS that nothing reads.
+  // An unused one can still be exported, such as at -O0, so it gets an
+  // undefined value instead.
   SmallBitVector Used = getUsedCallBrOutputs(I, It->second.size());
 
   SmallVector<SDValue, 8> OutputValues;

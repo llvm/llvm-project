@@ -66,6 +66,7 @@ define void @test_v_output_no_indirect_dests(ptr addrspace(1) %out) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    v_mov_b32_e32 v2, 1
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:  ; %bb.1: ; %use
 ; CHECK-NEXT:    global_store_dword v[0:1], v2, off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
@@ -156,11 +157,12 @@ define void @test_s_output_uniform_branch(ptr addrspace(1) %out) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b32 s4, 1
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:  ; %bb.1: ; %use
 ; CHECK-NEXT:    s_cmp_lg_u32 s4, 0
-; CHECK-NEXT:    s_cbranch_scc0 .LBB5_2
-; CHECK-NEXT:  ; %bb.1: ; %exit
+; CHECK-NEXT:    s_cbranch_scc0 .LBB5_3
+; CHECK-NEXT:  ; %bb.2: ; %exit
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
-; CHECK-NEXT:  .LBB5_2: ; %zero
+; CHECK-NEXT:  .LBB5_3: ; %zero
 ; CHECK-NEXT:    v_mov_b32_e32 v2, 0
 ; CHECK-NEXT:    global_store_dword v[0:1], v2, off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
