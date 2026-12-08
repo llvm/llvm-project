@@ -774,6 +774,15 @@ add_header_macro(
 )
 
 add_header_macro(
+  sys_fanotify
+  ../libc/include/sys/fanotify.yaml
+  sys/fanotify.h
+  DEPENDS
+    .llvm_libc_common_h
+    .stdint
+)
+
+add_header_macro(
   sys_file
   ../libc/include/sys/file.yaml
   sys/file.h
