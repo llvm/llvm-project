@@ -61,16 +61,19 @@ DILDiagnosticError::DILDiagnosticError(llvm::StringRef expr,
 
 llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
                                                ExecutionContext &exe_ctx) {
-  // Internally types don't have global scope qualifier in their names and
-  // LLDB doesn't support queries with it too.
   llvm::StringRef name_ref(name);
 
+  // Internally types don't have global scope qualifier in their names and
+  // LLDB doesn't support queries with it too.
   if (name_ref.starts_with("::"))
     name_ref = name_ref.drop_front(2);
 
+  if (name_ref.empty())
+    return CompilerType();
+
   lldb::TargetSP target_sp = exe_ctx.GetTargetSP();
-  if (name_ref.empty() || !target_sp)
-    return llvm::createStringError("empty typename or target");
+  if (!target_sp)
+    return llvm::createStringError("empty target");
 
   // Search for a first exact name match.
   ModuleList &images = target_sp->GetImages();
