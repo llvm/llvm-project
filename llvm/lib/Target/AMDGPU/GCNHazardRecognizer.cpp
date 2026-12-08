@@ -74,6 +74,8 @@ GCNHazardRecognizer::GCNHazardRecognizer(
       ClauseUses(TRI.getNumRegUnits()), ClauseDefs(TRI.getNumRegUnits()) {
   MaxLookAhead = MF.getRegInfo().isPhysRegUsed(AMDGPU::AGPR0) ? 19 : 5;
   RunLdsBranchVmemWARHazardFixup = shouldRunLdsBranchVmemWARHazardFixup(MF, ST);
+  if (isHazardRecognizerMode() && ST.hasShift64HighRegBug())
+    NumReportedVGPRs = TRI.getNumReportedVGPRs(MF);
   LLVM_DEBUG({
     if (isPreRA())
       dbgs() << "  PreRA hazard recognizer: " << MF.getName() << "\n";
@@ -2986,11 +2988,10 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
 
   Register AmtReg = Amt->getReg();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  // Check if this is a last VGPR in the allocation block.
-  if (!TRI.isVGPR(MRI, AmtReg) || ((AmtReg - AMDGPU::VGPR0) & 7) != 7)
+  if (!TRI.isVGPR(MRI, AmtReg))
     return false;
 
-  if (AmtReg != AMDGPU::VGPR255 && MRI.isPhysRegUsed(AmtReg + 1))
+  if (!TRI.mayBeLastAllocatedVGPR(AmtReg, NumReportedVGPRs))
     return false;
 
   assert(ST.needsAlignedVGPRs());
