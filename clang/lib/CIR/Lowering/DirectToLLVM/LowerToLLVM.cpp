@@ -317,6 +317,23 @@ static mlir::LLVM::CConv convertCallingConv(cir::CallingConv callingConv) {
   llvm_unreachable("Unknown calling convention");
 }
 
+static mlir::LLVM::TailCallKind convertTailCallKind(cir::TailCallKind kind) {
+  using CIR = cir::TailCallKind;
+  using LLVM = mlir::LLVM::TailCallKind;
+
+  switch (kind) {
+  case CIR::None:
+    return LLVM::None;
+  case CIR::Tail:
+    return LLVM::Tail;
+  case CIR::MustTail:
+    return LLVM::MustTail;
+  case CIR::NoTail:
+    return LLVM::NoTail;
+  }
+  llvm_unreachable("Unknown tail call kind");
+}
+
 static mlir::LLVM::uwtable::UWTableKind
 convertUWTableKind(cir::UnwindTableKind kind) {
   using CIR = cir::UnwindTableKind;
@@ -2609,8 +2626,10 @@ static mlir::LogicalResult rewriteCallOrInvoke(
 
   // The replace below erases the root op, so read what the CallOp branch
   // needs first.
-  const bool mustTail = op->hasAttr(CIRDialect::getMustTailAttrName());
-  const bool tail = op->hasAttr(CIRDialect::getTailAttrName());
+  cir::TailCallKind tailCallKind = cir::TailCallKind::None;
+  if (auto tailCallKindAttr = op->getAttrOfType<cir::TailCallKindAttr>(
+          CIRDialect::getTailCallKindAttrName()))
+    tailCallKind = tailCallKindAttr.getValue();
   const std::optional<cir::InlineKind> inlineKind = call.getInlineKind();
   if (landingPadBlock) {
     assert(!cir::MissingFeatures::opCallInvokeAttrs());
@@ -2629,10 +2648,7 @@ static mlir::LogicalResult rewriteCallOrInvoke(
     newOp.setNoUnwind(noUnwind);
     newOp.setWillReturn(willReturn);
     newOp.setNoreturn(noReturn);
-    if (mustTail)
-      newOp.setTailCallKind(mlir::LLVM::TailCallKind::MustTail);
-    else if (tail)
-      newOp.setTailCallKind(mlir::LLVM::TailCallKind::Tail);
+    newOp.setTailCallKind(convertTailCallKind(tailCallKind));
 
     if (inlineKind) {
       newOp.setNoInline(*inlineKind == cir::InlineKind::NoInline);

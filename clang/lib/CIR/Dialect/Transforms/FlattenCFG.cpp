@@ -931,7 +931,8 @@ collectThrowingCalls(mlir::Region &region,
     // A musttail call is never an invoke. LLVM has no musttail invoke, and
     // the tail call replaces the frame the cleanup would have run in, so
     // there is nothing left to unwind through.
-    if (!callOp.getNothrow() && !callOp.getMusttail())
+    if (!callOp.getNothrow() &&
+        callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       callsToRewrite.push_back(callOp);
   });
 }
@@ -1078,7 +1079,7 @@ public:
       if (!isa<cir::ReturnOp>(op))
         return false;
       auto callOp = dyn_cast_if_present<cir::CallOp>(op->getPrevNode());
-      return !callOp || !callOp.getMusttail();
+      return !callOp || callOp.getTailCallKind() != cir::TailCallKind::MustTail;
     };
 
     // Lambda to walk a loop and collect only returns and gotos.
@@ -1814,8 +1815,10 @@ public:
     // A body with no exits at all only happens when every path out of it is a
     // musttail return, which leaves the function without running the cleanup.
     bool hasMustTailCall = false;
-    cleanupOp.getBodyRegion().walk(
-        [&](cir::CallOp callOp) { hasMustTailCall |= callOp.getMusttail(); });
+    cleanupOp.getBodyRegion().walk([&](cir::CallOp callOp) {
+      hasMustTailCall |=
+          callOp.getTailCallKind() == cir::TailCallKind::MustTail;
+    });
     assert((!exits.empty() || hasMustTailCall) &&
            "cleanup scope body has no exit");
 #endif
