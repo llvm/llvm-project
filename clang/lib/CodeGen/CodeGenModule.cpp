@@ -3416,7 +3416,8 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       //     even stronger signal that the entity function is TU local
       // (2) if a declaration is in a header, other TUs can reference the
       //     function and end up relying on this TU's linkonce_odr copy. For
-      //     templates, that's ill-formed NDR ([temp.pre]/reach.def), but it
+      //     templates and inline functions, that's ill-formed NDR
+      //     ([temp.pre]/reach.def, [dcl.inline]/missing.on.definition), but it
       //     does unfortunately occur in real code, and can break linking when
       //     the likely_module_local hint makes inlining happen more.
       // So instead, require the first declaration to be in the main file.
