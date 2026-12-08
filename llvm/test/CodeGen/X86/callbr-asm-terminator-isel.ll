@@ -116,3 +116,19 @@ b:
   call void @use(i32 %y)
   ret void
 }
+
+; A callbr with no indirect destinations still lowers to INLINEASM_BR, so its
+; default destination reads the output too.
+define void @test_no_indirect_dests() {
+; CHECK-LABEL: name: test_no_indirect_dests
+; CHECK:       bb.0.entry:
+; CHECK:         INLINEASM_BR &"", attdialect, regdef:{{[A-Z0-9_]+}}, def [[R:%[0-9]+]]
+; CHECK-NEXT:    JMP_1 %bb.1
+; CHECK:       bb.1.a:
+; CHECK:         $edi = COPY [[R]]
+entry:
+  %r = callbr i32 asm "", "=r"() to label %a []
+a:
+  call void @use(i32 %r)
+  ret void
+}

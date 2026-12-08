@@ -1,8 +1,8 @@
 ; RUN: llc -mtriple=aarch64-- -stop-after=finalize-isel -verify-machineinstrs < %s | FileCheck %s
 
-; An i8 output lives in a 32-bit register. With INLINEASM_BR a terminator, the
-; truncation to i8 happens in each successor, not after the asm. See
-; X86/callbr-asm-terminator-isel.ll for the other kinds of output.
+; An i8 output lives in a 32-bit register. With INLINEASM_BR a terminator, each
+; successor reads the i8 from that register; nothing converts it after the asm.
+; See X86/callbr-asm-terminator-isel.ll for the other kinds of output.
 ;
 ; The checks are hand-written so that they state the invariant.
 
@@ -14,9 +14,9 @@ define void @test_truncated_output() {
 ; CHECK:       bb.0.entry:
 ; CHECK:         INLINEASM_BR &"", attdialect, regdef:{{[A-Za-z0-9_]+}}, def [[R:%[0-9]+]], imm, %bb.[[IND:[0-9]+]]
 ; CHECK-NEXT:    B %bb.[[DEF:[0-9]+]]
-; CHECK-DAG:   bb.[[DEF]].a:
-; CHECK-DAG:   bb.[[IND]].b
+; CHECK:       bb.[[DEF]].a:
 ; CHECK:         $w0 = COPY [[R]]
+; CHECK:       bb.[[IND]].b
 ; CHECK:         $w0 = COPY [[R]]
 entry:
   %r = callbr i8 asm "", "=r,!i"() to label %a [label %b]
