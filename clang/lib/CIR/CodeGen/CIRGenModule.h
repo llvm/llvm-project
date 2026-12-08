@@ -253,6 +253,9 @@ public:
   /// Emit llvm.used and llvm.compiler.used globals.
   void emitLLVMUsed();
 
+  /// Exclude a compiler-generated global from sanitizer instrumentation.
+  void disableSanitizerForGlobal(cir::GlobalOp gv);
+
   /// Tell the consumer that this variable has been instantiated.
   void handleCXXStaticMemberVarInstantiation(VarDecl *vd);
 
@@ -574,6 +577,14 @@ public:
   /// given type.
   TBAAAccessInfo getTBAAAccessInfo(QualType accessType);
 
+  /// Returns the TBAA information that describes an access to a vtable
+  /// pointer.
+  TBAAAccessInfo getTBAAVTablePtrAccessInfo();
+
+  /// Returns the tbaa.struct fields to be used for a copy of the given type,
+  /// or null if TBAA is disabled or the copy is not described.
+  mlir::ArrayAttr getTBAAStructInfo(QualType qty);
+
   /// Returns the type descriptor that describes the given base access type, or
   /// null if the type is not suitable for use in TBAA access tags.
   cir::TBAATypeDescriptorAttr getTBAABaseTypeInfo(QualType qty);
@@ -597,11 +608,13 @@ public:
     return getTBAAAccessInfo(accessType);
   }
 
-  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op.
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, which is a load, a
+  /// store, or an operation lowered to a vtable pointer load.
   template <typename OpTy>
   void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
-    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp>::value,
-                  "expected a load or a store");
+    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp,
+                                  cir::GetMethodOp, cir::DynamicCastOp>::value,
+                  "expected an operation that can carry an access tag");
     if (cir::TBAATagAttr tag = getTBAAAccessTagInfo(tbaaInfo))
       op.setTbaaAttr(tag);
   }
@@ -637,7 +650,7 @@ public:
   std::vector<cir::CIRGlobalValueInterface> llvmUsed;
   std::vector<cir::CIRGlobalValueInterface> llvmCompilerUsed;
 
-  mlir::Type getVTableComponentType();
+  cir::VTableEntryType getVTableComponentType();
   CIRGenVTables &getVTables() { return vtables; }
 
   ItaniumVTableContext &getItaniumVTableContext() {

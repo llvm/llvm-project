@@ -309,24 +309,24 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
 // CHECK-NEXT: spirv.Branch ^[[HEADER:.+]]({{%.*}}: i32)
       spirv.Branch ^header(%zero: i32)
 
-// CHECK-NEXT: ^[[HEADER:.+]]({{%.*}}: i32):
+// CHECK-NEXT: ^[[HEADER]]({{%.*}}: i32):
     ^header(%i : i32):
       %cmp = spirv.SLessThan %i, %count : i32
 // CHECK: spirv.BranchConditional %{{.*}}, ^[[BODY:.+]], ^[[MERGE:.+]]
       spirv.BranchConditional %cmp, ^body, ^merge
 
-// CHECK-NEXT: ^[[BODY:.+]]:
+// CHECK-NEXT: ^[[BODY]]:
     ^body:
 // CHECK-NEXT: spirv.Branch ^[[CONTINUE:.+]]
       spirv.Branch ^continue
 
-// CHECK-NEXT: ^[[CONTINUE:.+]]:
+// CHECK-NEXT: ^[[CONTINUE]]:
     ^continue:
       %new_i = spirv.IAdd %i, %one : i32
-// CHECK: spirv.Branch ^[[HEADER:.+]]({{%.*}}: i32)
+// CHECK: spirv.Branch ^[[HEADER]]({{%.*}}: i32)
       spirv.Branch ^header(%new_i: i32)
 
-// CHECK-NEXT: ^[[MERGE:.+]]:
+// CHECK-NEXT: ^[[MERGE]]:
     ^merge:
 // CHECK-NEXT: spirv.mlir.merge {{%.*}} : i32
       spirv.mlir.merge %i : i32

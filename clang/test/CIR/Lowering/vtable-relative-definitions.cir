@@ -6,16 +6,17 @@
 
 !s32i = !cir.int<s, 32>
 !u8i = !cir.int<u, 8>
-!rec_anon_struct1 = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 3>}>
-!rec_anon_struct2 = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+!rec_anon_struct1 = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 3>}>
+!rec_anon_struct2 = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
 
 module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0,
-    relative_cxx_abi_vtables = true>} {
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
 
   cir.func private @_ZN1A1fEv()
   cir.func private @_ZN1B1fEv()
@@ -24,20 +25,20 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.global "private" external @_ZTI1B : !cir.ptr<!u8i>
 
   cir.global constant linkonce_odr comdat unnamed_addr @_ZTV1A = #cir.vtable<{
-      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>,
-                        #cir.ptr<null> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 4>,
-      #cir.const_array<[#cir.ptr<-8 : i64> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZThn8_N1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry,
+                        #cir.vtable_offset<0> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 4>,
+      #cir.const_array<[#cir.vtable_offset<-8> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A> : !cir.vtable_entry,
+                        #cir.global_view<@_ZThn8_N1A1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>,
                          #cir.address_point<index = 1, offset = 2>]> : !rec_anon_struct1 align(4)
 
   cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
-      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZN1B1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1B1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct2 align(4)
 
   cir.func @address_point() -> !cir.vptr {
@@ -92,15 +93,16 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 // -----
 
 !u8i = !cir.int<u, 8>
-!rec_anon_struct = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+!rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
 
 module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0,
-    relative_cxx_abi_vtables = true>} {
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
 
   // The entry of an alias is of what it is an alias of, as it is in classic
   // codegen, whether the alias has been lowered by the time the vtable is, or
@@ -118,16 +120,16 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 
   // The entries of this vtable are aliases that are lowered already.
   cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
-      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZTI1A_before> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZN1A1fBeforeEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A_before> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fBeforeEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
 
   // The entries of this one are aliases that are lowered afterwards.
   cir.global constant internal dso_local @_ZTV1C = #cir.vtable<{
-      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZTI1A_after> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZN1A1fAfterEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A_after> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fAfterEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
 
   cir.func @_ZN1A1fAfterEv() alias(@_ZN1A1fEv)
@@ -160,15 +162,16 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 // -----
 
 !u8i = !cir.int<u, 8>
-!rec_anon_struct = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+!rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
 
 module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0,
-    relative_cxx_abi_vtables = true>} {
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
 
   // The pointers to the symbols of a vtable are in the address spaces of the
   // symbols, like the types of the symbols that classic codegen uses are: the
@@ -180,16 +183,16 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   cir.global "private" external target_address_space(1) @_ZTI1A : !cir.ptr<!u8i>
 
   cir.global constant internal dso_local target_address_space(3) @_ZTV1A = #cir.vtable<{
-      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZTI1A> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
 
   // A vtable that can be preempted has an alias, which is where it is too.
   cir.global constant linkonce_odr comdat target_address_space(3) @_ZTV1B = #cir.vtable<{
-      #cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.ptr<null> : !cir.ptr<!u8i>,
-                        #cir.global_view<@_ZN1A1fEv> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 3>
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
     }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
 }
 
@@ -210,3 +213,74 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 // CHECK: llvm.mlir.alias linkonce_odr @_ZTV1B : !llvm.struct<(array<3 x i32>)> {
 // CHECK-NEXT: %[[ALIASEE:.*]] = llvm.mlir.addressof @_ZTV1B.local : !llvm.ptr<3>
 // CHECK-NEXT: llvm.return %[[ALIASEE]] : !llvm.ptr<3>
+
+// -----
+
+// A vtable that is only declared has no initializer to describe its layout, so
+// its entries come from its type alone: 32-bit in the relative layout, and
+// pointers otherwise. Both a vtable of one array and one of several are
+// declared.
+
+!rec_anon_struct1 = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 3>}>
+!rec_anon_struct2 = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  // CHECK-DAG: llvm.mlir.global external constant @_ZTV1A() {{.*}} : !llvm.struct<(array<4 x i32>, array<3 x i32>)>
+  cir.global "private" constant external @_ZTV1A : !rec_anon_struct1 align(4)
+  // CHECK-DAG: llvm.mlir.global external constant @_ZTV1B() {{.*}} : !llvm.struct<(array<3 x i32>)>
+  cir.global "private" constant external @_ZTV1B : !rec_anon_struct2 align(4)
+}
+
+// -----
+
+!rec_anon_struct1 = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 3>}>
+!rec_anon_struct2 = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>} {
+  // CHECK-DAG: llvm.mlir.global external constant @_ZTV1C() {{.*}} : !llvm.struct<(array<4 x ptr>, array<3 x ptr>)>
+  cir.global "private" constant external @_ZTV1C : !rec_anon_struct1 align(8)
+  // CHECK-DAG: llvm.mlir.global external constant @_ZTV1D() {{.*}} : !llvm.struct<(array<3 x ptr>)>
+  cir.global "private" constant external @_ZTV1D : !rec_anon_struct2 align(8)
+}
+
+// -----
+
+// A type_info refers to the address point of the vtable of the runtime with an
+// offset in bytes from its symbol, which is declared as the array of pointers
+// that classic codegen declares it as. The offset is that of two entries of the
+// layout.
+
+!u8i = !cir.int<u, 8>
+!ptr = !cir.ptr<!u8i>
+!rec_anon_struct = !cir.struct<{data !ptr, data !ptr}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+  // CHECK-DAG: llvm.mlir.global external @_ZTVN10__cxxabiv117__class_type_infoE() {{.*}} : !llvm.array<0 x ptr>
+  cir.global "private" external @_ZTVN10__cxxabiv117__class_type_infoE : !cir.array<!ptr x 0> align(8)
+  cir.global "private" constant external @_ZTS3Foo : !u8i
+  // CHECK-LABEL: llvm.mlir.global external constant @_ZTI3Foo()
+  // CHECK: %[[VTABLE:.*]] = llvm.mlir.addressof @_ZTVN10__cxxabiv117__class_type_infoE : !llvm.ptr
+  // CHECK: %[[OFFSET:.*]] = llvm.mlir.constant(8 : i64) : i64
+  // CHECK: llvm.getelementptr inbounds %[[VTABLE]][%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  cir.global constant external @_ZTI3Foo = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8, inbounds true> : !ptr, #cir.global_view<@_ZTS3Foo> : !ptr}> : !rec_anon_struct align(8)
+}

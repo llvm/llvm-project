@@ -217,11 +217,15 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
           /*clang_abi_compat=*/
           static_cast<int32_t>(langOpts.getClangABICompat()),
           static_cast<int32_t>(langOpts.LongDoubleSize),
+          /*sanitize_address=*/langOpts.Sanitize.has(SanitizerKind::Address),
+          /*sanitize_kernel_address=*/
+          langOpts.Sanitize.has(SanitizerKind::KernelAddress),
+          /*sanitize_hwaddress=*/
+          langOpts.Sanitize.has(SanitizerKind::HWAddress),
           /*enable_noundef_attrs=*/cgo.EnableNoundefAttrs,
           /*no_trapping_math=*/langOpts.getDefaultExceptionMode() ==
               LangOptions::FPE_Ignore,
-          /*ssp_buffer_size=*/cgo.SSPBufferSize,
-          /*relative_cxx_abi_vtables=*/langOpts.RelativeCXXABIVTables));
+          /*ssp_buffer_size=*/cgo.SSPBufferSize));
 
   if (cgo.OptimizationLevel > 0 || cgo.OptimizeSize > 0)
     getModule()->setAttr(cir::CIRDialect::getOptInfoAttrName(),
@@ -255,7 +259,7 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   if (!codeGenOpts.RelaxedAliasing && codeGenOpts.OptimizationLevel > 0 &&
       !codeGenOpts.NewStructPathTBAA)
     tbaa = std::make_unique<CIRGenTBAA>(mlirContext, astContext, getCXXABI(),
-                                        codeGenOpts, langOpts);
+                                        genTypes, codeGenOpts, langOpts);
 
   // Set the module name to be the name of the main file. TranslationUnitDecl
   // often contains invalid source locations and isn't a reliable source for the
@@ -291,6 +295,18 @@ TBAAAccessInfo CIRGenModule::getTBAAAccessInfo(QualType accessType) {
       return TBAAAccessInfo();
   }
   return tbaa->getAccessInfo(accessType);
+}
+
+mlir::ArrayAttr CIRGenModule::getTBAAStructInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getTBAAStructInfo(qty);
+}
+
+TBAAAccessInfo CIRGenModule::getTBAAVTablePtrAccessInfo() {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->getVTablePtrAccessInfo();
 }
 
 cir::TBAATypeDescriptorAttr CIRGenModule::getTBAABaseTypeInfo(QualType qty) {
@@ -1220,7 +1236,7 @@ static mlir::Attribute createNewGlobalView(CIRGenModule &cgm,
 
   if (isa<cir::RecordType>(oldTy))
     newPtrTy = cir::PointerType::get(newTy);
-  else if (isa<cir::ArrayType>(oldTy))
+  else if (isa<cir::ArrayType, cir::PointerType>(oldTy))
     newPtrTy = cast<cir::PointerType>(attr.getType());
 
   if (newPtrTy)
@@ -1272,6 +1288,9 @@ static mlir::Attribute getNewInitValue(CIRGenModule &cgm, cir::GlobalOp newGlob,
     return cgm.getBuilder().getConstArray(
         newElements, mlir::cast<cir::ArrayType>(oldArray.getType()));
   }
+  if (auto oldTypeInfo = mlir::dyn_cast<cir::TypeInfoAttr>(oldInit))
+    return cgm.getBuilder().getTypeInfo(
+        getNewInitElements(oldTypeInfo.getData()));
   if (auto oldRecord = mlir::dyn_cast<cir::ConstRecordAttr>(oldInit)) {
     mlir::ArrayAttr newMembers = getNewInitElements(oldRecord.getMembers());
     auto recordTy = mlir::cast<cir::RecordType>(oldRecord.getType());
@@ -2149,25 +2168,27 @@ void CIRGenModule::applyReplacements() {
 cir::GlobalOp CIRGenModule::createOrReplaceCXXRuntimeVariable(
     mlir::Location loc, StringRef name, mlir::Type ty,
     cir::GlobalLinkageKind linkage, clang::CharUnits alignment) {
-  auto gv = mlir::dyn_cast_or_null<cir::GlobalOp>(getGlobalValue(name));
+  auto oldGV = mlir::dyn_cast_or_null<cir::GlobalOp>(getGlobalValue(name));
 
-  if (gv) {
+  if (oldGV) {
     // Check if the variable has the right type.
-    if (gv.getSymType() == ty)
-      return gv;
+    if (oldGV.getSymType() == ty)
+      return oldGV;
 
-    // Because of C++ name mangling, the only way we can end up with an already
-    // existing global with the same name is if it has been declared extern
-    // "C".
-    assert(gv.isDeclaration() && "Declaration has wrong type!");
-
-    errorNYI(loc, "createOrReplaceCXXRuntimeVariable: declaration exists with "
-                  "wrong type");
-    return gv;
+    // The existing declaration is a use of a runtime symbol, like the vtable of
+    // a type_info class that is defined in this TU after being referenced by
+    // an RTTI descriptor. It gets replaced below.
+    assert(oldGV.isDeclaration() && "Declaration has wrong type!");
   }
 
   // Create a new variable.
-  gv = createGlobalOp(loc, name, ty, /*isConstant=*/true);
+  cir::GlobalOp gv =
+      createGlobalOp(loc, name, ty, /*isConstant=*/true,
+                     /*addrSpace=*/{}, /*insertPoint=*/oldGV.getOperation());
+
+  // Update the uses of the declaration with the wrong type.
+  if (oldGV)
+    replaceGlobal(oldGV, gv);
 
   // Set up extra information and add to the module
   gv.setLinkageAttr(
@@ -4283,6 +4304,10 @@ void CIRGenModule::release() {
       (getTriple().isSPIRV() && getTriple().getVendor() == llvm::Triple::AMD))
     emitAMDGPUMetadata();
 
+  if (tbaa)
+    getModule()->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
+                         tbaa->getErrnoAccessTag());
+
   if (getLangOpts().HIP) {
     // Emit a unique ID so that host and device binaries from the same
     // compilation unit can be associated.
@@ -4302,6 +4327,7 @@ void CIRGenModule::release() {
     // External linkage requires public visibility
     mlir::SymbolTable::setSymbolVisibility(
         gv, mlir::SymbolTable::Visibility::Public);
+    disableSanitizerForGlobal(gv);
 
     addCompilerUsedGlobal(gv);
   }
