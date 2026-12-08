@@ -295,9 +295,10 @@ void ScriptedFrame::PopulateVariableListFromInterface(
     // back in to GetValueObjectForFrameVariable, so we really just need to
     // make sure the name and type are correct. We create IDs based on
     // value_list_sp in order to make sure they're unique.
+    const std::string name = v->GetName().str();
     m_variable_list_sp->AddVariable(std::make_shared<lldb_private::Variable>(
-        (lldb::user_id_t)value_list_sp->GetSize() + i,
-        v->GetName().GetCString(), v->GetName().GetCString(), nullptr, vt,
+        (lldb::user_id_t)value_list_sp->GetSize() + i, name.c_str(),
+        name.c_str(), nullptr, vt,
         /*owner_scope=*/nullptr,
         /*scope_range=*/Variable::RangeList{},
         /*decl=*/nullptr, DWARFExpressionList{}, /*external=*/false,

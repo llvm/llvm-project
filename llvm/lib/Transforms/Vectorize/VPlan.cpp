@@ -240,28 +240,20 @@ VPTransformState::VPTransformState(const TargetTransformInfo *TTI,
 Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
+  assert(Lane.isFirstLane() &&
+         "extracts of non-first lanes must be modeled explicitly");
   if (isa<VPIRValue, VPSymbolicValue>(Def))
     return Def->getUnderlyingValue();
 
   if (hasScalarValue(Def, Lane))
     return Data.VPV2Scalars[Def][Lane.mapToCacheIndex(VF)];
 
-  if (!Lane.isFirstLane() && vputils::isSingleScalar(Def) &&
-      hasScalarValue(Def, VPLane::getFirstLane())) {
-    return Data.VPV2Scalars[Def][0];
-  }
-
   assert(hasVectorValue(Def));
   auto *VecPart = Data.VPV2Vector[Def];
-  if (!VecPart->getType()->isVectorTy()) {
-    assert(Lane.isFirstLane() && "cannot get lane > 0 for scalar");
+  if (!VecPart->getType()->isVectorTy())
     return VecPart;
-  }
   // TODO: Cache created scalar values.
-  Value *LaneV = Lane.getAsRuntimeExpr(Builder, VF);
-  auto *Extract = Builder.CreateExtractElement(VecPart, LaneV);
-  // set(Def, Extract, Instance);
-  return Extract;
+  return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
 }
 
 Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
@@ -290,13 +282,10 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   };
 
   Value *ScalarValue = get(Def, VPLane(0));
-  VPLane LastLane = VPLane::getLastLaneForVF(VF);
   IRBuilderBase::InsertPointGuard Guard(Builder);
-  if (auto *LastInst = dyn_cast<Instruction>(get(Def, LastLane)))
-    // Set the insert point after the last scalarized instruction. This
-    // ensures the insertelement sequence will directly follow the scalar
-    // definitions.
-    if (auto InsertPt = LastInst->getInsertionPointAfterDef())
+  if (auto *ScalarInst = dyn_cast<Instruction>(ScalarValue))
+    // Insert the broadcast directly after the scalar definition.
+    if (auto InsertPt = ScalarInst->getInsertionPointAfterDef())
       Builder.SetInsertPoint(*InsertPt);
   Value *VectorValue = GetBroadcastInstrs(ScalarValue);
   set(Def, VectorValue);

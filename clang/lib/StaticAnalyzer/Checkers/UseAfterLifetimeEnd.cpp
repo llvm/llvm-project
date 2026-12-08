@@ -85,7 +85,7 @@ void UseAfterLifetimeEnd::checkEndFunction(const ReturnStmt *RS,
   RetExpr = RetExpr->IgnoreParens();
   SVal RetVal = C.getSVal(RetExpr);
 
-  std::vector<const MemRegion *> RetValRegion =
+  SmallVector<const MemRegion *> RetValRegion =
       lifetime_modeling::getDanglingRegionsAfterReturn(RetVal, State, C);
   if (RetValRegion.empty())
     return;
