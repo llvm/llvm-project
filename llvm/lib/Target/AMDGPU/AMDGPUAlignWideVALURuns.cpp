@@ -46,6 +46,7 @@ namespace {
 
 class AMDGPUAlignWideVALURuns {
   const SIInstrInfo *TII = nullptr;
+  const MachineLoopInfo *MLI = nullptr;
   TargetSchedModel SchedModel;
 
   // The GFX9 scheduling model encodes the issue rate of a VALU as its latency,
@@ -60,7 +61,7 @@ class AMDGPUAlignWideVALURuns {
 
 public:
   static bool shouldRun(const MachineFunction &MF);
-  bool run(MachineFunction &MF, const MachineLoopInfo &MLI);
+  bool run(MachineFunction &MF, const MachineLoopInfo &LI);
 };
 
 } // end anonymous namespace
@@ -80,20 +81,38 @@ bool AMDGPUAlignWideVALURuns::alignRun(MachineBasicBlock &MBB,
     RunMBB = MBB.splitAt(*std::prev(Start), TracksLiveness);
   } else if (MBB.getAlignment() >= Align(8)) {
     // The padding before the run is at most Align - 4 bytes. If the cap of the
-    // existing alignment can skip it, keep that alignment on an empty block and
-    // align the run after it.
+    // existing alignment can skip it, move that alignment to an empty block
+    // before MBB and align MBB itself. Both paddings then precede the label
+    // that branches to MBB target, and run only on fallthrough entry.
     Align A = MBB.getAlignment();
     unsigned MaxBytes = MBB.getMaxBytesForAlignment();
     if (!MaxBytes || MaxBytes >= A.value() - 4)
       return false;
-    RunMBB = MF.CreateMachineBasicBlock(MBB.getBasicBlock());
-    MF.insert(std::next(MBB.getIterator()), RunMBB);
-    RunMBB->splice(RunMBB->begin(), &MBB, MBB.begin(), MBB.end());
-    RunMBB->transferSuccessorsAndUpdatePHIs(&MBB);
-    MBB.addSuccessor(RunMBB);
-    if (TracksLiveness)
-      for (const MachineBasicBlock::RegisterMaskPair &LI : MBB.liveins())
-        RunMBB->addLiveIn(LI);
+    if (&MBB == &MF.front())
+      return false;
+    MachineBasicBlock *Prev = MBB.getPrevNode();
+    bool FallsThrough = Prev->getFallThrough() == &MBB;
+    // Padding on a fallthrough edge inside the loop would run every iteration.
+    // A branch from Prev to MBB, including asm goto, would bypass the new
+    // block.
+    if (FallsThrough &&
+        (MLI->getLoopFor(&MBB)->contains(Prev) ||
+         any_of(Prev->instrs(), [&](const MachineInstr &MI) {
+           return any_of(MI.operands(), [&](const MachineOperand &MO) {
+             return MO.isMBB() && MO.getMBB() == &MBB;
+           });
+         })))
+      return false;
+    MachineBasicBlock *PadMBB = MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+    MF.insert(MBB.getIterator(), PadMBB);
+    PadMBB->setAlignment(A, MaxBytes);
+    if (FallsThrough) {
+      Prev->replaceSuccessor(&MBB, PadMBB);
+      PadMBB->addSuccessor(&MBB);
+      if (TracksLiveness)
+        for (const MachineBasicBlock::RegisterMaskPair &LI : MBB.liveins())
+          PadMBB->addLiveIn(LI);
+    }
   }
 
   RunMBB->setAlignment(Align(8), /*MaxBytes=*/0);
@@ -109,15 +128,17 @@ bool AMDGPUAlignWideVALURuns::shouldRun(const MachineFunction &MF) {
 }
 
 bool AMDGPUAlignWideVALURuns::run(MachineFunction &MF,
-                                  const MachineLoopInfo &MLI) {
+                                  const MachineLoopInfo &LI) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   TII = ST.getInstrInfo();
+  MLI = &LI;
   SchedModel.init(&ST);
 
   SmallVector<std::pair<MachineBasicBlock *, MachineInstr *>, 8> Runs;
   for (MachineBasicBlock &MBB : MF) {
-    if (!MLI.getLoopFor(&MBB) ||
-        any_of(MBB, [](const MachineInstr &MI) { return MI.isInlineAsm(); }))
+    if (!MLI->getLoopFor(&MBB) ||
+        any_of(MBB.instrs(),
+               [](const MachineInstr &MI) { return MI.isInlineAsm(); }))
       continue;
     MachineInstr *First = nullptr;
     unsigned Len = 0;
