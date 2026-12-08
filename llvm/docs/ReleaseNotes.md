@@ -425,6 +425,8 @@ Makes programs 10x faster by doing Special New Thing.
 * Added support for processor aliases.
 * Added `-mcpu=xt-c9501fdvt` and `-mcpu=xt-c9501fdvkt` for the XuanTie C950 processor.
 * Added `-mcpu=xt-c9101fdt`, `-mcpu=xt-c9202fdt`, `-mcpu=xt-c9202fdvt`, `-mcpu=xt-c9203fd`, `-mcpu=xt-c9203fdt`, `-mcpu=xt-c9203fdv` and `-mcpu=xt-c9203fdvt` for the XuanTie C910/C920 processor.
+* Added `-mcpu=xt-c9081t`, `-mcpu=xt-c9081fdt`, `-mcpu=xt-c9081fdvt`, `-mcpu=xt-c9081fdt-rv32`, `-mcpu=xt-c9081fdvt-rv32`, `-mcpu=xt-c9082`, `-mcpu=xt-c9082t`, `-mcpu=xt-c9082fd`, `-mcpu=xt-c9082fdt`, `-mcpu=xt-c9082fdv`, `-mcpu=xt-c9082fdvk`, `-mcpu=xt-c9082fdvt`, `-mcpu=xt-c9082fdvkt`, `-mcpu=xt-c9082fd-rv32`, `-mcpu=xt-c9082fdt-rv32`, `-mcpu=xt-c9082fdv-rv32`, `-mcpu=xt-c9082fdvk-rv32`, `-mcpu=xt-c9082fdvt-rv32` and `-mcpu=xt-c9082fdvkt-rv32` for the XuanTie C908 processor.
+* Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
 * `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
