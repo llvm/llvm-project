@@ -971,9 +971,7 @@ def TileMovRowOp : AMX_Op<"tile_mov_row", [Pure]> {
   let summary = "Extract one AMX tile row as vector.";
   let description = [{
   Extracts a single row from an AMX tile and returns it as a 512-bit vector
-  with the tile's element type, e.g. `vector<16xf32>` for an f32 tile or
-  `vector<32xbf16>` for a bf16 tile. Use `vector.bitcast` to reinterpret the
-  data as another type.
+  with the tile's element type.
 
   The operation takes the source AMX tile (`tile`) and the zero-based row
   offset (`rowIndex`) of the row to extract. The tile dimensions passed to
@@ -981,12 +979,16 @@ def TileMovRowOp : AMX_Op<"tile_mov_row", [Pure]> {
 
   Following the `TILEMOVROW` semantics, bytes past the tile's row width are
   zero and a row offset past the tile's rows yields an all-zero vector. A
-  constant out-of-bounds row offset is rejected by the verifier.
+  constant out-of-bounds row offset is not allowed.
 
   Example:
   ```mlir
       %0 = x86.amx.tile_mov_row %tile[%row]
         : !x86.amx.tile<16x16xf32> -> vector<16xf32>
+  ```
+  ```mlir
+      %1 = x86.amx.tile_mov_row %tile[%row]
+        : !x86.amx.tile<16x16xbf16> -> vector<16xbf16>
   ```
   }];
 
