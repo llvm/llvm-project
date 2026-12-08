@@ -1577,10 +1577,8 @@ define i1 @scmp_zero_signbit_chain(i32 %x, i32 %y) {
 define i1 @scmp_zero_and_signbit_wider(i32 %x, i32 %y) {
 ; CHECK-LABEL: define i1 @scmp_zero_and_signbit_wider(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = call i64 @llvm.scmp.i64.i32(i32 [[X]], i32 0)
-; CHECK-NEXT:    [[B:%.*]] = call i64 @llvm.scmp.i64.i32(i32 [[Y]], i32 0)
-; CHECK-NEXT:    [[V:%.*]] = and i64 [[A]], [[B]]
-; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[V]], 0
+; CHECK-NEXT:    [[V1:%.*]] = and i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V1]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %a = call i64 @llvm.scmp.i64.i32(i32 %x, i32 0)
@@ -1593,10 +1591,8 @@ define i1 @scmp_zero_and_signbit_wider(i32 %x, i32 %y) {
 define <2 x i1> @scmp_zero_and_signbit_wider_vec(<2 x i32> %x, <2 x i32> %y) {
 ; CHECK-LABEL: define <2 x i1> @scmp_zero_and_signbit_wider_vec(
 ; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x i32> [[Y:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> [[X]], <2 x i32> zeroinitializer)
-; CHECK-NEXT:    [[B:%.*]] = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> [[Y]], <2 x i32> zeroinitializer)
-; CHECK-NEXT:    [[V:%.*]] = and <2 x i64> [[A]], [[B]]
-; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i64> [[V]], zeroinitializer
+; CHECK-NEXT:    [[V1:%.*]] = and <2 x i32> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i32> [[V1]], zeroinitializer
 ; CHECK-NEXT:    ret <2 x i1> [[R]]
 ;
   %a = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> %x, <2 x i32> zeroinitializer)
