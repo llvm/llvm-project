@@ -169,12 +169,13 @@ private:
                                bool IsMainFileSymbol);
   void addDefinition(const NamedDecl &, const Symbol &DeclSymbol,
                      bool SkipDocCheck);
-  void processRelations(const SymbolID &ID, const Decl &OrigD,
+  void processRelations(const SymbolID &ID,
                         ArrayRef<index::SymbolRelation> Relations);
-  void placeholder(const VarDecl *VD);
+  void collectTemplatedInheritance(const ClassTemplateSpecializationDecl *CTSD);
   void collectTemplatedInheritance(const CXXRecordDecl *RD);
   void collectDeepInheritance(const ClassTemplateSpecializationDecl *CTSD,
-                              const std::optional<StringRef> IFID);
+                              SymbolID ID,
+                              const std::optional<StringRef> OrigFID);
 
   std::optional<SymbolLocation> getTokenLocation(SourceLocation TokLoc);
   std::optional<StringRef> getFileID(SourceLocation TokLoc);

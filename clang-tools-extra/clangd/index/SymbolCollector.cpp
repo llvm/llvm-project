@@ -670,20 +670,21 @@ bool SymbolCollector::handleDeclOccurrence(
   // refs, because the indexing code only populates relations for specific
   // occurrences. For example, RelationBaseOf is only populated for the
   // occurrence inside the base-specifier.
-  processRelations(ID, *ASTNode.OrigD, Relations);
+  processRelations(ID, Relations);
 
-  if (auto *RD = dyn_cast<CXXRecordDecl>(D); RD && RD->hasDefinition())
+  // Since the visitors ignore the templated inheritance, we inject at this
+  // point to walk up the inheritance chain to collect the necessary info.
+  if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(ASTNode.OrigD);
+      CTSD && CTSD->hasDefinition())
+    collectTemplatedInheritance(CTSD);
+  else if (auto *RD = dyn_cast<CXXRecordDecl>(D); RD && RD->hasDefinition())
     collectTemplatedInheritance(RD);
-
-  if (auto *VD = dyn_cast<VarDecl>(D))
-    placeholder(VD);
 
   bool CollectRef = static_cast<bool>(Opts.RefFilter & toRefKind(Roles));
   // For now we only want the bare minimum of information for a class
   // instantiation such that we have symbols for the `BaseOf` relation.
-  if (isTemplateInstantiationScope(ND)) {
+  if (isTemplateInstantiationScope(ND))
     CollectRef = false;
-  }
   // Unlike other fields, e.g. Symbols (which use spelling locations), we use
   // file locations for references (as it aligns the behavior of clangd's
   // AST-based xref).
@@ -883,8 +884,7 @@ bool SymbolCollector::handleMacroOccurrence(const IdentifierInfo *Name,
 }
 
 void SymbolCollector::processRelations(
-    const SymbolID &ID, const Decl &OrigD,
-    ArrayRef<index::SymbolRelation> Relations) {
+    const SymbolID &ID, ArrayRef<index::SymbolRelation> Relations) {
   for (const auto &R : Relations) {
     auto RKind = indexableRelation(R);
     if (!RKind)
@@ -911,27 +911,24 @@ void SymbolCollector::processRelations(
   }
 }
 
-void SymbolCollector::placeholder(const VarDecl *VD) {
-  auto *RD = VD->getType()->getAsCXXRecordDecl();
-  if (!RD)
-    return;
-  auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-  if (!CTSD)
-    return;
+void SymbolCollector::collectTemplatedInheritance(const ClassTemplateSpecializationDecl *CTSD) {
   auto ID = getSymbolIDCached(CTSD);
+  auto Loc = CTSD->getPointOfInstantiation();
+  if (!Loc.isValid())
+    return;
+  std::optional<StringRef> OrigFID = getFileID(Loc);
   bool IndexedParent = false;
-  std::optional<StringRef> IFID = std::nullopt;
   for (auto &Base : CTSD->bases()) {
     auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
     if (!BaseRD)
       continue;
+    // We only want to save a symbol for the parent if we need it for a
+    // relation, otherwise we are just wasting space in the index.
     if (!IndexedParent) {
       auto *BasicSymbol = addDeclaration(*CTSD, ID, false);
       addDefinition(*CTSD, *BasicSymbol, true);
-      if (auto IL = VD->getLocation(); IL.isValid())
-        if (IFID = getFileID(IL);
-            IFID && *IFID != BasicSymbol->CanonicalDeclaration.FileURI)
-          Symbols.addSymbolMapping(ID, *IFID);
+      if (OrigFID && *OrigFID != BasicSymbol->CanonicalDeclaration.FileURI)
+        Symbols.addSymbolMapping(ID, *OrigFID);
       IndexedParent = true;
     }
     auto BaseID = getSymbolIDCached(BaseRD);
@@ -941,14 +938,21 @@ void SymbolCollector::placeholder(const VarDecl *VD) {
       continue;
     auto *BaseSymbol = addDeclaration(*BaseCTSD, BaseID, false);
     addDefinition(*BaseCTSD, *BaseSymbol, true);
-    if (IFID && *IFID != BaseSymbol->CanonicalDeclaration.FileURI)
-      Symbols.addSymbolMapping(BaseID, *IFID);
-    collectDeepInheritance(BaseCTSD, IFID);
+    if (OrigFID && *OrigFID != BaseSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *OrigFID);
+    collectDeepInheritance(BaseCTSD, std::move(BaseID), OrigFID);
   }
 }
 
 void SymbolCollector::collectTemplatedInheritance(const CXXRecordDecl *RD) {
   auto ID = getSymbolIDCached(RD);
+  // For the case of nested templates the instantiation location is reporting
+  // the location of the template itself, but this could be in a
+  // different file, so we need to hand through this location.
+  auto Loc = RD->getLocation();
+  if (!Loc.isValid())
+    return;
+  std::optional<StringRef> OrigFID = getFileID(Loc);
   for (auto &Base : RD->bases()) {
     auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
     if (!BaseRD)
@@ -960,22 +964,15 @@ void SymbolCollector::collectTemplatedInheritance(const CXXRecordDecl *RD) {
     this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
     auto *BasicSymbol = addDeclaration(*BaseCTSD, BaseID, false);
     addDefinition(*BaseCTSD, *BasicSymbol, true);
-    // For the case of nested templates the instantiation location is reporting
-    // the location of the template itself, but this could again be in a
-    // different file so we need to hand through this location.
-    std::optional<StringRef> IFID = std::nullopt;
-    if (auto IL = BaseCTSD->getPointOfInstantiation(); IL.isValid())
-      if (IFID = getFileID(IL);
-          IFID && *IFID != BasicSymbol->CanonicalDeclaration.FileURI)
-        Symbols.addSymbolMapping(BaseID, *IFID);
-    collectDeepInheritance(BaseCTSD, IFID);
+    if (OrigFID && *OrigFID != BasicSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *OrigFID);
+    collectDeepInheritance(BaseCTSD, std::move(BaseID), OrigFID);
   }
 }
 
 void SymbolCollector::collectDeepInheritance(
-    const ClassTemplateSpecializationDecl *CTSD,
-    const std::optional<StringRef> IFID) {
-  auto ID = getSymbolIDCached(CTSD);
+    const ClassTemplateSpecializationDecl *CTSD, SymbolID ID,
+    const std::optional<StringRef> OrigFID) {
   for (auto &Base : CTSD->bases()) {
     auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
     if (!BaseRD)
@@ -987,9 +984,9 @@ void SymbolCollector::collectDeepInheritance(
       continue;
     auto *BaseSymbol = addDeclaration(*BaseCTSD, BaseID, false);
     addDefinition(*BaseCTSD, *BaseSymbol, true);
-    if (IFID && *IFID != BaseSymbol->CanonicalDeclaration.FileURI)
-      Symbols.addSymbolMapping(BaseID, *IFID);
-    collectDeepInheritance(BaseCTSD, IFID);
+    if (OrigFID && *OrigFID != BaseSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *OrigFID);
+    collectDeepInheritance(BaseCTSD, std::move(BaseID), OrigFID);
   }
 }
 
