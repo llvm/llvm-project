@@ -1944,9 +1944,18 @@ void JSONNodeDumper::visitVerbatimLineComment(
 llvm::json::Object JSONNodeDumper::createFPOptions(FPOptionsOverride FPO) {
   llvm::json::Object Ret;
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (FPO.has##NAME##Override())                                               \
+  if (FPO.has##NAME##Override() &&                                             \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     Ret.try_emplace(#NAME, static_cast<unsigned>(FPO.get##NAME##Override()));
 #include "clang/Basic/FPOptions.def"
+  if (FPO.hasFPAccuracyOverride()) {
+    if (std::optional<float> ULPs =
+            FPOptions::decodeFPAccuracy(FPO.getFPAccuracyOverride()))
+      Ret.try_emplace("FPAccuracy", *ULPs);
+    else
+      Ret.try_emplace("FPAccuracy", "default");
+  }
+
   return Ret;
 }
 

@@ -7367,7 +7367,8 @@ RValue CodeGenFunction::EmitCall(QualType CalleeType,
         getContext().hasSameUnqualifiedType(FD->getParamDecl(0)->getType(),
                                             FD->getReturnType()) &&
         CGM.getCXXABI().getMangleContext().shouldMangleDeclName(FD)) {
-      SetSqrtFPAccuracy(LocalCallOrInvoke);
+      SetSqrtFPAccuracy(LocalCallOrInvoke,
+                        E->getFPFeaturesInEffect(getLangOpts()));
     }
   }
 
@@ -7438,7 +7439,21 @@ void CodeGenFunction::SetFPAccuracy(llvm::Value *Val, float Accuracy) {
   cast<llvm::Instruction>(Val)->setMetadata(llvm::LLVMContext::MD_fpmath, Node);
 }
 
-void CodeGenFunction::SetSqrtFPAccuracy(llvm::Value *Val) {
+bool CodeGenFunction::setPragmaFPAccuracy(llvm::Value *Val,
+                                          FPOptions FPFeatures) {
+  std::optional<float> ULPs = FPFeatures.getFPAccuracyULPs();
+  if (!ULPs)
+    return false;
+  SetFPAccuracy(Val, *ULPs);
+  return true;
+}
+
+void CodeGenFunction::SetSqrtFPAccuracy(llvm::Value *Val,
+                                        FPOptions FPFeatures) {
+  // The pragma overrides the language default.
+  if (setPragmaFPAccuracy(Val, FPFeatures))
+    return;
+
   llvm::Type *EltTy = Val->getType()->getScalarType();
   if (!EltTy->isFloatTy() && !EltTy->isHalfTy())
     return;
@@ -7460,7 +7475,11 @@ void CodeGenFunction::SetSqrtFPAccuracy(llvm::Value *Val) {
   }
 }
 
-void CodeGenFunction::SetDivFPAccuracy(llvm::Value *Val) {
+void CodeGenFunction::SetDivFPAccuracy(llvm::Value *Val, FPOptions FPFeatures) {
+  // The pragma overrides the language default.
+  if (setPragmaFPAccuracy(Val, FPFeatures))
+    return;
+
   llvm::Type *EltTy = Val->getType()->getScalarType();
   if (!EltTy->isFloatTy() && !EltTy->isHalfTy())
     return;

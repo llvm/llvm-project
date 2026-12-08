@@ -6211,6 +6211,59 @@ typedefs are used. Because of this, it is unwise to combine these typedefs with
 error for any references to these typedefs within the scope of this pragma;
 however, this is not a fool-proof protection, and programmers must take care.
 
+`#pragma clang fp accuracy` sets the maximum error, in units in the last place
+(ULP), allowed for the floating-point operations it governs. The argument is a
+non-negative integer or floating-point literal, or `default`, and may come from
+a macro expansion. The value replaces the language default, so it can
+either relax or tighten it. The compiler may always compute a more accurate
+result. The accuracy is emitted in LLVM IR as
+[`!fpmath` metadata](https://llvm.org/docs/LangRef.html#fpmath-metadata).
+
+```c++
+float rcp(float x) {
+  // Allow 1/x to be computed with up to 2.5 ULP of error.
+  #pragma clang fp accuracy(2.5)
+  return 1.0f / x;
+}
+```
+
+The pragma applies to:
+
+* floating-point division (`/` and `/=`) on scalar, vector and matrix types,
+  and on a complex dividend with a real divisor;
+* square root computed by `sqrt`, `sqrtf`, `sqrtl`, the `__builtin_sqrt`
+  family and `__builtin_elementwise_sqrt`, when these are emitted as the
+  `llvm.sqrt` intrinsic rather than as a library call;
+* calls to the OpenCL `sqrt` built-in functions, unless `-fno-builtin` is
+  used.
+
+Other operations, including complex division with a complex divisor and other
+math library functions, are not affected. When an operation is evaluated in a
+wider type, for example because of `_Float16` excess precision or
+`#pragma clang fp eval_method`, the bound applies to the operation in the wider
+type.
+
+`accuracy(0)` requests the correctly rounded result, and emits no `!fpmath`
+metadata. It overrides the relaxed division and square root of OpenCL without
+`-cl-fp32-correctly-rounded-divide-sqrt`, and of HIP device code with
+`-fno-hip-fp32-correctly-rounded-divide-sqrt`. It does not turn off other
+options that allow approximation, such as `#pragma clang fp reciprocal(on)` or
+`-ffast-math`, and it does not change how a library function such as OpenCL
+`sqrt` is implemented. `accuracy(default)` restores the accuracy given by the
+language and command-line options.
+
+`#pragma float_control(precise, on)` and the `optnone` attribute disable
+options such as `reassociate` and `reciprocal`, but they do not reset the
+accuracy.
+
+The value is stored with a 3-bit significand, so it is rounded down to the
+nearest representable value, which is a stricter bound. Representable values
+range from 0.5 to 20480 ULP; for example 0.5, 1, 1.5, 2.5, 3 and 16 are exact.
+Values smaller than 0.5 are treated as 0 and values larger than 20480 as 20480.
+
+Older compilers reject unknown `#pragma clang fp` options. Use
+`__has_extension(pragma_clang_fp_accuracy)` to test for support.
+
 The `#pragma float_control` pragma allows precise floating-point
 semantics and floating-point exception behavior to be specified
 for a section of the source code. This pragma can only appear at file or
