@@ -237,10 +237,25 @@ public:
   /// Pops a cleanup scope off the stack.  This is private to CIRGenCleanup.cpp.
   void popCleanup();
 
+  /// Push a terminate scope onto the stack.
+  void pushTerminate();
+
+  /// Pop a terminate scope off the stack.
+  void popTerminate();
+
+  /// Push a catch scope onto the stack.
+  void pushCatch();
+
+  /// Pop a catch scope off the stack.
+  void popCatch();
+
   /// Determines whether the exception-scopes stack is empty.
   bool empty() const { return startOfData == endOfBuffer; }
 
   bool requiresCatchOrCleanup() const;
+
+  /// Determines whether the innermost EH scope is a terminate scope.
+  bool inTerminateScope() const;
 
   /// Determines whether there are any normal cleanups on the stack.
   bool hasNormalCleanups() const {

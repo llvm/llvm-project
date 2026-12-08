@@ -173,6 +173,7 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
     // everything. The catch itself is performed by the runtime helper that
     // cir.eh.terminate lowers to.
     handlerAttrs.push_back(cir::CatchAllAttr::get(&getMLIRContext()));
+    ehStack.pushTerminate();
   } else {
     handlerAttrs.push_back(cir::EhFilterAttr::get(
         &getMLIRContext(), builder.getArrayAttr(permittedTypes)));
@@ -188,6 +189,9 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
 void CIRGenFunction::emitEndEHSpec(const Decl *) {
   if (!ehSpecTryOp)
     return;
+
+  if (inEHSpecTerminateScope())
+    ehStack.popTerminate();
 
   cir::TryOp tryOp = ehSpecTryOp;
   ehSpecTryOp = cir::TryOp();
@@ -363,29 +367,36 @@ static cir::FuncOp getOrCreateCopyThunk(CIRGenFunction &cgf,
   // Some emission paths (e.g. materializing temporaries for default args via
   // emitAnyExprToTemp) need both a current source location and a lexical
   // scope to anchor allocas. Since we bypass startFunction, install both
-  // explicitly for the lifetime of the thunk's body emission.
-  CIRGenFunction::SourceLocRAIIObject thunkLoc(subCgf, clangLoc);
-  CIRGenFunction::LexicalScope thunkScope(subCgf, loc, entry);
+  // explicitly for the lifetime of the thunk's body emission. The copy
+  // executes in a terminate scope (C++ [except.terminate]), so EH cleanups
+  // for temporaries in the copy expression are omitted.
+  subCgf.ehStack.pushTerminate();
+  {
+    CIRGenFunction::SourceLocRAIIObject thunkLoc(subCgf, clangLoc);
+    CIRGenFunction::LexicalScope thunkScope(subCgf, loc, entry);
 
-  // Bind the OpaqueValueExpr at the source position of the catch parameter's
-  // copy expression to an LValue at the thunk's `src` block argument.
-  LValue srcLV = subCgf.makeNaturalAlignAddrLValue(entry->getArgument(1),
-                                                   catchParam.getType());
-  CIRGenFunction::OpaqueValueMapping opaqueValue(
-      subCgf, OpaqueValueExpr::findInCopyConstruct(copyExpr), srcLV);
+    // Bind the OpaqueValueExpr at the source position of the catch parameter's
+    // copy expression to an LValue at the thunk's `src` block argument.
+    LValue srcLV = subCgf.makeNaturalAlignAddrLValue(entry->getArgument(1),
+                                                     catchParam.getType());
+    CIRGenFunction::OpaqueValueMapping opaqueValue(
+        subCgf, OpaqueValueExpr::findInCopyConstruct(copyExpr), srcLV);
 
-  // Drive the construction into the helper's `dest` block argument via the
-  // normal aggregate-emission machinery so that `ExprWithCleanups`,
-  // converting/inheriting constructors, and any future copy-construction
-  // shapes flow through unchanged.
-  Address destAddr = subCgf.makeNaturalAddressForPointer(
-      entry->getArgument(0), catchParam.getType(), clang::CharUnits::Zero());
-  subCgf.emitAggExpr(
-      copyExpr, AggValueSlot::forAddr(
-                    destAddr, Qualifiers(), AggValueSlot::IsNotDestructed,
-                    AggValueSlot::IsNotAliased, AggValueSlot::DoesNotOverlap));
+    // Drive the construction into the helper's `dest` block argument via the
+    // normal aggregate-emission machinery so that `ExprWithCleanups`,
+    // converting/inheriting constructors, and any future copy-construction
+    // shapes flow through unchanged.
+    Address destAddr = subCgf.makeNaturalAddressForPointer(
+        entry->getArgument(0), catchParam.getType(), clang::CharUnits::Zero());
+    subCgf.emitAggExpr(copyExpr,
+                       AggValueSlot::forAddr(destAddr, Qualifiers(),
+                                             AggValueSlot::IsNotDestructed,
+                                             AggValueSlot::IsNotAliased,
+                                             AggValueSlot::DoesNotOverlap));
 
-  cir::ReturnOp::create(builder, loc);
+    cir::ReturnOp::create(builder, loc);
+  }
+  subCgf.ehStack.popTerminate();
   return thunk;
 }
 
@@ -541,13 +552,19 @@ mlir::LogicalResult CIRGenFunction::emitCXXTryStmt(
       builder, tryLoc,
       /*tryBuilder=*/
       [&](mlir::OpBuilder &b, mlir::Location loc) {
+        // Push a catch scope so cleanups inside the try body retain their EH
+        // cleanup even when this try is nested inside a terminate scope.
+        ehStack.pushCatch();
         // Create a RunCleanupsScope that allows us to apply any cleanups that
         // are created for statements within the try body before exiting the
         // try body.
-        RunCleanupsScope tryBodyCleanups(*this);
-        if (bodyCallback(*this).failed())
-          tryRes = mlir::failure();
-        tryBodyCleanups.forceCleanup();
+        {
+          RunCleanupsScope tryBodyCleanups(*this);
+          if (bodyCallback(*this).failed())
+            tryRes = mlir::failure();
+          tryBodyCleanups.forceCleanup();
+        }
+        ehStack.popCatch();
         if (!builder.getBlock()->mightHaveTerminator() ||
             !builder.getBlock()->getTerminator())
           cir::YieldOp::create(builder, loc);
