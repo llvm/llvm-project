@@ -1297,12 +1297,15 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::GlobalOffsetAttr globalAttr) {
 
   // A displacement in bytes is a GEP through i8, which is what classic
   // codegen emits for the offset of any constant lvalue.
+  mlir::LLVM::GEPNoWrapFlags flags = globalAttr.getInbounds()
+                                         ? mlir::LLVM::GEPNoWrapFlags::inbounds
+                                         : mlir::LLVM::GEPNoWrapFlags::none;
   mlir::Value offset = mlir::LLVM::ConstantOp::create(
       rewriter, parentLoc, rewriter.getI64Type(),
       rewriter.getI64IntegerAttr(globalAttr.getOffset()));
-  addrOp = mlir::LLVM::GEPOp::create(
-      rewriter, parentLoc, addrOp.getType(), rewriter.getI8Type(), addrOp,
-      mlir::ValueRange{offset}, mlir::LLVM::GEPNoWrapFlags::none);
+  addrOp = mlir::LLVM::GEPOp::create(rewriter, parentLoc, addrOp.getType(),
+                                     rewriter.getI8Type(), addrOp,
+                                     mlir::ValueRange{offset}, flags);
 
   return castGlobalAddrToType(addrOp, globalAttr.getType(), lowered.sourceType,
                               lowered.addrSpace);
@@ -2175,10 +2178,6 @@ mlir::LogicalResult CIRToLLVMBuiltinIntCastOpLowering::matchAndRewrite(
 static mlir::Value convertToIndexTy(mlir::ConversionPatternRewriter &rewriter,
                                     mlir::ModuleOp mod, mlir::Value index,
                                     mlir::Type baseTy, cir::IntType strideTy) {
-  mlir::Operation *indexOp = index.getDefiningOp();
-  if (!indexOp)
-    return index;
-
   auto indexType = mlir::cast<mlir::IntegerType>(index.getType());
   mlir::DataLayout llvmLayout(mod);
   std::optional<uint64_t> layoutWidth = llvmLayout.getTypeIndexBitwidth(baseTy);
@@ -2187,36 +2186,10 @@ static mlir::Value convertToIndexTy(mlir::ConversionPatternRewriter &rewriter,
   if (!layoutWidth || *layoutWidth == indexType.getWidth())
     return index;
 
-  // If the index comes from a subtraction, make sure the extension happens
-  // before it. To achieve that, look at unary minus, which already got
-  // lowered to "sub 0, x".
-  auto sub = dyn_cast<mlir::LLVM::SubOp>(indexOp);
-  bool rewriteSub = false;
-  if (sub) {
-    if (auto lhsConst = dyn_cast_if_present<mlir::LLVM::ConstantOp>(
-            sub.getLhs().getDefiningOp())) {
-      auto lhsConstInt = mlir::dyn_cast<mlir::IntegerAttr>(lhsConst.getValue());
-      if (lhsConstInt && lhsConstInt.getValue() == 0) {
-        index = sub.getRhs();
-        rewriteSub = true;
-      }
-    }
-  }
-
   auto llvmDstType = rewriter.getIntegerType(*layoutWidth);
   bool isUnsigned = strideTy && strideTy.isUnsigned();
-  index = getLLVMIntCast(rewriter, index, llvmDstType, isUnsigned,
-                         indexType.getWidth(), *layoutWidth);
-
-  if (rewriteSub) {
-    index = mlir::LLVM::SubOp::create(
-        rewriter, index.getLoc(),
-        mlir::LLVM::ConstantOp::create(rewriter, index.getLoc(),
-                                       index.getType(), 0),
-        index);
-  }
-
-  return index;
+  return getLLVMIntCast(rewriter, index, llvmDstType, isUnsigned,
+                        indexType.getWidth(), *layoutWidth);
 }
 
 mlir::LogicalResult CIRToLLVMPtrStrideOpLowering::matchAndRewrite(
@@ -3499,6 +3472,11 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
   if (mlir::ArrayAttr typeMD = op.getTypeMetadataAttr())
     attributes.push_back(rewriter.getNamedAttr(
         cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
+
+  if (cir::SanitizerMetadataAttr sanitizerMetadata =
+          op.getSanitizerMetadataAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        CIRDialect::getSanitizerMetadataAttrName(), sanitizerMetadata));
 
   return attributes;
 }

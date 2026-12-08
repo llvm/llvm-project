@@ -2116,6 +2116,11 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
       return nullptr;
   }
 
+  // If we need to clone the instruction into a predecessor, it must be safe
+  // to speculate.
+  if (!OpsToMoveUseToIncomingBB.empty() && !isSafeToSpeculativelyExecute(&I))
+    return nullptr;
+
   // Clone the instruction that uses the phi node and move it into the incoming
   // BB because we know that the next iteration of InstCombine will simplify it.
   SmallDenseMap<BasicBlock *, Instruction *> Clones;

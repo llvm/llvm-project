@@ -2808,6 +2808,15 @@ def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
     }]>
   ];
 
+  let extraClassDeclaration = [{
+    /// The comparison of `lhs` and `rhs` as a `#cir.bool`, when both are
+    /// integer or boolean constants; null otherwise.
+    // TODO: Make this the op's folder. That folds constant comparisons in
+    // the default pipeline too.
+    mlir::Attribute foldConstantOperands(mlir::Attribute lhs,
+                                         mlir::Attribute rhs);
+  }];
+
   let hasVerifier = 1;
   let isLLVMLoweringRecursive = true;
   let hasCXXABILowering = true;
@@ -3727,6 +3736,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
     The `type_metadata` attribute holds `!type` entries, see
     `#cir.type_metadata`.
+
+    The `sanitizer_metadata` attribute controls sanitizer instrumentation of
+    the global, see `SanitizerMetadataAttr`.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3756,7 +3768,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
-                       OptionalAttr<I32Attr>:$init_priority
+                       OptionalAttr<I32Attr>:$init_priority,
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3786,6 +3799,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`sanitizer_metadata` `` $sanitizer_metadata^)?
     attr-dict
   }];
 
@@ -5175,6 +5189,10 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
 
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
+
+    bool $cppClass::isNoReturn() {
+      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+    }
 
     void $cppClass::setCalleeFromCallable(
         ::mlir::CallInterfaceCallable callee) {

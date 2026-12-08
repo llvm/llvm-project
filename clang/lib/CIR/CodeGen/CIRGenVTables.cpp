@@ -204,8 +204,6 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
     }
 
     auto getSpecialVirtFn = [&](StringRef name) -> cir::FuncOp {
-      assert(!cir::MissingFeatures::vtableRelativeLayout());
-
       if (cgm.getLangOpts().OpenMP && cgm.getLangOpts().OpenMPIsTargetDevice &&
           cgm.getTriple().isNVPTX())
         cgm.errorNYI(gd.getDecl()->getSourceRange(),
@@ -331,9 +329,8 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cast<ItaniumMangleContext>(cgm.getCXXABI().getMangleContext())
       .mangleCXXCtorVTable(rd, base.getBaseOffset().getQuantity(),
                            base.getBase(), out);
-  SmallString<256> name(outName);
 
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  SmallString<256> name(outName);
 
   cir::RecordType vtType = getVTableType(*vtLayout);
 
@@ -374,7 +371,6 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cgm.setGVProperties(vtable, rd);
 
   cgm.emitVTableTypeMetadata(rd, vtable, *vtLayout);
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
 
   return vtable;
 }
