@@ -2908,8 +2908,8 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
                                "failed to find `lld` on the PATH.");
 
     std::string LLDPath = ErrorOrPath.get();
-    INFO(OMP_INFOTYPE_PLUGIN_KERNEL, getDeviceId(),
-         "Using `%s` to link JITed amdgcn output.", LLDPath.c_str());
+    INFO(OMP_INFOTYPE_PLUGIN_KERNEL, getDeviceId())
+        << "Using `" << LLDPath << "` to link JITed amdgcn output.";
 
     std::string MCPU = "-plugin-opt=mcpu=" + getComputeUnitKind();
     StringRef Args[] = {LLDPath,
@@ -4421,30 +4421,6 @@ struct AMDGPUPluginContextTy final : public PluginContextTy {
     // TODO: Implement this function.
     return Plugin::success();
   }
-
-  void trackAllocation(GenericDeviceTy &Device, void *Ptr, int64_t Size,
-                       ol_alloc_type_t Kind) override {
-    std::lock_guard<std::mutex> Lock(AllocationsMutex);
-    Allocations[Ptr] = {Kind, &Device};
-  }
-
-  void untrackAllocation(void *Ptr) override {
-    std::lock_guard<std::mutex> Lock(AllocationsMutex);
-    Allocations.erase(Ptr);
-  }
-
-  Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) override;
-
-private:
-  // Track each allocation's Kind so we can tell HOST from SHARED — HSA
-  // backs both with the same host fine-grained pool.
-  // TODO: drop once OL_ALLOC_TYPE_MANAGED has its own backing pool.
-  struct AllocInfo {
-    ol_alloc_type_t Kind;
-    GenericDeviceTy *Device;
-  };
-  llvm::DenseMap<const void *, AllocInfo> Allocations;
-  std::mutex AllocationsMutex;
 };
 
 /// Class implementing the AMDGPU-specific functionalities of the plugin.
@@ -4773,32 +4749,6 @@ private:
   llvm::SmallVector<AMDHostDeviceTy *> HostDevices;
 };
 
-Expected<PluginAllocInfoTy>
-AMDGPUPluginContextTy::getAllocInfo(const void *Ptr) {
-  // HSA gives the base of the region containing Ptr, so interior pointers
-  // resolve to the same tracker entry.
-  hsa_amd_pointer_info_t HsaInfo{};
-  HsaInfo.size = sizeof(hsa_amd_pointer_info_t);
-  hsa_status_t Status = hsa_amd_pointer_info(
-      const_cast<void *>(Ptr), &HsaInfo, /*Allocator=*/nullptr,
-      /*num_agents_accessible=*/nullptr, /*accessible=*/nullptr);
-  if (auto Err = Plugin::check(Status, "error in hsa_amd_pointer_info: %s"))
-    return std::move(Err);
-
-  AllocInfo Info;
-  {
-    std::lock_guard<std::mutex> Lock(AllocationsMutex);
-    auto It = Allocations.find(HsaInfo.agentBaseAddress);
-    if (It == Allocations.end())
-      return Plugin::error(ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-    Info = It->second;
-  }
-
-  return PluginAllocInfoTy{Info.Device, Info.Kind, HsaInfo.agentBaseAddress,
-                           HsaInfo.sizeInBytes};
-}
-
 Error AMDGPUKernelTy::launchImpl(GenericDeviceTy &GenericDevice,
                                  uint32_t NumThreads[3], uint32_t NumBlocks[3],
                                  uint32_t DynBlockMemSize,
@@ -4898,7 +4848,7 @@ Error AMDGPUKernelTy::printLaunchInfoDetails(
     GenericDeviceTy &GenericDevice, const KernelLaunchArgsTy &LaunchArgs,
     uint32_t NumThreads[3], uint32_t NumBlocks[3]) const {
   // Only do all this when the output is requested
-  if (!(getInfoLevel() & OMP_INFOTYPE_PLUGIN_KERNEL))
+  if (!INFO_VERBOSITY(OMP_INFOTYPE_PLUGIN_KERNEL))
     return Plugin::success();
 
   // General Info
@@ -4926,13 +4876,15 @@ Error AMDGPUKernelTy::printLaunchInfoDetails(
   // LDS Usage: Amount of bytes used in LDS storage
   // S/VGPR Count: the number of S/V GPRs occupied by the kernel
   // S/VGPR Spill Count: how many S/VGPRs are spilled by the kernel
-  INFO(OMP_INFOTYPE_PLUGIN_KERNEL, GenericDevice.getDeviceId(),
-       "#Args: %d Teams x Thrds: %4ux%4u (MaxFlatWorkGroupSize: %u) LDS "
-       "Usage: %uB #SGPRs/VGPRs: %u/%u #SGPR/VGPR Spills: %u/%u\n",
-       ArgNum, NumGroups[0] * NumGroups[1] * NumGroups[2],
-       ThreadsPerGroup[0] * ThreadsPerGroup[1] * ThreadsPerGroup[2],
-       MaxFlatWorkgroupSize, GroupSegmentSize, SGPRCount, VGPRCount,
-       SGPRSpillCount, VGPRSpillCount);
+  INFO(OMP_INFOTYPE_PLUGIN_KERNEL, GenericDevice.getDeviceId())
+      << "#Args: " << ArgNum << " Teams x Thrds: "
+      << format_decimal(NumGroups[0] * NumGroups[1] * NumGroups[2], 4) << "x"
+      << format_decimal(
+             ThreadsPerGroup[0] * ThreadsPerGroup[1] * ThreadsPerGroup[2], 4)
+      << " (MaxFlatWorkGroupSize: " << MaxFlatWorkgroupSize
+      << ") LDS Usage: " << GroupSegmentSize << "B #SGPRs/VGPRs: " << SGPRCount
+      << "/" << VGPRCount << " #SGPR/VGPR Spills: " << SGPRSpillCount << "/"
+      << VGPRSpillCount;
 
   return Plugin::success();
 }

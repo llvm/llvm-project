@@ -129,6 +129,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         fir::acc::AccFortranObjectViewModel<mlir::acc::ReductionInitOp>>(*ctx);
     mlir::acc::UnwrapPrivateOp::attachInterface<
         fir::acc::AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>>(*ctx);
+    mlir::acc::ReductionCombineOp::attachInterface<
+        fir::acc::ReductionCombineStoreModel>(*ctx);
   });
 
   registerAttrsExtensions(registry);

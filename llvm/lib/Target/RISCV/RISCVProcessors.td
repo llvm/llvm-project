@@ -1152,6 +1152,41 @@ def XUANTIE_C920V2 : RISCVProcessorModel<"xt-c920v2",
                                          [TuneVXRMPipelineFlush,
                                           TunePostRAScheduler]>;
 
+// XuanTie C-series basic functional support, under vendor canonical names.
+
+// XuanTie C950 series.
+defvar XuanTieC950Features = !listconcat(RVA23S64Features,
+                                         [FeatureStdExtZabha,
+                                          FeatureStdExtZacas,
+                                          FeatureStdExtZama16b,
+                                          FeatureStdExtZfh,
+                                          FeatureStdExtZbc,
+                                          FeatureStdExtZkr,
+                                          FeatureStdExtZiccamoc,
+                                          FeatureStdExtZicfilp,
+                                          FeatureStdExtZicfiss,
+                                          FeatureStdExtZalasr,
+                                          FeatureUnalignedScalarMem,
+                                          FeatureStdExtZvfh,
+                                          FeatureStdExtZvfbfwma,
+                                          FeatureVendorXTHeadVdot,
+                                          FeatureStdExtZvl256b]);
+def XUANTIE_C9501FDVT : RISCVProcessorModel<"xt-c9501fdvt",
+                                            GenericOOOModel,
+                                            XuanTieC950Features,
+                                            [TunePostRAScheduler]>;
+
+def XUANTIE_C9501FDVKT : RISCVProcessorModel<"xt-c9501fdvkt",
+                                             GenericOOOModel,
+                                             !listconcat(XuanTieC950Features,
+                                                         [FeatureStdExtZvbc32e,
+                                                          FeatureStdExtZvkgs,
+                                                          FeatureStdExtZvknc,
+                                                          FeatureStdExtZvkng,
+                                                          FeatureStdExtZvksc,
+                                                          FeatureStdExtZvksg]),
+                                             [TunePostRAScheduler]>;
+
 def GAISLER_GR765 : RISCVProcessorModel<"gaisler-gr765",
                                         GaislerGR765Model,
                                         [Feature64Bit,
