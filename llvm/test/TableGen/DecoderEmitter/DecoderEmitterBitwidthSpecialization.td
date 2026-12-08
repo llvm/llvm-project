@@ -111,17 +111,17 @@ def Inst3 : Instruction16Bit<3> {
 // CHECK-SPECIALIZE-NO-TABLE:           using decoder 1
 // CHECK-SPECIALIZE-NO-TABLE:         };
 
-// CHECK-SPECIALIZE-NO-TABLE-LABEL:   template <typename InsnType>
-// CHECK-SPECIALIZE-NO-TABLE-NEXT:    static std::enable_if_t<InsnBitWidth<InsnType> == 8, DecodeStatus>
-// CHECK-SPECIALIZE-NO-TABLE-NEXT:    decodeToMCInst
-// CHECK-SPECIALIZE-NO-TABLE:           case 0
-// CHECK-SPECIALIZE-NO-TABLE:           case 1
-
 // CHECK-SPECIALIZE-NO-TABLE-LABEL:   DecoderTable16
 // CHECK-SPECIALIZE-NO-TABLE:           16, // 0: BitWidth 16
 // CHECK-SPECIALIZE-NO-TABLE:           using decoder 0
 // CHECK-SPECIALIZE-NO-TABLE:           using decoder 1
 // CHECK-SPECIALIZE-NO-TABLE:         };
+
+// CHECK-SPECIALIZE-NO-TABLE-LABEL:   template <typename InsnType>
+// CHECK-SPECIALIZE-NO-TABLE-NEXT:    static std::enable_if_t<InsnBitWidth<InsnType> == 8, DecodeStatus>
+// CHECK-SPECIALIZE-NO-TABLE-NEXT:    decodeToMCInst
+// CHECK-SPECIALIZE-NO-TABLE:           case 0
+// CHECK-SPECIALIZE-NO-TABLE:           case 1
 
 // CHECK-SPECIALIZE-NO-TABLE-LABEL:   template <typename InsnType>
 // CHECK-SPECIALIZE-NO-TABLE-NEXT:    static std::enable_if_t<InsnBitWidth<InsnType> == 16, DecodeStatus>
@@ -137,13 +137,20 @@ def Inst3 : Instruction16Bit<3> {
 // -----------------------------------------------------------------------------
 // Per bitwidth specialization with function table.
 
-// 8 bit deccoder table, functions, and function table.
+// 8 and 16 bit decoder tables.
 // CHECK-SPECIALIZE-TABLE-LABEL:    DecoderTable8
 // CHECK-SPECIALIZE-TABLE:            8, // 0: BitWidth 8
 // CHECK-SPECIALIZE-TABLE:            using decoder 0
 // CHECK-SPECIALIZE-TABLE:            using decoder 1
 // CHECK-SPECIALIZE-TABLE:          };
 
+// CHECK-SPECIALIZE-TABLE-LABEL:    DecoderTable16
+// CHECK-SPECIALIZE-TABLE:            16, // 0: BitWidth 16
+// CHECK-SPECIALIZE-TABLE:            using decoder 0
+// CHECK-SPECIALIZE-TABLE:            using decoder 1
+// CHECK-SPECIALIZE-TABLE:          };
+
+// 8 bit decoder functions and function table.
 // CHECK-SPECIALIZE-TABLE-LABEL:    template <typename InsnType>
 // CHECK-SPECIALIZE-TABLE-NEXT:     static std::enable_if_t<InsnBitWidth<InsnType> == 8, DecodeStatus>
 // CHECK-SPECIALIZE-TABLE-NEXT:     decodeFn_8bit_0
@@ -160,13 +167,7 @@ def Inst3 : Instruction16Bit<3> {
 // CHECK-SPECIALIZE-TABLE-NEXT:       decodeFn_8bit_1,
 // CHECK-SPECIALIZE-TABLE-NEXT:     };
 
-// 16 bit deccoder table, functions, and function table.
-// CHECK-SPECIALIZE-TABLE-LABEL:    DecoderTable16
-// CHECK-SPECIALIZE-TABLE:            16, // 0: BitWidth 16
-// CHECK-SPECIALIZE-TABLE:            using decoder 0
-// CHECK-SPECIALIZE-TABLE:            using decoder 1
-// CHECK-SPECIALIZE-TABLE:          };
-
+// 16 bit decoder functions and function table.
 // CHECK-SPECIALIZE-TABLE-LABEL:    template <typename InsnType>
 // CHECK-SPECIALIZE-TABLE-NEXT:     static std::enable_if_t<InsnBitWidth<InsnType> == 16, DecodeStatus>
 // CHECK-SPECIALIZE-TABLE-NEXT:     decodeFn_16bit_0

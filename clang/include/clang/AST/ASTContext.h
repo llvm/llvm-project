@@ -47,6 +47,7 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Support/TypeSize.h"
+#include <functional>
 #include <optional>
 
 namespace llvm {
@@ -245,7 +246,10 @@ struct QualTypeBoolInfo {
 class ASTContext : public RefCountedBase<ASTContext> {
   friend class NestedNameSpecifier;
 
-  mutable SmallVector<Type *, 0> Types;
+  /// The number of types created so far, per type class.
+  mutable unsigned NumTypes[Type::TypeLast + 1] = {};
+  /// All RecordType and InjectedClassNameType nodes, in creation order.
+  mutable SmallVector<Type *, 0> RecordTypes;
   mutable llvm::FoldingSet<ExtQuals> ExtQualNodes;
   mutable llvm::UniquingSet<ComplexType> ComplexTypes;
   mutable llvm::UniquingSet<PointerType> PointerTypes{GeneralTypesLog2InitSize};
@@ -851,6 +855,8 @@ private:
 
   /// Keeps track of the deallocated DeclListNodes for future reuse.
   DeclListNode *ListNodeFreeList = nullptr;
+
+  std::function<bool(const NamedDecl *)> DeclVisibilityCallback;
 
 public:
   IdentifierTable &Idents;
@@ -1496,6 +1502,15 @@ public:
     return ExternalSource;
   }
 
+  /// Set the callback that isDeclVisible() uses for declarations that are not
+  /// unconditionally visible.
+  void
+  setDeclVisibilityCallback(std::function<bool(const NamedDecl *)> Callback) {
+    DeclVisibilityCallback = std::move(Callback);
+  }
+
+  bool isDeclVisible(const NamedDecl *D) const;
+
   /// Attach an AST mutation listener to the AST context.
   ///
   /// The AST mutation listener provides the ability to track modifications to
@@ -1510,7 +1525,11 @@ public:
   ASTMutationListener *getASTMutationListener() const { return Listener; }
 
   void PrintStats() const;
-  const SmallVectorImpl<Type *>& getTypes() const { return Types; }
+
+  /// Retrieve all RecordType and InjectedClassNameType nodes created so far,
+  /// in creation order. Every other type whose canonical type is one of these
+  /// is created after it.
+  const SmallVectorImpl<Type *> &getRecordTypes() const { return RecordTypes; }
 
   BuiltinTemplateDecl *buildBuiltinTemplateDecl(BuiltinTemplateKind BTK,
                                                 const IdentifierInfo *II) const;
@@ -2008,6 +2027,9 @@ public:
                       bool OwnsTag) const;
 
 private:
+  /// Record a newly created type for statistics and getRecordTypes().
+  void addType(Type *T) const;
+
   UnresolvedUsingType *getUnresolvedUsingTypeInternal(
       ElaboratedTypeKeyword Keyword, NestedNameSpecifier Qualifier,
       const UnresolvedUsingTypenameDecl *D, llvm::FoldingSetInsertToken Token,
