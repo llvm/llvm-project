@@ -9,6 +9,7 @@ func.func @vector_fma(%a: vector<4x4xf32>, %b: vector<4x4xf32>, %c: vector<4x4xf
 
 // -----
 
+// TargetShape is [2x2]
 func.func @vector_fma_scalable(%a: vector<4x[2]xf32>) -> vector<4x[2]xf32> {
   %0 = vector.fma %a, %a, %a : vector<4x[2]xf32>
   return %0 : vector<4x[2]xf32>
@@ -18,6 +19,7 @@ func.func @vector_fma_scalable(%a: vector<4x[2]xf32>) -> vector<4x[2]xf32> {
 
 // -----
 
+// TargetShape is [2x2]
 // Not supported: the target shape would split the scalable dim.
 func.func @negative_vector_fma_scalable_split(%a: vector<4x[4]xf32>) -> vector<4x[4]xf32> {
   %0 = vector.fma %a, %a, %a : vector<4x[4]xf32>
@@ -30,6 +32,7 @@ func.func @negative_vector_fma_scalable_split(%a: vector<4x[4]xf32>) -> vector<4
 
 // -----
 
+// TargetShape is [2x2]
 // Not supported: only a scalable trailing dim is.
 func.func @negative_vector_fma_scalable_leading(%a: vector<[2]x4xf32>) -> vector<[2]x4xf32> {
   %0 = vector.fma %a, %a, %a : vector<[2]x4xf32>
@@ -391,6 +394,7 @@ func.func @elementwise_3D_to_2D(%v1: vector<2x2x2xf32>, %v2: vector<2x2x2xf32>) 
 
 // -----
 
+// TargetShape is [2x2]
 func.func @elementwise_3D_to_2D_scalable(%v1: vector<2x2x[2]xf32>, %v2: vector<2x2x[2]xf32>) -> vector<2x2x[2]xf32> {
   %0 = arith.addf %v1, %v2 : vector<2x2x[2]xf32>
   return %0 : vector<2x2x[2]xf32>
