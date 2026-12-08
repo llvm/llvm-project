@@ -139,11 +139,16 @@ public:
 
   /// Emit a Destroy op for this scope.
   ~LocalScope() override {
-    if (!Idx || ExplicitlyDestroyed)
-      return;
-    this->Ctx->emitDestroy(*Idx, SourceInfo{});
-    removeStoredOpaqueValues();
+    // For EvalEmitter, we need to destroy locals in any case, even without an
+    // explicit destroyLocals() call.
+    if constexpr (std::is_same_v<Emitter, EvalEmitter>) {
+      if (!Idx || ExplicitlyDestroyed)
+        return;
+      this->Ctx->emitDestroy(*Idx, SourceInfo{});
+      removeStoredOpaqueValues();
+    }
   }
+
   /// Explicit destruction of local variables.
   bool destroyLocals(const Expr *E = nullptr) override {
     if (!Idx)
@@ -305,7 +310,7 @@ public:
     Ctx->InitStack.push_back(InitLink::Decl(VD));
   }
 
-  ~DeclScope() {
+  ~DeclScope() override {
     this->Ctx->InitializingDecl = OldInitializingDecl;
     this->Ctx->InitStack.pop_back();
   }
@@ -3213,51 +3218,32 @@ bool Compiler<Emitter>::VisitStringLiteral(const StringLiteral *E) {
   if (DiscardResult)
     return true;
 
-  if (!Initializing)
-    return this->emitGetStringPtr(E, E);
+  if (!this->emitGetStringPtr(E, E))
+    return false;
 
-  // We are initializing an array on the stack.
+  // If we're not initializing, the new string pointer above is all we need.
+  if (!Initializing)
+    return true;
+
   const ConstantArrayType *CAT =
       Ctx.getASTContext().getAsConstantArrayType(E->getType());
   assert(CAT && "a string literal that's not a constant array?");
+  PrimType T = classifyPrim(CAT->getElementType());
 
   // If the initializer string is too long, a diagnostic has already been
   // emitted. Read only the array length from the string literal.
   unsigned ArraySize = CAT->getZExtSize();
   unsigned N = std::min(ArraySize, E->getLength());
-  unsigned CharWidth = E->getCharByteWidth();
 
-  for (unsigned I = 0; I != N; ++I) {
-    uint32_t CodeUnit = E->getCodeUnit(I);
-
-    if (CharWidth == 1) {
-      this->emitConstSint8(CodeUnit, E);
-      this->emitInitElemSint8(I, E);
-    } else if (CharWidth == 2) {
-      this->emitConstUint16(CodeUnit, E);
-      this->emitInitElemUint16(I, E);
-    } else if (CharWidth == 4) {
-      this->emitConstUint32(CodeUnit, E);
-      this->emitInitElemUint32(I, E);
-    } else {
-      llvm_unreachable("unsupported character width");
-    }
-  }
+  if (!this->emitCopyString(T, E))
+    return false;
 
   // Fill up the rest of the char array with NUL bytes.
   for (unsigned I = N; I != ArraySize; ++I) {
-    if (CharWidth == 1) {
-      this->emitConstSint8(0, E);
-      this->emitInitElemSint8(I, E);
-    } else if (CharWidth == 2) {
-      this->emitConstUint16(0, E);
-      this->emitInitElemUint16(I, E);
-    } else if (CharWidth == 4) {
-      this->emitConstUint32(0, E);
-      this->emitInitElemUint32(I, E);
-    } else {
-      llvm_unreachable("unsupported character width");
-    }
+    if (!this->emitConst(0, T, E))
+      return false;
+    if (!this->emitInitElem(T, I, E))
+      return false;
   }
 
   return true;
@@ -5063,7 +5049,7 @@ bool Compiler<Emitter>::VisitStmtExpr(const StmtExpr *E) {
 
     assert(S == Result);
     if (const Expr *ResultExpr = dyn_cast<Expr>(S))
-      return this->delegate(ResultExpr);
+      return this->delegate(ResultExpr) && BS.destroyLocals();
     if (!this->visitStmt(S))
       return false;
     return this->emitUnsupported(E);
@@ -7828,6 +7814,8 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
         if (!this->visitInitializerPop(Init->getInit()))
           return false;
       }
+      if (!VirtLocalScope.destroyLocals())
+        return false;
     }
 
     this->fallthrough(AfterVirtBasesLabel);
