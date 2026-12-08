@@ -1993,6 +1993,105 @@ SDValue NVPTXTargetLowering::LowerBITCAST(SDValue Op, SelectionDAG &DAG) const {
   return DAG.getBitcast(ToVT, AsInt);
 }
 
+// Recover packed values that legalization split into individual bytes. The i8
+// operands may already have been promoted, so follow only their low byte.
+static SDValue tryRepackByteVector(SDValue Op, SelectionDAG &DAG) {
+  assert(Op.getValueType() == MVT::v4i8 && "Expected four packed bytes");
+  auto GetByteSource = [](SDValue V) -> std::pair<SDValue, unsigned> {
+    unsigned Byte = 0;
+    for (unsigned Depth = 0; Depth != 8; ++Depth) {
+      SDValue Src;
+      uint64_t SrcByte = Byte;
+      switch (V.getOpcode()) {
+      default:
+        return {V, Byte};
+      case ISD::BITCAST:
+        Src = V.getOperand(0);
+        break;
+      case ISD::TRUNCATE:
+      case ISD::ANY_EXTEND:
+      case ISD::ZERO_EXTEND:
+      case ISD::SIGN_EXTEND:
+        if (!V.getValueType().isScalarInteger())
+          return {V, Byte};
+        Src = V.getOperand(0);
+        break;
+      case ISD::SRL: {
+        auto *Shift = dyn_cast<ConstantSDNode>(V.getOperand(1));
+        if (!V.getValueType().isScalarInteger() || !Shift ||
+            Shift->getLimitedValue() % 8)
+          return {V, Byte};
+        Src = V.getOperand(0);
+        SrcByte += Shift->getLimitedValue() / 8;
+        break;
+      }
+      case ISD::EXTRACT_VECTOR_ELT: {
+        SDValue Vec = V.getOperand(0);
+        auto *Idx = dyn_cast<ConstantSDNode>(V.getOperand(1));
+        unsigned EltBits = Vec.getValueType().getScalarSizeInBits();
+        if (Vec.getValueType().isScalableVector() || !Idx || EltBits % 8 ||
+            Byte >= EltBits / 8 ||
+            Idx->getLimitedValue() >= Vec.getValueType().getVectorNumElements())
+          return {V, Byte};
+        Src = Vec;
+        SrcByte += Idx->getLimitedValue() * (EltBits / 8);
+        break;
+      }
+      case NVPTXISD::PRMT: {
+        // Byte extracts may already have been custom-lowered.
+        auto *Selector = dyn_cast<ConstantSDNode>(V.getOperand(2));
+        if (!Selector || !isNullConstant(V.getOperand(3)))
+          return {V, Byte};
+        unsigned SelectedByte = (Selector->getZExtValue() >> (4 * Byte)) & 15;
+        if (SelectedByte & 8)
+          return {V, Byte};
+        Src = V.getOperand(SelectedByte / 4);
+        SrcByte = SelectedByte % 4;
+        break;
+      }
+      }
+      if (Src.getValueType().isScalableVector() ||
+          SrcByte >= Src.getValueSizeInBits().getFixedValue() / 8)
+        return {V, Byte};
+      V = Src;
+      Byte = SrcByte;
+    }
+    return {};
+  };
+
+  SmallVector<std::pair<SDValue, unsigned>, 4> Bytes;
+  for (SDValue V : Op->op_values())
+    Bytes.push_back(GetByteSource(V));
+
+  SDLoc DL(Op);
+  SDValue Word = Bytes[0].first;
+  if (Word && Word.getValueSizeInBits() == 32 &&
+      llvm::all_of(llvm::seq(4u), [&](unsigned I) {
+        return Bytes[I].first == Word && Bytes[I].second == I;
+      }))
+    return DAG.getBitcast(MVT::v4i8, Word);
+
+  // Preserve the existing element granularity when recovering halfwords.
+  SDValue Halves[2];
+  for (unsigned I : llvm::seq(2u)) {
+    auto [Src, Byte] = Bytes[2 * I];
+    if (!Src || Src != Bytes[2 * I + 1].first || Byte % 2 ||
+        Bytes[2 * I + 1].second != Byte + 1 ||
+        Src.getValueType().getScalarSizeInBits() < 16)
+      return SDValue();
+    if (Src.getValueSizeInBits() == 16 && Byte == 0) {
+      Halves[I] = DAG.getBitcast(MVT::i16, Src);
+    } else if (Src.getValueSizeInBits() == 32 && Byte < 4) {
+      Halves[I] = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i16,
+                              DAG.getBitcast(MVT::v2i16, Src),
+                              DAG.getIntPtrConstant(Byte / 2, DL));
+    } else {
+      return SDValue();
+    }
+  }
+  return DAG.getBitcast(MVT::v4i8, DAG.getBuildVector(MVT::v2i16, DL, Halves));
+}
+
 // We can init constant f16x2/v2i16/v4i8 with a single .b32 move.  Normally it
 // would get lowered as two constant loads and vector-packing move.
 // Instead we want just a constant move:
@@ -2010,6 +2109,8 @@ SDValue NVPTXTargetLowering::LowerBUILD_VECTOR(SDValue Op,
       })) {
     if (VT != MVT::v4i8)
       return Op;
+    if (SDValue V = tryRepackByteVector(Op, DAG))
+      return V;
     // Lower non-const v4i8 vector as byte-wise constructed i32, which allows us
     // to optimize calculation of constant parts.
     auto GetPRMT = [&](const SDValue Left, const SDValue Right, bool Cast,
