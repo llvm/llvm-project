@@ -723,6 +723,21 @@ TEST(IntegerRelationTest, rangeProductSymbols) {
   EXPECT_TRUE(expected.isEqual(rangeProd));
 }
 
+TEST(IntegerRelationTest, rangeProductLocals) {
+  IntegerRelation r1 = parseRelationFromSet(
+      "(i, k) : (k - i floordiv 2 == 0, i >= 0, 9 - i >= 0)", 1);
+  IntegerRelation r2 =
+      parseRelationFromSet("(i, l) : (l - i mod 3 == 0, i >= 0)", 1);
+
+  IntegerRelation rangeProd = r1.rangeProduct(r2);
+  IntegerRelation expected = parseRelationFromSet(
+      "(i, k, l) : (k - i floordiv 2 == 0, l - i mod 3 == 0, i >= 0, "
+      "9 - i >= 0)",
+      1);
+
+  EXPECT_TRUE(expected.isEqual(rangeProd));
+}
+
 TEST(IntegerRelationTest, getVarKindRange) {
   IntegerRelation r1 = parseRelationFromSet(
       "(i1, i2, i3, i4, i5) : (i1 >= 0, i2 >= 0, i3 >= 0, i4 >= 0, i5 >= 0)",

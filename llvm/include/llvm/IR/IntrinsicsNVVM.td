@@ -1962,6 +1962,14 @@ let TargetPrefix = "nvvm" in {
       PureIntrinsic<[llvm_i32_ty], [llvm_i32_ty, llvm_i32_ty]>;
 
   //
+  // Compare and set intrinsics.
+  //
+  def int_nvvm_compare_and_set :
+      PureIntrinsic<[llvm_any_vector_int_ty], [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
+                    [ImmArg<ArgIndex<2>>, Range<ArgIndex<2>, 0, 12>,
+                     ArgInfo<ArgIndex<2>, [ArgName<"cmpOp">, ImmArgPrinter<"printCompareAndSetOp">]>]>;
+
+  //
   // FNS - Find the n-th set bit
   //
   def int_nvvm_fns : NVVMBuiltin,
@@ -3080,7 +3088,7 @@ foreach layout = ["row", "col"] in {
 class NVVM_MMA<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
   : Intrinsic<D.regs,
               !listconcat(A.regs, B.regs, C.regs),
-              [IntrNoMem, IntrNoCallback]>;
+              [IntrNoMem, IntrNoCallback, IntrConvergent]>;
 
 foreach layout_a = ["row", "col"] in {
   foreach layout_b = ["row", "col"] in {
@@ -3126,7 +3134,7 @@ class NVVM_MMA_BLOCK_SCALE<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
                 llvm_i32_ty,              // scale-b-data,
                 llvm_i16_ty, llvm_i16_ty, // byte-id-b, thread-id-b
               ]),
-              [IntrNoMem, IntrNoCallback]>;
+              [IntrNoMem, IntrNoCallback, IntrConvergent]>;
 
 foreach kind = ["mxf4", "mxf4nvf4", "mxf8f6f4"] in {
   foreach scale_vec_size = ["", ".scale_1x", ".scale_2x", ".scale_4x"] in {
@@ -3171,7 +3179,8 @@ class NVVM_MMA_SP<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
                                        !or(!eq(A.ptx_elt_type, "s4"),
                                            !eq(A.ptx_elt_type, "u4"))),
                                   1, 4)));
-    let IntrProperties = [IntrNoMem, IntrNoCallback, ImmArg<ArgIndex<pos>>,
+    let IntrProperties = [IntrNoMem, IntrNoCallback, IntrConvergent,
+                          ImmArg<ArgIndex<pos>>,
                           Range<ArgIndex<pos>, 0, num_threads>];
 }
 
@@ -3208,7 +3217,8 @@ class NVVM_MMA_SP_BLOCK_SCALE<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D
     // According to PTX ISA 9.0, the sparsity selector is always 0
     // for sparse MMA block scale instructions
     int num_threads = 1;
-    let IntrProperties = [IntrNoMem, IntrNoCallback, ImmArg<ArgIndex<pos>>,
+    let IntrProperties = [IntrNoMem, IntrNoCallback, IntrConvergent,
+                          ImmArg<ArgIndex<pos>>,
                           Range<ArgIndex<pos>, 0, num_threads>];
 }
 
