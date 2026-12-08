@@ -1,9 +1,11 @@
 ! RUN: %python %S/../test_errors.py %s %flang_fc1 -fopenmp -fopenmp-version=50
+! RUN: not %flang_fc1 -fsyntax-only -fopenmp -fopenmp-version=50 %s 2>&1 | FileCheck %s
 
 subroutine partial_joined(a)
-  integer :: a(3)
+  integer :: a(4)
   !ERROR: REDUCTION list item selects storage already selected by another REDUCTION list item
-  !$omp parallel reduction(+:a(1:2),a(2:3))
+  !$omp parallel reduction(+:a(4),a(1:2),a(2:3))
+  !CHECK: reduction-array-overlap.f90:[[#@LINE-1]]:35: Previous selection is here
   !$omp end parallel
 end subroutine
 
