@@ -63,6 +63,9 @@ def FeaturePTR64Bit    : SubtargetFeature<"ptr64", "IsPTR64bit", "true",
                                 "Pointers are 64-bit wide">;
 def FeatureGP64Bit     : SubtargetFeature<"gp64", "IsGP64bit", "true",
                                 "General Purpose Registers are 64-bit wide">;
+// MIPS III and later, and MIPS32r6, default to 64-bit FP registers. They do
+// not imply this feature, since -fp64 would then turn them off as well. See
+// MIPS_MC::setDefaultFP64().
 def FeatureFP64Bit     : SubtargetFeature<"fp64", "IsFP64bit", "true",
                                 "Support 64-bit FP registers">;
 def FeatureFPXX        : SubtargetFeature<"fpxx", "IsFPXX", "true",
@@ -94,8 +97,7 @@ def FeatureMips3_32r2  : SubtargetFeature<"mips3_32r2", "HasMips3_32r2", "true",
 def FeatureMips3       : SubtargetFeature<"mips3", "MipsArchVersion", "Mips3",
                                 "MIPS III ISA Support",
                                 [FeatureMips2, FeatureMips3_32,
-                                 FeatureMips3_32r2, FeatureGP64Bit,
-                                 FeatureFP64Bit]>;
+                                 FeatureMips3_32r2, FeatureGP64Bit]>;
 def FeatureMips4_32    : SubtargetFeature<"mips4_32", "HasMips4_32", "true",
                                 "Subset of MIPS-IV that is also in MIPS32 "
                                 "[highly experimental]">;
@@ -129,8 +131,8 @@ def FeatureMips32r5    : SubtargetFeature<"mips32r5", "MipsArchVersion",
 def FeatureMips32r6    : SubtargetFeature<"mips32r6", "MipsArchVersion",
                                 "Mips32r6",
                                 "Mips32r6 ISA Support [experimental]",
-                                [FeatureMips32r5, FeatureFP64Bit,
-                                 FeatureNaN2008, FeatureAbs2008]>;
+                                [FeatureMips32r5, FeatureNaN2008,
+                                 FeatureAbs2008]>;
 def FeatureMips64      : SubtargetFeature<"mips64", "MipsArchVersion",
                                 "Mips64", "Mips64 ISA Support",
                                 [FeatureMips5, FeatureMips32]>;

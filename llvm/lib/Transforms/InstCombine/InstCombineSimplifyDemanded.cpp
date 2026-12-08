@@ -606,6 +606,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     if (DemandedFromOps.isSubsetOf(LHSKnown.Zero))
       return I->getOperand(1);
 
+    // (add X, -1) --> X if bit 0 isn't demanded and X is known odd
+    if (!DemandedMask[0] && match(I->getOperand(1), m_AllOnes()) &&
+        LHSKnown.One[0])
+      return I->getOperand(0);
+
     // (add X, C) --> (xor X, C) IFF C is equal to the top bit of the DemandMask
     {
       const APInt *C;
@@ -727,7 +732,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         if (I->hasNoSignedWrap()) {
           unsigned NumHiDemandedBits = BitWidth - DemandedMask.countr_zero();
           unsigned SignBits =
-              ComputeNumSignBits(I->getOperand(0), Q.CtxI, Depth + 1);
+              llvm::computeNumSignBits(I->getOperand(0), Q, Depth + 1);
           if (SignBits > ShiftAmt && SignBits - ShiftAmt >= NumHiDemandedBits)
             return I->getOperand(0);
         }
@@ -809,7 +814,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         // need to shift.
         unsigned NumHiDemandedBits = BitWidth - DemandedMask.countr_zero();
         unsigned SignBits =
-            ComputeNumSignBits(I->getOperand(0), Q.CtxI, Depth + 1);
+            llvm::computeNumSignBits(I->getOperand(0), Q, Depth + 1);
         if (SignBits >= NumHiDemandedBits)
           return I->getOperand(0);
 
@@ -860,7 +865,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     break;
   }
   case Instruction::AShr: {
-    unsigned SignBits = ComputeNumSignBits(I->getOperand(0), Q.CtxI, Depth + 1);
+    unsigned SignBits =
+        llvm::computeNumSignBits(I->getOperand(0), Q, Depth + 1);
 
     // If we only want bits that already match the signbit then we don't need
     // to shift.

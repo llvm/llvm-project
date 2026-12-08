@@ -33,8 +33,6 @@ constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
 };
 constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
-WebAssemblyMCAsmInfo::~WebAssemblyMCAsmInfo() = default; // anchor.
-
 WebAssemblyMCAsmInfo::WebAssemblyMCAsmInfo(const Triple &T,
                                            const MCTargetOptions &Options)
     : MCAsmInfoWasm(Options) {

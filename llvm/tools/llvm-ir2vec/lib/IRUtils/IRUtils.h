@@ -44,7 +44,7 @@ enum RelationType {
 Expected<std::shared_ptr<Vocabulary>> loadVocabulary(StringRef VocabPath);
 
 /// Helper class for collecting IR triplets and generating embeddings
-class IR2VecTool {
+class IR2VecTool : public TripletGeneratorBase {
 private:
   Module &M;
 
