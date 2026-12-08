@@ -17,8 +17,8 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr = COPY $r6
-    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = nuw ADD_D [[COPY]], [[COPY1]]
-    ; CHECK-NEXT: [[ADD_D1:%[0-9]+]]:gpr = nsw ADD_D [[ADD_D]], [[COPY2]]
+    ; CHECK-NEXT: [[ADD_D:%[0-9]+]]:gpr = ADD_D [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: [[ADD_D1:%[0-9]+]]:gpr = ADD_D [[ADD_D]], [[COPY2]]
     ; CHECK-NEXT: [[LD_W:%[0-9]+]]:gpr = LD_W [[ADD_D1]], 416
     ; CHECK-NEXT: $r4 = COPY [[LD_W]]
     ; CHECK-NEXT: PseudoRET

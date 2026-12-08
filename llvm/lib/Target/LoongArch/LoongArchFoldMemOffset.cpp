@@ -46,7 +46,8 @@ private:
 
   bool foldOffset(Register OrigReg, int64_t InitOffset,
                   const MachineRegisterInfo &MRI,
-                  DenseMap<MachineInstr *, int64_t> &MemUsers);
+                  DenseMap<MachineInstr *, int64_t> &MemUsers,
+                  SmallVectorImpl<Register> &MovedRegs);
 };
 
 class LoongArchFoldMemOffsetLegacy : public MachineFunctionPass {
@@ -102,7 +103,8 @@ FunctionPass *llvm::createLoongArchFoldMemOffsetLegacyPass() {
 
 bool LoongArchFoldMemOffsetImpl::foldOffset(
     Register OrigReg, int64_t InitialOffset, const MachineRegisterInfo &MRI,
-    DenseMap<MachineInstr *, int64_t> &FoldableInstrs) {
+    DenseMap<MachineInstr *, int64_t> &FoldableInstrs,
+    SmallVectorImpl<Register> &MovedRegs) {
   // Only care about word-sized operations corresponding to each subtarget.
   const unsigned LegalAddOpc = IsLA64 ? LoongArch::ADD_D : LoongArch::ADD_W;
   const unsigned LegalAddiOpc = IsLA64 ? LoongArch::ADDI_D : LoongArch::ADDI_W;
@@ -232,6 +234,11 @@ bool LoongArchFoldMemOffsetImpl::foldOffset(
     }
   }
 
+  MovedRegs.clear();
+  for (const auto &[Reg, Offset] : RegToOffsetMap)
+    if (Offset != 0)
+      MovedRegs.emplace_back(Reg);
+
   return true;
 }
 
@@ -267,12 +274,22 @@ bool LoongArchFoldMemOffsetImpl::run() {
       assert(isInt<12>(Offset));
 
       DenseMap<MachineInstr *, int64_t> FoldableInstrs;
+      SmallVector<Register> MovedRegs;
 
-      if (!foldOffset(MI.getOperand(0).getReg(), Offset, MRI, FoldableInstrs))
+      if (!foldOffset(MI.getOperand(0).getReg(), Offset, MRI, FoldableInstrs,
+                      MovedRegs))
         continue;
 
       if (FoldableInstrs.empty())
         continue;
+
+      for (const Register Reg : MovedRegs) {
+        MRI.markUsesInDebugValueAsUndef(Reg);
+        if (MachineInstr *Def = MRI.getVRegDef(Reg)) {
+          Def->clearFlag(MachineInstr::MIFlag::NoUWrap);
+          Def->clearFlag(MachineInstr::MIFlag::NoSWrap);
+        }
+      }
 
       for (auto &[MemMI, NewOffset] : FoldableInstrs)
         MemMI->getOperand(2).setImm(NewOffset);
