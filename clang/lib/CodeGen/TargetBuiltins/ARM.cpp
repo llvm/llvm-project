@@ -6863,8 +6863,11 @@ Value *CodeGenFunction::EmitAArch64BuiltinExpr(unsigned BuiltinID,
   case NEON::BI__builtin_neon_vldtnq_mf8_x2: {
     llvm::Type *Tys[2] = {VTy, Ops[1]->getType()};
     Function *F = CGM.getIntrinsic(Intrinsic::aarch64_neon_vldtn_x2, Tys);
-    Ops[1] = Builder.CreateCall(F, ArrayRef(Ops).slice(1), "vldtn_x2");
-    return Builder.CreateDefaultAlignedStore(Ops[1], Ops[0]);
+    CallInst *Load = Builder.CreateCall(F, ArrayRef(Ops).slice(1), "vldtn_x2");
+    Load->addParamAttr(
+        0, Attribute::getWithAlignment(Load->getContext(), Align(16)));
+    Load->addParamAttr(0, Attribute::NoUndef);
+    return Builder.CreateAlignedStore(Load, Ops[0], Align(16));
   }
   case NEON::BI__builtin_neon_vsttnq_s8_x2:
   case NEON::BI__builtin_neon_vsttnq_s16_x2:
@@ -6881,8 +6884,12 @@ Value *CodeGenFunction::EmitAArch64BuiltinExpr(unsigned BuiltinID,
   case NEON::BI__builtin_neon_vsttnq_mf8_x2: {
     std::rotate(Ops.begin(), Ops.begin() + 1, Ops.end());
     llvm::Type *Tys[2] = {VTy, Ops[2]->getType()};
-    return EmitNeonCall(CGM.getIntrinsic(Intrinsic::aarch64_neon_vsttn_x2, Tys),
-                        Ops, "");
+    Function *F = CGM.getIntrinsic(Intrinsic::aarch64_neon_vsttn_x2, Tys);
+    auto *Store = cast<CallInst>(EmitNeonCall(F, Ops, ""));
+    Store->addParamAttr(
+        2, Attribute::getWithAlignment(Store->getContext(), Align(16)));
+    Store->addParamAttr(2, Attribute::NoUndef);
+    return Store;
   }
   case NEON::BI__builtin_neon_vst2_v:
   case NEON::BI__builtin_neon_vst2q_v: {

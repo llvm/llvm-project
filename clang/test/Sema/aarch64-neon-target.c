@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -triple aarch64-none-linux-gnu -target-feature +neon -verify -emit-llvm -o - %s
 // RUN: %clang_cc1 -triple aarch64-none-linux-gnu -target-feature +neon -target-feature +outline-atomics -verify -emit-llvm -o - %s
+// RUN: %clang_cc1 -triple aarch64_be-none-linux-gnu -target-feature +v9.6a \
+// RUN:   -target-feature +lsui -fsyntax-only -verify=be %s
 // REQUIRES: aarch64-registered-target
 
 // Test that functions with the correct target attributes can use the correct NEON intrinsics.
@@ -8,9 +10,11 @@
 
 __attribute__((target("lsui")))
 void lsui(int8_t *ptr, int8x16x2_t val) {
-  vldtnq_s8_x2(ptr);
-  vsttnq_s8_x2(ptr, val);
+  vldtnq_s8_x2(ptr); // be-error {{call to undeclared function 'vldtnq_s8_x2'}}
+  vsttnq_s8_x2(ptr, val); // be-error {{call to undeclared function 'vsttnq_s8_x2'}}
 }
+
+#ifdef __AARCH64EL__
 
 __attribute__((target("dotprod")))
 void dotprod(uint32x2_t v2i32, uint8x16_t v16i8, uint8x8_t v8i8) {
@@ -122,3 +126,5 @@ void undefined(uint32x2_t v2i32, uint32x4_t v4i32, uint16x8_t v8i16, uint8x16_t 
   vmull_high_p64(poly64x2, poly64x2);  // expected-error {{always_inline function 'vmull_high_p64' requires target feature 'aes'}}
 
 }
+
+#endif // __AARCH64EL__
