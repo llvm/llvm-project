@@ -35,25 +35,54 @@ NOINLINE static void SetShadowSlow(uptr ptr, uptr size, uptr class_id,
 }
 
 // For small size classes inline PoisonShadow for better performance.
-static ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, uptr class_id,
-                                    u64 magic) {
+template <uptr ClassId>
+static ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, u64 magic) {
   DCHECK(AddrIsAlignedByGranularity(ptr + size));
-  if (ASAN_SHADOW_SCALE != 3 || class_id > 6) {
+  if constexpr (ASAN_SHADOW_SCALE != 3 || ClassId > 6) {
     // The size class is too big, it's cheaper to poison only size bytes.
-    SetShadowSlow(ptr, size, class_id, static_cast<u8>(magic));
+    SetShadowSlow(ptr, size, ClassId, static_cast<u8>(magic));
     return;
   }
   // This code expects ASAN_SHADOW_SCALE=3.
   DCHECK(AddrIsInMem(ptr));
   u64* shadow = reinterpret_cast<u64*>(MEM_TO_SHADOW(ptr));
-  for (uptr i = 0; i < (((uptr)1) << class_id); i++) {
+  for (uptr i = 0; i < (((uptr)1) << ClassId); i++) {
     shadow[i] = magic;
     // Make sure this does not become memset.
     SanitizerBreakOptimization(nullptr);
   }
   if (magic == 0) {
-    uptr redzone_size = FakeStack::BytesInSizeClass(class_id) - size;
+    uptr redzone_size = FakeStack::BytesInSizeClass(ClassId) - size;
     PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
+  }
+}
+
+static void SetShadow(uptr ptr, uptr size, uptr class_id, u64 magic) {
+  switch (class_id) {
+    case 0:
+      SetShadow<0>(ptr, size, magic);
+      return;
+    case 1:
+      SetShadow<1>(ptr, size, magic);
+      return;
+    case 2:
+      SetShadow<2>(ptr, size, magic);
+      return;
+    case 3:
+      SetShadow<3>(ptr, size, magic);
+      return;
+    case 4:
+      SetShadow<4>(ptr, size, magic);
+      return;
+    case 5:
+      SetShadow<5>(ptr, size, magic);
+      return;
+    case 6:
+      SetShadow<6>(ptr, size, magic);
+      return;
+    default:
+      SetShadowSlow(ptr, size, class_id, static_cast<u8>(magic));
+      return;
   }
 }
 
@@ -283,35 +312,38 @@ static FakeStack* GetFakeStackFastAlways() {
   return fs;
 }
 
-static ALWAYS_INLINE uptr OnMalloc(uptr class_id, uptr size) {
+template <uptr ClassId>
+static ALWAYS_INLINE uptr OnMalloc(uptr size) {
   FakeStack* fs = GetFakeStackFast();
   if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
+      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
   if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
-  SetShadow(ptr, size, class_id, 0);
+  SetShadow<ClassId>(ptr, size, 0);
   return ptr;
 }
 
-static ALWAYS_INLINE uptr OnMallocAlways(uptr class_id, uptr size) {
+template <uptr ClassId>
+static ALWAYS_INLINE uptr OnMallocAlways(uptr size) {
   FakeStack* fs = GetFakeStackFastAlways();
   if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
+      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
   if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
-  SetShadow(ptr, size, class_id, 0);
+  SetShadow<ClassId>(ptr, size, 0);
   return ptr;
 }
 
-static ALWAYS_INLINE void OnFree(uptr ptr, uptr class_id, uptr size) {
-  FakeStack::Deallocate(ptr, class_id);
-  SetShadow(ptr, size, class_id, kMagic8);
+template <uptr ClassId>
+static ALWAYS_INLINE void OnFree(uptr ptr, uptr size) {
+  FakeStack::Deallocate(ptr, ClassId);
+  SetShadow<ClassId>(ptr, size, kMagic8);
 }
 
 }  // namespace __asan
@@ -321,15 +353,15 @@ using namespace __asan;
 #define DEFINE_STACK_MALLOC_FREE_WITH_CLASS_ID(class_id)                      \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr                               \
   __asan_stack_malloc_##class_id(uptr size) {                                 \
-    return OnMalloc(class_id, size);                                          \
+    return OnMalloc<class_id>(size);                                          \
   }                                                                           \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr                               \
   __asan_stack_malloc_always_##class_id(uptr size) {                          \
-    return OnMallocAlways(class_id, size);                                    \
+    return OnMallocAlways<class_id>(size);                                    \
   }                                                                           \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE void __asan_stack_free_##class_id( \
       uptr ptr, uptr size) {                                                  \
-    OnFree(ptr, class_id, size);                                              \
+    OnFree<class_id>(ptr, size);                                              \
   }
 
 DEFINE_STACK_MALLOC_FREE_WITH_CLASS_ID(0)
