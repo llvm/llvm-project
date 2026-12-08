@@ -23,19 +23,13 @@ def vector_fdiv_length_to_normalize_lowering : GICombineRule <
   (apply [{ Helper.applySPIRVNormalize(*${root}); }])
 >;
 
+def regtriple_matchdata : GIDefMatchData<"std::tuple<Register, Register, Register>">;
 def vector_select_to_faceforward_lowering : GICombineRule <
-  (defs root:$root),
+  (defs root:$root, regtriple_matchdata:$matchinfo),
   (match (G_SELECT $dst, $cond, $t, $f):$root,
-          [{ return Helper.matchSelectToFaceForward(*${root}); }]),
-  (apply [{ Helper.applySPIRVFaceForward(*${root}); }])
+          [{ return Helper.matchSelectToFaceForward(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applySPIRVFaceForward(*${root}, ${matchinfo}); }])
 >;
-
-def degrees_matchdata : GIDefMatchData<"Register">;
-def degrees_lowering
-    : GICombineRule<(defs root:$root, degrees_matchdata:$matchinfo),
-                    (match (G_FMUL $dst, $lhs, $rhs):$root,
-                        [{ return Helper.matchDegrees(${lhs}.getReg(), ${rhs}.getReg(), ${matchinfo}); }]),
-                    (apply [{ Helper.applyDegrees(*${root}, ${matchinfo}); }])>;
 
 def matrix_transpose_lowering
     : GICombineRule<
@@ -54,6 +48,6 @@ def SPIRVPreLegalizerCombiner
                  [vector_length_sub_to_distance_lowering,
                   vector_fdiv_length_to_normalize_lowering,
                   vector_select_to_faceforward_lowering,
-                  degrees_lowering, matrix_transpose_lowering, matrix_multiply_lowering]> {
+                  matrix_transpose_lowering, matrix_multiply_lowering]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }

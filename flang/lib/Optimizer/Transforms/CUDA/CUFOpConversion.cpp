@@ -8,6 +8,7 @@
 
 #include "flang/Optimizer/Transforms/CUFOpConversion.h"
 #include "flang/Optimizer/Builder/CUFCommon.h"
+#include "flang/Optimizer/Builder/Character.h"
 #include "flang/Optimizer/Builder/Runtime/CUDA/Descriptor.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Optimizer/CodeGen/TypeConverter.h"
@@ -247,6 +248,15 @@ static mlir::Value emboxSrc(mlir::PatternRewriter &rewriter,
     addr = op.getSrc();
   }
   llvm::SmallVector<mlir::Value> lenParams = getTypeParamsFromDecl(op.getSrc());
+  if (mlir::isa<fir::BoxCharType>(op.getSrc().getType())) {
+    // A fir.boxchar cannot be boxed. Box the character it holds, with its
+    // length.
+    auto [buffer, len] =
+        fir::factory::CharacterExprHelper{builder, loc}.createUnboxChar(addr);
+    addr = buffer;
+    srcTy = fir::unwrapRefType(buffer.getType());
+    lenParams.assign({len});
+  }
   mlir::Type boxTy = fir::BoxType::get(srcTy);
   mlir::Value box =
       builder.createBox(loc, boxTy, addr, getShapeFromDecl(op.getSrc()),

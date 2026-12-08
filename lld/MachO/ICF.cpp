@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "ICF.h"
-#include "ConcatOutputSection.h"
 #include "Config.h"
 #include "EhFrame.h"
 #include "InputSection.h"
@@ -32,7 +31,7 @@ static uint64_t icfThunkCounter = 0;
 
 class ICF {
 public:
-  ICF(std::vector<ConcatInputSection *> &inputs);
+  ICF(std::vector<ConcatInputSection *> &inputs, uint32_t eqClassBase);
   void run();
 
   using EqualsFn = bool (ICF::*)(const ConcatInputSection *,
@@ -53,13 +52,15 @@ public:
   // segregation algorithm destroys the proper sequence.
   std::vector<ConcatInputSection *> icfInputs;
 
+  const uint32_t eqClassBase;
   unsigned icfPass = 0;
   std::atomic<bool> icfRepeat{false};
   std::atomic<uint64_t> equalsConstantCount{0};
   std::atomic<uint64_t> equalsVariableCount{0};
 };
 
-ICF::ICF(std::vector<ConcatInputSection *> &inputs) {
+ICF::ICF(std::vector<ConcatInputSection *> &inputs, uint32_t eqClassBase)
+    : eqClassBase(eqClassBase) {
   icfInputs.assign(inputs.begin(), inputs.end());
 }
 
@@ -93,10 +94,10 @@ ICF::ICF(std::vector<ConcatInputSection *> &inputs) {
 // FIXME(gkm): implement keep-unique attributes
 // FIXME(gkm): implement address-significance tables for MachO object files
 
-static bool isFoldableIgnoringRelocatedBytes(const ConcatInputSection *isec) {
-  return isCfStringSection(isec) || isClassRefsSection(isec) ||
-         isSelRefsSection(isec) || isEhFrameSection(isec) ||
-         isGccExceptTabSection(isec);
+static bool isFoldableIgnoringRelocatedBytes(SectionView sec) {
+  return isCfStringSection(sec) || isClassRefsSection(sec) ||
+         isSelRefsSection(sec) || isEhFrameSection(sec) ||
+         isGccExceptTabSection(sec);
 }
 
 // Make a normalized copy of a section's bytes by zeroing out the embedded
@@ -115,7 +116,7 @@ static void getNormalizedData(const ConcatInputSection *isec,
   // MC pads each FDE so that it ends at a multiple of its address size, so the
   // padding of otherwise identical FDEs depends on where they start in
   // __eh_frame. Ignore the length field and the trailing DW_CFA_nop padding.
-  if (isEhFrameSection(isec)) {
+  if (isEhFrameSection(*isec)) {
     EhReader reader(cast<ObjFile>(isec->getFile()), isec->data,
                     /*dataOff=*/0);
     size_t off = 0;
@@ -128,13 +129,13 @@ static void getNormalizedData(const ConcatInputSection *isec,
 
 static bool compareData(const ConcatInputSection *ia,
                         const ConcatInputSection *ib) {
-  if (ia->data.size() != ib->data.size() && !isEhFrameSection(ia))
+  if (ia->data.size() != ib->data.size() && !isEhFrameSection(*ia))
     return false;
   if (ia->data == ib->data)
     return true;
-  if (!isFoldableIgnoringRelocatedBytes(ia))
+  if (!isFoldableIgnoringRelocatedBytes(*ia))
     return false;
-  assert(isFoldableIgnoringRelocatedBytes(ib));
+  assert(isFoldableIgnoringRelocatedBytes(*ib));
 
   SmallVector<uint8_t, 64> bufA, bufB;
   getNormalizedData(ia, bufA);
@@ -380,7 +381,7 @@ void ICF::applySafeThunksToRange(size_t begin, size_t end) {
     return;
 
   // Skip anything that is not a code section.
-  if (!isCodeSection(masterIsec))
+  if (!isCodeSection(*masterIsec))
     return;
 
   // If the functions we're dealing with are smaller than the thunk size, then
@@ -534,8 +535,9 @@ void ICF::run() {
 
     ConcatInputSection *beginIsec = icfInputs[begin];
     for (size_t i = begin + 1; i < end; ++i) {
-      // Skip keepUnique inputs when using thunks (already handled above).
-      if (useThunks && isCodeSection(beginIsec) && icfInputs[i]->keepUnique) {
+      // Skip keepUnique inputs when using safe_thunks (already handled above)
+      if (useThunks && isCodeSection(*beginIsec) &&
+          icfInputs[i]->keepUnique) {
         // Assert keepUnique sections are either small or replaced with thunks.
         assert(!icfInputs[i]->live ||
                icfInputs[i]->data.size() <= target->getICFSafeThunkSize());
@@ -565,9 +567,10 @@ void ICF::segregate(size_t begin, size_t end, EqualsFn equals) {
     size_t mid = bound - icfInputs.begin();
 
     // Split [begin, end) into [begin, mid) and [mid, end). We use mid as an
-    // equivalence class ID because every group ends with a unique index.
+    // equivalence class ID because every group ends with a unique index. We
+    // offset by eqClassBase to avoid colliding with ineligible sections.
     for (size_t i = begin; i < mid; ++i)
-      icfInputs[i]->icfEqClass[(icfPass + 1) % 2] = mid;
+      icfInputs[i]->icfEqClass[(icfPass + 1) % 2] = eqClassBase + mid;
 
     // If we created a group, we need to iterate the main loop again.
     if (mid != end)
@@ -630,7 +633,7 @@ Defined *macho::getBodyForThunkFoldedSym(Defined *foldedSym) {
     // For branch extension thunks, follow relocations to get the original body
     InputSection *thunk = bodySym->isec();
     assert(thunk && !thunk->relocs.empty());
-    const Relocation &r = thunk->relocs.front();
+    const Relocation &r = thunk->relocs[0];
     assert(r.getAddend() == 0);
     bodySym = cast<Defined>(cast<Symbol *>(r.referent));
     assert(!bodySym->branchExtensionThunk);
@@ -647,27 +650,22 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
   // parallelization. Therefore, we hash every InputSection here where we have
   // them all accessible as simple vectors.
 
-  // If an InputSection is ineligible for ICF, we give it a unique ID to force
-  // it into an unfoldable singleton equivalence class.  Begin the unique-ID
-  // space at inputSections.size(), so that it will never intersect with
-  // equivalence-class IDs which begin at 0. Since hashes & unique IDs never
-  // coexist with equivalence-class IDs, this is not necessary, but might help
-  // someone keep the numbers straight in case we ever need to debug the
-  // ICF::segregate()
+  // Give each ineligible section a unique ID in both slots. The final ID is
+  // the base for the equivalence classes assigned during refinement.
   std::vector<ConcatInputSection *> foldable;
-  uint64_t icfUniqueID = inputSections.size();
+  uint32_t icfUniqueID = 0;
   // Reset the thunk counter for each run of ICF.
   icfThunkCounter = 0;
   for (ConcatInputSection *isec : inputSections) {
-    bool isUnconditionallyCoalescedData = isCfStringSection(isec) ||
-                                          isClassRefsSection(isec) ||
-                                          isSelRefsSection(isec);
+    bool isUnconditionallyCoalescedData = isCfStringSection(*isec) ||
+                                          isClassRefsSection(*isec) ||
+                                          isSelRefsSection(*isec);
     // NOTE: __objc_selrefs is typically marked as no_dead_strip by MC, but we
     // can still fold it.
-    bool hasFoldableFlags = (isSelRefsSection(isec) ||
+    bool hasFoldableFlags = (isSelRefsSection(*isec) ||
                              sectionType(isec->getFlags()) == MachO::S_REGULAR);
 
-    bool isCodeSec = isCodeSection(isec);
+    bool isCodeSec = isCodeSection(*isec);
 
     // Determine whether keepUnique forbids folding this section.
     //   - __cfstring / __objc_classrefs / __objc_selrefs always fold
@@ -686,14 +684,14 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
         !isec->keepUnique || isUnconditionallyCoalescedData || isThunkCode;
 
     // FIXME: consider non-code __text sections as foldable?
-    bool isFoldable = (!onlyCfStrings || isCfStringSection(isec)) &&
-                      (isCodeSec || isFoldableIgnoringRelocatedBytes(isec)) &&
+    bool isFoldable = (!onlyCfStrings || isCfStringSection(*isec)) &&
+                      (isCodeSec || isFoldableIgnoringRelocatedBytes(*isec)) &&
                       keepUniqueAllowsFolding && !isec->hasAltEntry &&
                       !isec->shouldOmitFromOutput() && hasFoldableFlags;
     // Check __eh_frame before isFoldable: `ld -r` output marks it S_REGULAR
     // instead of S_COALESCED, so it can pass hasFoldableFlags, which would
     // collect its FDEs a second time.
-    if (isEhFrameSection(isec)) {
+    if (isEhFrameSection(*isec)) {
       // __eh_frame contains two types of records: FDEs and CIEs.
       // Functions point to FDEs, which are collected below via unwindEntry().
       // CIEs are shared headers and are not attached to individual functions.
@@ -710,12 +708,13 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
     } else {
       // Give a unique ID to everything else.
       isec->icfEqClass[0] = isec->icfEqClass[1] = ++icfUniqueID;
+      assert(icfUniqueID && "icfEqClass overflow");
     }
   }
   parallelForEach(foldable, [](ConcatInputSection *isec) {
     assert(isec->icfEqClass[0] == 0); // don't overwrite a unique ID!
     uint64_t hash;
-    if (isFoldableIgnoringRelocatedBytes(isec)) {
+    if (isFoldableIgnoringRelocatedBytes(*isec)) {
       SmallVector<uint8_t, 64> stackBuf;
       getNormalizedData(isec, stackBuf);
       hash = xxh3_64bits(stackBuf);
@@ -728,5 +727,6 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
   });
   // Now that every input section is either hashed or marked as unique, run the
   // segregation algorithm to detect foldable subsections.
-  ICF(foldable).run();
+  assert(foldable.size() <= UINT32_MAX - icfUniqueID);
+  ICF(foldable, icfUniqueID).run();
 }

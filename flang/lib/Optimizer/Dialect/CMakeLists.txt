@@ -8,6 +8,8 @@ add_flang_library(FIRDialect
   FIRAttr.cpp
   FIRBoxUtils.cpp
   FIRDialect.cpp
+  FIRLLVMOpsInterfaces.cpp
+  FIRMemRefOpsInterfaces.cpp
   FIROperationMoveOpInterface.cpp
   FIROps.cpp
   FIRType.cpp
@@ -40,6 +42,8 @@ add_flang_library(FIRDialect
   MLIR_LIBS
   MLIRArithDialect
   MLIRGPUDialect
+  MLIRLLVMDialect
+  MLIRMemRefDialect
   MLIROpenACCDialect
   MLIROpenACCUtils
   MLIROpenMPDialect

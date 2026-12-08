@@ -55,7 +55,7 @@
 #include "flang/Support/OpenMP-utils.h"
 #include "flang/Utils/OpenMP.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMGeneralIntrinsicOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/Support/StateStack.h"
@@ -1197,6 +1197,15 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
   llvm::SetVector<const semantics::Symbol *> commonSyms;
   for (std::size_t i = 0; i < threadprivateSyms.size(); i++) {
     const semantics::Symbol *sym = threadprivateSyms[i];
+    // Variables declared in nested BLOCK constructs have no binding yet. Their
+    // threadprivate operations are generated when the BLOCK is instantiated.
+    // Already instantiated variables from enclosing BLOCKs still need to be
+    // rebound inside this parallel region.
+    if (sym->GetUltimate().owner().kind() ==
+            semantics::Scope::Kind::BlockConstruct &&
+        !converter.getSymbolAddress(*sym))
+      continue;
+
     mlir::Value symThreadprivateValue;
     // The variable may be used more than once, and each reference has one
     // symbol with the same name. Only do once for references of one variable.
@@ -1951,6 +1960,13 @@ static void createBodyOfOp(mlir::Operation &op, const OpWithBodyGenInfo &info,
     return {};
   }();
 
+  // A loop body uses the collapsed DO evaluation, but its context belongs to
+  // the owning directive. This also covers intervening code between loops.
+  auto &contextEval =
+      info.outerCollapseEval ? *info.outerCollapseEval : info.eval;
+  mlir::SaveStateStack<OpenMPContextFrame> context{
+      info.converter.getStateStack(), contextEval, info.dir};
+
   // Mark the earliest insertion point.
   mlir::Operation *marker = insertMarker(firOpBuilder);
 
@@ -2198,6 +2214,8 @@ static void genBodyOfTargetOp(
 
   mlir::Region &region = targetOp.getRegion();
   genEntryBlock(firOpBuilder, args.asEntryBlockArgs(), region);
+  mlir::SaveStateStack<OpenMPContextFrame> context{
+      converter.getStateStack(), eval, llvm::omp::Directive::OMPD_target};
   bindEntryBlockArgs(converter, targetOp, args);
   if (HostEvalInfo *hostEvalInfo = getHostEvalInfoStackTop(converter))
     hostEvalInfo->bindOperands(argIface.getHostEvalBlockArgs());
@@ -2451,16 +2469,17 @@ static void genScanClauses(lower::AbstractConverter &converter,
   cp.processExclusive(loc, clauseOps);
 }
 
-static void
-genSectionsClauses(lower::AbstractConverter &converter,
-                   semantics::SemanticsContext &semaCtx,
-                   const List<Clause> &clauses, mlir::Location loc,
-                   mlir::omp::SectionsOperands &clauseOps,
-                   llvm::SmallVectorImpl<Object> &reductionObjects) {
+static void genSectionsClauses(lower::AbstractConverter &converter,
+                               semantics::SemanticsContext &semaCtx,
+                               const List<Clause> &clauses, mlir::Location loc,
+                               mlir::omp::SectionsOperands &clauseOps,
+                               llvm::SmallVectorImpl<Object> &reductionObjects,
+                               bool &hasUserDefinedReduction) {
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processAllocate(clauseOps);
   cp.processNowait(clauseOps);
-  cp.processReduction(loc, clauseOps, reductionObjects);
+  cp.processReduction(loc, clauseOps, reductionObjects,
+                      /*reductionVarCache=*/nullptr, &hasUserDefinedReduction);
   // TODO Support delayed privatization.
 }
 
@@ -2640,7 +2659,7 @@ genTargetClauses(lower::AbstractConverter &converter,
                   "storage-associated variable");
     }
   cp.processIsDevicePtr(stmtCtx, clauseOps, isDevicePtrObjects);
-  cp.processMap(loc, stmtCtx, clauseOps, llvm::omp::Directive::OMPD_unknown,
+  cp.processMap(loc, stmtCtx, clauseOps, llvm::omp::Directive::OMPD_target,
                 &mapObjects);
   cp.processNowait(clauseOps);
   cp.processThreadLimit(stmtCtx, clauseOps);
@@ -2663,7 +2682,8 @@ static void genTargetDataClauses(
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processDevice(stmtCtx, clauseOps);
   cp.processIf(llvm::omp::Directive::OMPD_target_data, clauseOps);
-  cp.processMap(loc, stmtCtx, clauseOps);
+  cp.processMap(loc, stmtCtx, clauseOps,
+                llvm::omp::Directive::OMPD_target_data);
   cp.processUseDeviceAddr(stmtCtx, clauseOps, useDeviceAddrObjects);
   // Record the source UDA prefix before non-C_PTR UDP operands are promoted.
   sourceUseDeviceAddrCount = useDeviceAddrObjects.size();
@@ -2707,14 +2727,16 @@ static void genTaskClauses(lower::AbstractConverter &converter,
                            lower::StatementContext &stmtCtx,
                            const List<Clause> &clauses, mlir::Location loc,
                            mlir::omp::TaskOperands &clauseOps,
-                           llvm::SmallVectorImpl<Object> &inReductionObjects) {
+                           llvm::SmallVectorImpl<Object> &inReductionObjects,
+                           bool &hasUserDefinedReduction) {
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processAffinity(clauseOps);
   cp.processAllocate(clauseOps);
   cp.processDepend(symTable, stmtCtx, clauseOps);
   cp.processFinal(stmtCtx, clauseOps);
   cp.processIf(llvm::omp::Directive::OMPD_task, clauseOps);
-  cp.processInReduction(loc, clauseOps, inReductionObjects);
+  cp.processInReduction(loc, clauseOps, inReductionObjects,
+                        &hasUserDefinedReduction);
   cp.processMergeable(clauseOps);
   cp.processPriority(stmtCtx, clauseOps);
   cp.processThreadset(clauseOps);
@@ -2727,10 +2749,12 @@ genTaskgroupClauses(lower::AbstractConverter &converter,
                     semantics::SemanticsContext &semaCtx,
                     const List<Clause> &clauses, mlir::Location loc,
                     mlir::omp::TaskgroupOperands &clauseOps,
-                    llvm::SmallVectorImpl<Object> &taskReductionObjects) {
+                    llvm::SmallVectorImpl<Object> &taskReductionObjects,
+                    bool &hasUserDefinedReduction) {
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processAllocate(clauseOps);
-  cp.processTaskReduction(loc, clauseOps, taskReductionObjects);
+  cp.processTaskReduction(loc, clauseOps, taskReductionObjects,
+                          &hasUserDefinedReduction);
 }
 
 static void genTaskloopClauses(
@@ -3664,8 +3688,9 @@ genSectionsOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
       std::get<std::list<parser::OpenMPConstruct>>(sectionsConstruct->t);
   mlir::omp::SectionsOperands clauseOps;
   llvm::SmallVector<Object> reductionObjects;
+  bool hasUserDefinedReduction = false;
   genSectionsClauses(converter, semaCtx, item->clauses, loc, clauseOps,
-                     reductionObjects);
+                     reductionObjects, hasUserDefinedReduction);
 
   auto &builder = converter.getFirOpBuilder();
 
@@ -3755,7 +3780,7 @@ genSectionsOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
       }))
     sectionsOp.setPrivateAssumeBoundedRecipeEffects(true);
 
-  if (!clauseOps.reductionVars.empty() &&
+  if (!hasUserDefinedReduction && !clauseOps.reductionVars.empty() &&
       llvm::all_of(clauseOps.reductionVars, [lpAlloca](mlir::Value variable) {
         // The generated conditional-lastprivate recipe only accesses the
         // intrinsic value and index fields of its accumulator, despite its
@@ -4362,8 +4387,11 @@ genTargetOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
             // where the record type contains an allocatable.
             if (!isPointer &&
                 (hasDefaultMapper ||
-                 (requiresImplicitDefaultDeclareMapper(*typeSpec)))) {
+                 (requiresImplicitDefaultDeclareMapper(
+                     converter, firOpBuilder, *typeSpec,
+                     enableImplicitDefaultMapperAllocatableMembers)))) {
               if (!hasDefaultMapper) {
+                checkImplicitMapperComponents(converter, loc, *typeSpec);
                 if (auto recordType = mlir::dyn_cast_or_null<fir::RecordType>(
                         converter.genType(*typeSpec)))
                   mapperId = getOrGenImplicitDefaultDeclareMapper(
@@ -4372,7 +4400,8 @@ genTargetOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
                       [&](std::string &mapperIdName,
                           llvm::StringRef memberName) {
                         defaultMangler(converter, mapperIdName, memberName);
-                      });
+                      },
+                      enableImplicitDefaultMapperAllocatableMembers);
               } else {
                 mapperId = mlir::FlatSymbolRefAttr::get(
                     &converter.getMLIRContext(), mapperIdName);
@@ -4681,8 +4710,9 @@ genTaskOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
           ConstructQueue::const_iterator item) {
   mlir::omp::TaskOperands clauseOps;
   llvm::SmallVector<Object> inReductionObjects;
+  bool hasUserDefinedReduction = false;
   genTaskClauses(converter, semaCtx, symTable, stmtCtx, item->clauses, loc,
-                 clauseOps, inReductionObjects);
+                 clauseOps, inReductionObjects, hasUserDefinedReduction);
 
   if (!enableDelayedPrivatization)
     return genOpWithBody<mlir::omp::TaskOp>(
@@ -4707,13 +4737,25 @@ genTaskOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   taskArgs.inReduction.objects = inReductionObjects;
   taskArgs.inReduction.vars = clauseOps.inReductionVars;
 
-  return genOpWithBody<mlir::omp::TaskOp>(
+  auto taskOp = genOpWithBody<mlir::omp::TaskOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_task)
           .setClauses(&item->clauses)
           .setDataSharingProcessor(&dsp)
           .setEntryBlockArgs(&taskArgs),
       queue, item, clauseOps);
+  if (!clauseOps.privateVars.empty() &&
+      llvm::all_of(clauseOps.privateVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    taskOp.setPrivateAssumeBoundedRecipeEffects(true);
+
+  if (!hasUserDefinedReduction && !clauseOps.inReductionVars.empty() &&
+      llvm::all_of(clauseOps.inReductionVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    taskOp.setInReductionAssumeBoundedRecipeEffects(true);
+  return taskOp;
 }
 
 static mlir::omp::TaskgroupOp
@@ -4724,19 +4766,28 @@ genTaskgroupOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
                ConstructQueue::const_iterator item) {
   mlir::omp::TaskgroupOperands clauseOps;
   llvm::SmallVector<Object> taskReductionObjects;
+  bool hasUserDefinedReduction = false;
   genTaskgroupClauses(converter, semaCtx, item->clauses, loc, clauseOps,
-                      taskReductionObjects);
+                      taskReductionObjects, hasUserDefinedReduction);
 
   ObjectEntryBlockArgs taskgroupArgs;
   taskgroupArgs.taskReduction.objects = taskReductionObjects;
   taskgroupArgs.taskReduction.vars = clauseOps.taskReductionVars;
 
-  return genOpWithBody<mlir::omp::TaskgroupOp>(
+  auto taskgroupOp = genOpWithBody<mlir::omp::TaskgroupOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_taskgroup)
           .setClauses(&item->clauses)
           .setEntryBlockArgs(&taskgroupArgs),
       queue, item, clauseOps);
+
+  if (!hasUserDefinedReduction &&
+      llvm::all_of(clauseOps.taskReductionVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    taskgroupOp.setTaskReductionAssumeBoundedRecipeEffects(true);
+
+  return taskgroupOp;
 }
 
 static mlir::omp::TaskwaitOp
@@ -5396,6 +5447,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
   // Operands evaluated outside omp.parallel are destroyed once, after it.
   lower::StatementContext parallelStmtCtx;
 
+  // DISTRIBUTE encloses PARALLEL in the source, so its clauses are evaluated
+  // before omp.parallel, even though omp.distribute is nested inside it.
+  mlir::omp::DistributeOperands distributeClauseOps;
+  genDistributeClauses(converter, semaCtx, parallelStmtCtx,
+                       distributeItem->clauses, loc, distributeClauseOps);
+
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
@@ -5417,12 +5474,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
       genParallelOp(converter, symTable, semaCtx, eval, loc, queue,
                     parallelItem, parallelClauseOps, parallelArgs, &dsp,
                     /*isComposite=*/true);
+  // The composite omp.parallel body is not lowered by genParallelOp, so enter
+  // its context here.
+  mlir::SaveStateStack<OpenMPContextFrame> parallelContext{
+      converter.getStateStack(), eval, llvm::omp::Directive::OMPD_parallel};
 
   // Clause processing.
-  mlir::omp::DistributeOperands distributeClauseOps;
-  genDistributeClauses(converter, semaCtx, stmtCtx, distributeItem->clauses,
-                       loc, distributeClauseOps);
-
   mlir::omp::WsloopOperands wsloopClauseOps;
   llvm::SmallVector<Object> wsloopReductionObjects;
   llvm::SmallVector<const semantics::Symbol *> wsloopLinearSyms;
@@ -5477,6 +5534,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   // Operands evaluated outside omp.parallel are destroyed once, after it.
   lower::StatementContext parallelStmtCtx;
 
+  // DISTRIBUTE encloses PARALLEL in the source, so its clauses are evaluated
+  // before omp.parallel, even though omp.distribute is nested inside it.
+  mlir::omp::DistributeOperands distributeClauseOps;
+  genDistributeClauses(converter, semaCtx, parallelStmtCtx,
+                       distributeItem->clauses, loc, distributeClauseOps);
+
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
@@ -5498,15 +5561,15 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   mlir::omp::ParallelOp parallelOp = genParallelOp(
       converter, symTable, semaCtx, eval, loc, queue, parallelItem,
       parallelClauseOps, parallelArgs, &parallelItemDSP, /*isComposite=*/true);
+  // The composite omp.parallel body is not lowered by genParallelOp, so enter
+  // its context here.
+  mlir::SaveStateStack<OpenMPContextFrame> parallelContext{
+      converter.getStateStack(), eval, llvm::omp::Directive::OMPD_parallel};
 
   // Clause processing.
   // Use a shared cache so that both wsloop and simd produce the same SSA
   // values for array/box reduction variables. See genCompositeDoSimd.
   llvm::DenseMap<const semantics::Symbol *, mlir::Value> reductionVarCache;
-
-  mlir::omp::DistributeOperands distributeClauseOps;
-  genDistributeClauses(converter, semaCtx, stmtCtx, distributeItem->clauses,
-                       loc, distributeClauseOps);
 
   mlir::omp::WsloopOperands wsloopClauseOps;
   llvm::SmallVector<Object> wsloopReductionObjects;
@@ -6068,7 +6131,9 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
     return;
 
   for (const parser::OmpClause &clause : assumesConstruct.v.Clauses().v) {
-    if (!std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u))
+    if (!std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u) &&
+        !std::holds_alternative<parser::OmpClause::NoParallelism>(clause.u) &&
+        !std::holds_alternative<parser::OmpClause::Absent>(clause.u))
       TODO(converter.genLocation(clause.source),
            "assumption clauses on the assumes directive");
   }
@@ -6750,8 +6815,7 @@ static std::string getDefinedOperatorOpName(
     const semantics::Symbol *symOpt, mlir::Type reductionType, bool isByRef) {
   return common::visit(
       common::visitors{
-          [&](const clause::DefinedOperator::IntrinsicOperator &intrOp)
-              -> std::string {
+          [&](const clause::IntrinsicOperator &intrOp) -> std::string {
             // Directive side of the intrinsic-operator USER reduction naming
             // contract (clause side:
             // ReductionProcessor::processReductionArguments site 2). A user
@@ -7068,6 +7132,11 @@ void Fortran::lower::materializeUserReduction(
       ultimate.detailsIf<semantics::UserReductionDetails>();
   if (!userDetails)
     return;
+  // An imported reduction is declared in a module specification part, outside
+  // any construct. Resolve it in that context rather than in the constructs
+  // enclosing the use that materializes it.
+  mlir::SaveStateStack<OpenMPContextFrame> context{converter.getStateStack(),
+                                                   OpenMPContextFrame::Reset{}};
   for (const auto *decl : userDetails->GetDeclList()) {
     const auto *reductionDecl =
         std::get_if<parser::OmpDeclareReductionDirective>(&decl->u);
@@ -7193,7 +7262,35 @@ genOpenMPDeclareMapperImpl(lower::AbstractConverter &converter,
   List<Clause> clauses = makeClauses(construct.v.Clauses(), semaCtx);
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processMap(loc, stmtCtx, clauseOps);
+  // Emit cleanups inside the mapper region, before its terminator.
+  stmtCtx.finalizeAndReset();
   mlir::omp::DeclareMapperInfoOp::create(firOpBuilder, loc, clauseOps);
+
+  // Values of the enclosing procedure are not available in the mapper region.
+  mlir::WalkResult usesOutsideValue = region.walk([&](mlir::Operation *op) {
+    for (mlir::Value operand : op->getOperands())
+      if (!region.isAncestor(operand.getParentRegion()))
+        return mlir::WalkResult::interrupt();
+    return mlir::WalkResult::advance();
+  });
+  if (usesOutsideValue.wasInterrupted())
+    TODO(loc, "declare mapper using a value from outside the mapper region");
+
+  // The mapper region must remain a single block once control flow is lowered.
+  // With an iterator modifier, intrinsic simplification may also add loops.
+  bool hasIterator = llvm::any_of(clauses, [](const Clause &clause) {
+    const auto *map = std::get_if<clause::Map>(&clause.u);
+    return map && std::get<std::optional<clause::Iterator>>(map->t).has_value();
+  });
+  for (mlir::Operation &op : region.front()) {
+    bool mayAddLoops =
+        hasIterator && mlir::isa<hlfir::hlfirDialect>(op.getDialect()) &&
+        !mlir::isa<hlfir::DeclareOp, hlfir::DesignateOp, hlfir::AssociateOp,
+                   hlfir::EndAssociateOp, hlfir::NoReassocOp>(op);
+    if (mayAddLoops ||
+        (op.getNumRegions() != 0 && !mlir::isa<mlir::omp::IteratorOp>(op)))
+      TODO(loc, "declare mapper with control flow");
+  }
 }
 
 static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
@@ -7304,7 +7401,7 @@ static bool isSupportedMetadirectiveLoopCompilerDirective(
       parser::CompilerDirective::ForceInline, parser::CompilerDirective::Inline,
       parser::CompilerDirective::NoInline,
       parser::CompilerDirective::InlineAlways, parser::CompilerDirective::IVDep,
-      parser::CompilerDirective::Simd>;
+      parser::CompilerDirective::Simd, parser::CompilerDirective::Align>;
 
   return common::visit(
       [](const auto &value) {
@@ -7642,8 +7739,7 @@ static void genMetadirective(lower::AbstractConverter &converter,
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
 
   llvm::SmallVector<llvm::omp::TraitProperty, 8> constructTraits;
-  collectEnclosingConstructTraits(builder.getInsertionBlock()->getParentOp(),
-                                  constructTraits);
+  collectEnclosingConstructTraits(converter, &eval, constructTraits);
   semantics::omp::OmpVariantMatchContext ompCtx =
       makeVariantMatchContext(builder.getModule(), constructTraits);
 
@@ -7732,36 +7828,14 @@ static void genMetadirective(lower::AbstractConverter &converter,
           converter.genEval(*it);
     } else if (unsupportedInterveningEval) {
       std::string evalName;
-      if (unsupportedInterveningEval->getIf<parser::EntryStmt>())
-        evalName = "ENTRY statement";
-      else if (unsupportedInterveningEval->getIf<parser::FormatStmt>())
-        evalName = "FORMAT statement";
-      else if (const auto *directive =
-                   unsupportedInterveningEval
-                       ->getIf<parser::CompilerDirective>()) {
+      if (const auto *directive =
+              unsupportedInterveningEval->getIf<parser::CompilerDirective>()) {
         assert(!isSupportedMetadirectiveLoopCompilerDirective(*directive) &&
                "unexpected compiler directive");
         evalName = std::holds_alternative<parser::CompilerDirective::Prefetch>(
                        directive->u)
                        ? "PREFETCH compiler directive"
                        : "unsupported compiler directive";
-      } else if (const auto *omp =
-                     unsupportedInterveningEval
-                         ->getIf<parser::OpenMPDeclarativeConstruct>()) {
-        evalName =
-            parser::omp::GetUpperName(parser::omp::GetOmpDirectiveName(*omp).v,
-                                      semaCtx.langOptions().getOpenMPVersion());
-        evalName += " directive";
-      } else if (const auto *acc =
-                     unsupportedInterveningEval
-                         ->getIf<parser::OpenACCDeclarativeConstruct>()) {
-        evalName = std::holds_alternative<
-                       parser::OpenACCStandaloneDeclarativeConstruct>(acc->u)
-                       ? "OpenACC DECLARE directive"
-                       : "OpenACC ROUTINE directive";
-      } else if (unsupportedInterveningEval
-                     ->getIf<parser::OpenACCRoutineConstruct>()) {
-        evalName = "OpenACC ROUTINE directive";
       } else {
         evalName = "non-executable directive";
       }
@@ -7872,6 +7946,9 @@ static void genMetadirective(lower::AbstractConverter &converter,
       if (marking == MetadirectiveLoopIVMarking::ThreadprivateIV)
         TODO(variantLoc, "THREADPRIVATE loop iteration variable in "
                          "loop-associated METADIRECTIVE variant");
+      mlir::SaveStateStack<OpenMPContextFrame> context{
+          converter.getStateStack(), eval, spec->DirId(),
+          /*isReplacement=*/true};
       genOMPDispatch(converter, symTable, semaCtx, eval, variantLoc, queue,
                      queue.begin(), dsaGuard.getMarkedSymbols());
       return;
@@ -7885,6 +7962,11 @@ static void genMetadirective(lower::AbstractConverter &converter,
       TODO(variantLoc,
            "METADIRECTIVE with both block- and loop-associated variants");
 
+    // A replacement that consumes the body encloses its nested evaluations.
+    std::optional<mlir::SaveStateStack<OpenMPContextFrame>> context;
+    if (consumesBody)
+      context.emplace(converter.getStateStack(), eval, spec->DirId(),
+                      /*isReplacement=*/true);
     genOMPDispatch(converter, symTable, semaCtx, eval, variantLoc, queue,
                    queue.begin());
     // A standalone variant (Association::None, e.g. barrier/taskwait/nothing)

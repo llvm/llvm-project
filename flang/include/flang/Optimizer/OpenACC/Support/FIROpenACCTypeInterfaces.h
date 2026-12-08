@@ -135,6 +135,13 @@ struct OpenACCReducibleLogicalModel
           OpenACCReducibleLogicalModel, fir::LogicalType> {
   std::optional<mlir::arith::AtomicRMWKind>
   getAtomicRMWKind(mlir::Type type, mlir::acc::ReductionOperator redOp) const;
+
+  /// Return the OpenACC reduction operator that corresponds to the FIR logical
+  /// operation \p op (fir.logical_and -> AccLand, fir.logical_or -> AccLor,
+  /// fir.eqv -> AccEqv, fir.neqv -> AccNeqv). Return std::nullopt if \p op is
+  /// not one of these.
+  std::optional<mlir::acc::ReductionOperator>
+  getReductionOperator(mlir::Type type, mlir::Operation *op) const;
 };
 
 } // namespace fir::acc

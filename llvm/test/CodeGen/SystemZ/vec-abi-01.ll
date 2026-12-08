@@ -364,31 +364,31 @@ define void @takeAndStore__Float16_16(ptr noundef readonly captures(none) dead_o
 ; CHECK-NEXT:    sllg %r0, %r1, 48
 ; CHECK-NEXT:    ldgr %f3, %r0
 ; CHECK-NEXT:    sllg %r0, %r3, 48
-; CHECK-NEXT:    lgh %r3, 14(%r2)
+; CHECK-NEXT:    lgh %r1, 14(%r2)
 ; CHECK-NEXT:    l %r2, 0(%r2)
-; CHECK-NEXT:    lgrl %r1, global__Float16_16@GOT
+; CHECK-NEXT:    lgrl %r3, global__Float16_16@GOT
 ; CHECK-NEXT:    ldgr %f4, %r0
-; CHECK-NEXT:    sllg %r0, %r3, 48
+; CHECK-NEXT:    sllg %r0, %r1, 48
 ; CHECK-NEXT:    ldgr %f5, %r0
-; CHECK-NEXT:    st %r2, 0(%r1)
+; CHECK-NEXT:    st %r2, 0(%r3)
 ; CHECK-NEXT:    lgdr %r0, %f5
 ; CHECK-NEXT:    srlg %r0, %r0, 48
-; CHECK-NEXT:    sth %r0, 14(%r1)
+; CHECK-NEXT:    sth %r0, 14(%r3)
 ; CHECK-NEXT:    lgdr %r0, %f4
 ; CHECK-NEXT:    srlg %r0, %r0, 48
-; CHECK-NEXT:    sth %r0, 12(%r1)
+; CHECK-NEXT:    sth %r0, 12(%r3)
 ; CHECK-NEXT:    lgdr %r0, %f3
 ; CHECK-NEXT:    srlg %r0, %r0, 48
-; CHECK-NEXT:    sth %r0, 10(%r1)
+; CHECK-NEXT:    sth %r0, 10(%r3)
 ; CHECK-NEXT:    lgdr %r0, %f2
 ; CHECK-NEXT:    srlg %r0, %r0, 48
-; CHECK-NEXT:    sth %r0, 8(%r1)
+; CHECK-NEXT:    sth %r0, 8(%r3)
 ; CHECK-NEXT:    lgdr %r0, %f1
 ; CHECK-NEXT:    srlg %r0, %r0, 48
-; CHECK-NEXT:    sth %r0, 6(%r1)
+; CHECK-NEXT:    sth %r0, 6(%r3)
 ; CHECK-NEXT:    lgdr %r0, %f0
 ; CHECK-NEXT:    srlg %r0, %r0, 48
-; CHECK-NEXT:    sth %r0, 4(%r1)
+; CHECK-NEXT:    sth %r0, 4(%r3)
 ; CHECK-NEXT:    br %r14
 entry:
   %x = load <8 x half>, ptr %0, align 16

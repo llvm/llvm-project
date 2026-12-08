@@ -645,7 +645,8 @@ struct SgToLaneVectorReduction
     // Distribute and reduce across lanes in the subgroup.
     Value fullReduce =
         xegpu::subgroupReduction(op.getLoc(), rewriter, laneValVec,
-                                 op.getKind(), sgSize, op.getFastmathAttr());
+                                 op.getKind(), sgSize, /*laneStride=*/1,
+                                 /*width=*/sgSize, op.getFastmathAttr());
 
     // If there's an accumulator, combine it with the reduced value.
     if (adaptor.getAcc())
@@ -685,39 +686,57 @@ struct SgToLaneMultiDimReduction
             op, "only unit leading dimensions are supported for "
                 "multi_reduction with rank > 2");
     }
+    int64_t reductionDim = reductionDims[0];
+    int64_t reductionDimSize = sourceType.getShape()[reductionDim];
+    // The shuffles run across the lanes holding the reduction dim, which is
+    // fewer than its extent when lane_data > 1 there. Those lanes are
+    // `laneStride` apart in the lane id, the product of the lane counts of the
+    // dims that vary faster. Each shuffle spans all lanes of the layout.
+    auto srcLayout = xegpu::getTemporaryLayout(op->getOpOperand(0));
+    if (!srcLayout)
+      return rewriter.notifyMatchFailure(op, "expected a source layout");
+    SmallVector<int64_t> laneLayout = srcLayout.getEffectiveLaneLayoutAsInt();
+    int64_t numReductionLanes = laneLayout[reductionDim];
+    int64_t laneStride = 1;
+    for (int64_t dim : srcLayout.getEffectiveOrderAsInt()) {
+      if (dim == reductionDim)
+        break;
+      laneStride *= laneLayout[dim];
+    }
+    int64_t numLanes = computeProduct(laneLayout);
     // Handle scalar result: full reduction of a distributed vector to a
     // scalar. First do a local vector reduction, then cross-lane shuffles.
     if (op.getType().isIntOrFloat()) {
-      auto reductionDim = reductionDims[0];
-      VectorType origSourceType = op.getSourceVectorType();
-      int64_t reductionDimSize = origSourceType.getShape()[reductionDim];
       // Local reduction to scalar, then cross-lane butterfly shuffles.
-      result = xegpu::subgroupReduction(op.getLoc(), rewriter,
-                                        adaptor.getSource(), op.getKind(),
-                                        reductionDimSize, op.getFastmathAttr());
+      result = xegpu::subgroupReduction(
+          op.getLoc(), rewriter, adaptor.getSource(), op.getKind(),
+          numReductionLanes, laneStride, numLanes, op.getFastmathAttr());
       // Combine with accumulator if present.
       if (adaptor.getAcc())
         result = vector::makeArithReduction(rewriter, op.getLoc(), op.getKind(),
                                             result, adaptor.getAcc(),
                                             op.getFastmathAttr());
+    } else if (reductionDimSize == 1) {
+      // A unit reduction dim reduces to an elementwise combine with the acc.
+      Value acc = adaptor.getAcc();
+      Value src = vector::ShapeCastOp::create(
+          rewriter, op.getLoc(), acc.getType(), adaptor.getSource());
+      result = vector::makeArithReduction(rewriter, op.getLoc(), op.getKind(),
+                                          src, acc, op.getFastmathAttr());
     } else if (isReductionLaneLocal(op)) {
       // For lane-local reduction, lower to a sequence of vector.reduction ops
       // over 1D slices extracted from the distributed source vector. This is
       // required so we dont have 2D source vectors at xegpu-linearize.
-      auto reductionDim = reductionDims[0];
       result = xegpu::lowerToVectorReductions(
           cast<TypedValue<VectorType>>(adaptor.getSource()),
           cast<TypedValue<VectorType>>(adaptor.getAcc()), op.getKind(),
           reductionDim, op.getLoc(), rewriter, op.getFastmathAttr());
     } else {
-      auto reductionDim = reductionDims[0];
-      VectorType sourceType = op.getSourceVectorType();
-      int64_t reductionDimSize = sourceType.getShape()[reductionDim];
       result = xegpu::lowerCrossLaneReductionToShuffles(
           cast<TypedValue<VectorType>>(adaptor.getSource()),
           cast<TypedValue<VectorType>>(adaptor.getAcc()), op.getKind(),
-          reductionDim, reductionDimSize, op.getLoc(), rewriter,
-          op.getFastmathAttr());
+          reductionDim, numReductionLanes, laneStride, numLanes, op.getLoc(),
+          rewriter, op.getFastmathAttr());
     }
     rewriter.replaceOp(op, result);
     return success();
@@ -2528,8 +2547,8 @@ struct SgToLaneConvertLayoutDeinterleaveSelect
     Value isFirstGroup = arith::CmpIOp::create(
         rewriter, loc, arith::CmpIPredicate::eq, group, zero);
     Value selected = arith::SelectOp::create(rewriter, loc, isFirstGroup,
-                                             deinterleaved.getRes1(),
-                                             deinterleaved.getRes2());
+                                             deinterleaved.getResultEven(),
+                                             deinterleaved.getResultOdd());
     rewriter.replaceOpWithNewOp<vector::ShapeCastOp>(
         op, redistribution->distributedTarget, selected);
     return success();

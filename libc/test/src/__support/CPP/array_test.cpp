@@ -64,3 +64,26 @@ TEST(LlvmLibcArrayTest, Const) {
   for (const int &x : z)
     ASSERT_GE(x, 0);
 }
+
+TEST(LlvmLibcArrayTest, ConstexprSubscript) {
+  constexpr array<int, 3> ARR = {10, 20, 30};
+  static_assert(ARR[0] == 10 && ARR[2] == 30);
+  EXPECT_EQ(ARR[1], 20);
+
+  constexpr auto MUTATE_AT = []() {
+    array<int, 3> local = {1, 2, 3};
+    local[1] = 42;
+    return local[1];
+  };
+  static_assert(MUTATE_AT() == 42);
+  EXPECT_EQ(MUTATE_AT(), 42);
+}
+
+#ifndef NDEBUG
+TEST(LlvmLibcArrayTest, OutOfBoundsDeath) {
+  array<int, 3> a = {0, 1, 2};
+  const array<int, 3> ca = {3, 4, 5};
+  ASSERT_DEATH(([&] { (void)a[3]; }), WITH_SIGNAL(-1));
+  ASSERT_DEATH(([&] { (void)ca[3]; }), WITH_SIGNAL(-1));
+}
+#endif // NDEBUG

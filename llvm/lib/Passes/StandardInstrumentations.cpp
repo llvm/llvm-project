@@ -51,6 +51,16 @@
 
 using namespace llvm;
 
+BlockData::BlockData(const BasicBlock &B) : Label(B.getName().str()) {
+  raw_string_ostream SS(Body);
+  B.print(SS, nullptr, true, true);
+}
+
+BlockData::BlockData(const MachineBasicBlock &B) : Label(B.getName().str()) {
+  raw_string_ostream SS(Body);
+  B.print(SS);
+}
+
 static cl::list<unsigned> PrintBeforePassNumber(
     "print-before-pass-number", cl::CommaSeparated, cl::Hidden,
     cl::desc("Print IR before the passes with specified numbers as "
@@ -265,8 +275,7 @@ bool isIgnored(StringRef PassID) {
                        {"PassManager", "PassAdaptor", "AnalysisManagerProxy",
                         "DevirtSCCRepeatedPass", "ModuleInlinerWrapperPass",
                         "VerifierPass", "PrintModulePass", "PrintMIRPass",
-                        "PrintMIRPreparePass", "RequireAnalysisPass",
-                        "InvalidateAnalysisPass"});
+                        "RequireAnalysisPass", "InvalidateAnalysisPass"});
 }
 
 std::string makeHTMLReady(StringRef SR) {
@@ -2426,6 +2435,7 @@ StandardInstrumentations::StandardInstrumentations(
       PrintPass(DebugLogging, PrintPassOpts), OptNone(DebugLogging),
       OptPassGate(Opts, Context), PreservedCFGChecker(Opts),
       PrintChangedIR(Opts, PrintChanged == ChangePrinter::Verbose),
+      PseudoProbeVerification(Context),
       PrintChangedDiff(PrintChanged == ChangePrinter::DiffVerbose ||
                            PrintChanged == ChangePrinter::ColourDiffVerbose,
                        PrintChanged == ChangePrinter::ColourDiffVerbose ||
