@@ -54,7 +54,7 @@ enum LockType {IsLocal, IsGlobal};
 
   // "Lock"s defined with the "static" attribute should initialize the
   // variables with LockType IsGlobal.
-  Lock(LockType lockType=IsLocal) {
+  Lock(LockType lockType = IsLocal) {
     lockType_ = lockType;
     pthread_mutex_init(&mutex_, nullptr);
   }
