@@ -31893,9 +31893,8 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
                                        DeinterleaveTypes, {ACLo, ACHi});
   SDValue DeinterleaveBD = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
                                        DeinterleaveTypes, {BDLo, BDHi});
-  SDValue Results[] = {
-      DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
-      DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
+  SDValue Results[] = {DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
+                       DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
   return DCI.CombineTo(N, Results);
 }
 
