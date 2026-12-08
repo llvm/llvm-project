@@ -57,7 +57,7 @@ int main() {
   [&]() {
   // LAMBDA: define{{.*}} internal{{.*}} void [[OUTER_LAMBDA]](
   // LAMBDA: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr @{{[^,]+}}, i32 %{{[^,]+}}, i32 1, i64 96, i64 1, ptr [[TASK_ENTRY:@[^ ]+]])
-// LAMBDA: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i{{.+}} 80
+// LAMBDA: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 80
 // LAMBDA: call void @__kmpc_taskloop(ptr @{{.+}}, i32 %{{.+}}, ptr [[RES]], i32 1, ptr %{{.+}}, ptr %{{.+}}, i64 %{{.+}}, i32 1, i32 0, i64 0, ptr null)
 // LAMBDA: ret
 #pragma omp master taskloop private(g, sivar)
@@ -65,10 +65,10 @@ int main() {
     // LAMBDA: define {{.+}} void [[INNER_LAMBDA:@.+]](ptr {{[^,]*}} [[ARG_PTR:%.+]])
     // LAMBDA: store ptr [[ARG_PTR]], ptr [[ARG_PTR_REF:%.+]],
     // LAMBDA: [[ARG_PTR:%.+]] = load ptr, ptr [[ARG_PTR_REF]]
-    // LAMBDA: [[G_PTR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[ARG_PTR]], i{{[0-9]+}} 0
+    // LAMBDA: [[G_PTR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[ARG_PTR]], i64 0
     // LAMBDA: [[G_REF:%.+]] = load ptr, ptr [[G_PTR_REF]]
     // LAMBDA: store double 2.0{{.+}}, ptr [[G_REF]]
-    // LAMBDA: [[SIVAR_PTR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[ARG_PTR]], i{{[0-9]+}} 8
+    // LAMBDA: [[SIVAR_PTR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[ARG_PTR]], i64 8
     // LAMBDA: [[SIVAR_REF:%.+]] = load ptr, ptr [[SIVAR_PTR_REF]]
     // LAMBDA: store i{{[0-9]+}} 3, ptr [[SIVAR_REF]]
 
@@ -94,7 +94,7 @@ int main() {
   ^{
   // BLOCKS: define{{.*}} internal{{.*}} void {{.+}}(ptr
   // BLOCKS: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr @{{[^,]+}}, i32 %{{[^,]+}}, i32 1, i64 96, i64 1, ptr [[TASK_ENTRY:@[^ ]+]])
-  // BLOCKS: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i{{.+}} 80
+  // BLOCKS: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 80
   // BLOCKS: call void @__kmpc_taskloop(ptr @{{.+}}, i32 %{{.+}}, ptr [[RES]], i32 1, ptr %{{.+}}, ptr %{{.+}}, i64 %{{.+}}, i32 1, i32 0, i64 0, ptr null)
   // BLOCKS: ret
 #pragma omp master taskloop private(g, sivar)
@@ -162,27 +162,27 @@ int main() {
 //       };
 // CHECK: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr [[LOC]], i32 [[GTID]], i32 9, i64 120, i64 1, ptr [[TASK_ENTRY:@[^ ]+]])
 
-// CHECK: [[TASK:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i{{[0-9]+}} 0
+// CHECK: [[TASK:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 0
 // Initialize kmp_task_t->privates with default values (no init for simple types, default constructors for classes).
 // Also copy address of private copy to the corresponding shareds reference.
-// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i{{[0-9]+}} 80
+// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 80
 
 // Constructors for s_arr and var.
 // a_arr;
-// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{[0-9]+}} 0
-// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i{{.+}} 0
-// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} 16
+// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 0
+// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i64 16
 // CHECK: call void [[S_DOUBLE_TY_DEF_CONSTR]](ptr {{[^,]*}} [[S_ARR_CUR:%.+]])
-// CHECK: getelementptr inbounds i8, ptr [[S_ARR_CUR]], i{{.+}} 8
+// CHECK: getelementptr inbounds i8, ptr [[S_ARR_CUR]], i64 8
 // CHECK: icmp eq
 // CHECK: br i1
 
 // var;
-// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 16
+// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 16
 // CHECK: call void [[S_DOUBLE_TY_DEF_CONSTR]](ptr {{[^,]*}} [[PRIVATE_VAR_REF:%.+]])
 
 // Provide pointer to destructor function, which will destroy private variables at the end of the task.
-// CHECK: [[DESTRUCTORS_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i{{.+}} 24
+// CHECK: [[DESTRUCTORS_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i64 24
 // CHECK: store ptr [[DESTRUCTORS:@.+]], ptr [[DESTRUCTORS_REF]],
 
 // Start task.
@@ -195,11 +195,11 @@ int main() {
 // CHECK: = call noundef i{{.+}} [[TMAIN_INT:@.+]]()
 
 // No destructors must be called for private copies of s_arr and var.
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 24
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 28
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 24
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 28
 // CHECK: call void [[S_DOUBLE_TY_DESTR:@.+]](ptr
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 24
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 28
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 24
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 28
 // CHECK: ret
 //
 
@@ -263,13 +263,13 @@ int main() {
 // CHECK: ret void
 
 // CHECK: define internal noundef i32 [[DESTRUCTORS]](i32 noundef %0, ptr noalias noundef %1)
-// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES_KMP_TASK:%.+]], i{{[0-9]+}} 80
-// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 0
-// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 16
+// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES_KMP_TASK:%.+]], i64 80
+// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 0
+// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 16
 // CHECK: call void [[S_DOUBLE_TY_DESTR]](ptr {{[^,]*}} [[PRIVATE_VAR_REF]])
-// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i{{.+}} 0
-// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} 16
-// CHECK: [[PRIVATE_S_ARR_ELEM_REF:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} -8
+// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i64 16
+// CHECK: [[PRIVATE_S_ARR_ELEM_REF:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 -8
 // CHECK: call void [[S_DOUBLE_TY_DESTR]](ptr {{[^,]*}} [[PRIVATE_S_ARR_ELEM_REF]])
 // CHECK: icmp eq
 // CHECK: br i1
@@ -292,38 +292,38 @@ int main() {
 //       };
 // CHECK: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr [[LOC]], i32 [[GTID]], i32 9, i64 256, i64 1, ptr [[TASK_ENTRY:@[^ ]+]])
 
-// CHECK: [[TASK:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i{{[0-9]+}} 0
+// CHECK: [[TASK:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 0
 
 // Initialize kmp_task_t->privates with default values (no init for simple types, default constructors for classes).
-// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i{{[0-9]+}} 128
+// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 128
 
 // Constructors for s_arr and var.
 // a_arr;
-// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{[0-9]+}} 12
-// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i{{.+}} 0
-// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} 8
+// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 12
+// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i64 8
 // CHECK: call void [[S_INT_TY_DEF_CONSTR]](ptr {{[^,]*}} [[S_ARR_CUR:%.+]])
-// CHECK: getelementptr inbounds i8, ptr [[S_ARR_CUR]], i{{.+}} 4
+// CHECK: getelementptr inbounds i8, ptr [[S_ARR_CUR]], i64 4
 // CHECK: icmp eq
 // CHECK: br i1
 
 // var;
-// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 20
+// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 20
 // CHECK: call void [[S_INT_TY_DEF_CONSTR]](ptr {{[^,]*}} [[PRIVATE_VAR_REF:%.+]])
 
 // Provide pointer to destructor function, which will destroy private variables at the end of the task.
-// CHECK: [[DESTRUCTORS_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i{{.+}} 24
+// CHECK: [[DESTRUCTORS_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i64 24
 // CHECK: store ptr [[DESTRUCTORS:@.+]], ptr [[DESTRUCTORS_REF]],
 
 // Start task.
 // CHECK: call void @__kmpc_taskloop(ptr [[LOC]], i32 [[GTID]], ptr [[RES]], i32 1, ptr %{{.+}}, ptr %{{.+}}, i64 %{{.+}}, i32 1, i32 0, i64 0, ptr [[TMAIN_DUP:@.+]])
 
 // No destructors must be called for private copies of s_arr and var.
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 12
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 20
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 12
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 20
 // CHECK: call void [[S_INT_TY_DESTR:@.+]](ptr noundef
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 12
-// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 20
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 12
+// CHECK-NOT: getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 20
 // CHECK: ret
 //
 
@@ -384,13 +384,13 @@ int main() {
 // CHECK: ret void
 
 // CHECK: define internal noundef i32 [[DESTRUCTORS]](i32 noundef %0, ptr noalias noundef %1)
-// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES_KMP_TASK:%.+]], i{{[0-9]+}} 128
-// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 12
-// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i{{.+}} 20
+// CHECK: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[RES_KMP_TASK:%.+]], i64 128
+// CHECK: [[PRIVATE_S_ARR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 12
+// CHECK: [[PRIVATE_VAR_REF:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 20
 // CHECK: call void [[S_INT_TY_DESTR]](ptr {{[^,]*}} [[PRIVATE_VAR_REF]])
-// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i{{.+}} 0
-// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} 8
-// CHECK: [[PRIVATE_S_ARR_ELEM_REF:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} -4
+// CHECK: getelementptr inbounds i8, ptr [[PRIVATE_S_ARR_REF]], i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{.+}}, i64 8
+// CHECK: [[PRIVATE_S_ARR_ELEM_REF:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 -4
 // CHECK: call void [[S_INT_TY_DESTR]](ptr {{[^,]*}} [[PRIVATE_S_ARR_ELEM_REF]])
 // CHECK: icmp eq
 // CHECK: br i1
