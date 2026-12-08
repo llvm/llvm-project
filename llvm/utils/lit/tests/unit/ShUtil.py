@@ -39,6 +39,11 @@ class TestShLexer(unittest.TestCase):
         self.assertNotEqual(GlobItem("*.txt"), GlobItem("*.c"))
         self.assertNotEqual(GlobItem("*.txt"), "*.txt")
 
+    def test_errors(self):
+        for bad in ("'unterminated", '"unterminated', "a\\", '"a\\', '"\\'):
+            with self.assertRaises(ValueError):
+                self.lex(bad)
+
 
 class TestShParse(unittest.TestCase):
     def parse(self, str):
@@ -150,6 +155,11 @@ class TestShParse(unittest.TestCase):
                 Pipeline([Command(["b"], [])], False),
             ),
         )
+
+    def test_errors(self):
+        for bad in ("", "| a", "a |", "a >", "a > | b", "a &&"):
+            with self.assertRaises(ValueError):
+                self.parse(bad)
 
 
 if __name__ == "__main__":
