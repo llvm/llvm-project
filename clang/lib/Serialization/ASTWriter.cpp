@@ -4131,10 +4131,9 @@ public:
     assert((Bits & 0xffff) == Bits && "ObjCOrBuiltinID too big for ASTReader.");
     LE.write<uint16_t>(Bits);
     Bits = 0;
-    bool HasMacroDefinition =
-        (MacroOffset != 0) || HasMacroDefInDeps ||
-        (II->hasMacroDefinition() &&
-         II->hasFETokenInfoChangedSinceDeserialization());
+    bool HasMacroDefinition = (MacroOffset != 0) || HasMacroDefInDeps ||
+                              (II->hasMacroDefinition() &&
+                               II->hasFETokenInfoChangedSinceDeserialization());
     Bits = (Bits << 1) | unsigned(HasMacroDefInDeps);
     Bits = (Bits << 1) | unsigned(HasMacroDefinition);
     Bits = (Bits << 1) | unsigned(II->isExtensionToken());
