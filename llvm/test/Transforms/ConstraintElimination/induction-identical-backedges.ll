@@ -19,11 +19,9 @@ define void @identical_backedges_exit_on_eq(i8 %n, i1 %c) {
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i8 [[IV]], [[LAST]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT]], label %[[BODY:.*]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[IV_ULT_N:%.*]] = icmp ult i8 [[IV]], [[N]]
-; CHECK-NEXT:    call void @use(i1 [[IV_ULT_N]])
-; CHECK-NEXT:    [[IV_SLE_LAST:%.*]] = icmp sle i8 [[IV]], [[LAST]]
-; CHECK-NEXT:    call void @use(i1 [[IV_SLE_LAST]])
-; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH_UPDATE]], label %[[LATCH_SKIP]]
 ; CHECK:       [[LATCH_UPDATE]]:
 ; CHECK-NEXT:    br label %[[HEADER]]
@@ -75,14 +73,12 @@ define void @identical_backedges_sadd_with_overflow(i8 %n, i1 %c) {
 ; CHECK-NEXT:    [[LAST:%.*]] = add nsw i8 [[N]], -1
 ; CHECK-NEXT:    br label %[[HEADER:.*]]
 ; CHECK:       [[HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH_SKIP:.*]] ], [ [[IV_NEXT]], %[[LATCH_UPDATE:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[PH]] ], [ [[TMP0:%.*]], %[[LATCH_SKIP:.*]] ], [ [[TMP0]], %[[LATCH_UPDATE:.*]] ]
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i8 [[IV]], [[LAST]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT]], label %[[BODY:.*]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[IV]], i8 1)
-; CHECK-NEXT:    [[IV_NEXT]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    call void @use(i1 [[OV]])
+; CHECK-NEXT:    [[TMP0]] = add nsw i8 [[IV]], 1
+; CHECK-NEXT:    call void @use(i1 false)
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH_UPDATE]], label %[[LATCH_SKIP]]
 ; CHECK:       [[LATCH_UPDATE]]:
 ; CHECK-NEXT:    br label %[[HEADER]]
@@ -195,8 +191,7 @@ define void @identical_backedges_start_bound(i8 %start, i8 %n, i1 %c) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[IV]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[BODY:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[IV_SGE_START:%.*]] = icmp sge i8 [[IV]], [[START]]
-; CHECK-NEXT:    call void @use(i1 [[IV_SGE_START]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[IV_NEXT]] = add nsw i8 [[IV]], 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH_UPDATE]], label %[[LATCH_SKIP]]
 ; CHECK:       [[LATCH_UPDATE]]:
@@ -246,9 +241,8 @@ define void @identical_backedges_switch(i8 %n, i8 %k) {
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i8 [[IV]], [[LAST]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT]], label %[[BODY]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[IV_ULT_N:%.*]] = icmp ult i8 [[IV]], [[N]]
-; CHECK-NEXT:    call void @use(i1 [[IV_ULT_N]])
-; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
 ; CHECK-NEXT:    switch i8 [[K]], label %[[LATCH_OTHER]] [
 ; CHECK-NEXT:      i8 0, label %[[HEADER]]
 ; CHECK-NEXT:      i8 1, label %[[HEADER]]

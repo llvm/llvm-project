@@ -1319,15 +1319,23 @@ static void dumpConstraint(ArrayRef<Entry> C,
 
 /// Splits the induction phi \p PN into the start value, coming from the loop
 /// predecessor \p LoopPred, and the backedge value, coming from inside the
-/// loop. Returns {nullptr, nullptr} if \p PN has other incoming values.
+/// loop. Several backedges must all carry the same value. Returns
+/// {nullptr, nullptr} otherwise.
 static std::pair<Value *, Value *>
 getStartAndBackedgeValue(const PHINode &PN, const BasicBlock *LoopPred) {
   assert(PN.getBasicBlockIndex(LoopPred) >= 0 &&
          "LoopPred must be a predecessor of the phi's block");
-  if (PN.getNumIncomingValues() != 2)
+  Value *Backedge = nullptr;
+  for (auto [BB, V] : zip(PN.blocks(), PN.incoming_values())) {
+    if (BB == LoopPred)
+      continue;
+    if (Backedge && V != Backedge)
+      return {nullptr, nullptr};
+    Backedge = V;
+  }
+  if (!Backedge)
     return {nullptr, nullptr};
-  unsigned StartIdx = PN.getIncomingBlock(0) == LoopPred ? 0 : 1;
-  return {PN.getIncomingValue(StartIdx), PN.getIncomingValue(1 - StartIdx)};
+  return {PN.getIncomingValueForBlock(LoopPred), Backedge};
 }
 
 /// Matches an increment of \p PhiM by a constant offset, captured in \p Off.
@@ -1471,7 +1479,7 @@ void State::addInfoForInductions(BasicBlock &BB) {
       return;
   }
 
-  if (PN->getNumIncomingValues() != 2 || !SE->isSCEVable(PN->getType()))
+  if (!SE->isSCEVable(PN->getType()))
     return;
 
   bool ContinueOnTrue =
@@ -1493,6 +1501,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
     return;
 
   auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
+  if (!StartValue)
+    return;
   DomTreeNode *DTN = DT.getNode(InLoopSucc);
   DomTreeNode *HeaderDTN = DT.getNode(Header);
 
