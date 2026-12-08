@@ -713,6 +713,7 @@ set(files
   __pstl/backends/statpart/reverse.h
   __pstl/backends/statpart/search.h
   __pstl/backends/statpart/search_n.h
+  __pstl/backends/statpart/sort.h
   __pstl/backends/statpart/stable_sort.h
   __pstl/backends/statpart/swap_ranges.h
   __pstl/backends/statpart/transform.h
