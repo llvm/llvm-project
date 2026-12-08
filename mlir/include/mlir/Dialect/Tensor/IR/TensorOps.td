@@ -337,8 +337,6 @@ def Tensor_ExtractOp : Tensor_Op<"extract", [
     specified by the given indices. The result of the op is a value with the
     same type as the elements of the tensor. The arity of indices must match
     the rank of the accessed value. All indices should all be of `index` type.
-    The indices must be in bounds: `0 <= idx < dim_size`. Otherwise, the
-    behavior is undefined.
 
     Example:
 

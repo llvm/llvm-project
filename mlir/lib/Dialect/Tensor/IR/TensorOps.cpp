@@ -1425,8 +1425,9 @@ LogicalResult ExtractOp::verify() {
 }
 
 Speculation::Speculatability ExtractOp::getSpeculatability() {
-  // An out-of-bounds index is undefined behavior, so the op is speculatable
-  // only if all indices are known to be in bounds.
+  // TODO: This is conservative at the moment, pending clarification on the
+  // behavior of the operation for out-of-bounds indices. Until then, the op
+  // is speculatable only if all indices are known to be in bounds.
   auto tensorType = llvm::cast<RankedTensorType>(getTensor().getType());
   for (auto [index, dimSize] :
        llvm::zip_equal(getIndices(), tensorType.getShape())) {
