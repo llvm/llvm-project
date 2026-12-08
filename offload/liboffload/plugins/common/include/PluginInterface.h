@@ -689,17 +689,13 @@ public:
   }
 };
 
-/// Description of an allocation recorded inside of an AllocationRegistryTy
-/// (see AllocationRegistryTy for more details).
+/// Description of an allocation recorded inside of an AllocationRegistryTy.
 struct PluginAllocInfoTy {
-  /// The device the allocation was requested on.
   GenericDeviceTy *Device;
-  /// The kind of the allocation.
   ol_alloc_type_t Kind;
   /// The address the allocation was returned at. [Base, Base + Size) is the
   /// range handed to the user.
   void *Base;
-  /// The size the allocation was requested with.
   size_t Size;
 };
 
@@ -796,7 +792,7 @@ struct PluginContextTy {
                                      ol_alloc_type_t Kind,
                                      GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Look up the live allocation of this context containing \p Ptr, which may
+  /// Look up the allocation containing \p Ptr, which may
   /// point anywhere inside it. Returns NOT_FOUND when there is none.
   llvm::Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) const {
     return AllocsRegistry.find(Ptr);
