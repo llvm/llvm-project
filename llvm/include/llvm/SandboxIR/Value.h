@@ -189,6 +189,7 @@ protected:
   // expose metadata in sandboxir.
   friend class Region;
   friend class ScoreBoard; // Needs access to `Val` for the instruction cost.
+  friend class VecUtils;   // For `Val`.
   friend class ConstantDataArray; // For `Val`
   friend class ConstantDataVector; // For `Val`
 

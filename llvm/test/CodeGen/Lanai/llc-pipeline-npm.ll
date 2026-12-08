@@ -60,6 +60,7 @@
 ; CHECK:     machine-scheduler
 ; CHECK:     greedy<all>
 ; CHECK:     virt-reg-rewriter
+; CHECK:     regalloc-scoring
 ; CHECK:     stack-slot-coloring
 ; CHECK:     machine-cp
 ; CHECK:     machinelicm

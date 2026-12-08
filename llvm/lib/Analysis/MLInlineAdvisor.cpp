@@ -73,8 +73,7 @@ createEmitCModelRunner(LLVMContext &Ctx,
     return nullptr;
 #define MLGO_MODEL(CLASS_NAME, CLI_FLAG)                                       \
   case EmitCModelChoice::CLASS_NAME:                                           \
-    return EmitCModelRunner<CLASS_NAME>::createAndEnsureValid(Ctx,             \
-                                                              InputFeatures);
+    return std::make_unique<EmitCModelRunner<CLASS_NAME>>(Ctx, InputFeatures);
 #include "llvm/Analysis/InlinerModels.def"
   }
   llvm_unreachable("Unknown MLGO model type!");
