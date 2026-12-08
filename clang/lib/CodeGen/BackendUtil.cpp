@@ -653,7 +653,8 @@ static void addSanitizers(const CodeGen::CodeGenCLOptions &CLOpts,
                           const Triple &TargetTriple,
                           const CodeGenOptions &CodeGenOpts,
                           const LangOptions &LangOpts,
-                          const std::string &SanitizeCompilationDir,
+                          const CompilerInstance &CI,
+                          const IntrusiveRefCntPtr<llvm::vfs::FileSystem> &VFS,
                           PassBuilder &PB) {
   auto SanitizersCallback = [&](ModulePassManager &MPM, OptimizationLevel Level,
                                 ThinOrFullLTOPhase) {
@@ -730,7 +731,8 @@ static void addSanitizers(const CodeGen::CodeGenCLOptions &CLOpts,
         Opts.Recover = CodeGenOpts.SanitizeRecover.has(Mask);
         Opts.UseAfterScope = CodeGenOpts.SanitizeAddressUseAfterScope;
         Opts.UseAfterReturn = CodeGenOpts.getSanitizeAddressUseAfterReturn();
-        Opts.CompilationDir = SanitizeCompilationDir;
+        Opts.CompilationDir =
+            getSanitizeCompilationDir(CI, CodeGenOpts, VFS.get());
         MPM.addPass(AddressSanitizerPass(Opts, UseGlobalGC, UseOdrIndicator,
                                          DestructorKind));
       }
@@ -848,8 +850,6 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
       TheModule->getContext().getLibraryOptions();
   const CodeGen::CodeGenCLOptions &CLOpts =
       CodeGen::getCodeGenCLOptions(TheModule->getContext());
-  const std::string SanitizeCompilationDir =
-      getSanitizeCompilationDir(CI, CodeGenOpts, VFS.get());
   std::optional<PGOOptions> PGOOpt;
 
   if (CodeGenOpts.hasProfileIRInstr())
@@ -1094,8 +1094,7 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
 
     if (!IsThinLTOPostLink) {
       // Most sanitizers only run during PreLink stage.
-      addSanitizers(CLOpts, TargetTriple, CodeGenOpts, LangOpts,
-                    SanitizeCompilationDir, PB);
+      addSanitizers(CLOpts, TargetTriple, CodeGenOpts, LangOpts, CI, VFS, PB);
       addKCFIPass(TargetTriple, LangOpts, PB);
       addLowerAllowCheckPass(LibraryOptions, CodeGenOpts, LangOpts, PB);
 
