@@ -468,6 +468,45 @@ inline DeviceSetsVec groupedCompatibleDevices() {
   return Res;
 }
 
+// A device out of a set of devices: its handle, its position in the set and
+// its product name.
+struct DeviceDesc {
+  ol_device_handle_t Handle;
+  size_t Index;
+  std::string Name;
+
+  // For test messages, e.g. `#1 (Intel(R) Arc(TM) B580 Graphics)`.
+  std::string str() const {
+    return "#" + std::to_string(Index) + " (" + Name + ")";
+  }
+};
+
+inline std::string getDeviceProductName(ol_device_handle_t Device) {
+  size_t Size = 0;
+  if (olGetDeviceInfoSize(Device, OL_DEVICE_INFO_PRODUCT_NAME, &Size))
+    return "unknown";
+  std::vector<char> Name(Size + 1, '\0');
+  if (olGetDeviceInfo(Device, OL_DEVICE_INFO_PRODUCT_NAME, Size, Name.data()))
+    return "unknown";
+  return Name.data();
+}
+
+// Every ordered pair of two different devices out of the given ones.
+// Two devices A and B yield both (A, B) and (B, A).
+inline std::vector<std::pair<DeviceDesc, DeviceDesc>>
+allDistinctPairs(const std::vector<ol_device_handle_t> &Devices) {
+  std::vector<DeviceDesc> Descs;
+  for (size_t I = 0; I < Devices.size(); ++I)
+    Descs.push_back({Devices[I], I, getDeviceProductName(Devices[I])});
+
+  std::vector<std::pair<DeviceDesc, DeviceDesc>> Res;
+  for (const auto &A : Descs)
+    for (const auto &B : Descs)
+      if (A.Index != B.Index)
+        Res.push_back({A, B});
+  return Res;
+}
+
 inline std::string getDevicesName(const DevicesVec &Devices) {
   std::string Name;
   for (const auto &Device : Devices) {
