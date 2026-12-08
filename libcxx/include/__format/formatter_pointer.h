@@ -68,14 +68,18 @@ struct formatter<nullptr_t, _CharT> : public __formatter_pointer<_CharT> {
 template <__fmt_char_type _CharT>
 struct formatter<void*, _CharT> : public __formatter_pointer<_CharT> {
   template <class _FormatContext>
-  typename _FormatContext::iterator format(void* __ptr, _FormatContext& __ctx) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 typename _FormatContext::iterator format(void* __ptr, _FormatContext& __ctx) const {
+    if (__libcpp_is_constant_evaluated() && __ptr == nullptr)
+      return __formatter_pointer<_CharT>::__format(0, __ctx);
     return __formatter_pointer<_CharT>::__format(reinterpret_cast<uintptr_t>(__ptr), __ctx);
   }
 };
 template <__fmt_char_type _CharT>
 struct formatter<const void*, _CharT> : public __formatter_pointer<_CharT> {
   template <class _FormatContext>
-  typename _FormatContext::iterator format(const void* __ptr, _FormatContext& __ctx) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 typename _FormatContext::iterator format(const void* __ptr, _FormatContext& __ctx) const {
+    if (__libcpp_is_constant_evaluated() && __ptr == nullptr)
+      return __formatter_pointer<_CharT>::__format(0, __ctx);
     return __formatter_pointer<_CharT>::__format(reinterpret_cast<uintptr_t>(__ptr), __ctx);
   }
 };
