@@ -3146,7 +3146,7 @@ bool CombinerHelper::matchHoistLogicOpWithSameOpcodeHands(
   Register Y = RightHandInst->getOperand(1).getReg();
   LLT XTy = MRI.getType(X);
   LLT YTy = MRI.getType(Y);
-  if (!XTy.isValid() || XTy != YTy)
+  if (XTy != YTy || XTy.isFloatOrFloatVector())
     return false;
 
   // Optional extra source register.
