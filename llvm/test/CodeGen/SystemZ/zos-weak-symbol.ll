@@ -1,5 +1,5 @@
 ; RUN: llc -mtriple s390x-zos -filetype=obj < %s | obj2yaml | \
-;          FileCheck --check-prefix=YAML %s
+; RUN:   FileCheck --check-prefix=YAML %s
 ; RUN: llc -mtriple s390x-zos < %s | FileCheck --check-prefix=ASM %s
 
 @vtable = weak_odr constant { [13 x ptr] } zeroinitializer
