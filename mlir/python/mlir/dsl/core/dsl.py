@@ -18,7 +18,7 @@ from functools import wraps
 from typing import Any, ClassVar
 
 from ... import ir
-from .common import DSLRuntimeError, DSLUserCodeError, active_dsl, in_trace
+from .common import DSLRuntimeError, DSLUserCodeError, activate_dsl, in_trace
 from .diagnostics import DiagId
 from .plugin import DecoratorPlugin, PluginSet
 
@@ -50,22 +50,23 @@ class BaseDSL:
     _name_mangling_prefix: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Install the decorators of the ``plugins`` record of this class.
+        """Install the decorators of the ``PluginSet`` of this class.
 
-        A subclass without its own record inherits its parent's. A record on a
-        subclass lists every decorator of its parents; to add one:
-        ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
+        A subclass without its own ``PluginSet`` inherits its parent's. A
+        ``PluginSet`` on a subclass lists every decorator of its parents; to
+        add one: ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
+        A plugin of the same ``decorator_name`` overrides the parent's.
         """
         super().__init_subclass__(**kwargs)
-        record = cls.plugins
-        if not isinstance(record, PluginSet):
+        plugins = cls.plugins
+        if not isinstance(plugins, PluginSet):
             raise DSLRuntimeError(
                 f"`{cls.__name__}.plugins` must be a `PluginSet`, not a "
-                f"`{type(record).__name__}`: write "
-                "`plugins = PluginSet(decorators=[func.Jit()])`"
+                f"`{type(plugins).__name__}`: write "
+                "`plugins = PluginSet(decorators=[...])`"
             )
         cls._check_inherited_decorators()
-        for plugin in record.decorators:
+        for plugin in plugins.decorators:
             name = plugin.decorator_name
             if hasattr(BaseDSL, name) or name == "_dsl":
                 raise DSLRuntimeError(
@@ -78,9 +79,10 @@ class BaseDSL:
 
     @classmethod
     def _check_inherited_decorators(cls) -> None:
-        """Reject a ``plugins`` record that drops a decorator of a parent."""
-        for parent in cls.__mro__[1:]:
-            inherited = parent.__dict__.get("plugins")
+        """Reject a ``PluginSet`` that drops a decorator of a base class; a
+        base holds the decorators of its own bases."""
+        for parent in cls.__bases__:
+            inherited = getattr(parent, "plugins", None)
             if not isinstance(inherited, PluginSet):
                 continue
             for plugin in inherited.decorators:
@@ -354,7 +356,7 @@ class BaseDSL:
                 detail="the host entry accepts only compile-time Python arguments",
             )
         function_name = self.mangle_name(func.__name__, bound)
-        with active_dsl(self), ir.Context() as ctx:
+        with activate_dsl(self), ir.Context() as ctx:
             ctx.enable_multithreading(False)
             with self.get_ir_location(func._decorator_location):
                 module = self.generate_original_ir(

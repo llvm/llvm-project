@@ -129,7 +129,7 @@ expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()])
 # CHECK-NEXT: EXTRA_ARGUMENT DSLUserCodeError: hello: too many positional arguments
 # CHECK-NEXT: RESULT DSLUserCodeError: A traced function must return None, got a `object` from the body
 # CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the declared return type `int`
-# CHECK-NEXT: DUPLICATE DSLRuntimeError: a record has more than one @jit decorator
+# CHECK-NEXT: DUPLICATE DSLRuntimeError: a `PluginSet` has more than one @jit decorator
 
 # A missing template field prints as the field name.
 print("MISSING_FIELD:", DSLUserCodeError(DiagId.CALL_ARGUMENTS, function_name="f"))

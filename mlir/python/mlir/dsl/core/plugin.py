@@ -104,7 +104,9 @@ class PluginSet:
                     f"identifier, not {kind!r}"
                 )
             if kind in seen_decorator_names:
-                raise DSLRuntimeError(f"a record has more than one @{kind} decorator")
+                raise DSLRuntimeError(
+                    f"a `PluginSet` has more than one @{kind} decorator"
+                )
             seen_decorator_names.add(kind)
         object.__setattr__(self, "decorators", plugins)
 

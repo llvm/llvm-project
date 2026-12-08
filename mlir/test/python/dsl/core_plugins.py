@@ -3,7 +3,7 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""The plugin record of a DSL class and the decorators it installs."""
+"""The `PluginSet` of a DSL class and the decorators it installs."""
 
 import inspect
 
@@ -167,13 +167,13 @@ def decorators(cls):
     return f"{cls.__name__}: {' '.join(names)}"
 
 
-# A record cannot drop a decorator of a parent.
+# A `PluginSet` cannot drop a decorator of a parent.
 def dropped():
     class DropDSL(ParentDSL):
         plugins = PluginSet(decorators=[Kernel()])
 
 
-# Without a record the first parent's is used, and it drops `kernel`.
+# Without its own `PluginSet` the first parent's is used, and it drops `kernel`.
 def first_parent():
     class FirstParentDSL(ParentDSL, KernelDSL):
         pass
@@ -208,7 +208,31 @@ print("OWN", OwnDSL.jit(None), OwnAddDSL.jit(None), hasattr(OwnAddDSL, "kernel")
 # CHECK: OWN own own True
 
 
-# A hand-written decorator needs its plugin in the record.
+# A plugin of the same `decorator_name` overrides the parent's, which keeps
+# its own.
+class Override(func.Jit):
+    def call(self, dsl, fn, *args, **kwargs):
+        return f"override in {type(dsl).__name__}"
+
+
+class OverrideDSL(ParentDSL):
+    plugins = PluginSet(decorators=[Override()])
+
+
+print("OVERRIDE", OverrideDSL.jit(lambda: None)(), ParentDSL.jit(lambda: None)())
+# CHECK: OVERRIDE override in OverrideDSL None
+
+
+def not_a_plugin_set():
+    class ListDSL(BaseDSL):
+        plugins = [func.Jit()]
+
+
+expect_error("NOT_A_SET", not_a_plugin_set)
+# CHECK: NOT_A_SET DSLRuntimeError: `ListDSL.plugins` must be a `PluginSet`, not a `list`: write `plugins = PluginSet(decorators=[...])`
+
+
+# A hand-written decorator needs its plugin in the `PluginSet`.
 class HandWrittenDSL(BaseDSL):
     @classmethod
     def custom(cls, fn):
