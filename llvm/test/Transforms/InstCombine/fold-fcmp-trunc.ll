@@ -717,7 +717,6 @@ define i1 @fcmp_trunc_mn_ppc_fp128(ppc_fp128 %0) {
   ret i1 %result
 }
 
-
 ; float and bfloat have the same maximum exponent, so the midpoint must be
 ; computed without adding the two bfloat values.
 define i1 @fcmp_trunc_bf16_ogt_large(float %0) {
