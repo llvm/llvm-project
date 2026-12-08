@@ -103,9 +103,8 @@ LIBC_INLINE void loop_and_tail_pipelined_backward_aarch64(Ptr dst, CPtr src,
   generic::store<generic_v256>(dst + 32, head_b);
 }
 
-// Alignment helpers for inline_memmove_follow_up_aarch64. Encoding static vs.
-// size-threshold alignment in the type avoids a runtime check when the aligned
-// pointer is fixed at compile time.
+// Encoding static vs. dynamic alignment in the type avoids a runtime
+// check when the aligned pointer is fixed at compile time.
 template <typename T, Arg ALIGN_ARG> struct StaticAlign {
   static LIBC_INLINE void forward(Ptr &dst, CPtr &src, size_t &count) {
     generic::Memmove<T>::template align_forward<ALIGN_ARG>(dst, src, count);
