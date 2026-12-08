@@ -132,7 +132,7 @@ public:
       {{CDM::CLibraryMaybeHardened, {"memset"}, 3},
        &CStringChecker::evalMemset},
       {{CDM::CLibrary, {"explicit_memset"}, 3}, &CStringChecker::evalMemset},
-      // FIXME: C23 introduces 'memset_explicit', maybe also model that
+      {{CDM::CLibrary, {"memset_explicit"}, 3}, &CStringChecker::evalMemset},
       {{CDM::CLibraryMaybeHardened, {"strcpy"}, 2},
        &CStringChecker::evalStrcpy},
       {{CDM::CLibraryMaybeHardened, {"strncpy"}, 3},
@@ -831,7 +831,7 @@ void CStringChecker::emitOverlapBug(CheckerContext &C, ProgramStateRef state,
                                     const Stmt *Second) const {
   assert(BufferOverlap.isEnabled() &&
          "Can't emit from a checker that is not enabled!");
-  ExplodedNode *N = C.generateErrorNode(state);
+  ExplodedNode *N = C.addSink(state);
   if (!N)
     return;
 
@@ -848,7 +848,7 @@ void CStringChecker::emitNullArgBug(CheckerContext &C, ProgramStateRef State,
                                     const Stmt *S, StringRef WarningMsg) const {
   assert(NullArg.isEnabled() &&
          "Can't emit from a checker that is not enabled!");
-  if (ExplodedNode *N = C.generateErrorNode(State)) {
+  if (ExplodedNode *N = C.addSink(State)) {
     auto Report =
         std::make_unique<PathSensitiveBugReport>(NullArg, WarningMsg, N);
     Report->addRange(S->getSourceRange());
@@ -864,7 +864,7 @@ void CStringChecker::emitUninitializedReadBug(CheckerContext &C,
                                               StringRef Msg) const {
   assert(UninitializedRead.isEnabled() &&
          "Can't emit from a checker that is not enabled!");
-  if (ExplodedNode *N = C.generateErrorNode(State)) {
+  if (ExplodedNode *N = C.addSink(State)) {
     auto Report =
         std::make_unique<PathSensitiveBugReport>(UninitializedRead, Msg, N);
     Report->addNote("Other elements might also be undefined",
@@ -881,7 +881,7 @@ void CStringChecker::emitOutOfBoundsBug(CheckerContext &C,
                                         StringRef WarningMsg) const {
   assert(OutOfBounds.isEnabled() &&
          "Can't emit from a checker that is not enabled!");
-  if (ExplodedNode *N = C.generateErrorNode(State)) {
+  if (ExplodedNode *N = C.addSink(State)) {
     // FIXME: It would be nice to eventually make this diagnostic more clear,
     // e.g., by referencing the original declaration or by saying *why* this
     // reference is outside the range.
@@ -2938,6 +2938,11 @@ void CStringChecker::evalMemset(CheckerContext &C,
   SVal SizeVal = C.getSVal(Size.Expression);
   QualType SizeTy = Size.Expression->getType();
 
+  // Avoid assertion failure in the corner case when we see a function named
+  // 'memset' with a nonstandard declaration.
+  if (!SizeTy->isUnsignedIntegerType() || !Size.Expression->isPRValue())
+    return;
+
   ProgramStateRef ZeroSize, NonZeroSize;
   std::tie(ZeroSize, NonZeroSize) = assumeZero(C, State, SizeVal, SizeTy);
 
@@ -3186,7 +3191,7 @@ ProgramStateRef CStringChecker::checkRegionChanges(
   // Then loop over the entries in the current state.
   for (const MemRegion *MR : llvm::make_first_range(Entries)) {
     // Is this entry for a super-region of a changed region?
-    if (SuperRegions.count(MR)) {
+    if (SuperRegions.contains(MR)) {
       Entries = F.remove(Entries, MR);
       continue;
     }
@@ -3195,7 +3200,7 @@ ProgramStateRef CStringChecker::checkRegionChanges(
     const MemRegion *Super = MR;
     while (const SubRegion *SR = dyn_cast<SubRegion>(Super)) {
       Super = SR->getSuperRegion();
-      if (Invalidated.count(Super)) {
+      if (Invalidated.contains(Super)) {
         Entries = F.remove(Entries, MR);
         break;
       }

@@ -19,6 +19,7 @@
 
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Intrinsics.h"
@@ -26,6 +27,8 @@
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
+enum class FPOp;
+
 namespace nvvm {
 
 // Reduction Ops supported with TMA Copy from Shared
@@ -208,6 +211,12 @@ enum class TensormapFillMode : uint8_t {
   OOB_NAN_FILL = 1,
 };
 
+enum class TensormapAllocClass : uint8_t {
+  SMALL = 0,
+  LARGE = 1,
+  SAME = 2,
+};
+
 // In-memory layout of an mbarrier object, as selected by the layout operand of
 // the llvm.nvvm.mbarrier.init and llvm.nvvm.mbarrier.check_layout intrinsics.
 enum class MBarrierLayout : uint8_t {
@@ -215,9 +224,57 @@ enum class MBarrierLayout : uint8_t {
   V1 = 1,
 };
 
+enum class CompareAndSetOp : uint8_t {
+  First = 0,
+  UEQ = First,
+  UNE = 1,
+  UGT = 2,
+  UGE = 3,
+  ULT = 4,
+  ULE = 5,
+  SEQ = 6,
+  SNE = 7,
+  SGT = 8,
+  SGE = 9,
+  SLT = 10,
+  SLE = 11,
+  Last = SLE,
+};
+
+inline StringRef getCompareAndSetOpName(CompareAndSetOp Op) {
+  switch (Op) {
+  case CompareAndSetOp::UEQ:
+    return "ueq";
+  case CompareAndSetOp::UNE:
+    return "une";
+  case CompareAndSetOp::UGT:
+    return "ugt";
+  case CompareAndSetOp::UGE:
+    return "uge";
+  case CompareAndSetOp::ULT:
+    return "ult";
+  case CompareAndSetOp::ULE:
+    return "ule";
+  case CompareAndSetOp::SEQ:
+    return "seq";
+  case CompareAndSetOp::SNE:
+    return "sne";
+  case CompareAndSetOp::SGT:
+    return "sgt";
+  case CompareAndSetOp::SGE:
+    return "sge";
+  case CompareAndSetOp::SLT:
+    return "slt";
+  case CompareAndSetOp::SLE:
+    return "sle";
+  }
+  llvm_unreachable("invalid compare and set operator");
+}
 LLVM_ABI void printTcgen05MMAKind(raw_ostream &OS, const Constant *ImmArgVal);
 
 LLVM_ABI void printMBarrierLayout(raw_ostream &OS, const Constant *ImmArgVal);
+
+LLVM_ABI void printCompareAndSetOp(raw_ostream &OS, const Constant *ImmArgVal);
 
 LLVM_ABI void printEvictPolicyType(raw_ostream &OS, const Constant *ImmArgVal);
 
@@ -244,6 +301,8 @@ LLVM_ABI void printTensormapSwizzleAtomicity(raw_ostream &OS,
                                              const Constant *ImmArgVal);
 LLVM_ABI void printTensormapFillMode(raw_ostream &OS,
                                      const Constant *ImmArgVal);
+LLVM_ABI void printTensormapAllocClass(raw_ostream &OS,
+                                       const Constant *ImmArgVal);
 LLVM_ABI void printFPRoundingMode(raw_ostream &OS, const Constant *ImmArgVal);
 
 inline bool FPToIntegerIntrinsicShouldFTZ(Intrinsic::ID IntrinsicID) {
@@ -677,6 +736,12 @@ inline DenormalMode GetNVVMDenormMode(bool ShouldFTZ) {
   return DenormalMode::getIEEE();
 }
 
+/// Fold using the intrinsic's FTZ mode. Leave NaN results for f32 and smaller
+/// types unfolded so the target selects their NaN encoding.
+LLVM_ABI ConstantFP *
+tryFoldNVVMFPConst(Type *Ty, FPOp Op, ArrayRef<APFloat> Args, bool IsFTZ,
+                   RoundingMode RM = RoundingMode::NearestTiesToEven);
+
 inline APFloat::roundingMode GetRoundingModeFromImmArg(const Value *ImmArgVal) {
   return static_cast<APFloat::roundingMode>(
       cast<ConstantInt>(ImmArgVal)->getSExtValue());
@@ -697,47 +762,76 @@ inline StringRef GetRoundingModeName(APFloat::roundingMode RM) {
   }
 }
 
-inline bool FMulShouldFTZ(Intrinsic::ID IntrinsicID) {
+inline bool FPArithShouldFTZ(Intrinsic::ID IntrinsicID) {
   switch (IntrinsicID) {
-  case Intrinsic::nvvm_mul_rm_ftz_f:
-  case Intrinsic::nvvm_mul_rn_ftz_f:
-  case Intrinsic::nvvm_mul_rp_ftz_f:
-  case Intrinsic::nvvm_mul_rz_ftz_f:
+  case Intrinsic::nvvm_fadd_ftz:
+  case Intrinsic::nvvm_fadd_ftz_sat:
+  case Intrinsic::nvvm_fma_ftz:
+  case Intrinsic::nvvm_fma_ftz_sat:
+  case Intrinsic::nvvm_fma_ftz_relu:
+  case Intrinsic::nvvm_fmul_ftz:
+  case Intrinsic::nvvm_fmul_ftz_sat:
     return true;
 
-  case Intrinsic::nvvm_mul_rm_f:
-  case Intrinsic::nvvm_mul_rn_f:
-  case Intrinsic::nvvm_mul_rp_f:
-  case Intrinsic::nvvm_mul_rz_f:
-  case Intrinsic::nvvm_mul_rm_d:
-  case Intrinsic::nvvm_mul_rn_d:
-  case Intrinsic::nvvm_mul_rp_d:
-  case Intrinsic::nvvm_mul_rz_d:
+  case Intrinsic::nvvm_fadd:
+  case Intrinsic::nvvm_fadd_sat:
+  case Intrinsic::nvvm_fma:
+  case Intrinsic::nvvm_fma_sat:
+  case Intrinsic::nvvm_fma_relu:
+  case Intrinsic::nvvm_fmul:
+  case Intrinsic::nvvm_fmul_sat:
     return false;
   }
-  llvm_unreachable("Checking FTZ flag for invalid NVVM mul intrinsic");
+  llvm_unreachable(
+      "Checking FTZ flag for invalid NVVM fadd/fmul/fma intrinsic");
 }
 
-inline APFloat::roundingMode GetFMulRoundingMode(Intrinsic::ID IntrinsicID) {
+inline bool FPArithIsSaturating(Intrinsic::ID IntrinsicID) {
   switch (IntrinsicID) {
-  case Intrinsic::nvvm_mul_rm_f:
-  case Intrinsic::nvvm_mul_rm_d:
-  case Intrinsic::nvvm_mul_rm_ftz_f:
-    return APFloat::rmTowardNegative;
-  case Intrinsic::nvvm_mul_rn_f:
-  case Intrinsic::nvvm_mul_rn_d:
-  case Intrinsic::nvvm_mul_rn_ftz_f:
-    return APFloat::rmNearestTiesToEven;
-  case Intrinsic::nvvm_mul_rp_f:
-  case Intrinsic::nvvm_mul_rp_d:
-  case Intrinsic::nvvm_mul_rp_ftz_f:
-    return APFloat::rmTowardPositive;
-  case Intrinsic::nvvm_mul_rz_f:
-  case Intrinsic::nvvm_mul_rz_d:
-  case Intrinsic::nvvm_mul_rz_ftz_f:
-    return APFloat::rmTowardZero;
+  case Intrinsic::nvvm_fadd_sat:
+  case Intrinsic::nvvm_fadd_ftz_sat:
+  case Intrinsic::nvvm_fma_sat:
+  case Intrinsic::nvvm_fma_ftz_sat:
+  case Intrinsic::nvvm_fmul_sat:
+  case Intrinsic::nvvm_fmul_ftz_sat:
+    return true;
+
+  case Intrinsic::nvvm_fadd:
+  case Intrinsic::nvvm_fadd_ftz:
+  case Intrinsic::nvvm_fma:
+  case Intrinsic::nvvm_fma_ftz:
+  case Intrinsic::nvvm_fma_relu:
+  case Intrinsic::nvvm_fma_ftz_relu:
+  case Intrinsic::nvvm_fmul:
+  case Intrinsic::nvvm_fmul_ftz:
+    return false;
   }
-  llvm_unreachable("Invalid FP instrinsic rounding mode for NVVM mul");
+  llvm_unreachable(
+      "Checking sat flag for invalid NVVM fadd/fmul/fma intrinsic");
+}
+
+inline bool FPArithIsRelu(Intrinsic::ID IntrinsicID) {
+  switch (IntrinsicID) {
+  case Intrinsic::nvvm_fma_relu:
+  case Intrinsic::nvvm_fma_ftz_relu:
+    return true;
+
+  case Intrinsic::nvvm_fadd:
+  case Intrinsic::nvvm_fadd_ftz:
+  case Intrinsic::nvvm_fadd_sat:
+  case Intrinsic::nvvm_fadd_ftz_sat:
+  case Intrinsic::nvvm_fma:
+  case Intrinsic::nvvm_fma_ftz:
+  case Intrinsic::nvvm_fma_sat:
+  case Intrinsic::nvvm_fma_ftz_sat:
+  case Intrinsic::nvvm_fmul:
+  case Intrinsic::nvvm_fmul_ftz:
+  case Intrinsic::nvvm_fmul_sat:
+  case Intrinsic::nvvm_fmul_ftz_sat:
+    return false;
+  }
+  llvm_unreachable(
+      "Checking relu flag for invalid NVVM fadd/fmul/fma intrinsic");
 }
 
 inline bool FDivShouldFTZ(Intrinsic::ID IntrinsicID) {
@@ -781,49 +875,6 @@ inline APFloat::roundingMode GetFDivRoundingMode(Intrinsic::ID IntrinsicID) {
     return APFloat::rmTowardZero;
   }
   llvm_unreachable("Invalid FP instrinsic rounding mode for NVVM div");
-}
-
-inline bool FMAShouldFTZ(Intrinsic::ID IntrinsicID) {
-  switch (IntrinsicID) {
-  case Intrinsic::nvvm_fma_rm_ftz_f:
-  case Intrinsic::nvvm_fma_rn_ftz_f:
-  case Intrinsic::nvvm_fma_rp_ftz_f:
-  case Intrinsic::nvvm_fma_rz_ftz_f:
-    return true;
-
-  case Intrinsic::nvvm_fma_rm_f:
-  case Intrinsic::nvvm_fma_rn_f:
-  case Intrinsic::nvvm_fma_rp_f:
-  case Intrinsic::nvvm_fma_rz_f:
-  case Intrinsic::nvvm_fma_rm_d:
-  case Intrinsic::nvvm_fma_rn_d:
-  case Intrinsic::nvvm_fma_rp_d:
-  case Intrinsic::nvvm_fma_rz_d:
-    return false;
-  }
-  llvm_unreachable("Checking FTZ flag for invalid NVVM fma intrinsic");
-}
-
-inline APFloat::roundingMode GetFMARoundingMode(Intrinsic::ID IntrinsicID) {
-  switch (IntrinsicID) {
-  case Intrinsic::nvvm_fma_rm_f:
-  case Intrinsic::nvvm_fma_rm_d:
-  case Intrinsic::nvvm_fma_rm_ftz_f:
-    return APFloat::rmTowardNegative;
-  case Intrinsic::nvvm_fma_rn_f:
-  case Intrinsic::nvvm_fma_rn_d:
-  case Intrinsic::nvvm_fma_rn_ftz_f:
-    return APFloat::rmNearestTiesToEven;
-  case Intrinsic::nvvm_fma_rp_f:
-  case Intrinsic::nvvm_fma_rp_d:
-  case Intrinsic::nvvm_fma_rp_ftz_f:
-    return APFloat::rmTowardPositive;
-  case Intrinsic::nvvm_fma_rz_f:
-  case Intrinsic::nvvm_fma_rz_d:
-  case Intrinsic::nvvm_fma_rz_ftz_f:
-    return APFloat::rmTowardZero;
-  }
-  llvm_unreachable("Invalid FP instrinsic rounding mode for NVVM fma");
 }
 
 } // namespace nvvm

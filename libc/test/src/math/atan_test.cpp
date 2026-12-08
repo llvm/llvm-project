@@ -7,16 +7,40 @@
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/macros/optimization.h"
 #include "src/math/atan.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 #include "utils/MPFRWrapper/MPFRUtils.h"
+
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#define TINY_TOLERANCE 1
+#else
+#define TINY_TOLERANCE 0
+#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 using LlvmLibcAtanTest = LIBC_NAMESPACE::testing::FPTest<double>;
 
 namespace mpfr = LIBC_NAMESPACE::testing::mpfr;
 
 using LIBC_NAMESPACE::testing::tlog;
+
+TEST_F(LlvmLibcAtanTest, TinyInputs) {
+  constexpr double INPUTS[] = {
+      0x0.0000000000001p-1022, 0x0.0000000000003p-1022,
+      0x0.fffffffffffffp-1022, 0x1.0p-1022,
+      0x1.0000000000001p-1022, 0x1.8000000000001p-1021,
+      0x1.fe48bdeead11fp-1017, 0x1.fffffffffffffp-969,
+  };
+  for (double x : INPUTS) {
+    EXPECT_MPFR_MATCH_ALL_ROUNDING(mpfr::Operation::Atan, x,
+                                   LIBC_NAMESPACE::atan(x),
+                                   TINY_TOLERANCE + 0.5);
+    EXPECT_MPFR_MATCH_ALL_ROUNDING(mpfr::Operation::Atan, -x,
+                                   LIBC_NAMESPACE::atan(-x),
+                                   TINY_TOLERANCE + 0.5);
+  }
+}
 
 TEST_F(LlvmLibcAtanTest, InDoubleRange) {
   constexpr uint64_t COUNT = 1'231;
@@ -32,7 +56,7 @@ TEST_F(LlvmLibcAtanTest, InDoubleRange) {
     uint64_t fails = 0;
     uint64_t count = 0;
     uint64_t cc = 0;
-    double mx, mr = 0.0;
+    double mx = 0.0, mr = 0.0;
     double tol = 0.5;
 
     for (uint64_t i = 0, v = START; i <= COUNT; ++i, v += STEP) {

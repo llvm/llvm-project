@@ -43,15 +43,16 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasAVX = Subtarget.hasAVX();
   bool HasAVX2 = Subtarget.hasAVX2();
   bool HasAVX512 = Subtarget.hasAVX512();
-  bool HasVLX = Subtarget.hasVLX();
   bool HasDQI = Subtarget.hasAVX512() && Subtarget.hasDQI();
   bool HasBWI = Subtarget.hasAVX512() && Subtarget.hasBWI();
   bool UseX87 = !Subtarget.useSoftFloat() && Subtarget.hasX87();
   bool HasPOPCNT = Subtarget.hasPOPCNT();
   bool HasLZCNT = Subtarget.hasLZCNT();
   bool HasBMI = Subtarget.hasBMI();
+  bool HasVPOPCNTDQ = Subtarget.hasVPOPCNTDQ();
+  bool HasBITALG = Subtarget.hasBITALG();
 
-  const LLT p0 = LLT::pointer(0, TM.getPointerSizeInBits(0));
+  const LLT p0 = LLT::pointer(0, Subtarget.isTarget64BitLP64() ? 64 : 32);
   const LLT s1 = LLT::scalar(1);
   const LLT s8 = LLT::scalar(8);
   const LLT s16 = LLT::scalar(16);
@@ -219,12 +220,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .legalFor(HasSSE41, {v4s32})
       .legalFor(HasAVX2, {v16s16, v8s32})
       .legalFor(HasAVX512, {v16s32})
-      .legalFor(HasDQI, {v8s64})
-      .legalFor(HasDQI && HasVLX, {v2s64, v4s64})
+      .legalFor(HasDQI, {v2s64, v4s64, v8s64})
       .legalFor(HasBWI, {v32s16})
       .clampMinNumElements(0, s16, 8)
       .clampMinNumElements(0, s32, 4)
-      .clampMinNumElements(0, s64, HasVLX ? 2 : 8)
+      .clampMinNumElements(0, s64, 2)
       .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
       .clampMaxNumElements(0, s32, HasAVX512 ? 16 : (HasAVX2 ? 8 : 4))
       .clampMaxNumElements(0, s64, 8)
@@ -286,9 +286,27 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .clampScalar(0, s32, sMaxScalar);
 
   // popcount
+  // Vector forms are only legal when a VPOPCNT instruction is available.
+  // 128-bit and 256-bit forms only need the instruction feature itself: for
+  // subtargets without VLX, the avx512_unary_lowering patterns in
+  // X86InstrAVX512.td widen them to the 512-bit instruction. Other vector
+  // queries intentionally match no rule here and are reported as unsupported
+  // rather than falling through to the scalar-only rules below.
   getActionDefinitionsBuilder(G_CTPOP)
       .legalFor(HasPOPCNT, {{s16, s16}, {s32, s32}})
       .legalFor(HasPOPCNT && Is64Bit, {{s64, s64}})
+      .legalFor(HasVPOPCNTDQ, {{v4s32, v4s32},
+                               {v8s32, v8s32},
+                               {v16s32, v16s32},
+                               {v2s64, v2s64},
+                               {v4s64, v4s64},
+                               {v8s64, v8s64}})
+      .legalFor(HasBITALG, {{v16s8, v16s8},
+                            {v32s8, v32s8},
+                            {v64s8, v64s8},
+                            {v8s16, v8s16},
+                            {v16s16, v16s16},
+                            {v32s16, v32s16}})
       .widenScalarToNextPow2(1, /*Min=*/16)
       .clampScalar(1, s16, sMaxScalar)
       .scalarSameSizeAs(0, 1);

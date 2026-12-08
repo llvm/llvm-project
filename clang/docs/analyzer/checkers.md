@@ -197,7 +197,7 @@ void test() {
 Null pointer dereferences of pointers with address spaces are not always defined
 as error. Specifically on x86/x86-64 target if the pointer address space is
 256 (x86 GS Segment), 257 (x86 FS Segment), or 258 (x86 SS Segment), a null
-dereference is not defined as error. See [X86/X86-64 Language Extensions](https://clang.llvm.org/docs/LanguageExtensions.html#memory-references-to-specified-segments)
+dereference is not defined as error. See [X86/X86-64 Language Extensions](../LanguageExtensions.md#memory-references-to-specified-segments)
 for reference.
 
 If the analyzer option `suppress-dereferences-from-any-address-space` is set
@@ -324,6 +324,62 @@ void taintedVerfieidVLA(void) {
   if (x<1)
     return;
   int vla[x]; // no-warning. The analyzer can prove that x must be positive.
+}
+```
+
+(core-stackuseafterscope)=
+
+#### core.StackUseAfterScope (C, C++)
+
+Check for dereferences of pointers that refer to an object whose
+lifetime has already ended. Such a pointer is dangling. The checker
+reports it when it is dereferenced and when it is passed to a function.
+A return statement that does not dereference the pointer does not lead to a report.
+Such a case is reported by the {ref}`core-stackaddressescape` checker.
+
+Each object is reported at most once on an execution path. If the same dangling
+pointer is used several times then only the first use is reported. Setting the pointer
+to null when the object goes out of scope avoids the dangling pointer and suppresses
+the report.
+
+```cpp
+void test_deref() {
+  int *ptr = 0;
+  {
+    int num = 5;
+    ptr = &num;
+  } // note: 'num' is destroyed here
+  *ptr = 6; // warn: use of 'num' after its lifetime ended
+}
+
+void test_in_scope() {
+  int num = 5;
+  int *ptr = &num;
+  {
+    *ptr = 6; // no warning, 'num' is still in scope
+  }
+}
+```
+
+**Limitations**
+
+If the analyzer cannot analyze the body of the called function, for example because
+its definition is not available in the given translation unit, then a dangling
+pointer passed to it is reported even if the function would never dereference
+it. This can lead to false positives.
+
+```cpp
+// The definition of the function is not available that is why the analyzer
+// assumes the pointer is used.
+int is_null(int *p);
+
+void argument_example() {
+  int *ptr = 0;
+  {
+    int num = 5;
+    ptr = &num;
+  }
+  is_null(ptr); // false positive: the pointer is compared, not dereferenced
 }
 ```
 
@@ -528,7 +584,7 @@ checked:
   (but excluding move-safe ones) and smart pointers.
 - With option value `KnownsAndLocals` local variables (of any type) are
   additionally checked. The idea behind this is that local variables are
-  usually not tempting to be re-used so an use after move is more likely a bug
+  usually not tempting to be re-used so a use after move is more likely a bug
   than with member variables.
 - With option value `All` any use-after move condition is checked on all
   kinds of variables, excluding global variables and known move-safe cases.
@@ -808,7 +864,7 @@ This checker does not accept the coding pattern where an enum type is used to
 store combinations of flag values.
 Such enums should be annotated with the `__attribute__((flag_enum))` or by the
 `[[clang::flag_enum]]` attribute to signal this intent. Refer to the
-[documentation](https://clang.llvm.org/docs/AttributeReference.html#flag-enum)
+[documentation](../AttributeReference.md#flag-enum)
 of this Clang attribute.
 
 ```cpp
@@ -854,7 +910,7 @@ void test2(int *p) {
 void test3() {
   int (*p_function)(char, char);
   p_function = (int (*)(char, char))0x04080;
-  int x = (*p_function)('x', 'y'); // NO warning yet at functon pointer calls
+  int x = (*p_function)('x', 'y'); // NO warning yet at function pointer calls
 }
 ```
 
@@ -901,7 +957,7 @@ arguments -- even if there is no such call in the codebase.
 This design rule is dictated by the SEI CERT rule [EXP47-C](https://wiki.sei.cmu.edu/confluence/display/c/EXP47-C.+Do+not+call+va_arg+with+an+argument+of+the+incorrect+type),
 which describes several issues related to the use of `va_arg()`. (The problem
 reported by this checker is shown in the second code example; the first,
-unrelated code example is covered by the clang diagnostic [-Wvarargs](https://clang.llvm.org/docs/DiagnosticsReference.html#wvarargs).)
+unrelated code example is covered by the clang diagnostic [-Wvarargs](../DiagnosticsReference.md#wvarargs).)
 
 ```cpp
 // This function expects a list of variadic arguments terminated by a NULL pointer.
@@ -1506,7 +1562,7 @@ void not_vulnerable(void) {
   scanf("%zu", &size);
   if (1024 < size)
     return;
-  int *p = malloc(size); // No warning expected as the the user input is bound
+  int *p = malloc(size); // No warning expected as the user input is bound
   free(p);
 }
 
@@ -1589,8 +1645,8 @@ int *test_dynamic() {
 ```
 
 In uncertain situations (when the checker can neither prove nor disprove that
-overflow occurs), the checker assumes that the the index (more precisely, the
-memory offeset) is within bounds.
+overflow occurs), the checker assumes that the index (more precisely, the
+memory offset) is within bounds.
 
 However, if {ref}`optin-taint-GenericTaint` is enabled and the index/offset is
 tainted (i.e. it is influenced by an untrusted source), then this checker
@@ -2494,6 +2550,8 @@ are detected:
   operation. Some functions (like `ferror`, `clearerr`, `fseek`) are
   allowed in this state.
 - Invalid 3rd ("`whence`") argument to `fseek`.
+- Alternating read and write at a stream (opened in read-write mode) without set of file position in between.
+  The functions `fread`, `fgetc`, `fscanf`, `getdelim`, `getline` and similar are considered as "read operations", `fwrite`, `fputc`, `fprintf` and similar as write operations. A read after a write is allowed only if one of `fsetpos`, `fseek`, `rewind` is called in between (additionally `fflush` for the write-read case). This corresponds to CERT rule FIO39-C "[Do not alternately input and output from a stream without an intervening flush or positioning call](https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/input-output-fio/fio39-c/)".
 
 The stream operations are by this checker usually split into two cases, a success
 and a failure case.
@@ -2562,6 +2620,20 @@ void test6() {
     fgetc(p); // warn: file position may be indeterminate after I/O error
 
   fclose(p);
+}
+
+void getc_putc() {
+  FILE *F = fopen("file.txt", "a+");
+  if (F == NULL)
+    return;
+
+  fgetc(F);
+  if (ferror(F) || feof(F)) {
+    fclose(F);
+    return;
+  }
+  fputc('a', F); // warn: write following a read without set of file position in between
+  fclose(F);
 }
 ```
 
@@ -3195,66 +3267,6 @@ void test() {
 }
 ```
 
-(alpha-core-danglingptrderef)=
-
-#### alpha.core.DanglingPtrDeref (C, C++)
-
-Check for dereferences of pointers that refer to an object whose
-lifetime has already ended. Such a pointer is dangling. The checker
-reports it when it is dereferenced and when it is passed to a function.
-A return statement that does not dereference the pointer does not lead to a report.
-Such a case is reported by the {ref}`core-StackAddressEscape` checker.
-
-Each object is reported at most once on an execution path. If the same dangling
-pointer is used several times then only the first use is reported. Setting the pointer
-to null when the object goes out of scope avoids the dangling pointer and suppresses
-the report.
-
-```cpp
-void test_deref() {
-  int *ptr = 0;
-  {
-    int num = 5;
-    ptr = &num;
-  } // note: 'num' is destroyed here
-  *ptr = 6; // warn: use of 'num' after its lifetime ended
-}
-
-void test_in_scope() {
-  int num = 5;
-  int *ptr = &num;
-  {
-    *ptr = 6; // no warning, 'num' is still in scope
-  }
-}
-```
-
-The `-analyzer-config cfg-lifetime=true` option is a prerequisite for these
-reports. Without it the checker does not report anything and no error is emitted
-by the analyzer.
-
-**Limitations**
-
-If the analyzer cannot analyze the body of the called function, for example because
-its definition is not available in the given translation unit, then a dangling
-pointer passed to it is reported even if the function would never dereference
-it. This can lead to false positives.
-
-```cpp
-// The definition of the function is not available that is why the analyzer
-// assumes the pointer is used.
-int is_null(int *p);
-
-void argument_example() {
-  int *ptr = 0;
-  {
-    int num = 5;
-    ptr = &num;
-  }
-  is_null(ptr); // false positive: the pointer is compared, not dereferenced
-}
-```
-
 (alpha-core-dynamictypechecker)=
 
 #### alpha.core.DynamicTypeChecker (ObjC)
@@ -3357,7 +3369,7 @@ int *direct_return() {
 
 The attribute states that the returned value is dangling after the lifetime
 of the annotated parameter, or of the implicit object argument, has ended.
-Refer to the [documentation](https://clang.llvm.org/docs/AttributeReference.html#lifetimebound)
+Refer to the [documentation](../AttributeReference.md#lifetimebound)
 of this Clang attribute.
 
 ```cpp
@@ -3378,7 +3390,7 @@ int &method_return() {
 directly. This checker extends that detection through functions that are
 annotated with `[[clang::lifetimebound]]`.
 
-{ref}`alpha-core-danglingptrderef` reports use-after-scope errors anywhere in
+{ref}`core-stackuseafterscope` reports use-after-scope errors anywhere in
 the function and does not rely on annotations. This checker reports the value
 that is returned from the function.
 
@@ -3771,30 +3783,6 @@ void test() {
   lck_mtx_lock(&lck2);
   lck_mtx_unlock(&lck1);
     // warn: this was not the most recently acquired lock
-}
-```
-
-(alpha-unix-simplestream)=
-
-#### alpha.unix.SimpleStream (C)
-
-Check for misuses of stream APIs. Check for misuses of stream APIs: `fopen, fclose`
-(demo checker, the subject of the demo ([Slides](https://llvm.org/devmtg/2012-11/Zaks-Rose-Checker24Hours.pdf) ,
-[Video](https://youtu.be/kdxlsP5QVPw)) by Anna Zaks and Jordan Rose presented at the
-[2012 LLVM Developers' Meeting](https://llvm.org/devmtg/2012-11/)).
-
-```c
-void test() {
-  FILE *F = fopen("myfile.txt", "w");
-} // warn: opened file is never closed
-
-void test() {
-  FILE *F = fopen("myfile.txt", "w");
-
-  if (F)
-    fclose(F);
-
-  fclose(F); // warn: closing a previously closed file stream
 }
 ```
 

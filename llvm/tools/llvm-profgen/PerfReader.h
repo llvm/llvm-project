@@ -533,8 +533,6 @@ private:
   void collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur, T &Stack);
   void collectSamplesFromFrameTrie(UnwindState::ProfiledFrame *Cur);
 
-  void recordRangeCount(uint64_t Start, uint64_t End, UnwindState &State,
-                        uint64_t Repeat);
   void recordBranchCount(const LBREntry &Branch, UnwindState &State,
                          uint64_t Repeat);
 
@@ -720,7 +718,9 @@ private:
     [frame1 @ frame2 @ ...]  # Next context
       ......
 
-Note that non-CS profile doesn't have the empty `[]` context.
+Note that a non-CS profile has no `[...]` context header and contains only a
+single sample counter block. Full-line `//` comments (with optional leading
+whitespace) are ignored.
 */
 class UnsymbolizedProfileReader : public PerfReaderBase {
 public:

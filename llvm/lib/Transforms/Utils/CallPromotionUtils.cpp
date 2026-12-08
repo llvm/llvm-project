@@ -116,7 +116,7 @@ static void createRetPHINode(Instruction *OrigInst, Instruction *NewInst,
   if (OrigInst->getType()->isVoidTy() || OrigInst->use_empty())
     return;
 
-  Builder.SetInsertPoint(MergeBlock, MergeBlock->begin());
+  Builder.SetInsertPoint(MergeBlock->begin());
   PHINode *Phi = Builder.CreatePHI(OrigInst->getType(), 0);
   SmallVector<User *, 16> UsersToUpdate(OrigInst->users());
   for (User *U : UsersToUpdate)
@@ -385,10 +385,7 @@ CallBase &llvm::versionCallSite(CallBase &CB, Value *Callee,
 
   IRBuilder<> Builder(&CB);
 
-  // Create the compare. The called value and callee must have the same type to
-  // be compared.
-  if (CB.getCalledOperand()->getType() != Callee->getType())
-    Callee = Builder.CreateBitCast(Callee, CB.getCalledOperand()->getType());
+  // Create the compare.
   auto *Cond = Builder.CreateICmpEQ(CB.getCalledOperand(), Callee);
 
   // The address comparison has made the callee's address significant.
@@ -416,6 +413,19 @@ bool llvm::isLegalToPromote(const CallBase &CB, Function *Callee,
         *FailureReason = "Return type mismatch";
       return false;
     }
+
+  // Capture components that are captured through only the return value require
+  // a pointer return type.
+  if (!FuncRetTy->isPointerTy()) {
+    for (unsigned I = 0, E = CB.arg_size(); I != E; ++I) {
+      CaptureInfo CI = CB.getParamAttributes(I).getCaptureInfo();
+      if (capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents())) {
+        if (FailureReason)
+          *FailureReason = "captures(ret: ...) with non-pointer return type";
+        return false;
+      }
+    }
+  }
 
   // The number of formal arguments of the callee.
   unsigned NumParams = Callee->getFunctionType()->getNumParams();
