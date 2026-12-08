@@ -34,11 +34,10 @@ namespace Fortran::runtime {
 
 class Lock {
 public:
-
-// LockType: for "Lock"s that are declared with the "static" attribute,
-// define their type to be of Lock::IsGlobal, where ~Lock() will act as
-// a noop.
-enum LockType {IsLocal, IsGlobal};
+  // LockType: for "Lock"s that are declared with the "static" attribute,
+  // define their type to be of Lock::IsGlobal, where ~Lock() will act as
+  // a noop.
+  enum LockType { IsLocal, IsGlobal };
 
 #if RT_USE_PSEUDO_LOCK
   // No lock implementation, e.g. for using together
