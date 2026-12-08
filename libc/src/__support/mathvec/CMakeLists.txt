@@ -105,9 +105,7 @@ add_header_library(
   HDRS
     coshf.h
   DEPENDS
-    libc.src.__support.CPP.simd
     .sinhfcoshf_utils
-    libc.src.__support.math.coshf
 )
 
 add_header_library(
