@@ -1926,8 +1926,9 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         };
       };
 
-      // A scalar load and a broadcast are cheaper than a gather, so narrow
-      // single-scalar loads regardless of their users.
+      // Skip narrowing if it adds a broadcast of the result without removing a
+      // broadcast of an operand. Always narrow loads, as a scalar load plus a
+      // broadcast is cheaper than a gather.
       if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
           any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
