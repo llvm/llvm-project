@@ -9,6 +9,7 @@ set(LLVM_LINK_COMPONENTS
   Vectorize
   AsmParser
   TargetParser
+  TransformUtils
   )
 
 add_llvm_unittest(VectorizeTests

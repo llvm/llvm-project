@@ -115,26 +115,23 @@ struct TracerThreadArgument {
   // The tracer thread waits on this mutex while the parent finishes its
   // preparations.
   Mutex mutex;
-  // Tracer thread signals its completion by setting done.
-  atomic_uintptr_t done;
+  // Non-zero while the tracer thread is alive. The kernel clears it when the
+  // tracer exits, even if it is killed (CLONE_CHILD_CLEARTID).
+  atomic_uint32_t alive;
   uptr parent_pid;
 };
 
 // This class handles thread suspending/unsuspending in the tracer thread.
 class ThreadSuspender {
  public:
-  explicit ThreadSuspender(pid_t pid, TracerThreadArgument *arg)
-    : arg(arg)
-    , pid_(pid) {
-      CHECK_GE(pid, 0);
-    }
+  explicit ThreadSuspender(pid_t pid) : pid_(pid) { CHECK_GE(pid, 0); }
   bool SuspendAllThreads();
   void ResumeAllThreads();
   void KillAllThreads();
   SuspendedThreadsListLinux &suspended_threads_list() {
     return suspended_threads_list_;
   }
-  TracerThreadArgument *arg;
+
  private:
   SuspendedThreadsListLinux suspended_threads_list_;
   pid_t pid_;
@@ -279,7 +276,6 @@ static void TracerThreadSignalHandler(int signum, __sanitizer_siginfo *siginfo,
       inst->ResumeAllThreads();
     RAW_CHECK(RemoveDieCallback(TracerThreadDieCallback));
     thread_suspender_instance = nullptr;
-    atomic_store(&inst->arg->done, 1, memory_order_relaxed);
   }
   internal__exit((signum == SIGABRT) ? 1 : 2);
 }
@@ -303,7 +299,7 @@ static int TracerThread(void* argument) {
 
   RAW_CHECK(AddDieCallback(TracerThreadDieCallback));
 
-  ThreadSuspender thread_suspender(internal_getppid(), tracer_thread_argument);
+  ThreadSuspender thread_suspender(internal_getppid());
   // Global pointer for the signal handler.
   thread_suspender_instance = &thread_suspender;
 
@@ -337,7 +333,6 @@ static int TracerThread(void* argument) {
   }
   RAW_CHECK(RemoveDieCallback(TracerThreadDieCallback));
   thread_suspender_instance = nullptr;
-  atomic_store(&tracer_thread_argument->done, 1, memory_order_relaxed);
   return exit_code;
 }
 
@@ -404,84 +399,14 @@ struct ScopedSetTracerPID {
   }
 };
 
-// This detects whether ptrace is blocked (e.g., by seccomp), by forking and
-// then attempting ptrace.
-// This separate check is necessary because StopTheWorld() creates a thread
-// with a shared virtual address space and shared TLS, and therefore
-// cannot use waitpid() due to the shared errno.
-static void TestPTrace() {
-#  if SANITIZER_SPARC
-  // internal_fork() on SPARC actually calls __fork(). We can't safely fork,
-  // because it's possible seccomp has been configured to disallow fork() but
-  // allow clone().
-  VReport(1, "WARNING: skipping TestPTrace() because this is SPARC\n");
-  VReport(1,
-          "If seccomp blocks ptrace, LeakSanitizer may hang without further "
-          "notice\n");
-  VReport(
-      1,
-      "If seccomp does not block ptrace, you can safely ignore this warning\n");
-#  else
-  // Heuristic: only check the first time this is called. This is not always
-  // correct (e.g., user manually triggers leak detection, then updates
-  // seccomp, then leak detection is triggered again).
-  static bool checked = false;
-  if (checked)
-    return;
-  checked = true;
-
-  // Hopefully internal_fork() is not too expensive, thanks to copy-on-write.
-  // Besides, this is only called the first time.
-  // Note that internal_fork() on non-SPARC Linux actually calls
-  // SYSCALL(clone); thus, it is reasonable to use it because if seccomp kills
-  // TestPTrace(), it would have killed StopTheWorld() anyway.
-  int pid = internal_fork();
-
-  if (pid < 0) {
-    int rverrno;
-    if (internal_iserror(pid, &rverrno))
-      VReport(0, "WARNING: TestPTrace() failed to fork (errno %d)\n", rverrno);
-
-    // We don't abort the sanitizer - it's still worth letting the sanitizer
-    // try.
-    return;
-  }
-
-  if (pid == 0) {
-    // Child subprocess
-
-    // TODO: consider checking return value of internal_ptrace, to handle
-    //       SCMP_ACT_ERRNO. However, be careful not to consume too many
-    //       resources performing a proper ptrace.
-    internal_ptrace(PTRACE_ATTACH, 0, nullptr, nullptr);
-    internal__exit(0);
-  } else {
-    int wstatus;
-    internal_waitpid(pid, &wstatus, 0);
-
-    // Handle SCMP_ACT_KILL
-    if (WIFSIGNALED(wstatus)) {
-      VReport(0,
-              "WARNING: ptrace appears to be blocked (is seccomp enabled?). "
-              "LeakSanitizer may hang.\n");
-      VReport(0, "Child exited with signal %d.\n", WTERMSIG(wstatus));
-      // We don't abort the sanitizer - it's still worth letting the sanitizer
-      // try.
-    }
-  }
-#  endif
-}
-
-void StopTheWorld(StopTheWorldCallback callback, void *argument) {
-  TestPTrace();
-
+void StopTheWorld(StopTheWorldCallback callback, void* argument) {
   StopTheWorldScope in_stoptheworld;
   // Prepare the arguments for TracerThread.
   struct TracerThreadArgument tracer_thread_argument;
   tracer_thread_argument.callback = callback;
   tracer_thread_argument.callback_argument = argument;
   tracer_thread_argument.parent_pid = internal_getpid();
-  atomic_store(&tracer_thread_argument.done, 0, memory_order_relaxed);
+  atomic_store(&tracer_thread_argument.alive, 1, memory_order_relaxed);
   const uptr kTracerStackSize = 2 * 1024 * 1024;
   ScopedStackSpaceWithGuard tracer_stack(kTracerStackSize);
   // Block the execution of TracerThread until after we have set ptrace
@@ -513,9 +438,10 @@ void StopTheWorld(StopTheWorldCallback callback, void *argument) {
   CHECK_EQ(rv, 0);
   uptr tracer_pid = internal_clone(
       TracerThread, tracer_stack.Bottom(),
-      CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_UNTRACED,
+      CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_UNTRACED | CLONE_CHILD_CLEARTID,
       &tracer_thread_argument, nullptr /* parent_tidptr */,
-      nullptr /* newtls */, nullptr /* child_tidptr */);
+      nullptr /* newtls */,
+      reinterpret_cast<int*>(&tracer_thread_argument.alive));
   internal_sigprocmask(SIG_SETMASK, &old_sigset, 0);
   int local_errno = 0;
   if (internal_iserror(tracer_pid, &local_errno)) {
@@ -536,14 +462,20 @@ void StopTheWorld(StopTheWorldCallback callback, void *argument) {
     // implementation, sched_yield() always succeeds", so let's hope it does not
     // spoil errno. Note that this spin loop runs only for brief periods before
     // the tracer thread has suspended us and when it starts unblocking threads.
-    while (atomic_load(&tracer_thread_argument.done, memory_order_relaxed) == 0)
+    while (atomic_load(&tracer_thread_argument.alive, memory_order_relaxed))
       sched_yield();
-    // Now the tracer thread is about to exit and does not touch errno,
-    // wait for it.
+    // Now the tracer thread has exited and does not touch errno, wait for it.
     for (;;) {
-      uptr waitpid_status = internal_waitpid(tracer_pid, nullptr, __WALL);
-      if (!internal_iserror(waitpid_status, &local_errno))
+      int status = 0;
+      uptr waitpid_status = internal_waitpid(tracer_pid, &status, __WALL);
+      if (!internal_iserror(waitpid_status, &local_errno)) {
+        if (WIFSIGNALED(status))
+          Report(
+              "WARNING: the tracer thread was killed by signal %d (is ptrace "
+              "blocked by seccomp?).\n",
+              WTERMSIG(status));
         break;
+      }
       if (local_errno == EINTR)
         continue;
       VReport(1, "Waiting on the tracer thread failed (errno %d).\n",

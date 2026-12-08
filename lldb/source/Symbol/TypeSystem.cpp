@@ -39,6 +39,27 @@ bool LanguageSet::operator[](unsigned i) const { return bitvector[i]; }
 TypeSystem::TypeSystem() = default;
 TypeSystem::~TypeSystem() = default;
 
+llvm::RTTIRoot *TypeSystem::FindSymbolFileParser(const void *parser_id) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  auto it = m_symbol_file_parsers.find(parser_id);
+  return it == m_symbol_file_parsers.end() ? nullptr : it->second.get();
+}
+
+llvm::RTTIRoot *TypeSystem::FindOrCreateSymbolFileParser(
+    const void *parser_id,
+    llvm::function_ref<std::unique_ptr<llvm::RTTIRoot>()> create) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  std::unique_ptr<llvm::RTTIRoot> &parser = m_symbol_file_parsers[parser_id];
+  if (!parser)
+    parser = create();
+  return parser.get();
+}
+
+void TypeSystem::ClearSymbolFileParsers() {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  m_symbol_file_parsers.clear();
+}
+
 static TypeSystemSP CreateInstanceHelper(lldb::LanguageType language,
                                          Module *module, Target *target) {
   for (auto create_callback : PluginManager::GetTypeSystemCreateCallbacks()) {
@@ -91,6 +112,12 @@ CompilerType TypeSystem::AddConstModifier(lldb::opaque_compiler_type_t type) {
 
 CompilerType TypeSystem::AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
                                             uint32_t payload) {
+  return CompilerType();
+}
+
+CompilerType
+TypeSystem::AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
+                                    uint32_t address_space) {
   return CompilerType();
 }
 
