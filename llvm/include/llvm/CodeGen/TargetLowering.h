@@ -1893,7 +1893,8 @@ public:
   /// element is unwrapped, such as a vector wrapped in a struct
   /// ({ <16 x i8> }), and an aggregate of 1, 8, 16, 32, 64, or 128 bits becomes
   /// an integer of that size, with the same bits. Any other type is returned as
-  /// is.
+  /// is. InlineAsmPrepare gives a callbr's rewritten indirect outputs the same
+  /// types, so they're lowered as they were.
   Type *getAsmOperandType(const DataLayout &DL, Type *Ty) const;
 
   /// Return the EVT corresponding to this LLVM type.  This is fixed by the LLVM

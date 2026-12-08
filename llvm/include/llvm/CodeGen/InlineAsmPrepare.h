@@ -13,9 +13,17 @@
 
 namespace llvm {
 
+class TargetMachine;
+
+/// The target's lowering decides which inline asm outputs ISel puts in a
+/// register, so the pass needs the TargetMachine to find a callbr's indirect
+/// register outputs.
 class InlineAsmPreparePass
     : public RequiredPassInfoMixin<InlineAsmPreparePass> {
+  const TargetMachine *TM;
+
 public:
+  explicit InlineAsmPreparePass(const TargetMachine &TM) : TM(&TM) {}
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
 
