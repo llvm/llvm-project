@@ -197,7 +197,7 @@ template <typename CalleeTy> struct FunctionInfo {
 
     O << "    allocas uses:\n";
     if (F) {
-      for (const AllocaInst &AI : make_isa_range<AllocaInst>(instructions(F))) {
+      for (const auto &AI : make_isa_range<AllocaInst>(instructions(F))) {
         auto &AS = Allocas.find(&AI)->second;
         O << "      " << AI.getName() << "["
           << getStaticAllocaSizeRange(AI).getUpper() << "]: " << AS << "\n";
@@ -548,7 +548,7 @@ FunctionInfo<GlobalValue> StackSafetyLocalAnalysis::run() {
   LLVM_DEBUG(dbgs() << "[StackSafety] " << F.getName() << "\n");
 
   SmallVector<AllocaInst *, 64> Allocas;
-  for (AllocaInst &AI : make_isa_range<AllocaInst>(instructions(F)))
+  for (auto &AI : make_isa_range<AllocaInst>(instructions(F)))
     Allocas.push_back(&AI);
   StackLifetime SL(F, Allocas, StackLifetime::LivenessType::Must);
   SL.run();

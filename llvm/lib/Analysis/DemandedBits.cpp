@@ -387,7 +387,7 @@ void DemandedBits::performAnalysis() {
     }
 
     // Non-integer-typed instructions...
-    for (Instruction *J : make_isa_range<Instruction>(I.operands())) {
+    for (auto *J : make_isa_range<Instruction>(I.operands())) {
       Type *T = J->getType();
       if (T->isIntOrIntVectorTy())
         AliveBits[J] = APInt::getAllOnes(T->getScalarSizeInBits());

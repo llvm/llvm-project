@@ -3230,7 +3230,7 @@ InlineResult llvm::isInlineViable(Function &F) {
     if (BB.hasAddressTaken())
       return InlineResult::failure("blockaddress used");
 
-    for (CallBase &Call : make_isa_range<CallBase>(BB)) {
+    for (auto &Call : make_isa_range<CallBase>(BB)) {
       // Disallow recursive calls.
       Function *Callee = Call.getCalledFunction();
       if (&F == Callee)
@@ -3360,7 +3360,7 @@ InlineCostAnnotationPrinterPass::run(Function &F,
   // the default InlineParams are used.
   const InlineParams Params = llvm::getInlineParams(F.getContext());
   for (BasicBlock &BB : F) {
-    for (CallBase &CB : make_isa_range<CallBase>(BB)) {
+    for (auto &CB : make_isa_range<CallBase>(BB)) {
       Function *CalledFunction = CB.getCalledFunction();
       if (!CalledFunction || CalledFunction->isDeclaration())
         continue;

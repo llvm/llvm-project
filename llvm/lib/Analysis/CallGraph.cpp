@@ -95,7 +95,7 @@ void CallGraph::populateCallGraphNode(CallGraphNode *Node) {
 
   // Look for calls by this function.
   for (BasicBlock &BB : *F)
-    for (CallBase &Call : make_isa_range<CallBase>(BB)) {
+    for (auto &Call : make_isa_range<CallBase>(BB)) {
       const Function *Callee = Call.getCalledFunction();
       if (!Callee)
         Node->addCalledFunction(&Call, CallsExternalNode.get());

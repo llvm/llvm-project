@@ -2602,8 +2602,7 @@ void DependenceInfo::updateLoopAliasScopes(const Loop *L) {
     // is updated. The parent walk below picks up a decl between two loops.
     if (LI->getLoopFor(BB) != L)
       continue;
-    for (const NoAliasScopeDeclInst &Decl :
-         make_isa_range<NoAliasScopeDeclInst>(*BB))
+    for (const auto &Decl : make_isa_range<NoAliasScopeDeclInst>(*BB))
       for (Metadata *Op : Decl.getScopeList()->operands())
         LoopAliasScopes.insert(cast<MDNode>(Op));
   }

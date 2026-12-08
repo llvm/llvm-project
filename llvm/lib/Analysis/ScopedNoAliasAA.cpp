@@ -159,7 +159,7 @@ ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call1,
 
 static void collectMDInDomain(const MDNode *List, const MDNode *Domain,
                               SmallPtrSetImpl<const MDNode *> &Nodes) {
-  for (const MDNode *MD : make_isa_range<MDNode>(List->operands()))
+  for (const auto *MD : make_isa_range<MDNode>(List->operands()))
     if (AliasScopeNode(MD).getDomain() == Domain)
       Nodes.insert(MD);
 }
@@ -171,7 +171,7 @@ void ScopedNoAliasAAResult::collectScopedDomains(
   if (!NoAlias)
     return;
   assert(Domains.empty() && "Domains should be empty");
-  for (const MDNode *NAMD : make_isa_range<MDNode>(NoAlias->operands()))
+  for (const auto *NAMD : make_isa_range<MDNode>(NoAlias->operands()))
     if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
       if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
         Domains.insert(Domain);

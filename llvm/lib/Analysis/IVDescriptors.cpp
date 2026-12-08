@@ -180,8 +180,7 @@ static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
     }
     // Add all operands to the work list if they are loop-varying values that
     // we haven't yet visited.
-    for (Instruction *I :
-         make_isa_range<Instruction>(cast<User>(Val)->operands()))
+    for (auto *I : make_isa_range<Instruction>(cast<User>(Val)->operands()))
       if (TheLoop->contains(I) && !Visited.count(I))
         Worklist.push_back(I);
   }

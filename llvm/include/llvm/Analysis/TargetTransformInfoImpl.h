@@ -1469,8 +1469,7 @@ public:
     // any their index is a non-const.
     // If no known dependecies between the pointers cost is calculated as a sum
     // of costs of GEP instructions.
-    for (const GetElementPtrInst *GEP :
-         make_isa_range<GetElementPtrInst>(Ptrs)) {
+    for (const auto *GEP : make_isa_range<GetElementPtrInst>(Ptrs)) {
       if (Info.isSameBase() && GEP != Base) {
         if (GEP->hasAllConstantIndices())
           continue;

@@ -390,8 +390,7 @@ PreservedAnalyses DevirtSCCRepeatedPass::run(LazyCallGraph::SCC &InitialC,
     for (LazyCallGraph::Node &N : C) {
       CallCount &Count =
           CallCounts.insert(std::make_pair(&N, CountLocal)).first->second;
-      for (CallBase &CB :
-           make_isa_range<CallBase>(instructions(N.getFunction()))) {
+      for (auto &CB : make_isa_range<CallBase>(instructions(N.getFunction()))) {
         if (CB.getCalledFunction()) {
           ++Count.Direct;
         } else {
@@ -935,7 +934,7 @@ static LazyCallGraph::SCC &updateCGAndAnalysisManagerForPass(
 
   // Now walk all references.
   for (Instruction &I : instructions(F))
-    for (Constant *OpC : make_isa_range<Constant>(I.operand_values()))
+    for (auto *OpC : make_isa_range<Constant>(I.operand_values()))
       if (Visited.insert(OpC).second)
         Worklist.push_back(OpC);
 

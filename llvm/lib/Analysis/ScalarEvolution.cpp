@@ -8619,7 +8619,7 @@ void ScalarEvolution::forgetValues(ArrayRef<Value *> Values) {
   SmallVector<Instruction *, 16> Worklist;
   SmallPtrSet<Instruction *, 8> Visited;
   SmallVector<SCEVUse, 8> ToForget;
-  for (Instruction *I : make_isa_range<Instruction>(Values))
+  for (auto *I : make_isa_range<Instruction>(Values))
     if (Visited.insert(I).second)
       Worklist.push_back(I);
   visitAndClearUsers(Worklist, Visited, ToForget);
@@ -15185,7 +15185,7 @@ public:
   const SCEV *visitUnknown(const SCEVUnknown *Expr) {
     if (Pred) {
       if (auto *U = dyn_cast<SCEVUnionPredicate>(Pred)) {
-        for (const SCEVComparePredicate *IPred :
+        for (const auto *IPred :
              make_isa_range<SCEVComparePredicate>(U->getPredicates()))
           if (IPred->getLHS() == Expr &&
               IPred->getPredicate() == ICmpInst::ICMP_EQ)

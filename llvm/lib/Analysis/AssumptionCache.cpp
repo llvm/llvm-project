@@ -205,7 +205,7 @@ void AssumptionCache::scanFunction() {
   // Go through all instructions in all blocks, add all calls to @llvm.assume
   // to this cache.
   for (BasicBlock &B : F)
-    for (AssumeInst &AI : make_isa_range<AssumeInst>(B))
+    for (auto &AI : make_isa_range<AssumeInst>(B))
       AssumeHandles.push_back(&AI);
 
   // Mark the scan as complete.

@@ -24,7 +24,7 @@ PreservedAnalyses MemDerefPrinterPass::run(Function &F,
   SmallPtrSet<Value *, 4> DerefAndAligned;
 
   const DataLayout &DL = F.getDataLayout();
-  for (LoadInst &LI : make_isa_range<LoadInst>(instructions(F))) {
+  for (auto &LI : make_isa_range<LoadInst>(instructions(F))) {
     Value *PO = LI.getPointerOperand();
     if (isDereferenceablePointer(PO, LI.getType(), SimplifyQuery(DL, &LI)))
       Deref.push_back(PO);

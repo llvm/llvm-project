@@ -1025,7 +1025,7 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
     if (Abort)
       continue;
 
-    for (Instruction *MI : make_isa_range<Instruction>(ECs.members(*E))) {
+    for (auto *MI : make_isa_range<Instruction>(ECs.members(*E))) {
       Type *Ty = MI->getType();
       if (Roots.count(MI))
         Ty = MI->getOperand(0)->getType();

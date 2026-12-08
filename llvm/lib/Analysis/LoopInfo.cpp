@@ -515,7 +515,7 @@ bool Loop::isSafeToClone() const {
     if (isa<IndirectBrInst>(BB->getTerminator()))
       return false;
 
-    for (CallBase &CB : make_isa_range<CallBase>(*BB))
+    for (auto &CB : make_isa_range<CallBase>(*BB))
       if (CB.cannotDuplicate())
         return false;
   }
@@ -693,7 +693,7 @@ Loop::LocRange Loop::getLocRange() const {
     // We use the first DebugLoc in the header as the start location of the loop
     // and if there is a second DebugLoc in the header we use it as end location
     // of the loop.
-    for (DILocation *L :
+    for (auto *L :
          make_isa_range<DILocation>(llvm::drop_begin(LoopID->operands()))) {
       if (!Start)
         Start = DebugLoc(L);
@@ -1105,7 +1105,7 @@ MDNode *llvm::findOptionMDForLoopID(MDNode *LoopID, StringRef Name) {
   assert(LoopID->getOperand(0) == LoopID && "invalid loop id");
 
   // Iterate over the metdata node operands and look for MDString metadata.
-  for (MDNode *MD :
+  for (auto *MD :
        make_isa_range<MDNode>(llvm::drop_begin(LoopID->operands()))) {
     if (MD->getNumOperands() < 1)
       continue;
@@ -1188,7 +1188,7 @@ int llvm::getIntLoopAttribute(const Loop *TheLoop, StringRef Name,
 
 CallBase *llvm::getLoopConvergenceHeart(const Loop *TheLoop) {
   BasicBlock *H = TheLoop->getHeader();
-  for (CallBase &CB : make_isa_range<CallBase>(*H)) {
+  for (auto &CB : make_isa_range<CallBase>(*H)) {
     if (!CB.isConvergent())
       continue;
     // This is the heart if it uses a token defined outside the loop. The

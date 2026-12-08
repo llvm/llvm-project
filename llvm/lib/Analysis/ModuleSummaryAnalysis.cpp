@@ -691,7 +691,7 @@ static void computeFunctionSummary(
   // in sync with the ThinLTO backend handling.
   if (IsThinLTO) {
     for (const BasicBlock &BB : F) {
-      for (const CallBase &CB : make_isa_range<CallBase>(BB)) {
+      for (const auto &CB : make_isa_range<CallBase>(BB)) {
         // We already checked these above.
         if (CallsThatMayHaveMemprofSummary.count(&CB))
           continue;

@@ -708,7 +708,7 @@ void MemorySSAUpdater::cloneUsesAndDefs(
   const MemorySSA::AccessList *Acc = MSSA->getBlockAccesses(BB);
   if (!Acc)
     return;
-  for (const MemoryUseOrDef &MUD : make_isa_range<MemoryUseOrDef>(*Acc)) {
+  for (const auto &MUD : make_isa_range<MemoryUseOrDef>(*Acc)) {
     Instruction *Insn = MUD.getMemoryInst();
     // Entry does not exist if the clone of the block did not clone all
     // instructions. This occurs in LoopRotate when cloning instructions

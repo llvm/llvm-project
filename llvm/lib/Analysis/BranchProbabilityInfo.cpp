@@ -634,7 +634,7 @@ std::optional<uint32_t>
 BPIConstruction::getInitialEstimatedBlockWeight(const BasicBlock *BB) {
   // Returns true if \p BB has call marked with "NoReturn" attribute.
   auto hasNoReturn = [&](const BasicBlock *BB) {
-    for (const CallInst &CI : make_isa_range<CallInst>(reverse(*BB)))
+    for (const auto &CI : make_isa_range<CallInst>(reverse(*BB)))
       if (CI.hasFnAttr(Attribute::NoReturn))
         return true;
 
@@ -659,7 +659,7 @@ BPIConstruction::getInitialEstimatedBlockWeight(const BasicBlock *BB) {
     return static_cast<uint32_t>(BlockExecWeight::UNWIND);
 
   // Check if the block contains 'cold' call.
-  for (const CallInst &CI : make_isa_range<CallInst>(*BB))
+  for (const auto &CI : make_isa_range<CallInst>(*BB))
     if (CI.hasFnAttr(Attribute::Cold))
       return static_cast<uint32_t>(BlockExecWeight::COLD);
 

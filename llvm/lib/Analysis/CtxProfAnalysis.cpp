@@ -246,7 +246,7 @@ class ProfileAnnotatorImpl final {
   bool allNonColdSelectsHaveProfile() const {
     for (const auto &BB : F) {
       if (getBBInfo(BB).getCount() > 0) {
-        for (const SelectInst &SI : make_isa_range<SelectInst>(BB)) {
+        for (const auto &SI : make_isa_range<SelectInst>(BB)) {
           if (const auto *Inst = CtxProfAnalysis::getSelectInstrumentation(
                   const_cast<SelectInst &>(SI))) {
             auto Index = Inst->getIndex()->getZExtValue();
@@ -556,8 +556,7 @@ InstrProfCallsite *CtxProfAnalysis::getCallsiteInstrumentation(CallBase &CB) {
 }
 
 InstrProfIncrementInst *CtxProfAnalysis::getBBInstrumentation(BasicBlock &BB) {
-  for (InstrProfIncrementInst &Incr :
-       make_isa_range<InstrProfIncrementInst>(BB))
+  for (auto &Incr : make_isa_range<InstrProfIncrementInst>(BB))
     if (!isa<InstrProfIncrementInstStep>(Incr))
       return &Incr;
   return nullptr;

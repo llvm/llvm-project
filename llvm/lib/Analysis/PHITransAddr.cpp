@@ -121,7 +121,7 @@ static void RemoveInstInputs(Value *V,
   assert(!isa<PHINode>(I) && "Error, removing something that isn't an input");
 
   // Otherwise, it must have instruction inputs itself.  Zap them recursively.
-  for (Instruction *OpInst : make_isa_range<Instruction>(I->operands()))
+  for (auto *OpInst : make_isa_range<Instruction>(I->operands()))
     RemoveInstInputs(OpInst, InstInputs);
 }
 
