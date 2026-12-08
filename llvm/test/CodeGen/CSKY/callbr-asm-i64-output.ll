@@ -42,9 +42,9 @@ define i64 @test_i64_output(ptr %p) {
 ; O0-NEXT:    #APP
 ; O0-NEXT:    # a0 a2 .LBB0_2
 ; O0-NEXT:    #NO_APP
-; O0-NEXT:    st32.d a0, (sp, 4) # 8-byte Folded Spill
 ; O0-NEXT:    br32 .LBB0_1
 ; O0-NEXT:  .LBB0_1: # %ft
+; O0-NEXT:    st32.d a0, (sp, 4) # 8-byte Folded Spill
 ; O0-NEXT:    ld32.d a1, (sp, 4) # 8-byte Folded Reload
 ; O0-NEXT:    mov16 a0, a1
 ; O0-NEXT:    mov16 a1, a2

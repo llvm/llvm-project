@@ -79,11 +79,7 @@ define i32 @test_callbr_rm(i32 %x) {
 ; FAST_RA-NEXT:    #APP
 ; FAST_RA-NEXT:    # %eax, %edi
 ; FAST_RA-NEXT:    #NO_APP
-; FAST_RA-NEXT:    movl %eax, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
-; FAST_RA-NEXT:  # %bb.1: # %normal
-; FAST_RA-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
-; FAST_RA-NEXT:    retq
-; FAST_RA-NEXT:  .LBB1_2: # Inline asm indirect target
+; FAST_RA-NEXT:  .LBB1_1: # Inline asm indirect target
 ; FAST_RA-NEXT:    # %indirect
 ; FAST_RA-NEXT:    # Label of block must be emitted
 ; FAST_RA-NEXT:    movl %eax, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
@@ -118,11 +114,7 @@ define i32 @test_callbr_convert(i32 %x) {
 ; FAST_RA-NEXT:    #APP
 ; FAST_RA-NEXT:    # %eax, %edi
 ; FAST_RA-NEXT:    #NO_APP
-; FAST_RA-NEXT:    movl %eax, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
-; FAST_RA-NEXT:  # %bb.1: # %normal
-; FAST_RA-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
-; FAST_RA-NEXT:    retq
-; FAST_RA-NEXT:  .LBB2_2: # Inline asm indirect target
+; FAST_RA-NEXT:  .LBB2_1: # Inline asm indirect target
 ; FAST_RA-NEXT:    # %indirect
 ; FAST_RA-NEXT:    # Label of block must be emitted
 ; FAST_RA-NEXT:    movl %eax, {{[-0-9]+}}(%r{{[sb]}}p) # 4-byte Spill
