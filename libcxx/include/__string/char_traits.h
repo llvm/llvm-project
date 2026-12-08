@@ -488,9 +488,7 @@ class __small_char_set {
   static bool __is_small(_UCharT __u) _NOEXCEPT { return (__u >> 8) == 0; }
 
 public:
-  __small_char_set(const _CharT* __s, size_t __n) _NOEXCEPT
-      : __needle_(__s),
-        __needle_size_(__n) {
+  __small_char_set(const _CharT* __s, size_t __n) _NOEXCEPT : __needle_(__s), __needle_size_(__n) {
     for (size_t __i = 0; __i != __n; ++__i) {
       _UCharT __u = static_cast<_UCharT>(__s[__i]);
       if (__is_small(__u))
@@ -514,8 +512,7 @@ enum : size_t { __char_set_probe_length = 16 };
 
 // Scans [__pos, __sz) forwards for the first character that is in [__s, __s + __n) (or not in it, if _Negate).
 template <class _SizeT, class _Traits, _SizeT __npos, bool _Negate, class _CharT>
-_SizeT
-__char_set_find_forward(const _CharT* __p, _SizeT __sz, const _CharT* __s, _SizeT __pos, _SizeT __n) _NOEXCEPT {
+_SizeT __char_set_find_forward(const _CharT* __p, _SizeT __sz, const _CharT* __s, _SizeT __pos, _SizeT __n) _NOEXCEPT {
   // Check a short prefix with the plain algorithm first. If the rest of the haystack after that is shorter than the
   // needle, building the set can't pay off, so check all of it that way.
   _SizeT __rest = __sz - __pos;
@@ -547,8 +544,7 @@ __char_set_find_forward(const _CharT* __p, _SizeT __sz, const _CharT* __s, _Size
 // Scans [0, min(__pos + 1, __sz)) backwards for the last character that is in [__s, __s + __n) (or not in it, if
 // _Negate).
 template <class _SizeT, class _Traits, _SizeT __npos, bool _Negate, class _CharT>
-_SizeT
-__char_set_find_backward(const _CharT* __p, _SizeT __sz, const _CharT* __s, _SizeT __pos, _SizeT __n) _NOEXCEPT {
+_SizeT __char_set_find_backward(const _CharT* __p, _SizeT __sz, const _CharT* __s, _SizeT __pos, _SizeT __n) _NOEXCEPT {
   // See __char_set_find_forward.
   _SizeT __i = __pos < __sz ? __pos + 1 : __sz;
   _SizeT __plain_begin =
