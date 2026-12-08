@@ -29,7 +29,8 @@ struct has_member_assign<
     EC,
     Val,
     ECat,
-    typename std::enable_if<std::is_same<decltype(std::declval<EC&>().assign(Val, std::declval<ECat>())), void>::value>::type>
+    typename std::enable_if<
+        std::is_same<decltype(std::declval<EC&>().assign(Val, std::declval<ECat>())), void>::value>::type>
     : std::true_type {};
 
 #endif // TEST_SYSERR_HELPERS_H
