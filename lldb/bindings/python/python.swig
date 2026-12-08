@@ -101,6 +101,124 @@ import typing
 // Include lldb-python first as it sets Py_LIMITED_API.
 %begin %{
 #include "../source/Plugins/ScriptInterpreter/Python/lldb-python.h"
+
+// SWIG shares its runtime types between interpreters. Only an immutable type
+// keeps one version tag for all of them (swig/swig#3567).
+static const unsigned long g_lldb_tpflags_default = Py_TPFLAGS_DEFAULT;
+#undef Py_TPFLAGS_DEFAULT
+// Bit 8 is Py_TPFLAGS_IMMUTABLETYPE. Python older than 3.10 neither defines
+// nor uses it.
+#define Py_TPFLAGS_DEFAULT (g_lldb_tpflags_default | (1UL << 8))
+%}
+
+// SWIG keeps one proxy class per type and one type table for the whole
+// process, while every Python interpreter has its own proxy classes. Keep the
+// classes per interpreter and let the first interpreter to import this module
+// own everything SWIG shares.
+%{
+#include <cassert>
+
+/// Returns a borrowed reference to the current interpreter's proxy classes,
+/// keyed by the address of their swig_type_info.
+static PyObject *LLDBSwigProxyClasses() {
+  static const char *g_name = "_lldb_swig_proxy_classes";
+  PyObject *classes = PySys_GetObject(g_name);
+  if (!classes) {
+    classes = PyDict_New();
+    if (!classes || PySys_SetObject(g_name, classes) != 0) {
+      Py_XDECREF(classes);
+      return nullptr;
+    }
+    // sys keeps it alive.
+    Py_DECREF(classes);
+  }
+  return classes;
+}
+
+static PyObject *LLDBSwigNewProxyInstance(PyObject *, PyObject *key) {
+  PyObject *classes = LLDBSwigProxyClasses();
+  PyObject *cls = classes ? PyDict_GetItemWithError(classes, key) : nullptr;
+  if (!cls) {
+    if (!PyErr_Occurred())
+      PyErr_SetString(PyExc_RuntimeError,
+                      "the lldb module is not imported in this interpreter");
+    return nullptr;
+  }
+  PyObject *args = PyTuple_New(0);
+  if (!args)
+    return nullptr;
+  newfunc new_fn = (newfunc)PyType_GetSlot((PyTypeObject *)cls, Py_tp_new);
+  PyObject *instance = new_fn((PyTypeObject *)cls, args, nullptr);
+  Py_DECREF(args);
+  return instance;
+}
+
+static PyMethodDef g_lldb_swig_new_proxy_instance = {
+    "new_proxy_instance", LLDBSwigNewProxyInstance, METH_O, nullptr};
+
+#ifndef NDEBUG
+// FIXME: Remove the declaration and the version check when Python 3.9 becomes
+// the minimum.
+#if (defined(Py_LIMITED_API) && Py_LIMITED_API < 0x03090000) ||                \
+    PY_VERSION_HEX < 0x03090000
+// Python 3.8 lacks PyInterpreterState_Get, so call it only behind a version
+// check.
+extern "C" PyAPI_FUNC(PyInterpreterState *) PyInterpreterState_Get(void);
+#endif
+
+static bool LLDBSwigInMainInterpreter() {
+  PyObject *hexversion = PySys_GetObject("hexversion");
+  if (!hexversion || PyLong_AsLong(hexversion) < 0x03090000)
+    return true;
+  return PyInterpreterState_GetID(PyInterpreterState_Get()) == 0;
+}
+#endif
+
+static void LLDBSwigRegisterProxyClass(swig_type_info *type, PyObject *cls) {
+  PyObject *classes = LLDBSwigProxyClasses();
+  PyObject *key = PyLong_FromVoidPtr(type);
+  if (!classes || !key || PyDict_SetItem(classes, key, cls) != 0) {
+    Py_XDECREF(key);
+    return;
+  }
+
+  // The first registration serves every interpreter: it instantiates the class
+  // the current interpreter registered. Its objects must outlive every other
+  // interpreter, which only the main interpreter guarantees.
+  if (!type->owndata) {
+    assert(LLDBSwigInMainInterpreter() &&
+           "lldb first imported outside the main interpreter");
+    if (SwigPyClientData *data = SwigPyClientData_New(cls)) {
+      Py_XDECREF(data->newraw);
+      Py_XDECREF(data->newargs);
+      data->newraw =
+          PyCFunction_NewEx(&g_lldb_swig_new_proxy_instance, nullptr, nullptr);
+      data->newargs = PyTuple_Pack(1, key);
+      SWIG_TypeNewClientData(type, data);
+    }
+  }
+  Py_DECREF(key);
+}
+
+#undef SWIG_NewClientData
+#define SWIG_NewClientData(obj) (obj)
+#define SWIG_TypeNewClientData(type, cls) LLDBSwigRegisterProxyClass(type, cls)
+
+// Publishing the type table again releases the previous capsule, whose
+// destructor frees the class data of every type.
+static bool g_lldb_swig_module_published = false;
+#undef SWIG_GetModule
+#define SWIG_GetModule(clientdata)                                             \
+  (g_lldb_swig_module_published                                                \
+       ? &swig_module                                                          \
+       : (g_lldb_swig_module_published = true,                                 \
+          SWIG_Python_GetModule(clientdata)))
+
+// SWIG's Python type query finds the type table through a module only the
+// first interpreter can import (swig/swig#3535). The table itself is global.
+#undef SWIG_TypeQuery
+#define SWIG_TypeQuery(name)                                                   \
+  SWIG_TypeQueryModule(&swig_module, &swig_module, name)
 %}
 
 %pythoncode%{

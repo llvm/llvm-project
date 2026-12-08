@@ -3262,6 +3262,12 @@ public:
   /// Gets the number of declarations in the unresolved set.
   unsigned getNumDecls() const { return OverloadExprBits.NumResults; }
 
+  /// If the unresolved set contains exactly one declaration, returns it;
+  /// otherwise returns null.
+  NamedDecl *getAsSingleDecl() const {
+    return getNumDecls() == 1 ? *decls_begin() : nullptr;
+  }
+
   /// Gets the full name info.
   const DeclarationNameInfo &getNameInfo() const { return NameInfo; }
 
