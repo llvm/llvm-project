@@ -279,7 +279,7 @@ mlir::TypedAttr LowerItaniumCXXABI::lowerMethodConstant(
     // The member pointer holds the offset in bytes of the vtable entry from the
     // address point.
     uint64_t vtableOffset = attr.getVtableIndex().value() *
-                            cir::getVTableEntrySize(lm.getModule(), layout);
+                            cir::getVTableEntrySize(attr.getContext(), layout);
 
     if (useARMMethodPtrABI) {
       // ARM C++ ABI 3.2.1:

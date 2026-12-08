@@ -58,7 +58,7 @@ void PISAScopeSelector::getAnalysisUsage(AnalysisUsage &AU) const {
 }
 
 namespace {
-const StringMap<unsigned> ScopeName2Encoding = {
+constexpr std::pair<StringLiteral, unsigned> ScopeName2Encoding[] = {
     {"workgroup", AtomicScopeControl_WORKGROUP},
     {"gpu", AtomicScopeControl_GPU},
     {"system", AtomicScopeControl_SYSTEM},
@@ -73,9 +73,9 @@ bool PISAScopeSelector::runOnMachineFunction(MachineFunction &MF) {
   // we need to map them back to AtomicScopeControl definitions
   LLVMContext &Ctx = MF.getFunction().getContext();
   DenseMap<SyncScope::ID, unsigned> ScopeID2Encoding;
-  for (const StringMapEntry<unsigned> &Entry : ScopeName2Encoding) {
-    SyncScope::ID ID = Ctx.getOrInsertSyncScopeID(Entry.getKey());
-    ScopeID2Encoding.emplace_or_assign(ID, Entry.getValue());
+  for (const auto &[Name, Encoding] : ScopeName2Encoding) {
+    SyncScope::ID ID = Ctx.getOrInsertSyncScopeID(Name);
+    ScopeID2Encoding.emplace_or_assign(ID, Encoding);
   }
   ScopeID2Encoding.emplace_or_assign(SyncScope::System,
                                      AtomicScopeControl_SYSTEM);
