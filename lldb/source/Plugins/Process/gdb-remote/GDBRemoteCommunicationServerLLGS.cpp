@@ -75,8 +75,9 @@ enum GDBRemoteServerError {
 
 // GDBRemoteCommunicationServerLLGS constructor
 GDBRemoteCommunicationServerLLGS::GDBRemoteCommunicationServerLLGS(
-    MainLoop &mainloop, NativeProcessProtocol::Manager &process_manager)
-    : GDBRemoteCommunicationServerCommon(), m_mainloop(mainloop),
+    MainLoop &mainloop, NativeProcessProtocol::Manager &process_manager,
+    llvm::StringRef name)
+    : GDBRemoteCommunicationServerCommon(name), m_mainloop(mainloop),
       m_process_manager(process_manager), m_current_process(nullptr),
       m_continue_process(nullptr), m_stdio_communication() {
   RegisterPacketHandlers();
@@ -813,6 +814,8 @@ static const char *GetStopReasonString(StopReason stop_reason) {
     return "vforkdone";
   case eStopReasonInterrupt:
     return "async interrupt";
+  case eStopReasonDynamicLoader:
+    return "dyld";
   case eStopReasonHistoryBoundary:
   case eStopReasonInstrumentation:
   case eStopReasonInvalid:
@@ -1139,6 +1142,11 @@ void GDBRemoteCommunicationServerLLGS::HandleInferiorState_Exited(
 
   Log *log = GetLog(LLDBLog::Process);
   LLDB_LOGF(log, "GDBRemoteCommunicationServerLLGS::%s called", __FUNCTION__);
+
+  if (std::optional<WaitStatus> exit_status = process->GetExitStatus())
+    for (const std::unique_ptr<lldb_server::LLDBServerAcceleratorPlugin>
+             &plugin_up : m_accelerator_plugins)
+      plugin_up->NativeProcessDidExit(*exit_status);
 
   PacketResult result = SendStopReasonForState(
       *process, StateType::eStateExited, /*force_synchronous=*/false);
@@ -4741,6 +4749,21 @@ GDBRemoteCommunication::PacketResult GDBRemoteCommunicationServerLLGS::
   if (!args)
     return SendErrorResponse(args.takeError());
 
+  // On the accelerator connection, ask the process directly.
+  if (m_connection_accelerator_plugin) {
+    if (!m_current_process)
+      return SendErrorResponse(Status::FromErrorString("no current process"));
+    std::optional<AcceleratorDynamicLoaderResponse> response =
+        m_current_process->GetAcceleratorDynamicLoaderLibraryInfos(*args);
+    if (!response)
+      return SendErrorResponse(
+          Status::FromErrorString("dynamic loader library info not supported"));
+    StreamGDBRemote stream;
+    stream.PutAsJSON(*response, /*hex_ascii=*/false);
+    return SendPacketNoLock(stream.GetString());
+  }
+
+  // On the native connection, forward to the named accelerator plugin.
   for (std::unique_ptr<lldb_server::LLDBServerAcceleratorPlugin> &plugin_up :
        m_accelerator_plugins) {
     if (plugin_up->GetPluginName() == args->plugin_name) {

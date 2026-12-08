@@ -14,6 +14,7 @@
 #include "GCNRegPressure.h"
 #include "AMDGPU.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervalUnion.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
@@ -23,19 +24,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "machine-scheduler"
-
-static cl::opt<bool> TrackPhysRegInGCNTrackers(
-    "amdgpu-track-physregs-in-gcn-trackers", cl::Hidden,
-    cl::desc("Track physical registers (e.g. from inline asm) in the GCN "
-             "Up/Down RP trackers. Enabled by default; acts as a global "
-             "safety switch to control physical register pressure tracking."),
-    cl::init(true));
-
-bool llvm::isPhysRegTrackingEnabled() { return TrackPhysRegInGCNTrackers; }
-
-bool GCNRPTracker::physRegTrackingEnabled() const {
-  return isPhysRegTrackingEnabled();
-}
 
 bool llvm::isEqual(const GCNRPTracker::LiveRegSet &S1,
                    const GCNRPTracker::LiveRegSet &S2) {
@@ -62,8 +50,10 @@ unsigned GCNRegPressure::getRegKind(const TargetRegisterClass *RC,
                     : (STI->isVectorSuperClass(RC) ? AVGPR : VGPR));
 }
 
-void GCNRegPressure::inc(unsigned Reg, LaneBitmask PrevMask,
-                         LaneBitmask NewMask, const MachineRegisterInfo &MRI) {
+void GCNRegPressure::inc(unsigned Reg,
+                         LaneBitmask PrevMask,
+                         LaneBitmask NewMask,
+                         const MachineRegisterInfo &MRI) {
   unsigned NewNumCoveredRegs = SIRegisterInfo::getNumCoveredRegs(NewMask);
   unsigned PrevNumCoveredRegs = SIRegisterInfo::getNumCoveredRegs(PrevMask);
   if (NewNumCoveredRegs == PrevNumCoveredRegs)
@@ -287,8 +277,10 @@ bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
 Printable llvm::print(const GCNRegPressure &RP, const GCNSubtarget *ST,
                       unsigned DynamicVGPRBlockSize) {
   return Printable([&RP, ST, DynamicVGPRBlockSize](raw_ostream &OS) {
-    OS << "VGPRs: " << RP.getArchVGPRNum() << ' '
-       << "AGPRs: " << RP.getAGPRNum();
+    OS << "VGPRs: " << RP.getArchVGPRNum();
+    if (unsigned NumAVGPRs = RP.getAVGPRNum())
+      OS << " (AV: " << NumAVGPRs << ')';
+    OS << " AGPRs: " << RP.getAGPRNum();
     if (ST)
       OS << "(O"
          << ST->getOccupancyWithNumVGPRs(RP.getVGPRNum(ST->hasGFX90AInsts()),
@@ -409,26 +401,44 @@ static LaneBitmask findUseBetween(unsigned Reg, LaneBitmask LastUseMask,
   return LastUseMask;
 }
 
-/// Physical register counterpart of findUseBetween(). Returns whether \p Unit
-/// is read by an instruction in [PriorUseIdx, NextUseIdx).
-static bool isUnitReadBetween(MCRegUnit Unit, SlotIndex PriorUseIdx,
-                              SlotIndex NextUseIdx,
-                              const MachineRegisterInfo &MRI,
-                              const SIRegisterInfo &TRI,
-                              const LiveIntervals &LIS) {
-  for (MCRegUnitRootIterator Root(Unit, &TRI); Root.isValid(); ++Root) {
-    for (MCPhysReg Reg : TRI.superregs_inclusive(*Root)) {
-      for (const MachineOperand &MO : MRI.use_nodbg_operands(Reg)) {
-        if (!MO.readsReg())
+/// Physical register counterpart of findUseBetween(). Clears from \p Units the
+/// register units read by an instruction in [PriorUseIdx, NextUseIdx).
+/// The use list of each register overlapping \p Units is walked at most once,
+/// and the walk stops as soon as no unit is left in \p Units.
+static void clearUnitsReadBetween(BitVector &Units, SlotIndex PriorUseIdx,
+                                  SlotIndex NextUseIdx,
+                                  const MachineRegisterInfo &MRI,
+                                  const SIRegisterInfo &TRI,
+                                  const LiveIntervals &LIS) {
+  SmallVector<unsigned, 8> Candidates(Units.set_bits());
+  SmallDenseSet<MCPhysReg, 32> Visited;
+  for (unsigned U : Candidates) {
+    // A unit cleared by a read of another register needs no walk of its own:
+    // every register containing a unit that is still set gets walked when
+    // that unit is reached.
+    if (!Units.test(U))
+      continue;
+    for (MCRegUnitRootIterator Root(static_cast<MCRegUnit>(U), &TRI);
+         Root.isValid(); ++Root) {
+      for (MCPhysReg Reg : TRI.superregs_inclusive(*Root)) {
+        if (!Visited.insert(Reg).second)
           continue;
-        SlotIndex InstSlot =
-            LIS.getInstructionIndex(*MO.getParent()).getRegSlot();
-        if (InstSlot >= PriorUseIdx && InstSlot < NextUseIdx)
-          return true;
+        for (const MachineOperand &MO : MRI.use_nodbg_operands(Reg)) {
+          if (!MO.readsReg())
+            continue;
+          SlotIndex InstSlot =
+              LIS.getInstructionIndex(*MO.getParent()).getRegSlot();
+          if (InstSlot < PriorUseIdx || InstSlot >= NextUseIdx)
+            continue;
+          for (MCRegUnit RegUnit : TRI.regunits(Reg))
+            Units.reset(static_cast<unsigned>(RegUnit));
+          if (Units.none())
+            return;
+          break;
+        }
       }
     }
   }
-  return false;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -682,9 +692,6 @@ void GCNRPTracker::reset(const MachineRegisterInfo &MRI, SlotIndex SI) {
   LastTrackedMI = nullptr;
   VirtLiveRegs = llvm::getVirtLiveRegs(SI, LIS, MRI);
   MaxPressure = CurPressure = getVirtRegPressure(MRI, VirtLiveRegs);
-
-  // Always clear PhysLiveRegUnits even when physical tracking is disabled, to
-  // avoid stale data if physical tracking was previously enabled.
   PhysLiveRegUnits.reset();
 }
 
@@ -696,9 +703,6 @@ void GCNRPTracker::reset(const MachineRegisterInfo &MRI,
   if (&this->VirtLiveRegs != &VirtLiveRegs)
     this->VirtLiveRegs = VirtLiveRegs;
   MaxPressure = CurPressure = getVirtRegPressure(MRI, VirtLiveRegs);
-
-  // Always clear PhysLiveRegUnits even when physical tracking is disabled, to
-  // avoid stale data if physical tracking was previously enabled.
   PhysLiveRegUnits.reset();
 }
 
@@ -710,8 +714,6 @@ void GCNRPTracker::reset(const MachineRegisterInfo &MRInfo,
 }
 
 void GCNRPTracker::initPhysLiveUnits(const BitVector &PhysLiveUnits) {
-  if (!physRegTrackingEnabled())
-    return;
   PhysLiveRegUnits = PhysLiveUnits;
   GCNRegPressure PhysPressure = constructPhysRegPressure();
   CurPressure += PhysPressure;
@@ -801,15 +803,13 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
     CurPressure.inc(U.VRegOrUnit.asVirtualReg(), PrevMask, LiveMask, *MRI);
   }
 
-  if (physRegTrackingEnabled()) {
-    for (const MachineOperand &MO : MI.all_uses()) {
-      if (!MO.readsReg())
-        continue;
-      Register Reg = MO.getReg();
-      if (!shouldTrackPhysReg(Reg))
-        continue;
-      addUnitsAndIncPressure(Reg.asMCReg(), CurPressure);
-    }
+  for (const MachineOperand &MO : MI.all_uses()) {
+    if (!MO.readsReg())
+      continue;
+    Register Reg = MO.getReg();
+    if (!shouldTrackPhysReg(Reg))
+      continue;
+    addUnitsAndIncPressure(Reg.asMCReg(), CurPressure);
   }
 
   // Update MaxPressure with uses plus early-clobber defs pressure.
@@ -851,8 +851,7 @@ bool GCNDownwardRPTracker::reset(const MachineInstr &MI,
   else
     GCNRPTracker::reset(*MI.getParent(), /*End=*/true);
 
-  if (SeedPhysMBB && physRegTrackingEnabled() &&
-      MI.getMF()->getProperties().hasTracksLiveness())
+  if (SeedPhysMBB && MI.getMF()->getProperties().hasTracksLiveness())
     initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveins());
 
   return NextMI != End;
@@ -1088,6 +1087,8 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
   GCNRegPressure TempPressure = CurPressure;
   // Tracks the live mask reported by the use loop for redefined registers.
   SmallDenseMap<Register, LaneBitmask, 8> PostUseMask;
+  // Live physical units that LIS reports dead after MI.
+  BitVector KilledUnits;
 
   // Process uses: decrement pressure for last-use lanes (virtual) or
   // killed units (physical).
@@ -1113,15 +1114,23 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
       LaneBitmask NewMask = LiveMask & ~LastUseMask;
       PostUseMask[Reg] = NewMask;
       TempPressure.inc(Reg, LiveMask, NewMask, *MRI);
-    } else if (physRegTrackingEnabled()) {
+    } else {
       MCRegUnit Unit = Use.VRegOrUnit.asMCRegUnit();
       unsigned U = static_cast<unsigned>(Unit);
-      // As for virtual registers, a unit that LIS reports dead after MI is
-      // still live if an unscheduled instruction above MI reads it.
-      if (PhysLiveRegUnits.test(U) && !isUnitLiveAt(Unit, SlotIdx) &&
-          !isUnitReadBetween(Unit, CurrIdx, SlotIdx, *MRI, *SRI, LIS))
-        TempPressure.dec(Unit, *SRI);
+      if (PhysLiveRegUnits.test(U) && !isUnitLiveAt(Unit, SlotIdx)) {
+        if (KilledUnits.empty())
+          KilledUnits.resize(SRI->getNumRegUnits());
+        KilledUnits.set(U);
+      }
     }
+  }
+
+  // As for virtual registers, a unit that LIS reports dead after MI is still
+  // live if an unscheduled instruction above MI reads it.
+  if (KilledUnits.any()) {
+    clearUnitsReadBetween(KilledUnits, CurrIdx, SlotIdx, *MRI, *SRI, LIS);
+    for (unsigned U : KilledUnits.set_bits())
+      TempPressure.dec(static_cast<MCRegUnit>(U), *SRI);
   }
 
   // Process defs: increment pressure for new lanes (virtual) or
@@ -1140,7 +1149,7 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
 
       LaneBitmask NewMask = LiveMask | Def.LaneMask;
       TempPressure.inc(Reg, LiveMask, NewMask, *MRI);
-    } else if (physRegTrackingEnabled()) {
+    } else {
       MCRegUnit Unit = Def.VRegOrUnit.asMCRegUnit();
       unsigned U = static_cast<unsigned>(Unit);
       if (!PhysLiveRegUnits.test(U))
@@ -1190,11 +1199,6 @@ Printable llvm::print(const GCNRPTracker::LiveRegSet &VirtLiveRegs,
 
 void GCNRegPressure::dump() const { dbgs() << print(*this); }
 
-static cl::opt<bool> UseDownwardTracker(
-    "amdgpu-print-rp-downward",
-    cl::desc("Use GCNDownwardRPTracker for GCNRegPressurePrinter pass"),
-    cl::init(false), cl::Hidden);
-
 char llvm::GCNRegPressurePrinter::ID = 0;
 char &llvm::GCNRegPressurePrinterID = GCNRegPressurePrinter::ID;
 
@@ -1232,6 +1236,8 @@ bool GCNRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
   LiveIntervals &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
+  const bool UseDownwardTracker =
+      MF.getSubtarget<GCNSubtarget>().getCLOpts().print_rp_downward;
 
   auto &OS = dbgs();
 

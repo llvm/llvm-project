@@ -667,9 +667,9 @@ define amdgpu_ps float @ps_main(i32 %idx) {
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -750,13 +750,13 @@ define amdgpu_ps float @ps_main(i32 %idx) {
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -845,9 +845,9 @@ define amdgpu_ps float @ps_main(i32 %idx) {
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -933,13 +933,13 @@ define amdgpu_ps float @ps_main(i32 %idx) {
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -1673,9 +1673,9 @@ define amdgpu_vs float @vs_main(i32 %idx) {
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -1756,13 +1756,13 @@ define amdgpu_vs float @vs_main(i32 %idx) {
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -1851,9 +1851,9 @@ define amdgpu_vs float @vs_main(i32 %idx) {
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -1939,13 +1939,13 @@ define amdgpu_vs float @vs_main(i32 %idx) {
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -2679,9 +2679,9 @@ define amdgpu_cs float @cs_main(i32 %idx) {
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -2762,13 +2762,13 @@ define amdgpu_cs float @cs_main(i32 %idx) {
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -2857,9 +2857,9 @@ define amdgpu_cs float @cs_main(i32 %idx) {
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -2945,13 +2945,13 @@ define amdgpu_cs float @cs_main(i32 %idx) {
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -3682,9 +3682,9 @@ define amdgpu_hs float @hs_main(i32 %idx) {
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -3765,13 +3765,13 @@ define amdgpu_hs float @hs_main(i32 %idx) {
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -3860,9 +3860,9 @@ define amdgpu_hs float @hs_main(i32 %idx) {
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -3948,13 +3948,13 @@ define amdgpu_hs float @hs_main(i32 %idx) {
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -4685,9 +4685,9 @@ define amdgpu_gs float @gs_main(i32 %idx) {
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -4768,13 +4768,13 @@ define amdgpu_gs float @gs_main(i32 %idx) {
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -4863,9 +4863,9 @@ define amdgpu_gs float @gs_main(i32 %idx) {
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -4951,13 +4951,13 @@ define amdgpu_gs float @gs_main(i32 %idx) {
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -5695,10 +5695,10 @@ define amdgpu_hs <{i32, i32, i32, float}> @hs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    s_mov_b32 s2, s7
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -5779,14 +5779,14 @@ define amdgpu_hs <{i32, i32, i32, float}> @hs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_mov_b32 s2, s7
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_mov_b32 s2, s7
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -5875,10 +5875,10 @@ define amdgpu_hs <{i32, i32, i32, float}> @hs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    s_mov_b32 s2, s5
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -5964,14 +5964,14 @@ define amdgpu_hs <{i32, i32, i32, float}> @hs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_mov_b32 s2, s5
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_mov_b32 s2, s5
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -6706,10 +6706,10 @@ define amdgpu_gs <{i32, i32, i32, float}> @gs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    s_mov_b32 s2, s7
-; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -6790,14 +6790,14 @@ define amdgpu_gs <{i32, i32, i32, float}> @gs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-NEXT:    s_mov_b32 s2, s7
+; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-NEXT:    s_mov_b32 s2, s7
-; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -6886,10 +6886,10 @@ define amdgpu_gs <{i32, i32, i32, float}> @gs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], s0 offset:768
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], s0 offset:752
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], s0 offset:720
-; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    s_mov_b32 s2, s5
-; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(8)
+; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(7)
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s0 offset:832
+; GFX9-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], s0 offset:704
 ; GFX9-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v2, off
 ; GFX9-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0
@@ -6975,14 +6975,14 @@ define amdgpu_gs <{i32, i32, i32, float}> @gs_ir_uses_scratch_offset(i32 inreg, 
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v13, v19
 ; GFX10-FLATSCR-PAL-NEXT:    v_mov_b32_e32 v14, v17
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[7:10], off offset:816
+; GFX10-FLATSCR-PAL-NEXT:    s_mov_b32 s2, s5
+; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[18:21], off offset:800
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[23:26], off offset:768
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[30:33], off offset:752
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[3:6], off offset:720
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[11:14], off offset:704
-; GFX10-FLATSCR-PAL-NEXT:    s_mov_b32 s2, s5
-; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-FLATSCR-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], off offset:832
 ; GFX10-FLATSCR-PAL-NEXT:    scratch_load_dword v0, v34, off
 ; GFX10-FLATSCR-PAL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-FLATSCR-PAL-NEXT:    v_add_f32_e32 v0, v1, v0

@@ -83,11 +83,38 @@ struct GCNRegPressure {
            NumAGPRs;
   }
 
+  /// Returns the aggregated VGPR pressure for \p NumArchVGPRs ArchVGPRs and
+  /// \p NumAGPRs AGPRs, with AVGPRs already distributed across the banks.
+  static unsigned getBankedUnifiedVGPRNum(unsigned NumArchVGPRs,
+                                          unsigned NumAGPRs) {
+    return NumAGPRs ? getUnifiedVGPRNum(NumArchVGPRs, NumAGPRs, 0)
+                    : NumArchVGPRs;
+  }
+
   /// \returns the ArchVGPR32 pressure, plus the AVGPRS which we assume will be
   /// allocated as VGPR
   unsigned getArchVGPRNum() const { return Value[VGPR] + Value[AVGPR]; }
   /// \returns the AccVGPR32 pressure
   unsigned getAGPRNum() const { return Value[AGPR]; }
+  /// \returns the AVGPR32 pressure
+  unsigned getAVGPRNum() const { return Value[AVGPR]; }
+
+  /// \returns the ArchVGPR32 and AccVGPR32 pressure after distributing the
+  /// bank-agnostic AVGPR pressure across the two banks. Follow the register
+  /// allocator, first charge AVGPRs to the ArchVGPR bank up to \p ArchLimit,
+  /// then to the AccVGPR bank up to \p AccLimit. AVGPRs that fit in neither
+  /// bank are charged to the ArchVGPR bank so that they show up as excess.
+  std::pair<unsigned, unsigned> getBankedVGPRNum(unsigned ArchLimit,
+                                                 unsigned AccLimit) const {
+    unsigned Arch = Value[VGPR];
+    unsigned Acc = Value[AGPR];
+    unsigned Flex = Value[AVGPR];
+    unsigned ToArch = std::min(Flex, Arch < ArchLimit ? ArchLimit - Arch : 0);
+    Flex -= ToArch;
+    unsigned ToAcc = std::min(Flex, Acc < AccLimit ? AccLimit - Acc : 0);
+    Flex -= ToAcc;
+    return {Arch + ToArch + Flex, Acc + ToAcc};
+  }
 
   unsigned getVGPRTuplesWeight() const {
     return std::max(Value[TOTAL_KINDS + VGPR] + Value[TOTAL_KINDS + AVGPR],
@@ -394,8 +421,7 @@ protected:
   LaneBitmask getLastUsedLanes(Register Reg, SlotIndex Pos) const;
 
   bool shouldTrackPhysReg(Register Reg) const {
-    return physRegTrackingEnabled() && Reg.isPhysical() &&
-           MRI->isAllocatable(Reg);
+    return Reg.isPhysical() && MRI->isAllocatable(Reg);
   }
 
   // Check if a register unit is live at a given slot index per LIS. The unit's
@@ -418,9 +444,6 @@ protected:
                                        GCNRegPressure &Pressure);
 
 public:
-  // Returns whether physical register tracking is enabled.
-  bool physRegTrackingEnabled() const;
-
   /// Resets tracker with the provided \p VirtLiveRegs.
   void reset(const MachineRegisterInfo &MRI, const LiveRegSet &VirtLiveRegs);
 
@@ -439,8 +462,6 @@ public:
   /// and update CurPressure/MaxPressure accordingly.
   template <typename RangeT>
   void initPhysLiveUnitsFromRegMaskPairs(RangeT &&Pairs) {
-    assert(physRegTrackingEnabled() &&
-           "physical register tracking must be enabled");
     for (const auto &RM : Pairs)
       if (MRI->isAllocatable(RM.PhysReg))
         addUnitsAndIncPressure(RM.PhysReg, CurPressure);
@@ -487,20 +508,22 @@ public:
   /// reset tracker at the specified slot index \p SI. If \p SeedPhysMBB is
   /// non-null, also seed physical live-out state from that MBB's successors.
   void reset(const MachineRegisterInfo &MRI, SlotIndex SI,
-             const MachineBasicBlock *SeedPhysMBB = nullptr) {
+             const MachineBasicBlock *SeedPhysMBB) {
     GCNRPTracker::reset(MRI, llvm::getVirtLiveRegs(SI, LIS, MRI));
-    if (SeedPhysMBB && physRegTrackingEnabled() &&
+    if (SeedPhysMBB &&
         SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
       initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
   }
 
-  /// reset tracker to the point just after \p MI (in program order).
-  /// If \p SeedPhysMBB is non-null, also seed physical live-out state from
-  /// that MBB's successors.
+  /// Resets tracker to the point just after \p MI (in program order), which can
+  /// be a debug instruction. If \p SeedPhysMBB is non-null, also seed physical
+  /// live-out state from that MBB's successors.
   void reset(const MachineInstr &MI,
              const MachineBasicBlock *SeedPhysMBB = nullptr) {
-    reset(MI.getMF()->getRegInfo(), LIS.getInstructionIndex(MI).getDeadSlot(),
-          SeedPhysMBB);
+    GCNRPTracker::reset(MI, /*After=*/true);
+    if (SeedPhysMBB &&
+        SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
+      initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
   }
 
   /// Move to the state of RP just before the \p MI.
@@ -632,8 +655,7 @@ public:
 /// down the instruction stream. It still uses LIS for liveness queries.
 class GCNManualDownwardRPTracker : public GCNDownwardRPTrackerBase {
 public:
-  GCNManualDownwardRPTracker(LiveIntervals &LIS,
-                             const MachineRegisterInfo &MRI)
+  GCNManualDownwardRPTracker(LiveIntervals &LIS, const MachineRegisterInfo &MRI)
       : GCNDownwardRPTrackerBase(LIS, MRI) {}
 
   using GCNRPTracker::reset;
@@ -724,8 +746,6 @@ GCNRegPressure getVirtRegPressure(const MachineRegisterInfo &MRI,
 /// set in \p PhysLiveUnits.
 void addPhysRegPressure(GCNRegPressure &RP, const SIRegisterInfo &SRI,
                         const BitVector &PhysLiveUnits);
-
-bool isPhysRegTrackingEnabled();
 
 bool isEqual(const GCNRPTracker::LiveRegSet &S1,
              const GCNRPTracker::LiveRegSet &S2);

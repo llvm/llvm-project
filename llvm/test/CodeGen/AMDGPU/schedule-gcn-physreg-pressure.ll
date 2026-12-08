@@ -3,8 +3,6 @@
 ; RUN: FileCheck --check-prefix=GCN-DEBUG %s < %t
 ; RUN: llc -mtriple=amdgpu6.00 -amdgpu-use-amdgpu-trackers=0 -debug-only=machine-scheduler < %s 2> %t | FileCheck --check-prefix=CHECK %s
 ; RUN: FileCheck --check-prefix=GENERIC-DEBUG %s < %t
-; RUN: llc -mtriple=amdgpu6.00 -amdgpu-use-amdgpu-trackers=1 -amdgpu-track-physregs-in-gcn-trackers=0 -debug-only=machine-scheduler < %s 2> %t | FileCheck --check-prefix=CHECK %s
-; RUN: FileCheck --check-prefix=GCN-NOPHYS-DEBUG %s < %t
 ; REQUIRES: asserts
 
 ; Test that GCN trackers correctly track physical register pressure from inline asm
@@ -20,19 +18,15 @@
 ; GENERIC-DEBUG: Region register pressure: VGPRs: 1 AGPRs: 0, SGPRs: 5, LVGPR WT: 0, LSGPR WT: 5
 ; GENERIC-DEBUG: Pressure after scheduling: VGPRs: 1 AGPRs: 0, SGPRs: 5, LVGPR WT: 0, LSGPR WT: 5
 
-; GCN-NOPHYS-DEBUG-LABEL: test_single_physreg
-; GCN-NOPHYS-DEBUG: Region register pressure: VGPRs: 1 AGPRs: 0, SGPRs: 5, LVGPR WT: 0, LSGPR WT: 4
-; GCN-NOPHYS-DEBUG: Pressure after scheduling: VGPRs: 1 AGPRs: 0, SGPRs: 5, LVGPR WT: 0, LSGPR WT: 4
-
 define amdgpu_kernel void @test_single_physreg(ptr addrspace(1) %out) {
 ; CHECK-LABEL: test_single_physreg:
 ; CHECK:       ; %bb.0: ; %entry
 ; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x9
-; CHECK-NEXT:    s_mov_b32 s3, 0xf000
-; CHECK-NEXT:    s_mov_b32 s2, -1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b32 s10, 0
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_mov_b32 s3, 0xf000
+; CHECK-NEXT:    s_mov_b32 s2, -1
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s10
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], 0
@@ -53,10 +47,6 @@ entry:
 ; GENERIC-DEBUG-LABEL: test_live_across_clobber
 ; GENERIC-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 12, LVGPR WT: 0, LSGPR WT: 12
 ; GENERIC-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 12, LVGPR WT: 0, LSGPR WT: 12
-
-; GCN-NOPHYS-DEBUG-LABEL: test_live_across_clobber
-; GCN-NOPHYS-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 8, LVGPR WT: 0, LSGPR WT: 8
-; GCN-NOPHYS-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 8, LVGPR WT: 0, LSGPR WT: 8
 
 define amdgpu_kernel void @test_live_across_clobber() {
 ; CHECK-LABEL: test_live_across_clobber:
@@ -89,10 +79,6 @@ entry:
 ; GENERIC-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 10, LVGPR WT: 0, LSGPR WT: 10
 ; GENERIC-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 10, LVGPR WT: 0, LSGPR WT: 10
 
-; GCN-NOPHYS-DEBUG-LABEL: test_live_across_dead_physreg_def
-; GCN-NOPHYS-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 9, LVGPR WT: 0, LSGPR WT: 8
-; GCN-NOPHYS-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 9, LVGPR WT: 0, LSGPR WT: 8
-
 define amdgpu_kernel void @test_live_across_dead_physreg_def() {
 ; CHECK-LABEL: test_live_across_dead_physreg_def:
 ; CHECK:       ; %bb.0: ; %entry
@@ -124,10 +110,6 @@ entry:
 ; GENERIC-DEBUG-LABEL: test_live_across_early_clobber_tuple
 ; GENERIC-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 11, LVGPR WT: 0, LSGPR WT: 11
 ; GENERIC-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 11, LVGPR WT: 0, LSGPR WT: 11
-
-; GCN-NOPHYS-DEBUG-LABEL: test_live_across_early_clobber_tuple
-; GCN-NOPHYS-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 10, LVGPR WT: 0, LSGPR WT: 10
-; GCN-NOPHYS-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 10, LVGPR WT: 0, LSGPR WT: 10
 
 define amdgpu_kernel void @test_live_across_early_clobber_tuple() {
 ; CHECK-LABEL: test_live_across_early_clobber_tuple:
@@ -163,10 +145,6 @@ entry:
 ; GENERIC-DEBUG-LABEL: test_live_across_copied_physreg_def
 ; GENERIC-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 9, LVGPR WT: 0, LSGPR WT: 9
 ; GENERIC-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 9, LVGPR WT: 0, LSGPR WT: 9
-
-; GCN-NOPHYS-DEBUG-LABEL: test_live_across_copied_physreg_def
-; GCN-NOPHYS-DEBUG: Region register pressure: VGPRs: 0 AGPRs: 0, SGPRs: 9, LVGPR WT: 0, LSGPR WT: 8
-; GCN-NOPHYS-DEBUG: Pressure after scheduling: VGPRs: 0 AGPRs: 0, SGPRs: 9, LVGPR WT: 0, LSGPR WT: 8
 
 define amdgpu_kernel void @test_live_across_copied_physreg_def() {
 ; CHECK-LABEL: test_live_across_copied_physreg_def:
