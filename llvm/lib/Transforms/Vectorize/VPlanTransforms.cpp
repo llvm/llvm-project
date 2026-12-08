@@ -1410,14 +1410,23 @@ static bool isAvailableAtEndOf(VPValue *V, const VPBasicBlock *VPBB) {
 
 namespace {
 /// Inserter for VPBuilderBase which appends all created VPSingleDefRecipes to a
-/// worklist, so they get combined as well.
+/// worklist, as well as operands to erased recipes, so they get combined as
+/// well.
 struct VPCombineInserter {
-  SmallVectorImpl<VPSingleDefRecipe *> &Worklist;
+  using WorklistTy =
+      SetVector<VPSingleDefRecipe *, SmallVector<VPSingleDefRecipe *, 256>>;
+  WorklistTy &Worklist;
 
   void insertHelper(VPRecipeBase *R, VPBasicBlock::iterator It) {
     R->insertBefore(It);
     if (auto *Def = dyn_cast<VPSingleDefRecipe>(R))
-      Worklist.push_back(Def);
+      Worklist.insert(Def);
+  }
+
+  void eraseRecipe(VPRecipeBase *R) {
+    SmallVector<VPValue *> Ops(R->operands());
+    R->eraseFromParent();
+    Worklist.insert_range(make_isa_range<VPSingleDefRecipe>(Ops));
   }
 };
 
@@ -1776,13 +1785,13 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 }
 
 void VPlanTransforms::combineRecipes(VPlan &Plan) {
-  SmallVector<VPSingleDefRecipe *, 256> Worklist;
+  VPCombineInserter::WorklistTy Worklist;
   PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
       Plan.getEntry());
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT))
     for (VPSingleDefRecipe &Def :
          make_isa_range<VPSingleDefRecipe>(reverse(*VPBB)))
-      Worklist.push_back(&Def);
+      Worklist.insert(&Def);
 
   [[maybe_unused]] unsigned InitWorklistSize = Worklist.size();
 
@@ -1791,6 +1800,10 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     assert(Worklist.size() < InitWorklistSize * 2 &&
            "Worklist is growing large, possible cycle?");
     VPSingleDefRecipe *Def = Worklist.pop_back_val();
+    if (vputils::isDeadRecipe(*Def)) {
+      Builder.eraseRecipe(Def);
+      continue;
+    }
     Builder.setInsertPoint(Def);
     VPSingleDefRecipe *New = combineRecipe(Plan, Def, Builder);
     if (!New)
@@ -1798,11 +1811,11 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     if (New != Def) {
       // Replace the recipe with a new one.
       Def->replaceAllUsesWith(New);
-      Def->eraseFromParent();
-      // TODO: Append users to the worklist (might need a setvector)
+      Builder.eraseRecipe(Def);
+      // TODO: Append users to the worklist.
     } else if (vputils::isDeadRecipe(*Def)) {
       // Recipe was modified - it may be dead now.
-      Def->eraseFromParent();
+      Builder.eraseRecipe(Def);
     }
   }
 }
@@ -1847,13 +1860,13 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
-               VPWidenIntrinsicRecipe>(&R))
+               VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
         continue;
       auto *RepR = dyn_cast<VPReplicateRecipe>(&R);
       if (RepR && (RepR->isSingleScalar() || RepR->isPredicated()))
         continue;
 
-      auto *RepOrWidenR = cast<VPRecipeWithIRFlags>(&R);
+      auto *RepOrWidenR = cast<VPSingleDefRecipe>(&R);
       if (RepR && RepR->getOpcode() == Instruction::Store &&
           vputils::isSingleScalar(RepR->getOperand(1))) {
         auto *Clone = new VPReplicateRecipe(
@@ -1913,7 +1926,11 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         };
       };
 
-      if (any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
+      // Skip narrowing if it adds a broadcast of the result without removing a
+      // broadcast of an operand. Always narrow loads, as a scalar load plus a
+      // broadcast is cheaper than a gather.
+      if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
+          any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
                     make_filter_range(Op->users(), not_equal_to(RepOrWidenR)),
@@ -1924,13 +1941,21 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
             bool LiveInNeedsBroadcast =
                 isa<VPIRValue>(Op) && !isa<VPConstant>(Op);
             auto *OpR = dyn_cast<VPReplicateRecipe>(Op);
-            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar());
+            // Single-scalar loads are narrowed when this walk reaches them,
+            // after their users.
+            bool IsSingleScalarLoad =
+                isa<VPWidenLoadRecipe>(Op) && vputils::isSingleScalar(Op);
+            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar()) ||
+                   IsSingleScalarLoad;
           }))
         continue;
 
+      // Wide loads carry no IR flags.
+      auto *FlagsR = dyn_cast<VPRecipeWithIRFlags>(RepOrWidenR);
+      VPIRFlags Flags = FlagsR ? VPIRFlags(*FlagsR) : VPIRFlags();
       auto *Clone = VPBuilder::createSingleScalarOp(
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
-          /*Mask=*/nullptr, *RepOrWidenR, getMetadataOf(RepOrWidenR),
+          /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
           RepOrWidenR->getUnderlyingInstr());
       Clone->insertBefore(RepOrWidenR);
@@ -2704,7 +2729,8 @@ bool VPlanTransforms::removeBranchOnConst(VPlan &Plan, bool OnlyLatches) {
 
   // Collect all blocks before modifying the CFG so we can identify unreachable
   // ones after constant branch removal.
-  SmallVector<VPBlockBase *> AllBlocks(vp_depth_first_shallow(Plan.getEntry()));
+  SmallVector<VPBlockBase *> AllBlocks =
+      to_vector(vp_depth_first_shallow(Plan.getEntry()));
 
   bool SimplifiedPhi = false;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(AllBlocks)) {
@@ -3495,11 +3521,10 @@ static bool handleUncountableExitsWithSideEffects(
   // The early exit resumes the scalar loop at the first exiting lane.
   VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
   Type *IVScalarTy = IV->getScalarType();
-  VPValue *Zero = Plan.getZero(IVScalarTy);
   VPValue *FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
       EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
-  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                    {Zero, IV}, DebugLoc());
+  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
+      VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), IV}, DebugLoc());
   VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
 
   // Update resume phi in scalar.ph.

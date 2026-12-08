@@ -261,11 +261,8 @@ define i32 @test_select_int_fcc(float %f, i32 %a, i32 %b) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_select_int_fcc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI4_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI4_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ld [%o0+%l44(.LCPI4_0)], %f0
 ; SPARC64-VIS3-NEXT:    mov %o2, %o0
+; SPARC64-VIS3-NEXT:    fzeros %f0
 ; SPARC64-VIS3-NEXT:    fcmps %fcc0, %f1, %f0
 ; SPARC64-VIS3-NEXT:    retl
 ; SPARC64-VIS3-NEXT:    movne %fcc0, %o1, %o0
@@ -327,11 +324,8 @@ define float @test_select_fp_fcc(float %f, float %f1, float %f2) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_select_fp_fcc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI5_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI5_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ld [%o0+%l44(.LCPI5_0)], %f2
 ; SPARC64-VIS3-NEXT:    fmovs %f5, %f0
+; SPARC64-VIS3-NEXT:    fzeros %f2
 ; SPARC64-VIS3-NEXT:    fcmps %fcc0, %f1, %f2
 ; SPARC64-VIS3-NEXT:    retl
 ; SPARC64-VIS3-NEXT:    fmovsne %fcc0, %f3, %f0
@@ -406,10 +400,7 @@ define double @test_select_dfp_fcc(double %f, double %f1, double %f2) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_select_dfp_fcc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI6_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI6_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ldd [%o0+%l44(.LCPI6_0)], %f6
+; SPARC64-VIS3-NEXT:    fzero %f6
 ; SPARC64-VIS3-NEXT:    fcmpd %fcc0, %f0, %f6
 ; SPARC64-VIS3-NEXT:    fmovdne %fcc0, %f2, %f4
 ; SPARC64-VIS3-NEXT:    fmovd %f4, %f0
@@ -519,10 +510,7 @@ define i32 @test_float_cc(double %a, double %b, i32 %c, i32 %d) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_float_cc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI7_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI7_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ldd [%o0+%l44(.LCPI7_0)], %f4
+; SPARC64-VIS3-NEXT:    fzero %f4
 ; SPARC64-VIS3-NEXT:    fcmpd %fcc0, %f0, %f4
 ; SPARC64-VIS3-NEXT:    fbuge %fcc0, .LBB7_3
 ; SPARC64-VIS3-NEXT:    nop

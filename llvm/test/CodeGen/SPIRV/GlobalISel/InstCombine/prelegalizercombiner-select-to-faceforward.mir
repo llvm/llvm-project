@@ -169,13 +169,13 @@ name:            faceforward_instcombine_float4_ogt
 legalized: true
 body:             |
   bb.1.entry:
-    ; CHECK-LABEL: name: faceforward_instcombine_float4
+    ; CHECK-LABEL: name: faceforward_instcombine_float4_ogt
     ; CHECK-NOT: %10:_(s32) = G_FCONSTANT float 0.000000e+00
     ; CHECK-NOT: %9:_(s32) = G_INTRINSIC intrinsic(@llvm.spv.fdot), %1:vfid(<4 x s32>), %2:vfid(<4 x s32>)
     ; CHECK-NOT: %11:_(s1) = G_FCMP floatpred(ogt), %10:_(s32), %9:_
-    ; CHECK-NOT: %12:_(<4 x s32>) = G_FNEG %0:vfid
     ; CHECK-NOT: %13:id(<4 x s32>) =  G_SELECT %11:_(s1), %12:_, %0:vfid
-    ; CHECK: %11:id(<4 x s32>) = G_INTRINSIC intrinsic(@llvm.spv.faceforward), %3(<4 x s32>), %4(<4 x s32>), %5(<4 x s32>)
+    ; CHECK: %10:_(<4 x s32>) = G_FNEG %3
+    ; CHECK: %11:id(<4 x s32>) = G_INTRINSIC intrinsic(@llvm.spv.faceforward), %10(<4 x s32>), %4(<4 x s32>), %5(<4 x s32>)
     ; CHECK: OpReturnValue %11(<4 x s32>)
     %4:type(s64) = OpTypeVector %3:type(s64), 4
     %6:type(s64) = OpTypeFunction %4:type(s64), %4:type(s64), %4:type(s64), %4:type(s64)
@@ -259,4 +259,197 @@ body:             |
     %15:id(<4 x s32>) = G_SELECT %17:_(s1), %1:vfid, %2:vfid
     %16:id(<4 x s32>) = G_FADD %14:id, %15:id
     OpReturnValue %16:id(<4 x s32>)
+...
+---
+name:            faceforward_instcombine_float_reversed_arms
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float_reversed_arms
+    ; CHECK: [[NEG:%[0-9]+]]:_(s32) = G_FNEG %3
+    ; CHECK: G_INTRINSIC intrinsic(@llvm.spv.faceforward), [[NEG]](s32), %4(s32), %5(s32)
+    %3:type(s64) = OpTypeFloat 32
+    %5:type(s64) = OpTypeFunction %3:type(s64), %3:type(s64), %3:type(s64), %3:type(s64)
+    %4:iid(s64) = OpFunction %3:type(s64), 0, %5:type(s64)
+    %0:fid(s32) = OpFunctionParameter %3:type(s64)
+    %1:fid(s32) = OpFunctionParameter %3:type(s64)
+    %2:fid(s32) = OpFunctionParameter %3:type(s64)
+    %9:_(s32) = G_FCONSTANT float 0.000000e+00
+    %8:_(s32) = G_FMUL %1:fid, %2:fid
+    %10:_(s1) = G_FCMP floatpred(olt), %8:_(s32), %9:_
+    %11:_(s32) = G_FNEG %0:fid
+    %12:id(s32) = G_SELECT %10:_(s1), %11:_, %0:fid
+    OpReturnValue %12:id(s32)
+...
+---
+name:            faceforward_instcombine_float_true_fmul_operand
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float_true_fmul_operand
+    ; CHECK: [[MUL:%[0-9]+]]:_(s32) = G_FMUL %3, %3
+    ; CHECK: G_INTRINSIC intrinsic(@llvm.spv.faceforward), [[MUL]](s32), %4(s32), %5(s32)
+    %3:type(s64) = OpTypeFloat 32
+    %5:type(s64) = OpTypeFunction %3:type(s64), %3:type(s64), %3:type(s64), %3:type(s64)
+    %4:iid(s64) = OpFunction %3:type(s64), 0, %5:type(s64)
+    %0:fid(s32) = OpFunctionParameter %3:type(s64)
+    %1:fid(s32) = OpFunctionParameter %3:type(s64)
+    %2:fid(s32) = OpFunctionParameter %3:type(s64)
+    %9:_(s32) = G_FCONSTANT float 0.000000e+00
+    %8:_(s32) = G_FMUL %1:fid, %2:fid
+    %10:_(s1) = G_FCMP floatpred(olt), %8:_(s32), %9:_
+    %11:_(s32) = G_FMUL %0:fid, %0:fid
+    %13:_(s32) = G_FNEG %11:_
+    %12:id(s32) = G_SELECT %10:_(s1), %11:_, %13:_
+    OpReturnValue %12:id(s32)
+...
+---
+name:            faceforward_instcombine_float4_reversed_true_fmul
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float4_reversed_true_fmul
+    ; CHECK: [[MUL:%[0-9]+]]:_(<4 x s32>) = G_FMUL %4, {{%[0-9]+}}
+    ; CHECK: G_INTRINSIC intrinsic(@llvm.spv.faceforward), [[MUL]](<4 x s32>), %5(<4 x s32>), %6(<4 x s32>)
+    %4:type(s64) = OpTypeVector %3:type(s64), 4
+    %6:type(s64) = OpTypeFunction %4:type(s64), %4:type(s64), %4:type(s64), %4:type(s64)
+    %3:type(s64) = OpTypeFloat 32
+    %5:iid(s64) = OpFunction %4:type(s64), 0, %6:type(s64)
+    %0:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %1:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %2:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %10:_(s32) = G_FCONSTANT float 0.000000e+00
+    %13:_(s32) = G_FCONSTANT float -1.000000e+00
+    %12:_(<4 x s32>) = G_BUILD_VECTOR %13:_(s32), %13:_(s32), %13:_(s32), %13:_(s32)
+    %9:_(s32) = G_INTRINSIC intrinsic(@llvm.spv.fdot), %1:vfid(<4 x s32>), %2:vfid(<4 x s32>)
+    %11:_(s1) = G_FCMP floatpred(olt), %9:_(s32), %10:_
+    %14:_(<4 x s32>) = G_FMUL %0:vfid, %12:_
+    %15:id(<4 x s32>) = G_SELECT %11:_(s1), %14:_, %0:vfid
+    OpReturnValue %15:id(<4 x s32>)
+...
+---
+name:            faceforward_instcombine_float4_ult_not_combined
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float4_ult_not_combined
+    ; CHECK: G_SELECT
+    ; CHECK-NOT: @llvm.spv.faceforward
+    %4:type(s64) = OpTypeVector %3:type(s64), 4
+    %6:type(s64) = OpTypeFunction %4:type(s64), %4:type(s64), %4:type(s64), %4:type(s64)
+    %3:type(s64) = OpTypeFloat 32
+    %5:iid(s64) = OpFunction %4:type(s64), 0, %6:type(s64)
+    %0:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %1:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %2:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %10:_(s32) = G_FCONSTANT float 0.000000e+00
+    %9:_(s32) = G_INTRINSIC intrinsic(@llvm.spv.fdot), %1:vfid(<4 x s32>), %2:vfid(<4 x s32>)
+    %11:_(s1) = G_FCMP floatpred(ult), %9:_(s32), %10:_
+    %12:_(<4 x s32>) = G_FNEG %0:vfid
+    %13:id(<4 x s32>) = G_SELECT %11:_(s1), %0:vfid, %12:_
+    OpReturnValue %13:id(<4 x s32>)
+...
+---
+name:            faceforward_instcombine_float4_ugt_not_combined
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float4_ugt_not_combined
+    ; CHECK: G_SELECT
+    ; CHECK-NOT: @llvm.spv.faceforward
+    %4:type(s64) = OpTypeVector %3:type(s64), 4
+    %6:type(s64) = OpTypeFunction %4:type(s64), %4:type(s64), %4:type(s64), %4:type(s64)
+    %3:type(s64) = OpTypeFloat 32
+    %5:iid(s64) = OpFunction %4:type(s64), 0, %6:type(s64)
+    %0:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %1:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %2:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %10:_(s32) = G_FCONSTANT float 0.000000e+00
+    %9:_(s32) = G_INTRINSIC intrinsic(@llvm.spv.fdot), %1:vfid(<4 x s32>), %2:vfid(<4 x s32>)
+    %11:_(s1) = G_FCMP floatpred(ugt), %10:_(s32), %9:_
+    %12:_(<4 x s32>) = G_FNEG %0:vfid
+    %13:id(<4 x s32>) = G_SELECT %11:_(s1), %0:vfid, %12:_
+    OpReturnValue %13:id(<4 x s32>)
+...
+---
+name:            faceforward_instcombine_float_ult_nnan
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float_ult_nnan
+    ; CHECK: G_INTRINSIC intrinsic(@llvm.spv.faceforward), %3(s32), %4(s32), %5(s32)
+    %3:type(s64) = OpTypeFloat 32
+    %5:type(s64) = OpTypeFunction %3:type(s64), %3:type(s64), %3:type(s64), %3:type(s64)
+    %4:iid(s64) = OpFunction %3:type(s64), 0, %5:type(s64)
+    %0:fid(s32) = OpFunctionParameter %3:type(s64)
+    %1:fid(s32) = OpFunctionParameter %3:type(s64)
+    %2:fid(s32) = OpFunctionParameter %3:type(s64)
+    %9:_(s32) = G_FCONSTANT float 0.000000e+00
+    %8:_(s32) = nnan G_FMUL %1:fid, %2:fid
+    %10:_(s1) = G_FCMP floatpred(ult), %8:_(s32), %9:_
+    %11:_(s32) = G_FNEG %0:fid
+    %12:id(s32) = G_SELECT %10:_(s1), %0:fid, %11:_
+    OpReturnValue %12:id(s32)
+...
+---
+name:            faceforward_instcombine_float_ult_fcmp_nnan
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float_ult_fcmp_nnan
+    ; CHECK: G_INTRINSIC intrinsic(@llvm.spv.faceforward), %3(s32), %4(s32), %5(s32)
+    %3:type(s64) = OpTypeFloat 32
+    %5:type(s64) = OpTypeFunction %3:type(s64), %3:type(s64), %3:type(s64), %3:type(s64)
+    %4:iid(s64) = OpFunction %3:type(s64), 0, %5:type(s64)
+    %0:fid(s32) = OpFunctionParameter %3:type(s64)
+    %1:fid(s32) = OpFunctionParameter %3:type(s64)
+    %2:fid(s32) = OpFunctionParameter %3:type(s64)
+    %9:_(s32) = G_FCONSTANT float 0.000000e+00
+    %8:_(s32) = G_FMUL %1:fid, %2:fid
+    %10:_(s1) = nnan G_FCMP floatpred(ult), %8:_(s32), %9:_
+    %11:_(s32) = G_FNEG %0:fid
+    %12:id(s32) = G_SELECT %10:_(s1), %0:fid, %11:_
+    OpReturnValue %12:id(s32)
+...
+---
+name:            faceforward_instcombine_float_zero_arms_not_combined
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float_zero_arms_not_combined
+    ; CHECK: G_SELECT
+    ; CHECK-NOT: @llvm.spv.faceforward
+    %3:type(s64) = OpTypeFloat 32
+    %5:type(s64) = OpTypeFunction %3:type(s64), %3:type(s64), %3:type(s64), %3:type(s64)
+    %4:iid(s64) = OpFunction %3:type(s64), 0, %5:type(s64)
+    %0:fid(s32) = OpFunctionParameter %3:type(s64)
+    %1:fid(s32) = OpFunctionParameter %3:type(s64)
+    %2:fid(s32) = OpFunctionParameter %3:type(s64)
+    %9:_(s32) = G_FCONSTANT float 0.000000e+00
+    %8:_(s32) = G_FMUL %1:fid, %2:fid
+    %10:_(s1) = G_FCMP floatpred(olt), %8:_(s32), %9:_
+    %12:id(s32) = G_SELECT %10:_(s1), %9:_, %9:_
+    OpReturnValue %12:id(s32)
+...
+---
+name:            faceforward_instcombine_float4_scalar_dot_not_combined
+legalized: true
+body:             |
+  bb.1.entry:
+    ; CHECK-LABEL: name: faceforward_instcombine_float4_scalar_dot_not_combined
+    ; CHECK: G_SELECT
+    ; CHECK-NOT: @llvm.spv.faceforward
+    %4:type(s64) = OpTypeVector %3:type(s64), 4
+    %6:type(s64) = OpTypeFunction %4:type(s64), %4:type(s64), %3:type(s64), %3:type(s64)
+    %3:type(s64) = OpTypeFloat 32
+    %5:iid(s64) = OpFunction %4:type(s64), 0, %6:type(s64)
+    %0:vfid(<4 x s32>) = OpFunctionParameter %4:type(s64)
+    %1:fid(s32) = OpFunctionParameter %3:type(s64)
+    %2:fid(s32) = OpFunctionParameter %3:type(s64)
+    %10:_(s32) = G_FCONSTANT float 0.000000e+00
+    %9:_(s32) = G_FMUL %1:fid, %2:fid
+    %11:_(s1) = G_FCMP floatpred(olt), %9:_(s32), %10:_
+    %12:_(<4 x s32>) = G_FNEG %0:vfid
+    %13:id(<4 x s32>) = G_SELECT %11:_(s1), %0:vfid, %12:_
+    OpReturnValue %13:id(<4 x s32>)
 ...

@@ -24,6 +24,17 @@ struct AddressOfGlobalModel
   mlir::SymbolRefAttr getSymbol(mlir::Operation *op) const;
 };
 
+// Operations that compute a pointer to part of the object behind an operand,
+// such as a member, an element, or a base class subobject. Each is a partial
+// view of the entity its operand points to.
+template <typename Op>
+struct PartialEntityAccessModel
+    : public mlir::acc::PartialEntityAccessOpInterface::ExternalModel<
+          PartialEntityAccessModel<Op>, Op> {
+  mlir::Value getBaseEntity(mlir::Operation *op) const;
+  bool isCompleteView(mlir::Operation *op) const { return false; }
+};
+
 struct GlobalVariableModel
     : public mlir::acc::GlobalVariableOpInterface::ExternalModel<
           GlobalVariableModel, cir::GlobalOp> {
