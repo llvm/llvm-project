@@ -1509,6 +1509,23 @@ void State::addInfoForInductions(BasicBlock &BB) {
     for (CmpInst::Predicate BoundPred : {CmpInst::ICMP_ULE, CmpInst::ICMP_SLE})
       WorkList.push_back(FactOrCheck::getConditionFact(
           HeaderDTN, BoundPred, PN, B, ConditionTy(BoundPred, StartValue, B)));
+
+    // For LT predicates, every iteration taking the backedge has PN < B, so
+    // PN + 1 does not wrap in the signedness of the predicate, or in both with
+    // samesign. Hence PN >= StartValue, without precondition.
+    if (ICmpInst::isLT(ContinuePred)) {
+      bool Signed = ICmpInst::isSigned(ContinuePred) || Pred.hasSameSign();
+      bool Unsigned = ICmpInst::isUnsigned(ContinuePred) || Pred.hasSameSign();
+      // Every variable in the unsigned system already has a `V >= 0` row.
+      if (match(StartValue, m_Zero()))
+        Unsigned = false;
+      if (Signed || Unsigned)
+        WorkList.push_back(FactOrCheck::getConditionFact(
+            HeaderDTN,
+            CmpPredicate(Unsigned ? CmpInst::ICMP_UGE : CmpInst::ICMP_SGE,
+                         /*HasSameSign=*/Unsigned && Signed),
+            PN, StartValue));
+    }
   }
 
   // For latch conditions, we need to inject the condition that holds for the

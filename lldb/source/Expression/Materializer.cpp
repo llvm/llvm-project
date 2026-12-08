@@ -101,7 +101,7 @@ public:
     m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
         map.GetBestExecutionContextScope(),
         m_persistent_variable_sp->GetCompilerType(),
-        m_persistent_variable_sp->GetName(), mem, eAddressTypeLoad,
+        m_persistent_variable_sp->GetName().GetString(), mem, eAddressTypeLoad,
         map.GetAddressByteSize());
 
     if (used_policy == IRMemoryMap::eAllocationPolicyMirror) {
@@ -253,7 +253,8 @@ public:
         m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
             map.GetBestExecutionContextScope(),
             m_persistent_variable_sp->GetCompilerType(),
-            m_persistent_variable_sp->GetName(), location, eAddressTypeLoad,
+            m_persistent_variable_sp->GetName().GetString(), location,
+            eAddressTypeLoad,
             llvm::expectedToOptional(m_persistent_variable_sp->GetByteSize())
                 .value_or(0));
 
@@ -1082,9 +1083,9 @@ public:
                        !(address >= frame_bottom && address < frame_top);
 
     if (can_persist && m_keep_in_memory) {
-      ret->m_live_sp = ValueObjectConstResult::Create(exe_scope, m_type, name,
-                                                      address, eAddressTypeLoad,
-                                                      map.GetAddressByteSize());
+      ret->m_live_sp = ValueObjectConstResult::Create(
+          exe_scope, m_type, name.GetString(), address, eAddressTypeLoad,
+          map.GetAddressByteSize());
     }
 
     ret->ValueUpdated();

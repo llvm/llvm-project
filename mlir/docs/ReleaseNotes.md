@@ -119,6 +119,13 @@ with `_mlirRegisterEverything` are unaffected since it registers all LLVM
 translations for every context; custom site initializers must register the
 OpenMP translation themselves.
 
+### LLVM Dialect Inline Memory Intrinsics
+
+`llvm.intr.memcpy.inline` and `llvm.intr.memset.inline` take their length as an
+SSA integer operand, matching LLVM IR's support for runtime lengths. This
+prevents failures when importing LLVM IR that uses runtime lengths in these
+intrinsics. `isVolatile` remains an immediate attribute.
+
 ## LLVM 21
 
 ### GPU/NVVM Changes
