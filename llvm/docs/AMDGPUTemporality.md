@@ -24,12 +24,11 @@ constraints, specified in the relevant places.
 
 | Level | Meaning |
 |---|---|
-| `low` | Low expected reuse. Prefer eviction / streaming behavior. |
-| `regular` | Default temporal behavior. |
-| `high` | High expected reuse. Prefer retention. |
+| `low` | Low expected reuse. |
+| `regular` | Default expected reuse. |
+| `high` | High expected reuse. |
 
-Levels are ordered `low` < `regular` < `high`. A higher level asks for more
-retention.
+Levels are ordered `low` < `regular` < `high`.
 
 (amdgpu-temporality-syntax)=
 
@@ -65,14 +64,6 @@ level   ::= "low" | "regular" | "high"
 
 `scope` is one of the AMDGPU memory scopes, see {ref}`amdgpu-scopes`.
 
-### Unscoped form
-
-A single level with no scope. It applies that level at every scope:
-
-```llvm
-!1 = !{ !"amdgpu.temporality", !"low" }
-```
-
 ### General form
 
 One or more entries, each pairing a scope with a level. The level becomes
@@ -86,12 +77,10 @@ specifying a larger scope overrides it:
 Entries may be listed in any order, and each scope may appear in at most one
 entry.
 
-The unscoped form can be rewritten in the general form by prefixing the single
-entry with `singlethread:`.
-
-The profile may also start with a level and continue with entries. The leading
-level is an implicit `singlethread` entry. For example, `low:agent:high` can be
-expanded as `singlethread:low:agent:high`.
+The profile may also start with a level, optionally followed by entries. The
+leading level is an implicit `singlethread` entry. For example, `low` can be
+expanded as `singlethread:low`, and `low:agent:high` as
+`singlethread:low:agent:high`.
 
 ## Semantics
 
@@ -136,8 +125,9 @@ in two directions within a single node.
 
 ### Unsupported Scopes
 
-The enumerated form has one entry per scope, and a target reads only the
-entries for the scopes it implements.
+Naming a scope that the target does not implement is not an error. Such an
+entry has no effect at that scope, but it still determines the effective level
+at larger scopes.
 [Informational note --- On current AMDGPU architectures, only `cluster` can be
 missing.]
 
@@ -147,10 +137,10 @@ missing.]
 
 ### Pre-GFX12
 
-Pre-GFX12 cache policy is represented as a binary temporal or non-temporal
-choice. The non-temporal bits apply uniformly across all relevant caches. These
-caches are associated with three architectural scopes: L0/L1 at workgroup, L2
-at agent, and, on GFX11, MALL (memory attached last level cache) at system.
+Pre-GFX12 targets have a single set of non-temporal bits. On each target, the
+bits in its row are set if and only if
+`max(level at workgroup, level at agent, level at system)` is `low`. Otherwise,
+none of them are set.
 
 | Target | Loads | Stores |
 |---|---|---|
@@ -159,37 +149,25 @@ at agent, and, on GFX11, MALL (memory attached last level cache) at system.
 | GFX10 | `slc` | `glc slc` |
 | GFX11 | `slc dlc` | `glc slc dlc` |
 
-On each target, the bits in its row are set if and only if
-`max(level at workgroup, level at agent, level at system)` is `low`. Otherwise,
-none of them are set.
+The caches these bits control are described in
+{ref}`amdgpu-amdhsa-memory-model`.
 
 (amdgpu-temporality-gfx12)=
 
 ### GFX12 and later
 
-GFX12 divides the caches into two groups and gives the temporal-hint (TH) field
-one value per group:
+GFX12 divides the scopes into two groups and gives the temporal-hint (TH) field
+one value per group. Each value is the maximum level over the scopes in its
+group:
 
 ```
-near  ->  CU cache (workgroup), SE cache (cluster)
-far   ->  MALL (agent, system)
+near = max(level at workgroup, level at cluster)
+far  = max(level at agent, level at system)
 ```
 
-Each value resolves to the highest level ({ref}`amdgpu-temporality-levels`)
-among the scopes of the caches that it covers.
-
-```
-near (CU / SE, on-chip) = max(level at workgroup, level at cluster)
-far  (MALL, device-shared)= max(level at agent, level at system)
-```
-
-GFX12 has no cache private to a wavefront or a thread. The innermost is the
-CU's, shared by every wave on it, so the formulas ignore smaller scopes.
-
-The maximum is used because one value is applied to all the caches in
-`near`/`far`. Choosing the highest value guarantees that no requested retention
-is discarded. At worst, data is retained longer than requested, incurring a
-cache-capacity cost.
+A single value covers all the scopes of a group. Choosing the highest level
+guarantees that no declared reuse is discarded. At worst, data is treated as
+more reusable than declared at one scope, incurring a cache-capacity cost.
 
 Encoding is a separate step that runs once both maxima are known. The hardware
 exposes only six encodable pairs. Lookup is therefore defined over a normalized
@@ -355,7 +333,7 @@ The backend reports an error when:
 ; Valid values of "amdgpu.temporality"
 !"low"                                ; unscoped level, no scope qualifier, applies everywhere
 !"workgroup:low"                      ; singlethread and wavefront default to regular
-!"singlethread:low:cluster:high"      ; general form with two entries
+!"singlethread:low:cluster:high"      ; two entries
 !"cluster:high:singlethread:low"      ; same as above, entry order is irrelevant
 
 ; Invalid values of "amdgpu.temporality"
@@ -389,7 +367,7 @@ load i32, ptr %p, !mem.cache_hint !0
 
 (amdgpu-temporality-example-dual-level)=
 
-### Dual-level: evict near, retain far
+### Dual-level: low near, high far
 
 ```llvm
 load i32, ptr %p, !mem.cache_hint !0
@@ -448,6 +426,6 @@ load i32, ptr %p, !mem.cache_hint !0
 ; Pre-GFX12: no bits
 ```
 
-To retain in the MALL while streaming on chip, name a near scope as well:
+To get `low` for near and `high` for far, name a near scope as well:
 `"workgroup:low:agent:high"` encodes as `TH_NT_HT`, as in
 {ref}`amdgpu-temporality-example-dual-level`.
