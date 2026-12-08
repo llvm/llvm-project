@@ -916,9 +916,6 @@ AArch64FrameLowering::findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
   }
 
   // Prefer X9 since it was historically used for the prologue scratch reg.
-  // X9 may still be unavailable in the entry block: it is an argument register
-  // for preserve_none and the Arm64EC thunk calling conventions, and it is
-  // callee-saved for preserve_most and preserve_all.
   const MachineRegisterInfo &MRI = MF->getRegInfo();
   if (LiveRegs.available(MRI, AArch64::X9))
     return AArch64::X9;
