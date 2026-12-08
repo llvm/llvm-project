@@ -14,6 +14,8 @@ void foo() {
     constexpr float x = (float)half;
     constexpr auto z = bar(1.1);
     int a = S<(int)(half * 2)>::value;
+    if constexpr (false)
+      a += (int)half;
     float y = (float)half; // expected-error {{'half' requires 128 bit size 'const long double' type support, but target 'nvptx64-unknown-unknown' does not support it}}
   }
 }

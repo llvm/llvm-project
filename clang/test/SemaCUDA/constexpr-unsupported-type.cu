@@ -11,5 +11,7 @@ template <int N> struct S { static constexpr int value = N; };
 __device__ int d() {
   constexpr int i = (int)q;
   int a = S<(int)q>::value;
+  if constexpr (false)
+    a += (int)q;
   return i + a + (int)q; // expected-error {{'q' requires 128 bit size 'const __float128' type support, but target 'nvptx64-nvidia-cuda' does not support it}}
 }

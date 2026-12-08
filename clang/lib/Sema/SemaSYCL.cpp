@@ -35,13 +35,8 @@ Sema::SemaDiagnosticBuilder SemaSYCL::DiagIfDeviceCode(SourceLocation Loc,
   SemaDiagnosticBuilder::Kind DiagKind = SemaDiagnosticBuilder::K_Nop;
   FunctionDecl *FD = SemaRef.getCurFunctionDecl(/*AllowLambda=*/true);
 
-  // Skip code that is never emitted: unevaluated, constant-evaluated, and
-  // discarded code, including constexpr and constinit initializers.
-  const Sema::ExpressionEvaluationContextRecord &EvalCtx =
-      SemaRef.currentEvaluationContext();
-  if (EvalCtx.isUnevaluated() || SemaRef.isConstantEvaluatedContext() ||
-      EvalCtx.isDiscardedStatementContext() ||
-      SemaRef.isConstantInitializerContext())
+  // Code that is never emitted is not diagnosed.
+  if (SemaRef.isNonEmittedContext())
     return SemaDiagnosticBuilder(DiagKind, Loc, DiagID, FD, SemaRef);
 
   if (FD) {

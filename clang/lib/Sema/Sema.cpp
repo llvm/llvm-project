@@ -2366,6 +2366,10 @@ Sema::SemaDiagnosticBuilder::~SemaDiagnosticBuilder() {
 Sema::SemaDiagnosticBuilder
 Sema::targetDiag(SourceLocation Loc, unsigned DiagID, const FunctionDecl *FD) {
   FD = FD ? FD : getCurFunctionDecl();
+  // Code that is never emitted is not diagnosed for the device.
+  if (LangOpts.isTargetDevice() && isNonEmittedContext())
+    return SemaDiagnosticBuilder(SemaDiagnosticBuilder::K_Nop, Loc, DiagID, FD,
+                                 *this);
   // OpenMPSimd is set only for -fopenmp-simd without -fopenmp. It has no device
   // compilation and ignores 'declare target', so there is nothing to defer for.
   if (LangOpts.OpenMP && !LangOpts.OpenMPSimd)
@@ -2391,19 +2395,21 @@ bool Sema::isConstantInitializerContext() const {
   return VD && (VD->isConstexpr() || VD->hasAttr<ConstInitAttr>());
 }
 
+bool Sema::isNonEmittedContext() const {
+  const ExpressionEvaluationContextRecord &Ctx = currentEvaluationContext();
+  return Ctx.isUnevaluated() || isConstantEvaluatedContext() ||
+         Ctx.isDiscardedStatementContext() || isConstantInitializerContext();
+}
+
 void Sema::checkTypeSupport(QualType Ty, SourceLocation Loc, ValueDecl *D) {
   if (isUnevaluatedContext() || Ty.isNull())
     return;
-
-  // Compile-time code is not emitted for the device.
-  bool IsConstantEvaluated =
-      isConstantEvaluatedContext() || isConstantInitializerContext();
 
   // The original idea behind checkTypeSupport function is that unused
   // declarations can be replaced with an array of bytes of the same size during
   // codegen, such replacement doesn't seem to be possible for types without
   // constant byte size like zero length arrays. So, do a deep check for SYCL.
-  if (D && LangOpts.SYCLIsDevice && !IsConstantEvaluated) {
+  if (D && LangOpts.SYCLIsDevice) {
     llvm::DenseSet<QualType> Visited;
     SYCL().deepTypeCheckForDevice(Loc, Visited, D);
   }
@@ -2485,10 +2491,9 @@ void Sema::checkTypeSupport(QualType Ty, SourceLocation Loc, ValueDecl *D) {
   };
 
   auto CheckType = [&](QualType Ty, bool IsRetTy = false) {
-    if ((LangOpts.SYCLIsDevice ||
-         (LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice) ||
-         LangOpts.CUDAIsDevice) &&
-        !IsConstantEvaluated)
+    if (LangOpts.SYCLIsDevice ||
+        (LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice) ||
+        LangOpts.CUDAIsDevice)
       CheckDeviceType(Ty);
 
     QualType UnqualTy = Ty.getCanonicalType().getUnqualifiedType();
