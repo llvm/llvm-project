@@ -26,6 +26,9 @@ namespace unittests {
 /// The triple clang-sycl-linker records in SYCL offload images.
 inline constexpr llvm::StringRef DefaultImageTriple = "spirv64-unknown-unknown";
 
+/// The payload shared by test images.
+inline constexpr llvm::StringRef DummyImageData = "dummy image data";
+
 inline llvm::object::OffloadBinary::OffloadingImage
 createSYCLImage(llvm::StringRef SymbolsBlob,
                 llvm::object::ImageKind ImageKind = llvm::object::IMG_SPIRV,
@@ -36,9 +39,7 @@ createSYCLImage(llvm::StringRef SymbolsBlob,
   Image.TheOffloadKind = OffloadKind;
   Image.StringData["triple"] = Triple;
   Image.StringData["symbols"] = SymbolsBlob;
-  static constexpr char DummyImageData[] = "dummy image data";
-  Image.Image = llvm::MemoryBuffer::getMemBufferCopy(
-      llvm::StringRef(DummyImageData, sizeof(DummyImageData)));
+  Image.Image = llvm::MemoryBuffer::getMemBufferCopy(DummyImageData);
   return Image;
 }
 

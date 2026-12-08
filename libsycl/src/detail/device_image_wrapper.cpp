@@ -11,11 +11,32 @@
 #include <detail/context_impl.hpp>
 #include <detail/offload/offload_utils.hpp>
 
+#include <llvm/Support/MemoryBuffer.h>
+
 #include <cassert>
 #include <tuple>
 
 _LIBSYCL_BEGIN_NAMESPACE_SYCL
 namespace detail {
+
+DeviceImageManager::DeviceImageManager(
+    std::unique_ptr<llvm::object::OffloadBinary> Bin)
+    : MBin(std::move(Bin)), MTargetArch(MBin->getTriple().split('-').first) {
+  if (MBin->getImageKind() == llvm::object::IMG_SPIRV)
+    return;
+  llvm::object::OffloadBinary::OffloadingImage Wrapped;
+  Wrapped.TheImageKind = MBin->getImageKind();
+  Wrapped.TheOffloadKind = MBin->getOffloadKind();
+  Wrapped.Flags = MBin->getFlags();
+  // Keep the metadata liboffload may read, e.g. compile and link options. The
+  // symbol table is only used by libsycl.
+  for (const auto &[Key, Value] : MBin->strings())
+    if (Key != "symbols")
+      Wrapped.StringData[Key] = Value;
+  Wrapped.Image = llvm::MemoryBuffer::getMemBuffer(
+      MBin->getImage(), /*BufferName=*/"", /*RequiresNullTerminator=*/false);
+  MWrappedImage = llvm::object::OffloadBinary::write(Wrapped);
+}
 
 ProgramWrapper::ProgramWrapper(ContextImpl &Context, ol_device_handle_t Device,
                                const DeviceImageManager &DevImage)
@@ -23,7 +44,7 @@ ProgramWrapper::ProgramWrapper(ContextImpl &Context, ol_device_handle_t Device,
   assert(MContext.getOLHandleRef() && "Context handle can't be nullptr");
   assert(Device && "Device handle can't be nullptr");
 
-  llvm::StringRef Image = DevImage.getOffloadBinary().getImage();
+  llvm::StringRef Image = DevImage.getProgramBinary();
   callAndThrow(MContext, olCreateProgram, MContext.getOLHandleRef(), Device,
                Image.data(), Image.size(), &MProgram);
 }

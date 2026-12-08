@@ -83,7 +83,8 @@ void ProgramAndKernelManager::trackContext(
 static inline bool
 checkDeviceImageValidity(const llvm::object::OffloadBinary &OB) {
   return (OB.getOffloadKind() == llvm::object::OFK_SYCL) &&
-         (OB.getImageKind() == llvm::object::IMG_SPIRV);
+         (OB.getImageKind() == llvm::object::IMG_SPIRV ||
+          OB.getImageKind() == llvm::object::IMG_PISA);
 }
 
 void ProgramAndKernelManager::registerFatBin(const void *BinaryStart,
@@ -173,12 +174,13 @@ void ProgramAndKernelManager::unregisterFatBin(const void *BinaryStart,
 
 static bool isImageCompatible(const DeviceImageManager &Image,
                               const DeviceImpl &Device) {
-  if (!(Image.getTargetArch() == DeviceBinaryArchSPIRV64 &&
+  if (!((Image.getTargetArch() == DeviceBinaryArchSPIRV64 ||
+         Image.getTargetArch() == DeviceBinaryArchPISA) &&
         Device.getBackend() == sycl::backend::ext_oneapi_level_zero))
     return false;
 
   bool IsValid{};
-  llvm::StringRef ImageBytes = Image.getOffloadBinary().getImage();
+  llvm::StringRef ImageBytes = Image.getProgramBinary();
   callAndThrow(olIsValidBinary, Device.getOLHandle(), ImageBytes.data(),
                ImageBytes.size(), &IsValid);
   return IsValid;
