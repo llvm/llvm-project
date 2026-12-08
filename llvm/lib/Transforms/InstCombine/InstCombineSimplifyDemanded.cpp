@@ -1138,6 +1138,22 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         KnownBitsComputed = true;
         break;
       }
+      case Intrinsic::scmp: {
+        // scmp(X, 0) and X share the same sign bit (or sext X if the result is
+        // wider).
+        Value *X = II->getArgOperand(0);
+        if (!DemandedMask.isSignMask() ||
+            !match(II->getArgOperand(1), m_Zero()))
+          break;
+        if (II->getType() == X->getType())
+          return X;
+        if (BitWidth > X->getType()->getScalarSizeInBits()) {
+          auto *SExt = new SExtInst(X, VTy);
+          SExt->takeName(I);
+          return InsertNewInstWith(SExt, I->getIterator());
+        }
+        break;
+      }
       case Intrinsic::umax: {
         // UMax(A, C) == A if ...
         // The lowest non-zero bit of DemandMask is higher than the highest
