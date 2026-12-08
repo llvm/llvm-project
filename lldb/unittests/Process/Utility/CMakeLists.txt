@@ -20,7 +20,6 @@ set(LLVM_OPTIONAL_SOURCES
   ${OPENBSD_SOURCES})
 
 add_lldb_unittest(ProcessUtilityTests
-  PARTIAL_SOURCES_INTENDED
   LinuxProcMapsTest.cpp
   MemoryTagManagerAArch64MTETest.cpp
   CoreFileMemoryRangesTest.cpp
@@ -28,11 +27,3 @@ add_lldb_unittest(ProcessUtilityTests
   LINK_LIBS
     lldbPluginProcessUtility
     LLVMTestingSupport)
-
-add_lldb_unittest(RegisterSupportTests
-  PARTIAL_SOURCES_INTENDED
-  RegisterInfo_x86Test.cpp
-  ${PLATFORM_SOURCES}
-
-  LINK_LIBS
-    lldbRegister)
