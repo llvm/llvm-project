@@ -248,9 +248,8 @@ public:
   /// \throw sycl::exception with sycl::errc::invalid for any Property.
   template <typename Property>
   enable_if_property_t<Property, Property> get_property() const {
-    throw sycl::exception(
-        sycl::make_error_code(sycl::errc::invalid),
-        "local accessors don't support any properties");
+    throw sycl::exception(sycl::make_error_code(sycl::errc::invalid),
+                          "local accessors don't support any properties");
   }
 
   // The following functions may only be called from within a command.
