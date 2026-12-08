@@ -146,7 +146,7 @@
 ; O2-NEXT:     machine-sink
 ; O2-NEXT:     peephole-opt
 ; O2-NEXT:     dead-mi-elimination
-; O2-NEXT:     LiveRangeShrinkPass
+; O2-NEXT:     lr-shrink
 ; O2-NEXT:     x86-fixup-setcc
 ; O2-NEXT:     x86-optimize-leas
 ; O2-NEXT:     x86-cf-opt
@@ -169,6 +169,7 @@
 ; O2-NEXT:     machine-scheduler
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
+; O2-NEXT:     regalloc-scoring
 ; O2-NEXT:     stack-slot-coloring
 ; O2-NEXT:     machine-cp
 ; O2-NEXT:     machinelicm
@@ -364,7 +365,7 @@
 ; O3-WINDOWS-NEXT:     machine-sink
 ; O3-WINDOWS-NEXT:     peephole-opt
 ; O3-WINDOWS-NEXT:     dead-mi-elimination
-; O3-WINDOWS-NEXT:     LiveRangeShrinkPass
+; O3-WINDOWS-NEXT:     lr-shrink
 ; O3-WINDOWS-NEXT:     x86-fixup-setcc
 ; O3-WINDOWS-NEXT:     x86-optimize-leas
 ; O3-WINDOWS-NEXT:     x86-cf-opt
@@ -387,6 +388,7 @@
 ; O3-WINDOWS-NEXT:     machine-scheduler
 ; O3-WINDOWS-NEXT:     greedy<all>
 ; O3-WINDOWS-NEXT:     virt-reg-rewriter
+; O3-WINDOWS-NEXT:     regalloc-scoring
 ; O3-WINDOWS-NEXT:     stack-slot-coloring
 ; O3-WINDOWS-NEXT:     machine-cp
 ; O3-WINDOWS-NEXT:     machinelicm
