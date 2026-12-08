@@ -166,7 +166,8 @@ bool X86PartialReduction::tryMAddReplacement(Instruction *Op,
 
     // If the operation can be freely truncated and has enough sign bits we
     // can shrink.
-    if (IsFreeTruncation(Op) && computeNumSignBits(Op, *DL, nullptr, Mul) > 16)
+    if (IsFreeTruncation(Op) &&
+        computeNumSignBits(Op, SimplifyQuery(*DL, Mul)) > 16)
       return true;
 
     // SelectionDAG has limited support for truncating through an add or sub if
@@ -175,7 +176,7 @@ bool X86PartialReduction::tryMAddReplacement(Instruction *Op,
       if (BO->getParent() == Mul->getParent() &&
           IsFreeTruncation(BO->getOperand(0)) &&
           IsFreeTruncation(BO->getOperand(1)) &&
-          computeNumSignBits(Op, *DL, nullptr, Mul) > 16)
+          computeNumSignBits(Op, SimplifyQuery(*DL, Mul)) > 16)
         return true;
     }
 

@@ -811,3 +811,13 @@ func.func @expand_shape_num_elements_overflow(%arg0: tensor<4611686018427387904x
   %0 = tensor.expand_shape %arg0 [[0], [1]] output_shape [4611686018427387904, 2] : tensor<4611686018427387904x2xf32> into tensor<4611686018427387904x2xf32>
   return
 }
+
+// -----
+
+func.func @generate_forward_ref_in_region(%c: index) -> i32 {
+  // expected-note@below {{used here}}
+  return %0 : i32
+  %b = tensor.generate %c {
+    // expected-error@below {{SSA value '%0' is used outside the region that defines it}}
+    %0 = arith.constant 0 : i32
+}

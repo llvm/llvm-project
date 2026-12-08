@@ -1439,9 +1439,7 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
 
     if (auto const *Callee = Call.getCalleeIdentifier();
         !Callee || Callee->getName() != "vfscanf") {
-      SmallVector<unsigned int> EscArgs;
-      for (auto EscArg : llvm::seq(2u, Call.getNumArgs()))
-        EscArgs.push_back(EscArg);
+      auto EscArgs = llvm::to_vector(llvm::seq(2u, Call.getNumArgs()));
       StateNotFailed = escapeArgs(StateNotFailed, C, Call, EscArgs);
     }
 

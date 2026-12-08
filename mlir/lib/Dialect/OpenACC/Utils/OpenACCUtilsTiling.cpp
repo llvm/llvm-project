@@ -69,7 +69,10 @@ static mlir::acc::LoopOp createACCLoopFromOriginal(
       origLoop.getVectorAttr(), mlir::ValueRange{}, mlir::DenseI32ArrayAttr{},
       mlir::ArrayAttr{}, origLoop.getCacheOperands(),
       origLoop.getPrivateOperands(), origLoop.getFirstprivateOperands(),
-      origLoop.getReductionOperands(), combinedAttr);
+      origLoop.getReductionOperands(), /*vectorStatic=*/nullptr,
+      /*vectorStaticDeviceType=*/nullptr, /*vectorUnroll=*/nullptr,
+      /*vectorUnrollDeviceType=*/nullptr, /*seqUnroll=*/nullptr,
+      /*seqUnrollDeviceType=*/nullptr, combinedAttr);
   return newLoop;
 }
 
