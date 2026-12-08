@@ -166,7 +166,7 @@ void mock::MockLiboffload::initDefault() {
       });
 
   ON_CALL(*this, olCreateContext)
-      .WillByDefault([](size_t NumDevices, ol_device_handle_t *Devices,
+      .WillByDefault([](size_t NumDevices, const ol_device_handle_t *Devices,
                         ol_context_handle_t *Context) -> ol_result_t {
         EXPECT_GT(NumDevices, 0);
         EXPECT_NE(Devices, nullptr);
@@ -177,8 +177,10 @@ void mock::MockLiboffload::initDefault() {
 
         // Preserve the first device in payload for tests that may need to
         // inspect what device set the context was created from.
+        ol_device_handle_t FirstDevice = Devices[0];
         *Context = mock::createDummyHandleWithData<ol_context_handle_t>(
-            reinterpret_cast<unsigned char *>(&Devices[0]), sizeof(Devices[0]));
+            reinterpret_cast<unsigned char *>(&FirstDevice),
+            sizeof(FirstDevice));
         return OL_SUCCESS;
       });
 

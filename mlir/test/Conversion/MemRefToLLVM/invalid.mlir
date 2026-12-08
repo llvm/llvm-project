@@ -40,3 +40,24 @@ func.func @issue_70160() {
   memref.store %0, %alloc1[] : memref<i32>
   func.return
 }
+
+// -----
+
+// Unranked memrefs are rejected like ranked ones (issue #239594).
+// expected-error@unknown{{conversion of memref memory space #spirv.storage_class<StorageBuffer> to integer address space failed. Consider adding memory space conversions.}}
+// CHECK-LABEL: @unranked_dealloc_bad_address_space
+func.func @unranked_dealloc_bad_address_space(%a: memref<*xf32, #spirv.storage_class<StorageBuffer>>) {
+  // CHECK: memref.dealloc
+  memref.dealloc %a : memref<*xf32, #spirv.storage_class<StorageBuffer>>
+  return
+}
+
+// -----
+
+// expected-error@unknown{{conversion of memref memory space "foo" to integer address space failed. Consider adding memory space conversions.}}
+// CHECK-LABEL: @unranked_extract_aligned_pointer_bad_address_space
+func.func @unranked_extract_aligned_pointer_bad_address_space(%a: memref<*xf32, "foo">) -> index {
+  // CHECK: memref.extract_aligned_pointer_as_index
+  %0 = memref.extract_aligned_pointer_as_index %a : memref<*xf32, "foo"> -> index
+  return %0 : index
+}

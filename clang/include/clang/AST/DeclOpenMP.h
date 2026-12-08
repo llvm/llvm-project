@@ -351,9 +351,6 @@ class OMPDeclareMapperDecl final : public OMPDeclarativeDirective<ValueDecl>,
   friend class ASTDeclReader;
   friend class ASTDeclWriter;
 
-  /// Mapper variable, which is 'v' in the example above
-  Expr *MapperVarRef = nullptr;
-
   /// Name of the mapper variable
   DeclarationName VarName;
 

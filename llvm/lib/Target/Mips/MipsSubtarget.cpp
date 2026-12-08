@@ -18,6 +18,7 @@
 #include "MipsRegisterInfo.h"
 #include "MipsSelectionDAGInfo.h"
 #include "MipsTargetMachine.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -224,6 +225,16 @@ void MipsSubtarget::getCriticalPathRCs(RegClassVector &CriticalPathRCs) const {
                                         : &Mips::GPR32RegClass);
 }
 
+void MipsSubtarget::mirFileLoaded(MachineFunction &MF) const {
+  // We usually compute max call frame size after ISel. Do the computation now
+  // if the .mir file didn't specify it. Note that this will probably give you
+  // bogus values after PEI has eliminated the callframe setup/destroy pseudo
+  // instructions, specify explicitly if you need it to be correct.
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (!MFI.isMaxCallFrameSizeComputed())
+    MFI.computeMaxCallFrameSize(MF);
+}
+
 CodeGenOptLevel MipsSubtarget::getOptLevelToEnablePostRAScheduler() const {
   return CodeGenOptLevel::Aggressive;
 }
@@ -235,10 +246,47 @@ MipsSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS,
 
   // Parse features string.
   ParseSubtargetFeatures(CPUName, /*TuneCPU*/ CPUName, FS);
+  MIPS_MC::setDefaultFP64(*this, FS);
+  IsFP64bit = hasFeature(Mips::FeatureFP64Bit);
+  if (hasMips32r6() && !IsFP64bit)
+    report_fatal_error(StringRef(hasMips64r6() ? "MIPS64r6" : "MIPS32r6") +
+                           " requires 64-bit FP registers",
+                       false);
 
   // O32 uses 32-bit GPRs even when the selected CPU supports a 64-bit ISA.
   if (isABI_O32())
     IsGP64bit = false;
+
+  // MIPS III and later imply 64-bit FPRs, which N32 and N64 require. Before
+  // MIPS32r2, O32 has no mthc1/mfhc1 to reach the upper half of a 64-bit FPR,
+  // so default to 32-bit FPRs there as GCC does, unless 64-bit FPRs were
+  // requested explicitly.
+  if (isABI_O32() && IsFP64bit && !hasMips32r2()) {
+    SubtargetFeatures Features(FS);
+    bool ExplicitFP64 = false;
+    for (const std::string &Feature : Features.getFeatures()) {
+      if (Feature == "+fp64")
+        ExplicitFP64 = true;
+      else if (Feature == "-fp64")
+        ExplicitFP64 = false;
+    }
+    if (!ExplicitFP64)
+      IsFP64bit = false;
+  }
+
+  // Before MIPS32, single-precision arithmetic can only use the even FPRs
+  // when the FPRs are 32 bits wide. The odd FPRs only hold the upper half of
+  // a double. The R5900 has 32 single-precision FPRs. Like GCC, an explicit
+  // -nooddspreg (-modd-spreg in Clang) still allows them.
+  bool OddSPRegGiven = false;
+  for (StringRef Feature : llvm::split(FS, ','))
+    if (Feature == "-nooddspreg")
+      OddSPRegGiven = true;
+    else if (Feature == "+nooddspreg")
+      OddSPRegGiven = false;
+  if (isABI_O32() && !IsR5900 && hasMips1() && !hasMips32() && !isFP64bit() &&
+      !OddSPRegGiven)
+    UseOddSPReg = false;
 
   if (InMips16Mode && !IsSoftFloat)
     InMips16HardFloat = true;

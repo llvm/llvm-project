@@ -24,7 +24,7 @@
 #include "OffloadAPI.h"
 #include "PluginInterface.h"
 
-namespace llvm::omp::target::plugin {
+namespace llvm::offload::plugin {
 
 class L0DeviceTy;
 
@@ -388,12 +388,6 @@ public:
     return AllocInfo.contains(Ptr, Size);
   }
 
-  /// Get allocation information for the specified memory location.
-  const MemAllocInfoTy *getAllocInfo(void *Ptr) {
-    std::lock_guard<std::mutex> Lock(Mtx);
-    return AllocInfo.find(Ptr);
-  }
-
   /// Get kernel indirect access flags using implicit argument info.
   ze_kernel_indirect_access_flags_t getIndirectFlags() {
     std::lock_guard<std::mutex> Lock(Mtx);
@@ -408,6 +402,6 @@ public:
   }
 }; /// MemAllocatorTy
 
-} // namespace llvm::omp::target::plugin
+} // namespace llvm::offload::plugin
 
 #endif // OPENMP_LIBOMPTARGET_PLUGINS_NEXTGEN_LEVEL_ZERO_L0MEMORY_H

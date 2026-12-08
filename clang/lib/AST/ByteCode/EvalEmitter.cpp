@@ -296,7 +296,7 @@ template <> bool EvalEmitter::emitRet<PT_Ptr>(SourceInfo Info) {
   if (!EvalResult.checkLValue(S, Ptr, Info, ConstexprKind))
     return false;
 
-  if (!Ptr.isLive() && !Ptr.isTemporary())
+  if (!Ptr.isLive())
     return false;
 
   if (const Descriptor *DeclDesc = Ptr.getDeclDesc();

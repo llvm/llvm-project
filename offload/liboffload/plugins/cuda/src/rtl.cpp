@@ -41,8 +41,7 @@ using namespace llvm::offload::debug;
 using namespace error;
 
 namespace llvm {
-namespace omp {
-namespace target {
+namespace offload {
 namespace plugin {
 
 /// Forward declarations for all specialized data structures.
@@ -278,7 +277,8 @@ private:
 struct CUDADeviceTy : public GenericDeviceTy {
   // Create a CUDA device with a device id and the default CUDA grid values.
   CUDADeviceTy(GenericPluginTy &Plugin, int32_t DeviceId, int32_t NumDevices)
-      : GenericDeviceTy(Plugin, DeviceId, NumDevices, NVPTXGridValues),
+      : GenericDeviceTy(Plugin, DeviceId, NumDevices,
+                        llvm::omp::NVPTXGridValues),
         CUDAStreamManager(*this), CUDAEventManager(*this) {}
 
   ~CUDADeviceTy() {}
@@ -308,16 +308,16 @@ struct CUDADeviceTy : public GenericDeviceTy {
       return Err;
 
     if (FormerPrimaryCtxIsActive) {
-      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId,
-           "The primary context is active, no change to its flags\n");
+      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId)
+          << "The primary context is active, no change to its flags";
       if ((FormerPrimaryCtxFlags & CU_CTX_SCHED_MASK) !=
           CU_CTX_SCHED_BLOCKING_SYNC)
-        INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId,
-             "Warning: The current flags are not CU_CTX_SCHED_BLOCKING_SYNC\n");
+        INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId)
+            << "Warning: The current flags are not CU_CTX_SCHED_BLOCKING_SYNC";
     } else {
-      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId,
-           "The primary context is inactive, set its flags to "
-           "CU_CTX_SCHED_BLOCKING_SYNC\n");
+      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId)
+          << "The primary context is inactive, set its flags to "
+             "CU_CTX_SCHED_BLOCKING_SYNC";
       Res = cuDevicePrimaryCtxSetFlags(Device, CU_CTX_SCHED_BLOCKING_SYNC);
       if (auto Err =
               Plugin::check(Res, "error in cuDevicePrimaryCtxSetFlags: %s"))
@@ -875,6 +875,64 @@ struct CUDADeviceTy : public GenericDeviceTy {
     CUresult Res =
         cuMemcpyAsync((CUdeviceptr)DstPtr, (CUdeviceptr)SrcPtr, Size, Stream);
     return Plugin::check(Res, "error in cuMemcpyAsync: %s");
+  }
+
+  Error dataMemcpy3DImpl(const Copy3DDescTy &Copy,
+                         AsyncInfoWrapperTy &AsyncInfoWrapper) override {
+    if (auto Err = setContext())
+      return Err;
+
+    // A copy to another CUDA device needs the peer access handling of
+    // dataExchangeImpl. Let liboffload fall back to row copies for it.
+    if (!Copy.DstIsHost && !Copy.SrcIsHost) {
+      int DstOrdinal = -1;
+      CUresult PtrRes = cuPointerGetAttribute(
+          &DstOrdinal, CU_POINTER_ATTRIBUTE_DEVICE_ORDINAL,
+          (CUdeviceptr)Copy.DstPtr);
+      if (PtrRes == CUDA_SUCCESS && DstOrdinal != Device)
+        return Plugin::error(ErrorCode::UNSUPPORTED,
+                             "3D copy between different CUDA devices");
+    }
+
+    CUstream Stream;
+    if (auto Err = getStream(AsyncInfoWrapper, Stream))
+      return Err;
+
+    // liboffload has validated the layouts and zeroed the slice pitch of a
+    // layout that does not use slices. For such a layout, the height must
+    // still cover the rows accessed.
+    auto LayoutHeight = [&](size_t Pitch, size_t SlicePitch, size_t OffsetY) {
+      return SlicePitch ? SlicePitch / Pitch : OffsetY + Copy.Extent[1];
+    };
+
+    CUDA_MEMCPY3D Params = {};
+    Params.srcMemoryType = CU_MEMORYTYPE_UNIFIED;
+    Params.srcDevice = (CUdeviceptr)Copy.SrcPtr;
+    Params.srcXInBytes = Copy.SrcOffset[0];
+    Params.srcY = Copy.SrcOffset[1];
+    Params.srcZ = Copy.SrcOffset[2];
+    Params.srcPitch = Copy.SrcPitch;
+    Params.srcHeight =
+        LayoutHeight(Copy.SrcPitch, Copy.SrcSlicePitch, Copy.SrcOffset[1]);
+    Params.dstMemoryType = CU_MEMORYTYPE_UNIFIED;
+    Params.dstDevice = (CUdeviceptr)Copy.DstPtr;
+    Params.dstXInBytes = Copy.DstOffset[0];
+    Params.dstY = Copy.DstOffset[1];
+    Params.dstZ = Copy.DstOffset[2];
+    Params.dstPitch = Copy.DstPitch;
+    Params.dstHeight =
+        LayoutHeight(Copy.DstPitch, Copy.DstSlicePitch, Copy.DstOffset[1]);
+    Params.WidthInBytes = Copy.Extent[0];
+    Params.Height = Copy.Extent[1];
+    Params.Depth = Copy.Extent[2];
+
+    CUresult Res = cuMemcpy3DAsync(&Params, Stream);
+    // The driver rejects layouts it cannot copy natively, such as a pitch
+    // above the device maximum. Let liboffload fall back to row copies.
+    if (Res == CUDA_ERROR_INVALID_VALUE)
+      return Plugin::error(ErrorCode::UNSUPPORTED,
+                           "cuMemcpy3DAsync rejected the copy");
+    return Plugin::check(Res, "error in cuMemcpy3DAsync: %s");
   }
 
   /// Exchange data between two devices directly. We may use peer access if
@@ -1661,68 +1719,6 @@ struct CUDAPluginContextTy final : public PluginContextTy {
                            "single-device context");
     return static_cast<CUDADeviceTy &>(*Devices.front()).getCUDAContext();
   }
-
-  Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) override {
-    if (Devices.empty())
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-
-    // Any device in the context can service the query; use the first.
-    auto &Ctx0 = static_cast<CUDADeviceTy &>(*Devices.front());
-    if (auto Err = Ctx0.setContext())
-      return std::move(Err);
-
-    CUdeviceptr CUPtr = reinterpret_cast<CUdeviceptr>(Ptr);
-
-    CUpointer_attribute Attrs[] = {
-        CU_POINTER_ATTRIBUTE_MEMORY_TYPE,
-        CU_POINTER_ATTRIBUTE_IS_MANAGED,
-        CU_POINTER_ATTRIBUTE_DEVICE_ORDINAL,
-        CU_POINTER_ATTRIBUTE_RANGE_START_ADDR,
-        CU_POINTER_ATTRIBUTE_RANGE_SIZE,
-    };
-    unsigned MemType = 0;
-    int IsManaged = 0;
-    int Ordinal = -1;
-    CUdeviceptr RangeStart = 0;
-    size_t RangeSize = 0;
-    void *Data[] = {&MemType, &IsManaged, &Ordinal, &RangeStart, &RangeSize};
-    if (CUresult Res = cuPointerGetAttributes(sizeof(Attrs) / sizeof(Attrs[0]),
-                                              Attrs, Data, CUPtr))
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "cuPointerGetAttributes failed: %d", Res);
-
-    // For pointers CUDA does not know about (e.g. plain host memory), some
-    // driver versions report success but leave the attributes unset. A valid
-    // CUmemorytype is never 0.
-    if (MemType == 0)
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-
-    ol_alloc_type_t Kind = OL_ALLOC_TYPE_DEVICE;
-    if (IsManaged)
-      Kind = OL_ALLOC_TYPE_MANAGED;
-    else if (MemType == CU_MEMORYTYPE_HOST)
-      Kind = OL_ALLOC_TYPE_HOST;
-
-    // Ordinal is the CUDA driver ordinal (matches CUdevice); compare against
-    // that rather than the offload-side device index, which can differ under
-    // CUDA_VISIBLE_DEVICES or plugin-side device filtering.
-    GenericDeviceTy *OwnerDevice = nullptr;
-    for (auto *D : Devices) {
-      auto &CD = static_cast<CUDADeviceTy &>(*D);
-      if (static_cast<int>(CD.getCUDADevice()) == Ordinal) {
-        OwnerDevice = D;
-        break;
-      }
-    }
-    if (!OwnerDevice)
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "allocation owner is not a device of this context");
-
-    return PluginAllocInfoTy{OwnerDevice, Kind,
-                             reinterpret_cast<void *>(RangeStart), RangeSize};
-  }
 };
 
 /// Class implementing the CUDA-specific functionalities of the plugin.
@@ -1969,12 +1965,11 @@ static Error Plugin::check(int32_t Code, const char *ErrFmt, ArgsTy... Args) {
 }
 
 } // namespace plugin
-} // namespace target
-} // namespace omp
+} // namespace offload
 } // namespace llvm
 
 extern "C" {
-llvm::omp::target::plugin::GenericPluginTy *createPlugin_cuda() {
-  return new llvm::omp::target::plugin::CUDAPluginTy();
+llvm::offload::plugin::GenericPluginTy *createPlugin_cuda() {
+  return new llvm::offload::plugin::CUDAPluginTy();
 }
 }
