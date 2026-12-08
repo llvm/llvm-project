@@ -1153,11 +1153,8 @@ bool AArch64InstPrinter::printSyspAlias(const MCInst *MI,
     }
   }
 
-  // Preserve SYSP short form for XZR/XZR encoding:
-  //   sysp #op1, cN, cM, #op2
-  // instead of:
-  //   sysp #op1, cN, cM, #op2, xzr, xzr
-  if (MI->getOperand(4).getReg() != AArch64::DUMMY_XZR_XZR)
+  // Use the short SYSP form for XZR/XZR when aliases are enabled.
+  if (!PrintAliases || MI->getOperand(4).getReg() != AArch64::DUMMY_XZR_XZR)
     return false;
 
   O << "\tsysp\t";

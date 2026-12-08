@@ -804,9 +804,11 @@ def XSeqPairs : RegisterTuples<[sube64, subo64],
                                [(decimate (rotl GPR64, 0), 2),
                                 (decimate (rotl GPR64, 1), 2)]>;
 
-// Dummy zero register for use in SYSP XZR/XZR pair as tablegen doesn't allow
-// the same physical sub-register to appear twice in one register pair.
+// TableGen requires distinct subregisters in a tuple. Mark the dummy
+// register and its tuple as artificial so they do not affect register
+// pressure or inferred register classes.
 def DUMMY_XZR : AArch64Reg<31, ""> {
+  let isArtificial = 1;
   let isConstant = 1;
 }
 
@@ -822,13 +824,14 @@ def XSeqPairsClass   : RegisterClass<"AArch64", [untyped], 64,
   let Size = 128;
 }
 def SyspPairsClass   : RegisterClass<"AArch64", [untyped], 64,
-                                     (add XSeqPairs)>{
+                                     (add XSeqPairs, XZR_XZR)>{
+  // The zero pair is reserved through its WZR subregister.
   let Size = 128;
 }
 
 
 let RenderMethod = "addRegOperands",
-    ParserMethod="tryParseConsecutiveGPRSeqPair<false>" in {
+    ParserMethod="tryParseGPRSeqPair<false>" in {
   def WSeqPairsAsmOperandClass : AsmOperandClass { let Name = "WSeqPair"; }
   def XSeqPairsAsmOperandClass : AsmOperandClass { let Name = "XSeqPair"; }
 }
@@ -849,7 +852,7 @@ def MrrsMssrPairClassOperand :
 def SyspPairOperandMatcherClass : AsmOperandClass {
   let Name = "SyspPair";
   let RenderMethod = "addRegOperands";
-  let ParserMethod = "tryParseConsecutiveGPRSeqPair<true>";
+  let ParserMethod = "tryParseGPRSeqPair<true>";
 }
 def SyspPairOperand :
     RegisterOperand<SyspPairsClass, "printGPRSeqPairsClassOperand<64>"> {
