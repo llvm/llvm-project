@@ -6543,6 +6543,7 @@ define void @foo(i8 %v0, i8 %v1) {
   auto It = BB->begin();
   auto *Add0 = cast<sandboxir::BinaryOperator>(&*It++);
   auto *Add1 = cast<sandboxir::BinaryOperator>(&*It++);
+  auto *Arg1 = F->getArg(1);
 
   SmallVector<std::pair<sandboxir::Use, sandboxir::Value *>> UsesSet;
   auto Id = Ctx.registerSetUseCallback(
@@ -6558,6 +6559,30 @@ define void @foo(i8 %v0, i8 %v1) {
   EXPECT_EQ(UsesSet[0].second, Arg0);
   // Restore to previous state.
   Add1->setOperand(0, Add0);
+  UsesSet.clear();
+
+  // Set use directly.
+  sandboxir::Use U = Add1->getOperandUse(0);
+  U.set(Arg0);
+  EXPECT_EQ(UsesSet.size(), 1u);
+  EXPECT_EQ(UsesSet[0].first, Add1->getOperandUse(0));
+  EXPECT_EQ(UsesSet[0].second, Arg0);
+  // Restore to previous state.
+  Add1->setOperand(0, Add0);
+  UsesSet.clear();
+
+  // Swap Use.
+  sandboxir::Use U0 = Add1->getOperandUse(0);
+  sandboxir::Use U1 = Add1->getOperandUse(1);
+  U0.swap(U1);
+  EXPECT_EQ(UsesSet.size(), 2u);
+  EXPECT_EQ(UsesSet[0].first, Add1->getOperandUse(0));
+  EXPECT_EQ(UsesSet[0].second, Arg1);
+  EXPECT_EQ(UsesSet[1].first, Add1->getOperandUse(1));
+  EXPECT_EQ(UsesSet[1].second, Add0);
+  // Restore to previous state.
+  Add1->setOperand(0, Add0);
+  Add1->setOperand(1, Arg1);
   UsesSet.clear();
 
   // RAUW
@@ -6635,3 +6660,25 @@ define void @foo() {
   auto *AsmOp0 = Asm->getOperand(0);
   EXPECT_TRUE(isa<sandboxir::OpaqueValue>(AsmOp0));
 }
+
+#if !defined(NDEBUG) && defined(EXPENSIVE_CHECKS)
+TEST_F(SandboxIRTest, Hash) {
+  parseIR(C, R"IR(
+define void @foo(i32 %arg) {
+  ret void
+}
+)IR");
+  Function &LLVMFn = *M->getFunction("foo");
+  sandboxir::Context Ctx(C);
+  auto &Fn = *Ctx.createFunction(&LLVMFn);
+  auto *Arg = Fn.getArg(0);
+  auto &BB = *Fn.begin();
+
+  auto FnHashBefore = Fn.hash();
+  auto BBHashBefore = BB.hash();
+  sandboxir::BinaryOperator::create(sandboxir::Instruction::Opcode::Add, Arg,
+                                    Arg, BB.end(), Ctx, "Folded");
+  EXPECT_NE(Fn.hash(), FnHashBefore);
+  EXPECT_NE(BB.hash(), BBHashBefore);
+}
+#endif

@@ -19,12 +19,14 @@
 #include "mlir/Dialect/OpenACC/OpenACCUtilsReduction.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsType.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
+#include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Interfaces/ValueBoundsOpInterface.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/MathExtras.h"
 
@@ -68,7 +70,7 @@ std::optional<DataLayout> getDataLayout(Operation *op, bool allowDefault) {
 
 ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
                                    ValueRange inputArgs, llvm::StringRef origin,
-                                   Region &regionToClone,
+                                   ParMapping parMapping, Region &regionToClone,
                                    RewriterBase &rewriter, IRMapping &mapping,
                                    ValueRange output,
                                    FlatSymbolRefAttr kernelFuncName,
@@ -77,9 +79,9 @@ ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
   SmallVector<Type> resultTypes;
   for (auto val : output)
     resultTypes.push_back(val.getType());
-  auto computeRegion =
-      ComputeRegionOp::create(rewriter, loc, resultTypes, launchArgs, inputArgs,
-                              stream, origin, kernelFuncName, kernelModuleName);
+  auto computeRegion = ComputeRegionOp::create(
+      rewriter, loc, resultTypes, launchArgs, inputArgs, stream, origin,
+      kernelFuncName, kernelModuleName, parMapping);
 
   assert(!regionToClone.getBlocks().empty() &&
          "empty region for acc.compute_region");
@@ -241,6 +243,22 @@ std::optional<int64_t> getChunkSize(Operation *op) {
   if (ChunkSizeAttr attr = getChunkSizeAttr(op))
     return attr.getChunkSize();
   return std::nullopt;
+}
+
+static constexpr llvm::StringLiteral kGridCoversTripCountAttrName =
+    "acc.grid_covers_trip_count";
+
+bool hasGridCoversTripCountAttr(Operation *op) {
+  return op->getDiscardableAttr(kGridCoversTripCountAttrName) != nullptr;
+}
+
+void setGridCoversTripCountAttr(Operation *op) {
+  op->setDiscardableAttr(kGridCoversTripCountAttrName,
+                         UnitAttr::get(op->getContext()));
+}
+
+void removeGridCoversTripCountAttr(Operation *op) {
+  op->removeDiscardableAttr(kGridCoversTripCountAttrName);
 }
 
 void copyParDimsAttr(Operation *from, Operation *to) {

@@ -5269,7 +5269,6 @@ static Value *upgradeAArch64IntrinsicCall(StringRef Name, CallBase *CI,
       Type *V4BF16 =
           FixedVectorType::get(Type::getBFloatTy(F->getContext()), 4);
       Value *Trunc = Builder.CreateFPTrunc(CI->getOperand(0), V4BF16);
-      dbgs() << "Trunc: " << *Trunc << "\n";
       return Builder.CreateShuffleVector(
           Trunc, ConstantAggregateZero::get(V4BF16), ConcatMask);
     } else {
@@ -6013,7 +6012,9 @@ void llvm::UpgradeIntrinsicCall(CallBase *CI, Function *NewFn) {
     SmallVector<Value *, 3> Args(CI->args());
     if (NewFn->getIntrinsicID() == Intrinsic::coro_end && Args.size() == 2)
       Args.push_back(ConstantTokenNone::get(CI->getContext()));
-    NewCall = Builder.CreateCall(NewFn, Args);
+    SmallVector<OperandBundleDef, 1> OpBundles;
+    CI->getOperandBundlesAsDefs(OpBundles);
+    NewCall = Builder.CreateCall(NewFn, Args, OpBundles);
 
     if (!CI->getType()->isVoidTy()) {
       if (!CI->use_empty()) {

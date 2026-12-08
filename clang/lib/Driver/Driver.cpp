@@ -13,7 +13,6 @@
 #include "ToolChains/AVR.h"
 #include "ToolChains/Arch/RISCV.h"
 #include "ToolChains/BareMetal.h"
-#include "ToolChains/CSKYToolChain.h"
 #include "ToolChains/Clang.h"
 #include "ToolChains/CrossWindows.h"
 #include "ToolChains/Cuda.h"
@@ -69,6 +68,7 @@
 #include "clang/Driver/Tool.h"
 #include "clang/Driver/ToolChain.h"
 #include "clang/Driver/Types.h"
+#include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Options/OptionUtils.h"
 #include "clang/Options/Options.h"
 #include "clang/ScalableStaticAnalysis/Core/Serialization/SerializationFormatRegistry.h"
@@ -1611,6 +1611,13 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
   if (Arg *WD = Args.getLastArg(options::OPT_working_directory))
     if (VFS->setCurrentWorkingDirectory(WD->getValue()))
       Diag(diag::err_drv_unable_to_set_working_directory) << WD->getValue();
+
+  // Apply VFS overlays so the driver sees the same files as -cc1.
+  std::vector<std::string> VFSOverlayFiles;
+  for (const Arg *A :
+       Args.filtered(options::OPT_ivfsoverlay, options::OPT_vfsoverlay))
+    VFSOverlayFiles.push_back(A->getValue());
+  VFS = createVFSFromOverlayFiles(VFSOverlayFiles, Diags, std::move(VFS));
 
   // Check for missing include directories.
   if (!Diags.isIgnored(diag::warn_missing_include_dirs, SourceLocation())) {
@@ -3677,8 +3684,6 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
     if (PL.empty())
       continue;
 
-    auto FullPL = types::getCompilationPhases(InputType);
-
     // Build the pipeline for this file.
     Action *Current = C.MakeAction<InputAction>(*InputArg, InputType);
 
@@ -3989,7 +3994,7 @@ static StringRef getCanonicalArchString(Compilation &C,
       }
     }
   } else if (Triple.isSPIRV() && ArchStr.starts_with("igca") &&
-             !Arch.isIntelIGCA()) {
+             !Arch.isIntelGPUVirtualArch()) {
     // Only an invalid IGCA target stops here; a valid one still needs the
     // SPIR-V target checks below.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
@@ -4156,6 +4161,30 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
 
   Args.ClaimAllArgs(options::OPT_offload_arch_EQ);
   Args.ClaimAllArgs(options::OPT_no_offload_arch_EQ);
+
+  // For SYCL, compile once per IGCA target, e.g. once for igca_30r for both
+  // xe-mtl-u and xe-mtl-h. Record the Intel GPUs to compile for ahead of time,
+  // and the IGCA targets given directly in --offload-arch.
+  // TODO: Do this for other offload kinds too. Their SPIR-V device link
+  // (spirv-link or llvm-lto) doesn't run ocloc for the "code" list yet; only
+  // the SYCL device link (clang-sycl-linker) does.
+  if (Kind == Action::OFK_SYCL) {
+    llvm::DenseSet<StringRef> Targets;
+    for (StringRef Arch : Archs) {
+      // The device job for an Intel GPU is named after its IGCA target; other
+      // values are kept as given.
+      OffloadArch ID = StringToOffloadArch(Arch);
+      StringRef Target = ID.isIntelGPUPhysicalDevice()
+                             ? OffloadArchToVirtualArchString(ID)
+                             : Arch;
+      Targets.insert(Target);
+      if (ID.isIntelGPUPhysicalDevice())
+        C.addIGCADevice(&TC, Target, Arch);
+      else if (ID.isIntelGPUVirtualArch())
+        C.addRequestedIGCATarget(&TC, Arch);
+    }
+    Archs = std::move(Targets);
+  }
 
   SmallVector<StringRef> Sorted(Archs.begin(), Archs.end());
   llvm::sort(Sorted);
@@ -6205,7 +6234,6 @@ const ToolChain &Driver::getOffloadToolChain(
     // Detect the toolchain based off of the target architecture if that failed.
     switch (Target.getArch()) {
     case llvm::Triple::amdgpu:
-    case llvm::Triple::r600:
       TC = std::make_unique<toolchains::AMDGPUToolChain>(*this, Target, Args,
                                                          HostTC.get(), Kind);
       break;
@@ -6449,10 +6477,9 @@ const ToolChain &Driver::getToolChain(const ArgList &Args,
         TC = std::make_unique<toolchains::SPIRVToolChain>(*this, Target, Args);
         break;
       case llvm::Triple::csky:
-        TC = std::make_unique<toolchains::CSKYToolChain>(*this, Target, Args);
+        TC = std::make_unique<toolchains::BareMetal>(*this, Target, Args);
         break;
       case llvm::Triple::amdgpu:
-      case llvm::Triple::r600:
         TC = std::make_unique<toolchains::AMDGPUToolChain>(*this, Target, Args);
         break;
       default:

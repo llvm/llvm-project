@@ -1945,7 +1945,8 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::MULHS,     MVT::i32, Expand);
   setOperationAction(ISD::MUL,       MVT::i32, Expand);
 
-  if (Subtarget->useSoftMulDiv()) {
+  // V7 has no multiply and divide instructions.
+  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
     // .umul works for both signed and unsigned
     setOperationAction(ISD::SMUL_LOHI, MVT::i32, Expand);
     setOperationAction(ISD::UMUL_LOHI, MVT::i32, Expand);
@@ -1960,6 +1961,15 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
                        Subtarget->isVIS3() ? Legal : Expand);
     setOperationAction(ISD::MULHS, MVT::i64,
                        Subtarget->isVIS3() ? Legal : Expand);
+
+    // Without VIS3 there is no instruction for the high half of a 64 x 64
+    // multiply. Expand overflow-checking and widening multiplies inline
+    // instead of calling __multi3.
+    if (!Subtarget->isVIS3()) {
+      setOperationAction(ISD::UMULO, MVT::i64, Custom);
+      setOperationAction(ISD::SMULO, MVT::i64, Custom);
+      setOperationAction(ISD::MUL, MVT::i128, Custom);
+    }
 
     setOperationAction(ISD::SHL_PARTS, MVT::i64, Expand);
     setOperationAction(ISD::SRA_PARTS, MVT::i64, Expand);
@@ -2307,7 +2317,9 @@ SDValue SparcTargetLowering::makeAddress(SDValue Op, SelectionDAG &DAG) const {
     // abs64.
     SDValue Hi = makeHiLoPair(Op, ELF::R_SPARC_HH22, ELF::R_SPARC_HM10, DAG);
     Hi = DAG.getNode(ISD::SHL, DL, VT, Hi, DAG.getConstant(32, DL, MVT::i32));
-    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10, DAG);
+    // As in GCC, use %lm for the low 32 bits. %hi would fail to link for an
+    // address above 4 GiB, as R_SPARC_HI22 checks that it fits in 32 bits.
+    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10, DAG);
     return DAG.getNode(ISD::ADD, DL, VT, Hi, Lo);
   }
   }
@@ -2524,29 +2536,60 @@ SDValue SparcTargetLowering::LowerF128Op(SDValue Op, SelectionDAG &DAG,
   return Result;
 }
 
+// Return the f128 compare helper for SPCC, or nullptr if there is none. This
+// is the same choice GCC makes: _Q_feq, _Q_fne, _Q_flt, _Q_fle, _Q_fgt and
+// _Q_fge (or their _Qp_ forms) for the predicates they implement. An ult, ule,
+// ugt or uge, as produced by inverting a branch, is the inverse of an oge, ogt,
+// ole or olt, so it uses that helper with Invert set. Signaling is set to the
+// helper's exception behaviour: _Q_feq and _Q_fne are quiet like fcmp, and the
+// ordered relational helpers are signaling like fcmpe.
+static const char *getF128PredicateLibCall(unsigned SPCC, bool Is64Bit,
+                                           bool &Invert, bool &Signaling) {
+  Invert = false;
+  Signaling = true;
+  switch (SPCC) {
+  case SPCC::FCC_E:
+    Signaling = false;
+    return Is64Bit ? "_Qp_feq" : "_Q_feq";
+  case SPCC::FCC_NE:
+    Signaling = false;
+    return Is64Bit ? "_Qp_fne" : "_Q_fne";
+  case SPCC::FCC_UGE:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_L:
+    return Is64Bit ? "_Qp_flt" : "_Q_flt";
+  case SPCC::FCC_UG:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_LE:
+    return Is64Bit ? "_Qp_fle" : "_Q_fle";
+  case SPCC::FCC_ULE:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_G:
+    return Is64Bit ? "_Qp_fgt" : "_Q_fgt";
+  case SPCC::FCC_UL:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_GE:
+    return Is64Bit ? "_Qp_fge" : "_Q_fge";
+  default:
+    return nullptr;
+  }
+}
+
 SDValue SparcTargetLowering::LowerF128Compare(SDValue LHS, SDValue RHS,
                                               unsigned &SPCC, const SDLoc &DL,
                                               SelectionDAG &DAG) const {
 
-  const char *LibCall = nullptr;
   bool is64Bit = Subtarget->is64Bit();
-  switch(SPCC) {
-  default: llvm_unreachable("Unhandled conditional code!");
-  case SPCC::FCC_E  : LibCall = is64Bit? "_Qp_feq" : "_Q_feq"; break;
-  case SPCC::FCC_NE : LibCall = is64Bit? "_Qp_fne" : "_Q_fne"; break;
-  case SPCC::FCC_L  : LibCall = is64Bit? "_Qp_flt" : "_Q_flt"; break;
-  case SPCC::FCC_G  : LibCall = is64Bit? "_Qp_fgt" : "_Q_fgt"; break;
-  case SPCC::FCC_LE : LibCall = is64Bit? "_Qp_fle" : "_Q_fle"; break;
-  case SPCC::FCC_GE : LibCall = is64Bit? "_Qp_fge" : "_Q_fge"; break;
-  case SPCC::FCC_UL :
-  case SPCC::FCC_ULE:
-  case SPCC::FCC_UG :
-  case SPCC::FCC_UGE:
-  case SPCC::FCC_U  :
-  case SPCC::FCC_O  :
-  case SPCC::FCC_LG :
-  case SPCC::FCC_UE : LibCall = is64Bit? "_Qp_cmp" : "_Q_cmp"; break;
-  }
+  bool Invert, Signaling;
+  const char *LibCall =
+      getF128PredicateLibCall(SPCC, is64Bit, Invert, Signaling);
+  bool IsPredicateCall = LibCall != nullptr;
+  if (!IsPredicateCall)
+    LibCall = is64Bit ? "_Qp_cmp" : "_Q_cmp";
 
   auto PtrVT = getPointerTy(DAG.getDataLayout());
   SDValue Callee = DAG.getExternalSymbol(LibCall, PtrVT);
@@ -2565,35 +2608,16 @@ SDValue SparcTargetLowering::LowerF128Compare(SDValue LHS, SDValue RHS,
   // result is in first, and chain is in second result.
   SDValue Result =  CallInfo.first;
 
-  switch(SPCC) {
-  default: {
+  // The predicate helpers return nonzero if the predicate holds.
+  if (IsPredicateCall) {
     SDValue RHS = DAG.getConstant(0, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_UL : {
-    SDValue Mask   = DAG.getConstant(1, DL, Result.getValueType());
-    Result = DAG.getNode(ISD::AND, DL, Result.getValueType(), Result, Mask);
-    SDValue RHS    = DAG.getConstant(0, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_ULE: {
-    SDValue RHS = DAG.getConstant(2, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_UG :  {
-    SDValue RHS = DAG.getConstant(1, DL, Result.getValueType());
-    SPCC = SPCC::ICC_G;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_UGE: {
-    SDValue RHS = DAG.getConstant(1, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
+    SPCC = Invert ? SPCC::ICC_E : SPCC::ICC_NE;
     return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
   }
 
+  switch (SPCC) {
+  default:
+    llvm_unreachable("Unhandled conditional code!");
   case SPCC::FCC_U  :  {
     SDValue RHS = DAG.getConstant(3, DL, Result.getValueType());
     SPCC = SPCC::ICC_E;
@@ -2625,43 +2649,69 @@ SDValue SparcTargetLowering::LowerF128Compare(SDValue LHS, SDValue RHS,
   }
 }
 
-// Lower a constrained f128 compare to a call to _Q_cmp/_Qp_cmp (quiet) or
-// _Q_cmpe/_Qp_cmpe (signaling), and decode the result into an integer
-// compare. Unlike the predicate-specific helpers (_Q_flt, _Q_feq, ...), these
-// two let us pick the exception behaviour independently of the predicate.
+// Lower a constrained f128 compare to a libcall. Use the predicate-specific
+// helper when its exception behaviour matches, as GCC does. Otherwise call
+// _Q_cmp/_Qp_cmp (quiet) or _Q_cmpe/_Qp_cmpe (signaling), which let us pick
+// the exception behaviour independently of the predicate, and decode the
+// result into an integer compare.
 SDValue SparcTargetLowering::LowerF128StrictCompare(SDValue &Chain, SDValue LHS,
                                                     SDValue RHS, unsigned &SPCC,
                                                     bool IsSignaling,
                                                     const SDLoc &DL,
                                                     SelectionDAG &DAG) const {
   bool is64Bit = Subtarget->is64Bit();
-  const char *LibCall;
-  if (IsSignaling)
-    LibCall = is64Bit ? "_Qp_cmpe" : "_Q_cmpe";
-  else
-    LibCall = is64Bit ? "_Qp_cmp" : "_Q_cmp";
-
   auto PtrVT = getPointerTy(DAG.getDataLayout());
-  SDValue Callee = DAG.getExternalSymbol(LibCall, PtrVT);
   Type *RetTy = Type::getInt32Ty(*DAG.getContext());
-  ArgListTy Args;
-  Chain = LowerF128_LibCallArg(Chain, Args, LHS, DL, DAG);
-  Chain = LowerF128_LibCallArg(Chain, Args, RHS, DL, DAG);
 
-  TargetLowering::CallLoweringInfo CLI(DAG);
-  CLI.setDebugLoc(DL).setChain(Chain).setCallee(CallingConv::C, RetTy, Callee,
-                                                std::move(Args));
+  auto EmitCall = [&](const char *LibCall) {
+    SDValue Callee = DAG.getExternalSymbol(LibCall, PtrVT);
+    ArgListTy Args;
+    Chain = LowerF128_LibCallArg(Chain, Args, LHS, DL, DAG);
+    Chain = LowerF128_LibCallArg(Chain, Args, RHS, DL, DAG);
 
-  std::pair<SDValue, SDValue> CallInfo = LowerCallTo(CLI);
-  Chain = CallInfo.second;
-  SDValue Result = CallInfo.first;
-  EVT ResVT = Result.getValueType();
+    TargetLowering::CallLoweringInfo CLI(DAG);
+    CLI.setDebugLoc(DL).setChain(Chain).setCallee(CallingConv::C, RetTy, Callee,
+                                                  std::move(Args));
+
+    std::pair<SDValue, SDValue> CallInfo = LowerCallTo(CLI);
+    Chain = CallInfo.second;
+    return CallInfo.first;
+  };
 
   auto Compare = [&](SDValue V, uint64_t C, unsigned NewSPCC) {
     SPCC = NewSPCC;
     return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, V,
-                       DAG.getConstant(C, DL, ResVT));
+                       DAG.getConstant(C, DL, V.getValueType()));
   };
+
+  // There is no signaling equality helper. Like GCC does for iseqsig, test
+  // a >= b && a <= b with _Q_fge and _Q_fle, which are both signaling.
+  if (IsSignaling && (SPCC == SPCC::FCC_E || SPCC == SPCC::FCC_NE)) {
+    bool Invert = SPCC == SPCC::FCC_NE;
+    SDValue GE = EmitCall(is64Bit ? "_Qp_fge" : "_Q_fge");
+    SDValue LE = EmitCall(is64Bit ? "_Qp_fle" : "_Q_fle");
+    EVT ResVT = GE.getValueType();
+    SDValue Zero = DAG.getConstant(0, DL, ResVT);
+    SDValue Both = DAG.getNode(ISD::AND, DL, ResVT,
+                               DAG.getSetCC(DL, ResVT, GE, Zero, ISD::SETNE),
+                               DAG.getSetCC(DL, ResVT, LE, Zero, ISD::SETNE));
+    return Compare(Both, 0, Invert ? SPCC::ICC_E : SPCC::ICC_NE);
+  }
+
+  bool Invert, Signaling;
+  const char *LibCall =
+      getF128PredicateLibCall(SPCC, is64Bit, Invert, Signaling);
+  // The predicate helpers return nonzero if the predicate holds.
+  if (LibCall && Signaling == IsSignaling)
+    return Compare(EmitCall(LibCall), 0, Invert ? SPCC::ICC_E : SPCC::ICC_NE);
+
+  if (IsSignaling)
+    LibCall = is64Bit ? "_Qp_cmpe" : "_Q_cmpe";
+  else
+    LibCall = is64Bit ? "_Qp_cmp" : "_Q_cmp";
+  SDValue Result = EmitCall(LibCall);
+  EVT ResVT = Result.getValueType();
+
   auto And = [&](SDValue V, uint64_t C) {
     return DAG.getNode(ISD::AND, DL, ResVT, V, DAG.getConstant(C, DL, ResVT));
   };
@@ -2673,10 +2723,6 @@ SDValue SparcTargetLowering::LowerF128StrictCompare(SDValue &Chain, SDValue LHS,
   switch (SPCC) {
   default:
     llvm_unreachable("Unhandled conditional code!");
-  case SPCC::FCC_E: // 0
-    return Compare(Result, 0, SPCC::ICC_E);
-  case SPCC::FCC_NE: // 1, 2, 3
-    return Compare(Result, 0, SPCC::ICC_NE);
   case SPCC::FCC_L: // 1
     return Compare(Result, 1, SPCC::ICC_E);
   case SPCC::FCC_G: // 2
@@ -2834,6 +2880,51 @@ static SDValue LowerFP_TO_UINT(SDValue Op, SelectionDAG &DAG,
       VT == MVT::i32 ? RTLIB::FPTOUINT_F128_I32 : RTLIB::FPTOUINT_F128_I64, 1);
 }
 
+// Convert an unsigned i32 to f32, f64 or, with hard quad, f128 without 64-bit
+// integer registers. The generic expansion subtracts 2^52 from a constructed
+// double, which gives -0.0 for zero when rounding toward negative infinity.
+static SDValue LowerUINT32_TO_FP(SDValue Op, SelectionDAG &DAG) {
+  SDLoc dl(Op);
+  EVT VT = Op.getValueType();
+  bool IsStrict = Op->isStrictFPOpcode();
+  SDValue Chain = IsStrict ? Op.getOperand(0) : SDValue();
+  SDValue Src = Op.getOperand(IsStrict ? 1 : 0);
+
+  // Convert the value as signed to f64, and add 2^32 if the sign bit was set.
+  // Both steps are exact in f64, so the only rounding is the final one to f32
+  // (an extension to f128 is exact).
+  SDValue TwoP32 = DAG.getConstantFP(0x1p32, dl, MVT::f64);
+  SDValue Conv, Adj;
+  if (IsStrict) {
+    Conv = DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {MVT::f64, MVT::Other},
+                       {Chain, Src});
+    Adj = DAG.getNode(ISD::STRICT_FADD, dl, {MVT::f64, MVT::Other},
+                      {Conv.getValue(1), Conv, TwoP32});
+    Chain = Adj.getValue(1);
+  } else {
+    Conv = DAG.getNode(ISD::SINT_TO_FP, dl, MVT::f64, Src);
+    Adj = DAG.getNode(ISD::FADD, dl, MVT::f64, Conv, TwoP32);
+  }
+  EVT SetCCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+      DAG.getDataLayout(), *DAG.getContext(), MVT::i32);
+  SDValue IsNeg = DAG.getSetCC(dl, SetCCVT, Src,
+                               DAG.getConstant(0, dl, MVT::i32), ISD::SETLT);
+  SDValue Result = DAG.getSelect(dl, MVT::f64, IsNeg, Adj, Conv);
+  if (VT != MVT::f64) {
+    if (IsStrict) {
+      std::pair<SDValue, SDValue> Round =
+          DAG.getStrictFPExtendOrRound(Result, Chain, dl, VT);
+      Result = Round.first;
+      Chain = Round.second;
+    } else {
+      Result = DAG.getFPExtendOrRound(Result, dl, VT);
+    }
+  }
+  if (IsStrict)
+    return DAG.getMergeValues({Result, Chain}, dl);
+  return Result;
+}
+
 static SDValue LowerUINT_TO_FP(SDValue Op, SelectionDAG &DAG,
                                const SparcTargetLowering &TLI,
                                bool hasHardQuad) {
@@ -2862,6 +2953,19 @@ static SDValue LowerUINT_TO_FP(SDValue Op, SelectionDAG &DAG,
       return DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {VT, MVT::Other},
                          {Op.getOperand(0), Ext});
     return DAG.getNode(ISD::SINT_TO_FP, dl, VT, Ext);
+  }
+
+  // Without 64-bit integer registers, convert as signed and correct the
+  // result. A value known to be non-negative needs no correction. InstCombine
+  // marks such conversions nneg, also when the source was a signed conversion.
+  if (OpVT == MVT::i32) {
+    if (Op->getFlags().hasNonNeg() || DAG.SignBitIsZero(Src)) {
+      if (IsStrict)
+        return DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {VT, MVT::Other},
+                           {Op.getOperand(0), Src});
+      return DAG.getNode(ISD::SINT_TO_FP, dl, VT, Src);
+    }
+    return LowerUINT32_TO_FP(Op, DAG);
   }
 
   // For i64 to f64, the generic non-strict expansion splits the operand into
@@ -3615,6 +3719,37 @@ SDValue SparcTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   }
 }
 
+// Without VIS3 the high half of a 64 x 64 multiply would come from a
+// __multi3 call. Compute it inline from 32-bit pieces instead, like GCC.
+static SDValue LowerMULO(SDValue Op, SelectionDAG &DAG,
+                         const SparcTargetLowering &TLI) {
+  SDValue LHS = Op.getOperand(0);
+  SDValue RHS = Op.getOperand(1);
+
+  // Leave multiplication by a power of two to the generic shift expansion.
+  if (ConstantSDNode *C = isConstOrConstSplat(RHS))
+    if (C->getAPIntValue().isPowerOf2())
+      return SDValue();
+
+  SDLoc dl(Op);
+  EVT VT = LHS.getValueType();
+  bool Signed = Op.getOpcode() == ISD::SMULO;
+  SDValue Lo, Hi;
+  TLI.forceExpandMultiply(DAG, dl, Signed, Lo, Hi, LHS, RHS);
+
+  // The product overflows if the high half is not the extension of the low
+  // half.
+  SDValue Ext = Signed ? DAG.getNode(ISD::SRA, dl, VT, Lo,
+                                     DAG.getShiftAmountConstant(
+                                         VT.getScalarSizeInBits() - 1, VT, dl))
+                       : DAG.getConstant(0, dl, VT);
+  EVT SetCCVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
+  SDValue Overflow = DAG.getSetCC(dl, SetCCVT, Hi, Ext, ISD::SETNE);
+  Overflow = DAG.getZExtOrTrunc(Overflow, dl, Op->getValueType(1));
+  return DAG.getMergeValues({Lo, Overflow}, dl);
+}
+
 SDValue SparcTargetLowering::
 LowerOperation(SDValue Op, SelectionDAG &DAG) const {
 
@@ -3692,6 +3827,9 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::EXTRACT_VECTOR_ELT:
     return LowerEXTRACT_VECTOR_ELT(Op, DAG);
   case ISD::INTRINSIC_WO_CHAIN: return LowerINTRINSIC_WO_CHAIN(Op, DAG);
+  case ISD::UMULO:
+  case ISD::SMULO:
+    return LowerMULO(Op, DAG, *this);
   }
 }
 
@@ -4067,6 +4205,12 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, nullptr);
 
   if (Constraint.size() == 1) {
+    // With soft-float there are no floating-point registers, as in GCC.
+    // This will generate an error message.
+    if ((Constraint[0] == 'f' || Constraint[0] == 'e') &&
+        Subtarget->useSoftFloat())
+      return std::make_pair(0U, nullptr);
+
     switch (Constraint[0]) {
     case 'r':
       if (VT == MVT::v2i32)
@@ -4133,6 +4277,17 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return getRegForInlineAsmConstraint(TRI, Tmp, VT);
   }
 
+  // %f32-%f62 exist only as the double registers D16-D31, whose names are
+  // d16-d31. A clobber has no value type, so map its even %f32-%f62 names to
+  // those registers here.
+  if (VT == MVT::Other && RegName[0] == 'f' &&
+      !RegName.drop_front().getAsInteger(10, RegNo) && RegNo >= 32) {
+    if (RegNo > 62 || RegNo % 2 != 0)
+      return std::make_pair(0U, nullptr);
+    return getRegForInlineAsmConstraint(
+        TRI, StringRef("{d" + utostr(RegNo / 2) + "}"), VT);
+  }
+
   // Rewrite the fN constraint according to the value type if needed.
   if (VT != MVT::f32 && VT != MVT::Other && RegName[0] == 'f' &&
       getAsUnsignedInteger(RegName.begin() + 1, 10, RegNo)) {
@@ -4151,6 +4306,25 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
       TargetLowering::getRegForInlineAsmConstraint(TRI, Constraint, VT);
   if (!ResultPair.second)
     return std::make_pair(0U, nullptr);
+
+  // V8 has only %f0-%f31, so there is no D16-D31 or Q8-Q15.
+  if (!Subtarget->isV9()) {
+    MCRegister Reg = ResultPair.first;
+    if ((SP::DFPRegsRegClass.contains(Reg) &&
+         !SP::LowDFPRegsRegClass.contains(Reg)) ||
+        (SP::QFPRegsRegClass.contains(Reg) &&
+         !SP::LowQFPRegsRegClass.contains(Reg)))
+      return std::make_pair(0U, nullptr);
+  }
+
+  // CanonicalFPRegs exists only for the assembler, and it comes first in
+  // the register class list, so the generic lookup returns it for %f32-%f62
+  // (D16-D31). Use the allocatable class of the register instead, which has
+  // the right value type.
+  if (ResultPair.second == &SP::CanonicalFPRegsRegClass)
+    ResultPair.second = SP::DFPRegsRegClass.contains(ResultPair.first)
+                            ? &SP::DFPRegsRegClass
+                            : &SP::FPRegsRegClass;
 
   // Force the use of I64Regs over IntRegs for 64-bit values.
   if (Subtarget->is64Bit() && VT == MVT::i64) {
@@ -4198,6 +4372,29 @@ void SparcTargetLowering::ReplaceNodeResults(SDNode *N,
     Results.push_back(Res);
     if (IsStrict)
       Results.push_back(Res.getValue(1));
+    return;
+  }
+  case ISD::MUL: {
+    // Without VIS3, expand a widening 64 x 64 -> 128 multiply inline instead
+    // of calling __multi3. A full 128 x 128 multiply keeps the libcall.
+    assert(N->getValueType(0) == MVT::i128 && "Unexpected custom MUL");
+    SDValue LHS = N->getOperand(0);
+    SDValue RHS = N->getOperand(1);
+    bool Signed;
+    if (DAG.computeKnownBits(LHS).countMinLeadingZeros() >= 64 &&
+        DAG.computeKnownBits(RHS).countMinLeadingZeros() >= 64)
+      Signed = false;
+    else if (DAG.ComputeNumSignBits(LHS) > 64 &&
+             DAG.ComputeNumSignBits(RHS) > 64)
+      Signed = true;
+    else
+      return;
+
+    SDValue L = DAG.getNode(ISD::TRUNCATE, dl, MVT::i64, LHS);
+    SDValue R = DAG.getNode(ISD::TRUNCATE, dl, MVT::i64, RHS);
+    SDValue Lo, Hi;
+    forceExpandMultiply(DAG, dl, Signed, Lo, Hi, L, R);
+    Results.push_back(DAG.getNode(ISD::BUILD_PAIR, dl, MVT::i128, Lo, Hi));
     return;
   }
   case ISD::READCYCLECOUNTER:

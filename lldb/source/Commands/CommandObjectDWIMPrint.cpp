@@ -157,15 +157,7 @@ void CommandObjectDWIMPrint::DoExecute(StringRef command,
 
   // First, try `expr` as a _limited_ frame variable expression path: only the
   // dot operator (`.`) is permitted for this case.
-  //
-  // This is limited to support only unambiguous expression paths. Of note,
-  // expression paths are not attempted if the expression contain either the
-  // arrow operator (`->`) or the subscript operator (`[]`). This is because
-  // both operators can be overloaded in C++, and could result in ambiguity in
-  // how the expression is handled. Additionally, `*` and `&` are not supported.
-  const bool try_variable_path =
-      !expr.contains("->") && expr.find_first_of("*&[]") == StringRef::npos;
-  if (frame && try_variable_path) {
+  if (frame) {
     VariableSP var_sp;
     Status status;
     auto valobj_sp = frame->GetValueForVariableExpressionPath(
@@ -262,7 +254,7 @@ void CommandObjectDWIMPrint::DoExecute(StringRef command,
 
     if (suppress_result)
       if (auto result_var_sp =
-              target.GetPersistentVariable(valobj_sp->GetName())) {
+              target.GetPersistentVariable(ConstString(valobj_sp->GetName()))) {
         auto language = valobj_sp->GetPreferredDisplayLanguage();
         if (auto *persistent_state =
                 target.GetPersistentExpressionStateForLanguage(language))

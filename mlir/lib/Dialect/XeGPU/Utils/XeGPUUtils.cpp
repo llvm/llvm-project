@@ -147,6 +147,10 @@ std::string xegpu::getTemporaryLayoutName(const OpResult result) {
   return llvm::formatv("{0}{1}", prefix, result.getResultNumber()).str();
 }
 
+bool xegpu::isLayoutCarrierType(Type type) {
+  return isa<VectorType, xegpu::TensorDescType>(type);
+}
+
 xegpu::DistributeLayoutAttr xegpu::getDistributeLayoutAttr(const Value value) {
   if (!value)
     return nullptr;
@@ -409,6 +413,13 @@ template void xegpu::setTemporaryLayout<mlir::OpOperand>(
     const mlir::OpOperand &operand,
     const mlir::xegpu::DistributeLayoutAttr layout);
 
+void xegpu::setTensorDescLayout(Value value, DistributeLayoutAttr layout) {
+  auto tdescTy = cast<xegpu::TensorDescType>(value.getType());
+  value.setType(xegpu::TensorDescType::get(
+      tdescTy.getContext(), tdescTy.getShape(), tdescTy.getElementType(),
+      tdescTy.getEncoding(), layout));
+}
+
 SmallVector<Value>
 xegpu::extractVectorsWithShapeFromValue(OpBuilder &builder, Location loc,
                                         Value value, ArrayRef<int64_t> shape) {
@@ -572,6 +583,7 @@ static arith::FastMathFlags getFlags(arith::FastMathFlagsAttr fastmath) {
 
 Value xegpu::subgroupReduction(Location loc, OpBuilder &builder, Value input,
                                vector::CombiningKind kind, uint32_t size,
+                               int64_t laneStride, int64_t width,
                                arith::FastMathFlagsAttr fastmath) {
   // First reduce on a single thread to get per lane reduction value.
   Value laneVal = vector::ReductionOp::create(builder, loc, kind, input,
@@ -579,7 +591,8 @@ Value xegpu::subgroupReduction(Location loc, OpBuilder &builder, Value input,
   // Parallel reduction using butterfly shuffles.
   for (uint64_t i = 1; i < size; i <<= 1) {
     Value shuffled =
-        gpu::ShuffleOp::create(builder, loc, laneVal, i, /**  width = **/ size,
+        gpu::ShuffleOp::create(builder, loc, laneVal, i * laneStride,
+                               /**  width = **/ width,
                                /**  mode = **/ gpu::ShuffleMode::XOR)
             .getShuffleResult();
     laneVal =
@@ -671,7 +684,7 @@ Value xegpu::lowerToVectorReductions(TypedValue<VectorType> src,
 Value xegpu::lowerCrossLaneReductionToShuffles(
     TypedValue<VectorType> src, TypedValue<VectorType> acc,
     vector::CombiningKind kind, int64_t reductionDim, int64_t reductionSize,
-    Location loc, PatternRewriter &rewriter,
+    int64_t laneStride, int64_t width, Location loc, PatternRewriter &rewriter,
     arith::FastMathFlagsAttr fastmath) {
   VectorType sourceType = src.getType();
   int64_t sourceRank = sourceType.getRank();
@@ -727,8 +740,8 @@ Value xegpu::lowerCrossLaneReductionToShuffles(
     SmallVector<int64_t> accIdx(accRank, 0);
     accIdx[accRank - 1] = i;
     Value accExtract = vector::ExtractOp::create(rewriter, loc, acc, accIdx);
-    Value fullReduce = xegpu::subgroupReduction(loc, rewriter, slice, kind,
-                                                reductionSize, fastmath);
+    Value fullReduce = xegpu::subgroupReduction(
+        loc, rewriter, slice, kind, reductionSize, laneStride, width, fastmath);
     fullReduce = vector::makeArithReduction(rewriter, loc, kind, fullReduce,
                                             accExtract, fastmath);
     reductionResult = vector::InsertOp::create(rewriter, loc, fullReduce,
@@ -941,8 +954,9 @@ bool xegpu::matchUnitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
 // Checks if dst shape is an expansion of src shape where each dimension in src
 // is split into one or more consecutive dimensions in dst whose product equals
 // the original dimension. Populates splitDimGroups with groups of dst indices
-// that correspond to each src dimension. Example: src=[6,4], dst=[2,3,2,2] ->
-// true. Shapes that only insert unit dimensions are  rejected here.
+// for each src dimension; later groups hold higher dims. Example: src=[6,4],
+// dst=[2,3,2,2] -> [[0, 1], [2, 3]]. Shapes that only insert unit dimensions
+// are rejected here.
 bool xegpu::matchSplitDimExpansion(
     ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
     SmallVector<SmallVector<int64_t>> &splitDimGroups) {

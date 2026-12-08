@@ -217,17 +217,6 @@ def ApplyLowerCreateMaskPatternsOp : Op<Transform_Dialect,
     "apply_patterns.vector.lower_create_mask",
     [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
   let description = [{
-    Indicates that vector create_mask-like operations should be lowered to
-    finer-grained vector primitives.
-  }];
-
-  let assemblyFormat = "attr-dict";
-}
-
-def ApplyLowerMasksPatternsOp : Op<Transform_Dialect,
-    "apply_patterns.vector.lower_masks",
-    [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
-  let description = [{
     Indicates that vector.create_mask and vector.constant_mask operations
     should be lowered to finer-grained vector primitives.
 
@@ -488,6 +477,17 @@ def ApplyLowerTransposePatternsOp : Op<Transform_Dialect,
       | `avx2_lowering_strategy` `=` $avx2_lowering_strategy
     ) attr-dict
   }];
+}
+
+def ApplyLowerTransposeToInterleavePatternsOp : Op<Transform_Dialect,
+    "apply_patterns.vector.lower_transpose_to_interleave",
+    [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
+  let description = [{
+    Collects patterns that lower fixed-size rank-2 `vector.transpose`
+    operations to fixed-size `vector.interleave` or `vector.deinterleave`
+    operations. One of the transposed dimensions must be exactly 2.
+  }];
+  let assemblyFormat = "attr-dict";
 }
 
 def ApplyLowerInterleavePatternsOp : Op<Transform_Dialect,
