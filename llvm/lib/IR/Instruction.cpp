@@ -517,6 +517,8 @@ bool Instruction::hasNonDebugLocLoopMetadata() const {
   return false;
 }
 
+MDNode *Instruction::getDbgMetadata() const { return DbgLoc.getAsMDNode(); }
+
 void Instruction::dropPoisonGeneratingMetadata() {
   for (unsigned ID : Metadata::PoisonGeneratingIDs)
     eraseMetadata(ID);
@@ -1425,9 +1427,7 @@ bool Instruction::isLifetimeStartOrEnd() const {
   return ID == Intrinsic::lifetime_start || ID == Intrinsic::lifetime_end;
 }
 
-const DebugLoc &Instruction::getStableDebugLoc() const {
-  return getDebugLoc();
-}
+DebugLoc Instruction::getStableDebugLoc() const { return getDebugLoc(); }
 
 bool Instruction::isAssociative() const {
   if (auto *II = dyn_cast<IntrinsicInst>(this))

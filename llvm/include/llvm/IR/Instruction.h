@@ -471,12 +471,14 @@ public:
     return getMetadata(Kind) != nullptr;
   }
 
+  MDNode *getDbgMetadata() const;
+
   /// Get the metadata of given kind attached to this Instruction.
   /// If the metadata is not found then return null.
   MDNode *getMetadata(unsigned KindID) const {
     // Handle 'dbg' as a special case since it is not stored in the hash table.
     if (KindID == LLVMContext::MD_dbg)
-      return DbgLoc.getAsMDNode();
+      return getDbgMetadata();
     return hasMetadataOtherThanDebugLoc() ? Value::getMetadataImpl(KindID)
                                           : nullptr;
   }
@@ -564,12 +566,12 @@ public:
   void setDebugLoc(DebugLoc Loc) { DbgLoc = std::move(Loc).getCopied(); }
 
   /// Return the debug location for this node as a DebugLoc.
-  const DebugLoc &getDebugLoc() const { return DbgLoc; }
+  DebugLoc getDebugLoc() const { return DbgLoc; }
 
   /// Fetch the debug location for this node, unless this is a debug intrinsic,
   /// in which case fetch the debug location of the next non-debug node.
   LLVM_DEPRECATED_WITH_FIXIT("Use getDebugLoc() instead", "getDebugLoc")
-  LLVM_ABI const DebugLoc &getStableDebugLoc() const;
+  LLVM_ABI DebugLoc getStableDebugLoc() const;
 
   /// Set or clear the nuw flag on this instruction, which must be an operator
   /// which supports this flag. See LangRef.html for the meaning of this flag.

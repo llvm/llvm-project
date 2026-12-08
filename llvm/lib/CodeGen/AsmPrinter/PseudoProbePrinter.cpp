@@ -38,13 +38,13 @@ static cl::opt<bool> VerifyGuidExistence(
 
 void PseudoProbeHandler::emitPseudoProbe(uint64_t Guid, uint64_t Index,
                                          uint64_t Type, uint64_t Attr,
-                                         const DILocation *DebugLoc) {
+                                         DebugLoc DbgLoc) {
   // Gather all the inlined-at nodes.
   // When it's done ReversedInlineStack looks like ([66, B], [88, A])
   // which means, Function A inlines function B at callsite with a probe id 88,
   // and B inlines C at probe 66 where C is represented by Guid.
   SmallVector<InlineSite, 8> ReversedInlineStack;
-  auto *InlinedAt = DebugLoc ? DebugLoc->getInlinedAt() : nullptr;
+  auto *InlinedAt = DbgLoc ? DbgLoc->getInlinedAt() : nullptr;
   while (InlinedAt) {
     uint32_t Discriminator = InlinedAt->getDiscriminator();
     auto Name = InlinedAt->getSubprogramLinkageName();
@@ -72,9 +72,9 @@ void PseudoProbeHandler::emitPseudoProbe(uint64_t Guid, uint64_t Index,
   uint64_t Discriminator = 0;
   // For now only block probes have FS discriminators. See
   // MIRFSDiscriminator.cpp for more details.
-  if (EnableFSDiscriminator && DebugLoc &&
+  if (EnableFSDiscriminator && DbgLoc &&
       (Type == (uint64_t)PseudoProbeType::Block))
-    Discriminator = DebugLoc->getDiscriminator();
+    Discriminator = DbgLoc->getDiscriminator();
   assert((EnableFSDiscriminator || Discriminator == 0) &&
          "Discriminator should not be set in non-FSAFDO mode");
   SmallVector<InlineSite, 8> InlineStack(llvm::reverse(ReversedInlineStack));
@@ -82,8 +82,8 @@ void PseudoProbeHandler::emitPseudoProbe(uint64_t Guid, uint64_t Index,
                                     InlineStack, Asm->CurrentFnSym);
 #ifndef NDEBUG
   if (VerifyGuidExistence)
-    verifyGuidExistenceInDesc(
-        Guid, DebugLoc ? DebugLoc->getSubprogramLinkageName() : "");
+    verifyGuidExistenceInDesc(Guid,
+                              DbgLoc ? DbgLoc->getSubprogramLinkageName() : "");
 #endif
 }
 

@@ -218,7 +218,7 @@ public:
   inline bool isUndef() const;
   inline bool isAnyAdd() const;
   inline unsigned getMachineOpcode() const;
-  inline const DebugLoc &getDebugLoc() const;
+  inline DebugLoc getDebugLoc() const;
   inline void dump() const;
   inline void dump(const SelectionDAG *G) const;
   inline void dumpr() const;
@@ -818,7 +818,7 @@ public:
   void setIROrder(unsigned Order) { IROrder = Order; }
 
   /// Return the source location info.
-  const DebugLoc &getDebugLoc() const { return debugLoc; }
+  DebugLoc getDebugLoc() const { return debugLoc; }
 
   /// Set source location info.  Try to avoid this, putting
   /// it in the constructor is preferable.
@@ -1269,10 +1269,10 @@ public:
   }
 
   unsigned getIROrder() const { return IROrder; }
-  const DebugLoc &getDebugLoc() const { return DL; }
+  DebugLoc getDebugLoc() const { return DL; }
 
   /// Merge the source location without changing the IR order.
-  void mergeDebugLoc(const DebugLoc &Other) {
+  void mergeDebugLoc(DebugLoc Other) {
     DL = DebugLoc::getMergedLocation(DL, Other);
   }
 };
