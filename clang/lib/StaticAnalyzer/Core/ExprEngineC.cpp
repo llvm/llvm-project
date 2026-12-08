@@ -846,11 +846,11 @@ void ExprEngine::VisitStmtExpr(const StmtExpr *SE, ExplodedNode *Pred,
 
 void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
                                     ExplodedNodeSet &Dst) {
+  const Expr *Ex = U->getSubExpr()->IgnoreParens();
   ExplodedNodeSet EvalSet;
 
   // Lambda for handling the case when the operand is returned unchanged.
-  auto MakeNodeForIdentityOp = [U, &Engine = Engine](ExplodedNode *N) {
-    const Expr *Ex = U->getSubExpr()->IgnoreParens();
+  auto MakeNodeForIdentityOp = [U, Ex, &Engine = Engine](ExplodedNode *N) {
     SVal SV = N->getState()->getSVal(Ex, N->getStackFrame());
     return Engine.makeNodeWithBinding(N, U, SV);
   };
@@ -863,8 +863,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     break;
   }
   case UO_Real: {
-    const Expr *Ex = U->getSubExpr()->IgnoreParens();
-
     // FIXME: We don't have complex SValues yet.
     if (Ex->getType()->isAnyComplexType()) {
       // Just report "Unknown."
@@ -879,7 +877,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   }
 
   case UO_Imag: {
-    const Expr *Ex = U->getSubExpr()->IgnoreParens();
     // FIXME: We don't have complex SValues yet.
     if (Ex->getType()->isAnyComplexType()) {
       // Just report "Unknown."
@@ -894,7 +891,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
 
   case UO_AddrOf: {
     // Process pointer-to-member address operation.
-    const Expr *Ex = U->getSubExpr()->IgnoreParens();
     if (const DeclRefExpr *DRE = dyn_cast<DeclRefExpr>(Ex)) {
       const ValueDecl *VD = DRE->getDecl();
 
@@ -921,7 +917,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   case UO_Minus:
   case UO_Not: {
     assert (!U->isGLValue());
-    const Expr *Ex = U->getSubExpr()->IgnoreParens();
     ProgramStateRef State = Pred->getState();
     const StackFrame *SF = Pred->getStackFrame();
 
