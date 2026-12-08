@@ -171,17 +171,17 @@ void llvm::DeleteDeadBlocks(ArrayRef <BasicBlock *> BBs, DomTreeUpdater *DTU,
       BB->eraseFromParent();
 }
 
-BitVector llvm::computeReachableBlocks(const BasicBlock &Entry) {
-  BitVector Reachable(Entry.getParent()->getMaxBlockNumber());
-  Reachable.set(Entry.getNumber());
+SmallVector<bool> llvm::computeReachableBlocks(const BasicBlock &Entry) {
+  SmallVector<bool> Reachable(Entry.getParent()->getMaxBlockNumber());
+  Reachable[Entry.getNumber()] = true;
 
   SmallVector<const BasicBlock *, 16> Worklist = {&Entry};
 
   while (!Worklist.empty()) {
     const BasicBlock *BB = Worklist.pop_back_val();
     for (const BasicBlock *Succ : successors(BB)) {
-      if (!Reachable.test(Succ->getNumber())) {
-        Reachable.set(Succ->getNumber());
+      if (!Reachable[Succ->getNumber()]) {
+        Reachable[Succ->getNumber()] = true;
         Worklist.push_back(Succ);
       }
     }

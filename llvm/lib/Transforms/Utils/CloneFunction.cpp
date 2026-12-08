@@ -779,11 +779,11 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
   // Some blocks may have become unreachable as a result. Find and delete them.
   {
-    BitVector Reachable = computeReachableBlocks(*Begin);
+    SmallVector<bool> Reachable = computeReachableBlocks(*Begin);
 
     SmallVector<BasicBlock *, 16> UnreachableBlocks;
     for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
-      if (!Reachable.test(BB.getNumber()))
+      if (!Reachable[BB.getNumber()])
         UnreachableBlocks.push_back(&BB);
     }
 

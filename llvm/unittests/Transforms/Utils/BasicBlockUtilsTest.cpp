@@ -94,13 +94,13 @@ bb2:
   BasicBlock *BB1 = getBasicBlockByName(*F, "bb1");
   BasicBlock *BB2 = getBasicBlockByName(*F, "bb2");
 
-  BitVector Reachable = computeReachableBlocks(*Entry);
+  SmallVector<bool> Reachable = computeReachableBlocks(*Entry);
   EXPECT_EQ(Reachable.size(), F->getMaxBlockNumber());
-  EXPECT_TRUE(Reachable.test(Entry->getNumber()));
-  EXPECT_FALSE(Reachable.test(Dead->getNumber()));
-  EXPECT_TRUE(Reachable.test(BB0->getNumber()));
-  EXPECT_TRUE(Reachable.test(BB1->getNumber()));
-  EXPECT_TRUE(Reachable.test(BB2->getNumber()));
+  EXPECT_TRUE(Reachable[Entry->getNumber()]);
+  EXPECT_FALSE(Reachable[Dead->getNumber()]);
+  EXPECT_TRUE(Reachable[BB0->getNumber()]);
+  EXPECT_TRUE(Reachable[BB1->getNumber()]);
+  EXPECT_TRUE(Reachable[BB2->getNumber()]);
 
   BasicBlock *New0 = BasicBlock::Create(C, "new0", F);
   BasicBlock *New1 = BasicBlock::Create(C, "new1", F);
@@ -117,11 +117,11 @@ bb2:
 
   Reachable = computeReachableBlocks(*New0);
   EXPECT_EQ(Reachable.size(), F->getMaxBlockNumber());
-  EXPECT_EQ(Reachable.count(), 3u);
-  EXPECT_TRUE(Reachable.test(New0->getNumber()));
-  EXPECT_TRUE(Reachable.test(New1->getNumber()));
-  EXPECT_FALSE(Reachable.test(NewDead->getNumber()));
-  EXPECT_TRUE(Reachable.test(New2->getNumber()));
+  EXPECT_EQ(count(Reachable, true), 3);
+  EXPECT_TRUE(Reachable[New0->getNumber()]);
+  EXPECT_TRUE(Reachable[New1->getNumber()]);
+  EXPECT_FALSE(Reachable[NewDead->getNumber()]);
+  EXPECT_TRUE(Reachable[New2->getNumber()]);
 }
 
 TEST(BasicBlockUtils, SplitEdge_ex1) {
