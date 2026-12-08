@@ -14,13 +14,19 @@
 #include "asan_allocator.h"
 #include "asan_poisoning.h"
 #include "asan_thread.h"
+#include "sanitizer_common/sanitizer_mem_inline.h"
 
 namespace __asan {
 
-static const u64 kMagic1 = kAsanStackAfterReturnMagic;
-static const u64 kMagic2 = (kMagic1 << 8) | kMagic1;
-static const u64 kMagic4 = (kMagic2 << 16) | kMagic2;
-static const u64 kMagic8 = (kMagic4 << 32) | kMagic4;
+namespace {
+struct ShadowPattern {
+  u8 data[256];
+  constexpr ShadowPattern() : data{} {
+    for (uptr i = 128; i < 256; i++) data[i] = kAsanStackRightRedzoneMagic;
+  }
+};
+alignas(64) constexpr ShadowPattern kShadowPattern;
+}  // namespace
 
 static const u64 kAllocaRedzoneSize = 32UL;
 static const u64 kAllocaRedzoneMask = 31UL;
@@ -36,28 +42,37 @@ NOINLINE static void SetShadowSlow(uptr ptr, uptr size, uptr class_id,
 
 // For small size classes inline PoisonShadow for better performance.
 template <uptr ClassId>
-static ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, u64 magic) {
+static ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, u8 magic) {
   DCHECK(AddrIsAlignedByGranularity(ptr + size));
   if constexpr (ASAN_SHADOW_SCALE != 3 || ClassId > 6) {
     // The size class is too big, it's cheaper to poison only size bytes.
-    SetShadowSlow(ptr, size, ClassId, static_cast<u8>(magic));
+    SetShadowSlow(ptr, size, ClassId, magic);
     return;
   }
   // This code expects ASAN_SHADOW_SCALE=3.
+  constexpr uptr kNumBytes = ((uptr)8) << ClassId;
+  const uptr kClassSize = FakeStack::BytesInSizeClass(ClassId);
   DCHECK(AddrIsInMem(ptr));
   u64* shadow = reinterpret_cast<u64*>(MEM_TO_SHADOW(ptr));
-  for (uptr i = 0; i < (((uptr)1) << ClassId); i++) {
-    shadow[i] = magic;
-    // Make sure this does not become memset.
-    SanitizerBreakOptimization(nullptr);
+  if constexpr (ClassId <= 4) {
+    if (magic == 0) {
+      DCHECK_LE(size, kClassSize);
+      const u8* src = kShadowPattern.data + 128 - (size >> ASAN_SHADOW_SCALE);
+      CopyBytesInline<kNumBytes>(shadow, src);
+      return;
+    }
   }
-  if (magic == 0) {
-    uptr redzone_size = FakeStack::BytesInSizeClass(ClassId) - size;
-    PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
+
+  FillBytesInline<kNumBytes>(shadow, magic);
+  if constexpr (ClassId > 4) {
+    if (magic == 0) {
+      uptr redzone_size = kClassSize - size;
+      PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
+    }
   }
 }
 
-static void SetShadow(uptr ptr, uptr size, uptr class_id, u64 magic) {
+static void SetShadow(uptr ptr, uptr size, uptr class_id, u8 magic) {
   switch (class_id) {
     case 0:
       SetShadow<0>(ptr, size, magic);
@@ -81,7 +96,7 @@ static void SetShadow(uptr ptr, uptr size, uptr class_id, u64 magic) {
       SetShadow<6>(ptr, size, magic);
       return;
     default:
-      SetShadowSlow(ptr, size, class_id, static_cast<u8>(magic));
+      SetShadowSlow(ptr, size, class_id, magic);
       return;
   }
 }
@@ -244,7 +259,7 @@ NOINLINE void FakeStack::GC(uptr real_stack) {
       *flag = 0;
       // Poison the frame, so any access will be reported as UAR.
       SetShadow(reinterpret_cast<uptr>(ff), BytesInSizeClass(class_id),
-                class_id, kMagic8);
+                class_id, kAsanStackAfterReturnMagic);
     }
   });
   needs_gc_ = false;
@@ -343,7 +358,7 @@ static ALWAYS_INLINE uptr OnMallocAlways(uptr size) {
 template <uptr ClassId>
 static ALWAYS_INLINE void OnFree(uptr ptr, uptr size) {
   FakeStack::Deallocate(ptr, ClassId);
-  SetShadow<ClassId>(ptr, size, kMagic8);
+  SetShadow<ClassId>(ptr, size, kAsanStackAfterReturnMagic);
 }
 
 }  // namespace __asan
