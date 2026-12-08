@@ -89,7 +89,7 @@ entry.
 The unscoped form can be rewritten in the general form by prefixing the single
 entry with `singlethread:`.
 
-A string may also start with a level and continue with entries. The leading
+The profile may also start with a level and continue with entries. The leading
 level is an implicit `singlethread` entry. For example, `low:agent:high` can be
 expanded as `singlethread:low:agent:high`.
 
@@ -100,7 +100,7 @@ expanded as `singlethread:low:agent:high`.
 ### Effective level
 
 In general, the effective level at any scope `S` is the level named by the
-entry with the largest scope that is still less than or equal to `S`. If no
+entry with the largest scope that is less than or equal to `S`. If no
 such level can be inferred, then the effective level at `S` defaults to
 `regular`, matching the default used when temporality is absent from the
 instruction.
