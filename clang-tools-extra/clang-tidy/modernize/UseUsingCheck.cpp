@@ -221,15 +221,15 @@ static SourceLocation getFirstDeclaratorChunkLoc(TypeLoc TL) {
   TypeLoc Cur = TL.getUnqualifiedLoc();
   while (true) {
     TypeLoc Pointee;
-    if (auto Ptr = Cur.getAs<PointerTypeLoc>())
+    if (const auto Ptr = Cur.getAs<PointerTypeLoc>())
       Pointee = Ptr.getPointeeLoc();
-    else if (auto Ref = Cur.getAs<ReferenceTypeLoc>())
+    else if (const auto Ref = Cur.getAs<ReferenceTypeLoc>())
       Pointee = Ref.getPointeeLoc();
-    else if (auto MemPtr = Cur.getAs<MemberPointerTypeLoc>())
+    else if (const auto MemPtr = Cur.getAs<MemberPointerTypeLoc>())
       Pointee = MemPtr.getPointeeLoc();
-    else if (auto BlockPtr = Cur.getAs<BlockPointerTypeLoc>())
+    else if (const auto BlockPtr = Cur.getAs<BlockPointerTypeLoc>())
       Pointee = BlockPtr.getPointeeLoc();
-    else if (auto ObjCPtr = Cur.getAs<ObjCObjectPointerTypeLoc>())
+    else if (const auto ObjCPtr = Cur.getAs<ObjCObjectPointerTypeLoc>())
       Pointee = ObjCPtr.getPointeeLoc();
     else
       return ChunkLoc;
@@ -408,7 +408,7 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
       // needs to be to a reference or pointer as well.
       // Take everything between the preceding comma and the name, so that
       // `**` and `* const` are kept whole.
-      SourceLocation Comma = lexer::findPreviousAnyTokenKind(
+      const SourceLocation Comma = lexer::findPreviousAnyTokenKind(
           MatchedDecl->getLocation(), SM, LO, tok::TokenKind::comma);
       if (Comma.isInvalid())
         return Info;
@@ -475,13 +475,13 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
     // Keep the shared type instead, unless it defines a tag, which must not
     // be repeated.
     FirstTypedefBase.clear();
-    SourceLocation ChunkLoc = getFirstDeclaratorChunkLoc(TL);
+    const SourceLocation ChunkLoc = getFirstDeclaratorChunkLoc(TL);
     if (ChunkLoc.isValid()) {
-      SourceRange BaseRange(TypeRange.getBegin(), ChunkLoc);
-      auto TagRange = LastTagDeclRanges.find(ParentDecl);
-      bool DefinesTag = TagRange != LastTagDeclRanges.end() &&
-                        TagRange->second.isValid() &&
-                        BaseRange.fullyContains(TagRange->second);
+      const SourceRange BaseRange(TypeRange.getBegin(), ChunkLoc);
+      const auto TagRange = LastTagDeclRanges.find(ParentDecl);
+      const bool DefinesTag = TagRange != LastTagDeclRanges.end() &&
+                              TagRange->second.isValid() &&
+                              BaseRange.fullyContains(TagRange->second);
       std::optional<std::string> Base =
           getSourceText(CharSourceRange::getCharRange(BaseRange), SM, LO);
       if (!DefinesTag && Base)
