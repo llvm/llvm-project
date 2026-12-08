@@ -435,11 +435,11 @@ struct UnrollContractionPattern
     // TODO: This is shared between all Unroll patterns - merge.
     auto iface = dyn_cast<VectorUnrollOpInterface>(contractOp.getOperation());
     auto targetShape = getTargetShape(options, iface);
-    Type targetType = contractOp.getResultType();
-    bool scalarResult = !isa<VectorType>(targetType);
+    Type origResType = contractOp.getResultType();
+    bool scalarResult = !isa<VectorType>(origResType);
     if (!targetShape)
       return failure();
-    auto dstVecType = dyn_cast<VectorType>(targetType);
+    auto dstVecType = dyn_cast<VectorType>(origResType);
     SmallVector<int64_t> originalSize = *contractOp.getIterationShapeToUnroll();
 
     Location loc = contractOp.getLoc();
@@ -503,10 +503,10 @@ struct UnrollContractionPattern
       if (!scalarResult) {
         SmallVector<int64_t> dstShape =
             applyPermutationMap(dstAffineMap, ArrayRef<int64_t>(*targetShape));
-        targetType = VectorType::get(dstShape, dstVecType.getElementType());
+        origResType = VectorType::get(dstShape, dstVecType.getElementType());
       }
       Operation *newOp = cloneOpWithOperandsAndTypes(
-          rewriter, loc, contractOp, slicesOperands, targetType);
+          rewriter, loc, contractOp, slicesOperands, origResType);
       SmallVector<int64_t> dstOffets =
           applyPermutationMap(dstAffineMap, ArrayRef<int64_t>(offsets));
       // Save the accumulated value untill all the loops are unrolled since
