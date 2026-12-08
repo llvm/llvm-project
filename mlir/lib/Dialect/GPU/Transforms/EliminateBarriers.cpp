@@ -154,33 +154,6 @@ static LogicalResult effectMightAffectAddressSpaces(
   return success();
 }
 
-/// Returns `true` if `op` is a `BarrierOp` that fences any address spaces that
-/// could overlap with the given fenced address spaces.
-static bool isBarrierWithCommonFencedMemory(
-    Operation *op,
-    std::optional<ArrayRef<gpu::AddressSpaceAttr>> fencedAddressSpaces) {
-  auto barrier = dyn_cast<BarrierOp>(op);
-  if (!barrier)
-    return false;
-
-  std::optional<ArrayAttr> otherFencedSpaces = barrier.getAddressSpaces();
-  // Barriers with unspecified fencing fence everything.
-  if (!otherFencedSpaces)
-    return true;
-  // While barriers that fence nothing can't close off our search.
-  if (otherFencedSpaces->empty())
-    return false;
-
-  // If we fence all memory, we've got fencing in common with anything but the
-  // non-merory barrier.
-  if (!fencedAddressSpaces)
-    return true;
-
-  return llvm::any_of(
-      otherFencedSpaces->getAsRange<gpu::AddressSpaceAttr>(),
-      [&](auto a) { return llvm::is_contained(*fencedAddressSpaces, a); });
-}
-
 /// Collect the memory effects of the given op in 'effects'. Returns 'true' if
 /// it could extract the effect information from the op, otherwise returns
 /// 'false' and conservatively populates the list with all possible effects
@@ -232,27 +205,44 @@ static bool collectEffects(
   return false;
 }
 
-/// Get all effects before the given operation caused by other operations in the
-/// same block. That is, this will not consider operations beyond the block.
-static bool getEffectsBeforeInBlock(
+/// Check whether a barrier covers all the memory fenced by the
+/// workgroup barrier being analyzed.
+static bool isCoveringWorkgroupBarrier(
+    Operation *op,
+    std::optional<ArrayRef<gpu::AddressSpaceAttr>> fencedAddressSpaces) {
+  auto barrier = dyn_cast<BarrierOp>(op);
+  if (!barrier || barrier.getNamedBarrier() ||
+      barrier.getScope() != gpu::BarrierScope::Workgroup)
+    return false;
+
+  std::optional<ArrayAttr> otherFencedSpaces = barrier.getAddressSpaces();
+  if (!otherFencedSpaces)
+    return true;
+  if (!fencedAddressSpaces)
+    return false;
+
+  auto otherSpaces = otherFencedSpaces->getAsRange<gpu::AddressSpaceAttr>();
+  return llvm::all_of(*fencedAddressSpaces, [&](gpu::AddressSpaceAttr space) {
+    return llvm::is_contained(otherSpaces, space);
+  });
+}
+
+enum class BlockScanResult { ReachedBlockBoundary, FoundBarrier, Inexact };
+
+/// Get the effects before the given operation in the same block.
+static BlockScanResult getEffectsBeforeInBlock(
     Operation *op, SmallVectorImpl<MemoryEffects::EffectInstance> &effects,
     std::optional<ArrayRef<gpu::AddressSpaceAttr>> fencedAddressSpaces,
     bool stopAtBarrier) {
-  if (op == &op->getBlock()->front())
-    return true;
-
   for (Operation *it = op->getPrevNode(); it != nullptr;
        it = it->getPrevNode()) {
-    if (isBarrierWithCommonFencedMemory(it, fencedAddressSpaces)) {
-      if (stopAtBarrier)
-        return true;
-      continue;
-    }
+    if (stopAtBarrier && isCoveringWorkgroupBarrier(it, fencedAddressSpaces))
+      return BlockScanResult::FoundBarrier;
 
     if (!collectEffects(it, effects, fencedAddressSpaces))
-      return false;
+      return BlockScanResult::Inexact;
   }
-  return true;
+  return BlockScanResult::ReachedBlockBoundary;
 }
 
 /// Collects memory effects from operations that may be executed before `op` in
@@ -275,8 +265,10 @@ static bool getEffectsBefore(
     return false;
   }
 
-  // Collect all effects before the op.
-  getEffectsBeforeInBlock(op, effects, fencedAddressSpaces, stopAtBarrier);
+  // A covering barrier in this block also orders earlier effects outside it.
+  if (getEffectsBeforeInBlock(op, effects, fencedAddressSpaces,
+                              stopAtBarrier) == BlockScanResult::FoundBarrier)
+    return true;
 
   // Stop if reached the parallel region boundary.
   if (isParallelRegionBoundary(op->getParentOp()))
@@ -304,8 +296,9 @@ static bool getEffectsBefore(
   // appropriately.
   if (isSequentialLoopLike(parent)) {
     // Assuming loop terminators have no side effects.
-    return getEffectsBeforeInBlock(op->getBlock()->getTerminator(), effects,
-                                   fencedAddressSpaces, /*stopAtBarrier=*/true);
+    return getEffectsBeforeInBlock(
+               op->getBlock()->getTerminator(), effects, fencedAddressSpaces,
+               /*stopAtBarrier=*/true) != BlockScanResult::Inexact;
   }
 
   // If the parent operation is not guaranteed to execute its (single-block)
@@ -325,26 +318,20 @@ static bool getEffectsBefore(
   return !conservative;
 }
 
-/// Get all effects after the given operation caused by other operations in the
-/// same block. That is, this will not consider operations beyond the block.
-static bool getEffectsAfterInBlock(
+/// Get the effects after the given operation in the same block.
+static BlockScanResult getEffectsAfterInBlock(
     Operation *op, SmallVectorImpl<MemoryEffects::EffectInstance> &effects,
     std::optional<ArrayRef<gpu::AddressSpaceAttr>> fencedAddressSpaces,
     bool stopAtBarrier) {
-  if (op == &op->getBlock()->back())
-    return true;
-
   for (Operation *it = op->getNextNode(); it != nullptr;
        it = it->getNextNode()) {
-    if (isBarrierWithCommonFencedMemory(it, fencedAddressSpaces)) {
-      if (stopAtBarrier)
-        return true;
-      continue;
-    }
+    if (stopAtBarrier && isCoveringWorkgroupBarrier(it, fencedAddressSpaces))
+      return BlockScanResult::FoundBarrier;
+
     if (!collectEffects(it, effects, fencedAddressSpaces))
-      return false;
+      return BlockScanResult::Inexact;
   }
-  return true;
+  return BlockScanResult::ReachedBlockBoundary;
 }
 
 /// Collects memory effects from operations that may be executed after `op` in
@@ -367,8 +354,10 @@ static bool getEffectsAfter(
     return false;
   }
 
-  // Collect all effects after the op.
-  getEffectsAfterInBlock(op, effects, fencedAddressSpaces, stopAtBarrier);
+  // A covering barrier in this block also orders later effects outside it.
+  if (getEffectsAfterInBlock(op, effects, fencedAddressSpaces, stopAtBarrier) ==
+      BlockScanResult::FoundBarrier)
+    return true;
 
   Operation *parent = op->getParentOp();
   // Stop if reached the parallel region boundary.
@@ -396,15 +385,14 @@ static bool getEffectsAfter(
   // operation `op2` at iteration `i-1` and the side effects must be ordered
   // appropriately.
   if (isSequentialLoopLike(parent)) {
-    if (isBarrierWithCommonFencedMemory(&op->getBlock()->front(),
-                                        fencedAddressSpaces))
+    Operation *first = &op->getBlock()->front();
+    if (isCoveringWorkgroupBarrier(first, fencedAddressSpaces))
       return true;
 
-    bool exact =
-        collectEffects(&op->getBlock()->front(), effects, fencedAddressSpaces);
-    return getEffectsAfterInBlock(&op->getBlock()->front(), effects,
-                                  fencedAddressSpaces,
-                                  /*stopAtBarrier=*/true) &&
+    bool exact = collectEffects(first, effects, fencedAddressSpaces);
+    return getEffectsAfterInBlock(first, effects, fencedAddressSpaces,
+                                  /*stopAtBarrier=*/true) !=
+               BlockScanResult::Inexact &&
            exact;
   }
 
