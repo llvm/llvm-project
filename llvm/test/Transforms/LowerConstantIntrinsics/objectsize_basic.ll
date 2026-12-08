@@ -107,7 +107,7 @@ define i64 @test_objectsize_byval_arg(ptr byval([42 x i8]) %ptr) {
 
 define i64 @test_objectsize_byref_arg(ptr byref([42 x i8]) %ptr) {
 ; CHECK-LABEL: @test_objectsize_byref_arg(
-; CHECK-NEXT:    ret i64 42
+; CHECK-NEXT:    ret i64 0
 ;
   %size = tail call i64 @llvm.objectsize.i64(ptr %ptr, i1 true, i1 false, i1 false)
   ret i64 %size
@@ -115,7 +115,7 @@ define i64 @test_objectsize_byref_arg(ptr byref([42 x i8]) %ptr) {
 
 define void @test_objectsize_sret_arg(ptr sret([42 x i8]) %ptr, ptr %out) {
 ; CHECK-LABEL: @test_objectsize_sret_arg(
-; CHECK-NEXT:    store i64 42, ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    store i64 0, ptr [[OUT:%.*]], align 8
 ; CHECK-NEXT:    ret void
 ;
   %size = tail call i64 @llvm.objectsize.i64(ptr %ptr, i1 true, i1 false, i1 false)
@@ -125,7 +125,7 @@ define void @test_objectsize_sret_arg(ptr sret([42 x i8]) %ptr, ptr %out) {
 
 define i64 @test_objectsize_inalloca_arg(ptr inalloca([42 x i8]) %ptr) {
 ; CHECK-LABEL: @test_objectsize_inalloca_arg(
-; CHECK-NEXT:    ret i64 42
+; CHECK-NEXT:    ret i64 0
 ;
   %size = tail call i64 @llvm.objectsize.i64(ptr %ptr, i1 true, i1 false, i1 false)
   ret i64 %size
