@@ -4,9 +4,9 @@
 define ptr @zext_nneg_load_signed_cmp(ptr %p) {
 ; CHECK-LABEL: zext_nneg_load_signed_cmp:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movsbq (%rdi), %rax
+; CHECK-NEXT:    movzbl (%rdi), %eax
 ; CHECK-NEXT:    leaq 1(%rdi), %rcx
-; CHECK-NEXT:    cmpq $96, %rax
+; CHECK-NEXT:    cmpb $96, %al
 ; CHECK-NEXT:    leaq -94(%rdi,%rax), %rax
 ; CHECK-NEXT:    cmovlq %rcx, %rax
 ; CHECK-NEXT:    retq

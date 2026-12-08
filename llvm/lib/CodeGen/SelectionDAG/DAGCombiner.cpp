@@ -15883,15 +15883,25 @@ static SDValue tryToFoldExtOfLoad(SelectionDAG &DAG, DAGCombiner &Combiner,
   if (NonNegZExt) {
     assert(ExtLoadType == ISD::ZEXTLOAD && ExtOpc == ISD::ZERO_EXTEND &&
            "Unexpected load type or opcode");
-    for (SDNode *User : Load->users()) {
-      if (User->getOpcode() == ISD::SETCC) {
-        ISD::CondCode CC = User->getOperandCondCode(2);
-        if (ISD::isSignedIntSetCC(CC)) {
-          ExtLoadType = ISD::SEXTLOAD;
-          ExtOpc = ISD::SIGN_EXTEND;
-          break;
-        }
+    EVT SrcVT = Load->getValueType(0);
+    bool PreferSigned = false;
+    for (SDUse &Use : Load->uses()) {
+      if (Use.getResNo() != 0)
+        continue;
+      SDNode *User = Use.getUser();
+      // Any user of the loaded value can veto the fold.
+      if (TLI.isTypeDesirableForOp(User, SrcVT) &&
+          !TLI.isTypeDesirableForOp(User, VT)) {
+        PreferSigned = false;
+        break;
       }
+      if (User->getOpcode() == ISD::SETCC &&
+          ISD::isSignedIntSetCC(User->getOperandCondCode(2)))
+        PreferSigned = true;
+    }
+    if (PreferSigned) {
+      ExtLoadType = ISD::SEXTLOAD;
+      ExtOpc = ISD::SIGN_EXTEND;
     }
   }
 

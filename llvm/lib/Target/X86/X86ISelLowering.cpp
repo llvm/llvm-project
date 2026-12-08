@@ -65141,6 +65141,12 @@ bool X86TargetLowering::isTypeDesirableForOp(unsigned Opc, EVT VT) const {
 
 bool X86TargetLowering::isTypeDesirableForOp(SDNode *N, EVT VT) const {
   unsigned Opc = N->getOpcode();
+  // Prefer a signed byte compare to a 64-bit compare, which needs a REX.W
+  // prefix.
+  if (Opc == ISD::SETCC && VT == MVT::i64 &&
+      N->getOperand(0).getValueType() == MVT::i8 &&
+      ISD::isSignedIntSetCC(N->getOperandCondCode(2)))
+    return false;
   // There are no vXi64 to f32 or f64 conversions without AVX512DQ.
   if ((Opc == ISD::SINT_TO_FP || Opc == ISD::UINT_TO_FP) &&
       VT.isVectorOf(MVT::i64) && !Subtarget.hasDQI() &&
