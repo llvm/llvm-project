@@ -425,6 +425,62 @@ entry:
   ret void
 }
 
+define void @test_inline_asm_half_in_out(ptr addrspace(1) %in, ptr addrspace(1) %out) {
+  ; CHECK-LABEL: name: test_inline_asm_half_in_out
+  ; CHECK: bb.1.entry:
+  ; CHECK-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(i32) = COPY $vgpr1
+  ; CHECK-NEXT:   [[MV:%[0-9]+]]:_(p1) = G_MERGE_VALUES [[COPY]](i32), [[COPY1]](i32)
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(i32) = COPY $vgpr2
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:_(i32) = COPY $vgpr3
+  ; CHECK-NEXT:   [[MV1:%[0-9]+]]:_(p1) = G_MERGE_VALUES [[COPY2]](i32), [[COPY3]](i32)
+  ; CHECK-NEXT:   [[LOAD:%[0-9]+]]:_(f16) = G_LOAD [[MV]](p1) :: (load (f16) from %ir.in, addrspace 1)
+  ; CHECK-NEXT:   [[BITCAST:%[0-9]+]]:_(i16) = G_BITCAST [[LOAD]](f16)
+  ; CHECK-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST]](i16)
+  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:vgpr_32_lo256 = COPY [[ANYEXT]](i32)
+  ; CHECK-NEXT:   INLINEASM &"; use $0, $1", sideeffect attdialect, regdef:VGPR_32_Lo256, def %15, reguse:VGPR_32_Lo256, [[COPY4]]
+  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:_(i32) = COPY %15
+  ; CHECK-NEXT:   [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[COPY5]](i32)
+  ; CHECK-NEXT:   [[BITCAST1:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC]](i16)
+  ; CHECK-NEXT:   G_STORE [[BITCAST1]](f16), [[MV1]](p1) :: (store (f16) into %ir.out, addrspace 1)
+  ; CHECK-NEXT:   SI_RETURN
+entry:
+  %val = load half, ptr addrspace(1) %in
+  %res = call half asm sideeffect "; use $0, $1", "=v,v"(half %val)
+  store half %res, ptr addrspace(1) %out
+  ret void
+}
+
+define void @test_inline_asm_bfloat_in_out(ptr addrspace(1) %in, ptr addrspace(1) %out) {
+  ; CHECK-LABEL: name: test_inline_asm_bfloat_in_out
+  ; CHECK: bb.1.entry:
+  ; CHECK-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(i32) = COPY $vgpr1
+  ; CHECK-NEXT:   [[MV:%[0-9]+]]:_(p1) = G_MERGE_VALUES [[COPY]](i32), [[COPY1]](i32)
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(i32) = COPY $vgpr2
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:_(i32) = COPY $vgpr3
+  ; CHECK-NEXT:   [[MV1:%[0-9]+]]:_(p1) = G_MERGE_VALUES [[COPY2]](i32), [[COPY3]](i32)
+  ; CHECK-NEXT:   [[LOAD:%[0-9]+]]:_(bf16) = G_LOAD [[MV]](p1) :: (load (bf16) from %ir.in, addrspace 1)
+  ; CHECK-NEXT:   [[BITCAST:%[0-9]+]]:_(i16) = G_BITCAST [[LOAD]](bf16)
+  ; CHECK-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST]](i16)
+  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:vgpr_32_lo256 = COPY [[ANYEXT]](i32)
+  ; CHECK-NEXT:   INLINEASM &"; use $0, $1", sideeffect attdialect, regdef:VGPR_32_Lo256, def %15, reguse:VGPR_32_Lo256, [[COPY4]]
+  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:_(i32) = COPY %15
+  ; CHECK-NEXT:   [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[COPY5]](i32)
+  ; CHECK-NEXT:   [[BITCAST1:%[0-9]+]]:_(bf16) = G_BITCAST [[TRUNC]](i16)
+  ; CHECK-NEXT:   G_STORE [[BITCAST1]](bf16), [[MV1]](p1) :: (store (bf16) into %ir.out, addrspace 1)
+  ; CHECK-NEXT:   SI_RETURN
+entry:
+  %val = load bfloat, ptr addrspace(1) %in
+  %res = call bfloat asm sideeffect "; use $0, $1", "=v,v"(bfloat %val)
+  store bfloat %res, ptr addrspace(1) %out
+  ret void
+}
+
 !llvm.module.flags = !{!1}
 !0 = !{i32 70}
 !1 = !{i32 1, !"amdhsa_code_object_version", i32 500}
