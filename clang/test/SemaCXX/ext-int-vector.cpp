@@ -43,7 +43,6 @@ typedef _Float16 Float16Gnu4 __attribute__((vector_size(8)));
 typedef float FloatGnu4 __attribute__((vector_size(16)));
 typedef double DoubleGnu4 __attribute__((vector_size(32)));
 typedef long double LongDoubleGnu2 __attribute__((vector_size(32)));
-typedef char CharGnu2 __attribute__((vector_size(2)));
 typedef char CharGnu4 __attribute__((vector_size(4)));
 typedef short ShortGnu4 __attribute__((vector_size(8)));
 typedef int IntGnu4 __attribute__((vector_size(16)));
