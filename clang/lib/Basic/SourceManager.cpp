@@ -380,7 +380,7 @@ void SourceManager::clearIDTables() {
   Diag.ResetPragmas();
 }
 
-bool SourceManager::isMainFile(const FileEntry &SourceFile) {
+bool SourceManager::isMainFile(const FileEntry &SourceFile) const {
   assert(MainFileID.isValid() && "expected initialized SourceManager");
   if (auto *FE = getFileEntryForID(MainFileID))
     return FE->getUID() == SourceFile.getUID();
