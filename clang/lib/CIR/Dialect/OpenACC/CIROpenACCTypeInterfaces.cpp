@@ -21,25 +21,23 @@
 
 namespace cir::acc {
 
-// The storage a pointer was derived from: a local alloca or a global. At most
-// one of `alloca` and `global` is set. `baseEntity` is true when the pointer
-// still refers to that whole storage.
+// The storage a pointer was derived from: a local alloca or a global variable.
+// At most one of `alloca` and `globalType` is set. `baseEntity` is true when
+// the pointer still refers to that whole storage.
 struct StorageInfo {
   cir::AllocaOp alloca;
-  cir::GetGlobalOp global;
+  mlir::Type globalType;
   bool baseEntity = false;
   // Whether the storage is a local alloca.
   bool isAlloca() const { return static_cast<bool>(alloca); }
   // Whether the pointer comes from an alloca or a global, as opposed to only
   // having the type of the pointee.
-  bool hasStorage() const { return alloca || global; }
+  bool hasStorage() const { return alloca || globalType; }
   // The type of the whole storage, or null when it is not known.
   mlir::Type getStorageType() {
     if (alloca)
       return alloca.getAllocaType();
-    if (global)
-      return global.getType().getPointee();
-    return {};
+    return globalType;
   }
 };
 
@@ -60,7 +58,7 @@ static StorageInfo findStorage(mlir::Value value) {
     if (auto alloca = mlir::dyn_cast<cir::AllocaOp>(def))
       return {alloca, {}, baseEntity};
     if (auto global = mlir::dyn_cast<cir::GetGlobalOp>(def))
-      return {{}, global, baseEntity};
+      return {{}, global.getType().getPointee(), baseEntity};
     if (auto cast = mlir::dyn_cast<cir::CastOp>(def)) {
       // Only casts that preserve the alloca lead to it.
       if (!cast.isAllocaPreservingCast())
