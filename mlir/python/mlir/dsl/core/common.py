@@ -9,6 +9,8 @@ import contextvars
 from collections.abc import Generator
 from typing import Any
 
+from .diagnostics import DiagId
+
 
 # ===----------------------------------------------------------------------===
 # Active Trace
@@ -32,7 +34,7 @@ def in_trace() -> bool:
 
 
 @contextlib.contextmanager
-def active_dsl(dsl: Any) -> Generator[None, None, None]:
+def activate_dsl(dsl: Any) -> Generator[None, None, None]:
     token = _active_dsl.set(dsl)
     try:
         yield
@@ -63,7 +65,7 @@ class _Fields(dict):
 class DSLUserCodeError(DSLBaseError):
     """An invalid decorated function or call, with a stable diagnostic ID."""
 
-    def __init__(self, diag_id: Any, **fields: Any) -> None:
+    def __init__(self, diag_id: DiagId, **fields: Any) -> None:
         super().__init__(diag_id)
         self.diag_id = diag_id
         self.fields = fields

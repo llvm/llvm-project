@@ -357,7 +357,7 @@ class NoOpsDSL(NoTypeOpsDSL):
     plugins = PluginSet(type_ops=TypeOpsPlugin(), decorators=[func.Jit()])
 
 
-# A record on a subclass replaces the parent's: the type ops are gone.
+# A `PluginSet` on a subclass replaces the parent's: the type ops are gone.
 class ReplacedDSL(ArithDSL):
     plugins = PluginSet(decorators=[func.Jit()])
 
