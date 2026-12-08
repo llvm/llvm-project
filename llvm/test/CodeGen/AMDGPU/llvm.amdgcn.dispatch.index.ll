@@ -9,7 +9,7 @@
 define amdgpu_cs void @test_dispatch_index(ptr addrspace(1) %out) {
 ; GFX1200-SDAG-LABEL: test_dispatch_index:
 ; GFX1200-SDAG:       ; %bb.0:
-; GFX1200-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0xffffff
+; GFX1200-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0x1ffffff
 ; GFX1200-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1200-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
@@ -17,7 +17,7 @@ define amdgpu_cs void @test_dispatch_index(ptr addrspace(1) %out) {
 ;
 ; GFX1200-GISEL-LABEL: test_dispatch_index:
 ; GFX1200-GISEL:       ; %bb.0:
-; GFX1200-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x180000
+; GFX1200-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x190000
 ; GFX1200-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1200-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
@@ -29,7 +29,7 @@ define amdgpu_cs void @test_dispatch_index(ptr addrspace(1) %out) {
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0xffffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0x1ffffff
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1250-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
@@ -41,7 +41,7 @@ define amdgpu_cs void @test_dispatch_index(ptr addrspace(1) %out) {
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x180000
+; GFX1250-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x190000
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1250-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
@@ -59,7 +59,7 @@ define amdgpu_gfx void @test_dispatch_index_callable(ptr addrspace(1) %out) {
 ; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0xffffff
+; GFX1200-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0x1ffffff
 ; GFX1200-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX1200-SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1200-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
@@ -72,7 +72,7 @@ define amdgpu_gfx void @test_dispatch_index_callable(ptr addrspace(1) %out) {
 ; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x180000
+; GFX1200-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x190000
 ; GFX1200-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1200-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
@@ -82,7 +82,7 @@ define amdgpu_gfx void @test_dispatch_index_callable(ptr addrspace(1) %out) {
 ; GFX1250-SDAG:       ; %bb.0:
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0xffffff
+; GFX1250-SDAG-NEXT:    s_and_b32 s0, ttmp8, 0x1ffffff
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1250-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
@@ -92,7 +92,7 @@ define amdgpu_gfx void @test_dispatch_index_callable(ptr addrspace(1) %out) {
 ; GFX1250-GISEL:       ; %bb.0:
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x180000
+; GFX1250-GISEL-NEXT:    s_bfe_u32 s0, ttmp8, 0x190000
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX1250-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
