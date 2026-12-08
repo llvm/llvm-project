@@ -69,6 +69,12 @@ std::string llvm::IntelGPU::getNumericArchName(uint32_t GPUIPVersion) {
       .str();
 }
 
+uint32_t llvm::IntelGPU::getGPUIPVersion(uint32_t Major, uint32_t Minor,
+                                         uint32_t Revision) {
+  assert((Revision & ~GPUIPRevisionMask) == 0 && "revision too wide");
+  return packDevice(Major, Minor) | Revision;
+}
+
 StringRef llvm::IntelGPU::getArchName(GPUKind Kind) {
   switch (Kind) {
   case GK_NONE:

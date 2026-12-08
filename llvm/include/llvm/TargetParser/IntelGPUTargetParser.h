@@ -157,6 +157,13 @@ LLVM_ABI StringRef getArchName(GPUKind Kind);
 /// \return the numeric name of \p GPUIPVersion, e.g. "xe_35.11.0".
 LLVM_ABI std::string getNumericArchName(uint32_t GPUIPVersion);
 
+/// \return the GPU IP version of \p Major, \p Minor and \p Revision, packed
+/// the way the Level Zero driver reports it, e.g. getGPUIPVersion(12, 60, 7)
+/// for xe-pvc. \p Major must fit in 10 bits, \p Minor in 8 and \p Revision
+/// in 6.
+LLVM_ABI uint32_t getGPUIPVersion(uint32_t Major, uint32_t Minor,
+                                  uint32_t Revision);
+
 /// \return the device \p Name denotes, or GK_NONE for a name this build does
 /// not know.
 ///
