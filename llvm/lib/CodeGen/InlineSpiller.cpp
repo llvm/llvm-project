@@ -122,7 +122,7 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
       DenseMap<MachineDomTreeNode *, MachineInstr *> &SpillBBToSpill);
 
   void getVisitOrders(
-      MachineBasicBlock *Root, SmallSetVector<MachineInstr *, 16> &Spills,
+      MachineBasicBlock *Root, ArrayRef<MachineInstr *> Spills,
       SmallVectorImpl<MachineDomTreeNode *> &Orders,
       SmallVectorImpl<MachineInstr *> &SpillsToRm,
       DenseMap<MachineDomTreeNode *, Register> &SpillsToKeep,
@@ -1897,7 +1897,7 @@ void HoistSpillHelper::rmRedundantSpills(
 /// maps a basic block to the first store occurring in the basic block.
 /// \post SpillsToRm.union(Spills\@post) == Spills\@pre
 void HoistSpillHelper::getVisitOrders(
-    MachineBasicBlock *Root, SmallSetVector<MachineInstr *, 16> &Spills,
+    MachineBasicBlock *Root, ArrayRef<MachineInstr *> Spills,
     SmallVectorImpl<MachineDomTreeNode *> &Orders,
     SmallVectorImpl<MachineInstr *> &SpillsToRm,
     DenseMap<MachineDomTreeNode *, Register> &SpillsToKeep,
@@ -1999,7 +1999,7 @@ void HoistSpillHelper::runHoistSpills(
   rmRedundantSpills(Spills, SpillsToRm, SpillBBToSpill);
 
   MachineBasicBlock *Root = LIS.getMBBFromIndex(OrigVNI.def);
-  getVisitOrders(Root, Spills, Orders, SpillsToRm, SpillsToKeep,
+  getVisitOrders(Root, Spills.getArrayRef(), Orders, SpillsToRm, SpillsToKeep,
                  SpillBBToSpill);
 
   // SpillsInSubTreeMap keeps the map from a dom tree node to a pair of
