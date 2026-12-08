@@ -154,8 +154,8 @@ constexpr bool test_signed() {
 
 #if TEST_HAS_BITINT
   // https://llvm.org/PR249427
-  // Verify that std::shl correctly behaves even when S is too narrow to represent the width of T.
-  if constexpr (width >= 14) {
+  // Verify that std::shl behaves correctly even when S is too narrow to represent the width of T.
+  if constexpr (width >= 15) {
     assert(std::shl(static_cast<T>(1729), static_cast<_BitInt(3)>(3)) == static_cast<T>(13832));
     assert(std::shl(static_cast<T>(1729), static_cast<unsigned _BitInt(3)>(3)) == static_cast<T>(13832));
     assert(std::shl(static_cast<T>(-1729), static_cast<_BitInt(3)>(3)) == static_cast<T>(-13832));
@@ -257,8 +257,8 @@ constexpr bool test_unsigned() {
 
 #if TEST_HAS_BITINT
   // https://llvm.org/PR249427
-  // Verify that std::shl correctly behaves even when S is too narrow to represent the width of T.
-  if constexpr (width >= 14) {
+  // Verify that std::shl behaves correctly even when S is too narrow to represent the width of T.
+  if constexpr (width >= 15) {
     assert(std::shl(static_cast<T>(1729u), static_cast<_BitInt(3)>(3)) == static_cast<T>(13832u));
     assert(std::shl(static_cast<T>(1729u), static_cast<unsigned _BitInt(3)>(3)) == static_cast<T>(13832u));
   }
