@@ -5115,7 +5115,7 @@ for the standard library types that C++26 designates as structural
 
 .. code-block:: c++
 
-  struct [[clang::structural_type]] S {
+  struct [[gnu::structural_type]] S {
     constexpr S(int n) : n(n) {}
   private:
     int n;
