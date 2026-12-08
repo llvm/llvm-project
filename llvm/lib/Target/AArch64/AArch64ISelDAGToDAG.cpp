@@ -532,6 +532,7 @@ private:
 
   // Match `<NEON Splat> SVEImm` (where <NEON Splat> could be fmov, movi, etc).
   bool SelectNEONSplatOfSVELogicalImm(SDValue N, SDValue &Imm);
+  template <bool Negate>
   bool SelectNEONSplatOfSVEAddSubImm(SDValue N, SDValue &Imm, SDValue &Shift);
   bool SelectNEONSplatOfSVEArithSImm(SDValue N, SDValue &Imm);
   bool SelectNEONSplatOfSImm8(SDValue N, SDValue &Imm);
@@ -702,13 +703,13 @@ bool AArch64DAGToDAGISel::SelectNEONSplatOfSVELogicalImm(SDValue N,
   return true;
 }
 
+template <bool Negate>
 bool AArch64DAGToDAGISel::SelectNEONSplatOfSVEAddSubImm(SDValue N, SDValue &Imm,
                                                         SDValue &Shift) {
   if (std::optional<APInt> ImmVal = GetNEONSplatValue(N, Subtarget))
     return SelectSVEAddSubImm(SDLoc(N), *ImmVal,
                               N.getValueType().getScalarType().getSimpleVT(),
-                              Imm, Shift,
-                              /*Negate=*/false);
+                              Imm, Shift, Negate);
   return false;
 }
 
