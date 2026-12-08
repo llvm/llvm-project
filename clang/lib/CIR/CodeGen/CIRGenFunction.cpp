@@ -463,6 +463,11 @@ void CIRGenFunction::LexicalScope::emitImplicitReturn() {
     }
   }
 
+  // Naked functions supply their own epilogue in assembly.
+  if (fd && fd->hasAttr<NakedAttr>()) {
+    cir::UnreachableOp::create(builder, localScope->endLoc, /*implicit=*/true);
+    return;
+  }
   emitReturn(localScope->endLoc).setImplicit(true);
 }
 
@@ -501,9 +506,8 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
                                         const FunctionDecl *fd,
                                         SourceLocation bodyBeginLoc) {
   // Naked functions don't have prologues.
-  if (fd && fd->hasAttr<NakedAttr>()) {
-    cgm.errorNYI(bodyBeginLoc, "naked function decl");
-  }
+  if (fd && fd->hasAttr<NakedAttr>())
+    return;
 
   // If this is an implicit-return-zero function, initialize the return value.
   if (fd && fd->hasImplicitReturnZero()) {
@@ -607,7 +611,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
 
   // When the current function is not void, create an address to store the
   // result value.
-  if (!returnType->isVoidType()) {
+  if (!returnType->isVoidType() && !(fd && fd->hasAttr<NakedAttr>())) {
     // Determine the function body end location.  A function without a body
     // uses its declaration's location, and a null fd uses loc.
     SourceLocation bodyEndLoc = loc;

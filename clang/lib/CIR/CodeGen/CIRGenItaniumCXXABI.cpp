@@ -243,10 +243,8 @@ private:
 void CIRGenItaniumCXXABI::emitInstanceFunctionProlog(SourceLocation loc,
                                                      CIRGenFunction &cgf) {
   // Naked functions have no prolog.
-  if (cgf.curFuncDecl && cgf.curFuncDecl->hasAttr<NakedAttr>()) {
-    cgf.cgm.errorNYI(cgf.curFuncDecl->getLocation(),
-                     "emitInstanceFunctionProlog: Naked");
-  }
+  if (cgf.curFuncDecl && cgf.curFuncDecl->hasAttr<NakedAttr>())
+    return;
 
   /// Initialize the 'this' slot. In the Itanium C++ ABI, no prologue
   /// adjustments are required, because they are all handled by thunks.
