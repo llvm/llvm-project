@@ -42,6 +42,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugCounter.h"
+#include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Transforms/Utils/Cloning.h"
@@ -228,6 +229,10 @@ struct State {
   /// If \p BB is a loop header, bound each induction phi in it by its start
   /// value.
   void addBoundsForHeaderInductions(BasicBlock &BB);
+
+  /// If \p BB is a loop header, bound phis whose non-self in-loop incoming
+  /// values are all guarded by a signed or unsigned upper bound.
+  void addBoundsForGuardedHeaderPhis(BasicBlock &BB);
 
   /// Try to add facts for loop inductions (AddRecs) in EQ/NE compares
   /// controlling the loop header.
@@ -553,6 +558,10 @@ static bool canUseSExt(ConstantInt *CI) {
   const APInt &Val = CI->getValue();
   return Val.sgt(MinSignedConstraintValue) && Val.slt(MaxConstraintValue);
 }
+
+/// Returns true if the constant fits the constraint system's int64_t
+/// coefficients when read unsigned, the way canUseSExt reads it signed.
+static bool canUseZExt(ConstantInt *CI) { return !CI->uge(MaxConstraintValue); }
 
 /// Returns true if `Op <= MaxVal - Slack` holds in the system for \p Signed, by
 /// scanning it for a row of the form `Op - W <= -Slack`, where W is an integer
@@ -1424,7 +1433,7 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
   }
 }
 
-[[maybe_unused]] static bool isUndefFreeThroughPhis(const Value *V) {
+static bool isUndefFreeThroughPhis(const Value *V) {
   SmallPtrSet<const Value *, 16> Visited;
   SmallVector<const Value *, 16> Worklist = {V};
   while (!Worklist.empty()) {
@@ -1455,6 +1464,175 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
     }
   }
   return true;
+}
+
+static std::optional<APInt> getBranchUpperBound(BasicBlock *GuardBB,
+                                                Value *LeafVal, bool IsTrue,
+                                                bool Signed,
+                                                const DataLayout &DL) {
+  auto *Br = dyn_cast<CondBrInst>(GuardBB->getTerminator());
+  if (!Br || Br->getSuccessor(0) == Br->getSuccessor(1))
+    return std::nullopt;
+  CmpPredicate Pred;
+  Value *Bound = nullptr;
+  if (!match(Br->getCondition(),
+             m_c_ICmp(Pred, m_Specific(LeafVal), m_Value(Bound))))
+    return std::nullopt;
+  CmpInst::Predicate EffPred =
+      IsTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
+  // A samesign compare is poison unless both operands have the same sign, and
+  // the signed and unsigned orders agree then.
+  if (Pred.hasSameSign() && Signed != ICmpInst::isSigned(EffPred))
+    EffPred = Signed ? ICmpInst::getSignedPredicate(EffPred)
+                     : ICmpInst::getUnsignedPredicate(EffPred);
+  CmpInst::Predicate LessTy = Signed ? CmpInst::ICMP_SLT : CmpInst::ICMP_ULT;
+  CmpInst::Predicate LessEqTy = Signed ? CmpInst::ICMP_SLE : CmpInst::ICMP_ULE;
+  if (EffPred != LessTy && EffPred != LessEqTy)
+    return std::nullopt;
+  APInt BoundMax = Signed ? computeKnownBits(Bound, DL).getSignedMaxValue()
+                          : computeKnownBits(Bound, DL).getMaxValue();
+  if (EffPred == LessTy) {
+    if (Signed ? BoundMax.isMinSignedValue() : BoundMax.isMinValue())
+      return std::nullopt;
+    BoundMax -= 1;
+  }
+  return BoundMax;
+}
+
+static std::optional<APInt>
+getGuardedUpperBound(Value *LeafVal, BasicBlock *LeafPred, BasicBlock *TargetBB,
+                     const Loop &L, const DominatorTree &DT,
+                     const DataLayout &DL, bool Signed) {
+  std::optional<APInt> BestMax;
+  auto Update = [&](std::optional<APInt> Cand) {
+    if (Cand &&
+        (!BestMax || (Signed ? Cand->slt(*BestMax) : Cand->ult(*BestMax))))
+      BestMax = *Cand;
+  };
+  if (auto *Br = dyn_cast<CondBrInst>(LeafPred->getTerminator())) {
+    if (Br->getSuccessor(0) == TargetBB)
+      Update(getBranchUpperBound(LeafPred, LeafVal, true, Signed, DL));
+    else if (Br->getSuccessor(1) == TargetBB)
+      Update(getBranchUpperBound(LeafPred, LeafVal, false, Signed, DL));
+  }
+  DomTreeNode *Dom = DT.getNode(LeafPred);
+  for (unsigned Hops = 0; Dom && Hops < 16; ++Hops) {
+    Dom = Dom->getIDom();
+    if (!Dom || !L.contains(Dom->getBlock()))
+      break;
+    BasicBlock *GuardBB = Dom->getBlock();
+    auto *Br = dyn_cast<CondBrInst>(GuardBB->getTerminator());
+    if (!Br)
+      continue;
+    if (DT.dominates(BasicBlockEdge(GuardBB, Br->getSuccessor(0)), LeafPred))
+      Update(getBranchUpperBound(GuardBB, LeafVal, true, Signed, DL));
+    else if (DT.dominates(BasicBlockEdge(GuardBB, Br->getSuccessor(1)),
+                          LeafPred))
+      Update(getBranchUpperBound(GuardBB, LeafVal, false, Signed, DL));
+  }
+  return BestMax;
+}
+
+using PhiLeaf = std::tuple<Value *, BasicBlock *, BasicBlock *>;
+
+static bool collectInLoopPhiLeaves(PHINode &PN, BasicBlock *LoopPred,
+                                   const Loop &L,
+                                   SmallVectorImpl<PhiLeaf> &Leaves) {
+  SmallPtrSet<PHINode *, 8> Visited = {&PN};
+  SmallVector<PhiLeaf, 8> Worklist;
+  for (unsigned I = 0, E = PN.getNumIncomingValues(); I != E; ++I)
+    if (PN.getIncomingBlock(I) != LoopPred)
+      Worklist.emplace_back(PN.getIncomingValue(I), PN.getIncomingBlock(I),
+                            PN.getParent());
+  while (!Worklist.empty()) {
+    auto [V, PredBB, TargetBB] = Worklist.pop_back_val();
+    if (auto *InnerPN = dyn_cast<PHINode>(V)) {
+      if (Visited.contains(InnerPN))
+        continue;
+      if (L.contains(InnerPN->getParent())) {
+        if (Visited.size() >= 8)
+          return false;
+        Visited.insert(InnerPN);
+        for (unsigned I = 0, E = InnerPN->getNumIncomingValues(); I != E; ++I)
+          Worklist.emplace_back(InnerPN->getIncomingValue(I),
+                                InnerPN->getIncomingBlock(I),
+                                InnerPN->getParent());
+        continue;
+      }
+    }
+    if (Leaves.size() >= 8)
+      return false;
+    Leaves.emplace_back(V, PredBB, TargetBB);
+  }
+  return !Leaves.empty();
+}
+
+/// A header phi may hold any of its leaf values, so its bound must cover
+/// them all: returns the largest guarded upper bound of \p Leaves, or
+/// nullopt if a leaf has none. \p Signed selects the signed or unsigned
+/// bound.
+static std::optional<APInt> getGuardedHeaderPhiBound(ArrayRef<PhiLeaf> Leaves,
+                                                     bool Signed, const Loop &L,
+                                                     const DominatorTree &DT,
+                                                     const DataLayout &DL) {
+  std::optional<APInt> MaxBound;
+  for (auto [LeafVal, LeafPred, TargetBB] : Leaves) {
+    auto LeafMax =
+        getGuardedUpperBound(LeafVal, LeafPred, TargetBB, L, DT, DL, Signed);
+    if (!LeafMax)
+      return std::nullopt;
+    if (!MaxBound ||
+        (Signed ? LeafMax->sgt(*MaxBound) : LeafMax->ugt(*MaxBound)))
+      MaxBound = *LeafMax;
+  }
+  return MaxBound;
+}
+
+void State::addBoundsForGuardedHeaderPhis(BasicBlock &BB) {
+  Loop *L = LI.getLoopFor(&BB);
+  if (!L || L->getHeader() != &BB)
+    return;
+  BasicBlock *LoopPred = L->getLoopPredecessor();
+  if (!LoopPred)
+    return;
+
+  const DataLayout &DL = BB.getDataLayout();
+  DomTreeNode *HeaderDTN = DT.getNode(&BB);
+  for (PHINode &PN : BB.phis()) {
+    auto *IntTy = dyn_cast<IntegerType>(PN.getType());
+    if (!IntTy || IntTy->getBitWidth() > 64 || !isUndefFreeThroughPhis(&PN))
+      continue;
+    SmallVector<PhiLeaf, 8> Leaves;
+    if (!collectInLoopPhiLeaves(PN, LoopPred, *L, Leaves))
+      continue;
+
+    for (bool Signed : {true, false}) {
+      std::optional<APInt> MaxBound =
+          getGuardedHeaderPhiBound(Leaves, Signed, *L, DT, DL);
+      // A bound at the very top of the range leaves no headroom for the
+      // increments the bound is derived from.
+      if (!MaxBound ||
+          (Signed ? MaxBound->isMaxSignedValue() : MaxBound->isMaxValue()))
+        continue;
+      ConstantInt *BoundCI = ConstantInt::get(IntTy->getContext(), *MaxBound);
+      if (!(Signed ? canUseSExt(BoundCI) : canUseZExt(BoundCI)))
+        continue;
+
+      CmpInst::Predicate LessEqTy =
+          Signed ? CmpInst::ICMP_SLE : CmpInst::ICMP_ULE;
+      Value *StartValue = PN.getIncomingValueForBlock(LoopPred);
+      if (auto *StartCI = dyn_cast<ConstantInt>(StartValue)) {
+        if (Signed ? StartCI->getValue().sle(*MaxBound)
+                   : StartCI->getValue().ule(*MaxBound))
+          WorkList.push_back(
+              FactOrCheck::getConditionFact(HeaderDTN, LessEqTy, &PN, BoundCI));
+      } else if (isGuaranteedNotToBePoison(StartValue)) {
+        WorkList.push_back(FactOrCheck::getConditionFact(
+            HeaderDTN, LessEqTy, &PN, BoundCI,
+            ConditionTy(LessEqTy, StartValue, BoundCI)));
+      }
+    }
+  }
 }
 
 namespace {
@@ -1825,6 +2003,7 @@ static bool tryToStrengthenFlags(Instruction *I, ConstraintInfo &Info) {
 
 void State::addInfoFor(BasicBlock &BB) {
   addBoundsForHeaderInductions(BB);
+  addBoundsForGuardedHeaderPhis(BB);
   addInfoForInductions(BB);
   auto &DL = BB.getDataLayout();
 
