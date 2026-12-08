@@ -5993,6 +5993,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       if (!findMacroDefinition("_XOPEN_SOURCE"))
         CmdArgs.push_back("-D_XOPEN_SOURCE=600");
     }
+    // The default (and only supported) character mode is ascii.
+    const Arg *CharMode = Args.getLastArg(options::OPT_fzos_le_char_mode_EQ);
+    if ((!CharMode || StringRef(CharMode->getValue()) == "ascii") &&
+        !findMacroDefinition("_ENHANCED_ASCII_EXT"))
+      CmdArgs.push_back("-D_ENHANCED_ASCII_EXT=0x410A0000");
   }
 
   llvm::Reloc::Model RelocationModel;
@@ -8141,6 +8146,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     D.Diag(diag::err_drv_clang_unsupported)
         << Args.getLastArg(options::OPT_fno_for_scope)->getAsString(Args);
 
+  // -fzos-le-char-mode=ascii is the default; cc1 diagnoses unsupported values.
+  if (Arg *A = Args.getLastArg(options::OPT_fzos_le_char_mode_EQ))
+    CmdArgs.push_back(Args.MakeArgString(A->getAsString(Args)));
+
   // -finput_charset=UTF-8 is default. Reject others
   if (Arg *inputCharset = Args.getLastArg(options::OPT_finput_charset_EQ)) {
     StringRef value = inputCharset->getValue();
@@ -10021,7 +10030,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // target.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL)
-          if (OffloadArch ID = StringToOffloadArch(Name); ID.isIntelGPU())
+          if (OffloadArch ID = StringToOffloadArch(Name);
+              ID.isIntelGPUPhysicalDevice())
             Name = OffloadArchToVirtualArchString(ID);
         // Intel GPUs that share an IGCA target ask for it once.
         if (ShouldExtract.insert(Name).second)
