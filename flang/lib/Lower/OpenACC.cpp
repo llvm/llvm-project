@@ -141,6 +141,10 @@ createDataEntryOp(fir::FirOpBuilder &builder, mlir::Location loc,
                   bool unwrapBoxAddr = false, mlir::Value isPresent = {},
                   mlir::acc::DataClauseModifier modifiers =
                       mlir::acc::DataClauseModifier::none) {
+  if (mlir::isa<fir::BoxCharType>(baseAddr.getType()))
+    TODO(loc, "OpenACC mapping of scalar CHARACTER variable with "
+              "runtime-determined length or host association");
+
   mlir::Value varPtrPtr;
   llvm::SmallVector<mlir::Value, 8> operands;
   llvm::SmallVector<int32_t, 8> operandSegments;
@@ -887,17 +891,16 @@ static void genDataOperandOperations(
             /*loadAllocatableAndPointerComponent=*/false);
     LLVM_DEBUG(llvm::dbgs() << __func__ << "\n"; info.dump(llvm::dbgs()));
 
-    // If the input value is optional and is not a descriptor, we use the
-    // rawInput directly.
+    // An OPTIONAL whose base is not an acc pointer-like or mappable type
+    // (e.g. a fir.boxchar for CHARACTER(*)) is mapped through its raw address.
     // For privatization, absent OPTIONAL are illegal as per OpenACC 3.3
     // section 2.17.1 and the descriptor must be used to drive the creation of
     // the temporary and the copy.
-    mlir::Value baseAddr = (!isPrivate &&
-                            (fir::unwrapRefType(info.addr.getType()) !=
-                             fir::unwrapRefType(info.rawInput.getType())) &&
-                            info.isPresent)
-                               ? info.rawInput
-                               : info.addr;
+    mlir::Value baseAddr = info.addr;
+    if (!isPrivate && info.isPresent &&
+        !mlir::isa<mlir::acc::PointerLikeType, mlir::acc::MappableType>(
+            baseAddr.getType()))
+      baseAddr = info.rawInput;
 
     Op op = createDataEntryOp<Op>(
         builder, operandLocation, baseAddr, asFortran, bounds, structured,
@@ -1558,24 +1561,25 @@ mlir::Type getTypeFromIvTypeSize(fir::FirOpBuilder &builder,
   return builder.getIntegerType(ivTypeSize * 8);
 }
 
-// Lower one DO control (lower, upper, or step). Integer controls, of any
-// kind, are already legal acc.loop operands and are left unchanged. A
-// non-integer control is a Fortran extension used by an implicit acc.loop;
-// convert it to the induction variable's integer type. An explicit !$acc loop
-// with a non-integer bound is rejected in semantics and must not reach here.
+// Lower one DO control (lower, upper, or step). The loop parameters have the
+// induction variable's kind (F2023 11.1.7.4.1), so convert a control whose
+// type differs. A non-integer control is a Fortran extension used by an
+// implicit acc.loop. An explicit !$acc loop with a non-integer bound is
+// rejected in semantics and must not reach here.
 static mlir::Value genACCLoopControlValue(
     Fortran::lower::AbstractConverter &converter, fir::FirOpBuilder &builder,
     mlir::Location loc, Fortran::lower::StatementContext &stmtCtx,
     const Fortran::lower::SomeExpr &expr,
     const Fortran::semantics::Symbol &ivSym, bool hasDirective) {
+  mlir::Type ivTy = getTypeFromIvTypeSize(builder, ivSym);
   mlir::Value value = fir::getBase(converter.genExprValue(expr, stmtCtx));
-  if (mlir::isa<mlir::IntegerType>(value.getType()) ||
-      value.getType().isIndex())
+  if (value.getType() == ivTy)
     return value;
-  assert(!hasDirective &&
-         "non-integer OpenACC loop bound should have been rejected");
-  return builder.createConvert(loc, getTypeFromIvTypeSize(builder, ivSym),
-                               value);
+  if (!mlir::isa<mlir::IntegerType>(value.getType()) &&
+      !value.getType().isIndex())
+    assert(!hasDirective &&
+           "non-integer OpenACC loop bound should have been rejected");
+  return builder.createConvert(loc, ivTy, value);
 }
 
 static void privatizeIv(
@@ -1809,7 +1813,8 @@ static void visitLoopControl(
     Fortran::lower::AbstractConverter &converter,
     const Fortran::parser::DoConstruct &outerDoConstruct,
     uint64_t loopsToProcess, Fortran::lower::pft::Evaluation &eval,
-    std::function<void(const Fortran::parser::LoopControl::Bounds &,
+    std::function<void(const Fortran::parser::DoConstruct &,
+                       const Fortran::parser::LoopControl::Bounds &,
                        mlir::Location)>
         callback,
     bool markInnerCollapsed = true) {
@@ -1820,7 +1825,8 @@ static void visitLoopControl(
       loopControl = &*outerDoConstruct.GetLoopControl();
       mlir::Location loc = converter.genLocation(
           Fortran::parser::FindSourceLocation(outerDoConstruct));
-      callback(std::get<Fortran::parser::LoopControl::Bounds>(loopControl->u),
+      callback(outerDoConstruct,
+               std::get<Fortran::parser::LoopControl::Bounds>(loopControl->u),
                loc);
     } else {
       // Safely locate the next inner DoConstruct within this eval, skipping
@@ -1846,7 +1852,8 @@ static void visitLoopControl(
       if (innerDo->IsDoConcurrent())
         TODO(loc, "OpenACC LOOP with nested DO CONCURRENT");
       loopControl = &*innerDo->GetLoopControl();
-      callback(std::get<Fortran::parser::LoopControl::Bounds>(loopControl->u),
+      callback(*innerDo,
+               std::get<Fortran::parser::LoopControl::Bounds>(loopControl->u),
                loc);
     }
   }
@@ -1988,8 +1995,7 @@ static void processDoLoopBounds(
         &ivPrivate,
     llvm::SmallVector<mlir::Type> &ivTypes,
     llvm::SmallVector<mlir::Location> &ivLocs,
-    llvm::SmallVector<bool> &inclusiveBounds,
-    llvm::SmallVector<mlir::Location> &locs, uint64_t loopsToProcess,
+    llvm::SmallVector<bool> &inclusiveBounds, uint64_t loopsToProcess,
     llvm::SmallVector<mlir::Value> &reductionOperands,
     llvm::SmallVector<mlir::Value> &firstprivateOperands, AccDataMap &dataMap,
     llvm::SmallVector<std::pair<Fortran::semantics::SymbolRef,
@@ -1999,8 +2005,6 @@ static void processDoLoopBounds(
   bool isDoConcurrent = outerDoConstruct.IsDoConcurrent();
 
   if (isDoConcurrent) {
-    locs.push_back(converter.genLocation(
-        Fortran::parser::FindSourceLocation(outerDoConstruct)));
     const Fortran::parser::LoopControl *loopControl =
         &*outerDoConstruct.GetLoopControl();
     const auto &concurrent =
@@ -2035,9 +2039,9 @@ static void processDoLoopBounds(
         steps.push_back(genACCLoopControlValue(
             converter, builder, currentLocation, stmtCtx,
             *Fortran::semantics::GetExpr(*expr), ivSym, hasDirective));
-      else // If `step` is not present, assume it is `1`.
+      else // Absent step is 1 of the induction variable's kind.
         steps.push_back(builder.createIntegerConstant(
-            currentLocation, upperbounds.back().getType(), 1));
+            currentLocation, getTypeFromIvTypeSize(builder, ivSym), 1));
 
       privatizeIv(converter, ivSym, currentLocation, ivTypes, ivLocs,
                   privateOperands, ivPrivate, isDoConcurrent);
@@ -2066,9 +2070,9 @@ static void processDoLoopBounds(
   } else {
     visitLoopControl(
         converter, outerDoConstruct, loopsToProcess, eval,
-        [&](const Fortran::parser::LoopControl::Bounds &bounds,
+        [&](const Fortran::parser::DoConstruct &,
+            const Fortran::parser::LoopControl::Bounds &bounds,
             mlir::Location loc) {
-          locs.push_back(loc);
           Fortran::semantics::Symbol &ivSym =
               bounds.Name().thing.symbol->GetUltimate();
           lowerbounds.push_back(genACCLoopControlValue(
@@ -2083,9 +2087,9 @@ static void processDoLoopBounds(
             steps.push_back(genACCLoopControlValue(
                 converter, builder, loc, stmtCtx,
                 *Fortran::semantics::GetExpr(step), ivSym, hasDirective));
-          else // If `step` is not present, assume it is `1`.
+          else // Absent step is 1 of the induction variable's kind.
             steps.push_back(builder.createIntegerConstant(
-                currentLocation, upperbounds.back().getType(), 1));
+                currentLocation, getTypeFromIvTypeSize(builder, ivSym), 1));
           privatizeIv(converter, ivSym, currentLocation, ivTypes, ivLocs,
                       privateOperands, ivPrivate);
 
@@ -2153,29 +2157,17 @@ void AccDataMap::remapDataOperandSymbols(
     // Note: this will instantiate all common block members even if they are not
     // used inside the region. If hlfir.declare DCE is not made possible, this
     // could be improved to reduce IR noise.
-    if (const auto *commonBlock = symbol->template detailsIf<
-                                  Fortran::semantics::CommonBlockDetails>()) {
+    if (symbol->template has<Fortran::semantics::CommonBlockDetails>()) {
       // Common block members keep their host binding; only whole objects get
       // an alternate device binding.
       if (deviceBindingsOnly)
         continue;
-      const Fortran::semantics::Scope &commonScope = symbol->owner();
-      if (commonScope.equivalenceSets().empty()) {
-        for (auto member : commonBlock->objects())
-          remapCommonBlockMember(converter, loc, *member, value, *symbol,
-                                 seenSymbols);
-      } else {
-        // Objects equivalenced with common block members still belong to the
-        // common block storage even if they are not part of the common block
-        // declaration. The easiest and most robust way to find all symbols
-        // belonging to the common block is to loop through the scope symbols
-        // and check if they belong to the common.
-        for (const auto &scopeSymbol : commonScope)
-          if (Fortran::semantics::FindCommonBlockContaining(
-                  *scopeSymbol.second) == &symbol.get())
-            remapCommonBlockMember(converter, loc, *scopeSymbol.second, value,
-                                   *symbol, seenSymbols);
-      }
+      // Objects EQUIVALENCEd with common block members belong to the block's
+      // storage too, even though no COMMON statement names them.
+      for (const Fortran::semantics::Symbol *member :
+           Fortran::lower::getCommonBlockStorageMembers(*symbol))
+        remapCommonBlockMember(converter, loc, *member, value, *symbol,
+                               seenSymbols);
       continue;
     }
     std::optional<fir::FortranVariableOpInterface> hostDef =
@@ -2221,9 +2213,29 @@ void AccDataMap::remapDataOperandSymbols(
       assert(!llvm::isa<fir::BaseBoxType>(hostType) &&
              "box type mismatch between compute region variable and "
              "hlfir.declare input unexpected");
-      if (Fortran::semantics::IsOptional(symbol))
-        TODO(loc, "remapping OPTIONAL symbol in OpenACC compute region");
-      auto rawValue = fir::BoxAddrOp::create(builder, loc, hostType, value);
+      mlir::Value rawValue;
+      if (Fortran::semantics::IsOptional(symbol)) {
+        // An absent OPTIONAL is a null descriptor: fir.box_addr must not
+        // read it.
+        mlir::Value box = value;
+        mlir::Value isPresent =
+            fir::IsPresentOp::create(builder, loc, builder.getI1Type(), box);
+        rawValue =
+            builder.genIfOp(loc, {hostType}, isPresent, /*withElseRegion=*/true)
+                .genThen([&]() {
+                  mlir::Value addr =
+                      fir::BoxAddrOp::create(builder, loc, hostType, box);
+                  fir::ResultOp::create(builder, loc, addr);
+                })
+                .genElse([&]() {
+                  mlir::Value absent =
+                      fir::AbsentOp::create(builder, loc, hostType);
+                  fir::ResultOp::create(builder, loc, absent);
+                })
+                .getResults()[0];
+      } else {
+        rawValue = fir::BoxAddrOp::create(builder, loc, hostType, value);
+      }
       mapper.map(hostInput, rawValue);
     } else {
       assert(!llvm::isa<fir::BaseBoxType>(hostType) &&
@@ -2289,6 +2301,24 @@ void AccDataMap::remapDataOperandSymbols(
   }
 }
 
+/// The DOs whose induction variables an unstructured acc.loop privatizes.
+/// privatizeInductionVariables records them; genOpenACCLoopFromDoConstruct then
+/// lowers them as plain control flow inside a seq acc.loop instead of reporting
+/// them as unstructured DOs whose induction variables nothing privatizes.
+static llvm::SmallPtrSet<const Fortran::parser::DoConstruct *, 8>
+    ivPrivatizedDoConstructs;
+
+void Fortran::lower::clearIvPrivatizedDoConstructs(
+    const Fortran::lower::pft::Evaluation &eval) {
+  if (!eval.evaluationList)
+    return;
+  for (const Fortran::lower::pft::Evaluation &nested : *eval.evaluationList) {
+    if (const auto *doConstruct = nested.getIf<Fortran::parser::DoConstruct>())
+      ivPrivatizedDoConstructs.erase(doConstruct);
+    clearIvPrivatizedDoConstructs(nested);
+  }
+}
+
 static void privatizeInductionVariables(
     Fortran::lower::AbstractConverter &converter,
     mlir::Location currentLocation,
@@ -2297,8 +2327,8 @@ static void privatizeInductionVariables(
     llvm::SmallVector<mlir::Value> &privateOperands,
     llvm::SmallVectorImpl<std::pair<mlir::Value, Fortran::semantics::SymbolRef>>
         &ivPrivate,
-    llvm::SmallVector<mlir::Location> &locs, uint64_t loopsToProcess) {
-  // ivTypes and locs will be ignored since no acc.loop control arguments will
+    uint64_t loopsToProcess) {
+  // ivTypes and ivLocs will be ignored since no acc.loop control arguments will
   // be created.
   llvm::SmallVector<mlir::Type> ivTypes;
   llvm::SmallVector<mlir::Location> ivLocs;
@@ -2313,14 +2343,38 @@ static void privatizeInductionVariables(
   // assertion.
   visitLoopControl(
       converter, outerDoConstruct, loopsToProcess, eval,
-      [&](const Fortran::parser::LoopControl::Bounds &bounds,
-          mlir::Location loc) {
-        locs.push_back(loc);
+      [&](const Fortran::parser::DoConstruct &doConstruct,
+          const Fortran::parser::LoopControl::Bounds &bounds, mlir::Location) {
         Fortran::semantics::Symbol &ivSym =
             bounds.Name().thing.symbol->GetUltimate();
         privatizeIv(converter, ivSym, currentLocation, ivTypes, ivLocs,
                     privateOperands, ivPrivate);
+        ivPrivatizedDoConstructs.insert(&doConstruct);
       },
+      /*markInnerCollapsed=*/false);
+}
+
+// Collect the source locations of the loops associated with an acc.loop, the
+// same whether or not the acc.loop gets bounds: one location per counted DO in
+// the nest, or the location of the DO statement of a DO CONCURRENT or DO WHILE.
+static void
+collectLoopLocations(Fortran::lower::AbstractConverter &converter,
+                     const Fortran::parser::DoConstruct &outerDoConstruct,
+                     Fortran::lower::pft::Evaluation &eval,
+                     uint64_t loopsToProcess,
+                     llvm::SmallVector<mlir::Location> &locs) {
+  if (!outerDoConstruct.IsDoNormal()) {
+    locs.push_back(converter.genLocation(
+        Fortran::parser::FindSourceLocation(outerDoConstruct)));
+    return;
+  }
+  // Only read the locations: the bounds or privatization walk of the same
+  // nest marks the inner DOs as needed.
+  visitLoopControl(
+      converter, outerDoConstruct, loopsToProcess, eval,
+      [&](const Fortran::parser::DoConstruct &,
+          const Fortran::parser::LoopControl::Bounds &,
+          mlir::Location loc) { locs.push_back(loc); },
       /*markInnerCollapsed=*/false);
 }
 
@@ -2358,21 +2412,29 @@ buildACCLoopOp(Fortran::lower::AbstractConverter &converter,
   // Look at the do/do concurrent loops to extract bounds information unless
   // this loop is lowered in an unstructured fashion, in which case bounds are
   // not represented on acc.loop and explicit control flow is used inside body.
-  if (!eval.lowerAsUnstructured()) {
+  // A DO WHILE has no bounds either, even when it is lowered structurally (to
+  // scf.while): the whole loop is generated inside the body.
+  const bool boundsFree =
+      eval.lowerAsUnstructured() || outerDoConstruct.IsDoWhile();
+  if (!boundsFree) {
     processDoLoopBounds(converter, semanticsContext, currentLocation, stmtCtx,
                         builder, outerDoConstruct, eval, lowerbounds,
                         upperbounds, steps, privateOperands, ivPrivate, ivTypes,
-                        ivLocs, inclusiveBounds, locs, loopsToProcess,
+                        ivLocs, inclusiveBounds, loopsToProcess,
                         reductionOperands, firstprivateOperands, dataMap,
                         localSymPairs, hasDirective);
   } else {
     // When the loop contains early exits, privatize induction variables, but do
     // not create acc.loop bounds. The control flow of the loop will be
-    // generated explicitly in the acc.loop body that is just a container.
-    privatizeInductionVariables(converter, currentLocation, outerDoConstruct,
-                                eval, privateOperands, ivPrivate, locs,
-                                loopsToProcess);
+    // generated explicitly in the acc.loop body that is just a container. Only
+    // a counted DO has a loop variable here: a DO WHILE has none, and a DO
+    // CONCURRENT cannot contain early exits.
+    if (outerDoConstruct.IsDoNormal())
+      privatizeInductionVariables(converter, currentLocation, outerDoConstruct,
+                                  eval, privateOperands, ivPrivate,
+                                  loopsToProcess);
   }
+  collectLoopLocations(converter, outerDoConstruct, eval, loopsToProcess, locs);
   llvm::SmallVector<mlir::Value> operands;
   llvm::SmallVector<int32_t> operandSegments;
   addOperands(operands, operandSegments, lowerbounds);
@@ -2422,7 +2484,7 @@ buildACCLoopOp(Fortran::lower::AbstractConverter &converter,
   for (auto &[hostAssocSym, ultimateSym] : localSymPairs)
     converter.copySymbolBinding(ultimateSym, hostAssocSym);
 
-  if (!eval.lowerAsUnstructured()) {
+  if (!boundsFree) {
     for (auto [arg, iv] :
          llvm::zip(loopOp.getLoopRegions().front()->front().getArguments(),
                    ivPrivate)) {
@@ -2495,7 +2557,8 @@ static mlir::acc::LoopOp createLoopOp(
       firstprivateOperands, reductionOperands, cacheOperands, vectorOperands,
       workerNumOperands, gangOperands;
   llvm::SmallVector<int32_t> tileOperandsSegments, gangOperandsSegments;
-  llvm::SmallVector<int64_t> collapseValues;
+  llvm::SmallVector<int64_t> collapseValues, vectorStaticValues,
+      vectorUnrollValues, seqUnrollValues;
 
   AccDataMap dataMap;
 
@@ -2503,7 +2566,8 @@ static mlir::acc::LoopOp createLoopOp(
   llvm::SmallVector<mlir::Attribute> seqDeviceTypes, independentDeviceTypes,
       autoDeviceTypes, vectorOperandsDeviceTypes, workerNumOperandsDeviceTypes,
       vectorDeviceTypes, workerNumDeviceTypes, tileOperandsDeviceTypes,
-      collapseDeviceTypes, gangDeviceTypes, gangOperandsDeviceTypes;
+      collapseDeviceTypes, gangDeviceTypes, gangOperandsDeviceTypes,
+      vectorStaticDeviceTypes, vectorUnrollDeviceTypes, seqUnrollDeviceTypes;
 
   // device_type attribute is set to `none` until a device_type clause is
   // encountered.
@@ -2511,8 +2575,26 @@ static mlir::acc::LoopOp createLoopOp(
   crtDeviceTypes.push_back(mlir::acc::DeviceTypeAttr::get(
       builder.getContext(), mlir::acc::DeviceType::None));
 
+  // Record a static or unroll size for the current device types; `*` is -1.
+  auto addSize = [&](const Fortran::parser::AccSizeExpr &sizeExpr,
+                     llvm::SmallVectorImpl<int64_t> &values,
+                     llvm::SmallVectorImpl<mlir::Attribute> &deviceTypes) {
+    int64_t value = starCst;
+    if (sizeExpr.v)
+      value = *Fortran::evaluate::ToInt64(
+          *Fortran::semantics::GetExpr(*sizeExpr.v));
+    for (auto crtDeviceTypeAttr : crtDeviceTypes) {
+      values.push_back(value);
+      deviceTypes.push_back(crtDeviceTypeAttr);
+    }
+  };
+
   for (const Fortran::parser::AccClause &clause : accClauseList.v) {
     mlir::Location clauseLocation = converter.genLocation(clause.source);
+    if (const auto *seqClause =
+            std::get_if<Fortran::parser::AccClause::Seq>(&clause.u);
+        seqClause && seqClause->v)
+      addSize(seqClause->v->v, seqUnrollValues, seqUnrollDeviceTypes);
     if (const auto *gangClause =
             std::get_if<Fortran::parser::AccClause::Gang>(&clause.u)) {
       if (gangClause->v) {
@@ -2577,9 +2659,25 @@ static mlir::acc::LoopOp createLoopOp(
       }
     } else if (const auto *vectorClause =
                    std::get_if<Fortran::parser::AccClause::Vector>(&clause.u)) {
+      const Fortran::parser::AccVectorArg::Length *length = nullptr;
       if (vectorClause->v) {
+        for (const Fortran::parser::AccVectorArg &arg : vectorClause->v->v) {
+          if (const auto *l =
+                  std::get_if<Fortran::parser::AccVectorArg::Length>(&arg.u))
+            length = l;
+          else if (const auto *s =
+                       std::get_if<Fortran::parser::AccVectorArg::Static>(
+                           &arg.u))
+            addSize(s->v, vectorStaticValues, vectorStaticDeviceTypes);
+          else if (const auto *u =
+                       std::get_if<Fortran::parser::AccVectorArg::Unroll>(
+                           &arg.u))
+            addSize(u->v, vectorUnrollValues, vectorUnrollDeviceTypes);
+        }
+      }
+      if (length) {
         mlir::Value vectorValue = fir::getBase(converter.genExprValue(
-            *Fortran::semantics::GetExpr(*vectorClause->v), stmtCtx));
+            *Fortran::semantics::GetExpr(length->v), stmtCtx));
         for (auto crtDeviceTypeAttr : crtDeviceTypes) {
           vectorOperands.push_back(vectorValue);
           vectorOperandsDeviceTypes.push_back(crtDeviceTypeAttr);
@@ -2765,6 +2863,22 @@ static mlir::acc::LoopOp createLoopOp(
     loopOp.setCollapseAttr(builder.getI64ArrayAttr(collapseValues));
   if (!collapseDeviceTypes.empty())
     loopOp.setCollapseDeviceTypeAttr(builder.getArrayAttr(collapseDeviceTypes));
+
+  if (!vectorStaticValues.empty()) {
+    loopOp.setVectorStaticAttr(builder.getI64ArrayAttr(vectorStaticValues));
+    loopOp.setVectorStaticDeviceTypeAttr(
+        builder.getArrayAttr(vectorStaticDeviceTypes));
+  }
+  if (!vectorUnrollValues.empty()) {
+    loopOp.setVectorUnrollAttr(builder.getI64ArrayAttr(vectorUnrollValues));
+    loopOp.setVectorUnrollDeviceTypeAttr(
+        builder.getArrayAttr(vectorUnrollDeviceTypes));
+  }
+  if (!seqUnrollValues.empty()) {
+    loopOp.setSeqUnrollAttr(builder.getI64ArrayAttr(seqUnrollValues));
+    loopOp.setSeqUnrollDeviceTypeAttr(
+        builder.getArrayAttr(seqUnrollDeviceTypes));
+  }
 
   if (combinedConstructs)
     loopOp.setCombinedAttr(mlir::acc::CombinedConstructsTypeAttr::get(
@@ -5722,6 +5836,16 @@ mlir::Operation *Fortran::lower::genOpenACCLoopFromDoConstruct(
   // to any OpenACC directives (e.g. `kernels` ops), it is just nested inside
   // the kernels region.
   if (eval.lowerAsUnstructured()) {
+    // A DO owned by an unstructured seq acc.loop is lowered as plain control
+    // flow inside that acc.loop, which privatizes its induction variable.
+    if (ivPrivatizedDoConstructs.contains(&doConstruct)) {
+      auto loopOp = converter.getFirOpBuilder()
+                        .getBlock()
+                        ->getParent()
+                        ->getParentOfType<mlir::acc::LoopOp>();
+      if (loopOp && loopOp.hasSeq())
+        return nullptr;
+    }
     if (mlir::isa_and_present<mlir::acc::KernelsOp>(
             mlir::acc::getEnclosingComputeOp(
                 converter.getFirOpBuilder().getRegion())) &&

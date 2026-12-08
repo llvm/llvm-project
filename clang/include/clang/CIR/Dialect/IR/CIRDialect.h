@@ -39,6 +39,14 @@ using BuilderOpStateCallbackRef = llvm::function_ref<void(
 namespace cir {
 void buildTerminatedBody(mlir::OpBuilder &builder, mlir::Location loc);
 
+/// Calls `callback` with the function and label of each block address `op`
+/// holds: a `cir.block_address`, or the `#cir.block_addr_info` and
+/// `#cir.block_addr_diff` (both labels) in a `cir.global` or `cir.const`.
+void walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr func, mlir::StringAttr label)>
+        callback);
+
 /// The process floating-point environment, including its rounding mode and
 /// exception state.
 struct FloatingPointEnvironmentResource
@@ -52,11 +60,11 @@ template <typename ConcreteType>
 class FenvOpTrait : public mlir::OpTrait::TraitBase<ConcreteType, FenvOpTrait> {
 public:
   mlir::Speculation::Speculatability getSpeculatability() {
-    // Masked exceptions cannot trap. When strict_except is false, exception
-    // side effects are non-deterministic, so speculation is still safe.
-    FPEnvConstrainedOpInterface fenvOp = getFenvOp();
-    if (fenvOp.getFenvExceptionMode() == cir::FPExceptionMode::Masked &&
-        !fenvOp.getFenvStrictExcept())
+    // An unconstrained operation, and one that can ignore exceptions, cannot
+    // trap, and nothing may rely on the exception flags it raises, so
+    // speculation is safe.
+    cir::FenvAttr fenv = getFenvOp().getFenvAttr();
+    if (!fenv || fenv.canIgnoreExceptions())
       return mlir::Speculation::Speculatable;
 
     return mlir::Speculation::NotSpeculatable;
@@ -66,6 +74,9 @@ public:
       llvm::SmallVectorImpl<mlir::MemoryEffects::EffectInstance> &effects) {
     if (!getFenvOp().getFenvAttr())
       return;
+    // A constrained operation is modelled as reading the floating-point
+    // control state and writing the status flags. The write keeps it ordered
+    // against environment changes even when its exceptions can be ignored.
     effects.emplace_back(mlir::MemoryEffects::Read::get(),
                          FloatingPointEnvironmentResource::get());
     effects.emplace_back(mlir::MemoryEffects::Write::get(),
@@ -73,8 +84,8 @@ public:
   }
 
 private:
-  FPEnvConstrainedOpInterface getFenvOp() {
-    return mlir::cast<FPEnvConstrainedOpInterface>(this->getOperation());
+  ConcreteType getFenvOp() {
+    return mlir::cast<ConcreteType>(this->getOperation());
   }
 };
 
@@ -115,6 +126,14 @@ namespace cir {
 /// its allocated type.  Addressing has to keep using \p addr, whose type and
 /// address space may differ from the alloca's own result.
 AllocaOp getUnderlyingAlloca(mlir::Value addr);
+
+/// Whether the C++ vtables of \p module use the relative layout.
+bool usesRelativeVTables(mlir::ModuleOp mod);
+
+/// The size in bytes of an entry of a C++ vtable in the module that
+/// \p dataLayout is the data layout of.
+uint64_t getVTableEntrySize(mlir::MLIRContext *ctx,
+                            const mlir::DataLayout &dataLayout);
 } // namespace cir
 
 #endif // CLANG_CIR_DIALECT_IR_CIRDIALECT_H

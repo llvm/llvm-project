@@ -494,15 +494,19 @@ public:
                /*DeleteSize=*/0, /*DeleteAlignment=*/DeleteAlignment);
   }
 
-  ALWAYS_INLINE void checkSizeMatch(const void *Ptr,
+  ALWAYS_INLINE void checkSizeMatch(const Options Options, const void *Ptr,
                                     Chunk::UnpackedHeader *Header, uptr Size,
                                     uptr DeallocSize) {
-    if (AllocatorConfig::getExactUsableSize()) {
+    if (AllocatorConfig::getExactUsableSize() ||
+        UNLIKELY(useMemoryTagging<AllocatorConfig>(Options))) {
       if (DeallocSize != Size)
         reportDeleteSizeMismatch(Ptr, DeallocSize, Size);
-    } else if (DeallocSize != Size && DeallocSize != getUsableSize(Ptr, Header))
-      reportDeleteSizeMismatch(Ptr, DeallocSize, Size,
-                               getUsableSize(Ptr, Header));
+    } else {
+      uptr UsableSize = getUsableSize(Ptr, Header);
+      if (DeallocSize < Size || DeallocSize > UsableSize) {
+        reportDeleteSizeMismatch(Ptr, DeallocSize, Size, UsableSize);
+      }
+    }
   }
 
   ALWAYS_INLINE void checkTypeMatch(AllocatorAction Action, const void *Ptr,
@@ -574,7 +578,7 @@ public:
     if (AllocatorConfig::getAbortOnDeallocSizeMismatch() &&
         Chunk::originSized(DeallocOrigin) &&
         Options.get(OptionBit::DeleteSizeMismatch))
-      checkSizeMatch(Ptr, &Header, Size, DeleteSize);
+      checkSizeMatch(Options, Ptr, &Header, Size, DeleteSize);
 
     if (AllocatorConfig::getAbortOnDeallocTypeMismatch() &&
         Options.get(OptionBit::DeallocTypeMismatch))
@@ -969,7 +973,27 @@ public:
 
   void setFillContents(FillContentsMode FillContents) {
     initThreadMaybe();
+    const Options Options = Primary.Options.load();
+    auto CurFillMode = Options.getFillContentsMode();
+    // Set the new mode first to minimize the time where a deallocate
+    // might be occurring using the old mode.
     Primary.Options.setFillContentsMode(FillContents);
+    if (AllocatorConfig::getDeallocZeroFill() && CurFillMode != ZeroFill &&
+        FillContents == ZeroFill) {
+      // Any free blocks on any lists need to be zeroed.
+
+      // When tagging is enabled, the allocation is already zeroed during
+      // the operation to change the tags.
+      if (LIKELY(!useMemoryTagging<AllocatorConfig>(Options))) {
+        // Drain all of the TSD cache entries.
+        drainCaches();
+        // Now zero all of the free blocks in the primary.
+        Primary.zeroFreeBlocks();
+      }
+
+      // Release and zero all elements in the secondary cache.
+      Secondary.releaseToOS(ReleaseToOS::ForceAll);
+    }
   }
 
   void setAddLargeAllocationSlack(bool AddSlack) {
@@ -1551,8 +1575,7 @@ private:
           Ptr = untagPointer(Ptr);
         BlockBegin = getBlockBegin(Ptr, Header);
         if (ZeroOnDeallocate && ClassId != 0) {
-          memset(BlockBegin, 0,
-                 SizeClassMap::getSizeByClassId(Header->ClassId));
+          memset(BlockBegin, 0, SizeClassMap::getSizeByClassId(ClassId));
         }
       } else {
         // retagBlock always zeroes the allocation.

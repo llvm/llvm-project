@@ -1,0 +1,40 @@
+// RUN: cir-translate -cir-to-llvmir --disable-cc-lowering -o %t.ll %s
+// RUN: FileCheck --input-file=%t.ll -check-prefix=LLVM %s
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+  cir.func @plain(%arg0: !cir.ptr<!s32i>, %arg1: !s64i) -> !cir.ptr<!s32i> {
+    %0 = cir.ptr_stride %arg0, %arg1 : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
+    cir.return %0 : !cir.ptr<!s32i>
+  }
+
+  cir.func @inbounds(%arg0: !cir.ptr<!s32i>, %arg1: !s64i) -> !cir.ptr<!s32i> {
+    %0 = cir.ptr_stride inbounds %arg0, %arg1 : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
+    cir.return %0 : !cir.ptr<!s32i>
+  }
+
+  cir.func @nuw(%arg0: !cir.ptr<!s32i>, %arg1: !u64i) -> !cir.ptr<!s32i> {
+    %0 = cir.ptr_stride nuw %arg0, %arg1 : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+    cir.return %0 : !cir.ptr<!s32i>
+  }
+
+  cir.func @inbounds_nuw(%arg0: !cir.ptr<!s32i>, %arg1: !u64i) -> !cir.ptr<!s32i> {
+    %0 = cir.ptr_stride inbounds nuw %arg0, %arg1 : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+    cir.return %0 : !cir.ptr<!s32i>
+  }
+}
+
+// LLVM-LABEL: define ptr @plain(
+// LLVM:         getelementptr i32, ptr %{{.*}}, i64 %{{.*}}
+
+// LLVM-LABEL: define ptr @inbounds(
+// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %{{.*}}
+
+// LLVM-LABEL: define ptr @nuw(
+// LLVM:         getelementptr nuw i32, ptr %{{.*}}, i64 %{{.*}}
+
+// LLVM-LABEL: define ptr @inbounds_nuw(
+// LLVM:         getelementptr inbounds nuw i32, ptr %{{.*}}, i64 %{{.*}}

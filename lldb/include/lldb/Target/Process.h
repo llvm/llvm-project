@@ -43,6 +43,7 @@
 #include "lldb/Target/MemoryRegionInfoCache.h"
 #include "lldb/Target/MemoryTagManager.h"
 #include "lldb/Target/QueueList.h"
+#include "lldb/Target/StackID.h"
 #include "lldb/Target/ThreadList.h"
 #include "lldb/Target/ThreadPlanStack.h"
 #include "lldb/Target/Trace.h"
@@ -67,6 +68,7 @@
 
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VersionTuple.h"
@@ -1320,6 +1322,10 @@ public:
   // doing anything in the subclass version of the function.
   virtual void ModulesDidLoad(ModuleList &module_list);
 
+  /// Called after symbols are loaded for the modules in \a module_list, so
+  /// that the process and its plugins can react to them.
+  void SymbolsDidLoad(ModuleList &module_list);
+
   /// Retrieve the list of shared libraries that are loaded for this process
   /// This method is used on pre-macOS 10.12, pre-iOS 10, pre-tvOS 10, pre-
   /// watchOS 3 systems.  The following two methods are for newer versions of
@@ -1399,10 +1405,9 @@ public:
 
   // Get information about the library shared cache, if that exists
   //
-  // On macOS 10.12, tvOS 10, iOS 10, watchOS 3 and newer, debugserver can
-  // return information about the library shared cache (a set of standard
-  // libraries that are loaded at the same location for all processes on a
-  // system) in use.
+  // On Darwin systems, debugserver can return information about the library
+  // shared cache (a set of standard libraries that are loaded at the same
+  // location for all processes on a system) in use.
   virtual lldb_private::StructuredData::ObjectSP GetSharedCacheInfo() {
     return StructuredData::ObjectSP();
   }
@@ -1505,6 +1510,15 @@ public:
   /// alternative to randomly picking FixCode/FixData address. Which could break
   /// platforms where there is a difference (only Arm Thumb at this time).
   lldb::addr_t FixAnyAddress(lldb::addr_t pc);
+
+  /// Compares the call frame addresses of two frames.
+  ///
+  /// \return
+  ///     Younger if \p lhs is younger than \p rhs, Older if it is older, and
+  ///     NoOpinion if the process does not order the frames.
+  virtual CFAComparison CompareCFAs(const StackID &lhs, const StackID &rhs) {
+    return CFAComparison::NoOpinion;
+  }
 
   /// Get the Modification ID of the process.
   ///
@@ -1614,13 +1628,15 @@ public:
   /// This function will read memory from the current process's address space
   /// and remove any traps that may have been inserted into the memory.
   ///
-  /// This function is not meant to be overridden by Process subclasses, the
-  /// subclasses should implement Process::DoReadMemory(const ProcessAddress &,
-  /// void *, size_t, Status &).
+  /// Process subclasses implement Process::DoReadMemory(const ProcessAddress &,
+  /// void *, size_t, Status &) instead of this function, and override
+  /// Process::ShouldUseMemoryCache to keep their reads out of the memory cache.
   ///
-  /// \param[in] vm_addr
+  /// \param[in] process_addr
   ///     A virtual load address that indicates where to start reading
-  ///     memory from.
+  ///     memory from. It does not need to be fixed: this function removes any
+  ///     non-address bits (see Process::FixAnyAddress) before the address
+  ///     reaches Process::DoReadMemory.
   ///
   /// \param[out] buf
   ///     A byte buffer that is at least \a size bytes long that
@@ -1633,16 +1649,16 @@ public:
   ///     An error that indicates the success or failure of this
   ///     operation. If error indicates success (error.Success()),
   ///     then the value returned can be trusted, otherwise zero
-  ///     will be returned.
+  ///     will be returned. Any previous contents of \a error are cleared.
   ///
   /// \return
   ///     The number of bytes that were actually read into \a buf. If
   ///     the returned number is greater than zero, yet less than \a
   ///     size, then this function will get called again with \a
-  ///     vm_addr, \a buf, and \a size updated appropriately. Zero is
+  ///     process_addr, \a buf, and \a size updated appropriately. Zero is
   ///     returned in the case of an error.
-  virtual size_t ReadMemory(const ProcessAddress &process_addr, void *buf,
-                            size_t size, Status &error);
+  size_t ReadMemory(const ProcessAddress &process_addr, void *buf, size_t size,
+                    Status &error);
 
   /// Read from multiple memory ranges and write the results into buffer.
   ///
@@ -2079,6 +2095,14 @@ public:
   ReadModuleFromMemory(const FileSpec &file_spec, lldb::addr_t header_addr,
                        size_t size_to_read = 512);
 
+  /// Read the DataFileCache 'headerbytes' cache before creating an
+  /// ObjectFile from live memory, if it is cached on the debug host
+  /// already.  Create the 'headerbytes' cache file if it did not exist
+  /// yet.
+  llvm::Expected<lldb::ModuleSP> ReadModuleFromMemoryWithCachedHeader(
+      const FileSpec &file_spec, const UUID &uuid, lldb::addr_t header_addr,
+      size_t size_to_read = 512);
+
   /// Attempt to get the attributes for a region of memory in the process.
   ///
   /// It may be possible for the remote debug server to inspect attributes for
@@ -2294,6 +2318,15 @@ protected:
   UpdateBreakpointSites(const BreakpointSiteToActionMap &site_to_action);
 
 public:
+  using InferiorInterruptGuard = std::shared_ptr<void>;
+
+  /// Interrupt the inferior and return a guard that lets it resume when the
+  /// last reference is released. Use it to send multiple requests during one
+  /// interruption. Release the last reference on the thread that acquired the
+  /// guard.
+  /// Returns an empty guard if interruption is unnecessary or unsupported.
+  virtual InferiorInterruptGuard InterruptInferior() { return {}; }
+
   /// Performs `action` on `site`. If `forbid_delay` is true, the action is
   /// performed immediately, otherwise the method will delay the breakpoint if
   /// it is correct to do so.
@@ -3018,15 +3051,25 @@ protected:
   virtual bool DoUpdateThreadList(ThreadList &old_thread_list,
                                   ThreadList &new_thread_list) = 0;
 
+  /// Whether ReadMemory should serve reads of \a process_addr out of the
+  /// memory cache.
+  virtual bool ShouldUseMemoryCache(const ProcessAddress &process_addr) {
+    return true;
+  }
+
   /// Actually do the reading of memory from a process.
   ///
   /// Subclasses must override this function and can return fewer bytes than
   /// requested when memory requests are too large. This class will break up
   /// the memory requests and keep advancing the arguments along as needed.
   ///
-  /// \param[in] vm_addr
-  ///     A virtual load address that indicates where to start reading
-  ///     memory from.
+  /// \param[in] process_addr
+  ///     A fixed virtual load address that indicates where to start reading
+  ///     memory from. Unlike the address passed to ReadMemory, which may
+  ///     carry non-address bits, ReadMemory has already removed them (see
+  ///     Process::FixAnyAddress) before calling this function. The exception
+  ///     is an address in a non-default address space, which is passed
+  ///     through unchanged.
   ///
   /// \param[in] size
   ///     The number of bytes to read.
@@ -3039,7 +3082,8 @@ protected:
   ///     An error that indicates the success or failure of this
   ///     operation. If error indicates success (error.Success()),
   ///     then the value returned can be trusted, otherwise zero
-  ///     will be returned.
+  ///     will be returned. ReadMemory clears \a error before calling this
+  ///     function.
   ///
   /// \return
   ///     The number of bytes that were actually read into \a buf.
@@ -3184,6 +3228,29 @@ protected:
   }
 
   void ForceNextEventDelivery() { m_force_next_event_delivery = true; }
+
+  /// Construct a key for headerbyte files in the DataFileCache.
+  ///
+  /// \param[in] file_spec
+  ///     The base filename is included in the key for ease of
+  ///     understanding what files generated headerbyte files in
+  ///     the DataFileCache.
+  ///
+  /// \param[in] uuid
+  ///     The UUID of the binary, caller must check that uuid.IsValid()
+  ///     so the headerbytes key is unique to this build of this file.
+  ///
+  /// \param[in] header_addr
+  ///     The starting load address of the binary.  On a target using a
+  ///     system shared cache, the key includes the shared cache UUID for
+  ///     binaries inside the shared cache region.
+  ///
+  /// \return
+  ///     The DataFileCache filename to use, or std::nullopt if a unique
+  ///     key can't be constructed.
+  std::optional<std::string> GetHeaderBytesCacheKey(const FileSpec &file_spec,
+                                                    const UUID &uuid,
+                                                    lldb::addr_t header_addr);
 
   /// Loads any plugins associated with asynchronous structured data and maps
   /// the relevant supported type name to the plugin.
@@ -3561,6 +3628,15 @@ protected:
                         /// with an explicit call to Kill or Detach?
   LanguageRuntimeCollection m_language_runtimes;
   std::recursive_mutex m_language_runtimes_mutex;
+  /// Languages that GetLanguageRuntime found no runtime for. It doesn't search
+  /// for them again until new modules or symbols are loaded.
+  llvm::DenseSet<lldb::LanguageType> m_missing_languages;
+  /// This variable holds the version of the language runtime plugin list that
+  /// m_missing_languages was built against. PluginManager changes the version
+  /// whenever a language runtime plugin is added, removed, enabled or
+  /// disabled. When it no longer matches, GetLanguageRuntime clears
+  /// m_missing_languages.
+  uint32_t m_missing_languages_plugin_generation = 0;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
   std::vector<PreResumeCallbackAndBaton> m_pre_resume_actions;
@@ -3673,6 +3749,16 @@ protected:
 
   void ResumePrivateStateThread();
 
+  /// Publish eStateAttaching for a process whose private state thread is
+  /// already running.
+  ///
+  /// \return The previous public state if eStateAttaching was published,
+  ///     or std::nullopt if the private state thread still has to be started.
+  std::optional<lldb::StateType> PublishAttachingState();
+
+  /// Undo PublishAttachingState after a failed attach request.
+  void UnpublishAttachingState(lldb::StateType previous_state);
+
 private:
   // Starts up the private state thread that will watch for events from the
   // debugee.
@@ -3748,6 +3834,12 @@ protected:
 private:
   Status DestroyImpl(bool force_kill);
 
+  /// Clears the list of languages that GetLanguageRuntime found no runtime for,
+  /// so that the next call for each of them searches again. ModulesDidLoad,
+  /// SymbolsDidLoad and LoadCore call this, because loaded modules and symbols
+  /// can bring a language runtime.
+  void ClearMissingLanguageRuntimes();
+
 #ifndef NDEBUG
   /// Re-read \a size bytes at \a addr and assert they match the cache.
   void VerifyMemoryRead(lldb::addr_t addr, const void *cache_buf,
@@ -3776,6 +3868,13 @@ private:
                        lldb::EventSP &event_sp);
 
   lldb::EventSP CreateEventFromProcessState(uint32_t event_type);
+
+  /// Load the header bytes of an in-memory binary from the DataFileCache
+  /// 'headerbytes' file into the memory cache.  Returns false if there is
+  /// no usable cache entry; a too-small entry is removed.
+  bool LoadHeaderBytesFromCache(lldb_private::DataFileCache &cache,
+                                llvm::StringRef cache_key,
+                                lldb::addr_t header_addr, size_t size_to_read);
 
   Process(const Process &) = delete;
   const Process &operator=(const Process &) = delete;

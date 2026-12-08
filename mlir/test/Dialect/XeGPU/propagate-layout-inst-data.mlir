@@ -759,6 +759,147 @@ func.func @f32_reduction_from_load_nd(%arg0: memref<16x16xf32>, %arg1: memref<25
 }
 
 // -----
+// The consumer slices exactly the reduction dim, so its parent is reused and
+// lends its blocking on dim 0: inst_data = [8, 16], not the [1, 16] lane
+// footprint.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_keeps_consumer_blocking(
+// CHECK: %[[LOAD:.*]] = xegpu.load_nd %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+// CHECK: %[[RED:.*]] = vector.multi_reduction <add>, %[[LOAD]], %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>, dims = [1]>} [1] : vector<16x64xf32> to vector<16xf32>
+// CHECK: %[[CAST:.*]] = vector.shape_cast %[[RED]] {layout_result_0 = #xegpu.layout<inst_data = [8, 1], lane_layout = [1, 16], lane_data = [1, 1]>} : vector<16xf32> to vector<16x1xf32>
+// CHECK: %[[BCAST:.*]] = vector.broadcast %[[CAST]] {layout_result_0 = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>} : vector<16x1xf32> to vector<16x64xf32>
+// CHECK: arith.divf %[[LOAD]], %[[BCAST]] {layout_result_0 = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>} : vector<16x64xf32>
+func.func @reduction_keeps_consumer_blocking(%arg0: memref<16x64xf32>, %arg1: memref<16x64xf32>) {
+  %cst = arith.constant dense<0.000000e+00> : vector<16xf32>
+  %t = xegpu.create_nd_tdesc %arg0 : memref<16x64xf32> -> !xegpu.tensor_desc<16x64xf32>
+  %v = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<16x64xf32> -> vector<16x64xf32>
+  %0 = vector.multi_reduction <add>, %v, %cst [1] : vector<16x64xf32> to vector<16xf32>
+  %1 = vector.shape_cast %0 : vector<16xf32> to vector<16x1xf32>
+  %2 = vector.broadcast %1 : vector<16x1xf32> to vector<16x64xf32>
+  %3 = arith.divf %v, %2 : vector<16x64xf32>
+  %o = xegpu.create_nd_tdesc %arg1 : memref<16x64xf32> -> !xegpu.tensor_desc<16x64xf32>
+  xegpu.store_nd %3, %o[0, 0] : vector<16x64xf32>, !xegpu.tensor_desc<16x64xf32>
+  return
+}
+}
+
+// -----
+// Same reuse, but the reduction dim holds only 4 elements while the parent
+// spreads all 16 lanes along it -- it sized that dim against the unit dim the
+// consumer sliced away, not against the source. The reused lane_layout is
+// capped to what the dim has to give, [1, 4], so the source stays
+// distributable; dim 0 still takes the parent's blocking of 8.
+// Use a constant source so its propagated layout is visible in the output.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_narrow_dim_clamps_parent_lanes(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [8, 4], lane_layout = [1, 4], lane_data = [1, 1]>} dense<1.000000e+00> : vector<16x4xf32>
+// CHECK: %[[RED:.*]] = vector.multi_reduction <add>, %[[SRC]], %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [8, 4], lane_layout = [1, 4], lane_data = [1, 1]>, dims = [1]>} [1] : vector<16x4xf32> to vector<16xf32>
+// CHECK: %[[CAST:.*]] = vector.shape_cast %[[RED]] {layout_result_0 = #xegpu.layout<inst_data = [8, 1], lane_layout = [1, 16], lane_data = [1, 1]>} : vector<16xf32> to vector<16x1xf32>
+// CHECK: vector.broadcast %[[CAST]] {layout_result_0 = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>} : vector<16x1xf32> to vector<16x64xf32>
+func.func @reduction_narrow_dim_clamps_parent_lanes(%arg0: memref<16x64xf32>) {
+  %src = arith.constant dense<1.000000e+00> : vector<16x4xf32>
+  %cst = arith.constant dense<0.000000e+00> : vector<16xf32>
+  %0 = vector.multi_reduction <add>, %src, %cst [1] : vector<16x4xf32> to vector<16xf32>
+  %1 = vector.shape_cast %0 : vector<16xf32> to vector<16x1xf32>
+  %2 = vector.broadcast %1 : vector<16x1xf32> to vector<16x64xf32>
+  %o = xegpu.create_nd_tdesc %arg0 : memref<16x64xf32> -> !xegpu.tensor_desc<16x64xf32>
+  xegpu.store_nd %2, %o[0, 0] : vector<16x64xf32>, !xegpu.tensor_desc<16x64xf32>
+  return
+}
+}
+
+// -----
+// A reused parent is only capped to the source extent: the 16 parent lanes on
+// dim 1 are capped to its 8 elements, giving lane_layout = [1, 8].
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reused_parent_capped_lanes(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [8, 8], lane_layout = [1, 8], lane_data = [1, 1]>} dense<1.000000e+00> : vector<16x8xf32>
+// CHECK: vector.multi_reduction <add>, %[[SRC]], %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [8, 8], lane_layout = [1, 8], lane_data = [1, 1]>, dims = [1]>} [1] : vector<16x8xf32> to vector<16xf32>
+func.func @reduction_reused_parent_capped_lanes(%arg0: memref<16x64xf32>) {
+  %src = arith.constant dense<1.000000e+00> : vector<16x8xf32>
+  %cst = arith.constant dense<0.000000e+00> : vector<16xf32>
+  %0 = vector.multi_reduction <add>, %src, %cst [1] : vector<16x8xf32> to vector<16xf32>
+  %1 = vector.shape_cast %0 : vector<16xf32> to vector<16x1xf32>
+  %2 = vector.broadcast %1 : vector<16x1xf32> to vector<16x64xf32>
+  %o = xegpu.create_nd_tdesc %arg0 : memref<16x64xf32> -> !xegpu.tensor_desc<16x64xf32>
+  xegpu.store_nd %2, %o[0, 0] : vector<16x64xf32>, !xegpu.tensor_desc<16x64xf32>
+  return
+}
+}
+
+// -----
+// The reused parent packs lane_data = 2 on dim 1, so its 16 lanes there are
+// capped to 4 / 2 = 2.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reused_parent_capped_by_lane_data(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [8, 4], lane_layout = [1, 2], lane_data = [1, 2]>} dense<1.000000e+00> : vector<16x4xf16>
+// CHECK: vector.multi_reduction <add>, %[[SRC]], %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [8, 4], lane_layout = [1, 2], lane_data = [1, 2]>, dims = [1]>} [1] : vector<16x4xf16> to vector<16xf16>
+func.func @reduction_reused_parent_capped_by_lane_data(%arg0: memref<16xf16>) {
+  %src = arith.constant dense<1.000000e+00> : vector<16x4xf16>
+  %cst = arith.constant dense<0.000000e+00> : vector<16xf16>
+  %0 = vector.multi_reduction <add>, %src, %cst [1] : vector<16x4xf16> to vector<16xf16>
+  %1 = xegpu.convert_layout %0 <{input_layout = #xegpu.slice<#xegpu.layout<inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>, dims = [1]>, target_layout = #xegpu.slice<#xegpu.layout<inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>, dims = [1]>}> : vector<16xf16>
+  %c0 = arith.constant 0 : index
+  vector.store %1, %arg0[%c0] : memref<16xf16>, vector<16xf16>
+  return
+}
+}
+
+// -----
+// Lanes freed by capping a reused parent are not redistributed: dim 0 of the
+// parent's [4, 1, 4] is capped to 2, giving [2, 1, 4].
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reused_parent_no_spare_lanes(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [2, 1, 4], lane_layout = [2, 1, 4], lane_data = [1, 1, 1]>} dense<1.000000e+00> : vector<2x16x64xf32>
+// CHECK: vector.multi_reduction <add>, %[[SRC]], %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [2, 1, 4], lane_layout = [2, 1, 4], lane_data = [1, 1, 1]>, dims = [0, 2]>} [0, 2] : vector<2x16x64xf32> to vector<16xf32>
+func.func @reduction_reused_parent_no_spare_lanes(%arg0: memref<16xf32>) {
+  %src = arith.constant dense<1.000000e+00> : vector<2x16x64xf32>
+  %cst = arith.constant dense<0.000000e+00> : vector<16xf32>
+  %0 = vector.multi_reduction <add>, %src, %cst [0, 2] : vector<2x16x64xf32> to vector<16xf32>
+  %1 = xegpu.convert_layout %0 <{input_layout = #xegpu.slice<#xegpu.layout<inst_data = [4, 1, 4], lane_layout = [4, 1, 4], lane_data = [1, 1, 1]>, dims = [0, 2]>, target_layout = #xegpu.slice<#xegpu.layout<inst_data = [4, 1, 4], lane_layout = [4, 1, 4], lane_data = [1, 1, 1]>, dims = [0, 2]>}> : vector<16xf32>
+  %c0 = arith.constant 0 : index
+  vector.store %1, %arg0[%c0] : memref<16xf32>, vector<16xf32>
+  return
+}
+}
+
+// -----
+// Slice dims are a set: a consumer slicing dims = [2, 0] matches reduction dims
+// [0, 2], so its parent is reused as is, not with dims 0 and 2 swapped.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reuses_parent_unsorted_slice_dims(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [2, 1, 8], lane_layout = [2, 1, 8], lane_data = [1, 1, 1]>} dense<1.000000e+00> : vector<4x16x64xf32>
+func.func @reduction_reuses_parent_unsorted_slice_dims(%arg0: memref<16xf32>) {
+  %src = arith.constant dense<1.000000e+00> : vector<4x16x64xf32>
+  %cst = arith.constant dense<0.000000e+00> : vector<16xf32>
+  %0 = vector.multi_reduction <add>, %src, %cst [0, 2] : vector<4x16x64xf32> to vector<16xf32>
+  %1 = xegpu.convert_layout %0 <{input_layout = #xegpu.slice<#xegpu.layout<inst_data = [2, 1, 8], lane_layout = [2, 1, 8], lane_data = [1, 1, 1]>, dims = [2, 0]>, target_layout = #xegpu.slice<#xegpu.layout<inst_data = [2, 1, 8], lane_layout = [2, 1, 8], lane_data = [1, 1, 1]>, dims = [2, 0]>}> : vector<16xf32>
+  %c0 = arith.constant 0 : index
+  vector.store %1, %arg0[%c0] : memref<16xf32>, vector<16xf32>
+  return
+}
+}
+
+// -----
+// A non-slice consumer that broadcasts along a unit dim places 16 lanes on it.
+// The copied lanes are capped to that dim's extent of 1, and the freed lanes
+// go to the reduced innermost dim.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_unit_dim_caps_consumer_lanes(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [1, 1, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>} dense<1.000000e+00> : vector<16x1x32xf32>
+// CHECK: vector.multi_reduction <add>, %[[SRC]], %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [1, 1, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>} [2] : vector<16x1x32xf32> to vector<16x1xf32>
+func.func @reduction_unit_dim_caps_consumer_lanes(%arg0: memref<16x64xf32>) {
+  %src = arith.constant dense<1.000000e+00> : vector<16x1x32xf32>
+  %cst = arith.constant dense<0.000000e+00> : vector<16x1xf32>
+  %0 = vector.multi_reduction <add>, %src, %cst [2] : vector<16x1x32xf32> to vector<16x1xf32>
+  %1 = vector.broadcast %0 : vector<16x1xf32> to vector<16x64xf32>
+  %o = xegpu.create_nd_tdesc %arg0 : memref<16x64xf32> -> !xegpu.tensor_desc<16x64xf32>
+  xegpu.store_nd %1, %o[0, 0] : vector<16x64xf32>, !xegpu.tensor_desc<16x64xf32>
+  return
+}
+}
+
+// -----
 gpu.module @test {
 // CHECK-LABEL: func.func @shape_cast_split_fills_strided_inner_dim(
 // CHECK: %[[CAST:.*]] = vector.shape_cast %{{.*}} {layout_result_0 = #xegpu.layout<inst_data = [1, 2, 32], lane_layout = [1, 2, 8], lane_data = [1, 1, 4]>} : vector<16x1024xbf16> to vector<16x32x32xbf16>
@@ -828,4 +969,46 @@ gpu.module @test {
     xegpu.store_nd %4, %1[0, 0] : vector<8x32xi32>, !xegpu.tensor_desc<8x32xi32>
     gpu.return
   }
+}
+
+// -----
+// The broadcast + transpose give the reduction result a layout that slices
+// dim 0, while the reduction removes dim 1. The two slices are the same layout
+// once the parent's dims are swapped, so the reduction reuses it.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reuses_slice_on_other_dim(
+// CHECK: vector.multi_reduction <add>
+// CHECK-SAME: {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [16, 1], lane_layout = [16, 1], lane_data = [1, 1]>, dims = [1]>} [1]
+// CHECK: vector.broadcast {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1], order = [0, 1]>}
+func.func @reduction_reuses_slice_on_other_dim(%src: memref<32x16xf16>, %m: !xegpu.mem_desc<32x16xf16>) {
+  %c0 = arith.constant 0 : index
+  %t = xegpu.create_nd_tdesc %src : memref<32x16xf16> -> !xegpu.tensor_desc<32x16xf16>
+  %x = xegpu.load_nd %t[%c0, %c0] : !xegpu.tensor_desc<32x16xf16> -> vector<32x16xf16>
+  %init = arith.constant dense<0.0> : vector<32xf16>
+  %r = vector.multi_reduction <add>, %x, %init [1] : vector<32x16xf16> to vector<32xf16>
+  %b = vector.broadcast %r : vector<32xf16> to vector<16x32xf16>
+  %bt = vector.transpose %b, [1, 0] : vector<16x32xf16> to vector<32x16xf16>
+  xegpu.store_matrix %bt, %m[0, 0] <{layout = #xegpu.layout<inst_data = [16, 1], lane_layout = [16, 1], lane_data = [1, 1]>}> : vector<32x16xf16>, !xegpu.mem_desc<32x16xf16>
+  return
+}
+}
+
+// -----
+// Do not inherit a larger inst_data[i] from the consumer when non-reduced
+// dimension i is outside the two innermost dimensions. The lane distribution
+// requires all dimensions outside the two innermost to have a unit extent.
+// Dim 0 keeps inst_data 1 instead of the consumer's 2, while dim 1 takes the
+// consumer's 8.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reused_parent_unit_leading_inst_data(
+// CHECK: vector.multi_reduction <add>, %{{.*}}, %{{.*}} {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [1, 8, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>} [2] : vector<4x8x32xf32> to vector<4x8xf32>
+func.func @reduction_reused_parent_unit_leading_inst_data(%arg0: memref<4x8xf32>) {
+  %src = arith.constant dense<1.000000e+00> : vector<4x8x32xf32>
+  %cst = arith.constant dense<0.000000e+00> : vector<4x8xf32>
+  %0 = vector.multi_reduction <add>, %src, %cst [2] : vector<4x8x32xf32> to vector<4x8xf32>
+  %1 = xegpu.convert_layout %0 <{input_layout = #xegpu.slice<#xegpu.layout<inst_data = [2, 8, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>, target_layout = #xegpu.slice<#xegpu.layout<inst_data = [2, 8, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>}> : vector<4x8xf32>
+  %c0 = arith.constant 0 : index
+  vector.store %1, %arg0[%c0, %c0] : memref<4x8xf32>, vector<4x8xf32>
+  return
+}
 }

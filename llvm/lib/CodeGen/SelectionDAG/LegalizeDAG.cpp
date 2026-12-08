@@ -267,6 +267,28 @@ public:
 
 } // end anonymous namespace
 
+[[maybe_unused]] static bool hasAtomicLibcallLowering(unsigned Opc) {
+  switch (Opc) {
+  case ISD::ATOMIC_FENCE:
+  case ISD::ATOMIC_SWAP:
+  case ISD::ATOMIC_CMP_SWAP:
+  case ISD::ATOMIC_LOAD_ADD:
+  case ISD::ATOMIC_LOAD_SUB:
+  case ISD::ATOMIC_LOAD_AND:
+  case ISD::ATOMIC_LOAD_CLR:
+  case ISD::ATOMIC_LOAD_OR:
+  case ISD::ATOMIC_LOAD_XOR:
+  case ISD::ATOMIC_LOAD_NAND:
+  case ISD::ATOMIC_LOAD_MIN:
+  case ISD::ATOMIC_LOAD_MAX:
+  case ISD::ATOMIC_LOAD_UMIN:
+  case ISD::ATOMIC_LOAD_UMAX:
+    return true;
+  default:
+    return false;
+  }
+}
+
 // Helper function that generates an MMO that considers the alignment of the
 // stack, and the size of the stack object
 static MachineMemOperand *getStackAlignedMMO(SDValue StackPtr,
@@ -895,25 +917,50 @@ void SelectionDAGLegalize::LegalizeLoadOps(SDNode *Node) {
                            ISD::EXTLOAD, false)) {
         // If the source type is not legal, see if there is a legal extload to
         // an intermediate type that we can then extend further.
-        EVT LoadVT =
-            TLI.getRegisterType(*DAG.getContext(), SrcVT.getSimpleVT());
-        if ((LoadVT.isFloatingPoint() == SrcVT.isFloatingPoint()) &&
-            (TLI.isTypeLegal(SrcVT) || // Same as SrcVT == LoadVT?
-             TLI.isLoadLegal(LoadVT, SrcVT, LD->getAlign(),
-                             LD->getAddressSpace(), ExtType, false))) {
-          // If we are loading a legal type, this is a non-extload followed by a
-          // full extend.
-          ISD::LoadExtType MidExtType =
-              (LoadVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
 
-          SDValue Load = DAG.getExtLoad(MidExtType, dl, LoadVT, Chain, Ptr,
-                                        SrcVT, LD->getMemOperand());
+        // Try loading into IntermediateVT and extending to DestVT.
+        // Returns true and sets Value/Chain on success.
+        auto TryIntermediateLoad = [&](EVT IntermediateVT) -> bool {
+          ISD::LoadExtType IntermediateExtType =
+              (IntermediateVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
+          if (!TLI.isLoadLegal(IntermediateVT, SrcVT, LD->getAlign(),
+                               LD->getAddressSpace(), IntermediateExtType,
+                               false))
+            return false;
+          SDValue Load = DAG.getExtLoad(IntermediateExtType, dl, IntermediateVT,
+                                        Chain, Ptr, SrcVT, LD->getMemOperand());
           unsigned ExtendOp =
               ISD::getExtForLoadExtType(SrcVT.isFloatingPoint(), ExtType);
-          Value = DAG.getNode(ExtendOp, dl, Node->getValueType(0), Load);
+          Value = DAG.getNode(ExtendOp, dl, DestVT, Load);
           Chain = Load.getValue(1);
-          break;
+          return true;
+        };
+
+        // For scalar integer loads, try intermediate integer types.
+        if (SrcVT.isInteger() && !SrcVT.isVector()) {
+          unsigned SrcBits = SrcVT.getSizeInBits();
+          unsigned DestBits = DestVT.getSizeInBits();
+
+          // Try larger integer types in descending order (prefer larger
+          // intermediates to minimize the number of extensions).
+          for (MVT IntVT : reverse(MVT::integer_valuetypes())) {
+            unsigned IntBits = IntVT.getSizeInBits();
+            // Try types between source and destination size.
+            if (IntBits < SrcBits || IntBits >= DestBits)
+              continue;
+            if (TryIntermediateLoad(IntVT))
+              break;
+          }
+
+          if (Value.getNode())
+            break;
         }
+
+        EVT LoadVT =
+            TLI.getRegisterType(*DAG.getContext(), SrcVT.getSimpleVT());
+        if (LoadVT.isFloatingPoint() == SrcVT.isFloatingPoint() &&
+            TryIntermediateLoad(LoadVT))
+          break;
 
         // Handle the special case of fp16 extloads. EXTLOAD doesn't have the
         // normal undefined upper bits behavior to allow using an in-reg extend
@@ -1062,6 +1109,22 @@ void SelectionDAGLegalize::LegalizeOp(SDNode *Node) {
   case ISD::ATOMIC_STORE:
     Action = TLI.getOperationAction(Node->getOpcode(),
                                     Node->getOperand(1).getValueType());
+    break;
+  case ISD::ATOMIC_SWAP:
+  case ISD::ATOMIC_LOAD_ADD:
+  case ISD::ATOMIC_LOAD_SUB:
+  case ISD::ATOMIC_LOAD_AND:
+  case ISD::ATOMIC_LOAD_CLR:
+  case ISD::ATOMIC_LOAD_OR:
+  case ISD::ATOMIC_LOAD_XOR:
+  case ISD::ATOMIC_LOAD_NAND:
+  case ISD::ATOMIC_LOAD_MIN:
+  case ISD::ATOMIC_LOAD_MAX:
+  case ISD::ATOMIC_LOAD_UMIN:
+  case ISD::ATOMIC_LOAD_UMAX:
+  case ISD::ATOMIC_CMP_SWAP:
+    Action = TLI.getOperationAction(Node->getOpcode(),
+                                    cast<AtomicSDNode>(Node)->getMemoryVT());
     break;
   case ISD::SELECT_CC:
   case ISD::STRICT_FSETCC:
@@ -1386,6 +1449,9 @@ void SelectionDAGLegalize::LegalizeOp(SDNode *Node) {
     case TargetLowering::Expand:
       if (ExpandNode(Node))
         return;
+      assert((Action != TargetLowering::Expand ||
+              !hasAtomicLibcallLowering(Node->getOpcode())) &&
+             "atomic operations lowered to calls must use LibCall");
       [[fallthrough]];
     case TargetLowering::LibCall:
       ConvertNodeToLibcall(Node);
@@ -1510,6 +1576,7 @@ SDValue SelectionDAGLegalize::ExpandInsertToVectorThroughStack(SDValue Op) {
   // Store the value to a temporary stack slot, then LOAD the returned part.
   EVT VecVT = Vec.getValueType();
   EVT PartVT = Part.getValueType();
+  bool IsInsertSubvector = Op.getOpcode() == ISD::INSERT_SUBVECTOR;
   SDValue StackPtr = DAG.CreateStackTemporary(VecVT);
   int FI = cast<FrameIndexSDNode>(StackPtr.getNode())->getIndex();
   MachinePointerInfo PtrInfo =
@@ -1524,11 +1591,14 @@ SDValue SelectionDAGLegalize::ExpandInsertToVectorThroughStack(SDValue Op) {
   // Freeze the index so we don't poison the clamping code we're about to emit.
   Idx = DAG.getFreeze(Idx);
 
-  Type *PartTy = PartVT.getTypeForEVT(*DAG.getContext());
+  // INSERT_VECTOR_ELT implicitly truncates an over-width scalar, so use the
+  // vector element type as the actual store type.
+  EVT PartMemVT = IsInsertSubvector ? PartVT : VecVT.getVectorElementType();
+  Type *PartTy = PartMemVT.getTypeForEVT(*DAG.getContext());
   Align PartAlignment = DAG.getDataLayout().getPrefTypeAlign(PartTy);
 
   // Then store the inserted part.
-  if (PartVT.isVector()) {
+  if (IsInsertSubvector) {
     SDValue SubStackPtr =
         TLI.getVectorSubVecPointer(DAG, StackPtr, VecVT, PartVT, Idx);
 
@@ -3363,6 +3433,22 @@ bool SelectionDAGLegalize::ExpandNode(SDNode *Node) {
     Results.push_back(Res.getValue(1));
     break;
   }
+  case ISD::ATOMIC_LOAD_AND: {
+    AtomicSDNode *AN = cast<AtomicSDNode>(Node);
+    if (TLI.getOperationAction(ISD::ATOMIC_LOAD_CLR, AN->getMemoryVT()) ==
+        TargetLowering::Expand)
+      break;
+
+    SDLoc DL(Node);
+    EVT VT = Node->getValueType(0);
+    SDValue NewRHS = DAG.getNOT(DL, Node->getOperand(2), VT);
+    SDValue Res = DAG.getAtomic(ISD::ATOMIC_LOAD_CLR, DL, AN->getMemoryVT(),
+                                Node->getOperand(0), Node->getOperand(1),
+                                NewRHS, AN->getMemOperand());
+    Results.push_back(Res);
+    Results.push_back(Res.getValue(1));
+    break;
+  }
   case ISD::ATOMIC_LOAD_FSUB: {
     SDLoc DL(Node);
     EVT VT = Node->getValueType(0);
@@ -4685,19 +4771,9 @@ void SelectionDAGLegalize::ConvertNodeToLibcall(SDNode *Node) {
   case ISD::ATOMIC_FENCE: {
     // If the target didn't lower this, lower it to '__sync_synchronize()' call
     // FIXME: handle "fence singlethread" more efficiently.
-    TargetLowering::ArgListTy Args;
-
-    TargetLowering::CallLoweringInfo CLI(DAG);
-    CLI.setDebugLoc(dl)
-        .setChain(Node->getOperand(0))
-        .setLibCallee(
-            CallingConv::C, Type::getVoidTy(*DAG.getContext()),
-            DAG.getExternalSymbol("__sync_synchronize",
-                                  TLI.getPointerTy(DAG.getDataLayout())),
-            std::move(Args));
-
-    std::pair<SDValue, SDValue> CallResult = TLI.LowerCallTo(CLI);
-
+    std::pair<SDValue, SDValue> CallResult =
+        TLI.makeLibCall(DAG, RTLIB::SYNC_SYNCHRONIZE, MVT::isVoid, {},
+                        CallOptions, dl, Node->getOperand(0));
     Results.push_back(CallResult.second);
     break;
   }
@@ -4719,25 +4795,21 @@ void SelectionDAGLegalize::ConvertNodeToLibcall(SDNode *Node) {
   case ISD::ATOMIC_CMP_SWAP: {
     MVT VT = cast<AtomicSDNode>(Node)->getMemoryVT().getSimpleVT();
     AtomicOrdering Order = cast<AtomicSDNode>(Node)->getMergedOrdering();
-    RTLIB::Libcall LC = RTLIB::getOUTLINE_ATOMIC(Opc, Order, VT);
+    RTLIB::AtomicLibcall LC =
+        RTLIB::selectAtomicLibcall(DAG.getLibcalls(), Opc, Order, VT);
     EVT RetVT = Node->getValueType(0);
     SmallVector<SDValue, 4> Ops;
-    if (DAG.getLibcalls().getLibcallImpl(LC) != RTLIB::Unsupported) {
+    if (LC.IsOutline) {
       // If outline atomic available, prepare its arguments and expand.
       Ops.append(Node->op_begin() + 2, Node->op_end());
       Ops.push_back(Node->getOperand(1));
-
     } else {
-      LC = RTLIB::getSYNC(Opc, VT);
-      assert(LC != RTLIB::UNKNOWN_LIBCALL &&
-             "Unexpected atomic op or value type!");
       // Arguments for expansion to sync libcall
       Ops.append(Node->op_begin() + 1, Node->op_end());
     }
-    std::pair<SDValue, SDValue> Tmp = TLI.makeLibCall(DAG, LC, RetVT,
-                                                      Ops, CallOptions,
-                                                      SDLoc(Node),
-                                                      Node->getOperand(0));
+    std::pair<SDValue, SDValue> Tmp =
+        TLI.makeLibCall(DAG, LC.Impl, RetVT, Ops, CallOptions, SDLoc(Node),
+                        Node->getOperand(0));
     Results.push_back(Tmp.first);
     Results.push_back(Tmp.second);
     break;
@@ -5381,7 +5453,9 @@ void SelectionDAGLegalize::PromoteNode(SDNode *Node) {
       Node->getOpcode() == ISD::INSERT_VECTOR_ELT ||
       Node->getOpcode() == ISD::VECREDUCE_FMAX ||
       Node->getOpcode() == ISD::VECREDUCE_FMIN ||
+      Node->getOpcode() == ISD::LROUND || Node->getOpcode() == ISD::LLROUND ||
       Node->getOpcode() == ISD::VECREDUCE_FMAXIMUM ||
+      Node->getOpcode() == ISD::LRINT || Node->getOpcode() == ISD::LLRINT ||
       Node->getOpcode() == ISD::VECREDUCE_FMINIMUM ||
       Node->getOpcode() == ISD::VECREDUCE_FMAXIMUMNUM ||
       Node->getOpcode() == ISD::VECREDUCE_FMINIMUMNUM) {
