@@ -129,6 +129,13 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       !cheapToScalarize(PHIUser, EI.getIndexOperand()))
     return nullptr;
 
+  // An incoming value defined by the terminator (invoke, callbr) of its
+  // incoming block is not available anywhere in that block, so there is no
+  // place to extract from it.
+  for (unsigned I = 0, E = PN->getNumIncomingValues(); I != E; ++I)
+    if (PN->getIncomingValue(I) == PN->getIncomingBlock(I)->getTerminator())
+      return nullptr;
+
   // Create a scalar PHI node that will replace the vector PHI node
   // just before the current PHI node.
   PHINode *scalarPHI = cast<PHINode>(InsertNewInstWith(
@@ -172,7 +179,7 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       // Insert the new instruction into the predecessor basic block.
       Instruction *pos = dyn_cast<Instruction>(PHIInVal);
       BasicBlock::iterator InsertPos;
-      if (pos && !isa<PHINode>(pos)) {
+      if (pos && !isa<PHINode>(pos) && !pos->isTerminator()) {
         InsertPos = ++pos->getIterator();
       } else {
         InsertPos = inBB->getFirstInsertionPt();
