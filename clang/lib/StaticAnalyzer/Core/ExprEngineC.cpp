@@ -570,36 +570,36 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
   ProgramStateRef State = Pred->getState();
   const StackFrame *SF = Pred->getStackFrame();
 
-  // Decls without InitExpr are not initialized explicitly.
-  if (const Expr *InitEx = VD->getInit()) {
+  const Expr *InitEx = VD->getInit();
+  if (!InitEx) {
+    // Decls without InitExpr are not initialized explicitly.
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
+  }
 
-    SVal InitVal = State->getSVal(InitEx, SF);
+  SVal InitVal = State->getSVal(InitEx, SF);
 
-    assert(DS->isSingleDecl());
-    if (getObjectUnderConstruction(State, DS, SF)) {
-      State = finishObjectConstruction(State, DS, SF);
-      // We constructed the object directly in the variable.
-      // No need to bind anything.
-      Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
-    } else {
-      // Recover some path-sensitivity if a scalar value evaluated to
-      // UnknownVal.
-      if (InitVal.isUnknown()) {
-        QualType Ty = InitEx->getType();
-        if (InitEx->isGLValue()) {
-          Ty = getContext().getPointerType(Ty);
-        }
-
-        InitVal = svalBuilder.conjureSymbolVal(
-            /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-            getNumVisitedCurrent());
+  assert(DS->isSingleDecl());
+  if (getObjectUnderConstruction(State, DS, SF)) {
+    State = finishObjectConstruction(State, DS, SF);
+    // We constructed the object directly in the variable.
+    // No need to bind anything.
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+  } else {
+    // Recover some path-sensitivity if a scalar value evaluated to
+    // UnknownVal.
+    if (InitVal.isUnknown()) {
+      QualType Ty = InitEx->getType();
+      if (InitEx->isGLValue()) {
+        Ty = getContext().getPointerType(Ty);
       }
 
-      evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
+      InitVal = svalBuilder.conjureSymbolVal(
+          /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
+          getNumVisitedCurrent());
     }
-  }
-  else {
-    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+
+    evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
   }
 }
 
