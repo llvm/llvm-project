@@ -408,6 +408,8 @@ void CSKYInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
 
   if (CSKY::GPRRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::ST32W; // Optimize for 16bit
+  } else if (CSKY::GPRPairRegClass.hasSubClassEq(RC)) {
+    Opcode = CSKY::ST32D;
   } else if (CSKY::CARRYRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::SPILL_CARRY;
     CFI->setSpillsCR();
@@ -452,6 +454,8 @@ void CSKYInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
 
   if (CSKY::GPRRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::LD32W;
+  } else if (CSKY::GPRPairRegClass.hasSubClassEq(RC)) {
+    Opcode = CSKY::LD32D;
   } else if (CSKY::CARRYRegClass.hasSubClassEq(RC)) {
     Opcode = CSKY::RESTORE_CARRY;
     CFI->setSpillsCR();

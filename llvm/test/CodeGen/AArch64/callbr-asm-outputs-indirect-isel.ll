@@ -8,9 +8,6 @@
 ; $ opt -S -callbrprepare llvm/test/CodeGen/AArch64/callbr-prepare.ll -o \
 ;   llvm/test/CodeGen/AArch64/callbr-asm-outputs-indirect-isel.ll
 
-; TODO: should we remove test cases that don't use landingpad intrinsic?
-; They're not interesting IMO.
-
 ; Removed is the test case for x86 machine specific physreg constraints.
 
 define i32 @test0() {
@@ -18,59 +15,59 @@ define i32 @test0() {
   ; CHECK: bb.0.entry:
   ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef:GPR32common, def %5, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %5
+  ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef:GPR32common, def %3, imm, %bb.1
   ; CHECK-NEXT:   B %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.entry.indirect_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.5(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %5
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT:   B %bb.5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.direct:
   ; CHECK-NEXT:   successors: %bb.4(0x80000000), %bb.3(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef:GPR32common, def %6, imm, %bb.3
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %6
+  ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef:GPR32common, def %4, imm, %bb.3
   ; CHECK-NEXT:   B %bb.4
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3.direct.indirect_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.5(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gpr32all = COPY %6
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %4
   ; CHECK-NEXT:   B %bb.5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.4.direct2:
-  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gpr32all = COPY $wzr
-  ; CHECK-NEXT:   $w0 = COPY [[COPY4]]
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY $wzr
+  ; CHECK-NEXT:   $w0 = COPY [[COPY2]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.5.indirect:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.1, [[COPY3]], %bb.3
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.1, [[COPY1]], %bb.3
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %out = callbr i32 asm "# $0", "=r,!i"()
           to label %direct [label %entry.indirect_crit_edge]
 
-entry.indirect_crit_edge:                         ; preds = %entry
+entry.indirect_crit_edge:
   %0 = call i32 @llvm.callbr.landingpad.i32(i32 %out)
   br label %indirect
 
-direct:                                           ; preds = %entry
+direct:
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %out)
   %out2 = callbr i32 asm "# $0", "=r,!i"()
           to label %direct2 [label %direct.indirect_crit_edge]
 
-direct.indirect_crit_edge:                        ; preds = %direct
-  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %out2)
+direct.indirect_crit_edge:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %out2)
   br label %indirect
 
-direct2:                                          ; preds = %direct
+direct2:
+  %3 = call i32 @llvm.callbr.landingpad.i32(i32 %out2)
   ret i32 0
 
-indirect:                                         ; preds = %direct.indirect_crit_edge, %entry.indirect_crit_edge
-  %out3 = phi i32 [ %0, %entry.indirect_crit_edge ], [ %1, %direct.indirect_crit_edge ]
+indirect:
+  %out3 = phi i32 [ %0, %entry.indirect_crit_edge ], [ %2, %direct.indirect_crit_edge ]
   ret i32 %out3
 }
 
@@ -95,10 +92,10 @@ entry:
   callbr void asm "", "!i"()
           to label %x [label %y]
 
-x:                                                ; preds = %entry
+x:
   ret i32 42
 
-y:                                                ; preds = %entry
+y:
   ret i32 0
 }
 
@@ -107,8 +104,7 @@ define i32 @dont_split1() {
   ; CHECK: bb.0.entry:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %1, imm, %bb.2
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %1
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %0, imm, %bb.2
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.x:
@@ -117,18 +113,19 @@ define i32 @dont_split1() {
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.y (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   $w0 = COPY %1
+  ; CHECK-NEXT:   $w0 = COPY %0
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %0 = callbr i32 asm "", "=r,!i"()
           to label %x [label %y]
 
-x:                                                ; preds = %entry
+x:
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   ret i32 42
 
-y:                                                ; preds = %entry
-  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
-  ret i32 %1
+y:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  ret i32 %2
 }
 
 define i32 @dont_split2() {
@@ -155,10 +152,10 @@ entry:
   callbr void asm "", "!i"()
           to label %x [label %y]
 
-x:                                                ; preds = %entry
+x:
   br label %y
 
-y:                                                ; preds = %x, %entry
+y:
   %0 = phi i32 [ 0, %x ], [ 42, %entry ]
   ret i32 %0
 }
@@ -182,10 +179,10 @@ entry:
   %0 = callbr i32 asm "", "=r,!i"()
           to label %x [label %v]
 
-x:                                                ; preds = %entry
+x:
   br label %v
 
-v:                                                ; preds = %x, %entry
+v:
   ret i32 42
 }
 
@@ -194,145 +191,165 @@ define i32 @split_me0() {
   ; CHECK: bb.0.entry:
   ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %2, imm, %bb.1
   ; CHECK-NEXT:   B %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.entry.y_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %3
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %2
   ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.x:
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOVi32imm:%[0-9]+]]:gpr32 = MOVi32imm 42
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY [[MOVi32imm]]
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY [[MOVi32imm]]
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3.y:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.1, [[COPY2]], %bb.2
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.1, [[COPY1]], %bb.2
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %0 = callbr i32 asm "", "=r,!i"()
           to label %x [label %entry.y_crit_edge]
 
-entry.y_crit_edge:                                ; preds = %entry
+entry.y_crit_edge:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %y
 
-x:                                                ; preds = %entry
+x:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %y
 
-y:                                                ; preds = %entry.y_crit_edge, %x
-  %2 = phi i32 [ %1, %entry.y_crit_edge ], [ 42, %x ]
-  ret i32 %2
+y:
+  %3 = phi i32 [ %1, %entry.y_crit_edge ], [ 42, %x ]
+  ret i32 %3
 }
 
 define i32 @split_me1(i1 %z) {
   ; CHECK-LABEL: name: split_me1
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.4(0x40000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.5(0x40000000)
   ; CHECK-NEXT:   liveins: $w0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32 = COPY $w0
   ; CHECK-NEXT:   [[DEF:%[0-9]+]]:gpr32all = IMPLICIT_DEF
-  ; CHECK-NEXT:   TBZW [[COPY]], 0, %bb.4
+  ; CHECK-NEXT:   TBZW [[COPY]], 0, %bb.5
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.w:
-  ; CHECK-NEXT:   successors: %bb.3(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.4(0x80000000), %bb.3(0x00000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %5, imm, %bb.2, imm, %bb.2
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %5
-  ; CHECK-NEXT:   B %bb.3
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.w.v_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.4(0x80000000)
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %5
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %5, imm, %bb.3, imm, %bb.2
   ; CHECK-NEXT:   B %bb.4
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.3.x:
+  ; CHECK-NEXT: bb.2.w.v_crit_edge1 (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.5(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %5
+  ; CHECK-NEXT:   B %bb.5
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3.w.v_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.5(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %5
+  ; CHECK-NEXT:   B %bb.5
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.4.x:
   ; CHECK-NEXT:   [[MOVi32imm:%[0-9]+]]:gpr32 = MOVi32imm 42
   ; CHECK-NEXT:   $w0 = COPY [[MOVi32imm]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.4.v:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[DEF]], %bb.0, [[COPY2]], %bb.2
+  ; CHECK-NEXT: bb.5.v:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[DEF]], %bb.0, [[COPY1]], %bb.2, [[COPY2]], %bb.3
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   br i1 %z, label %w, label %v
 
-w:                                                ; preds = %entry
+w:
   %0 = callbr i32 asm "", "=r,!i,!i"()
-          to label %x [label %w.v_crit_edge, label %w.v_crit_edge]
+          to label %x [label %w.v_crit_edge, label %w.v_crit_edge1]
 
-w.v_crit_edge:                                    ; preds = %w, %w
+w.v_crit_edge1:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %v
 
-x:                                                ; preds = %w
+w.v_crit_edge:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  br label %v
+
+x:
+  %3 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   ret i32 42
 
-v:                                                ; preds = %w.v_crit_edge, %entry
-  %2 = phi i32 [ %1, %w.v_crit_edge ], [ undef, %entry ]
-  ret i32 %2
+v:
+  %4 = phi i32 [ %2, %w.v_crit_edge ], [ %1, %w.v_crit_edge1 ], [ undef, %entry ]
+  ret i32 %4
 }
 
 define i32 @split_me2(i1 %z) {
   ; CHECK-LABEL: name: split_me2
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.4(0x40000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.5(0x40000000)
   ; CHECK-NEXT:   liveins: $w0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32 = COPY $w0
   ; CHECK-NEXT:   [[MOVi32imm:%[0-9]+]]:gpr32 = MOVi32imm 42
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY [[MOVi32imm]]
-  ; CHECK-NEXT:   TBZW [[COPY]], 0, %bb.4
+  ; CHECK-NEXT:   TBZW [[COPY]], 0, %bb.5
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.w:
-  ; CHECK-NEXT:   successors: %bb.3(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.4(0x80000000), %bb.3(0x00000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %6, imm, %bb.2, imm, %bb.2
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %6
-  ; CHECK-NEXT:   B %bb.3
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.w.v_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.4(0x80000000)
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gpr32all = COPY %6
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %6, imm, %bb.3, imm, %bb.2
   ; CHECK-NEXT:   B %bb.4
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.3.x:
+  ; CHECK-NEXT: bb.2.w.v_crit_edge1 (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.5(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %6
+  ; CHECK-NEXT:   B %bb.5
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3.w.v_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.5(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gpr32all = COPY %6
+  ; CHECK-NEXT:   B %bb.5
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.4.x:
   ; CHECK-NEXT:   [[MOVi32imm1:%[0-9]+]]:gpr32 = MOVi32imm 42
   ; CHECK-NEXT:   $w0 = COPY [[MOVi32imm1]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.4.v:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.0, [[COPY3]], %bb.2
+  ; CHECK-NEXT: bb.5.v:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.0, [[COPY2]], %bb.2, [[COPY3]], %bb.3
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   br i1 %z, label %w, label %v
 
-w:                                                ; preds = %entry
+w:
   %0 = callbr i32 asm "", "=r,!i,!i"()
-          to label %x [label %w.v_crit_edge, label %w.v_crit_edge]
+          to label %x [label %w.v_crit_edge, label %w.v_crit_edge1]
 
-w.v_crit_edge:                                    ; preds = %w, %w
+w.v_crit_edge1:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %v
 
-x:                                                ; preds = %w
+w.v_crit_edge:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  br label %v
+
+x:
+  %3 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   ret i32 42
 
-v:                                                ; preds = %w.v_crit_edge, %entry
-  %2 = phi i32 [ %1, %w.v_crit_edge ], [ 42, %entry ]
-  ret i32 %2
+v:
+  %4 = phi i32 [ %2, %w.v_crit_edge ], [ 42, %entry ], [ %1, %w.v_crit_edge1 ]
+  ret i32 %4
 }
 
 define i32 @dont_split4() {
@@ -341,12 +358,12 @@ define i32 @dont_split4() {
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.2
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.x:
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.y (label-must-be-emitted, inlineasm-br-indirect-target):
@@ -362,47 +379,57 @@ entry:
   %0 = callbr i32 asm "", "=r,!i"()
           to label %x [label %y]
 
-x:                                                ; preds = %entry
-  br label %out
-
-y:                                                ; preds = %entry
+x:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %out
 
-out:                                              ; preds = %y, %x
-  %2 = phi i32 [ %1, %y ], [ %0, %x ]
-  ret i32 %2
+y:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  br label %out
+
+out:
+  %3 = phi i32 [ %2, %y ], [ %1, %x ]
+  ret i32 %3
 }
 
 define i32 @dont_split5() {
   ; CHECK-LABEL: name: dont_split5
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.1
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.2
+  ; CHECK-NEXT:   B %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.out_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
-  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.y (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.y (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.out:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.0, [[COPY1]], %bb.1
+  ; CHECK-NEXT: bb.3.out:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.2, [[COPY]], %bb.1
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %0 = callbr i32 asm "", "=r,!i"()
-          to label %out [label %y]
+          to label %entry.out_crit_edge [label %y]
 
-y:                                                ; preds = %entry
+entry.out_crit_edge:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %out
 
-out:                                              ; preds = %y, %entry
-  %2 = phi i32 [ %1, %y ], [ %0, %entry ]
-  ret i32 %2
+y:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  br label %out
+
+out:
+  %3 = phi i32 [ %2, %y ], [ %1, %entry.out_crit_edge ]
+  ret i32 %3
 }
 
 define i32 @split_me3() {
@@ -411,36 +438,38 @@ define i32 @split_me3() {
   ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT:   B %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.entry.out_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %3
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.y:
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %3
+  ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3.out:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.1, [[COPY]], %bb.2
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.1, [[COPY1]], %bb.2
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %0 = callbr i32 asm "", "=r,!i"()
           to label %y [label %entry.out_crit_edge]
 
-entry.out_crit_edge:                              ; preds = %entry
+entry.out_crit_edge:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %out
 
-y:                                                ; preds = %entry
+y:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %out
 
-out:                                              ; preds = %entry.out_crit_edge, %y
-  %2 = phi i32 [ %1, %entry.out_crit_edge ], [ %0, %y ]
-  ret i32 %2
+out:
+  %3 = phi i32 [ %1, %entry.out_crit_edge ], [ %2, %y ]
+  ret i32 %3
 }
 
 define i32 @dont_split6(i32 %0) {
@@ -454,98 +483,116 @@ define i32 @dont_split6(i32 %0) {
   ; CHECK-NEXT: bb.1.loop:
   ; CHECK-NEXT:   successors: %bb.3(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.0, %2, %bb.2
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.0, %1, %bb.2
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32common = COPY [[PHI]]
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %4, reguse tiedto:$0, [[COPY1]](tied-def 3), imm, %bb.2
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %4
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, reguse tiedto:$0, [[COPY1]](tied-def 3), imm, %bb.2
   ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.loop.loop_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gpr32all = COPY %4
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3.exit:
-  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gpr32all = COPY $wzr
-  ; CHECK-NEXT:   $w0 = COPY [[COPY4]]
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gpr32all = COPY $wzr
+  ; CHECK-NEXT:   $w0 = COPY [[COPY3]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   br label %loop
 
-loop:                                             ; preds = %loop.loop_crit_edge, %entry
+loop:
   %1 = phi i32 [ %0, %entry ], [ %3, %loop.loop_crit_edge ]
   %2 = callbr i32 asm "", "=r,0,!i"(i32 %1)
           to label %exit [label %loop.loop_crit_edge]
 
-loop.loop_crit_edge:                              ; preds = %loop
+loop.loop_crit_edge:
   %3 = call i32 @llvm.callbr.landingpad.i32(i32 %2)
   br label %loop
 
-exit:                                             ; preds = %loop
+exit:
+  %4 = call i32 @llvm.callbr.landingpad.i32(i32 %2)
   ret i32 0
 }
 
 define i32 @split_me4() {
   ; CHECK-LABEL: name: split_me4
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.1
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.2
+  ; CHECK-NEXT:   B %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.same_crit_edge1:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
-  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.entry.same_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.entry.same_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.same:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.0, [[COPY1]], %bb.1
+  ; CHECK-NEXT: bb.3.same:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.2, [[COPY]], %bb.1
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %0 = callbr i32 asm "", "=r,!i"()
-          to label %same [label %entry.same_crit_edge]
+          to label %entry.same_crit_edge1 [label %entry.same_crit_edge]
 
-entry.same_crit_edge:                             ; preds = %entry
+entry.same_crit_edge1:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %same
 
-same:                                             ; preds = %entry.same_crit_edge, %entry
-  %2 = phi i32 [ %1, %entry.same_crit_edge ], [ %0, %entry ]
-  ret i32 %2
+entry.same_crit_edge:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  br label %same
+
+same:
+  %3 = phi i32 [ %2, %entry.same_crit_edge ], [ %1, %entry.same_crit_edge1 ]
+  ret i32 %3
 }
 
 define i32 @split_me5() {
   ; CHECK-LABEL: name: split_me5
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.1
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GPR32common, def %3, imm, %bb.2
+  ; CHECK-NEXT:   B %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.same_crit_edge1:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32all = COPY %3
-  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.entry.same_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.entry.same_crit_edge (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY %3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.same:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY]], %bb.0, [[COPY1]], %bb.1
+  ; CHECK-NEXT: bb.3.same:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gpr32all = PHI [[COPY1]], %bb.2, [[COPY]], %bb.1
   ; CHECK-NEXT:   $w0 = COPY [[PHI]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
 entry:
   %0 = callbr i32 asm "", "=r,!i"()
-          to label %same [label %entry.same_crit_edge]
+          to label %entry.same_crit_edge1 [label %entry.same_crit_edge]
 
-entry.same_crit_edge:                             ; preds = %entry
+entry.same_crit_edge1:
   %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %same
 
-same:                                             ; preds = %entry.same_crit_edge, %entry
-  %2 = phi i32 [ %1, %entry.same_crit_edge ], [ %0, %entry ]
-  ret i32 %2
+entry.same_crit_edge:
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  br label %same
+
+same:
+  %3 = phi i32 [ %2, %entry.same_crit_edge ], [ %1, %entry.same_crit_edge1 ]
+  ret i32 %3
 }
 
 ; Function Attrs: nounwind
@@ -557,13 +604,16 @@ define i32 @flag_output() {
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef, implicit-def $nzcv, imm, %bb.2
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr32 = COPY $wzr
-  ; CHECK-NEXT:   [[CSINCWr:%[0-9]+]]:gpr32 = CSINCWr [[COPY]], [[COPY]], 1, implicit $nzcv
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32all = COPY [[CSINCWr]]
   ; CHECK-NEXT:   B %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.direct:
-  ; CHECK-NEXT:   $w0 = COPY [[COPY1]]
+  ; CHECK-NEXT:   liveins: $nzcv
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64 = COPY $nzcv
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr32 = COPY $wzr
+  ; CHECK-NEXT:   $nzcv = COPY [[COPY]]
+  ; CHECK-NEXT:   [[CSINCWr:%[0-9]+]]:gpr32 = CSINCWr [[COPY1]], [[COPY1]], 1, implicit $nzcv
+  ; CHECK-NEXT:   $w0 = COPY [[CSINCWr]]
   ; CHECK-NEXT:   RET_ReallyLR implicit $w0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.indirect (label-must-be-emitted, inlineasm-br-indirect-target):
@@ -580,11 +630,12 @@ entry:
           to label %direct [label %indirect]
 
 direct:
-  ret i32 %out
-
-indirect:
   %0 = call i32 @llvm.callbr.landingpad.i32(i32 %out)
   ret i32 %0
+
+indirect:
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %out)
+  ret i32 %1
 }
 
 declare i32 @llvm.callbr.landingpad.i32(i32) #0

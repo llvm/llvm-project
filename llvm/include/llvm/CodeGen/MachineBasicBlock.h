@@ -731,6 +731,14 @@ public:
 
   /// Returns this block's INLINEASM_BR, or nullptr if it has none.
   LLVM_ABI const MachineInstr *getInlineAsmBr() const;
+  MachineInstr *getInlineAsmBr() {
+    return const_cast<MachineInstr *>(
+        static_cast<const MachineBasicBlock *>(this)->getInlineAsmBr());
+  }
+
+  /// Returns true if this block is a successor of an INLINEASM_BR: the asm's
+  /// default destination or one of its indirect targets.
+  LLVM_ABI bool isInlineAsmBrSuccessor() const;
 
   /// Returns true if this is the indirect dest of an INLINEASM_BR.
   bool isInlineAsmBrIndirectTarget() const {

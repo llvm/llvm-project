@@ -21386,6 +21386,25 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
+/// Return true if \p Reg holds a callbr output in one of the callbr's
+/// successors, which read its outputs at their tops: the register that the
+/// INLINEASM_BR in the callbr's block defines, or a copy at the top of the
+/// block of a subregister of one, or of the physical register that carries one
+/// across the edge.
+[[maybe_unused]]
+static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = MRI.getVRegDef(Reg);
+  if (Def && Def->isCopy()) {
+    Register Src = Def->getOperand(1).getReg();
+    if (Src.isPhysical())
+      return Def->getParent()->isLiveIn(Src);
+
+    Def = MRI.getVRegDef(Src);
+  }
+
+  return Def && Def->getOpcode() == TargetOpcode::INLINEASM_BR;
+}
+
 bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
                                                   FunctionLoweringInfo *FLI,
                                                   UniformityInfo *UA) const {
@@ -21403,7 +21422,8 @@ bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
     if (const Value *V = FLI->getValueFromVirtualReg(R->getReg()))
       return UA->isDivergentAtDef(V);
 
-    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N));
+    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N) ||
+           isCallBrOutputRead(Reg, MRI));
     return !TRI->isSGPRReg(MRI, Reg);
   }
   case ISD::LOAD: {

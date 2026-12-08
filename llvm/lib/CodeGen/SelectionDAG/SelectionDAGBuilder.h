@@ -275,9 +275,9 @@ public:
   DenseMap<MachineBasicBlock *, SmallVector<unsigned, 4>> LPadToCallSiteMap;
 
   /// A direct output of a callbr's asm, and the registers that its
-  /// INLINEASM_BR defines it in (see RegsForValue). The indirect targets read
-  /// the output from these registers, since the copies of it after the
-  /// INLINEASM_BR are only on the path to the default target.
+  /// INLINEASM_BR defines it in (see RegsForValue). Every successor reads the
+  /// output from these registers in its 'llvm.callbr.landingpad', since
+  /// nothing may follow the INLINEASM_BR in its block once it's a terminator.
   struct CallBrOutput {
     TargetLowering::AsmOperandInfo OpInfo;
     SmallVector<Register, 4> Regs;

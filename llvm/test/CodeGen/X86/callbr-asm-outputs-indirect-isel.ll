@@ -8,8 +8,7 @@ define i32 @test0() {
   ; CHECK: bb.0 (%ir-block.0):
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %1, imm, %bb.2
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %1
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %0, imm, %bb.2
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.cleanup:
@@ -18,13 +17,15 @@ define i32 @test0() {
   ; CHECK-NEXT:   RET 0, $eax
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   $eax = COPY %1
+  ; CHECK-NEXT:   $eax = COPY %0
   ; CHECK-NEXT:   RET 0, $eax
   %direct = callbr i32 asm "", "=r,!i"()
           to label %cleanup [label %z.split]
 
 cleanup:
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
   ret i32 42
+
 z.split:
   %indirect = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
   ret i32 %indirect
@@ -34,32 +35,40 @@ z.split:
 define i32 @test1() {
   ; CHECK-LABEL: name: test1
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %2, imm, %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.cleanup_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 42
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %4, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %4
-  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY %4
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.cleanup:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[MOV32ri]], %bb.0, [[COPY1]], %bb.1
+  ; CHECK-NEXT: bb.3.cleanup:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[COPY]], %bb.2, [[MOV32ri]], %bb.1
   ; CHECK-NEXT:   $eax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $eax
 entry:
   %direct = callbr i32 asm "", "=r,!i"()
-          to label %cleanup [label %z.split]
+          to label %entry.cleanup_crit_edge [label %z.split]
+
+entry.cleanup_crit_edge:
+  %0 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
+  br label %cleanup
 
 z.split:
   %indirect = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
   br label %cleanup
 
 cleanup:
-  %retval.0 = phi i32 [ %indirect, %z.split ], [ 42, %entry ]
+  %retval.0 = phi i32 [ %indirect, %z.split ], [ 42, %entry.cleanup_crit_edge ]
   ret i32 %retval.0
 }
 
@@ -67,26 +76,33 @@ cleanup:
 define i32 @test2() {
   ; CHECK-LABEL: name: test2
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %2, regdef:GR32_NOREX2, def %3, imm, %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.cleanup_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 42
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %5, regdef:GR32_NOREX2, def %6, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %6
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY %5
-  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY %5
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.cleanup:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[MOV32ri]], %bb.0, [[COPY2]], %bb.1
+  ; CHECK-NEXT: bb.3.cleanup:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[COPY]], %bb.2, [[MOV32ri]], %bb.1
   ; CHECK-NEXT:   $eax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $eax
 entry:
   %direct = callbr { i32, i32 } asm "", "=r,=r,!i"()
-          to label %cleanup [label %z.split]
+          to label %entry.cleanup_crit_edge [label %z.split]
+
+entry.cleanup_crit_edge:
+  %0 = call { i32, i32 } @llvm.callbr.landingpad.sl_i32i32s({ i32, i32 } %direct)
+  br label %cleanup
 
 z.split:
   %indirect = call { i32, i32 } @llvm.callbr.landingpad.sl_i32i32s({ i32, i32 } %direct)
@@ -94,7 +110,7 @@ z.split:
   br label %cleanup
 
 cleanup:
-  %retval.0 = phi i32 [ %asmresult2, %z.split ], [ 42, %entry ]
+  %retval.0 = phi i32 [ %asmresult2, %z.split ], [ 42, %entry.cleanup_crit_edge ]
   ret i32 %retval.0
 }
 
@@ -102,35 +118,42 @@ cleanup:
 define i32 @test3() {
   ; CHECK-LABEL: name: test3
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $ebx, imm, %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.cleanup_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 42
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $ebx, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $ebx
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY]]
-  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT:   liveins: $ebx
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY killed $ebx
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr32 = COPY [[COPY2]]
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY killed $ebx
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY]]
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.cleanup:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[MOV32ri]], %bb.0, [[COPY3]], %bb.1
+  ; CHECK-NEXT: bb.3.cleanup:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[COPY1]], %bb.2, [[MOV32ri]], %bb.1
   ; CHECK-NEXT:   $eax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $eax
 entry:
   %direct = callbr i32 asm "", "={bx},!i"()
-          to label %cleanup [label %z.split]
+          to label %entry.cleanup_crit_edge [label %z.split]
+
+entry.cleanup_crit_edge:
+  %0 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
+  br label %cleanup
 
 z.split:
   %indirect = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
   br label %cleanup
 
 cleanup:
-  %retval.0 = phi i32 [ %indirect, %z.split ], [ 42, %entry ]
+  %retval.0 = phi i32 [ %indirect, %z.split ], [ 42, %entry.cleanup_crit_edge ]
   ret i32 %retval.0
 }
 
@@ -138,30 +161,35 @@ cleanup:
 define i32 @test4() {
   ; CHECK-LABEL: name: test4
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $ebx, regdef, implicit-def $edx, imm, %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.entry.cleanup_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 42
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $ebx, regdef, implicit-def $edx, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $ebx
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $edx
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY [[COPY1]]
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr32 = COPY [[COPY]]
-  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT:   JMP_1 %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT:   liveins: $ebx
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gr32 = COPY killed $ebx
-  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:gr32 = COPY [[COPY4]]
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY killed $ebx
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY]]
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.cleanup:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[MOV32ri]], %bb.0, [[COPY5]], %bb.1
+  ; CHECK-NEXT: bb.3.cleanup:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[COPY1]], %bb.2, [[MOV32ri]], %bb.1
   ; CHECK-NEXT:   $eax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $eax
 entry:
   %direct = callbr { i32, i32 } asm "", "={bx},={dx},!i"()
-          to label %cleanup [label %z.split]
+          to label %entry.cleanup_crit_edge [label %z.split]
+
+entry.cleanup_crit_edge:
+  %0 = call { i32, i32 } @llvm.callbr.landingpad.sl_i32i32s({ i32, i32 } %direct)
+  br label %cleanup
 
 z.split:
   %indirect = call { i32, i32 } @llvm.callbr.landingpad.sl_i32i32s({ i32, i32 } %direct)
@@ -169,7 +197,7 @@ z.split:
   br label %cleanup
 
 cleanup:
-  %retval.0 = phi i32 [ %asmresult2, %z.split ], [ 42, %entry ]
+  %retval.0 = phi i32 [ %asmresult2, %z.split ], [ 42, %entry.cleanup_crit_edge ]
   ret i32 %retval.0
 }
 
@@ -178,26 +206,45 @@ cleanup:
 define i32 @test5() {
   ; CHECK-LABEL: name: test5
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef, implicit-def $ebx, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $ebx
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY]]
-  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT:   JMP_1 %bb.2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.cleanup (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT: bb.1.entry.cleanup_crit_edge1 (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT:   liveins: $ebx
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY killed $ebx
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY]]
+  ; CHECK-NEXT:   JMP_1 %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2.entry.cleanup_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT:   liveins: $ebx
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY killed $ebx
-  ; CHECK-NEXT:   $eax = COPY [[COPY2]]
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr32 = COPY [[COPY2]]
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3.cleanup:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[COPY1]], %bb.1, [[COPY3]], %bb.2
+  ; CHECK-NEXT:   $eax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $eax
 entry:
   %direct = callbr i32 asm "# $0", "={bx},!i"()
-          to label %cleanup [label %cleanup]
+          to label %entry.cleanup_crit_edge [label %entry.cleanup_crit_edge1]
+
+entry.cleanup_crit_edge1:
+  %0 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
+  br label %cleanup
+
+entry.cleanup_crit_edge:
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
+  br label %cleanup
 
 cleanup:
-  %indirect = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
-  ret i32 %indirect
+  %direct2 = phi i32 [ %0, %entry.cleanup_crit_edge1 ], [ %1, %entry.cleanup_crit_edge ]
+  ret i32 %direct2
 }
 
 ; "The Devil's cross" (i.e. two asm goto with conflicting physreg constraints
@@ -205,59 +252,67 @@ cleanup:
 define i64 @test6() {
   ; CHECK-LABEL: name: test6
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.3(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.4(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $rdx, imm, %bb.3
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr64 = COPY $rdx
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr64 = COPY [[COPY]]
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $rdx, imm, %bb.4
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.asm.fallthrough:
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.4(0x00000000)
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.5(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $rbx, imm, %bb.4
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr64 = COPY $rbx
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr64 = COPY [[COPY2]]
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $rbx, imm, %bb.5
   ; CHECK-NEXT:   JMP_1 %bb.2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.foo:
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr64 = PHI %3, %bb.3, [[COPY3]], %bb.1, %4, %bb.4
+  ; CHECK-NEXT: bb.2.asm.fallthrough.foo_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT:   liveins: $rbx
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr64 = COPY killed $rbx
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr64 = COPY [[COPY]]
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3.foo:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr64 = PHI %2, %bb.4, %3, %bb.5, [[COPY1]], %bb.2
   ; CHECK-NEXT:   $rax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $rax
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.3.foo.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.4.foo.split (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT:   liveins: $rdx
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gr64 = COPY killed $rdx
-  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:gr64 = COPY [[COPY4]]
-  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr64 = COPY killed $rdx
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr64 = COPY [[COPY2]]
+  ; CHECK-NEXT:   JMP_1 %bb.3
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.4.foo.split2 (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: bb.5.foo.split2 (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT:   liveins: $rbx
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY6:%[0-9]+]]:gr64 = COPY killed $rbx
-  ; CHECK-NEXT:   [[COPY7:%[0-9]+]]:gr64 = COPY [[COPY6]]
-  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gr64 = COPY killed $rbx
+  ; CHECK-NEXT:   [[COPY5:%[0-9]+]]:gr64 = COPY [[COPY4]]
+  ; CHECK-NEXT:   JMP_1 %bb.3
 entry:
   %0 = callbr i64 asm "", "={dx},!i"()
           to label %asm.fallthrough [label %foo.split]
 
 asm.fallthrough:
-  %1 = callbr i64 asm "", "={bx},!i"()
-          to label %foo [label %foo.split2]
+  %1 = call i64 @llvm.callbr.landingpad.i64(i64 %0)
+  %2 = callbr i64 asm "", "={bx},!i"()
+          to label %asm.fallthrough.foo_crit_edge [label %foo.split2]
+
+asm.fallthrough.foo_crit_edge:
+  %3 = call i64 @llvm.callbr.landingpad.i64(i64 %2)
+  br label %foo
 
 foo:
-  %x.0 = phi i64 [ %3, %foo.split2 ], [ %2, %foo.split ], [ %1, %asm.fallthrough ]
+  %x.0 = phi i64 [ %5, %foo.split2 ], [ %4, %foo.split ], [ %3, %asm.fallthrough.foo_crit_edge ]
   ret i64 %x.0
 
 foo.split:
-  %2 = call i64 @llvm.callbr.landingpad.i64(i64 %0)
+  %4 = call i64 @llvm.callbr.landingpad.i64(i64 %0)
   br label %foo
 
 foo.split2:
-  %3 = call i64 @llvm.callbr.landingpad.i64(i64 %1)
+  %5 = call i64 @llvm.callbr.landingpad.i64(i64 %2)
   br label %foo
 }
 
@@ -273,37 +328,39 @@ define i32 @test7() {
   ; CHECK-NEXT: bb.1.retry:
   ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.3(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[DEF]], %bb.0, %2, %bb.3
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[DEF]], %bb.0, %1, %bb.3
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY [[PHI]]
   ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $edx, reguse tiedto:$0, [[COPY]](tied-def 3), imm, %bb.3
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $edx
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY [[COPY1]]
   ; CHECK-NEXT:   JMP_1 %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.asm.fallthrough:
-  ; CHECK-NEXT:   $eax = COPY [[COPY2]]
+  ; CHECK-NEXT:   liveins: $edx
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY killed $edx
+  ; CHECK-NEXT:   $eax = COPY [[COPY1]]
   ; CHECK-NEXT:   RET 0, $eax
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3.retry.split (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $edx
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr32 = COPY killed $edx
-  ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gr32 = COPY [[COPY3]]
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY killed $edx
+  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr32 = COPY [[COPY2]]
   ; CHECK-NEXT:   JMP_1 %bb.1
 entry:
   br label %retry
 
 retry:
-  %x.0 = phi i32 [ undef, %entry ], [ %1, %retry.split ]
+  %x.0 = phi i32 [ undef, %entry ], [ %2, %retry.split ]
   %0 = callbr i32 asm "", "={dx},0,!i"(i32 %x.0)
           to label %asm.fallthrough [label %retry.split]
 
 asm.fallthrough:
-  ret i32 %0
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  ret i32 %1
 
 retry.split:
-  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
+  %2 = call i32 @llvm.callbr.landingpad.i32(i32 %0)
   br label %retry
 }
 
@@ -313,22 +370,41 @@ retry.split:
 define i32 @test8() {
   ; CHECK-LABEL: name: test8
   ; CHECK: bb.0.entry:
-  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000), %bb.1(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef:GR32_NOREX2, def %1, imm, %bb.1
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %1
-  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT:   INLINEASM_BR &"# $0", attdialect, regdef:GR32_NOREX2, def %3, imm, %bb.1
+  ; CHECK-NEXT:   JMP_1 %bb.2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1.cleanup (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   $eax = COPY %1
+  ; CHECK-NEXT: bb.1.entry.cleanup_crit_edge1 (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY %3
+  ; CHECK-NEXT:   JMP_1 %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2.entry.cleanup_crit_edge:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY %3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3.cleanup:
+  ; CHECK-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[COPY]], %bb.1, [[COPY1]], %bb.2
+  ; CHECK-NEXT:   $eax = COPY [[PHI]]
   ; CHECK-NEXT:   RET 0, $eax
 entry:
   %direct = callbr i32 asm "# $0", "=r,!i"()
-          to label %cleanup [label %cleanup]
+          to label %entry.cleanup_crit_edge [label %entry.cleanup_crit_edge1]
+
+entry.cleanup_crit_edge1:
+  %0 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
+  br label %cleanup
+
+entry.cleanup_crit_edge:
+  %1 = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
+  br label %cleanup
 
 cleanup:
-  %indirect = call i32 @llvm.callbr.landingpad.i32(i32 %direct)
-  ret i32 %indirect
+  %direct2 = phi i32 [ %0, %entry.cleanup_crit_edge1 ], [ %1, %entry.cleanup_crit_edge ]
+  ret i32 %direct2
 }
 
 ; A flag output, which both targets read from EFLAGS. The asm clobbers EFLAGS
@@ -339,35 +415,40 @@ define i64 @condition_code() {
   ; CHECK: bb.0 (%ir-block.0):
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef:GR32, def %1, imm, %bb.2, clobber, implicit-def early-clobber $eflags
-  ; CHECK-NEXT:   [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
-  ; CHECK-NEXT:   [[MOVZX32rr8_:%[0-9]+]]:gr32 = MOVZX32rr8 [[SETCCr]]
-  ; CHECK-NEXT:   [[SUBREG_TO_REG:%[0-9]+]]:gr64 = SUBREG_TO_REG [[MOVZX32rr8_]], %subreg.sub_32bit
+  ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef:GR32, def %0, imm, %bb.2, clobber, implicit-def early-clobber $eflags
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.b:
+  ; CHECK-NEXT:   liveins: $eflags
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr64 = COPY $eflags
+  ; CHECK-NEXT:   $eflags = COPY [[COPY]]
+  ; CHECK-NEXT:   [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
+  ; CHECK-NEXT:   [[MOVZX32rr8_:%[0-9]+]]:gr32 = MOVZX32rr8 [[SETCCr]]
+  ; CHECK-NEXT:   [[SUBREG_TO_REG:%[0-9]+]]:gr64 = SUBREG_TO_REG [[MOVZX32rr8_]], %subreg.sub_32bit
   ; CHECK-NEXT:   $rax = COPY [[SUBREG_TO_REG]]
   ; CHECK-NEXT:   RET 0, $rax
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.c (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   liveins: $eflags
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr64 = COPY $eflags
-  ; CHECK-NEXT:   $eflags = COPY [[COPY]]
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr64 = COPY $eflags
+  ; CHECK-NEXT:   $eflags = COPY [[COPY1]]
   ; CHECK-NEXT:   [[SETCCr1:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
   ; CHECK-NEXT:   [[MOVZX32rr8_1:%[0-9]+]]:gr32 = MOVZX32rr8 [[SETCCr1]]
   ; CHECK-NEXT:   [[SUBREG_TO_REG1:%[0-9]+]]:gr64 = SUBREG_TO_REG [[MOVZX32rr8_1]], %subreg.sub_32bit
   ; CHECK-NEXT:   $rax = COPY [[SUBREG_TO_REG1]]
   ; CHECK-NEXT:   RET 0, $rax
   %a = callbr i64 asm "", "={@ccz},!i,~{flags}"()
-       to label %b [label %c]
+          to label %b [label %c]
 
 b:
-  ret i64 %a
-
-c:
   %1 = call i64 @llvm.callbr.landingpad.i64(i64 %a)
   ret i64 %1
+
+c:
+  %2 = call i64 @llvm.callbr.landingpad.i64(i64 %a)
+  ret i64 %2
 }
 
 ; Two flag outputs, which the indirect target both reads from EFLAGS. EFLAGS
@@ -377,14 +458,15 @@ define i8 @two_condition_codes() {
   ; CHECK: bb.0 (%ir-block.0):
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef:GR32, def %2, regdef:GR32, def %3, imm, %bb.2, clobber, implicit-def early-clobber $eflags
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $eflags
-  ; CHECK-NEXT:   $eflags = COPY [[COPY]]
-  ; CHECK-NEXT:   [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
-  ; CHECK-NEXT:   [[SETCCr1:%[0-9]+]]:gr8 = SETCCr 2, implicit $eflags
+  ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef:GR32, def %0, regdef:GR32, def %1, imm, %bb.2, clobber, implicit-def early-clobber $eflags
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.b:
+  ; CHECK-NEXT:   liveins: $eflags
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr64 = COPY $eflags
+  ; CHECK-NEXT:   $eflags = COPY [[COPY]]
+  ; CHECK-NEXT:   [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
   ; CHECK-NEXT:   $al = COPY [[SETCCr]]
   ; CHECK-NEXT:   RET 0, $al
   ; CHECK-NEXT: {{  $}}
@@ -393,22 +475,23 @@ define i8 @two_condition_codes() {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr64 = COPY $eflags
   ; CHECK-NEXT:   $eflags = COPY [[COPY1]]
-  ; CHECK-NEXT:   [[SETCCr2:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
+  ; CHECK-NEXT:   [[SETCCr1:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
   ; CHECK-NEXT:   $eflags = COPY [[COPY1]]
-  ; CHECK-NEXT:   [[ADC8ri:%[0-9]+]]:gr8 = ADC8ri [[SETCCr2]], 0, implicit-def dead $eflags, implicit $eflags
+  ; CHECK-NEXT:   [[ADC8ri:%[0-9]+]]:gr8 = ADC8ri [[SETCCr1]], 0, implicit-def dead $eflags, implicit $eflags
   ; CHECK-NEXT:   $al = COPY [[ADC8ri]]
   ; CHECK-NEXT:   RET 0, $al
   %a = callbr { i8, i8 } asm "", "={@ccz},={@ccc},!i,~{flags}"()
-       to label %b [label %c]
+          to label %b [label %c]
 
 b:
-  %z = extractvalue { i8, i8 } %a, 0
+  %1 = call { i8, i8 } @llvm.callbr.landingpad.sl_i8i8s({ i8, i8 } %a)
+  %z = extractvalue { i8, i8 } %1, 0
   ret i8 %z
 
 c:
-  %1 = call { i8, i8 } @llvm.callbr.landingpad.sl_i8i8s({ i8, i8 } %a)
-  %z1 = extractvalue { i8, i8 } %1, 0
-  %c1 = extractvalue { i8, i8 } %1, 1
+  %2 = call { i8, i8 } @llvm.callbr.landingpad.sl_i8i8s({ i8, i8 } %a)
+  %z1 = extractvalue { i8, i8 } %2, 0
+  %c1 = extractvalue { i8, i8 } %2, 1
   %r = add i8 %z1, %c1
   ret i8 %r
 }
@@ -428,8 +511,7 @@ define float @float_in_gpr(i32 %x) {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $edi
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32_norex2 = COPY [[COPY]]
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %2, reguse:GR32_NOREX2, [[COPY1]], imm, %bb.2
-  ; CHECK-NEXT:   [[MOVDI2SSrr:%[0-9]+]]:fr32 = MOVDI2SSrr %2
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2, def %1, reguse:GR32_NOREX2, [[COPY1]], imm, %bb.2
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.cleanup:
@@ -438,14 +520,15 @@ define float @float_in_gpr(i32 %x) {
   ; CHECK-NEXT:   RET 0, $xmm0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   [[MOVDI2SSrr1:%[0-9]+]]:fr32 = MOVDI2SSrr %2
-  ; CHECK-NEXT:   $xmm0 = COPY [[MOVDI2SSrr1]]
+  ; CHECK-NEXT:   [[MOVDI2SSrr:%[0-9]+]]:fr32 = MOVDI2SSrr %1
+  ; CHECK-NEXT:   $xmm0 = COPY [[MOVDI2SSrr]]
   ; CHECK-NEXT:   RET 0, $xmm0
 entry:
   %direct = callbr float asm "", "=r,r,!i"(i32 %x)
           to label %cleanup [label %z.split]
 
 cleanup:
+  %0 = call float @llvm.callbr.landingpad.f32(float %direct)
   ret float 0.000000e+00
 
 z.split:
@@ -462,9 +545,7 @@ define double @double_and_i32_in_gprs(i64 %x) {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr64 = COPY $rdi
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr64_norex2 = COPY [[COPY]]
-  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR64_NOREX2, def %3, regdef:GR32_NOREX2, def %4, reguse:GR64_NOREX2, [[COPY1]], imm, %bb.2
-  ; CHECK-NEXT:   [[MOV64toSDrr:%[0-9]+]]:fr64 = MOV64toSDrr %3
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY %4
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR64_NOREX2, def %1, regdef:GR32_NOREX2, def %2, reguse:GR64_NOREX2, [[COPY1]], imm, %bb.2
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.cleanup:
@@ -473,9 +554,9 @@ define double @double_and_i32_in_gprs(i64 %x) {
   ; CHECK-NEXT:   RET 0, $xmm0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
-  ; CHECK-NEXT:   [[MOV64toSDrr1:%[0-9]+]]:fr64 = MOV64toSDrr %3
-  ; CHECK-NEXT:   [[CVTSI2SDrr:%[0-9]+]]:fr64 = CVTSI2SDrr %4
-  ; CHECK-NEXT:   [[ADDSDrr:%[0-9]+]]:fr64 = nofpexcept ADDSDrr [[MOV64toSDrr1]], [[CVTSI2SDrr]], implicit $mxcsr
+  ; CHECK-NEXT:   [[MOV64toSDrr:%[0-9]+]]:fr64 = MOV64toSDrr %1
+  ; CHECK-NEXT:   [[CVTSI2SDrr:%[0-9]+]]:fr64 = CVTSI2SDrr %2
+  ; CHECK-NEXT:   [[ADDSDrr:%[0-9]+]]:fr64 = nofpexcept ADDSDrr [[MOV64toSDrr]], [[CVTSI2SDrr]], implicit $mxcsr
   ; CHECK-NEXT:   $xmm0 = COPY [[ADDSDrr]]
   ; CHECK-NEXT:   RET 0, $xmm0
 entry:
@@ -483,6 +564,7 @@ entry:
           to label %cleanup [label %z.split]
 
 cleanup:
+  %0 = call { double, i32 } @llvm.callbr.landingpad.sl_f64i32s({ double, i32 } %direct)
   ret double 0.000000e+00
 
 z.split:
@@ -505,8 +587,6 @@ define float @float_in_eax(i32 %x) {
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $edi
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32_norex2 = COPY [[COPY]]
   ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef, implicit-def $eax, reguse:GR32_NOREX2, [[COPY1]], imm, %bb.2
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY $eax
-  ; CHECK-NEXT:   [[MOVDI2SSrr:%[0-9]+]]:fr32 = MOVDI2SSrr [[COPY2]]
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1.cleanup:
@@ -517,15 +597,16 @@ define float @float_in_eax(i32 %x) {
   ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   liveins: $eax
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:gr32 = COPY killed $eax
-  ; CHECK-NEXT:   [[MOVDI2SSrr1:%[0-9]+]]:fr32 = MOVDI2SSrr [[COPY3]]
-  ; CHECK-NEXT:   $xmm0 = COPY [[MOVDI2SSrr1]]
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY killed $eax
+  ; CHECK-NEXT:   [[MOVDI2SSrr:%[0-9]+]]:fr32 = MOVDI2SSrr [[COPY2]]
+  ; CHECK-NEXT:   $xmm0 = COPY [[MOVDI2SSrr]]
   ; CHECK-NEXT:   RET 0, $xmm0
 entry:
   %direct = callbr float asm "", "={eax},r,!i"(i32 %x)
           to label %cleanup [label %z.split]
 
 cleanup:
+  %0 = call float @llvm.callbr.landingpad.f32(float %direct)
   ret float 0.000000e+00
 
 z.split:

@@ -3695,8 +3695,8 @@ void SelectionDAGBuilder::visitCallBr(const CallBrInst &I) {
     assert(!I.hasOperandBundles() &&
            "Can't have operand bundles for intrinsics");
     visitCallBrIntrinsic(I);
+    CopyToExportRegsIfNeeded(&I);
   }
-  CopyToExportRegsIfNeeded(&I);
 
   // Retrieve successors.
   SmallPtrSet<BasicBlock *, 8> Dests;
@@ -11110,10 +11110,23 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
   SmallVector<SDValue, 1> OutputValues;
   SmallVector<SDValue, 8> OutChains;
 
-  // The indirect targets of a callbr read its outputs again, from the
-  // registers that the INLINEASM_BR defines them in.
+  // The successors of a callbr read its outputs, with the
+  // 'llvm.callbr.landingpad' intrinsics, from the registers that the
+  // INLINEASM_BR defines them in.
   SmallVectorImpl<CallBrOutput> *CallBrOuts =
       IsCallBr ? &CallBrOutputs[cast<CallBrInst>(&Call)] : nullptr;
+
+  // The callbr itself gets no value, so InlineAsmPrepare must have replaced
+  // its other uses with landingpads.
+  assert((!IsCallBr || llvm::all_of(Call.users(),
+                                    [](const User *U) {
+                                      const auto *II =
+                                          dyn_cast<IntrinsicInst>(U);
+                                      return II &&
+                                             II->getIntrinsicID() ==
+                                                 Intrinsic::callbr_landingpad;
+                                    })) &&
+         "callbr output used outside an 'llvm.callbr.landingpad'");
 
   // Deal with output operands.
   for (SDISelAsmOperandInfo &OpInfo : Info.ConstraintOperands) {
@@ -11124,20 +11137,33 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
     if (OpInfo.AssignedRegs.Regs.empty())
       continue;
 
+    // Once INLINEASM_BR is a terminator, nothing may follow it in its block,
+    // so record where each output is, and let the landingpads read it.
+    if (CallBrOuts) {
+      // InlineAsmPrepare makes the register outputs it knows how to make
+      // direct. The rest would need a store after the asm, which has nowhere
+      // to go.
+      if (OpInfo.isIndirect) {
+        DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
+            Call, "callbr cannot store indirect output for constraint '" +
+                      Twine(OpInfo.ConstraintCode) + "'"));
+        continue;
+      }
+
+      // Nothing reads OpInfo after this, so move what the landingpads need
+      // instead of copying it.
+      RegsForValue &Regs = OpInfo.AssignedRegs;
+      assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
+      CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
+                             Regs.RegVTs.front(), Regs.ValueVTs.front()});
+      continue;
+    }
+
     SDValue Val = getInlineAsmOutput(OpInfo, OpInfo.AssignedRegs, Call, Chain,
                                      Glue, getCurSDLoc(), FuncInfo, DAG);
 
     // Indirect output manifest as stores. Record output chains.
     if (OpInfo.isIndirect) {
-      // The store is only on the path to a callbr's default target, since
-      // the asm can branch to an indirect target before it.
-      if (IsCallBr && cast<CallBrInst>(Call).getNumIndirectDests()) {
-        DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
-            Call, "callbr cannot store indirect output for constraint '" +
-                      Twine(OpInfo.ConstraintCode) +
-                      "' on its indirect paths"));
-      }
-
       const Value *Ptr = OpInfo.CallOperandVal;
       assert(Ptr && "Expected value CallOperandVal for indirect asm operand");
       SDValue Store = DAG.getStore(Chain, getCurSDLoc(), Val, getValue(Ptr),
@@ -11147,14 +11173,6 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
       // generate CopyFromRegs to associated registers.
       assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
       OutputValues.push_back(Val);
-      if (CallBrOuts) {
-        // Nothing reads OpInfo after this, so move what the indirect targets
-        // need instead of copying it.
-        RegsForValue &Regs = OpInfo.AssignedRegs;
-        assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
-        CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
-                               Regs.RegVTs.front(), Regs.ValueVTs.front()});
-      }
     }
   }
 
@@ -13370,8 +13388,8 @@ void SelectionDAGBuilder::visitVectorSplice(const CallInst &I) {
   setValue(&I, DAG.getVectorShuffle(VT, DL, V1, V2, Mask));
 }
 
-/// Read each physical register that \p V copies from at the top of \p MBB, an
-/// indirect target of a callbr, and make \p V use those reads.
+/// Read each physical register that \p V copies from at the top of \p MBB, a
+/// successor of a callbr, and make \p V use those reads.
 ///
 /// The registers carry the asm's outputs across the edge into \p MBB, so, like
 /// an EH pad's exception registers, they're live-in and have to be read before
@@ -13452,6 +13470,34 @@ static void readPhysRegsAtBlockEntry(SDValue &V, MachineBasicBlock &MBB,
   V = Handle.getValue();
 }
 
+/// Copy at the top of \p MBB each subregister that the target selected an
+/// INLINEASM_BR to define in place of one of \p Regs, the registers that a
+/// callbr output was assigned, and replace the register with the copy.
+///
+/// ARM, for example, selects a 64-bit "r" output to define a GPRPair, and after
+/// an INLINEASM it copies the pair's halves into the output's two GPRs. A
+/// callbr's successors read its outputs, so each of them copies the halves,
+/// into registers of its own, since a virtual register has only one def.
+static void readSubRegsAtBlockEntry(SmallVectorImpl<Register> &Regs,
+                                    MachineBasicBlock &MBB,
+                                    const FunctionLoweringInfo &FuncInfo,
+                                    const DebugLoc &DL) {
+  MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
+  const TargetInstrInfo &TII = *MBB.getParent()->getSubtarget().getInstrInfo();
+  MachineBasicBlock::iterator InsertPt = MBB.SkipPHIsAndLabels(MBB.begin());
+  for (Register &Reg : Regs) {
+    auto It = FuncInfo.InlineAsmBrOutputSubRegs.find(Reg);
+    if (It == FuncInfo.InlineAsmBrOutputSubRegs.end())
+      continue;
+
+    auto [SuperReg, SubIdx] = It->second;
+    Register Copy = MRI.createVirtualRegister(MRI.getRegClass(Reg));
+    BuildMI(MBB, InsertPt, DL, TII.get(TargetOpcode::COPY), Copy)
+        .addReg(SuperReg, {}, SubIdx);
+    Reg = Copy;
+  }
+}
+
 /// Return which of a callbr's \p NumOutputs outputs its landing pad \p I uses.
 static SmallBitVector getUsedCallBrOutputs(const CallInst &I,
                                            unsigned NumOutputs) {
@@ -13478,24 +13524,12 @@ static SmallBitVector getUsedCallBrOutputs(const CallInst &I,
   return Used;
 }
 
-// Read the outputs again from the registers that the INLINEASM_BR defines them
-// in, as visitInlineAsm() did, rather than with the simpler
-//   setValue(&I, getCopyFromRegs(CBR, CBR->getType()));
-// otherwise we will end up with copies of virtregs only valid along direct
-// edges.
+// Read the outputs from the registers that the INLINEASM_BR defines them in.
+// Nothing may follow the INLINEASM_BR in its block, so every successor, the
+// default destination included, reads them at its top.
 void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
   const auto *CBR =
       cast<CallBrInst>(I.getParent()->getUniquePredecessor()->getTerminator());
-
-  // The default destination still reads the copies of the outputs that follow
-  // the INLINEASM_BR, so its landingpad is the callbr's value. One that's also
-  // an indirect destination can be reached before those copies, though, so it
-  // reads the outputs at its top like any other indirect target.
-  if (I.getParent() == CBR->getDefaultDest() &&
-      !is_contained(CBR->getIndirectDests(), I.getParent())) {
-    setValue(&I, getValue(CBR));
-    return;
-  }
 
   auto It = CallBrOutputs.find(CBR);
 
@@ -13516,6 +13550,9 @@ void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
   SmallVector<SDValue, 8> OutputValues;
   for (auto [Idx, Output] : enumerate(It->second)) {
     RegsForValue Regs(Output.Regs, Output.RegVT, Output.ValueVT);
+    if (Used[Idx])
+      readSubRegsAtBlockEntry(Regs.Regs, *FuncInfo.MBB, FuncInfo,
+                              getCurDebugLoc());
 
     // Each output's reads only follow the block's entry, so that an unused
     // output's reads have no users left.
