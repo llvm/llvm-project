@@ -340,7 +340,12 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   if (linkage == cir::GlobalLinkageKind::AvailableExternallyLinkage)
     linkage = cir::GlobalLinkageKind::InternalLinkage;
 
-  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtType);
+  // The entries of a relative vtable are 32 bits, whatever the type of the
+  // pointers that stand for them in the vtable's type, so this is not the ABI
+  // alignment of that type.
+  llvm::Align align = cgm.getLangOpts().RelativeCXXABIVTables
+                          ? llvm::Align(4)
+                          : cgm.getDataLayout().getABITypeAlign(vtType);
   mlir::Location loc = cgm.getLoc(rd->getSourceRange());
 
   // Create the variable that will hold the construction vtable.
@@ -368,7 +373,7 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
       vtable, CIRGenModule::getMLIRVisibility(vtable));
   cgm.setGVProperties(vtable, rd);
 
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  cgm.emitVTableTypeMetadata(rd, vtable, *vtLayout);
   assert(!cir::MissingFeatures::vtableRelativeLayout());
 
   return vtable;
@@ -1120,4 +1125,99 @@ bool CIRGenModule::mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const {
   return getTarget().getVTableUniqueness() ==
              VTableUniquenessKind::UniqueIfStrongLinkage &&
          cir::isWeakForLinker(linkage);
+}
+
+cir::TypeMetadataAttr
+CIRGenModule::createTypeMetadata(QualType t, CharUnits offset,
+                                 mlir::StringAttr typeId) {
+  return cir::TypeMetadataAttr::get(&getMLIRContext(), offset.getQuantity(),
+                                    typeId,
+                                    !isExternallyVisible(t->getLinkage()));
+}
+
+mlir::StringAttr CIRGenModule::getVirtualMemPtrTypeId(QualType t) {
+  mlir::StringAttr &id = virtualMetadataIdMap[t.getCanonicalType()];
+  if (!id) {
+    std::string name;
+    llvm::raw_string_ostream out(name);
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(t, out);
+    out << ".virtual";
+    id = builder.getStringAttr(name);
+  }
+  return id;
+}
+
+// Whether a vtable-based CFI check is enabled in non-trapping mode.
+static bool needAllVTablesTypeId(const LangOptions &langOpts,
+                                 const CodeGenOptions &cgOpts) {
+  for (SanitizerMask kind :
+       {SanitizerKind::CFIVCall, SanitizerKind::CFINVCall,
+        SanitizerKind::CFIDerivedCast, SanitizerKind::CFIUnrelatedCast})
+    if (langOpts.Sanitize.has(kind) && !cgOpts.SanitizeTrap.has(kind))
+      return true;
+  return false;
+}
+
+void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
+                                          cir::GlobalOp vtable,
+                                          const VTableLayout &vtLayout) {
+  if (!codeGenOpts.LTOUnit && !codeGenOpts.hasProfileIRInstr() &&
+      !codeGenOpts.DevirtualizeSpeculatively)
+    return;
+
+  if (codeGenOpts.SanitizeCfiCrossDso ||
+      needAllVTablesTypeId(langOpts, codeGenOpts))
+    errorNYI(rd->getSourceRange(), "emitVTableTypeMetadata: CFI type ids");
+
+  CharUnits componentWidth = CharUnits::fromQuantity(
+      getDataLayout().getTypeStoreSize(getVTableComponentType()));
+
+  struct AddressPoint {
+    const CXXRecordDecl *base;
+    size_t offset;
+    std::string typeName;
+    bool operator<(const AddressPoint &rhs) const {
+      int d = typeName.compare(rhs.typeName);
+      return d < 0 || (d == 0 && offset < rhs.offset);
+    }
+  };
+  std::vector<AddressPoint> addressPoints;
+  for (auto &&ap : vtLayout.getAddressPoints()) {
+    AddressPoint n{ap.first.getBase(),
+                   vtLayout.getVTableOffset(ap.second.VTableIndex) +
+                       ap.second.AddressPointIndex,
+                   {}};
+    llvm::raw_string_ostream stream(n.typeName);
+    CanQualType t = getASTContext().getCanonicalTagType(n.base);
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(t, stream);
+    addressPoints.push_back(std::move(n));
+  }
+
+  // Sort the address points for determinism.
+  llvm::sort(addressPoints);
+
+  SmallVector<mlir::Attribute> entries;
+  ArrayRef<VTableComponent> comps = vtLayout.vtable_components();
+  for (const AddressPoint &ap : addressPoints) {
+    CanQualType t = getASTContext().getCanonicalTagType(ap.base);
+    entries.push_back(createTypeMetadata(t, componentWidth * ap.offset,
+                                         builder.getStringAttr(ap.typeName)));
+
+    // Slots are also reachable through member function pointers.
+    for (unsigned i = 0; i != comps.size(); ++i) {
+      if (comps[i].getKind() != VTableComponent::CK_FunctionPointer)
+        continue;
+      QualType mpt = getASTContext().getMemberPointerType(
+          comps[i].getFunctionDecl()->getType(),
+          /*Qualifier=*/std::nullopt, ap.base);
+      entries.push_back(createTypeMetadata(mpt, componentWidth * i,
+                                           getVirtualMemPtrTypeId(mpt)));
+    }
+  }
+
+  if (!entries.empty())
+    vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
+
+  // TODO(cir): !vcall_visibility.
+  assert(!cir::MissingFeatures::vtableEmitMetadata());
 }
