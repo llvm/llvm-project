@@ -31841,48 +31841,45 @@ static bool isDeinterleave4ForWideningUToFP(SDNode *N) {
 //   (AC, BD) = VECTOR_DEINTERLEAVE(WideLo, WideHi)
 //   (A, C) = VECTOR_DEINTERLEAVE(ACLo, ACHi)
 //   (B, D) = VECTOR_DEINTERLEAVE(BDLo, BDHi)
+// WideLo and WideHi are full SVE vectors, so the first deinterleave can unzip
+// them before the partial vectors are unpacked. If Wide is a load, type
+// legalization can split it into consecutive loads that
+// performLegalizedVectorDeinterleaveCombine folds into an LD2.
 static SDValue tryPartialSVEDeinterleave(SDNode *N,
                                          TargetLowering::DAGCombinerInfo &DCI,
-                                         SelectionDAG &DAG) {
+                                         SelectionDAG &DAG,
+                                         const TargetLowering &TLI) {
   if (!DCI.isBeforeLegalize())
     return SDValue();
 
-  if (N->getNumOperands() != 4 || N->getNumValues() != 4)
+  if (N->getNumOperands() != 4)
     return SDValue();
 
+  // Check that VT is half an SVE vector
   EVT VT = N->getValueType(0);
-  if (!VT.isSimple() || !VT.isScalableVector() ||
-      VT.getVectorElementType() == MVT::i1 ||
-      VT.getSizeInBits().getKnownMinValue() != 64)
+  EVT FullVecType = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  if (FullVecType.isFixedLengthVector() || !TLI.isTypeLegal(FullVecType) ||
+      !isPackedVectorType(FullVecType, DAG))
     return SDValue();
 
   // Ensure each extract is consecutive and from the same widevec
   unsigned MinNumElements = VT.getVectorMinNumElements();
   SDValue Op0 = N->getOperand(0);
-  if (Op0.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
-      Op0.getConstantOperandVal(1) != 0)
-    return SDValue();
-
-  SDValue WideVec = Op0->getOperand(0);
-  for (unsigned I = 1; I != N->getNumOperands(); ++I) {
+  for (unsigned I = 0; I != N->getNumOperands(); ++I) {
     SDValue OpI = N->getOperand(I);
     if (OpI.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
-        OpI->getOperand(0) != WideVec)
+        OpI->getOperand(0) != Op0->getOperand(0))
       return SDValue();
-
     if (OpI->getConstantOperandVal(1) != I * MinNumElements)
       return SDValue();
   }
 
-  EVT ExpectedWideVecType =
-      EVT::getVectorVT(*DAG.getContext(), VT.getVectorElementType(),
-                       VT.getVectorElementCount() * 4);
-  if (WideVec.getValueType() != ExpectedWideVecType)
+  SDValue WideVec = Op0->getOperand(0);
+  if (WideVec.getValueSizeInBits() != 2 * FullVecType.getSizeInBits())
     return SDValue();
 
   SDLoc DL(N);
   auto [WideLo, WideHi] = DAG.SplitVector(WideVec, DL);
-  EVT FullVecType = WideLo.getValueType();
   SDValue DeinterleaveWide =
       DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
                   DAG.getVTList(FullVecType, FullVecType), {WideLo, WideHi});
@@ -31896,7 +31893,7 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
                                        DeinterleaveTypes, {ACLo, ACHi});
   SDValue DeinterleaveBD = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
                                        DeinterleaveTypes, {BDLo, BDHi});
-  SmallVector<SDValue, 4> Results = {
+  SDValue Results[] = {
       DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
       DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
   return DCI.CombineTo(N, Results);
@@ -32001,7 +31998,8 @@ static SDValue performLegalizedVectorDeinterleaveCombine(
 
 static SDValue performVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
-  if (SDValue Res = tryPartialSVEDeinterleave(N, DCI, DAG))
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (SDValue Res = tryPartialSVEDeinterleave(N, DCI, DAG, TLI))
     return Res;
 
   if (SDValue Res = performLegalizedVectorDeinterleaveCombine(N, DCI, DAG))
@@ -32015,7 +32013,6 @@ static SDValue performVectorDeinterleaveCombine(
     return SDValue();
 
   EVT SubVecTy = N->getValueType(0);
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   const AArch64Subtarget &Subtarget = DAG.getSubtarget<AArch64Subtarget>();
 
   bool IsScalable = SubVecTy.isScalableVector();
