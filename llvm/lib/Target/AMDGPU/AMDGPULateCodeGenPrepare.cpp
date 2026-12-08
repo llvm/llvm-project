@@ -17,6 +17,7 @@
 #include "AMDGPUTargetMachine.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/Loads.h"
+#include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
@@ -24,6 +25,7 @@
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/InitializePasses.h"
+#include "llvm/Support/KnownBits.h"
 #include "llvm/Transforms/Utils/Local.h"
 
 #define DEBUG_TYPE "amdgpu-late-codegenprepare"
@@ -40,13 +42,15 @@ class AMDGPULateCodeGenPrepare
 
   AssumptionCache *const AC;
   UniformityInfo &UA;
+  const LoopInfo &LI;
 
   SmallVector<WeakTrackingVH, 8> DeadInsts;
 
 public:
   AMDGPULateCodeGenPrepare(Function &F, const GCNSubtarget &ST,
-                           AssumptionCache *AC, UniformityInfo &UA)
-      : F(F), DL(F.getDataLayout()), ST(ST), AC(AC), UA(UA) {}
+                           AssumptionCache *AC, UniformityInfo &UA,
+                           const LoopInfo &LI)
+      : F(F), DL(F.getDataLayout()), ST(ST), AC(AC), UA(UA), LI(LI) {}
   bool run();
   bool visitInstruction(Instruction &) { return false; }
 
@@ -61,6 +65,7 @@ public:
         SimplifyQuery(DL, /*TLI=*/nullptr, /*DT=*/nullptr, AC, CtxI));
   }
 
+  bool splitGlobalAddressPHI(PHINode &Phi);
   bool canWidenScalarExtLoad(LoadInst &LI) const;
   bool visitLoadInst(LoadInst &LI);
 };
@@ -198,6 +203,112 @@ public:
 
 } // end anonymous namespace
 
+// LSR can combine a uniform pointer induction variable and a divergent,
+// loop-invariant byte offset into a single divergent pointer recurrence.
+// Recover the uniform induction variable when the offset can be folded into
+// the VADDR operand of global memory instructions.
+bool AMDGPULateCodeGenPrepare::splitGlobalAddressPHI(PHINode &Phi) {
+  if (!ST.hasFlatGlobalInsts() || !Phi.getType()->isPointerTy() ||
+      Phi.getType()->getPointerAddressSpace() != AMDGPUAS::GLOBAL_ADDRESS ||
+      Phi.getNumIncomingValues() != 2 || UA.isUniformAtDef(&Phi))
+    return false;
+
+  Loop *L = LI.getLoopFor(Phi.getParent());
+  if (!L || L->getHeader() != Phi.getParent())
+    return false;
+
+  BasicBlock *Preheader = L->getLoopPreheader();
+  BasicBlock *Latch = L->getLoopLatch();
+  if (!Preheader || !Latch)
+    return false;
+
+  auto *Start = dyn_cast<GetElementPtrInst>(
+      Phi.getIncomingValueForBlock(Preheader));
+  auto *Next =
+      dyn_cast<GetElementPtrInst>(Phi.getIncomingValueForBlock(Latch));
+  auto IsByteGEP = [](const GetElementPtrInst *GEP) {
+    return GEP && GEP->getSourceElementType()->isIntegerTy(8) &&
+           GEP->getNumIndices() == 1 &&
+           GEP->getOperand(1)->getType()->isIntegerTy(64);
+  };
+  if (!IsByteGEP(Start) || !IsByteGEP(Next) || !Start->hasOneUse() ||
+      !Next->hasOneUse() || Start->getParent() != Preheader ||
+      Next->getParent() != Latch || Next->getPointerOperand() != &Phi ||
+      !isa<ConstantInt>(Next->getOperand(1)) ||
+      !UA.isUniformAtUse(Start->getOperandUse(0)) ||
+      UA.isUniformAtUse(Start->getOperandUse(1)))
+    return false;
+
+  // Avoid introducing a scalar recurrence in a loop that may execute a
+  // different number of iterations in different lanes. An apparently uniform
+  // exit can still be reached via divergent internal control flow.
+  for (BasicBlock *BB : L->blocks())
+    if (!UA.isUniformTerminator(BB->getTerminator()))
+      return false;
+
+  Value *Offset = Start->getOperand(1);
+  bool SignedOffset = ST.hasSignedGVSOffset();
+  if (SignedOffset) {
+    if (computeNumSignBits(Offset, SimplifyQuery(DL, nullptr, nullptr, AC,
+                                                 Start)) < 33)
+      return false;
+  } else if (computeKnownBits(Offset, DL, AC, Start).countMaxActiveBits() > 32)
+    return false;
+
+  // Only rewrite direct memory operands in this loop. A use of the complete
+  // pointer outside the loop (or as a stored value) could require keeping the
+  // vector recurrence as well.
+  SmallVector<Use *> MemoryUses;
+  for (Use &U : Phi.uses()) {
+    auto *I = cast<Instruction>(U.getUser());
+    if (I == Next)
+      continue;
+    if (LI.getLoopFor(I->getParent()) != L)
+      return false;
+    if (auto *Load = dyn_cast<LoadInst>(I)) {
+      if (!Load->isSimple() ||
+          U.getOperandNo() != Load->getPointerOperandIndex())
+        return false;
+    } else if (auto *Store = dyn_cast<StoreInst>(I)) {
+      if (!Store->isSimple() ||
+          U.getOperandNo() != Store->getPointerOperandIndex())
+        return false;
+    } else
+      return false;
+    MemoryUses.push_back(&U);
+  }
+  if (MemoryUses.empty())
+    return false;
+
+  // Reassociate (Base + Offset) + N * Stride into
+  // (Base + N * Stride) + Offset. Drop GEP no-wrap flags: the intermediate
+  // scalar pointer need not satisfy the original pointer's bounds.
+  // Debug users of the original recurrence refer to the complete address.
+  dropDebugUsers(Phi);
+  dropDebugUsers(*Next);
+  Phi.setIncomingValueForBlock(Preheader, Start->getPointerOperand());
+  Next->setNoWrapFlags(GEPNoWrapFlags::none());
+  // Keep the lane offset in a 32-bit register across basic blocks. Without
+  // this, SelectionDAG may not recover the extension from the live-in i64.
+  IRBuilder<> PreheaderBuilder(Start);
+  PreheaderBuilder.SetCurrentDebugLocation(Start->getDebugLoc());
+  Value *NarrowOffset =
+      PreheaderBuilder.CreateTrunc(Offset, PreheaderBuilder.getInt32Ty(),
+                                   "global.offset");
+  for (Use *U : MemoryUses) {
+    auto *I = cast<Instruction>(U->getUser());
+    IRBuilder<> B(I);
+    B.SetCurrentDebugLocation(I->getDebugLoc());
+    Value *ExtendedOffset =
+        SignedOffset ? B.CreateSExt(NarrowOffset, B.getInt64Ty())
+                     : B.CreateZExt(NarrowOffset, B.getInt64Ty());
+    U->set(B.CreateGEP(B.getInt8Ty(), &Phi, ExtendedOffset, "global.addr"));
+  }
+  UA.forgetValue(Start);
+  DeadInsts.emplace_back(Start);
+  return true;
+}
+
 bool AMDGPULateCodeGenPrepare::run() {
   // "Optimize" the virtual regs that cross basic block boundaries. When
   // building the SelectionDAG, vectors of illegal types that cross basic blocks
@@ -209,6 +320,10 @@ bool AMDGPULateCodeGenPrepare::run() {
   LiveRegOptimizer LRO(*F.getParent(), ST);
 
   bool Changed = false;
+
+  for (BasicBlock &BB : F)
+    for (PHINode &Phi : BB.phis())
+      Changed |= splitGlobalAddressPHI(Phi);
 
   bool HasScalarSubwordLoads = ST.hasScalarSubwordLoads();
 
@@ -545,7 +660,8 @@ AMDGPULateCodeGenPreparePass::run(Function &F, FunctionAnalysisManager &FAM) {
   AssumptionCache &AC = FAM.getResult<AssumptionAnalysis>(F);
   UniformityInfo &UI = FAM.getResult<UniformityInfoAnalysis>(F);
 
-  bool Changed = AMDGPULateCodeGenPrepare(F, ST, &AC, UI).run();
+  const LoopInfo &LI = FAM.getResult<LoopAnalysis>(F);
+  bool Changed = AMDGPULateCodeGenPrepare(F, ST, &AC, UI, LI).run();
 
   if (!Changed)
     return PreservedAnalyses::all();
@@ -568,6 +684,7 @@ public:
     AU.addRequired<TargetPassConfig>();
     AU.addRequired<AssumptionCacheTracker>();
     AU.addRequired<UniformityInfoWrapperPass>();
+    AU.addRequired<LoopInfoWrapperPass>();
     // Invalidates UniformityInfo
     AU.setPreservesCFG();
   }
@@ -588,7 +705,8 @@ bool AMDGPULateCodeGenPrepareLegacy::runOnFunction(Function &F) {
   UniformityInfo &UI =
       getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
 
-  return AMDGPULateCodeGenPrepare(F, ST, &AC, UI).run();
+  const LoopInfo &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+  return AMDGPULateCodeGenPrepare(F, ST, &AC, UI, LI).run();
 }
 
 INITIALIZE_PASS_BEGIN(AMDGPULateCodeGenPrepareLegacy, DEBUG_TYPE,
@@ -596,6 +714,7 @@ INITIALIZE_PASS_BEGIN(AMDGPULateCodeGenPrepareLegacy, DEBUG_TYPE,
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_DEPENDENCY(AssumptionCacheTracker)
 INITIALIZE_PASS_DEPENDENCY(UniformityInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
 INITIALIZE_PASS_END(AMDGPULateCodeGenPrepareLegacy, DEBUG_TYPE,
                     "AMDGPU IR late optimizations", false, false)
 
