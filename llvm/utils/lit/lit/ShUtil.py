@@ -1,7 +1,10 @@
 import itertools
 
-import lit.util
 from lit.ShCommands import Command, GlobItem, Pipeline, Seq
+
+
+class ShParseError(Exception):
+    pass
 
 
 class ShLexer:
@@ -23,7 +26,7 @@ class ShLexer:
         """
         maybe_eat(c) - Consume the character c if it is the next character,
         returning True if a character was consumed."""
-        if self.data[self.pos] == c:
+        if self.pos != self.end and self.data[self.pos] == c:
             self.pos += 1
             return True
         return False
@@ -84,10 +87,7 @@ class ShLexer:
                 # Outside of a string, '\\' escapes everything.
                 self.eat()
                 if self.pos == self.end:
-                    lit.util.warning(
-                        "escape at end of quoted argument in: %r" % self.data
-                    )
-                    return "".join(parts)
+                    raise ShParseError("escape at end of argument in: %r" % self.data)
                 parts.append(self.eat())
             elif c in "*?":
                 unquoted_glob_char = True
@@ -118,17 +118,21 @@ class ShLexer:
                 return "".join(parts)
             # LLDB uses "$" at the start of global variable names; it should
             # not be escaped nor dropped.
-            elif c == "\\" and self.look() == "$" and delim == '"':
+            elif (
+                c == "\\"
+                and self.pos != self.end
+                and self.look() == "$"
+                and delim == '"'
+            ):
                 c = self.eat()
                 parts.append(c)
             elif c == "\\" and delim == '"':
                 # Inside a '"' quoted string, '\\' only escapes the quote
                 # character and backslash, otherwise it is preserved.
                 if self.pos == self.end:
-                    lit.util.warning(
+                    raise ShParseError(
                         "escape at end of quoted argument in: %r" % self.data
                     )
-                    return "".join(parts)
                 c = self.eat()
                 if c == '"':
                     parts.append('"')
@@ -138,8 +142,7 @@ class ShLexer:
                     parts.extend(["\\", c])
             else:
                 parts.append(c)
-        lit.util.warning("missing quote character in %r" % self.data)
-        return "".join(parts)
+        raise ShParseError("missing quote character in %r" % self.data)
 
     def lex_arg_checked(self, c):
         pos = self.pos
@@ -221,9 +224,9 @@ class ShParser:
     def parse_command(self):
         tok = self.lex()
         if not tok:
-            raise ValueError("empty command!")
+            raise ShParseError("empty command!")
         if isinstance(tok, tuple):
-            raise ValueError("syntax error near unexpected token %r" % tok[0])
+            raise ShParseError("syntax error near unexpected token %r" % tok[0])
 
         args = [tok]
         redirects = []
@@ -247,8 +250,8 @@ class ShParser:
             # Otherwise it must be a redirection.
             op = self.lex()
             arg = self.lex()
-            if not arg:
-                raise ValueError("syntax error near token %r" % op[0])
+            if not arg or isinstance(arg, tuple):
+                raise ShParseError("syntax error near token %r" % op[0])
             redirects.append((op, arg))
 
         return Command(args, redirects)
@@ -270,7 +273,7 @@ class ShParser:
             assert isinstance(operator, tuple) and len(operator) == 1
 
             if not self.look():
-                raise ValueError("missing argument to operator %r" % operator[0])
+                raise ShParseError("missing argument to operator %r" % operator[0])
 
             # FIXME: Operator precedence!!
             lhs = Seq(lhs, operator[0], self.parse_pipeline())
