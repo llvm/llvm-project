@@ -190,7 +190,7 @@ template <OverflowMode mode, typename CharT> class FloatWriter {
       padding_writer; // Handles prefixes/padding, uses total_digits.
 
   LIBC_INLINE int flush_buffer(bool round_up_max_blocks = false) {
-    const CharT MAX_BLOCK_DIGIT = CharT{round_up_max_blocks ? '0' : '9'};
+    const CharT MAX_BLOCK_DIGIT = round_up_max_blocks ? CharT{'0'} : CharT{'9'};
     constexpr CharT DECIMAL_POINT = CharT{'.'};
 
     // Write the most recent buffered block, and mark has_written

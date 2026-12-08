@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
@@ -19,6 +20,7 @@
 #include "src/__support/CPP/limits.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/types.h"
 #include "src/__support/printf_core/printf_config.h"
 #include "src/wchar/swprintf.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
@@ -2973,6 +2975,7 @@ TEST_F(LlvmLibcSwprintfTest, WideCharConversion) {
   EXPECT_EQ(written, 4);
   EXPECT_STREQ_LEN(written, buff, L"   €");
 
+#if WINT_MAX > 0xFFFF
   // Grinning face emoji is a 4-byte UTF-8 character (1 wchar_t).
   written = LIBC_NAMESPACE::swprintf(buff, N, L"%lc", L'😀');
   EXPECT_EQ(written, 1);
@@ -2987,6 +2990,7 @@ TEST_F(LlvmLibcSwprintfTest, WideCharConversion) {
   written = LIBC_NAMESPACE::swprintf(buff, N, L"%4lc", L'😀');
   EXPECT_EQ(written, 4);
   EXPECT_STREQ_LEN(written, buff, L"   😀");
+#endif
 
   // WEOF test.
   EXPECT_EQ(LIBC_NAMESPACE::swprintf(buff, N, L"%lc", WEOF), -1);
@@ -3027,6 +3031,7 @@ TEST_F(LlvmLibcSwprintfTest, WideCharStringConversion) {
   EXPECT_EQ(written, 1);
   EXPECT_STREQ_LEN(written, buff, L"€");
 
+#if defined(LIBC_TYPES_WCHAR_T_IS_UTF32)
   // Test 😀.
   written = LIBC_NAMESPACE::swprintf(buff, N, L"%ls", L"😀");
   EXPECT_EQ(written, 1);
@@ -3078,6 +3083,59 @@ TEST_F(LlvmLibcSwprintfTest, WideCharStringConversion) {
   written = LIBC_NAMESPACE::swprintf(buff, N, L"%-5.2s", "¢€😀");
   EXPECT_EQ(written, 5);
   EXPECT_STREQ_LEN(written, buff, L"¢€   ");
+#elif defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
+  // Test 😀.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%ls", L"😀");
+  EXPECT_EQ(written, 2);
+  EXPECT_STREQ_LEN(written, buff, L"😀");
+
+  // Test wide string with multiple non-ASCII characters.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%ls", L"¢€😀");
+  EXPECT_EQ(written, 4);
+  EXPECT_STREQ_LEN(written, buff, L"¢€😀");
+
+  // Width smaller than string length.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%2ls", L"¢€😀");
+  EXPECT_EQ(written, 4);
+  EXPECT_STREQ_LEN(written, buff, L"¢€😀");
+
+  // Width with padding.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%7ls", L"¢€😀");
+  EXPECT_EQ(written, 7);
+  EXPECT_STREQ_LEN(written, buff, L"   ¢€😀");
+
+  // Precision with wide characters.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%.2ls", L"¢€😀");
+  EXPECT_EQ(written, 2);
+  EXPECT_STREQ_LEN(written, buff, L"¢€");
+
+  // Precision with padding and wide characters.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%5.2ls", L"¢€😀");
+  EXPECT_EQ(written, 5);
+  EXPECT_STREQ_LEN(written, buff, L"   ¢€");
+
+  // Precision with left justification and wide characters.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%-5.2ls", L"¢€😀");
+  EXPECT_EQ(written, 5);
+  EXPECT_STREQ_LEN(written, buff, L"¢€   ");
+
+  // Multibyte narrow string (%s) conversion to wide characters.
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%s", "¢€😀");
+  EXPECT_EQ(written, 4);
+  EXPECT_STREQ_LEN(written, buff, L"¢€😀");
+
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%7s", "¢€😀");
+  EXPECT_EQ(written, 7);
+  EXPECT_STREQ_LEN(written, buff, L"   ¢€😀");
+
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%5.2s", "¢€😀");
+  EXPECT_EQ(written, 5);
+  EXPECT_STREQ_LEN(written, buff, L"   ¢€");
+
+  written = LIBC_NAMESPACE::swprintf(buff, N, L"%-5.2s", "¢€😀");
+  EXPECT_EQ(written, 5);
+  EXPECT_STREQ_LEN(written, buff, L"¢€   ");
+#endif
 
   // NULL string test.
   written = LIBC_NAMESPACE::swprintf(buff, N, L"%ls", nullptr);

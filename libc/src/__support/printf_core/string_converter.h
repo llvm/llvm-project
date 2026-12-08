@@ -10,7 +10,6 @@
 #define LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_STRING_CONVERTER_H
 
 #ifndef LIBC_COPT_PRINTF_DISABLE_WIDE
-#include "hdr/types/char32_t.h"
 #include "hdr/types/char8_t.h"
 #include "src/__support/wchar/mbstate.h"
 #include "src/__support/wchar/string_converter.h"
@@ -75,21 +74,21 @@ LIBC_INLINE int
 write_wchar_string_as_chars(Writer<mode, char> *writer,
                             const FormatSection<char> &to_conv) {
   size_t string_len = 0;
-  const char32_t *wstr_ptr =
-      reinterpret_cast<const char32_t *>(to_conv.conv_val_ptr);
+  const wchar_t *wstr_ptr =
+      reinterpret_cast<const wchar_t *>(to_conv.conv_val_ptr);
   size_t precision =
       to_conv.precision < 0 ? SIZE_MAX : static_cast<size_t>(to_conv.precision);
 
 #ifndef LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
   if (wstr_ptr == nullptr) {
-    wstr_ptr = U"(null)";
+    wstr_ptr = L"(null)";
   }
 #endif // LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
 
   internal::mbstate mbstate;
 
-  internal::StringConverter<char32_t> length_counter(wstr_ptr, &mbstate,
-                                                     precision);
+  internal::StringConverter<wchar_t> length_counter(wstr_ptr, &mbstate,
+                                                    precision);
 
   auto converted = length_counter.pop<char8_t>();
   for (; converted.has_value() && converted.value() != '\0';
@@ -110,7 +109,7 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
   }
 
   mbstate = internal::mbstate();
-  internal::StringConverter<char32_t> out_conv(wstr_ptr, &mbstate, precision);
+  internal::StringConverter<wchar_t> out_conv(wstr_ptr, &mbstate, precision);
 
   converted = out_conv.pop<char8_t>();
   for (; converted.has_value() && converted.value() != '\0';

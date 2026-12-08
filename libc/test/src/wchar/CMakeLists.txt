@@ -777,12 +777,14 @@ add_fp_unittest(
     swprintf_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
     libc.hdr.types.wint_t
     libc.hdr.wchar_macros
     libc.include.inttypes
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
     libc.src.__support.printf_core.printf_config
     libc.src.wchar.swprintf
     libc.test.UnitTest.ErrnoCheckingTest
