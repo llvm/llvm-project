@@ -796,6 +796,12 @@ public:
     if (E->isStoredAsBoolean())
       return llvm::ConstantInt::get(ConvertType(E->getType()),
                                     E->getBoolValue());
+    if (E->isStoredAsStringLiteral()) {
+      auto Addr =
+          CGF.CGM.GetAddrOfConstantStringFromLiteral(E->getStringLiteral());
+      return Builder.CreatePointerBitCastOrAddrSpaceCast(
+          Addr.getPointer(), ConvertType(E->getType()));
+    }
     assert(E->getType()->isIntegerType() && "not a scalar type trait");
     assert(E->getAPValue().isInt() && "APValue type not supported");
     return llvm::ConstantInt::get(ConvertType(E->getType()),
@@ -3022,7 +3028,8 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     CGF.EmitIgnoredExpr(E);
     return nullptr;
   }
-  case CK_MatrixCast: {
+  case CK_MatrixCast:
+  case CK_CoopMatrixCast: {
     return EmitScalarConversion(Visit(E), E->getType(), DestTy,
                                 CE->getExprLoc());
   }
@@ -4123,8 +4130,8 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
           llvm::isPowerOf2_64(StoreBits);
     } else {
       CanEmitAtomicRMW =
-          !AtomicValueTy->isBooleanType() && AtomicValueTy->isIntegerType() &&
-          ResultTy->isIntegerType() &&
+          !hasBoolConversionSemantics(AtomicValueTy) &&
+          AtomicValueTy->isIntegerType() && ResultTy->isIntegerType() &&
           !(AtomicValueTy->isUnsignedIntegerType() &&
             CGF.SanOpts.has(SanitizerKind::UnsignedIntegerOverflow)) &&
           CGF.getLangOpts().getSignedOverflowBehavior() !=

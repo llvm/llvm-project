@@ -115,6 +115,46 @@ void explicit_operator_assign_call_through_arrow() {
   pv->use();
 }
 
+struct [[gsl::Pointer]] AssignFromPtrPtr {
+  void operator=(int **);
+  void use() const;
+};
+
+void assign_operator_deeper_argument() {
+  AssignFromPtrPtr p;
+  {
+    int *x;
+    p = &x; // expected-warning {{local variable 'x' does not live long enough}}
+  }         // expected-note {{local variable 'x' is destroyed here}}
+  p.use();  // expected-note {{later used here}}
+}
+
+struct [[gsl::Pointer]] AssignByValue {
+  AssignByValue(const MyObj &);
+  AssignByValue operator=(const AssignByValue &);
+  void use() const;
+};
+
+void assign_operator_returns_by_value(AssignByValue v) {
+  AssignByValue r = v;
+  {
+    MyObj s;
+    AssignByValue w(s); // expected-warning {{local variable 's' does not live long enough}}
+    r = (v = w);        // expected-note {{local variable 'w' aliases the storage of local variable 's'}} \
+                        // expected-note {{result of call to 'operator=' aliases the storage of local variable 's'}}
+  }                     // expected-note {{local variable 's' is destroyed here}}
+  r.use();              // expected-note {{later used here}}
+}
+
+struct [[gsl::Pointer]] AssignReturnsUnrelated {
+  int **&operator=(int *);
+};
+
+void assign_operator_returns_unrelated(int *q) {
+  AssignReturnsUnrelated a;
+  a = q;
+}
+
 void no_use_no_error() {
   MyObj* p;
   {
@@ -2324,8 +2364,10 @@ std::string_view static_extension() {
   return r;
 }
 
+#if __has_feature(cxx_thread_local)
 thread_local const std::string &tl = make();
 std::string_view thread_local_extension() { return tl; }
+#endif
 } // namespace lifetime_extended_temporary
 
 namespace default_argument_temporary {
@@ -3979,6 +4021,16 @@ void ownership_returns_member_realloc() {
   *p = 1;            // expected-note {{later used here}}
 }
 
+void ownership_returns_member_realloc_in_loop(int n) {
+  OwnershipAllocator a;
+  int *p = a.alloc();
+  for (int i = 0; i < n; ++i) {
+    p = a.realloc2(p);
+    *p = i;
+  }
+  a.dealloc(p);
+}
+
 struct OwnershipTaker {
   OwnershipTaker(int *p) __attribute__((ownership_takes(malloc, 2)));
   OwnershipTaker(int *kept, int *freed)
@@ -4078,6 +4130,33 @@ void builtin_realloc() {
   *p = 1;
   free(p); // expected-note {{object allocated by 'realloc' is freed here}}
   *p = 1;  // expected-note {{later used here}}
+}
+
+// GH247059: The result of the current call is not freed by that call.
+void realloc_in_loop(int n) {
+  char *p = 0;
+  for (int i = 0; i < n; ++i) {
+    p = (char *)realloc(p, i + 1);
+    p[i] = 'a';
+  }
+  free(p);
+}
+
+void free_malloc_in_loop(int n) {
+  char *p = (char *)malloc(1);
+  for (int i = 0; i < n; ++i) {
+    free(p);
+    p = (char *)malloc(i + 1);
+    p[0] = 'a';
+  }
+  free(p);
+}
+
+void use_old_pointer_after_realloc() {
+  char *p = (char *)malloc(1);     // expected-warning {{object allocated by 'malloc' does not live long enough}}
+  char *q = (char *)realloc(p, 2); // expected-note {{object allocated by 'malloc' is freed here}}
+  p[0] = 'a';                      // expected-note {{later used here}}
+  free(q);
 }
 
 } // namespace allocating_freeing_functions

@@ -167,6 +167,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds instructions to convert between single-precision 32-bit floating-point values and 16-bit bfloat16 values.
    * - ``SPV_INTEL_cache_controls``
      - Allows cache control information to be applied to memory access instructions.
+   * - ``SPV_INTEL_device_barrier``
+     - Allows ``Device`` as the execution scope of ``OpControlBarrier`` and adds the ``DeviceBarrierExecutionValidINTEL`` built-in, which indicates whether executing such a barrier is defined.
    * - ``SPV_INTEL_float_controls2``
      - Adds execution modes and decorations to control floating-point computations.
    * - ``SPV_INTEL_function_pointers``
@@ -185,6 +187,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds instructions and decorations to specify memory access aliasing, similar to alias.scope and noalias LLVM metadata.
    * - ``SPV_INTEL_optnone``
      - Adds OptNoneINTEL value for Function Control mask that indicates a request to not optimize the function.
+   * - ``SPV_INTEL_sigmoid``
+     - Adds an instruction to compute the sigmoid function of a floating-point value.
    * - ``SPV_INTEL_split_barrier``
      - Adds SPIR-V instructions to split a control barrier into two separate operations: the first indicates that an invocation has "arrived" at the barrier but should continue executing, and the second indicates that an invocation should "wait" for other invocations to arrive at the barrier before executing further.
    * - ``SPV_INTEL_subgroups``
@@ -264,6 +268,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Adds continued instructions to allow composites with a large number of constituents.
    * - ``SPV_INTEL_masked_gather_scatter``
      - Adds masked gather and scatter instructions for vectors of pointers.
+   * - ``SPV_INTEL_rounded_divide_sqrt``
+     - Allows an FPRoundingMode decoration on floating-point divide and square root instructions.
    * - ``SPV_INTEL_tensor_float32_conversion``
      - Adds an instruction to round a floating-point value to TensorFloat32.
    * - ``SPV_INTEL_unstructured_loop_controls``
@@ -356,6 +362,10 @@ backend will generate code assuming that the format of the image is a signed
 integer instead of unsigned. This is required because llvm-ir will create the
 same sampled type for signed and unsigned integers. If the image format is
 unknown, the backend cannot distinguish the two case.
+
+When targeting Vulkan, the Sampled Type of every `OpTypeImage`, sampled or
+storage, must be a scalar 32-bit float, 32-bit integer or 64-bit integer
+([VUID-StandaloneSpirv-OpTypeImage-04656][vulkan-image-sampled-type]).
 
 See [wg-hlsl proposal 0018](https://github.com/llvm/wg-hlsl/blob/main/proposals/0018-spirv-resource-representation.md)
 for details on `spirv.VulkanBuffer`.
@@ -721,3 +731,4 @@ LLVM IR representations.
 
 [inline spir-v]: https://microsoft.github.io/hlsl-specs/proposals/0011-inline-spirv.html#types
 [target extension types for inline spir-v and decorated types]: https://github.com/llvm/wg-hlsl/blob/main/proposals/0017-inline-spirv-and-decorated-types.md
+[vulkan-image-sampled-type]: https://docs.vulkan.org/spec/latest/appendices/spirvenv.html#VUID-StandaloneSpirv-OpTypeImage-04656

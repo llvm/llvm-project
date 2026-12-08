@@ -1624,6 +1624,17 @@ HexagonTargetLowering::insertHvxSubvectorPred(SDValue VecV, SDValue SubV,
 
   MVT ByteTy = MVT::getVectorVT(MVT::i8, HwLen);
   SDValue ByteVec = DAG.getNode(HexagonISD::Q2V, dl, ByteTy, VecV);
+  if (!Subtarget.isHVXVectorType(SubTy, true)) {
+    unsigned SubLen = SubTy.getVectorNumElements();
+    unsigned SubBitBytes = 8 / SubLen;
+    if (SubBitBytes > BitBytes) {
+      unsigned WideLen = 8 / BitBytes;
+      SmallVector<SDValue, 4> Parts(WideLen / SubLen, DAG.getUNDEF(SubTy));
+      Parts[0] = SubV;
+      SubV = DAG.getNode(ISD::CONCAT_VECTORS, dl,
+                         MVT::getVectorVT(MVT::i1, WideLen), Parts);
+    }
+  }
   SDValue ByteSub = createHvxPrefixPred(SubV, dl, BitBytes, false, DAG);
   SDValue ByteIdx;
 
