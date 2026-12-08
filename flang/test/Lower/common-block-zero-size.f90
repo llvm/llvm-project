@@ -31,20 +31,20 @@ end subroutine
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][0]) uniq_name("_QFlastEc1")
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFlastEr0")
 
-! Zero-size integer(4) between a char and an integer(8): aligned to 4, and the
-! following integer(8) is aligned to 8.
+! Zero-size integer(4) between two characters: aligned to 4, and the following
+! character starts at that same offset instead of at offset 1.
 subroutine middle4
   character(1) :: c1
   integer(4) :: i0(0)
-  integer(8) :: i8
-  common /b3/ c1, i0, i8
-  call use_middle4(c1, i0, i8)
+  character(1) :: c2
+  common /b3/ c1, i0, c2
+  call use_middle4(c1, i0, c2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPmiddle4
 ! CHECK: %[[BASE:.*]] = fir.address_of(@b3_)
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][0]) uniq_name("_QFmiddle4Ec1")
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][4]) uniq_name("_QFmiddle4Ei0")
-! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFmiddle4Ei8")
+! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][4]) uniq_name("_QFmiddle4Ec2")
 
 ! Two consecutive zero-size arrays with different alignments.
 subroutine consecutive
@@ -62,6 +62,23 @@ end subroutine
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFconsecutiveEr0")
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFconsecutiveEr1")
 
+! Several consecutive zero-size arrays with the same alignment share one
+! aligned offset with the member that follows them.
+subroutine consecutive_same
+  character(1) :: c1
+  real(8) :: r0(0)
+  integer(8) :: i0(0)
+  real(8) :: r1
+  common /b4s/ c1, r0, i0, r1
+  call use_consecutive_same(c1, r0, i0, r1)
+end subroutine
+! CHECK-LABEL: func.func @_QPconsecutive_same
+! CHECK: %[[BASE:.*]] = fir.address_of(@b4s_)
+! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][0]) uniq_name("_QFconsecutive_sameEc1")
+! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFconsecutive_sameEr0")
+! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFconsecutive_sameEi0")
+! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFconsecutive_sameEr1")
+
 ! Zero-size complex(8) array after an unaligned character member.
 subroutine after_char3
   integer(4) :: i1
@@ -78,17 +95,20 @@ end subroutine
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFafter_char3Ez0")
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFafter_char3Ei2")
 
-! Zero extent in the last dimension of a rank-2 array.
+! Zero extent in the last dimension of a rank-2 array. The member that follows
+! starts at the same offset as the array.
 subroutine rank2
   character(1) :: c1
   real(8) :: r0(3,0)
-  common /b6/ c1, r0
-  call use_rank2(c1, r0)
+  character(1) :: c2
+  common /b6/ c1, r0, c2
+  call use_rank2(c1, r0, c2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPrank2
 ! CHECK: %[[BASE:.*]] = fir.address_of(@b6_)
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][0]) uniq_name("_QFrank2Ec1")
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFrank2Er0")
+! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFrank2Ec2")
 
 ! Several zero-size arrays of different alignments interleaved with 1-byte
 ! members. Each zero-size member is aligned for its own type, and the following

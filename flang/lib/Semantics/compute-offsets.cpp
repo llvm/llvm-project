@@ -498,7 +498,11 @@ std::size_t ComputeOffsetsHelper::DoSymbol(
     // position in a COMMON block or derived-type sequence. Record the current
     // offset so that LOC() and storage-association checks see the correct
     // address rather than always returning the block base (offset 0).
-    // The offset is still aligned for the type, as other compilers do.
+    // The offset is still aligned for the type, as other compilers do. This
+    // also applies to derived type components: the offsets recorded here feed
+    // the runtime type info, which must agree with the alignment LLVM applies
+    // to the lowered record type, so a future COMMON block specific layout
+    // option must not change it for derived types.
     std::size_t previousOffset{offset_};
     if (std::size_t alignVal{newAlign.value_or(s.alignment)}) {
       offset_ = Align(offset_, alignVal);
