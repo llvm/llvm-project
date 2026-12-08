@@ -130,20 +130,28 @@ template <typename T, size_t DST_THRESHOLD> struct DynamicAlign {
   }
 };
 
+struct PipelinedLoop {
+  static LIBC_INLINE void loop_and_tail_forward(Ptr dst, CPtr src,
+                                                size_t count) {
+    loop_and_tail_pipelined_forward_aarch64(dst, src, count);
+  }
+  static LIBC_INLINE void loop_and_tail_backward(Ptr dst, CPtr src,
+                                                 size_t count) {
+    loop_and_tail_pipelined_backward_aarch64(dst, src, count);
+  }
+};
+
 LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
                                                   size_t count) {
 #if !defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
   using Align = StaticAlign<uint32_t, Arg::Src>;
-  using LoopType = uint32_t;
-  constexpr bool USE_PIPELINED_LOOP = false;
+  using Loop = generic::Memmove<uint32_t>;
 #elif defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
   using Align = DynamicAlign<generic_v256, 4096>;
-  using LoopType = generic_v512;
-  constexpr bool USE_PIPELINED_LOOP = true;
+  using Loop = PipelinedLoop;
 #else
   using Align = StaticAlign<cpp::array<uint64_t, 2>, Arg::Dst>;
-  using LoopType = cpp::array<uint64_t, 4>;
-  constexpr bool USE_PIPELINED_LOOP = false;
+  using Loop = generic::Memmove<cpp::array<uint64_t, 4>>;
 #endif
 
 #if defined(LIBC_TARGET_CPU_HAS_SVE) &&                                        \
@@ -154,17 +162,10 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
 
   if (dst < src) {
     Align::forward(dst, src, count);
-    if constexpr (USE_PIPELINED_LOOP)
-      return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
-    else
-      return generic::Memmove<LoopType>::loop_and_tail_forward(dst, src, count);
+    return Loop::loop_and_tail_forward(dst, src, count);
   } else {
     Align::backward(dst, src, count);
-    if constexpr (USE_PIPELINED_LOOP)
-      return loop_and_tail_pipelined_backward_aarch64(dst, src, count);
-    else
-      return generic::Memmove<LoopType>::loop_and_tail_backward(dst, src,
-                                                                count);
+    return Loop::loop_and_tail_backward(dst, src, count);
   }
 }
 
