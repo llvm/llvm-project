@@ -33283,7 +33283,8 @@ class HorizontalReduction {
                                             : ReductionOrdering::Ordered;
     }
 
-    if (Kind == RecurKind::FMaximum || Kind == RecurKind::FMinimum)
+    if (Kind == RecurKind::FMaximum || Kind == RecurKind::FMinimum ||
+        Kind == RecurKind::FMaximumNum || Kind == RecurKind::FMinimumNum)
       return ReductionOrdering::Unordered;
 
     // Reassociation alone cannot change the sign of a zero result, so nsz
@@ -34277,6 +34278,12 @@ public:
         break;
       case RecurKind::FMinimum:
         Id = Intrinsic::vector_reduce_fminimum;
+        break;
+      case RecurKind::FMaximumNum:
+        Id = Intrinsic::vector_reduce_fmaximumnum;
+        break;
+      case RecurKind::FMinimumNum:
+        Id = Intrinsic::vector_reduce_fminimumnum;
         break;
       default:
         Id = RecurrenceDescriptor::isIntMinMaxRecurrenceKind(RdxKind)
@@ -36670,6 +36677,8 @@ private:
     case RecurKind::FMin:
     case RecurKind::FMaximum:
     case RecurKind::FMinimum:
+    case RecurKind::FMaximumNum:
+    case RecurKind::FMinimumNum:
     case RecurKind::SMax:
     case RecurKind::SMin:
     case RecurKind::UMax:
@@ -36842,6 +36851,8 @@ private:
         case RecurKind::FMin:
         case RecurKind::FMaximum:
         case RecurKind::FMinimum:
+        case RecurKind::FMaximumNum:
+        case RecurKind::FMinimumNum:
           // res = vv
           break;
         case RecurKind::Sub:
@@ -36856,8 +36867,6 @@ private:
         case RecurKind::FindLast:
         case RecurKind::FMaxNum:
         case RecurKind::FMinNum:
-        case RecurKind::FMaximumNum:
-        case RecurKind::FMinimumNum:
         case RecurKind::None:
           llvm_unreachable("Unexpected reduction kind for repeated scalar.");
         }
@@ -37005,6 +37014,16 @@ private:
     ++NumVectorInstructions;
     if (Start)
       return createOrderedReduction(Builder, RdxKind, VectorizedValue, Start);
+    // We can't use CreateSimpleReduction here because those intrinsics have
+    // a different mapping in getReductionIntrinsicID that is being used in
+    // createSimpleReduction.
+    if (RdxKind == RecurKind::FMaximumNum ||
+        RdxKind == RecurKind::FMinimumNum) {
+      auto ID = RdxKind == RecurKind::FMaximumNum
+                    ? Intrinsic::vector_reduce_fmaximumnum
+                    : Intrinsic::vector_reduce_fminimumnum;
+      return Builder.CreateUnaryIntrinsic(ID, VectorizedValue);
+    }
     return createSimpleReduction(Builder, VectorizedValue, RdxKind);
   }
 
@@ -37059,6 +37078,8 @@ private:
     case RecurKind::FMin:
     case RecurKind::FMaximum:
     case RecurKind::FMinimum:
+    case RecurKind::FMaximumNum:
+    case RecurKind::FMinimumNum:
       // res = vv
       return VectorizedValue;
     case RecurKind::Sub:
@@ -37073,8 +37094,6 @@ private:
     case RecurKind::FindLast:
     case RecurKind::FMaxNum:
     case RecurKind::FMinNum:
-    case RecurKind::FMaximumNum:
-    case RecurKind::FMinimumNum:
     case RecurKind::None:
       llvm_unreachable("Unexpected reduction kind for repeated scalar.");
     }
@@ -37133,6 +37152,8 @@ private:
     case RecurKind::FMin:
     case RecurKind::FMaximum:
     case RecurKind::FMinimum:
+    case RecurKind::FMaximumNum:
+    case RecurKind::FMinimumNum:
       // No need for multiple min/max(s) of the same value.
       LLVM_DEBUG(dbgs() << "SLP: Max/min of same " << VectorizedValue
                         << ". (HorRdx)\n");
@@ -37183,8 +37204,6 @@ private:
     case RecurKind::FindLast:
     case RecurKind::FMaxNum:
     case RecurKind::FMinNum:
-    case RecurKind::FMaximumNum:
-    case RecurKind::FMinimumNum:
     case RecurKind::None:
       llvm_unreachable("Unexpected reduction kind for reused scalars.");
     }
