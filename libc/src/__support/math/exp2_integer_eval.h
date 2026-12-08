@@ -62,29 +62,27 @@ namespace LIBC_NAMESPACE_DECL {
 namespace math {
 namespace static_rounding {
 
-/**
- * Evaluates 2^x from a normalized, unsigned fixed-point magnitude.
- *
- * Magnitude is x_s_shifted_frac * 2^(x_e_unbiased - 127).
- *
- * The callers must handle the specials before calling this function, example:
- * - Zeros
- * - +-inf
- * - sNaN/qNaN
- * - Positive overflow (x >= 1024)
- * - Negative inputs at or below the underflow cutoff (x <= -1075)
- * - Tiny inputs (|x| < 2^-54), which require rounding near 1
- *
- * Correctness of final rounding depends on the caller's scaling.
- *
- * @param is_neg The sign of x
- * @param x_e_unbiased Binary exponent of the normalized magnitude.
- * @param x_s_shifted_frac The shifted significand part, casted into fixed-point
- * `Frac128`
- * @param rounding  FE_* rounding mode
- *
- * @return binary64 encoding of the rounded result.
- */
+/// Evaluates 2^x from a normalized, unsigned fixed-point magnitude.
+///
+/// Magnitude is x_s_shifted_frac * 2^(x_e_unbiased - 127).
+///
+///  The callers must handle the specials before calling this function, example:
+/// - Zeros
+/// - +-inf
+/// - sNaN/qNaN
+/// - Positive overflow (x >= 1024)
+/// - Negative inputs at or below the underflow cutoff (x <= -1075)
+/// - Tiny inputs (|x| < 2^-54), which require rounding near 1
+///
+/// Correctness of final rounding depends on the caller's scaling.
+///
+/// \param is_neg The sign of x
+/// \param x_e_unbiased Binary exponent of the normalized magnitude.
+/// \param x_s_shifted_frac The shifted significand part, casted into
+/// fixed-point `Frac128`
+/// \param rounding  FE_* rounding mode
+///
+/// \returns binary64 encoding of the rounded result.
 LIBC_ALWAYS_INLINE uint64_t exp2_eval_bits(bool is_neg, int x_e_unbiased,
                                            Frac128 x_s_shifted_frac,
                                            int rounding) {

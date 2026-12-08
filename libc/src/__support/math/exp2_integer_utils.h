@@ -187,7 +187,7 @@ LIBC_ALWAYS_INLINE Frac64 exp2_fast_path(uint64_t scaled_frac_u) {
   Frac64 x_lo_frac(x_lo);
 
   // Optimizations brought over from exp2f_integer_utils.h (2-way Estrin-Horner)
-  // Will fallback to normal fputil::polyeval conditions aren't met.
+  // Will fallback to normal fputil::polyeval when conditions aren't met.
 
 #if defined(LIBC_TYPES_HAS_INT128) && !defined(LIBC_MATH_HAS_SMALL_TABLES)
   Frac64 p = fputil::estrin_polyeval(x_lo_frac, EXP2_COEFFS_64);
