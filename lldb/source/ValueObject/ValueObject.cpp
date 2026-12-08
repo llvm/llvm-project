@@ -211,12 +211,11 @@ bool ValueObject::UpdateValueIfNeeded(bool update_format) {
 
 bool ValueObject::UpdateFormatsIfNeeded() {
   Log *log = GetLog(LLDBLog::DataFormatters);
-  LLDB_LOGF(log,
-            "[%s %p] checking for FormatManager revisions. ValueObject "
-            "rev: %d - Global rev: %d",
-            GetName().GetCString(), static_cast<void *>(this),
-            m_last_format_mgr_revision,
-            DataVisualization::GetCurrentRevision());
+  LLDB_LOG(log,
+           "[{0} {1}] checking for FormatManager revisions. ValueObject "
+           "rev: {2} - Global rev: {3}",
+           GetName(), static_cast<void *>(this), m_last_format_mgr_revision,
+           DataVisualization::GetCurrentRevision());
 
   bool any_change = false;
 
@@ -516,74 +515,52 @@ void ValueObject::SetNumChildren(uint32_t num_children) {
 ValueObject *ValueObject::CreateChildAtIndex(size_t idx) {
   bool omit_empty_base_classes = true;
   bool ignore_array_bounds = false;
-  std::string child_name;
-  uint32_t child_byte_size = 0;
-  int32_t child_byte_offset = 0;
-  uint32_t child_bitfield_bit_size = 0;
-  uint32_t child_bitfield_bit_offset = 0;
-  bool child_is_base_class = false;
-  bool child_is_deref_of_parent = false;
-  uint64_t language_flags = 0;
   const bool transparent_pointers = true;
 
   ExecutionContext exe_ctx(GetExecutionContextRef());
 
-  auto child_compiler_type_or_err =
-      GetCompilerType().GetChildCompilerTypeAtIndex(
-          &exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, child_byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, child_is_deref_of_parent, this, language_flags);
-  if (!child_compiler_type_or_err || !child_compiler_type_or_err->IsValid()) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Types),
-                   child_compiler_type_or_err.takeError(),
+  auto child_or_err = GetCompilerType().GetChildAtIndex(
+      &exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
+      ignore_array_bounds, this);
+  if (!child_or_err || !child_or_err->type.IsValid()) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), child_or_err.takeError(),
                    "could not find child: {0}");
     return nullptr;
   }
 
+  ChildTypeInfo &child = *child_or_err;
   return new ValueObjectChild(
-      *this, *child_compiler_type_or_err, ConstString(child_name),
-      child_byte_size, child_byte_offset, child_bitfield_bit_size,
-      child_bitfield_bit_offset, child_is_base_class, child_is_deref_of_parent,
-      eAddressTypeInvalid, language_flags);
+      *this, child.type, std::move(child.name), child.byte_size,
+      child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
+      child.is_base_class, child.is_deref_of_parent, eAddressTypeInvalid,
+      child.language_flags);
 }
 
 ValueObject *ValueObject::CreateSyntheticArrayMember(size_t idx) {
   bool omit_empty_base_classes = true;
   bool ignore_array_bounds = true;
-  std::string child_name;
-  uint32_t child_byte_size = 0;
-  int32_t child_byte_offset = 0;
-  uint32_t child_bitfield_bit_size = 0;
-  uint32_t child_bitfield_bit_offset = 0;
-  bool child_is_base_class = false;
-  bool child_is_deref_of_parent = false;
-  uint64_t language_flags = 0;
   const bool transparent_pointers = false;
 
   ExecutionContext exe_ctx(GetExecutionContextRef());
 
-  auto child_compiler_type_or_err =
-      GetCompilerType().GetChildCompilerTypeAtIndex(
-          &exe_ctx, 0, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, child_byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, child_is_deref_of_parent, this, language_flags);
-  if (!child_compiler_type_or_err) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Types),
-                   child_compiler_type_or_err.takeError(),
+  auto child_or_err = GetCompilerType().GetChildAtIndex(
+      &exe_ctx, 0, transparent_pointers, omit_empty_base_classes,
+      ignore_array_bounds, this);
+  if (!child_or_err) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), child_or_err.takeError(),
                    "could not find child: {0}");
     return nullptr;
   }
 
-  if (child_compiler_type_or_err->IsValid()) {
-    child_byte_offset += child_byte_size * idx;
+  if (child_or_err->type.IsValid()) {
+    ChildTypeInfo &child = *child_or_err;
+    child.byte_offset += child.byte_size * idx;
 
     return new ValueObjectChild(
-        *this, *child_compiler_type_or_err, ConstString(child_name),
-        child_byte_size, child_byte_offset, child_bitfield_bit_size,
-        child_bitfield_bit_offset, child_is_base_class,
-        child_is_deref_of_parent, eAddressTypeInvalid, language_flags);
+        *this, child.type, std::move(child.name), child.byte_size,
+        child.byte_offset, child.bitfield_bit_size, child.bitfield_bit_offset,
+        child.is_base_class, child.is_deref_of_parent, eAddressTypeInvalid,
+        child.language_flags);
   }
 
   // In case of an incomplete type, try to use the ValueObject's
@@ -966,14 +943,20 @@ ValueObject::ReadPointedString(lldb::WritableDataBufferSP &buffer_sp,
     if (cstr_address.address == 0 ||
         cstr_address.address == LLDB_INVALID_ADDRESS) {
       if (cstr_address.type == eAddressTypeHost && is_array) {
-        const char *cstr = GetDataExtractor().PeekCStr(0);
+        // The array is not required to be null-terminated, so ask for the
+        // bytes rather than for a C string. Its data can also be shorter than
+        // the array type, as for a DW_AT_const_value string, so clamp the
+        // length to what is really there.
+        DataExtractor &data = GetDataExtractor();
+        const uint8_t *cstr = data.PeekData(0, 1);
         if (cstr == nullptr) {
           s << "<invalid address>";
           error = Status::FromErrorString("invalid address");
           CopyStringDataToBufferSP(s, buffer_sp);
           return {0, was_capped};
         }
-        s << llvm::StringRef(cstr, cstr_len);
+        cstr_len = std::min<uint64_t>(cstr_len, data.GetByteSize());
+        s << llvm::StringRef(reinterpret_cast<const char *>(cstr), cstr_len);
         CopyStringDataToBufferSP(s, buffer_sp);
         return {cstr_len, was_capped};
       } else {
@@ -1014,8 +997,12 @@ ValueObject::ReadPointedString(lldb::WritableDataBufferSP &buffer_sp,
       // takes care of this
       while ((bytes_read = GetPointeeData(data, offset, k_max_buf_size)) > 0) {
         total_bytes_read += bytes_read;
-        const char *cstr = data.PeekCStr(0);
-        size_t len = strnlen(cstr, k_max_buf_size);
+        // The chunk holds the middle of a string as often as its end, so scan
+        // for a terminator instead of requiring one.
+        const uint8_t *bytes = data.PeekData(0, bytes_read);
+        if (bytes == nullptr)
+          break;
+        size_t len = strnlen(reinterpret_cast<const char *>(bytes), bytes_read);
         if (cstr_len_displayed < 0)
           cstr_len_displayed = len;
 
@@ -1596,7 +1583,7 @@ bool ValueObject::DumpPrintableRepresentation(
       break;
 
     case eValueObjectRepresentationStyleName:
-      str = GetName().GetStringRef();
+      str = GetName();
       break;
 
     case eValueObjectRepresentationStyleExpressionPath:
@@ -1709,7 +1696,10 @@ ValueObject::AddrAndType ValueObject::GetPointerValue() {
   case Value::ValueType::LoadAddress:
   case Value::ValueType::FileAddress: {
     lldb::offset_t data_offset = 0;
-    return {m_data.GetAddress(&data_offset), GetAddressTypeOfChildren()};
+    addr_t address = m_data.GetAddress(&data_offset);
+    if (auto stripped = GetStrippedPointerValue(address))
+      address = *stripped;
+    return {address, GetAddressTypeOfChildren()};
   }
   }
 
@@ -1824,14 +1814,13 @@ bool ValueObject::GetDeclaration(Declaration &decl) {
   return false;
 }
 
-void ValueObject::AddSyntheticChild(ConstString key, ValueObject *valobj) {
+void ValueObject::AddSyntheticChild(llvm::StringRef key, ValueObject *valobj) {
   m_synthetic_children[key] = valobj;
 }
 
-ValueObjectSP ValueObject::GetSyntheticChild(ConstString key) const {
+ValueObjectSP ValueObject::GetSyntheticChild(llvm::StringRef key) const {
   ValueObjectSP synthetic_child_sp;
-  std::map<ConstString, ValueObject *>::const_iterator pos =
-      m_synthetic_children.find(key);
+  const auto pos = m_synthetic_children.find(key);
   if (pos != m_synthetic_children.end())
     synthetic_child_sp = pos->second->GetSP();
   return synthetic_child_sp;
@@ -1888,13 +1877,20 @@ bool ValueObject::IsUninitializedReference() {
 
 ValueObjectSP ValueObject::GetSyntheticArrayMember(size_t index,
                                                    bool can_create) {
+  // Register values use exact-size host buffers. Do not create array children
+  // that would read beyond the bytes supplied by the register context.
+  uint64_t array_size = 0;
+  if (GetValueType() == eValueTypeRegister &&
+      GetCompilerType().IsArrayType(nullptr, &array_size) &&
+      index >= array_size)
+    return {};
+
   ValueObjectSP synthetic_child_sp;
   if (IsPointerType() || IsArrayType()) {
     std::string index_str = llvm::formatv("[{0}]", index);
-    ConstString index_const_str(index_str);
     // Check if we have already created a synthetic array member in this valid
     // object. If we have we will re-use it.
-    synthetic_child_sp = GetSyntheticChild(index_const_str);
+    synthetic_child_sp = GetSyntheticChild(index_str);
     if (!synthetic_child_sp) {
       ValueObject *synthetic_child;
       // We haven't made a synthetic array member for INDEX yet, so lets make
@@ -1903,9 +1899,9 @@ ValueObjectSP ValueObject::GetSyntheticArrayMember(size_t index,
 
       // Cache the value if we got one back...
       if (synthetic_child) {
-        AddSyntheticChild(index_const_str, synthetic_child);
+        AddSyntheticChild(index_str, synthetic_child);
         synthetic_child_sp = synthetic_child->GetSP();
-        synthetic_child_sp->SetName(index_str);
+        synthetic_child_sp->SetName(std::move(index_str));
         synthetic_child_sp->m_flags.m_is_array_item_for_pointer = true;
       }
     }
@@ -1915,13 +1911,22 @@ ValueObjectSP ValueObject::GetSyntheticArrayMember(size_t index,
 
 ValueObjectSP ValueObject::GetSyntheticBitFieldChild(uint32_t from, uint32_t to,
                                                      bool can_create) {
+  if (from > to)
+    return {};
+  // Register children must stay within the exact bytes supplied by the
+  // register context.
+  if (GetValueType() == eValueTypeRegister) {
+    std::optional<uint64_t> byte_size = llvm::expectedToOptional(GetByteSize());
+    if (!byte_size || to / 8 >= *byte_size)
+      return {};
+  }
+
   ValueObjectSP synthetic_child_sp;
   if (IsScalarType()) {
     std::string index_str = llvm::formatv("[{0}-{1}]", from, to);
-    ConstString index_const_str(index_str);
     // Check if we have already created a synthetic array member in this valid
     // object. If we have we will re-use it.
-    synthetic_child_sp = GetSyntheticChild(index_const_str);
+    synthetic_child_sp = GetSyntheticChild(index_str);
     if (!synthetic_child_sp) {
       uint32_t bit_field_size = to - from + 1;
       uint32_t bit_field_offset = from;
@@ -1932,16 +1937,15 @@ ValueObjectSP ValueObject::GetSyntheticBitFieldChild(uint32_t from, uint32_t to,
       // We haven't made a synthetic array member for INDEX yet, so lets make
       // one and cache it for any future reference.
       ValueObjectChild *synthetic_child = new ValueObjectChild(
-          *this, GetCompilerType(), index_const_str,
+          *this, GetCompilerType(), std::move(index_str),
           llvm::expectedToOptional(GetByteSize()).value_or(0), 0,
           bit_field_size, bit_field_offset, false, false, eAddressTypeInvalid,
           0);
 
       // Cache the value if we got one back...
       if (synthetic_child) {
-        AddSyntheticChild(index_const_str, synthetic_child);
+        AddSyntheticChild(synthetic_child->GetName(), synthetic_child);
         synthetic_child_sp = synthetic_child->GetSP();
-        synthetic_child_sp->SetName(index_str);
         synthetic_child_sp->m_flags.m_is_bitfield_for_scalar = true;
       }
     }
@@ -1949,19 +1953,19 @@ ValueObjectSP ValueObject::GetSyntheticBitFieldChild(uint32_t from, uint32_t to,
   return synthetic_child_sp;
 }
 
-ValueObjectSP ValueObject::GetSyntheticChildAtOffset(
-    uint32_t offset, const CompilerType &type, bool can_create,
-    ConstString name_const_str) {
+ValueObjectSP ValueObject::GetSyntheticChildAtOffset(uint32_t offset,
+                                                     const CompilerType &type,
+                                                     bool can_create,
+                                                     std::string name) {
 
   ValueObjectSP synthetic_child_sp;
 
-  if (name_const_str.IsEmpty()) {
-    name_const_str.SetString("@" + std::to_string(offset));
-  }
+  if (name.empty())
+    name = "@" + std::to_string(offset);
 
   // Check if we have already created a synthetic array member in this valid
   // object. If we have we will re-use it.
-  synthetic_child_sp = GetSyntheticChild(name_const_str);
+  synthetic_child_sp = GetSyntheticChild(name);
 
   if (synthetic_child_sp.get())
     return synthetic_child_sp;
@@ -1975,12 +1979,11 @@ ValueObjectSP ValueObject::GetSyntheticChildAtOffset(
   if (!size)
     return {};
   ValueObjectChild *synthetic_child =
-      new ValueObjectChild(*this, type, name_const_str, *size, offset, 0, 0,
+      new ValueObjectChild(*this, type, std::move(name), *size, offset, 0, 0,
                            false, false, eAddressTypeInvalid, 0);
   if (synthetic_child) {
-    AddSyntheticChild(name_const_str, synthetic_child);
+    AddSyntheticChild(synthetic_child->GetName(), synthetic_child);
     synthetic_child_sp = synthetic_child->GetSP();
-    synthetic_child_sp->SetName(name_const_str);
     synthetic_child_sp->m_flags.m_is_child_at_offset = true;
     synthetic_child_sp->SetSyntheticChildrenGenerated(true);
   }
@@ -1989,20 +1992,16 @@ ValueObjectSP ValueObject::GetSyntheticChildAtOffset(
 
 ValueObjectSP ValueObject::GetSyntheticBase(uint32_t offset,
                                             const CompilerType &type,
-                                            bool can_create,
-                                            ConstString name_const_str) {
+                                            bool can_create, std::string name) {
   ValueObjectSP synthetic_child_sp;
 
-  if (name_const_str.IsEmpty()) {
-    char name_str[128];
-    snprintf(name_str, sizeof(name_str), "base%s@%i",
-             type.GetTypeName().AsCString("<unknown>"), offset);
-    name_const_str.SetCString(name_str);
-  }
+  if (name.empty())
+    name = std::string("base") + type.GetTypeName().AsCString("<unknown>") +
+           "@" + std::to_string(offset);
 
   // Check if we have already created a synthetic array member in this valid
   // object. If we have we will re-use it.
-  synthetic_child_sp = GetSyntheticChild(name_const_str);
+  synthetic_child_sp = GetSyntheticChild(name);
 
   if (synthetic_child_sp.get())
     return synthetic_child_sp;
@@ -2018,12 +2017,11 @@ ValueObjectSP ValueObject::GetSyntheticBase(uint32_t offset,
   if (!size)
     return {};
   ValueObjectChild *synthetic_child =
-      new ValueObjectChild(*this, type, name_const_str, *size, offset, 0, 0,
+      new ValueObjectChild(*this, type, std::move(name), *size, offset, 0, 0,
                            is_base_class, false, eAddressTypeInvalid, 0);
   if (synthetic_child) {
-    AddSyntheticChild(name_const_str, synthetic_child);
+    AddSyntheticChild(synthetic_child->GetName(), synthetic_child);
     synthetic_child_sp = synthetic_child->GetSP();
-    synthetic_child_sp->SetName(name_const_str);
   }
   return synthetic_child_sp;
 }
@@ -2032,24 +2030,22 @@ ValueObjectSP ValueObject::GetSyntheticBase(uint32_t offset,
 // "looks like" an array, in which case it has a leading [ symbol). while the [
 // is meaningful and should be shown to the user, . and -> are just parser
 // design, but by no means added information for the user.. strip them off
-static const char *SkipLeadingExpressionPathSeparators(const char *expression) {
-  if (!expression || !expression[0])
-    return expression;
-  if (expression[0] == '.')
-    return expression + 1;
-  if (expression[0] == '-' && expression[1] == '>')
-    return expression + 2;
+static llvm::StringRef
+SkipLeadingExpressionPathSeparators(llvm::StringRef expression) {
+  if (expression.starts_with('.'))
+    return expression.drop_front();
+  if (expression.starts_with("->"))
+    return expression.drop_front(2);
   return expression;
 }
 
 ValueObjectSP
-ValueObject::GetSyntheticExpressionPathChild(const char *expression,
+ValueObject::GetSyntheticExpressionPathChild(llvm::StringRef expression,
                                              bool can_create) {
   ValueObjectSP synthetic_child_sp;
-  ConstString name_const_string(expression);
   // Check if we have already created a synthetic array member in this valid
   // object. If we have we will re-use it.
-  synthetic_child_sp = GetSyntheticChild(name_const_string);
+  synthetic_child_sp = GetSyntheticChild(expression);
   if (!synthetic_child_sp) {
     // We haven't made a synthetic array member for expression yet, so lets
     // make one and cache it for any future reference.
@@ -2063,9 +2059,9 @@ ValueObject::GetSyntheticExpressionPathChild(const char *expression,
     if (synthetic_child_sp.get()) {
       // FIXME: this causes a "real" child to end up with its name changed to
       // the contents of expression
-      AddSyntheticChild(name_const_string, synthetic_child_sp.get());
+      AddSyntheticChild(expression, synthetic_child_sp.get());
       synthetic_child_sp->SetName(
-          ConstString(SkipLeadingExpressionPathSeparators(expression)));
+          SkipLeadingExpressionPathSeparators(expression).str());
     }
   }
   return synthetic_child_sp;
@@ -2211,7 +2207,7 @@ void ValueObject::GetExpressionPath(Stream &s,
       //   (which will be something like "[i]" to indicate
       //    the i-th element of the array)
       s.PutCString("[0]");
-      s.PutCString(GetName().GetCString());
+      s.PutCString(GetName());
       return;
     }
   }
@@ -2221,13 +2217,12 @@ void ValueObject::GetExpressionPath(Stream &s,
   // name ([%d]) to the expression path
   if (m_flags.m_is_array_item_for_pointer &&
       epformat == eGetExpressionPathFormatHonorPointers)
-    s.PutCString(m_name.GetStringRef());
+    s.PutCString(m_name);
 
   if (!IsBaseClass()) {
     if (!is_deref_of_parent) {
       ValueObject *non_base_class_parent = GetNonBaseClassParent();
-      if (non_base_class_parent &&
-          !non_base_class_parent->GetName().IsEmpty()) {
+      if (non_base_class_parent && !non_base_class_parent->GetName().empty()) {
         CompilerType non_base_class_parent_compiler_type =
             non_base_class_parent->GetCompilerType();
         if (non_base_class_parent_compiler_type) {
@@ -2241,16 +2236,15 @@ void ValueObject::GetExpressionPath(Stream &s,
             if (non_base_class_parent_type_info & eTypeIsPointer) {
               s.PutCString("->");
             } else if ((non_base_class_parent_type_info & eTypeHasChildren) &&
-                       !(non_base_class_parent_type_info & eTypeIsArray)) {
+                       !(non_base_class_parent_type_info &
+                         (eTypeIsArray | eTypeIsVector))) {
               s.PutChar('.');
             }
           }
         }
       }
 
-      const char *name = GetName().GetCString();
-      if (name)
-        s.PutCString(name);
+      s.PutCString(GetName());
     }
   }
 
@@ -2514,6 +2508,13 @@ ValueObjectSP ValueObject::GetValueForExpressionPath_Impl(
           return ValueObjectSP();
         }
       }
+      if (temp_expression.size() == 1) {
+        *reason_to_stop =
+            ValueObject::eExpressionPathScanEndReasonUnexpectedSymbol;
+        *final_result = ValueObject::eExpressionPathEndResultTypeInvalid;
+        return nullptr;
+      }
+
       if (temp_expression[1] ==
           ']') // if this is an unbounded range it only works for arrays
       {
@@ -2558,6 +2559,14 @@ ValueObjectSP ValueObject::GetValueForExpressionPath_Impl(
         if (bracket_expr.getAsInteger(0, index)) {
           *reason_to_stop =
               ValueObject::eExpressionPathScanEndReasonUnexpectedSymbol;
+          *final_result = ValueObject::eExpressionPathEndResultTypeInvalid;
+          return nullptr;
+        }
+        if (root->GetValueType() == eValueTypeRegister &&
+            !root_compiler_type_info.Test(eTypeIsPointer) &&
+            index > UINT32_MAX) {
+          *reason_to_stop =
+              ValueObject::eExpressionPathScanEndReasonNoSuchChild;
           *final_result = ValueObject::eExpressionPathEndResultTypeInvalid;
           return nullptr;
         }
@@ -2722,6 +2731,14 @@ ValueObjectSP ValueObject::GetValueForExpressionPath_Impl(
         if (low_index > high_index) // swap indices if required
           std::swap(low_index, high_index);
 
+        if (root->GetValueType() == eValueTypeRegister &&
+            high_index > UINT32_MAX) {
+          *reason_to_stop =
+              ValueObject::eExpressionPathScanEndReasonNoSuchChild;
+          *final_result = ValueObject::eExpressionPathEndResultTypeInvalid;
+          return nullptr;
+        }
+
         if (root_compiler_type_info.Test(
                 eTypeIsScalar)) // expansion only works for scalars
         {
@@ -2787,7 +2804,7 @@ llvm::Error ValueObject::Dump(Stream &s,
   return printer.PrintValueObject();
 }
 
-ValueObjectSP ValueObject::CreateConstantValue(ConstString name) {
+ValueObjectSP ValueObject::CreateConstantValue(std::string name) {
   ValueObjectSP valobj_sp;
 
   if (UpdateValueIfNeeded(false) && m_error.Success()) {
@@ -2873,12 +2890,8 @@ ValueObjectSP ValueObject::Dereference(Status &error) {
   }
 
   if (deref_compiler_type && deref_byte_size) {
-    ConstString deref_name;
-    if (!deref_name_str.empty())
-      deref_name.SetCString(deref_name_str.c_str());
-
     m_deref_valobj =
-        new ValueObjectChild(*this, deref_compiler_type, deref_name,
+        new ValueObjectChild(*this, deref_compiler_type, deref_name_str,
                              deref_byte_size, deref_byte_offset, 0, 0, false,
                              true, eAddressTypeInvalid, language_flags);
   }
@@ -2893,14 +2906,10 @@ ValueObjectSP ValueObject::Dereference(Status &error) {
       deref_compiler_type = compiler_type.GetPointeeType();
 
       if (deref_compiler_type) {
-        ConstString deref_name;
-        if (!deref_name_str.empty())
-          deref_name.SetCString(deref_name_str.c_str());
-
         m_deref_valobj = new ValueObjectChild(
-            *this, deref_compiler_type, deref_name, deref_byte_size,
-            deref_byte_offset, 0, 0, false, true, eAddressTypeInvalid,
-            language_flags);
+            *this, deref_compiler_type, std::move(deref_name_str),
+            deref_byte_size, deref_byte_offset, 0, 0, false, true,
+            eAddressTypeInvalid, language_flags);
       }
     }
   }
@@ -2948,14 +2957,14 @@ ValueObjectSP ValueObject::AddressOf(Status &error) {
       CompilerType compiler_type = GetCompilerType();
       if (compiler_type) {
         std::string name(1, '&');
-        name.append(m_name.AsCString(""));
+        name += m_name;
         ExecutionContext exe_ctx(GetExecutionContextRef());
 
         lldb::DataBufferSP buffer(
             new lldb_private::DataBufferHeap(&addr, sizeof(lldb::addr_t)));
         m_addr_of_valobj_sp = ValueObjectConstResult::Create(
             exe_ctx.GetBestExecutionContextScope(),
-            compiler_type.GetPointerType(), ConstString(name), buffer,
+            compiler_type.GetPointerType(), std::move(name), buffer,
             endian::InlHostByteOrder(), exe_ctx.GetAddressByteSize(),
             LLDB_INVALID_ADDRESS, this->GetManager());
       }
@@ -2974,7 +2983,7 @@ ValueObjectSP ValueObject::AddressOf(Status &error) {
 }
 
 ValueObjectSP ValueObject::DoCast(const CompilerType &compiler_type) {
-  return ValueObjectCast::Create(*this, GetName(), compiler_type);
+  return ValueObjectCast::Create(*this, m_name, compiler_type);
 }
 
 ValueObjectSP ValueObject::Cast(const CompilerType &compiler_type) {
@@ -3013,11 +3022,11 @@ ValueObjectSP ValueObject::Cast(const CompilerType &compiler_type) {
       std::move(error));
 }
 
-lldb::ValueObjectSP ValueObject::Clone(llvm::StringRef new_name) {
-  return ValueObjectCast::Create(*this, new_name, GetCompilerType());
+lldb::ValueObjectSP ValueObject::Clone(std::string new_name) {
+  return ValueObjectCast::Create(*this, std::move(new_name), GetCompilerType());
 }
 
-ValueObjectSP ValueObject::CastPointerType(const char *name,
+ValueObjectSP ValueObject::CastPointerType(std::string name,
                                            CompilerType &compiler_type) {
   ValueObjectSP valobj_sp;
   addr_t ptr_value = GetPointerValue().address;
@@ -3025,21 +3034,23 @@ ValueObjectSP ValueObject::CastPointerType(const char *name,
   if (ptr_value != LLDB_INVALID_ADDRESS) {
     Address ptr_addr(ptr_value);
     ExecutionContext exe_ctx(GetExecutionContextRef());
-    valobj_sp = ValueObjectMemory::Create(
-        exe_ctx.GetBestExecutionContextScope(), name, ptr_addr, compiler_type);
+    valobj_sp =
+        ValueObjectMemory::Create(exe_ctx.GetBestExecutionContextScope(),
+                                  std::move(name), ptr_addr, compiler_type);
   }
   return valobj_sp;
 }
 
-ValueObjectSP ValueObject::CastPointerType(const char *name, TypeSP &type_sp) {
+ValueObjectSP ValueObject::CastPointerType(std::string name, TypeSP &type_sp) {
   ValueObjectSP valobj_sp;
   addr_t ptr_value = GetPointerValue().address;
 
   if (ptr_value != LLDB_INVALID_ADDRESS) {
     Address ptr_addr(ptr_value);
     ExecutionContext exe_ctx(GetExecutionContextRef());
-    valobj_sp = ValueObjectMemory::Create(
-        exe_ctx.GetBestExecutionContextScope(), name, ptr_addr, type_sp);
+    valobj_sp =
+        ValueObjectMemory::Create(exe_ctx.GetBestExecutionContextScope(),
+                                  std::move(name), ptr_addr, type_sp);
   }
   return valobj_sp;
 }
@@ -3115,9 +3126,8 @@ llvm::Expected<lldb::ValueObjectSP> ValueObject::CastDerivedToBaseType(
           "casted value doesn't match the desired type");
 
     uintptr_t addr = inner_value->GetLoadAddress();
-    llvm::StringRef name = "";
     ExecutionContext exe_ctx(target.get(), false);
-    return ValueObject::CreateValueObjectFromAddress(name, addr, exe_ctx, type,
+    return ValueObject::CreateValueObjectFromAddress("", addr, exe_ctx, type,
                                                      /* do deref */ false);
   }
 
@@ -3176,10 +3186,9 @@ ValueObject::CastBaseToDerivedType(CompilerType type, uint64_t offset) {
   uintptr_t addr =
       type.IsPointerType() ? GetValueAsUnsigned(0) : GetLoadAddress();
 
-  llvm::StringRef name = "";
   ExecutionContext exe_ctx(target.get(), false);
   lldb::ValueObjectSP value = ValueObject::CreateValueObjectFromAddress(
-      name, addr - offset, exe_ctx, pointer_type, /* do_deref */ false);
+      "", addr - offset, exe_ctx, pointer_type, /* do_deref */ false);
 
   if (type.IsPointerType())
     return value;
@@ -3577,14 +3586,14 @@ SymbolContextScope *ValueObject::GetSymbolContextScope() {
 }
 
 lldb::ValueObjectSP ValueObject::CreateValueObjectFromExpression(
-    llvm::StringRef name, llvm::StringRef expression,
+    std::string name, llvm::StringRef expression,
     const ExecutionContext &exe_ctx, ValueObject *parent) {
-  return CreateValueObjectFromExpression(name, expression, exe_ctx,
+  return CreateValueObjectFromExpression(std::move(name), expression, exe_ctx,
                                          EvaluateExpressionOptions(), parent);
 }
 
 lldb::ValueObjectSP ValueObject::CreateValueObjectFromExpression(
-    llvm::StringRef name, llvm::StringRef expression,
+    std::string name, llvm::StringRef expression,
     const ExecutionContext &exe_ctx, const EvaluateExpressionOptions &options,
     ValueObject *parent) {
   // FIXME: I haven't handled parent in this case yet.  That is a WHOLE lot of
@@ -3600,13 +3609,16 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromExpression(
   target_sp->EvaluateExpression(expression, exe_ctx.GetFrameSP().get(),
                                 retval_sp, options);
   if (retval_sp && !name.empty())
-    retval_sp->SetName(name);
+    retval_sp->SetName(std::move(name));
   return retval_sp;
 }
 
 lldb::ValueObjectSP ValueObject::CreateValueObjectFromAddress(
-    llvm::StringRef name, uint64_t address, const ExecutionContext &exe_ctx,
+    std::string name, uint64_t address, const ExecutionContext &exe_ctx,
     CompilerType type, bool do_deref, ValueObject *parent) {
+  if (do_deref)
+    if (Process *process = exe_ctx.GetProcessPtr())
+      address = process->FixAnyAddress(address);
   if (type) {
     CompilerType pointer_type(type.GetPointerType());
     if (!do_deref)
@@ -3615,9 +3627,9 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromAddress(
       lldb::DataBufferSP buffer(
           new lldb_private::DataBufferHeap(&address, sizeof(lldb::addr_t)));
       lldb::ValueObjectSP ptr_result_valobj_sp(ValueObjectConstResult::Create(
-          exe_ctx.GetBestExecutionContextScope(), pointer_type,
-          ConstString(name), buffer, exe_ctx.GetByteOrder(),
-          exe_ctx.GetAddressByteSize(), /*address=*/LLDB_INVALID_ADDRESS,
+          exe_ctx.GetBestExecutionContextScope(), pointer_type, name, buffer,
+          exe_ctx.GetByteOrder(), exe_ctx.GetAddressByteSize(),
+          /*address=*/LLDB_INVALID_ADDRESS,
           parent ? parent->GetManager() : nullptr));
       if (ptr_result_valobj_sp) {
         if (do_deref)
@@ -3627,7 +3639,7 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromAddress(
         if (do_deref)
           ptr_result_valobj_sp = ptr_result_valobj_sp->Dereference(err);
         if (ptr_result_valobj_sp && !name.empty())
-          ptr_result_valobj_sp->SetName(name);
+          ptr_result_valobj_sp->SetName(std::move(name));
       }
       return ptr_result_valobj_sp;
     }
@@ -3636,21 +3648,20 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromAddress(
 }
 
 lldb::ValueObjectSP ValueObject::CreateValueObjectFromData(
-    llvm::StringRef name, const DataExtractor &data,
+    std::string name, const DataExtractor &data,
     const ExecutionContext &exe_ctx, CompilerType type, ValueObject *parent) {
   lldb::ValueObjectSP new_value_sp;
   new_value_sp = ValueObjectConstResult::Create(
-      exe_ctx.GetBestExecutionContextScope(), type, ConstString(name), data,
+      exe_ctx.GetBestExecutionContextScope(), type, std::move(name), data,
       LLDB_INVALID_ADDRESS, parent ? parent->GetManager() : nullptr);
   new_value_sp->SetAddressTypeOfChildren(eAddressTypeLoad);
-  if (new_value_sp && !name.empty())
-    new_value_sp->SetName(name);
   return new_value_sp;
 }
 
-lldb::ValueObjectSP ValueObject::CreateValueObjectFromAPInt(
-    const ExecutionContext &exe_ctx, const llvm::APInt &v, CompilerType type,
-    llvm::StringRef name, ValueObject *parent) {
+lldb::ValueObjectSP
+ValueObject::CreateValueObjectFromAPInt(const ExecutionContext &exe_ctx,
+                                        const llvm::APInt &v, CompilerType type,
+                                        std::string name, ValueObject *parent) {
   uint64_t byte_size =
       llvm::expectedToOptional(
           type.GetByteSize(exe_ctx.GetBestExecutionContextScope()))
@@ -3658,28 +3669,29 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromAPInt(
   lldb::DataExtractorSP data_sp = std::make_shared<DataExtractor>(
       reinterpret_cast<const void *>(v.getRawData()), byte_size,
       exe_ctx.GetByteOrder(), exe_ctx.GetAddressByteSize());
-  return ValueObject::CreateValueObjectFromData(name, *data_sp, exe_ctx, type,
-                                                parent);
+  return ValueObject::CreateValueObjectFromData(std::move(name), *data_sp,
+                                                exe_ctx, type, parent);
 }
 
 lldb::ValueObjectSP ValueObject::CreateValueObjectFromAPFloat(
     const ExecutionContext &exe_ctx, const llvm::APFloat &v, CompilerType type,
-    llvm::StringRef name, ValueObject *parent) {
-  return CreateValueObjectFromAPInt(exe_ctx, v.bitcastToAPInt(), type, name,
-                                    parent);
+    std::string name, ValueObject *parent) {
+  return CreateValueObjectFromAPInt(exe_ctx, v.bitcastToAPInt(), type,
+                                    std::move(name), parent);
 }
 
 lldb::ValueObjectSP ValueObject::CreateValueObjectFromScalar(
     const ExecutionContext &exe_ctx, Scalar &s, CompilerType type,
-    llvm::StringRef name, ValueObject *parent) {
+    std::string name, ValueObject *parent) {
   return ValueObjectConstResult::Create(
-      exe_ctx.GetBestExecutionContextScope(), type, s, ConstString(name),
+      exe_ctx.GetBestExecutionContextScope(), type, s, std::move(name),
       /*module_ptr=*/nullptr, parent ? parent->GetManager() : nullptr);
 }
 
-lldb::ValueObjectSP ValueObject::CreateValueObjectFromBool(
-    const ExecutionContext &exe_ctx, TypeSystemSP typesystem_sp, bool value,
-    llvm::StringRef name, ValueObject *parent) {
+lldb::ValueObjectSP
+ValueObject::CreateValueObjectFromBool(const ExecutionContext &exe_ctx,
+                                       TypeSystemSP typesystem_sp, bool value,
+                                       std::string name, ValueObject *parent) {
   CompilerType type = typesystem_sp->GetBasicTypeFromAST(lldb::eBasicTypeBool);
   ExecutionContextScope *exe_scope = exe_ctx.GetBestExecutionContextScope();
   uint64_t byte_size =
@@ -3687,13 +3699,14 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromBool(
   lldb::DataExtractorSP data_sp = std::make_shared<DataExtractor>(
       reinterpret_cast<const void *>(&value), byte_size, exe_ctx.GetByteOrder(),
       exe_ctx.GetAddressByteSize());
-  return ValueObject::CreateValueObjectFromData(name, *data_sp, exe_ctx, type,
-                                                parent);
+  return ValueObject::CreateValueObjectFromData(std::move(name), *data_sp,
+                                                exe_ctx, type, parent);
 }
 
-lldb::ValueObjectSP ValueObject::CreateValueObjectFromNullptr(
-    const ExecutionContext &exe_ctx, CompilerType type, llvm::StringRef name,
-    ValueObject *parent) {
+lldb::ValueObjectSP
+ValueObject::CreateValueObjectFromNullptr(const ExecutionContext &exe_ctx,
+                                          CompilerType type, std::string name,
+                                          ValueObject *parent) {
   if (!type.IsNullPtrType()) {
     lldb::ValueObjectSP ret_val;
     return ret_val;
@@ -3706,8 +3719,8 @@ lldb::ValueObjectSP ValueObject::CreateValueObjectFromNullptr(
   lldb::DataExtractorSP data_sp = std::make_shared<DataExtractor>(
       reinterpret_cast<const void *>(zero), byte_size, exe_ctx.GetByteOrder(),
       exe_ctx.GetAddressByteSize());
-  return ValueObject::CreateValueObjectFromData(name, *data_sp, exe_ctx, type,
-                                                parent);
+  return ValueObject::CreateValueObjectFromData(std::move(name), *data_sp,
+                                                exe_ctx, type, parent);
 }
 
 ModuleSP ValueObject::GetModule() {
@@ -3797,6 +3810,11 @@ bool ValueObject::CanProvideValue() {
   return (!type.IsValid()) || (0 != (type.GetTypeInfo() & eTypeHasValue));
 }
 
+bool ValueObject::HasNoStorage() {
+  std::optional<uint64_t> size = llvm::expectedToOptional(GetByteSize());
+  return size && *size == 0;
+}
+
 ValueObjectSP ValueObject::Persist() {
   if (!UpdateValueIfNeeded())
     return nullptr;
@@ -3812,10 +3830,9 @@ ValueObjectSP ValueObject::Persist() {
   if (!persistent_state)
     return nullptr;
 
-  ConstString name = persistent_state->GetNextPersistentVariableName();
-
-  ValueObjectSP const_result_sp =
-      ValueObjectConstResult::Create(target_sp.get(), GetValue(), name);
+  ValueObjectSP const_result_sp = ValueObjectConstResult::Create(
+      target_sp.get(), GetValue(),
+      persistent_state->GetNextPersistentVariableName().GetString());
 
   ExpressionVariableSP persistent_var_sp =
       persistent_state->CreatePersistentVariable(const_result_sp);
@@ -3831,12 +3848,13 @@ lldb::ValueObjectSP ValueObject::GetVTable() {
 
 ValueImpl::ValueImpl(lldb::ValueObjectSP in_valobj_sp,
                      lldb::DynamicValueType use_dynamic, bool use_synthetic,
-                     const char *name)
-    : m_use_dynamic(use_dynamic), m_use_synthetic(use_synthetic), m_name(name) {
+                     std::string name)
+    : m_use_dynamic(use_dynamic), m_use_synthetic(use_synthetic),
+      m_name(std::move(name)) {
   if (in_valobj_sp) {
     if ((m_valobj_sp = in_valobj_sp->GetQualifiedRepresentationIfAvailable(
              lldb::eNoDynamicValues, false))) {
-      if (!m_name.IsEmpty())
+      if (!m_name.empty())
         m_valobj_sp->SetName(m_name);
     }
   }
@@ -3916,7 +3934,7 @@ lldb::ValueObjectSP ValueImpl::GetSP(Process::StopLocker &stop_locker,
 
   if (!value_sp)
     error = Status::FromErrorString("invalid value object");
-  if (!m_name.IsEmpty())
+  else if (!m_name.empty())
     value_sp->SetName(m_name);
 
   return value_sp;

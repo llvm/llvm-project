@@ -47,8 +47,7 @@ static void dump_type_value(const lldb_private::RegisterTypeFlags &flags_type,
       &value, sizeof(T), lldb_private::endian::InlHostByteOrder(), 8};
 
   lldb::ValueObjectSP vobj_sp = lldb_private::ValueObjectConstResult::Create(
-      exe_scope, fields_compiler_type, lldb_private::ConstString(),
-      data_extractor);
+      exe_scope, fields_compiler_type, "", data_extractor);
   lldb_private::DumpValueObjectOptions dump_options;
   lldb_private::DumpValueObjectOptions::ChildPrintingDecider decider =
       [](llvm::StringRef varname) {
@@ -66,7 +65,7 @@ static void dump_type_value(lldb_private::CompilerType &type,
                             lldb_private::ExecutionContextScope *exe_scope,
                             lldb_private::Stream &strm) {
   lldb::ValueObjectSP vobj_sp = lldb_private::ValueObjectConstResult::Create(
-      exe_scope, type, lldb_private::ConstString(), data_extractor);
+      exe_scope, type, "", data_extractor);
   lldb_private::DumpValueObjectOptions dump_options;
   dump_options.SetHideRootType(true).SetShowSummary(false);
 
@@ -143,7 +142,7 @@ void lldb_private::DumpRegisterValue(const RegisterValue &reg_val, Stream &s,
   const RegisterTypeFlags *flags_type =
       llvm::dyn_cast_if_present<RegisterTypeFlags>(reg_info.register_type);
   if (!flags_type &&
-      !llvm::isa_and_present<RegisterTypeVector>(reg_info.register_type))
+      !llvm::isa_and_present<RegisterTypeComposite>(reg_info.register_type))
     return;
   if (flags_type && reg_info.byte_size != 4 && reg_info.byte_size != 8)
     return;

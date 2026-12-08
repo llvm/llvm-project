@@ -34,6 +34,7 @@ static_library("Driver") {
   }
   sources = [
     "Action.cpp",
+    "ClangCLArgs.cpp",
     "Compilation.cpp",
     "CreateASTUnitFromArgs.cpp",
     "CreateInvocationFromArgs.cpp",
@@ -65,7 +66,6 @@ static_library("Driver") {
     "ToolChains/Arch/VE.cpp",
     "ToolChains/Arch/X86.cpp",
     "ToolChains/BareMetal.cpp",
-    "ToolChains/CSKYToolChain.cpp",
     "ToolChains/Clang.cpp",
     "ToolChains/CommonArgs.cpp",
     "ToolChains/CrossWindows.cpp",

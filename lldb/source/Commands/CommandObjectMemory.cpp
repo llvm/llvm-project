@@ -712,7 +712,7 @@ protected:
 
         if (item_byte_size == read) {
           result.AppendWarningWithFormatv(
-              "unable to find a NULL terminated string at {0:x}"
+              "unable to find a null-terminated string at {0:x}"
               ". Consider increasing the maximum read length",
               data_addr);
           --read;
@@ -801,7 +801,7 @@ protected:
         StreamString name_strm;
         name_strm.Printf("0x%" PRIx64, item_addr);
         ValueObjectSP valobj_sp(ValueObjectMemory::Create(
-            exe_scope, name_strm.GetString(), address, compiler_type));
+            exe_scope, name_strm.GetString().str(), address, compiler_type));
         if (valobj_sp) {
           Format format = m_format_options.GetFormat();
           if (format != eFormatDefault)

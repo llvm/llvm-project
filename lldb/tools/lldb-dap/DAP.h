@@ -15,7 +15,6 @@
 #include "FunctionBreakpoint.h"
 #include "InstructionBreakpoint.h"
 #include "OutputRedirector.h"
-#include "ProgressEvent.h"
 #include "Protocol/ProtocolBase.h"
 #include "Protocol/ProtocolRequests.h"
 #include "Protocol/ProtocolTypes.h"
@@ -55,8 +54,6 @@
 #include <thread>
 #include <vector>
 
-#define NO_TYPENAME "<no-type>"
-
 namespace lldb_dap {
 
 typedef std::map<std::pair<uint32_t, uint32_t>, SourceBreakpoint>
@@ -81,6 +78,18 @@ enum DAPBroadcasterBits {
 
 enum class ReplMode { Variable = 0, Command, Auto };
 
+/// The debug adapter's settings that every DAP session gets.
+struct SessionOptions {
+  /// The repl mode used for evaluate requests in the context `repl`.
+  ReplMode repl_mode = ReplMode::Auto;
+
+  /// LLDB commands to execute as soon as the debugger instance is created.
+  std::vector<protocol::String> pre_init_commands;
+
+  /// Whether to source .lldbinit files.
+  bool load_lldbinit = true;
+};
+
 using DAPTransport = lldb_private::transport::JSONTransport<ProtocolDescriptor>;
 
 struct DAP final : public DAPTransport::MessageHandler {
@@ -94,6 +103,9 @@ struct DAP final : public DAPTransport::MessageHandler {
   lldb::SBFile in;
   OutputRedirector out;
   OutputRedirector err;
+
+  /// The options the current session will use.
+  SessionOptions options;
 
   /// Configuration specified by the launch or attach commands.
   protocol::Configuration configuration;
@@ -136,7 +148,6 @@ struct DAP final : public DAPTransport::MessageHandler {
   bool configuration_done;
 
   std::mutex call_mutex;
-  ProgressEventReporter progress_event_reporter;
 
   /// Keep track of the last stop thread index IDs as threads won't go away
   /// unless we send a "thread" event to indicate the thread exited.
@@ -145,10 +156,14 @@ struct DAP final : public DAPTransport::MessageHandler {
   protocol::Id seq = 0;
   llvm::SmallDenseMap<int64_t, std::unique_ptr<ResponseHandler>>
       inflight_reverse_requests;
-  ReplMode repl_mode;
+
   lldb::SBFormat frame_format;
   lldb::SBFormat thread_format;
   llvm::unique_function<void()> on_configuration_done;
+
+  /// Called after the session ends, to send the 'disconnect' response as the
+  /// last message to the client.
+  llvm::unique_function<void()> on_session_end;
 
   /// This is used to allow request_evaluate to handle empty expressions
   /// (ie the user pressed 'return' and expects the previous expression to
@@ -158,9 +173,6 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// The set of features supported by the connected client.
   llvm::DenseSet<ClientFeature> clientFeatures;
-
-  /// Whether to disable sourcing .lldbinit files.
-  bool no_lldbinit;
 
   /// Stores whether the initialize request specified a value for
   /// lldbExtSourceInitFile. Used by the test suite to prevent sourcing
@@ -182,23 +194,18 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// Creates a new DAP sessions.
   ///
+  /// \param[in] client_name
+  ///     The name of the client, used in logs and thread names.
+  /// \param[in] session_options
+  ///     The debug adapter's settings for this session.
   /// \param[in] log
   ///     Log stream, if configured.
-  /// \param[in] default_repl_mode
-  ///     Default repl mode behavior, as configured by the binary.
-  /// \param[in] pre_init_commands
-  ///     LLDB commands to execute as soon as the debugger instance is
-  ///     allocated.
-  /// \param[in] no_lldbinit
-  ///     Whether to disable sourcing .lldbinit files.
   /// \param[in] transport
   ///     Transport for this debug session.
   /// \param[in] loop
   ///     Main loop associated with this instance.
-  DAP(Log &log, const ReplMode default_repl_mode,
-      const std::vector<protocol::String> &pre_init_commands, bool no_lldbinit,
-      llvm::StringRef client_name, DAPTransport &transport,
-      lldb_private::MainLoop &loop);
+  DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
+      DAPTransport &transport, lldb_private::MainLoop &loop);
 
   ~DAP() override = default;
 
@@ -234,9 +241,6 @@ struct DAP final : public DAPTransport::MessageHandler {
   protocol::Id Send(const protocol::Message &message);
 
   void SendOutput(OutputType o, const llvm::StringRef output);
-
-  void SendProgressEvent(uint64_t progress_id, const char *message,
-                         uint64_t completed, uint64_t total);
 
   src_ref_t CreateSourceReference(lldb::addr_t address);
 
@@ -343,6 +347,9 @@ struct DAP final : public DAPTransport::MessageHandler {
   llvm::Error Disconnect();
 
   /// Disconnect the DAP session and optionally terminate the debuggee.
+  ///
+  /// The session ends once the current request handler returns, see `Loop()`.
+  /// Does nothing if the session is already disconnected.
   llvm::Error Disconnect(bool terminateDebuggee);
 
   /// Send a "terminated" event to indicate the process is done being debugged.
@@ -470,6 +477,28 @@ private:
   void TransportHandler();
   void TerminateLoop(bool failed = false);
 
+  /// Interrupts the process of an `attach` request that is still being
+  /// handled, such as a `waitFor` attach.
+  void InterruptActiveAttach();
+
+  /// What `Loop()` does with the queued messages. It only moves forward.
+  enum class QueueState {
+    Running,
+    /// The client closed the connection, or the transport failed.
+    InputClosed,
+    /// `Disconnect()` ended the session and we killed or detached the debuggee.
+    Disconnected,
+  };
+
+  /// Updates the queue to `state`. Only updates if state it is greater than the
+  /// current state. Used in `Loop()`. Caller must hold `m_queue_mutex`.
+  void SetQueueState(QueueState state);
+
+  /// Ends the session and does cleanup.
+  /// Reports the end of the debuggee, stops reading from the
+  /// client, answers the queued requests, then calls `on_session_end`.
+  void EndSession(std::thread &transport_thread);
+
   /// Registration of request handler.
   /// @{
   void RegisterRequests();
@@ -499,7 +528,7 @@ private:
   std::deque<protocol::Message> m_queue;
   std::mutex m_queue_mutex;
   std::condition_variable m_queue_cv;
-  bool m_disconnecting = false;
+  QueueState m_queue_state = QueueState::Running;
   bool m_error_occurred = false;
 
   // Loop for managing reading from the client.
@@ -509,7 +538,7 @@ private:
   llvm::SmallSet<int64_t, 4> m_cancelled_requests;
 
   std::mutex m_active_request_mutex;
-  const protocol::Request *m_active_request;
+  const protocol::Request *m_active_request = nullptr;
 
   llvm::StringMap<SourceBreakpointMap> m_source_breakpoints;
   llvm::DenseMap<src_ref_t, SourceBreakpointMap> m_source_assembly_breakpoints;

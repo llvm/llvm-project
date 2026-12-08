@@ -80,12 +80,13 @@ ErrorOr<CallableTool> ToolSession::findTool(StringRef Name) const {
   return make_error_code(std::errc::no_such_file_or_directory);
 }
 
-ToolContext ToolSession::makeContext(StringRef InvokedName,
+ToolContext ToolSession::makeContext(StringRef RegisteredName,
                                      const char *PrependArg) {
-  bool NeedsPrependArg = !matchesToolName(InvokedName, PImpl->ExecutablePath);
   ToolContext Context(PImpl->ExecutablePath.c_str(), PrependArg,
-                      NeedsPrependArg);
+                      /*NeedsPrependArg=*/false);
   Context.Session = this;
+  Context.ToolName = RegisteredName;
+  Context.NeedsPrependArg = Context.needsPrependArgFor(PImpl->ExecutablePath);
   return Context;
 }
 
@@ -109,13 +110,20 @@ ErrorOr<int> ToolSession::callTool(ArrayRef<const char *> Args) {
     return Tool.getError();
 
   std::string PrependArg = sys::path::stem(InvokedName).str();
-  ToolContext Context = makeContext(InvokedName, PrependArg.c_str());
+  ToolContext Context = makeContext(Tool->Name, PrependArg.c_str());
   SmallVector<char *, 16> MutableArgs;
   MutableArgs.reserve(Args.size() + 1);
   for (const char *Arg : Args)
     MutableArgs.push_back(const_cast<char *>(Arg));
   MutableArgs.push_back(nullptr);
   return Tool->Main(Args.size(), MutableArgs.data(), Context);
+}
+
+bool ToolContext::needsPrependArgFor(StringRef ExecPath) const {
+  if (!Session)
+    return false;
+  ErrorOr<CallableTool> Tool = Session->findTool(ExecPath);
+  return !Tool || !Tool->Name.equals_insensitive(ToolName);
 }
 
 ErrorOr<CallableTool> ToolContext::getCallableTool(StringRef Name) const {

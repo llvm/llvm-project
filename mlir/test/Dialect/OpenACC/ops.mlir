@@ -1384,6 +1384,11 @@ func.func @teststructureddataclauseops(%a: memref<10xf32>, %b: memref<memref<10x
   acc.delete accPtr(%create : memref<10xf32>) dataClause(acc_create)
   acc.delete accPtr(%createimplicit : memref<10x20xf32>) dataClause(acc_create) implicit(true)
 
+  %createsynthetic = acc.create varPtr(%c : memref<10x20xf32>) varType(tensor<10x20xf32>) implicit(true) synthetic -> memref<10x20xf32>
+  acc.parallel dataOperands(%createsynthetic : memref<10x20xf32>) {
+  }
+  acc.delete accPtr(%createsynthetic : memref<10x20xf32>) dataClause(acc_create) implicit(true) synthetic
+
   %copyoutzero = acc.create varPtr(%a : memref<10xf32>) varType(tensor<10xf32>) dataClause(acc_copyout_zero) -> memref<10xf32>
   acc.parallel dataOperands(%copyoutzero: memref<10xf32>) {
   }
@@ -1453,6 +1458,10 @@ func.func @teststructureddataclauseops(%a: memref<10xf32>, %b: memref<memref<10x
 // CHECK-NEXT: }
 // CHECK-NEXT: acc.delete accPtr([[CREATE]] : memref<10xf32>) dataClause(acc_create)
 // CHECK-NEXT: acc.delete accPtr([[CREATEIMP]] : memref<10x20xf32>) dataClause(acc_create) implicit(true)
+// CHECK: [[CREATESYN:%.*]] = acc.create varPtr([[ARGC]] : memref<10x20xf32>) varType(tensor<10x20xf32>) implicit(true) synthetic -> memref<10x20xf32>
+// CHECK-NEXT: acc.parallel dataOperands([[CREATESYN]] : memref<10x20xf32>) {
+// CHECK-NEXT: }
+// CHECK-NEXT: acc.delete accPtr([[CREATESYN]] : memref<10x20xf32>) dataClause(acc_create) implicit(true) synthetic
 // CHECK: [[COPYOUTZ:%.*]] = acc.create varPtr([[ARGA]] : memref<10xf32>) varType(tensor<10xf32>) dataClause(acc_copyout_zero) -> memref<10xf32>
 // CHECK-NEXT: acc.parallel dataOperands([[COPYOUTZ]] : memref<10xf32>) {
 // CHECK-NEXT: }
@@ -2592,3 +2601,26 @@ acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operat
 }
 
 // CHECK-LABEL: acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operator <minnumf>
+
+// -----
+
+func.func @testloopstaticunroll(%lb : index, %ub : index, %st : index) -> () {
+  acc.loop vector control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } independent vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+  acc.loop vector([#acc.device_type<none>, #acc.device_type<nvidia>]) control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } independent vectorUnroll([-1, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<nvidia>])
+  acc.loop control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } seq seqUnroll([4]) seqUnrollDeviceType([#acc.device_type<none>])
+  return
+}
+
+// CHECK-LABEL: func @testloopstaticunroll(
+// CHECK:      acc.loop vector control(
+// CHECK:      } independent {{ *}}vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+// CHECK:      acc.loop vector([#acc.device_type<none>, #acc.device_type<nvidia>]) control(
+// CHECK:      } independent {{ *}}vectorUnroll([-1, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<nvidia>])
+// CHECK:      acc.loop control(
+// CHECK:      } seq {{ *}}seqUnroll([4]) seqUnrollDeviceType([#acc.device_type<none>])

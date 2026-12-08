@@ -342,6 +342,28 @@ llvm.func @store_to_memory(%arg: !llvm.ptr) {
 
 // -----
 
+// A pointer into a subslot that is stored to memory escapes: it may be loaded
+// back and used to access the rest of the slot, so the slot must not be
+// destructured.
+
+// CHECK-LABEL: llvm.func @store_subslot_ptr_to_memory
+llvm.func @store_subslot_ptr_to_memory() -> f32 {
+  %0 = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[ALLOCA:.*]] = llvm.alloca %{{.*}} x !llvm.array<4 x f32>
+  %1 = llvm.alloca %0 x !llvm.array<4 x f32> : (i32) -> !llvm.ptr
+  %2 = llvm.alloca %0 x !llvm.ptr : (i32) -> !llvm.ptr
+  // CHECK: %[[GEP:.*]] = llvm.getelementptr %[[ALLOCA]][0, 2]
+  %3 = llvm.getelementptr %1[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.array<4 x f32>
+  // CHECK: llvm.store %[[GEP]]
+  llvm.store %3, %2 : !llvm.ptr, !llvm.ptr
+  %4 = llvm.load %2 : !llvm.ptr -> !llvm.ptr
+  %5 = llvm.getelementptr %4[1] : (!llvm.ptr) -> !llvm.ptr, f32
+  %6 = llvm.load %5 : !llvm.ptr -> f32
+  llvm.return %6 : f32
+}
+
+// -----
+
 // CHECK-LABEL: llvm.func @type_mismatch_array_access
 // CHECK-SAME: %[[ARG:.*]]: i32
 llvm.func @type_mismatch_array_access(%arg: i32) {
@@ -462,4 +484,21 @@ llvm.func @empty_struct_not_destructured() -> !llvm.struct<()> {
   %1 = llvm.alloca %0 x !llvm.struct<()> : (i32) -> !llvm.ptr
   %2 = llvm.load %1 : !llvm.ptr -> !llvm.struct<()>
   llvm.return %2 : !llvm.struct<()>
+}
+
+// -----
+
+// `inrange` is only valid on constant GEP expressions, so an inrange GEP on an
+// alloca is illegal. SROA should bail out and leave the alloca unchanged.
+// CHECK-LABEL: llvm.func @sroa_bails_on_inrange
+llvm.func @sroa_bails_on_inrange() -> i32 {
+  %0 = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[ALLOCA:.*]] = llvm.alloca %{{.*}} x !llvm.struct<"foo", (i32, f64, i32)>
+  %1 = llvm.alloca %0 x !llvm.struct<"foo", (i32, f64, i32)> {alignment = 8 : i64} : (i32) -> !llvm.ptr
+  // CHECK: %[[GEP:.*]] = llvm.getelementptr inbounds inrange <i64, -4, 4> %[[ALLOCA]][0, 2]
+  %2 = llvm.getelementptr inbounds inrange <i64, -4, 4> %1[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"foo", (i32, f64, i32)>
+  // CHECK: %[[RES:.*]] = llvm.load %[[GEP]]
+  %3 = llvm.load %2 : !llvm.ptr -> i32
+  // CHECK: llvm.return %[[RES]] : i32
+  llvm.return %3 : i32
 }

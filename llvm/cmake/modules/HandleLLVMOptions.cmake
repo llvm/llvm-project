@@ -13,21 +13,35 @@ include(CheckCCompilerFlag)
 include(CheckCSourceCompiles)
 include(CheckCXXCompilerFlag)
 include(CheckCXXSourceCompiles)
+include(CheckLinkerFlag)
 include(CheckSymbolExists)
 include(CMakeDependentOption)
 include(LLVMProcessSources)
 
-if(CMAKE_LINKER MATCHES ".*lld" OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
+# CMake's CMAKE_C_COMPILER_LINKER_* variables are only populated when compiler
+# ABI detection succeeds, which can fail during cross-compilation (e.g. when
+# cross-compiling for Windows with LLVM_WINSYSROOT, since /winsysroot is only
+# added later in this file). Fall back to CMAKE_LINKER in that case.
+get_filename_component(_linker_name "${CMAKE_LINKER}" NAME)
+
+if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD"
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld")
+  OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
   set(LINKER_IS_LLD TRUE)
 else()
   set(LINKER_IS_LLD FALSE)
 endif()
 
-if(CMAKE_LINKER MATCHES "lld-link" OR (MSVC AND (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD)))
+if((CMAKE_C_COMPILER_LINKER_FRONTEND_VARIANT STREQUAL "MSVC" AND
+    CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD")
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld-link")
+  OR (MSVC AND (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD)))
   set(LINKER_IS_LLD_LINK TRUE)
 else()
   set(LINKER_IS_LLD_LINK FALSE)
 endif()
+
+unset(_linker_name)
 
 set(LLVM_ENABLE_LTO OFF CACHE STRING "Build LLVM with LTO. May be specified as Thin or Full to use a particular kind of LTO")
 string(TOUPPER "${LLVM_ENABLE_LTO}" uppercase_LLVM_ENABLE_LTO)
@@ -135,22 +149,22 @@ if( LLVM_ENABLE_ASSERTIONS )
   endif()
   # Enable assertions in libstdc++.
   add_compile_definitions(_GLIBCXX_ASSERTIONS)
-  # Cautiously enable the extensive hardening mode in libc++.
+  # Cautiously enable the extensive hardening mode in the build of libc++.
   if((DEFINED LIBCXX_HARDENING_MODE) AND
      (NOT LIBCXX_HARDENING_MODE STREQUAL "extensive"))
-    message(WARNING "LLVM_ENABLE_ASSERTIONS implies LIBCXX_HARDENING_MODE \"extensive\" but is overriden from command line with value \"${LIBCXX_HARDENING_MODE}\".")
+    message(STATUS "LLVM_ENABLE_ASSERTIONS implies LIBCXX_HARDENING_MODE \"extensive\" but is overriden from command line with value \"${LIBCXX_HARDENING_MODE}\".")
   else()
     set(LIBCXX_HARDENING_MODE "extensive")
   endif()
 
-  string(TOUPPER "_LIBCPP_HARDENING_MODE_${LIBCXX_HARDENING_MODE}" LIBCXX_HARDENING_MODE_SPELLING)
+  # Enable libc++ extensive hardening mode used to build binaries and tests if supported.
   CHECK_CXX_SOURCE_COMPILES("
-  #define _LIBCPP_HARDENING_MODE ${LIBCXX_HARDENING_MODE_SPELLING}
+  #define _LIBCPP_HARDENING_MODE _LIBCPP_HARDENING_MODE_EXTENSIVE
   #include <string>
   int main() { return 0; }
   " SUPPORTS_LIBCXX_HARDENING_MODE)
   if(SUPPORTS_LIBCXX_HARDENING_MODE)
-    add_compile_definitions(_LIBCPP_HARDENING_MODE=${LIBCXX_HARDENING_MODE_SPELLING})
+    add_compile_definitions(_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE)
   endif()
 endif()
 
@@ -259,7 +273,7 @@ else()
   MESSAGE(SEND_ERROR "Unable to determine platform")
 endif()
 
-if (CMAKE_SYSTEM_NAME MATCHES "OS390")
+if (CMAKE_SYSTEM_NAME STREQUAL "OS390")
   set(LLVM_HAVE_LINK_VERSION_SCRIPT 0)
 endif()
 
@@ -334,7 +348,7 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
   endif()
 endif()
 
-if(CMAKE_SYSTEM_NAME MATCHES "OS390")
+if(CMAKE_SYSTEM_NAME STREQUAL "OS390")
   # COMPRESS=YES reduces the size of the binaries by compression the
   # non-loadable parts.
   append("-Wl,-bcompress=yes"
@@ -650,19 +664,15 @@ if( MSVC )
   # (/Ob1 vs /Ob2 or -O2 vs -O3). LLVM provides this flag so that users can get
   # PDBs without changing codegen.
   option(LLVM_ENABLE_PDB OFF)
-  if (LLVM_ENABLE_PDB AND uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
-    # Add /Zi to CMAKE_*_FLAGS_RELEASE instead of CMAKE_*_FLAGS, because CMake
-    # runs additional logic when PCH are enabled, but only extracts flags from
-    # these variables. See:
-    # https://gitlab.kitware.com/cmake/cmake/-/blob/315042dfd0d/Source/cmLocalGenerator.cxx#L2811-2813
-    #
-    # For CMake 3.25+, this should change according to:
-    # https://cmake.org/cmake/help/latest/policy/CMP0141.html
-    append("/Zi" CMAKE_C_FLAGS_RELEASE CMAKE_CXX_FLAGS_RELEASE)
-    # /DEBUG disables linker GC and ICF, but we want those in Release mode.
-    append("/DEBUG /OPT:REF /OPT:ICF"
-          CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
-          CMAKE_SHARED_LINKER_FLAGS)
+  if (LLVM_ENABLE_PDB)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Release>:ProgramDatabase>")
+
+    if(uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
+      # /DEBUG disables linker GC and ICF, but we want those in Release mode.
+      append("/DEBUG /OPT:REF /OPT:ICF"
+            CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
+            CMAKE_SHARED_LINKER_FLAGS)
+    endif()
   endif()
 
   # Get all linker flags in upper case form so we can search them.
@@ -708,7 +718,8 @@ if( MSVC )
     has_msvc_incremental_no_flag("${CMAKE_SHARED_LINKER_FLAGS_${uppercase_CMAKE_BUILD_TYPE}} ${CMAKE_SHARED_LINKER_FLAGS}" NO_INCR_SHARED)
     if (NO_INCR_EXE AND NO_INCR_MODULE AND NO_INCR_SHARED)
       # The /Brepro flag in `clang-cl` omits the timestamp for .obj files while the linker flag omits the timestamp for .exe and .dll files.
-      append("/Brepro" CMAKE_C_FLAGS CMAKE_CXX_FLAGS CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
+      add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/Brepro>")
+      add_link_options("LINKER:/Brepro")
     else()
       message(WARNING "/Brepro not compatible with /INCREMENTAL linking - builds will be non-deterministic")
     endif()
@@ -787,10 +798,10 @@ if (MSVC)
       # any code that uses the LLVM_ALIGNAS macro), so this is must be disabled to
       # avoid unwanted alignment warnings.
       -wd4324 # Suppress 'structure was padded due to __declspec(align())'
-      # This is triggered for every variable that is a template type of a class even 
+      # This is triggered for every variable that is a template type of a class even
       # if there private when the class is dllexport'ed
       -wd4251 # Suppress 'needs to have dll-interface to be used by clients'
-      # We only putting dll export on classes with out of line members so this 
+      # We only putting dll export on classes with out of line members so this
       # warning gets triggered a lot for bases we haven't exported'
       -wd4275 # non dll-interface class used as base for dll-interface class
 
@@ -1160,7 +1171,6 @@ if (LLVM_USE_SPLIT_DWARF AND
   if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR
       CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-gsplit-dwarf>)
-    include(CheckLinkerFlag)
     check_linker_flag(CXX "-Wl,--gdb-index" LINKER_SUPPORTS_GDB_INDEX)
     append_if(LINKER_SUPPORTS_GDB_INDEX "-Wl,--gdb-index"
       CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
@@ -1179,7 +1189,6 @@ if (LLVM_ENABLE_PIC AND LLVM_USING_GLIBC)
   int main() { return 0; }
   " GLIBC_2_36_OR_NEWER)
   if (GLIBC_2_36_OR_NEWER)
-    include(CheckLinkerFlag)
     check_linker_flag(CXX "-Wl,-z,pack-relative-relocs" LINKER_SUPPORTS_RELR)
     append_if(LINKER_SUPPORTS_RELR "-Wl,-z,pack-relative-relocs"
       CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
@@ -1201,11 +1210,17 @@ endif()
 
 # lld doesn't print colored diagnostics when invoked from Ninja
 if (UNIX AND CMAKE_GENERATOR MATCHES "Ninja" AND NOT "${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^nvptx64")
-  include(CheckLinkerFlag)
   check_linker_flag(CXX "-Wl,--color-diagnostics" LINKER_SUPPORTS_COLOR_DIAGNOSTICS)
   append_if(LINKER_SUPPORTS_COLOR_DIAGNOSTICS "-Wl,--color-diagnostics"
     CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
 endif()
+
+# Check for existence of symbolic functions flag. Not supported
+# by the older BFD linker (such as on some OpenBSD archs), the
+# MinGW driver for LLD, and the Solaris native linker.
+# Used by llvm-shlib and clang-shlib.
+check_linker_flag(CXX "-Wl,-Bsymbolic-functions"
+                  LLVM_LINKER_SUPPORTS_B_SYMBOLIC_FUNCTIONS)
 
 # Add flags for add_dead_strip().
 # FIXME: With MSVS, consider compiling with /Gy and linking with /OPT:REF?
@@ -1369,6 +1384,37 @@ if (LLVM_BUILD_INSTRUMENTED AND LLVM_BUILD_INSTRUMENTED_COVERAGE)
   message(FATAL_ERROR "LLVM_BUILD_INSTRUMENTED and LLVM_BUILD_INSTRUMENTED_COVERAGE cannot both be specified")
 endif()
 
+# This option is handled below and is defined here as it impacts the PCH status.
+set(LLVM_CCACHE_BUILD OFF CACHE BOOL "Set to ON for a ccache enabled build")
+
+if(LLVM_CCACHE_BUILD)
+  find_program(CCACHE_PROGRAM ccache)
+  if(NOT CCACHE_PROGRAM)
+    message(FATAL_ERROR "Unable to find the program ccache. Set LLVM_CCACHE_BUILD to OFF")
+  endif()
+  message(STATUS "CCache program: ${CCACHE_PROGRAM}")
+
+  if(CMAKE_HOST_WIN32)
+    execute_process(COMMAND ${CCACHE_PROGRAM} --version
+      OUTPUT_VARIABLE CCACHE_VERSION_OUT
+      OUTPUT_STRIP_TRAILING_WHITESPACE)
+    string(REPLACE "\n" ";" CCACHE_VERSION_OUT_LIST "${CCACHE_VERSION_OUT}")
+    list(GET CCACHE_VERSION_OUT_LIST 0 CCACHE_VERSION_OUT_FIRST)
+    if (CCACHE_VERSION_OUT_FIRST MATCHES "^ccache version ([0-9]+\.[0-9]+.*)")
+      set(CCACHE_VERSION ${CMAKE_MATCH_1})
+    endif()
+    set(CCACHE_VERSION ${CCACHE_VERSION} CACHE STRING "CCache version number" FORCE)
+    message(STATUS "CCache version: ${CCACHE_VERSION}")
+    if (CCACHE_VERSION VERSION_GREATER_EQUAL "4.8")
+      message(STATUS "CCache supports command line configuration")
+      # We store this as a separate option to support command line configuration on windows without PCH
+      set(CCACHE_SUPPORTS_CLI_CONFIG TRUE)
+    else()
+      set(CCACHE_SUPPORTS_CLI_CONFIG FALSE)
+    endif()
+  endif()
+endif()
+
 if(NOT DEFINED CMAKE_DISABLE_PRECOMPILE_HEADERS)
   if(LLVM_ENABLE_MODULES)
     # PCH with modules is difficult to get right and modules should make PCH
@@ -1386,7 +1432,7 @@ if(NOT DEFINED CMAKE_DISABLE_PRECOMPILE_HEADERS)
       "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
     set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
   endif()
-  if("${CMAKE_SYSTEM_NAME}" MATCHES "OS390")
+  if("${CMAKE_SYSTEM_NAME}" STREQUAL "OS390")
     # There are occasional issues with PCH on z/OS, therefore disable PCH by
     # default.
     message(NOTICE "Precompiled headers are disabled by default on z/OS. "
@@ -1428,16 +1474,26 @@ if(NOT DEFINED CMAKE_DISABLE_PRECOMPILE_HEADERS)
     message(NOTICE "Precompiled headers are disabled by default with clang-cache. "
       "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
     set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
-  elseif(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache" AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    # ccache with PCH can lead to false-positives when only a macro
-    # definition changes with non-Clang compilers, because macro definitions
-    # are not compared in preprocessed mode.
-    # See: https://github.com/ccache/ccache/issues/1668
-    message(WARNING "Using ccache with precompiled headers with non-Clang "
-      "compilers is not supported and may lead to false positives. "
-      "Set CMAKE_DISABLE_PRECOMPILE_HEADERS to ON/OFF to silence this warning.")
+  elseif(LLVM_CCACHE_BUILD OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
+    if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+      # ccache with PCH can lead to false-positives when only a macro
+      # definition changes with non-Clang compilers, because macro definitions
+      # are not compared in preprocessed mode.
+      # See: https://github.com/ccache/ccache/issues/1668
+      message(WARNING "Using ccache with precompiled headers with non-Clang "
+        "compilers is not supported and may lead to false positives. "
+        "Set CMAKE_DISABLE_PRECOMPILE_HEADERS to ON/OFF to silence this warning.")
+      set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
+    endif()
+    if(CMAKE_HOST_WIN32 AND NOT CCACHE_SUPPORTS_CLI_CONFIG)
+      set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
+      message(WARNING "Using ccache with precompiled headers on Windows is "
+        "not supported with ccache versions older than 4.8 "
+        "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
+    endif()
   endif()
 endif()
+
 if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
   message(STATUS "Precompiled headers enabled.")
   # CMake weirdly marks all PCH as system headers. This undocumented variable
@@ -1453,6 +1509,73 @@ if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
   endif()
 else()
   message(STATUS "Precompiled headers disabled.")
+endif()
+
+# Support for ccache builds. This must be placed after we determined whether PCH
+# is enabled.
+if(LLVM_CCACHE_BUILD)
+  set(LLVM_CCACHE_MAXSIZE "" CACHE STRING "Size of ccache")
+  set(LLVM_CCACHE_DIR "" CACHE STRING "Directory to keep ccached data")
+  if(NOT CMAKE_HOST_WIN32)
+    set(LLVM_CCACHE_PARAMS "CCACHE_CPP2=yes CCACHE_HASHDIR=yes CCACHE_SLOPPINESS=pch_defines,time_macros"
+        CACHE STRING "Parameters to pass through to ccache")
+    set(CCACHE_PROGRAM "${LLVM_CCACHE_PARAMS} ${CCACHE_PROGRAM}")
+    if (NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
+      # ccache's preprocessor mode yields false postives for changes in macro
+      # definitions, as changes in macro definitions are not captured. While
+      # ccache _usually_ disables the preprocessor mode for Clang+PCH, there
+      # are rare (but no less annoying) circumstances where this is not
+      # enough. Therefore enable "depend mode" where instead of preprocessing
+      # dependencies are tracked as emitted by the compiler. This might
+      # slightly increase false negatives for .cpp files that don't use a PCH
+      # when PCH is enabled.
+      # See: https://github.com/ccache/ccache/issues/1668
+      # See: https://github.com/llvm/llvm-project/issues/225047
+      #
+      # Prepend the option so that users can override this default by adding
+      # "CCACHE_NODEPEND=1" to LLVM_CCACHE_PARAMS. We don't store this in a
+      # cache variable so that changes to CMAKE_DISABLE_PRECOMPILE_HEADERS (in
+      # particular changing from ON to OFF) updates the default.
+      set(CCACHE_PROGRAM "CCACHE_DEPEND=1 ${CCACHE_PROGRAM}")
+    endif()
+    if (LLVM_CCACHE_MAXSIZE)
+      set(CCACHE_PROGRAM "CCACHE_MAXSIZE=${LLVM_CCACHE_MAXSIZE} ${CCACHE_PROGRAM}")
+    endif()
+    if (LLVM_CCACHE_DIR)
+      set(CCACHE_PROGRAM "CCACHE_DIR=${LLVM_CCACHE_DIR} ${CCACHE_PROGRAM}")
+    endif()
+    set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${CCACHE_PROGRAM})
+  else()
+    set(LLVM_CCACHE_PARAMS "run_second_cpp=true;hash_dir=true;sloppiness=pch_defines,time_macros"
+        CACHE STRING "Parameters to pass through to ccache")
+    if (CCACHE_SUPPORTS_CLI_CONFIG)
+      # configure ccache with the command line configuration syntax
+      if (LLVM_CCACHE_MAXSIZE)
+        list(APPEND LLVM_CCACHE_PARAMS "cache_maxsize=${LLVM_CCACHE_MAXSIZE}")
+      endif()
+      if (LLVM_CCACHE_DIR)
+        list(APPEND LLVM_CCACHE_PARAMS "cache_dir=${LLVM_CCACHE_DIR}")
+      endif()
+      if (NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
+        # prepend depend mode so that it can be disabled by the user with depend_mode=false
+        # see above for reasoning
+        list(PREPEND LLVM_CCACHE_PARAMS "depend_mode=true")
+      endif()
+
+      # Since ccache 4.8 it is possible to pass options as arguments
+      set(CCACHE_PROGRAM ${CCACHE_PROGRAM} ${LLVM_CCACHE_PARAMS})
+
+      # RULE_LAUNCH_COMPILE should work with Ninja but currently has issues
+      # with cmd.exe and some MSVC tools other than cl.exe
+      set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+      set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+    else()
+      if(LLVM_CCACHE_MAXSIZE OR LLVM_CCACHE_DIR OR
+         NOT LLVM_CCACHE_PARAMS MATCHES "run_second_cpp=true;hash_dir=true;sloppiness=pch_defines,time_macros")
+        message(FATAL_ERROR "CCache configuration through CMake is not supported on Windows with ccache older than 4.8")
+      endif()
+    endif()
+  endif()
 endif()
 
 set(LLVM_THINLTO_CACHE_PATH "${PROJECT_BINARY_DIR}/lto.cache" CACHE STRING "Set ThinLTO cache path. This can be used when building LLVM from several different directiories.")

@@ -1,4 +1,4 @@
-# RUN: llc -start-after=livedebugvalues -mtriple=x86_64-apple-darwin -o - %s -filetype=obj \
+# RUN: llc -start-after=live-debug-values -mtriple=x86_64-apple-darwin -o - %s -filetype=obj \
 # RUN:   -emit-call-site-info | llvm-dwarfdump - | FileCheck %s -implicit-check-not=call_site_parameter
 
 # CHECK: DW_TAG_subprogram
@@ -50,13 +50,14 @@
   !31 = !DILocation(line: 0, scope: !20)
 name:            g
 callSites:
-  - { bb: 0, offset: 13, fwdArgRegs: 
+  - { bb: '%bb.0', offset: 13, fwdArgRegs:
       - { arg: 1, reg: '$rsi' } }
 body:             |
   bb.0.entry:
+    liveins: $rbp, $xmm0
     DBG_VALUE $xmm0, $noreg, !28, !DIExpression(), debug-location !31
     DBG_VALUE $xmm0, $noreg, !28, !DIExpression(), debug-location !31
-    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup PUSH64r $rbp, implicit-def $rsp, implicit $rsp
     CFI_INSTRUCTION def_cfa_offset 16
     CFI_INSTRUCTION offset $rbp, -16
     $rbp = frame-setup MOV64rr $rsp
@@ -68,3 +69,4 @@ body:             |
     renamable $rsi = MOVSX64rr32 killed renamable $eax, debug-location !31
     $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp, debug-location !31
     TAILJMPd64 @f, csr_64, implicit $rsp, implicit $ssp, implicit $rsp, implicit $ssp, implicit $rdi, implicit $rsi, debug-location !31
+...
