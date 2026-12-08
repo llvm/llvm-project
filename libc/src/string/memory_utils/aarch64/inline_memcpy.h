@@ -22,10 +22,10 @@
 #endif
 namespace LIBC_NAMESPACE_DECL {
 
-// Pipelined 64-byte forward copy loop. Carrying two 32-byte halves across the
-// loop backedge and storing before reloading lets loads issue one iteration
-// ahead of stores in ascending address order, hiding L2/DRAM load latency on
-// in-order and shallow out-of-order cores (e.g. Cortex-A53/A73).
+// Carrying two 32-byte halves across the loop backedge and storing before
+// reloading lets loads issue one iteration ahead of stores in ascending address
+// order, hiding L2/DRAM load latency on in-order and shallow out-of-order cores
+// (e.g. Cortex-A53/A73).
 LIBC_INLINE void loop_and_tail_pipelined_forward_aarch64(Ptr dst, CPtr src,
                                                          size_t count) {
   CPtr src_end = src + count;
