@@ -6097,22 +6097,16 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
 
     int DstIdx = AMDGPU::getNamedOperandIdx(Opcode, AMDGPU::OpName::vdst);
 
-    for (int OpIdx : {DstIdx, Src0Idx, Src1Idx, Src2Idx}) {
-      if (OpIdx == -1)
-        continue;
-      const MachineOperand &MO = MI.getOperand(OpIdx);
+    if (!ST.hasSDWAScalar()) {
+      for (int OpIdx : {DstIdx, Src0Idx, Src1Idx, Src2Idx}) {
+        if (OpIdx == -1)
+          continue;
+        const MachineOperand &MO = MI.getOperand(OpIdx);
 
-      if (!ST.hasSDWAScalar()) {
         // Only VGPRS on VI
-        if (!MO.isReg() || !RI.hasVGPRs(RI.getRegClassForReg(MRI, MO.getReg()))) {
+        if (!MO.isReg() ||
+            !RI.hasVGPRs(RI.getRegClassForReg(MRI, MO.getReg()))) {
           ErrInfo = "Only VGPRs allowed as operands in SDWA instructions on VI";
-          return false;
-        }
-      } else {
-        // No immediates on GFX9
-        if (!MO.isReg()) {
-          ErrInfo =
-            "Only reg allowed as operands in SDWA instructions on GFX9+";
           return false;
         }
       }
