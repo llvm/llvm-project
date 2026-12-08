@@ -542,9 +542,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
   const VarDecl *VD = dyn_cast_or_null<VarDecl>(*DS->decl_begin());
 
   if (!VD) {
-    ExplodedNodeSet DstPre;
-    getCheckerManager().runCheckersForPreStmt(DstPre, Pred, DS, *this);
-    getCheckerManager().runCheckersForPostStmt(Dst, DstPre, DS, *this);
+    Dst.insert(Pred);
     return;
   }
 
@@ -563,19 +561,14 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     // Ignore parentheses and implict casts.
     if (const auto *DR = dyn_cast<DeclRefExpr>(EI->IgnoreParenImpCasts())) {
       if (VD == DR->getDecl() && !VD->getType()->isReferenceType()) {
-        ExplodedNodeSet DstPre;
-        getCheckerManager().runCheckersForPreStmt(DstPre, Pred, DS, *this);
-        getCheckerManager().runCheckersForPostStmt(Dst, DstPre, DS, *this);
+        Dst.insert(Pred);
         return;
       }
     }
   }
 
-  // FIXME: all pre/post visits should eventually be handled by ::Visit().
-  ExplodedNodeSet dstPreVisit;
-  getCheckerManager().runCheckersForPreStmt(dstPreVisit, Pred, DS, *this);
+  ExplodedNodeSet dstPreVisit{Pred}; // Will be eliminated in next step
 
-  ExplodedNodeSet dstEvaluated;
   for (ExplodedNodeSet::iterator I = dstPreVisit.begin(), E = dstPreVisit.end();
        I!=E; ++I) {
     ExplodedNode *N = *I;
@@ -592,7 +585,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
         State = finishObjectConstruction(State, DS, SF);
         // We constructed the object directly in the variable.
         // No need to bind anything.
-        dstEvaluated.insert(Engine.makePostStmtNode(DS, State, N));
+        Dst.insert(Engine.makePostStmtNode(DS, State, N));
       } else {
         // Recover some path-sensitivity if a scalar value evaluated to
         // UnknownVal.
@@ -607,15 +600,13 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
               getNumVisitedCurrent());
         }
 
-        evalBind(dstEvaluated, DS, N, State->getLValue(VD, SF), InitVal, true);
+        evalBind(Dst, DS, N, State->getLValue(VD, SF), InitVal, true);
       }
     }
     else {
-      dstEvaluated.insert(Engine.makePostStmtNode(DS, State, N));
+      Dst.insert(Engine.makePostStmtNode(DS, State, N));
     }
   }
-
-  getCheckerManager().runCheckersForPostStmt(Dst, dstEvaluated, DS, *this);
 }
 
 void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
