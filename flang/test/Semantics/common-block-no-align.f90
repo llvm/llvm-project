@@ -1,6 +1,8 @@
 ! RUN: %flang_fc1 -fdebug-dump-symbols %s | FileCheck --check-prefix=ALIGN %s
 ! RUN: %flang_fc1 -falign-commons -fdebug-dump-symbols %s | FileCheck --check-prefix=ALIGN %s
 ! RUN: %flang_fc1 -fno-align-commons -fdebug-dump-symbols %s | FileCheck --check-prefix=NOALIGN %s
+! RUN: %flang_fc1 -fno-align-commons -triple powerpc64-ibm-aix -fdebug-dump-symbols %s | FileCheck --check-prefix=NOALIGN %s
+! RUN: %flang_fc1 -fno-align-commons -triple powerpc64le-unknown-linux-gnu -fdebug-dump-symbols %s | FileCheck --check-prefix=ALIGN %s
 
 ! By default the members of a COMMON block are padded for alignment.  With
 ! -fno-align-commons they are placed back to back, except in a COMMON block

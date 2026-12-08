@@ -91,6 +91,11 @@ struct FIRToLLVMPassOptions {
   // malloc -> malloc_unified. Lets a runtime name its entry points otherwise.
   std::string unifiedHeapAllocSuffix = "_unified";
   std::string managedHeapAllocSuffix = "_managed";
+
+  // Memory may be accessed through misaligned addresses, so loads and stores
+  // must not assume the natural alignment of the accessed type. Set from the
+  // module (see fir::getAssumeUnalignedAccess) when the pass runs.
+  bool assumeUnalignedAccess = false;
 };
 
 /// Convert FIR to the LLVM IR dialect with default options.
