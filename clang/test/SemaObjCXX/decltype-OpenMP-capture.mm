@@ -10,8 +10,12 @@ inline constexpr bool is_same_as<T, T> = true;
 struct X {};
 void f() {
     X x;
-    #pragma omp parallel
+    auto l = [=]() {
+#pragma omp parallel
     {
-        static_assert(is_same_as<decltype((x)), X&>);
+      auto &r = x;
+      static_assert(is_same_as<decltype((x)), decltype(r)>);
+      static_assert(is_same_as<decltype((x)), const X&>);
     }
+  };
 }
