@@ -6759,8 +6759,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   case Intrinsic::experimental_memset_pattern: {
     const auto Memset = cast<MemSetPatternInst>(&Call);
-    Check(Memset->getValue()->getType()->isSized(),
+    Type *PatternTy = Memset->getValue()->getType();
+    Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
+    Check(DL.getTypeStoreSize(PatternTy) == DL.getTypeAllocSize(PatternTy),
+          "memset pattern type must have equal store and allocation sizes",
+          Call);
     break;
   }
   case Intrinsic::memcpy_element_unordered_atomic:
