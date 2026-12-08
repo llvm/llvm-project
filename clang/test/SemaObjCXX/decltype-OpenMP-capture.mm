@@ -13,9 +13,9 @@ void f() {
     auto l = [=]() {
 #pragma omp parallel
     {
-      auto &r = x;
-      static_assert(is_same_as<decltype((x)), decltype(r)>);
-      static_assert(is_same_as<decltype((x)), const X&>);
+        auto &r = x;
+        static_assert(is_same_as<decltype((x)), decltype(r)>);
+        static_assert(is_same_as<decltype((x)), const X&>);
     }
-  };
+    };
 }
