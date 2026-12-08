@@ -24,7 +24,8 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4
 
 // -----
 
-// Volatile loads must not be duplicated either.
+// Any load that must be remapped as part of the address calculation is rejected,
+// including non-volatile loads.
 module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>>} {
   llvm.func @consume(!llvm.ptr)
   omp.private {type = firstprivate} @firstprivate : !llvm.struct<(ptr)> copy {
@@ -33,9 +34,9 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4
     llvm.store %value, %dst : !llvm.struct<(ptr)>, !llvm.ptr
     omp.yield(%dst : !llvm.ptr)
   }
-  llvm.func @volatile_address(%src: !llvm.ptr) {
+  llvm.func @loaded_address(%src: !llvm.ptr) {
     // expected-error @+1 {{cannot safely remap address computation for a deferred target private variable}}
-    %addr = llvm.load volatile %src : !llvm.ptr -> !llvm.ptr
+    %addr = llvm.load %src : !llvm.ptr -> !llvm.ptr
     %map = omp.map.info var_ptr(%src : !llvm.ptr, !llvm.struct<(ptr)>) map_clauses(to) capture(ByRef) var_ptr_ptr(%addr : !llvm.ptr, i32) -> !llvm.ptr
     omp.target kernel_type(generic) nowait map_entries(%map -> %map0 : !llvm.ptr) private(@firstprivate %src -> %priv [map_idx=0] : !llvm.ptr) {
       omp.terminator
