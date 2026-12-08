@@ -1424,6 +1424,39 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
   }
 }
 
+[[maybe_unused]] static bool isUndefFreeThroughPhis(const Value *V) {
+  SmallPtrSet<const Value *, 16> Visited;
+  SmallVector<const Value *, 16> Worklist = {V};
+  while (!Worklist.empty()) {
+    const Value *Cur = Worklist.pop_back_val();
+    if (!Visited.insert(Cur).second)
+      continue;
+    if (Visited.size() > 32)
+      return false;
+    if (isGuaranteedNotToBeUndef(Cur))
+      continue;
+    if (const auto *PN = dyn_cast<PHINode>(Cur)) {
+      append_range(Worklist, PN->incoming_values());
+    } else if (const auto *EV = dyn_cast<ExtractValueInst>(Cur)) {
+      Worklist.push_back(EV->getAggregateOperand());
+    } else if (const auto *WO = dyn_cast<WithOverflowInst>(Cur)) {
+      Worklist.push_back(WO->getLHS());
+      Worklist.push_back(WO->getRHS());
+    } else if (match(Cur, m_Add(m_Value(), m_Value())) ||
+               match(Cur, m_Sub(m_Value(), m_Value())) ||
+               match(Cur, m_Mul(m_Value(), m_Value()))) {
+      auto *BO = cast<BinaryOperator>(Cur);
+      Worklist.push_back(BO->getOperand(0));
+      Worklist.push_back(BO->getOperand(1));
+    } else if (isa<ZExtInst, SExtInst, TruncInst>(Cur)) {
+      Worklist.push_back(cast<CastInst>(Cur)->getOperand(0));
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
 namespace {
 /// Matches a phi in \p Header and binds it to \p PN.
 struct HeaderPhi_match {
