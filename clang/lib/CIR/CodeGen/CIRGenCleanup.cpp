@@ -933,12 +933,9 @@ void CIRGenFunction::popCleanupBlock(bool forDeactivation) {
   ehStack.popCleanup();
   bool emitInTerminateScope = !requiresNormalCleanup && requiresEHCleanup &&
                               !getEHPersonality(*this).isMSVCPersonality();
-  if (emitInTerminateScope)
-    ehStack.pushTerminate();
+  EHScopeStack::TerminateScope terminateScope(ehStack, emitInTerminateScope);
   emitCleanup(*this, cleanupScope, cleanup.getCleanup(), cleanup.getFlags(),
               cleanupActiveFlag);
-  if (emitInTerminateScope)
-    ehStack.popTerminate();
 }
 
 void CIRGenFunction::emitCapturedCleanups(EHScopeStack::stable_iterator depth,

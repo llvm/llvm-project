@@ -249,6 +249,40 @@ public:
   /// Pop a catch scope off the stack.
   void popCatch();
 
+  /// RAII helper that pushes a terminate scope onto an EHScopeStack and pops
+  /// it on destruction.
+  class TerminateScope {
+    EHScopeStack &stack;
+    bool active;
+
+  public:
+    explicit TerminateScope(EHScopeStack &stack, bool active = true)
+        : stack(stack), active(active) {
+      if (active)
+        stack.pushTerminate();
+    }
+    ~TerminateScope() {
+      if (active)
+        stack.popTerminate();
+    }
+    TerminateScope(const TerminateScope &) = delete;
+    TerminateScope &operator=(const TerminateScope &) = delete;
+  };
+
+  /// RAII helper that pushes a catch scope onto an EHScopeStack and pops it on
+  /// destruction.
+  class CatchScope {
+    EHScopeStack &stack;
+
+  public:
+    explicit CatchScope(EHScopeStack &stack) : stack(stack) {
+      stack.pushCatch();
+    }
+    ~CatchScope() { stack.popCatch(); }
+    CatchScope(const CatchScope &) = delete;
+    CatchScope &operator=(const CatchScope &) = delete;
+  };
+
   /// Determines whether the exception-scopes stack is empty.
   bool empty() const { return startOfData == endOfBuffer; }
 
