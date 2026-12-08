@@ -307,6 +307,11 @@ static bool globalViewMatchesPointerLeaf(
   unsigned sourceAddrSpace = 0;
   mlir::Type sourceType;
   auto sourceSymbol = symbolTables.lookupSymbolIn(moduleOp, gv.getSymbol());
+  // A symbol in a nested symbol table, such as a gpu.module, is not in the
+  // module's symbol table. It keeps the insertvalue fallback, which resolves
+  // symbols from the lowered operation.
+  if (!sourceSymbol)
+    return false;
   if (auto llvmSymbol = mlir::dyn_cast<mlir::LLVM::GlobalOp>(sourceSymbol)) {
     if (mlir::Type preType = preConversionTypes.lookup(llvmSymbol.getSymName()))
       sourceType = converter->convertType(preType);

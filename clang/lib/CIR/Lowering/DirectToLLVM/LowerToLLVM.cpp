@@ -462,12 +462,14 @@ static mlir::Value getLLVMIntCast(mlir::ConversionPatternRewriter &rewriter,
 class CIRAttrToValue {
 public:
   CIRAttrToValue(mlir::Location parentLoc, mlir::ModuleOp parentModule,
+                 mlir::Operation *symbolScope,
                  mlir::ConversionPatternRewriter &rewriter,
                  mlir::SymbolTableCollection &symbolTables,
                  const mlir::TypeConverter *converter,
                  const CIRPreConversionTypeMap &preConversionTypes,
                  LLVMBlockAddressInfo *blockInfoAddr = nullptr)
-      : parentLoc(parentLoc), parentModule(parentModule), rewriter(rewriter),
+      : parentLoc(parentLoc), parentModule(parentModule),
+        symbolScope(symbolScope), rewriter(rewriter),
         symbolTables(symbolTables), converter(converter),
         preConversionTypes(preConversionTypes), blockInfoAddr(blockInfoAddr) {}
 
@@ -490,6 +492,7 @@ private:
 
   mlir::Location parentLoc;
   mlir::ModuleOp parentModule;
+  mlir::Operation *symbolScope;
   mlir::ConversionPatternRewriter &rewriter;
   mlir::SymbolTableCollection &symbolTables;
   const mlir::TypeConverter *converter;
@@ -502,14 +505,15 @@ private:
 /// Switches on the type of attribute and calls the appropriate conversion.
 mlir::Value
 lowerCirAttrAsValue(mlir::Location parentLoc, mlir::ModuleOp parentModule,
-                    const mlir::Attribute attr,
+                    mlir::Operation *symbolScope, const mlir::Attribute attr,
                     mlir::ConversionPatternRewriter &rewriter,
                     mlir::SymbolTableCollection &symbolTables,
                     const mlir::TypeConverter *converter,
                     const CIRPreConversionTypeMap &preConversionTypes,
                     LLVMBlockAddressInfo *blockInfoAddr) {
-  CIRAttrToValue valueConverter(parentLoc, parentModule, rewriter, symbolTables,
-                                converter, preConversionTypes, blockInfoAddr);
+  CIRAttrToValue valueConverter(parentLoc, parentModule, symbolScope, rewriter,
+                                symbolTables, converter, preConversionTypes,
+                                blockInfoAddr);
   return valueConverter.visit(attr);
 }
 
@@ -1124,7 +1128,7 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
   mlir::Type originalType;
   llvm::StringRef symName;
   mlir::Operation *sourceSymbol =
-      symbolTables.lookupSymbolIn(parentModule, symbol);
+      symbolTables.lookupNearestSymbolFrom(symbolScope, symbol);
   if (auto llvmSymbol = dyn_cast<mlir::LLVM::GlobalOp>(sourceSymbol)) {
     if (mlir::Type preType =
             preConversionTypes.lookup(llvmSymbol.getSymName())) {
@@ -2973,7 +2977,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
              mlir::isa<cir::GlobalViewAttr, cir::BlockAddrDiffAttr>(attr)) {
     // Lower GlobalViewAttr to llvm.mlir.addressof + llvm.mlir.ptrtoint and
     // BlockAddrDiffAttr to the difference of two llvm.blockaddress.
-    auto newOp = lowerCirAttrAsValue(op->getLoc(), moduleOp, attr, rewriter,
+    auto newOp = lowerCirAttrAsValue(op->getLoc(), moduleOp, op, attr, rewriter,
                                      symbolTables, getTypeConverter(),
                                      preConversionTypes, &blockInfoAddr);
     rewriter.replaceOp(op, newOp);
@@ -2999,7 +3003,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     if (mlir::isa<cir::GlobalViewAttr, cir::GlobalOffsetAttr, cir::ConstPtrAttr,
                   cir::BlockAddrInfoAttr>(op.getValue())) {
       auto newOp = lowerCirAttrAsValue(
-          op->getLoc(), moduleOp, op.getValue(), rewriter, symbolTables,
+          op->getLoc(), moduleOp, op, op.getValue(), rewriter, symbolTables,
           getTypeConverter(), preConversionTypes, &blockInfoAddr);
       if (!newOp)
         return mlir::failure();
@@ -3021,7 +3025,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
       attr = denseAttr.value();
     } else {
       const mlir::Value initVal =
-          lowerCirAttrAsValue(op->getLoc(), moduleOp, value, rewriter,
+          lowerCirAttrAsValue(op->getLoc(), moduleOp, op, value, rewriter,
                               symbolTables, typeConverter, preConversionTypes);
       if (!initVal)
         return mlir::failure();
@@ -3031,7 +3035,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
   } else if (const auto recordAttr =
                  mlir::dyn_cast<cir::ConstRecordAttr>(op.getValue())) {
     auto initVal = lowerCirAttrAsValue(
-        op->getLoc(), moduleOp, spellOutSplitTrailingZeros(recordAttr),
+        op->getLoc(), moduleOp, op, spellOutSplitTrailingZeros(recordAttr),
         rewriter, symbolTables, typeConverter, preConversionTypes);
     if (!initVal)
       return mlir::failure();
@@ -3039,7 +3043,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     return mlir::success();
   } else if (const auto vecTy = mlir::dyn_cast<cir::VectorType>(op.getType())) {
     mlir::Value initVal = lowerCirAttrAsValue(
-        op->getLoc(), moduleOp, op.getValue(), rewriter, symbolTables,
+        op->getLoc(), moduleOp, op, op.getValue(), rewriter, symbolTables,
         getTypeConverter(), preConversionTypes);
     if (!initVal)
       return mlir::failure();
@@ -3048,7 +3052,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
   } else if (mlir::isa<cir::RecordType>(op.getType())) {
     if (mlir::isa<cir::ZeroAttr>(attr)) {
       mlir::Value initVal =
-          lowerCirAttrAsValue(op->getLoc(), moduleOp, attr, rewriter,
+          lowerCirAttrAsValue(op->getLoc(), moduleOp, op, attr, rewriter,
                               symbolTables, typeConverter, preConversionTypes);
       if (!initVal)
         return mlir::failure();
@@ -3063,9 +3067,9 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
           typeConverter->convertType(complexTy.getElementType()));
       attr = rewriter.getArrayAttr({zeroAttr, zeroAttr});
     } else {
-      mlir::Value initVal =
-          lowerCirAttrAsValue(op->getLoc(), moduleOp, op.getValue(), rewriter,
-                              symbolTables, typeConverter, preConversionTypes);
+      mlir::Value initVal = lowerCirAttrAsValue(
+          op->getLoc(), moduleOp, op, op.getValue(), rewriter, symbolTables,
+          typeConverter, preConversionTypes);
       if (!initVal)
         return mlir::failure();
       rewriter.replaceOp(op, initVal);
@@ -3778,7 +3782,7 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
   // Pass blockInfoAddr so that block address initializers (either as the whole
   // initializer or nested inside an aggregate) can be resolved by the
   // BlockAddrInfoAttr visitor.
-  CIRAttrToValue valueConverter(loc, moduleOp, rewriter, symbolTables,
+  CIRAttrToValue valueConverter(loc, moduleOp, op, rewriter, symbolTables,
                                 typeConverter, preConversionTypes,
                                 &blockInfoAddr);
   llvm::SmallVector<std::pair<llvm::StringRef, unsigned>> rttiRefs;
@@ -3853,12 +3857,12 @@ replaceCirGlobal(mlir::SymbolTableCollection &symbolTables, cir::GlobalOp op,
                  mlir::SymbolRefAttr comdatAttr,
                  llvm::ArrayRef<mlir::NamedAttribute> attributes,
                  mlir::ConversionPatternRewriter &rewriter) {
-  mlir::Operation *modOp = mlir::SymbolTable::getNearestSymbolTable(op);
-  symbolTables.getSymbolTable(modOp).remove(op);
+  mlir::Operation *symTabOp = mlir::SymbolTable::getNearestSymbolTable(op);
+  symbolTables.getSymbolTable(symTabOp).remove(op);
   auto newGlobalOp = rewriter.replaceOpWithNewOp<mlir::LLVM::GlobalOp>(
       op, llvmType, isConst, linkage, symbol, init, alignment, addrSpace,
       isDsoLocal, threadLocalMode, comdatAttr, attributes);
-  symbolTables.getSymbolTable(modOp).insert(newGlobalOp);
+  symbolTables.getSymbolTable(symTabOp).insert(newGlobalOp);
   return newGlobalOp;
 }
 
@@ -3920,8 +3924,10 @@ mlir::LogicalResult CIRToLLVMGlobalOpLowering::matchAndRewrite(
     // replace erases the root op immediately. The driver does not
     // invalidate the cached symbol table either, so build it before the
     // replacement exists and maintain it explicitly below.
-    mlir::ModuleOp modOp = op->getParentOfType<mlir::ModuleOp>();
-    symbolTables.getSymbolTable(modOp);
+    // The alias is in the symbol table of the global, which can be a nested
+    // table such as a gpu.module.
+    mlir::Operation *symTabOp = mlir::SymbolTable::getNearestSymbolTable(op);
+    symbolTables.getSymbolTable(symTabOp);
     auto aliasOp =
         mlir::LLVM::AliasOp::create(rewriter, loc, llvmType, linkage, symbol,
                                     isDsoLocal, threadLocalMode, attributes);
@@ -3934,9 +3940,9 @@ mlir::LogicalResult CIRToLLVMGlobalOpLowering::matchAndRewrite(
           mlir::LLVM::AddressOfOp::create(rewriter, loc, ptrTy, *aliasee);
       mlir::LLVM::ReturnOp::create(rewriter, loc, addrOp);
     }
-    symbolTables.getSymbolTable(modOp).remove(op);
+    symbolTables.getSymbolTable(symTabOp).remove(op);
     rewriter.replaceOp(op, aliasOp);
-    symbolTables.getSymbolTable(modOp).insert(aliasOp);
+    symbolTables.getSymbolTable(symTabOp).insert(aliasOp);
     return mlir::success();
   }
 
