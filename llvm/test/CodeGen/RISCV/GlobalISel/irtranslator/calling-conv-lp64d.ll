@@ -155,7 +155,8 @@ define i32 @caller_double_in_gpr_exhausted_fprs() nounwind {
   ; RV64I-NEXT:   $f15_d = COPY [[C5]](f64)
   ; RV64I-NEXT:   $f16_d = COPY [[C6]](f64)
   ; RV64I-NEXT:   $f17_d = COPY [[C7]](f64)
-  ; RV64I-NEXT:   $x10 = COPY [[C8]](f64)
+  ; RV64I-NEXT:   [[C9:%[0-9]+]]:_(i64) = G_CONSTANT i64 4621256167635550208
+  ; RV64I-NEXT:   $x10 = COPY [[C9]](i64)
   ; RV64I-NEXT:   PseudoCALL target-flags(riscv-call) @callee_double_in_gpr_exhausted_fprs, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $f10_d, implicit $f11_d, implicit $f12_d, implicit $f13_d, implicit $f14_d, implicit $f15_d, implicit $f16_d, implicit $f17_d, implicit $x10, implicit-def $x10
   ; RV64I-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; RV64I-NEXT:   [[COPY:%[0-9]+]]:_(i64) = COPY $x10
