@@ -2391,14 +2391,10 @@ define i32 @signum_i32_or_wrong_ext(i32 %x) {
 
 define i8 @bitfield_increment_and_and(i8 %x) {
 ; CHECK-LABEL: @bitfield_increment_and_and(
-; CHECK-NEXT:    [[A_INC:%.*]] = add i8 [[X:%.*]], 1
-; CHECK-NEXT:    [[A:%.*]] = and i8 [[A_INC]], 7
-; CHECK-NEXT:    [[B_INC:%.*]] = add i8 [[X]], 8
-; CHECK-NEXT:    [[B:%.*]] = and i8 [[B_INC]], 24
-; CHECK-NEXT:    [[AB:%.*]] = or disjoint i8 [[A]], [[B]]
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[C:%.*]] = add i8 [[X_C]], 32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[AB]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i8 [[TMP1]], 41
+; CHECK-NEXT:    [[TMP3:%.*]] = and i8 [[X]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %a.inc = add i8 %x, 1
@@ -2416,11 +2412,10 @@ define i8 @bitfield_increment_and_and(i8 %x) {
 
 define i8 @bitfield_increment_add_and(i8 %x) {
 ; CHECK-LABEL: @bitfield_increment_add_and(
-; CHECK-NEXT:    [[A_INC:%.*]] = add i8 [[X:%.*]], 1
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[A:%.*]] = and i8 [[A_INC]], 7
-; CHECK-NEXT:    [[C:%.*]] = add i8 [[X_C]], 32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[C]], [[A]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 99
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i8 [[TMP1]], 33
+; CHECK-NEXT:    [[TMP3:%.*]] = and i8 [[X]], -124
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %a.inc = add i8 %x, 1
@@ -2435,11 +2430,10 @@ define i8 @bitfield_increment_add_and(i8 %x) {
 
 define i8 @bitfield_increment_and_add(i8 %x) {
 ; CHECK-LABEL: @bitfield_increment_and_add(
-; CHECK-NEXT:    [[A_INC:%.*]] = add i8 [[X:%.*]], 1
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[A:%.*]] = and i8 [[A_INC]], 7
-; CHECK-NEXT:    [[C:%.*]] = add i8 [[X_C]], 32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[A]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 99
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i8 [[TMP1]], 33
+; CHECK-NEXT:    [[TMP3:%.*]] = and i8 [[X]], -124
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %a.inc = add i8 %x, 1
@@ -2454,13 +2448,10 @@ define i8 @bitfield_increment_and_add(i8 %x) {
 
 define i8 @bitfield_increment_swar_add(i8 %x) {
 ; CHECK-LABEL: @bitfield_increment_swar_add(
-; CHECK-NEXT:    [[X_LO:%.*]] = and i8 [[X:%.*]], 11
-; CHECK-NEXT:    [[X_HO:%.*]] = and i8 [[X]], 20
-; CHECK-NEXT:    [[X_INC:%.*]] = add nuw nsw i8 [[X_LO]], 9
-; CHECK-NEXT:    [[AB:%.*]] = xor i8 [[X_INC]], [[X_HO]]
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[C:%.*]] = add i8 [[X_C]], 32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[AB]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i8 [[TMP1]], 41
+; CHECK-NEXT:    [[TMP3:%.*]] = and i8 [[X]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %x.lo = and i8 %x, 11
@@ -2477,13 +2468,10 @@ define i8 @bitfield_increment_swar_add(i8 %x) {
 
 define i8 @bitfield_increment_add_swar(i8 %x) {
 ; CHECK-LABEL: @bitfield_increment_add_swar(
-; CHECK-NEXT:    [[X_LO:%.*]] = and i8 [[X:%.*]], 11
-; CHECK-NEXT:    [[X_HO:%.*]] = and i8 [[X]], 20
-; CHECK-NEXT:    [[X_INC:%.*]] = add nuw nsw i8 [[X_LO]], 9
-; CHECK-NEXT:    [[AB:%.*]] = xor i8 [[X_INC]], [[X_HO]]
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[C:%.*]] = add i8 [[X_C]], 32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[C]], [[AB]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i8 [[TMP1]], 41
+; CHECK-NEXT:    [[TMP3:%.*]] = and i8 [[X]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %x.lo = and i8 %x, 11
@@ -2725,16 +2713,12 @@ define i8 @bitfield_increment_multi_use_swar(i8 %x) {
 
 define i8 @bitfield_add(i8 %x, i8 %y) {
 ; CHECK-LABEL: @bitfield_add(
-; CHECK-NEXT:    [[A_SUM:%.*]] = add i8 [[Y:%.*]], [[X:%.*]]
-; CHECK-NEXT:    [[A:%.*]] = and i8 [[A_SUM]], 7
-; CHECK-NEXT:    [[Y_B:%.*]] = and i8 [[Y]], 24
-; CHECK-NEXT:    [[B_SUM:%.*]] = add i8 [[Y_B]], [[X]]
-; CHECK-NEXT:    [[B:%.*]] = and i8 [[B_SUM]], 24
-; CHECK-NEXT:    [[BA:%.*]] = or disjoint i8 [[B]], [[A]]
-; CHECK-NEXT:    [[Y_C:%.*]] = and i8 [[Y]], -32
-; CHECK-NEXT:    [[C_SUM:%.*]] = add i8 [[Y_C]], [[X]]
-; CHECK-NEXT:    [[C:%.*]] = and i8 [[C_SUM]], -32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[BA]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[Y:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw i8 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = xor i8 [[Y]], [[X]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and i8 [[TMP4]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP3]], [[TMP5]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %a.sum = add i8 %y, %x
@@ -2754,16 +2738,12 @@ define i8 @bitfield_add(i8 %x, i8 %y) {
 
 define i8 @bitfield_add_swar(i8 %x, i8 %y) {
 ; CHECK-LABEL: @bitfield_add_swar(
-; CHECK-NEXT:    [[X_LO:%.*]] = and i8 [[X:%.*]], 11
-; CHECK-NEXT:    [[Y_LO:%.*]] = and i8 [[Y:%.*]], 11
-; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i8 [[X_LO]], [[Y_LO]]
-; CHECK-NEXT:    [[XY:%.*]] = xor i8 [[X]], [[Y]]
-; CHECK-NEXT:    [[XY_HO:%.*]] = and i8 [[XY]], 20
-; CHECK-NEXT:    [[AB:%.*]] = xor i8 [[SUM]], [[XY_HO]]
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[C_SUM:%.*]] = add i8 [[X_C]], [[Y]]
-; CHECK-NEXT:    [[C:%.*]] = and i8 [[C_SUM]], -32
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i8 [[AB]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = and i8 [[Y:%.*]], 107
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw i8 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = xor i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and i8 [[TMP4]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP3]], [[TMP5]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %x.lo = and i8 %x, 11
@@ -2783,17 +2763,13 @@ define i8 @bitfield_add_swar(i8 %x, i8 %y) {
 
 define i8 @bitfield_add_swar_swapped(i8 %x, i8 %y) {
 ; CHECK-LABEL: @bitfield_add_swar_swapped(
-; CHECK-NEXT:    [[X_LO:%.*]] = and i8 [[X:%.*]], 11
-; CHECK-NEXT:    [[Y_LO:%.*]] = and i8 [[Y:%.*]], 11
-; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i8 [[X_LO]], [[Y_LO]]
-; CHECK-NEXT:    [[XY:%.*]] = xor i8 [[X]], [[Y]]
-; CHECK-NEXT:    [[XY_HO:%.*]] = and i8 [[XY]], 20
-; CHECK-NEXT:    [[R:%.*]] = xor i8 [[XY_HO]], [[SUM]]
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[C_SUM:%.*]] = add i8 [[X_C]], [[Y]]
-; CHECK-NEXT:    [[C:%.*]] = and i8 [[C_SUM]], -32
-; CHECK-NEXT:    [[R1:%.*]] = or disjoint i8 [[R]], [[C]]
-; CHECK-NEXT:    ret i8 [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = and i8 [[Y:%.*]], 107
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw i8 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = xor i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and i8 [[TMP4]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP3]], [[TMP5]]
+; CHECK-NEXT:    ret i8 [[R]]
 ;
   %x.lo = and i8 %x, 11
   %y.lo = and i8 %y, 11
@@ -2812,17 +2788,13 @@ define i8 @bitfield_add_swar_swapped(i8 %x, i8 %y) {
 
 define i8 @bitfield_add_swar_inner_xor_swaped(i8 %x, i8 %y) {
 ; CHECK-LABEL: @bitfield_add_swar_inner_xor_swaped(
-; CHECK-NEXT:    [[X_LO:%.*]] = and i8 [[X:%.*]], 11
-; CHECK-NEXT:    [[Y_LO:%.*]] = and i8 [[Y:%.*]], 11
-; CHECK-NEXT:    [[SUM:%.*]] = add nuw nsw i8 [[X_LO]], [[Y_LO]]
-; CHECK-NEXT:    [[XY:%.*]] = xor i8 [[Y]], [[X]]
-; CHECK-NEXT:    [[XY_HO:%.*]] = and i8 [[XY]], 20
-; CHECK-NEXT:    [[R:%.*]] = xor i8 [[SUM]], [[XY_HO]]
-; CHECK-NEXT:    [[X_C:%.*]] = and i8 [[X]], -32
-; CHECK-NEXT:    [[C_SUM:%.*]] = add i8 [[X_C]], [[Y]]
-; CHECK-NEXT:    [[C:%.*]] = and i8 [[C_SUM]], -32
-; CHECK-NEXT:    [[R1:%.*]] = or disjoint i8 [[R]], [[C]]
-; CHECK-NEXT:    ret i8 [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X:%.*]], 107
+; CHECK-NEXT:    [[TMP2:%.*]] = and i8 [[Y:%.*]], 107
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw i8 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = xor i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and i8 [[TMP4]], -108
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP3]], [[TMP5]]
+; CHECK-NEXT:    ret i8 [[R]]
 ;
   %x.lo = and i8 %x, 11
   %y.lo = and i8 %y, 11
@@ -3029,16 +3001,12 @@ define i8 @bitfield_add_multi_use_swar(i8 %x, i8 %y) {
 
 define <2 x i8> @bitfield_add_vec_splat(<2 x i8> %x, <2 x i8> %y) {
 ; CHECK-LABEL: @bitfield_add_vec_splat(
-; CHECK-NEXT:    [[A_SUM:%.*]] = add <2 x i8> [[Y:%.*]], [[X:%.*]]
-; CHECK-NEXT:    [[A:%.*]] = and <2 x i8> [[A_SUM]], splat (i8 7)
-; CHECK-NEXT:    [[Y_B:%.*]] = and <2 x i8> [[Y]], splat (i8 24)
-; CHECK-NEXT:    [[B_SUM:%.*]] = add <2 x i8> [[Y_B]], [[X]]
-; CHECK-NEXT:    [[B:%.*]] = and <2 x i8> [[B_SUM]], splat (i8 24)
-; CHECK-NEXT:    [[BA:%.*]] = or disjoint <2 x i8> [[B]], [[A]]
-; CHECK-NEXT:    [[Y_C:%.*]] = and <2 x i8> [[Y]], splat (i8 -32)
-; CHECK-NEXT:    [[C_SUM:%.*]] = add <2 x i8> [[Y_C]], [[X]]
-; CHECK-NEXT:    [[C:%.*]] = and <2 x i8> [[C_SUM]], splat (i8 -32)
-; CHECK-NEXT:    [[R:%.*]] = or disjoint <2 x i8> [[BA]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and <2 x i8> [[Y:%.*]], splat (i8 107)
+; CHECK-NEXT:    [[TMP2:%.*]] = and <2 x i8> [[X:%.*]], splat (i8 107)
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <2 x i8> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = xor <2 x i8> [[Y]], [[X]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and <2 x i8> [[TMP4]], splat (i8 -108)
+; CHECK-NEXT:    [[R:%.*]] = xor <2 x i8> [[TMP3]], [[TMP5]]
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %a.sum = add <2 x i8> %y, %x
@@ -3118,17 +3086,10 @@ define <2 x i8> @bitfield_add_vec_non_splat(<2 x i8> %x, <2 x i8> %y) {
 
 define i32 @packed_increment(i32 %x) {
 ; CHECK-LABEL: @packed_increment(
-; CHECK-NEXT:    [[A_INC:%.*]] = add i32 [[X:%.*]], 1
-; CHECK-NEXT:    [[B_INC:%.*]] = add i32 [[X]], 256
-; CHECK-NEXT:    [[C_INC:%.*]] = add i32 [[X]], 65536
-; CHECK-NEXT:    [[X_D:%.*]] = and i32 [[X]], -16777216
-; CHECK-NEXT:    [[D:%.*]] = add i32 [[X_D]], 16777216
-; CHECK-NEXT:    [[C:%.*]] = and i32 [[C_INC]], 16711680
-; CHECK-NEXT:    [[DC:%.*]] = or disjoint i32 [[D]], [[C]]
-; CHECK-NEXT:    [[B:%.*]] = and i32 [[B_INC]], 65280
-; CHECK-NEXT:    [[DCB:%.*]] = or disjoint i32 [[DC]], [[B]]
-; CHECK-NEXT:    [[A:%.*]] = and i32 [[A_INC]], 255
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i32 [[DCB]], [[A]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[X:%.*]], 2139062143
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i32 [[TMP1]], 16843009
+; CHECK-NEXT:    [[TMP3:%.*]] = and i32 [[X]], -2139062144
+; CHECK-NEXT:    [[R:%.*]] = xor i32 [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %a.inc = add i32 %x, 1
@@ -3149,20 +3110,12 @@ define i32 @packed_increment(i32 %x) {
 
 define i32 @packed_add(i32 %x, i32 %y) {
 ; CHECK-LABEL: @packed_add(
-; CHECK-NEXT:    [[Y_B:%.*]] = and i32 [[Y:%.*]], 65280
-; CHECK-NEXT:    [[Y_C:%.*]] = and i32 [[Y]], 16711680
-; CHECK-NEXT:    [[Y_D:%.*]] = and i32 [[Y]], -16777216
-; CHECK-NEXT:    [[A_SUM:%.*]] = add i32 [[Y]], [[X:%.*]]
-; CHECK-NEXT:    [[B_SUM:%.*]] = add i32 [[Y_B]], [[X]]
-; CHECK-NEXT:    [[C_SUM:%.*]] = add i32 [[Y_C]], [[X]]
-; CHECK-NEXT:    [[D_SUM:%.*]] = add i32 [[Y_D]], [[X]]
-; CHECK-NEXT:    [[D:%.*]] = and i32 [[D_SUM]], -16777216
-; CHECK-NEXT:    [[C:%.*]] = and i32 [[C_SUM]], 16711680
-; CHECK-NEXT:    [[B:%.*]] = and i32 [[B_SUM]], 65280
-; CHECK-NEXT:    [[A:%.*]] = and i32 [[A_SUM]], 255
-; CHECK-NEXT:    [[CA:%.*]] = or disjoint i32 [[C]], [[A]]
-; CHECK-NEXT:    [[CAD:%.*]] = or disjoint i32 [[CA]], [[D]]
-; CHECK-NEXT:    [[R:%.*]] = or disjoint i32 [[CAD]], [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[Y:%.*]], 2139062143
+; CHECK-NEXT:    [[TMP2:%.*]] = and i32 [[X:%.*]], 2139062143
+; CHECK-NEXT:    [[TMP3:%.*]] = add nuw i32 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = xor i32 [[Y]], [[X]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and i32 [[TMP4]], -2139062144
+; CHECK-NEXT:    [[R:%.*]] = xor i32 [[TMP3]], [[TMP5]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %y.b = and i32 %y, 65280
