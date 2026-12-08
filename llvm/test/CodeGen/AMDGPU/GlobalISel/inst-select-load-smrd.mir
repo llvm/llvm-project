@@ -210,7 +210,7 @@ body: |
 
 ---
 
-# Test a load with a register offset.
+# Test a load with a dword-aligned register offset.
 # GCN-LABEL: name: smrd_sgpr{{$}}
 # SICI: S_LOAD_DWORD_SGPR %0, %1, 0
 # VI: S_LOAD_DWORD_SGPR %0, %1, 0
@@ -225,7 +225,8 @@ body: |
     liveins: $sgpr0_sgpr1, $sgpr2
     %0:sgpr(p4) = COPY $sgpr0_sgpr1
     %1:sgpr(s32) = COPY $sgpr2
-    %2:sgpr(s64) = G_ZEXT %1:sgpr(s32)
+    %3:sgpr(s32) = G_ASSERT_ALIGN %1, 4
+    %2:sgpr(s64) = G_ZEXT %3:sgpr(s32)
     %4:sgpr(p4) = G_PTR_ADD %0, %2
     %5:sgpr(s32) = G_LOAD %4 :: (dereferenceable invariant load (s32), align 4, addrspace 4)
     S_ENDPGM 0, implicit %5
@@ -233,7 +234,7 @@ body: |
 
 ---
 
-# Test a load with a (register + immediate) offset.
+# Test a load with a dword-aligned (register + immediate) offset.
 # GCN-LABEL: name: smrd_sgpr_imm{{$}}
 # GFX9-DAG: %[[BASE:.*]]:sreg_64 = COPY $sgpr0_sgpr1
 # GFX9-DAG: %[[OFFSET:.*]]:sreg_32 = COPY $sgpr2
@@ -248,7 +249,8 @@ body: |
     liveins: $sgpr0_sgpr1, $sgpr2
     %0:sgpr(p4) = COPY $sgpr0_sgpr1
     %1:sgpr(s32) = COPY $sgpr2
-    %2:sgpr(s64) = G_ZEXT %1:sgpr(s32)
+    %3:sgpr(s32) = G_ASSERT_ALIGN %1, 4
+    %2:sgpr(s64) = G_ZEXT %3:sgpr(s32)
     %4:sgpr(p4) = G_PTR_ADD %0, %2
     %5:sgpr(s64) = G_CONSTANT i64 16
     %6:sgpr(p4) = G_PTR_ADD %4, %5

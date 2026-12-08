@@ -2755,7 +2755,7 @@ bool AMDGPUDAGToDAGISel::SelectSMRD(SDNode *N, SDValue Addr, SDValue &SBase,
 }
 
 bool AMDGPUDAGToDAGISel::SelectSMRDImm(SDNode *N, SDValue Addr, SDValue &SBase,
-                                      SDValue &Offset) const {
+                                       SDValue &Offset) const {
   return SelectSMRD(N, Addr, SBase, /* SOffset */ nullptr, &Offset);
 }
 
