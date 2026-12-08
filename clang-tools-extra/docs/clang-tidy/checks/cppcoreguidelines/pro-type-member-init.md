@@ -1,9 +1,9 @@
-.. title:: clang-tidy - cppcoreguidelines-pro-type-member-init
+```{title} clang-tidy - cppcoreguidelines-pro-type-member-init
+```
 
-cppcoreguidelines-pro-type-member-init
-======================================
+# cppcoreguidelines-pro-type-member-init
 
-The check flags user-provided constructor definitions that do not
+Flags user-provided constructor definitions that do not
 initialize all fields that would be left in an undefined state by
 default construction, e.g. builtins, pointers and record types without
 user-provided default constructors containing at least one such
@@ -21,25 +21,23 @@ methods invoked in the constructor body.
 
 The check also flags variables with automatic storage duration that have record
 types without a user-provided constructor and are not initialized. The
-suggested fix is to zero initialize the variable via ``{}`` for C++11 and
-beyond or ``= {}`` for older language versions.
+suggested fix is to zero initialize the variable via `{}` for C++11 and
+beyond or `= {}` for older language versions.
 
-Options
--------
-
-.. option:: IgnoreArrays
-
-   If set to `true`, the check will not warn about array members (including
-   C arrays and ``std::array``) that are not zero-initialized during
-   construction. For performance critical code, it may be important to not
-   initialize fixed-size array members. Default is `false`.
-
-.. option:: UseAssignment
-
-   If set to `true`, the check will provide fix-its with literal initializers
-   \( ``int i = 0;`` \) instead of curly braces \( ``int i{};`` \).
-   Default is `false`.
-
-This rule is part of the `Type safety (Type.6)
-<https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#pro-type-memberinit>`_
+This rule is part of the [Type safety (Type.6)](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#pro-type-memberinit)
 profile from the C++ Core Guidelines.
+
+## Options
+
+```{option} IgnoreArrays
+If set to `true`, the check will not warn about array members (including
+C arrays and `std::array`) that are not zero-initialized during
+construction. For performance critical code, it may be important to not
+initialize fixed-size array members. Default is `false`.
+```
+
+```{option} UseAssignment
+If set to `true`, the check will provide fix-its with literal initializers
+(`int i = 0;`) instead of curly braces (`int i{};`).
+Default is `false`.
+```
