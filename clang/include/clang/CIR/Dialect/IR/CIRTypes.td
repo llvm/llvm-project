@@ -1055,16 +1055,117 @@ def CIR_RecordMemberKind : CIR_I32Enum<
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_RecordTypeBase
+//
+// What StructType and UnionType share. Their storage classes are written in
+// C++ for mutability, so the accessors are written by hand too.
+//===----------------------------------------------------------------------===//
+
+class CIR_RecordTypeBase<string name, string typeMnemonic>
+    : CIR_Type<name, typeMnemonic, [
+        DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+        DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
+        CIR_RecordTypeInterface,
+        MutableType,
+      ]> {
+  // The parameters every record starts with.
+  let parameters = (ins
+    OptionalArrayRefParameter<"mlir::Type">:$members,
+    OptionalParameter<"mlir::StringAttr">:$name,
+    "bool":$incomplete,
+    "bool":$packed
+  );
+
+  let storageClass = name # "TypeStorage";
+  let genStorageClass = 0;
+
+  let skipDefaultBuilders = 1;
+  let genVerifyDecl = 1;
+  let hasCustomAssemblyFormat = 1;
+
+  let extraClassDeclaration = [{
+    bool isComplete() const { return !isIncomplete(); }
+    bool isIncomplete() const;
+
+    size_t getNumElements() const { return getMembers().size(); }
+    mlir::Type getElementType(size_t idx) const {
+      return getMembers()[idx];
+    }
+    std::string getPrefixedName() const {
+      return getKindAsStr() + "." + getName().getValue().str();
+    }
+
+    // The completion shared by both record kinds needs mutate().
+    template <typename RecordTy>
+    friend llvm::LogicalResult
+    completeRecord(RecordTy record,
+                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                   llvm::ArrayRef<mlir::Type> members, bool packed,
+                   mlir::Type padding,
+                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    // Checks the name of this record to check if it is a 'after' (or during)
+    // ABI conversion.
+    bool isABIConvertedRecord() const;
+
+    // Get the version of this record's name for use during cxx-abi conversion.
+    mlir::StringAttr getABIConvertedName() const;
+
+    // This function should only be called after the CXXABILowering pass. It is
+    // intended to do a 'fixup' of the name so that we don't end up with messy
+    // looking CIR after CXXABI lowering. This should only be called if all uses
+    // of the pre-CXXABILowering version have been removed, otherwise we'll have
+    // a conflict in RecordStorage because two types will have the same hash.
+    void removeABIConversionNamePrefix();
+
+    bool isSized() const { return isComplete(); }
+
+  private:
+    static constexpr char abi_conversion_prefix[] = "__post_abi_";
+  public:
+  }];
+
+  let extraClassDefinition = [{
+    llvm::ArrayRef<mlir::Type> $cppClass::getMembers() const {
+      return getImpl()->members;
+    }
+    mlir::StringAttr $cppClass::getName() const { return getImpl()->name; }
+    bool $cppClass::isIncomplete() const { return getImpl()->incomplete; }
+    bool $cppClass::getIncomplete() const { return getImpl()->incomplete; }
+    bool $cppClass::getPacked() const { return getImpl()->packed; }
+    llvm::ArrayRef<cir::RecordMemberKind> $cppClass::getMemberKinds() const {
+      return getImpl()->member_kinds;
+    }
+
+    bool $cppClass::isABIConvertedRecord() const {
+      return getName() &&
+             getName().getValue().starts_with(abi_conversion_prefix);
+    }
+
+    mlir::StringAttr $cppClass::getABIConvertedName() const {
+      assert(!isABIConvertedRecord());
+      return mlir::StringAttr::get(getContext(),
+                                   abi_conversion_prefix + getName().getValue());
+    }
+
+    void $cppClass::removeABIConversionNamePrefix() {
+      mlir::StringAttr recordName = getName();
+      if (recordName &&
+          recordName.getValue().starts_with(abi_conversion_prefix))
+        getImpl()->name = mlir::StringAttr::get(
+            recordName.getValue().drop_front(sizeof(abi_conversion_prefix) - 1),
+            recordName.getType());
+    }
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // StructType
 //
 // The CIR type for C/C++ struct and class declarations.
 //===----------------------------------------------------------------------===//
 
-def CIR_StructType : CIR_Type<"Struct", "struct", [
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
-    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
-    MutableType,
-]> {
+def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
   let summary = "CIR struct/class type";
   let description = [{
     Each unique clang::RecordDecl with struct or class kind is mapped to a
@@ -1112,21 +1213,10 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     ```
   }];
 
-  let parameters = (ins
-    OptionalArrayRefParameter<"mlir::Type">:$members,
-    OptionalParameter<"mlir::StringAttr">:$name,
-    "bool":$incomplete,
-    "bool":$packed,
+  let append parameters = (ins
     ArrayRefParameter<"cir::RecordMemberKind">:$member_kinds,
     "bool":$is_class
   );
-
-  // StorageClass is defined in C++ for mutability.
-  let storageClass = "StructTypeStorage";
-  let genStorageClass = 0;
-
-  let skipDefaultBuilders = 1;
-  let genVerifyDecl = 1;
 
   let builders = [
     // Create an identified and complete struct/class type.
@@ -1164,7 +1254,7 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     }]>
   ];
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1177,18 +1267,9 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
 
     bool isClass() const { return getIsClass(); }
     bool isStruct() const { return !getIsClass(); }
-    bool isComplete() const { return !isIncomplete(); }
-    bool isIncomplete() const;
 
-    size_t getNumElements() const { return getMembers().size(); }
     std::string getKindAsStr() const {
       return getIsClass() ? "class" : "struct";
-    }
-    mlir::Type getElementType(size_t idx) const {
-      return getMembers()[idx];
-    }
-    std::string getPrefixedName() const {
-      return getKindAsStr() + "." + getName().getValue().str();
     }
 
     void complete(llvm::ArrayRef<mlir::Type> members, bool packed,
@@ -1201,15 +1282,6 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
                     llvm::ArrayRef<mlir::Type> members, bool packed,
                     llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
-
-    // The completion shared with the other record kind needs mutate().
-    template <typename RecordTy>
-    friend llvm::LogicalResult
-    completeRecord(RecordTy record,
-                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-                   llvm::ArrayRef<mlir::Type> members, bool packed,
-                   mlir::Type padding,
-                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
     /// Whether any member is marked pad.
     bool getPadded() const;
@@ -1226,35 +1298,20 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     /// only in how their members were produced are layout-identical.
     bool isLayoutIdentical(const StructType &other);
 
-    // Checks the name of this record to check if it is a 'after' (or during)
-    // ABI conversion.
-    bool isABIConvertedRecord() const;
-
-    // Get the version of this record's name for use during cxx-abi conversion.
-    mlir::StringAttr getABIConvertedName() const;
-
-    // This function should only be called after the CXXABILowering pass. It is
-    // intended to do a 'fixup' of the name so that we don't end up with messy
-    // looking CIR after CXXABI lowering. This should only be called if all uses
-    // of the pre-CXXABILowering version have been removed, otherwise we'll have
-    // a conflict in RecordStorage because two types will have the same hash.
-    void removeABIConversionNamePrefix();
-
-    bool isSized() const { return isComplete(); }
-
     /// Returns the data size for this struct type.  Tail padding is the
     /// trailing run of pad members, so interior padding and a trailing member
     /// of any other kind stay inside the data size.
     unsigned computeStructDataSize(const mlir::DataLayout &dataLayout) const;
 
   private:
-    static constexpr char abi_conversion_prefix[] = "__post_abi_";
     unsigned computeStructSize(const mlir::DataLayout &dataLayout) const;
     uint64_t computeStructAlignment(const mlir::DataLayout &dataLayout) const;
   public:
   }];
 
-  let hasCustomAssemblyFormat = 1;
+  let append extraClassDefinition = [{
+    bool $cppClass::getIsClass() const { return getImpl()->is_class; }
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -1263,11 +1320,7 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
 // The CIR type for C/C++ union declarations.
 //===----------------------------------------------------------------------===//
 
-def CIR_UnionType : CIR_Type<"Union", "union", [
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
-    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
-    MutableType,
-]> {
+def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
   let summary = "CIR union type";
   let description = [{
     Each unique clang::RecordDecl with union kind is mapped to a `cir.union`
@@ -1303,21 +1356,10 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     ```
   }];
 
-  let parameters = (ins
-    OptionalArrayRefParameter<"mlir::Type">:$members,
-    OptionalParameter<"mlir::StringAttr">:$name,
-    "bool":$incomplete,
-    "bool":$packed,
+  let append parameters = (ins
     OptionalParameter<"mlir::Type">:$padding,
     ArrayRefParameter<"cir::RecordMemberKind">:$member_kinds
   );
-
-  // StorageClass is defined in C++ for mutability.
-  let storageClass = "UnionTypeStorage";
-  let genStorageClass = 0;
-
-  let skipDefaultBuilders = 1;
-  let genVerifyDecl = 1;
 
   let builders = [
     // Create an identified and complete union type.
@@ -1352,7 +1394,7 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     }]>
   ];
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1364,20 +1406,11 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     }
 
     bool isUnion() const { return true; }
-    bool isComplete() const { return !isIncomplete(); }
-    bool isIncomplete() const;
 
     /// Whether this union carries a tail-padding type.
     bool getPadded() const;
 
-    size_t getNumElements() const { return getMembers().size(); }
     std::string getKindAsStr() const { return "union"; }
-    mlir::Type getElementType(size_t idx) const {
-      return getMembers()[idx];
-    }
-    std::string getPrefixedName() const {
-      return "union." + getName().getValue().str();
-    }
 
     /// Returns the highest-alignment variant of the union (the member used as
     /// the storage type when lowering to LLVM IR).  Returns a null type for
@@ -1399,15 +1432,6 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
                     mlir::Type padding,
                     llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
-    // The completion shared with the other record kind needs mutate().
-    template <typename RecordTy>
-    friend llvm::LogicalResult
-    completeRecord(RecordTy record,
-                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-                   llvm::ArrayRef<mlir::Type> members, bool packed,
-                   mlir::Type padding,
-                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
-
     uint64_t getElementOffset(const mlir::DataLayout &, unsigned) const {
       return 0;
     }
@@ -1415,25 +1439,11 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     /// Marks are provenance rather than layout, so two unions that differ only
     /// in how their members were produced are layout-identical.
     bool isLayoutIdentical(const UnionType &other);
-
-    // Checks the name of this record to check if it is a 'after' (or during)
-    // ABI conversion.
-    bool isABIConvertedRecord() const;
-
-    // Get the version of this record's name for use during cxx-abi conversion.
-    mlir::StringAttr getABIConvertedName() const;
-
-    // This function should only be called after the CXXABILowering pass.
-    void removeABIConversionNamePrefix();
-
-    bool isSized() const { return isComplete(); }
-
-  private:
-    static constexpr char abi_conversion_prefix[] = "__post_abi_";
-  public:
   }];
 
-  let hasCustomAssemblyFormat = 1;
+  let append extraClassDefinition = [{
+    mlir::Type $cppClass::getPadding() const { return getImpl()->padding; }
+  }];
 }
 
 // CIRRecordType: tablegen constraint matching either !cir.struct or !cir.union.

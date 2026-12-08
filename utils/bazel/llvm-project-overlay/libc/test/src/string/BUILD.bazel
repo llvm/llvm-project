@@ -343,7 +343,8 @@ libc_test(
     name = "memmem_test",
     srcs = ["memmem_test.cpp"],
     deps = [
+        "//libc/hdr/types:size_t",
+        "//libc/include:llvm_libc_types_size_t",
         "//libc/src/string:memmem",
-        "//libc/src/string:utils",
     ],
 )

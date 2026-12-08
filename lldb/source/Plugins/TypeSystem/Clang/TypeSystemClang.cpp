@@ -6647,9 +6647,8 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
       return get_pointee_child(pointee_clang_type);
     } else {
       child.is_deref_of_parent = true;
-      const char *parent_name =
-          valobj ? valobj->GetName().GetCString() : nullptr;
-      if (parent_name) {
+      llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+      if (!parent_name.empty()) {
         child.name.assign(1, '*');
         child.name += parent_name;
       }
@@ -6720,8 +6719,8 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
     }
     child.is_deref_of_parent = true;
 
-    const char *parent_name = valobj ? valobj->GetName().GetCString() : nullptr;
-    if (parent_name) {
+    llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+    if (!parent_name.empty()) {
       child.name.assign(1, '*');
       child.name += parent_name;
     }
@@ -6748,8 +6747,8 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
     if (transparent_pointers && pointee_clang_type.IsAggregateType()) {
       return get_pointee_child(pointee_clang_type);
     }
-    const char *parent_name = valobj ? valobj->GetName().GetCString() : nullptr;
-    if (parent_name) {
+    llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+    if (!parent_name.empty()) {
       child.name.assign(1, '&');
       child.name += parent_name;
     }
