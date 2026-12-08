@@ -2991,6 +2991,17 @@ def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v4f32:$vj, uimm2:$imm)
           (VPICKVE2GR_W v4f32:$vj, uimm2:$imm)>;
 def : Pat<(i64 (bitconvert (f64 (vector_extract v2f64:$vj, uimm1:$imm)))),
           (VPICKVE2GR_D v2f64:$vj, uimm1:$imm)>;
+// Elements in the low 64 bits already live in the aliased FPR.
+let AddedComplexity = 1 in {
+def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v4f32:$vj, 0))),
+          (MOVFR2GR_S (EXTRACT_SUBREG v4f32:$vj, sub_32))>;
+def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v4f32:$vj, 1))),
+          (MOVFRH2GR_S (EXTRACT_SUBREG v4f32:$vj, sub_64))>;
+let Predicates = [HasExtLSX, IsLA64] in {
+def : Pat<(i64 (bitconvert (f64 (vector_extract v2f64:$vj, 0)))),
+          (MOVFR2GR_D (EXTRACT_SUBREG v2f64:$vj, sub_64))>;
+} // Predicates = [HasExtLSX, IsLA64]
+} // AddedComplexity = 1
 
 
 // Vector extraction with zero extension and constant index.
@@ -3020,6 +3031,17 @@ def : Pat<(GRLenVT (vector_extract v4i32:$vj, uimm2:$imm)),
           (VPICKVE2GR_W v4i32:$vj, uimm2:$imm)>;
 def : Pat<(i64 (vector_extract v2i64:$vj, uimm1:$imm)),
           (VPICKVE2GR_D v2i64:$vj, uimm1:$imm)>;
+// Elements in the low 64 bits already live in the aliased FPR.
+let AddedComplexity = 1 in {
+def : Pat<(GRLenVT (vector_extract v4i32:$vj, 0)),
+          (MOVFR2GR_S (EXTRACT_SUBREG v4i32:$vj, sub_32))>;
+def : Pat<(GRLenVT (vector_extract v4i32:$vj, 1)),
+          (MOVFRH2GR_S (EXTRACT_SUBREG v4i32:$vj, sub_64))>;
+let Predicates = [HasExtLSX, IsLA64] in {
+def : Pat<(i64 (vector_extract v2i64:$vj, 0)),
+          (MOVFR2GR_D (EXTRACT_SUBREG v2i64:$vj, sub_64))>;
+} // Predicates = [HasExtLSX, IsLA64]
+} // AddedComplexity = 1
 def : Pat<(f32 (vector_extract v4f32:$vj, uimm2:$imm)),
           (f32 (EXTRACT_SUBREG (VREPLVEI_W v4f32:$vj, uimm2:$imm), sub_32))>;
 def : Pat<(f64 (vector_extract v2f64:$vj, uimm1:$imm)),

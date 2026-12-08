@@ -71,8 +71,6 @@ struct MissingFeatures {
   static bool opFuncMultiVersioning() { return false; }
   static bool opFuncOperandBundles() { return false; }
   static bool opFuncParameterAttributes() { return false; }
-  static bool opFuncReadOnly() { return false; }
-  static bool opFuncWillReturn() { return false; }
   static bool opFuncPreferredAlignment() { return false; }
   static bool setLLVMFunctionFEnvAttributes() { return false; }
 
@@ -165,7 +163,6 @@ struct MissingFeatures {
   static bool aarch64SIMDIntrinsics() { return false; }
   static bool aarch64SMEIntrinsics() { return false; }
   static bool aarch64SVEIntrinsics() { return false; }
-  static bool aarch64TblBuiltinExpr() { return false; }
   static bool abiArgInfo() { return false; }
   static bool addAutoInitAnnotation() { return false; }
   static bool addHeapAllocSiteMetadata() { return false; }

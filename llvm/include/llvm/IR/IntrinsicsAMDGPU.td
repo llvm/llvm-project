@@ -105,42 +105,6 @@ def int_r600_recipsqrt_ieee :  DefaultAttrsIntrinsic<
 def int_r600_recipsqrt_clamped : DefaultAttrsIntrinsic<
   [llvm_anyfloat_ty], [LLVMMatchType<0>], [IntrNoMem, IntrSpeculatable]
 >;
-
-def int_r600_cube : DefaultAttrsIntrinsic<
-  [llvm_v4f32_ty], [llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_store_stream_output : DefaultAttrsIntrinsic<
-  [], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i32_ty], []
->;
-
-class TextureIntrinsicFloatInput : DefaultAttrsIntrinsic<[llvm_v4f32_ty], [
-  llvm_v4f32_ty, // Coord
-  llvm_i32_ty,   // offset_x
-  llvm_i32_ty,   // offset_y,
-  llvm_i32_ty,   // offset_z,
-  llvm_i32_ty,   // resource_id
-  llvm_i32_ty,   // samplerid
-  llvm_i32_ty,   // coord_type_x
-  llvm_i32_ty,   // coord_type_y
-  llvm_i32_ty,   // coord_type_z
-  llvm_i32_ty],  // coord_type_w
-  [IntrNoMem]
->;
-
-def int_r600_store_swizzle :
-  Intrinsic<[], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty], [IntrWillReturn, IntrNoCallback, IntrNoFree]
->;
-
-def int_r600_tex : TextureIntrinsicFloatInput;
-def int_r600_texc : TextureIntrinsicFloatInput;
-
-def int_r600_dot4 : DefaultAttrsIntrinsic<[llvm_float_ty],
-  [llvm_v4f32_ty, llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_kill : DefaultAttrsIntrinsic<[], [llvm_float_ty], []>;
-
 } // End TargetPrefix = "r600"
 
 let TargetPrefix = "amdgcn" in {
@@ -3074,6 +3038,12 @@ let TargetFeatures = "architected-sgprs" in {
 // workitem.id.x + workgroup.size.x * (workitem.id.y + workgroup.size.y * workitem.id.z).
 def int_amdgcn_wave_id :
   ClangBuiltin<"__builtin_amdgcn_wave_id">,
+  PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
+
+// i32 @llvm.amdgcn.dispatch.index(). Returns the hardware dispatch index
+// for this execution on architectures that provide it (gfx12 and newer).
+def int_amdgcn_dispatch_index :
+  ClangBuiltin<"__builtin_amdgcn_dispatch_index">,
   PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
 } // end TargetFeatures = "architected-sgprs"
 

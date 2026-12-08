@@ -728,9 +728,11 @@ static mlir::Value buildDynamicCastAfterNullCheck(cir::DynamicCastOp op,
   // TODO(cir): set the runtime calling convention to this call.
   assert(!cir::MissingFeatures::opFuncCallingConv());
 
-  mlir::Value castedPtr = cir::CallOp::create(builder, loc, dynCastFuncRef,
-                                              voidPtrTy, dynCastFuncArgs)
-                              .getResult();
+  cir::CallOp dynCastCall = cir::CallOp::create(builder, loc, dynCastFuncRef,
+                                                voidPtrTy, dynCastFuncArgs);
+  // Like classic codegen, which emits a nounwind runtime call.
+  dynCastCall.setNounwind(true);
+  mlir::Value castedPtr = dynCastCall.getResult();
 
   assert(mlir::isa<cir::PointerType>(castedPtr.getType()) &&
          "the return value of __dynamic_cast should be a ptr");
@@ -782,7 +784,8 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
   // The Itanium ABI always places an offset to the complete object at entry -2
   // in the vtable.
   mlir::Value offsetToTop = cir::VTableGetOffsetOp::create(
-      builder, loc, getPtrDiffCIRTy(lm), vptr, /*index=*/-2);
+      builder, loc, getPtrDiffCIRTy(lm), vptr, /*index=*/-2,
+      /*in_bounds=*/true);
 
   // Add the offset to the given pointer to get the cast result.
   // Cast the input pointer to a uint8_t* to allow pointer arithmetic.

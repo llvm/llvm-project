@@ -390,15 +390,14 @@ PreservedAnalyses DevirtSCCRepeatedPass::run(LazyCallGraph::SCC &InitialC,
     for (LazyCallGraph::Node &N : C) {
       CallCount &Count =
           CallCounts.insert(std::make_pair(&N, CountLocal)).first->second;
-      for (Instruction &I : instructions(N.getFunction()))
-        if (auto *CB = dyn_cast<CallBase>(&I)) {
-          if (CB->getCalledFunction()) {
-            ++Count.Direct;
-          } else {
-            ++Count.Indirect;
-            CallHandles.insert({CB, WeakTrackingVH(CB)});
-          }
+      for (auto &CB : make_isa_range<CallBase>(instructions(N.getFunction()))) {
+        if (CB.getCalledFunction()) {
+          ++Count.Direct;
+        } else {
+          ++Count.Indirect;
+          CallHandles.insert({&CB, WeakTrackingVH(&CB)});
         }
+      }
     }
 
     return CallCounts;
@@ -935,10 +934,9 @@ static LazyCallGraph::SCC &updateCGAndAnalysisManagerForPass(
 
   // Now walk all references.
   for (Instruction &I : instructions(F))
-    for (Value *Op : I.operand_values())
-      if (auto *OpC = dyn_cast<Constant>(Op))
-        if (Visited.insert(OpC).second)
-          Worklist.push_back(OpC);
+    for (auto *OpC : make_isa_range<Constant>(I.operand_values()))
+      if (Visited.insert(OpC).second)
+        Worklist.push_back(OpC);
 
   auto VisitRef = [&](Function &Referee) {
     Node *RefereeN = G.lookup(Referee);
