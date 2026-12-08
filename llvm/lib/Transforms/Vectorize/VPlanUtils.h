@@ -139,6 +139,10 @@ unsigned getOpcode(const VPValue *V);
 std::optional<std::pair<bool, unsigned>>
 getOpcodeOrIntrinsicID(const VPValue *V);
 
+/// Return a location with the scoped alias metadata from \p MD and a null
+/// pointer, for use with ScopedNoAliasAA.
+MemoryLocation getMemoryLocationFromMetadata(const VPIRMetadata &MD);
+
 /// Return a MemoryLocation for \p R with noalias metadata populated from
 /// \p R, if the recipe is supported and std::nullopt otherwise. The pointer of
 /// the location is conservatively set to nullptr.

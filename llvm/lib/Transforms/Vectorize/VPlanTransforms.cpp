@@ -4211,13 +4211,12 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
     VPBasicBlock *FirstBB = EarliestLoad->getParent();
     VPBasicBlock *LastBB = Group.back()->getParent();
 
-    // Check that the load doesn't alias with stores between first and last.
-    auto LoadLoc = vputils::getMemoryLocation(*EarliestLoad);
-    if (!LoadLoc || !canHoistOrSinkWithNoAliasCheck(*LoadLoc, FirstBB, LastBB))
-      continue;
-
-    // Collect common metadata from all loads in the group.
+    // Check intervening stores using the alias metadata of the merged load.
     VPIRMetadata CommonMetadata = getCommonMetadata(Group);
+    MemoryLocation LoadLoc =
+        vputils::getMemoryLocationFromMetadata(CommonMetadata);
+    if (!canHoistOrSinkWithNoAliasCheck(LoadLoc, FirstBB, LastBB))
+      continue;
 
     // Find the load with minimum alignment to use.
     auto *LoadWithMinAlign = findRecipeWithMinAlign<LoadInst>(Group);
