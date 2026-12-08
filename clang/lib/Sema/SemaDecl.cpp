@@ -2239,7 +2239,8 @@ void Sema::DiagnoseUnusedButSetDecl(const VarDecl *VD,
     return;
 
   //  In C++, `_` variables behave as if they were maybe_unused
-  if (VD->hasAttr<UnusedAttr>() || VD->isPlaceholderVar(getLangOpts()))
+  if (VD->hasAttr<UnusedAttr>() || VD->hasAttr<UsedAttr>() ||
+      VD->isPlaceholderVar(getLangOpts()))
     return;
 
   const auto *Ty = VD->getType().getTypePtr()->getBaseElementTypeUnsafe();
