@@ -2007,11 +2007,11 @@ private:
                            bool SkipHasAttrCheck = false);
 
   /// Helper to apply \p CB on all attributes of type \p AttrDescs of \p IRP.
-  template <typename DescTy>
+  /// \p CB is called as `bool(const DescTy &, AttributeSet, AttributeMask &)`
+  /// and returns true if it added attributes to remove to the mask.
+  template <typename DescTy, typename CBTy>
   ChangeStatus updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                             function_ref<bool(const DescTy &, AttributeSet,
-                                               AttributeMask &, AttrBuilder &)>
-                                 CB);
+                             CBTy CB);
 
   /// Mapping from functions/call sites to their attributes.
   DenseMap<Value *, AttributeList> AttrsMap;
