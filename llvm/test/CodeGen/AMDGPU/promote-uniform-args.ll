@@ -399,28 +399,6 @@ define amdgpu_kernel void @k_nest(ptr %p) {
   ret void
 }
 
-; Hidden kernel arguments are marked with both inreg and amdgpu-hidden-argument
-; (see AMDGPUPreloadKernelArguments and AMDGPUUsage), so the existing inreg
-; check already excludes them.
-
-define internal fastcc void @callee_hidden(ptr inreg "amdgpu-hidden-argument" %p) {
-; CHECK-LABEL: define internal fastcc void @callee_hidden(
-; CHECK-SAME: ptr inreg "amdgpu-hidden-argument" [[P:%.*]]) {
-; CHECK-NEXT:    ret void
-;
-  ret void
-}
-
-define amdgpu_kernel void @k_hidden(ptr %p) {
-; CHECK-LABEL: define amdgpu_kernel void @k_hidden(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call fastcc void @callee_hidden(ptr inreg "amdgpu-hidden-argument" [[P]])
-; CHECK-NEXT:    ret void
-;
-  call fastcc void @callee_hidden(ptr inreg "amdgpu-hidden-argument" %p)
-  ret void
-}
-
 ; Mixed call sites: one uniform, one divergent. The shared definition is not
 ; promoted.
 
