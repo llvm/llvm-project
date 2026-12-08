@@ -647,6 +647,12 @@ static bool CompressEVEXImpl(MachineInstr &MI, MachineBasicBlock &MBB,
     return I->NewOpc;
   };
 
+  // X86SuppressAPXForRelocation has rewritten the ALU rm_ND instructions that
+  // read a GOT slot to their legacy form.
+  assert((ST.getCLOpts().enable_apx_for_relocation ||
+          !isALUrmNDDWithGOTReloc(MI)) &&
+         "Unexpected NDD instruction with relocation!");
+
   Register Dst = MI.getOperand(0).getReg();
   if (IsRedundantNDD) {
     // Redundant NDD ops cannot be safely compressed if either:
@@ -662,12 +668,6 @@ static bool CompressEVEXImpl(MachineInstr &MI, MachineBasicBlock &MBB,
         IsRedundantNDD = false;
     }
 
-    // ADDrm/mr instructions with NDD + relocation had been transformed to the
-    // instructions without NDD in X86SuppressAPXForRelocation pass. That is to
-    // keep backward compatibility with linkers without APX support.
-    if (!ST.getCLOpts().enable_apx_for_relocation)
-      assert(!isAddMemInstrWithRelocation(MI) &&
-             "Unexpected NDD instruction with relocation!");
   } else if (Opc == X86::ADD32ri_ND || Opc == X86::ADD64ri32_ND ||
              Opc == X86::ADD32rr_ND || Opc == X86::ADD64rr_ND) {
     // Non-redundant NDD ADD can be compressed to LEA when:
