@@ -4205,6 +4205,12 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, nullptr);
 
   if (Constraint.size() == 1) {
+    // With soft-float there are no floating-point registers, as in GCC.
+    // This will generate an error message.
+    if ((Constraint[0] == 'f' || Constraint[0] == 'e') &&
+        Subtarget->useSoftFloat())
+      return std::make_pair(0U, nullptr);
+
     switch (Constraint[0]) {
     case 'r':
       if (VT == MVT::v2i32)
