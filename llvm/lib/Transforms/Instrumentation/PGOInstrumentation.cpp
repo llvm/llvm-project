@@ -2147,7 +2147,7 @@ static bool annotateAllFunctions(
     PGOUseFunc::RecordLookupState LookupState = Func.getRecord(PGOReader.get());
     if (LookupState != PGOUseFunc::RecordLookupState::Matched) {
       if (LookupState == PGOUseFunc::RecordLookupState::ZeroCountHashMismatch &&
-          Opts.pgo_use_treat_zero_mismatch_as_cold &&
+          Opts.pgo_treat_zero_mismatch_as_cold &&
           (!IsCS || !F.getEntryCount()) && !F.hasFnAttribute(Attribute::Hot)) {
         F.setEntryCount(0);
         if (PGOReader->getMaximumFunctionCount(IsCS) != 0)

@@ -1,6 +1,6 @@
 ; RUN: llvm-profdata merge %S/Inputs/hash_mismatch_metadata.proftext -o %t.profdata
 ; RUN: opt < %s -mtriple=x86_64-linux-gnu -passes='pgo-instr-use,pgo-force-function-attrs' -pgo-kind=pgo-instr-use-pipeline -pgo-test-profile-file=%t.profdata -pgo-cold-func-opt=minsize -S | FileCheck %s --check-prefixes=CHECK,COLD-DEFAULT
-; RUN: opt < %s -mtriple=x86_64-linux-gnu -passes='pgo-instr-use,pgo-force-function-attrs' -pgo-kind=pgo-instr-use-pipeline -pgo-test-profile-file=%t.profdata -pgo-cold-func-opt=minsize -pgo-use-treat-zero-mismatch-as-cold=false -S | FileCheck %s --check-prefixes=CHECK,NO-COLD
+; RUN: opt < %s -mtriple=x86_64-linux-gnu -passes='pgo-instr-use,pgo-force-function-attrs' -pgo-kind=pgo-instr-use-pipeline -pgo-test-profile-file=%t.profdata -pgo-cold-func-opt=minsize -pgo-treat-zero-mismatch-as-cold=false -S | FileCheck %s --check-prefixes=CHECK,NO-COLD
 
 ; Non-zero hash mismatch: must NOT be marked cold or given entry_count 0.
 ; CHECK-NOT: Function Attrs:{{.*}}cold
