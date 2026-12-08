@@ -324,6 +324,10 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   // potential machine verifier failures.
   getActionDefinitionsBuilder(G_BITCAST)
       .customIf(typeOfLongVectors(0, IsLongVecs))
+      .customIf([&ST](const LegalityQuery &Query) {
+        return !needsVectorLegalization(Query.Types[0], ST) &&
+               !needsVectorLegalization(Query.Types[1], ST);
+      })
       .moreElementsToNextPow2(0)
       .moreElementsToNextPow2(1)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
