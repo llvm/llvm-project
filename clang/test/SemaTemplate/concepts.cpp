@@ -2130,6 +2130,18 @@ decltype(P(pair<int>())) g;
 
 }
 
+namespace GH249779 {
+
+template<auto V> concept Arg = (V == 2);
+template<auto... Args> concept C = (... && Arg<Args>);
+static_assert(C<2, 2>);
+
+static_assert(C<1>);
+// expected-error@-1 {{static assertion failed}}
+// expected-note@-2 {{because}}
+// expected-note@-6 {{because}} expected-note@-7 {{because}}
+}
+
 namespace GH226663 {
 namespace N1 {
 template <typename T>
