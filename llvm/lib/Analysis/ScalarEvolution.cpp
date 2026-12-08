@@ -10986,11 +10986,12 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     // also on their operands.
     const SCEV *E = Swapped ? LHS : RHS;
     const SCEV *CanonicalE = E->getCanonical();
-    SmallVector<SCEVUse, 4> Others;
-    copy_if(
-        MinMax->operands(), std::back_inserter(Others),
-        [CanonicalE](SCEVUse Op) { return Op.getCanonical() != CanonicalE; });
-    if (Others.size() == MinMax->getNumOperands())
+    SmallVector<SCEVUse, MaxMinMaxCmpOperands> Others;
+    for (SCEVUse Op : MinMax->operands())
+      if (Op.getCanonical() != CanonicalE)
+        Others.push_back(Op);
+
+    if (Others.size() == MinMax->getNumOperands() || Others.empty())
       continue;
     SCEVTypes Kind = MinMax->getSCEVType();
     bool IsSigned = Kind == scSMinExpr || Kind == scSMaxExpr;
