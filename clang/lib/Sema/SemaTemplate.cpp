@@ -22,7 +22,6 @@
 #include "clang/AST/Mangle.h"
 #include "clang/AST/TemplateName.h"
 #include "clang/AST/Type.h"
-#include "clang/AST/TypeOrdering.h"
 #include "clang/AST/TypeVisitor.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/DiagnosticSema.h"
@@ -1402,9 +1401,11 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
   while (const CXXRecordDecl *RD = T->getAsCXXRecordDecl()) {
     // All members are required to be public and non-mutable, and can't be of
     // rvalue reference type. Check these conditions first to prefer a "local"
-    // reason over a more distant one.
+    // reason over a more distant one. structural_type only exempts a class
+    // from access checks.
+    bool IgnoreAccess = RD->hasAttr<StructuralTypeAttr>();
     for (const FieldDecl *FD : RD->fields()) {
-      if (FD->getAccess() != AS_public) {
+      if (!IgnoreAccess && FD->getAccess() != AS_public) {
         Diag(FD->getLocation(), diag::note_not_structural_non_public) << T << 0;
         return true;
       }
@@ -1419,9 +1420,9 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
       }
     }
 
-    // All bases are required to be public.
+    // All bases are required to be public, unless structural_type is present.
     for (const auto &BaseSpec : RD->bases()) {
-      if (BaseSpec.getAccessSpecifier() != AS_public) {
+      if (!IgnoreAccess && BaseSpec.getAccessSpecifier() != AS_public) {
         Diag(BaseSpec.getBaseTypeLoc(), diag::note_not_structural_non_public)
             << T << 1;
         return true;
@@ -2250,8 +2251,6 @@ DeclResult Sema::CheckClassTemplate(
   // Add alignment attributes if necessary; these attributes are checked when
   // the ASTContext lays out the structure.
   if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-    if (LangOpts.HLSL)
-      NewClass->addAttr(PackedAttr::CreateImplicit(Context));
     AddAlignmentAttributesForRecord(NewClass);
     AddMsStructLayoutForRecord(NewClass);
   }
@@ -6417,6 +6416,11 @@ bool UnnamedLocalNoLinkageFinder::VisitConstantMatrixType(
   return Visit(T->getElementType());
 }
 
+bool UnnamedLocalNoLinkageFinder::VisitCooperativeMatrixType(
+    const CooperativeMatrixType *T) {
+  return Visit(T->getElementType());
+}
+
 bool UnnamedLocalNoLinkageFinder::VisitFunctionProtoType(
                                                   const FunctionProtoType* T) {
   for (const auto &A : T->param_types()) {
@@ -9167,8 +9171,6 @@ DeclResult Sema::ActOnClassTemplateSpecialization(
   // Add alignment attributes if necessary; these attributes are checked when
   // the ASTContext lays out the structure.
   if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-    if (LangOpts.HLSL)
-      Specialization->addAttr(PackedAttr::CreateImplicit(Context));
     AddAlignmentAttributesForRecord(Specialization);
     AddMsStructLayoutForRecord(Specialization);
   }
