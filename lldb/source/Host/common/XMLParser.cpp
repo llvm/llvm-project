@@ -13,6 +13,8 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/ConvertUTF.h"
 
+#include <cstring>
+
 using namespace lldb_private;
 using namespace lldb_private::xml;
 
@@ -55,8 +57,8 @@ private:
   uint32_t PeekCodePoint(unsigned &length) const;
 
   Handler &m_handler;
-  /// The document: the input itself, m_utf8 if it was converted from UTF-16,
-  /// or m_storage if line endings had to be normalized.
+  /// The document: either the input itself, or m_storage if it was converted
+  /// from UTF-16 or if line endings had to be normalized.
   llvm::StringRef m_text;
   std::string m_storage;
   size_t m_pos = 0;
@@ -64,8 +66,6 @@ private:
 
   llvm::StringRef m_pending_text;
   std::string m_text_buffer;
-  /// The input converted to UTF-8, if it was encoded in UTF-16.
-  std::string m_utf8;
   bool m_utf16 = false;
   bool m_standalone = false;
   bool m_has_unread_decls = false;
@@ -126,6 +126,7 @@ static bool IsNameChar(uint32_t c) {
          (c >= 0x203F && c <= 0x2040); // Undertie and character tie
 }
 
+/// PubidChar (XML 1.0 production 13).
 static bool IsPubidChar(char c) {
   return c == ' ' || c == '\r' || c == '\n' || llvm::isAlnum(c) ||
          llvm::StringRef("-'()+,./:=?;!*#@$_%").contains(c);
@@ -182,19 +183,18 @@ uint32_t Parser::PeekCodePoint(unsigned &length) const {
 }
 
 llvm::Error Parser::Decode(llvm::StringRef input) {
-  if (input.starts_with("\xFE\xFF") || input.starts_with("\xFF\xFE")) {
-    if (input.size() % 2)
+  // Entities encoded in UTF-16 must begin with a byte order mark (XML 1.0
+  // section 4.3.3).
+  if (llvm::hasUTF16ByteOrderMark(llvm::arrayRefFromStringRef<char>(input))) {
+    // convertUTF16ToUTF8String requires its input to be aligned to a UTF-16
+    // code unit, which a slice of a larger buffer may not be.
+    std::vector<llvm::UTF16> units((input.size() + 1) / 2);
+    std::memcpy(units.data(), input.data(), input.size());
+    llvm::ArrayRef<char> bytes(reinterpret_cast<const char *>(units.data()),
+                               input.size());
+    if (!llvm::convertUTF16ToUTF8String(bytes, m_storage))
       return MakeError("invalid UTF-16 input");
-    bool big_endian = input[0] == '\xFE';
-    std::vector<llvm::UTF16> units;
-    for (size_t i = 0; i < input.size(); i += 2) {
-      uint8_t first = input[i], second = input[i + 1];
-      units.push_back(big_endian ? (first << 8 | second)
-                                 : (second << 8 | first));
-    }
-    if (!llvm::convertUTF16ToUTF8String(units, m_utf8))
-      return MakeError("invalid UTF-16 input");
-    input = m_utf8;
+    input = m_storage;
     m_utf16 = true;
   } else {
     // Skip the UTF-8 byte order mark.
@@ -224,17 +224,20 @@ llvm::Error Parser::Decode(llvm::StringRef input) {
   // and each "\r" that isn't followed by "\n" into a single "\n". Other
   // sequences of line breaks are preserved, e.g. "\r\r" becomes "\n\n".
   if (has_cr) {
-    m_storage.reserve(input.size());
+    // input may point into m_storage, so build the result separately.
+    std::string normalized;
+    normalized.reserve(input.size());
     llvm::StringRef rest = input;
     while (true) {
       size_t cr = rest.find('\r');
-      m_storage.append(rest.take_front(cr));
+      normalized.append(rest.take_front(cr));
       if (cr == llvm::StringRef::npos)
         break;
-      m_storage.push_back('\n');
+      normalized.push_back('\n');
       rest = rest.drop_front(cr + 1);
       rest.consume_front("\n");
     }
+    m_storage = std::move(normalized);
     m_text = m_storage;
   }
   return llvm::Error::success();
@@ -252,6 +255,8 @@ llvm::Error Parser::ParseName(llvm::StringRef &name) {
   return llvm::Error::success();
 }
 
+/// A quoted string without references, as used by the XML declaration and
+/// SystemLiteral and PubidLiteral (XML 1.0 productions 11 and 12).
 llvm::Error Parser::ParseQuoted(llvm::StringRef &value) {
   if (AtEnd() || (m_text[m_pos] != '"' && m_text[m_pos] != '\''))
     return MakeError("expected a quoted string");
@@ -264,6 +269,9 @@ llvm::Error Parser::ParseQuoted(llvm::StringRef &value) {
   return llvm::Error::success();
 }
 
+/// A pseudo-attribute of the XML declaration: S name Eq quoted-value (XML 1.0
+/// productions 24, 25, 32 and 80). Returns false without consuming anything if
+/// the next pseudo-attribute is not \p name.
 llvm::Expected<bool> Parser::ParseDeclAttribute(llvm::StringRef name,
                                                 llvm::StringRef &value) {
   size_t start = m_pos;
@@ -280,6 +288,8 @@ llvm::Expected<bool> Parser::ParseDeclAttribute(llvm::StringRef name,
   return true;
 }
 
+/// XMLDecl ::= '<?xml' VersionInfo EncodingDecl? SDDecl? S? '?>'
+/// (XML 1.0 production 23). The pseudo-attributes must appear in this order.
 llvm::Error Parser::ParseXMLDecl() {
   llvm::StringRef version, encoding, standalone;
   llvm::Expected<bool> found = ParseDeclAttribute("version", version);
@@ -287,6 +297,8 @@ llvm::Error Parser::ParseXMLDecl() {
     return found.takeError();
   if (!*found)
     return MakeError("expected a version in the XML declaration");
+  // VersionNum ::= '1.' [0-9]+ (production 26). Section 2.8 requires a 1.0
+  // processor to process any other 1.x document as a 1.0 document.
   if (!version.consume_front("1.") || version.empty() ||
       !llvm::all_of(version, llvm::isDigit))
     return MakeError("unsupported XML version");
@@ -295,6 +307,8 @@ llvm::Error Parser::ParseXMLDecl() {
   if (!found)
     return found.takeError();
   if (*found) {
+    // EncName ::= [A-Za-z] ([A-Za-z0-9._] | '-')* (production 81). Names are
+    // case-insensitive and must match the actual encoding (section 4.3.3).
     if (encoding.empty() || !llvm::isAlpha(encoding[0]) ||
         !llvm::all_of(encoding, [](char c) {
           return llvm::isAlnum(c) || c == '.' || c == '_' || c == '-';
@@ -311,6 +325,7 @@ llvm::Error Parser::ParseXMLDecl() {
   found = ParseDeclAttribute("standalone", standalone);
   if (!found)
     return found.takeError();
+  // SDDecl (production 32, section 2.9).
   if (*found && standalone != "yes" && standalone != "no")
     return MakeError("invalid standalone declaration");
   m_standalone = standalone == "yes";
@@ -361,6 +376,9 @@ llvm::Error Parser::ParseMisc() {
   }
 }
 
+/// ExternalID ::= 'SYSTEM' S SystemLiteral
+///                | 'PUBLIC' S PubidLiteral S SystemLiteral
+/// (XML 1.0 production 75). The external subset it refers to is never read.
 llvm::Error Parser::ParseExternalID() {
   llvm::StringRef literal;
   if (Consume("PUBLIC")) {
@@ -378,6 +396,9 @@ llvm::Error Parser::ParseExternalID() {
   return ParseQuoted(literal);
 }
 
+/// doctypedecl ::= '<!DOCTYPE' S Name (S ExternalID)? S? ('[' intSubset ']'
+///                 S?)? '>'
+/// (XML 1.0 production 28). Internal subsets are not supported.
 llvm::Error Parser::ParseDoctype() {
   llvm::StringRef name;
   if (!SkipSpace())
@@ -388,6 +409,9 @@ llvm::Error Parser::ParseDoctype() {
   if (space && !Rest().starts_with("[") && !Rest().starts_with(">")) {
     if (llvm::Error error = ParseExternalID())
       return error;
+    // A non-validating processor that doesn't read the external subset must
+    // not report undeclared entities unless the document is standalone (XML
+    // 1.0 section 4.1, WFC: Entity Declared).
     m_has_unread_decls = !m_standalone;
     SkipSpace();
   }
@@ -582,6 +606,7 @@ llvm::Error Parser::Parse(llvm::StringRef input) {
   if (llvm::Error error = Decode(input))
     return error;
 
+  // prolog ::= XMLDecl? Misc* (doctypedecl Misc*)? (XML 1.0 production 22).
   if (Rest().starts_with("<?xml") && Rest().size() > 5 && IsSpace(Rest()[5])) {
     m_pos += 5;
     if (llvm::Error error = ParseXMLDecl())
