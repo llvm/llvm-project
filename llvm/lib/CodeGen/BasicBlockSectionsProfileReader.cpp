@@ -114,24 +114,24 @@ BasicBlockSectionsProfileReader::getPrefetchHintsForFunction(
 // Reads the version 1 basic block sections profile. Profile for each function
 // is encoded as follows:
 //   m <module_name>
-//   u <function_guid>
-//   f <function_name_1> <function_name_2> ...
+//   f <function_name_1>[:<guid_1>] <function_name_2>[:<guid_2>] ...
 //   c <bb_id_1> <bb_id_2> <bb_id_3>
 //   c <bb_id_4> <bb_id_5>
 //   ...
 // Module name specifier (starting with 'm') is optional and allows
 // distinguishing profile for internal-linkage functions with the same name. If
 // not specified, it will apply to any function with the same name. Function
-// GUID specifier (starting with 'u') is optional and specifies the GUID (in
-// hex) of a function with local linkage, as emitted in the SHT_LLVM_BB_ADDR_MAP
-// section with `-basic-block-address-map-emit-func-guid`. Similar to the module
-// name, it allows distinguishing profiles for local-linkage functions with the
-// same name. If specified, the profile only applies to the local-linkage
-// function with the same name and GUID. Function GUIDs must be specified for
-// either all or none of the local-linkage functions in the profile. So if the
-// profile specifies any function GUIDs, function profiles without GUIDs only
-// apply to functions with non-local linkage. Function name specifier (starting
-// with 'f') can specify multiple function name aliases. Basic block clusters
+// name specifier (starting with 'f') can specify multiple function name
+// aliases, each optionally followed by `:<GUID>` (in hex) for functions with
+// local linkage, as emitted in the SHT_LLVM_BB_ADDR_MAP section with
+// `-basic-block-address-map-emit-func-guid`. Similar to the module name, the
+// GUID allows distinguishing profiles for local-linkage functions with the
+// same name, and attaching it per alias supports folded aliases (e.g., from
+// ICF). If `:<GUID>` is specified on an alias, it only matches the
+// local-linkage function with the same name and GUID. Function GUIDs must be
+// specified for either all or none of the local-linkage functions in the
+// profile. So if the profile specifies any function GUIDs, aliases without
+// GUIDs only apply to functions with non-local linkage. Basic block clusters
 // are specified by 'c' and specify the cluster of basic blocks, and the
 // internal order in which they must be placed in the same section.
 // This profile can also specify cloning paths which instruct the compiler to
@@ -225,6 +225,18 @@ BasicBlockSectionsProfileReader::getPrefetchHintsForFunction(
 // | Instruction 2                                      |
 // +----------------------------------------------------+
 //
+// Returns true if the version 1 profile specifies any function GUIDs (encoded
+// as `name:<GUID>` on `f` lines).
+static bool profileHasFuncGUIDs(StringRef Buf) {
+  while (!Buf.empty()) {
+    auto [Line, Rest] = Buf.split('\n');
+    if (Line.starts_with("f ") && Line.contains(':'))
+      return true;
+    Buf = Rest;
+  }
+  return false;
+}
+
 Error BasicBlockSectionsProfileReader::ReadV1Profile() {
   auto FI = ProgramOptimizationProfile.end();
 
@@ -241,13 +253,8 @@ Error BasicBlockSectionsProfileReader::ReadV1Profile() {
   // means no filename.
   StringRef DIFilename;
 
-  // GUID of the current function, if specified.
-  std::optional<uint64_t> FuncGUID;
-
-  // Whether the profile specifies any function GUIDs. Every line with a
-  // function GUID specifier comes after the version line, hence after a
-  // newline.
-  const bool HasFuncGUIDs = MBuf->getBuffer().contains("\nu");
+  // Whether the profile specifies any function GUIDs.
+  const bool HasFuncGUIDs = profileHasFuncGUIDs(MBuf->getBuffer());
 
   for (; !LineIt.is_at_eof(); ++LineIt) {
     StringRef S(*LineIt);
@@ -265,59 +272,62 @@ Error BasicBlockSectionsProfileReader::ReadV1Profile() {
       }
       DIFilename = sys::path::remove_leading_dotslash(Values[0]);
       continue;
-    case 'u': { // Function GUID specifier.
-      if (Values.size() != 1) {
-        return createProfileParseError(Twine("invalid function GUID value: '") +
-                                       S + "'");
-      }
-      unsigned long long GUID = 0;
-      if (getAsUnsignedInteger(Values[0], 16, GUID))
-        return createProfileParseError(
-            Twine("unsigned integer expected in hex format: '") + Values[0] +
-            "'");
-      FuncGUID = GUID;
-      continue;
-    }
     case 'f': { // Function names specifier.
-      bool FunctionFound = any_of(Values, [&](StringRef Alias) {
-        auto It = FunctionNameToDIFilename.find(Alias);
+      SmallVector<StringRef, 4> MatchedAliases;
+      for (StringRef Alias : Values) {
+        StringRef FuncName = Alias;
+        std::optional<uint64_t> FuncGUID;
+        if (Alias.contains(':')) {
+          auto [Name, GUIDStr] = Alias.split(':');
+          if (Name.empty() || GUIDStr.empty())
+            return createProfileParseError(
+                Twine("invalid function GUID specifier: '") + Alias + "'");
+          unsigned long long GUID = 0;
+          if (getAsUnsignedInteger(GUIDStr, 16, GUID))
+            return createProfileParseError(
+                Twine("unsigned integer expected in hex format: '") + GUIDStr +
+                "'");
+          FuncName = Name;
+          FuncGUID = GUID;
+        }
+        auto It = FunctionNameToDIFilename.find(FuncName);
         // No match if this function name is not found in this module.
         if (It == FunctionNameToDIFilename.end())
-          return false;
+          continue;
         // No match if debug-info-filename is specified and is different.
         if (!DIFilename.empty() && It->second != DIFilename)
-          return false;
-        auto GUIDIt = LocalFunctionNameToGUID.find(Alias);
+          continue;
+        auto GUIDIt = LocalFunctionNameToGUID.find(FuncName);
         bool HasLocalLinkage = GUIDIt != LocalFunctionNameToGUID.end();
         // If the function GUID is specified, only match the local-linkage
-        // function with the same GUID.
-        if (FuncGUID)
-          return HasLocalLinkage && GUIDIt->second == *FuncGUID;
-        // No GUID means either it's not a local-linkage function, or the
-        // profile does not contain GUIDs at all.
-        return !HasLocalLinkage || !HasFuncGUIDs;
-      });
-      // We won't need DIFilename and FuncGUID anymore. Clean them up to avoid
-      // their application on the next function.
+        // function with the same GUID. Otherwise, only match local-linkage
+        // functions if the profile does not contain GUIDs at all.
+        bool Matches = FuncGUID
+                           ? (HasLocalLinkage && GUIDIt->second == *FuncGUID)
+                           : (!HasLocalLinkage || !HasFuncGUIDs);
+        if (Matches)
+          MatchedAliases.push_back(FuncName);
+      }
+      // We won't need DIFilename anymore. Clean it up to avoid its application
+      // on the next function.
       DIFilename = "";
-      FuncGUID.reset();
-      if (!FunctionFound) {
+      if (MatchedAliases.empty()) {
         // Skip the following profile by setting the profile iterator (FI) to
         // the past-the-end element.
         FI = ProgramOptimizationProfile.end();
         continue;
       }
-      for (size_t i = 1; i < Values.size(); ++i)
-        FuncAliasMap.try_emplace(Values[i], Values.front());
+      for (size_t i = 1; i < MatchedAliases.size(); ++i)
+        FuncAliasMap.try_emplace(MatchedAliases[i], MatchedAliases.front());
 
       // Prepare for parsing clusters of this function name.
       // Start a new cluster map for this function name.
-      auto R = ProgramOptimizationProfile.try_emplace(Values.front());
+      auto R = ProgramOptimizationProfile.try_emplace(MatchedAliases.front());
       // Report error when multiple profiles have been specified for the same
       // function.
       if (!R.second)
         return createProfileParseError("duplicate profile for function '" +
-                                       Values.front() + "'");
+                                       MatchedAliases.front() + "'");
       FI = R.first;
       CurrentCluster = 0;
       FuncBBIDs.clear();

@@ -86,24 +86,20 @@
 ;;
 ;; Error handling for version 1, function GUIDs.
 ; RUN: echo 'v1' > %t18
-; RUN: echo 'u 1234 5678' >> %t18
-; RUN: echo 'f dummy1' >> %t18
+; RUN: echo 'f dummy1:' >> %t18
 ; RUN: not --crash llc < %s -O0 -mtriple=x86_64 -function-sections -basic-block-sections=%t18 2>&1 | FileCheck %s --check-prefix=CHECK-ERROR18
-; CHECK-ERROR18: LLVM ERROR: invalid profile {{.*}} at line 2: invalid function GUID value: '1234 5678'
+; CHECK-ERROR18: LLVM ERROR: invalid profile {{.*}} at line 2: invalid function GUID specifier: 'dummy1:'
 ; RUN: echo 'v1' > %t19
-; RUN: echo 'u 0x1234' >> %t19
-; RUN: echo 'f dummy1' >> %t19
+; RUN: echo 'f dummy1:0x1234' >> %t19
 ; RUN: not --crash llc < %s -O0 -mtriple=x86_64 -function-sections -basic-block-sections=%t19 2>&1 | FileCheck %s --check-prefix=CHECK-ERROR19
 ; CHECK-ERROR19: LLVM ERROR: invalid profile {{.*}} at line 2: unsigned integer expected in hex format: '0x1234'
 ;; Multiple profiles for the same function with the matching GUID. @dummy3 has
 ;; local linkage and its GUID (0x1234) is assigned in metadata.
 ; RUN: echo 'v1' > %t20
-; RUN: echo 'u 1234' >> %t20
-; RUN: echo 'f dummy3' >> %t20
-; RUN: echo 'u 1234' >> %t20
-; RUN: echo 'f dummy3' >> %t20
+; RUN: echo 'f dummy3:1234' >> %t20
+; RUN: echo 'f dummy3:1234' >> %t20
 ; RUN: not --crash llc < %s -O0 -mtriple=x86_64 -function-sections -basic-block-sections=%t20 2>&1 | FileCheck %s --check-prefix=CHECK-ERROR20
-; CHECK-ERROR20: LLVM ERROR: invalid profile {{.*}} at line 5: duplicate profile for function 'dummy3'
+; CHECK-ERROR20: LLVM ERROR: invalid profile {{.*}} at line 3: duplicate profile for function 'dummy3'
 
 
 define i32 @dummy1(i32 %x, i32 %y, i32 %z) {

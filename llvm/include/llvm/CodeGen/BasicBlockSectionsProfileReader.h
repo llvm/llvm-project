@@ -185,7 +185,7 @@ private:
   // Map from the name of every function with local linkage in the module to
   // its GUID. This is the GUID which is emitted in the SHT_LLVM_BB_ADDR_MAP
   // section with `-basic-block-address-map-emit-func-guid` and is written in
-  // the profile by the function GUID specifier ('u').
+  // the profile as a `:<GUID>` suffix on function names.
   StringMap<GlobalValue::GUID> LocalFunctionNameToGUID;
 
   // This map contains the optimization profile for each function in the
