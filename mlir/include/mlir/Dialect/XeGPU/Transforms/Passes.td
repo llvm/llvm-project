@@ -111,15 +111,9 @@ def XeGPUInsertPrefetch : Pass<"xegpu-insert-prefetch"> {
     For a loop `for %iv = %lb to %ub step %s`, prefetching distance N emits
       - a prologue before the loop prefetching iterations 0 .. N-1, and
       - a prefetch right before the load for iteration `%iv + N * %s`.
-    With a static trip count below N, the prologue only prefetches the
-    iterations the loop executes, and a load whose distance is not below the
-    trip count gets no in-loop prefetch. Without a static trip count, each
-    prologue prefetch is guarded by an overflow-safe check that its iteration
-    executes, unless the loop is nested in another loop.
-
-    The discardable string attribute `xegpu.prefetch_placement`, on the loop
-    or overriding it per load, selects where the in-loop prefetch goes:
-    `"before_load"` (the default) or `"loop_top"`, the start of the loop body.
+    If the static trip count is at most N, prefetch only the live iterations
+    in the prologue. For dynamic non-nested loops, guard prologue prefetches
+    with overflow-safe checks that their iterations execute.
 
     Load offsets may be computed from the induction variable, from loop
     invariant values, and from scalar integer or index iter_args whose
@@ -132,11 +126,11 @@ def XeGPUInsertPrefetch : Pass<"xegpu-insert-prefetch"> {
     before layout propagation. It skips loads whose descriptors have rank
     below two or whose prefetch layout cannot be determined from the Xe target
     and kernel `known_block_size`. It removes the `xegpu.prefetch_distance`
-    and `xegpu.prefetch_placement` attributes it consumes.
+    attributes it consumes.
 
-    In-loop prefetches are not guarded, so the last N iterations prefetch past
-    the loop's upper bound. Block prefetches outside the tensor descriptor's
-    shape are dropped by hardware.
+    In-loop prefetches may go past the loop's upper bound. No guard is
+    emitted: block prefetches outside the tensor descriptor's shape are
+    dropped by hardware.
   }];
   let dependentDialects = ["arith::ArithDialect"];
 }

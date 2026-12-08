@@ -1,23 +1,6 @@
 // RUN: mlir-opt -xevm-attach-target='chip=cri' -xegpu-insert-prefetch -split-input-file -verify-diagnostics %s
 
 gpu.module @test {
-  gpu.func @invalid_placement(%src: memref<256x1024xf16>, %m: index) kernel {
-    %c0 = arith.constant 0 : index
-    %c32 = arith.constant 32 : index
-    %c1024 = arith.constant 1024 : index
-    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
-    scf.for %k = %c0 to %c1024 step %c32 {
-      // expected-error @below {{expected xegpu.prefetch_placement to be "before_load" or "loop_top"}}
-      %v = xegpu.load_nd %desc[%m, %k] {xegpu.prefetch_placement = "early"} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
-      "test.use"(%v) : (vector<32x32xf16>) -> ()
-    } {xegpu.prefetch_distance = 1 : i64}
-    gpu.return
-  }
-}
-
-// -----
-
-gpu.module @test {
   gpu.func @invalid_load_distance(%src: memref<256x1024xf16>, %ub: index) kernel {
     %c0 = arith.constant 0 : index
     %c32 = arith.constant 32 : index
