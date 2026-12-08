@@ -247,6 +247,14 @@ Error Builder::addSymbol(const ModuleSymbolTable &Msymtab,
     Sym.Flags |= 1 << storage::Symbol::FB_executable;
 
   Sym.ComdatIndex = -1;
+  if (auto *IS =
+          dyn_cast_if_present<ModuleSymbolTable::ImplicitSymbol *>(Msym)) {
+    // Preserve IRName so LTO global resolution matches definitions in other
+    // modules, and omit FB_used so ThinLTO liveness can still dead-strip the
+    // target when no live caller reaches the allocator.
+    setStr(Sym.IRName, Saver.save(IS->IRName));
+    return Error::success();
+  }
   auto *GV = dyn_cast_if_present<GlobalValue *>(Msym);
   if (!GV) {
     // Undefined module asm symbols act as GC roots and are implicitly used.
