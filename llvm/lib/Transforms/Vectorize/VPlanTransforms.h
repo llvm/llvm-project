@@ -177,7 +177,8 @@ struct VPlanTransforms {
   static void createInLoopReductionRecipes(VPlan &Plan, ElementCount MinVF);
 
   /// If a check is needed to guard executing the scalar epilogue loop, it will
-  /// be added to the middle block.
+  /// be added to the middle block. Must run after createLoopRegions and
+  /// foldTailByMasking.
   LLVM_ABI_FOR_TEST static void addMiddleCheck(VPlan &Plan);
 
   // Create a check in \p CheckBlock to see if the vector loop should be

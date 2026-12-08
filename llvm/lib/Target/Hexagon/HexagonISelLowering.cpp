@@ -772,6 +772,63 @@ SDValue HexagonTargetLowering::LowerPREFETCH(SDValue Op,
   return DAG.getNode(HexagonISD::DCFETCH, DL, MVT::Other, Chain, Addr, Zero);
 }
 
+// i64 carry-less multiply.  The low 64 bits of the 128-bit product are
+//   pmpyw(al, bl) ^ ((pmpyw(al, bh) ^ pmpyw(ah, bl)) << 32),
+// so one full 32x32 product supplies the low word, and the high word is its
+// high half XOR the low words of the two cross products.  The second cross
+// product accumulates into the first with pmpyw_acc (Rxx ^= pmpyw).
+SDValue HexagonTargetLowering::LowerCLMUL(SDValue Op, SelectionDAG &DAG) const {
+  const SDLoc &dl(Op);
+  MVT VecTy = ty(Op);
+  SDValue A = Op.getOperand(0), B = Op.getOperand(1);
+  if (VecTy.isVector()) {
+    MVT ElemTy = VecTy.getVectorElementType();
+    if (ElemTy == MVT::i32) {
+      // v2i32: the low word of each 32x32 product.
+      auto Lane = [&](unsigned I) {
+        return DAG.getNode(ISD::CLMUL, dl, MVT::i32,
+                           DAG.getExtractVectorElt(dl, MVT::i32, A, I),
+                           DAG.getExtractVectorElt(dl, MVT::i32, B, I));
+      };
+      return DAG.getBuildVector(VecTy, dl, {Lane(0), Lane(1)});
+    }
+    if (ElemTy == MVT::i16) {
+      // v4i16: two v2i16 halves, each one vpmpyh.
+      auto [AL, AH] = opSplit(A, dl, DAG);
+      auto [BL, BH] = opSplit(B, dl, DAG);
+      SDValue Lo = DAG.getNode(ISD::CLMUL, dl, MVT::v2i16, AL, BL);
+      SDValue Hi = DAG.getNode(ISD::CLMUL, dl, MVT::v2i16, AH, BH);
+      return DAG.getNode(ISD::CONCAT_VECTORS, dl, VecTy, Lo, Hi);
+    }
+    assert(ElemTy == MVT::i8 && "Unexpected CLMUL type");
+    // Byte lanes: zero-extend each group of four bytes to v4i16, multiply
+    // with vpmpyh (an 8x8 product fits in 15 bits), and truncate back.
+    auto Quad = [&](SDValue X, SDValue Y) {
+      SDValue XE = DAG.getZExtOrTrunc(X, dl, MVT::v4i16);
+      SDValue YE = DAG.getZExtOrTrunc(Y, dl, MVT::v4i16);
+      SDValue P = DAG.getNode(ISD::CLMUL, dl, MVT::v4i16, XE, YE);
+      return DAG.getNode(ISD::TRUNCATE, dl, MVT::v4i8, P);
+    };
+    if (VecTy == MVT::v4i8)
+      return Quad(A, B);
+    auto [AL, AH] = opSplit(A, dl, DAG);
+    auto [BL, BH] = opSplit(B, dl, DAG);
+    return DAG.getNode(ISD::CONCAT_VECTORS, dl, VecTy, Quad(AL, BL),
+                       Quad(AH, BH));
+  }
+  auto Half = [&](unsigned SubIdx, SDValue V) {
+    return DAG.getTargetExtractSubreg(SubIdx, dl, MVT::i32, V);
+  };
+  SDValue AL = Half(Hexagon::isub_lo, A), AH = Half(Hexagon::isub_hi, A);
+  SDValue BL = Half(Hexagon::isub_lo, B), BH = Half(Hexagon::isub_hi, B);
+  SDValue LL = getInstr(Hexagon::M4_pmpyw, dl, MVT::i64, {AL, BL}, DAG);
+  SDValue X = getInstr(Hexagon::M4_pmpyw, dl, MVT::i64, {AL, BH}, DAG);
+  X = getInstr(Hexagon::M4_pmpyw_acc, dl, MVT::i64, {X, AH, BL}, DAG);
+  SDValue Hi = DAG.getNode(ISD::XOR, dl, MVT::i32, Half(Hexagon::isub_hi, LL),
+                           Half(Hexagon::isub_lo, X));
+  return getCombine(Hi, Half(Hexagon::isub_lo, LL), dl, MVT::i64, DAG);
+}
+
 SDValue HexagonTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
                                                    SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
@@ -1674,6 +1731,26 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(LegalIntOp, MVT::i32, Legal);
     setOperationAction(LegalIntOp, MVT::i64, Legal);
   }
+
+  // Carry-less multiply: pmpyw is a full 32x32->64 polynomial product and
+  // vpmpyh is two independent 16x16->32 products.  Narrower scalar types are
+  // promoted to i32 (the high bits of a promoted CLMUL are discarded), and i64
+  // is custom-lowered to three pmpyw products (see LowerCLMUL).  CLMULH and
+  // CLMULR are only provided for i32 and v2i16; other types use the generic
+  // expansion.
+  setOperationAction(ISD::CLMUL, MVT::i32, Legal);
+  setOperationAction(ISD::CLMULH, MVT::i32, Legal);
+  setOperationAction(ISD::CLMULR, MVT::i32, Legal);
+  setOperationAction(ISD::CLMUL, MVT::i64, Custom);
+  // Wider scalar-core vectors: one pmpyw per 32-bit lane, one vpmpyh per
+  // pair of 16-bit lanes (see LowerCLMUL).  v4i8/v8i8 have no byte-lane
+  // polynomial multiply;
+  // promoting each byte pair to a vpmpyh halfword lane is still far cheaper
+  // than the generic bit-by-bit expansion.
+  for (MVT VT : {MVT::v2i32, MVT::v4i16, MVT::v4i8, MVT::v8i8})
+    setOperationAction(ISD::CLMUL, VT, Custom);
+  setOperationAction(ISD::CLMUL, MVT::v2i16, Legal);
+  setOperationAction(ISD::CLMULH, MVT::v2i16, Legal);
 
   // Hexagon has A4_addp_c and A4_subp_c that take and generate a carry bit,
   // but they only operate on i64.
@@ -3531,6 +3608,8 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
       return Op;
     case ISD::PREFETCH:
       return LowerPREFETCH(Op, DAG);
+    case ISD::CLMUL:
+      return LowerCLMUL(Op, DAG);
     case ISD::FMAXIMUM:
     case ISD::FMINIMUM:
       return LowerFMINFMAX(Op, DAG);

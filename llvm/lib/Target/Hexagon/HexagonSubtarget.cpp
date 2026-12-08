@@ -844,6 +844,7 @@ void HexagonSubtarget::getSMSMutations(
   Mutations.push_back(std::make_unique<UsrOverflowMutation>());
   Mutations.push_back(std::make_unique<HVXMemLatencyMutation>());
   Mutations.push_back(std::make_unique<HMXActivateWeightMutation>());
+  Mutations.push_back(std::make_unique<HLXPseudoMutation>());
 }
 
 // Pin the vtable to this file.
