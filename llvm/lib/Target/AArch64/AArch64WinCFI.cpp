@@ -53,6 +53,53 @@ char AArch64WinCFILegacy::ID = 0;
 INITIALIZE_PASS(AArch64WinCFILegacy, DEBUG_TYPE,
                 "AArch64 Windows unwind range insertion", false, false)
 
+static SmallPtrSet<const MachineBasicBlock *, 16>
+getFramedBlocks(const MachineBasicBlock &Prologue,
+                const SmallPtrSetImpl<const MachineBasicBlock *> &Epilogues) {
+  SmallPtrSet<const MachineBasicBlock *, 16> FramedBlocks;
+  SmallVector<const MachineBasicBlock *, 16> PendingBlocks{&Prologue};
+  while (!PendingBlocks.empty()) {
+    const MachineBasicBlock *Block = PendingBlocks.pop_back_val();
+    if (!FramedBlocks.insert(Block).second || Epilogues.contains(Block))
+      continue;
+    append_range(PendingBlocks, Block->successors());
+  }
+  return FramedBlocks;
+}
+
+void AArch64InstrInfo::getTailMergeBlockGroups(
+    const MachineFunction &MF,
+    DenseMap<const MachineBasicBlock *, unsigned> &Groups) const {
+  if (!Subtarget.isTargetWindows() || !MF.hasWinCFI() || MF.empty() ||
+      MF.getFunction().hasPersonalityFn() || MF.hasEHFunclets())
+    return;
+
+  const MachineBasicBlock *Prologue = nullptr;
+  SmallPtrSet<const MachineBasicBlock *, 4> Epilogues;
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.getOpcode() == AArch64::SEH_PrologEnd) {
+        // Leave functions with an ordinary entry prologue alone.
+        if (&MBB == &MF.front())
+          return;
+        Prologue = &MBB;
+      } else if (MI.getOpcode() == AArch64::SEH_EpilogEnd) {
+        Epilogues.insert(&MBB);
+      }
+    }
+  }
+  if (!Prologue)
+    return;
+
+  // A PC can have only one unwind recipe. Share tails within the framed or
+  // frameless region, but keep each epilogue with its implicit terminator.
+  for (const MachineBasicBlock *MBB : getFramedBlocks(*Prologue, Epilogues))
+    Groups[MBB] = 1;
+  unsigned Group = 2;
+  for (const MachineBasicBlock *MBB : Epilogues)
+    Groups[MBB] = Group++;
+}
+
 static void endWinCFIRange(MachineBasicBlock &MBB, const AArch64InstrInfo &TII,
                            MachineBasicBlock::iterator InsertPt) {
   MachineInstr *End =
@@ -154,14 +201,7 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
 
   // The framed region starts at the prologue and includes epilogue blocks,
   // but not their successors.
-  SmallPtrSet<const MachineBasicBlock *, 16> FramedBlocks;
-  SmallVector<const MachineBasicBlock *, 16> PendingBlocks{PrologueBlock};
-  while (!PendingBlocks.empty()) {
-    const MachineBasicBlock *Block = PendingBlocks.pop_back_val();
-    if (!FramedBlocks.insert(Block).second || EpilogueBlocks.contains(Block))
-      continue;
-    append_range(PendingBlocks, Block->successors());
-  }
+  auto FramedBlocks = getFramedBlocks(*PrologueBlock, EpilogueBlocks);
 
   // Region membership must agree with the frame state on every reachable edge,
   // including joins with frameless paths and loop backedges.

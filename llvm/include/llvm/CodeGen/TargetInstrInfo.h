@@ -2412,6 +2412,13 @@ public:
     return 3;
   }
 
+  /// Partition blocks into groups whose tails may be shared. Unlisted blocks
+  /// belong to group zero. Group assignments must remain valid as tails are
+  /// shared, including when a block is split and both pieces inherit its group.
+  virtual void getTailMergeBlockGroups(
+      const MachineFunction &MF,
+      DenseMap<const MachineBasicBlock *, unsigned> &Groups) const {}
+
   /// Returns the callee operand from the given \p MI.
   virtual const MachineOperand &getCalleeOperand(const MachineInstr &MI) const {
     assert(MI.isCall());
