@@ -694,43 +694,57 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
     case A2_subh_h16_sat_ll:
     case A2_subh_l16_ll:
     case A2_subh_l16_sat_ll:
-    case M2_mpy_acc_ll_s0:
-    case M2_mpy_acc_ll_s1:
-    case M2_mpy_acc_sat_ll_s0:
-    case M2_mpy_acc_sat_ll_s1:
+    // Multiply-halfword: non-accumulating forms have Rs/Rt at MI operand
+    // indices 1 and 2 (outs Rd, ins Rs, Rt).
     case M2_mpy_ll_s0:
     case M2_mpy_ll_s1:
-    case M2_mpy_nac_ll_s0:
-    case M2_mpy_nac_ll_s1:
-    case M2_mpy_nac_sat_ll_s0:
-    case M2_mpy_nac_sat_ll_s1:
     case M2_mpy_rnd_ll_s0:
     case M2_mpy_rnd_ll_s1:
     case M2_mpy_sat_ll_s0:
     case M2_mpy_sat_ll_s1:
     case M2_mpy_sat_rnd_ll_s0:
     case M2_mpy_sat_rnd_ll_s1:
-    case M2_mpyd_acc_ll_s0:
-    case M2_mpyd_acc_ll_s1:
     case M2_mpyd_ll_s0:
     case M2_mpyd_ll_s1:
-    case M2_mpyd_nac_ll_s0:
-    case M2_mpyd_nac_ll_s1:
     case M2_mpyd_rnd_ll_s0:
     case M2_mpyd_rnd_ll_s1:
-    case M2_mpyu_acc_ll_s0:
-    case M2_mpyu_acc_ll_s1:
     case M2_mpyu_ll_s0:
     case M2_mpyu_ll_s1:
+    case M2_mpyud_ll_s0:
+    case M2_mpyud_ll_s1:
+      if (OpN == 1 || OpN == 2) {
+        Bits.set(Begin, Begin + 16);
+        return true;
+      }
+      break;
+
+    // Accumulating multiply-halfword: MI operand 1 is the tied accumulator
+    // (Rx32in / Rxx32in) which uses ALL 32 bits; the mpy inputs Rs32/Rt32
+    // are at MI operand indices 2 and 3.  Reporting the accumulator as using
+    // only the low 16 bits would be unsound (its upper 16 bits are live in
+    // the add/sub) and would also miss the sxth-elimination opportunity on
+    // the second mpy input.
+    case M2_mpy_acc_ll_s0:
+    case M2_mpy_acc_ll_s1:
+    case M2_mpy_acc_sat_ll_s0:
+    case M2_mpy_acc_sat_ll_s1:
+    case M2_mpy_nac_ll_s0:
+    case M2_mpy_nac_ll_s1:
+    case M2_mpy_nac_sat_ll_s0:
+    case M2_mpy_nac_sat_ll_s1:
+    case M2_mpyd_acc_ll_s0:
+    case M2_mpyd_acc_ll_s1:
+    case M2_mpyd_nac_ll_s0:
+    case M2_mpyd_nac_ll_s1:
+    case M2_mpyu_acc_ll_s0:
+    case M2_mpyu_acc_ll_s1:
     case M2_mpyu_nac_ll_s0:
     case M2_mpyu_nac_ll_s1:
     case M2_mpyud_acc_ll_s0:
     case M2_mpyud_acc_ll_s1:
-    case M2_mpyud_ll_s0:
-    case M2_mpyud_ll_s1:
     case M2_mpyud_nac_ll_s0:
     case M2_mpyud_nac_ll_s1:
-      if (OpN == 1 || OpN == 2) {
+      if (OpN == 2 || OpN == 3) {
         Bits.set(Begin, Begin+16);
         return true;
       }
@@ -742,42 +756,23 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
     case A2_combine_lh:
     case A2_subh_h16_lh:
     case A2_subh_h16_sat_lh:
-    case M2_mpy_acc_lh_s0:
-    case M2_mpy_acc_lh_s1:
-    case M2_mpy_acc_sat_lh_s0:
-    case M2_mpy_acc_sat_lh_s1:
+    // Non-accumulating LH-mpy: Rs at op1, Rt at op2.
     case M2_mpy_lh_s0:
     case M2_mpy_lh_s1:
-    case M2_mpy_nac_lh_s0:
-    case M2_mpy_nac_lh_s1:
-    case M2_mpy_nac_sat_lh_s0:
-    case M2_mpy_nac_sat_lh_s1:
     case M2_mpy_rnd_lh_s0:
     case M2_mpy_rnd_lh_s1:
     case M2_mpy_sat_lh_s0:
     case M2_mpy_sat_lh_s1:
     case M2_mpy_sat_rnd_lh_s0:
     case M2_mpy_sat_rnd_lh_s1:
-    case M2_mpyd_acc_lh_s0:
-    case M2_mpyd_acc_lh_s1:
     case M2_mpyd_lh_s0:
     case M2_mpyd_lh_s1:
-    case M2_mpyd_nac_lh_s0:
-    case M2_mpyd_nac_lh_s1:
     case M2_mpyd_rnd_lh_s0:
     case M2_mpyd_rnd_lh_s1:
-    case M2_mpyu_acc_lh_s0:
-    case M2_mpyu_acc_lh_s1:
     case M2_mpyu_lh_s0:
     case M2_mpyu_lh_s1:
-    case M2_mpyu_nac_lh_s0:
-    case M2_mpyu_nac_lh_s1:
-    case M2_mpyud_acc_lh_s0:
-    case M2_mpyud_acc_lh_s1:
     case M2_mpyud_lh_s0:
     case M2_mpyud_lh_s1:
-    case M2_mpyud_nac_lh_s0:
-    case M2_mpyud_nac_lh_s1:
     // These four are actually LH.
     case A2_addh_l16_hl:
     case A2_addh_l16_sat_hl:
@@ -793,53 +788,98 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
       }
       break;
 
+    // Accumulating LH-mpy: op1 is the tied 32-bit accumulator; Rs at op2
+    // uses low 16, Rt at op3 uses high 16.
+    case M2_mpy_acc_lh_s0:
+    case M2_mpy_acc_lh_s1:
+    case M2_mpy_acc_sat_lh_s0:
+    case M2_mpy_acc_sat_lh_s1:
+    case M2_mpy_nac_lh_s0:
+    case M2_mpy_nac_lh_s1:
+    case M2_mpy_nac_sat_lh_s0:
+    case M2_mpy_nac_sat_lh_s1:
+    case M2_mpyd_acc_lh_s0:
+    case M2_mpyd_acc_lh_s1:
+    case M2_mpyd_nac_lh_s0:
+    case M2_mpyd_nac_lh_s1:
+    case M2_mpyu_acc_lh_s0:
+    case M2_mpyu_acc_lh_s1:
+    case M2_mpyu_nac_lh_s0:
+    case M2_mpyu_nac_lh_s1:
+    case M2_mpyud_acc_lh_s0:
+    case M2_mpyud_acc_lh_s1:
+    case M2_mpyud_nac_lh_s0:
+    case M2_mpyud_nac_lh_s1:
+      if (OpN == 2) {
+        Bits.set(Begin, Begin + 16);
+        return true;
+      }
+      if (OpN == 3) {
+        Bits.set(Begin + 16, Begin + 32);
+        return true;
+      }
+      break;
+
     // Two register sources, used bits: R1[16-31], R2[0-15].
     case A2_addh_h16_hl:
     case A2_addh_h16_sat_hl:
     case A2_combine_hl:
     case A2_subh_h16_hl:
     case A2_subh_h16_sat_hl:
-    case M2_mpy_acc_hl_s0:
-    case M2_mpy_acc_hl_s1:
-    case M2_mpy_acc_sat_hl_s0:
-    case M2_mpy_acc_sat_hl_s1:
+    // Non-accumulating HL-mpy: Rs at op1 (high 16), Rt at op2 (low 16).
     case M2_mpy_hl_s0:
     case M2_mpy_hl_s1:
-    case M2_mpy_nac_hl_s0:
-    case M2_mpy_nac_hl_s1:
-    case M2_mpy_nac_sat_hl_s0:
-    case M2_mpy_nac_sat_hl_s1:
     case M2_mpy_rnd_hl_s0:
     case M2_mpy_rnd_hl_s1:
     case M2_mpy_sat_hl_s0:
     case M2_mpy_sat_hl_s1:
     case M2_mpy_sat_rnd_hl_s0:
     case M2_mpy_sat_rnd_hl_s1:
-    case M2_mpyd_acc_hl_s0:
-    case M2_mpyd_acc_hl_s1:
     case M2_mpyd_hl_s0:
     case M2_mpyd_hl_s1:
-    case M2_mpyd_nac_hl_s0:
-    case M2_mpyd_nac_hl_s1:
     case M2_mpyd_rnd_hl_s0:
     case M2_mpyd_rnd_hl_s1:
-    case M2_mpyu_acc_hl_s0:
-    case M2_mpyu_acc_hl_s1:
     case M2_mpyu_hl_s0:
     case M2_mpyu_hl_s1:
+    case M2_mpyud_hl_s0:
+    case M2_mpyud_hl_s1:
+      if (OpN == 1) {
+        Bits.set(Begin + 16, Begin + 32);
+        return true;
+      }
+      if (OpN == 2) {
+        Bits.set(Begin, Begin + 16);
+        return true;
+      }
+      break;
+
+    // Accumulating HL-mpy: op1 is the tied 32-bit accumulator; Rs at op2
+    // uses high 16, Rt at op3 uses low 16.
+    case M2_mpy_acc_hl_s0:
+    case M2_mpy_acc_hl_s1:
+    case M2_mpy_acc_sat_hl_s0:
+    case M2_mpy_acc_sat_hl_s1:
+    case M2_mpy_nac_hl_s0:
+    case M2_mpy_nac_hl_s1:
+    case M2_mpy_nac_sat_hl_s0:
+    case M2_mpy_nac_sat_hl_s1:
+    case M2_mpyd_acc_hl_s0:
+    case M2_mpyd_acc_hl_s1:
+    case M2_mpyd_nac_hl_s0:
+    case M2_mpyd_nac_hl_s1:
+    case M2_mpyu_acc_hl_s0:
+    case M2_mpyu_acc_hl_s1:
     case M2_mpyu_nac_hl_s0:
     case M2_mpyu_nac_hl_s1:
     case M2_mpyud_acc_hl_s0:
     case M2_mpyud_acc_hl_s1:
-    case M2_mpyud_hl_s0:
-    case M2_mpyud_hl_s1:
     case M2_mpyud_nac_hl_s0:
     case M2_mpyud_nac_hl_s1:
-      if (OpN == 1) {
+      if (OpN == 2) {
         Bits.set(Begin+16, Begin+32);
         return true;
       }
-      if (OpN == 2) {
+      if (OpN == 3) {
         Bits.set(Begin, Begin+16);
         return true;
       }
@@ -851,43 +891,52 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
     case A2_combine_hh:
     case A2_subh_h16_hh:
     case A2_subh_h16_sat_hh:
-    case M2_mpy_acc_hh_s0:
-    case M2_mpy_acc_hh_s1:
-    case M2_mpy_acc_sat_hh_s0:
-    case M2_mpy_acc_sat_hh_s1:
+    // Non-accumulating HH-mpy: Rs at op1, Rt at op2, both use high 16.
     case M2_mpy_hh_s0:
     case M2_mpy_hh_s1:
-    case M2_mpy_nac_hh_s0:
-    case M2_mpy_nac_hh_s1:
-    case M2_mpy_nac_sat_hh_s0:
-    case M2_mpy_nac_sat_hh_s1:
     case M2_mpy_rnd_hh_s0:
     case M2_mpy_rnd_hh_s1:
     case M2_mpy_sat_hh_s0:
     case M2_mpy_sat_hh_s1:
     case M2_mpy_sat_rnd_hh_s0:
     case M2_mpy_sat_rnd_hh_s1:
-    case M2_mpyd_acc_hh_s0:
-    case M2_mpyd_acc_hh_s1:
     case M2_mpyd_hh_s0:
     case M2_mpyd_hh_s1:
-    case M2_mpyd_nac_hh_s0:
-    case M2_mpyd_nac_hh_s1:
     case M2_mpyd_rnd_hh_s0:
     case M2_mpyd_rnd_hh_s1:
-    case M2_mpyu_acc_hh_s0:
-    case M2_mpyu_acc_hh_s1:
     case M2_mpyu_hh_s0:
     case M2_mpyu_hh_s1:
+    case M2_mpyud_hh_s0:
+    case M2_mpyud_hh_s1:
+      if (OpN == 1 || OpN == 2) {
+        Bits.set(Begin + 16, Begin + 32);
+        return true;
+      }
+      break;
+
+    // Accumulating HH-mpy: op1 is the tied 32-bit accumulator; Rs/Rt at
+    // op 2/3 use the high 16 bits of their sources.
+    case M2_mpy_acc_hh_s0:
+    case M2_mpy_acc_hh_s1:
+    case M2_mpy_acc_sat_hh_s0:
+    case M2_mpy_acc_sat_hh_s1:
+    case M2_mpy_nac_hh_s0:
+    case M2_mpy_nac_hh_s1:
+    case M2_mpy_nac_sat_hh_s0:
+    case M2_mpy_nac_sat_hh_s1:
+    case M2_mpyd_acc_hh_s0:
+    case M2_mpyd_acc_hh_s1:
+    case M2_mpyd_nac_hh_s0:
+    case M2_mpyd_nac_hh_s1:
+    case M2_mpyu_acc_hh_s0:
+    case M2_mpyu_acc_hh_s1:
     case M2_mpyu_nac_hh_s0:
     case M2_mpyu_nac_hh_s1:
     case M2_mpyud_acc_hh_s0:
     case M2_mpyud_acc_hh_s1:
-    case M2_mpyud_hh_s0:
-    case M2_mpyud_hh_s1:
     case M2_mpyud_nac_hh_s0:
     case M2_mpyud_nac_hh_s1:
-      if (OpN == 1 || OpN == 2) {
+      if (OpN == 2 || OpN == 3) {
         Bits.set(Begin+16, Begin+32);
         return true;
       }
