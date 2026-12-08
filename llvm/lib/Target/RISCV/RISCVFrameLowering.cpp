@@ -2242,6 +2242,29 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   createPreemptibleInterruptFrameEntries(MF, *RVFI);
 }
 
+// An estimate of the number of instructions RISCVRegisterInfo::adjustReg emits
+// to add NumVReg * vlenb to a register: read vlenb, multiply, add.
+static unsigned getScalableOffsetCost(const RISCVSubtarget &ST,
+                                      uint64_t NumVReg) {
+  if (NumVReg == 0)
+    return 0;
+  if (ST.getRealVLen())
+    return 1;
+  unsigned Mul;
+  int Shift;
+  if (isPowerOf2_64(NumVReg))
+    Mul = NumVReg != 1;
+  else if (ST.hasStdExtZba() && isShifted359(NumVReg, Shift))
+    Mul = 1 + (Shift != 0);
+  else if (isPowerOf2_64(NumVReg - 1) || isPowerOf2_64(NumVReg + 1))
+    Mul = 2;
+  else if (ST.hasStdExtZmmul())
+    Mul = isInt<12>(NumVReg) ? 2 : 3;
+  else
+    Mul = 2 * llvm::popcount(NumVReg) - (NumVReg & 1);
+  return 2 + Mul;
+}
+
 // Assign offsets to the RVV stack objects. They are laid out starting from the
 // end of the RVV area their base register points at, each at a multiple of its
 // alignment from there, which keeps them aligned for any VLEN.
@@ -2304,33 +2327,91 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   const TargetRegisterInfo *RI = ST.getRegisterInfo();
   bool FromTop = hasFP(MF) && !RI->hasStackRealignment(MF);
 
-  // Most aligned first, which needs the least padding.
-  llvm::sort(Locals, [&](int A, int B) {
-    if (GetAlign(A) != GetAlign(B))
-      return GetAlign(A) > GetAlign(B);
-    return FromTop ? A < B : A > B;
-  });
+  auto Layout = [&](ArrayRef<int> Order,
+                    function_ref<void(int, int64_t)> Visit) {
+    int64_t Offset = 0;
+    auto Place = [&](int FI) {
+      if (FromTop) {
+        Offset = alignTo(Offset + GetSize(FI), GetAlign(FI));
+        Visit(FI, Offset);
+      } else {
+        Offset = alignTo(Offset, GetAlign(FI));
+        Visit(FI, Offset);
+        Offset += GetSize(FI);
+      }
+    };
+    if (FromTop)
+      for (int FI : CalleeSaved)
+        Place(FI);
+    for (int FI : Order)
+      Place(FI);
+    if (!FromTop)
+      for (int FI : llvm::reverse(CalleeSaved))
+        Place(FI);
+    return Offset;
+  };
+
+  if (Locals.size() > 1) {
+    SmallVector<unsigned, 16> NumUses(MFI.getObjectIndexEnd(), 0);
+    for (const MachineBasicBlock &MBB : MF)
+      for (const MachineInstr &MI : MBB) {
+        if (MI.isDebugInstr())
+          continue;
+        for (const MachineOperand &MO : MI.operands())
+          if (MO.isFI() && MO.getIndex() >= 0)
+            ++NumUses[MO.getIndex()];
+      }
+
+    auto Cost = [&](ArrayRef<int> Order) {
+      uint64_t C = 0;
+      Layout(Order, [&](int FI, int64_t Distance) {
+        C += uint64_t(NumUses[FI]) *
+             getScalableOffsetCost(ST, Distance / RISCV::RVVBytesPerBlock);
+      });
+      return C;
+    };
+
+    enum SortKind { LargestFirst, MostUsedFirst, SmallestFirst };
+    auto Sorted = [&](SortKind Kind) {
+      SmallVector<int, 8> Order(Locals);
+      auto Key = [&](int FI) {
+        int64_t Size = GetSize(FI), Uses = NumUses[FI];
+        switch (Kind) {
+        case LargestFirst:
+          return std::tuple(GetAlign(FI), Size, Uses);
+        case MostUsedFirst:
+          return std::tuple(GetAlign(FI), Uses, Size);
+        case SmallestFirst:
+          return std::tuple(GetAlign(FI), -Size, Uses);
+        }
+        llvm_unreachable("Unknown sort kind");
+      };
+      // Most aligned first, which needs the least padding.
+      llvm::sort(Order, [&](int A, int B) {
+        if (Key(A) != Key(B))
+          return Key(A) > Key(B);
+        return FromTop ? A < B : A > B;
+      });
+      return Order;
+    };
+
+    Locals = Sorted(LargestFirst);
+    uint64_t BestCost = Cost(Locals);
+    for (SortKind Kind : {MostUsedFirst, SmallestFirst}) {
+      SmallVector<int, 8> Order = Sorted(Kind);
+      if (uint64_t C = Cost(Order); C < BestCost) {
+        BestCost = C;
+        Locals = std::move(Order);
+      }
+    }
+  }
 
   // Allocate all RVV locals and spills
   SmallVector<int, 8> ObjectsToAllocate;
-  if (FromTop)
-    append_range(ObjectsToAllocate, CalleeSaved);
-  append_range(ObjectsToAllocate, Locals);
-  if (!FromTop)
-    append_range(ObjectsToAllocate, llvm::reverse(CalleeSaved));
-
-  int64_t Offset = 0;
-  for (int FI : ObjectsToAllocate) {
-    if (FromTop) {
-      Offset = alignTo(Offset + GetSize(FI), GetAlign(FI));
-      MFI.setObjectOffset(FI, -Offset);
-    } else {
-      // Rebased below, once the size of the area is known.
-      Offset = alignTo(Offset, GetAlign(FI));
-      MFI.setObjectOffset(FI, Offset);
-      Offset += GetSize(FI);
-    }
-  }
+  int64_t Offset = Layout(Locals, [&](int FI, int64_t Distance) {
+    ObjectsToAllocate.push_back(FI);
+    MFI.setObjectOffset(FI, FromTop ? -Distance : Distance);
+  });
 
   int64_t StackSize = Offset;
 
