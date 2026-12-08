@@ -1892,8 +1892,9 @@ AliasResult BasicAAResult::aliasErrno(const MemoryLocation &Loc,
 
   // There cannot be any alias with errno if the given memory location is an
   // identified function-local object, or the size of the memory access is
-  // larger than the integer size.
-  if (Loc.Size.hasValue() &&
+  // larger than the integer size. The size must be precise: an access with an
+  // upper-bound size, such as a masked load, may be smaller.
+  if (Loc.Size.isPrecise() &&
       Loc.Size.getValue().getKnownMinValue() * 8 > TLI.getIntSize())
     return AliasResult::NoAlias;
 

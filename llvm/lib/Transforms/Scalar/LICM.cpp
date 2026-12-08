@@ -1080,7 +1080,7 @@ static bool isNotUsedOrFoldableInLoop(const Instruction &I, const Loop *CurLoop,
                UI->getNumOperands() == 1) {
           if (!CurLoop->contains(UI))
             break;
-          UI = cast<Instruction>(UI->user_back());
+          UI = UI->user_back();
         }
       }
     }
@@ -1315,7 +1315,7 @@ static bool sink(Instruction &I, const LICMDependencies &Deps,
   SmallPtrSet<Instruction *, 8> VisitedUsers;
   for (Instruction::user_iterator UI = I.user_begin(), UE = I.user_end();
        UI != UE;) {
-    auto *User = cast<Instruction>(*UI);
+    auto *User = *UI;
     Use &U = UI.getUse();
     ++UI;
 
