@@ -16,6 +16,7 @@
 
 #include "llvm/ADT/ADL.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/Support/Compiler.h"
 #include <algorithm>
 #include <cassert>
@@ -1298,6 +1299,10 @@ public:
       : SmallVectorImpl<T>(N) {
     this->append(R.begin(), R.end());
   }
+
+  template <typename Range>
+  SmallVector(llvm::from_range_t, Range &&R)
+      : SmallVector(adl_begin(R), adl_end(R)) {}
 
   SmallVector(std::initializer_list<T> IL) : SmallVectorImpl<T>(N) {
     this->append(IL);

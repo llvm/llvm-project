@@ -49,15 +49,6 @@ STATISTIC(NumRemovedSExtW, "Number of removed sign-extensions");
 STATISTIC(NumTransformedToWInstrs,
           "Number of instructions transformed to W-ops");
 
-static cl::opt<bool>
-    DisableSExtWRemoval("loongarch-disable-sextw-removal",
-                        cl::desc("Disable removal of sign-extend insn"),
-                        cl::init(false), cl::Hidden);
-static cl::opt<bool>
-    DisableCvtToDSuffix("loongarch-disable-cvt-to-d-suffix",
-                        cl::desc("Disable convert to D suffix"),
-                        cl::init(false), cl::Hidden);
-
 namespace {
 
 class LoongArchOptWInstrsLegacy : public MachineFunctionPass {
@@ -709,7 +700,7 @@ static bool removeSExtWInstrs(MachineFunction &MF,
                               const LoongArchInstrInfo &TII,
                               const LoongArchSubtarget &ST,
                               MachineRegisterInfo &MRI) {
-  if (DisableSExtWRemoval)
+  if (!ST.getCLOpts().sextw_removal)
     return false;
 
   bool MadeChange = false;
@@ -846,7 +837,7 @@ static bool optWInstrsInMF(MachineFunction &MF) {
   bool MadeChange = false;
   MadeChange |= removeSExtWInstrs(MF, TII, ST, MRI);
 
-  if (!(DisableCvtToDSuffix || ST.preferWInst()))
+  if (ST.getCLOpts().cvt_to_d_suffix && !ST.preferWInst())
     MadeChange |= convertToDSuffixes(MF, TII, ST, MRI);
 
   if (ST.preferWInst())
