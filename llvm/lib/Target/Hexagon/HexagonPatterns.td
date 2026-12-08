@@ -1690,6 +1690,21 @@ def: AccRRI_pat<M2_naccii,    Sub, Su<Add>, I32, s32_0ImmPred>;
 def: AccRRI_pat<M2_accii,     Add, Su<Add>, I32, s32_0ImmPred>;
 def: AccRRR_pat<M2_acci,      Add, Su<Add>, I32, I32, I32>;
 
+// Carry-less multiply.
+def: Pat<(i32 (clmul  I32:$Rs, I32:$Rt)), (LoReg (M4_pmpyw I32:$Rs, I32:$Rt))>;
+def: Pat<(i32 (clmulh I32:$Rs, I32:$Rt)), (HiReg (M4_pmpyw I32:$Rs, I32:$Rt))>;
+// The product of two 32-bit polynomials has at most 63 bits, so the reversed
+// high part (bits 62..31) is one 64-bit funnel extraction of the product.
+def: Pat<(i32 (clmulr I32:$Rs, I32:$Rt)),
+         (LoReg (S2_lsr_i_p (M4_pmpyw I32:$Rs, I32:$Rt), 31))>;
+// vpmpyh interleaves the halfwords of its two 32-bit products as
+// {hi.h1, lo.h1, hi.h0, lo.h0}, so the low halves of both lanes are the low
+// word of the result, and the high halves are the high word.
+def: Pat<(v2i16 (clmul  V2I16:$Rs, V2I16:$Rt)),
+         (LoReg (M4_vpmpyh V2I16:$Rs, V2I16:$Rt))>;
+def: Pat<(v2i16 (clmulh V2I16:$Rs, V2I16:$Rt)),
+         (HiReg (M4_vpmpyh V2I16:$Rs, V2I16:$Rt))>;
+
 // Mulh for vectors
 //
 def: Pat<(v2i32 (mulhu V2I32:$Rss, V2I32:$Rtt)),
