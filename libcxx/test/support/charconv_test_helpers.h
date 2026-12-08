@@ -228,7 +228,8 @@ struct roundtrip_test_base
     {
         std::from_chars_result r2;
         std::to_chars_result r;
-        X x = 0xc;
+        constexpr X unmodified = X(0xc);
+        X x = unmodified;
 
         if (fits_in<X>(v))
         {
@@ -251,13 +252,13 @@ struct roundtrip_test_base
 
             if (std::is_signed<T>::value && v < 0 && std::is_unsigned<X>::value)
             {
-                assert(x == 0xc);
+                assert(x == unmodified);
                 assert(r2.ptr == buf);
                 assert(r2.ec == std::errc::invalid_argument);
             }
             else
             {
-                assert(x == 0xc);
+                assert(x == unmodified);
                 assert(r2.ptr == r.ptr);
                 assert(r2.ec == std::errc::result_out_of_range);
             }
