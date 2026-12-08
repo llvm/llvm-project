@@ -36,13 +36,14 @@ define i32 @main(i1 %arg.1, i64 %arg.2, i1 %arg.3, i64 %arg.4, i1 %arg.5, <vscal
 ; CHECK-NEXT:    .cfi_offset s10, -96
 ; CHECK-NEXT:    .cfi_offset s11, -104
 ; CHECK-NEXT:    li a1, 0
+; CHECK-NEXT:    li a3, 8
 ; CHECK-NEXT:    ld s0, 112(sp)
 ; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    li a3, 8
 ; CHECK-NEXT:    li a5, 12
 ; CHECK-NEXT:    li a6, 4
 ; CHECK-NEXT:    li a7, 20
+; CHECK-NEXT:    andi a2, a2, 1
 ; CHECK-NEXT:    andi a4, a4, 1
 ; CHECK-NEXT:    li t0, 4
 ; CHECK-NEXT:  .LBB0_1: # %for.cond1.preheader.i
@@ -112,10 +113,9 @@ define i32 @main(i1 %arg.1, i64 %arg.2, i1 %arg.3, i64 %arg.4, i1 %arg.5, <vscal
 ; CHECK-NEXT:    addi s4, s4, 4
 ; CHECK-NEXT:    addi s3, s3, 4
 ; CHECK-NEXT:    addi s2, s2, 4
-; CHECK-NEXT:    andi s6, a2, 1
 ; CHECK-NEXT:    addi s1, s1, 4
 ; CHECK-NEXT:    addi t6, t6, 4
-; CHECK-NEXT:    beqz s6, .LBB0_3
+; CHECK-NEXT:    beqz a2, .LBB0_3
 ; CHECK-NEXT:  # %bb.8: # %for.cond.cleanup7.i
 ; CHECK-NEXT:    # in Loop: Header=BB0_2 Depth=2
 ; CHECK-NEXT:    addi t5, t5, 4
@@ -131,7 +131,7 @@ define i32 @main(i1 %arg.1, i64 %arg.2, i1 %arg.3, i64 %arg.4, i1 %arg.5, <vscal
 ; CHECK-NEXT:    addi a5, a5, 4
 ; CHECK-NEXT:    addi t0, t0, 4
 ; CHECK-NEXT:    addi a7, a7, 4
-; CHECK-NEXT:    beqz s6, .LBB0_1
+; CHECK-NEXT:    beqz a2, .LBB0_1
 ; CHECK-NEXT:  # %bb.10: # %l.exit
 ; CHECK-NEXT:    li a0, 0
 ; CHECK-NEXT:    jalr a0
