@@ -167,6 +167,12 @@ private:
     attributeElementType =
         Fortran::lower::getFIRType(builder.getContext(), attrTc, kind, {});
 
+    if (constant.IsSplat()) {
+      attributes.push_back(convertToAttribute<TC>(
+          builder, constant.SplatValue(), attributeElementType));
+      return;
+    }
+
     const std::vector<Element> &values = constant.values();
     auto sameElements = [&]() -> bool {
       if (values.empty())
@@ -640,10 +646,24 @@ genInlinedArrayLit(Fortran::lower::AbstractConverter &converter,
   mlir::Value array = fir::UndefOp::create(builder, loc, arrayTy);
   if (Fortran::evaluate::GetSize(con.shape()) == 0)
     return array;
+  // Every element of a splat is the same, so one range covers the array.
+  auto insertOnFullRange = [&](mlir::Value elementVal) -> mlir::Value {
+    llvm::SmallVector<int64_t> rangeBounds;
+    for (Fortran::evaluate::ConstantSubscript extent : con.shape()) {
+      rangeBounds.push_back(0);
+      rangeBounds.push_back(extent - 1);
+    }
+    return fir::InsertOnRangeOp::create(
+        builder, loc, arrayTy, array, elementVal,
+        builder.getIndexVectorAttr(rangeBounds));
+  };
   if constexpr (T::category == Fortran::common::TypeCategory::Derived) {
+    mlir::Type eleTy = mlir::cast<fir::SequenceType>(arrayTy).getElementType();
+    if (con.IsSplat())
+      return insertOnFullRange(genScalarLit(converter, loc, con.At(subscripts),
+                                            eleTy,
+                                            /*outlineInReadOnlyMemory=*/false));
     do {
-      mlir::Type eleTy =
-          mlir::cast<fir::SequenceType>(arrayTy).getElementType();
       mlir::Value elementVal =
           genScalarLit(converter, loc, con.At(subscripts), eleTy,
                        /*outlineInReadOnlyMemory=*/false);
@@ -669,16 +689,18 @@ genInlinedArrayLit(Fortran::lower::AbstractConverter &converter,
     llvm::SmallVector<mlir::Attribute> rangeStartIdx;
     uint64_t rangeSize = 0;
     mlir::Type eleTy = mlir::cast<fir::SequenceType>(arrayTy).getElementType();
+    auto getElementVal = [&]() {
+      if constexpr (T::category == Fortran::common::TypeCategory::Character)
+        return genScalarLit(builder, loc, con.At(subscripts), con.LEN(),
+                            /*outlineInReadOnlyMemory=*/false);
+      else
+        return builder.createConvert(
+            loc, eleTy,
+            genScalarLit<T::category>(builder, loc, con.At(subscripts)));
+    };
+    if (con.IsSplat())
+      return insertOnFullRange(getElementVal());
     do {
-      auto getElementVal = [&]() {
-        if constexpr (T::category == Fortran::common::TypeCategory::Character)
-          return genScalarLit(builder, loc, con.At(subscripts), con.LEN(),
-                              /*outlineInReadOnlyMemory=*/false);
-        else
-          return builder.createConvert(
-              loc, eleTy,
-              genScalarLit<T::category>(builder, loc, con.At(subscripts)));
-      };
       Fortran::evaluate::ConstantSubscripts nextSubscripts = subscripts;
       bool nextIsSame = con.IncrementSubscripts(nextSubscripts) &&
                         con.At(subscripts) == con.At(nextSubscripts);
