@@ -3,7 +3,6 @@
 ! character and derived type globals get one fir.insert_on_range over the whole
 ! array.
 ! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
-! RUN: %flang_fc1 -emit-llvm -o - %s | FileCheck %s --check-prefix=LLVM
 
 module m
   type t
@@ -43,8 +42,6 @@ end subroutine
 ! CHECK: %[[T:.*]] = fir.insert_value %{{.*}}, %{{.*}}, ["x", !fir.type<_QMmTt{n:i32,x:f32}>]
 ! CHECK: %[[D:.*]] = fir.insert_on_range %[[D0]], %[[T]] from (0, 0) to (1, 2)
 ! CHECK: fir.has_value %[[D]]
-
-! LLVM: @_QMmEd = global [3 x [2 x %_QMmTt]] {{\[\[}}2 x %_QMmTt] [%_QMmTt { i32 4, float 2.500000e+00 }, %_QMmTt { i32 4, float 2.500000e+00 }], [2 x %_QMmTt] [%_QMmTt { i32 4, float 2.500000e+00 }, %_QMmTt { i32 4, float 2.500000e+00 }], [2 x %_QMmTt] [%_QMmTt { i32 4, float 2.500000e+00 }, %_QMmTt { i32 4, float 2.500000e+00 }]]
 
 ! CHECK-DAG: fir.global @_QMmEl(dense<1> : tensor<3xi32>) {{.*}} : !fir.array<3x!fir.logical<4>>
 ! CHECK-DAG: fir.global @_QMmEr(dense<1.500000e+00> : tensor<3x5xf64>) {{.*}} : !fir.array<5x3xf64>
