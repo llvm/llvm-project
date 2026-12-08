@@ -11,13 +11,11 @@ define i1 @issnan_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    lui $4, 32704
+; CHECK-NEXT:    lui $3, 32704
 ; CHECK-NEXT:    sltu $2, $2, $1
-; CHECK-NEXT:    sltu $1, $1, $4
-; CHECK-NEXT:    and $1, $2, $1
+; CHECK-NEXT:    sltu $1, $1, $3
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $3, $1
+; CHECK-NEXT:    and $2, $2, $1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 1)
   ret i1 %r
 }
@@ -29,12 +27,10 @@ define i1 @isqnan_float(float %x) {
 ; CHECK-NEXT:    ori $1, $1, 65535
 ; CHECK-NEXT:    mfc1 $2, $f12
 ; CHECK-NEXT:    and $1, $2, $1
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    lui $3, 32704
-; CHECK-NEXT:    sltu $1, $1, $3
-; CHECK-NEXT:    xori $1, $1, 1
+; CHECK-NEXT:    lui $2, 32704
+; CHECK-NEXT:    sltu $1, $1, $2
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    xori $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 2)
   ret i1 %r
 }
@@ -47,10 +43,8 @@ define i1 @isnan_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltu $1, $2, $1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $3, $1
+; CHECK-NEXT:    sltu $2, $2, $1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 3)
   ret i1 %r
 }
@@ -63,11 +57,9 @@ define i1 @isinf_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
 ; CHECK-NEXT:    xor $1, $1, $2
-; CHECK-NEXT:    sltiu $1, $1, 1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $3, $1
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 516)
   ret i1 %r
 }
@@ -76,12 +68,10 @@ define i1 @isposinf_float(float %x) {
 ; CHECK-LABEL: isposinf_float:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui $1, 32640
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    mfc1 $3, $f12
-; CHECK-NEXT:    xor $1, $3, $1
-; CHECK-NEXT:    sltiu $1, $1, 1
+; CHECK-NEXT:    mfc1 $2, $f12
+; CHECK-NEXT:    xor $1, $2, $1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 512)
   ret i1 %r
 }
@@ -89,13 +79,11 @@ define i1 @isposinf_float(float %x) {
 define i1 @isneginf_float(float %x) {
 ; CHECK-LABEL: isneginf_float:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ori $1, $zero, 0
-; CHECK-NEXT:    lui $2, 65408
-; CHECK-NEXT:    mfc1 $3, $f12
-; CHECK-NEXT:    xor $2, $3, $2
-; CHECK-NEXT:    sltiu $2, $2, 1
+; CHECK-NEXT:    lui $1, 65408
+; CHECK-NEXT:    mfc1 $2, $f12
+; CHECK-NEXT:    xor $1, $2, $1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $1, $2
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 4)
   ret i1 %r
 }
@@ -107,13 +95,11 @@ define i1 @isnormal_float(float %x) {
 ; CHECK-NEXT:    ori $1, $1, 65535
 ; CHECK-NEXT:    mfc1 $2, $f12
 ; CHECK-NEXT:    and $1, $2, $1
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    lui $3, 128
-; CHECK-NEXT:    subu $1, $1, $3
-; CHECK-NEXT:    lui $3, 32512
-; CHECK-NEXT:    sltu $1, $1, $3
+; CHECK-NEXT:    lui $2, 128
+; CHECK-NEXT:    subu $1, $1, $2
+; CHECK-NEXT:    lui $2, 32512
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    sltu $2, $1, $2
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 264)
   ret i1 %r
 }
@@ -127,15 +113,13 @@ define i1 @isposnormal_float(float %x) {
 ; CHECK-NEXT:    and $1, $2, $1
 ; CHECK-NEXT:    xor $2, $2, $1
 ; CHECK-NEXT:    sltu $2, $zero, $2
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    lui $4, 128
-; CHECK-NEXT:    subu $1, $1, $4
-; CHECK-NEXT:    lui $4, 32512
-; CHECK-NEXT:    sltu $1, $1, $4
+; CHECK-NEXT:    lui $3, 128
+; CHECK-NEXT:    subu $1, $1, $3
+; CHECK-NEXT:    lui $3, 32512
+; CHECK-NEXT:    sltu $1, $1, $3
 ; CHECK-NEXT:    xori $2, $2, 1
-; CHECK-NEXT:    and $1, $1, $2
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $3, $1
+; CHECK-NEXT:    and $2, $1, $2
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 256)
   ret i1 %r
 }
@@ -147,14 +131,12 @@ define i1 @issubnormal_float(float %x) {
 ; CHECK-NEXT:    ori $1, $1, 65535
 ; CHECK-NEXT:    mfc1 $2, $f12
 ; CHECK-NEXT:    and $1, $2, $1
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    ori $3, $zero, 1
-; CHECK-NEXT:    subu $1, $1, $3
-; CHECK-NEXT:    lui $3, 127
-; CHECK-NEXT:    ori $3, $3, 65535
-; CHECK-NEXT:    sltu $1, $1, $3
+; CHECK-NEXT:    ori $2, $zero, 1
+; CHECK-NEXT:    subu $1, $1, $2
+; CHECK-NEXT:    lui $2, 127
+; CHECK-NEXT:    ori $2, $2, 65535
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    sltu $2, $1, $2
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 144)
   ret i1 %r
 }
@@ -166,10 +148,8 @@ define i1 @iszero_float(float %x) {
 ; CHECK-NEXT:    ori $1, $1, 65535
 ; CHECK-NEXT:    mfc1 $2, $f12
 ; CHECK-NEXT:    and $1, $2, $1
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    sltiu $1, $1, 1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 96)
   ret i1 %r
 }
@@ -177,11 +157,9 @@ define i1 @iszero_float(float %x) {
 define i1 @isposzero_float(float %x) {
 ; CHECK-LABEL: isposzero_float:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ori $1, $zero, 0
-; CHECK-NEXT:    mfc1 $2, $f12
-; CHECK-NEXT:    sltiu $2, $2, 1
+; CHECK-NEXT:    mfc1 $1, $f12
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $1, $2
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 64)
   ret i1 %r
 }
@@ -190,12 +168,10 @@ define i1 @isnegzero_float(float %x) {
 ; CHECK-LABEL: isnegzero_float:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui $1, 32768
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    mfc1 $3, $f12
-; CHECK-NEXT:    xor $1, $3, $1
-; CHECK-NEXT:    sltiu $1, $1, 1
+; CHECK-NEXT:    mfc1 $2, $f12
+; CHECK-NEXT:    xor $1, $2, $1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 32)
   ret i1 %r
 }
@@ -204,12 +180,10 @@ define i1 @iszero_or_subnormal_float(float %x) {
 ; CHECK-LABEL: iszero_or_subnormal_float:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui $1, 32640
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    mfc1 $3, $f12
-; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    sltiu $1, $1, 1
+; CHECK-NEXT:    mfc1 $2, $f12
+; CHECK-NEXT:    and $1, $2, $1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 240)
   ret i1 %r
 }
@@ -222,10 +196,8 @@ define i1 @isfinite_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltu $1, $1, $2
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $3, $1
+; CHECK-NEXT:    sltu $2, $1, $2
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 504)
   ret i1 %r
 }
@@ -238,9 +210,7 @@ define i1 @isnot_nan_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltu $4, $1, $2
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    sltu $3, $1, $2
 ; CHECK-NEXT:    xor $1, $1, $2
 ; CHECK-NEXT:    sltiu $1, $1, 1
 ; CHECK-NEXT:    jr $ra
@@ -257,10 +227,8 @@ define i1 @isnan_or_inf_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    xor $4, $1, $2
-; CHECK-NEXT:    sltiu $4, $4, 1
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    xor $3, $1, $2
+; CHECK-NEXT:    sltiu $3, $3, 1
 ; CHECK-NEXT:    sltu $1, $2, $1
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    or $2, $3, $1
@@ -272,14 +240,12 @@ define i1 @ispositive_float(float %x) {
 ; CHECK-LABEL: ispositive_float:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui $1, 32640
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    mfc1 $3, $f12
-; CHECK-NEXT:    sltu $4, $3, $1
-; CHECK-NEXT:    or $2, $2, $4
-; CHECK-NEXT:    xor $1, $3, $1
+; CHECK-NEXT:    mfc1 $2, $f12
+; CHECK-NEXT:    sltu $3, $2, $1
+; CHECK-NEXT:    xor $1, $2, $1
 ; CHECK-NEXT:    sltiu $1, $1, 1
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $2, $1
+; CHECK-NEXT:    or $2, $3, $1
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 960)
   ret i1 %r
 }
@@ -294,10 +260,8 @@ define i1 @isnegative_float(float %x) {
 ; CHECK-NEXT:    and $1, $3, $1
 ; CHECK-NEXT:    xor $4, $3, $1
 ; CHECK-NEXT:    sltu $4, $zero, $4
-; CHECK-NEXT:    ori $5, $zero, 0
 ; CHECK-NEXT:    sltu $1, $1, $2
 ; CHECK-NEXT:    and $1, $1, $4
-; CHECK-NEXT:    or $1, $5, $1
 ; CHECK-NEXT:    lui $2, 65408
 ; CHECK-NEXT:    xor $2, $3, $2
 ; CHECK-NEXT:    sltiu $2, $2, 1
@@ -333,9 +297,7 @@ define i1 @isnot_qnan_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltu $4, $1, $2
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    sltu $3, $1, $2
 ; CHECK-NEXT:    xor $4, $1, $2
 ; CHECK-NEXT:    sltiu $4, $4, 1
 ; CHECK-NEXT:    or $3, $3, $4
@@ -357,9 +319,7 @@ define i1 @isnot_snan_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltu $4, $1, $2
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    sltu $3, $1, $2
 ; CHECK-NEXT:    xor $2, $1, $2
 ; CHECK-NEXT:    sltiu $2, $2, 1
 ; CHECK-NEXT:    or $2, $3, $2
@@ -380,9 +340,7 @@ define i1 @isnan_or_zero_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltiu $4, $1, 1
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    sltiu $3, $1, 1
 ; CHECK-NEXT:    sltu $1, $2, $1
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    or $2, $3, $1
@@ -398,10 +356,8 @@ define i1 @issnan_or_inf_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    xor $4, $1, $2
-; CHECK-NEXT:    sltiu $4, $4, 1
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    xor $3, $1, $2
+; CHECK-NEXT:    sltiu $3, $3, 1
 ; CHECK-NEXT:    lui $4, 32704
 ; CHECK-NEXT:    sltu $2, $2, $1
 ; CHECK-NEXT:    sltu $1, $1, $4
@@ -422,10 +378,8 @@ define i1 @isqnan_or_negative_float(float %x) {
 ; CHECK-NEXT:    and $1, $3, $1
 ; CHECK-NEXT:    xor $4, $3, $1
 ; CHECK-NEXT:    sltu $4, $zero, $4
-; CHECK-NEXT:    ori $5, $zero, 0
 ; CHECK-NEXT:    sltu $2, $1, $2
 ; CHECK-NEXT:    and $2, $2, $4
-; CHECK-NEXT:    or $2, $5, $2
 ; CHECK-NEXT:    lui $4, 65408
 ; CHECK-NEXT:    xor $3, $3, $4
 ; CHECK-NEXT:    sltiu $3, $3, 1
@@ -447,13 +401,11 @@ define i1 @isnot_zero_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    ori $4, $zero, 1
-; CHECK-NEXT:    subu $4, $1, $4
-; CHECK-NEXT:    lui $5, 127
-; CHECK-NEXT:    ori $5, $5, 65535
-; CHECK-NEXT:    sltu $4, $4, $5
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    ori $3, $zero, 1
+; CHECK-NEXT:    subu $3, $1, $3
+; CHECK-NEXT:    lui $4, 127
+; CHECK-NEXT:    ori $4, $4, 65535
+; CHECK-NEXT:    sltu $3, $3, $4
 ; CHECK-NEXT:    xor $4, $1, $2
 ; CHECK-NEXT:    sltiu $4, $4, 1
 ; CHECK-NEXT:    or $3, $3, $4
@@ -477,9 +429,7 @@ define i1 @isnot_inf_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltu $4, $1, $2
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    sltu $3, $1, $2
 ; CHECK-NEXT:    sltu $1, $2, $1
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    or $2, $3, $1
@@ -495,9 +445,7 @@ define i1 @isnot_subnormal_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f12
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    sltiu $4, $1, 1
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    sltiu $3, $1, 1
 ; CHECK-NEXT:    xor $4, $1, $2
 ; CHECK-NEXT:    sltiu $4, $4, 1
 ; CHECK-NEXT:    or $3, $3, $4
@@ -522,14 +470,12 @@ define i1 @isposnormal_or_negsubnormal_float(float %x) {
 ; CHECK-NEXT:    and $1, $2, $1
 ; CHECK-NEXT:    xor $2, $2, $1
 ; CHECK-NEXT:    sltu $2, $zero, $2
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    ori $4, $zero, 1
-; CHECK-NEXT:    subu $4, $1, $4
-; CHECK-NEXT:    lui $5, 127
-; CHECK-NEXT:    ori $5, $5, 65535
-; CHECK-NEXT:    sltu $4, $4, $5
-; CHECK-NEXT:    and $4, $4, $2
-; CHECK-NEXT:    or $3, $3, $4
+; CHECK-NEXT:    ori $3, $zero, 1
+; CHECK-NEXT:    subu $3, $1, $3
+; CHECK-NEXT:    lui $4, 127
+; CHECK-NEXT:    ori $4, $4, 65535
+; CHECK-NEXT:    sltu $3, $3, $4
+; CHECK-NEXT:    and $3, $3, $2
 ; CHECK-NEXT:    lui $4, 128
 ; CHECK-NEXT:    subu $1, $1, $4
 ; CHECK-NEXT:    lui $4, 32512
@@ -546,13 +492,11 @@ define i1 @isnegzero_or_possubnormal_float(float %x) {
 ; CHECK-LABEL: isnegzero_or_possubnormal_float:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui $1, 32768
-; CHECK-NEXT:    ori $2, $zero, 0
-; CHECK-NEXT:    mfc1 $3, $f12
-; CHECK-NEXT:    xor $1, $3, $1
+; CHECK-NEXT:    mfc1 $2, $f12
+; CHECK-NEXT:    xor $1, $2, $1
 ; CHECK-NEXT:    sltiu $1, $1, 1
-; CHECK-NEXT:    or $1, $2, $1
-; CHECK-NEXT:    ori $2, $zero, 1
-; CHECK-NEXT:    subu $2, $3, $2
+; CHECK-NEXT:    ori $3, $zero, 1
+; CHECK-NEXT:    subu $2, $2, $3
 ; CHECK-NEXT:    lui $3, 127
 ; CHECK-NEXT:    ori $3, $3, 65535
 ; CHECK-NEXT:    sltu $2, $2, $3
@@ -567,12 +511,10 @@ define i1 @isposinf_or_negzero_float(float %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui $1, 32768
 ; CHECK-NEXT:    lui $2, 32640
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    mfc1 $4, $f12
-; CHECK-NEXT:    xor $1, $4, $1
+; CHECK-NEXT:    mfc1 $3, $f12
+; CHECK-NEXT:    xor $1, $3, $1
 ; CHECK-NEXT:    sltiu $1, $1, 1
-; CHECK-NEXT:    or $1, $3, $1
-; CHECK-NEXT:    xor $2, $4, $2
+; CHECK-NEXT:    xor $2, $3, $2
 ; CHECK-NEXT:    sltiu $2, $2, 1
 ; CHECK-NEXT:    jr $ra
 ; CHECK-NEXT:    or $2, $1, $2
@@ -589,13 +531,11 @@ define i1 @issnan_fabs_float(float %x) {
 ; CHECK-NEXT:    lui $2, 32640
 ; CHECK-NEXT:    mfc1 $3, $f0
 ; CHECK-NEXT:    and $1, $3, $1
-; CHECK-NEXT:    ori $3, $zero, 0
-; CHECK-NEXT:    lui $4, 32704
+; CHECK-NEXT:    lui $3, 32704
 ; CHECK-NEXT:    sltu $2, $2, $1
-; CHECK-NEXT:    sltu $1, $1, $4
-; CHECK-NEXT:    and $1, $2, $1
+; CHECK-NEXT:    sltu $1, $1, $3
 ; CHECK-NEXT:    jr $ra
-; CHECK-NEXT:    or $2, $3, $1
+; CHECK-NEXT:    and $2, $2, $1
   %a = call float @llvm.fabs.f32(float %x)
   %r = call i1 @llvm.is.fpclass.f32(float %a, i32 1)
   ret i1 %r
@@ -619,12 +559,11 @@ define i1 @issnan_double(double %x) {
 ; MIPS32-NEXT:    xor $4, $2, $4
 ; MIPS32-NEXT:    movz $7, $6, $4
 ; MIPS32-NEXT:    sltu $1, $1, $3
-; MIPS32-NEXT:    sltu $4, $2, $5
+; MIPS32-NEXT:    sltu $3, $2, $5
 ; MIPS32-NEXT:    xor $2, $2, $5
-; MIPS32-NEXT:    movz $4, $1, $2
-; MIPS32-NEXT:    and $1, $7, $4
+; MIPS32-NEXT:    movz $3, $1, $2
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $1
+; MIPS32-NEXT:    and $2, $7, $3
 ;
 ; MIPS32R6-LABEL: issnan_double:
 ; MIPS32R6:       # %bb.0:
@@ -646,15 +585,14 @@ define i1 @issnan_double(double %x) {
 ; MIPS32R6-NEXT:    selnez $4, $6, $4
 ; MIPS32R6-NEXT:    or $4, $4, $7
 ; MIPS32R6-NEXT:    sltu $1, $1, $3
-; MIPS32R6-NEXT:    sltu $6, $2, $5
+; MIPS32R6-NEXT:    sltu $3, $2, $5
 ; MIPS32R6-NEXT:    xor $2, $2, $5
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $5, $6, $2
+; MIPS32R6-NEXT:    seleqz $3, $3, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $5
-; MIPS32R6-NEXT:    and $1, $4, $1
+; MIPS32R6-NEXT:    or $1, $1, $3
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    and $2, $4, $1
 ;
 ; MIPS32BE-LABEL: issnan_double:
 ; MIPS32BE:       # %bb.0:
@@ -673,12 +611,11 @@ define i1 @issnan_double(double %x) {
 ; MIPS32BE-NEXT:    xor $4, $2, $4
 ; MIPS32BE-NEXT:    movz $7, $6, $4
 ; MIPS32BE-NEXT:    sltu $1, $1, $3
-; MIPS32BE-NEXT:    sltu $4, $2, $5
+; MIPS32BE-NEXT:    sltu $3, $2, $5
 ; MIPS32BE-NEXT:    xor $2, $2, $5
-; MIPS32BE-NEXT:    movz $4, $1, $2
-; MIPS32BE-NEXT:    and $1, $7, $4
+; MIPS32BE-NEXT:    movz $3, $1, $2
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $1
+; MIPS32BE-NEXT:    and $2, $7, $3
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 1)
   ret i1 %r
 }
@@ -692,17 +629,16 @@ define i1 @isqnan_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $3, $f12
 ; MIPS32-NEXT:    mfc1 $4, $f13
 ; MIPS32-NEXT:    and $1, $3, $1
-; MIPS32-NEXT:    and $2, $4, $2
-; MIPS32-NEXT:    ori $3, $zero, 0
+; MIPS32-NEXT:    and $3, $4, $2
+; MIPS32-NEXT:    ori $2, $zero, 0
 ; MIPS32-NEXT:    lui $4, 32760
-; MIPS32-NEXT:    sltu $1, $1, $3
+; MIPS32-NEXT:    sltu $1, $1, $2
 ; MIPS32-NEXT:    xori $1, $1, 1
-; MIPS32-NEXT:    sltu $5, $2, $4
-; MIPS32-NEXT:    xori $5, $5, 1
-; MIPS32-NEXT:    xor $2, $2, $4
-; MIPS32-NEXT:    movz $5, $1, $2
+; MIPS32-NEXT:    sltu $2, $3, $4
+; MIPS32-NEXT:    xori $2, $2, 1
+; MIPS32-NEXT:    xor $3, $3, $4
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $5
+; MIPS32-NEXT:    movz $2, $1, $3
 ;
 ; MIPS32R6-LABEL: isqnan_double:
 ; MIPS32R6:       # %bb.0:
@@ -717,15 +653,14 @@ define i1 @isqnan_double(double %x) {
 ; MIPS32R6-NEXT:    lui $4, 32760
 ; MIPS32R6-NEXT:    sltu $1, $1, $3
 ; MIPS32R6-NEXT:    xori $1, $1, 1
-; MIPS32R6-NEXT:    sltu $5, $2, $4
-; MIPS32R6-NEXT:    xori $5, $5, 1
+; MIPS32R6-NEXT:    sltu $3, $2, $4
+; MIPS32R6-NEXT:    xori $3, $3, 1
 ; MIPS32R6-NEXT:    xor $2, $2, $4
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $4, $5, $2
+; MIPS32R6-NEXT:    seleqz $3, $3, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $4
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    or $2, $1, $3
 ;
 ; MIPS32BE-LABEL: isqnan_double:
 ; MIPS32BE:       # %bb.0:
@@ -735,17 +670,16 @@ define i1 @isqnan_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $3, $f12
 ; MIPS32BE-NEXT:    mfc1 $4, $f13
 ; MIPS32BE-NEXT:    and $1, $3, $1
-; MIPS32BE-NEXT:    and $2, $4, $2
-; MIPS32BE-NEXT:    ori $3, $zero, 0
+; MIPS32BE-NEXT:    and $3, $4, $2
+; MIPS32BE-NEXT:    ori $2, $zero, 0
 ; MIPS32BE-NEXT:    lui $4, 32760
-; MIPS32BE-NEXT:    sltu $1, $1, $3
+; MIPS32BE-NEXT:    sltu $1, $1, $2
 ; MIPS32BE-NEXT:    xori $1, $1, 1
-; MIPS32BE-NEXT:    sltu $5, $2, $4
-; MIPS32BE-NEXT:    xori $5, $5, 1
-; MIPS32BE-NEXT:    xor $2, $2, $4
-; MIPS32BE-NEXT:    movz $5, $1, $2
+; MIPS32BE-NEXT:    sltu $2, $3, $4
+; MIPS32BE-NEXT:    xori $2, $2, 1
+; MIPS32BE-NEXT:    xor $3, $3, $4
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $5
+; MIPS32BE-NEXT:    movz $2, $1, $3
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 2)
   ret i1 %r
 }
@@ -761,13 +695,12 @@ define i1 @isnan_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $5, $f12
 ; MIPS32-NEXT:    mfc1 $6, $f13
 ; MIPS32-NEXT:    and $1, $5, $1
-; MIPS32-NEXT:    and $2, $6, $2
+; MIPS32-NEXT:    and $5, $6, $2
 ; MIPS32-NEXT:    sltu $1, $3, $1
-; MIPS32-NEXT:    sltu $5, $4, $2
-; MIPS32-NEXT:    xor $2, $2, $4
-; MIPS32-NEXT:    movz $5, $1, $2
+; MIPS32-NEXT:    sltu $2, $4, $5
+; MIPS32-NEXT:    xor $3, $5, $4
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $5
+; MIPS32-NEXT:    movz $2, $1, $3
 ;
 ; MIPS32R6-LABEL: isnan_double:
 ; MIPS32R6:       # %bb.0:
@@ -781,14 +714,13 @@ define i1 @isnan_double(double %x) {
 ; MIPS32R6-NEXT:    and $1, $5, $1
 ; MIPS32R6-NEXT:    and $2, $6, $2
 ; MIPS32R6-NEXT:    sltu $1, $3, $1
-; MIPS32R6-NEXT:    sltu $5, $4, $2
+; MIPS32R6-NEXT:    sltu $3, $4, $2
 ; MIPS32R6-NEXT:    xor $2, $2, $4
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $4, $5, $2
+; MIPS32R6-NEXT:    seleqz $3, $3, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $4
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    or $2, $1, $3
 ;
 ; MIPS32BE-LABEL: isnan_double:
 ; MIPS32BE:       # %bb.0:
@@ -800,13 +732,12 @@ define i1 @isnan_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $5, $f12
 ; MIPS32BE-NEXT:    mfc1 $6, $f13
 ; MIPS32BE-NEXT:    and $1, $5, $1
-; MIPS32BE-NEXT:    and $2, $6, $2
+; MIPS32BE-NEXT:    and $5, $6, $2
 ; MIPS32BE-NEXT:    sltu $1, $3, $1
-; MIPS32BE-NEXT:    sltu $5, $4, $2
-; MIPS32BE-NEXT:    xor $2, $2, $4
-; MIPS32BE-NEXT:    movz $5, $1, $2
+; MIPS32BE-NEXT:    sltu $2, $4, $5
+; MIPS32BE-NEXT:    xor $3, $5, $4
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $5
+; MIPS32BE-NEXT:    movz $2, $1, $3
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 3)
   ret i1 %r
 }
@@ -822,13 +753,11 @@ define i1 @isinf_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $5, $f13
 ; MIPS32-NEXT:    and $1, $4, $1
 ; MIPS32-NEXT:    and $2, $5, $2
-; MIPS32-NEXT:    ori $4, $zero, 0
 ; MIPS32-NEXT:    xori $1, $1, 0
 ; MIPS32-NEXT:    xor $2, $2, $3
 ; MIPS32-NEXT:    or $1, $1, $2
-; MIPS32-NEXT:    sltiu $1, $1, 1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $4, $1
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: isinf_double:
 ; MIPS32R6:       # %bb.0:
@@ -840,13 +769,11 @@ define i1 @isinf_double(double %x) {
 ; MIPS32R6-NEXT:    mfhc1 $5, $f12
 ; MIPS32R6-NEXT:    and $1, $4, $1
 ; MIPS32R6-NEXT:    and $2, $5, $2
-; MIPS32R6-NEXT:    ori $4, $zero, 0
 ; MIPS32R6-NEXT:    xori $1, $1, 0
 ; MIPS32R6-NEXT:    xor $2, $2, $3
 ; MIPS32R6-NEXT:    or $1, $1, $2
-; MIPS32R6-NEXT:    sltiu $1, $1, 1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $4, $1
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: isinf_double:
 ; MIPS32BE:       # %bb.0:
@@ -858,13 +785,11 @@ define i1 @isinf_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $5, $f13
 ; MIPS32BE-NEXT:    and $1, $4, $1
 ; MIPS32BE-NEXT:    and $2, $5, $2
-; MIPS32BE-NEXT:    ori $4, $zero, 0
 ; MIPS32BE-NEXT:    xori $1, $1, 0
 ; MIPS32BE-NEXT:    xor $2, $2, $3
 ; MIPS32BE-NEXT:    or $1, $1, $2
-; MIPS32BE-NEXT:    sltiu $1, $1, 1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $4, $1
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 516)
   ret i1 %r
 }
@@ -873,41 +798,35 @@ define i1 @isposinf_double(double %x) {
 ; MIPS32-LABEL: isposinf_double:
 ; MIPS32:       # %bb.0:
 ; MIPS32-NEXT:    lui $1, 32752
-; MIPS32-NEXT:    ori $2, $zero, 0
-; MIPS32-NEXT:    mfc1 $3, $f12
-; MIPS32-NEXT:    mfc1 $4, $f13
-; MIPS32-NEXT:    xori $3, $3, 0
-; MIPS32-NEXT:    xor $1, $4, $1
-; MIPS32-NEXT:    or $1, $3, $1
-; MIPS32-NEXT:    sltiu $1, $1, 1
+; MIPS32-NEXT:    mfc1 $2, $f12
+; MIPS32-NEXT:    mfc1 $3, $f13
+; MIPS32-NEXT:    xori $2, $2, 0
+; MIPS32-NEXT:    xor $1, $3, $1
+; MIPS32-NEXT:    or $1, $2, $1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $2, $1
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: isposinf_double:
 ; MIPS32R6:       # %bb.0:
 ; MIPS32R6-NEXT:    lui $1, 32752
-; MIPS32R6-NEXT:    ori $2, $zero, 0
-; MIPS32R6-NEXT:    mfc1 $3, $f12
-; MIPS32R6-NEXT:    mfhc1 $4, $f12
-; MIPS32R6-NEXT:    xori $3, $3, 0
-; MIPS32R6-NEXT:    xor $1, $4, $1
-; MIPS32R6-NEXT:    or $1, $3, $1
-; MIPS32R6-NEXT:    sltiu $1, $1, 1
+; MIPS32R6-NEXT:    mfc1 $2, $f12
+; MIPS32R6-NEXT:    mfhc1 $3, $f12
+; MIPS32R6-NEXT:    xori $2, $2, 0
+; MIPS32R6-NEXT:    xor $1, $3, $1
+; MIPS32R6-NEXT:    or $1, $2, $1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $2, $1
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: isposinf_double:
 ; MIPS32BE:       # %bb.0:
 ; MIPS32BE-NEXT:    lui $1, 32752
-; MIPS32BE-NEXT:    ori $2, $zero, 0
-; MIPS32BE-NEXT:    mfc1 $3, $f12
-; MIPS32BE-NEXT:    mfc1 $4, $f13
-; MIPS32BE-NEXT:    xori $3, $3, 0
-; MIPS32BE-NEXT:    xor $1, $4, $1
-; MIPS32BE-NEXT:    or $1, $3, $1
-; MIPS32BE-NEXT:    sltiu $1, $1, 1
+; MIPS32BE-NEXT:    mfc1 $2, $f12
+; MIPS32BE-NEXT:    mfc1 $3, $f13
+; MIPS32BE-NEXT:    xori $2, $2, 0
+; MIPS32BE-NEXT:    xor $1, $3, $1
+; MIPS32BE-NEXT:    or $1, $2, $1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $2, $1
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 512)
   ret i1 %r
 }
@@ -915,42 +834,36 @@ define i1 @isposinf_double(double %x) {
 define i1 @isneginf_double(double %x) {
 ; MIPS32-LABEL: isneginf_double:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    ori $1, $zero, 0
-; MIPS32-NEXT:    lui $2, 65520
-; MIPS32-NEXT:    mfc1 $3, $f12
-; MIPS32-NEXT:    mfc1 $4, $f13
-; MIPS32-NEXT:    xori $3, $3, 0
-; MIPS32-NEXT:    xor $2, $4, $2
-; MIPS32-NEXT:    or $2, $3, $2
-; MIPS32-NEXT:    sltiu $2, $2, 1
+; MIPS32-NEXT:    lui $1, 65520
+; MIPS32-NEXT:    mfc1 $2, $f12
+; MIPS32-NEXT:    mfc1 $3, $f13
+; MIPS32-NEXT:    xori $2, $2, 0
+; MIPS32-NEXT:    xor $1, $3, $1
+; MIPS32-NEXT:    or $1, $2, $1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $1, $2
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: isneginf_double:
 ; MIPS32R6:       # %bb.0:
-; MIPS32R6-NEXT:    ori $1, $zero, 0
-; MIPS32R6-NEXT:    lui $2, 65520
-; MIPS32R6-NEXT:    mfc1 $3, $f12
-; MIPS32R6-NEXT:    mfhc1 $4, $f12
-; MIPS32R6-NEXT:    xori $3, $3, 0
-; MIPS32R6-NEXT:    xor $2, $4, $2
-; MIPS32R6-NEXT:    or $2, $3, $2
-; MIPS32R6-NEXT:    sltiu $2, $2, 1
+; MIPS32R6-NEXT:    lui $1, 65520
+; MIPS32R6-NEXT:    mfc1 $2, $f12
+; MIPS32R6-NEXT:    mfhc1 $3, $f12
+; MIPS32R6-NEXT:    xori $2, $2, 0
+; MIPS32R6-NEXT:    xor $1, $3, $1
+; MIPS32R6-NEXT:    or $1, $2, $1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $1, $2
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: isneginf_double:
 ; MIPS32BE:       # %bb.0:
-; MIPS32BE-NEXT:    ori $1, $zero, 0
-; MIPS32BE-NEXT:    lui $2, 65520
-; MIPS32BE-NEXT:    mfc1 $3, $f12
-; MIPS32BE-NEXT:    mfc1 $4, $f13
-; MIPS32BE-NEXT:    xori $3, $3, 0
-; MIPS32BE-NEXT:    xor $2, $4, $2
-; MIPS32BE-NEXT:    or $2, $3, $2
-; MIPS32BE-NEXT:    sltiu $2, $2, 1
+; MIPS32BE-NEXT:    lui $1, 65520
+; MIPS32BE-NEXT:    mfc1 $2, $f12
+; MIPS32BE-NEXT:    mfc1 $3, $f13
+; MIPS32BE-NEXT:    xori $2, $2, 0
+; MIPS32BE-NEXT:    xor $1, $3, $1
+; MIPS32BE-NEXT:    or $1, $2, $1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $1, $2
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 4)
   ret i1 %r
 }
@@ -971,13 +884,12 @@ define i1 @isnormal_double(double %x) {
 ; MIPS32-NEXT:    sltu $1, $1, $3
 ; MIPS32-NEXT:    subu $2, $2, $4
 ; MIPS32-NEXT:    subu $1, $2, $1
-; MIPS32-NEXT:    lui $2, 32736
-; MIPS32-NEXT:    sltu $4, $5, $3
-; MIPS32-NEXT:    sltu $5, $1, $2
-; MIPS32-NEXT:    xor $1, $1, $2
-; MIPS32-NEXT:    movz $5, $4, $1
+; MIPS32-NEXT:    lui $4, 32736
+; MIPS32-NEXT:    sltu $3, $5, $3
+; MIPS32-NEXT:    sltu $2, $1, $4
+; MIPS32-NEXT:    xor $1, $1, $4
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $5
+; MIPS32-NEXT:    movz $2, $3, $1
 ;
 ; MIPS32R6-LABEL: isnormal_double:
 ; MIPS32R6:       # %bb.0:
@@ -995,15 +907,14 @@ define i1 @isnormal_double(double %x) {
 ; MIPS32R6-NEXT:    subu $2, $2, $4
 ; MIPS32R6-NEXT:    subu $1, $2, $1
 ; MIPS32R6-NEXT:    lui $2, 32736
-; MIPS32R6-NEXT:    sltu $4, $5, $3
-; MIPS32R6-NEXT:    sltu $5, $1, $2
+; MIPS32R6-NEXT:    sltu $3, $5, $3
+; MIPS32R6-NEXT:    sltu $4, $1, $2
 ; MIPS32R6-NEXT:    xor $1, $1, $2
 ; MIPS32R6-NEXT:    sltiu $1, $1, 1
-; MIPS32R6-NEXT:    seleqz $2, $5, $1
-; MIPS32R6-NEXT:    selnez $1, $4, $1
-; MIPS32R6-NEXT:    or $1, $1, $2
+; MIPS32R6-NEXT:    seleqz $2, $4, $1
+; MIPS32R6-NEXT:    selnez $1, $3, $1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    or $2, $1, $2
 ;
 ; MIPS32BE-LABEL: isnormal_double:
 ; MIPS32BE:       # %bb.0:
@@ -1020,13 +931,12 @@ define i1 @isnormal_double(double %x) {
 ; MIPS32BE-NEXT:    sltu $1, $1, $3
 ; MIPS32BE-NEXT:    subu $2, $2, $4
 ; MIPS32BE-NEXT:    subu $1, $2, $1
-; MIPS32BE-NEXT:    lui $2, 32736
-; MIPS32BE-NEXT:    sltu $4, $5, $3
-; MIPS32BE-NEXT:    sltu $5, $1, $2
-; MIPS32BE-NEXT:    xor $1, $1, $2
-; MIPS32BE-NEXT:    movz $5, $4, $1
+; MIPS32BE-NEXT:    lui $4, 32736
+; MIPS32BE-NEXT:    sltu $3, $5, $3
+; MIPS32BE-NEXT:    sltu $2, $1, $4
+; MIPS32BE-NEXT:    xor $1, $1, $4
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $5
+; MIPS32BE-NEXT:    movz $2, $3, $1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 264)
   ret i1 %r
 }
@@ -1053,13 +963,12 @@ define i1 @isposnormal_double(double %x) {
 ; MIPS32-NEXT:    subu $1, $2, $1
 ; MIPS32-NEXT:    lui $2, 32736
 ; MIPS32-NEXT:    sltu $4, $6, $5
-; MIPS32-NEXT:    sltu $6, $1, $2
+; MIPS32-NEXT:    sltu $5, $1, $2
 ; MIPS32-NEXT:    xor $1, $1, $2
-; MIPS32-NEXT:    movz $6, $4, $1
+; MIPS32-NEXT:    movz $5, $4, $1
 ; MIPS32-NEXT:    xori $1, $3, 1
-; MIPS32-NEXT:    and $1, $6, $1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $5, $1
+; MIPS32-NEXT:    and $2, $5, $1
 ;
 ; MIPS32R6-LABEL: isposnormal_double:
 ; MIPS32R6:       # %bb.0:
@@ -1082,16 +991,15 @@ define i1 @isposnormal_double(double %x) {
 ; MIPS32R6-NEXT:    subu $1, $2, $1
 ; MIPS32R6-NEXT:    lui $2, 32736
 ; MIPS32R6-NEXT:    sltu $4, $6, $5
-; MIPS32R6-NEXT:    sltu $6, $1, $2
+; MIPS32R6-NEXT:    sltu $5, $1, $2
 ; MIPS32R6-NEXT:    xor $1, $1, $2
 ; MIPS32R6-NEXT:    sltiu $1, $1, 1
-; MIPS32R6-NEXT:    seleqz $2, $6, $1
+; MIPS32R6-NEXT:    seleqz $2, $5, $1
 ; MIPS32R6-NEXT:    selnez $1, $4, $1
 ; MIPS32R6-NEXT:    or $1, $1, $2
 ; MIPS32R6-NEXT:    xori $2, $3, 1
-; MIPS32R6-NEXT:    and $1, $1, $2
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $5, $1
+; MIPS32R6-NEXT:    and $2, $1, $2
 ;
 ; MIPS32BE-LABEL: isposnormal_double:
 ; MIPS32BE:       # %bb.0:
@@ -1114,13 +1022,12 @@ define i1 @isposnormal_double(double %x) {
 ; MIPS32BE-NEXT:    subu $1, $2, $1
 ; MIPS32BE-NEXT:    lui $2, 32736
 ; MIPS32BE-NEXT:    sltu $4, $6, $5
-; MIPS32BE-NEXT:    sltu $6, $1, $2
+; MIPS32BE-NEXT:    sltu $5, $1, $2
 ; MIPS32BE-NEXT:    xor $1, $1, $2
-; MIPS32BE-NEXT:    movz $6, $4, $1
+; MIPS32BE-NEXT:    movz $5, $4, $1
 ; MIPS32BE-NEXT:    xori $1, $3, 1
-; MIPS32BE-NEXT:    and $1, $6, $1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $5, $1
+; MIPS32BE-NEXT:    and $2, $5, $1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 256)
   ret i1 %r
 }
@@ -1135,20 +1042,19 @@ define i1 @issubnormal_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $4, $f13
 ; MIPS32-NEXT:    and $3, $3, $1
 ; MIPS32-NEXT:    and $2, $4, $2
-; MIPS32-NEXT:    ori $4, $zero, 0
-; MIPS32-NEXT:    ori $5, $zero, 1
-; MIPS32-NEXT:    subu $6, $3, $5
-; MIPS32-NEXT:    sltu $3, $3, $5
-; MIPS32-NEXT:    subu $2, $2, $4
-; MIPS32-NEXT:    subu $2, $2, $3
-; MIPS32-NEXT:    lui $3, 15
-; MIPS32-NEXT:    ori $3, $3, 65535
+; MIPS32-NEXT:    ori $4, $zero, 1
+; MIPS32-NEXT:    ori $5, $zero, 0
+; MIPS32-NEXT:    subu $6, $3, $4
+; MIPS32-NEXT:    sltu $3, $3, $4
+; MIPS32-NEXT:    subu $2, $2, $5
+; MIPS32-NEXT:    subu $3, $2, $3
+; MIPS32-NEXT:    lui $2, 15
+; MIPS32-NEXT:    ori $4, $2, 65535
 ; MIPS32-NEXT:    sltu $1, $6, $1
-; MIPS32-NEXT:    sltu $5, $2, $3
-; MIPS32-NEXT:    xor $2, $2, $3
-; MIPS32-NEXT:    movz $5, $1, $2
+; MIPS32-NEXT:    sltu $2, $3, $4
+; MIPS32-NEXT:    xor $3, $3, $4
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $4, $5
+; MIPS32-NEXT:    movz $2, $1, $3
 ;
 ; MIPS32R6-LABEL: issubnormal_double:
 ; MIPS32R6:       # %bb.0:
@@ -1159,23 +1065,22 @@ define i1 @issubnormal_double(double %x) {
 ; MIPS32R6-NEXT:    mfhc1 $4, $f12
 ; MIPS32R6-NEXT:    and $3, $3, $1
 ; MIPS32R6-NEXT:    and $2, $4, $2
-; MIPS32R6-NEXT:    ori $4, $zero, 0
-; MIPS32R6-NEXT:    ori $5, $zero, 1
-; MIPS32R6-NEXT:    subu $6, $3, $5
-; MIPS32R6-NEXT:    sltu $3, $3, $5
-; MIPS32R6-NEXT:    subu $2, $2, $4
+; MIPS32R6-NEXT:    ori $4, $zero, 1
+; MIPS32R6-NEXT:    ori $5, $zero, 0
+; MIPS32R6-NEXT:    subu $6, $3, $4
+; MIPS32R6-NEXT:    sltu $3, $3, $4
+; MIPS32R6-NEXT:    subu $2, $2, $5
 ; MIPS32R6-NEXT:    subu $2, $2, $3
 ; MIPS32R6-NEXT:    lui $3, 15
 ; MIPS32R6-NEXT:    ori $3, $3, 65535
 ; MIPS32R6-NEXT:    sltu $1, $6, $1
-; MIPS32R6-NEXT:    sltu $5, $2, $3
+; MIPS32R6-NEXT:    sltu $4, $2, $3
 ; MIPS32R6-NEXT:    xor $2, $2, $3
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $3, $5, $2
+; MIPS32R6-NEXT:    seleqz $3, $4, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $3
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $4, $1
+; MIPS32R6-NEXT:    or $2, $1, $3
 ;
 ; MIPS32BE-LABEL: issubnormal_double:
 ; MIPS32BE:       # %bb.0:
@@ -1186,20 +1091,19 @@ define i1 @issubnormal_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $4, $f13
 ; MIPS32BE-NEXT:    and $3, $3, $1
 ; MIPS32BE-NEXT:    and $2, $4, $2
-; MIPS32BE-NEXT:    ori $4, $zero, 0
-; MIPS32BE-NEXT:    ori $5, $zero, 1
-; MIPS32BE-NEXT:    subu $6, $3, $5
-; MIPS32BE-NEXT:    sltu $3, $3, $5
-; MIPS32BE-NEXT:    subu $2, $2, $4
-; MIPS32BE-NEXT:    subu $2, $2, $3
-; MIPS32BE-NEXT:    lui $3, 15
-; MIPS32BE-NEXT:    ori $3, $3, 65535
+; MIPS32BE-NEXT:    ori $4, $zero, 1
+; MIPS32BE-NEXT:    ori $5, $zero, 0
+; MIPS32BE-NEXT:    subu $6, $3, $4
+; MIPS32BE-NEXT:    sltu $3, $3, $4
+; MIPS32BE-NEXT:    subu $2, $2, $5
+; MIPS32BE-NEXT:    subu $3, $2, $3
+; MIPS32BE-NEXT:    lui $2, 15
+; MIPS32BE-NEXT:    ori $4, $2, 65535
 ; MIPS32BE-NEXT:    sltu $1, $6, $1
-; MIPS32BE-NEXT:    sltu $5, $2, $3
-; MIPS32BE-NEXT:    xor $2, $2, $3
-; MIPS32BE-NEXT:    movz $5, $1, $2
+; MIPS32BE-NEXT:    sltu $2, $3, $4
+; MIPS32BE-NEXT:    xor $3, $3, $4
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $4, $5
+; MIPS32BE-NEXT:    movz $2, $1, $3
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 144)
   ret i1 %r
 }
@@ -1214,13 +1118,11 @@ define i1 @iszero_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $4, $f13
 ; MIPS32-NEXT:    and $1, $3, $1
 ; MIPS32-NEXT:    and $2, $4, $2
-; MIPS32-NEXT:    ori $3, $zero, 0
 ; MIPS32-NEXT:    xori $1, $1, 0
 ; MIPS32-NEXT:    xori $2, $2, 0
 ; MIPS32-NEXT:    or $1, $1, $2
-; MIPS32-NEXT:    sltiu $1, $1, 1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $1
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: iszero_double:
 ; MIPS32R6:       # %bb.0:
@@ -1231,13 +1133,11 @@ define i1 @iszero_double(double %x) {
 ; MIPS32R6-NEXT:    mfhc1 $4, $f12
 ; MIPS32R6-NEXT:    and $1, $3, $1
 ; MIPS32R6-NEXT:    and $2, $4, $2
-; MIPS32R6-NEXT:    ori $3, $zero, 0
 ; MIPS32R6-NEXT:    xori $1, $1, 0
 ; MIPS32R6-NEXT:    xori $2, $2, 0
 ; MIPS32R6-NEXT:    or $1, $1, $2
-; MIPS32R6-NEXT:    sltiu $1, $1, 1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: iszero_double:
 ; MIPS32BE:       # %bb.0:
@@ -1248,13 +1148,11 @@ define i1 @iszero_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $4, $f13
 ; MIPS32BE-NEXT:    and $1, $3, $1
 ; MIPS32BE-NEXT:    and $2, $4, $2
-; MIPS32BE-NEXT:    ori $3, $zero, 0
 ; MIPS32BE-NEXT:    xori $1, $1, 0
 ; MIPS32BE-NEXT:    xori $2, $2, 0
 ; MIPS32BE-NEXT:    or $1, $1, $2
-; MIPS32BE-NEXT:    sltiu $1, $1, 1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $1
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 96)
   ret i1 %r
 }
@@ -1262,39 +1160,33 @@ define i1 @iszero_double(double %x) {
 define i1 @isposzero_double(double %x) {
 ; MIPS32-LABEL: isposzero_double:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    ori $1, $zero, 0
-; MIPS32-NEXT:    mfc1 $2, $f12
-; MIPS32-NEXT:    mfc1 $3, $f13
+; MIPS32-NEXT:    mfc1 $1, $f12
+; MIPS32-NEXT:    mfc1 $2, $f13
+; MIPS32-NEXT:    xori $1, $1, 0
 ; MIPS32-NEXT:    xori $2, $2, 0
-; MIPS32-NEXT:    xori $3, $3, 0
-; MIPS32-NEXT:    or $2, $2, $3
-; MIPS32-NEXT:    sltiu $2, $2, 1
+; MIPS32-NEXT:    or $1, $1, $2
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $1, $2
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: isposzero_double:
 ; MIPS32R6:       # %bb.0:
-; MIPS32R6-NEXT:    ori $1, $zero, 0
-; MIPS32R6-NEXT:    mfc1 $2, $f12
-; MIPS32R6-NEXT:    mfhc1 $3, $f12
+; MIPS32R6-NEXT:    mfc1 $1, $f12
+; MIPS32R6-NEXT:    mfhc1 $2, $f12
+; MIPS32R6-NEXT:    xori $1, $1, 0
 ; MIPS32R6-NEXT:    xori $2, $2, 0
-; MIPS32R6-NEXT:    xori $3, $3, 0
-; MIPS32R6-NEXT:    or $2, $2, $3
-; MIPS32R6-NEXT:    sltiu $2, $2, 1
+; MIPS32R6-NEXT:    or $1, $1, $2
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $1, $2
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: isposzero_double:
 ; MIPS32BE:       # %bb.0:
-; MIPS32BE-NEXT:    ori $1, $zero, 0
-; MIPS32BE-NEXT:    mfc1 $2, $f12
-; MIPS32BE-NEXT:    mfc1 $3, $f13
+; MIPS32BE-NEXT:    mfc1 $1, $f12
+; MIPS32BE-NEXT:    mfc1 $2, $f13
+; MIPS32BE-NEXT:    xori $1, $1, 0
 ; MIPS32BE-NEXT:    xori $2, $2, 0
-; MIPS32BE-NEXT:    xori $3, $3, 0
-; MIPS32BE-NEXT:    or $2, $2, $3
-; MIPS32BE-NEXT:    sltiu $2, $2, 1
+; MIPS32BE-NEXT:    or $1, $1, $2
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $1, $2
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 64)
   ret i1 %r
 }
@@ -1303,41 +1195,35 @@ define i1 @isnegzero_double(double %x) {
 ; MIPS32-LABEL: isnegzero_double:
 ; MIPS32:       # %bb.0:
 ; MIPS32-NEXT:    lui $1, 32768
-; MIPS32-NEXT:    ori $2, $zero, 0
-; MIPS32-NEXT:    mfc1 $3, $f12
-; MIPS32-NEXT:    mfc1 $4, $f13
-; MIPS32-NEXT:    xori $3, $3, 0
-; MIPS32-NEXT:    xor $1, $4, $1
-; MIPS32-NEXT:    or $1, $3, $1
-; MIPS32-NEXT:    sltiu $1, $1, 1
+; MIPS32-NEXT:    mfc1 $2, $f12
+; MIPS32-NEXT:    mfc1 $3, $f13
+; MIPS32-NEXT:    xori $2, $2, 0
+; MIPS32-NEXT:    xor $1, $3, $1
+; MIPS32-NEXT:    or $1, $2, $1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $2, $1
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: isnegzero_double:
 ; MIPS32R6:       # %bb.0:
 ; MIPS32R6-NEXT:    lui $1, 32768
-; MIPS32R6-NEXT:    ori $2, $zero, 0
-; MIPS32R6-NEXT:    mfc1 $3, $f12
-; MIPS32R6-NEXT:    mfhc1 $4, $f12
-; MIPS32R6-NEXT:    xori $3, $3, 0
-; MIPS32R6-NEXT:    xor $1, $4, $1
-; MIPS32R6-NEXT:    or $1, $3, $1
-; MIPS32R6-NEXT:    sltiu $1, $1, 1
+; MIPS32R6-NEXT:    mfc1 $2, $f12
+; MIPS32R6-NEXT:    mfhc1 $3, $f12
+; MIPS32R6-NEXT:    xori $2, $2, 0
+; MIPS32R6-NEXT:    xor $1, $3, $1
+; MIPS32R6-NEXT:    or $1, $2, $1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $2, $1
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: isnegzero_double:
 ; MIPS32BE:       # %bb.0:
 ; MIPS32BE-NEXT:    lui $1, 32768
-; MIPS32BE-NEXT:    ori $2, $zero, 0
-; MIPS32BE-NEXT:    mfc1 $3, $f12
-; MIPS32BE-NEXT:    mfc1 $4, $f13
-; MIPS32BE-NEXT:    xori $3, $3, 0
-; MIPS32BE-NEXT:    xor $1, $4, $1
-; MIPS32BE-NEXT:    or $1, $3, $1
-; MIPS32BE-NEXT:    sltiu $1, $1, 1
+; MIPS32BE-NEXT:    mfc1 $2, $f12
+; MIPS32BE-NEXT:    mfc1 $3, $f13
+; MIPS32BE-NEXT:    xori $2, $2, 0
+; MIPS32BE-NEXT:    xor $1, $3, $1
+; MIPS32BE-NEXT:    or $1, $2, $1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $2, $1
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 32)
   ret i1 %r
 }
@@ -1346,47 +1232,41 @@ define i1 @iszero_or_subnormal_double(double %x) {
 ; MIPS32-LABEL: iszero_or_subnormal_double:
 ; MIPS32:       # %bb.0:
 ; MIPS32-NEXT:    lui $1, 32752
-; MIPS32-NEXT:    ori $2, $zero, 0
-; MIPS32-NEXT:    mfc1 $3, $f12
-; MIPS32-NEXT:    mfc1 $4, $f13
-; MIPS32-NEXT:    andi $3, $3, 0
-; MIPS32-NEXT:    and $1, $4, $1
-; MIPS32-NEXT:    xori $3, $3, 0
+; MIPS32-NEXT:    mfc1 $2, $f12
+; MIPS32-NEXT:    mfc1 $3, $f13
+; MIPS32-NEXT:    andi $2, $2, 0
+; MIPS32-NEXT:    and $1, $3, $1
+; MIPS32-NEXT:    xori $2, $2, 0
 ; MIPS32-NEXT:    xori $1, $1, 0
-; MIPS32-NEXT:    or $1, $3, $1
-; MIPS32-NEXT:    sltiu $1, $1, 1
+; MIPS32-NEXT:    or $1, $2, $1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $2, $1
+; MIPS32-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32R6-LABEL: iszero_or_subnormal_double:
 ; MIPS32R6:       # %bb.0:
 ; MIPS32R6-NEXT:    lui $1, 32752
-; MIPS32R6-NEXT:    ori $2, $zero, 0
-; MIPS32R6-NEXT:    mfc1 $3, $f12
-; MIPS32R6-NEXT:    mfhc1 $4, $f12
-; MIPS32R6-NEXT:    andi $3, $3, 0
-; MIPS32R6-NEXT:    and $1, $4, $1
-; MIPS32R6-NEXT:    xori $3, $3, 0
+; MIPS32R6-NEXT:    mfc1 $2, $f12
+; MIPS32R6-NEXT:    mfhc1 $3, $f12
+; MIPS32R6-NEXT:    andi $2, $2, 0
+; MIPS32R6-NEXT:    and $1, $3, $1
+; MIPS32R6-NEXT:    xori $2, $2, 0
 ; MIPS32R6-NEXT:    xori $1, $1, 0
-; MIPS32R6-NEXT:    or $1, $3, $1
-; MIPS32R6-NEXT:    sltiu $1, $1, 1
+; MIPS32R6-NEXT:    or $1, $2, $1
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $2, $1
+; MIPS32R6-NEXT:    sltiu $2, $1, 1
 ;
 ; MIPS32BE-LABEL: iszero_or_subnormal_double:
 ; MIPS32BE:       # %bb.0:
 ; MIPS32BE-NEXT:    lui $1, 32752
-; MIPS32BE-NEXT:    ori $2, $zero, 0
-; MIPS32BE-NEXT:    mfc1 $3, $f12
-; MIPS32BE-NEXT:    mfc1 $4, $f13
-; MIPS32BE-NEXT:    andi $3, $3, 0
-; MIPS32BE-NEXT:    and $1, $4, $1
-; MIPS32BE-NEXT:    xori $3, $3, 0
+; MIPS32BE-NEXT:    mfc1 $2, $f12
+; MIPS32BE-NEXT:    mfc1 $3, $f13
+; MIPS32BE-NEXT:    andi $2, $2, 0
+; MIPS32BE-NEXT:    and $1, $3, $1
+; MIPS32BE-NEXT:    xori $2, $2, 0
 ; MIPS32BE-NEXT:    xori $1, $1, 0
-; MIPS32BE-NEXT:    or $1, $3, $1
-; MIPS32BE-NEXT:    sltiu $1, $1, 1
+; MIPS32BE-NEXT:    or $1, $2, $1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $2, $1
+; MIPS32BE-NEXT:    sltiu $2, $1, 1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 240)
   ret i1 %r
 }
@@ -1402,13 +1282,12 @@ define i1 @isfinite_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $5, $f12
 ; MIPS32-NEXT:    mfc1 $6, $f13
 ; MIPS32-NEXT:    and $1, $5, $1
-; MIPS32-NEXT:    and $2, $6, $2
+; MIPS32-NEXT:    and $5, $6, $2
 ; MIPS32-NEXT:    sltu $1, $1, $3
-; MIPS32-NEXT:    sltu $5, $2, $4
-; MIPS32-NEXT:    xor $2, $2, $4
-; MIPS32-NEXT:    movz $5, $1, $2
+; MIPS32-NEXT:    sltu $2, $5, $4
+; MIPS32-NEXT:    xor $3, $5, $4
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $5
+; MIPS32-NEXT:    movz $2, $1, $3
 ;
 ; MIPS32R6-LABEL: isfinite_double:
 ; MIPS32R6:       # %bb.0:
@@ -1422,14 +1301,13 @@ define i1 @isfinite_double(double %x) {
 ; MIPS32R6-NEXT:    and $1, $5, $1
 ; MIPS32R6-NEXT:    and $2, $6, $2
 ; MIPS32R6-NEXT:    sltu $1, $1, $3
-; MIPS32R6-NEXT:    sltu $5, $2, $4
+; MIPS32R6-NEXT:    sltu $3, $2, $4
 ; MIPS32R6-NEXT:    xor $2, $2, $4
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $4, $5, $2
+; MIPS32R6-NEXT:    seleqz $3, $3, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $4
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    or $2, $1, $3
 ;
 ; MIPS32BE-LABEL: isfinite_double:
 ; MIPS32BE:       # %bb.0:
@@ -1441,13 +1319,12 @@ define i1 @isfinite_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $5, $f12
 ; MIPS32BE-NEXT:    mfc1 $6, $f13
 ; MIPS32BE-NEXT:    and $1, $5, $1
-; MIPS32BE-NEXT:    and $2, $6, $2
+; MIPS32BE-NEXT:    and $5, $6, $2
 ; MIPS32BE-NEXT:    sltu $1, $1, $3
-; MIPS32BE-NEXT:    sltu $5, $2, $4
-; MIPS32BE-NEXT:    xor $2, $2, $4
-; MIPS32BE-NEXT:    movz $5, $1, $2
+; MIPS32BE-NEXT:    sltu $2, $5, $4
+; MIPS32BE-NEXT:    xor $3, $5, $4
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $5
+; MIPS32BE-NEXT:    movz $2, $1, $3
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 504)
   ret i1 %r
 }
@@ -1464,16 +1341,15 @@ define i1 @isnot_nan_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $6, $f13
 ; MIPS32-NEXT:    and $1, $5, $1
 ; MIPS32-NEXT:    and $2, $6, $2
-; MIPS32-NEXT:    sltu $5, $1, $3
-; MIPS32-NEXT:    sltu $6, $2, $4
+; MIPS32-NEXT:    sltu $3, $1, $3
+; MIPS32-NEXT:    sltu $5, $2, $4
 ; MIPS32-NEXT:    xor $2, $2, $4
-; MIPS32-NEXT:    movz $6, $5, $2
-; MIPS32-NEXT:    or $3, $3, $6
+; MIPS32-NEXT:    movz $5, $3, $2
 ; MIPS32-NEXT:    xori $1, $1, 0
 ; MIPS32-NEXT:    or $1, $1, $2
 ; MIPS32-NEXT:    sltiu $1, $1, 1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $1
+; MIPS32-NEXT:    or $2, $5, $1
 ;
 ; MIPS32R6-LABEL: isnot_nan_double:
 ; MIPS32R6:       # %bb.0:
@@ -1486,14 +1362,13 @@ define i1 @isnot_nan_double(double %x) {
 ; MIPS32R6-NEXT:    mfhc1 $6, $f12
 ; MIPS32R6-NEXT:    and $1, $5, $1
 ; MIPS32R6-NEXT:    and $2, $6, $2
-; MIPS32R6-NEXT:    sltu $5, $1, $3
-; MIPS32R6-NEXT:    sltu $6, $2, $4
+; MIPS32R6-NEXT:    sltu $3, $1, $3
+; MIPS32R6-NEXT:    sltu $5, $2, $4
 ; MIPS32R6-NEXT:    xor $2, $2, $4
 ; MIPS32R6-NEXT:    sltiu $4, $2, 1
-; MIPS32R6-NEXT:    seleqz $6, $6, $4
-; MIPS32R6-NEXT:    selnez $4, $5, $4
-; MIPS32R6-NEXT:    or $4, $4, $6
-; MIPS32R6-NEXT:    or $3, $3, $4
+; MIPS32R6-NEXT:    seleqz $5, $5, $4
+; MIPS32R6-NEXT:    selnez $3, $3, $4
+; MIPS32R6-NEXT:    or $3, $3, $5
 ; MIPS32R6-NEXT:    xori $1, $1, 0
 ; MIPS32R6-NEXT:    or $1, $1, $2
 ; MIPS32R6-NEXT:    sltiu $1, $1, 1
@@ -1511,16 +1386,15 @@ define i1 @isnot_nan_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $6, $f13
 ; MIPS32BE-NEXT:    and $1, $5, $1
 ; MIPS32BE-NEXT:    and $2, $6, $2
-; MIPS32BE-NEXT:    sltu $5, $1, $3
-; MIPS32BE-NEXT:    sltu $6, $2, $4
+; MIPS32BE-NEXT:    sltu $3, $1, $3
+; MIPS32BE-NEXT:    sltu $5, $2, $4
 ; MIPS32BE-NEXT:    xor $2, $2, $4
-; MIPS32BE-NEXT:    movz $6, $5, $2
-; MIPS32BE-NEXT:    or $3, $3, $6
+; MIPS32BE-NEXT:    movz $5, $3, $2
 ; MIPS32BE-NEXT:    xori $1, $1, 0
 ; MIPS32BE-NEXT:    or $1, $1, $2
 ; MIPS32BE-NEXT:    sltiu $1, $1, 1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $1
+; MIPS32BE-NEXT:    or $2, $5, $1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 1020)
   ret i1 %r
 }
@@ -1541,7 +1415,6 @@ define i1 @isnan_or_inf_double(double %x) {
 ; MIPS32-NEXT:    xor $6, $2, $4
 ; MIPS32-NEXT:    or $5, $5, $6
 ; MIPS32-NEXT:    sltiu $5, $5, 1
-; MIPS32-NEXT:    or $5, $3, $5
 ; MIPS32-NEXT:    sltu $1, $3, $1
 ; MIPS32-NEXT:    sltu $2, $4, $2
 ; MIPS32-NEXT:    movz $2, $1, $6
@@ -1563,7 +1436,6 @@ define i1 @isnan_or_inf_double(double %x) {
 ; MIPS32R6-NEXT:    xor $6, $2, $4
 ; MIPS32R6-NEXT:    or $5, $5, $6
 ; MIPS32R6-NEXT:    sltiu $5, $5, 1
-; MIPS32R6-NEXT:    or $5, $3, $5
 ; MIPS32R6-NEXT:    sltu $1, $3, $1
 ; MIPS32R6-NEXT:    sltu $2, $4, $2
 ; MIPS32R6-NEXT:    sltiu $3, $6, 1
@@ -1588,7 +1460,6 @@ define i1 @isnan_or_inf_double(double %x) {
 ; MIPS32BE-NEXT:    xor $6, $2, $4
 ; MIPS32BE-NEXT:    or $5, $5, $6
 ; MIPS32BE-NEXT:    sltiu $5, $5, 1
-; MIPS32BE-NEXT:    or $5, $3, $5
 ; MIPS32BE-NEXT:    sltu $1, $3, $1
 ; MIPS32BE-NEXT:    sltu $2, $4, $2
 ; MIPS32BE-NEXT:    movz $2, $1, $6
@@ -1605,16 +1476,15 @@ define i1 @ispositive_double(double %x) {
 ; MIPS32-NEXT:    lui $2, 32752
 ; MIPS32-NEXT:    mfc1 $3, $f12
 ; MIPS32-NEXT:    mfc1 $4, $f13
-; MIPS32-NEXT:    sltu $5, $3, $1
-; MIPS32-NEXT:    sltu $6, $4, $2
+; MIPS32-NEXT:    sltu $1, $3, $1
+; MIPS32-NEXT:    sltu $5, $4, $2
 ; MIPS32-NEXT:    xor $2, $4, $2
-; MIPS32-NEXT:    movz $6, $5, $2
-; MIPS32-NEXT:    or $1, $1, $6
-; MIPS32-NEXT:    xori $3, $3, 0
-; MIPS32-NEXT:    or $2, $3, $2
-; MIPS32-NEXT:    sltiu $2, $2, 1
+; MIPS32-NEXT:    movz $5, $1, $2
+; MIPS32-NEXT:    xori $1, $3, 0
+; MIPS32-NEXT:    or $1, $1, $2
+; MIPS32-NEXT:    sltiu $1, $1, 1
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $1, $2
+; MIPS32-NEXT:    or $2, $5, $1
 ;
 ; MIPS32R6-LABEL: ispositive_double:
 ; MIPS32R6:       # %bb.0:
@@ -1622,14 +1492,13 @@ define i1 @ispositive_double(double %x) {
 ; MIPS32R6-NEXT:    lui $2, 32752
 ; MIPS32R6-NEXT:    mfc1 $3, $f12
 ; MIPS32R6-NEXT:    mfhc1 $4, $f12
-; MIPS32R6-NEXT:    sltu $5, $3, $1
-; MIPS32R6-NEXT:    sltu $6, $4, $2
+; MIPS32R6-NEXT:    sltu $1, $3, $1
+; MIPS32R6-NEXT:    sltu $5, $4, $2
 ; MIPS32R6-NEXT:    xor $2, $4, $2
 ; MIPS32R6-NEXT:    sltiu $4, $2, 1
-; MIPS32R6-NEXT:    seleqz $6, $6, $4
-; MIPS32R6-NEXT:    selnez $4, $5, $4
-; MIPS32R6-NEXT:    or $4, $4, $6
-; MIPS32R6-NEXT:    or $1, $1, $4
+; MIPS32R6-NEXT:    seleqz $5, $5, $4
+; MIPS32R6-NEXT:    selnez $1, $1, $4
+; MIPS32R6-NEXT:    or $1, $1, $5
 ; MIPS32R6-NEXT:    xori $3, $3, 0
 ; MIPS32R6-NEXT:    or $2, $3, $2
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
@@ -1642,16 +1511,15 @@ define i1 @ispositive_double(double %x) {
 ; MIPS32BE-NEXT:    lui $2, 32752
 ; MIPS32BE-NEXT:    mfc1 $3, $f12
 ; MIPS32BE-NEXT:    mfc1 $4, $f13
-; MIPS32BE-NEXT:    sltu $5, $3, $1
-; MIPS32BE-NEXT:    sltu $6, $4, $2
+; MIPS32BE-NEXT:    sltu $1, $3, $1
+; MIPS32BE-NEXT:    sltu $5, $4, $2
 ; MIPS32BE-NEXT:    xor $2, $4, $2
-; MIPS32BE-NEXT:    movz $6, $5, $2
-; MIPS32BE-NEXT:    or $1, $1, $6
-; MIPS32BE-NEXT:    xori $3, $3, 0
-; MIPS32BE-NEXT:    or $2, $3, $2
-; MIPS32BE-NEXT:    sltiu $2, $2, 1
+; MIPS32BE-NEXT:    movz $5, $1, $2
+; MIPS32BE-NEXT:    xori $1, $3, 0
+; MIPS32BE-NEXT:    or $1, $1, $2
+; MIPS32BE-NEXT:    sltiu $1, $1, 1
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $1, $2
+; MIPS32BE-NEXT:    or $2, $5, $1
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 960)
   ret i1 %r
 }
@@ -1673,11 +1541,10 @@ define i1 @isnegative_double(double %x) {
 ; MIPS32-NEXT:    or $7, $7, $8
 ; MIPS32-NEXT:    sltu $7, $zero, $7
 ; MIPS32-NEXT:    sltu $1, $1, $3
-; MIPS32-NEXT:    sltu $8, $2, $4
+; MIPS32-NEXT:    sltu $3, $2, $4
 ; MIPS32-NEXT:    xor $2, $2, $4
-; MIPS32-NEXT:    movz $8, $1, $2
-; MIPS32-NEXT:    and $1, $8, $7
-; MIPS32-NEXT:    or $1, $3, $1
+; MIPS32-NEXT:    movz $3, $1, $2
+; MIPS32-NEXT:    and $1, $3, $7
 ; MIPS32-NEXT:    lui $2, 65520
 ; MIPS32-NEXT:    xori $3, $5, 0
 ; MIPS32-NEXT:    xor $2, $6, $2
@@ -1702,14 +1569,13 @@ define i1 @isnegative_double(double %x) {
 ; MIPS32R6-NEXT:    or $7, $7, $8
 ; MIPS32R6-NEXT:    sltu $7, $zero, $7
 ; MIPS32R6-NEXT:    sltu $1, $1, $3
-; MIPS32R6-NEXT:    sltu $8, $2, $4
+; MIPS32R6-NEXT:    sltu $3, $2, $4
 ; MIPS32R6-NEXT:    xor $2, $2, $4
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $4, $8, $2
+; MIPS32R6-NEXT:    seleqz $3, $3, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $4
+; MIPS32R6-NEXT:    or $1, $1, $3
 ; MIPS32R6-NEXT:    and $1, $1, $7
-; MIPS32R6-NEXT:    or $1, $3, $1
 ; MIPS32R6-NEXT:    lui $2, 65520
 ; MIPS32R6-NEXT:    xori $3, $5, 0
 ; MIPS32R6-NEXT:    xor $2, $6, $2
@@ -1734,11 +1600,10 @@ define i1 @isnegative_double(double %x) {
 ; MIPS32BE-NEXT:    or $7, $7, $8
 ; MIPS32BE-NEXT:    sltu $7, $zero, $7
 ; MIPS32BE-NEXT:    sltu $1, $1, $3
-; MIPS32BE-NEXT:    sltu $8, $2, $4
+; MIPS32BE-NEXT:    sltu $3, $2, $4
 ; MIPS32BE-NEXT:    xor $2, $2, $4
-; MIPS32BE-NEXT:    movz $8, $1, $2
-; MIPS32BE-NEXT:    and $1, $8, $7
-; MIPS32BE-NEXT:    or $1, $3, $1
+; MIPS32BE-NEXT:    movz $3, $1, $2
+; MIPS32BE-NEXT:    and $1, $3, $7
 ; MIPS32BE-NEXT:    lui $2, 65520
 ; MIPS32BE-NEXT:    xori $3, $5, 0
 ; MIPS32BE-NEXT:    xor $2, $6, $2
@@ -1784,7 +1649,6 @@ define i1 @isnot_qnan_double(double %x) {
 ; MIPS32-NEXT:    sltu $6, $2, $4
 ; MIPS32-NEXT:    xor $7, $2, $4
 ; MIPS32-NEXT:    movz $6, $5, $7
-; MIPS32-NEXT:    or $6, $3, $6
 ; MIPS32-NEXT:    xori $8, $1, 0
 ; MIPS32-NEXT:    or $8, $8, $7
 ; MIPS32-NEXT:    sltiu $8, $8, 1
@@ -1818,7 +1682,6 @@ define i1 @isnot_qnan_double(double %x) {
 ; MIPS32R6-NEXT:    seleqz $6, $6, $8
 ; MIPS32R6-NEXT:    selnez $9, $5, $8
 ; MIPS32R6-NEXT:    or $6, $9, $6
-; MIPS32R6-NEXT:    or $6, $3, $6
 ; MIPS32R6-NEXT:    xori $9, $1, 0
 ; MIPS32R6-NEXT:    or $7, $9, $7
 ; MIPS32R6-NEXT:    sltiu $7, $7, 1
@@ -1854,7 +1717,6 @@ define i1 @isnot_qnan_double(double %x) {
 ; MIPS32BE-NEXT:    sltu $6, $2, $4
 ; MIPS32BE-NEXT:    xor $7, $2, $4
 ; MIPS32BE-NEXT:    movz $6, $5, $7
-; MIPS32BE-NEXT:    or $6, $3, $6
 ; MIPS32BE-NEXT:    xori $8, $1, 0
 ; MIPS32BE-NEXT:    or $8, $8, $7
 ; MIPS32BE-NEXT:    sltiu $8, $8, 1
@@ -1885,21 +1747,20 @@ define i1 @isnot_snan_double(double %x) {
 ; MIPS32-NEXT:    mfc1 $6, $f13
 ; MIPS32-NEXT:    and $1, $5, $1
 ; MIPS32-NEXT:    and $2, $6, $2
-; MIPS32-NEXT:    sltu $5, $1, $3
-; MIPS32-NEXT:    sltu $6, $2, $4
+; MIPS32-NEXT:    sltu $3, $1, $3
+; MIPS32-NEXT:    sltu $5, $2, $4
 ; MIPS32-NEXT:    xor $4, $2, $4
-; MIPS32-NEXT:    movz $6, $5, $4
-; MIPS32-NEXT:    or $3, $3, $6
+; MIPS32-NEXT:    movz $5, $3, $4
 ; MIPS32-NEXT:    xori $1, $1, 0
 ; MIPS32-NEXT:    or $1, $1, $4
 ; MIPS32-NEXT:    sltiu $1, $1, 1
-; MIPS32-NEXT:    or $1, $3, $1
-; MIPS32-NEXT:    lui $3, 32760
-; MIPS32-NEXT:    xori $4, $5, 1
-; MIPS32-NEXT:    sltu $5, $2, $3
+; MIPS32-NEXT:    or $1, $5, $1
+; MIPS32-NEXT:    lui $4, 32760
+; MIPS32-NEXT:    xori $3, $3, 1
+; MIPS32-NEXT:    sltu $5, $2, $4
 ; MIPS32-NEXT:    xori $5, $5, 1
-; MIPS32-NEXT:    xor $2, $2, $3
-; MIPS32-NEXT:    movz $5, $4, $2
+; MIPS32-NEXT:    xor $2, $2, $4
+; MIPS32-NEXT:    movz $5, $3, $2
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    or $2, $1, $5
 ;
@@ -1914,27 +1775,26 @@ define i1 @isnot_snan_double(double %x) {
 ; MIPS32R6-NEXT:    mfhc1 $6, $f12
 ; MIPS32R6-NEXT:    and $1, $5, $1
 ; MIPS32R6-NEXT:    and $2, $6, $2
-; MIPS32R6-NEXT:    sltu $5, $1, $3
-; MIPS32R6-NEXT:    sltu $6, $2, $4
+; MIPS32R6-NEXT:    sltu $3, $1, $3
+; MIPS32R6-NEXT:    sltu $5, $2, $4
 ; MIPS32R6-NEXT:    xor $4, $2, $4
-; MIPS32R6-NEXT:    sltiu $7, $4, 1
-; MIPS32R6-NEXT:    seleqz $6, $6, $7
-; MIPS32R6-NEXT:    selnez $7, $5, $7
-; MIPS32R6-NEXT:    or $6, $7, $6
-; MIPS32R6-NEXT:    or $3, $3, $6
+; MIPS32R6-NEXT:    sltiu $6, $4, 1
+; MIPS32R6-NEXT:    seleqz $5, $5, $6
+; MIPS32R6-NEXT:    selnez $6, $3, $6
+; MIPS32R6-NEXT:    or $5, $6, $5
 ; MIPS32R6-NEXT:    xori $1, $1, 0
 ; MIPS32R6-NEXT:    or $1, $1, $4
 ; MIPS32R6-NEXT:    sltiu $1, $1, 1
-; MIPS32R6-NEXT:    or $1, $3, $1
-; MIPS32R6-NEXT:    lui $3, 32760
-; MIPS32R6-NEXT:    xori $4, $5, 1
-; MIPS32R6-NEXT:    sltu $5, $2, $3
+; MIPS32R6-NEXT:    or $1, $5, $1
+; MIPS32R6-NEXT:    lui $4, 32760
+; MIPS32R6-NEXT:    xori $3, $3, 1
+; MIPS32R6-NEXT:    sltu $5, $2, $4
 ; MIPS32R6-NEXT:    xori $5, $5, 1
-; MIPS32R6-NEXT:    xor $2, $2, $3
+; MIPS32R6-NEXT:    xor $2, $2, $4
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $3, $5, $2
-; MIPS32R6-NEXT:    selnez $2, $4, $2
-; MIPS32R6-NEXT:    or $2, $2, $3
+; MIPS32R6-NEXT:    seleqz $4, $5, $2
+; MIPS32R6-NEXT:    selnez $2, $3, $2
+; MIPS32R6-NEXT:    or $2, $2, $4
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    or $2, $1, $2
 ;
@@ -1949,21 +1809,20 @@ define i1 @isnot_snan_double(double %x) {
 ; MIPS32BE-NEXT:    mfc1 $6, $f13
 ; MIPS32BE-NEXT:    and $1, $5, $1
 ; MIPS32BE-NEXT:    and $2, $6, $2
-; MIPS32BE-NEXT:    sltu $5, $1, $3
-; MIPS32BE-NEXT:    sltu $6, $2, $4
+; MIPS32BE-NEXT:    sltu $3, $1, $3
+; MIPS32BE-NEXT:    sltu $5, $2, $4
 ; MIPS32BE-NEXT:    xor $4, $2, $4
-; MIPS32BE-NEXT:    movz $6, $5, $4
-; MIPS32BE-NEXT:    or $3, $3, $6
+; MIPS32BE-NEXT:    movz $5, $3, $4
 ; MIPS32BE-NEXT:    xori $1, $1, 0
 ; MIPS32BE-NEXT:    or $1, $1, $4
 ; MIPS32BE-NEXT:    sltiu $1, $1, 1
-; MIPS32BE-NEXT:    or $1, $3, $1
-; MIPS32BE-NEXT:    lui $3, 32760
-; MIPS32BE-NEXT:    xori $4, $5, 1
-; MIPS32BE-NEXT:    sltu $5, $2, $3
+; MIPS32BE-NEXT:    or $1, $5, $1
+; MIPS32BE-NEXT:    lui $4, 32760
+; MIPS32BE-NEXT:    xori $3, $3, 1
+; MIPS32BE-NEXT:    sltu $5, $2, $4
 ; MIPS32BE-NEXT:    xori $5, $5, 1
-; MIPS32BE-NEXT:    xor $2, $2, $3
-; MIPS32BE-NEXT:    movz $5, $4, $2
+; MIPS32BE-NEXT:    xor $2, $2, $4
+; MIPS32BE-NEXT:    movz $5, $3, $2
 ; MIPS32BE-NEXT:    jr $ra
 ; MIPS32BE-NEXT:    or $2, $1, $5
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 1022)
@@ -1986,7 +1845,6 @@ define i1 @isnan_or_zero_double(double %x) {
 ; MIPS32-NEXT:    xori $6, $2, 0
 ; MIPS32-NEXT:    or $5, $5, $6
 ; MIPS32-NEXT:    sltiu $5, $5, 1
-; MIPS32-NEXT:    or $5, $3, $5
 ; MIPS32-NEXT:    sltu $1, $3, $1
 ; MIPS32-NEXT:    sltu $3, $4, $2
 ; MIPS32-NEXT:    xor $2, $2, $4
@@ -2009,7 +1867,6 @@ define i1 @isnan_or_zero_double(double %x) {
 ; MIPS32R6-NEXT:    xori $6, $2, 0
 ; MIPS32R6-NEXT:    or $5, $5, $6
 ; MIPS32R6-NEXT:    sltiu $5, $5, 1
-; MIPS32R6-NEXT:    or $5, $3, $5
 ; MIPS32R6-NEXT:    sltu $1, $3, $1
 ; MIPS32R6-NEXT:    sltu $3, $4, $2
 ; MIPS32R6-NEXT:    xor $2, $2, $4
@@ -2035,7 +1892,6 @@ define i1 @isnan_or_zero_double(double %x) {
 ; MIPS32BE-NEXT:    xori $6, $2, 0
 ; MIPS32BE-NEXT:    or $5, $5, $6
 ; MIPS32BE-NEXT:    sltiu $5, $5, 1
-; MIPS32BE-NEXT:    or $5, $3, $5
 ; MIPS32BE-NEXT:    sltu $1, $3, $1
 ; MIPS32BE-NEXT:    sltu $3, $4, $2
 ; MIPS32BE-NEXT:    xor $2, $2, $4
@@ -2062,7 +1918,6 @@ define i1 @issnan_or_inf_double(double %x) {
 ; MIPS32-NEXT:    xor $6, $2, $4
 ; MIPS32-NEXT:    or $5, $5, $6
 ; MIPS32-NEXT:    sltiu $5, $5, 1
-; MIPS32-NEXT:    or $5, $3, $5
 ; MIPS32-NEXT:    lui $7, 32760
 ; MIPS32-NEXT:    sltu $8, $3, $1
 ; MIPS32-NEXT:    sltu $4, $4, $2
@@ -2090,7 +1945,6 @@ define i1 @issnan_or_inf_double(double %x) {
 ; MIPS32R6-NEXT:    xor $6, $2, $4
 ; MIPS32R6-NEXT:    or $5, $5, $6
 ; MIPS32R6-NEXT:    sltiu $5, $5, 1
-; MIPS32R6-NEXT:    or $5, $3, $5
 ; MIPS32R6-NEXT:    lui $7, 32760
 ; MIPS32R6-NEXT:    sltu $8, $3, $1
 ; MIPS32R6-NEXT:    sltu $4, $4, $2
@@ -2124,7 +1978,6 @@ define i1 @issnan_or_inf_double(double %x) {
 ; MIPS32BE-NEXT:    xor $6, $2, $4
 ; MIPS32BE-NEXT:    or $5, $5, $6
 ; MIPS32BE-NEXT:    sltiu $5, $5, 1
-; MIPS32BE-NEXT:    or $5, $3, $5
 ; MIPS32BE-NEXT:    lui $7, 32760
 ; MIPS32BE-NEXT:    sltu $8, $3, $1
 ; MIPS32BE-NEXT:    sltu $4, $4, $2
@@ -2157,11 +2010,10 @@ define i1 @isqnan_or_negative_double(double %x) {
 ; MIPS32-NEXT:    or $7, $7, $8
 ; MIPS32-NEXT:    sltu $7, $zero, $7
 ; MIPS32-NEXT:    sltu $1, $1, $3
-; MIPS32-NEXT:    sltu $8, $2, $4
+; MIPS32-NEXT:    sltu $3, $2, $4
 ; MIPS32-NEXT:    xor $4, $2, $4
-; MIPS32-NEXT:    movz $8, $1, $4
-; MIPS32-NEXT:    and $4, $8, $7
-; MIPS32-NEXT:    or $3, $3, $4
+; MIPS32-NEXT:    movz $3, $1, $4
+; MIPS32-NEXT:    and $3, $3, $7
 ; MIPS32-NEXT:    lui $4, 65520
 ; MIPS32-NEXT:    xori $5, $5, 0
 ; MIPS32-NEXT:    xor $4, $6, $4
@@ -2193,14 +2045,13 @@ define i1 @isqnan_or_negative_double(double %x) {
 ; MIPS32R6-NEXT:    or $7, $7, $8
 ; MIPS32R6-NEXT:    sltu $7, $zero, $7
 ; MIPS32R6-NEXT:    sltu $1, $1, $3
-; MIPS32R6-NEXT:    sltu $8, $2, $4
+; MIPS32R6-NEXT:    sltu $3, $2, $4
 ; MIPS32R6-NEXT:    xor $4, $2, $4
 ; MIPS32R6-NEXT:    sltiu $4, $4, 1
-; MIPS32R6-NEXT:    seleqz $8, $8, $4
+; MIPS32R6-NEXT:    seleqz $3, $3, $4
 ; MIPS32R6-NEXT:    selnez $4, $1, $4
-; MIPS32R6-NEXT:    or $4, $4, $8
-; MIPS32R6-NEXT:    and $4, $4, $7
-; MIPS32R6-NEXT:    or $3, $3, $4
+; MIPS32R6-NEXT:    or $3, $4, $3
+; MIPS32R6-NEXT:    and $3, $3, $7
 ; MIPS32R6-NEXT:    lui $4, 65520
 ; MIPS32R6-NEXT:    xori $5, $5, 0
 ; MIPS32R6-NEXT:    xor $4, $6, $4
@@ -2235,11 +2086,10 @@ define i1 @isqnan_or_negative_double(double %x) {
 ; MIPS32BE-NEXT:    or $7, $7, $8
 ; MIPS32BE-NEXT:    sltu $7, $zero, $7
 ; MIPS32BE-NEXT:    sltu $1, $1, $3
-; MIPS32BE-NEXT:    sltu $8, $2, $4
+; MIPS32BE-NEXT:    sltu $3, $2, $4
 ; MIPS32BE-NEXT:    xor $4, $2, $4
-; MIPS32BE-NEXT:    movz $8, $1, $4
-; MIPS32BE-NEXT:    and $4, $8, $7
-; MIPS32BE-NEXT:    or $3, $3, $4
+; MIPS32BE-NEXT:    movz $3, $1, $4
+; MIPS32BE-NEXT:    and $3, $3, $7
 ; MIPS32BE-NEXT:    lui $4, 65520
 ; MIPS32BE-NEXT:    xori $5, $5, 0
 ; MIPS32BE-NEXT:    xor $4, $6, $4
@@ -2281,15 +2131,14 @@ define i1 @isnot_zero_double(double %x) {
 ; MIPS32-NEXT:    sltu $7, $6, $8
 ; MIPS32-NEXT:    xor $6, $6, $8
 ; MIPS32-NEXT:    movz $7, $1, $6
-; MIPS32-NEXT:    or $1, $3, $7
-; MIPS32-NEXT:    xori $6, $5, 0
-; MIPS32-NEXT:    xor $7, $2, $4
-; MIPS32-NEXT:    or $6, $6, $7
-; MIPS32-NEXT:    sltiu $6, $6, 1
+; MIPS32-NEXT:    xori $1, $5, 0
+; MIPS32-NEXT:    xor $6, $2, $4
 ; MIPS32-NEXT:    or $1, $1, $6
-; MIPS32-NEXT:    sltu $6, $3, $5
+; MIPS32-NEXT:    sltiu $1, $1, 1
+; MIPS32-NEXT:    or $1, $7, $1
+; MIPS32-NEXT:    sltu $7, $3, $5
 ; MIPS32-NEXT:    sltu $4, $4, $2
-; MIPS32-NEXT:    movz $4, $6, $7
+; MIPS32-NEXT:    movz $4, $7, $6
 ; MIPS32-NEXT:    or $1, $1, $4
 ; MIPS32-NEXT:    lui $4, 16
 ; MIPS32-NEXT:    subu $6, $5, $3
@@ -2329,7 +2178,6 @@ define i1 @isnot_zero_double(double %x) {
 ; MIPS32R6-NEXT:    seleqz $7, $7, $6
 ; MIPS32R6-NEXT:    selnez $1, $1, $6
 ; MIPS32R6-NEXT:    or $1, $1, $7
-; MIPS32R6-NEXT:    or $1, $3, $1
 ; MIPS32R6-NEXT:    xori $6, $5, 0
 ; MIPS32R6-NEXT:    xor $7, $2, $4
 ; MIPS32R6-NEXT:    or $6, $6, $7
@@ -2380,15 +2228,14 @@ define i1 @isnot_zero_double(double %x) {
 ; MIPS32BE-NEXT:    sltu $7, $6, $8
 ; MIPS32BE-NEXT:    xor $6, $6, $8
 ; MIPS32BE-NEXT:    movz $7, $1, $6
-; MIPS32BE-NEXT:    or $1, $3, $7
-; MIPS32BE-NEXT:    xori $6, $5, 0
-; MIPS32BE-NEXT:    xor $7, $2, $4
-; MIPS32BE-NEXT:    or $6, $6, $7
-; MIPS32BE-NEXT:    sltiu $6, $6, 1
+; MIPS32BE-NEXT:    xori $1, $5, 0
+; MIPS32BE-NEXT:    xor $6, $2, $4
 ; MIPS32BE-NEXT:    or $1, $1, $6
-; MIPS32BE-NEXT:    sltu $6, $3, $5
+; MIPS32BE-NEXT:    sltiu $1, $1, 1
+; MIPS32BE-NEXT:    or $1, $7, $1
+; MIPS32BE-NEXT:    sltu $7, $3, $5
 ; MIPS32BE-NEXT:    sltu $4, $4, $2
-; MIPS32BE-NEXT:    movz $4, $6, $7
+; MIPS32BE-NEXT:    movz $4, $7, $6
 ; MIPS32BE-NEXT:    or $1, $1, $4
 ; MIPS32BE-NEXT:    lui $4, 16
 ; MIPS32BE-NEXT:    subu $6, $5, $3
@@ -2422,12 +2269,11 @@ define i1 @isnot_inf_double(double %x) {
 ; MIPS32-NEXT:    sltu $6, $2, $4
 ; MIPS32-NEXT:    xor $7, $2, $4
 ; MIPS32-NEXT:    movz $6, $5, $7
-; MIPS32-NEXT:    or $5, $3, $6
 ; MIPS32-NEXT:    sltu $1, $3, $1
 ; MIPS32-NEXT:    sltu $2, $4, $2
 ; MIPS32-NEXT:    movz $2, $1, $7
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $5, $2
+; MIPS32-NEXT:    or $2, $6, $2
 ;
 ; MIPS32R6-LABEL: isnot_inf_double:
 ; MIPS32R6:       # %bb.0:
@@ -2447,7 +2293,6 @@ define i1 @isnot_inf_double(double %x) {
 ; MIPS32R6-NEXT:    seleqz $6, $6, $7
 ; MIPS32R6-NEXT:    selnez $5, $5, $7
 ; MIPS32R6-NEXT:    or $5, $5, $6
-; MIPS32R6-NEXT:    or $5, $3, $5
 ; MIPS32R6-NEXT:    sltu $1, $3, $1
 ; MIPS32R6-NEXT:    sltu $2, $4, $2
 ; MIPS32R6-NEXT:    seleqz $2, $2, $7
@@ -2471,12 +2316,11 @@ define i1 @isnot_inf_double(double %x) {
 ; MIPS32BE-NEXT:    sltu $6, $2, $4
 ; MIPS32BE-NEXT:    xor $7, $2, $4
 ; MIPS32BE-NEXT:    movz $6, $5, $7
-; MIPS32BE-NEXT:    or $5, $3, $6
 ; MIPS32BE-NEXT:    sltu $1, $3, $1
 ; MIPS32BE-NEXT:    sltu $2, $4, $2
 ; MIPS32BE-NEXT:    movz $2, $1, $7
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $5, $2
+; MIPS32BE-NEXT:    or $2, $6, $2
   %r = call i1 @llvm.is.fpclass.f64(double %x, i32 507)
   ret i1 %r
 }
@@ -2497,7 +2341,6 @@ define i1 @isnot_subnormal_double(double %x) {
 ; MIPS32-NEXT:    xori $6, $2, 0
 ; MIPS32-NEXT:    or $6, $5, $6
 ; MIPS32-NEXT:    sltiu $6, $6, 1
-; MIPS32-NEXT:    or $6, $3, $6
 ; MIPS32-NEXT:    xor $7, $2, $4
 ; MIPS32-NEXT:    or $5, $5, $7
 ; MIPS32-NEXT:    sltiu $5, $5, 1
@@ -2534,7 +2377,6 @@ define i1 @isnot_subnormal_double(double %x) {
 ; MIPS32R6-NEXT:    xori $6, $2, 0
 ; MIPS32R6-NEXT:    or $6, $5, $6
 ; MIPS32R6-NEXT:    sltiu $6, $6, 1
-; MIPS32R6-NEXT:    or $6, $3, $6
 ; MIPS32R6-NEXT:    xor $7, $2, $4
 ; MIPS32R6-NEXT:    or $5, $5, $7
 ; MIPS32R6-NEXT:    sltiu $5, $5, 1
@@ -2577,7 +2419,6 @@ define i1 @isnot_subnormal_double(double %x) {
 ; MIPS32BE-NEXT:    xori $6, $2, 0
 ; MIPS32BE-NEXT:    or $6, $5, $6
 ; MIPS32BE-NEXT:    sltiu $6, $6, 1
-; MIPS32BE-NEXT:    or $6, $3, $6
 ; MIPS32BE-NEXT:    xor $7, $2, $4
 ; MIPS32BE-NEXT:    or $5, $5, $7
 ; MIPS32BE-NEXT:    sltiu $5, $5, 1
@@ -2629,7 +2470,6 @@ define i1 @isposnormal_or_negsubnormal_double(double %x) {
 ; MIPS32-NEXT:    xor $4, $4, $8
 ; MIPS32-NEXT:    movz $7, $1, $4
 ; MIPS32-NEXT:    and $1, $7, $3
-; MIPS32-NEXT:    or $1, $6, $1
 ; MIPS32-NEXT:    lui $4, 16
 ; MIPS32-NEXT:    subu $7, $5, $6
 ; MIPS32-NEXT:    sltu $5, $5, $6
@@ -2674,7 +2514,6 @@ define i1 @isposnormal_or_negsubnormal_double(double %x) {
 ; MIPS32R6-NEXT:    selnez $1, $1, $4
 ; MIPS32R6-NEXT:    or $1, $1, $7
 ; MIPS32R6-NEXT:    and $1, $1, $3
-; MIPS32R6-NEXT:    or $1, $6, $1
 ; MIPS32R6-NEXT:    lui $4, 16
 ; MIPS32R6-NEXT:    subu $7, $5, $6
 ; MIPS32R6-NEXT:    sltu $5, $5, $6
@@ -2719,7 +2558,6 @@ define i1 @isposnormal_or_negsubnormal_double(double %x) {
 ; MIPS32BE-NEXT:    xor $4, $4, $8
 ; MIPS32BE-NEXT:    movz $7, $1, $4
 ; MIPS32BE-NEXT:    and $1, $7, $3
-; MIPS32BE-NEXT:    or $1, $6, $1
 ; MIPS32BE-NEXT:    lui $4, 16
 ; MIPS32BE-NEXT:    subu $7, $5, $6
 ; MIPS32BE-NEXT:    sltu $5, $5, $6
@@ -2749,7 +2587,6 @@ define i1 @isnegzero_or_possubnormal_double(double %x) {
 ; MIPS32-NEXT:    xor $2, $4, $2
 ; MIPS32-NEXT:    or $2, $5, $2
 ; MIPS32-NEXT:    sltiu $2, $2, 1
-; MIPS32-NEXT:    or $2, $1, $2
 ; MIPS32-NEXT:    ori $5, $zero, 1
 ; MIPS32-NEXT:    subu $6, $3, $5
 ; MIPS32-NEXT:    sltu $3, $3, $5
@@ -2775,7 +2612,6 @@ define i1 @isnegzero_or_possubnormal_double(double %x) {
 ; MIPS32R6-NEXT:    xor $2, $4, $2
 ; MIPS32R6-NEXT:    or $2, $5, $2
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    or $2, $1, $2
 ; MIPS32R6-NEXT:    ori $5, $zero, 1
 ; MIPS32R6-NEXT:    subu $6, $3, $5
 ; MIPS32R6-NEXT:    sltu $3, $3, $5
@@ -2804,7 +2640,6 @@ define i1 @isnegzero_or_possubnormal_double(double %x) {
 ; MIPS32BE-NEXT:    xor $2, $4, $2
 ; MIPS32BE-NEXT:    or $2, $5, $2
 ; MIPS32BE-NEXT:    sltiu $2, $2, 1
-; MIPS32BE-NEXT:    or $2, $1, $2
 ; MIPS32BE-NEXT:    ori $5, $zero, 1
 ; MIPS32BE-NEXT:    subu $6, $3, $5
 ; MIPS32BE-NEXT:    sltu $3, $3, $5
@@ -2828,16 +2663,14 @@ define i1 @isposinf_or_negzero_double(double %x) {
 ; MIPS32:       # %bb.0:
 ; MIPS32-NEXT:    lui $1, 32768
 ; MIPS32-NEXT:    lui $2, 32752
-; MIPS32-NEXT:    ori $3, $zero, 0
-; MIPS32-NEXT:    mfc1 $4, $f12
-; MIPS32-NEXT:    mfc1 $5, $f13
-; MIPS32-NEXT:    xori $4, $4, 0
-; MIPS32-NEXT:    xor $1, $5, $1
-; MIPS32-NEXT:    or $1, $4, $1
-; MIPS32-NEXT:    sltiu $1, $1, 1
+; MIPS32-NEXT:    mfc1 $3, $f12
+; MIPS32-NEXT:    mfc1 $4, $f13
+; MIPS32-NEXT:    xori $3, $3, 0
+; MIPS32-NEXT:    xor $1, $4, $1
 ; MIPS32-NEXT:    or $1, $3, $1
-; MIPS32-NEXT:    xor $2, $5, $2
-; MIPS32-NEXT:    or $2, $4, $2
+; MIPS32-NEXT:    sltiu $1, $1, 1
+; MIPS32-NEXT:    xor $2, $4, $2
+; MIPS32-NEXT:    or $2, $3, $2
 ; MIPS32-NEXT:    sltiu $2, $2, 1
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    or $2, $1, $2
@@ -2846,16 +2679,14 @@ define i1 @isposinf_or_negzero_double(double %x) {
 ; MIPS32R6:       # %bb.0:
 ; MIPS32R6-NEXT:    lui $1, 32768
 ; MIPS32R6-NEXT:    lui $2, 32752
-; MIPS32R6-NEXT:    ori $3, $zero, 0
-; MIPS32R6-NEXT:    mfc1 $4, $f12
-; MIPS32R6-NEXT:    mfhc1 $5, $f12
-; MIPS32R6-NEXT:    xori $4, $4, 0
-; MIPS32R6-NEXT:    xor $1, $5, $1
-; MIPS32R6-NEXT:    or $1, $4, $1
-; MIPS32R6-NEXT:    sltiu $1, $1, 1
+; MIPS32R6-NEXT:    mfc1 $3, $f12
+; MIPS32R6-NEXT:    mfhc1 $4, $f12
+; MIPS32R6-NEXT:    xori $3, $3, 0
+; MIPS32R6-NEXT:    xor $1, $4, $1
 ; MIPS32R6-NEXT:    or $1, $3, $1
-; MIPS32R6-NEXT:    xor $2, $5, $2
-; MIPS32R6-NEXT:    or $2, $4, $2
+; MIPS32R6-NEXT:    sltiu $1, $1, 1
+; MIPS32R6-NEXT:    xor $2, $4, $2
+; MIPS32R6-NEXT:    or $2, $3, $2
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
 ; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    or $2, $1, $2
@@ -2864,16 +2695,14 @@ define i1 @isposinf_or_negzero_double(double %x) {
 ; MIPS32BE:       # %bb.0:
 ; MIPS32BE-NEXT:    lui $1, 32768
 ; MIPS32BE-NEXT:    lui $2, 32752
-; MIPS32BE-NEXT:    ori $3, $zero, 0
-; MIPS32BE-NEXT:    mfc1 $4, $f12
-; MIPS32BE-NEXT:    mfc1 $5, $f13
-; MIPS32BE-NEXT:    xori $4, $4, 0
-; MIPS32BE-NEXT:    xor $1, $5, $1
-; MIPS32BE-NEXT:    or $1, $4, $1
-; MIPS32BE-NEXT:    sltiu $1, $1, 1
+; MIPS32BE-NEXT:    mfc1 $3, $f12
+; MIPS32BE-NEXT:    mfc1 $4, $f13
+; MIPS32BE-NEXT:    xori $3, $3, 0
+; MIPS32BE-NEXT:    xor $1, $4, $1
 ; MIPS32BE-NEXT:    or $1, $3, $1
-; MIPS32BE-NEXT:    xor $2, $5, $2
-; MIPS32BE-NEXT:    or $2, $4, $2
+; MIPS32BE-NEXT:    sltiu $1, $1, 1
+; MIPS32BE-NEXT:    xor $2, $4, $2
+; MIPS32BE-NEXT:    or $2, $3, $2
 ; MIPS32BE-NEXT:    sltiu $2, $2, 1
 ; MIPS32BE-NEXT:    jr $ra
 ; MIPS32BE-NEXT:    or $2, $1, $2
@@ -2900,12 +2729,11 @@ define i1 @issnan_fabs_double(double %x) {
 ; MIPS32-NEXT:    xor $4, $2, $4
 ; MIPS32-NEXT:    movz $7, $6, $4
 ; MIPS32-NEXT:    sltu $1, $1, $3
-; MIPS32-NEXT:    sltu $4, $2, $5
+; MIPS32-NEXT:    sltu $3, $2, $5
 ; MIPS32-NEXT:    xor $2, $2, $5
-; MIPS32-NEXT:    movz $4, $1, $2
-; MIPS32-NEXT:    and $1, $7, $4
+; MIPS32-NEXT:    movz $3, $1, $2
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    or $2, $3, $1
+; MIPS32-NEXT:    and $2, $7, $3
 ;
 ; MIPS32R6-LABEL: issnan_fabs_double:
 ; MIPS32R6:       # %bb.0:
@@ -2928,15 +2756,14 @@ define i1 @issnan_fabs_double(double %x) {
 ; MIPS32R6-NEXT:    selnez $4, $6, $4
 ; MIPS32R6-NEXT:    or $4, $4, $7
 ; MIPS32R6-NEXT:    sltu $1, $1, $3
-; MIPS32R6-NEXT:    sltu $6, $2, $5
+; MIPS32R6-NEXT:    sltu $3, $2, $5
 ; MIPS32R6-NEXT:    xor $2, $2, $5
 ; MIPS32R6-NEXT:    sltiu $2, $2, 1
-; MIPS32R6-NEXT:    seleqz $5, $6, $2
+; MIPS32R6-NEXT:    seleqz $3, $3, $2
 ; MIPS32R6-NEXT:    selnez $1, $1, $2
-; MIPS32R6-NEXT:    or $1, $1, $5
-; MIPS32R6-NEXT:    and $1, $4, $1
+; MIPS32R6-NEXT:    or $1, $1, $3
 ; MIPS32R6-NEXT:    jr $ra
-; MIPS32R6-NEXT:    or $2, $3, $1
+; MIPS32R6-NEXT:    and $2, $4, $1
 ;
 ; MIPS32BE-LABEL: issnan_fabs_double:
 ; MIPS32BE:       # %bb.0:
@@ -2956,12 +2783,11 @@ define i1 @issnan_fabs_double(double %x) {
 ; MIPS32BE-NEXT:    xor $4, $2, $4
 ; MIPS32BE-NEXT:    movz $7, $6, $4
 ; MIPS32BE-NEXT:    sltu $1, $1, $3
-; MIPS32BE-NEXT:    sltu $4, $2, $5
+; MIPS32BE-NEXT:    sltu $3, $2, $5
 ; MIPS32BE-NEXT:    xor $2, $2, $5
-; MIPS32BE-NEXT:    movz $4, $1, $2
-; MIPS32BE-NEXT:    and $1, $7, $4
+; MIPS32BE-NEXT:    movz $3, $1, $2
 ; MIPS32BE-NEXT:    jr $ra
-; MIPS32BE-NEXT:    or $2, $3, $1
+; MIPS32BE-NEXT:    and $2, $7, $3
   %a = call double @llvm.fabs.f64(double %x)
   %r = call i1 @llvm.is.fpclass.f64(double %a, i32 1)
   ret i1 %r
