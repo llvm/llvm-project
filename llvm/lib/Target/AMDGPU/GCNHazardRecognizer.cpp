@@ -16,6 +16,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -1955,6 +1956,7 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
   fixVALUPartialForwardingHazard(MI);
   fixVALUTransUseHazard(MI);
   fixVALUTransCoexecutionHazards(MI);
+  fixTransResultHazard(MI);
   fixWMMAHazards(MI); // fall-through if co-execution is enabled.
   fixWMMACoexecutionHazards(MI);
   fixShift64HighRegBug(MI);
@@ -2616,6 +2618,89 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
           TII.get(AMDGPU::S_WAITCNT_DEPCTR))
       .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
 
+  return true;
+}
+
+// gfx1250: a VALU can read the old value of a register written by a TRANS
+// instruction. After the TRANS, 3 TRANS with a VGPR result of at most 32 bits
+// and then 5 VALU, or a va_vdst(0) wait, must come before any access of its
+// result. Walk forward from the producer to its first access and wait there.
+// A walk ends at the latest after 3 more TRANS and 5 VALU, so each instruction
+// is visited by only a few walks. The wait goes after MI, so the driver still
+// checks it for the other hazards when it gets there.
+bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
+  // The padding: TRANS with a VGPR result of at most 32 bits, then VALU.
+  constexpr unsigned RequiredTrans = 3;
+  constexpr unsigned RequiredVALU = 5;
+
+  if (!ST.hasTransResultHazard() || MI->isBundled())
+    return false;
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+
+  // Returns the VGPR result of the TRANS instruction I, or no register.
+  auto GetTransVGPRDef = [&](const MachineInstr &I) {
+    if (!SIInstrInfo::isTRANS(I))
+      return Register();
+    const MachineOperand *Dst = TII.getNamedOperand(I, AMDGPU::OpName::vdst);
+    if (!Dst || !Dst->isReg() || !TRI.isVGPR(MRI, Dst->getReg()))
+      return Register();
+    return Dst->getReg();
+  };
+
+  Register Def = GetTransVGPRDef(*MI);
+  if (!Def)
+    return false;
+
+  // Calls and inline asm may read the result.
+  auto Accesses = [&](const MachineInstr &I) {
+    return I.isCall() || I.isInlineAsm() || I.readsRegister(Def, &TRI) ||
+           I.modifiesRegister(Def, &TRI);
+  };
+  auto IsSequenceTrans = [&](const MachineInstr &I) {
+    Register R = GetTransVGPRDef(I);
+    return R && TRI.getRegSizeInBits(R, MRI) <= 32;
+  };
+
+  MachineBasicBlock &MBB = *MI->getParent();
+  MachineBasicBlock::iterator End = MBB.getFirstTerminator();
+  MachineBasicBlock::iterator I = std::next(MI->getIterator());
+  unsigned NumTrans = 0, NumVALU = 0;
+  for (; I != End; ++I) {
+    if (I->isMetaInstruction())
+      continue;
+    if (I->getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+        AMDGPU::DepCtr::decodeFieldVaVdst(I->getOperand(0).getImm()) == 0)
+      return false;
+    if (Accesses(*I))
+      break;
+    if (!SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false))
+      continue;
+    if (NumTrans < RequiredTrans)
+      NumTrans += IsSequenceTrans(*I);
+    else if (++NumVALU == RequiredVALU)
+      return false;
+  }
+
+  // At the end of the block, wait only if the result can still be read: it is
+  // live into a successor or a terminator accesses it.
+  if (I == End) {
+    if (End != MBB.end() && (End->getOpcode() == AMDGPU::S_ENDPGM ||
+                             End->getOpcode() == AMDGPU::S_ENDPGM_SAVED))
+      return false;
+    if (MRI.tracksLiveness()) {
+      LiveRegUnits LiveOuts(TRI);
+      for (const MachineBasicBlock *Succ : MBB.successors())
+        LiveOuts.addLiveIns(*Succ);
+      if (LiveOuts.available(Def) &&
+          none_of(make_range(End.getInstrIterator(), MBB.instr_end()),
+                  Accesses))
+        return false;
+    }
+  }
+
+  BuildMI(MBB, I, I != MBB.end() ? I->getDebugLoc() : DebugLoc(),
+          TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+      .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
   return true;
 }
 
