@@ -6,6 +6,10 @@
 ; RUN:     -pass-remarks-missed=inline < %s 2>&1 \
 ; RUN:     | FileCheck %s --check-prefix=TWO-PASS
 
+; RUN: opt -disable-output -passes='cgscc(inline<only-single-call>),cgscc(inline)' \
+; RUN:     -cgscc-inline-replay=/dev/null -pass-remarks-missed=inline < %s 2>&1 \
+; RUN:     | FileCheck %s --check-prefix=TWO-PASS
+
 ; RUN: opt -disable-output -passes='cgscc(inline<only-single-call>,function(sroa,instcombine)),cgscc(inline)' \
 ; RUN:     -pass-remarks=inline -pass-remarks-missed=inline \
 ; RUN:     < %s 2>&1 | FileCheck %s --check-prefix=SIMPLIFY
