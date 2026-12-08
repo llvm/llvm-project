@@ -6,8 +6,8 @@ import shlex
 from typing import Iterable, Sequence, Tuple, Union
 
 Arg = Union[str, "GlobItem"]
-RedirectOp = Union[Tuple[str], Tuple[str, int]]
-Redirect = Tuple[RedirectOp, Arg]
+Operator = Union[Tuple[str], Tuple[str, int]]
+Redirect = Tuple[Operator, Arg]
 ShellCommand = Union["Pipeline", "Seq"]
 
 

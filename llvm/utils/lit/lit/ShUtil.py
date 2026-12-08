@@ -7,14 +7,14 @@ from lit.ShCommands import (
     Arg,
     Command,
     GlobItem,
+    Operator,
     Pipeline,
     Redirect,
-    RedirectOp,
     Seq,
     ShellCommand,
 )
 
-Token = Union[Arg, RedirectOp]
+Token = Union[Arg, Operator]
 
 
 class ShParseError(Exception):
