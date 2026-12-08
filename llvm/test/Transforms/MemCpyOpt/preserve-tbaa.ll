@@ -309,6 +309,35 @@ define void @memset_memcpy_tail_var_size_drop_tbaa(ptr noalias %dst, ptr noalias
   ret void
 }
 
+; A struct-path !tbaa tag names the field at a given offset of its base type.
+; The new memset starts 8 bytes later, where the tag would name the wrong
+; field, so it is dropped.
+define void @memset_memcpy_tail_struct_path_tbaa(ptr noalias %dst, ptr noalias %src) {
+; CHECK-LABEL: define void @memset_memcpy_tail_struct_path_tbaa(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP1]], i8 0, i64 8, i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 8 [[SRC]], i64 8, i1 false)
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %dst, i8 0, i64 16, i1 false), !tbaa !29
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %src, i64 8, i1 false)
+  ret void
+}
+
+define void @memset_memcpy_tail_struct_path_new_format_tbaa(ptr noalias %dst, ptr noalias %src) {
+; CHECK-LABEL: define void @memset_memcpy_tail_struct_path_new_format_tbaa(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP1]], i8 0, i64 8, i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 8 [[SRC]], i64 8, i1 false)
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %dst, i8 0, i64 16, i1 false), !tbaa !31
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %src, i64 8, i1 false)
+  ret void
+}
+
 !0 = !{!"Simple C++ TBAA"}
 !1 = !{!"omnipotent char", !0, i64 0}
 !2 = !{!"Simple C++ TBAANew"}
@@ -336,6 +365,9 @@ define void @memset_memcpy_tail_var_size_drop_tbaa(ptr noalias %dst, ptr noalias
 !26 = !{!3, i64 4, !"float"}
 !27 = !{!26, !26, i64 0, i64 4}
 !28 = !{i64 0, i64 8, !21, i64 8, i64 4, !27}
+!29 = !{!30, !5, i64 0}
+!30 = !{!"_ZTS4Pair", !5, i64 0, !7, i64 8}
+!31 = !{!25, !23, i64 0, i64 8}
 ;.
 ; CHECK: [[TBAA0]] = !{[[META1:![0-9]+]], [[META1]], i64 0}
 ; CHECK: [[META1]] = !{!"double", [[META2:![0-9]+]], i64 0}

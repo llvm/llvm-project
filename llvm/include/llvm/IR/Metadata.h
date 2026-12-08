@@ -902,11 +902,6 @@ struct AAMDNodes {
   LLVM_ABI AAMDNodes adjustForAccess(size_t Offset, Type *AccessTy,
                                      const DataLayout &DL);
   LLVM_ABI AAMDNodes adjustForAccess(size_t Offset, unsigned AccessSize);
-
-private:
-  /// Return the zero-extended value of \p V if it is a constant integer that
-  /// fits in 64 bits, and std::nullopt otherwise (including if \p V is null).
-  static std::optional<uint64_t> getZExtConstant(Value *V);
 };
 
 // Specialize DenseMapInfo for AAMDNodes.

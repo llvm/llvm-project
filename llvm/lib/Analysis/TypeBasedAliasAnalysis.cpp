@@ -756,29 +756,27 @@ static bool isScalarAccessTag(const MDNode *Tag) {
   return T.getAccessType() == T.getBaseType();
 }
 
-MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD,
-                                   std::optional<uint64_t> OptOffset) {
-  // Fast path if there's no offset
-  if (OptOffset == 0)
-    return MD;
+MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, std::optional<uint64_t> Offset) {
   // The triples cannot be rebased onto an unknown offset.
-  if (!OptOffset)
+  if (!Offset)
     return nullptr;
-  uint64_t Offset = *OptOffset;
+  // Fast path if there's no offset
+  if (*Offset == 0)
+    return MD;
   SmallVector<Metadata *, 3> Sub;
   for (size_t i = 0, size = MD->getNumOperands(); i < size; i += 3) {
     ConstantInt *InnerOffset = mdconst::extract<ConstantInt>(MD->getOperand(i));
     ConstantInt *InnerSize =
         mdconst::extract<ConstantInt>(MD->getOperand(i + 1));
     // Don't include any triples that aren't in bounds
-    if (InnerOffset->getZExtValue() + InnerSize->getZExtValue() <= Offset)
+    if (InnerOffset->getZExtValue() + InnerSize->getZExtValue() <= *Offset)
       continue;
 
     uint64_t NewSize = InnerSize->getZExtValue();
-    uint64_t NewOffset = InnerOffset->getZExtValue() - Offset;
-    if (InnerOffset->getZExtValue() < Offset) {
+    uint64_t NewOffset = InnerOffset->getZExtValue() - *Offset;
+    if (InnerOffset->getZExtValue() < *Offset) {
       NewOffset = 0;
-      NewSize -= Offset - InnerOffset->getZExtValue();
+      NewSize -= *Offset - InnerOffset->getZExtValue();
     }
 
     // Shift the offset of the triple
@@ -869,7 +867,9 @@ MDNode *AAMDNodes::extendToTBAAStruct(MDNode *MD, std::optional<uint64_t> Len,
   return MDNode::get(MD->getContext(), Sub);
 }
 
-std::optional<uint64_t> AAMDNodes::getZExtConstant(Value *V) {
+/// Return the zero-extended value of \p V if it is a constant integer that
+/// fits in 64 bits, and std::nullopt otherwise (including if \p V is null).
+static std::optional<uint64_t> getZExtConstant(Value *V) {
   if (auto *CI = dyn_cast_or_null<ConstantInt>(V))
     return CI->getValue().tryZExtValue();
   return std::nullopt;
