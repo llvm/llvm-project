@@ -416,7 +416,8 @@ added in the future:
     - On AArch64 the callee preserves all general purpose registers, except
       X0-X8 and X16-X18. Not allowed with `nest`.
 
-    - On RISC-V the callee preserves x8-x31 except the x28 register.
+    - On RISC-V the callee preserves x8-x31 except the x28 register and the
+      return registers, if any.
 
     - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21 registers.
 
@@ -17034,8 +17035,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type and for different
-address spaces.
+`llvm.experimental.memset.pattern` on any sized type whose store size equals
+its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17055,6 +17056,9 @@ The first argument is a pointer to the destination to fill, the second
 is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
+
+The type of the value must be sized, and its store size must equal its
+allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.
@@ -23992,17 +23996,18 @@ where the vector of pointers is in the form:
 with '`ptr`' previously casted to a pointer '`i8`', '`stride`' always interpreted as a signed
 integer and all arithmetic occurring in the pointer type.
 
+All lanes are performed with an alignment of 1, but the
+{ref}`align <attr_align>` parameter attribute still applies to '`ptr`'.
+
 ##### Examples:
 
 ```text
-%r = call <8 x i64> @llvm.experimental.vp.strided.load.v8i64.i64(i64* %ptr, i64 %stride, <8 x i64> %mask, i32 %evl)
+%r = call <8 x i64> @llvm.experimental.vp.strided.load.v8i64.p0.i64(ptr %ptr, i64 %stride, <8 x i1> %mask, i32 %evl)
 ;; The operation can also be expressed like this:
 
-%addr = bitcast i64* %ptr to i8*
-;; Create a vector of pointers %addrs in the form:
-;; %addrs = <%addr, %addr + %stride, %addr + 2 * %stride, ...>
-%ptrs = bitcast <8 x i8* > %addrs to <8 x i64* >
-%also.r = call <8 x i64> @llvm.vp.gather.v8i64.v8p0i64(<8 x i64* > %ptrs, <8 x i64> %mask, i32 %evl)
+;; %offsets = <0, %stride, 2 * %stride, ...>
+%ptrs = getelementptr i8, ptr %ptr, <8 x i64> %offsets
+%also.r = call <8 x i64> @llvm.vp.gather.v8i64.v8p0(<8 x ptr> align 1 %ptrs, <8 x i1> %mask, i32 %evl)
 ```
 
 
@@ -24047,17 +24052,18 @@ where the vector of pointers is in the form:
 with '`ptr`' previously casted to a pointer '`i8`', '`stride`' always interpreted as a signed
 integer and all arithmetic occurring in the pointer type.
 
+All lanes are performed with an alignment of 1, but the
+{ref}`align <attr_align>` parameter attribute still applies to '`ptr`'.
+
 ##### Examples:
 
 ```text
-call void @llvm.experimental.vp.strided.store.v8i64.i64(<8 x i64> %val, i64* %ptr, i64 %stride, <8 x i1> %mask, i32 %evl)
+call void @llvm.experimental.vp.strided.store.v8i64.p0.i64(<8 x i64> %val, ptr %ptr, i64 %stride, <8 x i1> %mask, i32 %evl)
 ;; The operation can also be expressed like this:
 
-%addr = bitcast i64* %ptr to i8*
-;; Create a vector of pointers %addrs in the form:
-;; %addrs = <%addr, %addr + %stride, %addr + 2 * %stride, ...>
-%ptrs = bitcast <8 x i8* > %addrs to <8 x i64* >
-call void @llvm.vp.scatter.v8i64.v8p0i64(<8 x i64> %val, <8 x i64*> %ptrs, <8 x i1> %mask, i32 %evl)
+;; %offsets = <0, %stride, 2 * %stride, ...>
+%ptrs = getelementptr i8, ptr %ptr, <8 x i64> %offsets
+call void @llvm.vp.scatter.v8i64.v8p0(<8 x i64> %val, <8 x ptr> align 1 %ptrs, <8 x i1> %mask, i32 %evl)
 ```
 
 
