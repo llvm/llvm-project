@@ -5920,6 +5920,17 @@ static SDValue IsNOT(SDValue V, SelectionDAG &DAG) {
        isAllOnesConstant(V.getOperand(1))))
     return V.getOperand(0);
 
+  // Match not(broadcast(not(X))) -> broadcast(X).
+  if (V.getOpcode() == X86ISD::VBROADCAST) {
+    SDValue Src = V.getOperand(0);
+    EVT SrcVT = Src.getValueType();
+    if (!SrcVT.isVector())
+      return SDValue();
+    if (SDValue Not = IsNOT(Src, DAG))
+      return DAG.getNode(X86ISD::VBROADCAST, SDLoc(V), VT,
+                         DAG.getBitcast(SrcVT, Not));
+  }
+
   // Match not(extract_subvector(not(X)) -> extract_subvector(X).
   if (V.getOpcode() == ISD::EXTRACT_SUBVECTOR &&
       (isNullConstant(V.getOperand(1)) || V.getOperand(0).hasOneUse())) {
