@@ -13,16 +13,20 @@
 #ifndef LLVM_LIB_TARGET_LOONGARCH_MCTARGETDESC_LOONGARCHINSTPRINTER_H
 #define LLVM_LIB_TARGET_LOONGARCH_MCTARGETDESC_LOONGARCHINSTPRINTER_H
 
+#include "MCTargetDesc/LoongArchMCOptions.h"
 #include "MCTargetDesc/LoongArchMCTargetDesc.h"
 #include "llvm/MC/MCInstPrinter.h"
 
 namespace llvm {
 
 class LoongArchInstPrinter : public MCInstPrinter {
+  const LoongArchMCOptions &CLOpts;
+  // Set by `-M annotate`.
+  bool Annotate = false;
+
 public:
   LoongArchInstPrinter(const MCAsmInfo &MAI, const MCInstrInfo &MII,
-                       const MCRegisterInfo &MRI)
-      : MCInstPrinter(MAI, MII, MRI) {}
+                       const MCRegisterInfo &MRI);
 
   bool applyTargetSpecificCLOption(StringRef Opt) override;
 
@@ -46,7 +50,8 @@ public:
   void printCustomAliasOperand(const MCInst *MI, uint64_t Address,
                                unsigned OpIdx, unsigned PrintMethodIdx,
                                const MCSubtargetInfo &STI, raw_ostream &O);
-  static const char *getRegisterName(MCRegister Reg);
+  static const char *getRegisterName(const LoongArchMCOptions &CLOpts,
+                                     MCRegister Reg);
   static const char *getRegisterName(MCRegister Reg, unsigned AltIdx);
 
 private:
