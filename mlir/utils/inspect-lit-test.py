@@ -34,6 +34,9 @@ Notes:
   - Only the %s, %S, %p, %t, %T and %% substitutions are supported. The ones
     from lit.cfg.py and from DEFINE: lines are currently NOT supported.
   - Pipelines run with `bash -o pipefail`.
+  - With --check, FileCheck gets the same -enable-var-scope as in lit.
+  - Without --check, a RUN line made of FileCheck alone prints the file
+    FileCheck reads, e.g., %t in `RUN: FileCheck %s < %t`.
 """
 
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
@@ -52,6 +55,8 @@ import textwrap
 RUN_RE = re.compile(r"//\s*RUN:(.*)$")
 # A regex to match a FileCheck invocation, capturing the optional "not" prefix.
 FILECHECK_RE = re.compile(r"(^|\|)\s*(not\s+)?FileCheck\b.*$")
+# A regex to match the file a FileCheck invocation reads, capturing the path.
+INPUT_FILE_RE = re.compile(r"(?:<|--?input-file[=\s])\s*(\S+)")
 # A regex to match the first tool in a RUN line, capturing the optional "not" prefix.
 TOOL_RE = re.compile(r"^(not\s+)?\S+")
 # A regex to match the supported lit substitutions.
@@ -60,9 +65,10 @@ SUBST_RE = re.compile(r"%%|%[sSptT](?![a-zA-Z_])")
 SPLIT_MARKER = "// -----"
 
 
-def func_def_re(name):
-    # Matches `func.func @name(`, `func.func private @name(`, `llvm.func @name(`...
-    return re.compile(r"\bfunc\s+(\w+\s+)*@" + re.escape(name) + r"\(")
+def symbol_def_re(name):
+    # Matches an op that defines the symbol `@name`, e.g., `func.func @name(`,
+    # `func.func private @name(` or `llvm.func @name(`.
+    return re.compile(r"^\s*[\w.]+\s+(\w+\s+)*@" + re.escape(name) + r"(?![\w.$])")
 
 
 def get_run_lines(lines):
@@ -92,18 +98,43 @@ def parse_run_arg(arg, num_run_lines):
     return nums
 
 
+def has_body(lines, i):
+    # Tells a definition from a call or a declaration of the same symbol, by
+    # looking for the `{` that opens the body before the next statement. The
+    # signature can continue on more indented lines, or on lines starting with
+    # e.g., `-> (...)` or `{`.
+    indent = len(lines[i]) - len(lines[i].lstrip())
+    for j in range(i, len(lines)):
+        line = lines[j].rstrip()
+        stripped = line.lstrip()
+        # CHECK lines can be interleaved with the signature.
+        if stripped.startswith("//"):
+            continue
+        new_statement = (
+            j > i
+            and stripped
+            and len(line) - len(stripped) <= indent
+            and not stripped.startswith(("{", "->", ")", "attributes"))
+        )
+        if new_statement:
+            return False
+        if line.endswith("{"):
+            return True
+    return False
+
+
 def isolate_chunk(lines, func):
-    def_re = func_def_re(func)
+    def_re = symbol_def_re(func)
 
     # Find the start of the chunk containing the function
     start = 0
     for i, line in enumerate(lines):
         if line.startswith(SPLIT_MARKER):
             start = i + 1
-        elif def_re.search(line):
+        elif def_re.search(line) and has_body(lines, i):
             break
     else:
-        sys.exit(f"error: function @{func} not found")
+        sys.exit(f"error: no op defining @{func} with a body")
 
     # Find the end of the chunk containing the function
     end = len(lines)
@@ -119,16 +150,15 @@ def isolate_chunk(lines, func):
 
 
 def extract_func(output, func):
-    def_re = func_def_re(func)
+    def_re = symbol_def_re(func)
 
     # Find the function definition in the output and return the lines of the
-    # function, including the body.
+    # function, including the body. The printer always puts the `{` that opens
+    # the body on the same line, which also tells definitions and calls apart.
     lines = output.splitlines(keepends=True)
     for i, line in enumerate(lines):
-        if not def_re.search(line):
+        if not def_re.search(line) or not line.rstrip().endswith("{"):
             continue
-        if not line.rstrip().endswith("{"):
-            return line
         indent = line[: len(line) - len(line.lstrip())]
         for j in range(i + 1, len(lines)):
             if lines[j].rstrip() == indent + "}":
@@ -152,9 +182,10 @@ def main():
     parser.add_argument(
         "--func",
         help="run only the `// -----` chunk that defines this function and\n"
-        "print only the function. The other chunks are replaced with\n"
-        "blank lines, so line numbers in diagnostics and FileCheck errors\n"
-        "match the test file.",
+        "print only the function, i.e., the op with a body that defines the\n"
+        "symbol (e.g., func.func or llvm.func). The other chunks are replaced\n"
+        "with blank lines, so line numbers in diagnostics and FileCheck\n"
+        "errors match the test file.",
     )
     parser.add_argument(
         "--check",
@@ -164,8 +195,9 @@ def main():
     )
     parser.add_argument(
         "--extra-args",
-        help="arguments added to the first tool of each RUN line, e.g.\n"
-        "--extra-args=--mlir-print-ir-after-all",
+        help="arguments added, as they are, after the first tool of each RUN\n"
+        "line only (e.g., mlir-opt), so they must be valid for that tool.\n"
+        "E.g., --extra-args=--mlir-print-ir-after-all",
     )
     parser.add_argument(
         "-o",
@@ -209,14 +241,29 @@ def main():
             "%T": tmpdir,
         }
 
+        # Use the FileCheck options of mlir/test/lit.cfg.py. With --func, the
+        # prefixes used only in the other chunks are unused, which FileCheck
+        # rejects by default. The user's FILECHECK_OPTS come last to win.
+        filecheck_opts = ["-enable-var-scope"]
+        if args.func:
+            filecheck_opts.append("--allow-unused-prefixes")
+        filecheck_opts.append(os.environ.get("FILECHECK_OPTS", ""))
+        filecheck_env = dict(os.environ, FILECHECK_OPTS=" ".join(filecheck_opts))
+
         sep = ""
         for n in selected:
             cmd = run_lines[n - 1]
-            # Remove FileCheck from the command if --check is not specified.
+            # Remove FileCheck from the command if --check is not specified. A
+            # RUN line with only FileCheck is replaced by printing the file it
+            # reads (e.g., `FileCheck %s < %t`), if any.
             if not args.check:
-                cmd = FILECHECK_RE.sub("", cmd).strip()
-                if not cmd:
-                    continue
+                no_filecheck = FILECHECK_RE.sub("", cmd).strip()
+                if not no_filecheck:
+                    m = INPUT_FILE_RE.search(cmd)
+                    if not m:
+                        continue
+                    no_filecheck = f"cat {m.group(1)}"
+                cmd = no_filecheck
 
             # Add extra arguments to the first tool in the command if specified.
             if args.extra_args:
@@ -230,7 +277,7 @@ def main():
 
             # If --check is specified, run the command and print PASS or FAIL.
             if args.check:
-                if subprocess.run(shell, cwd=tmpdir).returncode:
+                if subprocess.run(shell, cwd=tmpdir, env=filecheck_env).returncode:
                     sys.exit(f"FAIL: RUN {n}: {cmd}")
                 print(f"PASS: RUN {n}: {cmd}")
                 continue
