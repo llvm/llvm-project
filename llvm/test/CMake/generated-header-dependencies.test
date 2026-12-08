@@ -47,6 +47,8 @@
 # RUN: %{build} obj.CommonConsumer
 # RUN: %{build} LinkProbe
 # RUN: %{build} obj.SharedLoopConsumer
+# RUN: grep -Fx SharedBaseIncGen %t/build/shared-diamond-headers.txt
+# RUN: %{build} obj.SharedDiamondConsumer
 # RUN: %{build} DirectInherited
 # RUN: %{build} DirectInterfaceConsumer
 # RUN: %cmake --build %t/build --target DirectInterfaceConsumer > %t/incremental
@@ -256,6 +258,19 @@ set(LLVM_LINK_LLVM_DYLIB OFF)
 # Unkeyed links are private for a shared library, but headers are republished.
 llvm_add_library(SharedBase OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
   DEPENDS SharedBaseIncGen)
+# Repeated paths to a demoted dependency should collect its generator once.
+# Only CMake 3.31.0 through 3.31.3 collect it twice without the workaround in
+# llvm_republish_demoted_links; later versions do not exercise that path.
+llvm_add_library(SharedDiamondLeft SHARED PARTIAL_SOURCES_INTENDED fail.cpp
+  LINK_LIBS SharedBase)
+llvm_add_library(SharedDiamondRight SHARED PARTIAL_SOURCES_INTENDED fail.cpp
+  LINK_LIBS SharedBase)
+llvm_add_library(SharedDiamondConsumer OBJECT
+  PARTIAL_SOURCES_INTENDED sharedbase.cpp
+  LINK_LIBS PRIVATE SharedDiamondLeft SharedDiamondRight)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/shared-diamond-headers.txt"
+  CONTENT "$<TARGET_PROPERTY:SharedDiamondConsumer,LLVM_GENERATED_HEADERS>\n"
+  NEWLINE_STYLE UNIX)
 llvm_add_library(SharedProvider SHARED PARTIAL_SOURCES_INTENDED fail.cpp
   DEPENDS SharedOwnIncGen
   LINK_LIBS SharedBase PRIVATE "$<COMPILE_ONLY:PrivateProvider>")
