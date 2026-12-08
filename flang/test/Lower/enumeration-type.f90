@@ -315,9 +315,16 @@ subroutine test_select_case(c)
   ! CHECK: %[[F:.*]] = hlfir.designate %[[C]]#0{"__ordinal"}
   ! CHECK: %[[SEL:.*]] = fir.load %[[F]] : !fir.ref<i32>
   ! CHECK: %[[C1:.*]] = arith.constant 1 : i32
+  ! CHECK: %[[EQ1:.*]] = arith.cmpi eq, %[[SEL]], %[[C1]] : i32
+  ! CHECK: fir.if %[[EQ1]] {
+  ! CHECK: } else {
   ! CHECK: %[[C2:.*]] = arith.constant 2 : i32
+  ! CHECK: %[[EQ2:.*]] = arith.cmpi eq, %[[SEL]], %[[C2]] : i32
+  ! CHECK: fir.if %[[EQ2]] {
+  ! CHECK: } else {
   ! CHECK: %[[C3:.*]] = arith.constant 3 : i32
-  ! CHECK: fir.select_case %[[SEL]] : i32 [#fir.point, %[[C1]], ^{{.*}}, #fir.point, %[[C2]], ^{{.*}}, #fir.point, %[[C3]], ^{{.*}}, unit, ^{{.*}}]
+  ! CHECK: %[[EQ3:.*]] = arith.cmpi eq, %[[SEL]], %[[C3]] : i32
+  ! CHECK: fir.if %[[EQ3]] {
   select case (c)
     case (red)
       result = 1

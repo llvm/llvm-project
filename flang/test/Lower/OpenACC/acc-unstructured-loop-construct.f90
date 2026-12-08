@@ -127,8 +127,8 @@ end subroutine
 !--- cache_select_case.f90
 
 ! `acc loop` with `cache` directive and SELECT CASE inside the body - the
-! SELECT CASE makes the loop's body have unstructured CFG. Orphan loop
-! inside a (non-seq) acc routine defaults to `independent`.
+! SELECT CASE, with its GOTO, makes the loop's body have unstructured CFG.
+! Orphan loop inside a (non-seq) acc routine defaults to `independent`.
 subroutine test_cache_nonunit_lb()
   !$acc routine gang
   integer :: arr(10:20)
@@ -142,9 +142,11 @@ subroutine test_cache_nonunit_lb()
       arr(i) = i * 2
     case (1)
       arr(i) = i * 3
+      if (arr(i) > 50) goto 10
+      arr(i) = arr(i) + 1
     case default
       arr(i) = i
-    end select
+10  end select
   end do
 end subroutine
 
