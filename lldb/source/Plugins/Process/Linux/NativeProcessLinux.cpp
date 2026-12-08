@@ -1149,6 +1149,16 @@ Status NativeProcessLinux::Interrupt() {
   }
 
   if (!running_thread && !stopped_thread) {
+    // With no thread tracked, the process is exiting: the main thread is not
+    // tracked after its PTRACE_EVENT_EXIT, nor the other threads after their
+    // exits, but the process's exit is reported only once the main thread has
+    // finished exiting, which can take a while, for example in a device
+    // driver. Nothing is left to stop, and that exit answers the interrupt.
+    if (m_threads.empty()) {
+      LLDB_LOG(log, "pid {0} has no thread left to stop, its exit will follow",
+               GetID());
+      return Status();
+    }
     Status error("found no running/stepping or live stopped threads as target "
                  "for interrupt");
     LLDB_LOG(log, "skipping due to error: {0}", error);
