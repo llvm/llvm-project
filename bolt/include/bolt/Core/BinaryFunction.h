@@ -159,6 +159,11 @@ public:
   void setInitialRAState(bool State) { InitialRAState = State; }
   bool getInitialRAState() { return InitialRAState; }
 
+  /// std::stack<bool> allocates heap memory even when it's empty, because it
+  /// uses std::deque as the underlying container type by default. To avoid
+  /// that, we use SmallVector instead as the underlying container.
+  using RAStateStackType = std::stack<bool, SmallVector<bool, 8>>;
+
   void pushInitialRAStateStack() { InitialRAStateStack.push(InitialRAState); }
 
   void popInitialRAStateStack() {
@@ -168,7 +173,7 @@ public:
     InitialRAStateStack.pop();
   }
 
-  const std::stack<bool> &getInitialRAStateStack() {
+  const RAStateStackType &getInitialRAStateStack() {
     return InitialRAStateStack;
   }
 
@@ -249,7 +254,7 @@ private:
   /// .cfi-negate-ra-state rewriting passes on a function or not.
   bool HadNegateRAState{false};
   bool InitialRAState{false};
-  std::stack<bool> InitialRAStateStack;
+  RAStateStackType InitialRAStateStack;
 
   /// A list of symbols associated with the function entry point.
   ///

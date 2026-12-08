@@ -59,7 +59,7 @@ bool PointerAuthCFIAnalyzer::runOnFunction(BinaryFunction &BF) {
   }
 
   bool RAState = BF.getInitialRAState();
-  std::stack<bool> RAStateStack = BF.getInitialRAStateStack();
+  auto RAStateStack = BF.getInitialRAStateStack();
 
   for (BinaryBasicBlock &BB : BF) {
     for (MCInst &Inst : BB) {
