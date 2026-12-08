@@ -1232,10 +1232,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   case Stmt::StmtExprClass:
     return false;
 
-  // Checkers are called manually with custom logic in this case
-  case Stmt::UnaryOperatorClass:
-    return false;
-
   // FIXME: Does not call checkers
   case Stmt::PseudoObjectExprClass:
     return false;

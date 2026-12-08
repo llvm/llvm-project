@@ -846,9 +846,7 @@ void ExprEngine::VisitStmtExpr(const StmtExpr *SE, ExplodedNode *Pred,
 
 void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
                                     ExplodedNodeSet &Dst) {
-  // FIXME: Prechecks eventually go in ::Visit().
-  ExplodedNodeSet CheckedSet;
-  getCheckerManager().runCheckersForPreStmt(CheckedSet, Pred, U, *this);
+  ExplodedNodeSet CheckedSet{Pred}; // Will be eliminated in next step
 
   ExplodedNodeSet EvalSet;
 
@@ -977,13 +975,11 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     }
   }
 
-  ExplodedNodeSet AssumedSet;
   if (AMgr.options.ShouldEagerlyAssume && (U->getOpcode() == UO_LNot)) {
-    evalEagerlyAssumeBifurcation(AssumedSet, EvalSet, U);
+    evalEagerlyAssumeBifurcation(Dst, EvalSet, U);
   } else {
-    AssumedSet.insert(EvalSet);
+    Dst.insert(EvalSet);
   }
-  getCheckerManager().runCheckersForPostStmt(Dst, AssumedSet, U, *this);
 }
 
 void ExprEngine::VisitPseudoObjectExpr(const PseudoObjectExpr *PE,
