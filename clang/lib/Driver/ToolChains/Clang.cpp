@@ -10030,7 +10030,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // target.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL)
-          if (OffloadArch ID = StringToOffloadArch(Name); ID.isIntelGPU())
+          if (OffloadArch ID = StringToOffloadArch(Name);
+              ID.isIntelGPUPhysicalDevice())
             Name = OffloadArchToVirtualArchString(ID);
         // Intel GPUs that share an IGCA target ask for it once.
         if (ShouldExtract.insert(Name).second)
