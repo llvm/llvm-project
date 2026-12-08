@@ -1858,6 +1858,7 @@ def note_unsatisfied_trait
     : Note<"%0 is not %enum_select<TraitName>{"
            "%TriviallyRelocatable{trivially relocatable}|"
            "%TriviallyCopyable{trivially copyable}|"
+           "%TriviallyCopyConstructible{trivially copy constructible}|"
            "%Empty{empty}|"
            "%StandardLayout{standard-layout}|"
            "%Aggregate{aggregate}|"
@@ -1880,6 +1881,8 @@ def note_unsatisfied_trait_reason
            "%NTRField{has a non-trivially-relocatable member %1 of type %2}|"
            "%NTCBase{has a non-trivially-copyable base %1}|"
            "%NTCField{has a non-trivially-copyable member %1 of type %2}|"
+           "%NTCCBase{has a non-trivially-copy-constructible base %1}|"
+           "%NTCCField{has a non-trivially-copy-constructible member %1 of type %2}|"
            "%NonEmptyMember{has a non-static data member %1 of type %2}|"
            "%PolymorphicType{is a polymorphic type}|"
            "%VirtualFunction{has a virtual function %1}|"
@@ -1897,6 +1900,8 @@ def note_unsatisfied_trait_reason
            "%UserDeclaredCtr{has a user-declared constructor}|"
            "%InheritedCtr{has an inherited constructor}|"
            "%DeletedCtr{has a deleted %select{copy|move}1 "
+           "constructor}|"
+           "%InaccessibleCtr{has an inaccessible %select{copy|move}1 "
            "constructor}|"
            "%UserProvidedAssign{has a user provided %select{copy|move}1 "
            "assignment operator}|"
@@ -12126,6 +12131,47 @@ def ext_opencl_ext_vector_type_rgba_selector: ExtWarn<
 
 def err_openclcxx_placement_new : Error<
   "use of placement new requires explicit declaration">;
+
+// OpenCL C Cooperative Matrix.
+def err_coopmat_without_pragma
+    : Error<"cooperative matrix types require OpenCL extension '%0' to be enabled via pragma">;
+
+def err_invalid_coopmat_attr
+    : Error<"invalid '%0' argument of cooperative matrix attribute">;
+
+def err_invalid_coopmat_mem_layout
+    : Error<"memory layout for cooperative matrix load/store should be "
+            "CLK_COOPERATIVE_MATRIX_LAYOUT_ROW_MAJOR or "
+            "CLK_COOPERATIVE_MATRIX_LAYOUT_COLUMN_MAJOR">;
+
+def err_invalid_coopmat_arg
+    : Error<"argument must be a valid cooperative matrix">;
+
+def err_invalid_coopmat_matrix_operand_type
+    : Error<"fourth argument of 'coop_mat_mulAdd' must have enum or integer type">;
+
+def err_invalid_coopmat_use : Error<"argument of cooperative matrix must have '%0' use">;
+
+def err_invalid_coopmat_element_type
+    : Error<"cooperative matrix element type %0 is invalid">;
+
+def err_coopmat_shapes_incompatible
+    : Error<"cooperative matrix types with incompatible shapes">;
+
+def err_unsupported_coopmat_binary_operator
+    : Error<"unsupported cooperative matrix binary operator">;
+
+def err_unsupported_coopmat_scalar_operator
+    : Error<"unsupported cooperative matrix scalar operator">;
+
+def err_incompatible_coopmat_types
+    : Error<"incompatible cooperative matrix types">;
+
+def err_invalid_coopmat_builtin_arg
+    : Error<"invalid argument of cooperative matrix builtin">;
+
+def err_invalid_coopmat_address_of
+    : Error<"cannot take the address of a cooperative matrix">;
 
 // MIG routine annotations.
 def warn_mig_server_routine_does_not_return_kern_return_t : Warning<

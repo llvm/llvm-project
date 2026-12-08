@@ -1317,10 +1317,9 @@ NoWrapFlags CVPImpl::inferNoWrapFromUses(BinaryOperator *BinOp, bool WantNSW,
   const unsigned MaxUsesToInspect = 4;
   BasicBlock *DefBB = BinOp->getParent();
   unsigned NumUses = 0;
-  for (Use &U : BinOp->uses()) {
+  for (Instruction *UserI : BinOp->users()) {
     if (++NumUses > MaxUsesToInspect)
       return {};
-    auto *UserI = cast<Instruction>(U.getUser());
     if (isa<PHINode>(UserI) || UserI->getParent() == DefBB)
       return {};
   }
@@ -1331,8 +1330,7 @@ NoWrapFlags CVPImpl::inferNoWrapFromUses(BinaryOperator *BinOp, bool WantNSW,
   NoWrapFlags Flags;
   Flags.NSW = WantNSW;
   Flags.NUW = WantNUW;
-  for (Use &U : BinOp->uses()) {
-    auto *UserI = cast<Instruction>(U.getUser());
+  for (Instruction *UserI : BinOp->users()) {
     // Constrain both operands at this use site and see which flags still hold.
     ConstantRange LRange = LVI->getConstantRange(BinOp->getOperand(0), UserI,
                                                  /*UndefAllowed=*/false);

@@ -8869,7 +8869,6 @@ NamedDecl *Sema::DeclClonePragmaWeak(NamedDecl *ND, const IdentifierInfo *II,
   NamedDecl *NewD = nullptr;
   if (auto *FD = dyn_cast<FunctionDecl>(ND)) {
     FunctionDecl *NewFD;
-    // FIXME: Missing call to CheckFunctionDeclaration().
     // FIXME: Mangling?
     // FIXME: Is the qualifier info correct?
     // FIXME: Is the DeclContext correct?
@@ -8910,19 +8909,43 @@ NamedDecl *Sema::DeclClonePragmaWeak(NamedDecl *ND, const IdentifierInfo *II,
 void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
   if (W.getAlias()) { // clone decl, impersonate __attribute(weak,alias(...))
     IdentifierInfo *NDId = ND->getIdentifier();
-    NamedDecl *NewD = DeclClonePragmaWeak(ND, W.getAlias(), W.getLocation());
-    NewD->addAttr(
-        AliasAttr::CreateImplicit(Context, NDId->getName(), W.getLocation()));
-    NewD->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
-    WeakTopLevelDecl.push_back(NewD);
     // FIXME: "hideous" code from Sema::LazilyCreateBuiltin
     // to insert Decl at TU scope, sorry.
     DeclContext *SavedContext = CurContext;
     CurContext = Context.getTranslationUnitDecl();
+
+    LookupResult Previous(*this, W.getAlias(), W.getLocation(),
+                          LookupOrdinaryName, forRedeclarationInCurContext());
+    LookupName(Previous, TUScope);
+    FilterLookupForScope(Previous, CurContext, TUScope,
+                         /*ConsiderLinkage=*/true,
+                         /*AllowInlineNamespace=*/false);
+
+    // An alias is a definition, so cloning another alias of a name that is
+    // already an alias of this target, e.g. from a repeated #pragma weak or
+    // __attribute__((alias)), would be diagnosed as a redefinition.
+    if (llvm::any_of(Previous, [&](NamedDecl *Prev) {
+          return llvm::any_of(Prev->getUnderlyingDecl()->redecls(),
+                              [&](const Decl *D) {
+                                const auto *A = D->getAttr<AliasAttr>();
+                                return A && A->getAliasee() == NDId->getName();
+                              });
+        })) {
+      CurContext = SavedContext;
+      return;
+    }
+
+    NamedDecl *NewD = DeclClonePragmaWeak(ND, W.getAlias(), W.getLocation());
+    NewD->addAttr(
+        AliasAttr::CreateImplicit(Context, NDId->getName(), W.getLocation()));
+    NewD->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
     NewD->setDeclContext(CurContext);
     NewD->setLexicalDeclContext(CurContext);
+    CheckPragmaWeakAliasRedeclaration(NewD, Previous);
     PushOnScopeChains(NewD, S);
     CurContext = SavedContext;
+    if (!NewD->isInvalidDecl())
+      addSynthesizedTopLevelDecl(NewD);
   } else { // just add weak to existing
     ND->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
   }

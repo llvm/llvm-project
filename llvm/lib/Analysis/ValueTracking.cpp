@@ -704,8 +704,7 @@ static bool isEphemeralValueOf(const Instruction *I, const Value *E) {
   bool ReachesI = false;
   while (!WorkList.empty()) {
     const Instruction *V = WorkList.pop_back_val();
-    for (const User *U : V->users()) {
-      const auto *UI = cast<Instruction>(U);
+    for (const Instruction *UI : V->users()) {
       if (UI == I) {
         ReachesI = true;
         continue;
@@ -6616,6 +6615,24 @@ static bool isGuaranteedNotToBeUndefOrPoison(
         isa<ConstantPointerNull>(C) || isa<Function>(C) || isa<ConstantData>(C))
       return true;
 
+    // Limit constexpr GEPs to just two operands for simplicity, since when the
+    // GEP has a inbounds/nuw flags we need to ensure that every addition to the
+    // underlying object will stay inbound and not wrap.
+    const Value *BaseObj;
+    const APInt *BaseOff;
+    if (C && CtxI &&
+        match(C, m_PtrAdd(CtxI->getDataLayout(), m_Value(BaseObj),
+                          m_APInt(BaseOff)))) {
+      const GlobalVariable *GV = dyn_cast<GlobalVariable>(BaseObj);
+      // Exclude global variables with absolute symbol refs or external weak
+      // linkage because these could be null.
+      if (GV && !GV->isAbsoluteSymbolRef() && !GV->hasExternalWeakLinkage() &&
+          BaseOff->sge(0) &&
+          BaseOff->slt(GV->getGlobalSize(CtxI->getDataLayout()))) {
+        return true;
+      }
+    }
+
     if (C->getType()->isVectorTy() || C->getType()->isAggregateType()) {
       if (isa<ConstantExpr>(C)) {
         // Scalable vectors can use a ConstantExpr to build a splat.
@@ -6804,8 +6821,8 @@ bool llvm::mustExecuteUBIfPoisonOnPathTo(Instruction *Root,
       continue;
 
     if (KnownPoison.insert(I).second)
-      for (const User *User : I->users())
-        Worklist.push_back(cast<Instruction>(User));
+      for (const Instruction *User : I->users())
+        Worklist.push_back(User);
   }
 
   // Might be non-UB, or might have a path we couldn't prove must execute on

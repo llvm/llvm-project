@@ -900,5 +900,22 @@ define i32 @fold_scmp_drop_poison_generating_range(i32 %arg0, i32 %arg1) {
   ret i32 %cmp3
 }
 
+; Can't remove select because the %z operand of the add would make it more
+; poisonous.
+define i8 @fold_ucmp_recursive_poison_propagation(i8 %x, i8 %z) {
+; CHECK-LABEL: @fold_ucmp_recursive_poison_propagation(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[X:%.*]], 0
+; CHECK-NEXT:    [[ADD:%.*]] = add i8 [[Z:%.*]], [[X]]
+; CHECK-NEXT:    [[UCMP:%.*]] = call i8 @llvm.ucmp.i8.i8(i8 [[ADD]], i8 [[Z]])
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i8 0, i8 [[UCMP]]
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %cmp = icmp eq i8 %x, 0
+  %add = add i8 %z, %x
+  %ucmp = call i8 @llvm.ucmp.i8.i8(i8 %add, i8 %z)
+  %res = select i1 %cmp, i8 0, i8 %ucmp
+  ret i8 %res
+}
+
 declare void @use(i1)
 declare void @use.i8(i8)

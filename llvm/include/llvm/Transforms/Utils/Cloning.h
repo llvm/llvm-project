@@ -18,7 +18,7 @@
 #define LLVM_TRANSFORMS_UTILS_CLONING_H
 
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -38,7 +38,6 @@ class AAResults;
 class AllocaInst;
 class BasicBlock;
 class BlockFrequencyInfo;
-class DebugInfoFinder;
 class DominatorTree;
 class Function;
 class Instruction;
@@ -91,12 +90,30 @@ struct ClonedCodeInfo {
 
   // Cloned calls that were originally an indirect call. They may be direct or
   // indirect after cloning.
-  SmallSetVector<const Value *, 4> OriginallyIndirectCalls;
+  SmallDenseSet<AssertingVH<const Value>, 4> OriginallyIndirectCalls;
 
   ClonedCodeInfo() = default;
 
   bool isSimplified(const Value *From, const Value *To) const {
     return OrigVMap.lookup(From) != To;
+  }
+
+  bool isOriginallyIndirectCall(const Value *V) const {
+    return OriginallyIndirectCalls.find_as(V) != OriginallyIndirectCalls.end();
+  }
+
+  bool removeOriginallyIndirectCall(const Value *V) {
+    if (auto It = OriginallyIndirectCalls.find_as(V);
+        It != OriginallyIndirectCalls.end()) {
+      OriginallyIndirectCalls.erase(It);
+      return true;
+    }
+    return false;
+  }
+
+  void replaceOriginallyIndirectCall(const Value *Old, const Value *New) {
+    if (removeOriginallyIndirectCall(Old))
+      OriginallyIndirectCalls.insert(New);
   }
 };
 
@@ -379,9 +396,11 @@ LLVM_ABI Loop *cloneLoopWithPreheader(BasicBlock *Before, BasicBlock *LoopDomBB,
                                       DominatorTree *DT,
                                       SmallVectorImpl<BasicBlock *> &Blocks);
 
-/// Remaps instructions in \p Blocks using the mapping in \p VMap.
+/// Remaps instructions in \p Blocks using the mapping in \p VMap. If \p AC is
+/// given, the remapped llvm.assume calls are registered with it.
 LLVM_ABI void remapInstructionsInBlocks(ArrayRef<BasicBlock *> Blocks,
-                                        ValueToValueMapTy &VMap);
+                                        ValueToValueMapTy &VMap,
+                                        AssumptionCache *AC = nullptr);
 
 /// Split edge between BB and PredBB and duplicate all non-Phi instructions
 /// from BB between its beginning and the StopAt instruction into the split

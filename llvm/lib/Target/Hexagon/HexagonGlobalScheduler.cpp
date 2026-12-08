@@ -1438,7 +1438,8 @@ bool HexagonGlobalSchedulerImpl::canAddMIToThisPacket(
     }
     // Do not pull a load into a packet with a load from the same bank. The
     // packetizer kept them apart to avoid a bank conflict replay.
-    if (HexagonSubtarget::mayHaveBankConflict(**BI, *MI, *QII)) {
+    if (MF.getSubtarget<HexagonSubtarget>().mayHaveBankConflict(**BI, *MI,
+                                                                *QII)) {
       LLVM_DEBUG(dbgs() << "\tPotential bank conflict with:\n\t";
                  (*BI)->dump());
       return false;
@@ -2416,9 +2417,12 @@ void HexagonGlobalSchedulerImpl::removeInstructionFromExistingBundle(
         if (Head->isBundledWithSucc())
           Head->unbundleFromSucc();
       }
-      // Head is no longer bundled, so none of its reads are internal.
+      // Head is no longer bundled, so its reads are not internal, except the
+      // predicate that a compound compare-and-jump defines and reads itself.
       for (MachineOperand &MO : Head->all_uses())
-        MO.setIsInternalRead(false);
+        if (!(QII->isCompoundBranchInstr(*Head) && MO.isImplicit() &&
+              Head->definesRegister(MO.getReg(), QRI)))
+          MO.setIsInternalRead(false);
     } else
       llvm_unreachable("Corrupt bundle");
   }

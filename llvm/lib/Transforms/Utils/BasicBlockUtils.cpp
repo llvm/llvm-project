@@ -119,8 +119,7 @@ void llvm::detachDeadBlocks(ArrayRef<BasicBlock *> BBs,
       if (isa<FuncletPadInst>(I)) {
         UniqueEHRetBlocksToDelete.clear();
 
-        for (User *User : I.users()) {
-          Instruction *ReturnInstr = dyn_cast<Instruction>(User);
+        for (Instruction *ReturnInstr : I.users()) {
           // If we have a cleanupret or catchret block, replace it with just an
           // unreachable. The other alternative, that may use a catchpad is a
           // catchswitch. That does not need special handling for now.
@@ -289,14 +288,8 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
                     << PredBB->getName() << "\n");
 
   // Begin by getting rid of unneeded PHIs.
-  SmallVector<AssertingVH<Value>, 4> IncomingValues;
-  if (isa<PHINode>(BB->front())) {
-    for (PHINode &PN : BB->phis())
-      if (!isa<PHINode>(PN.getIncomingValue(0)) ||
-          cast<PHINode>(PN.getIncomingValue(0))->getParent() != BB)
-        IncomingValues.push_back(PN.getIncomingValue(0));
+  if (isa<PHINode>(BB->front()))
     FoldSingleEntryPHINodes(BB, MemDep);
-  }
 
   if (DT) {
     assert(!DTU && "cannot use both DT and DTU for updates");

@@ -455,6 +455,13 @@ def GeSynthesizesFromSpaceship : BinaryTrait {
 // is not exposed to users.
 def IsDeducible : BinaryTrait {}
 
+// IsTriviallyCopyConstructible is only used internally by clang to explain why
+// std::is_trivially_copy_constructible evaluated to false and is not exposed
+// to users.
+def IsTriviallyCopyConstructible : UnaryTrait {
+  let StdName = "is_trivially_copy_constructible";
+}
+
 // __is_trivially_relocatable is deprecated
 def IsCppTriviallyRelocatable : UnaryTrait {
   let Spelling = "__builtin_is_cpp_trivially_relocatable";

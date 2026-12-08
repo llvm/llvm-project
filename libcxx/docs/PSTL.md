@@ -81,8 +81,8 @@ The following table shows which algorithms can run in parallel if the
 | std::move | ✅ |
 | std::none_of | ✅ |
 | std::nth_element |  |
-| std::partial_sort |  |
-| std::partial_sort_copy |  |
+| std::partial_sort | ❌ |
+| std::partial_sort_copy | ❌ |
 | std::partition | ❌ |
 | std::partition_copy | Planned |
 | std::reduce | ✅ |
