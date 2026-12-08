@@ -124,6 +124,116 @@ defm : ValueField<"hexagon-frame-index-reuse-limit", "unsigned", "~0U",
 defm : ValueField<"hexagon-frame-index-search-range", "unsigned", "32",
   "Limit on instruction search range in frame index elimination">;
 
+// HexagonTargetMachine.cpp
+defm : BoolField<"enable-hexagon-vector-print", "false",
+  "Enable Hexagon Vector print instr pass">;
+defm : BoolField<"hexagon-amodeopt", "true",
+  "Enable Hexagon Addressing Mode Optimization">;
+defm : BoolField<"hexagon-bit", "true",
+  "Bit simplification">;
+defm : BoolField<"hexagon-cext", "true",
+  "Enable Hexagon constant-extender optimization">;
+defm : BoolField<"hexagon-cfgopt", "true",
+  "Enable Hexagon CFG Optimization">;
+defm : BoolField<"hexagon-commgep", "true",
+  "Enable commoning of GEP instructions">;
+defm : BoolField<"hexagon-copy-hoist", "true",
+  "Enable Hexagon copy hoisting">;
+defm : BoolField<"hexagon-eif", "true",
+  "Enable early if-conversion">;
+defm : BoolField<"hexagon-expand-condsets", "true",
+  "Early expansion of MUX">;
+defm : BoolField<"hexagon-extract", "true",
+  "Generate \"extract\" instructions">;
+defm : BoolField<"hexagon-gen-mask", "true",
+  "Enable Hexagon specific Mask generation pass">;
+defm : BoolField<"hexagon-gen-pred", "true",
+  "Enable conversion of arithmetic operations to predicate instructions">;
+defm : BoolField<"hexagon-handle-qfloat", "true",
+  "Fix up QFloat spills and reloads after register allocation">;
+defm : BoolField<"hexagon-hcp", "true",
+  "Enable Hexagon constant propagation">;
+defm : BoolField<"hexagon-hlv", "true",
+  "Enable Hexagon specific post-RA live-variable analysis">;
+defm : BoolField<"hexagon-hsdr", "true",
+  "Enable splitting double registers">;
+defm : BoolField<"hexagon-hwloops", "true",
+  "Enable Hardware Loops for Hexagon target">;
+defm : BoolField<"hexagon-initial-cfg-cleanup", "true",
+  "Simplify the CFG after atomic expansion pass">;
+defm : BoolField<"hexagon-insert", "true",
+  "Generate \"insert\" instructions">;
+defm : BoolField<"hexagon-instsimplify", "true",
+  "Enable instsimplify">;
+defm : BoolField<"hexagon-load-widen", "true",
+  "Enable load widening">;
+defm : BoolField<"hexagon-loop-prefetch", "false",
+  "Enable loop data prefetch on Hexagon">;
+defm : BoolField<"hexagon-loop-resched", "true",
+  "Loop rescheduling">;
+defm : BoolField<"hexagon-mcr", "true",
+  "Enable the machine combiner pass">;
+defm : BoolField<"hexagon-mem-abs", "true",
+  "Generate absolute set instructions">;
+defm : BoolField<"hexagon-mux", "true",
+  "Enable converting conditional transfers into MUX instructions">;
+defm : BoolField<"hexagon-noopt", "false",
+  "Disable backend optimizations">;
+defm : BoolField<"hexagon-opt-vextract", "true",
+  "Enable vextract optimization">;
+defm : EnumField<"hexagon-qfloat-mode", "QFloatMode", "QFloatMode::Legacy",
+  "strict-ieee,ieee,lossy,legacy", ["QFloatMode::StrictIEEE", "QFloatMode::IEEE", "QFloatMode::Lossy", "QFloatMode::Legacy"],
+  "Specify the qfloat mode to operate on">;
+defm : BoolField<"hexagon-store-widen", "true",
+  "Enable store widening">;
+defm : BoolField<"hexagon-tfr-cleanup", "true",
+  "Cleanup of TFRs/COPYs">;
+defm : BoolField<"hexagon-vector-combine", "true",
+  "Enable HVX vector combining">;
+defm : BoolField<"rdf-opt", "true",
+  "Enable RDF-based optimizations">;
+// TODO: Remove the old spellings after 2027-06.
+def : AliasOf<"disable-hcp", "hexagon-hcp=false">;
+def : AliasOf<"disable-hexagon-amodeopt", "hexagon-amodeopt=false">;
+def : AliasOf<"disable-hsdr", "hexagon-hsdr=false">;
+
+// HexagonRDFOpt.cpp
+defm : BoolField<"hexagon-aggressive-rdf-copy", "true",
+  "Enable aggressive RDF copy propagation with super-register support">;
+defm : ValueField<"hexagon-rdf-bb-limit", "unsigned", "1000",
+  "Basic block limit for a function for RDF optimizations">;
+defm : BoolField<"hexagon-rdf-dump", "false", "">;
+defm : OptionalValueField<"hexagon-rdf-limit", "unsigned", "">;
+defm : BoolField<"hexagon-rdf-track-reserved", "false", "">;
+
+// HexagonOptAddrMode.cpp
+defm : ValueField<"hexagon-amode-growth-limit", "int", "0",
+  "Code growth limit for address mode optimization">;
+
+// HexagonPostRAHandleQFP.cpp
+defm : BoolField<"hexagon-postra-xqf-check", "false",
+  "Enable ABI compliance for xqf operands post regalloc">;
+// TODO: Remove the old spellings after 2027-06.
+def : AliasOf<"enable-postra-xqf-check", "hexagon-postra-xqf-check">;
+
+// HexagonXQFloatGenerator.cpp
+// Diagnostic flags
+defm : BoolField<"hexagon-debug-print", "false",
+  "Print function mir after transformation">;
+// Master flag to remove extraneous qf to sf/hf conversions
+defm : BoolField<"hexagon-rem-conv", "false",
+  "Enable extraneous conversions removal">;
+// Master flag to enable XQF generations
+defm : BoolField<"hexagon-xqf-gen", "false",
+  "Enable XQFloat generations">;
+// TODO: Remove the old spellings after 2027-06.
+def : AliasOf<"enable-xqf-gen", "hexagon-xqf-gen">;
+
+// RDFCopy.cpp
+let Condition = AssertsOnly in
+defm : OptionalValueField<"hexagon-rdf-cp-limit", "unsigned",
+  "Limit number of copy propagations in RDF-based copy propagation">;
+
 // TODO: Remove the old spellings after 2027-05.
 def : AliasOf<"constant-loads-to-imm", "hexagon-constant-loads-to-imm">;
 def : AliasOf<"disable-hexagon-dealloc-ret", "hexagon-dealloc-ret=false">;

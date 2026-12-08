@@ -44,26 +44,10 @@ public:
 
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override {
     const static MCFixupKindInfo Infos[AArch64::NumTargetFixupKinds] = {
-        // This table *must* be in the order that the fixup_* kinds are defined
-        // in AArch64FixupKinds.h.
-        //
-        // Name                           Offset (bits) Size (bits)     Flags
-        {"fixup_aarch64_pcrel_adr_imm21", 0, 32, 0},
-        {"fixup_aarch64_pcrel_adrp_imm21", 0, 32, 0},
-        {"fixup_aarch64_add_imm12", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale1", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale2", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale4", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale8", 10, 12, 0},
-        {"fixup_aarch64_ldst_imm12_scale16", 10, 12, 0},
-        {"fixup_aarch64_ldr_pcrel_imm19", 5, 19, 0},
-        {"fixup_aarch64_movw", 5, 16, 0},
-        {"fixup_aarch64_pcrel_branch9", 5, 9, 0},
-        {"fixup_aarch64_pcrel_branch14", 5, 14, 0},
-        {"fixup_aarch64_pcrel_branch16", 5, 16, 0},
-        {"fixup_aarch64_pcrel_branch19", 5, 19, 0},
-        {"fixup_aarch64_pcrel_branch26", 0, 26, 0},
-        {"fixup_aarch64_pcrel_call26", 0, 26, 0}};
+#define AARCH64_FIXUP_KIND(Name, Def, Off, BitSize)                            \
+  {"fixup_aarch64_" #Name, Off, BitSize, 0},
+#include "AArch64FixupKinds.def"
+    };
 
     // Fixup kinds from raw relocation types and .reloc directives force
     // relocations and do not need these fields.

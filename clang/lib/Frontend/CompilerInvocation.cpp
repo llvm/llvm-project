@@ -5417,6 +5417,8 @@ std::string CompilerInvocation::computeContextHash() const {
       HBuilder.add(UserEntry);
     }
 
+    HBuilder.addRange(ppOpts.EmbedEntries);
+
     HBuilder.addRange(getFrontendOpts().ModuleMapFiles);
 
     HBuilder.addRange(hsOpts.VFSOverlayFiles);

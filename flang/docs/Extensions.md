@@ -91,6 +91,9 @@ end
 * `NULL()` without `MOLD=` is not allowed to be associated as an
   actual argument corresponding to an assumed-rank dummy argument;
   its rank in the called procedure would not be well-defined.
+  The exception is an `OPTIONAL` assumed-rank dummy argument that is neither
+  `POINTER` nor `ALLOCATABLE`: there the `NULL()` simply signifies an absent
+  argument, and it is accepted in both direct references and generic resolution.
 * When an index variable of a `FORALL` or `DO CONCURRENT` is present
   in the enclosing scope, and the construct does not have an explicit
   type specification for its index variables, some weird restrictions

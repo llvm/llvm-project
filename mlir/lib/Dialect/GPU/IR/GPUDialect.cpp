@@ -2490,7 +2490,66 @@ OpFoldResult gpu::SubgroupBroadcastOp::fold(FoldAdaptor /*adaptor*/) {
 // GPU_BallotOp
 //===----------------------------------------------------------------------===//
 
-// No custom implementations needed; ballot uses default behavior from ODS.
+Speculation::Speculatability gpu::BallotOp::getSpeculatability() {
+  // A ballot depends on the set of active lanes; speculating it across control
+  // flow can change that set and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_ShuffleOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::ShuffleOp::getSpeculatability() {
+  // A shuffle requires the participating lanes to execute it in lockstep.
+  // Speculating it across control flow can change the set of active lanes and
+  // therefore the shuffle result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupReduceOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::SubgroupReduceOp::getSpeculatability() {
+  // A subgroup reduction requires the participating lanes to execute it in
+  // lockstep; speculating it across control flow can change the set of active
+  // lanes and therefore the reduction result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_RotateOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::RotateOp::getSpeculatability() {
+  // A rotate moves values across lanes and requires the participating lanes to
+  // execute it in lockstep; speculating it across control flow can change the
+  // set of active lanes and therefore the rotate result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupMmaComputeOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::SubgroupMmaComputeOp::getSpeculatability() {
+  // A subgroup MMA compute uses all the threads in a subgroup; speculating it
+  // across control flow can change the set of participating threads and
+  // therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_WarpExecuteOnLane0Op
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::WarpExecuteOnLane0Op::getSpeculatability() {
+  // The op is executed by all lanes of the warp, with the region executed on
+  // lane 0. Moving it under a condition can change which lanes execute it and
+  // therefore the result.
+  return Speculation::NotSpeculatable;
+}
 
 #include "mlir/Dialect/GPU/IR/GPUOpInterfaces.cpp.inc"
 
