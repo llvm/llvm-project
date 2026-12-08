@@ -478,3 +478,38 @@ body:             |
     %1:sgpr_lo16 = COPY %0.hi16
     S_ENDPGM 0, implicit %1
 ...
+
+---
+name:            v2s_readfirstlane_to_sgpr_lo16
+body:             |
+  bb.0:
+    liveins: $vgpr0, $sgpr0
+    ; GCN-LABEL: name: v2s_readfirstlane_to_sgpr_lo16
+    ; GCN: liveins: $vgpr0, $sgpr0
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GCN-NEXT: [[COPY1:%[0-9]+]]:sreg_32 = COPY $sgpr0
+    ; GCN-NEXT: [[V_CVT_F16_U16_t16_e64_:%[0-9]+]]:vgpr_16 = V_CVT_F16_U16_t16_e64 0, [[COPY]].lo16, 0, 0, 0, implicit $mode, implicit $exec
+    ; GCN-NEXT: [[DEF:%[0-9]+]]:vgpr_16 = IMPLICIT_DEF
+    ; GCN-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vgpr_32 = REG_SEQUENCE [[V_CVT_F16_U16_t16_e64_]], %subreg.lo16, [[DEF]], %subreg.hi16
+    ; GCN-NEXT: [[V_READFIRSTLANE_B32_:%[0-9]+]]:sgpr_32 = V_READFIRSTLANE_B32 [[REG_SEQUENCE]], implicit $exec
+    ; GCN-NEXT: [[COPY2:%[0-9]+]]:sgpr_lo16 = COPY [[V_READFIRSTLANE_B32_]].lo16
+    ; GCN-NEXT: [[DEF1:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
+    ; GCN-NEXT: [[INSERT_SUBREG:%[0-9]+]]:sreg_32 = INSERT_SUBREG [[DEF1]], [[COPY2]], %subreg.lo16
+    ; GCN-NEXT: [[S_ADD_I32_:%[0-9]+]]:sreg_32 = S_ADD_I32 [[INSERT_SUBREG]], [[COPY1]], implicit-def dead $scc
+    ; GCN-NEXT: [[S_MUL_I32_:%[0-9]+]]:sreg_32 = S_MUL_I32 [[S_ADD_I32_]], [[COPY1]]
+    ; GCN-NEXT: [[S_LSHL_B32_:%[0-9]+]]:sreg_32 = S_LSHL_B32 [[S_MUL_I32_]], [[COPY1]], implicit-def dead $scc
+    ; GCN-NEXT: $sgpr0 = COPY [[S_LSHL_B32_]]
+    ; GCN-NEXT: SI_RETURN_TO_EPILOG $sgpr0
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32 = COPY $sgpr0
+    %2:vgpr_16 = V_CVT_F16_U16_t16_e64 0, %0.lo16, 0, 0, 0, implicit $mode, implicit $exec
+    %3:sgpr_lo16 = COPY %2
+    %4:sreg_32 = IMPLICIT_DEF
+    %5:sreg_32 = INSERT_SUBREG %4, %3, %subreg.lo16
+    %6:sreg_32 = S_ADD_I32 %5, %1, implicit-def dead $scc
+    %7:sreg_32 = S_MUL_I32 %6, %1
+    %8:sreg_32 = S_LSHL_B32 %7, %1, implicit-def dead $scc
+    $sgpr0 = COPY %8
+    SI_RETURN_TO_EPILOG $sgpr0
+...
