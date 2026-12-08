@@ -76,7 +76,9 @@ public:
 };
 
 /// Hands out fixed-size slots carved from provider buffers and passes
-/// published records to the consumer, on the helper thread or inline in flush.
+/// published records to the consumer. One processing pass runs at a time, on
+/// the single helper thread, inline in flush (when the helper is not running)
+/// or in processPending; producers only queue full buffers and never process.
 /// Callers publish each slot at most once; an unpublished slot keeps its buffer
 /// from being released. Provider and consumer outlive the core. flush/flushAll
 /// never overlap startHelper/stopHelper/flushAndStopHelper. Before destruction
@@ -133,21 +135,12 @@ private:
   struct BufferInfoTy;
   using BufPtr = std::shared_ptr<BufferInfoTy>;
 
-  /// Whether a queued buffer is reserved by a processing pass.
-  enum class BufferFlushStatus : uint8_t { Waiting, Processing };
-
-  /// A reserved flush queue entry; a null FlushCursor means none was found.
+  /// A flush queue entry and its buffer's cursor at lookup; a null
+  /// FlushCursor means none was found.
   struct FlushInfo {
     uint64_t FlushId = 0;
     void *FlushCursor = nullptr;
     BufPtr FlushBuf;
-  };
-
-  /// Flush queue entry: last slot to scan, buffer, reservation state.
-  struct FlushMd {
-    void *FlushCursor;
-    BufPtr FlushBuf;
-    BufferFlushStatus FlushStatus;
   };
 
   /// Status word of Slot.
@@ -172,8 +165,8 @@ private:
   /// created empty on first use.
   std::vector<BufPtr> &getThreadBuffers();
 
-  /// Queues a full, still registered buffer up to its final cursor.
-  void triggerFlushOnBufferFull(void *Cursor, BufPtr Buf);
+  /// Queues a full, still registered buffer unless it is queued already.
+  void triggerFlushOnBufferFull(BufPtr Buf);
   /// Queues each registered, unqueued buffer of DeviceId or of all devices.
   void queuePendingBuffers(int64_t DeviceId, bool AllDevices);
   /// Queues buffers, then processes inline or waits for a helper pass.
@@ -187,16 +180,14 @@ private:
   /// Passes the slots [First, Last] of Buffer to the consumer.
   void dispatchCallback(int64_t DeviceId, void *Buffer, void *First,
                         void *Last);
-  /// Returns Info's buffer to the provider.
-  void dispatchBufferOwnedCallback(const FlushInfo &Info);
-  /// Reserves entry Id, or the first waiting one for the maximum id.
-  FlushInfo findAndReserveFlushedBuf(uint64_t Id);
-  /// Returns a reserved entry to waiting.
-  void unreserveFlushedBuf(const FlushInfo &Info);
+  /// Returns Info's buffer to the tool, which now owns it.
+  void releaseBufferToTool(const FlushInfo &Info);
+  /// Returns the first entry with flush id >= Id and its buffer's cursor.
+  FlushInfo findFlushedBuf(uint64_t Id);
   /// Unregisters a retired buffer and removes its queue entry.
-  void destroyFlushedBuf(const FlushInfo &Info);
-  /// Queues Buf up to Cursor and returns its flush id; caller holds the locks.
-  uint64_t addNewFlushEntry(BufPtr Buf, void *Cursor);
+  void unregisterRetiredBuf(const FlushInfo &Info);
+  /// Queues Buf and returns its flush id; caller holds the locks.
+  uint64_t addNewFlushEntry(BufPtr Buf);
   /// Whether Info's buffer has no room left.
   bool isBufferFull(const FlushInfo &Info);
   /// Whether every slot of a full buffer was released to the consumer.
@@ -223,7 +214,7 @@ private:
   /// Guards the flush queue, the generations, Done and HelperThread.
   std::mutex FlushMutex;
   /// Flush queue by flush id.
-  std::map<uint64_t, FlushMd> Id2FlushMdMap;
+  std::map<uint64_t, BufPtr> Id2FlushBufMap;
   /// Flush id of each queued buffer.
   std::unordered_map<BufPtr, uint64_t> FlushBufPtr2IdMap;
   /// Wakes the helper.

@@ -189,7 +189,7 @@ void *TraceBufferCore::allocSlot(int64_t DeviceId) {
     // Queue before requesting a replacement, which the provider may decline.
     // Once queued the buffer may retire, so it is no longer current.
     if (Config.FlushOnBufferFull)
-      triggerFlushOnBufferFull(OldCursor, Current);
+      triggerFlushOnBufferFull(Current);
     Current = nullptr;
   }
 
@@ -230,23 +230,17 @@ void TraceBufferCore::publishSlot(void *Slot) {
   setSlotState(Slot, SlotState::Ready);
 }
 
-void TraceBufferCore::triggerFlushOnBufferFull(void *Cursor, BufPtr Buf) {
+void TraceBufferCore::triggerFlushOnBufferFull(BufPtr Buf) {
   assert(Buf->IsFull.load(std::memory_order_acquire) &&
-         Cursor == getBufferCursor(Buf) &&
-         "Queued on full at its final cursor");
+         "Only a full buffer is queued on full");
   std::unique_lock<std::mutex> BufLock(BufferMgrMutex);
   if (Id2BufferMap.find(Buf->Id) == Id2BufferMap.end())
     return;
 
   std::unique_lock<std::mutex> FlushLock(FlushMutex);
-  auto It = FlushBufPtr2IdMap.find(Buf);
-  if (It == FlushBufPtr2IdMap.end()) {
-    addNewFlushEntry(Buf, Cursor);
+  if (FlushBufPtr2IdMap.find(Buf) == FlushBufPtr2IdMap.end()) {
+    addNewFlushEntry(Buf);
     ODBG(ODT_Tool) << "Full buffer " << Buf->Id << " queued for flush";
-  } else {
-    auto MdIt = Id2FlushMdMap.find(It->second);
-    assert(MdIt != Id2FlushMdMap.end());
-    MdIt->second.FlushCursor = Cursor;
   }
   FlushLock.unlock();
   BufLock.unlock();
@@ -254,15 +248,14 @@ void TraceBufferCore::triggerFlushOnBufferFull(void *Cursor, BufPtr Buf) {
   FlushCv.notify_one();
 }
 
-uint64_t TraceBufferCore::addNewFlushEntry(BufPtr Buf, void *Cursor) {
+uint64_t TraceBufferCore::addNewFlushEntry(BufPtr Buf) {
   assert(FlushBufPtr2IdMap.find(Buf) == FlushBufPtr2IdMap.end());
-  assert(isSlotOf(*Buf, Cursor) && "Flush cursor is a slot of its buffer");
   uint64_t Id = FlushId++;
-  assert((Id2FlushMdMap.empty() || Id2FlushMdMap.rbegin()->first < Id) &&
+  assert((Id2FlushBufMap.empty() || Id2FlushBufMap.rbegin()->first < Id) &&
          "Flush ids increase");
   FlushBufPtr2IdMap.emplace(Buf, Id);
-  assert(Id2FlushMdMap.find(Id) == Id2FlushMdMap.end());
-  Id2FlushMdMap.emplace(Id, FlushMd{Cursor, Buf, BufferFlushStatus::Waiting});
+  assert(Id2FlushBufMap.find(Id) == Id2FlushBufMap.end());
+  Id2FlushBufMap.emplace(Id, Buf);
   ++QueuedGen;
   return Id;
 }
@@ -295,54 +288,24 @@ void TraceBufferCore::queuePendingBuffers(int64_t DeviceId, bool AllDevices) {
 
     std::lock_guard<std::mutex> FlushLock(FlushMutex);
     if (FlushBufPtr2IdMap.find(Buf) == FlushBufPtr2IdMap.end())
-      addNewFlushEntry(Buf, getBufferCursor(Buf));
+      addNewFlushEntry(Buf);
 
     ++CurrId;
   }
 }
 
-TraceBufferCore::FlushInfo
-TraceBufferCore::findAndReserveFlushedBuf(uint64_t Id) {
+TraceBufferCore::FlushInfo TraceBufferCore::findFlushedBuf(uint64_t Id) {
   std::lock_guard<std::mutex> Lock(FlushMutex);
-  constexpr uint64_t MaxId = std::numeric_limits<uint64_t>::max();
-  std::map<uint64_t, FlushMd>::iterator It;
-  if (Id == MaxId) {
-    if (Id2FlushMdMap.empty())
-      return FlushInfo();
-    for (It = Id2FlushMdMap.begin(); It != Id2FlushMdMap.end(); ++It)
-      if (It->second.FlushStatus == BufferFlushStatus::Waiting)
-        break;
-    assert(It == Id2FlushMdMap.begin() &&
-           "One processor at a time: nothing is mid-processing");
-    if (It == Id2FlushMdMap.end())
-      return FlushInfo();
-  } else {
-    It = Id2FlushMdMap.find(Id);
-    assert((It == Id2FlushMdMap.end() ||
-            It->second.FlushStatus != BufferFlushStatus::Processing) &&
-           "One processor at a time: nothing is mid-processing");
-    if (It == Id2FlushMdMap.end() ||
-        It->second.FlushStatus == BufferFlushStatus::Processing)
-      return FlushInfo();
-  }
-  assert(It->second.FlushStatus == BufferFlushStatus::Waiting);
-  It->second.FlushStatus = BufferFlushStatus::Processing;
-  It->second.FlushCursor =
-      It->second.FlushBuf->Cursor.load(std::memory_order_acquire);
-  assert(isSlotOf(*It->second.FlushBuf, It->second.FlushCursor) &&
+  auto It = Id2FlushBufMap.lower_bound(Id);
+  if (It == Id2FlushBufMap.end())
+    return FlushInfo();
+  void *Cursor = getBufferCursor(It->second);
+  assert(isSlotOf(*It->second, Cursor) &&
          "Flush cursor is a slot of its buffer");
-  return FlushInfo{It->first, It->second.FlushCursor, It->second.FlushBuf};
+  return FlushInfo{It->first, Cursor, It->second};
 }
 
-void TraceBufferCore::unreserveFlushedBuf(const FlushInfo &Info) {
-  std::lock_guard<std::mutex> Lock(FlushMutex);
-  auto It = Id2FlushMdMap.find(Info.FlushId);
-  assert(It != Id2FlushMdMap.end() &&
-         It->second.FlushStatus == BufferFlushStatus::Processing);
-  It->second.FlushStatus = BufferFlushStatus::Waiting;
-}
-
-void TraceBufferCore::destroyFlushedBuf(const FlushInfo &Info) {
+void TraceBufferCore::unregisterRetiredBuf(const FlushInfo &Info) {
   BufPtr Buf = Info.FlushBuf;
 
   assert(Buf->IsFull.load(std::memory_order_acquire) &&
@@ -353,12 +316,10 @@ void TraceBufferCore::destroyFlushedBuf(const FlushInfo &Info) {
   (void)Erased;
 
   std::lock_guard<std::mutex> FlushLock(FlushMutex);
-  auto It = Id2FlushMdMap.find(Info.FlushId);
-  assert(It != Id2FlushMdMap.end());
-  assert(It->second.FlushBuf == Buf);
-  assert(It->second.FlushStatus == BufferFlushStatus::Processing &&
-         "Retired by its processor");
-  Id2FlushMdMap.erase(It);
+  auto It = Id2FlushBufMap.find(Info.FlushId);
+  assert(It != Id2FlushBufMap.end());
+  assert(It->second == Buf);
+  Id2FlushBufMap.erase(It);
   FlushBufPtr2IdMap.erase(Buf);
 }
 
@@ -445,55 +406,29 @@ void TraceBufferCore::dispatchCallback(int64_t DeviceId, void *Buffer,
   Consumer.consumeRecords(DeviceId, Buffer, First, Bytes);
 }
 
-void TraceBufferCore::dispatchBufferOwnedCallback(const FlushInfo &Info) {
+void TraceBufferCore::releaseBufferToTool(const FlushInfo &Info) {
   Provider.releaseBuffer(Info.FlushBuf->DeviceId, Info.FlushBuf->Start);
 }
 
 bool TraceBufferCore::invokeCallbacks() {
-  constexpr uint64_t MaxId = std::numeric_limits<uint64_t>::max();
-  uint64_t CurrId = MaxId;
   uint64_t EndId = FlushId.load();
   bool DidWork = false;
 
-  while (true) {
-    FlushInfo Info = findAndReserveFlushedBuf(CurrId);
-
-    if (CurrId == MaxId && Info.FlushCursor == nullptr)
-      return DidWork;
-
-    if (Info.FlushCursor != nullptr)
-      CurrId = Info.FlushId + 1;
-    else {
-      assert(CurrId != MaxId && "Cannot increment max id");
-      ++CurrId;
-    }
-
-    if (Info.FlushCursor == nullptr) {
-      if (CurrId < EndId)
-        continue;
-      return DidWork;
-    }
-
+  for (FlushInfo Info = findFlushedBuf(0);
+       Info.FlushCursor != nullptr && Info.FlushId < EndId;
+       Info = findFlushedBuf(Info.FlushId + 1)) {
     if (flushBuffer(Info))
       DidWork = true;
 
-    if (isBufferFull(Info)) {
-      if (isBufferOwned(Info)) {
-        ODBG(ODT_Tool) << "Buffer " << Info.FlushBuf->Id
-                       << " retired and released";
-        destroyFlushedBuf(Info);
-        dispatchBufferOwnedCallback(Info);
-        DidWork = true;
-      } else {
-        unreserveFlushedBuf(Info);
-      }
-    } else {
-      unreserveFlushedBuf(Info);
+    if (isBufferFull(Info) && isBufferOwned(Info)) {
+      ODBG(ODT_Tool) << "Buffer " << Info.FlushBuf->Id
+                     << " retired and released";
+      unregisterRetiredBuf(Info);
+      releaseBufferToTool(Info);
+      DidWork = true;
     }
-
-    if (CurrId >= EndId)
-      return DidWork;
   }
+  return DidWork;
 }
 
 bool TraceBufferCore::processPending() {
@@ -573,7 +508,7 @@ void TraceBufferCore::driveCompletion() {
       break;
     }
 
-    bool QueuedWork = !Id2FlushMdMap.empty() && Enabled.load();
+    bool QueuedWork = !Id2FlushBufMap.empty() && Enabled.load();
     if (QueuedWork) {
       uint64_t SeenQueuedGen = QueuedGen;
       FlushCv.wait_for(Lock, Config.HelperPollInterval, [this, SeenQueuedGen] {
@@ -583,7 +518,7 @@ void TraceBufferCore::driveCompletion() {
     } else {
       FlushCv.wait(Lock, [this] {
         return Done || RequestedGen > CompletedGen ||
-               (!Id2FlushMdMap.empty() && Enabled.load());
+               (!Id2FlushBufMap.empty() && Enabled.load());
       });
     }
     if (Done) {
