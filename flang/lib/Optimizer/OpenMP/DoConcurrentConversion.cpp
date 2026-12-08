@@ -459,6 +459,40 @@ public:
     llvm::SetVector<mlir::Value> locals;
     looputils::collectLoopLocalValues(loop, locals);
 
+    // In the device module, a procedure that contains a `do concurrent` loop
+    // may also be called from device code, e.g. from another device-mapped
+    // loop. The `omp.target` generated below is outlined into a kernel that is
+    // launched from the host, and nothing is emitted in its place in the device
+    // version of the procedure. Keep a copy of the loop, to be lowered as a
+    // serial loop, so that the device version of the procedure still runs the
+    // loop when called from device code. For host-only procedures, the copy is
+    // removed from the device module together with the rest of the host code.
+    bool isTargetDevice =
+        mapToDevice && llvm::cast<mlir::omp::OffloadModuleInterface>(
+                           *doLoop->getParentOfType<mlir::ModuleOp>())
+                           .getIsTargetDevice();
+    if (isTargetDevice) {
+      mlir::OpBuilder::InsertionGuard guard(rewriter);
+      mlir::IRMapping serialLoopMapping;
+
+      // Loop-local values are moved into the parallel region below, so the
+      // serial loop needs its own copies. The ones allocated inside `doLoop`
+      // are copied together with it.
+      for (mlir::Value local : locals) {
+        mlir::Operation *localDef = local.getDefiningOp();
+        if (doLoop->isAncestor(localDef))
+          continue;
+        rewriter.setInsertionPoint(localDef);
+        rewriter.clone(*localDef, serialLoopMapping);
+      }
+
+      rewriter.setInsertionPoint(doLoop);
+      mlir::Operation *serialLoop = rewriter.clone(*doLoop, serialLoopMapping);
+      serialLoop->walk([&](fir::DoConcurrentOp nestedLoop) {
+        concurrentLoopsToSkip.insert(nestedLoop);
+      });
+    }
+
     // We do not want to map "loop-local" values to the device through
     // `omp.map.info` ops. Therefore, we remove them from the list of live-ins.
     loopNestLiveIns.erase(llvm::remove_if(loopNestLiveIns,
@@ -473,11 +507,6 @@ public:
     mlir::IRMapping mapper;
 
     if (mapToDevice) {
-      mlir::ModuleOp module = doLoop->getParentOfType<mlir::ModuleOp>();
-      bool isTargetDevice =
-          llvm::cast<mlir::omp::OffloadModuleInterface>(*module)
-              .getIsTargetDevice();
-
       mlir::omp::TargetExtOperands targetClauseOps;
       genLoopNestClauseOps(doLoop.getLoc(), rewriter, loop, ivInfos,
                            loopNestClauseOps,
