@@ -17,10 +17,10 @@ define void @start_or_disjoint_first(i16 %a, i16 %b) {
 ; CHECK-NEXT:    [[S2:%.*]] = add i16 [[A]], [[B]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i16 [ [[S2]], %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i16 [[K]])
-; CHECK-NEXT:    [[K_NEXT]] = add i16 [[K]], 1
-; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[K_NEXT]], 2
+; CHECK-NEXT:    [[L:%.*]] = phi i16 [ [[S2]], %[[ENTRY]] ], [ [[L_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use(i16 [[L]])
+; CHECK-NEXT:    [[L_NEXT]] = add i16 [[L]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[L_NEXT]], 2
 ; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -83,13 +83,13 @@ define void @start_shl_nuw(i16 %x) {
 ; CHECK-LABEL: define void @start_shl_nuw(
 ; CHECK-SAME: i16 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[S1:%.*]] = shl i16 [[X]], 1
+; CHECK-NEXT:    [[S2:%.*]] = shl i16 [[X]], 1
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i16 [ [[S1]], %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i16 [[K]])
-; CHECK-NEXT:    [[K_NEXT]] = add i16 [[K]], 1
-; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[K_NEXT]], 2
+; CHECK-NEXT:    [[L:%.*]] = phi i16 [ [[S2]], %[[ENTRY]] ], [ [[L_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use(i16 [[L]])
+; CHECK-NEXT:    [[L_NEXT]] = add i16 [[L]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[L_NEXT]], 2
 ; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -155,11 +155,11 @@ define void @start_or_disjoint_add_nuw(i16 %a, i16 %b) {
 ; CHECK-NEXT:    [[S2:%.*]] = add i16 [[A]], [[B]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i16 [ [[S2]], %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i16 [[K]])
-; CHECK-NEXT:    call void @use(i16 [[K]])
-; CHECK-NEXT:    [[K_NEXT]] = add i16 [[K]], 1
-; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[K_NEXT]], 2
+; CHECK-NEXT:    [[L:%.*]] = phi i16 [ [[S2]], %[[ENTRY]] ], [ [[L_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use(i16 [[L]])
+; CHECK-NEXT:    call void @use(i16 [[L]])
+; CHECK-NEXT:    [[L_NEXT]] = add i16 [[L]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[L_NEXT]], 2
 ; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -194,10 +194,10 @@ define void @start_gep_inbounds(ptr %p, i64 %o) {
 ; CHECK-NEXT:    [[END:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[K:%.*]] = phi ptr [ [[S2]], %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use.ptr(ptr [[K]])
-; CHECK-NEXT:    [[K_NEXT]] = getelementptr i8, ptr [[K]], i64 1
-; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[K_NEXT]], [[END]]
+; CHECK-NEXT:    [[L:%.*]] = phi ptr [ [[S2]], %[[ENTRY]] ], [ [[L_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use.ptr(ptr [[L]])
+; CHECK-NEXT:    [[L_NEXT]] = getelementptr i8, ptr [[L]], i64 1
+; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[L_NEXT]], [[END]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
