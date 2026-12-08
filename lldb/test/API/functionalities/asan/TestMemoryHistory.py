@@ -79,10 +79,8 @@ class MemoryHistoryTestCase(TestBase):
             main_idx,
             -1,
         )
-        self.assertEqual(
-            thread.frames[main_idx].line_entry.line, line
-        )
-        
+        self.assertEqual(thread.frames[main_idx].line_entry.line, line)
+
     def compiler_rt_asan_tests(self):
         target = self.createTestTarget()
 
