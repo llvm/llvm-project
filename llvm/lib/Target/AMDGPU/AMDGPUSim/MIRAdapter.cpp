@@ -137,11 +137,12 @@ SimInst MachineInstrInfo::createSimInst(const MachineInstr &MI) const {
 
 unsigned MachineInstrInfo::getRepeatRate(const SimInst &SI) const {
   const auto *MI = SI.getAs<MachineInstr>();
-  // VOPD issues as one pair regardless of repeat data on either component.
+  unsigned BlockingCycles = TII.getBlockingCycles(*MI);
+  // A VOPD takes 1 cycle unless a component has more blocking cycles.
   if (AMDGPU::isVOPD(MI->getOpcode()))
-    return 1;
+    return std::max(1u, BlockingCycles);
 
-  return TII.getBlockingCycles(*MI);
+  return BlockingCycles;
 }
 
 bool MachineInstrInfo::isLOLVALU(const SimInst &SI) const {
