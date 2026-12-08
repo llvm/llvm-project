@@ -840,10 +840,10 @@ void Writer::run() {
 
     // The PE format limits image size to 2 GiB, and the Windows loader rejects
     // images whose SizeOfImage exceeds this limit.
-    constexpr uint64_t maxWindowsImageSize = 1ULL << 31;
-    if (sizeOfImage > maxWindowsImageSize && ctx.config.warnLargeImage)
+    constexpr uint64_t maxSizeOfImage = 1ULL << 31;
+    if (sizeOfImage > maxSizeOfImage && ctx.config.warnLargeImage)
       Warn(ctx) << "SizeOfImage (" << sizeOfImage << ") exceeds 2 GiB ("
-                << maxWindowsImageSize
+                << maxSizeOfImage
                 << "); image may not run on Windows [largeimage]";
 
     openFile(ctx.config.outputFile);
