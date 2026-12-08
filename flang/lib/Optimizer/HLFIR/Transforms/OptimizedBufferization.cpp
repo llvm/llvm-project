@@ -764,6 +764,9 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
     hlfir::Entity lhs{assign.getLhs()};
     if (lhs.mayHaveNonDefaultLowerBounds())
       return mlir::failure();
+    // The transform introduces new stores to LHS, so volatile is disallowed.
+    if (fir::isa_volatile_type(lhs.getType()))
+      return mlir::failure();
     // The hlfir.apply are replaced by loads of the elements from the LHS,
     // which requires a trivial element type that the hlfir.apply also yield
     // (the elemental may convert them to the element type of the LHS).

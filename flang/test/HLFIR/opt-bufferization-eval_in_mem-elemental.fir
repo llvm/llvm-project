@@ -476,3 +476,35 @@ func.func @_QPnegative_test_lower_bounds(%arg0: !fir.ref<!fir.array<10xf32>> {fi
 // CHECK-LABEL: func.func @_QPnegative_test_lower_bounds(
 // CHECK:         fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
 // CHECK:         fir.call @_QPfoo()
+
+// x = s * foo() with volatile x: evaluating foo() into x would store its result
+// to x before the scaling, an intermediate value that the assignment does not
+// store, so the temporary is kept.
+func.func @_QPnegative_test_volatile(%arg0: !fir.ref<!fir.array<10xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<f32> {fir.bindc_name = "s"}) {
+  %c10 = arith.constant 10 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c10 : (index) -> !fir.shape<1>
+  %2 = fir.volatile_cast %arg0 : (!fir.ref<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>, volatile>
+  %3:2 = hlfir.declare %2(%1) dummy_scope %0 uniq_name("_QFnegative_test_volatileEx") fortran_attrs<volatile> : (!fir.ref<!fir.array<10xf32>, volatile>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<10xf32>, volatile>, !fir.ref<!fir.array<10xf32>, volatile>)
+  %4:2 = hlfir.declare %arg1 dummy_scope %0 uniq_name("_QFnegative_test_volatileEs") : (!fir.ref<f32>, !fir.dscope) -> (!fir.ref<f32>, !fir.ref<f32>)
+  %5 = fir.load %4#0 : !fir.ref<f32>
+  %6 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
+  ^bb0(%arg2: !fir.ref<!fir.array<10xf32>>):
+    %9 = fir.call @_QPfoo() fastmath<contract> : () -> !fir.array<10xf32>
+    fir.save_result %9 to %arg2(%1) : !fir.array<10xf32>, !fir.ref<!fir.array<10xf32>>, !fir.shape<1>
+  }
+  %7 = hlfir.elemental %1 unordered : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
+  ^bb0(%arg2: index):
+    %9 = hlfir.apply %6, %arg2 : (!hlfir.expr<10xf32>, index) -> f32
+    %10 = arith.mulf %5, %9 fastmath<contract> : f32
+    hlfir.yield_element %10 : f32
+  }
+  hlfir.assign %7 to %3#0 : !hlfir.expr<10xf32>, !fir.ref<!fir.array<10xf32>, volatile>
+  hlfir.destroy %7 : !hlfir.expr<10xf32>
+  hlfir.destroy %6 : !hlfir.expr<10xf32>
+  return
+}
+
+// CHECK-LABEL: func.func @_QPnegative_test_volatile(
+// CHECK:         fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         fir.call @_QPfoo()
