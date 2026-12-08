@@ -152,7 +152,7 @@ struct test_signed
 TEST_CONSTEXPR_CXX23 bool test()
 {
   types::for_each(types::charconv_integer_types(), test_basics());
-  types::for_each(types::signed_integer_types(), test_signed());
+  types::for_each(types::charconv_signed_integer_types(), test_signed());
 
   return true;
 }
