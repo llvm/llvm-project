@@ -48,6 +48,7 @@
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include <numeric>
 #include <optional>
 
 using namespace llvm;
@@ -14949,20 +14950,10 @@ SDValue RISCVTargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
 
     SDValue WideSub =
         DAG.getInsertSubvector(DL, DAG.getUNDEF(VecVT), SubVec, 0);
-    SmallVector<int, 8> Mask;
-    if (OrigIdx == 0) {
-      // Subvector in the low half, Vec's high half preserved.
-      for (unsigned I = 0; I != HalfElts; ++I)
-        Mask.push_back(NumElts + I);
-      for (unsigned I = HalfElts; I != NumElts; ++I)
-        Mask.push_back(I);
-    } else {
-      // Vec's low half preserved, subvector in the high half.
-      for (unsigned I = 0; I != HalfElts; ++I)
-        Mask.push_back(I);
-      for (unsigned I = 0; I != HalfElts; ++I)
-        Mask.push_back(NumElts + I);
-    }
+    SmallVector<int, 8> Mask(NumElts);
+    std::iota(Mask.begin(), Mask.end(), 0);
+    std::iota(Mask.begin() + OrigIdx, Mask.begin() + OrigIdx + HalfElts,
+              NumElts);
     return DAG.getVectorShuffle(VecVT, DL, Vec, WideSub, Mask);
   }
 
