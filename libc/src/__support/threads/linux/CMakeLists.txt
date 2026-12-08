@@ -27,6 +27,22 @@ if(NOT TARGET libc.src.__support.OSUtil.osutil)
 endif()
 
 add_header_library(
+  stack_size
+  HDRS
+    stack_size.h
+  DEPENDS
+    libc.hdr.limits_macros
+    libc.hdr.pthread_macros
+    libc.hdr.sys_resource_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.struct_rlimit
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.OSUtil.linux.syscall_wrappers.prlimit
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   futex_utils
   HDRS
     futex_utils.h
@@ -60,22 +76,24 @@ add_object_library(
     thread.cpp
   DEPENDS
     .futex_utils
+    .stack_size
     ${thread_tls_dep}
     libc.config.app_h
     libc.include.sys_syscall
     libc.hdr.fcntl_macros
     libc.hdr.errno_macros
     libc.hdr.sched_macros
-    libc.hdr.signal_macros
     libc.hdr.sys_mman_macros
-    libc.src.errno.errno
     libc.src.__support.CPP.atomic
+    libc.src.__support.CPP.optional
     libc.src.__support.CPP.stringstream
     libc.src.__support.CPP.string_view
     libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.OSUtil.linux.sigmask
     libc.src.__support.OSUtil.linux.syscall_wrappers.clone
     libc.src.__support.OSUtil.linux.syscall_wrappers.close
+    libc.src.__support.OSUtil.linux.syscall_wrappers.exit
     libc.src.__support.OSUtil.linux.syscall_wrappers.getpid
     libc.src.__support.OSUtil.linux.syscall_wrappers.mmap
     libc.src.__support.OSUtil.linux.syscall_wrappers.mprotect
@@ -89,6 +107,7 @@ add_object_library(
     libc.src.__support.OSUtil.linux.syscall_wrappers.write
     libc.src.__support.threads.thread_common
     libc.src.__support.threads.thread_attributes
+    libc.src.__support.time.linux.cpu_clock
   COMPILE_OPTIONS
     ${libc_opt_high_flag}
 )
@@ -100,6 +119,10 @@ add_header_library(
     callonce.h
   DEPENDS
     .futex_utils
+    .futex_word_type
+    libc.src.__support.CPP.atomic
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
 

@@ -10,9 +10,16 @@
 #define LLVM_LIB_TARGET_AMDGPU_UTILS_AMDGPUMEMORYUTILS_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/IR/DebugLoc.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/GlobalVariable.h"
+#include "llvm/IR/Metadata.h"
+#include "llvm/IR/Module.h"
+#include "llvm/Support/AMDGPUAddrSpace.h"
 
 namespace llvm {
 
@@ -20,9 +27,11 @@ struct Align;
 class AAResults;
 class DataLayout;
 class GlobalVariable;
+class Instruction;
 class LoadInst;
 class MemoryDef;
 class MemorySSA;
+class MMRAMetadata;
 class Value;
 class Function;
 class CallGraph;
@@ -31,7 +40,7 @@ class TargetExtType;
 
 namespace AMDGPU {
 
-static constexpr unsigned NamedBarrierTypeSizeInBytes = 16;
+static constexpr unsigned NamedBarrierTypeSizeInBytes = 1;
 
 using FunctionVariableMap = MapVector<Function *, DenseSet<GlobalVariable *>>;
 using VariableFunctionMap = DenseMap<GlobalVariable *, DenseSet<Function *>>;
@@ -112,6 +121,67 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA);
 /// Check is a \p Load is clobbered in its function.
 bool isClobberedInFunction(const LoadInst *Load, MemorySSA *MSSA,
                            AAResults *AA);
+
+/// The distinct address spaces supported by the AMDGPU target for
+/// atomic memory operation. Can be ORed together.
+enum class SIAtomicAddrSpace {
+  NONE = 0u,
+  GLOBAL = 1u << 0,
+  LDS = 1u << 1,
+  SCRATCH = 1u << 2,
+  GDS = 1u << 3,
+  OTHER = 1u << 4,
+
+  /// The address spaces that can be accessed by a FLAT instruction.
+  FLAT = GLOBAL | LDS | SCRATCH,
+
+  /// The address spaces that support atomic instructions.
+  ATOMIC = GLOBAL | LDS | SCRATCH | GDS,
+
+  /// All address spaces.
+  ALL = GLOBAL | LDS | SCRATCH | GDS | OTHER,
+
+  LLVM_MARK_AS_BITMASK_ENUM(/* LargestFlag = */ ALL)
+};
+
+/// \return Return a bit set of the address spaces accessed by \p AS.
+SIAtomicAddrSpace toSIAtomicAddrSpace(unsigned AS);
+
+/// Reads \p I's MMRAs to parse the "amdgpu-synchronize-as" MMRA.
+/// If this tag isn't present, or if it has no meaningful values, returns
+/// \p ATOMIC, otherwise returns the address spaces specified by the MD.
+/// Does not diagnose unexpected MMRA tag suffixes.
+SIAtomicAddrSpace getSynchronizeAddrSpace(const Instruction &I);
+
+/// Parses the values for the "amdgpu-synchronize-as" MMRA.
+/// If this tag isn't present, or if it has no meaningful values, returns
+/// \p ATOMIC, otherwise returns the address spaces specified by the MD.
+/// If \p DiagFn is non-null, unexpected suffixes for the MMRA tag are reported
+/// as warnings to \p DiagFn's context, located at \p DL.
+SIAtomicAddrSpace getSynchronizeAddrSpace(const MMRAMetadata &MMRA,
+                                          const Function *DiagFn = nullptr,
+                                          const DebugLoc &DL = {});
+
+/// Convert \p GV, an LDS-like variable (such as a named barrier), to an
+/// external declaration so that the linker can allocate it. A declaration
+/// cannot be in a comdat, so this also removes \p GV from its comdat.
+inline void externalizeLDSGlobalForObjectLinking(GlobalVariable &GV) {
+  assert(GV.getAddressSpace() == AMDGPUAS::LOCAL_ADDRESS ||
+         GV.getAddressSpace() == AMDGPUAS::BARRIER);
+  GV.setInitializer(nullptr);
+  GV.setLinkage(GlobalValue::ExternalLinkage);
+  GV.setComdat(nullptr);
+}
+
+/// Record in the amdgpu.lds.uses metadata that \p F uses the LDS variable
+/// \p GV.
+inline void recordLDSUseForObjectLinking(Function &F, GlobalVariable &GV) {
+  assert(F.getParent() == GV.getParent());
+  NamedMDNode *LDSMD =
+      F.getParent()->getOrInsertNamedMetadata("amdgpu.lds.uses");
+  LDSMD->addOperand(MDNode::get(
+      F.getContext(), {ValueAsMetadata::get(&F), ValueAsMetadata::get(&GV)}));
+}
 
 } // end namespace AMDGPU
 

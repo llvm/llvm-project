@@ -229,8 +229,17 @@ func.func @complex_exp(%arg: complex<f32>) -> complex<f32> {
 // CHECK-DAG: %[[EXP_HALF_SIN:.*]] = arith.mulf %[[EXP_HALF]], %[[SIN_IMAG]] : f32
 // CHECK-DAG: %[[IMAG_OVERFLOW:.*]] = arith.mulf %[[EXP_HALF_SIN]], %[[EXP_HALF]] : f32
 // CHECK-DAG: %[[IMAG_NONZERO:.*]] = arith.select %[[IS_INF]], %[[IMAG_OVERFLOW]], %[[IMAG_NORMAL]] : f32
-// CHECK: %[[RESULT_IMAG:.*]] = arith.select %[[IS_IMAG_ZERO]], %[[ZERO]], %[[IMAG_NONZERO]] : f32
-// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_REAL]], %[[RESULT_IMAG]] : complex<f32>
+// CHECK: %[[RESULT_IMAG:.*]] = arith.select %[[IS_IMAG_ZERO]], %[[IMAG]], %[[IMAG_NONZERO]] : f32
+// CHECK-DAG: %[[ABS_REAL:.*]] = math.absf %[[REAL]] : f32
+// CHECK-DAG: %[[ABS_IMAG:.*]] = math.absf %[[IMAG]] : f32
+// CHECK-DAG: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
+// CHECK-DAG: %[[REAL_IS_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
+// CHECK-DAG: %[[REAL_IS_NEG:.*]] = arith.cmpf olt, %[[REAL]], %[[ZERO]] : f32
+// CHECK-DAG: %[[USE_EXP_REAL:.*]] = arith.andi %[[REAL_IS_INF]], %[[IMAG_NOT_FINITE]] : i1
+// CHECK-DAG: %[[USE_ZERO_IMAG:.*]] = arith.andi %[[USE_EXP_REAL]], %[[REAL_IS_NEG]] : i1
+// CHECK: %[[SPECIAL_REAL:.*]] = arith.select %[[USE_EXP_REAL]], %[[EXP_REAL]], %[[RESULT_REAL]] : f32
+// CHECK: %[[SPECIAL_IMAG:.*]] = arith.select %[[USE_ZERO_IMAG]], %[[ZERO]], %[[RESULT_IMAG]] : f32
+// CHECK: %[[RESULT:.*]] = complex.create %[[SPECIAL_REAL]], %[[SPECIAL_IMAG]] : complex<f32>
 // CHECK: return %[[RESULT]] : complex<f32>
 
 // -----
@@ -507,16 +516,17 @@ func.func @complex_tan(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[RESULT_REAL:.*]] = arith.divf %[[REAL_NUM]], %[[DENOM]] : f32
 // CHECK: %[[RESULT_REAL2:.*]] = arith.select %[[IS_INF]], %[[LIMIT]], %[[RESULT_REAL]] : f32
 // CHECK: %[[RESULT_IMAG:.*]] = arith.divf %[[IMAG_NUM]], %[[DENOM]] : f32
-// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] : f32
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
+// CHECK: %[[ABS_IMAG:.*]] = math.absf %[[IMAG]] : f32
+// CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
 // CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
+// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] : f32
+// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
 // CHECK: %true = arith.constant true
 // CHECK: %[[ABS_REAL_NOT_INF:.*]] = arith.xori %[[ABS_REAL_INF]], %true : i1
-// CHECK: %[[IMAG_IS_NAN:.*]] = arith.cmpf uno, %[[IMAG_NUM]], %[[IMAG_NUM]] : f32
-// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_IS_NAN]], %[[ABS_REAL_NOT_INF]] : i1
-// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_IS_NAN]] : i1
+// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_NOT_FINITE]], %[[ABS_REAL_NOT_INF]] : i1
+// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_NOT_FINITE]] : i1
 // CHECK: %[[IMAG_IS_NAN2:.*]] = arith.ori %[[IMAG_ZERO]], %[[AND]] : i1
 // CHECK: %[[RESULT_REAL3:.*]] = arith.select %[[REAL_IS_NAN]], %[[NAN]], %[[RESULT_REAL2]] : f32
 // CHECK: %[[RESULT_REAL:.*]] = arith.select %[[IMAG_IS_NAN2]], %[[ZERO]], %[[RESULT_IMAG]] : f32
@@ -556,16 +566,17 @@ func.func @complex_tanh(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[RESULT_REAL:.*]] = arith.divf %[[REAL_NUM]], %[[DENOM]] : f32
 // CHECK: %[[RESULT_REAL2:.*]] = arith.select %[[IS_INF]], %[[LIMIT]], %[[RESULT_REAL]] : f32
 // CHECK: %[[RESULT_IMAG:.*]] = arith.divf %[[IMAG_NUM]], %[[DENOM]] : f32
-// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] : f32
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
+// CHECK: %[[ABS_IMAG:.*]] = math.absf %[[IMAG]] : f32
+// CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
 // CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
+// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] : f32
+// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
 // CHECK: %true = arith.constant true
 // CHECK: %[[ABS_REAL_NOT_INF:.*]] = arith.xori %[[ABS_REAL_INF]], %true : i1
-// CHECK: %[[IMAG_IS_NAN:.*]] = arith.cmpf uno, %[[IMAG_NUM]], %[[IMAG_NUM]] : f32
-// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_IS_NAN]], %[[ABS_REAL_NOT_INF]] : i1
-// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_IS_NAN]] : i1
+// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_NOT_FINITE]], %[[ABS_REAL_NOT_INF]] : i1
+// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_NOT_FINITE]] : i1
 // CHECK: %[[IMAG_IS_NAN2:.*]] = arith.ori %[[IMAG_ZERO]], %[[AND]] : i1
 // CHECK: %[[RESULT_REAL3:.*]] = arith.select %[[REAL_IS_NAN]], %[[NAN]], %[[RESULT_REAL2]] : f32
 // CHECK: %[[RESULT_IMAG2:.*]] = arith.select %[[IMAG_IS_NAN2]], %[[ZERO]], %[[RESULT_IMAG]] : f32
@@ -582,52 +593,60 @@ func.func @complex_sqrt(%arg: complex<f32>) -> complex<f32> {
 }
 
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
-// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[RE:.*]] = complex.re %[[ARG]] : complex<f32>
 // CHECK: %[[IM:.*]] = complex.im %[[ARG]] : complex<f32>
-// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[ABSRE:.*]] = math.absf %[[RE]] : f32
 // CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABSRE]], %[[ABSIM]] : f32
+// CHECK: %[[MAXABS:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] : f32
+// CHECK: %[[LARGE:.*]] = arith.constant 4.25352933E+37 : f32
+// CHECK: %[[IS_LARGE:.*]] = arith.cmpf oge, %[[MAXABS]], %[[LARGE]] : f32
+// CHECK: %[[SMALL:.*]] = arith.constant 1.17549435E-38 : f32
+// CHECK: %[[IS_SMALL:.*]] = arith.cmpf olt, %[[MAXABS]], %[[SMALL]] : f32
+// CHECK: %[[DOWN:.*]] = arith.constant 6.250000e-02 : f32
+// CHECK: %[[UP:.*]] = arith.constant 0x4B800000 : f32
+// CHECK: %[[SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[UP]], %[[ONE]] : f32
+// CHECK: %[[SCALE:.*]] = arith.select %[[IS_LARGE]], %[[DOWN]], %[[SCALE_SMALL]] : f32
+// CHECK: %[[RESULT_UP:.*]] = arith.constant 4.000000e+00 : f32
+// CHECK: %[[RESULT_DOWN:.*]] = arith.constant 2.44140625E-4 : f32
+// CHECK: %[[RESULT_SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[RESULT_DOWN]], %[[ONE]] : f32
+// CHECK: %[[RESULT_SCALE:.*]] = arith.select %[[IS_LARGE]], %[[RESULT_UP]], %[[RESULT_SCALE_SMALL]] : f32
+// CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] : f32
+// CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] : f32
+// CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] : f32
-// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ONE]] : f32
-// CHECK: %[[QUARTER:.*]] = arith.constant 2.500000e-01 : f32
-// CHECK: %[[SQRT_MAX:.*]] = math.sqrt %[[MAX]] : f32
-// CHECK: %[[POW:.*]] = math.powf %[[RATIO_SQ_PLUS_ONE]], %[[QUARTER]] : f32
-// CHECK: %[[SQRT_ABS_OR_NAN:.*]] = arith.mulf %[[SQRT_MAX]], %[[POW]] : f32
-// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS_OR_NAN]], %[[SQRT_ABS_OR_NAN]] : f32
-// CHECK: %[[SQRT_ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[SQRT_ABS_OR_NAN]] : f32
-// CHECK: %[[ARGARG:.*]] = math.atan2 %[[IM]], %[[RE]] : f32
-// CHECK: %[[SQRTARG:.*]] = arith.mulf %[[ARGARG]], %[[HALF]] : f32
-// CHECK: %[[COS:.*]] = math.cos %[[SQRTARG]] : f32
-// CHECK: %[[SIN:.*]] = math.sin %[[SQRTARG]] : f32
-// CHECK: %[[SIN_ZERO:.*]] = arith.cmpf oeq, %[[SIN]], %[[ZERO]] : f32
-// CHECK: %[[RESULT_RE:.*]] = arith.mulf %[[SQRT_ABS]], %[[COS]] : f32
-// CHECK: %[[RESULT_IM:.*]] = arith.mulf %[[SQRT_ABS]], %[[SIN]] : f32
-// CHECK: %[[RESULT_IM2:.*]] = arith.select %[[SIN_ZERO]], %[[ZERO]], %[[RESULT_IM]] : f32
+// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] : f32
+// CHECK: %[[SQRT:.*]] = math.sqrt %[[RATIO_SQ_PLUS_ONE]] : f32
+// CHECK: %[[ABS_OR_NAN:.*]] = arith.mulf %[[MAX]], %[[SQRT]] : f32
+// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[ABS_OR_NAN]], %[[ABS_OR_NAN]] : f32
+// CHECK: %[[ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[ABS_OR_NAN]] : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] : f32
+// CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] : f32
+// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] : f32
+// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] : f32
+// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] : f32
+// CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] : f32
+// CHECK: %[[RESULT_RE_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
+// CHECK: %[[RESULT_IM_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
 // CHECK: %[[INF:.*]] = arith.constant 0x7F800000 : f32
 // CHECK: %[[NINF:.*]] = arith.constant 0xFF800000 : f32
-// CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] : f32
 // CHECK: %[[ABSIMINF:.*]] = arith.cmpf oeq, %[[ABSIM]], %[[INF]] : f32
-// CHECK: %[[ABSIMNOTINF:.*]] = arith.cmpf one, %[[ABSIM]], %[[INF]] : f32
 // CHECK: %[[REINF:.*]] = arith.cmpf oeq, %[[RE]], %[[INF]] : f32
 // CHECK: %[[RENINF:.*]] = arith.cmpf oeq, %[[RE]], %[[NINF]] : f32
-// CHECK: %[[RESULT_RE_ZERO:.*]] = arith.andi %[[RENINF]], %[[ABSIMNOTINF]] : i1
-// CHECK: %[[RESULT_RE2:.*]] = arith.select %[[RESULT_RE_ZERO]], %[[ZERO]], %[[RESULT_RE]] : f32
-// CHECK: %[[RESUL_IM_INF:.*]] = arith.ori %[[ABSIMINF]], %[[REINF]] : i1
-// CHECK: %[[RESULT_RE3:.*]] = arith.select %[[RESUL_IM_INF]], %[[INF]], %[[RESULT_RE2]] : f32
-// CHECK: %[[INF_IM_SIGN:.*]] = math.copysign %[[INF]], %[[IM]] : f32
-// CHECK: %[[RESULT_IM_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS]], %[[SQRT_ABS]] : f32
-// CHECK: %[[RESULT_IM3:.*]] = arith.select %[[RESULT_IM_NAN]], %[[NAN]], %[[RESULT_IM2]] : f32
+// CHECK: %[[RESULT_RE_INF:.*]] = arith.ori %[[ABSIMINF]], %[[REINF]] : i1
+// CHECK: %[[RESULT_RE:.*]] = arith.select %[[RESULT_RE_INF]], %[[INF]], %[[RESULT_RE_FINITE]] : f32
 // CHECK: %[[RESULT_IM_INF:.*]] = arith.ori %[[ABSIMINF]], %[[RENINF]] : i1
-// CHECK: %[[RESULT_IM4:.*]] = arith.select %[[RESULT_IM_INF]], %[[INF_IM_SIGN]], %[[RESULT_IM3]] : f32
-// CHECK: %[[RESULT_ZERO:.*]] = arith.cmpf oeq, %[[SQRT_ABS]], %[[ZERO]] : f32
-// CHECK: %[[RESULT_RE4:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_RE3]] : f32
-// CHECK: %[[RESULT_IM5:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_IM4]] : f32
-// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_RE4]], %[[RESULT_IM5]] : complex<f32>
+// CHECK: %[[RESULT_IM_ABS:.*]] = arith.select %[[RESULT_IM_INF]], %[[INF]], %[[RESULT_IM_FINITE]] : f32
+// CHECK: %[[RESULT_IM:.*]] = math.copysign %[[RESULT_IM_ABS]], %[[IM]] : f32
+// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_RE]], %[[RESULT_IM]] : complex<f32>
 // CHECK: return %[[RESULT]] : complex<f32>
 
 // -----
@@ -640,36 +659,112 @@ func.func @complex_sqrt_nnan_ninf(%arg: complex<f32>) -> complex<f32> {
 }
 
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
-// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[RE:.*]] = complex.re %[[ARG]] : complex<f32>
 // CHECK: %[[IM:.*]] = complex.im %[[ARG]] : complex<f32>
-// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[ABSRE:.*]] = math.absf %[[RE]] fastmath<nnan,ninf> : f32
 // CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] fastmath<nnan,ninf> : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,ninf> : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[MAXABS:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[LARGE:.*]] = arith.constant 4.25352933E+37 : f32
+// CHECK: %[[IS_LARGE:.*]] = arith.cmpf oge, %[[MAXABS]], %[[LARGE]] fastmath<nnan,ninf> : f32
+// CHECK: %[[SMALL:.*]] = arith.constant 1.17549435E-38 : f32
+// CHECK: %[[IS_SMALL:.*]] = arith.cmpf olt, %[[MAXABS]], %[[SMALL]] fastmath<nnan,ninf> : f32
+// CHECK: %[[DOWN:.*]] = arith.constant 6.250000e-02 : f32
+// CHECK: %[[UP:.*]] = arith.constant 0x4B800000 : f32
+// CHECK: %[[SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[UP]], %[[ONE]] : f32
+// CHECK: %[[SCALE:.*]] = arith.select %[[IS_LARGE]], %[[DOWN]], %[[SCALE_SMALL]] : f32
+// CHECK: %[[RESULT_UP:.*]] = arith.constant 4.000000e+00 : f32
+// CHECK: %[[RESULT_DOWN:.*]] = arith.constant 2.44140625E-4 : f32
+// CHECK: %[[RESULT_SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[RESULT_DOWN]], %[[ONE]] : f32
+// CHECK: %[[RESULT_SCALE:.*]] = arith.select %[[IS_LARGE]], %[[RESULT_UP]], %[[RESULT_SCALE_SMALL]] : f32
+// CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] fastmath<nnan,ninf> : f32
+// CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] fastmath<nnan,ninf> : f32
+// CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,ninf> : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] : f32
-// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ONE]] : f32
-// CHECK: %[[QUARTER:.*]] = arith.constant 2.500000e-01 : f32
-// CHECK: %[[SQRT_MAX:.*]] = math.sqrt %[[MAX]] : f32
-// CHECK: %[[POW:.*]] = math.powf %[[RATIO_SQ_PLUS_ONE]], %[[QUARTER]] : f32
-// CHECK: %[[SQRT_ABS_OR_NAN:.*]] = arith.mulf %[[SQRT_MAX]], %[[POW]] : f32
-// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS_OR_NAN]], %[[SQRT_ABS_OR_NAN]] : f32
-// CHECK: %[[SQRT_ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[SQRT_ABS_OR_NAN]] : f32
-// CHECK: %[[ARGARG:.*]] = math.atan2 %[[IM]], %[[RE]] fastmath<nnan,ninf> : f32
-// CHECK: %[[SQRTARG:.*]] = arith.mulf %[[ARGARG]], %[[HALF]] fastmath<nnan,ninf> : f32
-// CHECK: %[[COS:.*]] = math.cos %[[SQRTARG]] fastmath<nnan,ninf> : f32
-// CHECK: %[[SIN:.*]] = math.sin %[[SQRTARG]] fastmath<nnan,ninf> : f32
-// CHECK: %[[SIN_ZERO:.*]] = arith.cmpf oeq, %[[SIN]], %[[ZERO]] fastmath<nnan,ninf> : f32
-// CHECK: %[[RESULT_RE:.*]] = arith.mulf %[[SQRT_ABS]], %[[COS]] fastmath<nnan,ninf> : f32
-// CHECK: %[[RESULT_IM:.*]] = arith.mulf %[[SQRT_ABS]], %[[SIN]] fastmath<nnan,ninf> : f32
-// CHECK: %[[RESULT_IM2:.*]] = arith.select %[[SIN_ZERO]], %[[ZERO]], %[[RESULT_IM]] : f32
-// CHECK: %[[RESULT_ZERO:.*]] = arith.cmpf oeq, %[[SQRT_ABS]], %[[ZERO]] fastmath<nnan,ninf> : f32
-// CHECK: %[[RESULT_RE2:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_RE]] : f32
-// CHECK: %[[RESULT_IM3:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_IM2]] : f32
-// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_RE2]], %[[RESULT_IM3]] : complex<f32>
+// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] : f32
+// CHECK: %[[SQRT:.*]] = math.sqrt %[[RATIO_SQ_PLUS_ONE]] : f32
+// CHECK: %[[ABS_OR_NAN:.*]] = arith.mulf %[[MAX]], %[[SQRT]] : f32
+// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[ABS_OR_NAN]], %[[ABS_OR_NAN]] : f32
+// CHECK: %[[ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[ABS_OR_NAN]] : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] fastmath<nnan,ninf> : f32
+// CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] fastmath<nnan,ninf> : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,ninf> : f32
+// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,ninf> : f32
+// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] fastmath<nnan,ninf> : f32
+// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] fastmath<nnan,ninf> : f32
+// CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] fastmath<nnan,ninf> : f32
+// CHECK: %[[RESULT_RE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
+// CHECK: %[[RESULT_IM_ABS:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
+// CHECK: %[[RESULT_IM:.*]] = math.copysign %[[RESULT_IM_ABS]], %[[IM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_RE]], %[[RESULT_IM]] : complex<f32>
 // CHECK: return %[[RESULT]] : complex<f32>
+
+// -----
+
+// The thresholds and the scale factors follow the element type.
+// CHECK-LABEL: func @complex_sqrt_f64
+func.func @complex_sqrt_f64(%arg: complex<f64>) -> complex<f64> {
+  %sqrt = complex.sqrt %arg : complex<f64>
+  return %sqrt : complex<f64>
+}
+
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f64
+// CHECK: %[[MAXABS:.*]] = arith.maximumf
+// CHECK: %[[LARGE:.*]] = arith.constant 2.2471164185778946E+307 : f64
+// CHECK: %[[IS_LARGE:.*]] = arith.cmpf oge, %[[MAXABS]], %[[LARGE]] : f64
+// CHECK: %[[SMALL:.*]] = arith.constant 2.2250738585072014E-308 : f64
+// CHECK: %[[IS_SMALL:.*]] = arith.cmpf olt, %[[MAXABS]], %[[SMALL]] : f64
+// CHECK: %[[DOWN:.*]] = arith.constant 6.250000e-02 : f64
+// CHECK: %[[UP:.*]] = arith.constant 0x4350000000000000 : f64
+// CHECK: %[[SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[UP]], %[[ONE]] : f64
+// CHECK: %[[SCALE:.*]] = arith.select %[[IS_LARGE]], %[[DOWN]], %[[SCALE_SMALL]] : f64
+// CHECK: %[[RESULT_UP:.*]] = arith.constant 4.000000e+00 : f64
+// CHECK: %[[RESULT_DOWN:.*]] = arith.constant 7.4505805969238281E-9 : f64
+// CHECK: %[[RESULT_SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[RESULT_DOWN]], %[[ONE]] : f64
+// CHECK: %[[RESULT_SCALE:.*]] = arith.select %[[IS_LARGE]], %[[RESULT_UP]], %[[RESULT_SCALE_SMALL]] : f64
+
+// -----
+
+// An element type that cannot represent the scale factors is too narrow for
+// the intermediate values. The computation is done in f32, without scaling.
+// CHECK-LABEL: func @complex_sqrt_f8E3M4
+// CHECK-SAME: %[[ARG:.*]]: complex<f8E3M4>
+func.func @complex_sqrt_f8E3M4(%arg: complex<f8E3M4>) -> complex<f8E3M4> {
+  %sqrt = complex.sqrt %arg : complex<f8E3M4>
+  return %sqrt : complex<f8E3M4>
+}
+
+// CHECK: %[[RE:.*]] = complex.re %[[ARG]] : complex<f8E3M4>
+// CHECK: %[[IM:.*]] = complex.im %[[ARG]] : complex<f8E3M4>
+// CHECK: %[[ABSRE:.*]] = math.absf %[[RE]] : f8E3M4
+// CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] : f8E3M4
+// CHECK: %[[WIDE_RE:.*]] = arith.extf %[[ABSRE]] : f8E3M4 to f32
+// CHECK: %[[WIDE_IM:.*]] = arith.extf %[[ABSIM]] : f8E3M4 to f32
+// CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[WIDE_RE]], %[[WIDE_IM]] : f32
+// CHECK: %[[ABS:.*]] = arith.select %{{.*}}, %{{.*}}, %{{.*}} : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[WIDE_RE]] : f32
+// CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] : f32
+// CHECK: %[[TWO_T:.*]] = math.sqrt %[[TWO_SUM]] : f32
+// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[WIDE_T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] : f32
+// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] : f32
+// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
+// CHECK: %[[WIDE_U:.*]] = arith.divf %[[WIDE_IM]], %[[DIVISOR]] : f32
+// CHECK: %[[T:.*]] = arith.truncf %[[WIDE_T]] : f32 to f8E3M4
+// CHECK: %[[U:.*]] = arith.truncf %[[WIDE_U]] : f32 to f8E3M4
+// CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %{{.*}} : f8E3M4
+// CHECK: arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f8E3M4
+// CHECK: arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f8E3M4
 
 // -----
 
@@ -865,7 +960,50 @@ func.func @complex_exp_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK-DAG: %[[EXP_HALF_SIN:.*]] = arith.mulf %[[EXP_HALF]], %[[SIN_IMAG]] fastmath<nnan,contract> : f32
 // CHECK-DAG: %[[IMAG_OVERFLOW:.*]] = arith.mulf %[[EXP_HALF_SIN]], %[[EXP_HALF]] fastmath<nnan,contract> : f32
 // CHECK-DAG: %[[IMAG_NONZERO:.*]] = arith.select %[[IS_INF]], %[[IMAG_OVERFLOW]], %[[IMAG_NORMAL]] : f32
-// CHECK: %[[RESULT_IMAG:.*]] = arith.select %[[IS_IMAG_ZERO]], %[[ZERO]], %[[IMAG_NONZERO]] : f32
+// CHECK: %[[RESULT_IMAG:.*]] = arith.select %[[IS_IMAG_ZERO]], %[[IMAG]], %[[IMAG_NONZERO]] : f32
+// CHECK-DAG: %[[ABS_REAL:.*]] = math.absf %[[REAL]] : f32
+// CHECK-DAG: %[[ABS_IMAG:.*]] = math.absf %[[IMAG]] : f32
+// CHECK-DAG: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
+// CHECK-DAG: %[[REAL_IS_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
+// CHECK-DAG: %[[REAL_IS_NEG:.*]] = arith.cmpf olt, %[[REAL]], %[[ZERO]] : f32
+// CHECK-DAG: %[[USE_EXP_REAL:.*]] = arith.andi %[[REAL_IS_INF]], %[[IMAG_NOT_FINITE]] : i1
+// CHECK-DAG: %[[USE_ZERO_IMAG:.*]] = arith.andi %[[USE_EXP_REAL]], %[[REAL_IS_NEG]] : i1
+// CHECK: %[[SPECIAL_REAL:.*]] = arith.select %[[USE_EXP_REAL]], %[[EXP_REAL]], %[[RESULT_REAL]] : f32
+// CHECK: %[[SPECIAL_IMAG:.*]] = arith.select %[[USE_ZERO_IMAG]], %[[ZERO]], %[[RESULT_IMAG]] : f32
+// CHECK: %[[RESULT:.*]] = complex.create %[[SPECIAL_REAL]], %[[SPECIAL_IMAG]] : complex<f32>
+// CHECK: return %[[RESULT]] : complex<f32>
+
+// -----
+
+// CHECK-LABEL: func @complex_exp_ninf
+// CHECK-SAME: %[[ARG:.*]]: complex<f32>
+func.func @complex_exp_ninf(%arg: complex<f32>) -> complex<f32> {
+  %exp = complex.exp %arg fastmath<ninf> : complex<f32>
+  return %exp : complex<f32>
+}
+// CHECK: %[[REAL:.*]] = complex.re %[[ARG]] : complex<f32>
+// CHECK: %[[IMAG:.*]] = complex.im %[[ARG]] : complex<f32>
+// CHECK-DAG: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
+// CHECK-DAG: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK-DAG: %[[INF:.*]] = arith.constant 0x7F800000 : f32
+// CHECK-DAG: %[[EXP_REAL:.*]] = math.exp %[[REAL]] : f32
+// CHECK-DAG: %[[REAL_HALF:.*]] = arith.mulf %[[REAL]], %[[HALF]] fastmath<ninf> : f32
+// CHECK-DAG: %[[EXP_HALF:.*]] = math.exp %[[REAL_HALF]] fastmath<ninf> : f32
+// CHECK-DAG: %[[COS_IMAG:.*]] = math.cos %[[IMAG]] fastmath<ninf> : f32
+// CHECK-DAG: %[[SIN_IMAG:.*]] = math.sin %[[IMAG]] fastmath<ninf> : f32
+// CHECK-DAG: %[[IS_INF:.*]] = arith.cmpf oeq, %[[EXP_REAL]], %[[INF]] : f32
+// CHECK-DAG: %[[IS_IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
+// CHECK-DAG: %[[REAL_NORMAL:.*]] = arith.mulf %[[EXP_REAL]], %[[COS_IMAG]] fastmath<ninf> : f32
+// CHECK-DAG: %[[EXP_HALF_COS:.*]] = arith.mulf %[[EXP_HALF]], %[[COS_IMAG]] fastmath<ninf> : f32
+// CHECK-DAG: %[[REAL_OVERFLOW:.*]] = arith.mulf %[[EXP_HALF_COS]], %[[EXP_HALF]] fastmath<ninf> : f32
+// CHECK: %[[RESULT_REAL:.*]] = arith.select %[[IS_INF]], %[[REAL_OVERFLOW]], %[[REAL_NORMAL]] : f32
+// CHECK-DAG: %[[IMAG_NORMAL:.*]] = arith.mulf %[[EXP_REAL]], %[[SIN_IMAG]] fastmath<ninf> : f32
+// CHECK-DAG: %[[EXP_HALF_SIN:.*]] = arith.mulf %[[EXP_HALF]], %[[SIN_IMAG]] fastmath<ninf> : f32
+// CHECK-DAG: %[[IMAG_OVERFLOW:.*]] = arith.mulf %[[EXP_HALF_SIN]], %[[EXP_HALF]] fastmath<ninf> : f32
+// CHECK-DAG: %[[IMAG_NONZERO:.*]] = arith.select %[[IS_INF]], %[[IMAG_OVERFLOW]], %[[IMAG_NORMAL]] : f32
+// CHECK: %[[RESULT_IMAG:.*]] = arith.select %[[IS_IMAG_ZERO]], %[[IMAG]], %[[IMAG_NONZERO]] : f32
+// CHECK-NOT: math.absf
+// CHECK-NOT: arith.cmpf uge
 // CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_REAL]], %[[RESULT_IMAG]] : complex<f32>
 // CHECK: return %[[RESULT]] : complex<f32>
 
@@ -988,52 +1126,60 @@ func.func @complex_atan2_with_fmf(%lhs: complex<f32>,
 // CHECK: %[[VAR185:.*]] = arith.addf %[[VAR183]], %[[VAR184]] fastmath<nnan,contract> : f32
 // CHECK: %[[VAR186:.*]] = complex.create %[[VAR182]], %[[VAR185]] : complex<f32>
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
-// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[RE:.*]] = complex.re %[[VAR186]] : complex<f32>
 // CHECK: %[[IM:.*]] = complex.im %[[VAR186]] : complex<f32>
-// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[ABSRE:.*]] = math.absf %[[RE]] fastmath<nnan,contract> : f32
 // CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MAXABS:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,contract> : f32
+// CHECK: %[[LARGE:.*]] = arith.constant 4.25352933E+37 : f32
+// CHECK: %[[IS_LARGE:.*]] = arith.cmpf oge, %[[MAXABS]], %[[LARGE]] fastmath<nnan,contract> : f32
+// CHECK: %[[SMALL:.*]] = arith.constant 1.17549435E-38 : f32
+// CHECK: %[[IS_SMALL:.*]] = arith.cmpf olt, %[[MAXABS]], %[[SMALL]] fastmath<nnan,contract> : f32
+// CHECK: %[[DOWN:.*]] = arith.constant 6.250000e-02 : f32
+// CHECK: %[[UP:.*]] = arith.constant 0x4B800000 : f32
+// CHECK: %[[SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[UP]], %[[ONE]] : f32
+// CHECK: %[[SCALE:.*]] = arith.select %[[IS_LARGE]], %[[DOWN]], %[[SCALE_SMALL]] : f32
+// CHECK: %[[RESULT_UP:.*]] = arith.constant 4.000000e+00 : f32
+// CHECK: %[[RESULT_DOWN:.*]] = arith.constant 2.44140625E-4 : f32
+// CHECK: %[[RESULT_SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[RESULT_DOWN]], %[[ONE]] : f32
+// CHECK: %[[RESULT_SCALE:.*]] = arith.select %[[IS_LARGE]], %[[RESULT_UP]], %[[RESULT_SCALE_SMALL]] : f32
+// CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] fastmath<contract> : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] fastmath<contract> : f32
-// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ONE]] fastmath<contract> : f32
-// CHECK: %[[QUARTER:.*]] = arith.constant 2.500000e-01 : f32
-// CHECK: %[[SQRT_MAX:.*]] = math.sqrt %[[MAX]] fastmath<contract> : f32
-// CHECK: %[[POW:.*]] = math.powf %[[RATIO_SQ_PLUS_ONE]], %[[QUARTER]] fastmath<contract> : f32
-// CHECK: %[[SQRT_ABS_OR_NAN:.*]] = arith.mulf %[[SQRT_MAX]], %[[POW]] fastmath<contract> : f32
-// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS_OR_NAN]], %[[SQRT_ABS_OR_NAN]] fastmath<contract> : f32
-// CHECK: %[[SQRT_ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[SQRT_ABS_OR_NAN]] : f32
-// CHECK: %[[ARGARG:.*]] = math.atan2 %[[IM]], %[[RE]] fastmath<nnan,contract> : f32
-// CHECK: %[[SQRTARG:.*]] = arith.mulf %[[ARGARG]], %[[HALF]] fastmath<nnan,contract> : f32
-// CHECK: %[[COS:.*]] = math.cos %[[SQRTARG]] fastmath<nnan,contract> : f32
-// CHECK: %[[SIN:.*]] = math.sin %[[SQRTARG]] fastmath<nnan,contract> : f32
-// CHECK: %[[SIN_ZERO:.*]] = arith.cmpf oeq, %[[SIN]], %[[ZERO]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_RE:.*]] = arith.mulf %[[SQRT_ABS]], %[[COS]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_IM:.*]] = arith.mulf %[[SQRT_ABS]], %[[SIN]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_IM2:.*]] = arith.select %[[SIN_ZERO]], %[[ZERO]], %[[RESULT_IM]] : f32
+// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] fastmath<contract> : f32
+// CHECK: %[[SQRT:.*]] = math.sqrt %[[RATIO_SQ_PLUS_ONE]] fastmath<contract> : f32
+// CHECK: %[[ABS_OR_NAN:.*]] = arith.mulf %[[MAX]], %[[SQRT]] fastmath<contract> : f32
+// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[ABS_OR_NAN]], %[[ABS_OR_NAN]] fastmath<contract> : f32
+// CHECK: %[[ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[ABS_OR_NAN]] : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] fastmath<nnan,contract> : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] fastmath<nnan,contract> : f32
+// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] fastmath<nnan,contract> : f32
+// CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] fastmath<nnan,contract> : f32
+// CHECK: %[[RESULT_RE_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
+// CHECK: %[[RESULT_IM_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
 // CHECK: %[[INF:.*]] = arith.constant 0x7F800000 : f32
 // CHECK: %[[NINF:.*]] = arith.constant 0xFF800000 : f32
-// CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] fastmath<nnan,contract> : f32
 // CHECK: %[[ABSIMINF:.*]] = arith.cmpf oeq, %[[ABSIM]], %[[INF]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABSIMNOTINF:.*]] = arith.cmpf one, %[[ABSIM]], %[[INF]] fastmath<nnan,contract> : f32
 // CHECK: %[[REINF:.*]] = arith.cmpf oeq, %[[RE]], %[[INF]] fastmath<nnan,contract> : f32
 // CHECK: %[[RENINF:.*]] = arith.cmpf oeq, %[[RE]], %[[NINF]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_RE_ZERO:.*]] = arith.andi %[[RENINF]], %[[ABSIMNOTINF]] : i1
-// CHECK: %[[RESULT_RE2:.*]] = arith.select %[[RESULT_RE_ZERO]], %[[ZERO]], %[[RESULT_RE]] : f32
-// CHECK: %[[RESUL_IM_INF:.*]] = arith.ori %[[ABSIMINF]], %[[REINF]] : i1
-// CHECK: %[[RESULT_RE3:.*]] = arith.select %[[RESUL_IM_INF]], %[[INF]], %[[RESULT_RE2]] : f32
-// CHECK: %[[INF_IM_SIGN:.*]] = math.copysign %[[INF]], %[[IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_IM_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS]], %[[SQRT_ABS]] : f32
-// CHECK: %[[RESULT_IM3:.*]] = arith.select %[[RESULT_IM_NAN]], %[[NAN]], %[[RESULT_IM2]] : f32
+// CHECK: %[[RESULT_RE_INF:.*]] = arith.ori %[[ABSIMINF]], %[[REINF]] : i1
+// CHECK: %[[RESULT_RE:.*]] = arith.select %[[RESULT_RE_INF]], %[[INF]], %[[RESULT_RE_FINITE]] : f32
 // CHECK: %[[RESULT_IM_INF:.*]] = arith.ori %[[ABSIMINF]], %[[RENINF]] : i1
-// CHECK: %[[RESULT_IM4:.*]] = arith.select %[[RESULT_IM_INF]], %[[INF_IM_SIGN]], %[[RESULT_IM3]] : f32
-// CHECK: %[[RESULT_ZERO:.*]] = arith.cmpf oeq, %[[SQRT_ABS]], %[[ZERO]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_RE4:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_RE3]] : f32
-// CHECK: %[[RESULT_IM5:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_IM4]] : f32
-// CHECK: %[[VAR228:.*]] = complex.create %[[RESULT_RE4]], %[[RESULT_IM5]] : complex<f32>
+// CHECK: %[[RESULT_IM_ABS:.*]] = arith.select %[[RESULT_IM_INF]], %[[INF]], %[[RESULT_IM_FINITE]] : f32
+// CHECK: %[[RESULT_IM:.*]] = math.copysign %[[RESULT_IM_ABS]], %[[IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[VAR228:.*]] = complex.create %[[RESULT_RE]], %[[RESULT_IM]] : complex<f32>
 // CHECK: %[[CST_10:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK: %[[CST_11:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[VAR229:.*]] = complex.create %[[CST_10]], %[[CST_11]] : complex<f32>
@@ -1300,52 +1446,60 @@ func.func @complex_sqrt_with_fmf(%arg: complex<f32>) -> complex<f32> {
 }
 
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
-// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[RE:.*]] = complex.re %[[ARG]] : complex<f32>
 // CHECK: %[[IM:.*]] = complex.im %[[ARG]] : complex<f32>
-// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
 // CHECK: %[[ABSRE:.*]] = math.absf %[[RE]] fastmath<nnan,contract> : f32
 // CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MAXABS:.*]] = arith.maximumf %[[ABSRE]], %[[ABSIM]] fastmath<nnan,contract> : f32
+// CHECK: %[[LARGE:.*]] = arith.constant 4.25352933E+37 : f32
+// CHECK: %[[IS_LARGE:.*]] = arith.cmpf oge, %[[MAXABS]], %[[LARGE]] fastmath<nnan,contract> : f32
+// CHECK: %[[SMALL:.*]] = arith.constant 1.17549435E-38 : f32
+// CHECK: %[[IS_SMALL:.*]] = arith.cmpf olt, %[[MAXABS]], %[[SMALL]] fastmath<nnan,contract> : f32
+// CHECK: %[[DOWN:.*]] = arith.constant 6.250000e-02 : f32
+// CHECK: %[[UP:.*]] = arith.constant 0x4B800000 : f32
+// CHECK: %[[SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[UP]], %[[ONE]] : f32
+// CHECK: %[[SCALE:.*]] = arith.select %[[IS_LARGE]], %[[DOWN]], %[[SCALE_SMALL]] : f32
+// CHECK: %[[RESULT_UP:.*]] = arith.constant 4.000000e+00 : f32
+// CHECK: %[[RESULT_DOWN:.*]] = arith.constant 2.44140625E-4 : f32
+// CHECK: %[[RESULT_SCALE_SMALL:.*]] = arith.select %[[IS_SMALL]], %[[RESULT_DOWN]], %[[ONE]] : f32
+// CHECK: %[[RESULT_SCALE:.*]] = arith.select %[[IS_LARGE]], %[[RESULT_UP]], %[[RESULT_SCALE_SMALL]] : f32
+// CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] fastmath<contract> : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] fastmath<contract> : f32
-// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ONE]] fastmath<contract> : f32
-// CHECK: %[[QUARTER:.*]] = arith.constant 2.500000e-01 : f32
-// CHECK: %[[SQRT_MAX:.*]] = math.sqrt %[[MAX]] fastmath<contract> : f32
-// CHECK: %[[POW:.*]] = math.powf %[[RATIO_SQ_PLUS_ONE]], %[[QUARTER]] fastmath<contract> : f32
-// CHECK: %[[SQRT_ABS_OR_NAN:.*]] = arith.mulf %[[SQRT_MAX]], %[[POW]] fastmath<contract> : f32
-// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS_OR_NAN]], %[[SQRT_ABS_OR_NAN]] fastmath<contract> : f32
-// CHECK: %[[SQRT_ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[SQRT_ABS_OR_NAN]] : f32
-// CHECK: %[[ARGARG:.*]] = math.atan2 %[[IM]], %[[RE]] fastmath<nnan,contract> : f32
-// CHECK: %[[SQRTARG:.*]] = arith.mulf %[[ARGARG]], %[[HALF]] fastmath<nnan,contract> : f32
-// CHECK: %[[COS:.*]] = math.cos %[[SQRTARG]] fastmath<nnan,contract> : f32
-// CHECK: %[[SIN:.*]] = math.sin %[[SQRTARG]] fastmath<nnan,contract> : f32
-// CHECK: %[[SIN_ZERO:.*]] = arith.cmpf oeq, %[[SIN]], %[[ZERO]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_RE:.*]] = arith.mulf %[[SQRT_ABS]], %[[COS]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_IM:.*]] = arith.mulf %[[SQRT_ABS]], %[[SIN]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_IM2:.*]] = arith.select %[[SIN_ZERO]], %[[ZERO]], %[[RESULT_IM]] : f32
+// CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] fastmath<contract> : f32
+// CHECK: %[[SQRT:.*]] = math.sqrt %[[RATIO_SQ_PLUS_ONE]] fastmath<contract> : f32
+// CHECK: %[[ABS_OR_NAN:.*]] = arith.mulf %[[MAX]], %[[SQRT]] fastmath<contract> : f32
+// CHECK: %[[IS_NAN:.*]] = arith.cmpf uno, %[[ABS_OR_NAN]], %[[ABS_OR_NAN]] fastmath<contract> : f32
+// CHECK: %[[ABS:.*]] = arith.select %[[IS_NAN]], %[[MIN]], %[[ABS_OR_NAN]] : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] fastmath<nnan,contract> : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] fastmath<nnan,contract> : f32
+// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] fastmath<nnan,contract> : f32
+// CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] fastmath<nnan,contract> : f32
+// CHECK: %[[RESULT_RE_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
+// CHECK: %[[RESULT_IM_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
 // CHECK: %[[INF:.*]] = arith.constant 0x7F800000 : f32
 // CHECK: %[[NINF:.*]] = arith.constant 0xFF800000 : f32
-// CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] fastmath<nnan,contract> : f32
 // CHECK: %[[ABSIMINF:.*]] = arith.cmpf oeq, %[[ABSIM]], %[[INF]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABSIMNOTINF:.*]] = arith.cmpf one, %[[ABSIM]], %[[INF]] fastmath<nnan,contract> : f32
 // CHECK: %[[REINF:.*]] = arith.cmpf oeq, %[[RE]], %[[INF]] fastmath<nnan,contract> : f32
 // CHECK: %[[RENINF:.*]] = arith.cmpf oeq, %[[RE]], %[[NINF]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_RE_ZERO:.*]] = arith.andi %[[RENINF]], %[[ABSIMNOTINF]] : i1
-// CHECK: %[[RESULT_RE2:.*]] = arith.select %[[RESULT_RE_ZERO]], %[[ZERO]], %[[RESULT_RE]] : f32
-// CHECK: %[[RESUL_IM_INF:.*]] = arith.ori %[[ABSIMINF]], %[[REINF]] : i1
-// CHECK: %[[RESULT_RE3:.*]] = arith.select %[[RESUL_IM_INF]], %[[INF]], %[[RESULT_RE2]] : f32
-// CHECK: %[[INF_IM_SIGN:.*]] = math.copysign %[[INF]], %[[IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_IM_NAN:.*]] = arith.cmpf uno, %[[SQRT_ABS]], %[[SQRT_ABS]] : f32
-// CHECK: %[[RESULT_IM3:.*]] = arith.select %[[RESULT_IM_NAN]], %[[NAN]], %[[RESULT_IM2]] : f32
+// CHECK: %[[RESULT_RE_INF:.*]] = arith.ori %[[ABSIMINF]], %[[REINF]] : i1
+// CHECK: %[[RESULT_RE:.*]] = arith.select %[[RESULT_RE_INF]], %[[INF]], %[[RESULT_RE_FINITE]] : f32
 // CHECK: %[[RESULT_IM_INF:.*]] = arith.ori %[[ABSIMINF]], %[[RENINF]] : i1
-// CHECK: %[[RESULT_IM4:.*]] = arith.select %[[RESULT_IM_INF]], %[[INF_IM_SIGN]], %[[RESULT_IM3]] : f32
-// CHECK: %[[RESULT_ZERO:.*]] = arith.cmpf oeq, %[[SQRT_ABS]], %[[ZERO]] fastmath<nnan,contract> : f32
-// CHECK: %[[RESULT_RE4:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_RE3]] : f32
-// CHECK: %[[RESULT_IM5:.*]] = arith.select %[[RESULT_ZERO]], %[[ZERO]], %[[RESULT_IM4]] : f32
-// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_RE4]], %[[RESULT_IM5]] : complex<f32>
+// CHECK: %[[RESULT_IM_ABS:.*]] = arith.select %[[RESULT_IM_INF]], %[[INF]], %[[RESULT_IM_FINITE]] : f32
+// CHECK: %[[RESULT_IM:.*]] = math.copysign %[[RESULT_IM_ABS]], %[[IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_RE]], %[[RESULT_IM]] : complex<f32>
 // CHECK: return %[[RESULT]] : complex<f32>
 
 // -----
@@ -1463,16 +1617,17 @@ func.func @complex_tan_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[RESULT_REAL:.*]] = arith.divf %[[REAL_NUM]], %[[DENOM]] fastmath<nnan,contract> : f32
 // CHECK: %[[RESULT_REAL2:.*]] = arith.select %[[IS_INF]], %[[LIMIT]], %[[RESULT_REAL]] : f32
 // CHECK: %[[RESULT_IMAG:.*]] = arith.divf %[[IMAG_NUM]], %[[DENOM]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] fastmath<nnan,contract> : f32
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] fastmath<nnan,contract> : f32
-// CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] fastmath<nnan,contract> : f32
+// CHECK: %[[ABS_IMAG:.*]] = math.absf %[[IMAG]] fastmath<nnan,contract> : f32
+// CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
+// CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
+// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] fastmath<nnan,contract> : f32
+// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
 // CHECK: %true = arith.constant true
 // CHECK: %[[ABS_REAL_NOT_INF:.*]] = arith.xori %[[ABS_REAL_INF]], %true : i1
-// CHECK: %[[IMAG_IS_NAN:.*]] = arith.cmpf uno, %[[IMAG_NUM]], %[[IMAG_NUM]] fastmath<nnan,contract> : f32
-// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_IS_NAN]], %[[ABS_REAL_NOT_INF]] : i1
-// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_IS_NAN]] : i1
+// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_NOT_FINITE]], %[[ABS_REAL_NOT_INF]] : i1
+// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_NOT_FINITE]] : i1
 // CHECK: %[[IMAG_IS_NAN2:.*]] = arith.ori %[[IMAG_ZERO]], %[[AND]] : i1
 // CHECK: %[[RESULT_REAL3:.*]] = arith.select %[[REAL_IS_NAN]], %[[NAN]], %[[RESULT_REAL2]] : f32
 // CHECK: %[[RESULT_REAL:.*]] = arith.select %[[IMAG_IS_NAN2]], %[[ZERO]], %[[RESULT_IMAG]] : f32
@@ -1513,19 +1668,62 @@ func.func @complex_tanh_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[RESULT_REAL:.*]] = arith.divf %[[REAL_NUM]], %[[DENOM]] fastmath<nnan,contract> : f32
 // CHECK: %[[RESULT_REAL2:.*]] = arith.select %[[IS_INF]], %[[LIMIT]], %[[RESULT_REAL]] : f32
 // CHECK: %[[RESULT_IMAG:.*]] = arith.divf %[[IMAG_NUM]], %[[DENOM]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] fastmath<nnan,contract> : f32
 // CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
-// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] fastmath<nnan,contract> : f32
-// CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] fastmath<nnan,contract> : f32
+// CHECK: %[[ABS_IMAG:.*]] = math.absf %[[IMAG]] fastmath<nnan,contract> : f32
+// CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uge, %[[ABS_IMAG]], %[[INF]] : f32
+// CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
+// CHECK: %[[ABS_REAL:.*]] = math.absf %[[REAL]] fastmath<nnan,contract> : f32
+// CHECK: %[[ABS_REAL_INF:.*]] = arith.cmpf oeq, %[[ABS_REAL]], %[[INF]] : f32
 // CHECK: %true = arith.constant true
 // CHECK: %[[ABS_REAL_NOT_INF:.*]] = arith.xori %[[ABS_REAL_INF]], %true : i1
-// CHECK: %[[IMAG_IS_NAN:.*]] = arith.cmpf uno, %[[IMAG_NUM]], %[[IMAG_NUM]] fastmath<nnan,contract> : f32
-// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_IS_NAN]], %[[ABS_REAL_NOT_INF]] : i1
-// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_IS_NAN]] : i1
+// CHECK: %[[REAL_IS_NAN:.*]] = arith.andi %[[IMAG_NOT_FINITE]], %[[ABS_REAL_NOT_INF]] : i1
+// CHECK: %[[AND:.*]] = arith.andi %[[ABS_REAL_INF]], %[[IMAG_NOT_FINITE]] : i1
 // CHECK: %[[IMAG_IS_NAN2:.*]] = arith.ori %[[IMAG_ZERO]], %[[AND]] : i1
 // CHECK: %[[RESULT_REAL3:.*]] = arith.select %[[REAL_IS_NAN]], %[[NAN]], %[[RESULT_REAL2]] : f32
 // CHECK: %[[RESULT_IMAG2:.*]] = arith.select %[[IMAG_IS_NAN2]], %[[ZERO]], %[[RESULT_IMAG]] : f32
+// CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_REAL3]], %[[RESULT_IMAG2]] : complex<f32>
+// CHECK: return %[[RESULT]] : complex<f32>
+
+// -----
+
+// CHECK-LABEL: func @complex_tanh_ninf
+// CHECK-SAME: %[[ARG:.*]]: complex<f32>
+func.func @complex_tanh_ninf(%arg: complex<f32>) -> complex<f32> {
+  %tanh = complex.tanh %arg fastmath<ninf> : complex<f32>
+  return %tanh : complex<f32>
+}
+// CHECK: %[[REAL:.*]] = complex.re %[[ARG]] : complex<f32>
+// CHECK: %[[IMAG:.*]] = complex.im %[[ARG]] : complex<f32>
+// CHECK: %[[INF:.*]] = arith.constant 0x7F800000 : f32
+// CHECK: %[[FOUR:.*]] = arith.constant 4.000000e+00 : f32
+// CHECK: %[[TWO_REAL:.*]] = arith.addf %[[REAL]], %[[REAL]] : f32
+// CHECK: %[[NEG_TWO_REAL:.*]] = arith.negf %[[TWO_REAL]] : f32
+// CHECK: %[[EXP_TWO_REAL_M1:.*]] = math.expm1 %[[TWO_REAL]] : f32
+// CHECK: %[[EXP_NEG_TWO_REAL_M1:.*]] = math.expm1 %[[NEG_TWO_REAL]] : f32
+// CHECK: %[[REAL_NUM:.*]] = arith.subf %[[EXP_TWO_REAL_M1]], %[[EXP_NEG_TWO_REAL_M1]] fastmath<ninf> : f32
+// CHECK: %[[EXP_PRODUCT:.*]] = arith.mulf %[[EXP_TWO_REAL_M1]], %[[EXP_NEG_TWO_REAL_M1]] : f32
+// CHECK: %[[EXP_SUM_M2:.*]] = arith.negf %[[EXP_PRODUCT]] : f32
+// CHECK: %[[COS:.*]] = math.cos %[[IMAG]] fastmath<ninf> : f32
+// CHECK: %[[COS_SQ:.*]] = arith.mulf %[[COS]], %[[COS]] fastmath<ninf> : f32
+// CHECK: %[[FOUR_COS_SQ:.*]] = arith.mulf %[[COS_SQ]], %[[FOUR]] fastmath<ninf> : f32
+// CHECK: %[[SIN:.*]] = math.sin %[[IMAG]] fastmath<ninf> : f32
+// CHECK: %[[MUL:.*]] = arith.mulf %[[COS]], %[[SIN]] fastmath<ninf> : f32
+// CHECK: %[[IMAG_NUM:.*]] = arith.mulf %[[FOUR]], %[[MUL]] fastmath<ninf> : f32
+// CHECK: %[[DENOM:.*]] = arith.addf %[[EXP_SUM_M2]], %[[FOUR_COS_SQ]] : f32
+// CHECK: %[[IS_INF:.*]] = arith.cmpf oeq, %[[EXP_SUM_M2]], %[[INF]] : f32
+// CHECK: %[[NEG_ONE:.*]] = arith.constant -1.000000e+00 : f32
+// CHECK: %[[LIMIT:.*]] = math.copysign %[[NEG_ONE]], %[[REAL]] fastmath<ninf> : f32
+// CHECK: %[[RESULT_REAL:.*]] = arith.divf %[[REAL_NUM]], %[[DENOM]] fastmath<ninf> : f32
+// CHECK: %[[RESULT_REAL2:.*]] = arith.select %[[IS_INF]], %[[LIMIT]], %[[RESULT_REAL]] : f32
+// CHECK: %[[RESULT_IMAG:.*]] = arith.divf %[[IMAG_NUM]], %[[DENOM]] : f32
+// CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
+// CHECK: %[[NAN:.*]] = arith.constant 0x7FC00000 : f32
+// CHECK: %[[IMAG_NOT_FINITE:.*]] = arith.cmpf uno, %[[IMAG]], %[[IMAG]] : f32
+// CHECK: %[[IMAG_ZERO:.*]] = arith.cmpf oeq, %[[IMAG]], %[[ZERO]] : f32
+// CHECK-NOT: math.absf
+// CHECK: %[[RESULT_REAL3:.*]] = arith.select %[[IMAG_NOT_FINITE]], %[[NAN]], %[[RESULT_REAL2]] : f32
+// CHECK: %[[RESULT_IMAG2:.*]] = arith.select %[[IMAG_ZERO]], %[[ZERO]], %[[RESULT_IMAG]] : f32
 // CHECK: %[[RESULT:.*]] = complex.create %[[RESULT_REAL3]], %[[RESULT_IMAG2]] : complex<f32>
 // CHECK: return %[[RESULT]] : complex<f32>
 

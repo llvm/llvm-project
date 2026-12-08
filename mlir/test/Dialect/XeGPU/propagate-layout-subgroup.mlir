@@ -1,7 +1,28 @@
 // RUN: mlir-opt -xevm-attach-target='chip=cri' -test-xegpu-propagate-layouts="layout-kind=subgroup" -split-input-file %s | FileCheck %s
 
 gpu.module @test {
-  // CHECK-LABEL: store_nd
+  // CHECK-LABEL: gpu.func @transpose_sliced_unit_axes
+  // CHECK: xegpu.load_nd
+  // CHECK-SAME: layout = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 4, 1], sg_data = [64, 1, 1, 64], order = [3, 1, 0, 2]>, dims = [0]>
+  // CHECK: vector.transpose
+  // CHECK-SAME: layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 1, 4], sg_data = [64, 1, 64, 1], order = [2, 1, 0, 3]>, dims = [0]>
+  gpu.func @transpose_sliced_unit_axes(%metadata: memref<1x1x64xf16>, %output: memref<64x64xf16>) kernel attributes {intel_reqd_sub_group_size = 16 : i32, known_block_size = array<i32: 64, 1, 1>} {
+    %desc = xegpu.create_nd_tdesc %metadata : memref<1x1x64xf16> -> !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
+    %loaded = xegpu.load_nd %desc[0, 0, 0] : !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x1x64xf16>
+    %transposed = vector.transpose %loaded, [0, 2, 1] : vector<1x1x64xf16> to vector<1x64x1xf16>
+    %broadcast = vector.broadcast %transposed : vector<1x64x1xf16> to vector<64x1x64x1xf16>
+    %permuted = vector.transpose %broadcast, [1, 2, 3, 0] : vector<64x1x64x1xf16> to vector<1x64x1x64xf16>
+    %tile = vector.shape_cast %permuted : vector<1x64x1x64xf16> to vector<64x64xf16>
+    %out_desc = xegpu.create_nd_tdesc %output : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    xegpu.store_nd %tile, %out_desc[0, 0] <{layout = #xegpu.layout<sg_layout = [1, 4], sg_data = [64, 64], order = [0, 1]>}> : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+gpu.module @test {
+  // CHECK-LABEL: func.func @store_nd
   // CHECK-SAME: %[[ARG_0:.*]]: memref<256x128xf32>
   func.func @store_nd(%src: memref<256x128xf32>) {
     // CHECK: %[[TDESC:.*]] = xegpu.create_nd_tdesc %[[ARG_0]] : memref<256x128xf32>
@@ -258,7 +279,7 @@ gpu.module @test {
     // CHECK-SAME: layout_cd = #xegpu.layout<sg_layout = [2, 2], sg_data = [64, 64]>}>
     // CHECK-SAME: : vector<128x128xf16>, vector<128x128xf16>, vector<128x128xf32> -> vector<128x128xf32>
 
-    // CHECK-NEXT: scf.yield %{{.*}} : vector<128x128xf32>
+    // CHECK-NEXT: scf.yield {layout_operand_0 = #xegpu.layout<sg_layout = [2, 2], sg_data = [64, 64]>} %{{.*}} : vector<128x128xf32>
     // CHECK-NEXT: } {layout_operand_3 = #xegpu.layout<sg_layout = [2, 2], sg_data = [64, 64]>, layout_result_0 = #xegpu.layout<sg_layout = [2, 2], sg_data = [64, 64]>}
     // CHECK: xegpu.store_nd %{{.*}} <{layout = #xegpu.layout<sg_layout = [2, 2], sg_data = [64, 64]>}>
 
@@ -458,7 +479,7 @@ gpu.module @test {
   // CHECK:       %[[REDUCE:.*]] = vector.multi_reduction <add>, %[[LOAD]], %[[ARG3]]
   // CHECK-SAME:    {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [16, 16], order = [1, 0]>, dims = [1]>} [1]
   // CHECK-SAME:    : vector<64x32xf16> to vector<64xf16>
-  // CHECK:       scf.yield %[[REDUCE]] : vector<64xf16>
+  // CHECK:       scf.yield {layout_operand_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [16, 16], order = [1, 0]>, dims = [1]>} %[[REDUCE]] : vector<64xf16>
   // CHECK:       } {layout_operand_3 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [16, 16], order = [1, 0]>, dims = [1]>, layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [16, 16], order = [1, 0]>, dims = [1]>}
   // CHECK:       %[[BCAST:.*]] = vector.broadcast %[[FOR]] {layout_result_0 = #xegpu.layout<sg_layout = [2, 4], sg_data = [16, 16], order = [0, 1]>}
   // CHECK-SAME:    : vector<64xf16> to vector<32x64xf16>
@@ -504,6 +525,78 @@ gpu.module @test {
     %transposed = vector.transpose %reduced, [1, 0] : vector<64x8xf16> to vector<8x64xf16>
     %tdesc_output = xegpu.create_nd_tdesc %output : memref<8x64xf16> -> !xegpu.tensor_desc<8x64xf16>
     xegpu.store_nd %transposed, %tdesc_output[0, 0] <{layout = #xegpu.layout<sg_layout = [1, 8], sg_data = [8, 8], order = [0, 1]>}> : vector<8x64xf16>, !xegpu.tensor_desc<8x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+// The store layout splits each 32-element block between two subgroups, which
+// no 2D source layout can express. The subgroups move to dim 1 instead; a later
+// convert_layout produces the store layout.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_split_strided_sg(
+// CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 2], sg_data = [16, 512]>}>
+// CHECK: vector.shape_cast %{{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [2, 2, 1], sg_data = [16, 16, 32]>} : vector<32x1024xbf16> to vector<32x32x32xbf16>
+  gpu.func @shape_cast_split_strided_sg(%src: memref<32x1024xbf16>, %dst: memref<32x32x32xbf16>) kernel {
+    %t = xegpu.create_nd_tdesc %src : memref<32x1024xbf16> -> !xegpu.tensor_desc<32x1024xbf16>
+    %x = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<32x1024xbf16> -> vector<32x1024xbf16>
+    %blk = vector.shape_cast %x : vector<32x1024xbf16> to vector<32x32x32xbf16>
+    %td = xegpu.create_nd_tdesc %dst : memref<32x32x32xbf16> -> !xegpu.tensor_desc<32x32x32xbf16>
+    xegpu.store_nd %blk, %td[0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 1, 2], sg_data = [16, 32, 16]>}> : vector<32x32x32xbf16>, !xegpu.tensor_desc<32x32x32xbf16>
+    gpu.return
+  }
+}
+
+// -----
+// The store layout splits each 32-element block among four subgroups. Moving
+// them outward spreads them over both dims of the group; the new layout drops
+// the store's non-row-major order, under which they would not collapse.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_split_strided_sg_order(
+// CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [16, 16]>}>
+// CHECK: vector.shape_cast %{{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [2, 2, 2], sg_data = [16, 1, 16]>} : vector<32x64xf16> to vector<32x2x32xf16>
+  gpu.func @shape_cast_split_strided_sg_order(%src: memref<32x64xf16>, %dst: memref<32x2x32xf16>) kernel {
+    %t = xegpu.create_nd_tdesc %src : memref<32x64xf16> -> !xegpu.tensor_desc<32x64xf16>
+    %x = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<32x64xf16> -> vector<32x64xf16>
+    %blk = vector.shape_cast %x : vector<32x64xf16> to vector<32x2x32xf16>
+    %td = xegpu.create_nd_tdesc %dst : memref<32x2x32xf16> -> !xegpu.tensor_desc<32x2x32xf16>
+    xegpu.store_nd %blk, %td[0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 2, 8], order = [1, 2, 0]>}> : vector<32x2x32xf16>, !xegpu.tensor_desc<32x2x32xf16>
+    gpu.return
+  }
+}
+
+// -----
+// The two subgroups along dim 2 of the store layout hold the whole block, so
+// they are copies and the layout collapses as is.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_split_replicated_sg(
+// CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 2], sg_data = [16, 1024]>}>
+// CHECK: vector.shape_cast %{{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [2, 1, 2], sg_data = [16, 32, 32]>} : vector<32x1024xbf16> to vector<32x32x32xbf16>
+  gpu.func @shape_cast_split_replicated_sg(%src: memref<32x1024xbf16>, %dst: memref<32x32x32xbf16>) kernel {
+    %t = xegpu.create_nd_tdesc %src : memref<32x1024xbf16> -> !xegpu.tensor_desc<32x1024xbf16>
+    %x = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<32x1024xbf16> -> vector<32x1024xbf16>
+    %blk = vector.shape_cast %x : vector<32x1024xbf16> to vector<32x32x32xbf16>
+    %td = xegpu.create_nd_tdesc %dst : memref<32x32x32xbf16> -> !xegpu.tensor_desc<32x32x32xbf16>
+    xegpu.store_nd %blk, %td[0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 1, 2], sg_data = [16, 32, 32]>}> : vector<32x32x32xbf16>, !xegpu.tensor_desc<32x32x32xbf16>
+    gpu.return
+  }
+}
+
+// -----
+// Subgroup c owns columns [8c, 8c + 8) of each of the three blocks. The
+// collapsed sg_data = [16, 8] gives it the same columns round-robin, so the
+// layout is kept.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_split_repeated_sg(
+// CHECK: %[[LOAD:.*]] = xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [16, 8]>}>
+// CHECK: %[[CAST:.*]] = vector.shape_cast %[[LOAD]] {layout_result_0 = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 1, 8]>}
+// CHECK: xegpu.store_nd %[[CAST]], {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 1, 8]>}>
+  gpu.func @shape_cast_split_repeated_sg(%src: memref<32x96xbf16>, %dst: memref<32x3x32xbf16>) kernel {
+    %src_desc = xegpu.create_nd_tdesc %src : memref<32x96xbf16> -> !xegpu.tensor_desc<32x96xbf16>
+    %data = xegpu.load_nd %src_desc[0, 0] : !xegpu.tensor_desc<32x96xbf16> -> vector<32x96xbf16>
+    %cast = vector.shape_cast %data : vector<32x96xbf16> to vector<32x3x32xbf16>
+    %dst_desc = xegpu.create_nd_tdesc %dst : memref<32x3x32xbf16> -> !xegpu.tensor_desc<32x3x32xbf16>
+    xegpu.store_nd %cast, %dst_desc[0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 1, 8]>}> : vector<32x3x32xbf16>, !xegpu.tensor_desc<32x3x32xbf16>
     gpu.return
   }
 }
@@ -580,13 +673,29 @@ gpu.module @test {
 // -----
 gpu.module @test {
 // CHECK-LABEL: gpu.func @shape_cast_collapse_replicated(
-// CHECK: %[[CST:.*]] = arith.constant {layout_result_0 = #xegpu.layout<sg_layout = [2, 1, 2], sg_data = [8, 8, 8]>} dense<0.000000e+00> : vector<16x8x8xf16>
+// CHECK: %[[CST:.*]] = arith.constant {layout_result_0 = #xegpu.layout<sg_layout = [2, 2, 1], sg_data = [8, 8, 8]>} dense<0.000000e+00> : vector<16x8x8xf16>
 // CHECK: %[[CAST:.*]] = vector.shape_cast %[[CST]] {layout_result_0 = #xegpu.layout<sg_layout = [2, 2], sg_data = [8, 64]>} : vector<16x8x8xf16> to vector<16x64xf16>
   gpu.func @shape_cast_collapse_replicated(%dst: memref<16x64xf16>) kernel {
     %cst = arith.constant dense<0.000000e+00> : vector<16x8x8xf16>
     %0 = vector.shape_cast %cst : vector<16x8x8xf16> to vector<16x64xf16>
     %tdesc = xegpu.create_nd_tdesc %dst : memref<16x64xf16> -> !xegpu.tensor_desc<16x64xf16>
     xegpu.store_nd %0, %tdesc[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 2], sg_data = [8, 64]>}> : vector<16x64xf16>, !xegpu.tensor_desc<16x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+// Four replicas of a 24-element dim expanded to 3x8: they all go on the outer
+// new dim, even though it has only 3 elements.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_collapse_replicated_uneven(
+// CHECK: %[[CST:.*]] = arith.constant {layout_result_0 = #xegpu.layout<sg_layout = [2, 4, 1], sg_data = [8, 3, 8]>}
+// CHECK: vector.shape_cast %[[CST]] {layout_result_0 = #xegpu.layout<sg_layout = [2, 4], sg_data = [8, 24]>} : vector<16x3x8xf16> to vector<16x24xf16>
+  gpu.func @shape_cast_collapse_replicated_uneven(%dst: memref<16x24xf16>) kernel {
+    %cst = arith.constant dense<0.0> : vector<16x3x8xf16>
+    %cast = vector.shape_cast %cst : vector<16x3x8xf16> to vector<16x24xf16>
+    %desc = xegpu.create_nd_tdesc %dst : memref<16x24xf16> -> !xegpu.tensor_desc<16x24xf16>
+    xegpu.store_nd %cast, %desc[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [8, 24]>}> : vector<16x24xf16>, !xegpu.tensor_desc<16x24xf16>
     gpu.return
   }
 }
@@ -686,8 +795,106 @@ gpu.func @forward_fill_loop_carried(%arg0: memref<128x64xf16>, %arg1: memref<64x
     %sum = arith.addf %acc, %acc : vector<128xf32>
     scf.yield %11, %sum : vector<128x64xf32>, vector<128xf32>
   }
+  // The loop's second result, which has no consumer, takes the layout of %sum.
+  // CHECK: } {layout_operand_3 = {{.*}}, layout_result_1 = #xegpu.slice<#xegpu.layout<sg_layout = [1, 8], sg_data = [64, 16], order = [0, 1]>, dims = [0]>}
   %5 = xegpu.create_nd_tdesc %arg2 : memref<128x64xf32> -> !xegpu.tensor_desc<128x64xf32>
   xegpu.store_nd %4#0, %5[%c0, %c0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>}> : vector<128x64xf32>, !xegpu.tensor_desc<128x64xf32>
   gpu.return
 }
+}
+
+// -----
+// Nothing requests a layout of %sum: the iter_arg %acc is used only by the
+// addf, and the loop result %4#1 has no users. Forward fill gives %sum the
+// layout of %8, and the loop result takes the layout of the yielded value.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @forward_fill_unrequested_loop_carried(
+// CHECK: scf.for
+// CHECK:   arith.addf {{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>}
+// CHECK: } {{{.*}}layout_result_1 = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>}
+gpu.func @forward_fill_unrequested_loop_carried(%arg0: memref<128x64xf16>, %arg1: memref<64x64xf16>, %arg2: memref<128x64xf32>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+  %c0 = arith.constant 0 : index
+  %c64 = arith.constant 64 : index
+  %c128 = arith.constant 128 : index
+  %cst = arith.constant dense<0.000000e+00> : vector<128x64xf32>
+  %0 = xegpu.create_nd_tdesc %arg0 : memref<128x64xf16> -> !xegpu.tensor_desc<128x64xf16>
+  %1 = xegpu.load_nd %0[%c0, %c0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>}> : !xegpu.tensor_desc<128x64xf16> -> vector<128x64xf16>
+  %2 = xegpu.create_nd_tdesc %arg1 : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+  %3 = xegpu.load_nd %2[%c0, %c0] <{layout = #xegpu.layout<sg_layout = [1, 1], sg_data = [64, 64]>}> : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+  %4:2 = scf.for %i = %c0 to %c128 step %c64 iter_args(%acc0 = %cst, %acc = %cst) -> (vector<128x64xf32>, vector<128x64xf32>) {
+    %8 = xegpu.dpas %1, %3, %acc0 <{layout_a = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>, layout_b = #xegpu.layout<sg_layout = [1, 1], sg_data = [64, 64]>, layout_cd = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>}> : vector<128x64xf16>, vector<64x64xf16>, vector<128x64xf32> -> vector<128x64xf32>
+    %sum = arith.addf %acc, %8 : vector<128x64xf32>
+    scf.yield %8, %sum : vector<128x64xf32>, vector<128x64xf32>
+  }
+  %5 = xegpu.create_nd_tdesc %arg2 : memref<128x64xf32> -> !xegpu.tensor_desc<128x64xf32>
+  xegpu.store_nd %4#0, %5[%c0, %c0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [16, 64]>}> : vector<128x64xf32>, !xegpu.tensor_desc<128x64xf32>
+  gpu.return
+}
+}
+
+// -----
+
+// 8x16xf16 over 8 subgroups leaves 1x16 per subgroup; the store falls back to
+// a 1x16 block instead of failing on the largest one (8x16).
+gpu.module @test {
+  // CHECK-LABEL: store_nd_fallback_1x16
+  gpu.func @store_nd_fallback_1x16(%arg0: memref<2048x8192xf16>) kernel attributes {known_block_size = array<i32: 8, 1, 16>} {
+    %cst = arith.constant dense<0.000000e+00> : vector<8x16xf16>
+    %c0 = arith.constant 0 : index
+    // CHECK: xegpu.store_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [1, 16]>}>
+    %tdesc = xegpu.create_nd_tdesc %arg0 : memref<2048x8192xf16> -> !xegpu.tensor_desc<8x16xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
+    %loaded = xegpu.load_nd %tdesc[%c0, %c0]  : !xegpu.tensor_desc<8x16xf16, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<8x16xf16>
+    %loaded_add = arith.addf %loaded, %cst : vector<8x16xf16>
+    xegpu.store_nd %loaded_add, %tdesc[%c0, %c0]  : vector<8x16xf16>, !xegpu.tensor_desc<8x16xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
+    gpu.return
+  }
+}
+
+// -----
+
+// 64x16 C over 32 subgroups leaves 2 rows per subgroup, fewer than the largest
+// DPAS repeat count (M = 8) and the largest store block (8x16). DPAS falls back
+// to M = 2 so that A, B and C/D still share a subgroup layout, and the store
+// falls back to a 2x16 block.
+gpu.module @test {
+  // CHECK-LABEL: dpas_fallback_small_m
+  gpu.func @dpas_fallback_small_m(%a: memref<64x16xf16>, %b: memref<16x16xf16>, %d: memref<64x16xf32>) kernel attributes
+      {known_block_size = array<i32: 512, 1, 1>} {
+    // CHECK: xegpu.dpas
+    // CHECK-SAME: <{layout_a = #xegpu.layout<sg_layout = [32, 1], sg_data = [2, 16]>,
+    // CHECK-SAME: layout_b = #xegpu.layout<sg_layout = [32, 1], sg_data = [16, 16]>,
+    // CHECK-SAME: layout_cd = #xegpu.layout<sg_layout = [32, 1], sg_data = [2, 16]>}>
+    // CHECK: xegpu.store_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [32, 1], sg_data = [2, 16]>}>
+    %ta = xegpu.create_nd_tdesc %a : memref<64x16xf16> -> !xegpu.tensor_desc<64x16xf16>
+    %va = xegpu.load_nd %ta[0, 0] : !xegpu.tensor_desc<64x16xf16> -> vector<64x16xf16>
+    %tb = xegpu.create_nd_tdesc %b : memref<16x16xf16> -> !xegpu.tensor_desc<16x16xf16>
+    %vb = xegpu.load_nd %tb[0, 0] : !xegpu.tensor_desc<16x16xf16> -> vector<16x16xf16>
+    %res = xegpu.dpas %va, %vb : vector<64x16xf16>, vector<16x16xf16> -> vector<64x16xf32>
+    %td = xegpu.create_nd_tdesc %d : memref<64x16xf32> -> !xegpu.tensor_desc<64x16xf32>
+    xegpu.store_nd %res, %td[0, 0] : vector<64x16xf32>, !xegpu.tensor_desc<64x16xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// A shape_cast that splits dim 0 into two dims, followed by another dim: the
+// source layout collapses both split dims back into dim 0.
+gpu.module @test {
+  // CHECK-LABEL: shape_cast_split_leading_dim
+  gpu.func @shape_cast_split_leading_dim(%src: memref<32x64xf32>, %dst: memref<1xf32>) kernel attributes
+      {known_block_size = array<i32: 512, 1, 1>} {
+    // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [32, 1], sg_data = [1, 64]>}>
+    // CHECK: vector.shape_cast {{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [8, 4, 1], sg_data = [1, 1, 64]>}
+    %c0 = arith.constant 0 : index
+    %t = xegpu.create_nd_tdesc %src : memref<32x64xf32> -> !xegpu.tensor_desc<32x64xf32>
+    %x = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<32x64xf32> -> vector<32x64xf32>
+    %x3 = vector.shape_cast %x : vector<32x64xf32> to vector<8x4x64xf32>
+    %i1 = arith.constant dense<0.0> : vector<8x4xf32>
+    %r1 = vector.multi_reduction <add>, %x3, %i1 [2] : vector<8x4x64xf32> to vector<8x4xf32>
+    %z = arith.constant 0.0 : f32
+    %s = vector.multi_reduction <add>, %r1, %z [0, 1] : vector<8x4xf32> to f32
+    memref.store %s, %dst[%c0] : memref<1xf32>
+    gpu.return
+  }
 }

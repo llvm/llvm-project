@@ -108,6 +108,8 @@ CIRGenFunction::emitCXXMemberPointerCallExpr(const CXXMemberCallExpr *ce,
   mlir::Location loc = getLoc(ce->getExprLoc());
   auto [/*mlir::Value*/ calleePtr, /*mlir::Value*/ adjustedThis] =
       builder.createGetMethod(loc, memFnPtr, thisAddr.getPointer());
+  decorateOperationWithTBAA(calleePtr.getDefiningOp<cir::GetMethodOp>(),
+                            cgm.getTBAAVTablePtrAccessInfo());
 
   // Prepare the call arguments.
   CallArgList argsList;
@@ -186,16 +188,16 @@ RValue CIRGenFunction::emitCXXMemberOrOperatorMemberCallExpr(
       rtlArgs = &rtlArgStorage;
       emitCallArgs(*rtlArgs, md->getType()->castAs<FunctionProtoType>(),
                    drop_begin(ce->arguments(), 1), ce->getDirectCallee(),
-                   /*ParamsToSkip*/ 0);
+                   /*ParamsToSkip*/ 0, EvaluationOrder::ForceRightToLeft);
     }
   }
 
   LValue thisPtr;
   if (isArrow) {
     LValueBaseInfo baseInfo;
-    assert(!cir::MissingFeatures::opTBAA());
-    Address thisValue = emitPointerWithAlignment(base, &baseInfo);
-    thisPtr = makeAddrLValue(thisValue, base->getType(), baseInfo);
+    TBAAAccessInfo tbaaInfo;
+    Address thisValue = emitPointerWithAlignment(base, &baseInfo, &tbaaInfo);
+    thisPtr = makeAddrLValue(thisValue, base->getType(), baseInfo, tbaaInfo);
   } else {
     thisPtr = emitLValue(base);
   }
@@ -764,10 +766,21 @@ static RValue emitNewDeleteCall(CIRGenFunction &cgf,
   ///   to a replaceable global allocation function.
   ///
   /// We model such elidable calls with the 'builtin' attribute.
-  if (calleeDecl->isReplaceableGlobalAllocationFunction() && calleePtr &&
-      calleePtr->hasAttr(cir::CIRDialect::getNoBuiltinAttrName())) {
-    callOrTryCall->setAttr(cir::CIRDialect::getBuiltinAttrName(),
-                           mlir::UnitAttr::get(callOrTryCall->getContext()));
+  if (calleeDecl->isReplaceableGlobalAllocationFunction() && calleePtr) {
+    if (calleePtr->hasAttr(cir::CIRDialect::getNoBuiltinAttrName()))
+      callOrTryCall->setAttr(cir::CIRDialect::getBuiltinAttrName(),
+                             mlir::UnitAttr::get(callOrTryCall->getContext()));
+
+    // A sane operator new does not read or write accessible memory.
+    if (cgf.cgm.getCodeGenOpts().AssumeSaneOperatorNew &&
+        calleeDecl->getDeclName().isAnyOperatorNew()) {
+      // FIXME: inaccessiblemem could cause issues if LTO makes the
+      // previously inaccessible memory accessible after linking.
+      callOrTryCall.setMemoryEffectsAttr(
+          cir::MemoryEffectsAttr::inaccessibleOrErrnoMemOnly(
+              callOrTryCall->getContext(), cir::ModRefInfo::ModRef,
+              cir::ModRefInfo::Mod));
+    }
   }
 
   return rv;
@@ -1130,7 +1143,8 @@ void CIRGenFunction::emitNewArrayInitializer(
             initLoc, initListElements,
             getContext().getTypeSize(getContext().getSizeType()));
         curPtr = curPtr.withPointer(builder.createPtrStride(
-            initLoc, curPtr.getPointer(), initListElementsOp));
+            initLoc, curPtr.getPointer(), initListElementsOp,
+            cir::PtrOffsetFlags::InBounds));
 
         bool ok = tryMemsetInitialization();
         (void)ok;
@@ -1184,7 +1198,8 @@ void CIRGenFunction::emitNewArrayInitializer(
       mlir::Value castOp = builder.createPtrBitcast(
           curPtr.getPointer(), convertTypeForMem(allocType));
       mlir::Value offsetOp = builder.getSignedInt(loc, 1, /*width=*/32);
-      mlir::Value dataPtr = builder.createPtrStride(loc, castOp, offsetOp);
+      mlir::Value dataPtr = builder.createPtrStride(
+          loc, castOp, offsetOp, cir::PtrOffsetFlags::InBounds);
       curPtr = Address(dataPtr, curPtr.getElementType(),
                        startAlign.alignmentAtOffset((++i) * elementSize));
     }

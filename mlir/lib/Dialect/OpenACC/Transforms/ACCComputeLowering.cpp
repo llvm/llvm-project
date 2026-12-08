@@ -43,6 +43,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -75,7 +76,6 @@ using namespace mlir;
 using namespace mlir::acc;
 
 namespace {
-
 //===----------------------------------------------------------------------===//
 // Helper functions
 //===----------------------------------------------------------------------===//
@@ -346,10 +346,23 @@ public:
   LogicalResult matchAndRewrite(LoopOp loopOp,
                                 PatternRewriter &rewriter) const override {
     if (loopOp.getUnstructured()) {
+      // An independent loop is asserted parallel but cannot be parallelized
+      // once it is lowered as a region of blocks. Record that, so the loss
+      // can be reported instead of silently running the loop sequentially.
+      bool lostIndependence =
+          loopOp.getDefaultOrDeviceTypeParallelism(deviceType) ==
+              LoopParMode::loop_independent &&
+          !isOpInSerialRegion(loopOp) &&
+          (isOpInComputeRegion(loopOp) ||
+           isSpecializedAccRoutine(
+               loopOp->getParentOfType<FunctionOpInterface>()));
       auto executeRegion =
           convertUnstructuredACCLoopToSCFExecuteRegion(loopOp, rewriter);
       if (!executeRegion)
         return failure();
+      if (lostIndependence)
+        executeRegion->setDiscardableAttr(
+            getUnstructuredIndependentLoopAttrName(), rewriter.getUnitAttr());
       rewriter.replaceOp(loopOp, executeRegion);
       return success();
     }
@@ -445,10 +458,14 @@ public:
     SetVector<Value> liveInValues;
     getUsedValuesDefinedAbove(region, region, liveInValues);
     materializeConstantLiveInsIntoRegion(region, liveInValues, rewriter);
+    ParMapping parMapping = std::is_same_v<ComputeConstructT, KernelsOp>
+                                ? ParMapping::descriptive
+                                : ParMapping::prescriptive;
     IRMapping mapping;
     auto computeRegion = buildComputeRegion(
         computeOp->getLoc(), launchArgs, liveInValues.getArrayRef(),
-        ComputeConstructT::getOperationName(), region, rewriter, mapping);
+        ComputeConstructT::getOperationName(), parMapping, region, rewriter,
+        mapping);
     if (!computeRegion) {
       rewriter.eraseOp(kernelEnv);
       return failure();
@@ -472,8 +489,13 @@ class ACCComputeLowering
 public:
   using ACCComputeLoweringBase::ACCComputeLoweringBase;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCComputeLoweringBase::getDependentDialects(registry);
+    acc::registerAllExtensions(registry);
+  }
+
   void runOnOperation() override {
-    auto op = getOperation();
+    FunctionOpInterface op = getOperation();
     auto *context = op.getContext();
 
     DefaultACCToGPUMappingPolicy policy;
@@ -502,5 +524,4 @@ public:
       return signalPassFailure();
   }
 };
-
 } // namespace

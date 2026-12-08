@@ -27,17 +27,37 @@ extern "C" {
 #endif
 
 extern int sprintf(char *str, const char *format, ...);
+extern int vsprintf(char *str, const char *format, __builtin_va_list ap);
 
 #if defined(USE_BUILTINS)
 #define memcpy(x,y,z) __builtin_memcpy(x,y,z)
+#define sprintf(x, ...) __builtin_sprintf(x, __VA_ARGS__)
+#define vsprintf(x, y, z) __builtin_vsprintf(x, y, z)
 // Also test the Windows winsock2.h signature where len is a signed int.
 int recv(int, char *, int, int);
 int recvfrom(int, char *, int, int, struct sockaddr *, int *);
+int send(int, const char *, int, int);
+int sendto(int, const char *, int, int, const struct sockaddr *, int);
 typedef unsigned int nfds_t;
 #else
 void *memcpy(void *dst, const void *src, size_t c);
 ssize_t recv(int, void *, size_t, int);
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
+ssize_t send(int, const void *, size_t, int);
+#ifndef __cplusplus
+// Under _GNU_SOURCE in C mode, glibc's <sys/socket.h> declares sendto's
+// dest_addr parameter as a transparent_union (__CONST_SOCKADDR_ARG) so callers
+// can pass struct sockaddr_in *, etc. without casting to struct sockaddr *.
+struct sockaddr_in;
+typedef union {
+  const struct sockaddr *__sockaddr__;
+  const struct sockaddr_in *__sockaddr_in__;
+} __CONST_SOCKADDR_ARG __attribute__((transparent_union));
+ssize_t sendto(int, const void *, size_t, int, __CONST_SOCKADDR_ARG, socklen_t);
+#else
+ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *,
+               socklen_t);
+#endif
 typedef unsigned long nfds_t;
 #endif
 int poll(struct pollfd *, nfds_t, int);
@@ -49,6 +69,12 @@ void bzero(void *dst, size_t n);
 size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream);
 size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 char *fgets(char *s, int size, FILE *stream);
+void *memccpy(void *dst, const void *src, int c, size_t n);
+void *memset_explicit(void *dst, int c, size_t n);
+void explicit_bzero(void *dst, size_t n);
+size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
+size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
+char *fgets_unlocked(char *s, int size, FILE *stream);
 
 #ifdef __cplusplus
 }
@@ -158,6 +184,30 @@ void call_bcopy_bzero(void) {
   __builtin_bzero(dst, 11); // expected-warning {{'bzero' will always overflow; destination buffer has size 10, but size argument is 11}}
 }
 
+void call_memccpy_explicit_zero(size_t runtime_n) {
+  char src[20], dst[10];
+  memccpy(dst, src, '\0', 0);
+  memccpy(dst, src, '\0', 10);
+  memccpy(dst, src, '\0', 11); // expected-warning {{'memccpy' size argument is too large; destination buffer has size 10, but size argument is 11}}
+  memccpy(dst, src, '\0', -1); // expected-warning {{'memccpy' size argument is too large; destination buffer has size 10, but size argument is 18446744073709551615}}
+  // memccpy stops at the stop byte, so passing sizeof(dst) with a shorter
+  // source string should not trigger an overread warning.
+  memccpy(dst, "hi", '\0', sizeof(dst));
+  memccpy(dst, src, '\0', runtime_n);
+
+  memset_explicit(dst, 0, 0);
+  memset_explicit(dst, 0, 10);
+  memset_explicit(dst, 0, 11); // expected-warning {{'memset_explicit' will always overflow; destination buffer has size 10, but size argument is 11}}
+  memset_explicit(dst, 0, -1); // expected-warning {{'memset_explicit' will always overflow; destination buffer has size 10, but size argument is 18446744073709551615}}
+  memset_explicit(dst, 0, runtime_n);
+
+  explicit_bzero(dst, 0);
+  explicit_bzero(dst, 10);
+  explicit_bzero(dst, 11); // expected-warning {{'explicit_bzero' will always overflow; destination buffer has size 10, but size argument is 11}}
+  explicit_bzero(dst, -1); // expected-warning {{'explicit_bzero' will always overflow; destination buffer has size 10, but size argument is 18446744073709551615}}
+  explicit_bzero(dst, runtime_n);
+}
+
 void call_fread_fwrite_fgets(FILE *fp) {
   char src[4];
   fread(src, 2, 3, fp); // expected-warning {{'fread' will always overflow; destination buffer has size 4, but size argument is 6}}
@@ -171,6 +221,31 @@ void call_fread_fwrite_fgets(FILE *fp) {
   fwrite(src, 2, 2, fp);
   fgets(src, 4, fp);
   fgets(src, 0, fp);
+}
+
+void call_fread_fwrite_fgets_unlocked(FILE *fp, size_t runtime_n,
+                                      int runtime_int) {
+  char buf[4];
+  fread_unlocked(buf, 2, 3, fp); // expected-warning {{'fread_unlocked' will always overflow; destination buffer has size 4, but size argument is 6}}
+  fread_unlocked(buf, 1ULL << 32, 1ULL << 32, fp); // expected-warning {{'fread_unlocked' will always overflow; destination buffer has size 4, but size argument is 18446744073709551616}}
+  fread_unlocked(buf, -1, 1, fp); // expected-warning {{'fread_unlocked' will always overflow; destination buffer has size 4, but size argument is 18446744073709551615}}
+  fwrite_unlocked(buf, 2, 3, fp); // expected-warning {{'fwrite_unlocked' will always read past the end of the source buffer; source buffer has size 4, but the size is 6}}
+  fwrite_unlocked(buf, 1ULL << 32, 1ULL << 32, fp); // expected-warning {{'fwrite_unlocked' will always read past the end of the source buffer; source buffer has size 4, but the size is 18446744073709551616}}
+  fwrite_unlocked(buf, -1, 1, fp); // expected-warning {{'fwrite_unlocked' will always read past the end of the source buffer; source buffer has size 4, but the size is 18446744073709551615}}
+  fgets_unlocked(buf, 5, fp); // expected-warning {{'fgets_unlocked' size argument is too large; destination buffer has size 4, but size argument is 5}}
+  fgets_unlocked(buf, -1, fp); // expected-warning {{'fgets_unlocked' size argument is negative}}
+
+  fread_unlocked(buf, 2, 2, fp);
+  fread_unlocked(buf, 0, 10, fp);
+  fread_unlocked(buf, 10, 0, fp);
+  fread_unlocked(buf, runtime_n, 2, fp);
+  fwrite_unlocked(buf, 2, 2, fp);
+  fwrite_unlocked(buf, 0, 10, fp);
+  fwrite_unlocked(buf, 10, 0, fp);
+  fwrite_unlocked(buf, runtime_n, 2, fp);
+  fgets_unlocked(buf, 4, fp);
+  fgets_unlocked(buf, 0, fp);
+  fgets_unlocked(buf, runtime_int, fp);
 }
 
 void call_snprintf(double d, int n) {
@@ -299,6 +374,33 @@ void call_sprintf(void) {
   sprintf(buf, "5%.1e", 9.f); // expected-warning {{'sprintf' will always overflow; destination buffer has size 6, but format string expands to at least 8}}
 }
 
+void call_vsprintf_chk(char *buf) {
+  __builtin_va_list list;
+  __builtin___vsprintf_chk(buf, 1, 6, "hell\n", list);
+  __builtin___vsprintf_chk(buf, 1, 5, "hell\n", list); // expected-warning {{'vsprintf' will always overflow; destination buffer has size 5, but format string expands to at least 6}}
+  __builtin___vsprintf_chk(buf, 1, 6, "hell\0 boy", list); // expected-warning {{format string contains '\0' within the string body}}
+  __builtin___vsprintf_chk(buf, 1, 2, "hell\0 boy", list); // expected-warning {{format string contains '\0' within the string body}} \
+                                                           // expected-warning {{'vsprintf' will always overflow; destination buffer has size 2, but format string expands to at least 5}}
+  __builtin___vsprintf_chk(buf, 1, 2, "%d", list);
+  __builtin___vsprintf_chk(buf, 1, 1, "%d", list); // expected-warning {{'vsprintf' will always overflow; destination buffer has size 1, but format string expands to at least 2}}
+  __builtin___vsprintf_chk(buf, 1, 9, "%f", list);
+  __builtin___vsprintf_chk(buf, 1, 8, "%f", list); // expected-warning {{'vsprintf' will always overflow; destination buffer has size 8, but format string expands to at least 9}}
+}
+
+void call_vsprintf(void) {
+  char buf[6];
+  __builtin_va_list list;
+  vsprintf(buf, "hell\0 boy", list); // expected-warning {{format string contains '\0' within the string body}}
+  vsprintf(buf, "hello b\0y", list); // expected-warning {{format string contains '\0' within the string body}} \
+                                     // expected-warning {{'vsprintf' will always overflow; destination buffer has size 6, but format string expands to at least 8}}
+  vsprintf(buf, "hello", list);
+  vsprintf(buf, "hello!", list); // expected-warning {{'vsprintf' will always overflow; destination buffer has size 6, but format string expands to at least 7}}
+  vsprintf(buf, "1234%d", list);
+  vsprintf(buf, "12345%d", list); // expected-warning {{'vsprintf' will always overflow; destination buffer has size 6, but format string expands to at least 7}}
+  vsprintf(buf, "%.3f", list);
+  vsprintf(buf, "5%.3f", list); // expected-warning {{'vsprintf' will always overflow; destination buffer has size 6, but format string expands to at least 7}}
+}
+
 void call_umask(mode_t runtime_mode) {
   umask(0);
   umask(022);
@@ -338,6 +440,47 @@ void call_recv_runtime(int fd, int n) {
   recv(fd, buf, n, 0);
   recvfrom(fd, buf, n, 0, (struct sockaddr *)0, 0);
 }
+
+void call_send(int fd) {
+  char buf[10];
+  send(fd, buf, 0, 0);
+  send(fd, buf, 10, 0);
+  send(fd, buf, 11, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  send(fd, buf, -1, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 10, but the size is 18446744073709551615}}
+}
+
+void call_sendto(int fd) {
+  char buf[10];
+  sendto(fd, buf, 0, 0, (const struct sockaddr *)0, 0);
+  sendto(fd, buf, 10, 0, (const struct sockaddr *)0, 0);
+  sendto(fd, buf, 11, 0, (const struct sockaddr *)0, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  sendto(fd, buf, -1, 0, (const struct sockaddr *)0, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 18446744073709551615}}
+}
+
+void call_send_subobject(int fd) {
+  struct {
+    char first[10];
+    char second[20];
+  } s;
+  send(fd, s.first, 35, 0); // expected-warning {{'send' will always read past the end of the source buffer; source buffer has size 30, but the size is 35}}
+}
+
+void call_send_runtime(int fd, int n) {
+  char buf[10];
+  send(fd, buf, n, 0);
+  sendto(fd, buf, n, 0, (const struct sockaddr *)0, 0);
+}
+
+#if !defined(__cplusplus) && !defined(USE_BUILTINS)
+void call_sendto_transparent_union(int fd, const struct sockaddr *addr,
+                                   const struct sockaddr_in *addr_in) {
+  char buf[10];
+  sendto(fd, buf, 10, 0, addr, 0);
+  sendto(fd, buf, 11, 0, addr, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+  sendto(fd, buf, 10, 0, addr_in, 0);
+  sendto(fd, buf, 11, 0, addr_in, 0); // expected-warning {{'sendto' will always read past the end of the source buffer; source buffer has size 10, but the size is 11}}
+}
+#endif
 
 void call_poll(void) {
   struct pollfd fds[2];
@@ -391,4 +534,23 @@ void call_call_memcpy() {
   call_memcpy_dep<9, 10>(); // expected-note {{in instantiation of function template specialization 'call_memcpy_dep<9, 10>' requested here}}
                             // expected-warning@-7 {{'memcpy' will always overflow; destination buffer has size 9, but size argument is 10}}
 }
+
+namespace non_c_linkage {
+void *memccpy(void *dst, const void *src, int c, size_t n);
+void *memset_explicit(void *dst, int c, size_t n);
+void explicit_bzero(void *dst, size_t n);
+size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
+size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
+char *fgets_unlocked(char *s, int size, FILE *stream);
+
+void call_non_builtins(FILE *fp) {
+  char src[20], dst[10];
+  memccpy(dst, src, '\0', 20);
+  memset_explicit(dst, 0, 20);
+  explicit_bzero(dst, 20);
+  non_c_linkage::fread_unlocked(dst, 2, 10, fp);
+  non_c_linkage::fwrite_unlocked(dst, 2, 10, fp);
+  non_c_linkage::fgets_unlocked(dst, 20, fp);
+}
+} // namespace non_c_linkage
 #endif

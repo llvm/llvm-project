@@ -1883,6 +1883,12 @@ public:
               Word("!DIR$ ASSUME_ALIGNED ");
               Walk(" ", assumeAligned, ", ");
             },
+            [&](const CompilerDirective::Align &align) {
+              // Canonical spelling.
+              Word("!DIR$ ALIGN(");
+              Walk(std::get<std::uint64_t>(align.t));
+              Walk(") :: ", std::get<std::list<Name>>(align.t), ", ");
+            },
             [&](const CompilerDirective::VectorAlways &valways) {
               Word("!DIR$ VECTOR ALWAYS");
             },
@@ -1977,7 +1983,8 @@ public:
   // OpenACC Directives & Clauses
   void Unparse(const AccAtomicCapture &x) {
     BeginOpenACC();
-    Word("!$ACC CAPTURE");
+    Word("!$ACC ATOMIC CAPTURE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<AccAtomicCapture::Stmt1>(x.t));
@@ -1990,6 +1997,7 @@ public:
   void Unparse(const AccAtomicRead &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC READ");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2000,6 +2008,7 @@ public:
   void Unparse(const AccAtomicWrite &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC WRITE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2010,6 +2019,7 @@ public:
   void Unparse(const AccAtomicUpdate &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC UPDATE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2058,6 +2068,16 @@ public:
                   },
         x.u);
   }
+  void Unparse(const AccVectorArgList &x) { Walk(x.v, ","); }
+  void Before(const AccVectorArg &x) {
+    common::visit(common::visitors{
+                      [&](const AccVectorArg::Length &) {},
+                      [&](const AccVectorArg::Static &) { Word("STATIC:"); },
+                      [&](const AccVectorArg::Unroll &) { Word("UNROLL:"); },
+                  },
+        x.u);
+  }
+  void Before(const AccSeqArg &) { Word("UNROLL:"); }
   void Unparse(const AccCollapseArg &x) {
     const auto &force{std::get<bool>(x.t)};
     const auto &collapseValue{std::get<parser::ScalarIntConstantExpr>(x.t)};

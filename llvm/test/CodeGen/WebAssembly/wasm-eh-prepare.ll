@@ -1,7 +1,7 @@
 ; RUN: opt < %s -win-eh-prepare -wasm-eh-prepare -S | FileCheck %s
 ; RUN: opt < %s -win-eh-prepare -wasm-eh-prepare -S --mattr=+atomics,+bulk-memory | FileCheck %s
-; RUN: opt < %s -passes='win-eh-prepare,wasm-eh-prepare' -S | FileCheck %s
-; RUN: opt < %s -passes='win-eh-prepare,wasm-eh-prepare' -S --mattr=+atomics,+bulk-memory | FileCheck %s
+; RUN: opt < %s -passes='require<runtime-libcall-info>,win-eh-prepare,wasm-eh-prepare' -S | FileCheck %s
+; RUN: opt < %s -passes='require<runtime-libcall-info>,win-eh-prepare,wasm-eh-prepare' -S --mattr=+atomics,+bulk-memory | FileCheck %s
 ; RUN: llc < %s -exception-model=wasm -mattr=+exception-handling -stop-after=wasm-eh-prepare | FileCheck %s
 
 target datalayout = "e-m:e-p:32:32-i64:64-n32:64-S128"
@@ -41,8 +41,8 @@ catch.start:                                      ; preds = %catch.dispatch
 ; CHECK-NEXT:   %[[CATCHPAD:.*]] = catchpad
 ; CHECK-NEXT:   %[[EXN:.*]] = call ptr @llvm.wasm.catch(i32 0)
 ; CHECK-NEXT:   %[[CONTEXT:.*]] = call ptr @_Unwind_GetWasmLPadContext()
-; CHECK-NEXT:   %lsda_gep = getelementptr inbounds { i32, ptr, i32 }, ptr %[[CONTEXT]], i32 0, i32 1
-; CHECK-NEXT:   %selector_gep = getelementptr inbounds { i32, ptr, i32 }, ptr %[[CONTEXT]], i32 0, i32 2
+; CHECK-NEXT:   %lsda_gep = getelementptr inbounds i8, ptr %[[CONTEXT]], i32 4
+; CHECK-NEXT:   %selector_gep = getelementptr inbounds i8, ptr %[[CONTEXT]], i32 8
 ; CHECK-NEXT:   call void @llvm.wasm.landingpad.index(token %[[CATCHPAD]], i32 0)
 ; CHECK-NEXT:   store i32 0, ptr %[[CONTEXT]]
 ; CHECK-NEXT:   %[[LSDA:.*]] = call ptr @llvm.wasm.lsda()
@@ -101,11 +101,10 @@ catch.start:                                      ; preds = %catch.dispatch
   catchret from %1 to label %try.cont
 ; CHECK: catch.start:
 ; CHECK-NEXT:   catchpad within %0 [ptr null]
-; CHECK-NOT:   call void @llvm.wasm.landingpad.index
 ; CHECK-NOT:   call ptr @_Unwind_GetWasmLPadContext()
+; CHECK-NOT:   call void @llvm.wasm.landingpad.index
 ; CHECK-NOT:   call ptr @llvm.wasm.lsda()
 ; CHECK-NOT:   call i32 @__gxx_wasm_personality_v0
-; CHECK-NOT:   load {{.*}} @__wasm_lpad_context
 
 try.cont:                                         ; preds = %entry, %catch.start
   invoke void @foo()
@@ -275,6 +274,9 @@ declare void @_ZSt9terminatev()
 
 attributes #0 = { nounwind }
 attributes #1 = { noreturn }
+
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"exception-model", !"wasm"}
 
 ; CHECK-DAG: declare void @llvm.wasm.landingpad.index(token, i32 immarg)
 ; CHECK-DAG: declare ptr @llvm.wasm.lsda()

@@ -13,10 +13,8 @@
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
 #include "Plugins/Process/Utility/LinuxPTraceDefines_arm64sve.h"
-#include "Plugins/Process/Utility/NativeRegisterContextDBReg_arm64.h"
-#include "Plugins/Process/Utility/RegisterInfoPOSIX_arm64.h"
-
-#include "llvm/ADT/BitmaskEnum.h"
+#include "Plugins/Register/Native/NativeRegisterContextDBReg_arm64.h"
+#include "Register/Common/RegisterInfo_arm64.h"
 
 #include <asm/ptrace.h>
 
@@ -31,7 +29,7 @@ class NativeRegisterContextLinux_arm64
 public:
   NativeRegisterContextLinux_arm64(
       const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
-      std::unique_ptr<RegisterInfoPOSIX_arm64> register_info_up);
+      std::unique_ptr<RegisterInfo_arm64> register_info_up);
 
   uint32_t GetRegisterSetCount() const override;
 
@@ -71,7 +69,7 @@ protected:
   void *GetGPRBuffer() override { return &m_gpr_arm64; }
 
   // GetGPRBufferSize returns sizeof arm64 GPR ptrace buffer, it is different
-  // from GetGPRSize which returns sizeof RegisterInfoPOSIX_arm64::GPR.
+  // from GetGPRSize which returns sizeof RegisterInfo_arm64::GPR.
   size_t GetGPRBufferSize() { return sizeof(m_gpr_arm64); }
 
   void *GetFPRBuffer() override { return &m_fpr; }
@@ -81,9 +79,9 @@ protected:
   lldb::addr_t FixWatchpointHitAddress(lldb::addr_t hit_addr) override;
 
 private:
-  // Bit mask enum used to refer to the types of registers we support. Currently
-  // used for tracking cache validity and ReadAll/WriteAllRegister data. Will
-  // be used for much more in future.
+  // Enum used to refer to the types of registers we support.
+  // Is a bitmask for storage purposes but is deliberately not a BitmaskEnum
+  // because we do not want multiple values to be passed into functions.
   enum class RegisterSetType : uint32_t {
     // General purpose registers.
     GPR = 1 << 0,
@@ -112,10 +110,9 @@ private:
     GCS = 1 << 11,
     // Permission Overlay registers.
     POE = 1 << 12,
-    LLVM_MARK_AS_BITMASK_ENUM(POE),
   };
 
-  RegisterSetType m_validity = static_cast<RegisterSetType>(0);
+  using RegisterSetTypeStorage = std::underlying_type_t<RegisterSetType>;
 
   // Returns the ptrace register set number for the given register set.
   unsigned int GetPtraceSet(RegisterSetType set) const;
@@ -124,26 +121,19 @@ private:
 
   void *GetSetBuffer(RegisterSetType set);
 
-  void MakeValid(RegisterSetType set) { m_validity |= set; }
+  RegisterSetTypeStorage m_validity = 0;
+
+  void MakeValid(RegisterSetType set) {
+    m_validity |= static_cast<RegisterSetTypeStorage>(set);
+  }
 
   [[nodiscard]] bool IsValid(RegisterSetType set) const {
-    return any(m_validity & set);
+    return m_validity & static_cast<RegisterSetTypeStorage>(set);
   }
 
-  /// Returns the mask of sets that would be invalidated if the given set was
-  /// invalidated. That is, the set itself and any sets that depend on it.
-  ///
-  /// If you need anything more complex such as only invalidating during certain
-  /// modes, put that logic in the function that calls Invalidate().
-  RegisterSetType GetInvalidationMask(const RegisterSetType set) const;
-
-  /// Invalidate our saved copies of the given register sets and any sets that
-  /// depend on those sets.
-  template <typename... Ts> void Invalidate(RegisterSetType first, Ts... rest) {
-    static_assert((std::is_same_v<Ts, RegisterSetType> && ...));
-    m_validity &=
-        ~(GetInvalidationMask(first) | ... | GetInvalidationMask(rest));
-  }
+  /// Invalidate our saved copies of the given register set and any sets that
+  /// depend on that set.
+  void Invalidate(RegisterSetType set);
 
   Status RestoreRegisters(void *buffer, const uint8_t **src, size_t len,
                           const RegisterSetType set,
@@ -155,7 +145,7 @@ private:
   struct user_pt_regs m_gpr_arm64{};
 
   /// Floating-point registers including extended register sets.
-  RegisterInfoPOSIX_arm64::FPU m_fpr{};
+  RegisterInfo_arm64::FPU m_fpr{};
 
   SVEState m_sve_state = SVEState::Unknown;
   struct sve::user_sve_header m_sve_header{};
@@ -263,7 +253,7 @@ private:
   uint32_t CalculateFprOffset(const RegisterInfo *reg_info,
                               bool streaming_fpsimd) const;
 
-  RegisterInfoPOSIX_arm64 &GetRegisterInfo() const;
+  RegisterInfo_arm64 &GetRegisterInfo() const;
 
   void ConfigureRegisterContext();
 

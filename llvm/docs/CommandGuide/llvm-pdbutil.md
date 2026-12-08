@@ -394,6 +394,12 @@ Dump section contributions.
 Dump image section headers.
 :::
 
+:::{option} -fixups
+Dump the PDB FIXUP stream, including the site and target RVAs, the COFF
+relocation name without the `IMAGE_REL_` prefix, and classification flags for
+each record. Unrecognized relocation types are printed as numbers.
+:::
+
 :::{option} -dxcontainer
 Dump a summary of the DXContainer stored in the PDB file's DXContainer stream.
 Shader companion PDB files produced by the DirectX backend store debug-related
@@ -534,6 +540,14 @@ Produce a YAML description of some or all of a PDB file's contents.
 
 :::{option} -all
 Implies most other options in this category.
+:::
+
+:::{option} -fixups
+Include the PDB FIXUP stream in `DbiStream.Fixups` as a list of records with
+numeric `Type`, `Flags`, `Rva`, and `RvaTarget` fields. An empty list represents
+a present but empty stream; omitting both FIXUP fields leaves the stream absent.
+If the stream contains an incomplete record, `pdb2yaml` emits the raw hex bytes
+as `DbiStream.FixupData` instead. `yaml2pdb` accepts either field, but not both.
 :::
 
 :::{option} -dxcontainer

@@ -13,6 +13,7 @@
 #include "HexagonInstrInfo.h"
 #include "HexagonFrameLowering.h"
 #include "HexagonHazardRecognizer.h"
+#include "HexagonMachineFunctionInfo.h"
 #include "HexagonRegisterInfo.h"
 #include "HexagonSubtarget.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -20,6 +21,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/DFAPacketizer.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
@@ -299,7 +301,9 @@ Register HexagonInstrInfo::isLoadFromStackSlot(const MachineInstr &MI,
     case Hexagon::LDriw_ctr:
     case Hexagon::PS_vloadrq_ai:
     case Hexagon::PS_vloadrw_ai:
-    case Hexagon::PS_vloadrw_nt_ai: {
+    case Hexagon::PS_vloadrw_nt_ai:
+    case Hexagon::PS_loadrl:
+    case Hexagon::PS_loadrll: {
       const MachineOperand OpFI = MI.getOperand(1);
       if (!OpFI.isFI())
         return 0;
@@ -347,7 +351,9 @@ Register HexagonInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
     case Hexagon::STriw_pred:
     case Hexagon::STriw_ctr:
     case Hexagon::PS_vstorerq_ai:
-    case Hexagon::PS_vstorerw_ai: {
+    case Hexagon::PS_vstorerw_ai:
+    case Hexagon::PS_storerl:
+    case Hexagon::PS_storerll: {
       const MachineOperand &OpFI = MI.getOperand(0);
       if (!OpFI.isFI())
         return 0;
@@ -748,7 +754,8 @@ public:
 
   bool shouldIgnoreForPipelining(const MachineInstr *MI) const override {
     // Only ignore the terminator.
-    return MI == EndLoop;
+    return MI == EndLoop || TII->isHMXActivateInstr(*MI) ||
+           TII->isHMXWeightInstr(*MI);
   }
 
   std::optional<bool> createTripCountGreaterCondition(
@@ -950,6 +957,16 @@ void HexagonInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     llvm_unreachable("Unimplemented vec to pred");
     return;
   }
+  if (Hexagon::HlxLRRegClass.contains(SrcReg, DestReg)) {
+    BuildMI(MBB, I, DL, get(Hexagon::LX_assign), DestReg)
+        .addReg(SrcReg, KillFlag);
+    return;
+  }
+  if (Hexagon::HlxLLRRegClass.contains(SrcReg, DestReg)) {
+    BuildMI(MBB, I, DL, get(Hexagon::LX_assign_w), DestReg)
+        .addReg(SrcReg, KillFlag);
+    return;
+  }
 
 #ifndef NDEBUG
   // Show the invalid registers to ease debugging.
@@ -968,11 +985,18 @@ void HexagonInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
   DebugLoc DL = MBB.findDebugLoc(I);
   MachineFunction &MF = *MBB.getParent();
   MachineFrameInfo &MFI = MF.getFrameInfo();
+  auto &HMFI = *MF.getInfo<HexagonMachineFunctionInfo>();
   RegState KillFlag = getKillRegState(isKill);
 
+  int MFIIndex = FI;
+  MachineFrameInfo *MMFI = &MFI;
+  if (HMFI.isVTCMStackIndex(FI)) {
+    MFIIndex = HMFI.getMappedVTCMObjectIndex(FI);
+    MMFI = &HMFI.getVTCMFrameInfo();
+  }
   MachineMemOperand *MMO = MF.getMachineMemOperand(
       MachinePointerInfo::getFixedStack(MF, FI), MachineMemOperand::MOStore,
-      MFI.getObjectSize(FI), MFI.getObjectAlign(FI));
+      MMFI->getObjectSize(MFIIndex), MMFI->getObjectAlign(MFIIndex));
 
   if (Hexagon::IntRegsRegClass.hasSubClassEq(RC)) {
     BuildMI(MBB, I, DL, get(Hexagon::S2_storeri_io))
@@ -990,6 +1014,11 @@ void HexagonInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
     BuildMI(MBB, I, DL, get(Hexagon::STriw_ctr))
       .addFrameIndex(FI).addImm(0)
       .addReg(SrcReg, KillFlag).addMemOperand(MMO);
+  } else if (Hexagon::CircRegsRegClass.hasSubClassEq(RC)) {
+    BuildMI(MBB, I, DL, get(Hexagon::STriw_circ))
+        .addFrameIndex(FI)
+        .addReg(SrcReg, KillFlag)
+        .addMemOperand(MMO);
   } else if (Hexagon::HvxQRRegClass.hasSubClassEq(RC)) {
     BuildMI(MBB, I, DL, get(Hexagon::PS_vstorerq_ai))
       .addFrameIndex(FI).addImm(0)
@@ -1002,6 +1031,18 @@ void HexagonInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
     BuildMI(MBB, I, DL, get(Hexagon::PS_vstorerw_ai))
       .addFrameIndex(FI).addImm(0)
       .addReg(SrcReg, KillFlag).addMemOperand(MMO);
+  } else if (Hexagon::HlxLRRegClass.hasSubClassEq(RC)) {
+    BuildMI(MBB, I, DL, get(Hexagon::PS_storerl))
+        .addFrameIndex(FI)
+        .addImm(0)
+        .addReg(SrcReg, KillFlag)
+        .addMemOperand(MMO);
+  } else if (Hexagon::HlxLLRRegClass.hasSubClassEq(RC)) {
+    BuildMI(MBB, I, DL, get(Hexagon::PS_storerll))
+        .addFrameIndex(FI)
+        .addImm(0)
+        .addReg(SrcReg, KillFlag)
+        .addMemOperand(MMO);
   } else {
     llvm_unreachable("Unimplemented");
   }
@@ -1016,10 +1057,17 @@ void HexagonInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
   DebugLoc DL = MBB.findDebugLoc(I);
   MachineFunction &MF = *MBB.getParent();
   MachineFrameInfo &MFI = MF.getFrameInfo();
+  auto &HMFI = *MF.getInfo<HexagonMachineFunctionInfo>();
 
+  int MFIIndex = FI;
+  MachineFrameInfo *MMFI = &MFI;
+  if (HMFI.isVTCMStackIndex(FI)) {
+    MFIIndex = HMFI.getMappedVTCMObjectIndex(FI);
+    MMFI = &HMFI.getVTCMFrameInfo();
+  }
   MachineMemOperand *MMO = MF.getMachineMemOperand(
       MachinePointerInfo::getFixedStack(MF, FI), MachineMemOperand::MOLoad,
-      MFI.getObjectSize(FI), MFI.getObjectAlign(FI));
+      MMFI->getObjectSize(MFIIndex), MMFI->getObjectAlign(MFIIndex));
 
   if (Hexagon::IntRegsRegClass.hasSubClassEq(RC)) {
     BuildMI(MBB, I, DL, get(Hexagon::L2_loadri_io), DestReg)
@@ -1033,6 +1081,10 @@ void HexagonInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
   } else if (Hexagon::ModRegsRegClass.hasSubClassEq(RC)) {
     BuildMI(MBB, I, DL, get(Hexagon::LDriw_ctr), DestReg)
       .addFrameIndex(FI).addImm(0).addMemOperand(MMO);
+  } else if (Hexagon::CircRegsRegClass.hasSubClassEq(RC)) {
+    BuildMI(MBB, I, DL, get(Hexagon::LDriw_circ), DestReg)
+        .addFrameIndex(FI)
+        .addMemOperand(MMO);
   } else if (Hexagon::HvxQRRegClass.hasSubClassEq(RC)) {
     BuildMI(MBB, I, DL, get(Hexagon::PS_vloadrq_ai), DestReg)
       .addFrameIndex(FI).addImm(0).addMemOperand(MMO);
@@ -1042,6 +1094,16 @@ void HexagonInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
   } else if (Hexagon::HvxWRRegClass.hasSubClassEq(RC)) {
     BuildMI(MBB, I, DL, get(Hexagon::PS_vloadrw_ai), DestReg)
       .addFrameIndex(FI).addImm(0).addMemOperand(MMO);
+  } else if (Hexagon::HlxLRRegClass.hasSubClassEq(RC)) {
+    BuildMI(MBB, I, DL, get(Hexagon::PS_loadrl), DestReg)
+        .addFrameIndex(FI)
+        .addImm(0)
+        .addMemOperand(MMO);
+  } else if (Hexagon::HlxLLRRegClass.hasSubClassEq(RC)) {
+    BuildMI(MBB, I, DL, get(Hexagon::PS_loadrll), DestReg)
+        .addFrameIndex(FI)
+        .addImm(0)
+        .addMemOperand(MMO);
   } else {
     llvm_unreachable("Can't store this register to stack slot");
   }
@@ -1063,14 +1125,16 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   unsigned Opc = MI.getOpcode();
 
   auto RealCirc = [&](unsigned Opc, bool HasImm, unsigned MxOp) {
-    Register Mx = MI.getOperand(MxOp).getReg();
-    Register CSx = (Mx == Hexagon::M0 ? Hexagon::CS0 : Hexagon::CS1);
-    BuildMI(MBB, MI, DL, get(Hexagon::A2_tfrrcr), CSx)
-        .add(MI.getOperand((HasImm ? 5 : 4)));
-    auto MIB = BuildMI(MBB, MI, DL, get(Opc)).add(MI.getOperand(0))
-        .add(MI.getOperand(1)).add(MI.getOperand(2)).add(MI.getOperand(3));
-    if (HasImm)
-      MIB.add(MI.getOperand(4));
+    Register M_CSx = MI.getOperand(MxOp).getReg();
+    Register Mx = HRI.getSubReg(M_CSx, Hexagon::isub_hi);
+    unsigned CSOp = HasImm ? 5 : 4;
+    auto MIB = BuildMI(MBB, MI, DL, get(Opc));
+    for (unsigned i = 0; i != CSOp; ++i)
+      if (i == MxOp)
+        MIB.addReg(Mx);
+      else
+        MIB.add(MI.getOperand(i));
+    Register CSx = (M_CSx == Hexagon::CS_M0 ? Hexagon::CS0 : Hexagon::CS1);
     MIB.addReg(CSx, RegState::Implicit);
     MBB.erase(MI);
     return true;
@@ -1111,12 +1175,12 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
       // static relocation which doesn't need to reserve r14, r15 and r28.
 
       auto MIB = BuildMI(MBB, MI, DL, get(Hexagon::J2_call))
-                 .addUse(Hexagon::R0, RegState::Implicit|RegState::InternalRead)
-                 .addDef(Hexagon::R29, RegState::ImplicitDefine)
-                 .addDef(Hexagon::R30, RegState::ImplicitDefine)
-                 .addDef(Hexagon::R14, RegState::ImplicitDefine)
-                 .addDef(Hexagon::R15, RegState::ImplicitDefine)
-                 .addDef(Hexagon::R28, RegState::ImplicitDefine);
+                     .addUse(Hexagon::R0, RegState::Implicit)
+                     .addDef(Hexagon::R29, RegState::ImplicitDefine)
+                     .addDef(Hexagon::R30, RegState::ImplicitDefine)
+                     .addDef(Hexagon::R14, RegState::ImplicitDefine)
+                     .addDef(Hexagon::R15, RegState::ImplicitDefine)
+                     .addDef(Hexagon::R28, RegState::ImplicitDefine);
       const char *cstr = MF.createExternalSymbolName(NameStr);
       MIB.addExternalSymbol(cstr);
       MBB.erase(MI);
@@ -1154,22 +1218,22 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
       MBB.erase(MI);
       return true;
     }
-    case Hexagon::V6_lo: {
+    case Hexagon::V6_lo:
+    case Hexagon::LX_lo: {
       Register SrcReg = MI.getOperand(1).getReg();
       Register DstReg = MI.getOperand(0).getReg();
       Register SrcSubLo = HRI.getSubReg(SrcReg, Hexagon::vsub_lo);
       copyPhysReg(MBB, MI, DL, DstReg, SrcSubLo, MI.getOperand(1).isKill());
       MBB.erase(MI);
-      MRI.clearKillFlags(SrcSubLo);
       return true;
     }
-    case Hexagon::V6_hi: {
+    case Hexagon::V6_hi:
+    case Hexagon::LX_hi: {
       Register SrcReg = MI.getOperand(1).getReg();
       Register DstReg = MI.getOperand(0).getReg();
       Register SrcSubHi = HRI.getSubReg(SrcReg, Hexagon::vsub_hi);
       copyPhysReg(MBB, MI, DL, DstReg, SrcSubHi, MI.getOperand(1).isKill());
       MBB.erase(MI);
-      MRI.clearKillFlags(SrcSubHi);
       return true;
     }
     case Hexagon::PS_vloadrv_ai: {
@@ -1183,6 +1247,22 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
       BuildMI(MBB, MI, DL, get(NewOpc), DstReg)
           .addReg(BaseOp.getReg(), getRegState(BaseOp))
           .addImm(Offset)
+          .cloneMemRefs(MI);
+      MBB.erase(MI);
+      return true;
+    }
+    case Hexagon::PS_loadrl: {
+      Register DstReg = MI.getOperand(0).getReg();
+      const MachineOperand &BaseOp = MI.getOperand(1);
+      assert(BaseOp.getSubReg() == 0);
+      int Offset = MI.getOperand(2).getImm();
+      Register BaseReg = BaseOp.getReg();
+      BuildMI(MBB, MI, DL, get(Hexagon::A2_addi), BaseReg)
+          .addReg(BaseReg, getRegState(BaseOp) | RegState::Kill)
+          .addImm(Offset);
+      BuildMI(MBB, MI, DL, get(Hexagon::LX_L16b_pseudo), DstReg)
+          .addReg(BaseReg, getRegState(BaseOp))
+          .addReg(Hexagon::VSP, RegState::Implicit)
           .cloneMemRefs(MI);
       MBB.erase(MI);
       return true;
@@ -1222,6 +1302,24 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
           .addReg(BaseOp.getReg(), getRegState(BaseOp))
           .addImm(Offset)
           .addReg(SrcOp.getReg(), getRegState(SrcOp))
+          .cloneMemRefs(MI);
+      MBB.erase(MI);
+      return true;
+    }
+    case Hexagon::PS_storerl: {
+      const MachineOperand &SrcOp = MI.getOperand(2);
+      assert(SrcOp.getSubReg() == 0);
+      const MachineOperand &BaseOp = MI.getOperand(0);
+      assert(BaseOp.getSubReg() == 0);
+      Register BaseReg = BaseOp.getReg();
+      int Offset = MI.getOperand(1).getImm();
+      BuildMI(MBB, MI, DL, get(Hexagon::A2_addi), BaseReg)
+          .addReg(BaseReg, getRegState(BaseOp) | RegState::Kill)
+          .addImm(Offset);
+      BuildMI(MBB, MI, DL, get(Hexagon::LX_S16b_pseudo))
+          .addReg(BaseReg, getRegState(BaseOp))
+          .addReg(SrcOp.getReg(), getRegState(SrcOp))
+          .addReg(Hexagon::VSP, RegState::Implicit)
           .cloneMemRefs(MI);
       MBB.erase(MI);
       return true;
@@ -1304,10 +1402,6 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
           .addReg(Src1SubLo)
           .addReg(Src2SubLo);
       MBB.erase(MI);
-      MRI.clearKillFlags(Src1SubHi);
-      MRI.clearKillFlags(Src1SubLo);
-      MRI.clearKillFlags(Src2SubHi);
-      MRI.clearKillFlags(Src2SubLo);
       return true;
     }
     case Hexagon::PS_vmulw_acc: {
@@ -1333,12 +1427,6 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
           .addReg(Src2SubLo)
           .addReg(Src3SubLo);
       MBB.erase(MI);
-      MRI.clearKillFlags(Src1SubHi);
-      MRI.clearKillFlags(Src1SubLo);
-      MRI.clearKillFlags(Src2SubHi);
-      MRI.clearKillFlags(Src2SubLo);
-      MRI.clearKillFlags(Src3SubHi);
-      MRI.clearKillFlags(Src3SubLo);
       return true;
     }
     case Hexagon::PS_pselect: {
@@ -1728,6 +1816,14 @@ bool HexagonInstrInfo::PredicateInstruction(
   bool GotPredReg = getPredReg(Cond, PredReg, PredRegPos, PredRegFlags);
   (void)GotPredReg;
   assert(GotPredReg);
+  if (isPredicatedNew(Cond[0].getImm()) && MI.isBundledWithPred()) {
+    auto BundleStart = getBundleStart(MI.getIterator());
+    for (auto I = std::next(BundleStart), E = MI.getIterator(); I != E; ++I)
+      if (I->definesRegister(PredReg, &getRegisterInfo())) {
+        PredRegFlags |= RegState::InternalRead;
+        break;
+      }
+  }
   T.addReg(PredReg, PredRegFlags);
   while (NOp < NumOps)
     T.add(MI.getOperand(NOp++));
@@ -1879,12 +1975,13 @@ bool HexagonInstrInfo::isSchedulingBoundary(const MachineInstr &MI,
 /// constant exenders.
 unsigned HexagonInstrInfo::getInlineAsmLength(const char *Str,
                                               const MCAsmInfo &MAI,
-                                              const TargetSubtargetInfo *STI) const {
+                                              unsigned MaxInstLength) const {
   StringRef AStr(Str);
   // Count the number of instructions in the asm.
   bool atInsnStart = true;
   unsigned Length = 0;
-  const unsigned MaxInstLength = MAI.getMaxInstLength(STI);
+  if (MaxInstLength == 0)
+    MaxInstLength = MAI.getMaxInstLength();
   for (; *Str; ++Str) {
     if (*Str == '\n' || strncmp(Str, MAI.getSeparatorString(),
                                 strlen(MAI.getSeparatorString())) == 0)
@@ -2077,6 +2174,86 @@ bool HexagonInstrInfo::areMemAccessesTriviallyDisjoint(
   }
 
   return false;
+}
+
+// This MI might have either incomplete info, or known to be unsafe
+// to deal with (i.e. volatile object).
+static bool isUnsafeMemoryObject(const MachineInstr *MI) {
+  if (!MI || MI->memoperands_empty())
+    return true;
+
+  if ((*MI->memoperands_begin())->isVolatile() || MI->hasUnmodeledSideEffects())
+    return true;
+
+  if (!(*MI->memoperands_begin())->getValue())
+    return true;
+
+  return false;
+}
+
+/// This returns true if the two MIs could be memory dependent.
+bool HexagonInstrInfo::areMemAccessesDependent(AAResults *AA,
+                                               const MachineInstr *MIa,
+                                               const MachineInstr *MIb) const {
+  // Cover a trivial case - no edge is need to itself.
+  if (MIa == MIb)
+    return false;
+
+  if (areMemAccessesTriviallyDisjoint(*MIa, *MIb))
+    return false;
+
+  if (isUnsafeMemoryObject(MIa) || isUnsafeMemoryObject(MIb))
+    return true;
+
+  // If we are dealing with two "normal" loads, we do not need an edge
+  // between them - they could be reordered.
+  if (!MIa->mayStore() && !MIb->mayStore())
+    return false;
+
+  // To this point analysis is generic. From here on we do need AA.
+  if (!AA)
+    return true;
+
+  MachineMemOperand *MMOa = *MIa->memoperands_begin();
+  MachineMemOperand *MMOb = *MIb->memoperands_begin();
+
+  // TODO: Need to handle multiple memory operands.
+  // if either instruction has more than one memory operand, punt.
+  if (!(MIa->hasOneMemOperand() && MIb->hasOneMemOperand()))
+    return true;
+
+  if (!MMOa->getSize().hasValue() || !MMOb->getSize().hasValue())
+    return true;
+
+  assert((MMOa->getOffset() >= 0) && "Negative MachineMemOperand offset");
+  assert((MMOb->getOffset() >= 0) && "Negative MachineMemOperand offset");
+  assert((MMOa->getSize().hasValue() && MMOb->getSize().hasValue()) &&
+         "Size 0 memory access");
+
+  // If the base address of the two memoperands is the same. For instance,
+  // x and x+4, then we can easily reason about them using the offset and size
+  // of access.
+  if (MMOa->getValue() == MMOb->getValue()) {
+    if (MMOa->getOffset() > MMOb->getOffset()) {
+      uint64_t offDiff = MMOa->getOffset() - MMOb->getOffset();
+      return !(MMOb->getSize().getValue() <= offDiff);
+    } else if (MMOa->getOffset() < MMOb->getOffset()) {
+      uint64_t offDiff = MMOb->getOffset() - MMOa->getOffset();
+      return !(MMOa->getSize().getValue() <= offDiff);
+    }
+    // MMOa->getOffset() == MMOb->getOffset()
+    return true;
+  }
+
+  int64_t MinOffset = std::min(MMOa->getOffset(), MMOb->getOffset());
+  int64_t Overlapa = MMOa->getSize().getValue() + MMOa->getOffset() - MinOffset;
+  int64_t Overlapb = MMOb->getSize().getValue() + MMOb->getOffset() - MinOffset;
+
+  AliasResult AAResult =
+      AA->alias(MemoryLocation(MMOa->getValue(), Overlapa, MMOa->getAAInfo()),
+                MemoryLocation(MMOb->getValue(), Overlapb, MMOb->getAAInfo()));
+
+  return (AAResult != AliasResult::NoAlias);
 }
 
 /// If the instruction is an increment of a constant value, return the amount.
@@ -2278,12 +2455,163 @@ bool HexagonInstrInfo::isDependent(const MachineInstr &ProdMI,
 
 // Returns true if the instruction is already a .cur.
 bool HexagonInstrInfo::isDotCurInst(const MachineInstr &MI) const {
+  // TODO: Use an attribute instead of switch case of opcodes.
+  // This would be more maintainable and allow TableGen to generate the list.
   switch (MI.getOpcode()) {
+  // HVX vector load instructions with .cur suffix.
+  // Variants include:
+  //   - Base addressing modes: pi (post-increment), ai (absolute immediate),
+  //     ppu (post-increment by register)
+  //   - Predicated versions: pred (if true), npred (if false)
+  //   - Non-temporal hint: nt (non-temporal)
+  // Note: Does not include pseudo instructions.
   case Hexagon::V6_vL32b_cur_pi:
+  case Hexagon::V6_vL32b_nt_cur_pi:
+  case Hexagon::V6_vL32b_cur_pred_pi:
+  case Hexagon::V6_vL32b_nt_cur_pred_pi:
+  case Hexagon::V6_vL32b_cur_npred_pi:
+  case Hexagon::V6_vL32b_nt_cur_npred_pi:
   case Hexagon::V6_vL32b_cur_ai:
+  case Hexagon::V6_vL32b_nt_cur_ai:
+  case Hexagon::V6_vL32b_cur_pred_ai:
+  case Hexagon::V6_vL32b_nt_cur_pred_ai:
+  case Hexagon::V6_vL32b_cur_npred_ai:
+  case Hexagon::V6_vL32b_nt_cur_npred_ai:
+  case Hexagon::V6_vL32b_cur_ppu:
+  case Hexagon::V6_vL32b_nt_cur_ppu:
+  case Hexagon::V6_vL32b_cur_pred_ppu:
+  case Hexagon::V6_vL32b_nt_cur_pred_ppu:
+  case Hexagon::V6_vL32b_cur_npred_ppu:
+  case Hexagon::V6_vL32b_nt_cur_npred_ppu:
     return true;
   }
   return false;
+}
+
+/// Should be able to tell if the operand in question is .new.
+/// Instead of exhaustive case statement (which would be prohibitively large)
+/// we use a set of rules.
+bool HexagonInstrInfo::isDotNewOperand(const MachineInstr &MI,
+                                       unsigned OpIndex) const {
+  // If it is not MI that has "any" .new, return false.
+  if (!isDotNewInst(MI))
+    return false;
+
+  const MachineOperand &MO = MI.getOperand(OpIndex);
+  // If it is a def, or not a register, it could not be .new.
+  if (MO.isDef() || !MO.isReg())
+    return false;
+
+  // If it is a predicated instruction, it reduces options on
+  // what could be a .new operand.
+  if (isPredicated(MI)) {
+    const HexagonRegisterInfo &HRI = *Subtarget.getRegisterInfo();
+    if (HRI.isFakeReg(MO.getReg()))
+      return false;
+    else {
+      const TargetRegisterClass *RC = HRI.getMinimalPhysRegClass(MO.getReg());
+      return (RC == &Hexagon::PredRegsRegClass);
+    }
+  }
+
+  // For a NVJ by definition, operand with .new must be an internal read.
+  if (isNewValueJump(MI)) {
+    if (MO.isReg() && MO.isInternalRead())
+      return true;
+    else
+      return false;
+  }
+
+  // Each new value store has different "position"
+  // of the .new operand. But it always should be
+  // an internal read.
+  // S2_storerinew_io %R29, 28, %R1<internal>
+  // Use: [0] is.new(0) reg(%R29)
+  // Use: [2] is.new(1) reg(%R1)
+  if (isNewValueStore(MI)) {
+    if (MO.isInternalRead())
+      return true;
+    else
+      return false;
+  }
+
+  llvm_unreachable("Unhandled operand.");
+  return false;
+}
+
+// Returns true, if any of the operands of the instruction,
+// is a dot tmp register
+bool HexagonInstrInfo::isDotTmpInst(const MachineInstr &MI) const {
+  return HexagonII::getTSFlag(MI.getDesc(), HexagonII::isTmpWritePos);
+}
+
+/// Returns true if the specified operand is a .tmp (temporary) operand.
+/// .tmp operands represent temporary values that are used in the same packet.
+/// This function checks:
+///   1. The instruction is a .tmp instruction (isDotTmpInst)
+///   2. The operand is a def register
+///   3. The operand is not tied (excludes post-increment base registers)
+bool HexagonInstrInfo::isDotTmpOperand(const MachineInstr &MI,
+                                       unsigned OpIndex) const {
+  // If it is not MI that has "any" .tmp, return false.
+  if (!isDotTmpInst(MI))
+    return false;
+
+  const MachineOperand &MO = MI.getOperand(OpIndex);
+
+  // .tmp only applies to def registers.
+  // Also, make sure that MO is not a tied (post-inc) operand
+  if (MO.isDef() && MO.isReg() && !MO.isTied())
+    return true;
+  return false;
+}
+
+/// Returns true if the specified operand is a .cur (current) operand.
+/// .cur operands can be used immediately in the same packet.
+/// This function checks:
+///   1. The instruction is a .cur instruction (isDotCurInst)
+///   2. The operand is a def register
+///   3. The operand is not tied (excludes post-increment base registers)
+bool HexagonInstrInfo::isDotCurOperand(const MachineInstr &MI,
+                                       unsigned OpIndex) const {
+  // If it is not MI that has "any" .cur, return false.
+  if (!isDotCurInst(MI))
+    return false;
+
+  const MachineOperand &MO = MI.getOperand(OpIndex);
+
+  // .cur only applies to def registers.
+  // Also, make sure that MO is not a tied (post-inc) operand
+  if (MO.isDef() && MO.isReg() && !MO.isTied())
+    return true;
+  return false;
+}
+
+bool HexagonInstrInfo::isSafeInBundleWAR(const MachineInstr &DefMI,
+                                         unsigned DefOpIdx,
+                                         const MachineInstr &UseMI,
+                                         unsigned UseOpIdx, bool IsPullDown,
+                                         bool DefViaRegMask) const {
+  // Push-down needs in-packet forwarding (.cur/.new) so the use sees the new
+  // value; that analysis is not implemented, so reject it. Only pull-up today.
+  if (IsPullDown)
+    return false;
+  if (!DefViaRegMask) {
+    // A forwarding .cur/.tmp def exposes its value in-packet, making the use
+    // read the new value, a disguised RAW, not a safe WAR. (A regmask clobber
+    // never forwards, so these checks are skipped for it.)
+    if (!DefMI.getOperand(DefOpIdx).isReg())
+      return false;
+    if (isDotCurOperand(DefMI, DefOpIdx))
+      return false;
+    if (isDotTmpOperand(DefMI, DefOpIdx))
+      return false;
+  }
+  if (isDotNewOperand(UseMI, UseOpIdx))
+    return false;
+  if (UseMI.isTerminator())
+    return false;
+  return true;
 }
 
 // Returns true, if any one of the operands is a dot new
@@ -2301,6 +2629,20 @@ bool HexagonInstrInfo::isDuplexPair(const MachineInstr &MIa,
   HexagonII::SubInstructionGroup MIaG = getDuplexCandidateGroup(MIa);
   HexagonII::SubInstructionGroup MIbG = getDuplexCandidateGroup(MIb);
   return (isDuplexPairMatch(MIaG, MIbG) || isDuplexPairMatch(MIbG, MIaG));
+}
+
+bool HexagonInstrInfo::isHMXActivateInstr(const MachineInstr &MI) const {
+  return HexagonII::getTSFlag(MI.getDesc(), HexagonII::isHMXActivatePos);
+}
+
+bool HexagonInstrInfo::isHMXWeightInstr(const MachineInstr &MI) const {
+  return HexagonII::getTSFlag(MI.getDesc(), HexagonII::isHMXWeightPos);
+}
+
+bool HexagonInstrInfo::isActivateWeightPair(const MachineInstr &MIa,
+                                            const MachineInstr &MIb) const {
+  return (isHMXActivateInstr(MIa) && isHMXWeightInstr(MIb)) ||
+         (isHMXWeightInstr(MIa) && isHMXActivateInstr(MIb));
 }
 
 bool HexagonInstrInfo::isEndLoopN(unsigned Opcode) const {
@@ -2746,6 +3088,10 @@ bool HexagonInstrInfo::isHVXVec(const MachineInstr &MI) const {
   return HexagonII::TypeCVI_FIRST <= V && V <= HexagonII::TypeCVI_LAST;
 }
 
+bool HexagonInstrInfo::isHLXVec(const MachineInstr &MI) const {
+  return (MI.getDesc().TSFlags >> HexagonII::isHLXPos) & HexagonII::isHLXMask;
+}
+
 // Check if the Offset is a valid auto-inc imm by Load/Store Type.
 bool HexagonInstrInfo::isValidAutoIncImm(const EVT VT, int Offset) const {
   int Size = VT.getSizeInBits() / 8;
@@ -2785,7 +3131,7 @@ bool HexagonInstrInfo::isValidAutoIncImm(const EVT VT, int Offset) const {
 }
 
 bool HexagonInstrInfo::isValidOffset(unsigned Opcode, int Offset,
-      const TargetRegisterInfo *TRI, bool Extend) const {
+                                     bool Extend) const {
   // This function is to check whether the "Offset" is in the correct range of
   // the given "Opcode". If "Offset" is not in the correct range, "A2_addi" is
   // inserted to calculate the final address. Due to this reason, the function
@@ -2848,7 +3194,7 @@ bool HexagonInstrInfo::isValidOffset(unsigned Opcode, int Offset,
   case Hexagon::V6_vgathermhq_pseudo:
   case Hexagon::V6_vgathermwq_pseudo:
   case Hexagon::V6_vgathermhwq_pseudo: {
-    unsigned VectorSize = TRI->getSpillSize(Hexagon::HvxVRRegClass);
+    unsigned VectorSize = RegInfo.getSpillSize(Hexagon::HvxVRRegClass);
     assert(isPowerOf2_32(VectorSize));
     if (Offset & (VectorSize-1))
       return false;
@@ -3115,8 +3461,7 @@ bool HexagonInstrInfo::addLatencyToSchedule(const MachineInstr &MI1,
 /// Get the base register and byte offset of a load/store instr.
 bool HexagonInstrInfo::getMemOperandsWithOffsetWidth(
     const MachineInstr &LdSt, SmallVectorImpl<const MachineOperand *> &BaseOps,
-    int64_t &Offset, bool &OffsetIsScalable, LocationSize &Width,
-    const TargetRegisterInfo *TRI) const {
+    int64_t &Offset, bool &OffsetIsScalable, LocationSize &Width) const {
   OffsetIsScalable = false;
   const MachineOperand *BaseOp = getBaseAndOffset(LdSt, Offset, Width);
   if (!BaseOp || !BaseOp->isReg())
@@ -3200,11 +3545,6 @@ bool HexagonInstrInfo::hasNonExtEquivalent(const MachineInstr &MI) const {
   return false;
 }
 
-bool HexagonInstrInfo::hasPseudoInstrPair(const MachineInstr &MI) const {
-  return Hexagon::getRealHWInstr(MI.getOpcode(),
-                                 Hexagon::InstrType_Pseudo) >= 0;
-}
-
 bool HexagonInstrInfo::hasUncondBranch(const MachineBasicBlock *B)
       const {
   MachineBasicBlock::const_iterator I = B->getFirstTerminator(), E = B->end();
@@ -3230,6 +3570,14 @@ bool HexagonInstrInfo::mayBeNewStore(const MachineInstr &MI) const {
 
   const uint64_t F = MI.getDesc().TSFlags;
   return (F >> HexagonII::mayNVStorePos) & HexagonII::mayNVStoreMask;
+}
+
+bool HexagonInstrInfo::isTmpLoadPseudo(const MachineInstr &MI) const {
+  return MI.getOpcode() == Hexagon::LX_L16b_pseudo;
+}
+
+bool HexagonInstrInfo::isNewStorePseudo(const MachineInstr &MI) const {
+  return MI.getOpcode() == Hexagon::LX_S16b_pseudo;
 }
 
 bool HexagonInstrInfo::producesStall(const MachineInstr &ProdMI,
@@ -4344,10 +4692,6 @@ HexagonII::SubInstructionGroup HexagonInstrInfo::getDuplexCandidateGroup(
   return HexagonII::HSIG_None;
 }
 
-short HexagonInstrInfo::getEquivalentHWInstr(const MachineInstr &MI) const {
-  return Hexagon::getRealHWInstr(MI.getOpcode(), Hexagon::InstrType_Real);
-}
-
 unsigned HexagonInstrInfo::getInstrTimingClassLatency(
       const InstrItineraryData *ItinData, const MachineInstr &MI) const {
   // Default to one cycle for no itinerary. However, an "empty" itinerary may
@@ -4546,6 +4890,8 @@ unsigned HexagonInstrInfo::getMemAccessSize(const MachineInstr &MI) const {
   switch (S) {
     case HexagonII::HVXVectorAccess:
       return HRI.getSpillSize(Hexagon::HvxVRRegClass);
+    case HexagonII::HLXVectorAccess:
+      return HRI.getSpillSize(Hexagon::HlxLRRegClass);
     default:
       llvm_unreachable("Unexpected instruction");
   }
@@ -4609,10 +4955,6 @@ bool HexagonInstrInfo::getPredReg(ArrayRef<MachineOperand> Cond,
   if (Cond[1].isUndef())
     PredRegFlags |= RegState::Undef;
   return true;
-}
-
-short HexagonInstrInfo::getPseudoInstrPair(const MachineInstr &MI) const {
-  return Hexagon::getRealHWInstr(MI.getOpcode(), Hexagon::InstrType_Pseudo);
 }
 
 short HexagonInstrInfo::getRegForm(const MachineInstr &MI) const {
@@ -4983,6 +5325,55 @@ bool HexagonInstrInfo::isMIBefore(const MachineInstr *A,
   return false;
 }
 
+// Returns false if a call, or an instruction between MI and Second, changes a
+// register MI reads, so MI cannot be copied to just after Second.
+static bool canMoveDebugValue(MachineInstr &MI, MachineInstr &Second,
+                              const TargetRegisterInfo *TRI) {
+  for (MachineInstr &Between :
+       make_range(std::next(MI.getIterator()), Second.getIterator()))
+    for (const MachineOperand &MO : MI.debug_operands())
+      if (MO.isReg() && MO.getReg().isValid() &&
+          (Between.isCall() || Between.modifiesRegister(MO.getReg(), TRI)))
+        return false;
+  return true;
+}
+
+void HexagonInstrInfo::moveDependentDebugValues(MachineInstr &First,
+                                                MachineInstr &Second) const {
+  MachineBasicBlock &MBB = *Second.getParent();
+  MachineFunction &MF = *MBB.getParent();
+  const TargetRegisterInfo *TRI = MF.getSubtarget().getRegisterInfo();
+  Register DefReg = First.getOperand(0).getReg();
+  auto Gap = make_range(std::next(First.getIterator()), Second.getIterator());
+
+  // The variables with a value that reads DefReg. All values of these
+  // variables are copied, so that their order holds.
+  SmallVector<const DILocalVariable *, 4> Vars;
+  for (MachineInstr &MI : Gap)
+    if (MI.isDebugValue() && !MI.isDebugEntryValue() &&
+        MI.readsRegister(DefReg, TRI) &&
+        !is_contained(Vars, MI.getDebugVariable()))
+      Vars.push_back(MI.getDebugVariable());
+
+  SmallVector<MachineInstr *, 8> Group;
+  for (MachineInstr &MI : Gap)
+    if (MI.isDebugValue() && is_contained(Vars, MI.getDebugVariable()))
+      Group.push_back(&MI);
+
+  bool CanMove = !Second.isTerminator();
+  for (MachineInstr *MI : Group)
+    CanMove = CanMove && canMoveDebugValue(*MI, Second, TRI);
+
+  // Computed once, so that the copies stay in order.
+  MachineBasicBlock::iterator FinalPos = std::next(Second.getIterator());
+  for (MachineInstr *MI : Group)
+    if (CanMove)
+      MBB.insert(FinalPos, MF.CloneMachineInstr(MI));
+  for (MachineInstr *MI : Group)
+    if (!MI->isDebugEntryValue() && MI->readsRegister(DefReg, TRI))
+      MI->setDebugValueUndef();
+}
+
 // Addressing mode relations.
 short HexagonInstrInfo::changeAddrMode_abs_io(short Opc) const {
   return Opc >= 0 ? Hexagon::changeAddrMode_abs_io(Opc) : Opc;
@@ -5022,4 +5413,278 @@ MCInst HexagonInstrInfo::getNop() const {
   return MCInstBuilder(Hexagon::BUNDLE)
     .addImm(0)
     .addInst(&Nop);
+}
+
+// Returns true if \p MI has any internal (same-packet, .new) register read.
+static bool usesInternalDefs(const MachineInstr &MI) {
+  for (const MachineOperand &MO : MI.operands())
+    if (MO.isReg() && MO.isInternalRead())
+      return true;
+  return false;
+}
+
+int HexagonInstrInfo::srcDependence(MachineBasicBlock::instr_iterator SrcBeg,
+                                    MachineBasicBlock::instr_iterator SrcEnd,
+                                    MachineBasicBlock::instr_iterator RMII,
+                                    const MIUseDefMap &MIUseDefs,
+                                    SmallSetVector<MachineInstr *, 4> *DepSet,
+                                    bool PreventDuplexSep,
+                                    bool IsPullDown) const {
+  const HexagonRegisterInfo *TRI = Subtarget.getRegisterInfo();
+
+  // No src dependence for single instruction bundles.
+  MachineInstr *BundleMI = &*SrcBeg;
+  if (BundleMI->getBundleSize() == 1)
+    return Dependency::Independent;
+
+  // An HVX instruction that would stall in this packet.
+  if (producesStall(*RMII, SrcBeg))
+    return Dependency::Unknown;
+  unsigned Dep = Dependency::Independent;
+  // Special checks for preventing duplex separation.
+  bool IsDuplexCandidate = false;
+  if (PreventDuplexSep &&
+      (getDuplexCandidateGroup(*RMII) != HexagonII::HSIG_None))
+    IsDuplexCandidate = true;
+
+  MIUseDefMap::const_iterator MIUseDef = MIUseDefs.find(&*RMII);
+  assert(MIUseDef != MIUseDefs.end());
+  BitVector Uses = MIUseDef->second.first;
+  BitVector Defs = MIUseDef->second.second;
+
+  // For global pullup, which does not need full cluster dependence checks,
+  // reject MIs with multiple defs.
+  if (!DepSet && Defs.count() > 1)
+    return Dependency::SamePacketRAW;
+
+  // Use all_defs()/all_uses() to include implicit register defs/uses.
+  // Implicit defs (e.g. L2_deallocframe's implicit-def $r29) are real
+  // register writes that establish dependencies with sibling instructions
+  // in the same packet; missing them caused the pull-down RAW between
+  // L2_deallocframe and a sibling load of $r29 to be ignored, producing a
+  // functionally incorrect split.
+  for (auto &RMIDef : RMII->all_defs()) {
+    if (!RMIDef.isReg())
+      continue;
+    for (MCRegAliasIterator AI(RMIDef.getReg(), TRI, true); AI.isValid(); ++AI)
+      Defs.set(*AI);
+  }
+  for (auto &RMIUse : RMII->all_uses()) {
+    if (!RMIUse.isReg())
+      continue;
+    for (MCRegAliasIterator AI(RMIUse.getReg(), TRI, true); AI.isValid(); ++AI)
+      Uses.set(*AI);
+  }
+
+  // Avoid the local pullup of a load against a store when the bundle is
+  // marked with disabled memory shuffling.
+  if ((&*RMII)->mayLoad() && BundleMI->mayStore() && BundleMI->isBundle() &&
+      getBundleNoShuf(*BundleMI))
+    return Dependency::Unknown;
+
+  // If DepSet was provided, find all dependencies and add to the set.
+  if (DepSet)
+    DepSet->insert(&*RMII);
+  else {
+    if (isDotNewInst(*RMII) || usesInternalDefs(*RMII))
+      return Dependency::SamePacketRAW;
+  }
+  for (auto MII = SrcBeg; MII != SrcEnd; ++MII) {
+    MachineInstr *MI = &*MII;
+    if (MI == &*RMII)
+      continue;
+    // Make sure MI has defs or uses.
+    MIUseDefMap::const_iterator MIUseDefP = MIUseDefs.find(MI);
+    if (MIUseDefP == MIUseDefs.end()) {
+      assert(MI->isBundle() || MI->isDebugInstr());
+      continue;
+    }
+    if (PreventDuplexSep && IsDuplexCandidate && isDuplexPair(*RMII, *MI))
+      return Dependency::Duplex;
+
+    // Check if use (.new) of RMII aliases with def (.tmp, .cur) of MI.
+    for (auto &SrcDef : MI->all_defs()) {
+      if (!SrcDef.isReg() || !Uses[SrcDef.getReg()])
+        continue;
+      int DefIdx = SrcDef.getOperandNo();
+      int UseIdx = RMII->findRegisterUseOperandIdx(SrcDef.getReg(), TRI);
+      if (UseIdx >= 0 && isDotNewOperand(*RMII, UseIdx)) {
+        if (DepSet && DepSet->insert(MI))
+          Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
+                               PreventDuplexSep, IsPullDown);
+        Dep |= Dependency::SamePacketRAW;
+      } else if (DefIdx >= 0 && (isDotTmpOperand(*MI, DefIdx) ||
+                                 isDotCurOperand(*MI, DefIdx))) {
+        if (DepSet && DepSet->insert(MI))
+          Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
+                               PreventDuplexSep, IsPullDown);
+        Dep |= Dependency::SamePacketRAW;
+      } else if (DepSet && IsPullDown) {
+        // Pull-down: RMII's regular read of MI's def must move with MI.
+        if (DepSet->insert(MI))
+          Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
+                               PreventDuplexSep, IsPullDown);
+        Dep |= Dependency::SamePacketWAR;
+      }
+      // Regular def of MI could alias with regular use of RMII.
+      // Safe to pullup RMII in this case.
+    }
+    // Check if def (.tmp, .cur) of RMII aliases with use (.new) of MI.
+    // Regular def of RMII should not alias with regular use.
+    for (auto &SrcUse : MI->all_uses()) {
+      if (!SrcUse.isReg() || !Defs[SrcUse.getReg()])
+        continue;
+      int DefIdx = RMII->findRegisterDefOperandIdx(SrcUse.getReg(), TRI);
+      if (isDotNewOperand(*MI, SrcUse.getOperandNo())) {
+        if (DepSet && DepSet->insert(MI))
+          Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
+                               PreventDuplexSep, IsPullDown);
+        Dep |= Dependency::SamePacketRAW;
+      } else if (DefIdx >= 0 && (isDotTmpOperand(*RMII, DefIdx) ||
+                                 isDotCurOperand(*RMII, DefIdx))) {
+        if (DepSet && DepSet->insert(MI))
+          Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
+                               PreventDuplexSep, IsPullDown);
+        Dep |= Dependency::SamePacketRAW;
+      } else if (DepSet) {
+        // Regular def of RMII aliases with regular use of MI.
+        // Pullup for RMII is legal only if MI is pulled up along with RMII.
+        if (DepSet->insert(MI))
+          Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
+                               PreventDuplexSep, IsPullDown);
+        Dep |= Dependency::SamePacketWAR;
+      } else {
+        // If only RMII is being pulled up, regular def of RMII should not
+        // alias with regular use.
+        return Dependency::WAR;
+      }
+    }
+    // Def of RMII can only alias with def on MI, if one of them is .tmp.
+    // .tmp does not write to register file, so there cannot be a dependency.
+  }
+  return Dep;
+}
+
+bool HexagonInstrInfo::definesPredicateReg(const MachineInstr &MI) const {
+  for (const MachineOperand &MO : MI.operands()) {
+    if (MO.isReg() && MO.isDef() && MO.getReg().isPhysical())
+      if (Hexagon::PredRegsRegClass.contains(MO.getReg()))
+        return true;
+  }
+  return false;
+}
+
+std::optional<unsigned>
+HexagonInstrInfo::getInvertedCompare(const int OpC) const {
+
+  switch (OpC) {
+  // compares
+  case Hexagon::C2_cmpeqi:
+    return Hexagon::C4_cmpneqi;
+  case Hexagon::C4_cmpneqi:
+    return Hexagon::C2_cmpeqi;
+  case Hexagon::C2_cmpgti:
+    return Hexagon::C4_cmpltei;
+  case Hexagon::C4_cmpltei:
+    return Hexagon::C2_cmpgti;
+  case Hexagon::C2_cmpgtui:
+    return Hexagon::C4_cmplteui;
+  case Hexagon::C4_cmplteui:
+    return Hexagon::C2_cmpgtui;
+  case Hexagon::C2_cmpeq:
+    return Hexagon::C4_cmpneq;
+  case Hexagon::C4_cmpneq:
+    return Hexagon::C2_cmpeq;
+  case Hexagon::C2_cmpgt:
+    return Hexagon::C4_cmplte;
+  case Hexagon::C4_cmplte:
+    return Hexagon::C2_cmpgt;
+  case Hexagon::C2_cmpgtu:
+    return Hexagon::C4_cmplteu;
+  case Hexagon::C4_cmplteu:
+    return Hexagon::C2_cmpgtu;
+  // bitmask and bitset
+  case Hexagon::C2_bitsclri:
+    return Hexagon::C4_nbitsclri;
+  case Hexagon::C4_nbitsclri:
+    return Hexagon::C2_bitsclri;
+  case Hexagon::C2_bitsclr:
+    return Hexagon::C4_nbitsclr;
+  case Hexagon::C4_nbitsclr:
+    return Hexagon::C2_bitsclr;
+  case Hexagon::C2_bitsset:
+    return Hexagon::C4_nbitsset;
+  case Hexagon::C4_nbitsset:
+    return Hexagon::C2_bitsset;
+  // tstbit
+  case Hexagon::S2_tstbit_i:
+    return Hexagon::S4_ntstbit_i;
+  case Hexagon::S4_ntstbit_i:
+    return Hexagon::S2_tstbit_i;
+  case Hexagon::S2_tstbit_r:
+    return Hexagon::S4_ntstbit_r;
+  case Hexagon::S4_ntstbit_r:
+    return Hexagon::S2_tstbit_r;
+  // FIXME: vector cmp bytes for any match?
+  default:
+    return std::nullopt;
+  }
+}
+
+bool HexagonInstrInfo::isSoftwarePipelineLoopInstr(
+    const MachineInstr &MI) const {
+  auto OpC = MI.getOpcode();
+  return OpC == Hexagon::J2_ploop1sr || OpC == Hexagon::J2_ploop2sr ||
+         OpC == Hexagon::J2_ploop3sr || OpC == Hexagon::J2_ploop1si ||
+         OpC == Hexagon::J2_ploop2si || OpC == Hexagon::J2_ploop3si;
+}
+
+bool HexagonInstrInfo::isFloatCompare(const MachineInstr &MI) const {
+  const MCInstrDesc &D = MI.getDesc();
+  return isFloat(MI) && D.isCompare();
+}
+
+bool HexagonInstrInfo::hasCallUseInBundle(
+    MachineBasicBlock::const_instr_iterator MIBegin,
+    MachineBasicBlock::const_instr_iterator MIEnd, unsigned Reg,
+    const TargetRegisterInfo &TRI) const {
+  for (auto I = MIBegin; I != MIEnd; ++I) {
+    const MachineInstr &MI = *I;
+    if (MI.isBundle() || MI.isDebugInstr())
+      continue;
+    if (!MI.isCall())
+      continue;
+    if (MI.readsRegister(Reg, &TRI))
+      return true;
+  }
+  return false;
+}
+
+/// findInstrPredicate - Set the predicate of the instruction
+/// in the specified predicate vector
+/// First entry is the opcode, subsequent entries can be used to
+/// reproduce the predication.
+void HexagonInstrInfo::findInstrPredicate(
+    MachineInstr *MI, SmallVectorImpl<MachineOperand> &Cond) const {
+  if (isNewValueJump(*MI)) {
+    LLVM_DEBUG(dbgs() << "\nPredication in NV-jump different from other ins.");
+    return;
+  }
+  MachineFunction &MF = *MI->getParent()->getParent();
+  const auto &HRI = *MF.getSubtarget<HexagonSubtarget>().getRegisterInfo();
+
+  for (unsigned oper = 0; oper < MI->getNumOperands(); ++oper) {
+    MachineOperand MO = MI->getOperand(oper);
+    if (MO.isReg() && MO.isUse()) {
+      if (HRI.isFakeReg(MO.getReg()))
+        continue;
+      const TargetRegisterClass *RC = HRI.getMinimalPhysRegClass(MO.getReg());
+      if ((RC == &Hexagon::PredRegsRegClass) &&
+          !MI->definesRegister(MO.getReg(), &HRI)) {
+        Cond.push_back(MachineOperand::CreateImm(MI->getOpcode()));
+        Cond.push_back(MO);
+        return;
+      }
+    }
+  }
 }

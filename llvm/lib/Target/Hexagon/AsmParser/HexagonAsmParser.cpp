@@ -139,7 +139,7 @@ class HexagonAsmParser : public MCTargetAsmParser {
                                uint64_t &ErrorInfo,
                                bool MatchingInlineAsm) override;
 
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                       unsigned Kind) override;
   bool OutOfRange(SMLoc IDLoc, long long Val, long long Max);
   int processInstruction(MCInst &Inst, OperandVector const &Operands,
@@ -317,6 +317,7 @@ public:
   bool iss7_0Imm() const { return CheckImmRange(7, 0, true, false, false); }
   bool iss6_0Imm() const { return CheckImmRange(6, 0, true, false, false); }
   bool iss6_3Imm() const { return CheckImmRange(6, 3, true, false, false); }
+  bool iss5_0Imm() const { return CheckImmRange(5, 0, true, false, false); }
   bool iss4_0Imm() const { return CheckImmRange(4, 0, true, false, false); }
   bool iss4_1Imm() const { return CheckImmRange(4, 1, true, false, false); }
   bool iss4_2Imm() const { return CheckImmRange(4, 2, true, false, false); }
@@ -479,7 +480,6 @@ bool HexagonAsmParser::finishBundle(SMLoc IDLoc, MCStreamer &Out) {
   const MCRegisterInfo *RI = getContext().getRegisterInfo();
   MCSubtargetInfo const &STI = getSTI();
 
-  MCInst OrigBundle = MCB;
   HexagonMCChecker Check(getContext(), MII, STI, MCB, *RI, true);
 
   bool CheckOk = HexagonMCInstrInfo::canonicalizePacket(
@@ -607,10 +607,12 @@ bool HexagonAsmParser::matchOneInstruction(MCInst &MCI, SMLoc IDLoc,
 void HexagonAsmParser::eatToEndOfPacket() {
   assert(InBrackets);
   AsmLexer &Lexer = getLexer();
-  while (!Lexer.is(AsmToken::RCurly))
+  while (Lexer.isNot(AsmToken::RCurly) && Lexer.isNot(AsmToken::Eof))
     Lexer.Lex();
-  Lexer.Lex();
-  InBrackets = false;
+  if (Lexer.is(AsmToken::RCurly)) {
+    Lexer.Lex();
+    InBrackets = false;
+  }
 }
 
 bool HexagonAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
@@ -1302,9 +1304,10 @@ static MCInst makeCombineInst(int opCode, MCOperand &Rdd, MCOperand &MO1,
 
 // Define this matcher function after the auto-generated include so we
 // have the match class enum definitions.
-unsigned HexagonAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
-                                                      unsigned Kind) {
-  HexagonOperand *Op = static_cast<HexagonOperand *>(&AsmOp);
+unsigned
+HexagonAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
+                                             unsigned Kind) {
+  const HexagonOperand *Op = static_cast<const HexagonOperand *>(&AsmOp);
 
   switch (Kind) {
   case MCK_0: {
