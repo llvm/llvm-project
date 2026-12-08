@@ -25,11 +25,11 @@ namespace {
 /// returns null due to incomplete debug info or type system errors.
 class ValueObjectWithNullChild : public ValueObject {
 public:
-  static lldb::ValueObjectSP Create(CompilerType type, ConstString name,
+  static lldb::ValueObjectSP Create(CompilerType type, std::string name,
                                     size_t null_child_idx) {
     auto manager = ValueObjectManager::Create();
-    auto *obj =
-        new ValueObjectWithNullChild(*manager, type, name, null_child_idx);
+    auto *obj = new ValueObjectWithNullChild(*manager, type, std::move(name),
+                                             null_child_idx);
     return obj->GetSP();
   }
 
@@ -73,10 +73,10 @@ protected:
 
 private:
   ValueObjectWithNullChild(ValueObjectManager &manager, CompilerType type,
-                           ConstString name, size_t null_child_idx)
+                           std::string name, size_t null_child_idx)
       : ValueObject(nullptr, manager), m_type(type),
         m_null_child_idx(null_child_idx) {
-    SetName(name);
+    SetName(std::move(name));
   }
 
   CompilerType m_type;
@@ -98,14 +98,13 @@ public:
     // Create outer type
     CompilerType outer_type = m_type_system->CreateRecordType(
         m_type_system->getASTContext().getTranslationUnitDecl(),
-        OptionalClangModuleID(), lldb::AccessType::eAccessPublic,
-        "std::tuple<int>", 0, lldb::LanguageType::eLanguageTypeC_plus_plus);
+        OptionalClangModuleID(), "std::tuple<int>", 0,
+        lldb::LanguageType::eLanguageTypeC_plus_plus);
 
     // Create inner _Tuple_impl type
     CompilerType inner_type = m_type_system->CreateRecordType(
         m_type_system->getASTContext().getTranslationUnitDecl(),
-        OptionalClangModuleID(), lldb::AccessType::eAccessPublic,
-        "std::_Tuple_impl<0, int>", 0,
+        OptionalClangModuleID(), "std::_Tuple_impl<0, int>", 0,
         lldb::LanguageType::eLanguageTypeC_plus_plus);
 
     TypeSystemClang::StartTagDeclarationDefinition(inner_type);
@@ -114,8 +113,7 @@ public:
     // Add the inner type as a field of the outer type
     TypeSystemClang::StartTagDeclarationDefinition(outer_type);
     m_type_system->AddFieldToRecordType(outer_type, "std::_Tuple_impl<0, int>",
-                                        inner_type,
-                                        lldb::AccessType::eAccessPublic, 0);
+                                        inner_type, 0);
     TypeSystemClang::CompleteTagDeclarationDefinition(outer_type);
 
     return outer_type;
@@ -144,8 +142,8 @@ TEST_F(LibStdcppTupleTest, UpdateHandlesNullChild) {
   CompilerType type = CreateTypeWithTupleImplChild();
 
   // Create a ValueObject that returns null for child at index 0
-  auto valobj_sp = ValueObjectWithNullChild::Create(
-      type, ConstString("test_tuple"), 0 /* null_child_idx */);
+  auto valobj_sp = ValueObjectWithNullChild::Create(type, "test_tuple",
+                                                    0 /* null_child_idx */);
   ASSERT_TRUE(valobj_sp);
 
   // Verify our mock returns null for child 0

@@ -13,6 +13,7 @@
 #include "MCTargetDesc/HexagonMCInstrInfo.h"
 #include "MCTargetDesc/HexagonMCShuffler.h"
 #include "MCTargetDesc/HexagonMCTargetDesc.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCContext.h"
@@ -62,7 +63,19 @@ public:
                     StringRef CPU)
       : MCAsmBackend(llvm::endianness::little), OSABI(OSABI), CPU(CPU),
         relaxedCnt(0), MCII(T.createMCInstrInfo()), RelaxTarget(new MCInst *),
-        Extender(nullptr), MaxPacketSize(HexagonMCInstrInfo::packetSize(CPU)) {}
+        Extender(nullptr), MaxPacketSize(HexagonMCInstrInfo::packetSize(CPU)) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/Hexagon.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_HEX_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_HEX_8},
+        {{"BFD_RELOC_16"}, ELF::R_HEX_16},
+        {{"BFD_RELOC_32"}, ELF::R_HEX_32},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {

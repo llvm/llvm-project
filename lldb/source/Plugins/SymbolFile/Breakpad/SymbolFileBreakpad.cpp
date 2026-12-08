@@ -448,14 +448,14 @@ void SymbolFileBreakpad::FindFunctions(const RegularExpression &regex,
   // TODO
 }
 
-void SymbolFileBreakpad::AddSymbols(Symtab &symtab) {
+bool SymbolFileBreakpad::AddOrModifySymbols(Symtab &symtab) {
   Log *log = GetLog(LLDBLog::Symbols);
   Module &module = *m_objfile_sp->GetModule();
   addr_t base = GetBaseFileAddress();
   if (base == LLDB_INVALID_ADDRESS) {
     LLDB_LOG(log, "Unable to fetch the base address of object file. Skipping "
                   "symtab population.");
-    return;
+    return false;
   }
 
   const SectionList &list = *module.GetSectionList();
@@ -495,6 +495,7 @@ void SymbolFileBreakpad::AddSymbols(Symtab &symtab) {
   for (Symbol &symbol : symbols)
     symtab.AddSymbol(std::move(symbol));
   symtab.Finalize();
+  return !symbols.empty();
 }
 
 llvm::Expected<lldb::addr_t>
@@ -564,8 +565,7 @@ ResolveRegisterOrRA(const llvm::Triple &triple,
 
 llvm::ArrayRef<uint8_t> SymbolFileBreakpad::SaveAsDWARF(postfix::Node &node) {
   ArchSpec arch = m_objfile_sp->GetArchitecture();
-  StreamString dwarf(Stream::eBinary, arch.GetAddressByteSize(),
-                     arch.GetByteOrder());
+  StreamString dwarf(Stream::eBinary, arch.GetByteOrder());
   ToDWARF(node, dwarf);
   uint8_t *saved = m_allocator.Allocate<uint8_t>(dwarf.GetSize());
   std::memcpy(saved, dwarf.GetData(), dwarf.GetSize());

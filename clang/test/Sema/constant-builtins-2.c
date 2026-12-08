@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -fsyntax-only -verify %s -fexperimental-new-constant-interpreter
 
 // Math stuff
 
@@ -222,21 +223,24 @@ __extension__ _Static_assert(
   __builtin_isless(X, Y) && !__builtin_isless(Y, X) &&                   \
   __builtin_islessequal(X, Y) && !__builtin_islessequal(Y, X) &&         \
   __builtin_islessgreater(X, Y) && __builtin_islessgreater(Y, X) &&      \
-  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X)
+  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X) &&        \
+  !__builtin_iseqsig(X, Y) && !__builtin_iseqsig(Y, X)
 #define EQUAL(X, Y) \
   !__builtin_isgreater(X, Y) && !__builtin_isgreater(Y, X) &&            \
   __builtin_isgreaterequal(X, Y) && __builtin_isgreaterequal(Y, X) &&    \
   !__builtin_isless(X, Y) && !__builtin_isless(Y, X) &&                  \
   __builtin_islessequal(X, Y) && __builtin_islessequal(Y, X) &&          \
   !__builtin_islessgreater(X, Y) && !__builtin_islessgreater(Y, X) &&    \
-  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X)
+  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X) &&        \
+  __builtin_iseqsig(X, Y) && __builtin_iseqsig(Y, X)
 #define UNORDERED(X, Y) \
   !__builtin_isgreater(X, Y) && !__builtin_isgreater(Y, X) &&            \
   !__builtin_isgreaterequal(X, Y) && !__builtin_isgreaterequal(Y, X) &&  \
   !__builtin_isless(X, Y) && !__builtin_isless(Y, X) &&                  \
   !__builtin_islessequal(X, Y) && !__builtin_islessequal(Y, X) &&        \
   !__builtin_islessgreater(X, Y) && !__builtin_islessgreater(Y, X) &&    \
-  __builtin_isunordered(X, Y) && __builtin_isunordered(Y, X)
+  __builtin_isunordered(X, Y) && __builtin_isunordered(Y, X) &&          \
+  !__builtin_iseqsig(X, Y) && !__builtin_iseqsig(Y, X)
 
 __extension__ _Static_assert(
   LESS(0.0, 1.0) && EQUAL(1.0, 1.0) && EQUAL(0.0, -0.0) &&
@@ -502,6 +506,8 @@ int h21 = __builtin_bswapg((_BitInt(64))0x0000000000001234) == (_BitInt(64))0x34
 int h22 = __builtin_bswapg(~(_BitInt(128))0) == (~(_BitInt(128))0) ? 1 : f();
 int h23 = __builtin_bswapg((_BitInt(24))0x1234) == (_BitInt(24))0x3412 ? 1 : f();
 // expected-error@-1 {{_BitInt type '_BitInt(24)' (24 bits) must be a multiple of 16 bits for byte swapping}}
+int h23a = __builtin_bswapg((_BitInt(3))0x3) == (_BitInt(3))0x3 ? 1 : f();
+// expected-error@-1 {{_BitInt type '_BitInt(3)' (3 bits) must be a multiple of 16 bits for byte swapping}}
 
 char h24[__builtin_bitreverseg((char)0x01) == (char)0x80 ? 1 : -1];
 char h25[__builtin_bitreverseg((short)0x3C48) == (short)0x123C ? 1 : -1];

@@ -562,7 +562,7 @@ ValueObjectSP ABISysV_s390x::GetReturnValueObjectSimple(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsPointer) {
     unsigned r2_id =
         reg_ctx->GetRegisterInfoByName("r2", 0)->kinds[eRegisterKindLLDB];
@@ -570,7 +570,7 @@ ValueObjectSP ABISysV_s390x::GetReturnValueObjectSimple(
         (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(r2_id, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return_valobj_sp = ValueObjectConstResult::Create(
-        thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+        thread.GetStackFrameAtIndex(0).get(), value, "");
   }
 
   return return_valobj_sp;
@@ -605,7 +605,7 @@ ValueObjectSP ABISysV_s390x::GetReturnValueObjectImpl(
     lldb::addr_t storage_addr =
         (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(r2_id, 0);
     return_valobj_sp = ValueObjectMemory::Create(
-        &thread, "", Address(storage_addr, nullptr), return_compiler_type);
+        &thread, "", Address(storage_addr), return_compiler_type);
   }
 
   return return_valobj_sp;

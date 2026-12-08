@@ -200,7 +200,7 @@ bool Watchpoint::IsWatchVariable() const { return m_is_watch_variable; }
 void Watchpoint::SetWatchVariable(bool val) { m_is_watch_variable = val; }
 
 bool Watchpoint::CaptureWatchedValue(const ExecutionContext &exe_ctx) {
-  ConstString g_watch_name("$__lldb__watch_value");
+  const char *g_watch_name = "$__lldb__watch_value";
   m_old_value_sp = m_new_value_sp;
   Address watch_address(GetLoadAddress());
   if (!m_type.IsValid()) {
@@ -211,9 +211,9 @@ bool Watchpoint::CaptureWatchedValue(const ExecutionContext &exe_ctx) {
     // we can go grab the value raw and print it as unsigned.
     return false;
   }
-  m_new_value_sp = ValueObjectMemory::Create(
-      exe_ctx.GetBestExecutionContextScope(), g_watch_name.GetStringRef(),
-      watch_address, m_type);
+  m_new_value_sp =
+      ValueObjectMemory::Create(exe_ctx.GetBestExecutionContextScope(),
+                                g_watch_name, watch_address, m_type);
   m_new_value_sp = m_new_value_sp->CreateConstantValue(g_watch_name);
   return (m_new_value_sp && m_new_value_sp->GetError().Success());
 }
@@ -224,11 +224,11 @@ bool Watchpoint::WatchedValueReportable(const ExecutionContext &exe_ctx) {
   if (!m_type.IsValid())
     return true;
 
-  ConstString g_watch_name("$__lldb__watch_value");
+  const char *g_watch_name = "$__lldb__watch_value";
   Address watch_address(GetLoadAddress());
-  ValueObjectSP newest_valueobj_sp = ValueObjectMemory::Create(
-      exe_ctx.GetBestExecutionContextScope(), g_watch_name.GetStringRef(),
-      watch_address, m_type);
+  ValueObjectSP newest_valueobj_sp =
+      ValueObjectMemory::Create(exe_ctx.GetBestExecutionContextScope(),
+                                g_watch_name, watch_address, m_type);
   newest_valueobj_sp = newest_valueobj_sp->CreateConstantValue(g_watch_name);
   Status error;
 
@@ -279,7 +279,7 @@ bool Watchpoint::DumpSnapshots(Stream *s, const char *prefix) const {
   if (m_watch_read && !m_watch_modify && !m_watch_write)
     return printed_anything;
 
-  s->Printf("\n");
+  s->PutCString("\n");
   s->Printf("Watchpoint %u hit:\n", GetID());
 
   StreamString values_ss;
@@ -309,8 +309,10 @@ bool Watchpoint::DumpSnapshots(Stream *s, const char *prefix) const {
   }
 
   if (m_new_value_sp) {
-    if (values_ss.GetSize())
-      values_ss.Printf("\n");
+    if (values_ss.GetSize()) {
+      values_ss.PutChar('\n');
+      values_ss.Indent(prefix);
+    }
 
     if (auto *new_value_cstr = m_new_value_sp->GetValueAsCString())
       values_ss.Printf("new value: %s", new_value_cstr);
@@ -334,7 +336,7 @@ bool Watchpoint::DumpSnapshots(Stream *s, const char *prefix) const {
   }
 
   if (values_ss.GetSize()) {
-    s->Printf("%s", values_ss.GetData());
+    s->PutCString(values_ss.GetData());
     printed_anything = true;
   }
 
@@ -350,7 +352,7 @@ void Watchpoint::DumpWithLevel(Stream *s,
          description_level <= lldb::eDescriptionLevelVerbose);
 
   s->Printf("Watchpoint %u: addr = 0x%8.8" PRIx64
-            " size = %u state = %s type = %s%s%s",
+            ", size = %u, state = %s, type = %s%s%s",
             GetID(), GetLoadAddress(), m_byte_size,
             IsEnabled() ? "enabled" : "disabled", m_watch_read ? "r" : "",
             m_watch_write ? "w" : "", m_watch_modify ? "m" : "");
@@ -364,7 +366,7 @@ void Watchpoint::DumpWithLevel(Stream *s,
       if (ProcessSP process_sp = m_target.GetProcessSP()) {
         auto &resourcelist = process_sp->GetWatchpointResourceList();
         size_t idx = 0;
-        s->Printf("\n    watchpoint resources:");
+        s->PutCString("\n    watchpoint resources:");
         for (WatchpointResourceSP &wpres : resourcelist.Sites()) {
           if (wpres->ConstituentsContains(this)) {
             s->Printf("\n       #%zu: ", idx);

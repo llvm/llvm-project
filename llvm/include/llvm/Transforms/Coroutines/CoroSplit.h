@@ -28,7 +28,7 @@ class BaseABI;
 struct Shape;
 } // namespace coro
 
-struct CoroSplitPass : PassInfoMixin<CoroSplitPass> {
+struct CoroSplitPass : RequiredPassInfoMixin<CoroSplitPass> {
   using BaseABITy =
       std::function<std::unique_ptr<coro::BaseABI>(Function &, coro::Shape &)>;
 
@@ -50,7 +50,9 @@ struct CoroSplitPass : PassInfoMixin<CoroSplitPass> {
                                  CGSCCAnalysisManager &AM, LazyCallGraph &CG,
                                  CGSCCUpdateResult &UR);
 
-  static bool isRequired() { return true; }
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 
   // Generator for an ABI transformer
   BaseABITy CreateAndInitABI;

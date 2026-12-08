@@ -52,6 +52,7 @@ bool WebAssemblyTargetInfo::setABI(const std::string &Name) {
 
 bool WebAssemblyTargetInfo::hasFeature(StringRef Feature) const {
   return llvm::StringSwitch<bool>(Feature)
+      .Case("acquire-release-atomics", HasAcquireReleaseAtomics)
       .Case("atomics", HasAtomics)
       .Case("bulk-memory", HasBulkMemory)
       .Case("bulk-memory-opt", HasBulkMemoryOpt)
@@ -86,6 +87,8 @@ void WebAssemblyTargetInfo::fillValidCPUList(
 void WebAssemblyTargetInfo::getTargetDefines(const LangOptions &Opts,
                                              MacroBuilder &Builder) const {
   defineCPUMacros(Builder, "wasm", /*Tuning=*/false);
+  if (HasAcquireReleaseAtomics)
+    Builder.defineMacro("__wasm_acquire_release_atomics__");
   if (HasAtomics)
     Builder.defineMacro("__wasm_atomics__");
   if (HasBulkMemory)
@@ -120,6 +123,8 @@ void WebAssemblyTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__wasm_tail_call__");
   if (HasWideArithmetic)
     Builder.defineMacro("__wasm_wide_arithmetic__");
+  if (HasLibcallThreadContext)
+    Builder.defineMacro("__wasm_libcall_thread_context__");
   // Note that not all wasm features appear here.   For example,
   // HasCompatctImports
 
@@ -193,6 +198,7 @@ bool WebAssemblyTargetInfo::initFeatureMap(
   };
   auto addBleedingEdgeFeatures = [&]() {
     addGenericFeatures();
+    Features["acquire-release-atomics"] = true;
     Features["atomics"] = true;
     Features["compact-imports"] = true;
     Features["exception-handling"] = true;
@@ -219,6 +225,14 @@ bool WebAssemblyTargetInfo::handleTargetFeatures(
     std::vector<std::string> &Features, DiagnosticsEngine &Diags) {
   HasMustTail = false;
   for (const auto &Feature : Features) {
+    if (Feature == "+acquire-release-atomics") {
+      HasAcquireReleaseAtomics = true;
+      continue;
+    }
+    if (Feature == "-acquire-release-atomics") {
+      HasAcquireReleaseAtomics = false;
+      continue;
+    }
     if (Feature == "+atomics") {
       HasAtomics = true;
       continue;
@@ -402,19 +416,6 @@ bool WebAssemblyTargetInfo::handleTargetFeatures(
 llvm::SmallVector<Builtin::InfosShard>
 WebAssemblyTargetInfo::getTargetBuiltins() const {
   return {{&BuiltinStrings, BuiltinInfos}};
-}
-
-void WebAssemblyTargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
-                                   const TargetInfo *Aux) {
-  TargetInfo::adjust(Diags, Opts, Aux);
-  // Turn off POSIXThreads and ThreadModel so that we don't predefine _REENTRANT
-  // or __STDCPP_THREADS__ if we will eventually end up stripping atomics
-  // because they are unsupported.
-  if (!HasAtomics || !HasBulkMemory) {
-    Opts.POSIXThreads = false;
-    Opts.setThreadModel(LangOptions::ThreadModelKind::Single);
-    Opts.ThreadsafeStatics = false;
-  }
 }
 
 void WebAssembly32TargetInfo::getTargetDefines(const LangOptions &Opts,

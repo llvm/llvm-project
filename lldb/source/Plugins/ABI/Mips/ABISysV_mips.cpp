@@ -847,7 +847,7 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
         reg_ctx->GetRegisterInfoByName("r2", 0), 0);
     // We have got the address. Create a memory object out of it
     return_valobj_sp = ValueObjectMemory::Create(
-        &thread, "", Address(mem_address, nullptr), return_compiler_type);
+        &thread, "", Address(mem_address), return_compiler_type);
     return return_valobj_sp;
   } else if (return_compiler_type.IsRealFloatingPointType()) {
     if (IsSoftFloat(fp_flag)) {
@@ -933,7 +933,7 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
   // If we get here, we have a valid Value, so make our ValueObject out of it:
 
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 

@@ -7,7 +7,7 @@
 
 char buffer[32] = "This is a largely unused buffer";
 
-// __builtin___clear_cache always maps to @llvm.clear_cache, but what
+// __builtin___clear_cache always maps to @llvm.clear_cache.p0, but what
 // each back-end produces is different, and this is tested in LLVM
 
 // CIR-LABEL: main
@@ -17,15 +17,15 @@ char buffer[32] = "This is a largely unused buffer";
 // CIR:  %[[VAL_4:.*]] = cir.get_global @buffer : !cir.ptr<!cir.array<!s8i x 32>>
 // CIR:  %[[VAL_5:.*]] = cir.cast array_to_ptrdecay %[[VAL_4]] : !cir.ptr<!cir.array<!s8i x 32>>
 // CIR:  %[[VAL_6:.*]] = cir.const #cir.int<32> : !s32i
-// CIR:  %[[VAL_7:.*]] = cir.ptr_stride %[[VAL_5]], %[[VAL_6]] : (!cir.ptr<!s8i>, !s32i) -> !cir.ptr<!s8i>
+// CIR:  %[[VAL_7:.*]] = cir.ptr_stride inbounds %[[VAL_5]], %[[VAL_6]] : (!cir.ptr<!s8i>, !s32i) -> !cir.ptr<!s8i>
 // CIR:  %[[VAL_8:.*]] = cir.cast bitcast %[[VAL_7]] : !cir.ptr<!s8i> -> !cir.ptr<!void>
 // CIR:  cir.clear_cache %[[VAL_3]], %[[VAL_8]] : !cir.ptr<!void>
 
 // LLVM-LABEL: main
-// LLVM:  call void @llvm.clear_cache(ptr @buffer, ptr getelementptr inbounds nuw (i8, ptr @buffer, i64 32))
+// LLVM:  call void @llvm.clear_cache.p0(ptr @buffer, ptr getelementptr inbounds nuw (i8, ptr @buffer, i64 32))
 
 // OGCG-LABEL: main
-// OGCG:  call void @llvm.clear_cache(ptr @buffer, ptr getelementptr inbounds (i8, ptr @buffer, i64 32))
+// OGCG:  call void @llvm.clear_cache.p0(ptr @buffer, ptr getelementptr inbounds nuw (i8, ptr @buffer, i64 32))
 
 int main(void) {
   __builtin___clear_cache(buffer, buffer + 32);

@@ -109,7 +109,7 @@ class VCIXInfo<VCIXType type, VCIXRs1Info rs1info, bit hasOutput> {
   string Constraints = !if(!and(hasOutput, type.VdIsSource),
                            "$vd = $vd_wb", "");
 
-  RISCVVConstraint RVVConstraint = !if(!and(hasOutput, type.IsWidening),
+  RISCVVConstraint VS1VS2Constraint = !if(!and(hasOutput, type.IsWidening),
                                        !if(rs1info.IsVR, VCIXVS2VS1, VCIXVS2),
                                        NoConstraint);
 }
@@ -129,9 +129,10 @@ class RVInstVCCustom2Base<VCIXInfo info>
 
   let Uses = [VL, VTYPE];
   let Constraints = info.Constraints;
-  let RVVConstraint = info.RVVConstraint;
-  let ElementsDependOn = EltDepsVLMask;
+  let VS1VS2Constraint = info.VS1VS2Constraint;
   let ReadsPastVL = 1;
+
+  let UseNamedOperandTable = true;
 }
 
 // VCIX instructions with GPR rs1 operand
@@ -231,8 +232,7 @@ class CustomSiFiveVMACC<bits<6> funct6, RISCVVFormat opv, string opcodestr>
   let Inst{6-0} = OPC_CUSTOM_2.Value;
 
   let Constraints = "$vd = $vd_wb";
-  let RVVConstraint = NoConstraint;
-  let ElementsDependOn = EltDepsVLMask;
+  let VMConstraint = false;
   let ReadsPastVL = true;
 }
 }
@@ -254,7 +254,7 @@ let Predicates = [HasVendorXSfvfexpa], DecoderNamespace = "XSfvector" in {
 }
 
 let Predicates = [HasVendorXSfvqmaccdod], DecoderNamespace = "XSfvector",
-    DestEEW = EEWSEWx4, RVVConstraint=VS2Constraint in {
+    DestEEW = EEWSEWx4, VS1VS2Constraint=VS1Constraint in {
   def SF_VQMACCU_2x8x2  : CustomSiFiveVMACC<0b101100, OPMVV, "sf.vqmaccu.2x8x2">;
   def SF_VQMACC_2x8x2   : CustomSiFiveVMACC<0b101101, OPMVV, "sf.vqmacc.2x8x2">;
   def SF_VQMACCUS_2x8x2 : CustomSiFiveVMACC<0b101110, OPMVV, "sf.vqmaccus.2x8x2">;
@@ -262,7 +262,7 @@ let Predicates = [HasVendorXSfvqmaccdod], DecoderNamespace = "XSfvector",
 }
 
 let Predicates = [HasVendorXSfvqmaccqoq], DecoderNamespace = "XSfvector",
-    DestEEW = EEWSEWx4, RVVConstraint=WidenVNoMask in {
+    DestEEW = EEWSEWx4, VS1VS2Constraint=WidenV in {
   def SF_VQMACCU_4x8x4  : CustomSiFiveVMACC<0b111100, OPMVV, "sf.vqmaccu.4x8x4">;
   def SF_VQMACC_4x8x4   : CustomSiFiveVMACC<0b111101, OPMVV, "sf.vqmacc.4x8x4">;
   def SF_VQMACCUS_4x8x4 : CustomSiFiveVMACC<0b111110, OPMVV, "sf.vqmaccus.4x8x4">;
@@ -270,7 +270,7 @@ let Predicates = [HasVendorXSfvqmaccqoq], DecoderNamespace = "XSfvector",
 }
 
 let Predicates = [HasVendorXSfvfwmaccqqq], DecoderNamespace = "XSfvector",
-    DestEEW = EEWSEWx2, RVVConstraint=WidenVNoMask in {
+    DestEEW = EEWSEWx2, VS1VS2Constraint=WidenV in {
   def SF_VFWMACC_4x4x4 : CustomSiFiveVMACC<0b111100, OPFVV, "sf.vfwmacc.4x4x4">;
 }
 
@@ -282,8 +282,8 @@ let Predicates = [HasVendorXSfvfnrclipxfqf], DecoderNamespace = "XSfvector",
 
 class VPseudoVC_X<Operand OpClass, DAGOperand RS1Class> :
       RISCVVPseudo<(outs),
-                   (ins OpClass:$op1, payload5:$rs2, payload5:$rd, RS1Class:$r1,
-                        AVL:$vl, sew:$sew), []> {
+                   (ins OpClass:$op1, payload5:$rs2, payload5:$rd,
+                        RS1Class:$rs1, AVL:$vl, sew:$sew), []> {
   let mayLoad = 0;
   let mayStore = 0;
   let HasVLOp = 1;
@@ -293,8 +293,8 @@ class VPseudoVC_X<Operand OpClass, DAGOperand RS1Class> :
 
 class VPseudoVC_XV<Operand OpClass, VReg RS2Class, DAGOperand RS1Class> :
       RISCVVPseudo<(outs),
-                   (ins OpClass:$op1, payload5:$rd, RS2Class:$rs2, RS1Class:$r1,
-                        AVL:$vl, sew:$sew), []> {
+                   (ins OpClass:$op1, payload5:$rd, RS2Class:$rs2,
+                        RS1Class:$rs1, AVL:$vl, sew:$sew), []> {
   let mayLoad = 0;
   let mayStore = 0;
   let HasVLOp = 1;
@@ -305,7 +305,7 @@ class VPseudoVC_XV<Operand OpClass, VReg RS2Class, DAGOperand RS1Class> :
 class VPseudoVC_XVV<Operand OpClass, VReg RDClass, VReg RS2Class,
                     DAGOperand RS1Class> :
       RISCVVPseudo<(outs),
-                   (ins OpClass:$op1, RDClass:$rd, RS2Class:$rs2, RS1Class:$r1,
+                   (ins OpClass:$op1, RDClass:$rd, RS2Class:$rs2, RS1Class:$rs1,
                         AVL:$vl, sew:$sew), []> {
   let mayLoad = 0;
   let mayStore = 0;
@@ -316,7 +316,7 @@ class VPseudoVC_XVV<Operand OpClass, VReg RDClass, VReg RS2Class,
 
 class VPseudoVC_V_X<Operand OpClass, VReg RDClass, DAGOperand RS1Class> :
       RISCVVPseudo<(outs RDClass:$rd),
-                   (ins OpClass:$op1, payload5:$rs2, RS1Class:$r1,
+                   (ins OpClass:$op1, payload5:$rs2, RS1Class:$rs1,
                         AVL:$vl, sew:$sew), []> {
   let mayLoad = 0;
   let mayStore = 0;
@@ -328,7 +328,7 @@ class VPseudoVC_V_X<Operand OpClass, VReg RDClass, DAGOperand RS1Class> :
 class VPseudoVC_V_XV<Operand OpClass, VReg RDClass, VReg RS2Class,
                      DAGOperand RS1Class> :
       RISCVVPseudo<(outs RDClass:$rd),
-                   (ins OpClass:$op1, RS2Class:$rs2, RS1Class:$r1,
+                   (ins OpClass:$op1, RS2Class:$rs2, RS1Class:$rs1,
                         AVL:$vl, sew:$sew), []> {
   let mayLoad = 0;
   let mayStore = 0;
@@ -340,7 +340,7 @@ class VPseudoVC_V_XV<Operand OpClass, VReg RDClass, VReg RS2Class,
 class VPseudoVC_V_XVV<Operand OpClass, VReg RDClass, VReg RS2Class,
                       DAGOperand RS1Class> :
       RISCVVPseudo<(outs RDClass:$rd),
-                   (ins OpClass:$op1, RDClass:$rs3, RS2Class:$rs2, RS1Class:$r1,
+                   (ins OpClass:$op1, RDClass:$rs3, RS2Class:$rs2, RS1Class:$rs1,
                         AVL:$vl, sew:$sew), []> {
   let mayLoad = 0;
   let mayStore = 0;
@@ -995,4 +995,39 @@ let Predicates = [HasVendorXSfvfexpa, HasVInstructionsF16] in {
 let Predicates = [HasVendorXSfvfexpa64e] in {
   defm : VPatUnaryV_V<"int_riscv_sf_vfexpa", "PseudoSF_VFEXPA",
                       [VF64M1, VF64M2, VF64M4, VF64M8], isSEWAware=1>;
+}
+
+//===----------------------------------------------------------------------===//
+// XSfvfofp4min extension instruction.
+//===----------------------------------------------------------------------===//
+let Predicates = [HasVendorXSfvfofp4min], DecoderNamespace = "XSfvfofp4min",
+    AltFmtType = IS_NOT_ALTFMT in
+  def SF_VFEXT_VF2 : VEXT_MV_VS2<"sf.vfext.vf2", 0b010010, 0b10110>;
+
+let Predicates = [HasVendorXSfvfofp4min], AltFmtType = IS_NOT_ALTFMT in {
+  foreach m = MxListF in
+    defm PseudoSF_VFEXT_VF2 : VPseudoConversion<m.vrclass, m.f2vrclass, m,
+                                                "@earlyclobber $rd", sew=8,
+                                                TargetConstraintType=3>;
+}
+
+defset list<VTypeInfoToWide> AllWidenableOFP4ToOFP8Vectors = {
+  def : VTypeInfoToWide<VI8MF8, VI8MF4>;
+  def : VTypeInfoToWide<VI8MF4, VI8MF2>;
+  def : VTypeInfoToWide<VI8MF2, VI8M1>;
+  def : VTypeInfoToWide<VI8M1, VI8M2>;
+  def : VTypeInfoToWide<VI8M2, VI8M4>;
+  def : VTypeInfoToWide<VI8M4, VI8M8>;
+}
+
+let Predicates = [HasVendorXSfvfofp4min] in {
+  foreach fvtiToFWti = AllWidenableOFP4ToOFP8Vectors in {
+    defvar fvti = fvtiToFWti.Vti;
+    defvar fwti = fvtiToFWti.Wti;
+    let Predicates = [HasVendorXSfvfofp4min] in
+      defm : VPatConversion<"int_riscv_sf_vfext_vf2", "PseudoSF_VFEXT", "VF2",
+                            fwti.Vector, fvti.Vector, fwti.Mask, fwti.Log2SEW,
+                            fwti.LMul, fwti.RegClass, fvti.RegClass,
+                            isSEWAware=1>;
+  }
 }

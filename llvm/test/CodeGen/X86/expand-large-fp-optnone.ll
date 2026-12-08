@@ -118,16 +118,15 @@ define double @main(i224 %0) #0 {
 ; CHECK-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq -24(%rsp,%r12,8), %rbx
 ; CHECK-NEXT:    movq -32(%rsp,%r12,8), %r13
-; CHECK-NEXT:    movq %rcx, %rbp
+; CHECK-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movb %r8b, %cl
 ; CHECK-NEXT:    movq %r13, %r14
 ; CHECK-NEXT:    shrdq %cl, %rbx, %r14
-; CHECK-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movq -48(%rsp,%r12,8), %r15
 ; CHECK-NEXT:    movq -40(%rsp,%r12,8), %r12
 ; CHECK-NEXT:    movb %r8b, %cl
-; CHECK-NEXT:    movq %r12, %r14
-; CHECK-NEXT:    shrdq %cl, %r13, %r14
+; CHECK-NEXT:    movq %r12, %rbp
+; CHECK-NEXT:    shrdq %cl, %r13, %rbp
 ; CHECK-NEXT:    movb %r8b, %cl
 ; CHECK-NEXT:    shrq %cl, %rbx
 ; CHECK-NEXT:    movb %r8b, %cl
@@ -136,7 +135,8 @@ define double @main(i224 %0) #0 {
 ; CHECK-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq %rsi, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movq %rbp, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; CHECK-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
@@ -168,8 +168,8 @@ define double @main(i224 %0) #0 {
 ; CHECK-NEXT:    setne %al
 ; CHECK-NEXT:    orq %rax, %r15
 ; CHECK-NEXT:    movq %r15, %rdi
-; CHECK-NEXT:    movq %r14, %rsi
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; CHECK-NEXT:    movq %rbp, %rsi
+; CHECK-NEXT:    movq %r14, %rdx
 ; CHECK-NEXT:    movq %rbx, %rcx
 ; CHECK-NEXT:    jmp .LBB0_6
 ; CHECK-NEXT:  .LBB0_6: # %itofp-sw-epilog
@@ -181,18 +181,18 @@ define double @main(i224 %0) #0 {
 ; CHECK-NEXT:    adcq $0, %rsi
 ; CHECK-NEXT:    adcq $0, %rdx
 ; CHECK-NEXT:    adcq $0, %rcx
-; CHECK-NEXT:    movq %rsi, %rdx
-; CHECK-NEXT:    shldq $62, %rdi, %rdx
+; CHECK-NEXT:    movq %rdi, %rdx
+; CHECK-NEXT:    shrdq $2, %rsi, %rdx
 ; CHECK-NEXT:    movq %rdx, %rax
 ; CHECK-NEXT:    shrq $32, %rax
 ; CHECK-NEXT:    btq $55, %rdi
 ; CHECK-NEXT:    jae .LBB0_9
 ; CHECK-NEXT:    jmp .LBB0_7
 ; CHECK-NEXT:  .LBB0_7: # %itofp-if-then20
-; CHECK-NEXT:    shldq $61, %rdi, %rsi
-; CHECK-NEXT:    movq %rsi, %rax
+; CHECK-NEXT:    shrdq $3, %rsi, %rdi
+; CHECK-NEXT:    movq %rdi, %rax
 ; CHECK-NEXT:    shrq $32, %rax
-; CHECK-NEXT:    movq %rsi, %rdx
+; CHECK-NEXT:    movq %rdi, %rdx
 ; CHECK-NEXT:    movl %r11d, %r10d
 ; CHECK-NEXT:    jmp .LBB0_9
 ; CHECK-NEXT:  .LBB0_8: # %itofp-if-else
@@ -220,8 +220,8 @@ define double @main(i224 %0) #0 {
 ; CHECK-NEXT:    shll $20, %r10d
 ; CHECK-NEXT:    addl $1072693248, %r10d # imm = 0x3FF00000
 ; CHECK-NEXT:    andl $1048575, %eax # imm = 0xFFFFF
+; CHECK-NEXT:    orl %r10d, %r9d
 ; CHECK-NEXT:    orl %r9d, %eax
-; CHECK-NEXT:    orl %r10d, %eax
 ; CHECK-NEXT:    movl %eax, %eax
 ; CHECK-NEXT:    shlq $32, %rax
 ; CHECK-NEXT:    movabsq $4294967295, %rcx # imm = 0xFFFFFFFF

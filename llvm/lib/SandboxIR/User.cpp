@@ -82,7 +82,8 @@ bool User::classof(const Value *From) {
 #define DEF_INSTR(ID, OPC, CLASS)                                              \
   case ClassID::ID:                                                            \
     return true;
-#include "llvm/SandboxIR/Values.def"
+#define DEF_DISABLE_AUTO_UNDEF // ValuesDefFilesList.def includes multiple .def
+#include "llvm/SandboxIR/ValuesDefFilesList.def"
   default:
     return false;
   }
@@ -103,8 +104,7 @@ bool User::replaceUsesOfWith(Value *FromV, Value *ToV) {
     auto Use = getOperandUse(OpIdx);
     if (Use.get() == FromV) {
       Ctx.runSetUseCallbacks(Use, ToV);
-      if (Tracker.isTracking())
-        Tracker.emplaceIfTracking<UseSet>(Use);
+      Tracker.emplaceIfTracking<UseSet>(Use);
     }
   }
   // We are delegating RUOW to LLVM IR's RUOW.

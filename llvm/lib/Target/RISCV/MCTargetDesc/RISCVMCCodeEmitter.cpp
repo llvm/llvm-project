@@ -68,9 +68,17 @@ public:
                         SmallVectorImpl<MCFixup> &Fixups,
                         const MCSubtargetInfo &STI) const;
 
+  void expandFunctionCallLpad(const MCInst &MI, SmallVectorImpl<char> &CB,
+                              SmallVectorImpl<MCFixup> &Fixups,
+                              const MCSubtargetInfo &STI) const;
+
   void expandQCLongCondBrImm(const MCInst &MI, SmallVectorImpl<char> &CB,
                              SmallVectorImpl<MCFixup> &Fixups,
                              const MCSubtargetInfo &STI, unsigned Size) const;
+
+  void expandPseudoQCAccess(const MCInst &MI, SmallVectorImpl<char> &CB,
+                            SmallVectorImpl<MCFixup> &Fixups,
+                            const MCSubtargetInfo &STI) const;
 
   /// TableGen'erated function for getting the binary encoding for an
   /// instruction.
@@ -104,6 +112,10 @@ public:
   uint64_t getImmOpValue(const MCInst &MI, unsigned OpNo,
                          SmallVectorImpl<MCFixup> &Fixups,
                          const MCSubtargetInfo &STI) const;
+
+  unsigned getYBNDSWImmOpValue(const MCInst &MI, unsigned OpNo,
+                               SmallVectorImpl<MCFixup> &Fixups,
+                               const MCSubtargetInfo &STI) const;
 
   unsigned getVMaskReg(const MCInst &MI, unsigned OpNo,
                        SmallVectorImpl<MCFixup> &Fixups,
@@ -164,6 +176,9 @@ void RISCVMCCodeEmitter::expandFunctionCall(const MCInst &MI,
   if (MI.getOpcode() == RISCV::PseudoTAIL) {
     Func = MI.getOperand(0);
     Ra = RISCVII::getTailExpandUseRegNo(STI.getFeatureBits());
+  } else if (MI.getOpcode() == RISCV::PseudoTAILReg) {
+    Func = MI.getOperand(1);
+    Ra = MI.getOperand(0).getReg();
   } else if (MI.getOpcode() == RISCV::PseudoCALLReg) {
     Func = MI.getOperand(1);
     Ra = MI.getOperand(0).getReg();
@@ -183,6 +198,7 @@ void RISCVMCCodeEmitter::expandFunctionCall(const MCInst &MI,
   if (STI.getTargetTriple().isOSBinFormatMachO()) {
     MCOperand FuncOp = MCOperand::createExpr(CallExpr);
     if (MI.getOpcode() == RISCV::PseudoTAIL ||
+        MI.getOpcode() == RISCV::PseudoTAILReg ||
         MI.getOpcode() == RISCV::PseudoJump)
       // Emit JAL X0, Func
       TmpInst = MCInstBuilder(RISCV::JAL).addReg(RISCV::X0).addOperand(FuncOp);
@@ -199,12 +215,62 @@ void RISCVMCCodeEmitter::expandFunctionCall(const MCInst &MI,
   support::endian::write(CB, Binary, llvm::endianness::little);
 
   if (MI.getOpcode() == RISCV::PseudoTAIL ||
+      MI.getOpcode() == RISCV::PseudoTAILReg ||
       MI.getOpcode() == RISCV::PseudoJump)
     // Emit JALR X0, Ra, 0
     TmpInst = MCInstBuilder(RISCV::JALR).addReg(RISCV::X0).addReg(Ra).addImm(0);
   else
     // Emit JALR Ra, Ra, 0
     TmpInst = MCInstBuilder(RISCV::JALR).addReg(Ra).addReg(Ra).addImm(0);
+  Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
+  support::endian::write(CB, Binary, llvm::endianness::little);
+}
+
+// Expand to AUIPC+JALR+LPAD (direct) or JALR+LPAD (indirect).
+// R_RISCV_RELAX is not emitted for the call because linker relaxation could
+// convert it to c.jal/cm.jalt, which would misalign the following LPAD.
+void RISCVMCCodeEmitter::expandFunctionCallLpad(
+    const MCInst &MI, SmallVectorImpl<char> &CB,
+    SmallVectorImpl<MCFixup> &Fixups, const MCSubtargetInfo &STI) const {
+  bool IsIndirect = MI.getOpcode() == RISCV::PseudoCALLIndirectLpadAlign;
+  MCInst TmpInst;
+  uint32_t Binary;
+
+  if (!IsIndirect) {
+    const MCOperand &Func = MI.getOperand(0);
+    assert(Func.isExpr() && "Expected expression for call target");
+
+    // Use a STI without FeatureRelax so getImmOpValue does not mark the
+    // R_RISCV_CALL_PLT fixup as LinkerRelaxable (which would emit
+    // R_RISCV_RELAX).
+    MCSubtargetInfo NoRelaxSTI(STI);
+    if (STI.hasFeature(RISCV::FeatureRelax))
+      NoRelaxSTI.ToggleFeature(RISCV::FeatureRelax);
+
+    TmpInst =
+        MCInstBuilder(RISCV::AUIPC).addReg(RISCV::X1).addExpr(Func.getExpr());
+    Binary = getBinaryCodeForInstr(TmpInst, Fixups, NoRelaxSTI);
+    support::endian::write(CB, Binary, llvm::endianness::little);
+
+    TmpInst = MCInstBuilder(RISCV::JALR)
+                  .addReg(RISCV::X1)
+                  .addReg(RISCV::X1)
+                  .addImm(0);
+    Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
+    support::endian::write(CB, Binary, llvm::endianness::little);
+  } else {
+    TmpInst = MCInstBuilder(RISCV::JALR)
+                  .addReg(RISCV::X1)
+                  .addReg(MI.getOperand(0).getReg())
+                  .addImm(0);
+    Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
+    support::endian::write(CB, Binary, llvm::endianness::little);
+  }
+
+  // LPAD is encoded as AUIPC X0, label.
+  TmpInst = MCInstBuilder(RISCV::AUIPC)
+                .addReg(RISCV::X0)
+                .addImm(MI.getOperand(1).getImm());
   Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
   support::endian::write(CB, Binary, llvm::endianness::little);
 }
@@ -268,6 +334,10 @@ static unsigned getInvertedBranchOp(unsigned BrOp) {
     return RISCV::BNE;
   case RISCV::PseudoLongBNE:
     return RISCV::BEQ;
+  case RISCV::PseudoLongBEQI:
+    return RISCV::BNEI;
+  case RISCV::PseudoLongBNEI:
+    return RISCV::BEQI;
   case RISCV::PseudoLongBLT:
     return RISCV::BGE;
   case RISCV::PseudoLongBGE:
@@ -300,6 +370,10 @@ static unsigned getInvertedBranchOp(unsigned BrOp) {
     return RISCV::QC_E_BGEUI;
   case RISCV::PseudoLongQC_E_BGEUI:
     return RISCV::QC_E_BLTUI;
+  case RISCV::PseudoLongCV_BEQIMM:
+    return RISCV::CV_BNEIMM;
+  case RISCV::PseudoLongCV_BNEIMM:
+    return RISCV::CV_BEQIMM;
   }
 }
 
@@ -310,14 +384,22 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
                                           SmallVectorImpl<MCFixup> &Fixups,
                                           const MCSubtargetInfo &STI) const {
   MCRegister SrcReg1 = MI.getOperand(0).getReg();
-  MCRegister SrcReg2 = MI.getOperand(1).getReg();
-  MCOperand SrcSymbol = MI.getOperand(2);
+  const MCOperand &Src2 = MI.getOperand(1);
+  const MCOperand &SrcSymbol = MI.getOperand(2);
   unsigned Opcode = MI.getOpcode();
   bool IsEqTest =
       Opcode == RISCV::PseudoLongBNE || Opcode == RISCV::PseudoLongBEQ;
+  // With +relax, RISCVAsmBackend::relaxInstruction(MCFragment &) appends
+  // operand 3, a symbol after the JAL. Otherwise, the skip distance is a
+  // constant and the JAL must not be relaxed.
+  bool HasSkip = MI.getNumOperands() > 3;
+  auto SkipTarget = [&](int64_t Dist) {
+    return HasSkip ? MI.getOperand(3) : MCOperand::createImm(Dist);
+  };
 
   bool UseCompressedBr = false;
   if (IsEqTest && STI.hasFeature(RISCV::FeatureStdExtZca)) {
+    MCRegister SrcReg2 = Src2.getReg();
     if (RISCV::X8 <= SrcReg1.id() && SrcReg1.id() <= RISCV::X15 &&
         SrcReg2.id() == RISCV::X0) {
       UseCompressedBr = true;
@@ -332,14 +414,16 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
   if (UseCompressedBr) {
     unsigned InvOpc =
         Opcode == RISCV::PseudoLongBNE ? RISCV::C_BEQZ : RISCV::C_BNEZ;
-    MCInst TmpInst = MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(6);
+    MCInst TmpInst =
+        MCInstBuilder(InvOpc).addReg(SrcReg1).addOperand(SkipTarget(6));
     uint16_t Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
     support::endian::write<uint16_t>(CB, Binary, llvm::endianness::little);
     Offset = 2;
   } else {
     unsigned InvOpc = getInvertedBranchOp(Opcode);
     MCInst TmpInst =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addReg(SrcReg2).addImm(8);
+        MCInstBuilder(InvOpc).addReg(SrcReg1).addOperand(Src2).addOperand(
+            SkipTarget(8));
     uint32_t Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
     support::endian::write(CB, Binary, llvm::endianness::little);
     Offset = 4;
@@ -359,7 +443,7 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
 
   if (SrcSymbol.isExpr()) {
     addFixup(Fixups, Offset, SrcSymbol.getExpr(), RISCV::fixup_riscv_jal);
-    if (STI.hasFeature(RISCV::FeatureRelax))
+    if (HasSkip)
       Fixups.back().setLinkerRelaxable();
   }
 }
@@ -377,18 +461,17 @@ void RISCVMCCodeEmitter::expandQCLongCondBrImm(const MCInst &MI,
   unsigned Opcode = MI.getOpcode();
   uint32_t Offset;
   unsigned InvOpc = getInvertedBranchOp(Opcode);
-  // Emit inverted conditional branch with offset:
-  // 8 (QC.BXXX(4) + JAL(4))
-  // or
+  // Emit inverted conditional branch to operand 3 (see expandLongCondBr) if
+  // present, otherwise with offset 8 (QC.BXXX(4) + JAL(4)) or
   // 10 (QC.E.BXXX(6) + JAL(4)).
+  bool HasSkip = MI.getNumOperands() > 3;
+  MCOperand Skip = HasSkip ? MI.getOperand(3) : MCOperand::createImm(Size + 4);
+  MCInst TmpBr =
+      MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addOperand(Skip);
   if (Size == 4) {
-    MCInst TmpBr =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addImm(8);
     uint32_t BrBinary = getBinaryCodeForInstr(TmpBr, Fixups, STI);
     support::endian::write(CB, BrBinary, llvm::endianness::little);
   } else {
-    MCInst TmpBr =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addImm(10);
     uint64_t BrBinary =
         getBinaryCodeForInstr(TmpBr, Fixups, STI) & 0xffff'ffff'ffffu;
     SmallVector<char, 8> Encoding;
@@ -410,9 +493,80 @@ void RISCVMCCodeEmitter::expandQCLongCondBrImm(const MCInst &MI,
   Fixups.resize(FixupStartIndex);
   if (SrcSymbol.isExpr()) {
     addFixup(Fixups, Offset, SrcSymbol.getExpr(), RISCV::fixup_riscv_jal);
-    if (STI.hasFeature(RISCV::FeatureRelax))
+    if (HasSkip)
       Fixups.back().setLinkerRelaxable();
   }
+}
+
+void RISCVMCCodeEmitter::expandPseudoQCAccess(
+    const MCInst &MI, SmallVectorImpl<char> &CB,
+    SmallVectorImpl<MCFixup> &Fixups, const MCSubtargetInfo &STI) const {
+  unsigned AccessOpc;
+
+  switch (MI.getOpcode()) {
+#define QC_ACCESS_CASE(_Suffix)                                                \
+  case RISCV::PseudoQCAccess##_Suffix:                                         \
+    AccessOpc = RISCV::_Suffix;                                                \
+    break;
+    // clang-format off
+  QC_ACCESS_CASE(LB)
+  QC_ACCESS_CASE(LBU)
+  QC_ACCESS_CASE(LH)
+  QC_ACCESS_CASE(LHU)
+  QC_ACCESS_CASE(LW)
+  QC_ACCESS_CASE(SB)
+  QC_ACCESS_CASE(SH)
+  QC_ACCESS_CASE(SW)
+  QC_ACCESS_CASE(C_LBU)
+  QC_ACCESS_CASE(C_LH)
+  QC_ACCESS_CASE(C_LHU)
+  QC_ACCESS_CASE(C_LW)
+  QC_ACCESS_CASE(C_SB)
+  QC_ACCESS_CASE(C_SH)
+  QC_ACCESS_CASE(C_SW)
+  // clang-format on
+  default:
+    llvm_unreachable("Unhandled QC Access Opcode");
+  };
+
+  MCInst TmpAccess = MCInstBuilder(AccessOpc)
+                         .addOperand(MI.getOperand(0))
+                         .addOperand(MI.getOperand(1))
+                         .addOperand(MI.getOperand(2));
+  unsigned Size = MCII.get(AccessOpc).getSize();
+  uint16_t FixupKind;
+  switch (Size) {
+  default:
+    llvm_unreachable("Unhandled QC Access Instruction Size");
+  case 2: {
+    uint16_t AccessBinary = getBinaryCodeForInstr(TmpAccess, Fixups, STI);
+    support::endian::write(CB, AccessBinary, llvm::endianness::little);
+    FixupKind = RISCV::fixup_qc_access_16;
+    break;
+  }
+  case 4: {
+    uint32_t AccessBinary = getBinaryCodeForInstr(TmpAccess, Fixups, STI);
+    support::endian::write(CB, AccessBinary, llvm::endianness::little);
+    FixupKind = RISCV::fixup_qc_access_32;
+    break;
+  }
+  }
+  // Only emit the qc.access fixup if linker relaxation is enabled. The pass has
+  // already checked for this before using the Pseudos, but the user may have
+  // written the instructions directly in assembly.
+  if (!STI.hasFeature(RISCV::FeatureRelax))
+    return;
+
+  const MCOperand &AccessSymbol = MI.getOperand(3);
+  assert(AccessSymbol.isExpr() && "Expected expression in PseudoQCAccess");
+
+  const auto *AccessExpr = cast<MCSpecifierExpr>(AccessSymbol.getExpr());
+  assert(AccessExpr->getSpecifier() == RISCV::S_QC_ACCESS &&
+         "Expected qc.access specifier on symbol");
+
+  addFixup(Fixups, /*Offset=*/0, AccessExpr, FixupKind);
+  // The added fixup is always linker relaxable.
+  Fixups.back().setLinkerRelaxable();
 }
 
 void RISCVMCCodeEmitter::encodeInstruction(const MCInst &MI,
@@ -432,9 +586,18 @@ void RISCVMCCodeEmitter::encodeInstruction(const MCInst &MI,
   case RISCV::PseudoCALLReg:
   case RISCV::PseudoCALL:
   case RISCV::PseudoTAIL:
+  case RISCV::PseudoTAILReg:
   case RISCV::PseudoJump:
     expandFunctionCall(MI, CB, Fixups, STI);
     MCNumEmitted += 2;
+    return;
+  case RISCV::PseudoCALLLpadAlign:
+    expandFunctionCallLpad(MI, CB, Fixups, STI);
+    MCNumEmitted += 3; // AUIPC + JALR + LPAD
+    return;
+  case RISCV::PseudoCALLIndirectLpadAlign:
+    expandFunctionCallLpad(MI, CB, Fixups, STI);
+    MCNumEmitted += 2; // JALR + LPAD
     return;
   case RISCV::PseudoAddTPRel:
     expandAddTPRel(MI, CB, Fixups, STI);
@@ -442,6 +605,8 @@ void RISCVMCCodeEmitter::encodeInstruction(const MCInst &MI,
     return;
   case RISCV::PseudoLongBEQ:
   case RISCV::PseudoLongBNE:
+  case RISCV::PseudoLongBEQI:
+  case RISCV::PseudoLongBNEI:
   case RISCV::PseudoLongBLT:
   case RISCV::PseudoLongBGE:
   case RISCV::PseudoLongBLTU:
@@ -455,6 +620,8 @@ void RISCVMCCodeEmitter::encodeInstruction(const MCInst &MI,
   case RISCV::PseudoLongQC_BGEI:
   case RISCV::PseudoLongQC_BLTUI:
   case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongCV_BEQIMM:
+  case RISCV::PseudoLongCV_BNEIMM:
     expandQCLongCondBrImm(MI, CB, Fixups, STI, 4);
     MCNumEmitted += 2;
     return;
@@ -469,6 +636,24 @@ void RISCVMCCodeEmitter::encodeInstruction(const MCInst &MI,
     return;
   case RISCV::PseudoTLSDESCCall:
     expandTLSDESCCall(MI, CB, Fixups, STI);
+    MCNumEmitted += 1;
+    return;
+  case RISCV::PseudoQCAccessLB:
+  case RISCV::PseudoQCAccessLBU:
+  case RISCV::PseudoQCAccessLH:
+  case RISCV::PseudoQCAccessLHU:
+  case RISCV::PseudoQCAccessLW:
+  case RISCV::PseudoQCAccessSB:
+  case RISCV::PseudoQCAccessSH:
+  case RISCV::PseudoQCAccessSW:
+  case RISCV::PseudoQCAccessC_LBU:
+  case RISCV::PseudoQCAccessC_LH:
+  case RISCV::PseudoQCAccessC_LHU:
+  case RISCV::PseudoQCAccessC_LW:
+  case RISCV::PseudoQCAccessC_SB:
+  case RISCV::PseudoQCAccessC_SH:
+  case RISCV::PseudoQCAccessC_SW:
+    expandPseudoQCAccess(MI, CB, Fixups, STI);
     MCNumEmitted += 1;
     return;
   }
@@ -642,6 +827,12 @@ uint64_t RISCVMCCodeEmitter::getImmOpValue(const MCInst &MI, unsigned OpNo,
       // encounter it here is an error.
       llvm_unreachable(
           "ELF::R_RISCV_TPREL_ADD should not represent an instruction operand");
+    case RISCV::S_QC_ACCESS:
+      // The same logic for tprel_add applies to S_QC_ACCESS, for similar
+      // reasons, but we use a specifier becuase %qc.access() gets expanded
+      // differently depending on the underlying instruction.
+      llvm_unreachable(
+          "S_QC_ACCESS should not represent an instruction operand");
     case RISCV::S_LO:
       if (MIFrm == RISCVII::InstFormatI)
         FixupKind = RISCV::fixup_riscv_lo12_i;
@@ -749,6 +940,35 @@ uint64_t RISCVMCCodeEmitter::getImmOpValue(const MCInst &MI, unsigned OpNo,
   ++MCNumFixups;
 
   return 0;
+}
+
+unsigned
+RISCVMCCodeEmitter::getYBNDSWImmOpValue(const MCInst &MI, unsigned OpNo,
+                                        SmallVectorImpl<MCFixup> &Fixups,
+                                        const MCSubtargetInfo &STI) const {
+  unsigned Imm = getImmOpValue(MI, OpNo, Fixups, STI);
+  assert(RISCV::isValidYBNDSWImm(Imm) && "Should have been checked before");
+  // YBNDSWI decodes to the requested length result as follows:
+  // If imm[8:0] == 0, result is 4096.
+  if (Imm == 4096)
+    return 0;
+  // If imm[8] == 0 and imm[7:0] != 0, result is imm[7:0] (1, 2, ..., 255).
+  if (Imm > 0 && Imm <= 255)
+    return Imm;
+  // If imm[8] == 1 and imm[7:5] == 0, result is
+  //   `256 | (imm[3:0] << 4) | (imm[4] << 3)` (256, 264, ..., 504).
+  if (Imm >= 256 && Imm <= 504 && (Imm % 8) == 0) {
+    // Encode the multiples of 8 in this range in odd-even buckets, setting bit
+    // 4 of the immediate to 1 for odd multiples of 8.
+    unsigned MultipleOf8 = (Imm - 256) >> 3;
+    unsigned OddMultiple = MultipleOf8 & 1;
+    unsigned Bits3To0 = MultipleOf8 >> 1;
+    return 256 | (OddMultiple << 4) | Bits3To0;
+  }
+  // Otherwise, result is imm[7:0] << 4 (512, 528, ... 4080).
+  if (Imm >= 512 && Imm <= 4080 && (Imm % 16) == 0)
+    return 256 | (Imm >> 4);
+  llvm_unreachable("Invalid immediate for YBNDSWI");
 }
 
 unsigned RISCVMCCodeEmitter::getVMaskReg(const MCInst &MI, unsigned OpNo,

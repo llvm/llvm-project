@@ -22,82 +22,12 @@
 
 using namespace llvm;
 
-void MCAsmInfoCOFF::anchor() {}
-
-MCAsmInfoCOFF::MCAsmInfoCOFF() {
-  // MingW 4.5 and later support .comm with log2 alignment, but .lcomm uses byte
-  // alignment.
-  COMMDirectiveAlignmentIsInBytes = false;
-  LCOMMDirectiveAlignmentType = LCOMM::ByteAlignment;
-  HasDotTypeDotSizeDirective = false;
-  HasSingleParameterDotFile = true;
-  WeakRefDirective = "\t.weak\t";
-  AvoidWeakIfComdat = true;
-
-  // Doesn't support visibility:
-  HiddenVisibilityAttr = HiddenDeclarationVisibilityAttr = MCSA_Invalid;
-  ProtectedVisibilityAttr = MCSA_Invalid;
-
-  // Set up DWARF directives
-  SupportsDebugInformation = true;
-  NeedsDwarfSectionOffsetDirective = true;
-
-  // At least MSVC inline-asm does AShr.
-  UseLogicalShr = false;
-
-  // If this is a COFF target, assume that it supports associative comdats. It's
-  // part of the spec.
-  HasCOFFAssociativeComdats = true;
-
-  // We can generate constants in comdat sections that can be shared,
-  // but in order not to create null typed symbols, we actually need to
-  // make them global symbols as well.
-  HasCOFFComdatConstants = true;
-}
-
-bool MCAsmInfoCOFF::useCodeAlign(const MCSection &Sec) const {
-  return Sec.isText();
-}
-
-void MCAsmInfoMicrosoft::anchor() {}
-
-MCAsmInfoMicrosoft::MCAsmInfoMicrosoft() = default;
-
-void MCAsmInfoGNUCOFF::anchor() {}
-
-MCAsmInfoGNUCOFF::MCAsmInfoGNUCOFF() {
-  // If this is a GNU environment (mingw or cygwin), don't use associative
-  // comdats for jump tables, unwind information, and other data associated with
-  // a function.
-  HasCOFFAssociativeComdats = false;
-
-  // We don't create constants in comdat sections for MinGW.
-  HasCOFFComdatConstants = false;
-}
-
-bool MCSectionCOFF::shouldOmitSectionDirective(StringRef Name) const {
-  if (COMDATSymbol || isUnique())
-    return false;
-
-  // FIXME: Does .section .bss/.data/.text work everywhere??
-  if (Name == ".text" || Name == ".data" || Name == ".bss")
-    return true;
-
-  return false;
-}
-
-void MCSectionCOFF::setSelection(int Selection) const {
-  assert(Selection != 0 && "invalid COMDAT selection type");
-  this->Selection = Selection;
-  Characteristics |= COFF::IMAGE_SCN_LNK_COMDAT;
-}
-
-void MCAsmInfoCOFF::printSwitchToSection(const MCSection &Section, uint32_t,
-                                         const Triple &T,
-                                         raw_ostream &OS) const {
+static void printSwitchToSection(const MCAsmInfo &MAI, const MCSection &Section,
+                                 uint32_t, const Triple &T, raw_ostream &OS) {
   auto &Sec = static_cast<const MCSectionCOFF &>(Section);
   // standard sections don't require the '.section'
-  if (Sec.shouldOmitSectionDirective(Sec.getName())) {
+  if (!Sec.getCOMDATSymbol() && !Sec.isUnique() &&
+      MAI.isSectionDirective(Sec.getName())) {
     OS << '\t' << Sec.getName() << '\n';
     return;
   }
@@ -127,15 +57,15 @@ void MCAsmInfoCOFF::printSwitchToSection(const MCSection &Section, uint32_t,
   OS << '"';
 
   // unique should be tail of .section directive.
-  if (Sec.isUnique() && !Sec.COMDATSymbol)
-    OS << ",unique," << Sec.UniqueID;
+  if (Sec.isUnique() && !Sec.getCOMDATSymbol())
+    OS << ",unique," << Sec.getUniqueID();
 
   if (Sec.getCharacteristics() & COFF::IMAGE_SCN_LNK_COMDAT) {
-    if (Sec.COMDATSymbol)
+    if (Sec.getCOMDATSymbol())
       OS << ",";
     else
       OS << "\n\t.linkonce\t";
-    switch (Sec.Selection) {
+    switch (Sec.getSelection()) {
     case COFF::IMAGE_COMDAT_SELECT_NODUPLICATES:
       OS << "one_only";
       break;
@@ -161,14 +91,73 @@ void MCAsmInfoCOFF::printSwitchToSection(const MCSection &Section, uint32_t,
       assert(false && "unsupported COFF selection type");
       break;
     }
-    if (Sec.COMDATSymbol) {
+    if (const MCSymbol *Sym = Sec.getCOMDATSymbol()) {
       OS << ",";
-      Sec.COMDATSymbol->print(OS, this);
+      Sym->print(OS, &MAI);
     }
   }
 
-  if (Sec.isUnique() && Sec.COMDATSymbol)
-    OS << ",unique," << Sec.UniqueID;
+  if (Sec.isUnique() && Sec.getCOMDATSymbol())
+    OS << ",unique," << Sec.getUniqueID();
 
   OS << '\n';
+}
+
+MCAsmInfoCOFF::MCAsmInfoCOFF(const MCTargetOptions &Options)
+    : MCAsmInfo(Options) {
+  // MingW 4.5 and later support .comm with log2 alignment, but .lcomm uses byte
+  // alignment.
+  COMMDirectiveAlignmentIsInBytes = false;
+  LCOMMDirectiveAlignmentType = LCOMM::ByteAlignment;
+  HasDotTypeDotSizeDirective = false;
+  HasSingleParameterDotFile = true;
+  WeakRefDirective = "\t.weak\t";
+  AvoidWeakIfComdat = true;
+
+  // Doesn't support visibility:
+  HiddenVisibilityAttr = HiddenDeclarationVisibilityAttr = MCSA_Invalid;
+  ProtectedVisibilityAttr = MCSA_Invalid;
+
+  // Set up DWARF directives
+  SupportsDebugInformation = true;
+  NeedsDwarfSectionOffsetDirective = true;
+
+  // At least MSVC inline-asm does AShr.
+  UseLogicalShr = false;
+
+  // If this is a COFF target, assume that it supports associative comdats. It's
+  // part of the spec.
+  HasCOFFAssociativeComdats = true;
+
+  // We can generate constants in comdat sections that can be shared,
+  // but in order not to create null typed symbols, we actually need to
+  // make them global symbols as well.
+  HasCOFFComdatConstants = true;
+
+  PrintSwitchToSectionFn = ::printSwitchToSection;
+
+  // FIXME: Does .section .bss/.data/.text work everywhere??
+  SectionDirectives.insert(".text");
+  SectionDirectives.insert(".data");
+  SectionDirectives.insert(".bss");
+}
+
+MCAsmInfoMicrosoft::MCAsmInfoMicrosoft(const MCTargetOptions &Options)
+    : MCAsmInfoCOFF(Options) {}
+
+MCAsmInfoGNUCOFF::MCAsmInfoGNUCOFF(const MCTargetOptions &Options)
+    : MCAsmInfoCOFF(Options) {
+  // If this is a GNU environment (mingw or cygwin), don't use associative
+  // comdats for jump tables, unwind information, and other data associated with
+  // a function.
+  HasCOFFAssociativeComdats = false;
+
+  // We don't create constants in comdat sections for MinGW.
+  HasCOFFComdatConstants = false;
+}
+
+void MCSectionCOFF::setSelection(int Selection) const {
+  assert(Selection != 0 && "invalid COMDAT selection type");
+  this->Selection = Selection;
+  Characteristics |= COFF::IMAGE_SCN_LNK_COMDAT;
 }

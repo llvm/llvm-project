@@ -10,7 +10,7 @@
 #define FORTRAN_LOWER_CUDAINTRINSICCALL_H
 
 #include "flang/Optimizer/Builder/IntrinsicCall.h"
-#include "mlir/Dialect/LLVMIR/NVVMDialect.h"
+#include "mlir/Dialect/LLVMIR/NVVMAttributes.h"
 
 namespace fir {
 
@@ -61,6 +61,12 @@ struct CUDAIntrinsicLibrary : IntrinsicLibrary {
                                  llvm::ArrayRef<fir::ExtendedValue>);
   mlir::Value genCUDAGetDefaultStreamNull(mlir::Type,
                                           llvm::ArrayRef<mlir::Value>);
+  fir::ExtendedValue
+      genCUDAStreamSynchronize(mlir::Type, llvm::ArrayRef<fir::ExtendedValue>);
+  mlir::Value genCUDAStreamSynchronizeNull(mlir::Type,
+                                           llvm::ArrayRef<mlir::Value>);
+  fir::ExtendedValue genCUDAStreamDestroy(mlir::Type,
+                                          llvm::ArrayRef<fir::ExtendedValue>);
   void genFenceProxyAsync(llvm::ArrayRef<fir::ExtendedValue>);
   template <const char *fctName, int extent>
   fir::ExtendedValue genLDXXFunc(mlir::Type,
@@ -69,6 +75,7 @@ struct CUDAIntrinsicLibrary : IntrinsicLibrary {
   mlir::Value genMatchAnySync(mlir::Type, llvm::ArrayRef<mlir::Value>);
   template <typename OpTy>
   mlir::Value genNVVMTime(mlir::Type, llvm::ArrayRef<mlir::Value>);
+  mlir::Value genOnDevice(mlir::Type, llvm::ArrayRef<mlir::Value>);
   void genSyncThreads(llvm::ArrayRef<fir::ExtendedValue>);
   mlir::Value genSyncThreadsAnd(mlir::Type, llvm::ArrayRef<mlir::Value>);
   mlir::Value genSyncThreadsCount(mlir::Type, llvm::ArrayRef<mlir::Value>);
@@ -102,7 +109,8 @@ struct CUDAIntrinsicLibrary : IntrinsicLibrary {
   mlir::Value genVoteSync(mlir::Type, llvm::ArrayRef<mlir::Value>);
 };
 
-const IntrinsicHandler *findCUDAIntrinsicHandler(llvm::StringRef name);
+const IntrinsicHandler *findCUDAIntrinsicHandler(llvm::StringRef name,
+                                                 bool isBindcCall = false);
 
 } // namespace fir
 

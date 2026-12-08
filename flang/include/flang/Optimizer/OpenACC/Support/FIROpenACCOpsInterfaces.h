@@ -14,7 +14,10 @@
 #define FLANG_OPTIMIZER_OPENACC_FIROPENACC_OPS_INTERFACES_H_
 
 #include "flang/Optimizer/Dialect/FIROperationMoveOpInterface.h"
+#include "flang/Optimizer/Dialect/FIROps.h"
+#include "flang/Optimizer/Dialect/FortranVariableInterface.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/IR/SymbolTable.h"
 
 namespace fir {
 class AddrOfOp;
@@ -56,6 +59,36 @@ struct PartialEntityAccessModel<hlfir::DeclareOp>
   bool isCompleteView(mlir::Operation *op) const;
 };
 
+struct CallModel
+    : public mlir::acc::CallLikeOpInterface::ExternalModel<CallModel,
+                                                           fir::CallOp> {
+  bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                            mlir::Value address,
+                            mlir::SymbolTableCollection *symbolTable) const;
+};
+
+struct DispatchCallModel
+    : public mlir::acc::CallLikeOpInterface::ExternalModel<DispatchCallModel,
+                                                           fir::DispatchOp> {
+  bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                            mlir::Value address,
+                            mlir::SymbolTableCollection *symbolTable) const;
+};
+
+/// fir.store writes its value operand through its memory operand.
+struct StoreLikeModel
+    : public mlir::acc::StoreLikeOpInterface::ExternalModel<StoreLikeModel,
+                                                            fir::StoreOp> {
+  void
+  getStoredValues(mlir::Operation *op,
+                  llvm::SmallVectorImpl<mlir::acc::StoredValue> &stored) const {
+    auto store = mlir::cast<fir::StoreOp>(op);
+    stored.push_back(
+        {{mlir::acc::StoredSourceKind::Operand, &store.getValueMutable(), {}},
+         {mlir::acc::StoreLocation{&store.getMemrefMutable()}}});
+  }
+};
+
 struct AddressOfGlobalModel
     : public mlir::acc::AddressOfGlobalOpInterface::ExternalModel<
           AddressOfGlobalModel, fir::AddrOfOp> {
@@ -66,8 +99,12 @@ struct GlobalVariableModel
     : public mlir::acc::GlobalVariableOpInterface::ExternalModel<
           GlobalVariableModel, fir::GlobalOp> {
   bool isConstant(mlir::Operation *op) const;
+  bool hasInitializer(mlir::Operation *op) const;
   mlir::Region *getInitRegion(mlir::Operation *op) const;
-  bool isDeviceData(mlir::Operation *op) const;
+  bool isDeviceAccessible(mlir::Operation *op) const;
+  bool isInDeviceMemory(mlir::Operation *op) const;
+  bool isCompilerGenerated(mlir::Operation *op) const;
+  bool hasLocalLinkage(mlir::Operation *op) const;
 };
 
 template <typename Op>
@@ -86,7 +123,30 @@ struct IndirectGlobalAccessModel
 template <typename Op>
 struct OutlineRematerializationModel
     : public mlir::acc::OutlineRematerializationOpInterface::ExternalModel<
-          OutlineRematerializationModel<Op>, Op> {};
+          OutlineRematerializationModel<Op>, Op> {
+  bool isRematerializationCandidate(mlir::Operation *op) const { return true; }
+};
+
+template <>
+struct OutlineRematerializationModel<fir::ConvertOp>
+    : public mlir::acc::OutlineRematerializationOpInterface::ExternalModel<
+          OutlineRematerializationModel<fir::ConvertOp>, fir::ConvertOp> {
+  bool isRematerializationCandidate(mlir::Operation *op) const;
+};
+
+/// External model for OutlineIdentityOperandOpInterface.
+/// Drops the dummy_scope operand (an identity token that must not be
+/// duplicated) from a [hl]fir.declare instance that has been sunk or
+/// rematerialized into an offload region. Alias analysis falls back to a
+/// dominance-based lookup of the enclosing dummy scope when this operand is
+/// absent, so correctness is preserved without needing to keep or clone the
+/// original operand.
+template <typename Op>
+struct OutlineIdentityOperandDeclareModel
+    : public mlir::acc::OutlineIdentityOperandOpInterface::ExternalModel<
+          OutlineIdentityOperandDeclareModel<Op>, Op> {
+  void dropOutlinedIdentityOperands(mlir::Operation *op) const;
+};
 
 /// External model for OffloadRegionOpInterface.
 /// This interface marks operations whose regions are targets for offloading
@@ -119,6 +179,35 @@ struct OperationMoveModel : public fir::OperationMoveOpInterface::ExternalModel<
   // then the caller is querying whether any operation can be moved
   // out of 'op' operation.
   bool canMoveOutOf(mlir::Operation *op, mlir::Operation *candidate) const;
+};
+
+namespace detail {
+void verifyFortranObjectViewResult(mlir::Operation *op,
+                                   mlir::OpResult resultView);
+}
+
+/// External model for acc ops whose result is a zero-offset view of an operand.
+template <typename Op>
+struct AccFortranObjectViewModel
+    : public fir::FortranObjectViewOpInterface::ExternalModel<
+          AccFortranObjectViewModel<Op>, Op> {
+  mlir::Value getViewSource(mlir::Operation *op,
+                            mlir::OpResult resultView) const;
+  std::optional<std::int64_t> getViewOffset(mlir::Operation *op,
+                                            mlir::OpResult resultView) const {
+    detail::verifyFortranObjectViewResult(op, resultView);
+    return 0;
+  }
+};
+
+/// External model for acc.reduction_combine, which stores into the variable
+/// at its destination a value computed from the variables at its source and
+/// destination.
+struct ReductionCombineStoreModel
+    : public fir::FortranObjectStoreOpInterface::ExternalModel<
+          ReductionCombineStoreModel, mlir::acc::ReductionCombineOp> {
+  void getStoredValues(mlir::Operation *op,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) const;
 };
 
 } // namespace fir::acc

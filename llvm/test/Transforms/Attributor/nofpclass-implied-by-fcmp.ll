@@ -642,11 +642,11 @@ define float @fcmp_fabs_one_1_neg2_else_arg(float noundef %arg) {
 define float @clamp_olt_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(ninf nzero nsub nnorm) float @clamp_olt_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OLT_LARGEST_DENORMAL:%.*]] = fcmp olt float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_OLT_LARGEST_DENORMAL:%.*]] = fcmp olt float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OLT_LARGEST_DENORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.olt.largest.denormal = fcmp olt float %arg, 0x380FFFFFC0000000
+  %is.olt.largest.denormal = fcmp olt float %arg, f0x007FFFFF
   %select = select i1 %is.olt.largest.denormal, float 0.0, float %arg
   ret float %select
 }
@@ -654,11 +654,11 @@ define float @clamp_olt_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_ole_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(ninf nzero nsub nnorm) float @clamp_ole_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OLE_LARGEST_DENORMAL:%.*]] = fcmp ole float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_OLE_LARGEST_DENORMAL:%.*]] = fcmp ole float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OLE_LARGEST_DENORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ole.largest.denormal = fcmp ole float %arg, 0x380FFFFFC0000000
+  %is.ole.largest.denormal = fcmp ole float %arg, f0x007FFFFF
   %select = select i1 %is.ole.largest.denormal, float 0.0, float %arg
   ret float %select
 }
@@ -666,11 +666,11 @@ define float @clamp_ole_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_ult_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan ninf nzero nsub nnorm) float @clamp_ult_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_ULT_LARGEST_DENORMAL:%.*]] = fcmp ult float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_ULT_LARGEST_DENORMAL:%.*]] = fcmp ult float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_ULT_LARGEST_DENORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ult.largest.denormal = fcmp ult float %arg, 0x380FFFFFC0000000
+  %is.ult.largest.denormal = fcmp ult float %arg, f0x007FFFFF
   %select = select i1 %is.ult.largest.denormal, float 0.0, float %arg
   ret float %select
 }
@@ -678,11 +678,11 @@ define float @clamp_ult_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_ule_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan ninf nzero nsub nnorm) float @clamp_ule_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_ULE_LARGEST_DENORMAL:%.*]] = fcmp ule float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_ULE_LARGEST_DENORMAL:%.*]] = fcmp ule float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_ULE_LARGEST_DENORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ule.largest.denormal = fcmp ule float %arg, 0x380FFFFFC0000000
+  %is.ule.largest.denormal = fcmp ule float %arg, f0x007FFFFF
   %select = select i1 %is.ule.largest.denormal, float 0.0, float %arg
   ret float %select
 }
@@ -690,11 +690,11 @@ define float @clamp_ule_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_ogt_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan ninf nzero nsub nnorm) float @clamp_ogt_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OGT_LARGEST_DENORMAL:%.*]] = fcmp ogt float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_OGT_LARGEST_DENORMAL:%.*]] = fcmp ogt float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_LARGEST_DENORMAL]], float [[ARG]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ogt.largest.denormal = fcmp ogt float %arg, 0x380FFFFFC0000000
+  %is.ogt.largest.denormal = fcmp ogt float %arg, f0x007FFFFF
   %select = select i1 %is.ogt.largest.denormal, float %arg, float 0.0
   ret float %select
 }
@@ -702,11 +702,11 @@ define float @clamp_ogt_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_oge_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan ninf nzero nsub nnorm) float @clamp_oge_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OGE_LARGEST_DENORMAL:%.*]] = fcmp oge float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_OGE_LARGEST_DENORMAL:%.*]] = fcmp oge float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_LARGEST_DENORMAL]], float [[ARG]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.oge.largest.denormal = fcmp oge float %arg, 0x380FFFFFC0000000
+  %is.oge.largest.denormal = fcmp oge float %arg, f0x007FFFFF
   %select = select i1 %is.oge.largest.denormal, float %arg, float 0.0
   ret float %select
 }
@@ -714,11 +714,11 @@ define float @clamp_oge_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_ugt_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(ninf nzero nsub nnorm) float @clamp_ugt_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_UGT_LARGEST_DENORMAL:%.*]] = fcmp ugt float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_UGT_LARGEST_DENORMAL:%.*]] = fcmp ugt float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_DENORMAL]], float [[ARG]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ugt.largest.denormal = fcmp ugt float %arg, 0x380FFFFFC0000000
+  %is.ugt.largest.denormal = fcmp ugt float %arg, f0x007FFFFF
   %select = select i1 %is.ugt.largest.denormal, float %arg, float 0.0
   ret float %select
 }
@@ -726,11 +726,11 @@ define float @clamp_ugt_largest_denormal_0.0(float noundef %arg) {
 define float @clamp_uge_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(ninf nzero nsub nnorm) float @clamp_uge_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_UGE_LARGEST_DENORMAL:%.*]] = fcmp uge float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_UGE_LARGEST_DENORMAL:%.*]] = fcmp uge float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGE_LARGEST_DENORMAL]], float [[ARG]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.uge.largest.denormal = fcmp uge float %arg, 0x380FFFFFC0000000
+  %is.uge.largest.denormal = fcmp uge float %arg, f0x007FFFFF
   %select = select i1 %is.uge.largest.denormal, float %arg, float 0.0
   ret float %select
 }
@@ -738,11 +738,11 @@ define float @clamp_uge_largest_denormal_0.0(float noundef %arg) {
 define float @fcmp_oeq_largest_denormal_arg_else_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan inf nzero nsub norm) float @fcmp_oeq_largest_denormal_arg_else_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OEQ_LARGEST_DENORMAL:%.*]] = fcmp oeq float [[ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_OEQ_LARGEST_DENORMAL:%.*]] = fcmp oeq float [[ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OEQ_LARGEST_DENORMAL]], float [[ARG]], float 0.000000e+00
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.oeq.largest.denormal = fcmp oeq float %arg, 0x380FFFFFC0000000
+  %is.oeq.largest.denormal = fcmp oeq float %arg, f0x007FFFFF
   %select = select i1 %is.oeq.largest.denormal, float %arg, float 0.0
   ret float %select
 }
@@ -751,12 +751,12 @@ define float @clamp_fabs_olt_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nzero) float @clamp_fabs_olt_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_FABS_OLT_LARGEST_DENORMAL:%.*]] = fcmp olt float [[FABS_ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_FABS_OLT_LARGEST_DENORMAL:%.*]] = fcmp olt float [[FABS_ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_FABS_OLT_LARGEST_DENORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.fabs.olt.largest.denormal = fcmp olt float %fabs.arg, 0x380FFFFFC0000000
+  %is.fabs.olt.largest.denormal = fcmp olt float %fabs.arg, f0x007FFFFF
   %select = select i1 %is.fabs.olt.largest.denormal, float 0.0, float %arg
   ret float %select
 }
@@ -765,12 +765,12 @@ define float @clamp_fabs_ole_largest_denormal_0.0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nzero) float @clamp_fabs_ole_largest_denormal_0.0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_FABS_OLE_LARGEST_DENORMAL:%.*]] = fcmp ole float [[FABS_ARG]], 0x380FFFFFC0000000
+; CHECK-NEXT:    [[IS_FABS_OLE_LARGEST_DENORMAL:%.*]] = fcmp ole float [[FABS_ARG]], f0x007FFFFF
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_FABS_OLE_LARGEST_DENORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.fabs.ole.largest.denormal = fcmp ole float %fabs.arg, 0x380FFFFFC0000000
+  %is.fabs.ole.largest.denormal = fcmp ole float %fabs.arg, f0x007FFFFF
   %select = select i1 %is.fabs.ole.largest.denormal, float 0.0, float %arg
   ret float %select
 }
@@ -923,12 +923,12 @@ define float @clamp_fabs_value_ule_1_to_1_copysign(float noundef %arg) {
 define float @clamp_is_ogt_largest_normal_to_largest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(pinf) float @clamp_is_ogt_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OGT_LARGEST_NORMAL:%.*]] = fcmp ogt float [[ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_OGT_LARGEST_NORMAL:%.*]] = fcmp ogt float [[ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ogt.largest.normal = fcmp ogt float %arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.ogt.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.ogt.largest.normal = fcmp ogt float %arg, f0x7F7FFFFF
+  %select = select i1 %is.ogt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -936,12 +936,12 @@ define float @clamp_is_ogt_largest_normal_to_largest_normal(float noundef %arg) 
 define float @clamp_is_oge_largest_normal_to_largest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(pinf) float @clamp_is_oge_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_OGE_LARGEST_NORMAL:%.*]] = fcmp oge float [[ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_OGE_LARGEST_NORMAL:%.*]] = fcmp oge float [[ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.oge.largest.normal = fcmp oge float %arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.oge.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.oge.largest.normal = fcmp oge float %arg, f0x7F7FFFFF
+  %select = select i1 %is.oge.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -949,12 +949,12 @@ define float @clamp_is_oge_largest_normal_to_largest_normal(float noundef %arg) 
 define float @clamp_is_ugt_largest_normal_to_largest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan pinf) float @clamp_is_ugt_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_UGT_LARGEST_NORMAL:%.*]] = fcmp ugt float [[ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_UGT_LARGEST_NORMAL:%.*]] = fcmp ugt float [[ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ugt.largest.normal = fcmp ugt float %arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.ugt.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.ugt.largest.normal = fcmp ugt float %arg, f0x7F7FFFFF
+  %select = select i1 %is.ugt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -962,12 +962,12 @@ define float @clamp_is_ugt_largest_normal_to_largest_normal(float noundef %arg) 
 define float @clamp_is_uge_largest_normal_to_largest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan pinf) float @clamp_is_uge_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[IS_UGE_LARGEST_NORMAL:%.*]] = fcmp uge float [[ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGE_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_UGE_LARGEST_NORMAL:%.*]] = fcmp uge float [[ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGE_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.uge.largest.normal = fcmp uge float %arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.uge.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.uge.largest.normal = fcmp uge float %arg, f0x7F7FFFFF
+  %select = select i1 %is.uge.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -976,13 +976,13 @@ define float @clamp_fabs_is_ogt_largest_normal_to_largest_normal(float noundef %
 ; CHECK-LABEL: define noundef nofpclass(inf) float @clamp_fabs_is_ogt_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OGT_LARGEST_NORMAL:%.*]] = fcmp ogt float [[FABS_ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_OGT_LARGEST_NORMAL:%.*]] = fcmp ogt float [[FABS_ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ogt.largest.normal = fcmp ogt float %fabs.arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.ogt.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.ogt.largest.normal = fcmp ogt float %fabs.arg, f0x7F7FFFFF
+  %select = select i1 %is.ogt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -991,13 +991,13 @@ define float @clamp_fabs_is_oge_largest_normal_to_largest_normal(float noundef %
 ; CHECK-LABEL: define noundef nofpclass(inf) float @clamp_fabs_is_oge_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OGE_LARGEST_NORMAL:%.*]] = fcmp oge float [[FABS_ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_OGE_LARGEST_NORMAL:%.*]] = fcmp oge float [[FABS_ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.oge.largest.normal = fcmp oge float %fabs.arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.oge.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.oge.largest.normal = fcmp oge float %fabs.arg, f0x7F7FFFFF
+  %select = select i1 %is.oge.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -1006,13 +1006,13 @@ define float @clamp_fabs_is_ugt_largest_normal_to_largest_normal(float noundef %
 ; CHECK-LABEL: define noundef nofpclass(nan inf) float @clamp_fabs_is_ugt_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UGT_LARGEST_NORMAL:%.*]] = fcmp ugt float [[FABS_ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_UGT_LARGEST_NORMAL:%.*]] = fcmp ugt float [[FABS_ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ugt.largest.normal = fcmp ugt float %fabs.arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.ugt.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.ugt.largest.normal = fcmp ugt float %fabs.arg, f0x7F7FFFFF
+  %select = select i1 %is.ugt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -1021,13 +1021,13 @@ define float @clamp_fabs_is_uge_largest_normal_to_largest_normal(float noundef %
 ; CHECK-LABEL: define noundef nofpclass(nan inf) float @clamp_fabs_is_uge_largest_normal_to_largest_normal(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UGT_LARGEST_NORMAL:%.*]] = fcmp uge float [[FABS_ARG]], 0x47EFFFFFE0000000
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float 0x47EFFFFFE0000000, float [[ARG]]
+; CHECK-NEXT:    [[IS_UGT_LARGEST_NORMAL:%.*]] = fcmp uge float [[FABS_ARG]], f0x7F7FFFFF
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ugt.largest.normal = fcmp uge float %fabs.arg, 0x47EFFFFFE0000000
-  %select = select i1 %is.ugt.largest.normal, float 0x47EFFFFFE0000000, float %arg
+  %is.ugt.largest.normal = fcmp uge float %fabs.arg, f0x7F7FFFFF
+  %select = select i1 %is.ugt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
 
@@ -1040,13 +1040,13 @@ define float @clamp_fabs_ogt_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(inf) float @clamp_fabs_ogt_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OGT_SMALLEST_NORMAL:%.*]] = fcmp ogt float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OGT_SMALLEST_NORMAL:%.*]] = fcmp ogt float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
 
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ogt.smallest.normal = fcmp ogt float %fabs.arg, 0x3810000000000000
+  %is.ogt.smallest.normal = fcmp ogt float %fabs.arg, f0x00800000
   %select = select i1 %is.ogt.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1056,12 +1056,12 @@ define float @clamp_fabs_oge_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(inf norm) float @clamp_fabs_oge_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OGE_SMALLEST_NORMAL:%.*]] = fcmp oge float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OGE_SMALLEST_NORMAL:%.*]] = fcmp oge float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.oge.smallest.normal = fcmp oge float %fabs.arg, 0x3810000000000000
+  %is.oge.smallest.normal = fcmp oge float %fabs.arg, f0x00800000
   %select = select i1 %is.oge.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1071,12 +1071,12 @@ define float @clamp_fabs_olt_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nzero sub) float @clamp_fabs_olt_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OLT_SMALLEST_NORMAL:%.*]] = fcmp olt float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OLT_SMALLEST_NORMAL:%.*]] = fcmp olt float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OLT_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.olt.smallest.normal = fcmp olt float %fabs.arg, 0x3810000000000000
+  %is.olt.smallest.normal = fcmp olt float %fabs.arg, f0x00800000
   %select = select i1 %is.olt.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1086,12 +1086,12 @@ define float @clamp_fabs_ole_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nzero sub) float @clamp_fabs_ole_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OLE_SMALLEST_NORMAL:%.*]] = fcmp ole float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OLE_SMALLEST_NORMAL:%.*]] = fcmp ole float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OLE_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ole.smallest.normal = fcmp ole float %fabs.arg, 0x3810000000000000
+  %is.ole.smallest.normal = fcmp ole float %fabs.arg, f0x00800000
   %select = select i1 %is.ole.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1100,12 +1100,12 @@ define float @clamp_fabs_is_is_olt_smallest_normal_to_0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nzero sub) float @clamp_fabs_is_is_olt_smallest_normal_to_0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OLT_SMALLEST_NORMAL:%.*]] = fcmp olt float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OLT_SMALLEST_NORMAL:%.*]] = fcmp olt float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OLT_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.olt.smallest.normal = fcmp olt float %fabs.arg, 0x3810000000000000
+  %is.olt.smallest.normal = fcmp olt float %fabs.arg, f0x00800000
   %select = select i1 %is.olt.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1114,12 +1114,12 @@ define float @clamp_fabs_is_is_ole_smallest_normal_to_0(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nzero sub) float @clamp_fabs_is_is_ole_smallest_normal_to_0(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OLE_SMALLEST_NORMAL:%.*]] = fcmp ole float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OLE_SMALLEST_NORMAL:%.*]] = fcmp ole float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OLE_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ole.smallest.normal = fcmp ole float %fabs.arg, 0x3810000000000000
+  %is.ole.smallest.normal = fcmp ole float %fabs.arg, f0x00800000
   %select = select i1 %is.ole.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1128,12 +1128,12 @@ define float @clamp_fabs_oeq_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @clamp_fabs_oeq_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OEQ_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float noundef %arg)
-  %is.oeq.smallest.normal = fcmp oeq float %fabs.arg, 0x3810000000000000
+  %is.oeq.smallest.normal = fcmp oeq float %fabs.arg, f0x00800000
   %select = select i1 %is.oeq.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1142,12 +1142,12 @@ define float @clamp_fabs_one_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(inf nzero sub) float @clamp_fabs_one_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_ONE_SMALLEST_NORMAL:%.*]] = fcmp one float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_ONE_SMALLEST_NORMAL:%.*]] = fcmp one float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_ONE_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.one.smallest.normal = fcmp one float %fabs.arg, 0x3810000000000000
+  %is.one.smallest.normal = fcmp one float %fabs.arg, f0x00800000
   %select = select i1 %is.one.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1156,12 +1156,12 @@ define float @clamp_fabs_ueq_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan) float @clamp_fabs_ueq_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UEQ_SMALLEST_NORMAL:%.*]] = fcmp ueq float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UEQ_SMALLEST_NORMAL:%.*]] = fcmp ueq float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UEQ_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ueq.smallest.normal = fcmp ueq float %fabs.arg, 0x3810000000000000
+  %is.ueq.smallest.normal = fcmp ueq float %fabs.arg, f0x00800000
   %select = select i1 %is.ueq.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -1170,12 +1170,12 @@ define float @clamp_fabs_une_smallest_normal_to_zero(float noundef %arg) {
 ; CHECK-LABEL: define noundef nofpclass(nan inf nzero sub) float @clamp_fabs_une_smallest_normal_to_zero(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UNE_SMALLEST_NORMAL:%.*]] = fcmp une float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UNE_SMALLEST_NORMAL:%.*]] = fcmp une float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UNE_SMALLEST_NORMAL]], float 0.000000e+00, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.une.smallest.normal = fcmp une float %fabs.arg, 0x3810000000000000
+  %is.une.smallest.normal = fcmp une float %fabs.arg, f0x00800000
   %select = select i1 %is.une.smallest.normal, float 0.0, float %arg
   ret float %select
 }
@@ -2258,11 +2258,11 @@ define float @ret_assumed_uge_known_negative(float %arg, float %unknown) {
 define float @assume_oeq_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_oeq_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_OEQ_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.oeq.smallest.normal = fcmp oeq float %arg, 0x3810000000000000
+  %is.oeq.smallest.normal = fcmp oeq float %arg, f0x00800000
   call void @llvm.assume(i1 %is.oeq.smallest.normal)
   ret float %arg
 }
@@ -2270,11 +2270,11 @@ define float @assume_oeq_smallest_normal(float noundef %arg) {
 define float @assume_one_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_one_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_ONE_SMALLEST_NORMAL:%.*]] = fcmp one float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_ONE_SMALLEST_NORMAL:%.*]] = fcmp one float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_ONE_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.one.smallest.normal = fcmp one float %arg, 0x3810000000000000
+  %is.one.smallest.normal = fcmp one float %arg, f0x00800000
   call void @llvm.assume(i1 %is.one.smallest.normal)
   ret float %arg
 }
@@ -2282,11 +2282,11 @@ define float @assume_one_smallest_normal(float noundef %arg) {
 define float @assume_ueq_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_ueq_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_UEQ_SMALLEST_NORMAL:%.*]] = fcmp ueq float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UEQ_SMALLEST_NORMAL:%.*]] = fcmp ueq float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_UEQ_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.ueq.smallest.normal = fcmp ueq float %arg, 0x3810000000000000
+  %is.ueq.smallest.normal = fcmp ueq float %arg, f0x00800000
   call void @llvm.assume(i1 %is.ueq.smallest.normal)
   ret float %arg
 }
@@ -2294,11 +2294,11 @@ define float @assume_ueq_smallest_normal(float noundef %arg) {
 define float @assume_une_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_une_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_UNE_SMALLEST_NORMAL:%.*]] = fcmp une float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UNE_SMALLEST_NORMAL:%.*]] = fcmp une float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_UNE_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.une.smallest.normal = fcmp une float %arg, 0x3810000000000000
+  %is.une.smallest.normal = fcmp une float %arg, f0x00800000
   call void @llvm.assume(i1 %is.une.smallest.normal)
   ret float %arg
 }
@@ -2306,11 +2306,11 @@ define float @assume_une_smallest_normal(float noundef %arg) {
 define float @assume_ord_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_ord_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_ORD_SMALLEST_NORMAL:%.*]] = fcmp ord float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_ORD_SMALLEST_NORMAL:%.*]] = fcmp ord float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_ORD_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.ord.smallest.normal = fcmp ord float %arg, 0x3810000000000000
+  %is.ord.smallest.normal = fcmp ord float %arg, f0x00800000
   call void @llvm.assume(i1 %is.ord.smallest.normal)
   ret float %arg
 }
@@ -2318,11 +2318,11 @@ define float @assume_ord_smallest_normal(float noundef %arg) {
 define float @assume_uno_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_uno_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_UNO_SMALLEST_NORMAL:%.*]] = fcmp uno float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UNO_SMALLEST_NORMAL:%.*]] = fcmp uno float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_UNO_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.uno.smallest.normal = fcmp uno float %arg, 0x3810000000000000
+  %is.uno.smallest.normal = fcmp uno float %arg, f0x00800000
   call void @llvm.assume(i1 %is.uno.smallest.normal)
   ret float %arg
 }
@@ -2331,12 +2331,12 @@ define float @assume_fabs_oeq_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_oeq_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_OEQ_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.oeq.smallest.normal = fcmp oeq float %fabs.arg, 0x3810000000000000
+  %is.oeq.smallest.normal = fcmp oeq float %fabs.arg, f0x00800000
   call void @llvm.assume(i1 %is.oeq.smallest.normal)
   ret float %arg
 }
@@ -2345,12 +2345,12 @@ define float @assume_fabs_one_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_one_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_ONE_SMALLEST_NORMAL:%.*]] = fcmp one float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_ONE_SMALLEST_NORMAL:%.*]] = fcmp one float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_ONE_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.one.smallest.normal = fcmp one float %fabs.arg, 0x3810000000000000
+  %is.one.smallest.normal = fcmp one float %fabs.arg, f0x00800000
   call void @llvm.assume(i1 %is.one.smallest.normal)
   ret float %arg
 }
@@ -2359,12 +2359,12 @@ define float @assume_fabs_ueq_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_ueq_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UEQ_SMALLEST_NORMAL:%.*]] = fcmp ueq float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UEQ_SMALLEST_NORMAL:%.*]] = fcmp ueq float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_UEQ_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ueq.smallest.normal = fcmp ueq float %fabs.arg, 0x3810000000000000
+  %is.ueq.smallest.normal = fcmp ueq float %fabs.arg, f0x00800000
   call void @llvm.assume(i1 %is.ueq.smallest.normal)
   ret float %arg
 }
@@ -2373,12 +2373,12 @@ define float @assume_fabs_une_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_une_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UNE_SMALLEST_NORMAL:%.*]] = fcmp une float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UNE_SMALLEST_NORMAL:%.*]] = fcmp une float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_UNE_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.une.smallest.normal = fcmp une float %fabs.arg, 0x3810000000000000
+  %is.une.smallest.normal = fcmp une float %fabs.arg, f0x00800000
   call void @llvm.assume(i1 %is.une.smallest.normal)
   ret float %arg
 }
@@ -2387,12 +2387,12 @@ define float @assume_fabs_ord_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_ord_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_ORD_SMALLEST_NORMAL:%.*]] = fcmp ord float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_ORD_SMALLEST_NORMAL:%.*]] = fcmp ord float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_ORD_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ord.smallest.normal = fcmp ord float %fabs.arg, 0x3810000000000000
+  %is.ord.smallest.normal = fcmp ord float %fabs.arg, f0x00800000
   call void @llvm.assume(i1 %is.ord.smallest.normal)
   ret float %arg
 }
@@ -2401,12 +2401,12 @@ define float @assume_fabs_uno_smallest_normal(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_uno_smallest_normal(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS_ARG:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[IS_UNO_SMALLEST_NORMAL:%.*]] = fcmp uno float [[FABS_ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_UNO_SMALLEST_NORMAL:%.*]] = fcmp uno float [[FABS_ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_UNO_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.uno.smallest.normal = fcmp uno float %fabs.arg, 0x3810000000000000
+  %is.uno.smallest.normal = fcmp uno float %fabs.arg, f0x00800000
   call void @llvm.assume(i1 %is.uno.smallest.normal)
   ret float %arg
 }
@@ -2414,11 +2414,11 @@ define float @assume_fabs_uno_smallest_normal(float noundef %arg) {
 define float @assume_oeq_smallest_normal_known_pos(float nofpclass(ninf nsub nnorm nzero) %arg) {
 ; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @assume_oeq_smallest_normal_known_pos(
 ; CHECK-SAME: float returned nofpclass(ninf nzero nsub nnorm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[ARG]], 0x3810000000000000
+; CHECK-NEXT:    [[IS_OEQ_SMALLEST_NORMAL:%.*]] = fcmp oeq float [[ARG]], f0x00800000
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[IS_OEQ_SMALLEST_NORMAL]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %is.oeq.smallest.normal = fcmp oeq float %arg, 0x3810000000000000
+  %is.oeq.smallest.normal = fcmp oeq float %arg, f0x00800000
   call void @llvm.assume(i1 %is.oeq.smallest.normal)
   ret float %arg
 }
@@ -2430,11 +2430,11 @@ define float @assume_oeq_smallest_normal_known_pos(float nofpclass(ninf nsub nno
 define float @assume_ole_pinf(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_ole_pinf(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ole float [[ARG]], 0x7FF0000000000000
+; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ole float [[ARG]], +inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[FCMP]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp ole float %arg, 0x7FF0000000000000
+  %fcmp = fcmp ole float %arg, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2442,11 +2442,11 @@ define float @assume_ole_pinf(float noundef %arg) {
 define float @assume_ole_ninf(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_ole_ninf(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ole float [[ARG]], 0xFFF0000000000000
+; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ole float [[ARG]], -inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[FCMP]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp ole float %arg, 0xFFF0000000000000
+  %fcmp = fcmp ole float %arg, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2454,11 +2454,11 @@ define float @assume_ole_ninf(float noundef %arg) {
 define float @assume_ugt_pinf(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_ugt_pinf(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ugt float [[ARG]], 0x7FF0000000000000
+; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ugt float [[ARG]], +inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[FCMP]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp ugt float %arg, 0x7FF0000000000000
+  %fcmp = fcmp ugt float %arg, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2466,11 +2466,11 @@ define float @assume_ugt_pinf(float noundef %arg) {
 define float @assume_ugt_ninf(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_ugt_ninf(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ugt float [[ARG]], 0xFFF0000000000000
+; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ugt float [[ARG]], -inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[FCMP]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp ugt float %arg, 0xFFF0000000000000
+  %fcmp = fcmp ugt float %arg, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2479,12 +2479,12 @@ define float @assume_fabs_ole_pinf(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_ole_pinf(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ole float [[FABS]], 0x7FF0000000000000
+; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ole float [[FABS]], +inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[FCMP]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp ole float %fabs, 0x7FF0000000000000
+  %fcmp = fcmp ole float %fabs, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2496,7 +2496,7 @@ define float @assume_fabs_ole_ninf(float noundef %arg) {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp ole float %fabs, 0xFFF0000000000000
+  %fcmp = fcmp ole float %fabs, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2505,12 +2505,12 @@ define float @assume_fabs_ugt_pinf(float noundef %arg) {
 ; CHECK-LABEL: define noundef float @assume_fabs_ugt_pinf(
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float noundef [[ARG]]) #[[ATTR4]]
-; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ugt float [[FABS]], 0x7FF0000000000000
+; CHECK-NEXT:    [[FCMP:%.*]] = fcmp ugt float [[FABS]], +inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef [[FCMP]]) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp ugt float %fabs, 0x7FF0000000000000
+  %fcmp = fcmp ugt float %fabs, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2522,7 +2522,7 @@ define float @assume_fabs_ugt_ninf(float noundef %arg) {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp ugt float %fabs, 0xFFF0000000000000
+  %fcmp = fcmp ugt float %fabs, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2538,7 +2538,7 @@ define float @assume_fabs_false_pinf(float noundef %arg) {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp false float %fabs, 0x7FF0000000000000
+  %fcmp = fcmp false float %fabs, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2550,7 +2550,7 @@ define float @assume_fabs_false_ninf(float noundef %arg) {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp false float %fabs, 0xFFF0000000000000
+  %fcmp = fcmp false float %fabs, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2561,7 +2561,7 @@ define float @assume_false_pinf(float noundef %arg) {
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef false) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0x7FF0000000000000
+  %fcmp = fcmp false float %arg, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2572,7 +2572,7 @@ define float @assume_false_ninf(float noundef %arg) {
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef false) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0xFFF0000000000000
+  %fcmp = fcmp false float %arg, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2582,7 +2582,7 @@ define float @clamp_false_pinf_0.0(float noundef %arg) {
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0x7FF0000000000000
+  %fcmp = fcmp false float %arg, +inf
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2592,7 +2592,7 @@ define float @clamp_false_ninf_0.0(float noundef %arg) {
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0xFFF0000000000000
+  %fcmp = fcmp false float %arg, -inf
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2602,7 +2602,7 @@ define float @clamp_false_smallest_normal_0.0(float noundef %arg) {
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0x3810000000000000
+  %fcmp = fcmp false float %arg, f0x00800000
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2635,7 +2635,7 @@ define float @assume_false_smallest_normal(float noundef %arg) {
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef false) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0x3810000000000000
+  %fcmp = fcmp false float %arg, f0x00800000
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2645,7 +2645,7 @@ define float @clamp_false_nan(float noundef %arg) {
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp false float %arg, 0x7FF8000000000000
+  %fcmp = fcmp false float %arg, +qnan
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2681,7 +2681,7 @@ define float @assume_fabs_true_pinf(float noundef %arg) {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp true float %fabs, 0x7FF0000000000000
+  %fcmp = fcmp true float %fabs, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2693,7 +2693,7 @@ define float @assume_fabs_true_ninf(float noundef %arg) {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %fcmp = fcmp true float %fabs, 0xFFF0000000000000
+  %fcmp = fcmp true float %fabs, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2704,7 +2704,7 @@ define float @assume_true_pinf(float noundef %arg) {
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef true) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp true float %arg, 0x7FF0000000000000
+  %fcmp = fcmp true float %arg, +inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2715,7 +2715,7 @@ define float @assume_true_ninf(float noundef %arg) {
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef true) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp true float %arg, 0xFFF0000000000000
+  %fcmp = fcmp true float %arg, -inf
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2748,7 +2748,7 @@ define float @assume_true_smallest_normal(float noundef %arg) {
 ; CHECK-NEXT:    call void @llvm.assume(i1 noundef true) #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp true float %arg, 0x3810000000000000
+  %fcmp = fcmp true float %arg, f0x00800000
   call void @llvm.assume(i1 %fcmp)
   ret float %arg
 }
@@ -2758,7 +2758,7 @@ define float @clamp_true_pinf_0.0(float noundef %arg) {
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %fcmp = fcmp true float %arg, 0x7FF0000000000000
+  %fcmp = fcmp true float %arg, +inf
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2768,7 +2768,7 @@ define float @clamp_true_ninf_0.0(float noundef %arg) {
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %fcmp = fcmp true float %arg, 0xFFF0000000000000
+  %fcmp = fcmp true float %arg, -inf
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2778,7 +2778,7 @@ define float @clamp_true_smallest_normal_0.0(float noundef %arg) {
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %fcmp = fcmp true float %arg, 0x3810000000000000
+  %fcmp = fcmp true float %arg, f0x00800000
   %select = select i1 %fcmp, float 0.0, float %arg
   ret float %select
 }
@@ -2788,7 +2788,7 @@ define float @clamp_true_nan(float noundef %arg) {
 ; CHECK-SAME: float noundef returned [[ARG:%.*]]) #[[ATTR2]] {
 ; CHECK-NEXT:    ret float [[ARG]]
 ;
-  %fcmp = fcmp true float %arg, 0x7FF8000000000000
+  %fcmp = fcmp true float %arg, +qnan
   %select = select i1 %fcmp, float %arg, float 0.0
   ret float %select
 }

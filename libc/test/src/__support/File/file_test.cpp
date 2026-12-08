@@ -1,24 +1,34 @@
-//===-- Unittests for platform independent file class ---------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for platform independent file class.
+///
+//===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/types/size_t.h"
+#include "hdr/wchar_macros.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/File/file.h"
+#include "src/__support/File/file_mode.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
+#include "src/__support/macros/config.h"
 #include "test/UnitTest/MemoryMatcher.h"
 #include "test/UnitTest/Test.h"
 
-using ModeFlags = LIBC_NAMESPACE::File::ModeFlags;
 using MemoryView = LIBC_NAMESPACE::testing::MemoryView;
 using LIBC_NAMESPACE::ErrorOr;
 using LIBC_NAMESPACE::File;
 using LIBC_NAMESPACE::FileIOResult;
+using LIBC_NAMESPACE::FileMode;
 
 class StringFile : public File {
   static constexpr size_t SIZE = 512;
@@ -39,13 +49,12 @@ class StringFile : public File {
 
 public:
   explicit StringFile(char *buffer, size_t buflen, int bufmode, bool owned,
-                      ModeFlags modeflags)
+                      FileMode mode)
       : LIBC_NAMESPACE::File(&str_write, &str_read, &str_seek, &str_close,
                              reinterpret_cast<uint8_t *>(buffer), buflen,
-                             bufmode, owned, modeflags),
+                             bufmode, owned, mode),
         pos(0), eof_marker(0), write_append(false) {
-    if (modeflags &
-        static_cast<ModeFlags>(LIBC_NAMESPACE::File::OpenMode::APPEND))
+    if (mode.is_append())
       write_append = true;
   }
 
@@ -96,21 +105,21 @@ ErrorOr<off_t> StringFile::str_seek(LIBC_NAMESPACE::File *f, off_t offset,
                                     int whence) {
   StringFile *sf = static_cast<StringFile *>(f);
   if (whence == SEEK_SET)
-    sf->pos = offset;
-  if (whence == SEEK_CUR)
+    sf->pos = static_cast<size_t>(offset);
+  else if (whence == SEEK_CUR)
     sf->pos += offset;
-  if (whence == SEEK_END)
-    sf->pos = SIZE + offset;
+  else if (whence == SEEK_END)
+    sf->pos = static_cast<size_t>(SIZE + offset);
   return sf->pos;
 }
 
 StringFile *new_string_file(char *buffer, size_t buflen, int bufmode,
                             bool owned, const char *mode) {
   LIBC_NAMESPACE::AllocChecker ac;
+  const FileMode file_mode(mode);
   // We will just assume the allocation succeeds. We cannot test anything
   // otherwise.
-  return new (ac) StringFile(buffer, buflen, bufmode, owned,
-                             LIBC_NAMESPACE::File::mode_flags(mode));
+  return new (ac) StringFile(buffer, buflen, bufmode, owned, file_mode);
 }
 
 TEST(LlvmLibcFileTest, WriteOnly) {
@@ -501,7 +510,7 @@ TEST(LlvmLibcFileTest, WriteSplit) {
       new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w");
 
   static constexpr size_t AVAIL = 12;
-  f->seek(-AVAIL, SEEK_END);
+  f->seek(-static_cast<off_t>(AVAIL), SEEK_END);
 
   const char data[] = "hello";
   ASSERT_EQ(sizeof(data) - 1, f->write(data, sizeof(data) - 1).value);
@@ -511,4 +520,657 @@ TEST(LlvmLibcFileTest, WriteSplit) {
   ASSERT_EQ(WR_EXPECTED, f->write(data2, sizeof(data2) - 1).value);
   EXPECT_TRUE(f->error());
   ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, WideCharOrientation) {
+  constexpr size_t FILE_BUFFER_SIZE = 512;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+
+  f->write(L"A", 1);
+
+  auto write_res = f->write("B", 1);
+  EXPECT_EQ(write_res.value, size_t(0));
+  EXPECT_TRUE(f->error());
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, ByteCharOrientation) {
+  constexpr size_t FILE_BUFFER_SIZE = 512;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+
+  f->write("A", 1);
+
+  auto write_res = f->write(L"B", 1);
+  EXPECT_EQ(write_res.value, size_t(0));
+  EXPECT_TRUE(f->error());
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, Ungetwc) {
+  constexpr size_t FILE_BUFFER_SIZE = 512;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+
+  f->write(L"A", 1);
+  f->flush();
+  f->seek(0, SEEK_SET);
+
+  wchar_t ws_out[2];
+  auto read_res = f->read(ws_out, 1);
+  ASSERT_EQ(read_res.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'A'));
+
+  auto unget_res = f->ungetwc(L'B');
+  ASSERT_TRUE(unget_res.has_value());
+  EXPECT_EQ(static_cast<uint32_t>(unget_res.value()),
+            static_cast<uint32_t>(L'B'));
+  auto read_res2 = f->read(ws_out, 1);
+
+  ASSERT_EQ(read_res2.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'B'));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, WideStringIO) {
+  constexpr size_t FILE_BUFFER_SIZE = 100;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+  ASSERT_FALSE(f == nullptr);
+
+  const wchar_t *ws = L"Hello, World!";
+  size_t len = 13;
+
+  auto write_res = f->write(ws, len);
+  ASSERT_FALSE(write_res.has_error());
+  EXPECT_EQ(write_res.value, len);
+
+  ASSERT_EQ(f->flush(), 0); // Ensure everything is written to StringFile
+
+  ASSERT_EQ(f->seek(0, SEEK_SET).value(), 0);
+
+  wchar_t read_buf[20];
+  auto read_res = f->read(read_buf, len);
+  ASSERT_FALSE(read_res.has_error());
+  EXPECT_EQ(read_res.value, len);
+
+  for (size_t i = 0; i < len; ++i) {
+    EXPECT_EQ(static_cast<uint32_t>(read_buf[i]), static_cast<uint32_t>(ws[i]));
+  }
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, TrySetOrientation) {
+  constexpr size_t FILE_BUFFER_SIZE = 100;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "r+");
+  ASSERT_FALSE(f == nullptr);
+
+  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
+            static_cast<uint32_t>(File::Orientation::UNORIENTED));
+
+  EXPECT_EQ(
+      static_cast<uint32_t>(f->try_set_orientation(File::Orientation::WIDE)),
+      static_cast<uint32_t>(File::Orientation::WIDE));
+  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
+            static_cast<uint32_t>(File::Orientation::WIDE));
+
+  EXPECT_EQ(
+      static_cast<uint32_t>(f->try_set_orientation(File::Orientation::BYTE)),
+      static_cast<uint32_t>(File::Orientation::WIDE)); // Cannot change
+  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
+            static_cast<uint32_t>(File::Orientation::WIDE));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, UngetwcMultiByte) {
+  constexpr size_t FILE_BUFFER_SIZE = 512;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+
+  f->write(L"€", 1);
+  f->flush();
+  f->seek(0, SEEK_SET);
+
+  wchar_t ws_out[2];
+  auto read_res = f->read(ws_out, 1);
+  ASSERT_EQ(read_res.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'€'));
+
+  auto unget_res = f->ungetwc(L'¢');
+  ASSERT_TRUE(unget_res.has_value());
+  EXPECT_EQ(static_cast<uint32_t>(unget_res.value()),
+            static_cast<uint32_t>(L'¢'));
+
+  auto read_res2 = f->read(ws_out, 1);
+  ASSERT_EQ(read_res2.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'¢'));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, UngetwcUnbufferedMultiByte) {
+  StringFile *f = new_string_file(nullptr, 0, _IONBF, true, "w+");
+  ASSERT_FALSE(f == nullptr);
+
+  f->write(L"€", 1);
+  f->seek(0, SEEK_SET);
+
+  wchar_t ws_out[2];
+  auto read_res = f->read(ws_out, 1);
+  ASSERT_EQ(read_res.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'€'));
+
+  auto unget_res = f->ungetwc(L'¢');
+  ASSERT_TRUE(unget_res.has_value());
+  EXPECT_EQ(static_cast<uint32_t>(unget_res.value()),
+            static_cast<uint32_t>(L'¢'));
+
+  auto read_res2 = f->read(ws_out, 1);
+  ASSERT_EQ(read_res2.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'¢'));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, WideStringIO_Multibyte) {
+  constexpr size_t FILE_BUFFER_SIZE = 100;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+  ASSERT_FALSE(f == nullptr);
+
+  const wchar_t *ws = L"Hello € World!";
+  size_t len = 14;
+
+  auto write_res = f->write(ws, len);
+  ASSERT_FALSE(write_res.has_error());
+  EXPECT_EQ(write_res.value, len);
+
+  ASSERT_EQ(f->flush(), 0);
+
+  ASSERT_EQ(f->seek(0, SEEK_SET).value(), 0);
+
+  wchar_t read_buf[20];
+  auto read_res = f->read(read_buf, len);
+  ASSERT_FALSE(read_res.has_error());
+  EXPECT_EQ(read_res.value, len);
+
+  for (size_t i = 0; i < len; ++i) {
+    EXPECT_EQ(static_cast<uint32_t>(read_buf[i]), static_cast<uint32_t>(ws[i]));
+  }
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, SeekResetsMbstate) {
+  constexpr size_t FILE_BUFFER_SIZE = 100;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "r+");
+  ASSERT_FALSE(f == nullptr);
+
+  f->reset_and_fill("\xE2\x82", 2);
+
+  wchar_t ws_out[1];
+  auto read_res = f->read(ws_out, 1);
+  EXPECT_EQ(read_res.value, size_t(0));
+  EXPECT_TRUE(f->error());
+
+  f->reset_and_fill("A", 1);
+  f->seek(0, SEEK_SET);
+  f->clearerr();
+
+  auto read_res2 = f->read(ws_out, 1);
+  EXPECT_EQ(read_res2.value, size_t(1));
+  EXPECT_EQ(static_cast<uint32_t>(ws_out[0]), static_cast<uint32_t>(L'A'));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, ReadWideNotStopAtNewline) {
+  constexpr size_t FILE_BUFFER_SIZE = 100;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "w+");
+  ASSERT_FALSE(f == nullptr);
+
+  const wchar_t *ws = L"Hello\nWorld!";
+  size_t len = 12;
+
+  auto write_res = f->write(ws, len);
+  ASSERT_FALSE(write_res.has_error());
+  EXPECT_EQ(write_res.value, len);
+
+  ASSERT_EQ(f->flush(), 0);
+  ASSERT_EQ(f->seek(0, SEEK_SET).value(), 0);
+
+  wchar_t read_buf[20];
+  auto read_res = f->read(read_buf, len);
+  ASSERT_FALSE(read_res.has_error());
+  // Should NOT stop at newline, so should read all 12 characters.
+  EXPECT_EQ(read_res.value, len);
+  EXPECT_EQ(static_cast<uint32_t>(read_buf[5]), static_cast<uint32_t>(L'\n'));
+  EXPECT_EQ(static_cast<uint32_t>(read_buf[11]), static_cast<uint32_t>(L'!'));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, UngetwcWEOF) {
+  constexpr size_t FILE_BUFFER_SIZE = 100;
+  char file_buffer[FILE_BUFFER_SIZE];
+  StringFile *f =
+      new_string_file(file_buffer, FILE_BUFFER_SIZE, _IOFBF, false, "r+");
+  ASSERT_FALSE(f == nullptr);
+
+  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
+            static_cast<uint32_t>(File::Orientation::UNORIENTED));
+
+  auto unget_res = f->ungetwc(WEOF);
+  ASSERT_TRUE(unget_res.has_value());
+  EXPECT_EQ(static_cast<uint32_t>(unget_res.value()),
+            static_cast<uint32_t>(WEOF));
+
+  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
+            static_cast<uint32_t>(File::Orientation::UNORIENTED));
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+// A File subclass with a platform_write that simulates short writes.
+// This models the behavior of write(2) on pipes, sockets, or FIFOs where
+// the kernel may write fewer bytes than requested.
+class ShortWriteFile : public File {
+  static constexpr size_t SIZE = 512;
+  size_t pos;
+  char str[SIZE] = {0};
+  size_t max_write;
+
+  static FileIOResult short_write(LIBC_NAMESPACE::File *f, const void *data,
+                                  size_t len) {
+    ShortWriteFile *sf = static_cast<ShortWriteFile *>(f);
+    // Simulate a short write: write at most max_write bytes per call.
+    size_t to_write = len < sf->max_write ? len : sf->max_write;
+    for (size_t i = 0; i < to_write && sf->pos < SIZE; ++i, ++sf->pos)
+      sf->str[sf->pos] = reinterpret_cast<const char *>(data)[i];
+    return to_write;
+  }
+
+  static FileIOResult short_read(LIBC_NAMESPACE::File *f, void *data,
+                                 size_t len) {
+    ShortWriteFile *sf = static_cast<ShortWriteFile *>(f);
+    size_t i = 0;
+    for (i = 0; i < len && sf->pos < SIZE; ++i)
+      reinterpret_cast<char *>(data)[i] = sf->str[sf->pos + i];
+    sf->pos += i;
+    return i;
+  }
+
+  static ErrorOr<off_t> short_seek(LIBC_NAMESPACE::File *f, off_t offset,
+                                   int whence) {
+    ShortWriteFile *sf = static_cast<ShortWriteFile *>(f);
+    if (whence == SEEK_SET)
+      sf->pos = static_cast<size_t>(offset);
+    else if (whence == SEEK_CUR)
+      sf->pos += offset;
+    else if (whence == SEEK_END)
+      sf->pos = static_cast<size_t>(SIZE + offset);
+    return sf->pos;
+  }
+
+  static int short_close(LIBC_NAMESPACE::File *f) {
+    delete reinterpret_cast<ShortWriteFile *>(f);
+    return 0;
+  }
+
+public:
+  explicit ShortWriteFile(char *buffer, size_t buflen, int bufmode, bool owned,
+                          FileMode mode, size_t max_write_bytes)
+      : LIBC_NAMESPACE::File(&short_write, &short_read, &short_seek,
+                             &short_close, reinterpret_cast<uint8_t *>(buffer),
+                             buflen, bufmode, owned, mode),
+        pos(0), max_write(max_write_bytes) {}
+
+  void reset() { pos = 0; }
+  size_t get_pos() const { return pos; }
+  char *get_str() { return str; }
+};
+
+// Verify that a short platform_write of a multi-byte UTF-8 character is
+// detected and reported as a failure. POSIX write(2) may perform short
+// writes on pipes, sockets, and FIFOs, so a 3-byte character could have
+// only 2 bytes accepted by the kernel.
+TEST(LlvmLibcFileTest, PartialWideCharWriteDetected) {
+  LIBC_NAMESPACE::AllocChecker ac;
+  // Unbuffered so writes go directly to platform_write, limited to 2 bytes.
+  ShortWriteFile *f =
+      new (ac) ShortWriteFile(nullptr, 0, _IONBF, true, FileMode("w"),
+                              /*max_write_bytes=*/2);
+  ASSERT_FALSE(f == nullptr);
+
+  // € (U+20AC) encodes to 3 UTF-8 bytes: 0xE2 0x82 0xAC.
+  // With max_write=2, only 2 of the 3 bytes will be accepted.
+  const wchar_t euro = L'€';
+  auto result = f->write(&euro, 1);
+
+  // The incomplete character must not be counted as written.
+  EXPECT_TRUE(result.has_error());
+  EXPECT_EQ(result.value, size_t(0));
+
+  // The error indicator on the stream should be set.
+  EXPECT_TRUE(f->error());
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, FileLockRAII) {
+  StringFile *f = new_string_file(nullptr, 0, _IONBF, false, "w+");
+  ASSERT_FALSE(f == nullptr);
+
+  {
+    File::FileLock lock(f);
+    ASSERT_EQ(f->write_unlocked("abc", 3).value, size_t(3));
+  }
+
+  // After FileLock is destroyed, operations under lock still acquire and
+  // release cleanly.
+  ASSERT_EQ(f->write("def", 3).value, size_t(3));
+  ASSERT_EQ(f->close(), 0);
+}
+
+class ShortReadFile : public File {
+  const char *src;
+  size_t src_len;
+  size_t pos;
+  size_t max_read;
+
+  static FileIOResult short_write(LIBC_NAMESPACE::File *, const void *,
+                                  size_t) {
+    return 0;
+  }
+
+  static FileIOResult short_read(LIBC_NAMESPACE::File *f, void *data,
+                                 size_t len) {
+    ShortReadFile *sf = static_cast<ShortReadFile *>(f);
+    if (sf->pos >= sf->src_len)
+      return 0;
+    size_t avail = sf->src_len - sf->pos;
+    size_t to_read = len < sf->max_read ? len : sf->max_read;
+    if (to_read > avail)
+      to_read = avail;
+    for (size_t i = 0; i < to_read; ++i)
+      reinterpret_cast<char *>(data)[i] = sf->src[sf->pos + i];
+    sf->pos += to_read;
+    return to_read;
+  }
+
+  static ErrorOr<off_t> short_seek(LIBC_NAMESPACE::File *f, off_t offset,
+                                   int whence) {
+    ShortReadFile *sf = static_cast<ShortReadFile *>(f);
+    if (whence == SEEK_SET)
+      sf->pos = static_cast<size_t>(offset);
+    return sf->pos;
+  }
+
+  static int short_close(LIBC_NAMESPACE::File *f) {
+    delete reinterpret_cast<ShortReadFile *>(f);
+    return 0;
+  }
+
+public:
+  explicit ShortReadFile(char *buffer, size_t buflen, int bufmode,
+                         const char *data, size_t data_len,
+                         size_t max_read_bytes)
+      : LIBC_NAMESPACE::File(&short_write, &short_read, &short_seek,
+                             &short_close, reinterpret_cast<uint8_t *>(buffer),
+                             buflen, bufmode, false, FileMode("r")),
+        src(data), src_len(data_len), pos(0), max_read(max_read_bytes) {}
+};
+
+TEST(LlvmLibcFileTest, ShortReadsUntilLengthOrEOF) {
+  constexpr char DATA[] = "0123456789abcdef";
+  constexpr size_t DATA_LEN = sizeof(DATA) - 1;
+  LIBC_NAMESPACE::AllocChecker ac;
+
+  // Test buffered mode (_IOFBF) with both > bufsize and <= bufsize reads when
+  // platform_read returns at most 3 bytes per call (e.g. reading from a pipe).
+  char file_buf[8];
+  ShortReadFile *f_fbf =
+      new (ac) ShortReadFile(file_buf, sizeof(file_buf), _IOFBF, DATA, DATA_LEN,
+                             /*max_read_bytes=*/3);
+  ASSERT_NE(f_fbf, nullptr);
+
+  char out[32] = {0};
+  // Read 5 bytes (<= bufsize): requires two 3-byte platform_read calls,
+  // leaving 1 byte buffered and eof == false.
+  auto res1 = f_fbf->read(out, 5);
+  EXPECT_EQ(res1.value, size_t(5));
+  EXPECT_FALSE(f_fbf->iseof());
+  EXPECT_FALSE(f_fbf->error());
+
+  // Read remaining 11 bytes + try to read past end (> bufsize): loops until
+  // platform_read returns 0 and sets eof == true.
+  auto res2 = f_fbf->read(out + 5, 20);
+  EXPECT_EQ(res2.value, size_t(11));
+  EXPECT_TRUE(f_fbf->iseof());
+  EXPECT_FALSE(f_fbf->error());
+  EXPECT_STREQ(out, DATA);
+  ASSERT_EQ(f_fbf->close(), 0);
+
+  // Test unbuffered mode (_IONBF) with short reads.
+  ShortReadFile *f_nbf = new (ac)
+      ShortReadFile(nullptr, 0, _IONBF, DATA, DATA_LEN, /*max_read_bytes=*/3);
+  ASSERT_NE(f_nbf, nullptr);
+
+  char out_nbf[32] = {0};
+  auto res3 = f_nbf->read(out_nbf, 10);
+  EXPECT_EQ(res3.value, size_t(10));
+  EXPECT_FALSE(f_nbf->iseof());
+  auto res4 = f_nbf->read(out_nbf + 10, 10);
+  EXPECT_EQ(res4.value, size_t(6));
+  EXPECT_TRUE(f_nbf->iseof());
+  EXPECT_STREQ(out_nbf, DATA);
+  ASSERT_EQ(f_nbf->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, RecursiveFileLock) {
+  char file_buf[16];
+  StringFile *f =
+      new_string_file(file_buf, sizeof(file_buf), _IOFBF, false, "w+");
+  ASSERT_NE(f, nullptr);
+
+  // Simulate flockfile(f) followed by locked operations (write, ungetc, error,
+  // iseof) on the same thread, plus nested lock()/unlock().
+  f->lock();
+  f->lock();
+  ASSERT_EQ(f->write("ab", 2).value, size_t(2));
+  ASSERT_EQ(f->flush(), 0);
+  ASSERT_EQ(f->seek(0, SEEK_SET).value(), 0);
+
+  char c = 0;
+  ASSERT_EQ(f->read_unlocked(&c, 1).value, size_t(1));
+  EXPECT_EQ(c, 'a');
+  EXPECT_EQ(f->ungetc('x'), int('x'));
+  EXPECT_FALSE(f->error());
+  EXPECT_FALSE(f->iseof());
+
+  char out[3] = {0};
+  ASSERT_EQ(f->read(out, 2).value, size_t(2));
+  EXPECT_STREQ(out, "xb");
+  f->unlock();
+  f->unlock();
+
+  ASSERT_EQ(f->close(), 0);
+}
+
+TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
+  struct FailingWriteFile : public File {
+    int write_err;
+    size_t partial_written;
+    int close_ret;
+    size_t *close_calls;
+    bool *unlinked_before_close;
+
+    static FileIOResult fail_write(File *f, const void *, size_t) {
+      auto *ff = static_cast<FailingWriteFile *>(f);
+      return {ff->partial_written, ff->write_err};
+    }
+    static FileIOResult noop_read(File *, void *, size_t) { return 0; }
+    static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
+    static int track_close(File *f) {
+      auto *ff = static_cast<FailingWriteFile *>(f);
+      *ff->unlinked_before_close = (File::get_first_file() == nullptr);
+      ++(*ff->close_calls);
+      int ret = ff->close_ret;
+      delete ff;
+      return ret;
+    }
+
+    FailingWriteFile(uint8_t *buf, size_t size, bool owned, int err_code,
+                     size_t partial, int close_err, size_t *closes,
+                     bool *unlinked)
+        : File(&fail_write, &noop_read, &noop_seek, &track_close, buf, size,
+               _IOFBF, owned, FileMode("w")),
+          write_err(err_code), partial_written(partial), close_ret(close_err),
+          close_calls(closes), unlinked_before_close(unlinked) {}
+  };
+
+  auto run_case = [](uint8_t *buf, size_t size, bool owned, int write_err,
+                     size_t partial, int close_err, int expected_err) {
+    LIBC_NAMESPACE::cpp::scope_exit free_buf([&] {
+      if (owned)
+        delete[] buf;
+    });
+    size_t closes = 0;
+    bool unlinked = false;
+    LIBC_NAMESPACE::AllocChecker ac;
+    auto *f = new (ac) FailingWriteFile(buf, size, owned, write_err, partial,
+                                        close_err, &closes, &unlinked);
+    ASSERT_NE(f, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit cleanup_file([&] {
+      File::remove_file(f);
+      delete f;
+    });
+    File::add_file(f);
+    ASSERT_EQ(File::get_first_file(), static_cast<File *>(f));
+
+    ASSERT_EQ(f->write("abcd", 4).value, size_t(4));
+    free_buf.release();
+    cleanup_file.release();
+    EXPECT_EQ(f->close(), expected_err);
+    EXPECT_EQ(closes, size_t(1));
+    EXPECT_TRUE(unlinked);
+    EXPECT_EQ(File::get_first_file(), nullptr);
+  };
+
+  uint8_t buf[16];
+  // Use an error distinct from the EIO fallback to verify buf_result.error is
+  // preserved, and verify unlink happens before platform_close runs.
+  run_case(buf, sizeof(buf), /*owned=*/false, ENOSPC, 0, 0, ENOSPC);
+  // Short write with error == 0 must also fail close() with EIO rather than 0.
+  run_case(buf, sizeof(buf), /*owned=*/false, 0, 2, 0, EIO);
+  // When both flush and platform_close fail, flush_err takes precedence.
+  run_case(buf, sizeof(buf), /*owned=*/false, ENOSPC, 0, EBADF, ENOSPC);
+  // When flush succeeds and platform_close fails, close_err is returned.
+  run_case(buf, sizeof(buf), /*owned=*/false, 0, 4, EBADF, EBADF);
+
+  // Owned heap buffer must also be freed via delete[] when flush fails.
+  LIBC_NAMESPACE::AllocChecker ac;
+  uint8_t *heap_buf = new (ac) uint8_t[16];
+  ASSERT_TRUE(static_cast<bool>(ac));
+  run_case(heap_buf, 16, /*owned=*/true, ENOSPC, 0, 0, ENOSPC);
+}
+
+TEST(LlvmLibcFileTest, CloseNonOwnedFileDoesNotDelete) {
+  struct NonOwnedFile : public File {
+    int write_err;
+    size_t *write_calls;
+    size_t *close_calls;
+
+    static FileIOResult count_write(File *f, const void *, size_t len) {
+      auto *nf = static_cast<NonOwnedFile *>(f);
+      ++(*nf->write_calls);
+      if (nf->write_err != 0)
+        return {0, nf->write_err};
+      return len;
+    }
+    static FileIOResult noop_read(File *, void *, size_t) { return 0; }
+    static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
+    static int track_close(File *f) {
+      auto *nf = static_cast<NonOwnedFile *>(f);
+      ++(*nf->close_calls);
+      if (nf->owns_file())
+        delete nf;
+      return 0;
+    }
+
+    NonOwnedFile(uint8_t *buf, size_t size, bool owned_buf, int err_code,
+                 size_t *writes, size_t *closes, bool owned_file)
+        : File(&count_write, &noop_read, &noop_seek, &track_close, buf, size,
+               _IOFBF, owned_buf, FileMode("w"), owned_file),
+          write_err(err_code), write_calls(writes), close_calls(closes) {}
+  };
+
+  uint8_t buf[16];
+  size_t writes = 0;
+  size_t closes = 0;
+  NonOwnedFile static_f(buf, sizeof(buf), /*owned_buf=*/false, 0, &writes,
+                        &closes, /*owned_file=*/false);
+  ASSERT_EQ(static_f.write("xy", 2).value, size_t(2));
+  EXPECT_EQ(static_f.close(), 0);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(closes, size_t(1));
+  // Post-close flush must be a no-op and must not re-write buffered data.
+  EXPECT_EQ(static_f.flush(), 0);
+  EXPECT_EQ(writes, size_t(1));
+
+  // Non-owned File with an owned heap buffer must free and clear buf on close
+  // so subsequent flush() / close() does not use-after-free or double-free.
+  LIBC_NAMESPACE::AllocChecker ac;
+  uint8_t *heap_buf = new (ac) uint8_t[16];
+  ASSERT_TRUE(static_cast<bool>(ac));
+  writes = 0;
+  closes = 0;
+  NonOwnedFile owned_buf_f(heap_buf, 16, /*owned_buf=*/true, 0, &writes,
+                           &closes, /*owned_file=*/false);
+  LIBC_NAMESPACE::cpp::scope_exit close_owned(
+      [&] { (void)owned_buf_f.close(); });
+  ASSERT_EQ(owned_buf_f.write("ab", 2).value, size_t(2));
+  close_owned.release();
+  EXPECT_EQ(owned_buf_f.close(), 0);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(closes, size_t(1));
+  EXPECT_EQ(owned_buf_f.flush(), 0);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(owned_buf_f.close(), 0);
+  EXPECT_EQ(closes, size_t(2));
+
+  // Even when flushing buffered writes fails on close(), a non-owned File must
+  // still reset buffer state, free its owned buffer, and invoke platform_close.
+  uint8_t *fail_buf = new (ac) uint8_t[16];
+  ASSERT_TRUE(static_cast<bool>(ac));
+  writes = 0;
+  closes = 0;
+  NonOwnedFile fail_f(fail_buf, 16, /*owned_buf=*/true, ENOSPC, &writes,
+                      &closes, /*owned_file=*/false);
+  LIBC_NAMESPACE::cpp::scope_exit close_fail([&] { (void)fail_f.close(); });
+  ASSERT_EQ(fail_f.write("cd", 2).value, size_t(2));
+  close_fail.release();
+  EXPECT_EQ(fail_f.close(), ENOSPC);
+  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(closes, size_t(1));
+  EXPECT_EQ(fail_f.flush(), 0);
+  EXPECT_EQ(writes, size_t(1));
 }

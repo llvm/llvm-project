@@ -309,7 +309,7 @@ public:
     if (!CTUDeclOrError) {
       handleAllErrors(CTUDeclOrError.takeError(),
                       [&](const cross_tu::IndexError &IE) {
-                        CTU.emitCrossTUDiagnostics(IE);
+                        CTU.emitCrossTUDiagnostics(IE, VD->getLocation());
                       });
     }
 
@@ -431,7 +431,7 @@ void AnalysisConsumer::storeTopLevelDecls(DeclGroupRef DG) {
 static bool shouldSkipFunction(const Decl *D,
                                const SetOfConstDecls &Visited,
                                const SetOfConstDecls &VisitedAsTopLevel) {
-  if (VisitedAsTopLevel.count(D))
+  if (VisitedAsTopLevel.contains(D))
     return true;
 
   // Skip analysis of inheriting constructors as top-level functions. These
@@ -459,7 +459,7 @@ static bool shouldSkipFunction(const Decl *D,
   }
 
   // Otherwise, if we visited the function before, do not reanalyze it.
-  return Visited.count(D);
+  return Visited.contains(D);
 }
 
 ExprEngine::InliningModes
@@ -468,7 +468,7 @@ AnalysisConsumer::getInliningModeForFunction(const Decl *D,
   // We want to reanalyze all ObjC methods as top level to report Retain
   // Count naming convention errors more aggressively. But we should tune down
   // inlining when reanalyzing an already inlined function.
-  if (Visited.count(D) && isa<ObjCMethodDecl>(D)) {
+  if (Visited.contains(D) && isa<ObjCMethodDecl>(D)) {
     const ObjCMethodDecl *ObjCM = cast<ObjCMethodDecl>(D);
     if (ObjCM->getMethodFamily() != OMF_init)
       return ExprEngine::Inline_Minimal;
@@ -807,7 +807,7 @@ void AnalysisConsumer::RunPathSensitiveChecks(Decl *D,
     ExprEngineStartTime = ExprEngineTimer->getTotalTime();
     ExprEngineTimer->startTimer();
   }
-  Eng.ExecuteWorkList(Mgr->getAnalysisDeclContextManager().getStackFrame(D),
+  Eng.ExecuteWorkList(Mgr->getAnalysisDeclContextManager().getTopStackFrame(D),
                       Mgr->options.MaxNodesPerTopLevelFunction);
   if (ExprEngineTimer) {
     ExprEngineTimer->stopTimer();
@@ -838,7 +838,7 @@ ento::CreateAnalysisConsumer(CompilerInstance &CI) {
   CI.getPreprocessor().getDiagnostics().setWarningsAsErrors(false);
 
   AnalyzerOptions &analyzerOpts = CI.getAnalyzerOpts();
-  bool hasModelPath = analyzerOpts.Config.count("model-path") > 0;
+  bool hasModelPath = analyzerOpts.Config.contains("model-path");
 
   return std::make_unique<AnalysisConsumer>(
       CI, CI.getFrontendOpts().OutputFile, analyzerOpts,

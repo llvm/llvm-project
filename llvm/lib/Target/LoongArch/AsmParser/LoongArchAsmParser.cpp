@@ -68,7 +68,7 @@ class LoongArchAsmParser : public MCTargetAsmParser {
 
   unsigned checkTargetMatchPredicate(MCInst &Inst) override;
 
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                       unsigned Kind) override;
 
   ParseStatus parseDirective(AsmToken DirectiveID) override;
@@ -95,6 +95,8 @@ class LoongArchAsmParser : public MCTargetAsmParser {
   bool parseOperand(OperandVector &Operands, StringRef Mnemonic);
 
   bool parseDirectiveOption();
+  bool parseDirectiveDtpRelWord();
+  bool parseDirectiveDtpRelDWord();
 
   void setFeatureBits(uint64_t Feature, StringRef FeatureString) {
     if (!(getSTI().hasFeature(Feature))) {
@@ -193,8 +195,8 @@ public:
                                 LoongArchMCExpr::Specifier &Kind);
 
   LoongArchAsmParser(const MCSubtargetInfo &STI, MCAsmParser &Parser,
-                     const MCInstrInfo &MII, const MCTargetOptions &Options)
-      : MCTargetAsmParser(Options, STI, MII) {
+                     const MCInstrInfo &MII)
+      : MCTargetAsmParser(STI, MII) {
     Parser.addAliasForDirective(".half", ".2byte");
     Parser.addAliasForDirective(".hword", ".2byte");
     Parser.addAliasForDirective(".word", ".4byte");
@@ -235,11 +237,10 @@ public:
   bool isReg() const override { return Kind == KindTy::Register; }
   bool isImm() const override { return Kind == KindTy::Immediate; }
   bool isMem() const override { return false; }
-  void setReg(MCRegister PhysReg) { Reg.RegNum = PhysReg; }
   bool isGPR() const {
     return Kind == KindTy::Register &&
-           LoongArchMCRegisterClasses[LoongArch::GPRRegClassID].contains(
-               Reg.RegNum);
+           getLoongArchMCRegisterClass(LoongArch::GPRRegClassID)
+               .contains(Reg.RegNum);
   }
 
   static bool evaluateConstantImm(const MCExpr *Expr, int64_t &Imm,
@@ -654,11 +655,6 @@ public:
 #define GET_MNEMONIC_SPELL_CHECKER
 #include "LoongArchGenAsmMatcher.inc"
 
-static MCRegister convertFPR32ToFPR64(MCRegister Reg) {
-  assert(Reg >= LoongArch::F0 && Reg <= LoongArch::F31 && "Invalid register");
-  return Reg - LoongArch::F0 + LoongArch::F0_64;
-}
-
 // Attempts to match Name as a register (either using the default name or
 // alternative ABI names), setting RegNo to the matching register. Upon
 // failure, returns true and sets RegNo to 0.
@@ -681,8 +677,8 @@ bool LoongArchAsmParser::parseRegister(MCRegister &Reg, SMLoc &StartLoc,
   if (!tryParseRegister(Reg, StartLoc, EndLoc).isSuccess())
     return Error(getLoc(), "invalid register name");
 
-  if (!LoongArchMCRegisterClasses[LoongArch::GPRRegClassID].contains(Reg) &&
-      !LoongArchMCRegisterClasses[LoongArch::FPR32RegClassID].contains(Reg))
+  if (!getLoongArchMCRegisterClass(LoongArch::GPRRegClassID).contains(Reg) &&
+      !getLoongArchMCRegisterClass(LoongArch::FPR32RegClassID).contains(Reg))
     return Error(getLoc(), "invalid register name");
 
   return false;
@@ -1544,6 +1540,7 @@ void LoongArchAsmParser::emitLoadImm(MCInst &Inst, SMLoc IDLoc,
     case LoongArch::ORI:
     case LoongArch::LU32I_D:
     case LoongArch::LU52I_D:
+    case LoongArch::SLLI_D:
       Out.emitInstruction(
           MCInstBuilder(Inst.Opc).addReg(DestReg).addReg(SrcReg).addImm(
               Inst.Imm),
@@ -1746,21 +1743,13 @@ unsigned LoongArchAsmParser::checkTargetMatchPredicate(MCInst &Inst) {
 }
 
 unsigned
-LoongArchAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
+LoongArchAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
                                                unsigned Kind) {
-  LoongArchOperand &Op = static_cast<LoongArchOperand &>(AsmOp);
+  const LoongArchOperand &Op = static_cast<const LoongArchOperand &>(AsmOp);
   if (!Op.isReg())
     return Match_InvalidOperand;
 
   MCRegister Reg = Op.getReg();
-  // As the parser couldn't differentiate an FPR32 from an FPR64, coerce the
-  // register from FPR32 to FPR64 if necessary.
-  if (LoongArchMCRegisterClasses[LoongArch::FPR32RegClassID].contains(Reg) &&
-      Kind == MCK_FPR64) {
-    Op.setReg(convertFPR32ToFPR64(Reg));
-    return Match_Success;
-  }
-
   if (Kind == MCK_GPRNoR0R1 && (Reg == LoongArch::R0 || Reg == LoongArch::R1))
     return Match_RequiresOpnd2NotR0R1;
 
@@ -1793,12 +1782,10 @@ bool LoongArchAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
     assert(MissingFeatures.any() && "Unknown missing features!");
     bool FirstFeature = true;
     std::string Msg = "instruction requires the following:";
-    for (unsigned i = 0, e = MissingFeatures.size(); i != e; ++i) {
-      if (MissingFeatures[i]) {
-        Msg += FirstFeature ? " " : ", ";
-        Msg += getSubtargetFeatureName(i);
-        FirstFeature = false;
-      }
+    for (unsigned Feature : MissingFeatures) {
+      Msg += FirstFeature ? " " : ", ";
+      Msg += getSubtargetFeatureName(Feature);
+      FirstFeature = false;
     }
     return Error(IDLoc, Msg);
   }
@@ -2079,9 +2066,31 @@ bool LoongArchAsmParser::parseDirectiveOption() {
   return false;
 }
 
+bool LoongArchAsmParser::parseDirectiveDtpRelWord() {
+  const MCExpr *Value;
+  if (getParser().parseExpression(Value))
+    return true;
+  getTargetStreamer().emitDTPRel32Value(Value);
+  return parseEOL();
+}
+
+bool LoongArchAsmParser::parseDirectiveDtpRelDWord() {
+  const MCExpr *Value;
+  if (getParser().parseExpression(Value))
+    return true;
+  getTargetStreamer().emitDTPRel64Value(Value);
+  return parseEOL();
+}
+
 ParseStatus LoongArchAsmParser::parseDirective(AsmToken DirectiveID) {
   if (DirectiveID.getString() == ".option")
     return parseDirectiveOption();
+
+  if (DirectiveID.getString() == ".dtprelword")
+    return parseDirectiveDtpRelWord();
+
+  if (DirectiveID.getString() == ".dtpreldword")
+    return parseDirectiveDtpRelDWord();
 
   return ParseStatus::NoMatch;
 }

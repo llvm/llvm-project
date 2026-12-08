@@ -24,9 +24,14 @@ def OlympusModel : SchedMachineModel {
   let CompleteModel         =   1;
 
   list<Predicate> UnsupportedFeatures = !listconcat(SMEUnsupported.F,
+                                                    SVE2p1Unsupported.F,
                                                     [HasSVE2p1, HasSVEB16B16,
+                                                     HasSVEBFSCALE,
                                                      HasCPA, HasCSSC,
-                                                     HasMatMulFP64]);
+                                                     HasMatMulFP64, HasMOPS, HasMOPS_GO,
+                                                     HasFPv2]);
+  // FIXME: Remove when all errors have been fixed.
+  let WarnRedundantInstRW = 0;
 }
 
 //===----------------------------------------------------------------------===//
@@ -193,14 +198,11 @@ let NumMicroOps = 2 in {
   def OlympusWrite_5c_1M0_1V     : SchedWriteRes<[OlympusUnitM0, OlympusUnitV]>        { let Latency = 5; }
   def OlympusWrite_5c_1M_1L      : SchedWriteRes<[OlympusUnitM, OlympusUnitL]>         { let Latency = 5; }
   def OlympusWrite_5c_1M_1V      : SchedWriteRes<[OlympusUnitM, OlympusUnitV]>         { let Latency = 5; }
-  def OlympusWrite_5c_2V         : SchedWriteRes<[OlympusUnitV, OlympusUnitV]>         { let Latency = 5; }
-  def OlympusWrite_5c_2V0        : SchedWriteRes<[OlympusUnitV0, OlympusUnitV0]>       { let Latency = 5; }
   def OlympusWrite_5c_1V_1V0123  : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123]>     { let Latency = 5; }
   def OlympusWrite_6c_1I_1L      : SchedWriteRes<[OlympusUnitI, OlympusUnitL]>         { let Latency = 6; }
   def OlympusWrite_6c_1L_1S      : SchedWriteRes<[OlympusUnitL, OlympusUnitS]>         { let Latency = 6; }
   def OlympusWrite_6c_1V03_1V12  : SchedWriteRes<[OlympusUnitV03, OlympusUnitV12]>     { let Latency = 6; }
   def OlympusWrite_6c_1V1_1M0    : SchedWriteRes<[OlympusUnitV1, OlympusUnitM0]>       { let Latency = 6; }
-  def OlympusWrite_6c_1V_1V0123  : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123]>     { let Latency = 6; }
   def OlympusWrite_6c_2L         : SchedWriteRes<[OlympusUnitL, OlympusUnitL]>         { let Latency = 6; }
   def OlympusWrite_6c_2V         : SchedWriteRes<[OlympusUnitV, OlympusUnitV]>         { let Latency = 6; }
   def OlympusWrite_6c_2V12       : SchedWriteRes<[OlympusUnitV12, OlympusUnitV12]>     { let Latency = 6; }
@@ -230,12 +232,13 @@ let NumMicroOps = 3 in {
   def OlympusWrite_6c_3L            : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitL]>         { let Latency = 6; }
   def OlympusWrite_6c_3V            : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV]>         { let Latency = 6; }
   def OlympusWrite_7c_2M_1V         : SchedWriteRes<[OlympusUnitM, OlympusUnitM, OlympusUnitV]>         { let Latency = 7; }
+  def OlympusWrite_7c_2V_1V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123]>     { let Latency = 7; }
   def OlympusWrite_8c_1L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitV, OlympusUnitV]>         { let Latency = 8; }
   def OlympusWrite_8c_1M_1V03_1V12  : SchedWriteRes<[OlympusUnitM, OlympusUnitV03, OlympusUnitV12]>     { let Latency = 8; }
-  def OlympusWrite_8c_2V_1V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123]>     { let Latency = 8; }
+  def OlympusWrite_8c_1V_2V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]> { let Latency = 8; }
+  def OlympusWrite_9c_3V            : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV]>         { let Latency = 9; }
   def OlympusWrite_9c_1L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitV, OlympusUnitV]>         { let Latency = 9; }
   def OlympusWrite_9c_2L_1V03       : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV03]>       { let Latency = 9; }
-  def OlympusWrite_9c_1V_2V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]> { let Latency = 9; }
 
 }  // NumMicroOps = 3
 
@@ -256,11 +259,10 @@ let NumMicroOps = 4 in {
   def OlympusWrite_7c_1SA_2V_1V0123 : SchedWriteRes<[OlympusUnitSA, OlympusUnitV, OlympusUnitV, OlympusUnitV0123]>      { let Latency = 7; }
   def OlympusWrite_8c_2L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV, OlympusUnitV]>           { let Latency = 8; }
   def OlympusWrite_8c_2V_2V1        : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV1, OlympusUnitV1]>         { let Latency = 8; }
-  def OlympusWrite_8c_4V            : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV, OlympusUnitV]>           { let Latency = 8; }
   def OlympusWrite_9c_2L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV, OlympusUnitV]>           { let Latency = 9; }
   def OlympusWrite_9c_2L_2V1        : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV1, OlympusUnitV1]>         { let Latency = 9; }
-  def OlympusWrite_9c_2V_2V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]>   { let Latency = 9; }
-  def OlympusWrite_11c_2V_2V0123    : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]>   { let Latency = 11; }
+  def OlympusWrite_10c_2V_2V0123    : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]>   { let Latency = 10; }
+  def OlympusWrite_12c_4V           : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV, OlympusUnitV]>           { let Latency = 12; }
 
 }  // NumMicroOps = 4
 
@@ -1976,7 +1978,7 @@ def : InstRW<[OlympusWrite_1c_1M], (instrs SEL_PPPP)>;
 
 // Control, counting
 // Predicate counting scalar
-def : InstRW<[OlympusWrite_2c_1M], (instrs ADDPL_XXI, ADDVL_XXI, RDVLI_XI)>;
+def : InstRW<[OlympusWrite_1c_1I], (instrs ADDPL_XXI, ADDVL_XXI, RDVLI_XI)>;
 def : InstRW<[OlympusWrite_2c_1M],
              (instregex "^(CNT|SQDEC|SQINC|UQDEC|UQINC)[BHWD]_XPiI",
                         "^SQ(DEC|INC)[BHWD]_XPiWdI",
@@ -2132,7 +2134,7 @@ def : InstRW<[OlympusWr_ZFMul], (instregex "^FMUL_ZZZI_[HSD]")>;
 // FCADD
 def : InstRW<[OlympusWrite_3c_1V], (instregex "^FCADD_ZPmZ_[HSD]")>;
 // FSCALE
-def : InstRW<[OlympusWrite_3c_1V], (instregex "^FSCALE_ZPmZ_[HSD]")>;
+def : InstRW<[OlympusWrite_3c_1V], (instregex "^FSCALE_ZP[mZ]Z_[HSD]")>;
 // FTSMUL
 def : InstRW<[OlympusWrite_3c_1V], (instregex "^FTSMUL_ZZZ_[HSD]")>;
 // FTSSEL
@@ -2267,13 +2269,13 @@ def : InstRW<[OlympusWrite_11c_1V12_4], (instregex "^FDIVR?_ZP[mZ]Z_S", "^FSQRT_
 def : InstRW<[OlympusWrite_14c_1V12_2], (instregex "^FDIVR?_ZP[mZ]Z_D", "^FSQRT_ZPmZ_D")>;
 
 // FP reduction, F16
-def : InstRW<[OlympusWrite_8c_4V], (instregex "^(FADD|FMAX(NM)?|FMIN(NM)?)V_VPZ_H")>;
+def : InstRW<[OlympusWrite_12c_4V], (instregex "^(FADD|FMAX(NM)?|FMIN(NM)?)V_VPZ_H")>;
 
 // FP reduction, F32
-def : InstRW<[OlympusWrite_6c_3V], (instregex "^(FADD|FMAX(NM)?|FMIN(NM)?)V_VPZ_S")>;
+def : InstRW<[OlympusWrite_9c_3V], (instregex "^(FADD|FMAX(NM)?|FMIN(NM)?)V_VPZ_S")>;
 
 // FP reduction, F64
-def : InstRW<[OlympusWrite_4c_2V], (instregex "^(FADD|FMAX(NM)?|FMIN(NM)?)V_VPZ_D")>;
+def : InstRW<[OlympusWrite_6c_2V], (instregex "^(FADD|FMAX(NM)?|FMIN(NM)?)V_VPZ_D")>;
 
 // 3.20 SVE FP8 instructions
 // -----------------------------------------------------------------------------
@@ -2385,7 +2387,7 @@ def : InstRW<[OlympusWrite_2c_1V], (instregex "^ADR_LSL_ZZZ_[SD]_[0123]",
 // AND (vectors, predicated)
 def : InstRW<[OlympusWrite_2c_1V], (instregex "^AND_ZP[mZ]Z_[BHSD]")>;
 // AND (immediate)
-def : InstRW<[OlympusWrite_2c_1V], (instrs AND_ZI)>;
+def : InstRW<[OlympusWrite_2c_1V], (instrs AND_ZI, AND_ZI_PSEUDO)>;
 // AND (vectors, unpredicated)
 def : InstRW<[OlympusWrite_2c_1V], (instrs AND_ZZZ)>;
 // ASR (immediate, predicated)
@@ -2407,7 +2409,7 @@ def : InstRW<[OlympusWrite_2c_1V], (instrs BIC_ZZZ)>;
 // BSL1N
 def : InstRW<[OlympusWrite_2c_1V], (instrs BSL1N_ZZZZ)>;
 // BSL2N
-def : InstRW<[OlympusWrite_2c_1V], (instrs BSL2N_ZZZZ)>;
+def : InstRW<[OlympusWrite_2c_1V], (instrs BSL2N_ZZZZ, EON_ZZZ)>;
 // BSL
 def : InstRW<[OlympusWrite_2c_1V], (instrs BSL_ZZZZ)>;
 // CLS
@@ -2435,7 +2437,7 @@ def : InstRW<[OlympusWrite_2c_1V], (instrs DUPM_ZI)>;
 // EOR (vectors, predicated)
 def : InstRW<[OlympusWrite_2c_1V], (instregex "^EOR_ZP[mZ]Z_[BHSD]")>;
 // EOR (immediate)
-def : InstRW<[OlympusWrite_2c_1V], (instrs EOR_ZI)>;
+def : InstRW<[OlympusWrite_2c_1V], (instrs EOR_ZI, EOR_ZI_PSEUDO)>;
 // EOR (vectors, unpredicated)
 def : InstRW<[OlympusWrite_2c_1V], (instrs EOR_ZZZ)>;
 // EORBT
@@ -2486,7 +2488,7 @@ def : InstRW<[OlympusWrite_2c_1V], (instregex "^MOVPRFX_ZP[mz]Z_[BHSD]")>;
 // MOVPRFX (unpredicated)
 def : InstRW<[OlympusWrite_2c_1V], (instrs MOVPRFX_ZZ)>;
 // NBSL
-def : InstRW<[OlympusWrite_2c_1V], (instrs NBSL_ZZZZ)>;
+def : InstRW<[OlympusWrite_2c_1V], (instrs NBSL_ZZZZ, NAND_ZZZ, NOR_ZZZ)>;
 // NEG
 def : InstRW<[OlympusWrite_2c_1V], (instregex "^NEG_ZPmZ_[BHSD]")>;
 // NOT (vector)
@@ -2494,7 +2496,7 @@ def : InstRW<[OlympusWrite_2c_1V], (instregex "^NOT_ZPmZ_[BHSD]")>;
 // ORR (vectors, predicated)
 def : InstRW<[OlympusWrite_2c_1V], (instregex "^ORR_ZP[mZ]Z_[BHSD]")>;
 // ORR (immediate)
-def : InstRW<[OlympusWrite_2c_1V], (instrs ORR_ZI)>;
+def : InstRW<[OlympusWrite_2c_1V], (instrs ORR_ZI, ORR_ZI_PSEUDO)>;
 // ORR (vectors, unpredicated)
 def : InstRW<[OlympusWrite_2c_1V], (instrs ORR_ZZZ)>;
 // PMUL
@@ -2860,7 +2862,7 @@ def : InstRW<[OlympusWrite_5c_1V0123_2], (instrs SQRDMULH_ZZZ_D)>;
 // UMULH (unpredicated)
 def : InstRW<[OlympusWrite_5c_1V0123_2], (instrs UMULH_ZZZ_D)>;
 // MUL (immediate)
-def : InstRW<[OlympusWrite_5c_1V0123_2], (instrs MUL_ZI_D)>;
+def : InstRW<[OlympusWrite_5c_1V0123_2], (instrs MUL_ZI_D, MUL_ZI_D_PSEUDO)>;
 // SQDMULH (indexed)
 def : InstRW<[OlympusWrite_5c_1V0123_2], (instrs SQDMULH_ZZZI_D)>;
 // SQRDMULH (indexed)
@@ -3164,28 +3166,28 @@ def : InstRW<[OlympusWrite_2c_1V03_or_1M_1V03], (instregex "^N?MATCH_PPzZZ_[BH]"
 def : InstRW<[OlympusWrite_4c_1V0123_2], (instregex "^URECPE_ZPmZ_S", "^URSQRTE_ZPmZ_S")>;
 
 // Reduction, logical
-def : InstRW<[OlympusWrite_6c_1V_1V0123], (instregex "^(AND|EOR|OR)V_VPZ_[BHSD]")>;
+def : InstRW<[OlympusWrite_5c_1V_1V0123], (instregex "^(AND|EOR|OR)V_VPZ_[BHSD]")>;
 
 // Reduction, add, B form
-def : InstRW<[OlympusWrite_11c_2V_2V0123], (instregex "^[SU]ADDV_VPZ_B")>;
+def : InstRW<[OlympusWrite_10c_2V_2V0123], (instregex "^[SU]ADDV_VPZ_B")>;
 
 // Reduction, add, H form
-def : InstRW<[OlympusWrite_9c_1V_2V0123], (instregex "^[SU]ADDV_VPZ_H")>;
+def : InstRW<[OlympusWrite_8c_1V_2V0123], (instregex "^[SU]ADDV_VPZ_H")>;
 
 // Reduction, add, S form
-def : InstRW<[OlympusWrite_8c_2V_1V0123], (instregex "^[SU]ADDV_VPZ_S")>;
+def : InstRW<[OlympusWrite_7c_2V_1V0123], (instregex "^[SU]ADDV_VPZ_S")>;
 
 // Reduction, min/max, B form
-def : InstRW<[OlympusWrite_9c_1V_2V0123], (instregex "^[SU](MAX|MIN)V_VPZ_B")>;
+def : InstRW<[OlympusWrite_8c_1V_2V0123], (instregex "^[SU](MAX|MIN)V_VPZ_B")>;
 
 // Reduction, min/max, H form
-def : InstRW<[OlympusWrite_8c_2V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_H")>;
+def : InstRW<[OlympusWrite_7c_2V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_H")>;
 
 // Reduction, min/max, S form
-def : InstRW<[OlympusWrite_6c_1V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_S")>;
+def : InstRW<[OlympusWrite_5c_1V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_S")>;
 
 // Reduction, D form
-def : InstRW<[OlympusWrite_5c_2V], (instregex "^[SU](MAX|MIN)V_VPZ_D",
+def : InstRW<[OlympusWrite_4c_2V], (instregex "^[SU](MAX|MIN)V_VPZ_D",
                                               "^UADDV_VPZ_D")>;
 
 // 3.23 SVE cryptography instructions

@@ -1,5 +1,3 @@
-from __future__ import absolute_import
-
 import lit.TestRunner
 import lit.util
 
@@ -19,9 +17,10 @@ class ShTest(FileBasedTest):
     """
 
     def __init__(
-        self, execute_external=False, extra_substitutions=[], preamble_commands=[]
+        self,
+        extra_substitutions=[],
+        preamble_commands=[],
     ):
-        self.execute_external = execute_external
         self.extra_substitutions = extra_substitutions
         self.preamble_commands = preamble_commands
 
@@ -29,7 +28,6 @@ class ShTest(FileBasedTest):
         return lit.TestRunner.executeShTest(
             test,
             litConfig,
-            self.execute_external,
             self.extra_substitutions,
             self.preamble_commands,
         )

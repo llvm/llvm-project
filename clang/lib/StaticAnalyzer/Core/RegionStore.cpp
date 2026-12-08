@@ -26,6 +26,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "llvm/ADT/ImmutableMap.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
@@ -196,6 +197,12 @@ public:
                              IsMainAnalysis);
   }
 
+  template <typename PredFn>
+  RegionBindingsRef filterClusters(PredFn Pred) const {
+    return RegionBindingsRef(ParentTy::filter(Pred), *CBFactory,
+                             IsMainAnalysis);
+  }
+
   RegionBindingsRef addBinding(BindingKey K, SVal V) const;
 
   RegionBindingsRef addBinding(const MemRegion *R,
@@ -286,7 +293,6 @@ public:
     const auto AddrOf = [](const auto &Item) { return &Item; };
 
     std::vector<const Cluster *> SortedClusters;
-    SortedClusters.reserve(std::distance(begin(), end()));
     append_range(SortedClusters, map_range(*this, AddrOf));
     llvm::sort(SortedClusters, MemSpaceBeforeRegionName);
 
@@ -297,7 +303,6 @@ public:
           << (const void *)BaseRegion << "\", \"items\": [" << NL;
 
       std::vector<const Binding *> SortedBindings;
-      SortedBindings.reserve(std::distance(Bindings.begin(), Bindings.end()));
       append_range(SortedBindings, map_range(Bindings, AddrOf));
       llvm::sort(SortedBindings, DefaultBindingBeforeDirectBindings);
 
@@ -472,13 +477,24 @@ RegionBindingsRef RegionBindingsRef::removeBinding(const MemRegion *R,
 namespace {
 class InvalidateRegionsWorker;
 
-class RegionStoreManager : public StoreManager {
+/// A cluster of the store. The int is the visited flag: whether
+/// removeDeadBindings found the cluster live.
+using DeadBindingsClusterInfo =
+    llvm::PointerIntPair<const ClusterBindings *, 1, bool>;
+using DeadBindingsClusterMapTy =
+    llvm::DenseMap<const MemRegion *, DeadBindingsClusterInfo>;
+
+class RegionStoreManager final : public StoreManager {
 public:
   RegionBindings::Factory RBFactory;
   mutable ClusterBindings::Factory CBFactory;
 
   typedef std::vector<SVal> SValListTy;
 private:
+  /// Maps the base regions of the store to their clusters during
+  /// removeDeadBindings. Kept here to reuse its storage between calls.
+  DeadBindingsClusterMapTy DeadBindingsClusters;
+
   typedef llvm::DenseMap<const LazyCompoundValData *,
                          SValListTy> LazyBindingsMapTy;
   LazyBindingsMapTy LazyBindingsMap;
@@ -550,9 +566,9 @@ public:
 
   /// Creates the Store that correctly represents memory contents before
   /// the beginning of the analysis of the given top-level stack frame.
-  StoreRef getInitialStore(const LocationContext *InitLoc) override {
+  StoreRef getInitialStore(const StackFrame *SF) override {
     bool IsMainAnalysis = false;
-    if (const auto *FD = dyn_cast<FunctionDecl>(InitLoc->getDecl()))
+    if (const auto *FD = dyn_cast<FunctionDecl>(SF->getDecl()))
       IsMainAnalysis = FD->isMain() && !Ctx.getLangOpts().CPlusPlus;
     return StoreRef(RegionBindingsRef(RegionBindingsRef::ParentTy(
                                           RBFactory.getEmptyMap(), RBFactory),
@@ -564,14 +580,15 @@ public:
   //===-------------------------------------------------------------------===//
   // Binding values to regions.
   //===-------------------------------------------------------------------===//
-  RegionBindingsRef
-  invalidateGlobalRegion(MemRegion::Kind K, ConstCFGElementRef Elem,
-                         unsigned Count, const LocationContext *LCtx,
-                         RegionBindingsRef B, InvalidatedRegions *Invalidated);
+  RegionBindingsRef invalidateGlobalRegion(MemRegion::Kind K,
+                                           ConstCFGElementRef Elem,
+                                           unsigned Count, const StackFrame *SF,
+                                           RegionBindingsRef B,
+                                           InvalidatedRegions *Invalidated);
 
   StoreRef invalidateRegions(Store store, ArrayRef<SVal> Values,
                              ConstCFGElementRef Elem, unsigned Count,
-                             const LocationContext *LCtx, const CallEvent *Call,
+                             const StackFrame *SF, const CallEvent *Call,
                              InvalidatedSymbols &IS,
                              RegionAndSymbolInvalidationTraits &ITraits,
                              InvalidatedRegions *Invalidated,
@@ -585,6 +602,8 @@ public:
   std::optional<SVal>
   getConstantValFromConstArrayInitializer(RegionBindingsConstRef B,
                                           const ElementRegion *R);
+  std::optional<SVal> getConstantValFromInitializer(const FieldRegion *R,
+                                                    bool IsMainAnalysis);
   std::optional<SVal>
   getSValFromInitListExpr(const InitListExpr *ILE,
                           const SmallVector<uint64_t, 2> &ConcreteOffsets,
@@ -685,14 +704,16 @@ public: // Part of public interface to class.
   StoreRef killBinding(Store ST, Loc L) override;
 
   void incrementReferenceCount(Store store) override {
-    getRegionBindings(store).manualRetain();
+    if (RegionBindings::TreeTy *T = getRegionBindingsTree(store))
+      T->retain();
   }
 
   /// If the StoreManager supports it, decrement the reference count of
   /// the specified Store object.  If the reference count hits 0, the memory
   /// associated with the object is recycled.
   void decrementReferenceCount(Store store) override {
-    getRegionBindings(store).manualRelease();
+    if (RegionBindings::TreeTy *T = getRegionBindingsTree(store))
+      T->release();
   }
 
   bool includedInBindings(Store store, const MemRegion *region) const override;
@@ -786,8 +807,8 @@ public: // Part of public interface to class.
 
   /// removeDeadBindings - Scans the RegionStore of 'state' for dead values.
   ///  It returns a new Store with these values removed.
-  StoreRef removeDeadBindings(Store store, const StackFrameContext *LCtx,
-                              SymbolReaper& SymReaper) override;
+  StoreRef removeDeadBindings(Store store, const StackFrame *SF,
+                              SymbolReaper &SymReaper) override;
 
   //===------------------------------------------------------------------===//
   // Utility methods.
@@ -799,6 +820,13 @@ public: // Part of public interface to class.
     return {CBFactory,
             static_cast<const RegionBindings::TreeTy *>(Ptr.getPointer()),
             RBFactory.getTreeFactory(), Ptr.getInt()};
+  }
+
+  static RegionBindings::TreeTy *getRegionBindingsTree(Store store) {
+    llvm::PointerIntPair<Store, 1, bool> Ptr;
+    Ptr.setFromOpaqueValue(const_cast<void *>(store));
+    return static_cast<RegionBindings::TreeTy *>(
+        const_cast<void *>(Ptr.getPointer()));
   }
 
   LimitedRegionBindingsRef
@@ -893,10 +921,6 @@ public:
 
   RegionBindingsRef getRegionBindings() const { return B; }
 
-  bool isVisited(const MemRegion *R) {
-    return Visited.count(getCluster(R));
-  }
-
   void GenerateClusters() {
     // Scan the entire set of bindings and record the region clusters.
     for (RegionBindingsRef::iterator RI = B.begin(), RE = B.end();
@@ -936,11 +960,6 @@ public:
 
   void VisitAddedToCluster(const MemRegion *baseR, const ClusterBindings &C) {}
   void VisitCluster(const MemRegion *baseR, const ClusterBindings *C) {}
-
-  void VisitCluster(const MemRegion *BaseR, const ClusterBindings *C,
-                    bool Flag) {
-    static_cast<DERIVED*>(this)->VisitCluster(BaseR, C);
-  }
 };
 }
 
@@ -1145,7 +1164,7 @@ class InvalidateRegionsWorker : public ClusterAnalysis<InvalidateRegionsWorker>
 {
   ConstCFGElementRef Elem;
   unsigned Count;
-  const LocationContext *LCtx;
+  const StackFrame *SF;
   InvalidatedSymbols &IS;
   RegionAndSymbolInvalidationTraits &ITraits;
   StoreManager::InvalidatedRegions *Regions;
@@ -1153,13 +1172,13 @@ class InvalidateRegionsWorker : public ClusterAnalysis<InvalidateRegionsWorker>
 public:
   InvalidateRegionsWorker(RegionStoreManager &rm, ProgramStateManager &stateMgr,
                           RegionBindingsRef b, ConstCFGElementRef elem,
-                          unsigned count, const LocationContext *lctx,
+                          unsigned count, const StackFrame *SF,
                           InvalidatedSymbols &is,
                           RegionAndSymbolInvalidationTraits &ITraitsIn,
                           StoreManager::InvalidatedRegions *r,
                           GlobalsFilterKind GFK)
       : ClusterAnalysis<InvalidateRegionsWorker>(rm, stateMgr, b), Elem(elem),
-        Count(count), LCtx(lctx), IS(is), ITraits(ITraitsIn), Regions(r),
+        Count(count), SF(SF), IS(is), ITraits(ITraitsIn), Regions(r),
         GlobalsFilter(GFK) {}
 
   void VisitCluster(const MemRegion *baseR, const ClusterBindings *C);
@@ -1245,7 +1264,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
         for (BoundNodes &Match : Matches) {
           auto *VD = Match.getNodeAs<VarDecl>(DeclBind);
           const VarRegion *ToInvalidate =
-              RM.getRegionManager().getVarRegion(VD, LCtx);
+              RM.getRegionManager().getVarRegion(VD, SF);
           AddToWorkList(ToInvalidate);
         }
       }
@@ -1293,7 +1312,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
     DefinedOrUnknownSVal V =
-        svalBuilder.conjureSymbolVal(baseR, Elem, LCtx, Ctx.IntTy, Count);
+        svalBuilder.conjureSymbolVal(baseR, Elem, SF, Ctx.IntTy, Count);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1315,7 +1334,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
     DefinedOrUnknownSVal V =
-        svalBuilder.conjureSymbolVal(baseR, Elem, LCtx, Ctx.IntTy, Count);
+        svalBuilder.conjureSymbolVal(baseR, Elem, SF, Ctx.IntTy, Count);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1383,13 +1402,13 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   conjure_default:
       // Set the default value of the array to conjured symbol.
       DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(
-          baseR, Elem, LCtx, AT->getElementType(), Count);
+          baseR, Elem, SF, AT->getElementType(), Count);
       B = B.addBinding(baseR, BindingKey::Default, V);
       return;
   }
 
   DefinedOrUnknownSVal V =
-      svalBuilder.conjureSymbolVal(baseR, Elem, LCtx, T, Count);
+      svalBuilder.conjureSymbolVal(baseR, Elem, SF, T, Count);
   assert(SymbolManager::canSymbolicate(T) || V.isUnknown());
   B = B.addBinding(baseR, BindingKey::Direct, V);
 }
@@ -1419,13 +1438,13 @@ bool InvalidateRegionsWorker::includeEntireMemorySpace(const MemRegion *Base) {
 
 RegionBindingsRef RegionStoreManager::invalidateGlobalRegion(
     MemRegion::Kind K, ConstCFGElementRef Elem, unsigned Count,
-    const LocationContext *LCtx, RegionBindingsRef B,
+    const StackFrame *SF, RegionBindingsRef B,
     InvalidatedRegions *Invalidated) {
   // Bind the globals memory space to a new symbol that we will use to derive
   // the bindings for all globals.
   const GlobalsSpaceRegion *GS = MRMgr.getGlobalsRegion(K);
   SVal V = svalBuilder.conjureSymbolVal(
-      /* symbolTag = */ (const void *)GS, Elem, LCtx,
+      /* symbolTag = */ (const void *)GS, Elem, SF,
       /* type does not matter */ Ctx.IntTy, Count);
 
   B = B.removeBinding(GS)
@@ -1462,7 +1481,7 @@ void RegionStoreManager::populateWorkList(InvalidateRegionsWorker &W,
 
 StoreRef RegionStoreManager::invalidateRegions(
     Store store, ArrayRef<SVal> Values, ConstCFGElementRef Elem, unsigned Count,
-    const LocationContext *LCtx, const CallEvent *Call, InvalidatedSymbols &IS,
+    const StackFrame *SF, const CallEvent *Call, InvalidatedSymbols &IS,
     RegionAndSymbolInvalidationTraits &ITraits,
     InvalidatedRegions *TopLevelRegions, InvalidatedRegions *Invalidated) {
   GlobalsFilterKind GlobalsFilter;
@@ -1476,7 +1495,7 @@ StoreRef RegionStoreManager::invalidateRegions(
   }
 
   RegionBindingsRef B = getRegionBindings(store);
-  InvalidateRegionsWorker W(*this, StateMgr, B, Elem, Count, LCtx, IS, ITraits,
+  InvalidateRegionsWorker W(*this, StateMgr, B, Elem, Count, SF, IS, ITraits,
                             Invalidated, GlobalsFilter);
 
   // Scan the bindings and generate the clusters.
@@ -1497,11 +1516,11 @@ StoreRef RegionStoreManager::invalidateRegions(
   switch (GlobalsFilter) {
   case GFK_All:
     B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, Elem,
-                               Count, LCtx, B, Invalidated);
+                               Count, SF, B, Invalidated);
     [[fallthrough]];
   case GFK_SystemOnly:
     B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, Elem,
-                               Count, LCtx, B, Invalidated);
+                               Count, SF, B, Invalidated);
     [[fallthrough]];
   case GFK_None:
     break;
@@ -1804,65 +1823,57 @@ getElementRegionOffsetsWithBase(const ElementRegion *ER) {
 
 /// This is a helper function for `getConstantValFromConstArrayInitializer`.
 ///
-/// Convert array of offsets from `SVal` to `uint64_t` in consideration of
-/// respective array extents.
-/// \param SrcOffsets [in]   The array of offsets of type `SVal` in reversed
-///   order (expectedly received from `getElementRegionOffsetsWithBase`).
-/// \param ArrayExtents [in] The array of extents.
-/// \param DstOffsets [out]  The array of offsets of type `uint64_t`.
+/// Flatten per-dimension SVal offsets into a linear index, bounds-check
+/// against the total allocation, and decompose back into per-dimension
+/// uint64_t indices.
+///
+/// \param SrcOffsets [in]   Per-dimension offsets in reversed order
+///   (as received from `getElementRegionOffsetsWithBase`).
+/// \param ArrayExtents [in] Extents per dimension (outer to inner).
+/// \param DstOffsets [out]  Normalized per-dimension indices.
 /// \returns:
-/// - `std::nullopt` for successful convertion.
-/// - `UndefinedVal` or `UnknownVal` otherwise. It's expected that this SVal
-///   will be returned as a suitable value of the access operation.
-///   which should be returned as a correct
+/// - `std::nullopt` on success.
+/// - `UndefinedVal` if the flat offset is out of bounds.
+/// - `UnknownVal` if any index is symbolic.
 ///
 /// \example:
 ///   const int arr[10][20][30] = {}; // ArrayExtents { 10, 20, 30 }
 ///   int x1 = arr[4][5][6]; // SrcOffsets { NonLoc(6), NonLoc(5), NonLoc(4) }
-///                          // DstOffsets { 4, 5, 6 }
-///                          // returns std::nullopt
-///   int x2 = arr[42][5][-6]; // returns UndefinedVal
-///   int x3 = arr[4][5][x2];  // returns UnknownVal
+///                          // DstOffsets { 4, 5, 6 }, returns std::nullopt
+///   int x2 = arr[0][0][35]; // DstOffsets { 0, 1, 5 }, returns std::nullopt
+///   int x3 = arr[0][25][-5]; // DstOffsets { 1, 4, 25 }, returns std::nullopt
+///   int x4 = arr[10][0][0]; // returns UndefinedVal (flat offset >= total)
+///   int x5 = arr[4][5][x1]; // returns UnknownVal
 static std::optional<SVal>
 convertOffsetsFromSvalToUnsigneds(const SmallVector<SVal, 2> &SrcOffsets,
                                   const SmallVector<uint64_t, 2> ArrayExtents,
                                   SmallVector<uint64_t, 2> &DstOffsets) {
-  // Check offsets for being out of bounds.
-  // C++20 [expr.add] 7.6.6.4 (excerpt):
-  //   If P points to an array element i of an array object x with n
-  //   elements, where i < 0 or i > n, the behavior is undefined.
-  //   Dereferencing is not allowed on the "one past the last
-  //   element", when i == n.
-  // Example:
-  //  const int arr[3][2] = {{1, 2}, {3, 4}};
-  //  arr[0][0];  // 1
-  //  arr[0][1];  // 2
-  //  arr[0][2];  // UB
-  //  arr[1][0];  // 3
-  //  arr[1][1];  // 4
-  //  arr[1][-1]; // UB
-  //  arr[2][0];  // 0
-  //  arr[2][1];  // 0
-  //  arr[-2][0]; // UB
-  DstOffsets.resize(SrcOffsets.size());
+  // Flatten to a linear offset so that both positive overflow and negative
+  // indices across sub-array boundaries resolve to the correct element.
+  int64_t FlatOffset = 0;
   auto ExtentIt = ArrayExtents.begin();
-  auto OffsetIt = DstOffsets.begin();
-  // Reverse `SValOffsets` to make it consistent with `ArrayExtents`.
   for (SVal V : llvm::reverse(SrcOffsets)) {
-    if (auto CI = V.getAs<nonloc::ConcreteInt>()) {
-      // When offset is out of array's bounds, result is UB.
-      const llvm::APSInt &Offset = CI->getValue();
-      if (Offset.isNegative() || Offset.uge(*(ExtentIt++)))
-        return UndefinedVal();
-      // Store index in a reversive order.
-      *(OffsetIt++) = Offset.getZExtValue();
-      continue;
-    }
-    // Symbolic index presented. Return Unknown value.
-    // FIXME: We also need to take ElementRegions with symbolic indexes into
-    // account.
-    return UnknownVal();
+    auto CI = V.getAs<nonloc::ConcreteInt>();
+    if (!CI)
+      return UnknownVal();
+    FlatOffset = FlatOffset * static_cast<int64_t>(*(ExtentIt++)) +
+                 CI->getValue()->getExtValue();
   }
+
+  int64_t TotalSize = 1;
+  for (uint64_t E : ArrayExtents)
+    TotalSize *= static_cast<int64_t>(E);
+
+  if (FlatOffset < 0 || FlatOffset >= TotalSize)
+    return UndefinedVal();
+
+  DstOffsets.resize(ArrayExtents.size());
+  uint64_t Remaining = static_cast<uint64_t>(FlatOffset);
+  for (int I = DstOffsets.size() - 1; I >= 0; --I) {
+    DstOffsets[I] = Remaining % ArrayExtents[I];
+    Remaining /= ArrayExtents[I];
+  }
+
   return std::nullopt;
 }
 
@@ -2113,6 +2124,87 @@ SVal RegionStoreManager::getBindingForElement(RegionBindingsConstRef B,
   return getBindingForFieldOrElementCommon(B, R, R->getElementType());
 }
 
+std::optional<SVal>
+RegionStoreManager::getConstantValFromInitializer(const FieldRegion *R,
+                                                  bool IsMainAnalysis) {
+  SmallVector<const SubRegion *, 4> Path;
+  const MemRegion *Cur = R;
+  while (Cur && !isa<VarRegion>(Cur)) {
+    if (isa<FieldRegion, ElementRegion>(Cur)) {
+      Path.push_back(cast<SubRegion>(Cur));
+      Cur = cast<SubRegion>(Cur)->getSuperRegion();
+    } else {
+      return std::nullopt;
+    }
+  }
+
+  const auto *VR = dyn_cast<VarRegion>(Cur);
+  if (!VR)
+    return std::nullopt;
+
+  const VarDecl *VD = VR->getDecl();
+  QualType LeafTy = R->getDecl()->getType();
+
+  bool TrustInit =
+      (VD->getType().isConstQualified() || LeafTy.isConstQualified() ||
+       (IsMainAnalysis && VD->hasGlobalStorage()));
+  if (!TrustInit)
+    return std::nullopt;
+
+  const Expr *Init = VD->getAnyInitializer();
+  if (!Init)
+    return std::nullopt;
+
+  const Expr *E = Init;
+  for (const SubRegion *SR : llvm::reverse(Path)) {
+    // If E is not an InitListExpr, it may be an ImplicitValueInitExpr
+    // representing zero-initialization of this aggregate element.
+    if (isa<ImplicitValueInitExpr>(E))
+      return svalBuilder.makeZeroVal(LeafTy);
+
+    const auto *ILE = dyn_cast<InitListExpr>(E);
+    if (!ILE)
+      return std::nullopt;
+
+    if (const auto *FR = dyn_cast<FieldRegion>(SR)) {
+      if (ILE->getType()->isUnionType()) {
+        // A union InitListExpr has one init for one member. We can only
+        // resolve if the accessed field matches the initialized member.
+        const FieldDecl *InitField = ILE->getInitializedFieldInUnion();
+        if (InitField != FR->getDecl())
+          return std::nullopt;
+        if (ILE->getNumInits() == 0)
+          return svalBuilder.makeZeroVal(LeafTy);
+        E = ILE->getInit(0);
+      } else {
+        unsigned Idx = FR->getDecl()->getFieldIndex();
+        if (Idx >= ILE->getNumInits())
+          return std::nullopt;
+        E = ILE->getInit(Idx);
+      }
+      continue;
+    }
+
+    if (const auto *ER = dyn_cast<ElementRegion>(SR)) {
+      auto CI = ER->getIndex().getAs<nonloc::ConcreteInt>();
+      if (!CI)
+        return std::nullopt;
+      uint64_t Idx = CI->getValue()->getZExtValue();
+      if (Idx < ILE->getNumInits())
+        E = ILE->getInit(Idx);
+      else if (const Expr *Filler = ILE->getArrayFiller())
+        E = Filler;
+      else
+        return std::nullopt;
+      continue;
+    }
+
+    return std::nullopt;
+  }
+
+  return svalBuilder.getConstantVal(E);
+}
+
 SVal RegionStoreManager::getBindingForField(RegionBindingsConstRef B,
                                             const FieldRegion* R) {
 
@@ -2120,30 +2212,12 @@ SVal RegionStoreManager::getBindingForField(RegionBindingsConstRef B,
   if (const std::optional<SVal> &V = B.getDirectBinding(R))
     return *V;
 
-  // If the containing record was initialized, try to get its constant value.
-  const FieldDecl *FD = R->getDecl();
-  QualType Ty = FD->getType();
-  const MemRegion* superR = R->getSuperRegion();
-  if (const auto *VR = dyn_cast<VarRegion>(superR)) {
-    const VarDecl *VD = VR->getDecl();
-    QualType RecordVarTy = VD->getType();
-    unsigned Index = FD->getFieldIndex();
-    // Either the record variable or the field has an initializer that we can
-    // trust. We trust initializers of constants and, additionally, respect
-    // initializers of globals when analyzing main().
-    if (RecordVarTy.isConstQualified() || Ty.isConstQualified() ||
-        (B.isMainAnalysis() && VD->hasGlobalStorage()))
-      if (const Expr *Init = VD->getAnyInitializer())
-        if (const auto *InitList = dyn_cast<InitListExpr>(Init)) {
-          if (Index < InitList->getNumInits()) {
-            if (const Expr *FieldInit = InitList->getInit(Index))
-              if (std::optional<SVal> V = svalBuilder.getConstantVal(FieldInit))
-                return *V;
-          } else {
-            return svalBuilder.makeZeroVal(Ty);
-          }
-        }
-  }
+  // Try to resolve the field value from the variable's initializer.
+  if (std::optional<SVal> V =
+          getConstantValFromInitializer(R, B.isMainAnalysis()))
+    return *V;
+
+  QualType Ty = R->getDecl()->getType();
 
   // Handle the case where we are accessing into a larger scalar object.
   // For example, this handles:
@@ -2353,15 +2427,17 @@ SVal RegionStoreManager::getBindingForVar(RegionBindingsConstRef B,
   if (isa<StackArgumentsSpaceRegion>(MS))
     return svalBuilder.getRegionValueSymbolVal(R);
 
-  // Is 'VD' declared constant?  If so, retrieve the constant value.
-  if (VD->getType().isConstQualified()) {
+  // Is 'VD' declared constant, or is it a function reference whose
+  // binding is necessarily immutable?  If so, retrieve the value
+  // from its initializer.
+  if (VD->getType().isConstQualified() ||
+      VD->getType()->isFunctionReferenceType()) {
     if (const Expr *Init = VD->getAnyInitializer()) {
       if (std::optional<SVal> V = svalBuilder.getConstantVal(Init))
         return *V;
 
-      // If the variable is const qualified and has an initializer but
-      // we couldn't evaluate initializer to a value, treat the value as
-      // unknown.
+      // If the variable has an immutable binding and an initializer but we
+      // couldn't evaluate the initializer, treat the value as unknown.
       return UnknownVal();
     }
   }
@@ -2566,11 +2642,12 @@ RegionStoreManager::setImplicitDefaultValue(LimitedRegionBindingsConstRef B,
   if (B.hasExhaustedBindingLimit())
     return B;
 
-  // Prefer to keep the previous default binding if we had one; that is likely a
-  // better choice than setting some arbitrary new default value.
-  // This isn't ideal (more of a hack), but better than dropping the more
-  // accurate default binding.
-  if (B.getDefaultBinding(R).has_value()) {
+  // Preserve an existing aggregate default binding. This handles partially
+  // initialized union-containing aggregates where bindAggregate() may already
+  // have installed a more precise default value at offset 0. Still allow
+  // implicit defaults for scalars and pointers so regular zero-initialization
+  // continues to work, e.g. for `new int[10]{}`.
+  if (T->isAggregateType() && B.getDefaultBinding(R).has_value()) {
     return B;
   }
 
@@ -2667,8 +2744,16 @@ RegionStoreManager::bindArray(LimitedRegionBindingsConstRef B,
     return bindAggregate(B, R, Init);
   }
 
-  if (isa<nonloc::SymbolVal, UnknownVal, UndefinedVal>(Init))
+  // We may get non-CompoundVal accidentally due to imprecise cast logic or
+  // that we are binding a genuinely symbolic/unknown/undefined array value.
+  // Preserve Init as a default binding rather than lossily converting to
+  // UnknownVal(), and handle every non-CompoundVal case exhaustively (like
+  // bindStruct()/bindVector() do) rather than enumerating specific SVal
+  // kinds one at a time.
+  if (!isa<nonloc::CompoundVal>(Init)) {
+    assert((isa<nonloc::SymbolVal, UnknownVal, UndefinedVal>(Init)));
     return bindAggregate(B, R, Init);
+  }
 
   // Remaining case: explicit compound values.
   const nonloc::CompoundVal& CV = Init.castAs<nonloc::CompoundVal>();
@@ -2944,93 +3029,135 @@ RegionStoreManager::bindAggregate(LimitedRegionBindingsConstRef B,
 //===----------------------------------------------------------------------===//
 
 namespace {
-class RemoveDeadBindingsWorker
-    : public ClusterAnalysis<RemoveDeadBindingsWorker> {
+class RemoveDeadBindingsWorker {
+  using ClusterInfo = DeadBindingsClusterInfo;
+
+  RegionStoreManager &RM;
+  RegionBindingsRef B;
   SmallVector<const SymbolicRegion *, 12> Postponed;
   SymbolReaper &SymReaper;
-  const StackFrameContext *CurrentLCtx;
+  const StackFrame *CurrentSF;
+
+  // Every cluster of the store by its base region, and whether it is live.
+  DeadBindingsClusterMapTy &Clusters;
+  SmallVector<std::pair<const MemRegion *, const ClusterBindings *>, 32>
+      ClusterWL;
+  unsigned NumVisited = 0;
+
+  bool enqueueCluster(const MemRegion *BaseR, ClusterInfo &Info);
+  void visitAddedToCluster(const MemRegion *BaseR, ClusterInfo &Info);
+  void visitCluster(const MemRegion *BaseR, const ClusterBindings &C);
+  void visitBinding(SVal V);
 
 public:
-  RemoveDeadBindingsWorker(RegionStoreManager &rm,
-                           ProgramStateManager &stateMgr,
-                           RegionBindingsRef b, SymbolReaper &symReaper,
-                           const StackFrameContext *LCtx)
-    : ClusterAnalysis<RemoveDeadBindingsWorker>(rm, stateMgr, b),
-      SymReaper(symReaper), CurrentLCtx(LCtx) {}
+  RemoveDeadBindingsWorker(RegionStoreManager &RM, RegionBindingsRef B,
+                           SymbolReaper &SymReaper, const StackFrame *SF,
+                           DeadBindingsClusterMapTy &Clusters)
+      : RM(RM), B(std::move(B)), SymReaper(SymReaper), CurrentSF(SF),
+        Clusters(Clusters) {}
 
-  // Called by ClusterAnalysis.
-  void VisitAddedToCluster(const MemRegion *baseR, const ClusterBindings &C);
-  void VisitCluster(const MemRegion *baseR, const ClusterBindings *C);
-  using ClusterAnalysis<RemoveDeadBindingsWorker>::VisitCluster;
+  void generateClusters();
+  bool addToWorkList(const MemRegion *R);
+  void runWorkList();
+  bool updatePostponed();
 
-  using ClusterAnalysis::AddToWorkList;
-
-  bool AddToWorkList(const MemRegion *R);
-
-  bool UpdatePostponed();
-  void VisitBinding(SVal V);
+  bool allVisited() const { return NumVisited == Clusters.size(); }
+  bool isVisited(const MemRegion *BaseR) const {
+    assert(BaseR == BaseR->getBaseRegion() && "Clusters are keyed by base");
+    auto It = Clusters.find(BaseR);
+    assert(It != Clusters.end() && "Every cluster is in the map");
+    return It->second.getInt();
+  }
 };
 }
 
-bool RemoveDeadBindingsWorker::AddToWorkList(const MemRegion *R) {
-  const MemRegion *BaseR = R->getBaseRegion();
-  return AddToWorkList(WorkListElement(BaseR), getCluster(BaseR));
+void RemoveDeadBindingsWorker::generateClusters() {
+  Clusters.clear();
+  for (const auto &[Base, Cluster] : B) {
+    assert(!Cluster.isEmpty() && "Empty clusters should have been removed");
+    auto [It, Inserted] =
+        Clusters.try_emplace(Base, ClusterInfo(&Cluster, /*Visited=*/false));
+    assert(Inserted);
+    visitAddedToCluster(Base, It->second);
+  }
 }
 
-void RemoveDeadBindingsWorker::VisitAddedToCluster(const MemRegion *baseR,
-                                                   const ClusterBindings &C) {
+bool RemoveDeadBindingsWorker::enqueueCluster(const MemRegion *BaseR,
+                                              ClusterInfo &Info) {
+  if (Info.getInt())
+    return false;
+  Info.setInt(true);
+  ++NumVisited;
+  ClusterWL.emplace_back(BaseR, Info.getPointer());
+  return true;
+}
 
-  if (const VarRegion *VR = dyn_cast<VarRegion>(baseR)) {
+bool RemoveDeadBindingsWorker::addToWorkList(const MemRegion *R) {
+  const MemRegion *BaseR = R->getBaseRegion();
+  auto It = Clusters.find(BaseR);
+  // A region without bindings has nothing to visit.
+  if (It == Clusters.end())
+    return false;
+  return enqueueCluster(BaseR, It->second);
+}
+
+void RemoveDeadBindingsWorker::runWorkList() {
+  while (!ClusterWL.empty()) {
+    auto [BaseR, C] = ClusterWL.pop_back_val();
+    visitCluster(BaseR, *C);
+  }
+}
+
+void RemoveDeadBindingsWorker::visitAddedToCluster(const MemRegion *BaseR,
+                                                   ClusterInfo &Info) {
+
+  if (const VarRegion *VR = dyn_cast<VarRegion>(BaseR)) {
     if (SymReaper.isLive(VR))
-      AddToWorkList(baseR, &C);
+      enqueueCluster(BaseR, Info);
 
     return;
   }
 
-  if (const SymbolicRegion *SR = dyn_cast<SymbolicRegion>(baseR)) {
+  if (const SymbolicRegion *SR = dyn_cast<SymbolicRegion>(BaseR)) {
     if (SymReaper.isLive(SR->getSymbol()))
-      AddToWorkList(SR, &C);
+      enqueueCluster(SR, Info);
     else
       Postponed.push_back(SR);
 
     return;
   }
 
-  if (isa<NonStaticGlobalSpaceRegion>(baseR)) {
-    AddToWorkList(baseR, &C);
+  if (isa<NonStaticGlobalSpaceRegion>(BaseR)) {
+    enqueueCluster(BaseR, Info);
     return;
   }
 
-  // CXXThisRegion in the current or parent location context is live.
-  if (const CXXThisRegion *TR = dyn_cast<CXXThisRegion>(baseR)) {
+  // CXXThisRegion in the current or parent stack frame is live.
+  if (const CXXThisRegion *TR = dyn_cast<CXXThisRegion>(BaseR)) {
     const auto *StackReg =
         cast<StackArgumentsSpaceRegion>(TR->getSuperRegion());
-    const StackFrameContext *RegCtx = StackReg->getStackFrame();
-    if (CurrentLCtx &&
-        (RegCtx == CurrentLCtx || RegCtx->isParentOf(CurrentLCtx)))
-      AddToWorkList(TR, &C);
+    const StackFrame *RegSF = StackReg->getStackFrame();
+    if (CurrentSF && (RegSF == CurrentSF || RegSF->isParentOf(CurrentSF)))
+      enqueueCluster(TR, Info);
   }
 }
 
-void RemoveDeadBindingsWorker::VisitCluster(const MemRegion *baseR,
-                                            const ClusterBindings *C) {
-  if (!C)
-    return;
-
+void RemoveDeadBindingsWorker::visitCluster(const MemRegion *BaseR,
+                                            const ClusterBindings &C) {
   // Mark the symbol for any SymbolicRegion with live bindings as live itself.
   // This means we should continue to track that symbol.
-  if (const SymbolicRegion *SymR = dyn_cast<SymbolicRegion>(baseR))
+  if (const SymbolicRegion *SymR = dyn_cast<SymbolicRegion>(BaseR))
     SymReaper.markLive(SymR->getSymbol());
 
-  for (const auto &[Key, Val] : *C) {
+  for (const auto &[Key, Val] : C) {
     // Element index of a binding key is live.
     SymReaper.markElementIndicesLive(Key.getRegion());
 
-    VisitBinding(Val);
+    visitBinding(Val);
   }
 }
 
-void RemoveDeadBindingsWorker::VisitBinding(SVal V) {
+void RemoveDeadBindingsWorker::visitBinding(SVal V) {
   // Is it a LazyCompoundVal? All referenced regions are live as well.
   // The LazyCompoundVal itself is not live but should be readable.
   if (auto LCS = V.getAs<nonloc::LazyCompoundVal>()) {
@@ -3040,7 +3167,7 @@ void RemoveDeadBindingsWorker::VisitBinding(SVal V) {
       if (auto DepLCS = V.getAs<nonloc::LazyCompoundVal>())
         SymReaper.markLazilyCopied(DepLCS->getRegion());
       else
-        VisitBinding(V);
+        visitBinding(V);
     }
 
     return;
@@ -3048,30 +3175,29 @@ void RemoveDeadBindingsWorker::VisitBinding(SVal V) {
 
   // If V is a region, then add it to the worklist.
   if (const MemRegion *R = V.getAsRegion()) {
-    AddToWorkList(R);
+    addToWorkList(R);
     SymReaper.markLive(R);
 
     // All regions captured by a block are also live.
     if (const BlockDataRegion *BR = dyn_cast<BlockDataRegion>(R)) {
       for (auto Var : BR->referenced_vars())
-        AddToWorkList(Var.getCapturedRegion());
+        addToWorkList(Var.getCapturedRegion());
     }
   }
-
 
   // Update the set of live symbols.
   for (SymbolRef Sym : V.symbols())
     SymReaper.markLive(Sym);
 }
 
-bool RemoveDeadBindingsWorker::UpdatePostponed() {
+bool RemoveDeadBindingsWorker::updatePostponed() {
   // See if any postponed SymbolicRegions are actually live now, after
   // having done a scan.
   bool Changed = false;
 
   for (const SymbolicRegion *SR : Postponed) {
     if (SymReaper.isLive(SR->getSymbol())) {
-      Changed |= AddToWorkList(SR);
+      Changed |= addToWorkList(SR);
       SR = nullptr;
     }
   }
@@ -3080,28 +3206,29 @@ bool RemoveDeadBindingsWorker::UpdatePostponed() {
 }
 
 StoreRef RegionStoreManager::removeDeadBindings(Store store,
-                                                const StackFrameContext *LCtx,
-                                                SymbolReaper& SymReaper) {
+                                                const StackFrame *SF,
+                                                SymbolReaper &SymReaper) {
   RegionBindingsRef B = getRegionBindings(store);
-  RemoveDeadBindingsWorker W(*this, StateMgr, B, SymReaper, LCtx);
-  W.GenerateClusters();
+  RemoveDeadBindingsWorker W(*this, B, SymReaper, SF, DeadBindingsClusters);
+  W.generateClusters();
 
   // Enqueue the region roots onto the worklist.
   for (const MemRegion *Reg : SymReaper.regions()) {
-    W.AddToWorkList(Reg);
+    W.addToWorkList(Reg);
   }
 
-  do W.RunWorkList(); while (W.UpdatePostponed());
+  do
+    W.runWorkList();
+  while (W.updatePostponed());
 
   // We have now scanned the store, marking reachable regions and symbols
   // as live.  We now remove all the regions that are dead from the store
   // as well as update DSymbols with the set symbols that are now dead.
-  for (const MemRegion *Base : llvm::make_first_range(B)) {
-    // If the cluster has been visited, we know the region has been marked.
-    // Otherwise, remove the dead entry.
-    if (!W.isVisited(Base))
-      B = B.removeCluster(Base);
-  }
+  // A cluster that has been visited has been marked live.
+  // If every cluster is live, the store is unchanged.
+  if (W.allVisited())
+    return StoreRef(store, *this);
+  B = B.filterClusters([&](const auto &E) { return W.isVisited(E.first); });
 
   return StoreRef(B.asStore(), *this);
 }

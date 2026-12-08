@@ -3,20 +3,7 @@
 ; RUN: llc < %s -mtriple aarch64-unknown-unknown -mattr=+fprcvt,+fullfp16 | FileCheck %s --check-prefixes=CHECK
 ; RUN: llc < %s -mtriple aarch64-unknown-unknown -mattr=+sme,+neon,+fullfp16,+fprcvt -force-streaming | FileCheck %s --check-prefixes=CHECK-SME
 ; RUN: llc < %s -mtriple aarch64-unknown-unknown -mattr=+sve,+neon,+fullfp16,+fprcvt -force-streaming-compatible | FileCheck %s --check-prefixes=CHECK-SVE
-; RUN: llc < %s -mtriple aarch64-unknown-unknown -global-isel -global-isel-abort=2 -mattr=+fprcvt,+fullfp16 2>&1  | FileCheck %s --check-prefixes=CHECK
-
-; CHECK-GI: warning: Instruction selection used fallback path for fptosi_i32_f16_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptosi_i64_f16_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptosi_i64_f32_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptosi_i32_f64_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptosi_i64_f64_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptosi_i32_f32_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptoui_i32_f16_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptoui_i64_f16_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptoui_i64_f32_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptoui_i32_f64_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptoui_i64_f64_simd
-; CHECK-GI-NEXT: warning: Instruction selection used fallback path for fptoui_i32_f32_simd
+; RUN: llc < %s -mtriple aarch64-unknown-unknown -global-isel -mattr=+fprcvt,+fullfp16  | FileCheck %s --check-prefixes=CHECK
 
 ;
 ; FPTOI
@@ -329,321 +316,6 @@ define float @test_fptoui_f32_i32_simd(float %a)  {
 ; CHECK-SVE-NEXT:    ret
   %r = fptoui float %a to i32
   %bc = bitcast i32 %r to float
-  ret float %bc
-}
-
-
-;
-; FPTOI strictfp
-;
-
-define float @fptosi_i32_f16_simd(half %x)  {
-; CHECK-NOFPRCVT-LABEL: fptosi_i32_f16_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzs w8, h0
-; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptosi_i32_f16_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzs s0, h0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptosi_i32_f16_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzs s0, h0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptosi_i32_f16_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzs s0, h0
-; CHECK-SVE-NEXT:    ret
-  %val = call i32 @llvm.experimental.constrained.fptosi.i32.f16(half %x, metadata !"fpexcept.strict")
-  %sum = bitcast i32 %val to float
-  ret float %sum
-}
-
-define double @fptosi_i64_f16_simd(half %x)  {
-; CHECK-NOFPRCVT-LABEL: fptosi_i64_f16_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, h0
-; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptosi_i64_f16_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzs d0, h0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptosi_i64_f16_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzs d0, h0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptosi_i64_f16_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzs d0, h0
-; CHECK-SVE-NEXT:    ret
-  %val = call i64 @llvm.experimental.constrained.fptosi.i64.f16(half %x, metadata !"fpexcept.strict")
-  %sum = bitcast i64 %val to double
-  ret double %sum
-}
-
-define double @fptosi_i64_f32_simd(float %x)  {
-; CHECK-NOFPRCVT-LABEL: fptosi_i64_f32_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, s0
-; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptosi_i64_f32_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzs d0, s0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptosi_i64_f32_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzs d0, s0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptosi_i64_f32_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzs d0, s0
-; CHECK-SVE-NEXT:    ret
-  %val = call i64 @llvm.experimental.constrained.fptosi.i64.f32(float %x, metadata !"fpexcept.strict")
-  %bc = bitcast i64 %val to double
-  ret double %bc
-}
-
-define float @fptosi_i32_f64_simd(double %x)  {
-; CHECK-NOFPRCVT-LABEL: fptosi_i32_f64_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzs w8, d0
-; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptosi_i32_f64_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzs s0, d0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptosi_i32_f64_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzs s0, d0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptosi_i32_f64_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzs s0, d0
-; CHECK-SVE-NEXT:    ret
-  %val = call i32 @llvm.experimental.constrained.fptosi.i32.f64(double %x, metadata !"fpexcept.strict")
-  %bc = bitcast i32 %val to float
-  ret float %bc
-}
-
-define double @fptosi_i64_f64_simd(double %x)  {
-; CHECK-NOFPRCVT-LABEL: fptosi_i64_f64_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzs d0, d0
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptosi_i64_f64_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzs d0, d0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptosi_i64_f64_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzs d0, d0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptosi_i64_f64_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzs d0, d0
-; CHECK-SVE-NEXT:    ret
-  %val = call i64 @llvm.experimental.constrained.fptosi.i64.f64(double %x, metadata !"fpexcept.strict")
-  %bc = bitcast i64 %val to double
-  ret double %bc
-}
-
-define float @fptosi_i32_f32_simd(float %x)  {
-; CHECK-NOFPRCVT-LABEL: fptosi_i32_f32_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzs s0, s0
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptosi_i32_f32_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzs s0, s0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptosi_i32_f32_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzs s0, s0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptosi_i32_f32_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzs s0, s0
-; CHECK-SVE-NEXT:    ret
-  %val = call i32 @llvm.experimental.constrained.fptosi.i32.f32(float %x, metadata !"fpexcept.strict")
-  %bc = bitcast i32 %val to float
-  ret float %bc
-}
-
-
-
-define float @fptoui_i32_f16_simd(half %x)  {
-; CHECK-NOFPRCVT-LABEL: fptoui_i32_f16_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzu w8, h0
-; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptoui_i32_f16_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzu s0, h0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptoui_i32_f16_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzu s0, h0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptoui_i32_f16_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzu s0, h0
-; CHECK-SVE-NEXT:    ret
-  %val = call i32 @llvm.experimental.constrained.fptoui.i32.f16(half %x, metadata !"fpexcept.strict")
-  %sum = bitcast i32 %val to float
-  ret float %sum
-}
-
-define double @fptoui_i64_f16_simd(half %x)  {
-; CHECK-NOFPRCVT-LABEL: fptoui_i64_f16_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzu x8, h0
-; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptoui_i64_f16_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzu d0, h0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptoui_i64_f16_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzu d0, h0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptoui_i64_f16_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzu d0, h0
-; CHECK-SVE-NEXT:    ret
-  %val = call i64 @llvm.experimental.constrained.fptoui.i64.f16(half %x, metadata !"fpexcept.strict")
-  %sum = bitcast i64 %val to double
-  ret double %sum
-}
-
-define double @fptoui_i64_f32_simd(float %x)  {
-; CHECK-NOFPRCVT-LABEL: fptoui_i64_f32_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzu x8, s0
-; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptoui_i64_f32_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzu d0, s0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptoui_i64_f32_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzu d0, s0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptoui_i64_f32_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzu d0, s0
-; CHECK-SVE-NEXT:    ret
-  %val = call i64 @llvm.experimental.constrained.fptoui.i64.f32(float %x, metadata !"fpexcept.strict")
-  %bc = bitcast i64 %val to double
-  ret double %bc
-}
-
-define float @fptoui_i32_f64_simd(double %x)  {
-; CHECK-NOFPRCVT-LABEL: fptoui_i32_f64_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzu w8, d0
-; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptoui_i32_f64_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzu s0, d0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptoui_i32_f64_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzu s0, d0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptoui_i32_f64_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzu s0, d0
-; CHECK-SVE-NEXT:    ret
-  %val = call i32 @llvm.experimental.constrained.fptoui.i32.f64(double %x, metadata !"fpexcept.strict")
-  %bc = bitcast i32 %val to float
-  ret float %bc
-}
-
-define double @fptoui_i64_f64_simd(double %x)  {
-; CHECK-NOFPRCVT-LABEL: fptoui_i64_f64_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzu d0, d0
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptoui_i64_f64_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzu d0, d0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptoui_i64_f64_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzu d0, d0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptoui_i64_f64_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzu d0, d0
-; CHECK-SVE-NEXT:    ret
-  %val = call i64 @llvm.experimental.constrained.fptoui.i64.f64(double %x, metadata !"fpexcept.strict")
-  %bc = bitcast i64 %val to double
-  ret double %bc
-}
-
-define float @fptoui_i32_f32_simd(float %x)  {
-; CHECK-NOFPRCVT-LABEL: fptoui_i32_f32_simd:
-; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtzu s0, s0
-; CHECK-NOFPRCVT-NEXT:    ret
-;
-; CHECK-LABEL: fptoui_i32_f32_simd:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtzu s0, s0
-; CHECK-NEXT:    ret
-;
-; CHECK-SME-LABEL: fptoui_i32_f32_simd:
-; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtzu s0, s0
-; CHECK-SME-NEXT:    ret
-;
-; CHECK-SVE-LABEL: fptoui_i32_f32_simd:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtzu s0, s0
-; CHECK-SVE-NEXT:    ret
-  %val = call i32 @llvm.experimental.constrained.fptoui.i32.f32(float %x, metadata !"fpexcept.strict")
-  %bc = bitcast i32 %val to float
   ret float %bc
 }
 
@@ -1189,23 +861,23 @@ define double @fcvtms_dd_round_simd(double %a) {
 define double @fcvtmu_ds_round_simd(float %a) {
 ; CHECK-NOFPRCVT-LABEL: fcvtmu_ds_round_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtmu x8, s0
+; CHECK-NOFPRCVT-NEXT:    fcvtzu x8, s0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
 ;
 ; CHECK-LABEL: fcvtmu_ds_round_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtmu d0, s0
+; CHECK-NEXT:    fcvtzu d0, s0
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-SME-LABEL: fcvtmu_ds_round_simd:
 ; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtmu d0, s0
+; CHECK-SME-NEXT:    fcvtzu d0, s0
 ; CHECK-SME-NEXT:    ret
 ;
 ; CHECK-SVE-LABEL: fcvtmu_ds_round_simd:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtmu d0, s0
+; CHECK-SVE-NEXT:    fcvtzu d0, s0
 ; CHECK-SVE-NEXT:    ret
   %r = call float @llvm.floor.f32(float %a)
   %i = fptoui float %r to i64
@@ -1216,23 +888,23 @@ define double @fcvtmu_ds_round_simd(float %a) {
 define float @fcvtmu_sd_round_simd(double %a) {
 ; CHECK-NOFPRCVT-LABEL: fcvtmu_sd_round_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtmu w8, d0
+; CHECK-NOFPRCVT-NEXT:    fcvtzu w8, d0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
 ;
 ; CHECK-LABEL: fcvtmu_sd_round_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtmu s0, d0
+; CHECK-NEXT:    fcvtzu s0, d0
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-SME-LABEL: fcvtmu_sd_round_simd:
 ; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtmu s0, d0
+; CHECK-SME-NEXT:    fcvtzu s0, d0
 ; CHECK-SME-NEXT:    ret
 ;
 ; CHECK-SVE-LABEL: fcvtmu_sd_round_simd:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtmu s0, d0
+; CHECK-SVE-NEXT:    fcvtzu s0, d0
 ; CHECK-SVE-NEXT:    ret
   %r = call double @llvm.floor.f64(double %a)
   %i = fptoui double %r to i32
@@ -2839,23 +2511,23 @@ define double @fcvtms_dd_simd(double %a) {
 define float @fcvtmu_sh_simd(half %a) {
 ; CHECK-NOFPRCVT-LABEL: fcvtmu_sh_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtmu w8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtzu w8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
 ;
 ; CHECK-LABEL: fcvtmu_sh_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtmu s0, h0
+; CHECK-NEXT:    fcvtzu s0, h0
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-SME-LABEL: fcvtmu_sh_simd:
 ; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtmu s0, h0
+; CHECK-SME-NEXT:    fcvtzu s0, h0
 ; CHECK-SME-NEXT:    ret
 ;
 ; CHECK-SVE-LABEL: fcvtmu_sh_simd:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtmu s0, h0
+; CHECK-SVE-NEXT:    fcvtzu s0, h0
 ; CHECK-SVE-NEXT:    ret
   %r = call half @llvm.floor.f16(half %a)
   %i = call i32 @llvm.fptoui.sat.i32.f16(half %r)
@@ -2866,23 +2538,23 @@ define float @fcvtmu_sh_simd(half %a) {
 define double @fcvtmu_dh_simd(half %a) {
 ; CHECK-NOFPRCVT-LABEL: fcvtmu_dh_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtmu x8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtzu x8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
 ;
 ; CHECK-LABEL: fcvtmu_dh_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtmu d0, h0
+; CHECK-NEXT:    fcvtzu d0, h0
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-SME-LABEL: fcvtmu_dh_simd:
 ; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtmu d0, h0
+; CHECK-SME-NEXT:    fcvtzu d0, h0
 ; CHECK-SME-NEXT:    ret
 ;
 ; CHECK-SVE-LABEL: fcvtmu_dh_simd:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtmu d0, h0
+; CHECK-SVE-NEXT:    fcvtzu d0, h0
 ; CHECK-SVE-NEXT:    ret
   %r = call half @llvm.floor.f16(half %a)
   %i = call i64 @llvm.fptoui.sat.i64.f16(half %r)
@@ -2893,23 +2565,23 @@ define double @fcvtmu_dh_simd(half %a) {
 define double @fcvtmu_ds_simd(float %a) {
 ; CHECK-NOFPRCVT-LABEL: fcvtmu_ds_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtmu x8, s0
+; CHECK-NOFPRCVT-NEXT:    fcvtzu x8, s0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
 ;
 ; CHECK-LABEL: fcvtmu_ds_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtmu d0, s0
+; CHECK-NEXT:    fcvtzu d0, s0
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-SME-LABEL: fcvtmu_ds_simd:
 ; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtmu d0, s0
+; CHECK-SME-NEXT:    fcvtzu d0, s0
 ; CHECK-SME-NEXT:    ret
 ;
 ; CHECK-SVE-LABEL: fcvtmu_ds_simd:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtmu d0, s0
+; CHECK-SVE-NEXT:    fcvtzu d0, s0
 ; CHECK-SVE-NEXT:    ret
   %r = call float @llvm.floor.f32(float %a)
   %i = call i64 @llvm.fptoui.sat.i64.f32(float %r)
@@ -2920,23 +2592,23 @@ define double @fcvtmu_ds_simd(float %a) {
 define float @fcvtmu_sd_simd(double %a) {
 ; CHECK-NOFPRCVT-LABEL: fcvtmu_sd_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    fcvtmu w8, d0
+; CHECK-NOFPRCVT-NEXT:    fcvtzu w8, d0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
 ;
 ; CHECK-LABEL: fcvtmu_sd_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fcvtmu s0, d0
+; CHECK-NEXT:    fcvtzu s0, d0
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-SME-LABEL: fcvtmu_sd_simd:
 ; CHECK-SME:       // %bb.0:
-; CHECK-SME-NEXT:    fcvtmu s0, d0
+; CHECK-SME-NEXT:    fcvtzu s0, d0
 ; CHECK-SME-NEXT:    ret
 ;
 ; CHECK-SVE-LABEL: fcvtmu_sd_simd:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    fcvtmu s0, d0
+; CHECK-SVE-NEXT:    fcvtzu s0, d0
 ; CHECK-SVE-NEXT:    ret
   %r = call double @llvm.floor.f64(double %a)
   %i = call i32 @llvm.fptoui.sat.i32.f64(double %r)

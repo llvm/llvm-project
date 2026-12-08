@@ -19,6 +19,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
+#include "llvm/ADT/STLExtras.h"
 
 using namespace clang;
 using namespace ento;
@@ -76,15 +77,11 @@ public:
                                      BugReporterContext &BRC,
                                      PathSensitiveBugReport &BR) override;
 
-    // FIXME: Scan the map once in the visitor's constructor and do a direct
-    // lookup by region.
     bool isSymbolTracked(ProgramStateRef State, SymbolRef Sym) {
-      RawPtrMapTy Map = State->get<RawPtrMap>();
-      for (const auto &Entry : Map) {
-        if (Entry.second.contains(Sym))
-          return true;
-      }
-      return false;
+      auto ContainsSym = [&](const auto &Entry) {
+        return Entry.second.contains(Sym);
+      };
+      return llvm::any_of(State->get<RawPtrMap>(), ContainsSym);
     }
   };
 
@@ -152,8 +149,8 @@ void InnerPointerChecker::checkFunctionArguments(const CallEvent &Call,
     if (!FD || !FD->isInStdNamespace())
       return;
 
-    for (unsigned I = 0, E = FD->getNumParams(); I != E; ++I) {
-      QualType ParamTy = FD->getParamDecl(I)->getType();
+    for (const auto &[I, Param] : llvm::enumerate(FD->parameters())) {
+      QualType ParamTy = Param->getType();
       if (!ParamTy->isReferenceType() ||
           ParamTy->getPointeeType().isConstQualified())
         continue;
@@ -311,8 +308,7 @@ PathDiagnosticPieceRef InnerPointerChecker::InnerPointerBRVisitor::VisitNode(
   SmallString<256> Buf;
   llvm::raw_svector_ostream OS(Buf);
   OS << "Pointer to inner buffer of '" << ObjTy << "' obtained here";
-  PathDiagnosticLocation Pos(S, BRC.getSourceManager(),
-                             N->getLocationContext());
+  PathDiagnosticLocation Pos(S, BRC.getSourceManager(), N->getStackFrame());
   return std::make_shared<PathDiagnosticEventPiece>(Pos, OS.str(), true);
 }
 

@@ -12,11 +12,15 @@
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
 #include "flang/Optimizer/Support/DataLayout.h"
 #include "flang/Runtime/CUDA/common.h"
-#include "flang/Support/Fortran.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/NVVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMAttributes.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
@@ -29,20 +33,38 @@ namespace fir {
 
 using namespace fir;
 using namespace mlir;
-using namespace Fortran::runtime;
 
 namespace {
 
-static mlir::Value createKernelArgArray(mlir::Location loc,
-                                        mlir::ValueRange operands,
-                                        mlir::PatternRewriter &rewriter) {
+// Build the kernel argument array used for the CUDA kernel launch.
+//
+// Per-operand flattening is delegated to LLVMTypeConverter::promoteOperands so
+// the host-side parameter list follows the same calling convention as the
+// device kernel produced by gpu-to-nvvm using the same type converter:
+//   - ranked memrefs are unpacked into their descriptor scalar fields
+//     (allocatedPtr, alignedPtr, offset, sizes..., strides...);
+//   - unranked memrefs are unpacked via UnrankedMemRefDescriptor::unpack;
+//   - the useBarePtrCallConv case (single aligned pointer per memref) is
+//     honored via the type converter's configured option;
+//   - all other operands are passed through unchanged.
+//
+// The flattened values are materialized on the stack in a single struct
+// (preserving argument order), and a companion pointer array is populated with
+// the address of each field. That pointer array is what the CUDA launch
+// interface expects as kernelParams.
+static mlir::Value
+createKernelArgArray(mlir::Location loc, mlir::ValueRange origOperands,
+                     mlir::ValueRange adaptedOperands,
+                     const mlir::LLVMTypeConverter &typeConverter,
+                     mlir::PatternRewriter &rewriter) {
 
   auto *ctx = rewriter.getContext();
-  llvm::SmallVector<mlir::Type> structTypes(operands.size(), nullptr);
 
-  for (auto [i, arg] : llvm::enumerate(operands))
-    structTypes[i] = arg.getType();
+  llvm::SmallVector<mlir::Value, 4> flatValues = typeConverter.promoteOperands(
+      loc, origOperands, adaptedOperands, rewriter);
 
+  auto structTypes = llvm::map_to_vector(
+      flatValues, [](mlir::Value v) { return v.getType(); });
   auto structTy = mlir::LLVM::LLVMStructType::getLiteral(ctx, structTypes);
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
   mlir::Type i32Ty = rewriter.getI32Type();
@@ -57,7 +79,7 @@ static mlir::Value createKernelArgArray(mlir::Location loc,
   mlir::Value argArray =
       mlir::LLVM::AllocaOp::create(rewriter, loc, ptrTy, ptrTy, size);
 
-  for (auto [i, arg] : llvm::enumerate(operands)) {
+  for (auto [i, arg] : llvm::enumerate(flatValues)) {
     auto indice = mlir::LLVM::ConstantOp::create(
         rewriter, loc, i32Ty, rewriter.getIntegerAttr(i32Ty, i));
     mlir::Value structMember =
@@ -98,8 +120,9 @@ struct GPULaunchKernelConversion
       dynamicMemorySize = mlir::LLVM::ConstantOp::create(
           rewriter, loc, i32Ty, rewriter.getIntegerAttr(i32Ty, 0));
 
-    mlir::Value kernelArgs =
-        createKernelArgArray(loc, adaptor.getKernelOperands(), rewriter);
+    mlir::Value kernelArgs = createKernelArgArray(
+        loc, op.getKernelOperands(), adaptor.getKernelOperands(),
+        *this->getTypeConverter(), rewriter);
 
     auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
     auto kernel = mod.lookupSymbol<mlir::LLVM::LLVMFuncOp>(op.getKernelName());
@@ -167,12 +190,17 @@ struct GPULaunchKernelConversion
                                     ? RTNAME_STRING(CUFLaunchCooperativeKernel)
                                     : RTNAME_STRING(CUFLaunchKernel);
       auto funcOp = mod.lookupSymbol<mlir::LLVM::LLVMFuncOp>(fctName);
-      auto funcTy = mlir::LLVM::LLVMFunctionType::get(
-          voidTy,
-          {ptrTy, llvmIntPtrType, llvmIntPtrType, llvmIntPtrType,
-           llvmIntPtrType, llvmIntPtrType, llvmIntPtrType, ptrTy, i32Ty, ptrTy,
-           ptrTy},
-          /*isVarArg=*/false);
+      llvm::SmallVector<mlir::Type> argTypes{
+          ptrTy,          llvmIntPtrType, llvmIntPtrType, llvmIntPtrType,
+          llvmIntPtrType, llvmIntPtrType, llvmIntPtrType, ptrTy,
+          i32Ty,          ptrTy,          ptrTy};
+      // CUFLaunchKernel is told whether the kernel comes from a CUF kernel
+      // directive or is a kernel subroutine, so that the runtime can wait for
+      // each kind on request.
+      if (!isGridGlobal)
+        argTypes.push_back(i32Ty);
+      auto funcTy = mlir::LLVM::LLVMFunctionType::get(voidTy, argTypes,
+                                                      /*isVarArg=*/false);
       auto cufLaunchKernel =
           mlir::SymbolRefAttr::get(mod.getContext(), fctName);
       if (!funcOp) {
@@ -192,13 +220,25 @@ struct GPULaunchKernelConversion
         stream = adaptor.getAsyncDependencies().front();
       }
 
-      mlir::LLVM::CallOp::create(
-          rewriter, loc, funcTy, cufLaunchKernel,
-          mlir::ValueRange{kernelPtr, adaptor.getGridSizeX(),
-                           adaptor.getGridSizeY(), adaptor.getGridSizeZ(),
-                           adaptor.getBlockSizeX(), adaptor.getBlockSizeY(),
-                           adaptor.getBlockSizeZ(), stream, dynamicMemorySize,
-                           kernelArgs, nullPtr});
+      llvm::SmallVector<mlir::Value> args{kernelPtr,
+                                          adaptor.getGridSizeX(),
+                                          adaptor.getGridSizeY(),
+                                          adaptor.getGridSizeZ(),
+                                          adaptor.getBlockSizeX(),
+                                          adaptor.getBlockSizeY(),
+                                          adaptor.getBlockSizeZ(),
+                                          stream,
+                                          dynamicMemorySize,
+                                          kernelArgs,
+                                          nullPtr};
+      if (!isGridGlobal) {
+        bool isCUFKernel =
+            op.getKernelName().getValue().contains(cudaKernelInfix);
+        args.push_back(mlir::LLVM::ConstantOp::create(
+            rewriter, loc, i32Ty,
+            rewriter.getIntegerAttr(i32Ty, isCUFKernel ? 1 : 0)));
+      }
+      mlir::LLVM::CallOp::create(rewriter, loc, funcTy, cufLaunchKernel, args);
       rewriter.eraseOp(op);
     }
 
@@ -244,10 +284,6 @@ struct CUFSharedMemoryOpConversion
   matchAndRewrite(cuf::SharedMemoryOp op, OpAdaptor adaptor,
                   mlir::ConversionPatternRewriter &rewriter) const override {
     mlir::Location loc = op->getLoc();
-    if (!op.getOffset())
-      mlir::emitError(loc,
-                      "cuf.shared_memory must have an offset for code gen");
-
     auto gpuMod = op->getParentOfType<gpu::GPUModuleOp>();
 
     std::string sharedGlobalName =
@@ -266,7 +302,10 @@ struct CUFSharedMemoryOpConversion
         rewriter, loc, mlir::LLVM::LLVMPointerType::get(rewriter.getContext()),
         sharedGlobalAddr);
     mlir::Type baseType = castPtr->getResultTypes().front();
-    llvm::SmallVector<mlir::LLVM::GEPArg> gepArgs = {op.getOffset()};
+    mlir::LLVM::GEPArg offsetArg =
+        op.getOffset() ? mlir::LLVM::GEPArg(op.getOffset())
+                       : mlir::LLVM::GEPArg(static_cast<int32_t>(0));
+    llvm::SmallVector<mlir::LLVM::GEPArg> gepArgs = {offsetArg};
     mlir::Value shmemPtr = mlir::LLVM::GEPOp::create(
         rewriter, loc, baseType, rewriter.getI8Type(), castPtr, gepArgs);
     rewriter.replaceOp(op, {shmemPtr});

@@ -19,14 +19,11 @@ namespace llvm {
 class MCAsmInfo;
 class MCAssembler;
 class MCContext;
-class MCFixup;
 class MCFragment;
-class MCSection;
 class MCStreamer;
 class MCSymbol;
 class MCValue;
 class raw_ostream;
-class StringRef;
 class MCSymbolRefExpr;
 
 /// Base class for the full range of assembler expressions which are
@@ -204,8 +201,7 @@ private:
   /// The symbol being referenced.
   const MCSymbol *Symbol;
 
-  explicit MCSymbolRefExpr(const MCSymbol *Symbol, Spec specifier,
-                           const MCAsmInfo *MAI, SMLoc Loc = SMLoc());
+  explicit MCSymbolRefExpr(const MCSymbol *Symbol, Spec specifier, SMLoc Loc);
 
 public:
   /// \name Construction

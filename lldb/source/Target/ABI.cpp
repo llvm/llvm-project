@@ -25,20 +25,11 @@ using namespace lldb_private;
 
 ABISP
 ABI::FindPlugin(lldb::ProcessSP process_sp, const ArchSpec &arch) {
-  ABISP abi_sp;
-  ABICreateInstance create_callback;
-
-  for (uint32_t idx = 0;
-       (create_callback = PluginManager::GetABICreateCallbackAtIndex(idx)) !=
-       nullptr;
-       ++idx) {
-    abi_sp = create_callback(process_sp, arch);
-
-    if (abi_sp)
+  for (auto create_callback : PluginManager::GetABICreateCallbacks()) {
+    if (ABISP abi_sp = create_callback(process_sp, arch))
       return abi_sp;
   }
-  abi_sp.reset();
-  return abi_sp;
+  return {};
 }
 
 ABI::~ABI() = default;
@@ -101,10 +92,10 @@ ValueObjectSP ABI::GetReturnValueObject(Thread &thread, CompilerType &ast_type,
     // Check in case our value is already a constant value
     if (return_valobj_sp->GetIsConstant()) {
       const_valobj_sp = return_valobj_sp;
-      const_valobj_sp->SetName(persistent_variable_name);
+      const_valobj_sp->SetName(persistent_variable_name.GetString());
     } else
-      const_valobj_sp =
-          return_valobj_sp->CreateConstantValue(persistent_variable_name);
+      const_valobj_sp = return_valobj_sp->CreateConstantValue(
+          persistent_variable_name.GetString());
 
     lldb::ValueObjectSP live_valobj_sp = return_valobj_sp;
 
@@ -136,7 +127,7 @@ ValueObjectSP ABI::GetReturnValueObject(Thread &thread, CompilerType &ast_type,
           ExpressionVariable::EVNeedsAllocation;
       break;
     case Value::ValueType::LoadAddress:
-      expr_variable_sp->m_live_sp = live_valobj_sp;
+      expr_variable_sp->GetLiveObject() = live_valobj_sp;
       expr_variable_sp->m_flags |=
           ExpressionVariable::EVIsProgramReference;
       break;
@@ -256,7 +247,7 @@ void RegInfoBasedABI::AugmentRegisterInfo(
       continue;
 
     RegisterInfo abi_info;
-    if (!GetRegisterInfoByName(info.name.GetStringRef(), abi_info))
+    if (!GetRegisterInfoByName(info.name, abi_info))
       continue;
 
     if (info.regnum_ehframe == LLDB_INVALID_REGNUM)
@@ -272,14 +263,14 @@ void MCBasedABI::AugmentRegisterInfo(
     std::vector<DynamicRegisterInfo::Register> &regs) {
   for (DynamicRegisterInfo::Register &info : regs) {
     uint32_t eh, dwarf;
-    std::tie(eh, dwarf) = GetEHAndDWARFNums(info.name.GetStringRef());
+    std::tie(eh, dwarf) = GetEHAndDWARFNums(info.name);
 
     if (info.regnum_ehframe == LLDB_INVALID_REGNUM)
       info.regnum_ehframe = eh;
     if (info.regnum_dwarf == LLDB_INVALID_REGNUM)
       info.regnum_dwarf = dwarf;
     if (info.regnum_generic == LLDB_INVALID_REGNUM)
-      info.regnum_generic = GetGenericNum(info.name.GetStringRef());
+      info.regnum_generic = GetGenericNum(info.name);
   }
 }
 

@@ -207,6 +207,11 @@ bool ThreadedCommunication::StopReadThread(Status *error_ptr) {
 
   BroadcastEvent(eBroadcastBitReadThreadShouldExit, nullptr);
 
+  // The read thread checks m_read_thread_enabled only once its read returns,
+  // which, without data to read, takes until the read times out.
+  if (m_connection_sp)
+    m_connection_sp->InterruptRead();
+
   Status error = m_read_thread.Join(nullptr);
   return error.Success();
 }
@@ -360,6 +365,10 @@ void ThreadedCommunication::SetReadThreadBytesReceivedCallback(
   m_callback_baton = callback_baton;
 }
 
+void ThreadedCommunication::InterruptRead() {
+  m_connection_sp->InterruptRead();
+}
+
 void ThreadedCommunication::SynchronizeWithReadThread() {
   // Only one thread can do the synchronization dance at a time.
   std::lock_guard<std::mutex> guard(m_synchronize_mutex);
@@ -374,7 +383,7 @@ void ThreadedCommunication::SynchronizeWithReadThread() {
     return;
 
   // Notify the read thread.
-  m_connection_sp->InterruptRead();
+  InterruptRead();
 
   // Wait for the synchronization event.
   EventSP event_sp;

@@ -35,12 +35,13 @@
 #include "lldb/Host/windows/PosixApi.h"
 #endif
 
-#include "clang/Driver/Driver.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -76,6 +77,59 @@ enum {
 #include "CorePropertiesEnum.inc"
 };
 
+#define LLDB_PROPERTIES_modulelist_index_cache
+#include "CoreProperties.inc"
+
+enum {
+#define LLDB_PROPERTIES_modulelist_index_cache
+#include "CorePropertiesEnum.inc"
+};
+
+#define LLDB_PROPERTIES_modulelist_index_cache_type
+#include "CoreProperties.inc"
+
+enum {
+#define LLDB_PROPERTIES_modulelist_index_cache_type
+#include "CorePropertiesEnum.inc"
+};
+
+#define LLDB_PROPERTIES_modulelist_experimental
+#include "CoreProperties.inc"
+
+enum {
+#define LLDB_PROPERTIES_modulelist_experimental
+#include "CorePropertiesEnum.inc"
+};
+
+/// Set the settings at \a replacement_idxs in \a replacements to the value of
+/// the deprecated setting at \a deprecated_idx in \a deprecated. If the
+/// deprecated setting was cleared, clear its replacements too.
+template <typename T>
+void ForwardDeprecatedSetting(const OptionValueProperties &deprecated,
+                              uint32_t deprecated_idx,
+                              const OptionValueProperties &replacements,
+                              llvm::ArrayRef<uint32_t> replacement_idxs) {
+  OptionValueSP deprecated_sp =
+      deprecated.GetPropertyValueAtIndex(deprecated_idx, nullptr);
+  if (!deprecated_sp)
+    return;
+  std::optional<T> value;
+  if (deprecated_sp->OptionWasSet())
+    value = deprecated_sp->GetValueAs<T>();
+  for (uint32_t idx : replacement_idxs) {
+    OptionValueSP replacement_sp =
+        replacements.GetPropertyValueAtIndex(idx, nullptr);
+    if (!replacement_sp)
+      continue;
+    if (value) {
+      replacement_sp->SetValueAs(*value);
+      replacement_sp->SetOptionWasSet();
+    } else {
+      replacement_sp->Clear();
+    }
+  }
+}
+
 } // namespace
 
 ModuleListProperties::ModuleListProperties() {
@@ -84,17 +138,90 @@ ModuleListProperties::ModuleListProperties() {
   m_collection_sp->SetValueChangedCallback(ePropertySymLinkPaths,
                                            [this] { UpdateSymlinkMappings(); });
 
-  llvm::SmallString<128> path;
-  if (clang::driver::Driver::getDefaultModuleCachePath(path)) {
-    lldbassert(SetClangModulesCachePath(FileSpec(path)));
-  }
+  m_index_cache_sp =
+      std::make_shared<OptionValueProperties>("lldb-index-cache");
+  m_index_cache_sp->Initialize(g_modulelist_index_cache_properties_def);
+  m_collection_sp->AppendProperty(
+      "lldb-index-cache",
+      "Settings for caching data from modules on disk, for improved "
+      "performance in subsequent debug sessions.",
+      /*is_global=*/true, m_index_cache_sp);
 
-  path.clear();
+  m_index_cache_type_sp = std::make_shared<OptionValueProperties>("type");
+  m_index_cache_type_sp->Initialize(
+      g_modulelist_index_cache_type_properties_def);
+  m_index_cache_sp->AppendProperty("type",
+                                   "Settings for which kinds of data from "
+                                   "modules are cached on disk.",
+                                   /*is_global=*/true, m_index_cache_type_sp);
+
+  ForwardDeprecatedIndexCacheSettings();
+
+  m_experimental_properties_sp = std::make_shared<OptionValueProperties>(
+      Properties::GetExperimentalSettingsName());
+  m_experimental_properties_sp->Initialize(
+      g_modulelist_experimental_properties_def);
+  m_collection_sp->AppendProperty(
+      Properties::GetExperimentalSettingsName(),
+      "Experimental settings - setting these won't produce "
+      "errors if the setting is not present.",
+      true, m_experimental_properties_sp);
+
+  // Make the platform's cache directory the default, so that clearing the
+  // setting goes back to it.
+  llvm::SmallString<128> path;
   if (llvm::sys::path::cache_directory(path)) {
     llvm::sys::path::append(path, "lldb");
     llvm::sys::path::append(path, "IndexCache");
-    lldbassert(SetLLDBIndexCachePath(FileSpec(path)));
+    OptionValueFileSpec *path_value =
+        m_index_cache_sp->GetPropertyAtIndexAsOptionValueFileSpec(
+            ePropertyIndexCachePath);
+    lldbassert(path_value);
+    if (path_value) {
+      path_value->SetDefaultValue(FileSpec(path));
+      path_value->SetCurrentValue(FileSpec(path), /*set_value_was_set=*/false);
+    }
   }
+}
+
+void ModuleListProperties::ForwardDeprecatedIndexCacheSettings() {
+  m_collection_sp->SetValueChangedCallback(
+      ePropertyEnableLLDBIndexCache, [this] {
+        ForwardDeprecatedSetting<bool>(
+            *m_collection_sp, ePropertyEnableLLDBIndexCache,
+            *m_index_cache_type_sp,
+            {ePropertyIndexCacheTypeSymtab, ePropertyIndexCacheTypeDwarfIndex});
+      });
+  m_collection_sp->SetValueChangedCallback(
+      ePropertyEnableLLDBIndexCacheMemoryModules, [this] {
+        ForwardDeprecatedSetting<bool>(
+            *m_collection_sp, ePropertyEnableLLDBIndexCacheMemoryModules,
+            *m_index_cache_type_sp,
+            {ePropertyIndexCacheTypeMemoryModuleSymtab});
+      });
+  m_collection_sp->SetValueChangedCallback(ePropertyLLDBIndexCachePath, [this] {
+    ForwardDeprecatedSetting<FileSpec>(
+        *m_collection_sp, ePropertyLLDBIndexCachePath, *m_index_cache_sp,
+        {ePropertyIndexCachePath});
+  });
+  m_collection_sp->SetValueChangedCallback(
+      ePropertyLLDBIndexCacheMaxByteSize, [this] {
+        ForwardDeprecatedSetting<uint64_t>(
+            *m_collection_sp, ePropertyLLDBIndexCacheMaxByteSize,
+            *m_index_cache_sp, {ePropertyIndexCacheMaxByteSize});
+      });
+  m_collection_sp->SetValueChangedCallback(
+      ePropertyLLDBIndexCacheMaxPercent, [this] {
+        ForwardDeprecatedSetting<uint64_t>(
+            *m_collection_sp, ePropertyLLDBIndexCacheMaxPercent,
+            *m_index_cache_sp, {ePropertyIndexCacheMaxPercent});
+      });
+  m_collection_sp->SetValueChangedCallback(
+      ePropertyLLDBIndexCacheExpirationDays, [this] {
+        ForwardDeprecatedSetting<uint64_t>(
+            *m_collection_sp, ePropertyLLDBIndexCacheExpirationDays,
+            *m_index_cache_sp, {ePropertyIndexCacheExpirationDays});
+      });
 }
 
 bool ModuleListProperties::GetEnableExternalLookup() const {
@@ -105,6 +232,17 @@ bool ModuleListProperties::GetEnableExternalLookup() const {
 
 bool ModuleListProperties::SetEnableExternalLookup(bool new_value) {
   return SetPropertyAtIndex(ePropertyEnableExternalLookup, new_value);
+}
+
+bool ModuleListProperties::GetEnableTypeSystemClike() const {
+  const uint32_t idx = ePropertyEnableTypeSystemClike;
+  return m_experimental_properties_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_experimental_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetEnableTypeSystemClike(bool new_value) {
+  return m_experimental_properties_sp->SetPropertyAtIndex(
+      ePropertyEnableTypeSystemClike, new_value);
 }
 
 SymbolDownload ModuleListProperties::GetSymbolAutoDownload() const {
@@ -136,41 +274,58 @@ bool ModuleListProperties::SetClangModulesCachePath(const FileSpec &path) {
 }
 
 FileSpec ModuleListProperties::GetLLDBIndexCachePath() const {
-  const uint32_t idx = ePropertyLLDBIndexCachePath;
-  return GetPropertyAtIndexAs<FileSpec>(idx, {});
+  return m_index_cache_sp
+      ->GetPropertyAtIndexAs<FileSpec>(ePropertyIndexCachePath)
+      .value_or(FileSpec());
 }
 
-bool ModuleListProperties::SetLLDBIndexCachePath(const FileSpec &path) {
-  const uint32_t idx = ePropertyLLDBIndexCachePath;
-  return SetPropertyAtIndex(idx, path);
+bool ModuleListProperties::GetLLDBIndexCacheForceDisable() const {
+  const uint32_t idx = ePropertyIndexCacheForceDisable;
+  return m_index_cache_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_properties[idx].default_uint_value != 0);
 }
 
-bool ModuleListProperties::GetEnableLLDBIndexCache() const {
-  const uint32_t idx = ePropertyEnableLLDBIndexCache;
-  return GetPropertyAtIndexAs<bool>(
-      idx, g_modulelist_properties[idx].default_uint_value != 0);
+bool ModuleListProperties::GetLLDBIndexCacheTypeSymtab() const {
+  const uint32_t idx = ePropertyIndexCacheTypeSymtab;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
 }
 
-bool ModuleListProperties::SetEnableLLDBIndexCache(bool new_value) {
-  return SetPropertyAtIndex(ePropertyEnableLLDBIndexCache, new_value);
+bool ModuleListProperties::GetLLDBIndexCacheTypeDwarfIndex() const {
+  const uint32_t idx = ePropertyIndexCacheTypeDwarfIndex;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleSymtab() const {
+  const uint32_t idx = ePropertyIndexCacheTypeMemoryModuleSymtab;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleHeaderBytes()
+    const {
+  const uint32_t idx = ePropertyIndexCacheTypeMemoryModuleHeaderBytes;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
 }
 
 uint64_t ModuleListProperties::GetLLDBIndexCacheMaxByteSize() {
-  const uint32_t idx = ePropertyLLDBIndexCacheMaxByteSize;
-  return GetPropertyAtIndexAs<uint64_t>(
-      idx, g_modulelist_properties[idx].default_uint_value);
+  const uint32_t idx = ePropertyIndexCacheMaxByteSize;
+  return m_index_cache_sp->GetPropertyAtIndexAs<uint64_t>(idx).value_or(
+      g_modulelist_index_cache_properties[idx].default_uint_value);
 }
 
 uint64_t ModuleListProperties::GetLLDBIndexCacheMaxPercent() {
-  const uint32_t idx = ePropertyLLDBIndexCacheMaxPercent;
-  return GetPropertyAtIndexAs<uint64_t>(
-      idx, g_modulelist_properties[idx].default_uint_value);
+  const uint32_t idx = ePropertyIndexCacheMaxPercent;
+  return m_index_cache_sp->GetPropertyAtIndexAs<uint64_t>(idx).value_or(
+      g_modulelist_index_cache_properties[idx].default_uint_value);
 }
 
 uint64_t ModuleListProperties::GetLLDBIndexCacheExpirationDays() {
-  const uint32_t idx = ePropertyLLDBIndexCacheExpirationDays;
-  return GetPropertyAtIndexAs<uint64_t>(
-      idx, g_modulelist_properties[idx].default_uint_value);
+  const uint32_t idx = ePropertyIndexCacheExpirationDays;
+  return m_index_cache_sp->GetPropertyAtIndexAs<uint64_t>(idx).value_or(
+      g_modulelist_index_cache_properties[idx].default_uint_value);
 }
 
 void ModuleListProperties::UpdateSymlinkMappings() {
@@ -196,6 +351,12 @@ bool ModuleListProperties::GetLoadSymbolOnDemand() const {
   const uint32_t idx = ePropertyLoadSymbolOnDemand;
   return GetPropertyAtIndexAs<bool>(
       idx, g_modulelist_properties[idx].default_uint_value != 0);
+}
+
+uint64_t ModuleListProperties::GetDemangledNameInfoCacheSize() const {
+  const uint32_t idx = ePropertyDemangledNameInfoCacheSize;
+  return GetPropertyAtIndexAs<uint64_t>(
+      idx, g_modulelist_properties[idx].default_uint_value);
 }
 
 ModuleList::ModuleList() : m_modules(), m_modules_mutex() {}
@@ -240,9 +401,10 @@ void ModuleList::AppendImpl(const ModuleSP &module_sp, bool use_notifier) {
       // 0th element, and only if that's NOT an executable look at the
       // incoming ObjectFile.  That way in the normal case we only look at the
       // element 0 ObjectFile.
+      lldb_private::ObjectFile *elem_zero_obj = m_modules[0]->GetObjectFile();
       const bool elem_zero_is_executable =
-          m_modules[0]->GetObjectFile()->GetType() ==
-          ObjectFile::Type::eTypeExecutable;
+          elem_zero_obj &&
+          elem_zero_obj->GetType() == ObjectFile::Type::eTypeExecutable;
       lldb_private::ObjectFile *obj = module_sp->GetObjectFile();
       if (!elem_zero_is_executable && obj &&
           obj->GetType() == ObjectFile::Type::eTypeExecutable) {
@@ -455,13 +617,13 @@ ModuleSP ModuleList::GetModuleAtIndexUnlocked(size_t idx) const {
   return module_sp;
 }
 
-void ModuleList::FindFunctions(ConstString name,
+void ModuleList::FindFunctions(llvm::StringRef name,
                                FunctionNameType name_type_mask,
                                const ModuleFunctionSearchOptions &options,
                                SymbolContextList &sc_list) const {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
                                             eLanguageTypeUnknown);
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const auto &lookup_info : lookup_infos) {
@@ -478,18 +640,18 @@ void ModuleList::FindFunctions(ConstString name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctions(name, CompilerDeclContext(), name_type_mask,
-                               options, sc_list);
+      module_sp->FindFunctions(ConstString(name), CompilerDeclContext(),
+                               name_type_mask, options, sc_list);
     }
   }
 }
 
-void ModuleList::FindFunctionSymbols(ConstString name,
+void ModuleList::FindFunctionSymbols(llvm::StringRef name,
                                      lldb::FunctionNameType name_type_mask,
                                      SymbolContextList &sc_list) {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
                                             eLanguageTypeUnknown);
 
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
@@ -508,7 +670,8 @@ void ModuleList::FindFunctionSymbols(ConstString name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctionSymbols(name, name_type_mask, sc_list);
+      module_sp->FindFunctionSymbols(ConstString(name), name_type_mask,
+                                     sc_list);
     }
   }
 }
@@ -528,12 +691,12 @@ void ModuleList::FindCompileUnits(const FileSpec &path,
     module_sp->FindCompileUnits(path, sc_list);
 }
 
-void ModuleList::FindGlobalVariables(ConstString name, size_t max_matches,
+void ModuleList::FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                                      VariableList &variable_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules) {
-    module_sp->FindGlobalVariables(name, CompilerDeclContext(), max_matches,
-                                   variable_list);
+    module_sp->FindGlobalVariables(ConstString(name), CompilerDeclContext(),
+                                   max_matches, variable_list);
   }
 }
 
@@ -545,12 +708,13 @@ void ModuleList::FindGlobalVariables(const RegularExpression &regex,
     module_sp->FindGlobalVariables(regex, max_matches, variable_list);
 }
 
-void ModuleList::FindSymbolsWithNameAndType(ConstString name,
+void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
                                             SymbolType symbol_type,
                                             SymbolContextList &sc_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules)
-    module_sp->FindSymbolsWithNameAndType(name, symbol_type, sc_list);
+    module_sp->FindSymbolsWithNameAndType(ConstString(name), symbol_type,
+                                          sc_list);
 }
 
 void ModuleList::FindSymbolsMatchingRegExAndType(
@@ -792,7 +956,7 @@ public:
     // different filename. For example, when searching by UUID and finding a
     // module with an alias.
     assert((matching_module_list.IsEmpty() ||
-            module_spec.GetFileSpec().GetFilename().IsEmpty() ||
+            module_spec.GetFileSpec().GetFilename().empty() ||
             module_spec.GetFileSpec().GetFilename() !=
                 matching_module_list.GetModuleAtIndex(0)
                     ->GetFileSpec()
@@ -870,9 +1034,9 @@ public:
 
 private:
   ModuleSP FindModuleInMap(const Module &module) const {
-    if (!module.GetFileSpec().GetFilename())
+    if (module.GetFileSpec().GetFilename().empty())
       return ModuleSP();
-    ConstString name = module.GetFileSpec().GetFilename();
+    llvm::StringRef name = module.GetFileSpec().GetFilename();
     auto it = m_name_to_modules.find(name);
     if (it == m_name_to_modules.end())
       return ModuleSP();
@@ -897,15 +1061,15 @@ private:
   }
 
   void AddToMap(const ModuleSP &module_sp) {
-    ConstString name = module_sp->GetFileSpec().GetFilename();
-    if (name.IsEmpty())
+    llvm::StringRef name = module_sp->GetFileSpec().GetFilename();
+    if (name.empty())
       return;
     m_name_to_modules[name].push_back(module_sp);
   }
 
   void RemoveFromMap(const ModuleWP module_wp, bool if_orphaned = false) {
     if (auto module_sp = module_wp.lock()) {
-      ConstString name = module_sp->GetFileSpec().GetFilename();
+      llvm::StringRef name = module_sp->GetFileSpec().GetFilename();
       if (!m_name_to_modules.contains(name))
         return;
       llvm::SmallVectorImpl<ModuleSP> &vec = m_name_to_modules[name];
@@ -930,8 +1094,8 @@ private:
   }
 
   void RemoveEquivalentModulesFromMap(const ModuleSP &module_sp) {
-    ConstString name = module_sp->GetFileSpec().GetFilename();
-    if (name.IsEmpty())
+    llvm::StringRef name = module_sp->GetFileSpec().GetFilename();
+    if (name.empty())
       return;
 
     auto it = m_name_to_modules.find(name);
@@ -996,7 +1160,7 @@ private:
 
   /// A hash map from a module's filename to all the modules that share that
   /// filename, for fast module lookups by name.
-  llvm::DenseMap<ConstString, llvm::SmallVector<ModuleSP, 1>> m_name_to_modules;
+  llvm::StringMap<llvm::SmallVector<ModuleSP, 1>> m_name_to_modules;
 
   /// The use count of a module held only by m_list and m_name_to_modules.
   static constexpr long kUseCountSharedModuleListOrphaned = 2;
@@ -1006,9 +1170,8 @@ struct SharedModuleListInfo {
   SharedModuleList module_list;
   ModuleListProperties module_list_properties;
 };
-}
-static SharedModuleListInfo &GetSharedModuleListInfo()
-{
+} // namespace
+static SharedModuleListInfo &GetSharedModuleListInfo() {
   static SharedModuleListInfo *g_shared_module_list_info = nullptr;
   static llvm::once_flag g_once_flag;
   llvm::call_once(g_once_flag, []() {
@@ -1053,7 +1216,8 @@ size_t ModuleList::RemoveOrphanSharedModules(bool mandatory) {
 Status
 ModuleList::GetSharedModule(const ModuleSpec &module_spec, ModuleSP &module_sp,
                             llvm::SmallVectorImpl<lldb::ModuleSP> *old_modules,
-                            bool *did_create_ptr, bool invoke_locate_callback) {
+                            bool *did_create_ptr, bool invoke_locate_callback,
+                            bool invoke_symbol_locators) {
   SharedModuleList &shared_module_list = GetSharedModuleList();
   std::lock_guard<std::recursive_mutex> guard(shared_module_list.GetMutex());
   char path[PATH_MAX];
@@ -1088,11 +1252,11 @@ ModuleList::GetSharedModule(const ModuleSpec &module_spec, ModuleSP &module_sp,
             old_modules->push_back(module_sp);
 
           Log *log = GetLog(LLDBLog::Modules);
-          if (log != nullptr)
-            LLDB_LOGF(
-                log, "%p '%s' module changed: removing from global module list",
-                static_cast<void *>(module_sp.get()),
-                module_sp->GetFileSpec().GetFilename().GetCString());
+          LLDB_LOG(
+              log,
+              "{0:x} '{1}' module changed: removing from global module list",
+              static_cast<void *>(module_sp.get()),
+              module_sp->GetFileSpec().GetFilename());
 
           shared_module_list.Remove(module_sp);
           module_sp.reset();
@@ -1142,9 +1306,8 @@ ModuleList::GetSharedModule(const ModuleSpec &module_spec, ModuleSP &module_sp,
     if (uuid_ptr && *uuid_ptr != module_sp->GetUUID()) {
       module_sp.reset();
     } else {
-      if (module_sp->GetObjectFile() &&
-          module_sp->GetObjectFile()->GetType() ==
-              ObjectFile::eTypeStubLibrary) {
+      if (module_sp->GetObjectFile() && module_sp->GetObjectFile()->GetType() ==
+                                            ObjectFile::eTypeStubLibrary) {
         module_sp.reset();
       } else {
         if (did_create_ptr) {
@@ -1174,7 +1337,7 @@ ModuleList::GetSharedModule(const ModuleSpec &module_spec, ModuleSP &module_sp,
       if (!FileSystem::Instance().IsDirectory(search_path_spec))
         continue;
       search_path_spec.AppendPathComponent(
-          module_spec.GetFileSpec().GetFilename().GetStringRef());
+          module_spec.GetFileSpec().GetFilename());
       if (!FileSystem::Instance().Exists(search_path_spec))
         continue;
 
@@ -1204,9 +1367,18 @@ ModuleList::GetSharedModule(const ModuleSpec &module_spec, ModuleSP &module_sp,
     }
   }
 
-  // Either the file didn't exist where at the path, or no path was given, so
-  // we now have to use more extreme measures to try and find the appropriate
-  // module.
+  // Either the file didn't exist where at the path, or no path was given, so we
+  // now either have to use more extreme measures to try and find the
+  // appropriate module or end our search here.
+  if (!invoke_symbol_locators) {
+    std::string uuid_str;
+    if (uuid_ptr && uuid_ptr->IsValid())
+      uuid_str = uuid_ptr->GetAsString();
+    if (!uuid_str.empty())
+      return Status::FromErrorStringWithFormatv(
+          "cannot locate module for UUID '{}'", uuid_str);
+    return Status::FromErrorString("cannot locate module");
+  }
 
   // Fixup the incoming path in case the path points to a valid file, yet the
   // arch or UUID (if one was passed in) don't match.
@@ -1333,9 +1505,122 @@ bool ModuleList::RemoveSharedModuleIfOrphaned(const ModuleWP module_wp) {
   return GetSharedModuleList().RemoveIfOrphaned(module_wp);
 }
 
+static bool LoadScriptingModule(const FileSpec &scripting_fspec,
+                                ScriptInterpreter &script_interpreter,
+                                Target &target, Status &error) {
+  assert(scripting_fspec);
+
+  StreamString scripting_stream;
+  scripting_fspec.Dump(scripting_stream.AsRawOstream());
+  LoadScriptOptions options;
+  return script_interpreter.LoadScriptingModule(
+      scripting_stream.GetData(), options, error,
+      /*module_sp*/ nullptr, /*extra_path*/ {}, target.shared_from_this());
+}
+
+bool ModuleList::LoadScriptingResourceInTargetForModule(Module &module,
+                                                        Target &target,
+                                                        Status &error) {
+  Log *log = GetLog(LLDBLog::Modules);
+
+  Debugger &debugger = target.GetDebugger();
+  const ScriptLanguage script_language = debugger.GetScriptLanguage();
+  if (script_language == eScriptLanguageNone)
+    return true;
+
+  ScriptInterpreter *script_interpreter = debugger.GetScriptInterpreter();
+  if (!script_interpreter) {
+    error = Status::FromErrorString("invalid ScriptInterpreter");
+    return false;
+  }
+
+  PlatformSP platform_sp = target.GetPlatform();
+  if (!platform_sp) {
+    error = Status::FromErrorString("invalid Platform");
+    return false;
+  }
+
+  StreamString feedback_stream;
+  llvm::SmallDenseMap<FileSpec, LoadScriptFromSymFile> file_specs =
+      platform_sp->LocateExecutableScriptingResources(&target, module,
+                                                      feedback_stream);
+
+  if (!feedback_stream.Empty())
+    debugger.ReportWarning(feedback_stream.GetString().str(), debugger.GetID());
+
+  const bool trusted = platform_sp->IsSymbolFileTrusted(module);
+
+  llvm::SmallVector<const FileSpec *> scripts_to_load;
+  for (const auto &[scripting_fspec, load_style] : file_specs) {
+    if (load_style == eLoadScriptFromSymFileFalse)
+      continue;
+
+    if (!FileSystem::Instance().Exists(scripting_fspec))
+      continue;
+
+    switch (load_style) {
+    case eLoadScriptFromSymFileFalse:
+      llvm_unreachable("case already handled");
+    case eLoadScriptFromSymFileTrue:
+      break;
+    case eLoadScriptFromSymFileTrusted:
+      if (trusted)
+        break;
+      LLVM_FALLTHROUGH;
+    case eLoadScriptFromSymFileWarn:
+      debugger.ReportWarning(
+          llvm::formatv(
+              // clang-format off
+R"('{0}' contains {1} debug script. To run this script in this debug session:
+
+    command script import "{2}"
+
+To run all discovered debug scripts in this session:
+
+    settings set target.load-script-from-symbol-file true
+)",
+              // clang-format on
+              module.GetFileSpec().GetFileNameStrippingExtension(),
+              trusted ? "a trusted" : "an untrusted",
+              scripting_fspec.GetPath()),
+          debugger.GetID());
+
+      continue;
+    }
+
+    scripts_to_load.push_back(&scripting_fspec);
+  }
+
+  // Only load each module's scripts once per target. We record the module for
+  // all of its scripts at once, so that loading the first one doesn't skip the
+  // others.
+  if (scripts_to_load.empty() || !target.RecordScriptingResources(module))
+    return true;
+
+  bool loaded = true;
+  for (const FileSpec *scripting_fspec : scripts_to_load) {
+    LLDB_LOG(log, "Auto-loading {0}", scripting_fspec->GetPath());
+
+    if (!LoadScriptingModule(*scripting_fspec, *script_interpreter, target,
+                             error)) {
+      LLDB_LOG(log, "Failed to load '{0}'. Remaining scripts won't be loaded.",
+               scripting_fspec->GetPath());
+      loaded = false;
+      break;
+    }
+  }
+
+  // Run the stop hooks that __lldb_module_added_to_target added with
+  // --at-initial-stop, if the process is already stopped. When another
+  // module's __lldb_module_added_to_target loaded this module, that function
+  // hasn't returned yet, so the load that called it runs them.
+  if (!target.IsCollectingHooks())
+    target.RunCollectedInitialStopHooks();
+  return loaded;
+}
+
 bool ModuleList::LoadScriptingResourcesInTarget(Target *target,
                                                 std::list<Status> &errors,
-                                                Stream &feedback_stream,
                                                 bool continue_on_error) {
   if (!target)
     return false;
@@ -1349,15 +1634,12 @@ bool ModuleList::LoadScriptingResourcesInTarget(Target *target,
   for (auto module : tmp_module_list.ModulesNoLocking()) {
     if (module) {
       Status error;
-      if (!module->LoadScriptingResourceInTarget(target, error,
-                                                 feedback_stream)) {
+      if (!LoadScriptingResourceInTargetForModule(*module, *target, error)) {
         if (error.Fail() && error.AsCString()) {
-          error = Status::FromErrorStringWithFormat(
+          error = Status::FromErrorStringWithFormatv(
               "unable to load scripting data for "
-              "module %s - error reported was %s",
-              module->GetFileSpec()
-                  .GetFileNameStrippingExtension()
-                  .GetCString(),
+              "module {0} - error reported was {1}",
+              module->GetFileSpec().GetFileNameStrippingExtension(),
               error.AsCString());
           errors.push_back(std::move(error));
           if (!continue_on_error)
@@ -1393,7 +1675,6 @@ bool ModuleList::AnyOf(
   return false;
 }
 
-
 void ModuleList::Swap(ModuleList &other) {
   // scoped_lock locks both mutexes at once.
   std::scoped_lock<std::recursive_mutex, std::recursive_mutex> lock(
@@ -1410,11 +1691,27 @@ void ModuleList::PreloadSymbols(bool parallelize) const {
     return;
   }
 
-  llvm::ThreadPoolTaskGroup task_group(Debugger::GetThreadPool());
-  for (const ModuleSP &module_sp : m_modules)
-    task_group.async([module_sp] {
-      if (module_sp)
-        module_sp->PreloadSymbols();
+  // Queue one task per thread rather than one per module, and let each task
+  // preload modules until none are left. Preloading a module can queue tasks of
+  // its own and wait for them, as DWARF indexing does, and a worker thread that
+  // waits runs other queued tasks meanwhile. With a task per module, those
+  // would be other modules' preloads, nested in this one, so the nesting and
+  // the stack it takes would grow with the number of modules.
+  //
+  // The tasks read m_modules without locking m_modules_mutex: this thread
+  // holds it until they finish.
+  llvm::ThreadPoolInterface &pool = Debugger::GetThreadPool();
+  llvm::ThreadPoolTaskGroup task_group(pool);
+  std::atomic<size_t> next_module_idx = 0;
+  const size_t num_tasks =
+      std::min<size_t>(pool.getMaxConcurrency(), m_modules.size());
+  for (size_t i = 0; i < num_tasks; ++i)
+    task_group.async([this, &next_module_idx] {
+      size_t module_idx;
+      while ((module_idx = next_module_idx.fetch_add(
+                  1, std::memory_order_relaxed)) < m_modules.size())
+        if (const ModuleSP &module_sp = m_modules[module_idx])
+          module_sp->PreloadSymbols();
     });
   task_group.wait();
 }

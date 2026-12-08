@@ -13,8 +13,7 @@
 #ifndef CLANG_CIR_DIALECT_IR_CIRATTRS_H
 #define CLANG_CIR_DIALECT_IR_CIRATTRS_H
 
-#include "mlir/IR/Attributes.h"
-#include "mlir/IR/BuiltinAttributeInterfaces.h"
+#include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.h"
 #include "clang/Basic/AddressSpaces.h"
 
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
@@ -41,7 +40,18 @@ class IntType;
 class MethodType;
 class PointerType;
 class RecordType;
+class VTableEntryType;
 class VectorType;
+} // namespace cir
+
+namespace cir {
+/// Base class of the TBAA type descriptor attributes.
+class TBAATypeDescriptorAttr : public mlir::Attribute {
+public:
+  using Attribute::Attribute;
+
+  static bool classof(mlir::Attribute attr);
+};
 } // namespace cir
 
 #define GET_ATTRDEF_CLASSES

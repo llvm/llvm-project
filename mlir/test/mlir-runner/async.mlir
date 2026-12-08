@@ -9,8 +9,7 @@
 // FIXME: https://github.com/llvm/llvm-project/issues/57231
 // UNSUPPORTED: asan
 // UNSUPPORTED: hwasan
-// FIXME: Windows does not have aligned_alloc
-// UNSUPPORTED: system-windows
+// XFAIL: system-aix
 
 func.func @main() {
   %i0 = arith.constant 0 : index

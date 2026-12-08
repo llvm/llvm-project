@@ -39,16 +39,33 @@ bool LanguageSet::operator[](unsigned i) const { return bitvector[i]; }
 TypeSystem::TypeSystem() = default;
 TypeSystem::~TypeSystem() = default;
 
+llvm::RTTIRoot *TypeSystem::FindSymbolFileParser(const void *parser_id) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  auto it = m_symbol_file_parsers.find(parser_id);
+  return it == m_symbol_file_parsers.end() ? nullptr : it->second.get();
+}
+
+llvm::RTTIRoot *TypeSystem::FindOrCreateSymbolFileParser(
+    const void *parser_id,
+    llvm::function_ref<std::unique_ptr<llvm::RTTIRoot>()> create) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  std::unique_ptr<llvm::RTTIRoot> &parser = m_symbol_file_parsers[parser_id];
+  if (!parser)
+    parser = create();
+  return parser.get();
+}
+
+void TypeSystem::ClearSymbolFileParsers() {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  m_symbol_file_parsers.clear();
+}
+
 static TypeSystemSP CreateInstanceHelper(lldb::LanguageType language,
                                          Module *module, Target *target) {
-  uint32_t i = 0;
-  TypeSystemCreateInstance create_callback;
-  while ((create_callback = PluginManager::GetTypeSystemCreateCallbackAtIndex(
-              i++)) != nullptr) {
+  for (auto create_callback : PluginManager::GetTypeSystemCreateCallbacks()) {
     if (auto type_system_sp = create_callback(language, module, target))
       return type_system_sp;
   }
-
   return {};
 }
 
@@ -99,6 +116,12 @@ CompilerType TypeSystem::AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
 }
 
 CompilerType
+TypeSystem::AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
+                                    uint32_t address_space) {
+  return CompilerType();
+}
+
+CompilerType
 TypeSystem::AddVolatileModifier(lldb::opaque_compiler_type_t type) {
   return CompilerType();
 }
@@ -127,11 +150,9 @@ bool TypeSystem::IsPromotableIntegerType(lldb::opaque_compiler_type_t type) {
   return false;
 }
 
-llvm::Expected<CompilerType>
-TypeSystem::DoIntegralPromotion(CompilerType from,
-                                ExecutionContextScope *exe_scope) {
-  return llvm::createStringError(
-      "Integral promotion is not implemented for this TypeSystem");
+CompilerType
+TypeSystem::GetPromotedIntegerType(lldb::opaque_compiler_type_t type) {
+  return CompilerType();
 }
 
 bool TypeSystem::IsTemplateType(lldb::opaque_compiler_type_t type) {

@@ -92,9 +92,27 @@ class FLAT_Pseudo<string opName, dag outs, dag ins,
   let FlatScratch = is_flat_scratch;
 }
 
+// Whether a global or scratch load has an LDS DMA variant, e.g.,
+// GLOBAL_LOAD_LDS_DWORD_SADDR for GLOBAL_LOAD_DWORD_SADDR.
+class FLATHasLDSVariant<FLAT_Pseudo ps> {
+  defvar LDSName = !foldl(!cast<string>(ps), ["GLOBAL_LOAD_", "SCRATCH_LOAD_"],
+                          Name, Prefix, !subst(Prefix, Prefix # "LDS_", Name));
+  bit ret = !and(!not(ps.lds), !ne(LDSName, !cast<string>(ps)),
+                 !exists<FLAT_Pseudo>(LDSName));
+}
+
 class FLAT_Real <bits<7> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, opName # ps.AsmOperands, []>,
   Enc64 {
+
+  // Whether the instruction has the lds modifier. The LDS DMA instructions
+  // that spell it have it, and so do the loads that have LDS DMA variants.
+  bit HasLDSOp = 0;
+  string LDSAsm = !if(HasLDSOp, "$lds", "");
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)));
+  let AsmString = opName # ps.AsmOperands # LDSAsm;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -198,7 +216,7 @@ class VFLAT_Real <bits<8> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
 
   bits<7> saddr;
   bits<8> vdst;
-  bits<12> cpol;
+  bits<10> cpol;
   bits<8> vdata; // vsrc
   bits<8> vaddr;
   bits<24> offset;
@@ -481,7 +499,7 @@ class FLAT_Global_Tensor_Pseudo<string opName, bit EnableSaddr = 0> : FLAT_Pseud
   opName,
   (outs ),
   !con(!if(EnableSaddr, (ins SReg_64:$saddr, flat_offset:$offset), (ins )), (ins CPol_0:$cpol)),
-  !if(EnableSaddr, " $saddr$offset", " ")#"$cpol"> {
+  !if(EnableSaddr, " $saddr$offset", "")#"$cpol"> {
 
   let is_flat_global = 1;
   let has_vdst = 0;
@@ -530,6 +548,7 @@ class FLAT_Prefetch_Pseudo<string opName, dag addr = (ins VGPROp_64:$vaddr), str
   let mayStore = 1;
   let VM_CNT = 0;
   let LGKM_CNT = 0;
+  let hasSideEffects = 1;
 }
 
 multiclass FLAT_Flat_Prefetch_Pseudo<string opName> {
@@ -1243,18 +1262,35 @@ defm CLUSTER_LOAD_ASYNC_TO_LDS_B32     :  FLAT_Global_Load_LDS_Pseudo<"cluster_l
 defm CLUSTER_LOAD_ASYNC_TO_LDS_B64     :  FLAT_Global_Load_LDS_Pseudo<"cluster_load_async_to_lds_b64",  1>;
 defm CLUSTER_LOAD_ASYNC_TO_LDS_B128    :  FLAT_Global_Load_LDS_Pseudo<"cluster_load_async_to_lds_b128", 1>;
 } // End Uses = [M0, EXEC, ASYNCcnt], WaveSizePredicate = isWave32
-defm GLOBAL_LOAD_ASYNC_TO_LDS_B8       :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b8",    1>;
-defm GLOBAL_LOAD_ASYNC_TO_LDS_B32      :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b32",   1>;
-defm GLOBAL_LOAD_ASYNC_TO_LDS_B64      :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b64",   1>;
-defm GLOBAL_LOAD_ASYNC_TO_LDS_B128     :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b128",  1>;
-defm GLOBAL_STORE_ASYNC_FROM_LDS_B8    :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b8">;
-defm GLOBAL_STORE_ASYNC_FROM_LDS_B32   :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b32">;
-defm GLOBAL_STORE_ASYNC_FROM_LDS_B64   :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b64">;
-defm GLOBAL_STORE_ASYNC_FROM_LDS_B128  :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b128">;
 
 def TENSOR_SAVE : FLAT_Global_Tensor_Pseudo<"tensor_save", 1>;
 def TENSOR_STOP : FLAT_Global_Tensor_Pseudo<"tensor_stop">;
 } // End SubtargetPredicate = HasMcastLoadInsts
+
+let SubtargetPredicate = HasAsyncLoadToLDSInsts, WaveSizePredicate = isWave32 in {
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B8       :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b8",    1>;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B32      :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b32",   1>;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B64      :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b64",   1>;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B128     :  FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b128",  1>;
+} // End SubtargetPredicate = HasAsyncLoadToLDSInsts, WaveSizePredicate = isWave32
+
+// Distinguish the workaround's dummy from ordinary loads in the same function.
+// MC emission wraps only this load in an EXEC save, clear, and restore.
+// Keep the load's flags and named operands for wait counts and VGPR encoding.
+def GLOBAL_LOAD_ASYNC_TO_LDS_B8_replay :
+    FLAT_Global_Load_LDS_Pseudo<"global_load_async_to_lds_b8", 0, 1> {
+  let SubtargetPredicate = HasAsyncLoadToLDSInsts;
+  let WaveSizePredicate = isWave32;
+  let hasSideEffects = 1;
+  let isConvergent = 1;
+}
+
+let SubtargetPredicate = HasAsyncStoreFromLDSInsts in {
+defm GLOBAL_STORE_ASYNC_FROM_LDS_B8    :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b8">;
+defm GLOBAL_STORE_ASYNC_FROM_LDS_B32   :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b32">;
+defm GLOBAL_STORE_ASYNC_FROM_LDS_B64   :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b64">;
+defm GLOBAL_STORE_ASYNC_FROM_LDS_B128  :  FLAT_Global_STORE_LDS_Pseudo<"global_store_async_from_lds_b128">;
+} // End SubtargetPredicate = HasAsyncStoreFromLDSInsts
 
 defm SCRATCH_LOAD_UBYTE    : FLAT_Scratch_Load_Pseudo <"scratch_load_ubyte">;
 defm SCRATCH_LOAD_SBYTE    : FLAT_Scratch_Load_Pseudo <"scratch_load_sbyte">;
@@ -1290,7 +1326,7 @@ defm SCRATCH_LOAD_LDS_USHORT : FLAT_Scratch_Load_LDS_Pseudo <"scratch_load_lds_u
 defm SCRATCH_LOAD_LDS_SSHORT : FLAT_Scratch_Load_LDS_Pseudo <"scratch_load_lds_sshort">;
 defm SCRATCH_LOAD_LDS_DWORD  : FLAT_Scratch_Load_LDS_Pseudo <"scratch_load_lds_dword">;
 
-let SubtargetPredicate = isGFX125xOnly in {
+let SubtargetPredicate = HasLoadMonitorInsts in {
 defm FLAT_LOAD_MONITOR_B32    : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b32",  VGPROp_32>;
 defm FLAT_LOAD_MONITOR_B64    : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b64",  VGPROp_64>;
 defm FLAT_LOAD_MONITOR_B128   : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b128", VGPROp_128>;
@@ -1298,7 +1334,7 @@ defm FLAT_LOAD_MONITOR_B128   : FLAT_Flat_Load_Pseudo <"flat_load_monitor_b128",
 defm GLOBAL_LOAD_MONITOR_B32  : FLAT_Global_Load_Pseudo <"global_load_monitor_b32",  VGPROp_32>;
 defm GLOBAL_LOAD_MONITOR_B64  : FLAT_Global_Load_Pseudo <"global_load_monitor_b64",  VGPROp_64>;
 defm GLOBAL_LOAD_MONITOR_B128 : FLAT_Global_Load_Pseudo <"global_load_monitor_b128", VGPROp_128>;
-} // End SubtargetPredicate = isGFX125xOnly
+} // End SubtargetPredicate = HasLoadMonitorInsts
 
 let SubtargetPredicate = isGFX1250Plus, WaveSizePredicate = isWave32 in {
 let Uses = [M0, EXEC] in { // Use M0 for broadcast workgroup mask.
@@ -1396,7 +1432,7 @@ class FlatLoadPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType v
 
 class FlatLoadPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (FlatOffset i64:$vaddr, i32:$offset))),
-  (EXTRACT_SUBREG (inst $vaddr, $offset), lo16)
+  (vgpr32_lo16 (inst $vaddr, $offset))
 >;
 
 class FlatSignedLoadPat_D16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
@@ -1411,7 +1447,7 @@ class FlatSignedLoadPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, Value
 
 class FlatSignedLoadPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (GlobalOffset (i64 VReg_64:$vaddr), i32:$offset))),
-  (EXTRACT_SUBREG (inst $vaddr, $offset, (i32 0)), lo16)
+  (vgpr32_lo16 (inst $vaddr, $offset, (i32 0)))
 >;
 
 class GlobalLoadSaddrPat_D16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
@@ -1431,7 +1467,7 @@ class FlatLoadSaddrPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueT
 
 class FlatLoadSaddrPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (GlobalSAddr (i64 SReg_64:$saddr), (i32 VGPROp_32:$voffset), i32:$offset, CPol:$cpol))),
-  (EXTRACT_SUBREG (inst $saddr, $voffset, $offset, $cpol), lo16)
+  (vgpr32_lo16 (inst $saddr, $voffset, $offset, $cpol))
 >;
 
 class FlatLoadLDSSignedPat_M0 <FLAT_Pseudo inst, SDPatternOperator node> : GCNPat <
@@ -1471,7 +1507,7 @@ class GlobalLoadSaddrPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, Valu
 
 class GlobalLoadSaddrPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (GlobalSAddr (i64 SReg_64:$saddr), (i32 VGPROp_32:$voffset), i32:$offset, CPol:$cpol))),
-  (EXTRACT_SUBREG (inst $saddr, $voffset, $offset, $cpol), lo16)
+  (vgpr32_lo16 (inst $saddr, $voffset, $offset, $cpol))
 >;
 
 class FlatLoadSignedPat <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
@@ -1650,7 +1686,7 @@ class ScratchLoadSignedPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, Va
 
 class ScratchLoadSignedPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (ScratchOffset (i32 VGPROp_32:$vaddr), i32:$offset))),
-  (EXTRACT_SUBREG (inst $vaddr, $offset), lo16)
+  (vgpr32_lo16 (inst $vaddr, $offset))
 >;
 
 class ScratchStoreSignedPat <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
@@ -1675,7 +1711,7 @@ class ScratchLoadSaddrPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, Val
 
 class ScratchLoadSaddrPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (ScratchSAddr (i32 SGPR_32:$saddr), i32:$offset))),
-  (EXTRACT_SUBREG (inst $saddr, $offset), lo16)
+  (vgpr32_lo16 (inst $saddr, $offset))
 >;
 
 class ScratchStoreSaddrPat <FLAT_Pseudo inst, SDPatternOperator node,
@@ -1707,7 +1743,7 @@ class ScratchLoadSVaddrPat_D16_t16 <FLAT_Pseudo inst, SDPatternOperator node, Va
 
 class ScratchLoadSVaddrPat_t16 <FLAT_Pseudo inst, SDPatternOperator node, ValueType vt> : GCNPat <
   (vt (node (ScratchSVAddr (i32 VGPROp_32:$vaddr), (i32 SGPR_32:$saddr), i32:$offset, CPol:$cpol))),
-  (EXTRACT_SUBREG (inst $vaddr, $saddr, $offset, $cpol), lo16)
+  (vgpr32_lo16 (inst $vaddr, $saddr, $offset, $cpol))
 >;
 
 multiclass GlobalLoadLDSPats_M0<FLAT_Pseudo inst, SDPatternOperator node> {
@@ -2045,7 +2081,6 @@ defm : FlatLoadPats <FLAT_LOAD_UBYTE, atomic_load_aext_8_flat, i32>;
 defm : FlatLoadPats <FLAT_LOAD_UBYTE, atomic_load_zext_8_flat, i32>;
 defm : FlatLoadPats <FLAT_LOAD_USHORT, atomic_load_aext_16_flat, i32>;
 defm : FlatLoadPats <FLAT_LOAD_USHORT, atomic_load_zext_16_flat, i32>;
-defm : FlatLoadPats <FLAT_LOAD_USHORT, atomic_load_zext_16_flat, i16>;
 defm : FlatLoadPats <FLAT_LOAD_UBYTE, extloadi8_flat, i32>;
 defm : FlatLoadPats <FLAT_LOAD_UBYTE, zextloadi8_flat, i32>;
 defm : FlatLoadPats <FLAT_LOAD_SBYTE, sextloadi8_flat, i32>;
@@ -2061,14 +2096,8 @@ let True16Predicate = NotUseRealTrue16Insts in {
   defm : FlatLoadPats <FLAT_LOAD_UBYTE, zextloadi8_flat, i16>;
   defm : FlatLoadPats <FLAT_LOAD_SBYTE, sextloadi8_flat, i16>;
   defm : FlatLoadPats <FLAT_LOAD_USHORT, load_flat, i16>;
-  defm : FlatLoadPats <FLAT_LOAD_UBYTE, atomic_load_aext_8_flat, i16>;
-  defm : FlatLoadPats <FLAT_LOAD_UBYTE, atomic_load_zext_8_flat, i16>;
-  defm : FlatLoadPats <FLAT_LOAD_USHORT, atomic_load_nonext_16_flat, i16>;
-  defm : FlatLoadPats <FLAT_LOAD_SBYTE, atomic_load_sext_8_flat, i16>;
   defm : FlatStorePats <FLAT_STORE_BYTE, truncstorei8_flat, i16>;
   defm : FlatStorePats <FLAT_STORE_SHORT, store_flat, i16>;
-  defm : FlatStorePats <FLAT_STORE_BYTE, atomic_store_8_flat, i16>;
-  defm : FlatStorePats <FLAT_STORE_SHORT, atomic_store_16_flat, i16>;
 }
 
 let True16Predicate = UseTrue16WithSramECC in {
@@ -2076,10 +2105,6 @@ let True16Predicate = UseTrue16WithSramECC in {
   defm : FlatLoadPats_t16 <FLAT_LOAD_UBYTE, zextloadi8_flat, i16>;
   defm : FlatLoadPats_t16 <FLAT_LOAD_SBYTE, sextloadi8_flat, i16>;
   defm : FlatLoadPats_t16 <FLAT_LOAD_USHORT, load_flat, i16>;
-  defm : FlatLoadPats_t16 <FLAT_LOAD_UBYTE, atomic_load_aext_8_flat, i16>;
-  defm : FlatLoadPats_t16 <FLAT_LOAD_UBYTE, atomic_load_zext_8_flat, i16>;
-  defm : FlatLoadPats_t16 <FLAT_LOAD_USHORT, atomic_load_nonext_16_flat, i16>;
-  defm : FlatLoadPats_t16 <FLAT_LOAD_SBYTE, atomic_load_sext_8_flat, i16>;
 }
 
 let OtherPredicates = [D16PreservesUnusedBits, HasFlatAddressSpace], True16Predicate = UseRealTrue16Insts in {
@@ -2089,21 +2114,18 @@ let OtherPredicates = [D16PreservesUnusedBits, HasFlatAddressSpace], True16Predi
   defm : FlatLoadPats_D16_t16<FLAT_LOAD_SHORT_D16_t16, load_flat, i16>;
   defm : FlatLoadPats_D16_t16<FLAT_LOAD_UBYTE_D16_t16, atomic_load_aext_8_flat, i16>;
   defm : FlatLoadPats_D16_t16<FLAT_LOAD_UBYTE_D16_t16, atomic_load_zext_8_flat, i16>;
-  defm : FlatLoadPats_D16_t16<FLAT_LOAD_SHORT_D16_t16, atomic_load_nonext_16_flat, i16>;
+  foreach vt = Reg16Types.types in
+  defm : FlatLoadPats_D16_t16<FLAT_LOAD_SHORT_D16_t16, atomic_load_flat, vt>;
   defm : FlatLoadPats_D16_t16<FLAT_LOAD_SBYTE_D16_t16, atomic_load_sext_8_flat, i16>;
 } // End let OtherPredicates = [D16PreservesUnusedBits, HasFlatAddressSpace], True16Predicate = UseRealTrue16Insts
 
-let OtherPredicates = [D16PreservesUnusedBits], True16Predicate = UseRealTrue16Insts in {
+let OtherPredicates = [HasFlatAddressSpace], True16Predicate = UseRealTrue16Insts in {
   defm : FlatStorePats_t16 <FLAT_STORE_BYTE, truncstorei8_flat, i16>;
   defm : FlatStorePats_t16 <FLAT_STORE_SHORT, store_flat, i16>;
   defm : FlatStorePats_t16 <FLAT_STORE_BYTE, atomic_store_8_flat, i16>;
-  defm : FlatStorePats_t16 <FLAT_STORE_SHORT, atomic_store_16_flat, i16>;
+  foreach vt = Reg16Types.types in
+  defm : FlatStorePats_t16 <FLAT_STORE_SHORT, atomic_store_flat, vt>;
 }
-
-defm : FlatLoadPats <FLAT_LOAD_DWORD, atomic_load_nonext_32_flat, i32>;
-defm : FlatLoadPats <FLAT_LOAD_DWORDX2, atomic_load_nonext_64_flat, i64>;
-defm : FlatLoadPats <FLAT_LOAD_DWORDX2, atomic_load_nonext_64_flat, v2i32>;
-defm : FlatLoadPats <FLAT_LOAD_DWORDX4, atomic_load_nonext_128_flat, v4i32>;
 
 defm : FlatStorePats <FLAT_STORE_BYTE, truncstorei8_flat, i32>;
 defm : FlatStorePats <FLAT_STORE_SHORT, truncstorei16_flat, i32>;
@@ -2111,11 +2133,15 @@ defm : FlatStorePats <FLAT_STORE_SHORT, truncstorei16_flat, i32>;
 foreach vt = Reg32Types.types in {
 defm : FlatLoadPats <FLAT_LOAD_DWORD, load_flat, vt>;
 defm : FlatStorePats <FLAT_STORE_DWORD, store_flat, vt>;
+defm : FlatLoadPats <FLAT_LOAD_DWORD, atomic_load_flat, vt>;
+defm : FlatStorePats <FLAT_STORE_DWORD, atomic_store_flat, vt>;
 }
 
 foreach vt = VReg_64.RegTypes in {
 defm : FlatStorePats <FLAT_STORE_DWORDX2, store_flat, vt>;
 defm : FlatLoadPats <FLAT_LOAD_DWORDX2, load_flat, vt>;
+defm : FlatStorePats <FLAT_STORE_DWORDX2, atomic_store_flat, vt>;
+defm : FlatLoadPats <FLAT_LOAD_DWORDX2, atomic_load_flat, vt>;
 }
 
 defm : FlatStorePats <FLAT_STORE_DWORDX3, store_flat, v3i32>;
@@ -2123,12 +2149,10 @@ defm : FlatStorePats <FLAT_STORE_DWORDX3, store_flat, v3i32>;
 foreach vt = VReg_128.RegTypes in {
 defm : FlatLoadPats <FLAT_LOAD_DWORDX4, load_flat, vt>;
 defm : FlatStorePats <FLAT_STORE_DWORDX4, store_flat, vt>;
+defm : FlatLoadPats <FLAT_LOAD_DWORDX4, atomic_load_flat, vt>;
+defm : FlatStorePats <FLAT_STORE_DWORDX4, atomic_store_flat, vt>;
 }
 
-defm : FlatStorePats <FLAT_STORE_DWORD, atomic_store_32_flat, i32>;
-defm : FlatStorePats <FLAT_STORE_DWORDX2, atomic_store_64_flat, i64>;
-defm : FlatStorePats <FLAT_STORE_DWORDX2, atomic_store_64_flat, v2i32>;
-defm : FlatStorePats <FLAT_STORE_DWORDX4, atomic_store_128_flat, v4i32>;
 defm : FlatStorePats <FLAT_STORE_BYTE, atomic_store_8_flat, i32>;
 defm : FlatStorePats <FLAT_STORE_SHORT, atomic_store_16_flat, i32>;
 
@@ -2176,6 +2200,8 @@ let SubtargetPredicate = HasAtomicCondSubClampFlatInsts in {
   defm : FlatAtomicRtnPat<"FLAT_ATOMIC_COND_SUB_U32", "atomic_load_usub_cond_"  #as, i32 >;
 
   defm : FlatAtomicNoRtnPat<"FLAT_ATOMIC_COND_SUB_U32", "atomic_load_usub_cond_"#as, i32>;
+
+  defm : FlatAtomicPat<"FLAT_ATOMIC_CSUB_U32", "atomic_load_usub_sat_"#as, i32>;
 }
 } // end foreach as
 
@@ -2208,6 +2234,7 @@ defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, atomic_load_aext_8_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, atomic_load_zext_8_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_USHORT, atomic_load_aext_16_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_USHORT, atomic_load_zext_16_global, i32>;
+defm : GlobalFLATLoadPats <GLOBAL_LOAD_SSHORT, atomic_load_sext_16_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_SBYTE, atomic_load_sext_8_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, extloadi8_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, zextloadi8_global, i32>;
@@ -2220,28 +2247,14 @@ let True16Predicate = NotUseRealTrue16Insts in {
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, extloadi8_global, i16>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, zextloadi8_global, i16>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_SBYTE, sextloadi8_global, i16>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_SSHORT, atomic_load_sext_16_global, i32>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_USHORT, atomic_load_zext_16_global, i32>;
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_USHORT, load_global, i16>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, atomic_load_aext_8_global, i16>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_UBYTE, atomic_load_zext_8_global, i16>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_SBYTE, atomic_load_sext_8_global, i16>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_USHORT, atomic_load_nonext_16_global, i16>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_USHORT, atomic_load_zext_16_global, i16>;
 }
 
 let True16Predicate = UseTrue16WithSramECC in {
 defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_UBYTE, extloadi8_global, i16>;
 defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_UBYTE, zextloadi8_global, i16>;
 defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_SBYTE, sextloadi8_global, i16>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_SSHORT, atomic_load_sext_16_global, i32>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_USHORT, atomic_load_zext_16_global, i32>;
 defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_USHORT, load_global, i16>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_UBYTE, atomic_load_aext_8_global, i16>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_UBYTE, atomic_load_zext_8_global, i16>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_SBYTE, atomic_load_sext_8_global, i16>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_USHORT, atomic_load_nonext_16_global, i16>;
-defm : GlobalFLATLoadPats_t16 <GLOBAL_LOAD_USHORT, atomic_load_zext_16_global, i16>;
 }
 
 let OtherPredicates = [D16PreservesUnusedBits], True16Predicate = UseRealTrue16Insts in {
@@ -2252,22 +2265,31 @@ defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_SHORT_D16", load_global, i16>;
 defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_UBYTE_D16", atomic_load_aext_8_global, i16>;
 defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_UBYTE_D16", atomic_load_zext_8_global, i16>;
 defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_SBYTE_D16", atomic_load_sext_8_global, i16>;
-defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_SHORT_D16", atomic_load_nonext_16_global, i16>;
+foreach vt = Reg16Types.types in
+defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_SHORT_D16", atomic_load_global, vt>;
 defm : GlobalFLATLoadPats_D16_t16<"GLOBAL_LOAD_SHORT_D16", atomic_load_zext_16_global, i16>;
 defm : GlobalFLATStorePats_D16_t16<"GLOBAL_STORE_BYTE", truncstorei8_global, i16>;
 defm : GlobalFLATStorePats_D16_t16<"GLOBAL_STORE_SHORT", store_global, i16>;
 defm : GlobalFLATStorePats_D16_t16<"GLOBAL_STORE_BYTE", atomic_store_8_global, i16>;
-defm : GlobalFLATStorePats_D16_t16<"GLOBAL_STORE_SHORT", atomic_store_16_global, i16>;
+foreach vt = Reg16Types.types in
+defm : GlobalFLATStorePats_D16_t16<"GLOBAL_STORE_SHORT", atomic_store_global, vt>;
 } // end OtherPredicates = [HasFlatGlobalInsts, D16PreservesUnusedBits], True16Predicate = UseRealTrue16Insts
 
+// There is no distinction for atomic load lowering during selection;
+// the memory legalizer will set the cache bits and insert the
+// appropriate waits.
 foreach vt = Reg32Types.types in {
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORD, load_global, vt>;
 defm : GlobalFLATStorePats <GLOBAL_STORE_DWORD, store_global, vt>;
+defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORD, atomic_load_global, vt>;
+defm : GlobalFLATStorePats <GLOBAL_STORE_DWORD, atomic_store_global, vt>;
 }
 
 foreach vt = VReg_64.RegTypes in {
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX2, load_global, vt>;
 defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX2, store_global, vt>;
+defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX2, atomic_load_global, vt>;
+defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX2, atomic_store_global, vt>;
 }
 
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX3, load_global, v3i32>;
@@ -2275,15 +2297,9 @@ defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX3, load_global, v3i32>;
 foreach vt = VReg_128.RegTypes in {
 defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX4, load_global, vt>;
 defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX4, store_global, vt>;
+defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX4, atomic_load_global, vt>;
+defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX4, atomic_store_global, vt>;
 }
-
-// There is no distinction for atomic load lowering during selection;
-// the memory legalizer will set the cache bits and insert the
-// appropriate waits.
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORD, atomic_load_nonext_32_global, i32>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX2, atomic_load_nonext_64_global, i64>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX2, atomic_load_nonext_64_global, v2i32>;
-defm : GlobalFLATLoadPats <GLOBAL_LOAD_DWORDX4, atomic_load_nonext_128_global, v4i32>;
 
 defm : GlobalFLATStorePats <GLOBAL_STORE_BYTE, truncstorei8_global, i32>;
 defm : GlobalFLATStorePats <GLOBAL_STORE_SHORT, truncstorei16_global, i32>;
@@ -2292,15 +2308,14 @@ defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX3, store_global, v3i32>;
 let OtherPredicates = [HasFlatGlobalInsts], True16Predicate = NotUseRealTrue16Insts in {
 defm : GlobalFLATStorePats <GLOBAL_STORE_BYTE, truncstorei8_global, i16>;
 defm : GlobalFLATStorePats <GLOBAL_STORE_SHORT, store_global, i16>;
-defm : GlobalFLATStorePats <GLOBAL_STORE_BYTE, atomic_store_8_global, i16>;
-defm : GlobalFLATStorePats <GLOBAL_STORE_SHORT, atomic_store_16_global, i16>;
 }
 
 let OtherPredicates = [HasFlatGlobalInsts], True16Predicate =  UseRealTrue16Insts in {
 defm : GlobalFLATStorePats_D16_t16 <"GLOBAL_STORE_BYTE", truncstorei8_global, i16>;
 defm : GlobalFLATStorePats_D16_t16 <"GLOBAL_STORE_SHORT", store_global, i16>;
 defm : GlobalFLATStorePats_D16_t16 <"GLOBAL_STORE_BYTE", atomic_store_8_global, i16>;
-defm : GlobalFLATStorePats_D16_t16 <"GLOBAL_STORE_SHORT", atomic_store_16_global, i16>;
+foreach vt = Reg16Types.types in
+defm : GlobalFLATStorePats_D16_t16 <"GLOBAL_STORE_SHORT", atomic_store_global, vt>;
 }
 
 let OtherPredicates = [HasD16LoadStore] in {
@@ -2327,10 +2342,6 @@ defm : GlobalFLATLoadPats_D16 <GLOBAL_LOAD_SHORT_D16, load_d16_lo_global, v2f16>
 
 defm : GlobalFLATStorePats <GLOBAL_STORE_BYTE, atomic_store_8_global, i32>;
 defm : GlobalFLATStorePats <GLOBAL_STORE_SHORT, atomic_store_16_global, i32>;
-defm : GlobalFLATStorePats <GLOBAL_STORE_DWORD, atomic_store_32_global, i32>;
-defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX2, atomic_store_64_global, i64>;
-defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX2, atomic_store_64_global, v2i32>;
-defm : GlobalFLATStorePats <GLOBAL_STORE_DWORDX4, atomic_store_128_global, v4i32>;
 
 defm : GlobalFLATAtomicPats <"GLOBAL_ATOMIC_ADD", "atomic_load_add_global", i32>;
 defm : GlobalFLATAtomicPats <"GLOBAL_ATOMIC_SUB", "atomic_load_sub_global", i32>;
@@ -2389,7 +2400,7 @@ let WaveSizePredicate = isWave32,  OtherPredicates = [HasTransposeLoadF4F6Insts]
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_TR6_B96, int_amdgcn_global_load_tr6_b96, v3i32>;
 }
 
-let OtherPredicates = [isGFX125xOnly] in {
+let SubtargetPredicate = HasLoadMonitorInsts in {
   def  : FlatLoadPat <FLAT_LOAD_MONITOR_B32,  AMDGPUflat_load_monitor,  i32>;
   def  : FlatLoadPat <FLAT_LOAD_MONITOR_B64,  AMDGPUflat_load_monitor,  v2i32>;
   def  : FlatLoadPat <FLAT_LOAD_MONITOR_B128, AMDGPUflat_load_monitor, v4i32>;
@@ -2397,7 +2408,7 @@ let OtherPredicates = [isGFX125xOnly] in {
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_MONITOR_B32,  AMDGPUglobal_load_monitor,  i32>;
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_MONITOR_B64,  AMDGPUglobal_load_monitor,  v2i32>;
   defm : GlobalFLATLoadPats <GLOBAL_LOAD_MONITOR_B128, AMDGPUglobal_load_monitor, v4i32>;
-} // End SubtargetPredicate = isGFX125xOnly
+} // End SubtargetPredicate = HasLoadMonitorInsts
 
 let OtherPredicates = [isGFX1250Plus] in {
   defm : GlobalFLATLoadPats_M0 <CLUSTER_LOAD_B32,  int_amdgcn_cluster_load_b32,  i32>;
@@ -2408,12 +2419,16 @@ let OtherPredicates = [isGFX1250Plus] in {
   defm : GlobalLoadLDSPats_M0 <CLUSTER_LOAD_ASYNC_TO_LDS_B32,  int_amdgcn_cluster_load_async_to_lds_b32>;
   defm : GlobalLoadLDSPats_M0 <CLUSTER_LOAD_ASYNC_TO_LDS_B64,  int_amdgcn_cluster_load_async_to_lds_b64>;
   defm : GlobalLoadLDSPats_M0 <CLUSTER_LOAD_ASYNC_TO_LDS_B128, int_amdgcn_cluster_load_async_to_lds_b128>;
+}
 
+let OtherPredicates = [HasAsyncLoadToLDSInsts] in {
   defm : GlobalLoadLDSPats  <GLOBAL_LOAD_ASYNC_TO_LDS_B8,      int_amdgcn_global_load_async_to_lds_b8>;
   defm : GlobalLoadLDSPats  <GLOBAL_LOAD_ASYNC_TO_LDS_B32,     int_amdgcn_global_load_async_to_lds_b32>;
   defm : GlobalLoadLDSPats  <GLOBAL_LOAD_ASYNC_TO_LDS_B64,     int_amdgcn_global_load_async_to_lds_b64>;
   defm : GlobalLoadLDSPats  <GLOBAL_LOAD_ASYNC_TO_LDS_B128,    int_amdgcn_global_load_async_to_lds_b128>;
+}
 
+let OtherPredicates = [HasAsyncStoreFromLDSInsts] in {
   defm : GlobalStoreLDSPats <GLOBAL_STORE_ASYNC_FROM_LDS_B8,   int_amdgcn_global_store_async_from_lds_b8>;
   defm : GlobalStoreLDSPats <GLOBAL_STORE_ASYNC_FROM_LDS_B32,  int_amdgcn_global_store_async_from_lds_b32>;
   defm : GlobalStoreLDSPats <GLOBAL_STORE_ASYNC_FROM_LDS_B64,  int_amdgcn_global_store_async_from_lds_b64>;
@@ -2550,15 +2565,22 @@ def prefetch_flat : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
   }];
 }
 
+// A uniform prefetch of constant memory is left to the scalar prefetch where
+// that is safe.
 def prefetch_global : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
                                (prefetch node:$ptr, node:$rw, node:$loc, node:$type),
-                               [{ return cast<MemSDNode>(N)->getAddressSpace() == AMDGPUAS::GLOBAL_ADDRESS ||
-                                         (cast<MemSDNode>(N)->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS &&
-                                          !Subtarget->hasSafeSmemPrefetch()); }]> {
+                               [{ unsigned AS = cast<MemSDNode>(N)->getAddressSpace();
+                                  if (AS == AMDGPUAS::CONSTANT_ADDRESS || AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT)
+                                    return !Subtarget->hasSafeSmemPrefetch() || N->getOperand(1)->isDivergent();
+                                  return AMDGPU::isExtendedGlobalAddrSpace(AS); }]> {
   let GISelPredicateCode = [{
-    return (*MI.memoperands_begin())->getAddrSpace() == AMDGPUAS::GLOBAL_ADDRESS ||
-            ((*MI.memoperands_begin())->getAddrSpace() == AMDGPUAS::CONSTANT_ADDRESS &&
-             !Subtarget->hasSafeSmemPrefetch());
+    unsigned AS = (*MI.memoperands_begin())->getAddrSpace();
+    if (AS == AMDGPUAS::CONSTANT_ADDRESS ||
+        AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT)
+      return !Subtarget->hasSafeSmemPrefetch() ||
+             RBI.getRegBank(MI.getOperand(0).getReg(), MRI, TRI)->getID() !=
+                 AMDGPU::SGPRRegBankID;
+    return AMDGPU::isExtendedGlobalAddrSpace(AS);
   }];
 }
 
@@ -2686,14 +2708,12 @@ defm FLAT_ATOMIC_FMAX_X2       : FLAT_Real_Atomics_ci <0x60, "FLAT_ATOMIC_MAX_F6
 //===----------------------------------------------------------------------===//
 
 class FLAT_Real_vi <bits<7> op, FLAT_Pseudo ps, bit has_sccb = ps.has_sccb> :
-  FLAT_Real <op, ps>,
-  SIMCInstr <ps.PseudoInstr, SIEncodingFamily.VI> {
-  let AssemblerPredicate = isGFX8GFX9;
-  let DecoderNamespace = "GFX8";
-
+  FLAT_Real <op, ps>, Select_vi <ps.PseudoInstr> {
+  let HasLDSOp = FLATHasLDSVariant<ps>.ret;
   let Inst{25} = !if(has_sccb, cpol{CPolBit.SCC}, ps.sccbValue);
   let AsmString = ps.Mnemonic #
-                  !subst("$sccb", !if(has_sccb, "$sccb",""), ps.AsmOperands);
+                  !subst("$sccb", !if(has_sccb, "$sccb",""), ps.AsmOperands) #
+                  LDSAsm;
 }
 
 multiclass FLAT_Real_AllAddr_vi<bits<7> op,
@@ -2732,10 +2752,12 @@ multiclass FLAT_Real_AllAddr_LDS<bits<7> op, bits<7> pre_gfx940_op,
 
   let OtherPredicates = [isGFX8GFX9NotGFX940] in {
     def _vi : FLAT_Real_vi<pre_gfx940_op, !cast<FLAT_Pseudo>(NAME), has_sccb> {
-      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME).AsmOperands # " lds";
+      let HasLDSOp = 1;
+      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME).AsmOperands # "$lds";
     }
     def _SADDR_vi : FLAT_Real_vi<pre_gfx940_op, !cast<FLAT_Pseudo>(NAME#"_SADDR"), has_sccb> {
-      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # " lds";
+      let HasLDSOp = 1;
+      let AsmString = pre_gfx940_name # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # "$lds";
     }
   }
 
@@ -2916,14 +2938,14 @@ let AssemblerPredicate = isGFX8GFX9NotGFX940 in {
   // These instructions are encoded differently on gfx90* and gfx94*.
   defm GLOBAL_ATOMIC_ADD_F32    : FLAT_Global_Real_Atomics_vi <0x04d, 0>;
   defm GLOBAL_ATOMIC_PK_ADD_F16 : FLAT_Global_Real_Atomics_vi <0x04e, 0>;
-}
 
-defm FLAT_ATOMIC_ADD_F64   : FLAT_Real_Atomics_vi<0x4f, 0>;
-defm FLAT_ATOMIC_MIN_F64   : FLAT_Real_Atomics_vi<0x50, 0>;
-defm FLAT_ATOMIC_MAX_F64   : FLAT_Real_Atomics_vi<0x51, 0>;
-defm GLOBAL_ATOMIC_ADD_F64 : FLAT_Global_Real_Atomics_vi<0x4f, 0>;
-defm GLOBAL_ATOMIC_MIN_F64 : FLAT_Global_Real_Atomics_vi<0x50, 0>;
-defm GLOBAL_ATOMIC_MAX_F64 : FLAT_Global_Real_Atomics_vi<0x51, 0>;
+  defm FLAT_ATOMIC_ADD_F64   : FLAT_Real_Atomics_vi<0x4f, 0>;
+  defm FLAT_ATOMIC_MIN_F64   : FLAT_Real_Atomics_vi<0x50, 0>;
+  defm FLAT_ATOMIC_MAX_F64   : FLAT_Real_Atomics_vi<0x51, 0>;
+  defm GLOBAL_ATOMIC_ADD_F64 : FLAT_Global_Real_Atomics_vi<0x4f, 0>;
+  defm GLOBAL_ATOMIC_MIN_F64 : FLAT_Global_Real_Atomics_vi<0x50, 0>;
+  defm GLOBAL_ATOMIC_MAX_F64 : FLAT_Global_Real_Atomics_vi<0x51, 0>;
+}
 
 multiclass FLAT_Real_AllAddr_gfx940<bits<7> op> {
   def _gfx940       : FLAT_Real_gfx940<op, !cast<FLAT_Pseudo>(NAME)>;
@@ -2934,12 +2956,16 @@ multiclass FLAT_Real_Atomics_gfx940 <bits<7> op> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
   def _gfx940     : FLAT_Real_gfx940<op, !cast<FLAT_Pseudo>(ps.PseudoInstr)>;
   def _RTN_gfx940 : FLAT_Real_gfx940<op, !cast<FLAT_Pseudo>(ps.PseudoInstr # "_RTN")>;
+  def _RTN_agpr_gfx940 : FLAT_Real_gfx940<op, !cast<FLAT_Pseudo>(ps.PseudoInstr # "_RTN_agpr")>;
 }
 
 multiclass FLAT_Global_Real_Atomics_gfx940<bits<7> op> :
   FLAT_Real_AllAddr_gfx940<op> {
   def _RTN_gfx940       : FLAT_Real_gfx940 <op, !cast<FLAT_Pseudo>(NAME#"_RTN")>;
   def _SADDR_RTN_gfx940 : FLAT_Real_gfx940 <op, !cast<FLAT_Pseudo>(NAME#"_SADDR_RTN")>;
+
+  def _RTN_agpr_gfx940       : FLAT_Real_gfx940 <op, !cast<FLAT_Pseudo>(NAME#"_RTN_agpr")>;
+  def _SADDR_RTN_agpr_gfx940 : FLAT_Real_gfx940 <op, !cast<FLAT_Pseudo>(NAME#"_SADDR_RTN_agpr")>;
 }
 
 let AssemblerPredicate = isGFX940Plus in {
@@ -2964,10 +2990,8 @@ let AssemblerPredicate = isGFX940Plus in {
 //===----------------------------------------------------------------------===//
 
 class FLAT_Real_gfx10<bits<7> op, FLAT_Pseudo ps, string opName = ps.Mnemonic> :
-    FLAT_Real<op, ps, opName>, SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX10> {
-  let AssemblerPredicate = isGFX10Only;
-  let DecoderNamespace = "GFX10";
-
+    FLAT_Real<op, ps, opName>, Select <GFX10Gen, ps.PseudoInstr> {
+  let HasLDSOp = FLATHasLDSVariant<ps>.ret;
   let Inst{11-0}  = offset{11-0};
   let Inst{12}    = !if(ps.has_dlc, cpol{CPolBit.DLC}, ps.dlcValue);
   let Inst{54-48} = !cond(ps.enabled_saddr : saddr,
@@ -3032,10 +3056,12 @@ multiclass FLAT_Real_ScratchAllAddr_gfx10<bits<7> op> :
 
 multiclass FLAT_Real_AllAddr_LDS_gfx10<bits<7> op,
   string opname = !subst("_lds", "", !cast<FLAT_Pseudo>(NAME).Mnemonic)> {
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME).AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME).AsmOperands # "$lds" in
   defm "" : FLAT_Real_Base_gfx10<op>;
 
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_SADDR").AsmOperands # "$lds" in
   defm "" : FLAT_Real_SADDR_gfx10<op>;
 }
 
@@ -3043,7 +3069,8 @@ multiclass FLAT_Real_ScratchAllAddr_LDS_gfx10<bits<7> op,
   string opname = !subst("_lds", "", !cast<FLAT_Pseudo>(NAME).Mnemonic)> {
   defm "" : FLAT_Real_AllAddr_LDS_gfx10<op>;
 
-  let AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_ST").AsmOperands # " lds" in
+  let HasLDSOp = 1,
+      AsmString = opname # !cast<FLAT_Pseudo>(NAME#"_ST").AsmOperands # "$lds" in
   defm "" : FLAT_Real_ST_gfx10<op>;
 }
 
@@ -3210,11 +3237,7 @@ class get_FLAT_ps<string name> {
 multiclass FLAT_Real_gfx11 <bits<7> op,
                             string name = get_FLAT_ps<NAME>.Mnemonic> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
-  def _gfx11 : FLAT_Real <op, ps, name>,
-               SIMCInstr <ps.PseudoInstr, SIEncodingFamily.GFX11> {
-    let AssemblerPredicate = isGFX11Only;
-    let DecoderNamespace = "GFX11";
-
+  def _gfx11 : FLAT_Real <op, ps, name>, Select <GFX11Gen, ps.PseudoInstr> {
     let Inst{13}    = !if(ps.has_dlc, cpol{CPolBit.DLC}, ps.dlcValue);
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glcValue);
     let Inst{15}    = cpol{CPolBit.SLC};
@@ -3405,11 +3428,7 @@ defm SCRATCH_STORE_SHORT_D16_HI : SCRATCH_Real_AllAddr_gfx11<0x25, "scratch_stor
 
 multiclass VFLAT_Real_gfx12 <bits<8> op, string name = get_FLAT_ps<NAME>.Mnemonic> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
-  def _gfx12 : VFLAT_Real <op, ps, name>,
-               SIMCInstr <ps.PseudoInstr, SIEncodingFamily.GFX12> {
-    let AssemblerPredicate = isGFX12Only;
-    let DecoderNamespace = "GFX12";
-
+  def _gfx12 : VFLAT_Real <op, ps, name>, Select <GFX12Gen, ps.PseudoInstr> {
     let Inst{25-24} = {ps.is_flat_global, ps.is_flat_scratch};
     let Inst{48} = cpol{CPolBit.SCAL}; // scale offset
   }
@@ -3635,11 +3654,7 @@ defm SCRATCH_STORE_BLOCK           : VSCRATCH_Real_AllAddr_gfx12<0x54>;
 multiclass VFLAT_Real_gfx1250<bits<8> op,
                               string name = get_FLAT_ps<NAME>.Mnemonic> {
   defvar ps = !cast<FLAT_Pseudo>(NAME);
-  def _gfx1250 : VFLAT_Real<op, ps, name>,
-                 SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX1250> {
-    let AssemblerPredicate = isGFX125xOnly;
-    let DecoderNamespace = "GFX1250";
-
+  def _gfx1250 : VFLAT_Real<op, ps, name>, Select <GFX1250Gen, ps.PseudoInstr> {
     let Inst{25-24} = {ps.is_flat_global, ps.is_flat_scratch};
     let Inst{48} = cpol{CPolBit.SCAL}; // scale offset
   }
@@ -3721,6 +3736,225 @@ defm FLAT_ATOMIC_MAX_F64              : VFLAT_Real_Atomics_gfx1250<0x05c, "flat_
 defm GLOBAL_ATOMIC_ADD_F64            : VFLAT_Real_Atomics_gfx1250<0x055>;
 defm GLOBAL_ATOMIC_MIN_F64            : VFLAT_Real_Atomics_gfx1250<0x05b, "global_atomic_min_num_f64">;
 defm GLOBAL_ATOMIC_MAX_F64            : VFLAT_Real_Atomics_gfx1250<0x05c, "global_atomic_max_num_f64">;
+
+//===----------------------------------------------------------------------===//
+// GFX13
+//===----------------------------------------------------------------------===//
+
+class VFLAT_Real_Base_gfx13 <bits<8> op, FLAT_Pseudo ps, string opName = ps.Mnemonic>
+ : VFLAT_Real <op, ps, opName>, Select <GFX13Gen, ps.PseudoInstr> {
+  let Inst{9-8} = cpol{8-7}; // cache fill size
+  let Inst{48} = cpol{CPolBit.SCAL}; // scale offset
+}
+
+multiclass VFLAT_Real_gfx13 <bits<8> op, string name = get_FLAT_ps<NAME>.Mnemonic> {
+  defvar ps = !cast<FLAT_Pseudo>(NAME);
+  def _gfx13 : VFLAT_Real_Base_gfx13 <op, ps, name> {
+    let Inst{25-24} = {ps.is_flat_global, ps.is_flat_scratch};
+  }
+}
+
+multiclass VFLAT_Aliases_gfx13<string name, string alias = name> {
+  defvar ps = get_FLAT_ps<NAME>;
+  if !ne(ps.Mnemonic, name) then
+    def : MnemonicAlias<ps.Mnemonic, name>, Requires<[isGFX13Only]>;
+  if !ne(alias, name) then
+    def : MnemonicAlias<alias, name>, Requires<[isGFX13Only]>;
+}
+
+multiclass VFLAT_Real_Base_gfx13<bits<8> op,
+                                 string name = get_FLAT_ps<NAME>.Mnemonic,
+                                 string alias = name> :
+  VFLAT_Aliases_gfx13<name, alias>,
+  VFLAT_Real_gfx13<op, name>;
+
+multiclass VFLAT_Real_Atomics_gfx13<bits<8> op,
+                                    string name = get_FLAT_ps<NAME>.Mnemonic,
+                                    string alias = name> :
+  VFLAT_Real_Base_gfx13<op, name, alias> {
+  defm _RTN : VFLAT_Real_gfx13<op, name>;
+}
+
+multiclass VFLAT_Real_AllAddr_gfx13<bits<8> op,
+                                      string name = get_FLAT_ps<NAME>.Mnemonic,
+                                      string alias = name> :
+  VFLAT_Real_Base_gfx13<op, name, alias> {
+  defm _SADDR : VFLAT_Real_gfx13<op, name>;
+}
+
+multiclass VFLAT_Real_AllAddr_Atomics_gfx13<bits<8> op,
+                                      string name = get_FLAT_ps<NAME>.Mnemonic,
+                                      string alias = name> :
+  VFLAT_Real_AllAddr_gfx13<op, name, alias> {
+  defm _RTN : VFLAT_Real_gfx13<op, name>;
+  defm _SADDR_RTN : VFLAT_Real_gfx13<op, name>;
+}
+
+multiclass VSCRATCH_Real_AllAddr_gfx13<bits<8> op,
+                                       string name = get_FLAT_ps<NAME>.Mnemonic> :
+  VFLAT_Real_Base_gfx13<op, name> {
+  defm _SADDR : VFLAT_Real_gfx13<op, name>;
+  defm _ST : VFLAT_Real_gfx13<op, name>;
+  defm _SVS : VFLAT_Real_gfx13<op, name>;
+}
+
+// ENC_VFLAT.
+defm FLAT_LOAD_UBYTE                  : VFLAT_Real_AllAddr_gfx13<0x08, "flat_load_u8">;
+defm FLAT_LOAD_SBYTE                  : VFLAT_Real_AllAddr_gfx13<0x09, "flat_load_i8">;
+defm FLAT_LOAD_USHORT                 : VFLAT_Real_AllAddr_gfx13<0x0a, "flat_load_u16">;
+defm FLAT_LOAD_SSHORT                 : VFLAT_Real_AllAddr_gfx13<0x0b, "flat_load_i16">;
+defm FLAT_LOAD_DWORD                  : VFLAT_Real_AllAddr_gfx13<0x0c, "flat_load_b32">;
+defm FLAT_LOAD_DWORDX2                : VFLAT_Real_AllAddr_gfx13<0x0d, "flat_load_b64">;
+defm FLAT_LOAD_DWORDX4                : VFLAT_Real_AllAddr_gfx13<0x0e, "flat_load_b128">;
+defm FLAT_LOAD_DWORDX3                : VFLAT_Real_AllAddr_gfx13<0x0f, "flat_load_b96">;
+defm FLAT_STORE_BYTE                  : VFLAT_Real_AllAddr_gfx13<0x18, "flat_store_b8">;
+defm FLAT_STORE_BYTE_D16_HI           : VFLAT_Real_AllAddr_gfx13<0x19, "flat_store_d16_hi_b8">;
+defm FLAT_STORE_SHORT                 : VFLAT_Real_AllAddr_gfx13<0x1a, "flat_store_b16">;
+defm FLAT_STORE_SHORT_D16_HI          : VFLAT_Real_AllAddr_gfx13<0x1b, "flat_store_d16_hi_b16">;
+defm FLAT_STORE_DWORD                 : VFLAT_Real_AllAddr_gfx13<0x1c, "flat_store_b32">;
+defm FLAT_STORE_DWORDX2               : VFLAT_Real_AllAddr_gfx13<0x1d, "flat_store_b64">;
+defm FLAT_STORE_DWORDX4               : VFLAT_Real_AllAddr_gfx13<0x1e, "flat_store_b128">;
+defm FLAT_STORE_DWORDX3               : VFLAT_Real_AllAddr_gfx13<0x1f, "flat_store_b96">;
+defm FLAT_LOAD_UBYTE_D16              : VFLAT_Real_AllAddr_gfx13<0x20, "flat_load_d16_u8">;
+defm FLAT_LOAD_UBYTE_D16_HI           : VFLAT_Real_AllAddr_gfx13<0x21, "flat_load_d16_hi_u8">;
+defm FLAT_LOAD_SBYTE_D16              : VFLAT_Real_AllAddr_gfx13<0x22, "flat_load_d16_i8">;
+defm FLAT_LOAD_SBYTE_D16_HI           : VFLAT_Real_AllAddr_gfx13<0x23, "flat_load_d16_hi_i8">;
+defm FLAT_LOAD_SHORT_D16              : VFLAT_Real_AllAddr_gfx13<0x24, "flat_load_d16_b16">;
+defm FLAT_LOAD_SHORT_D16_HI           : VFLAT_Real_AllAddr_gfx13<0x25, "flat_load_d16_hi_b16">;
+defm FLAT_ATOMIC_SWAP                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x30, "flat_atomic_swap_b32">;
+defm FLAT_ATOMIC_CMPSWAP              : VFLAT_Real_AllAddr_Atomics_gfx13<0x31, "flat_atomic_cmpswap_b32">;
+defm FLAT_ATOMIC_ADD                  : VFLAT_Real_AllAddr_Atomics_gfx13<0x32, "flat_atomic_add_u32">;
+defm FLAT_ATOMIC_SUB                  : VFLAT_Real_AllAddr_Atomics_gfx13<0x33, "flat_atomic_sub_u32">;
+defm FLAT_ATOMIC_CSUB_U32             : VFLAT_Real_AllAddr_Atomics_gfx13<0x34, "flat_atomic_sub_clamp_u32">;
+defm FLAT_ATOMIC_SMIN                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x35, "flat_atomic_min_i32">;
+defm FLAT_ATOMIC_UMIN                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x36, "flat_atomic_min_u32">;
+defm FLAT_ATOMIC_SMAX                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x37, "flat_atomic_max_i32">;
+defm FLAT_ATOMIC_UMAX                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x38, "flat_atomic_max_u32">;
+defm FLAT_ATOMIC_AND                  : VFLAT_Real_AllAddr_Atomics_gfx13<0x39, "flat_atomic_and_b32">;
+defm FLAT_ATOMIC_OR                   : VFLAT_Real_AllAddr_Atomics_gfx13<0x3a, "flat_atomic_or_b32">;
+defm FLAT_ATOMIC_XOR                  : VFLAT_Real_AllAddr_Atomics_gfx13<0x3b, "flat_atomic_xor_b32">;
+defm FLAT_ATOMIC_INC                  : VFLAT_Real_AllAddr_Atomics_gfx13<0x3c, "flat_atomic_inc_u32">;
+defm FLAT_ATOMIC_DEC                  : VFLAT_Real_AllAddr_Atomics_gfx13<0x3d, "flat_atomic_dec_u32">;
+defm FLAT_ATOMIC_FMIN                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x3f, "flat_atomic_min_num_f32", "flat_atomic_min_f32">;
+defm FLAT_ATOMIC_FMAX                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x40, "flat_atomic_max_num_f32", "flat_atomic_max_f32">;
+defm FLAT_ATOMIC_MIN_F64              : VFLAT_Real_AllAddr_Atomics_gfx13<0x5f, "flat_atomic_min_num_f64", "flat_atomic_fmin_x2">;
+defm FLAT_ATOMIC_MAX_F64              : VFLAT_Real_AllAddr_Atomics_gfx13<0x60, "flat_atomic_max_num_f64", "flat_atomic_fmax_x2">;
+defm FLAT_ATOMIC_COND_SUB_U32         : VFLAT_Real_AllAddr_Atomics_gfx13<0x47>;
+defm FLAT_ATOMIC_PK_ADD_F16           : VFLAT_Real_AllAddr_Atomics_gfx13<0x4a>;
+defm FLAT_ATOMIC_PK_ADD_BF16          : VFLAT_Real_AllAddr_Atomics_gfx13<0x4b>;
+defm FLAT_ATOMIC_SWAP_X2              : VFLAT_Real_AllAddr_Atomics_gfx13<0x50, "flat_atomic_swap_b64">;
+defm FLAT_ATOMIC_CMPSWAP_X2           : VFLAT_Real_AllAddr_Atomics_gfx13<0x51, "flat_atomic_cmpswap_b64">;
+defm FLAT_ATOMIC_ADD_X2               : VFLAT_Real_AllAddr_Atomics_gfx13<0x52, "flat_atomic_add_u64">;
+defm FLAT_ATOMIC_SUB_X2               : VFLAT_Real_AllAddr_Atomics_gfx13<0x53, "flat_atomic_sub_u64">;
+defm FLAT_ATOMIC_ADD_F32              : VFLAT_Real_AllAddr_Atomics_gfx13<0x54>;
+defm FLAT_ATOMIC_SMIN_X2              : VFLAT_Real_AllAddr_Atomics_gfx13<0x55, "flat_atomic_min_i64">;
+defm FLAT_ATOMIC_UMIN_X2              : VFLAT_Real_AllAddr_Atomics_gfx13<0x56, "flat_atomic_min_u64">;
+defm FLAT_ATOMIC_SMAX_X2              : VFLAT_Real_AllAddr_Atomics_gfx13<0x57, "flat_atomic_max_i64">;
+defm FLAT_ATOMIC_UMAX_X2              : VFLAT_Real_AllAddr_Atomics_gfx13<0x58, "flat_atomic_max_u64">;
+defm FLAT_ATOMIC_AND_X2               : VFLAT_Real_AllAddr_Atomics_gfx13<0x59, "flat_atomic_and_b64">;
+defm FLAT_ATOMIC_OR_X2                : VFLAT_Real_AllAddr_Atomics_gfx13<0x5a, "flat_atomic_or_b64">;
+defm FLAT_ATOMIC_XOR_X2               : VFLAT_Real_AllAddr_Atomics_gfx13<0x5b, "flat_atomic_xor_b64">;
+defm FLAT_ATOMIC_INC_X2               : VFLAT_Real_AllAddr_Atomics_gfx13<0x5c, "flat_atomic_inc_u64">;
+defm FLAT_ATOMIC_DEC_X2               : VFLAT_Real_AllAddr_Atomics_gfx13<0x5d, "flat_atomic_dec_u64">;
+
+// ENC_VGLOBAL.
+defm GLOBAL_LOAD_UBYTE                : VFLAT_Real_AllAddr_gfx13<0x08, "global_load_u8">;
+defm GLOBAL_LOAD_SBYTE                : VFLAT_Real_AllAddr_gfx13<0x09, "global_load_i8">;
+defm GLOBAL_LOAD_USHORT               : VFLAT_Real_AllAddr_gfx13<0x0a, "global_load_u16">;
+defm GLOBAL_LOAD_SSHORT               : VFLAT_Real_AllAddr_gfx13<0x0b, "global_load_i16">;
+defm GLOBAL_LOAD_DWORD                : VFLAT_Real_AllAddr_gfx13<0x0c, "global_load_b32">;
+defm GLOBAL_LOAD_DWORDX2              : VFLAT_Real_AllAddr_gfx13<0x0d, "global_load_b64">;
+defm GLOBAL_LOAD_DWORDX4              : VFLAT_Real_AllAddr_gfx13<0x0e, "global_load_b128">;
+defm GLOBAL_LOAD_DWORDX3              : VFLAT_Real_AllAddr_gfx13<0x0f, "global_load_b96">;
+defm GLOBAL_LOAD_DWORD_ADDTID         : VFLAT_Real_AllAddr_gfx13<0x16, "global_load_addtid_b32">;
+defm GLOBAL_STORE_DWORD_ADDTID        : VFLAT_Real_AllAddr_gfx13<0x17, "global_store_addtid_b32">;
+defm GLOBAL_STORE_BYTE                : VFLAT_Real_AllAddr_gfx13<0x18, "global_store_b8">;
+defm GLOBAL_STORE_BYTE_D16_HI         : VFLAT_Real_AllAddr_gfx13<0x19, "global_store_d16_hi_b8">;
+defm GLOBAL_STORE_SHORT               : VFLAT_Real_AllAddr_gfx13<0x1a, "global_store_b16">;
+defm GLOBAL_STORE_SHORT_D16_HI        : VFLAT_Real_AllAddr_gfx13<0x1b, "global_store_d16_hi_b16">;
+defm GLOBAL_STORE_DWORD               : VFLAT_Real_AllAddr_gfx13<0x1c, "global_store_b32">;
+defm GLOBAL_STORE_DWORDX2             : VFLAT_Real_AllAddr_gfx13<0x1d, "global_store_b64">;
+defm GLOBAL_STORE_DWORDX4             : VFLAT_Real_AllAddr_gfx13<0x1e, "global_store_b128">;
+defm GLOBAL_STORE_DWORDX3             : VFLAT_Real_AllAddr_gfx13<0x1f, "global_store_b96">;
+defm GLOBAL_LOAD_UBYTE_D16            : VFLAT_Real_AllAddr_gfx13<0x20, "global_load_d16_u8">;
+defm GLOBAL_LOAD_UBYTE_D16_HI         : VFLAT_Real_AllAddr_gfx13<0x21, "global_load_d16_hi_u8">;
+defm GLOBAL_LOAD_SBYTE_D16            : VFLAT_Real_AllAddr_gfx13<0x22, "global_load_d16_i8">;
+defm GLOBAL_LOAD_SBYTE_D16_HI         : VFLAT_Real_AllAddr_gfx13<0x23, "global_load_d16_hi_i8">;
+defm GLOBAL_LOAD_SHORT_D16            : VFLAT_Real_AllAddr_gfx13<0x24, "global_load_d16_b16">;
+defm GLOBAL_LOAD_SHORT_D16_HI         : VFLAT_Real_AllAddr_gfx13<0x25, "global_load_d16_hi_b16">;
+defm GLOBAL_INV                       : VFLAT_Real_Base_gfx13<0x2b>;
+defm GLOBAL_WB                        : VFLAT_Real_Base_gfx13<0x2c>;
+defm GLOBAL_WBINV                     : VFLAT_Real_Base_gfx13<0x2e>;
+defm GLOBAL_ATOMIC_SWAP               : VFLAT_Real_AllAddr_Atomics_gfx13<0x30, "global_atomic_swap_b32">;
+defm GLOBAL_ATOMIC_CMPSWAP            : VFLAT_Real_AllAddr_Atomics_gfx13<0x31, "global_atomic_cmpswap_b32">;
+defm GLOBAL_ATOMIC_ADD                : VFLAT_Real_AllAddr_Atomics_gfx13<0x32, "global_atomic_add_u32">;
+defm GLOBAL_ATOMIC_SUB                : VFLAT_Real_AllAddr_Atomics_gfx13<0x33, "global_atomic_sub_u32">;
+defm GLOBAL_ATOMIC_CSUB               : VFLAT_Real_AllAddr_Atomics_gfx13<0x34, "global_atomic_sub_clamp_u32", "global_atomic_csub_u32">;
+defm GLOBAL_ATOMIC_SMIN               : VFLAT_Real_AllAddr_Atomics_gfx13<0x35, "global_atomic_min_i32">;
+defm GLOBAL_ATOMIC_UMIN               : VFLAT_Real_AllAddr_Atomics_gfx13<0x36, "global_atomic_min_u32">;
+defm GLOBAL_ATOMIC_SMAX               : VFLAT_Real_AllAddr_Atomics_gfx13<0x37, "global_atomic_max_i32">;
+defm GLOBAL_ATOMIC_UMAX               : VFLAT_Real_AllAddr_Atomics_gfx13<0x38, "global_atomic_max_u32">;
+defm GLOBAL_ATOMIC_AND                : VFLAT_Real_AllAddr_Atomics_gfx13<0x39, "global_atomic_and_b32">;
+defm GLOBAL_ATOMIC_OR                 : VFLAT_Real_AllAddr_Atomics_gfx13<0x3a, "global_atomic_or_b32">;
+defm GLOBAL_ATOMIC_XOR                : VFLAT_Real_AllAddr_Atomics_gfx13<0x3b, "global_atomic_xor_b32">;
+defm GLOBAL_ATOMIC_INC                : VFLAT_Real_AllAddr_Atomics_gfx13<0x3c, "global_atomic_inc_u32">;
+defm GLOBAL_ATOMIC_DEC                : VFLAT_Real_AllAddr_Atomics_gfx13<0x3d, "global_atomic_dec_u32">;
+defm GLOBAL_ATOMIC_FMIN               : VFLAT_Real_AllAddr_Atomics_gfx13<0x3f, "global_atomic_min_num_f32", "global_atomic_min_f32">;
+defm GLOBAL_ATOMIC_FMAX               : VFLAT_Real_AllAddr_Atomics_gfx13<0x40, "global_atomic_max_num_f32", "global_atomic_max_f32">;
+defm GLOBAL_ATOMIC_MIN_F64            : VFLAT_Real_AllAddr_Atomics_gfx13<0x5f, "global_atomic_min_num_f64", "global_atomic_fmin_x2">;
+defm GLOBAL_ATOMIC_MAX_F64            : VFLAT_Real_AllAddr_Atomics_gfx13<0x60, "global_atomic_max_num_f64", "global_atomic_fmax_x2">;
+defm GLOBAL_LOAD_BLOCK                : VFLAT_Real_AllAddr_gfx13<0x43>;
+defm GLOBAL_STORE_BLOCK               : VFLAT_Real_AllAddr_gfx13<0x44>;
+defm GLOBAL_LOAD_TR_B128_w32          : VFLAT_Real_AllAddr_gfx13<0x45, "global_load_tr16_b128">;
+defm GLOBAL_LOAD_TR_B64_w32           : VFLAT_Real_AllAddr_gfx13<0x46, "global_load_tr8_b64">;
+defm GLOBAL_ATOMIC_COND_SUB_U32       : VFLAT_Real_AllAddr_Atomics_gfx13<0x47>;
+defm GLOBAL_ATOMIC_PK_ADD_F16         : VFLAT_Real_AllAddr_Atomics_gfx13<0x4a>;
+defm GLOBAL_ATOMIC_PK_ADD_BF16        : VFLAT_Real_AllAddr_Atomics_gfx13<0x4b>;
+defm GLOBAL_ATOMIC_SWAP_X2            : VFLAT_Real_AllAddr_Atomics_gfx13<0x50, "global_atomic_swap_b64">;
+defm GLOBAL_ATOMIC_CMPSWAP_X2         : VFLAT_Real_AllAddr_Atomics_gfx13<0x51, "global_atomic_cmpswap_b64">;
+defm GLOBAL_ATOMIC_ADD_X2             : VFLAT_Real_AllAddr_Atomics_gfx13<0x52, "global_atomic_add_u64">;
+defm GLOBAL_ATOMIC_SUB_X2             : VFLAT_Real_AllAddr_Atomics_gfx13<0x53, "global_atomic_sub_u64">;
+defm GLOBAL_ATOMIC_ADD_F32            : VFLAT_Real_AllAddr_Atomics_gfx13<0x54>;
+defm GLOBAL_ATOMIC_SMIN_X2            : VFLAT_Real_AllAddr_Atomics_gfx13<0x55, "global_atomic_min_i64">;
+defm GLOBAL_ATOMIC_UMIN_X2            : VFLAT_Real_AllAddr_Atomics_gfx13<0x56, "global_atomic_min_u64">;
+defm GLOBAL_ATOMIC_SMAX_X2            : VFLAT_Real_AllAddr_Atomics_gfx13<0x57, "global_atomic_max_i64">;
+defm GLOBAL_ATOMIC_UMAX_X2            : VFLAT_Real_AllAddr_Atomics_gfx13<0x58, "global_atomic_max_u64">;
+defm GLOBAL_ATOMIC_AND_X2             : VFLAT_Real_AllAddr_Atomics_gfx13<0x59, "global_atomic_and_b64">;
+defm GLOBAL_ATOMIC_OR_X2              : VFLAT_Real_AllAddr_Atomics_gfx13<0x5a, "global_atomic_or_b64">;
+defm GLOBAL_ATOMIC_XOR_X2             : VFLAT_Real_AllAddr_Atomics_gfx13<0x5b, "global_atomic_xor_b64">;
+defm GLOBAL_ATOMIC_INC_X2             : VFLAT_Real_AllAddr_Atomics_gfx13<0x5c, "global_atomic_inc_u64">;
+defm GLOBAL_ATOMIC_DEC_X2             : VFLAT_Real_AllAddr_Atomics_gfx13<0x5d, "global_atomic_dec_u64">;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B8      : VFLAT_Real_AllAddr_gfx13<0x61>;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B32     : VFLAT_Real_AllAddr_gfx13<0x62>;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B64     : VFLAT_Real_AllAddr_gfx13<0x63>;
+defm GLOBAL_LOAD_ASYNC_TO_LDS_B128    : VFLAT_Real_AllAddr_gfx13<0x64>;
+defm GLOBAL_ATOMIC_ORDERED_ADD_B64    : VFLAT_Real_AllAddr_Atomics_gfx13<0x75>;
+
+// ENC_VSCRATCH.
+defm SCRATCH_LOAD_UBYTE               : VSCRATCH_Real_AllAddr_gfx13<0x08, "scratch_load_u8">;
+defm SCRATCH_LOAD_SBYTE               : VSCRATCH_Real_AllAddr_gfx13<0x09, "scratch_load_i8">;
+defm SCRATCH_LOAD_USHORT              : VSCRATCH_Real_AllAddr_gfx13<0x0a, "scratch_load_u16">;
+defm SCRATCH_LOAD_SSHORT              : VSCRATCH_Real_AllAddr_gfx13<0x0b, "scratch_load_i16">;
+defm SCRATCH_LOAD_DWORD               : VSCRATCH_Real_AllAddr_gfx13<0x0c, "scratch_load_b32">;
+defm SCRATCH_LOAD_DWORDX2             : VSCRATCH_Real_AllAddr_gfx13<0x0d, "scratch_load_b64">;
+defm SCRATCH_LOAD_DWORDX4             : VSCRATCH_Real_AllAddr_gfx13<0x0e, "scratch_load_b128">;
+defm SCRATCH_LOAD_DWORDX3             : VSCRATCH_Real_AllAddr_gfx13<0x0f, "scratch_load_b96">;
+defm SCRATCH_STORE_BYTE               : VSCRATCH_Real_AllAddr_gfx13<0x18, "scratch_store_b8">;
+defm SCRATCH_STORE_BYTE_D16_HI        : VSCRATCH_Real_AllAddr_gfx13<0x19, "scratch_store_d16_hi_b8">;
+defm SCRATCH_STORE_SHORT              : VSCRATCH_Real_AllAddr_gfx13<0x1a, "scratch_store_b16">;
+defm SCRATCH_STORE_SHORT_D16_HI       : VSCRATCH_Real_AllAddr_gfx13<0x1b, "scratch_store_d16_hi_b16">;
+defm SCRATCH_STORE_DWORD              : VSCRATCH_Real_AllAddr_gfx13<0x1c, "scratch_store_b32">;
+defm SCRATCH_STORE_DWORDX2            : VSCRATCH_Real_AllAddr_gfx13<0x1d, "scratch_store_b64">;
+defm SCRATCH_STORE_DWORDX4            : VSCRATCH_Real_AllAddr_gfx13<0x1e, "scratch_store_b128">;
+defm SCRATCH_STORE_DWORDX3            : VSCRATCH_Real_AllAddr_gfx13<0x1f, "scratch_store_b96">;
+defm SCRATCH_LOAD_UBYTE_D16           : VSCRATCH_Real_AllAddr_gfx13<0x20, "scratch_load_d16_u8">;
+defm SCRATCH_LOAD_UBYTE_D16_HI        : VSCRATCH_Real_AllAddr_gfx13<0x21, "scratch_load_d16_hi_u8">;
+defm SCRATCH_LOAD_SBYTE_D16           : VSCRATCH_Real_AllAddr_gfx13<0x22, "scratch_load_d16_i8">;
+defm SCRATCH_LOAD_SBYTE_D16_HI        : VSCRATCH_Real_AllAddr_gfx13<0x23, "scratch_load_d16_hi_i8">;
+defm SCRATCH_LOAD_SHORT_D16           : VSCRATCH_Real_AllAddr_gfx13<0x24, "scratch_load_d16_b16">;
+defm SCRATCH_LOAD_SHORT_D16_HI        : VSCRATCH_Real_AllAddr_gfx13<0x25, "scratch_load_d16_hi_b16">;
+defm SCRATCH_LOAD_BLOCK               : VSCRATCH_Real_AllAddr_gfx13<0x43>;
+defm SCRATCH_STORE_BLOCK              : VSCRATCH_Real_AllAddr_gfx13<0x44>;
 
 def True16D16Table : GenericTable {
   let FilterClass = "True16D16Table";

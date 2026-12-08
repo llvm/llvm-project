@@ -72,7 +72,9 @@ class MatcherTableEmitter {
   std::vector<std::string> VecIncludeStrings;
   MapVector<std::string, unsigned, StringMap<unsigned>> VecPatterns;
 
-  std::map<ValueTypeByHwMode, unsigned> ValueTypeMap;
+  // Map from ValueTypeByHwMode to (Index, UsageCount) pair.
+  // Index is 1-based (0 means not yet assigned).
+  std::map<ValueTypeByHwMode, std::pair<unsigned, unsigned>> ValueTypeMap;
 
   SequenceToOffsetTable<std::vector<uint8_t>> OperandTable;
 
@@ -111,12 +113,30 @@ public:
             else if (auto *STM = dyn_cast<SwitchTypeMatcher>(N))
               for (unsigned I = 0; I < STM->getNumCases(); I++)
                 Statistic(STM->getCaseMatcher(I));
+            else if (auto *SCIM = dyn_cast<SwitchChildIntegerMatcher>(N))
+              for (unsigned I = 0; I < SCIM->getNumCases(); I++)
+                Statistic(SCIM->getCaseMatcher(I));
             else if (auto *CPM = dyn_cast<CheckComplexPatMatcher>(N))
               ++ComplexPatternUsage[&CPM->getPattern()];
             else if (auto *CPPM = dyn_cast<CheckPatternPredicateMatcher>(N))
               ++PatternPredicateUsage[CPPM->getPredicate()];
             else if (auto *PM = dyn_cast<CheckPredicateMatcher>(N))
               ++PredicateUsage[PM->getPredicate().getOrigPatFragRecord()];
+
+            // Collect ValueTypeByHwMode usage for remapping.
+            if (auto *CTM = dyn_cast<CheckTypeMatcher>(N)) {
+              if (!CTM->getType().isSimple())
+                getValueTypeID(CTM->getType());
+            } else if (auto *CCTM = dyn_cast<CheckChildTypeMatcher>(N)) {
+              if (!CCTM->getType().isSimple())
+                getValueTypeID(CCTM->getType());
+            } else if (auto *EIM = dyn_cast<EmitIntegerMatcher>(N)) {
+              if (!EIM->getVT().isSimple())
+                getValueTypeID(EIM->getVT());
+            } else if (auto *ERM = dyn_cast<EmitRegisterMatcher>(N)) {
+              if (!ERM->getVT().isSimple())
+                getValueTypeID(ERM->getVT());
+            }
 
             if (const auto *EN = dyn_cast<EmitNodeMatcherCommon>(N)) {
               ArrayRef<unsigned> Ops = EN->getOperandList();
@@ -132,6 +152,8 @@ public:
           }
         };
     Statistic(TheMatcherList);
+
+    sortValueTypeByHwModeByFrequency();
 
     OperandTable.layout();
 
@@ -204,6 +226,30 @@ public:
   void EmitPatternMatchTable(raw_ostream &OS);
 
 private:
+  // Reorder ValueType indices by usage frequency (most common -> index 0).
+  // Updates the indices directly in ValueTypeMap.
+  void sortValueTypeByHwModeByFrequency() {
+    if (ValueTypeMap.empty())
+      return;
+
+    // Collect pointers to map entries with their counts for sorting.
+    using EntryPtr = std::pair<unsigned, unsigned> *;
+    std::vector<EntryPtr> Entries;
+    for (auto &[VT, IdxAndCount] : ValueTypeMap)
+      Entries.push_back(&IdxAndCount);
+
+    // Sort by count descending. Entries with the same count keep the order in
+    // which they were first used, which is the order of their current indices.
+    llvm::sort(Entries, [](EntryPtr A, EntryPtr B) {
+      if (A->second != B->second)
+        return A->second > B->second;
+      return A->first < B->first;
+    });
+
+    // Assign new indices (1-based) in frequency order.
+    for (unsigned NewIdx = 0; NewIdx < Entries.size(); ++NewIdx)
+      Entries[NewIdx]->first = NewIdx + 1;
+  }
   void EmitNodePredicatesFunction(const std::vector<TreePattern *> &Preds,
                                   StringRef Decl, raw_ostream &OS);
 
@@ -239,18 +285,18 @@ private:
   }
 
   unsigned getValueTypeID(const ValueTypeByHwMode &VT) {
-    unsigned &Entry = ValueTypeMap[VT];
-    if (Entry == 0) {
-      Entry = ValueTypeMap.size();
-      if (Entry > 256)
+    auto &[Idx, Count] = ValueTypeMap[VT];
+    if (Idx == 0) {
+      Idx = ValueTypeMap.size();
+      if (Idx > 256)
         report_fatal_error(
             "More ValueType by HwMode than fit in a 8-bit index");
     }
-
-    return Entry - 1;
+    ++Count;
+    return Idx - 1;
   }
 
-  unsigned emitValueTypeByHwMode(const ValueTypeByHwMode &VTBH,
+  unsigned emitValueTypeByHwMode(const ValueTypeByHwMode &VTBH, unsigned Index,
                                  raw_ostream &OS);
 };
 } // end anonymous namespace.
@@ -396,6 +442,23 @@ unsigned MatcherTableEmitter::SizeMatcher(Matcher *N, raw_ostream &OS) {
     return Size;
   }
 
+  // SwitchChildInteger has its kind, the child number, a series of child size +
+  // value + child, and a trailing zero.
+  case Matcher::SwitchChildInteger: {
+    SwitchChildIntegerMatcher *SCIM = cast<SwitchChildIntegerMatcher>(N);
+    unsigned Size = 2; // Count the kind and the child number.
+    for (unsigned i = 0, e = SCIM->getNumCases(); i != e; ++i) {
+      MatcherList &Child = SCIM->getCaseMatcher(i);
+      const unsigned ChildSize = SizeMatcherList(Child, OS);
+      assert(ChildSize != 0 && "Matcher cannot have child of size 0");
+      Child.setSize(ChildSize);
+      Size += GetVBRSize(ChildSize) + ChildSize; // Count VBR and child size.
+      Size += getSLEB128Size(SCIM->getCaseValue(i)); // Count the value.
+    }
+    ++Size; // Count the zero sentinel.
+    return Size;
+  }
+
   default:
     // Employ the matcher emitter to size other matchers.
     return EmitMatcher(N, 0, Idx, OS);
@@ -476,10 +539,10 @@ static unsigned emitMVT(MVT VT, raw_ostream &OS) {
 
 unsigned
 MatcherTableEmitter::emitValueTypeByHwMode(const ValueTypeByHwMode &VTBH,
-                                           raw_ostream &OS) {
+                                           unsigned Index, raw_ostream &OS) {
   if (!OmitComments)
     OS << "/*" << VTBH << "*/";
-  OS << getValueTypeID(VTBH) << ',';
+  OS << Index << ',';
   return 1;
 }
 /// EmitMatcher - Emit bytes for the specified matcher and return
@@ -713,6 +776,51 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     return CurrentIdx - StartIdx + 1;
   }
 
+  case Matcher::SwitchChildInteger: {
+    const SwitchChildIntegerMatcher *SCIM = cast<SwitchChildIntegerMatcher>(N);
+    unsigned StartIdx = CurrentIdx;
+
+    OS << "OPC_SwitchChildInteger, " << SCIM->getChildNo() << ", ";
+    if (!OmitComments)
+      OS << "/*" << SCIM->getNumCases() << " cases */";
+    CurrentIdx += 2;
+
+    // For each case we emit the size, then the value, then the matcher.
+    for (unsigned i = 0, e = SCIM->getNumCases(); i != e; ++i) {
+      const MatcherList &Child = SCIM->getCaseMatcher(i);
+
+      if (i != 0) {
+        if (!OmitComments)
+          OS << "/*" << format_decimal(CurrentIdx, IndexWidth) << "*/";
+        OS.indent(Indent);
+        if (!OmitComments)
+          OS << "/*SwitchChildInteger*/ ";
+      }
+
+      unsigned ChildSize = Child.getSize();
+      CurrentIdx += EmitVBRValue(ChildSize, OS);
+      OS << ' ';
+      CurrentIdx += EmitSignedVBRValue(SCIM->getCaseValue(i), OS);
+      if (!OmitComments)
+        OS << " // ->" << CurrentIdx + ChildSize;
+      OS << '\n';
+
+      ChildSize = EmitMatcherList(Child, Indent + 1, CurrentIdx, OS);
+      assert(ChildSize == Child.getSize() &&
+             "Emitted child size does not match calculated size");
+      CurrentIdx += ChildSize;
+    }
+
+    // Emit the final zero to terminate the switch.
+    if (!OmitComments)
+      OS << "/*" << format_decimal(CurrentIdx, IndexWidth) << "*/";
+    OS.indent(Indent) << "0,";
+    if (!OmitComments)
+      OS << " // EndSwitchChildInteger";
+    OS << '\n';
+    return CurrentIdx - StartIdx + 1;
+  }
+
   case Matcher::CheckType: {
     const ValueTypeByHwMode &VTBH = cast<CheckTypeMatcher>(N)->getType();
     if (VTBH.isSimple()) {
@@ -739,15 +847,24 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
       return NumBytes + 2;
     }
 
-    unsigned OpSize = 1;
+    unsigned OpSize;
     if (cast<CheckTypeMatcher>(N)->getResNo() == 0) {
-      OS << "OPC_CheckTypeByHwMode, ";
+      unsigned Index = getValueTypeID(VTBH);
+      if (Index == 0) {
+        OS << "OPC_CheckTypeByHwMode0";
+        if (!OmitComments)
+          OS << "/*" << VTBH << "*/";
+        OS << ',';
+        OpSize = 1;
+      } else {
+        OS << "OPC_CheckTypeByHwMode, ";
+        OpSize = 1 + emitValueTypeByHwMode(VTBH, Index, OS);
+      }
     } else {
       OS << "OPC_CheckTypeResByHwMode, "
          << cast<CheckTypeMatcher>(N)->getResNo() << ", ";
-      OpSize += 1;
+      OpSize = 2 + emitValueTypeByHwMode(VTBH, getValueTypeID(VTBH), OS);
     }
-    OpSize += emitValueTypeByHwMode(VTBH, OS);
     OS << '\n';
     return OpSize;
   }
@@ -760,7 +877,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
       case MVT::i32:
       case MVT::i64:
         OS << "OPC_CheckChild" << cast<CheckChildTypeMatcher>(N)->getChildNo()
-           << "TypeI" << MVT(VT).getSizeInBits() << ",\n";
+           << "TypeI" << VT.getSizeInBits() << ",\n";
         return 1;
       default:
         OS << "OPC_CheckChild" << cast<CheckChildTypeMatcher>(N)->getChildNo()
@@ -770,9 +887,18 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
         return NumBytes + 1;
       }
     } else {
+      unsigned Index = getValueTypeID(VTBH);
+      if (Index == 0) {
+        OS << "OPC_CheckChild" << cast<CheckChildTypeMatcher>(N)->getChildNo()
+           << "TypeByHwMode0";
+        if (!OmitComments)
+          OS << "/*" << VTBH << "*/";
+        OS << ",\n";
+        return 1;
+      }
       OS << "OPC_CheckChild" << cast<CheckChildTypeMatcher>(N)->getChildNo()
          << "TypeByHwMode, ";
-      unsigned NumBytes = emitValueTypeByHwMode(VTBH, OS);
+      unsigned NumBytes = emitValueTypeByHwMode(VTBH, Index, OS);
       OS << '\n';
       return NumBytes + 1;
     }
@@ -862,6 +988,10 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     OS << "OPC_CheckImmAllZerosV,\n";
     return 1;
 
+  case Matcher::CheckUndef:
+    OS << "OPC_CheckUndef,\n";
+    return 1;
+
   case Matcher::EmitInteger: {
     const auto *IM = cast<EmitIntegerMatcher>(N);
     int64_t Val = IM->getValue();
@@ -884,9 +1014,18 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
         break;
       }
     } else {
-      OS << "OPC_EmitIntegerByHwMode, ";
-      TypeBytes = emitValueTypeByHwMode(VTBH, OS);
-      OS << ' ';
+      unsigned Index = getValueTypeID(VTBH);
+      if (Index == 0) {
+        OS << "OPC_EmitIntegerByHwMode0";
+        if (!OmitComments)
+          OS << "/*" << VTBH << "*/";
+        OS << ", ";
+        TypeBytes = 0;
+      } else {
+        OS << "OPC_EmitIntegerByHwMode, ";
+        TypeBytes = emitValueTypeByHwMode(VTBH, Index, OS);
+        OS << ' ';
+      }
     }
     // If the value is 63 or smaller, use the string directly. Otherwise, use
     // a VBR.
@@ -936,13 +1075,13 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     } else {
       if (Reg && Reg->EnumValue > 255) {
         OS << "OPC_EmitRegisterByHwMode2, ";
-        OpBytes = emitValueTypeByHwMode(VTBH, OS);
+        OpBytes = emitValueTypeByHwMode(VTBH, getValueTypeID(VTBH), OS);
         OS << " TARGET_VAL(" << getQualifiedName(Reg->TheDef) << "),\n";
         return OpBytes + 3;
       }
 
       OS << "OPC_EmitRegisterByHwMode, ";
-      OpBytes = emitValueTypeByHwMode(VTBH, OS) + 1;
+      OpBytes = emitValueTypeByHwMode(VTBH, getValueTypeID(VTBH), OS) + 1;
       OS << ' ';
     }
     if (Reg)
@@ -1122,7 +1261,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
       for (unsigned i = 0, e = EN->getNumVTs(); i != e; ++i) {
         OS << ' ';
         const ValueTypeByHwMode &VTBH = EN->getVT(i);
-        NumTypeBytes += emitValueTypeByHwMode(VTBH, OS);
+        NumTypeBytes += emitValueTypeByHwMode(VTBH, getValueTypeID(VTBH), OS);
       }
     } else {
       for (unsigned i = 0, e = EN->getNumVTs(); i != e; ++i) {
@@ -1405,7 +1544,8 @@ void MatcherTableEmitter::EmitValueTypeFunction(raw_ostream &OS) {
   OS << "  switch (Index) {\n";
   OS << "  default: llvm_unreachable(\"Unexpected index\");\n";
 
-  for (const auto &[VTs, Idx] : ValueTypeMap) {
+  for (const auto &[VTs, IdxAndCount] : ValueTypeMap) {
+    const auto &[Idx, Count] = IdxAndCount;
     OS << "  case " << (Idx - 1) << ":\n";
     if (VTs.isSimple()) {
       OS << "    return " << getEnumName(VTs.getSimple()) << ";\n";
@@ -1472,6 +1612,8 @@ static StringRef getOpcodeString(Matcher::KindTy Kind) {
     return "OPC_CheckInteger";
   case Matcher::CheckChildInteger:
     return "OPC_CheckChildInteger";
+  case Matcher::SwitchChildInteger:
+    return "OPC_SwitchChildInteger";
   case Matcher::CheckCondCode:
     return "OPC_CheckCondCode";
   case Matcher::CheckChild2CondCode:
@@ -1490,6 +1632,8 @@ static StringRef getOpcodeString(Matcher::KindTy Kind) {
     return "OPC_CheckImmAllOnesV";
   case Matcher::CheckImmAllZerosV:
     return "OPC_CheckImmAllZerosV";
+  case Matcher::CheckUndef:
+    return "OPC_CheckUndef";
   case Matcher::EmitInteger:
     return "OPC_EmitInteger";
   case Matcher::EmitRegister:

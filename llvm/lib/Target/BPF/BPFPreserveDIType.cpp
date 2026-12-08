@@ -64,7 +64,8 @@ static bool BPFPreserveDITypeImpl(Function &F) {
   if (PreserveDITypeCalls.empty())
     return false;
 
-  std::string BaseName = "llvm.btf_type_id.";
+  std::string BaseName =
+      "llvm.btf_type_id." + BPFCoreSharedInfo::getModuleId(*M) + ".";
   static int Count = 0;
   for (auto *Call : PreserveDITypeCalls) {
     const ConstantInt *Flag = dyn_cast<ConstantInt>(Call->getArgOperand(1));
@@ -90,15 +91,6 @@ static bool BPFPreserveDITypeImpl(Function &F) {
       Ty = DTy->getBaseType();
     }
 
-    if (Reloc == BTF::BTF_TYPE_ID_REMOTE) {
-      if (Ty->getName().empty()) {
-        if (isa<DISubroutineType>(Ty))
-          report_fatal_error(
-              "SubroutineType not supported for BTF_TYPE_ID_REMOTE reloc");
-        else
-          report_fatal_error("Empty type name for BTF_TYPE_ID_REMOTE reloc");
-      }
-    }
     MD = Ty;
 
     BasicBlock *BB = Call->getParent();

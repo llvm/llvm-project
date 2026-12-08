@@ -10,13 +10,29 @@
 #define LLVM_LIB_TARGET_BPF_BPFCORE_H
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/BinaryFormat/Dwarf.h"
+#include "llvm/DebugInfo/BTF/BTF.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/Support/ErrorHandling.h"
 
 namespace llvm {
 
 class BasicBlock;
 class Instruction;
 class Module;
+
+/// Return the bit offset used to order an element of a BTF structure record.
+inline uint64_t getBTFRecordElementOffset(const DINode *Element) {
+  switch (Element->getTag()) {
+  case dwarf::DW_TAG_member:
+    return cast<DIDerivedType>(Element)->getOffsetInBits();
+  case dwarf::DW_TAG_variant_part:
+    return cast<DICompositeType>(Element)->getOffsetInBits();
+  default:
+    llvm_unreachable("Unexpected DI tag of a struct element");
+  }
+}
 
 class BPFCoreSharedInfo {
 public:
@@ -46,6 +62,20 @@ public:
   static constexpr StringRef AmaAttr = "btf_ama";
   /// The attribute attached to globals representing a type id
   static constexpr StringRef TypeIdAttr = "btf_type_id";
+  /// The attribute attached to globals representing an enum value loaded with
+  /// a 32-bit immediate, "signed" for int or "unsigned" for unsigned int
+  static constexpr StringRef EnumValueImm32Attr = "btf_enum_value_imm32";
+
+  struct AmaRelocation {
+    BTF::PatchableRelocKind Kind;
+    int64_t PatchImm;
+    StringRef AccessString;
+
+    static AmaRelocation decode(StringRef Name);
+  };
+
+  /// The part of the name of a relocation global that is unique to \p M
+  static std::string getModuleId(const Module &M);
 
   /// llvm.bpf.passthrough builtin seq number
   static uint32_t SeqNum;

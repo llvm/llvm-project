@@ -51,28 +51,28 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
                                               ExprEngine &Eng) const {
   CFGBlocksSet reachable, visited;
 
-  if (Eng.hasWorkRemaining())
+  if (!Eng.hasExploredAllPaths())
     return;
 
   const Decl *D = nullptr;
   CFG *C = nullptr;
   const ParentMap *PM = nullptr;
-  const LocationContext *LC = nullptr;
+  const StackFrame *SF = nullptr;
   // Iterate over ExplodedGraph
   for (const ExplodedNode &N : G.nodes()) {
     const ProgramPoint &P = N.getLocation();
-    LC = P.getLocationContext();
-    if (!LC->inTopFrame())
+    SF = P.getStackFrame();
+    if (!SF->inTopFrame())
       continue;
 
     if (!D)
-      D = LC->getAnalysisDeclContext()->getDecl();
+      D = SF->getAnalysisDeclContext()->getDecl();
 
     // Save the CFG if we don't have it already
     if (!C)
-      C = LC->getAnalysisDeclContext()->getUnoptimizedCFG();
+      C = SF->getAnalysisDeclContext()->getUnoptimizedCFG();
     if (!PM)
-      PM = &LC->getParentMap();
+      PM = &SF->getParentMap();
 
     if (std::optional<BlockEntrance> BE = P.getAs<BlockEntrance>()) {
       const CFGBlock *CB = BE->getBlock();
@@ -94,7 +94,7 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
   // Find CFGBlocks that were not covered by any node
   for (const CFGBlock *CB : *C) {
     // Check if the block is unreachable
-    if (reachable.count(CB->getBlockID()))
+    if (reachable.contains(CB->getBlockID()))
       continue;
 
     // Check if the block is empty (an artificial block)
@@ -102,11 +102,11 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
       continue;
 
     // Find the entry points for this block
-    if (!visited.count(CB->getBlockID()))
+    if (!visited.contains(CB->getBlockID()))
       FindUnreachableEntryPoints(CB, reachable, visited);
 
     // This block may have been pruned; check if we still want to report it
-    if (reachable.count(CB->getBlockID()))
+    if (reachable.contains(CB->getBlockID()))
       continue;
 
     // Check for false positives
@@ -125,19 +125,16 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
     // FIXME: This should be extended to include other unreachable markers,
     // such as llvm_unreachable.
     if (!CB->empty()) {
-      bool foundUnreachable = false;
-      for (CFGBlock::const_iterator ci = CB->begin(), ce = CB->end();
-           ci != ce; ++ci) {
-        if (std::optional<CFGStmt> S = (*ci).getAs<CFGStmt>())
-          if (const CallExpr *CE = dyn_cast<CallExpr>(S->getStmt())) {
-            if (CE->getBuiltinCallee() == Builtin::BI__builtin_unreachable ||
-                CE->isBuiltinAssumeFalse(Eng.getContext())) {
-              foundUnreachable = true;
-              break;
-            }
-          }
-      }
-      if (foundUnreachable)
+      auto IsUnreachableMarker = [&](const CFGElement &Elem) {
+        std::optional<CFGStmt> S = Elem.getAs<CFGStmt>();
+        if (!S)
+          return false;
+        const auto *CE = dyn_cast<CallExpr>(S->getStmt());
+        return CE &&
+               (CE->getBuiltinCallee() == Builtin::BI__builtin_unreachable ||
+                CE->isBuiltinAssumeFalse(Eng.getContext()));
+      };
+      if (llvm::any_of(*CB, IsUnreachableMarker))
         continue;
     }
 
@@ -155,7 +152,7 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
               if (isa<DoStmt>(Parent))
                 continue;
       SR = S->getSourceRange();
-      DL = PathDiagnosticLocation::createBegin(S, B.getSourceManager(), LC);
+      DL = PathDiagnosticLocation::createBegin(S, B.getSourceManager(), SF);
       SL = DL.asLocation();
       if (SR.isInvalid() || !SL.isValid())
         continue;
@@ -185,11 +182,11 @@ void UnreachableCodeChecker::FindUnreachableEntryPoints(const CFGBlock *CB,
     if (!PredBlock)
       continue;
 
-    if (!reachable.count(PredBlock->getBlockID())) {
+    if (!reachable.contains(PredBlock->getBlockID())) {
       // If we find an unreachable predecessor, mark this block as reachable so
       // we don't report this block
       reachable.insert(CB->getBlockID());
-      if (!visited.count(PredBlock->getBlockID()))
+      if (!visited.contains(PredBlock->getBlockID()))
         // If we haven't previously visited the unreachable predecessor, recurse
         FindUnreachableEntryPoints(PredBlock, reachable, visited);
     }

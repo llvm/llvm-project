@@ -390,8 +390,9 @@ public:
     MainFileBuf = Invalid ? StringRef{} : Buf;
 
     TypeHintPolicy.SuppressScope = true; // keep type names short
-    TypeHintPolicy.AnonymousTagLocations =
-        false; // do not print lambda locations
+    TypeHintPolicy.AnonymousTagNameStyle = llvm::to_underlying(
+        PrintingPolicy::AnonymousTagMode::Plain); // do not print lambda
+                                                  // location
 
     // Not setting PrintCanonicalTypes for "auto" allows
     // SuppressDefaultTemplateArgs (set by default) to have an effect.
@@ -491,7 +492,8 @@ public:
     // either.
     if (const CXXMethodDecl *Method =
             dyn_cast_or_null<CXXMethodDecl>(Callee.Decl))
-      if (IsFunctor || Method->hasCXXExplicitFunctionObjectParameter())
+      if (IsFunctor || (!E->isTypeDependent() &&
+                        Method->hasCXXExplicitFunctionObjectParameter()))
         Args = Args.drop_front(1);
     processCall(Callee, E->getRParenLoc(), Args);
     return true;
@@ -502,7 +504,7 @@ public:
             llvm::dyn_cast<FunctionProtoType>(D->getType().getTypePtr())) {
       if (!FPT->hasTrailingReturn()) {
         if (auto FTL = D->getFunctionTypeLoc())
-          addReturnTypeHint(D, FTL.getRParenLoc());
+          addReturnTypeHint(D, FTL.getLocalRangeEnd());
       }
     }
     if (Cfg.InlayHints.BlockEnd && D->isThisDeclarationADefinition()) {
@@ -599,10 +601,10 @@ public:
     FunctionDecl *D = E->getCallOperator();
     if (!E->hasExplicitResultType()) {
       SourceLocation TypeHintLoc;
-      if (!E->hasExplicitParameters())
+      if (auto FTL = D->getFunctionTypeLoc())
+        TypeHintLoc = FTL.getLocalRangeEnd();
+      else if (!E->hasExplicitParameters())
         TypeHintLoc = E->getIntroducerRange().getEnd();
-      else if (auto FTL = D->getFunctionTypeLoc())
-        TypeHintLoc = FTL.getRParenLoc();
       if (TypeHintLoc.isValid())
         addReturnTypeHint(D, TypeHintLoc);
     }
@@ -628,6 +630,9 @@ public:
             !Type.isNull() && !Type->isDependentType())
           addTypeHint(Binding->getLocation(), Type.getCanonicalType(),
                       /*Prefix=*/": ");
+
+        if (Cfg.InlayHints.Designators)
+          addBindingDesignatorHint(Binding);
       }
       return true;
     }
@@ -1100,6 +1105,21 @@ private:
   void addDesignatorHint(SourceRange R, llvm::StringRef Text) {
     addInlayHint(R, HintSide::Left, InlayHintKind::Designator,
                  /*Prefix=*/"", Text, /*Suffix=*/"=");
+  }
+
+  // For a binding to a data member (e.g. `auto [n, a] = Person{}`), show the
+  // name of the member it refers to before the binding (`.name=n`), unless the
+  // binding has the same name.
+  void addBindingDesignatorHint(BindingDecl *Binding) {
+    // getBinding() is a MemberExpr for data members, but not for tuple-like or
+    // array bindings, or binding packs.
+    auto *ME = dyn_cast_if_present<MemberExpr>(Binding->getBinding());
+    if (!ME)
+      return;
+    auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (!FD || !FD->getIdentifier() || FD->getName() == Binding->getName())
+      return;
+    addDesignatorHint(Binding->getLocation(), ("." + FD->getName()).str());
   }
 
   bool shouldPrintTypeHint(llvm::StringRef TypeName) const noexcept {

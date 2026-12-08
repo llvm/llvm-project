@@ -5,6 +5,8 @@ from fork_testbase import GdbRemoteForkTestBase
 
 
 class TestGdbRemoteForkNonStop(GdbRemoteForkTestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         GdbRemoteForkTestBase.setUp(self)
         if self.getPlatform() == "linux" and self.getArchitecture() in [
@@ -13,6 +15,7 @@ class TestGdbRemoteForkNonStop(GdbRemoteForkTestBase):
         ]:
             self.skipTest("Unsupported for Arm/AArch64 Linux")
 
+    @skipIf(oslist=["openbsd"])  # OpenBSD does not report vfork()
     @add_test_categories(["fork"])
     def test_vfork_nonstop(self):
         parent_pid, parent_tid = self.fork_and_detach_test("vfork", nonstop=True)
@@ -61,6 +64,7 @@ class TestGdbRemoteForkNonStop(GdbRemoteForkTestBase):
     def test_fork_follow_nonstop(self):
         self.fork_and_follow_test("fork", nonstop=True)
 
+    @skipIf(oslist=["openbsd"])  # OpenBSD does not report vfork()
     @add_test_categories(["fork"])
     def test_vfork_follow_nonstop(self):
         self.fork_and_follow_test("vfork", nonstop=True)

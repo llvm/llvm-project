@@ -9,8 +9,17 @@
 
 define void @f1() "instrument-function-entry-inlined"="_mcount" {
 ; CHECK-LABEL: define void @f1() {
-; CHECK-NEXT:    [[TMP1:%.*]] = call ptr @llvm.returnaddress(i32 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call ptr @llvm.returnaddress.p0(i32 0)
 ; CHECK-NEXT:    call void @_mcount(ptr [[TMP1]])
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+
+; __cyg_profile_func_enter_bare does not take the return address.
+define void @f2() "instrument-function-entry-inlined"="__cyg_profile_func_enter_bare" {
+; CHECK-LABEL: define void @f2() {
+; CHECK-NEXT:    call void @__cyg_profile_func_enter_bare()
 ; CHECK-NEXT:    ret void
 ;
   ret void

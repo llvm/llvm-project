@@ -11,13 +11,14 @@
 #include "Common/CodeGenInstruction.h"
 #include "Common/CodeGenRegisters.h"
 #include "Common/CodeGenTarget.h"
+#include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TableGen/Record.h"
 using namespace llvm;
 
 void Matcher::anchor() {}
 
-void Matcher::dump() const { printOne(errs()); }
+void Matcher::dump() const { printOne(dbgs()); }
 
 void Matcher::printOne(raw_ostream &OS, indent Indent) const {
   printImpl(OS, indent(0));
@@ -151,6 +152,16 @@ void CheckChildIntegerMatcher::printImpl(raw_ostream &OS, indent Indent) const {
   OS << Indent << "CheckChildInteger " << ChildNo << " " << Value << '\n';
 }
 
+void SwitchChildIntegerMatcher::printImpl(raw_ostream &OS,
+                                          indent Indent) const {
+  OS << Indent << "SwitchChildInteger " << ChildNo << ": {\n";
+  for (const auto &C : Cases) {
+    OS << Indent << "case " << C.first << ":\n";
+    C.second.print(OS, Indent + 2);
+  }
+  OS << Indent << "}\n";
+}
+
 void CheckCondCodeMatcher::printImpl(raw_ostream &OS, indent Indent) const {
   OS << Indent << "CheckCondCode ISD::" << CondCodeName << '\n';
 }
@@ -187,6 +198,10 @@ void CheckImmAllOnesVMatcher::printImpl(raw_ostream &OS, indent Indent) const {
 
 void CheckImmAllZerosVMatcher::printImpl(raw_ostream &OS, indent Indent) const {
   OS << Indent << "CheckAllZerosV\n";
+}
+
+void CheckUndefMatcher::printImpl(raw_ostream &OS, indent Indent) const {
+  OS << Indent << "CheckUndef\n";
 }
 
 void EmitIntegerMatcher::printImpl(raw_ostream &OS, indent Indent) const {
@@ -261,26 +276,19 @@ void MorphNodeToMatcher::anchor() {}
 
 // isContradictoryImpl Implementations.
 
-static bool TypesAreContradictory(const ValueTypeByHwMode &VT1,
-                                  const ValueTypeByHwMode &VT2) {
-  // If the two types are the same, then they are the same, so they don't
-  // contradict.
-  if (VT1 == VT2)
+// Check if two simple MVT types are contradictory.
+static bool TypesAreContradictory(MVT T1, MVT T2) {
+  // If the two types are the same, then they don't contradict.
+  if (T1 == T2)
     return false;
-
-  if (!VT1.isSimple() || !VT2.isSimple())
-    return false;
-
-  MVT T1 = VT1.getSimple();
-  MVT T2 = VT2.getSimple();
 
   if (T1 == MVT::pAny)
-    return TypesAreContradictory(MVT(MVT::iPTR), T2) &&
-           TypesAreContradictory(MVT(MVT::cPTR), T2);
+    return TypesAreContradictory(MVT::iPTR, T2) &&
+           TypesAreContradictory(MVT::cPTR, T2);
 
   if (T2 == MVT::pAny)
-    return TypesAreContradictory(T1, MVT(MVT::iPTR)) &&
-           TypesAreContradictory(T1, MVT(MVT::cPTR));
+    return TypesAreContradictory(T1, MVT::iPTR) &&
+           TypesAreContradictory(T1, MVT::cPTR);
 
   // If either type is about iPtr, then they don't conflict unless the other
   // one is not a scalar integer type.
@@ -297,6 +305,43 @@ static bool TypesAreContradictory(const ValueTypeByHwMode &VT1,
     return !T1.isCheriCapability() || T1.isVector();
 
   // Otherwise, they are two different non-iPTR/cPTR types, they conflict.
+  return true;
+}
+
+static bool TypesAreContradictory(const ValueTypeByHwMode &VT1,
+                                  const ValueTypeByHwMode &VT2) {
+  // If the two types are the same, then they are the same, so they don't
+  // contradict.
+  if (VT1 == VT2)
+    return false;
+
+  // For simple types, use the simple comparison.
+  if (VT1.isSimple() && VT2.isSimple())
+    return TypesAreContradictory(VT1.getSimple(), VT2.getSimple());
+
+  // For non-simple types, we need to check all hardware modes.
+  // The types are contradictory only if they contradict for ALL modes.
+  // If they can be compatible for at least one mode, they don't contradict.
+
+  SmallVector<unsigned, 4> Modes;
+  union_modes(VT1, VT2, Modes);
+
+  for (unsigned Mode : Modes) {
+    // get() asserts if the mode doesn't exist and there's no default.
+    // If either type can't provide a value for this mode, be conservative
+    // and assume they don't contradict.
+    if (!VT1.hasMode(Mode) && !VT1.hasDefault())
+      return false;
+    if (!VT2.hasMode(Mode) && !VT2.hasDefault())
+      return false;
+
+    MVT T1 = VT1.get(Mode);
+    MVT T2 = VT2.get(Mode);
+    if (!TypesAreContradictory(T1, T2))
+      return false;
+  }
+
+  // All modes have contradictory types.
   return true;
 }
 
@@ -383,6 +428,16 @@ bool CheckImmAllZerosVMatcher::isContradictoryImpl(const Matcher *M) const {
   return isa<CheckImmAllOnesVMatcher>(M);
 }
 
+bool CheckUndefMatcher::isContradictoryImpl(const Matcher *M) const {
+  if (const auto *COM = dyn_cast<CheckOpcodeMatcher>(M)) {
+    // If the opcode is neither UNDEF nor POISON, then it is contradictory with
+    // a check that the node is undef/poison.
+    StringRef Opcode = COM->getOpcode().getEnumName();
+    return Opcode != "ISD::UNDEF" && Opcode != "ISD::POISON";
+  }
+  return false;
+}
+
 bool CheckCondCodeMatcher::isContradictoryImpl(const Matcher *M) const {
   if (const auto *CCCM = dyn_cast<CheckCondCodeMatcher>(M))
     return CCCM->getCondCodeName() != getCondCodeName();
@@ -400,4 +455,4 @@ void MatcherList::print(raw_ostream &OS, indent Indent) const {
     M->printOne(OS, Indent);
 }
 
-void MatcherList::dump() const { print(errs()); }
+void MatcherList::dump() const { print(dbgs()); }

@@ -137,6 +137,7 @@ declare double @llvm.log.f64(double)
 
 declare float @llvm.maxnum.f32(float, float) #0
 declare <4 x float> @foo() #1
+declare nofpclass(snan) <4 x float> @foo_nosnan() #1
 
 define void @caller_maxnum() {
 ; CHECK-LABEL: define void @caller_maxnum() {
@@ -146,6 +147,7 @@ define void @caller_maxnum() {
 ; CHECK-NEXT:    [[I3_I:%.*]] = fmul float [[I2_I]], 0.000000e+00
 ; CHECK-NEXT:    [[I4_I:%.*]] = call float @llvm.maxnum.f32(float [[I3_I]], float 0.000000e+00)
 ; CHECK-NEXT:    [[I5_I:%.*]] = call float @llvm.maxnum.f32(float [[I4_I]], float [[I2_I]])
+; CHECK-NEXT:    [[I6_I:%.*]] = fcmp olt float [[I5_I]], 0.000000e+00
 ; CHECK-NEXT:    ret void
 ;
 bb:
@@ -164,11 +166,37 @@ bb:
   ret void
 }
 
+define void @caller_maxnum_nosnan() {
+; CHECK-LABEL: define void @caller_maxnum_nosnan() {
+; CHECK-NEXT:  bb:
+; CHECK-NEXT:    [[I1_I:%.*]] = call <4 x float> @foo_nosnan()
+; CHECK-NEXT:    [[I2_I:%.*]] = extractelement <4 x float> [[I1_I]], i64 0
+; CHECK-NEXT:    [[I3_I:%.*]] = fmul float [[I2_I]], 0.000000e+00
+; CHECK-NEXT:    [[I4_I:%.*]] = call float @llvm.maxnum.f32(float [[I3_I]], float 0.000000e+00)
+; CHECK-NEXT:    [[I5_I:%.*]] = call float @llvm.maxnum.f32(float [[I4_I]], float [[I2_I]])
+; CHECK-NEXT:    ret void
+;
+bb:
+  call void @callee_maxnum_nosnan()
+  ret void
+}
+
+define internal void @callee_maxnum_nosnan() {
+bb:
+  %i1 = call <4 x float> @foo_nosnan()
+  %i2 = extractelement <4 x float> %i1, i64 0
+  %i3 = fmul float %i2, 0.000000e+00
+  %i4 = call float @llvm.maxnum.f32(float %i3, float 0.000000e+00)
+  %i5 = call float @llvm.maxnum.f32(float %i4, float %i2)
+  %i6 = fcmp olt float %i5, 0.000000e+00
+  ret void
+}
+
 define i1 @simplify_fcmp_ord_ldexp_caller(double nofpclass(zero inf) %i0) {
 ; CHECK-LABEL: define i1 @simplify_fcmp_ord_ldexp_caller
 ; CHECK-SAME: (double nofpclass(inf zero) [[I0:%.*]]) {
 ; CHECK-NEXT:    [[LDEXP_I:%.*]] = call double @llvm.ldexp.f64.i32(double [[I0]], i32 42)
-; CHECK-NEXT:    [[CMP_I:%.*]] = fcmp one double [[LDEXP_I]], 0x7FF0000000000000
+; CHECK-NEXT:    [[CMP_I:%.*]] = fcmp one double [[LDEXP_I]], +inf
 ; CHECK-NEXT:    ret i1 [[CMP_I]]
 ;
   %call = call i1 @simplify_fcmp_ord_ldexp_callee(double %i0)
@@ -177,7 +205,7 @@ define i1 @simplify_fcmp_ord_ldexp_caller(double nofpclass(zero inf) %i0) {
 
 define internal i1 @simplify_fcmp_ord_ldexp_callee(double %a) {
   %ldexp = call double @llvm.ldexp.f64.i32(double %a, i32 42)
-  %cmp = fcmp one double %ldexp, 0x7FF0000000000000
+  %cmp = fcmp one double %ldexp, +inf
   ret i1 %cmp
 }
 
@@ -188,7 +216,7 @@ define i1 @simplify_fcmp_ord_frexp_caller(double nofpclass(zero inf) %i0) {
 ; CHECK-SAME: (double nofpclass(inf zero) [[I0:%.*]]) {
 ; CHECK-NEXT:    [[FREXP_I:%.*]] = call { double, i32 } @llvm.frexp.f64.i32(double [[I0]])
 ; CHECK-NEXT:    [[FREXP_0_I:%.*]] = extractvalue { double, i32 } [[FREXP_I]], 0
-; CHECK-NEXT:    [[CMP_I:%.*]] = fcmp one double [[FREXP_0_I]], 0x7FF0000000000000
+; CHECK-NEXT:    [[CMP_I:%.*]] = fcmp one double [[FREXP_0_I]], +inf
 ; CHECK-NEXT:    ret i1 [[CMP_I]]
 ;
   %call = call i1 @simplify_fcmp_ord_frexp_callee(double %i0)
@@ -198,7 +226,7 @@ define i1 @simplify_fcmp_ord_frexp_caller(double nofpclass(zero inf) %i0) {
 define internal i1 @simplify_fcmp_ord_frexp_callee(double %a) {
   %frexp = call { double, i32 } @llvm.frexp.f64.i32(double %a)
   %frexp.0 = extractvalue { double, i32 } %frexp, 0
-  %cmp = fcmp one double %frexp.0, 0x7FF0000000000000
+  %cmp = fcmp one double %frexp.0, +inf
   ret i1 %cmp
 }
 

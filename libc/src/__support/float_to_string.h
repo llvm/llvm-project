@@ -21,7 +21,7 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/sign.h"
 
-// This file has 5 compile-time flags to allow the user to configure the float
+// This file has 4 compile-time flags to allow the user to configure the float
 // to string behavior. These were used to explore tradeoffs during the design
 // phase, and can still be used to gain specific properties. Unless you
 // specifically know what you're doing, you should leave all these flags off.
@@ -60,11 +60,6 @@
 //  values at the end of the range. If no flag is set, this is used for long
 //  doubles, the flag only changes the double behavior.
 
-// LIBC_COPT_FLOAT_TO_STR_NO_TABLE
-//  This flag doesn't change the actual calculation method, instead it is used
-//  to disable the normal Ryu Printf table for configurations that don't use any
-//  table at all.
-
 // Default Config:
 //  If no flags are set, doubles use the normal (and much more reasonably sized)
 //  Ryu Printf table and long doubles use their specialized implementation. This
@@ -72,11 +67,8 @@
 
 #ifdef LIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE
 #include "src/__support/ryu_long_double_constants.h"
-#elif !defined(LIBC_COPT_FLOAT_TO_STR_NO_TABLE)
-#include "src/__support/ryu_constants.h"
 #else
-constexpr size_t IDX_SIZE = 1;
-constexpr size_t MID_INT_SIZE = 192;
+#include "src/__support/ryu_constants.h"
 #endif
 
 // This implementation is based on the Ryu Printf algorithm by Ulf Adams:
@@ -385,6 +377,14 @@ LIBC_INLINE uint32_t mul_shift_mod_1e9(const FPBits::StorageType mantissa,
 
 } // namespace internal
 
+#if defined(LIBC_TYPES_LONG_DOUBLE_IS_FLOAT64) ||                              \
+    defined(LIBC_TYPES_LONG_DOUBLE_IS_DOUBLE_DOUBLE) ||                        \
+    defined(LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD)
+#define LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL
+#endif
+
+template <typename T, typename U = void> class FloatToString;
+
 // Convert floating point values to their string representation.
 // Because the result may not fit in a reasonably sized array, the caller must
 // request blocks of digits and convert them from integers to strings themself.
@@ -401,8 +401,13 @@ LIBC_INLINE uint32_t mul_shift_mod_1e9(const FPBits::StorageType mantissa,
 // be zero after the decimal point and before the non-zero digits. Additionally,
 // is_lowest_block will return if the current block is the lowest non-zero
 // block.
-template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
-class FloatToString {
+template <typename T>
+class FloatToString<
+    T, cpp::enable_if_t<cpp::is_same_v<T, float> || cpp::is_same_v<T, double>
+#if defined(LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL)
+                        || cpp::is_same_v<T, long double>
+#endif // LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL
+                        >> {
   fputil::FPBits<T> float_bits;
   int exponent;
   FPBits::StorageType mantissa;
@@ -570,70 +575,58 @@ public:
   // This takes the index of a block after the decimal point (a negative block)
   // and return if it's sure that all of the digits after it are zero.
   LIBC_INLINE constexpr bool is_lowest_block(size_t negative_block_index) {
-#ifdef LIBC_COPT_FLOAT_TO_STR_NO_TABLE
-    // The decimal representation of 2**(-i) will have exactly i digits after
-    // the decimal point.
-    int num_requested_digits =
-        static_cast<int>((negative_block_index + 1) * BLOCK_SIZE);
-
-    return num_requested_digits > -exponent;
-#else
     const int32_t idx = -exponent / static_cast<int32_t>(IDX_SIZE);
     const size_t p =
         POW10_OFFSET_2[idx] + negative_block_index - MIN_BLOCK_2[idx];
     // If the remaining digits are all 0, then this is the lowest block.
     return p >= POW10_OFFSET_2[idx + 1];
-#endif
   }
 
   LIBC_INLINE constexpr size_t zero_blocks_after_point() {
-#ifdef LIBC_COPT_FLOAT_TO_STR_NO_TABLE
-    if (exponent < -FRACTION_LEN) {
-      const int pos_exp = -exponent - 1;
-      const uint32_t pos_idx =
-          static_cast<uint32_t>(pos_exp + (IDX_SIZE - 1)) / IDX_SIZE;
-      const int32_t pos_len = ((internal::ceil_log10_pow2(pos_idx * IDX_SIZE) -
-                                internal::ceil_log10_pow2(FRACTION_LEN + 1)) /
-                               BLOCK_SIZE) -
-                              1;
-      return static_cast<uint32_t>(pos_len > 0 ? pos_len : 0);
-    }
-    return 0;
-#else
     return MIN_BLOCK_2[-exponent / static_cast<int32_t>(IDX_SIZE)];
-#endif
   }
 };
 
-#if !defined(LIBC_TYPES_LONG_DOUBLE_IS_FLOAT64) &&                             \
-    !defined(LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD)
-// --------------------------- LONG DOUBLE FUNCTIONS ---------------------------
+#if !defined(LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL) ||                    \
+    defined(LIBC_TYPES_HAS_NATIVE_FLOAT128)
+// -------------------- LONG DOUBLE / FLOAT128 FUNCTIONS -----------------------
 
-// this algorithm will work exactly the same for 80 bit and 128 bit long
+// This algorithm will work exactly the same for 80 bit and 128 bit long
 // doubles. They have the same max exponent, but even if they didn't the
 // constants should be calculated to be correct for any provided floating point
 // type.
 
-template <> class FloatToString<long double> {
-  fputil::FPBits<long double> float_bits;
+#if defined(LIBC_TYPES_HAS_NATIVE_FLOAT128)
+template <typename T> struct IsFloat128 : cpp::is_same<T, float128> {};
+#else
+template <typename T> struct IsFloat128 : cpp::bool_constant<false> {};
+#endif
+
+template <typename T>
+class FloatToString<T, cpp::enable_if_t<IsFloat128<T>::value
+#if defined(LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL)
+                                        && !cpp::is_same_v<T, long double>
+#else
+                                        || cpp::is_same_v<T, long double>
+#endif // LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL
+                                        >> {
+  fputil::FPBits<T> float_bits;
   bool is_negative = 0;
   int exponent = 0;
-  fputil::FPBits<long double>::StorageType mantissa = 0;
+  typename fputil::FPBits<T>::StorageType mantissa = 0;
 
-  static constexpr int FRACTION_LEN = fputil::FPBits<long double>::FRACTION_LEN;
-  static constexpr int EXP_BIAS = fputil::FPBits<long double>::EXP_BIAS;
+  static constexpr int FRACTION_LEN = fputil::FPBits<T>::FRACTION_LEN;
+  static constexpr int EXP_BIAS = fputil::FPBits<T>::EXP_BIAS;
   static constexpr size_t UINT_WORD_SIZE = 64;
 
   static constexpr size_t FLOAT_AS_INT_WIDTH =
       internal::div_ceil(
-          fputil::FPBits<long double>::MAX_BIASED_EXPONENT -
-              fputil::FPBits<long double>::EXP_BIAS +
+          fputil::FPBits<T>::MAX_BIASED_EXPONENT - fputil::FPBits<T>::EXP_BIAS +
               FRACTION_LEN, // Add fraction len to provide space for subnormals.
           UINT_WORD_SIZE) *
       UINT_WORD_SIZE;
   static constexpr size_t EXTRA_INT_WIDTH =
-      internal::div_ceil(sizeof(long double) * CHAR_BIT, UINT_WORD_SIZE) *
-      UINT_WORD_SIZE;
+      internal::div_ceil(sizeof(T) * CHAR_BIT, UINT_WORD_SIZE) * UINT_WORD_SIZE;
 
   using wide_int = UInt<FLOAT_AS_INT_WIDTH + EXTRA_INT_WIDTH>;
 
@@ -704,7 +697,7 @@ template <> class FloatToString<long double> {
       // if the shift amount would be negative, then the shift would cause a
       // loss of precision.
       LIBC_ASSERT(SHIFT_AMOUNT >= 0);
-      static_assert(EXTRA_INT_WIDTH >= sizeof(long double) * 8);
+      static_assert(EXTRA_INT_WIDTH >= sizeof(T) * 8);
       float_as_fixed <<= SHIFT_AMOUNT;
 
       // If there are still digits above the decimal point, handle those.
@@ -729,8 +722,7 @@ template <> class FloatToString<long double> {
   }
 
 public:
-  LIBC_INLINE constexpr FloatToString(long double init_float)
-      : float_bits(init_float) {
+  LIBC_INLINE constexpr FloatToString(T init_float) : float_bits(init_float) {
     is_negative = float_bits.is_neg();
     exponent = float_bits.get_explicit_exponent();
     mantissa = float_bits.get_explicit_mantissa();
@@ -762,10 +754,11 @@ public:
     const int pos_exp = -exponent - 1;
     const uint32_t pos_idx =
         static_cast<uint32_t>(pos_exp + (IDX_SIZE - 1)) / IDX_SIZE;
-    const int32_t pos_len = ((internal::ceil_log10_pow2(pos_idx * IDX_SIZE) -
-                              internal::ceil_log10_pow2(FRACTION_LEN + 1)) /
-                             BLOCK_SIZE) -
-                            1;
+    const int32_t pos_len =
+        ((static_cast<int32_t>(internal::ceil_log10_pow2(pos_idx * IDX_SIZE)) -
+          static_cast<int32_t>(internal::ceil_log10_pow2(FRACTION_LEN + 1))) /
+         static_cast<int32_t>(BLOCK_SIZE)) -
+        1;
     return static_cast<uint32_t>(pos_len > 0 ? pos_len : 0);
 #endif
   }
@@ -833,8 +826,8 @@ public:
   }
 };
 
-#endif // !LIBC_TYPES_LONG_DOUBLE_IS_FLOAT64 &&
-       // !LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD
+#endif // !LIBC_INTERNAL_FLOAT_TO_STR_LD_USE_RYU_IMPL ||
+       // LIBC_TYPES_HAS_NATIVE_FLOAT128
 
 } // namespace LIBC_NAMESPACE_DECL
 

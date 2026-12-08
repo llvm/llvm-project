@@ -35,39 +35,54 @@ class ValueObjectConstResult : public ValueObject {
 public:
   ~ValueObjectConstResult() override;
 
-  static lldb::ValueObjectSP
-  Create(ExecutionContextScope *exe_scope, lldb::ByteOrder byte_order,
-         uint32_t addr_byte_size, lldb::addr_t address = LLDB_INVALID_ADDRESS);
+  /// These routines create ValueObjectConstResult ValueObjects from
+  /// various data sources.  To create a root ValueObject, don't change
+  /// the defaulted manager parameter.  For the most part, that is the
+  /// only client-level use.  The manager parameter is used when creating
+  /// child ValueObjects, but that functionality is wrapped in the
+  /// CreateChildValueObject*** API's and code implementing particular
+  /// Synthetic child providers should use those API's instead.
+  /// See the comments in ValueObject.h at CreateValueObjectFrom*** for
+  /// more details.
+  static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
+                                    lldb::ByteOrder byte_order,
+                                    uint32_t addr_byte_size,
+                                    lldb::addr_t address = LLDB_INVALID_ADDRESS,
+                                    ValueObjectManager *manager = nullptr);
+
+  static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
+                                    const CompilerType &compiler_type,
+                                    std::string name, const DataExtractor &data,
+                                    lldb::addr_t address = LLDB_INVALID_ADDRESS,
+                                    ValueObjectManager *manager = nullptr);
 
   static lldb::ValueObjectSP
   Create(ExecutionContextScope *exe_scope, const CompilerType &compiler_type,
-         ConstString name, const DataExtractor &data,
-         lldb::addr_t address = LLDB_INVALID_ADDRESS);
-
-  static lldb::ValueObjectSP
-  Create(ExecutionContextScope *exe_scope, const CompilerType &compiler_type,
-         ConstString name, const lldb::DataBufferSP &result_data_sp,
+         std::string name, const lldb::DataBufferSP &result_data_sp,
          lldb::ByteOrder byte_order, uint32_t addr_size,
-         lldb::addr_t address = LLDB_INVALID_ADDRESS);
+         lldb::addr_t address = LLDB_INVALID_ADDRESS,
+         ValueObjectManager *manager = nullptr);
+
+  static lldb::ValueObjectSP
+  Create(ExecutionContextScope *exe_scope, const CompilerType &compiler_type,
+         std::string name, lldb::addr_t address, AddressType address_type,
+         uint32_t addr_byte_size, ValueObjectManager *manager = nullptr);
+
+  static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
+                                    Value &value, std::string name,
+                                    Module *module = nullptr,
+                                    ValueObjectManager *manager = nullptr);
 
   static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
                                     const CompilerType &compiler_type,
-                                    ConstString name, lldb::addr_t address,
-                                    AddressType address_type,
-                                    uint32_t addr_byte_size);
-
-  static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
-                                    Value &value, ConstString name,
-                                    Module *module = nullptr);
-
-  static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
-                                    const CompilerType &compiler_type,
-                                    Scalar &scalar, ConstString name,
-                                    Module *module = nullptr);
+                                    Scalar &scalar, std::string name,
+                                    Module *module = nullptr,
+                                    ValueObjectManager *manager = nullptr);
 
   // When an expression fails to evaluate, we return an error
   static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
-                                    Status &&error);
+                                    Status &&error,
+                                    ValueObjectManager *manager = nullptr);
 
   llvm::Expected<uint64_t> GetByteSize() override;
 
@@ -85,9 +100,10 @@ public:
 
   lldb::ValueObjectSP Dereference(Status &error) override;
 
-  lldb::ValueObjectSP GetSyntheticChildAtOffset(
-      uint32_t offset, const CompilerType &type, bool can_create,
-      ConstString name_const_str = ConstString()) override;
+  lldb::ValueObjectSP GetSyntheticChildAtOffset(uint32_t offset,
+                                                const CompilerType &type,
+                                                bool can_create,
+                                                std::string name = {}) override;
 
   lldb::ValueObjectSP AddressOf(Status &error) override;
 
@@ -130,30 +146,30 @@ private:
 
   ValueObjectConstResult(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager,
-                         const CompilerType &compiler_type, ConstString name,
+                         const CompilerType &compiler_type, std::string name,
                          const DataExtractor &data, lldb::addr_t address);
 
   ValueObjectConstResult(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager,
-                         const CompilerType &compiler_type, ConstString name,
+                         const CompilerType &compiler_type, std::string name,
                          const lldb::DataBufferSP &result_data_sp,
                          lldb::ByteOrder byte_order, uint32_t addr_size,
                          lldb::addr_t address);
 
   ValueObjectConstResult(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager,
-                         const CompilerType &compiler_type, ConstString name,
+                         const CompilerType &compiler_type, std::string name,
                          lldb::addr_t address, AddressType address_type,
                          uint32_t addr_byte_size);
 
   ValueObjectConstResult(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager, const Value &value,
-                         ConstString name, Module *module = nullptr);
+                         std::string name, Module *module = nullptr);
 
   ValueObjectConstResult(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager,
                          const CompilerType &compiler_type,
-                         const Scalar &scalar, ConstString name,
+                         const Scalar &scalar, std::string name,
                          Module *module = nullptr);
 
   ValueObjectConstResult(ExecutionContextScope *exe_scope,

@@ -20,7 +20,6 @@
 #include "llvm/DebugInfo/CodeView/TypeRecord.h"
 #include "llvm/DebugInfo/PDB/Native/FormatUtil.h"
 #include "llvm/DebugInfo/PDB/Native/LinePrinter.h"
-#include "llvm/DebugInfo/PDB/Native/NativeSession.h"
 #include "llvm/DebugInfo/PDB/Native/PDBFile.h"
 #include "llvm/DebugInfo/PDB/Native/TpiHashing.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
@@ -261,11 +260,15 @@ Error MinimalTypeDumpVisitor::visitTypeBegin(CVType &Record, TypeIndex Index) {
 }
 
 Error MinimalTypeDumpVisitor::visitTypeEnd(CVType &Record) {
+  if (RecordBytes)
+    P.formatBinary("bytes", Record.RecordData, 0);
   P.Unindent(Width + 3);
-  if (RecordBytes) {
-    AutoIndent Indent(P, 9);
-    P.formatBinary("Bytes", Record.RecordData, 0);
-  }
+  return Error::success();
+}
+
+Error MinimalTypeDumpVisitor::visitUnknownType(CVType &Record) {
+  if (!RecordBytes)
+    P.formatBinary("bytes", Record.RecordData, 0);
   return Error::success();
 }
 
@@ -277,7 +280,15 @@ Error MinimalTypeDumpVisitor::visitMemberBegin(CVMemberRecord &Record) {
 Error MinimalTypeDumpVisitor::visitMemberEnd(CVMemberRecord &Record) {
   if (RecordBytes) {
     AutoIndent Indent(P, 2);
-    P.formatBinary("Bytes", Record.Data, 0);
+    P.formatBinary("bytes", Record.Data, 0);
+  }
+  return Error::success();
+}
+
+Error MinimalTypeDumpVisitor::visitUnknownMember(CVMemberRecord &Record) {
+  if (!RecordBytes) {
+    AutoIndent Indent(P, 2);
+    P.formatBinary("bytes", Record.Data, 0);
   }
   return Error::success();
 }
@@ -520,6 +531,11 @@ Error MinimalTypeDumpVisitor::visitKnownRecord(CVType &CVR,
 Error MinimalTypeDumpVisitor::visitKnownRecord(CVType &CVR,
                                                EndPrecompRecord &EP) {
   P.format(" signature = {0:X+}", EP.Signature);
+  return Error::success();
+}
+
+Error MinimalTypeDumpVisitor::visitKnownRecord(CVType &CVR, AliasRecord &AR) {
+  P.formatLine("underlying type = {0}, name = {1}", AR.UnderlyingType, AR.Name);
   return Error::success();
 }
 

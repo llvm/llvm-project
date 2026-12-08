@@ -353,6 +353,12 @@ void MatcherGen::EmitOperatorMatchCode(const TreePatternNode &N,
     }
   }
 
+  // Expand `undef` checks to match isUndef, and also cover ISD::POISON.
+  if (CInfo.getEnumName() == "ISD::UNDEF") {
+    AddMatcher(new CheckUndefMatcher());
+    return;
+  }
+
   // Check that the current opcode lines up.
   AddMatcher(new CheckOpcodeMatcher(CInfo));
 
@@ -671,6 +677,10 @@ void MatcherGen::EmitResultLeafAsOperand(const TreePatternNode &N,
           new EmitRegisterMatcher(Reg, N.getType(0), NextRecordedOperandNo));
       ResultOps.push_back(NextRecordedOperandNo++);
       return;
+    } else if (Def->isSubClassOf("RegisterByHwMode")) {
+      PrintFatalError(Def->getLoc() /* TODO: N.getLoc() */,
+                      "RegisterByHwMode in SelectionDAG patterns "
+                      "not yet supported!");
     }
 
     if (Def->getName() == "zero_reg") {

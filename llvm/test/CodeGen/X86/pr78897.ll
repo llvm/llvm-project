@@ -136,12 +136,12 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X64-SSE42:       # %bb.0: # %entry
 ; X64-SSE42-NEXT:    movd %edi, %xmm0
 ; X64-SSE42-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
-; X64-SSE42-NEXT:    pshuflw {{.*#+}} xmm1 = xmm0[0,0,0,0,4,5,6,7]
+; X64-SSE42-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[0,0,0,0,4,5,6,7]
+; X64-SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-SSE42-NEXT:    pxor %xmm1, %xmm1
+; X64-SSE42-NEXT:    pcmpeqb %xmm0, %xmm1
+; X64-SSE42-NEXT:    movdqa %xmm1, %xmm0
 ; X64-SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
-; X64-SSE42-NEXT:    pxor %xmm0, %xmm0
-; X64-SSE42-NEXT:    pcmpeqb %xmm1, %xmm0
-; X64-SSE42-NEXT:    movdqa {{.*#+}} xmm1 = [17,17,17,17,17,17,17,17,u,u,u,u,u,u,u,u]
-; X64-SSE42-NEXT:    pand %xmm0, %xmm1
 ; X64-SSE42-NEXT:    movq %xmm1, %rax
 ; X64-SSE42-NEXT:    movabsq $1229782938247303440, %rcx # imm = 0x1111111111111110
 ; X64-SSE42-NEXT:    movabsq $76861433640456465, %rdx # imm = 0x111111111111111
@@ -169,23 +169,23 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X86-AVX2-NEXT:    vpcmpeqb %xmm1, %xmm0, %xmm0
 ; X86-AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm1
 ; X86-AVX2-NEXT:    vmovd %xmm1, %edx
-; X86-AVX2-NEXT:    movl $286331152, %ecx # imm = 0x11111110
-; X86-AVX2-NEXT:    mulxl %ecx, %edi, %esi
-; X86-AVX2-NEXT:    vpextrd $1, %xmm1, %eax
+; X86-AVX2-NEXT:    movl $286331152, %eax # imm = 0x11111110
+; X86-AVX2-NEXT:    mulxl %eax, %esi, %ecx
+; X86-AVX2-NEXT:    vpextrd $1, %xmm1, %edi
 ; X86-AVX2-NEXT:    imull $286331153, %edx, %ebx # imm = 0x11111111
-; X86-AVX2-NEXT:    addl %esi, %ebx
-; X86-AVX2-NEXT:    imull $286331152, %eax, %esi # imm = 0x11111110
-; X86-AVX2-NEXT:    addl %ebx, %esi
-; X86-AVX2-NEXT:    vmovd %edi, %xmm1
+; X86-AVX2-NEXT:    addl %ecx, %ebx
+; X86-AVX2-NEXT:    imull $286331152, %edi, %ecx # imm = 0x11111110
+; X86-AVX2-NEXT:    addl %ebx, %ecx
+; X86-AVX2-NEXT:    vmovd %esi, %xmm1
 ; X86-AVX2-NEXT:    xorl $286331153, %edx # imm = 0x11111111
-; X86-AVX2-NEXT:    mulxl %ecx, %edi, %ecx
-; X86-AVX2-NEXT:    vpinsrd $1, %esi, %xmm1, %xmm1
-; X86-AVX2-NEXT:    xorl $17895697, %eax # imm = 0x1111111
-; X86-AVX2-NEXT:    imull $286331153, %edx, %edx # imm = 0x11111111
-; X86-AVX2-NEXT:    addl %ecx, %edx
-; X86-AVX2-NEXT:    imull $286331152, %eax, %eax # imm = 0x11111110
-; X86-AVX2-NEXT:    addl %edx, %eax
-; X86-AVX2-NEXT:    vmovd %edi, %xmm2
+; X86-AVX2-NEXT:    mulxl %eax, %esi, %eax
+; X86-AVX2-NEXT:    vpinsrd $1, %ecx, %xmm1, %xmm1
+; X86-AVX2-NEXT:    xorl $17895697, %edi # imm = 0x1111111
+; X86-AVX2-NEXT:    imull $286331153, %edx, %ecx # imm = 0x11111111
+; X86-AVX2-NEXT:    addl %eax, %ecx
+; X86-AVX2-NEXT:    imull $286331152, %edi, %eax # imm = 0x11111110
+; X86-AVX2-NEXT:    addl %ecx, %eax
+; X86-AVX2-NEXT:    vmovd %esi, %xmm2
 ; X86-AVX2-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
 ; X86-AVX2-NEXT:    vpblendvb %xmm0, %xmm1, %xmm2, %xmm0
 ; X86-AVX2-NEXT:    vpsrlw $4, %xmm0, %xmm1

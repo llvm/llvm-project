@@ -44,24 +44,20 @@ public:
 };
 } // end anonymous namespace
 
-std::optional<MCFixupKind> ARMAsmBackend::getFixupKind(StringRef Name) const {
-  return std::nullopt;
-}
-
-std::optional<MCFixupKind>
-ARMAsmBackendELF::getFixupKind(StringRef Name) const {
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
+ARMAsmBackendELF::ARMAsmBackendELF(const Target &T, uint8_t OSABI,
+                                   llvm::endianness Endian)
+    : ARMAsmBackend(T, Endian), OSABI(OSABI) {
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/ARM.def"
 #undef ELF_RELOC
-                      .Case("BFD_RELOC_NONE", ELF::R_ARM_NONE)
-                      .Case("BFD_RELOC_8", ELF::R_ARM_ABS8)
-                      .Case("BFD_RELOC_16", ELF::R_ARM_ABS16)
-                      .Case("BFD_RELOC_32", ELF::R_ARM_ABS32)
-                      .Default(-1u);
-  if (Type == -1u)
-    return std::nullopt;
-  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
+      {{"BFD_RELOC_NONE"}, ELF::R_ARM_NONE},
+      {{"BFD_RELOC_8"}, ELF::R_ARM_ABS8},
+      {{"BFD_RELOC_16"}, ELF::R_ARM_ABS16},
+      {{"BFD_RELOC_32"}, ELF::R_ARM_ABS32},
+  };
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+  TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo ARMAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -262,7 +258,7 @@ const char *ARMAsmBackend::reasonForFixupRelaxation(const MCFixup &Fixup,
     break;
   }
   case ARM::fixup_bf_branch:
-    return checkPCRelOffset(Value, 0, 30);
+    return checkPCRelOffset(Value, 2, 30);
   case ARM::fixup_bf_target:
     return checkPCRelOffset(Value, -0x10000, +0xfffe);
   case ARM::fixup_bfl_target:
@@ -903,7 +899,7 @@ unsigned ARMAsmBackend::adjustFixupValue(const MCAssembler &Asm,
   }
   case ARM::fixup_bfcsel_else_target: {
     // If this is a fixup of a branch future's else target then it should be a
-    // constant MCExpr representing the distance between the branch targetted
+    // constant MCExpr representing the distance between the branch targeted
     // and the instruction after that same branch.
     Value = Target.getConstant();
 
@@ -1082,18 +1078,27 @@ static unsigned getFixupKindContainerSizeBytes(unsigned Kind) {
 std::optional<bool> ARMAsmBackend::evaluateFixup(const MCFragment &F,
                                                  MCFixup &Fixup, MCValue &,
                                                  uint64_t &Value) {
-  // For a few PC-relative fixups in Thumb mode, offsets need to be aligned
-  // down. We compensate here because the default handler's `Value` decrement
-  // doesn't account for this alignment.
+  // Thumb PC-relative fixups compute displacement relative to
+  // AlignDown(PC, 4). Pre-seed Value with the low bits so the generic
+  // evaluateFixup (which subtracts the raw source offset) effectively
+  // subtracts the aligned offset.
   switch (Fixup.getKind()) {
   case ARM::fixup_t2_ldst_pcrel_12:
   case ARM::fixup_t2_pcrel_10:
   case ARM::fixup_t2_pcrel_9:
-  case ARM::fixup_thumb_adr_pcrel_10:
   case ARM::fixup_t2_adr_pcrel_12:
   case ARM::fixup_arm_thumb_blx:
+    // These Thumb2/BLX fixups are not on relaxable fragments, so Stretch
+    // (which is only nonzero during relaxation) must be zero here.
+    assert(Asm->getStretch() == 0);
+    [[fallthrough]];
+  case ARM::fixup_thumb_adr_pcrel_10:
   case ARM::fixup_arm_thumb_cp:
-    Value = (Asm->getFragmentOffset(F) + Fixup.getOffset()) % 4;
+    // Subtract Stretch so both the pre-seed and the displacement use the
+    // pre-Stretch (old) source offset. This avoids an epoch mismatch that
+    // produces misaligned values when Stretch % 4 != 0.
+    Value =
+        (Asm->getFragmentOffset(F) - Asm->getStretch() + Fixup.getOffset()) % 4;
   }
   return {};
 }
@@ -1171,13 +1176,23 @@ enum CompactUnwindEncodings {
 uint64_t ARMAsmBackendDarwin::generateCompactUnwindEncoding(
     const MCDwarfFrameInfo *FI, const MCContext *Ctxt) const {
   DEBUG_WITH_TYPE("compact-unwind", llvm::dbgs() << "generateCU()\n");
+
   // Only armv7k uses CFI based unwinding.
   if (Subtype != MachO::CPU_SUBTYPE_ARM_V7K)
     return 0;
+
+  if (Ctxt->emitDwarfUnwindInfo() == EmitDwarfUnwindType::DwarfOnly)
+    return CU::UNWIND_ARM_MODE_DWARF;
+
+  // Signal frames cannot be encoded in compact unwind.
+  if (FI->IsSignalFrame)
+    return CU::UNWIND_ARM_MODE_DWARF;
+
   // No .cfi directives means no frame.
   ArrayRef<MCCFIInstruction> Instrs = FI->Instructions;
   if (Instrs.empty())
     return 0;
+
   if (!isDarwinCanonicalPersonality(FI->Personality) &&
       !Ctxt->emitCompactUnwindNonCanonical())
     return CU::UNWIND_ARM_MODE_DWARF;
@@ -1204,9 +1219,9 @@ uint64_t ARMAsmBackendDarwin::generateCompactUnwindEncoding(
       break;
     case MCCFIInstruction::OpOffset: // DW_CFA_offset
       Reg = *MRI.getLLVMRegNum(Inst.getRegister(), true);
-      if (ARMMCRegisterClasses[ARM::GPRRegClassID].contains(Reg))
+      if (getARMMCRegisterClass(ARM::GPRRegClassID).contains(Reg))
         RegOffsets[Reg] = Inst.getOffset();
-      else if (ARMMCRegisterClasses[ARM::DPRRegClassID].contains(Reg)) {
+      else if (getARMMCRegisterClass(ARM::DPRRegClassID).contains(Reg)) {
         RegOffsets[Reg] = Inst.getOffset();
         ++FloatRegCount;
       } else {
@@ -1220,7 +1235,7 @@ uint64_t ARMAsmBackendDarwin::generateCompactUnwindEncoding(
       // Ignore
       break;
     default:
-      // Directive not convertable to compact unwind, bail out.
+      // Directive not convertible to compact unwind, bail out.
       DEBUG_WITH_TYPE("compact-unwind",
                       llvm::dbgs()
                           << "CFI directive not compatible with compact "

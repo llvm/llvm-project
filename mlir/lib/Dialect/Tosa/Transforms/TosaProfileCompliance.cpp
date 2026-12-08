@@ -8,45 +8,145 @@
 
 #include "mlir/Dialect/Tosa/IR/TosaProfileCompliance.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/Compiler.h"
+#include "llvm/Support/raw_ostream.h"
 
-using namespace mlir;
-using namespace mlir::tosa;
+namespace mlir {
+namespace tosa {
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo::VersionedTypeInfo(std::initializer_list<TypeInfoRef> types,
+                                     SpecificationVersion version)
+    : second(version) {
+  first.reserve(types.size());
+  for (const TypeInfoRef &type : types)
+    first.push_back(*type.ptr);
+}
+
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo::VersionedTypeInfo(SmallVector<TypeInfo> types,
+                                     SpecificationVersion version)
+    : first(std::move(types)), second(version) {}
+
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo::VersionedTypeInfo(const VersionedTypeInfo &other) = default;
+
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo::VersionedTypeInfo(VersionedTypeInfo &&other) = default;
+
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo &
+VersionedTypeInfo::operator=(const VersionedTypeInfo &other) = default;
+
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo &
+VersionedTypeInfo::operator=(VersionedTypeInfo &&other) = default;
+
+LLVM_ATTRIBUTE_NOINLINE
+VersionedTypeInfo::~VersionedTypeInfo() = default;
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE OpComplianceInfo<T>::OpComplianceInfo(
+    std::initializer_list<T> mode,
+    std::initializer_list<VersionedTypeInfo> operandTypeInfoSet,
+    CheckCondition condition)
+    : mode(mode), operandTypeInfoSet(operandTypeInfoSet), condition(condition) {
+}
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE OpComplianceInfo<T>::OpComplianceInfo(
+    SmallVector<T> mode, SmallVector<VersionedTypeInfo> operandTypeInfoSet,
+    CheckCondition condition)
+    : mode(std::move(mode)), operandTypeInfoSet(std::move(operandTypeInfoSet)),
+      condition(condition) {}
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE
+OpComplianceInfo<T>::OpComplianceInfo(const OpComplianceInfo &other) = default;
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE
+OpComplianceInfo<T>::OpComplianceInfo(OpComplianceInfo &&other) = default;
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE OpComplianceInfo<T> &
+OpComplianceInfo<T>::operator=(const OpComplianceInfo &other) = default;
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE OpComplianceInfo<T> &
+OpComplianceInfo<T>::operator=(OpComplianceInfo &&other) = default;
+
+template <typename T>
+LLVM_ATTRIBUTE_NOINLINE OpComplianceInfo<T>::~OpComplianceInfo() = default;
+
+template struct OpComplianceInfo<Profile>;
+template struct OpComplianceInfo<Extension>;
 
 TosaProfileCompliance::TosaProfileCompliance() {
-  const TypeInfo boolT = {mlir::IntegerType::getTypeID(), 1};
-  const TypeInfo i4T = {mlir::IntegerType::getTypeID(), 4};
-  const TypeInfo i8T = {mlir::IntegerType::getTypeID(), 8};
-  const TypeInfo i16T = {mlir::IntegerType::getTypeID(), 16};
-  const TypeInfo i32T = {mlir::IntegerType::getTypeID(), 32};
-  const TypeInfo i48T = {mlir::IntegerType::getTypeID(), 48};
-  const TypeInfo i64T = {mlir::IntegerType::getTypeID(), 64};
-  const TypeInfo bf16T = {mlir::BFloat16Type::getTypeID(), 16};
-  const TypeInfo fp16T = {mlir::Float16Type::getTypeID(), 16};
-  const TypeInfo fp32T = {mlir::Float32Type::getTypeID(), 32};
-  const TypeInfo fp8e4m3T = {mlir::Float8E4M3FNType::getTypeID(), 8};
-  const TypeInfo fp8e5m2T = {mlir::Float8E5M2Type::getTypeID(), 8};
+  static const TypeInfo boolT = {mlir::IntegerType::getTypeID(), 1};
+  static const TypeInfo i4T = {mlir::IntegerType::getTypeID(), 4};
+  static const TypeInfo i8T = {mlir::IntegerType::getTypeID(), 8};
+  static const TypeInfo i16T = {mlir::IntegerType::getTypeID(), 16};
+  static const TypeInfo i32T = {mlir::IntegerType::getTypeID(), 32};
+  static const TypeInfo i48T = {mlir::IntegerType::getTypeID(), 48};
+  static const TypeInfo i64T = {mlir::IntegerType::getTypeID(), 64};
+  static const TypeInfo bf16T = {mlir::BFloat16Type::getTypeID(), 16};
+  static const TypeInfo fp16T = {mlir::Float16Type::getTypeID(), 16};
+  static const TypeInfo fp32T = {mlir::Float32Type::getTypeID(), 32};
+  static const TypeInfo fp8e4m3T = {mlir::Float8E4M3FNType::getTypeID(), 8};
+  static const TypeInfo fp8e5m2T = {mlir::Float8E5M2Type::getTypeID(), 8};
 
   // micro-scaling formats
-  const TypeInfo fp6e2m3T = {mlir::Float6E2M3FNType::getTypeID(), 6};
-  const TypeInfo fp6e3m2T = {mlir::Float6E3M2FNType::getTypeID(), 6};
-  const TypeInfo fp4e2m1T = {mlir::Float4E2M1FNType::getTypeID(), 4};
-  const TypeInfo fp8ue8m0T = {mlir::Float8E8M0FNUType::getTypeID(), 8};
-  const TypeInfo mxint8T = {mlir::tosa::mxint8Type::getTypeID(), 8};
+  // Note: these types exist to support the deprecated block_scaled operations
+  // and can be removed once those operations are removed.
+  static const TypeInfo fp6e2m3T = {mlir::Float6E2M3FNType::getTypeID(), 6};
+  static const TypeInfo fp6e3m2T = {mlir::Float6E3M2FNType::getTypeID(), 6};
+  static const TypeInfo fp4e2m1T = {mlir::Float4E2M1FNType::getTypeID(), 4};
+  static const TypeInfo fp8ue8m0T = {mlir::Float8E8M0FNUType::getTypeID(), 8};
+  static const TypeInfo mxint8T = {mlir::MXI8Type::getTypeID(), 8};
+
+  // Block scaled formats
+  const TypeID blockScaledID = mlir::tosa::BlockScaledType::getTypeID();
+  const TypeID fp4e2m1ID = mlir::Float4E2M1FNType::getTypeID();
+  const TypeID fp6e2m3ID = mlir::Float6E2M3FNType::getTypeID();
+  const TypeID fp6e3m2ID = mlir::Float6E3M2FNType::getTypeID();
+  const TypeID fp8e4m3ID = mlir::Float8E4M3FNType::getTypeID();
+  const TypeID fp8e5m2ID = mlir::Float8E5M2Type::getTypeID();
+  const TypeID fp8ue8m0ID = mlir::Float8E8M0FNUType::getTypeID();
+  const TypeID mxint8ID = mlir::MXI8Type::getTypeID();
+
+  static const TypeInfo bs32_fp8ue8m0_fp4e2m1T = {
+      blockScaledID, 4, fp4e2m1ID, fp8ue8m0ID,
+      tosa::BlockShape::BLOCK_SHAPE_32};
+  static const TypeInfo bs32_fp8ue8m0_fp6e2m3T = {
+      blockScaledID, 6, fp6e2m3ID, fp8ue8m0ID,
+      tosa::BlockShape::BLOCK_SHAPE_32};
+  static const TypeInfo bs32_fp8ue8m0_fp6e3m2T = {
+      blockScaledID, 6, fp6e3m2ID, fp8ue8m0ID,
+      tosa::BlockShape::BLOCK_SHAPE_32};
+  static const TypeInfo bs32_fp8ue8m0_fp8e4m3T = {
+      blockScaledID, 8, fp8e4m3ID, fp8ue8m0ID,
+      tosa::BlockShape::BLOCK_SHAPE_32};
+  static const TypeInfo bs32_fp8ue8m0_fp8e5m2T = {
+      blockScaledID, 8, fp8e5m2ID, fp8ue8m0ID,
+      tosa::BlockShape::BLOCK_SHAPE_32};
+  static const TypeInfo bs32_fp8ue8m0_mxint8T = {
+      blockScaledID, 8, mxint8ID, fp8ue8m0ID, tosa::BlockShape::BLOCK_SHAPE_32};
 
 // The profile-based compliance content below is auto-generated by a script
-// in https://git.mlplatform.org/tosa/specification.git
+// in https://github.com/arm/tosa-specification
 #include "mlir/Dialect/Tosa/IR/TosaComplianceData.h.inc"
   // End of auto-generated metadata
 }
 
 template <>
-OperationProfileComplianceMap TosaProfileCompliance::getProfileComplianceMap() {
+const OperationProfileComplianceMap &
+TosaProfileCompliance::getProfileComplianceMap<Profile>() const {
   return profileComplianceMap;
 }
 
 template <>
-OperationExtensionComplianceMap
-TosaProfileCompliance::getProfileComplianceMap() {
+const OperationExtensionComplianceMap &
+TosaProfileCompliance::getProfileComplianceMap<Extension>() const {
   return extensionComplianceMap;
 }
 
@@ -73,6 +173,25 @@ LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::AvgPool2dOp op) {
   addValue(op.getInputZp());
   addValue(op.getOutputZp());
   addType(op.getAccType());
+  addValue(op.getOutput());
+  return success();
+}
+
+template <>
+LogicalResult
+ProfileInfoDepot::populateProfileInfo(tosa::AvgPool2dAdaptiveOp op) {
+  addValue(op.getInput());
+  addValue(op.getInputZp());
+  addValue(op.getOutputZp());
+  addType(op.getAccType());
+  addValue(op.getOutput());
+  return success();
+}
+
+template <>
+LogicalResult
+ProfileInfoDepot::populateProfileInfo(tosa::MaxPool2dAdaptiveOp op) {
+  addValue(op.getInput());
   addValue(op.getOutput());
   return success();
 }
@@ -167,6 +286,26 @@ LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::GatherOp op) {
 }
 
 template <>
+LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::RowGatherOp op) {
+  addValue(op.getValues());
+  addValue(op.getIndices());
+  addValue(op.getOutput());
+  return success();
+}
+
+template <>
+LogicalResult
+ProfileInfoDepot::populateProfileInfo(tosa::RowGatherBlockScaledOp op) {
+  for (Value value : op.getValues())
+    addValue(value);
+  addValue(op.getIndices());
+  addValue(op.getRowCount());
+  for (Value result : op.getOutput())
+    addValue(result);
+  return success();
+}
+
+template <>
 LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::ScatterOp op) {
   addValue(op.getValuesIn());
   addValue(op.getIndices());
@@ -218,6 +357,16 @@ LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::MatMulOp op) {
 }
 
 template <>
+LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::MatMulTOp op) {
+  addValue(op.getA());
+  addValue(op.getB());
+  addValue(op.getAZp());
+  addValue(op.getBZp());
+  addValue(op.getOutput());
+  return success();
+}
+
+template <>
 LogicalResult ProfileInfoDepot::populateProfileInfo(tosa::VariableOp op) {
   addType(op.getType());
   return success();
@@ -255,6 +404,7 @@ LogicalResult ProfileInfoDepot::populatationDispatch(Operation *op) {
   // Skip irrelevant operands when they are independent and not tied to any
   // specific profile/extension.
   POPULATE_PROFILE_INFO_CUSTOM(AvgPool2d)
+  POPULATE_PROFILE_INFO_CUSTOM(AvgPool2dAdaptive)
   POPULATE_PROFILE_INFO_CUSTOM(TransposeConv2D)
   POPULATE_PROFILE_INFO_CUSTOM(Conv2D)
   POPULATE_PROFILE_INFO_CUSTOM(Conv2DBlockScaled)
@@ -268,14 +418,18 @@ LogicalResult ProfileInfoDepot::populatationDispatch(Operation *op) {
   POPULATE_PROFILE_INFO_CUSTOM(Tile)
   POPULATE_PROFILE_INFO_CUSTOM(Transpose)
   POPULATE_PROFILE_INFO_CUSTOM(Gather)
+  POPULATE_PROFILE_INFO_CUSTOM(RowGather)
+  POPULATE_PROFILE_INFO_CUSTOM(RowGatherBlockScaled)
   POPULATE_PROFILE_INFO_CUSTOM(Scatter)
   POPULATE_PROFILE_INFO_CUSTOM(Resize)
   POPULATE_PROFILE_INFO_CUSTOM(Select)
   POPULATE_PROFILE_INFO_CUSTOM(Rescale)
   POPULATE_PROFILE_INFO_CUSTOM(MatMul)
+  POPULATE_PROFILE_INFO_CUSTOM(MatMulT)
   POPULATE_PROFILE_INFO_CUSTOM(Variable)
   POPULATE_PROFILE_INFO_CUSTOM(VariableWrite)
   POPULATE_PROFILE_INFO_CUSTOM(Dim)
+  POPULATE_PROFILE_INFO_CUSTOM(MaxPool2dAdaptive)
 
   // For the most of tosa operators, all operands are profile/extension related
   // and hence are all considered in this profile-based compilance check.
@@ -287,6 +441,7 @@ LogicalResult ProfileInfoDepot::populatationDispatch(Operation *op) {
   POPULATE_PROFILE_INFO_COMMON(CastToBlockScaled)
   POPULATE_PROFILE_INFO_COMMON(Const)
   POPULATE_PROFILE_INFO_COMMON(ArgMax)
+  POPULATE_PROFILE_INFO_COMMON(ArgMin)
   POPULATE_PROFILE_INFO_COMMON(Sub)
   POPULATE_PROFILE_INFO_COMMON(Maximum)
   POPULATE_PROFILE_INFO_COMMON(Minimum)
@@ -364,156 +519,202 @@ LogicalResult ProfileInfoDepot::populatationDispatch(Operation *op) {
 //===----------------------------------------------------------------------===//
 
 template <typename T>
-FailureOr<OpComplianceInfo<T>>
-TosaProfileCompliance::getOperatorDefinition(Operation *op) {
+FailureOr<SmallVector<OpComplianceInfo<T>>>
+TosaProfileCompliance::getOperatorMatchedEntries(Operation *op) {
   const std::string opName = op->getName().getStringRef().str();
-  const auto complianceMap = getProfileComplianceMap<T>();
+  const auto &complianceMap = getProfileComplianceMap<T>();
   const auto it = complianceMap.find(opName);
   if (it == complianceMap.end())
     return {};
 
-  return findMatchedEntry<T>(op, it->second);
+  return findMatchedEntries<T>(op, it->second);
 }
 
 template <typename T>
-LogicalResult TosaProfileCompliance::checkProfileOrExtension(
-    Operation *op, const tosa::TargetEnv &targetEnv,
-    const SmallVector<ArrayRef<T>> &specRequiredModeSet) {
+static bool isModeSupported(const OpComplianceInfo<T> &info,
+                            const TargetEnv &targetEnv) {
+  return info.condition == CheckCondition::allOf
+             ? targetEnv.allowsAllOf(info.mode)
+             : targetEnv.allowsAnyOf(info.mode);
+}
 
-  // None of profile requirement is set in the specification.
-  if (specRequiredModeSet.size() == 0)
-    return success();
+template <typename Range>
+static bool satisfiesComplianceRequirements(const Range &entries,
+                                            const TargetEnv &targetEnv) {
+  return entries.empty() || llvm::any_of(entries, [&](const auto &info) {
+           return isModeSupported(info, targetEnv);
+         });
+}
 
-  const auto maybeOpDefinition = getOperatorDefinition<T>(op);
-  if (failed(maybeOpDefinition)) {
-    // Operators such as control-flow and shape ops do not have an operand type
-    // restriction. When the profile compliance information of operation is not
-    // found, confirm if the target have enabled the profile required from the
-    // specification.
-    int modeCount = 0;
-    for (const auto &cands : specRequiredModeSet) {
-      if (targetEnv.allowsAnyOf(cands))
-        return success();
-      modeCount += cands.size();
-    }
+template <typename Range>
+static auto entriesAtVersion(const Range &entries,
+                             SpecificationVersion version) {
+  return llvm::make_filter_range(entries, [version](const auto &info) {
+    return info.operandTypeInfoSet.front().second == version;
+  });
+}
 
-    op->emitOpError() << "illegal: requires"
-                      << (modeCount > 1 ? " any of " : " ") << "["
-                      << llvm::join(stringifyProfile<T>(specRequiredModeSet),
-                                    ", ")
-                      << "] but not enabled in target\n";
+template <typename Range>
+static void emitModeRequirements(llvm::raw_ostream &os, const Range &entries) {
+  llvm::interleave(
+      entries, os,
+      [&](const auto &info) {
+        os << "requires "
+           << (info.condition == CheckCondition::allOf ? "all of " : "any of ")
+           << "[";
+        llvm::interleaveComma(info.mode, os,
+                              [&](auto mode) { os << stringifyEnum(mode); });
+        os << "] profiles/extensions ";
+      },
+      "OR ");
+}
 
-    return failure();
-  }
-
-  // Find the required profiles or extensions according to the operand type
-  // combination.
-  const auto opDefinition = maybeOpDefinition.value();
-  const SmallVector<T> opRequiredMode = opDefinition.mode;
-  const CheckCondition condition = opDefinition.condition;
-
-  if (opRequiredMode.size() == 0) {
-    // No matched restriction found.
-    return success();
-  }
-
-  if (condition == CheckCondition::allOf &&
-      !targetEnv.allowsAllOf(opRequiredMode)) {
-    op->emitOpError() << "illegal: requires"
-                      << (opRequiredMode.size() > 1 ? " all of " : " ") << "["
-                      << llvm::join(stringifyProfile<T>(opRequiredMode), ", ")
-                      << "] but not enabled in target\n";
-    return failure();
-  }
-
-  if (condition == CheckCondition::anyOf &&
-      !targetEnv.allowsAnyOf(opRequiredMode)) {
-    op->emitOpError() << "illegal: requires"
-                      << (opRequiredMode.size() > 1 ? " any of " : " ") << "["
-                      << llvm::join(stringifyProfile<T>(opRequiredMode), ", ")
-                      << "] but not enabled in target\n";
-    return failure();
-  }
-
-  // Each extension can contain a list of profiles that it works with, usually
-  // have the same data type.
-  if constexpr (std::is_same_v<T, Extension>) {
-    for (const auto &mode : opRequiredMode) {
-      SmallVector<Profile> coProfs = getCooperativeProfiles(mode);
-      if (!targetEnv.allowsAnyOf(coProfs)) {
-        op->emitOpError() << "illegal: requires ["
-                          << llvm::join(stringifyProfile<Profile>(coProfs),
-                                        ", ")
-                          << "] to work with but not enabled in target\n";
-        return failure();
-      }
-    }
-  }
-
-  // Ensure the profile inference match the profile knowledge of the
-  // specification.
-  for (const auto &cands : specRequiredModeSet) {
-    for (const auto &mode : opRequiredMode) {
-      if (!llvm::is_contained(cands, mode)) {
-        op->emitOpError() << "illegal: requires ["
-                          << llvm::join(stringifyProfile<T>(opRequiredMode),
-                                        ", ")
-                          << "] but not included in the profile compliance ["
-                          << llvm::join(
-                                 stringifyProfile<T>(specRequiredModeSet), ", ")
-                          << "]\n";
-        return failure();
-      }
-    }
-  }
-
-  // Ensure the matched op compliance version does not exceed the target
-  // specification version.
-  const VersionedTypeInfo versionedTypeInfo =
-      opDefinition.operandTypeInfoSet[0];
-  const TosaSpecificationVersion complianceVersion{versionedTypeInfo.second};
+template <typename ProfileRange, typename ExtensionRange>
+static LogicalResult
+emitProfileOrExtensionError(Operation *op, const TargetEnv &targetEnv,
+                            const ProfileRange &profiles,
+                            const ExtensionRange &extensions) {
   const TosaSpecificationVersion targetVersion{targetEnv.getSpecVersion()};
-  if (!targetVersion.isBackwardsCompatibleWith(complianceVersion)) {
-    op->emitOpError() << "illegal: the target specification version ("
-                      << stringifyVersion(targetVersion)
-                      << ") is not backwards compatible with the op compliance "
-                         "specification version ("
-                      << stringifyVersion(complianceVersion) << ")\n";
-    return failure();
+  std::string message;
+  llvm::raw_string_ostream os(message);
+  os << "illegal: ";
+
+  SmallVector<SpecificationVersion> versions;
+  const auto gatherVersions = [&versions](const auto &entries) {
+    for (const auto &info : entries) {
+      if (info.operandTypeInfoSet.empty())
+        continue;
+      const SpecificationVersion version =
+          info.operandTypeInfoSet.front().second;
+      if (!llvm::is_contained(versions, version))
+        versions.push_back(version);
+    }
+  };
+  gatherVersions(profiles);
+  gatherVersions(extensions);
+
+  if (versions.empty()) {
+    // Only untyped mandatory constraints
+    const bool requiresProfile =
+        !satisfiesComplianceRequirements(profiles, targetEnv);
+    if (requiresProfile)
+      emitModeRequirements(os, profiles);
+    if (!satisfiesComplianceRequirements(extensions, targetEnv)) {
+      if (requiresProfile)
+        os << "and ";
+      emitModeRequirements(os, extensions);
+    }
+  } else {
+    // Typed versioned constraints
+    llvm::interleave(
+        versions, os,
+        [&](SpecificationVersion version) {
+          const bool incompatible =
+              !targetVersion.isBackwardsCompatibleWith(version);
+          if (incompatible)
+            os << "requires specification version compatible with "
+               << stringifyVersion(version) << " (got "
+               << stringifyVersion(targetVersion) << ") ";
+          const auto profileEntries = entriesAtVersion(profiles, version);
+          const auto extensionEntries = entriesAtVersion(extensions, version);
+          const bool requiresProfile =
+              !satisfiesComplianceRequirements(profileEntries, targetEnv);
+          if (requiresProfile) {
+            if (incompatible)
+              os << "and ";
+            emitModeRequirements(os, profileEntries);
+          }
+          if (!satisfiesComplianceRequirements(extensionEntries, targetEnv)) {
+            if (incompatible || requiresProfile)
+              os << "and ";
+            emitModeRequirements(os, extensionEntries);
+          }
+        },
+        "OR ");
   }
-
-  return success();
+  os << "to be specified in the target environment";
+  return op->emitOpError(message);
 }
 
 LogicalResult
-TosaProfileCompliance::checkProfile(Operation *op,
-                                    const tosa::TargetEnv &targetEnv) {
-  if (auto interface = dyn_cast<tosa::QueryProfileInterface>(op))
-    return checkProfileOrExtension<Profile>(op, targetEnv,
-                                            interface.getProfiles());
+TosaProfileCompliance::checkCompliance(Operation *op,
+                                       const tosa::TargetEnv &targetEnv) {
+  // Collect Profile/Extension requirements for specified op.
+  const auto profiles = getOperatorMatchedEntries<Profile>(op).value_or(
+      SmallVector<OpComplianceInfo<Profile>>{});
+  const auto extensions = getOperatorMatchedEntries<Extension>(op).value_or(
+      SmallVector<OpComplianceInfo<Extension>>{});
 
-  return success();
-}
+  // Compliance entries may not have a type set associated.
+  // In this case, the associated Profiles/Extensions are considered
+  // mandatory for all types.
+  const auto hasNoComplianceEntries = [](const auto &info) {
+    return info.operandTypeInfoSet.empty();
+  };
+  const auto untypedComplianceProfiles =
+      llvm::make_filter_range(profiles, hasNoComplianceEntries);
+  const auto untypedComplianceExtensions =
+      llvm::make_filter_range(extensions, hasNoComplianceEntries);
 
-LogicalResult
-TosaProfileCompliance::checkExtension(Operation *op,
-                                      const tosa::TargetEnv &targetEnv) {
-  if (auto interface = dyn_cast<tosa::QueryExtensionInterface>(op))
-    return checkProfileOrExtension<Extension>(op, targetEnv,
-                                              interface.getExtensions());
+  // Untyped mandatory constraints may not be supported by the current target.
+  const bool mandatoryConstraintsLegal =
+      satisfiesComplianceRequirements(untypedComplianceProfiles, targetEnv) &&
+      satisfiesComplianceRequirements(untypedComplianceExtensions, targetEnv);
+  if (!mandatoryConstraintsLegal)
+    return emitProfileOrExtensionError(op, targetEnv, untypedComplianceProfiles,
+                                       untypedComplianceExtensions);
 
-  return success();
+  // Collect remaining types constraints.
+  const auto hasComplianceEntries =
+      [&hasNoComplianceEntries](const auto &info) {
+        return !hasNoComplianceEntries(info);
+      };
+  const auto typedComplianceProfiles =
+      llvm::make_filter_range(profiles, hasComplianceEntries);
+  const auto typedComplianceExtensions =
+      llvm::make_filter_range(extensions, hasComplianceEntries);
+
+  // A legal candidate must satisfy the target specification version and
+  // profile/extension. A counterpart compliance entry (e.g. Extensions when
+  // observing Profiles) must also be valid under the same target. This accounts
+  // for the following relationships:
+  // - Profile and Extension requirements at the same version must both pass
+  // e.g. pro_int
+  //   and variable.
+  // - Requirements at different versions can be considered independently e.g.
+  // concat 1.0
+  //   int16 extension and 1.1 pro_fp profile.
+  const TosaSpecificationVersion targetVersion{targetEnv.getSpecVersion()};
+  const auto hasLegalEntry = [&targetVersion,
+                              &targetEnv](const auto &candidates,
+                                          const auto &counterpartCandidates) {
+    return llvm::any_of(candidates, [&](const auto &candidate) {
+      const auto version = candidate.operandTypeInfoSet.front().second;
+      return targetVersion.isBackwardsCompatibleWith(version) &&
+             isModeSupported(candidate, targetEnv) &&
+             satisfiesComplianceRequirements(
+                 entriesAtVersion(counterpartCandidates, version), targetEnv);
+    });
+  };
+  if ((typedComplianceProfiles.empty() && typedComplianceExtensions.empty()) ||
+      hasLegalEntry(typedComplianceProfiles, typedComplianceExtensions) ||
+      hasLegalEntry(typedComplianceExtensions, typedComplianceProfiles))
+    return success();
+
+  return emitProfileOrExtensionError(op, targetEnv, typedComplianceProfiles,
+                                     typedComplianceExtensions);
 }
 
 LogicalResult TosaProfileCompliance::checkInvalid(Operation *op) {
-  const auto maybeProfDef = getOperatorDefinition<Profile>(op);
-  const auto maybeExtDef = getOperatorDefinition<Extension>(op);
-  if (failed(maybeProfDef) && failed(maybeExtDef))
+  const auto maybeProfEntries = getOperatorMatchedEntries<Profile>(op);
+  const auto maybeExtEntries = getOperatorMatchedEntries<Extension>(op);
+  if (failed(maybeProfEntries) && failed(maybeExtEntries))
     return success();
 
   const bool hasEntry =
-      (succeeded(maybeProfDef) && !maybeProfDef->mode.empty()) ||
-      (succeeded(maybeExtDef) && !maybeExtDef->mode.empty());
+      (succeeded(maybeProfEntries) && !maybeProfEntries.value().empty()) ||
+      (succeeded(maybeExtEntries) && !maybeExtEntries.value().empty());
+
   if (!hasEntry) {
     std::string message;
     llvm::raw_string_ostream os(message);
@@ -521,7 +722,7 @@ LogicalResult TosaProfileCompliance::checkInvalid(Operation *op) {
           "profile or extension, got (";
 
     ProfileInfoDepot depot(op);
-    SmallVector<TypeInfo> current = depot.getInfo();
+    const ArrayRef<TypeInfo> current = depot.getInfo();
     for (const auto &typeInfo : llvm::drop_end(current))
       os << stringifyTypeInfo(typeInfo) << ",";
     os << stringifyTypeInfo(current.back()) << ")";
@@ -530,12 +731,17 @@ LogicalResult TosaProfileCompliance::checkInvalid(Operation *op) {
     // the best match
     const std::string opName = op->getName().getStringRef().str();
     int maxMatches = -1;
-    SmallVector<TypeInfo> bestTypeInfo;
-    const auto searchBestMatch = [&](auto map) {
-      for (const auto &complianceInfos : map[opName]) {
+    ArrayRef<TypeInfo> bestTypeInfo;
+    const auto searchBestMatch = [&](const auto &map) {
+      const auto it = map.find(opName);
+      if (it == map.end())
+        return;
+      for (const auto &complianceInfos : it->second) {
         for (const auto &versionedTypeInfos :
              complianceInfos.operandTypeInfoSet) {
-          const SmallVector<TypeInfo> typeInfos = versionedTypeInfos.first;
+          const ArrayRef<TypeInfo> typeInfos = versionedTypeInfos.first;
+          if (current.size() != typeInfos.size())
+            continue;
           const int matches = llvm::count_if(
               llvm::zip_equal(current, typeInfos), [&](const auto zipType) {
                 return isSameTypeInfo(std::get<0>(zipType),
@@ -567,25 +773,39 @@ LogicalResult TosaProfileCompliance::checkInvalid(Operation *op) {
 // Find the profiles or extensions requirement according to the signature of
 // type of the operand list.
 template <typename T>
-OpComplianceInfo<T> TosaProfileCompliance::findMatchedEntry(
-    Operation *op, SmallVector<OpComplianceInfo<T>> compInfo) {
+SmallVector<OpComplianceInfo<T>> TosaProfileCompliance::findMatchedEntries(
+    Operation *op, ArrayRef<OpComplianceInfo<T>> compInfo) {
   assert(compInfo.size() != 0 &&
          "profile-based compliance information is empty");
 
-  // Populate the type of profile/extension relevant operands.
+  // If there are no type constraints for the given operation, return the
+  // matched entries directly so required profile/extension information can
+  // be checked
+  SmallVector<OpComplianceInfo<T>> matchedInfos;
+  if (llvm::all_of(compInfo, [&matchedInfos](const OpComplianceInfo<T> &info) {
+        if (info.operandTypeInfoSet.empty()) {
+          matchedInfos.push_back(info);
+          return true;
+        }
+        return false;
+      }))
+    return matchedInfos;
+
+  // Get the type information of the operator we're trying to match
   ProfileInfoDepot depot(op);
-  SmallVector<TypeInfo> present = depot.getInfo();
+  ArrayRef<TypeInfo> present = depot.getInfo();
   if (present.size() == 0)
     return {};
 
-  for (size_t i = 0; i < compInfo.size(); i++) {
-    SmallVector<VersionedTypeInfo> sets = compInfo[i].operandTypeInfoSet;
-    for (const auto &set : sets) {
-      SmallVector<TypeInfo> expected = set.first;
-      assert(present.size() == expected.size() &&
-             "the entries for profile-based compliance do not match between "
-             "the generated metadata and the type definition retrieved from "
-             " the operation");
+  // Compare 'present' against known type signatures in the compliance metadata
+  for (const auto &comp : compInfo) {
+    for (const auto &set : comp.operandTypeInfoSet) {
+      ArrayRef<TypeInfo> expected = set.first;
+      // Tensor-list operators can legitimately have multiple valid signatures
+      // with different operand/result counts, e.g. data-only and data+scale
+      // forms. Treat those as non-matches instead of asserting.
+      if (present.size() != expected.size())
+        continue;
 
       bool isFound = true;
       // Compare the type signature between the given operation and the
@@ -600,68 +820,60 @@ OpComplianceInfo<T> TosaProfileCompliance::findMatchedEntry(
 
       if (isFound == true) {
         SmallVector<VersionedTypeInfo> typeInfoSet{set};
-        OpComplianceInfo<T> info{compInfo[i].mode, typeInfoSet,
-                                 compInfo[i].condition};
-        return info;
+        matchedInfos.emplace_back(comp.mode, std::move(typeInfoSet),
+                                  comp.condition);
       }
     }
   }
 
-  return {};
+  return matchedInfos;
 }
 
 // Debug utilites.
-template <typename T>
-SmallVector<StringRef>
-TosaProfileCompliance::stringifyProfile(ArrayRef<T> profiles) {
-  SmallVector<StringRef> debugStrings;
-  for (const auto &profile : profiles) {
-    if constexpr (std::is_same_v<T, Profile>)
-      debugStrings.push_back(tosa::stringifyProfile(profile));
-    else
-      debugStrings.push_back(tosa::stringifyExtension(profile));
-  }
-  return debugStrings;
-}
-
-template <typename T>
-SmallVector<StringRef> TosaProfileCompliance::stringifyProfile(
-    const SmallVector<ArrayRef<T>> &profileSet) {
-  SmallVector<StringRef> debugStrings;
-
-  for (const auto &profiles : profileSet) {
-    auto tempStrings = stringifyProfile<T>(profiles);
-    llvm::append_range(debugStrings, tempStrings);
-  }
-
-  return debugStrings;
-}
-
-llvm::SmallString<7>
+llvm::SmallString<32>
 TosaProfileCompliance::stringifyTypeInfo(const TypeInfo &typeInfo) {
-  if (typeInfo.typeID == mlir::IntegerType::getTypeID()) {
-    return {"i" + llvm::utostr(typeInfo.bitWidth)};
+  const auto stringifyScalarTypeInfo =
+      [](const TypeInfo &typeInfo) -> llvm::SmallString<32> {
+    if (typeInfo.typeID == mlir::IntegerType::getTypeID()) {
+      return {"i" + llvm::utostr(typeInfo.bitWidth)};
+    }
+    if (typeInfo.typeID == mlir::Float16Type::getTypeID()) {
+      return {"f16"};
+    } else if (typeInfo.typeID == mlir::Float32Type::getTypeID()) {
+      return {"f32"};
+    } else if (typeInfo.typeID == mlir::BFloat16Type::getTypeID()) {
+      return {"bf16"};
+    } else if (typeInfo.typeID == mlir::Float8E4M3FNType::getTypeID()) {
+      return {"fp8e4m3"};
+    } else if (typeInfo.typeID == mlir::Float8E5M2Type::getTypeID()) {
+      return {"fp8e5m2"};
+    } else if (typeInfo.typeID == mlir::Float6E2M3FNType::getTypeID()) {
+      return {"fp6e2m3"};
+    } else if (typeInfo.typeID == mlir::Float6E3M2FNType::getTypeID()) {
+      return {"fp6e3m2"};
+    } else if (typeInfo.typeID == mlir::Float4E2M1FNType::getTypeID()) {
+      return {"fp4e2m1"};
+    } else if (typeInfo.typeID == mlir::Float8E8M0FNUType::getTypeID()) {
+      return {"fp8e8m0"};
+    } else if (typeInfo.typeID == MXI8Type::getTypeID()) {
+      return {"mxint8"};
+    }
+    llvm_unreachable("unknown type");
+  };
+
+  if (typeInfo.typeID == tosa::BlockScaledType::getTypeID()) {
+    TypeInfo valueInfo = {typeInfo.valueTypeID, typeInfo.bitWidth};
+    TypeInfo scaleInfo = {typeInfo.scaleTypeID, 8};
+    llvm::SmallString<32> result;
+    llvm::raw_svector_ostream os(result);
+    os << "bs"
+       << tosa::BlockShapeAttr::getBlockShapeValue(typeInfo.blockShape.value())
+       << "_" << stringifyScalarTypeInfo(scaleInfo) << "_"
+       << stringifyScalarTypeInfo(valueInfo);
+    return result;
   }
-  if (typeInfo.typeID == mlir::Float16Type::getTypeID()) {
-    return {"f16"};
-  } else if (typeInfo.typeID == mlir::Float32Type::getTypeID()) {
-    return {"f32"};
-  } else if (typeInfo.typeID == mlir::BFloat16Type::getTypeID()) {
-    return {"bf16"};
-  } else if (typeInfo.typeID == mlir::Float8E4M3FNType::getTypeID()) {
-    return {"fp8e4m3"};
-  } else if (typeInfo.typeID == mlir::Float8E5M2Type::getTypeID()) {
-    return {"fp8e5m2"};
-  } else if (typeInfo.typeID == mlir::Float6E2M3FNType::getTypeID()) {
-    return {"fp6e2m3"};
-  } else if (typeInfo.typeID == mlir::Float6E3M2FNType::getTypeID()) {
-    return {"fp6e3m2"};
-  } else if (typeInfo.typeID == mlir::Float4E2M1FNType::getTypeID()) {
-    return {"fp4e2m1"};
-  } else if (typeInfo.typeID == mlir::Float8E8M0FNUType::getTypeID()) {
-    return {"fp8e8m0"};
-  } else if (typeInfo.typeID == tosa::mxint8Type::getTypeID()) {
-    return {"mxint8"};
-  }
-  llvm_unreachable("unknown type");
+
+  return stringifyScalarTypeInfo(typeInfo);
 }
+} // namespace tosa
+} // namespace mlir

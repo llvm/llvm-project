@@ -489,10 +489,7 @@ def : AMDGPUPat <
                 $src1), sub1)
 >;
 
-def BFM_INT_eg : R600_2OP <0xA0, "BFM_INT",
-  [(set i32:$dst, (AMDGPUbfm i32:$src0, i32:$src1))],
-  VecALU
->;
+def BFM_INT_eg : R600_2OP <0xA0, "BFM_INT", [], VecALU>;
 
 def MULADD_UINT24_eg : R600_3OP <0x10, "MULADD_UINT24",
   [(set i32:$dst, (AMDGPUmad_u24 i32:$src0, i32:$src1, i32:$src2))], VecALU
@@ -809,7 +806,6 @@ def EG_ExportBuf : ExportBufInst {
   let Word1{30} = 0; // MARK
   let Word1{31} = 1; // BARRIER
 }
-defm : SteamOutputExportPattern<EG_ExportBuf, 0x40, 0x41, 0x42, 0x43>;
 
 def CF_TC_EG : CF_CLAUSE_EG<1, (ins i32imm:$ADDR, i32imm:$COUNT),
   "TEX $COUNT @$ADDR"> {

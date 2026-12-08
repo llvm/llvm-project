@@ -41,16 +41,20 @@ class SymbolFileDWARF;
 
 struct ParsedDWARFTypeAttributes;
 
-class DWARFASTParserClang : public lldb_private::plugin::dwarf::DWARFASTParser {
+class DWARFASTParserClang
+    : public llvm::RTTIExtends<DWARFASTParserClang,
+                               lldb_private::plugin::dwarf::DWARFASTParser> {
 public:
   DWARFASTParserClang(lldb_private::TypeSystemClang &ast);
 
   ~DWARFASTParserClang() override;
 
   // LLVM RTTI support
-  static bool classof(const DWARFASTParser *Parser) {
-    return Parser->GetKind() == Kind::DWARFASTParserClang;
-  }
+  static char ID;
+
+  /// Returns a new parser for \p type_system if it is a TypeSystemClang.
+  static std::unique_ptr<DWARFASTParser>
+  CreateInstance(lldb_private::TypeSystem &type_system);
 
   // DWARFASTParser interface.
   lldb::TypeSP
@@ -202,7 +206,6 @@ protected:
       std::vector<lldb_private::plugin::dwarf::DWARFDIE> &member_function_dies,
       std::vector<lldb_private::plugin::dwarf::DWARFDIE> &contained_type_dies,
       DelayedPropertyList &delayed_properties,
-      const lldb::AccessType default_accessibility,
       lldb_private::ClangASTImporter::LayoutInfo &layout_info);
 
   void ParseChildParameters(
@@ -221,7 +224,7 @@ protected:
   lldb::TypeSP
   ParseStructureLikeDIE(const lldb_private::SymbolContext &sc,
                         const lldb_private::plugin::dwarf::DWARFDIE &die,
-                        ParsedDWARFTypeAttributes &attrs);
+                        const ParsedDWARFTypeAttributes &attrs);
 
   clang::Decl *
   GetClangDeclForDIE(const lldb_private::plugin::dwarf::DWARFDIE &die);
@@ -335,7 +338,6 @@ private:
     /// Indicates the size of the field in bits.
     size_t bit_size = 0;
     uint64_t data_bit_offset = UINT64_MAX;
-    lldb::AccessType accessibility = lldb::eAccessNone;
     std::optional<uint64_t> byte_size;
     std::optional<lldb_private::plugin::dwarf::DWARFFormValue> const_value_form;
     lldb_private::plugin::dwarf::DWARFFormValue encoding_form;
@@ -413,7 +415,6 @@ private:
   ParseSingleMember(const lldb_private::plugin::dwarf::DWARFDIE &die,
                     const lldb_private::plugin::dwarf::DWARFDIE &parent_die,
                     const lldb_private::CompilerType &class_clang_type,
-                    lldb::AccessType default_accessibility,
                     lldb_private::ClangASTImporter::LayoutInfo &layout_info,
                     FieldInfo &last_field_info);
 
@@ -513,8 +514,6 @@ private:
   /// \param class_clang_type The C++/Objective-C class representing parent_die.
   /// For an Objective-C class this method sets the super class on success. For
   /// a C++ class this will *not* add the result as a base class.
-  /// \param default_accessibility The default accessibility that is given to
-  /// base classes if they don't have an explicit accessibility set.
   /// \param module_sp The current Module.
   /// \param base_classes The list of C++ base classes that will be appended
   /// with the parsed base class on success.
@@ -524,7 +523,6 @@ private:
       const lldb_private::plugin::dwarf::DWARFDIE &die,
       const lldb_private::plugin::dwarf::DWARFDIE &parent_die,
       const lldb_private::CompilerType class_clang_type,
-      const lldb::AccessType default_accessibility,
       const lldb::ModuleSP &module_sp,
       std::vector<std::unique_ptr<clang::CXXBaseSpecifier>> &base_classes,
       lldb_private::ClangASTImporter::LayoutInfo &layout_info);
@@ -534,15 +532,12 @@ private:
   /// \param die DW_TAG_variant_part DIE to parse
   /// \param parent_die The parent DW_TAG_structure_type to parse
   /// \param class_clang_type The Rust struct representing parent_die.
-  /// \param default_accesibility The default accessibility that is given to
-  ///  base classes if they don't have an explicit accessibility set
   /// \param layout_info The layout information that will be updated for
   //   base classes with the base offset
   void
   ParseRustVariantPart(lldb_private::plugin::dwarf::DWARFDIE &die,
                        const lldb_private::plugin::dwarf::DWARFDIE &parent_die,
                        const lldb_private::CompilerType &class_clang_type,
-                       const lldb::AccessType default_accesibility,
                        lldb_private::ClangASTImporter::LayoutInfo &layout_info);
 };
 
@@ -553,7 +548,6 @@ struct ParsedDWARFTypeAttributes {
   explicit ParsedDWARFTypeAttributes(
       const lldb_private::plugin::dwarf::DWARFDIE &die);
 
-  lldb::AccessType accessibility = lldb::eAccessNone;
   bool is_artificial = false;
   bool is_complete_objc_class = false;
   bool is_explicit = false;
@@ -581,6 +575,8 @@ struct ParsedDWARFTypeAttributes {
   uint32_t bit_stride = 0;
   uint32_t byte_stride = 0;
   uint32_t encoding = 0;
+  /// Address space class (translated from DW_AT_address_class).
+  clang::LangAS address_class = clang::LangAS::Default;
 
   ///< Indicates ref-qualifier of C++ member function if present.
   ///< Is RQ_None otherwise.

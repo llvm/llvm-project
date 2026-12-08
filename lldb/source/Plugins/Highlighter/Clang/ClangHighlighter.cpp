@@ -21,9 +21,9 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include <optional>
 
-LLDB_PLUGIN_DEFINE_ADV(ClangHighlighter, HighlighterClang)
-
 using namespace lldb_private;
+
+LLDB_PLUGIN_DEFINE_ADV(ClangHighlighter, HighlighterClang)
 
 bool ClangHighlighter::isKeyword(llvm::StringRef token) const {
   return keywords.contains(token);
@@ -178,6 +178,7 @@ void ClangHighlighter::Highlight(const HighlightStyle &options,
   Opts.ObjC = true;
   // FIXME: This should probably set CPlusPlus, CPlusPlus11, ... too
   Opts.CPlusPlus17 = true;
+  Opts.AllowLiteralDigitSeparator = true;
   Opts.LineComment = true;
 
   Lexer lex(FID, buf->getMemBufferRef(), SM, Opts);

@@ -334,6 +334,112 @@ bb2:
   ret i32 %E
 }
 
+define i32 @test_phi_load_volatile(ptr %A, ptr %B) {
+; CHECK-LABEL: @test_phi_load_volatile(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[A:%.*]], null
+; CHECK-NEXT:    br i1 [[C]], label [[BB1:%.*]], label [[BB:%.*]]
+; CHECK:       bb:
+; CHECK-NEXT:    [[C:%.*]] = load volatile i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    br label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    [[D:%.*]] = load volatile i32, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[BB2]]
+; CHECK:       bb2:
+; CHECK-NEXT:    [[E:%.*]] = phi i32 [ [[C]], [[BB]] ], [ [[D]], [[BB1]] ]
+; CHECK-NEXT:    ret i32 [[E]]
+;
+entry:
+  %c = icmp eq ptr %A, null
+  br i1 %c, label %bb1, label %bb
+
+bb:
+  %C = load volatile i32, ptr %B
+  br label %bb2
+
+bb1:
+  %D = load volatile i32, ptr %A
+  br label %bb2
+
+bb2:
+  %E = phi i32 [ %C, %bb ], [ %D, %bb1 ]
+  ret i32 %E
+}
+
+declare void @inaccessiblemem() memory(inaccessiblemem: readwrite)
+
+define i32 @test_phi_load_volatile_inaccessiblemem_call(ptr %A, ptr %B) {
+; CHECK-LABEL: @test_phi_load_volatile_inaccessiblemem_call(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[A:%.*]], null
+; CHECK-NEXT:    br i1 [[C]], label [[BB1:%.*]], label [[BB:%.*]]
+; CHECK:       bb:
+; CHECK-NEXT:    [[C:%.*]] = load volatile i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    br label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    [[D:%.*]] = load volatile i32, ptr [[A]], align 4
+; CHECK-NEXT:    call void @inaccessiblemem()
+; CHECK-NEXT:    br label [[BB2]]
+; CHECK:       bb2:
+; CHECK-NEXT:    [[E:%.*]] = phi i32 [ [[C]], [[BB]] ], [ [[D]], [[BB1]] ]
+; CHECK-NEXT:    ret i32 [[E]]
+;
+entry:
+  %c = icmp eq ptr %A, null
+  br i1 %c, label %bb1, label %bb
+
+bb:
+  %C = load volatile i32, ptr %B
+  br label %bb2
+
+bb1:
+  %D = load volatile i32, ptr %A
+  call void @inaccessiblemem()
+  br label %bb2
+
+bb2:
+  %E = phi i32 [ %C, %bb ], [ %D, %bb1 ]
+  ret i32 %E
+}
+
+define i32 @test_phi_load_volatile_non_speculatable(ptr %A, ptr %B, ptr %X) {
+; CHECK-LABEL: @test_phi_load_volatile_non_speculatable(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[A:%.*]], null
+; CHECK-NEXT:    br i1 [[C]], label [[BB1:%.*]], label [[BB:%.*]]
+; CHECK:       bb:
+; CHECK-NEXT:    [[C:%.*]] = load volatile i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    br label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    [[D:%.*]] = load volatile i32, ptr [[A]], align 4
+; CHECK-NEXT:    [[Y:%.*]] = load i32, ptr [[X:%.*]], align 4
+; CHECK-NEXT:    br label [[BB2]]
+; CHECK:       bb2:
+; CHECK-NEXT:    [[E:%.*]] = phi i32 [ [[C]], [[BB]] ], [ [[D]], [[BB1]] ]
+; CHECK-NEXT:    [[F:%.*]] = phi i32 [ 0, [[BB]] ], [ [[Y]], [[BB1]] ]
+; CHECK-NEXT:    [[G:%.*]] = add i32 [[E]], [[F]]
+; CHECK-NEXT:    ret i32 [[G]]
+;
+entry:
+  %c = icmp eq ptr %A, null
+  br i1 %c, label %bb1, label %bb
+
+bb:
+  %C = load volatile i32, ptr %B
+  br label %bb2
+
+bb1:
+  %D = load volatile i32, ptr %A
+  %Y = load i32, ptr %X
+  br label %bb2
+
+bb2:
+  %E = phi i32 [ %C, %bb ], [ %D, %bb1 ]
+  %F = phi i32 [ 0, %bb ], [ %Y, %bb1 ]
+  %G = add i32 %E, %F
+  ret i32 %G
+}
+
 
 ; PR1777
 declare i1 @test11a()
@@ -446,6 +552,80 @@ end:
 
   call void @test13f(double %t31, i32 %t32)
   ret void
+}
+
+; The incoming value is defined by the callbr that ends the incoming block, so
+; there is no place in that block for the trunc. Do not slice the phi.
+define i64 @slice_phi_callbr(i1 %cond, i128 %v) {
+; CHECK-LABEL: @slice_phi_callbr(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[ASM:%.*]], label [[END:%.*]]
+; CHECK:       asm:
+; CHECK-NEXT:    [[X:%.*]] = callbr i128 asm "", "=r,r,!i"(i128 [[V:%.*]]) #[[ATTR2:[0-9]+]]
+; CHECK-NEXT:            to label [[END]] [label [[INDIRECT:%.*]]]
+; CHECK:       end:
+; CHECK-NEXT:    [[P:%.*]] = phi i128 [ [[X]], [[ASM]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[T:%.*]] = trunc i128 [[P]] to i64
+; CHECK-NEXT:    ret i64 [[T]]
+; CHECK:       indirect:
+; CHECK-NEXT:    ret i64 0
+;
+entry:
+  br i1 %cond, label %asm, label %end
+
+asm:
+  %x = callbr i128 asm "", "=r,r,!i"(i128 %v)
+  to label %end [label %indirect]
+
+end:
+  %p = phi i128 [ %x, %asm ], [ 0, %entry ]
+  %t = trunc i128 %p to i64
+  ret i64 %t
+
+indirect:
+  ret i64 0
+}
+
+; The callbr is in an earlier block, so the trunc can go in the incoming block.
+define i64 @slice_phi_callbr_other_block(i1 %cond, i128 %v) {
+; CHECK-LABEL: @slice_phi_callbr_other_block(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[ASM:%.*]], label [[END:%.*]]
+; CHECK:       asm:
+; CHECK-NEXT:    [[X:%.*]] = callbr i128 asm "", "=r,r,!i"(i128 [[V:%.*]]) #[[ATTR2]]
+; CHECK-NEXT:            to label [[CONT:%.*]] [label [[INDIRECT:%.*]]]
+; CHECK:       cont:
+; CHECK-NEXT:    [[EXTRACT_T:%.*]] = trunc i128 [[X]] to i64
+; CHECK-NEXT:    [[EXTRACT:%.*]] = lshr i128 [[X]], 64
+; CHECK-NEXT:    [[EXTRACT_T1:%.*]] = trunc nuw i128 [[EXTRACT]] to i64
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[EXTRACT_T]], [[EXTRACT_T1]]
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[R:%.*]] = phi i64 [ [[TMP0]], [[CONT]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret i64 [[R]]
+; CHECK:       indirect:
+; CHECK-NEXT:    ret i64 0
+;
+entry:
+  br i1 %cond, label %asm, label %end
+
+asm:
+  %x = callbr i128 asm "", "=r,r,!i"(i128 %v)
+  to label %cont [label %indirect]
+
+cont:
+  br label %end
+
+end:
+  %p = phi i128 [ %x, %cont ], [ 0, %entry ]
+  %lo = trunc i128 %p to i64
+  %s = lshr i128 %p, 64
+  %hi = trunc i128 %s to i64
+  %r = add i64 %lo, %hi
+  ret i64 %r
+
+indirect:
+  ret i64 0
 }
 
 define i640 @test14a(i320 %A, i320 %B, i1 %b1) {
@@ -703,7 +883,7 @@ true:
 false:
   br label %ret
 ret:
-  %p = phi double [ %x, %true ], [ 0x7FF0000000000000, %false ]; RHS = +infty
+  %p = phi double [ %x, %true ], [ +inf, %false ]; RHS = +infty
   %cmp = fcmp ule double %x, %p
   ret i1 %cmp
 }
@@ -810,6 +990,40 @@ Loop:           ; preds = %Loop, %BB0
 Exit:           ; preds = %Loop
   %E = add i32 %B, 19
   ret i32 %E
+}
+
+define i1 @test_multiple_identical_users_fmf(i1 %c, float %x) {
+; CHECK-LABEL: @test_multiple_identical_users_fmf(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[IF:%.*]], label [[ELSE:%.*]]
+; CHECK:       if:
+; CHECK-NEXT:    br label [[M:%.*]]
+; CHECK:       else:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       join:
+; CHECK-NEXT:    [[P:%.*]] = phi float [ [[X:%.*]], [[IF]] ], [ 2.000000e+00, [[ELSE]] ]
+; CHECK-NEXT:    [[U1:%.*]] = fadd nnan float [[P]], 1.000000e+00
+; CHECK-NEXT:    call void @use.float(float [[U1]])
+; CHECK-NEXT:    [[U2:%.*]] = fadd float [[P]], 1.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = fcmp uno float [[U2]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  br i1 %c, label %if, label %else
+
+if:
+  br label %join
+
+else:
+  br label %join
+
+join:
+  %p = phi float [ %x, %if ], [ 2.0, %else ]
+  %u1 = fadd nnan float %p, 1.0
+  call void @use.float(float %u1)
+  %u2 = fadd float %p, 1.0
+  %r = fcmp uno float %u2, 0.0
+  ret i1 %r
 }
 
 define i32 @test24(i32 %A, i1 %cond) {
@@ -1750,7 +1964,7 @@ for.end:
 define i1 @pr57488_icmp_of_phi(ptr %ptr.base, i64 %len) {
 ; CHECK-LABEL: @pr57488_icmp_of_phi(
 ; CHECK-NEXT:  start:
-; CHECK-NEXT:    [[END:%.*]] = getelementptr inbounds i64, ptr [[PTR_BASE:%.*]], i64 [[LEN:%.*]]
+; CHECK-NEXT:    [[END:%.*]] = getelementptr inbounds [8 x i8], ptr [[PTR_BASE:%.*]], i64 [[LEN:%.*]]
 ; CHECK-NEXT:    [[LEN_ZERO:%.*]] = icmp eq i64 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_ZERO]], label [[EXIT:%.*]], label [[LOOP:%.*]]
 ; CHECK:       loop:
@@ -1789,6 +2003,7 @@ exit:
 }
 
 declare void @use(i32)
+declare void @use.float(float)
 declare i1 @get.i1()
 
 define i32 @phi_op_self_simplify() {

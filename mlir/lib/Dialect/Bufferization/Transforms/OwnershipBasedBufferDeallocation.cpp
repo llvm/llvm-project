@@ -161,8 +161,9 @@ namespace {
 class BufferDeallocation {
 public:
   BufferDeallocation(Operation *op, DeallocationOptions options,
+                     RegisteredOperationName allocationOp,
                      SymbolTableCollection &symbolTables)
-      : state(op, symbolTables), options(options) {}
+      : state(op, symbolTables), options(options), allocationOp(allocationOp) {}
 
   /// Performs the actual placement/creation of all dealloc operations.
   LogicalResult deallocate(FunctionOpInterface op);
@@ -448,6 +449,9 @@ private:
 
   /// Collects all pass options in a single place.
   DeallocationOptions options;
+
+  /// The operation named by `options.allocationOp`; only its results are owned.
+  RegisteredOperationName allocationOp;
 };
 
 } // namespace
@@ -563,7 +567,7 @@ BufferDeallocation::updateFunctionSignature(FunctionOpInterface op) {
   SmallVector<TypeRange> returnOperandTypes(llvm::map_range(
       op.getFunctionBody().getOps<RegionBranchTerminatorOpInterface>(),
       [&](RegionBranchTerminatorOpInterface branchOp) {
-        return branchOp.getSuccessorOperands(RegionSuccessor::parent())
+        return branchOp.getSuccessorOperands(RegionSuccessor(op.getOperation()))
             .getTypes();
       }));
   if (!llvm::all_equal(returnOperandTypes))
@@ -623,7 +627,10 @@ LogicalResult BufferDeallocation::deallocate(Block *block) {
     }
 
     if (li.getParentRegion()->isProperAncestor(block->getParent())) {
-      Value falseVal = buildBoolValue(builder, li.getLoc(), false);
+      // Create the constant in the block that defines the memref: the regions
+      // in between may not allow other ops (e.g., the region of `vector.mask`).
+      OpBuilder defBuilder = OpBuilder::atBlockBegin(li.getParentBlock());
+      Value falseVal = buildBoolValue(defBuilder, li.getLoc(), false);
       state.updateOwnership(li, falseVal, block);
     }
   }
@@ -668,11 +675,16 @@ LogicalResult BufferDeallocation::deallocate(Block *block) {
 Operation *BufferDeallocation::appendOpResults(Operation *op,
                                                ArrayRef<Type> types) {
   SmallVector<Type> newTypes(op->getResultTypes());
+  // Save the old result values before appendOpResults erases the op. The
+  // liveness analysis holds references to these values and they may be queried
+  // later (e.g., from handleInterface(BranchOpInterface) in the same block).
+  SmallVector<Value> oldResults(op->getResults());
+
   newTypes.append(types.begin(), types.end());
-  auto *newOp = Operation::create(op->getLoc(), op->getName(), newTypes,
-                                  op->getOperands(), op->getAttrDictionary(),
-                                  op->getPropertiesStorage(),
-                                  op->getSuccessors(), op->getNumRegions());
+  auto *newOp = Operation::create(
+      op->getLoc(), op->getName(), newTypes, op->getOperands(),
+      op->getDiscardableAttrDictionary(), op->getPropertiesStorage(),
+      op->getSuccessors(), op->getNumRegions());
   for (auto [oldRegion, newRegion] :
        llvm::zip(op->getRegions(), newOp->getRegions()))
     newRegion.takeBody(oldRegion);
@@ -680,6 +692,12 @@ Operation *BufferDeallocation::appendOpResults(Operation *op,
   OpBuilder(op).insert(newOp);
   op->replaceAllUsesWith(newOp->getResults().take_front(op->getNumResults()));
   op->erase();
+
+  // Register the replacement of each old result with the corresponding new
+  // result so that stale liveness entries can be translated on demand.
+  for (auto [oldResult, newResult] :
+       llvm::zip(oldResults, newOp->getResults().take_front(oldResults.size())))
+    state.mapValue(oldResult, newResult);
 
   return newOp;
 }
@@ -712,7 +730,7 @@ BufferDeallocation::handleInterface(RegionBranchOpInterface op) {
   // the outside.
   Value falseVal = buildBoolValue(builder, op.getLoc(), false);
   op->insertOperands(op->getNumOperands(),
-                     SmallVector<Value>(numMemrefOperands, falseVal));
+                     Repeated<Value>(numMemrefOperands, falseVal));
 
   int counter = op->getNumResults();
   unsigned numMemrefResults = llvm::count_if(op->getResults(), isMemref);
@@ -864,7 +882,7 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
       // usually forbidden in the input IR (not supported by the buffer
       // deallocation pass). However, if they are under manual deallocation,
       // they can be safely ignored by the buffer deallocation pass.
-      if (!op->hasAttr(BufferizationDialect::kManualDeallocation))
+      if (!op->hasDiscardableAttr(BufferizationDialect::kManualDeallocation))
         return op->emitError(
             "memory free side-effect on MemRef value not supported!");
 
@@ -902,10 +920,11 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
         continue;
       }
 
-      if (op->hasAttr(BufferizationDialect::kManualDeallocation)) {
-        // This allocation will be deallocated manually. Assign an ownership of
-        // "false", so that it will never be deallocated by the buffer
-        // deallocation pass.
+      if (op->hasDiscardableAttr(BufferizationDialect::kManualDeallocation) ||
+          op->getName() != allocationOp) {
+        // This allocation will be deallocated manually, or by a run of this
+        // pass for its own allocation operation. Assign an ownership of
+        // "false", so that this run will never deallocate it.
         state.resetOwnerships(res, block);
         state.updateOwnership(res, buildBoolValue(builder, op.getLoc(), false));
         continue;
@@ -944,7 +963,7 @@ BufferDeallocation::handleInterface(RegionBranchTerminatorOpInterface op) {
   // which condition they are taken, etc.
 
   MutableOperandRange operands =
-      op.getMutableSuccessorOperands(RegionSuccessor::parent());
+      op.getMutableSuccessorOperands(RegionSuccessor(op->getParentOp()));
 
   SmallVector<Value> updatedOwnerships;
   auto result = deallocation_impl::insertDeallocOpForReturnLike(
@@ -1004,6 +1023,18 @@ void BufferDeallocation::populateRemainingOwnerships(Operation *op) {
 // OwnershipBasedBufferDeallocationPass
 //===----------------------------------------------------------------------===//
 
+/// Returns the registered operation named `name`. Fails with an error at `op`
+/// if there is none.
+static FailureOr<RegisteredOperationName> lookupAllocationOp(Operation *op,
+                                                             StringRef name) {
+  std::optional<RegisteredOperationName> allocationOp =
+      RegisteredOperationName::lookup(name, op->getContext());
+  if (!allocationOp)
+    return emitError(op->getLoc())
+           << "unknown allocation operation '" << name << "'";
+  return *allocationOp;
+}
+
 namespace {
 
 /// The actual buffer deallocation pass that inserts and moves dealloc nodes
@@ -1014,9 +1045,21 @@ struct OwnershipBasedBufferDeallocationPass
           OwnershipBasedBufferDeallocationPass> {
   using Base::Base;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    Base::getDependentDialects(registry);
+    // The allocation operation is looked up by name, which finds it only once
+    // its dialect is loaded.
+    registry.addDialectToPreload(StringRef(allocationOp).split('.').first);
+  }
+
   void runOnOperation() override {
+    // The name is checked also where no function has a body.
+    if (failed(lookupAllocationOp(getOperation(), allocationOp)))
+      return signalPassFailure();
+
     DeallocationOptions options;
     options.privateFuncDynamicOwnership = privateFuncDynamicOwnership;
+    options.allocationOp = allocationOp;
 
     mlir::SymbolTableCollection symbolTables;
 
@@ -1043,8 +1086,13 @@ struct OwnershipBasedBufferDeallocationPass
 LogicalResult bufferization::deallocateBuffersOwnershipBased(
     FunctionOpInterface op, DeallocationOptions options,
     SymbolTableCollection &symbolTables) {
+  FailureOr<RegisteredOperationName> allocationOp =
+      lookupAllocationOp(op, options.allocationOp);
+  if (failed(allocationOp))
+    return failure();
+
   // Gather all required allocation nodes and prepare the deallocation phase.
-  BufferDeallocation deallocation(op, options, symbolTables);
+  BufferDeallocation deallocation(op, options, *allocationOp, symbolTables);
 
   // Place all required temporary clone and dealloc nodes.
   return deallocation.deallocate(op);

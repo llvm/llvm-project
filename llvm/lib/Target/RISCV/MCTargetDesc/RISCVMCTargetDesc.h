@@ -24,7 +24,6 @@ class MCContext;
 class MCInstrInfo;
 class MCObjectTargetWriter;
 class MCRegisterInfo;
-class MCRelocationInfo;
 class MCSubtargetInfo;
 class Target;
 
@@ -53,6 +52,7 @@ void updateCZceFeatureImplications(MCSubtargetInfo &STI);
 // Defines symbolic names for RISC-V instructions.
 #define GET_INSTRINFO_ENUM
 #define GET_INSTRINFO_MC_HELPER_DECLS
+#define GET_INSTRINFO_OPERAND_ENUM
 #include "RISCVGenInstrInfo.inc"
 
 #define GET_SUBTARGETINFO_ENUM

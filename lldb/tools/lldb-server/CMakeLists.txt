@@ -1,9 +1,9 @@
 set(LLVM_TARGET_DEFINITIONS LLGSOptions.td)
-tablegen(LLVM LLGSOptions.inc -gen-opt-parser-defs)
+llvm_tablegen(LLGSOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(LLGSOptionsTableGen)
 
 set(LLVM_TARGET_DEFINITIONS PlatformOptions.td)
-tablegen(LLVM PlatformOptions.inc -gen-opt-parser-defs)
+llvm_tablegen(PlatformOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(PlatformOptionsTableGen)
 
 set(LLDB_PLUGINS)
@@ -24,6 +24,10 @@ if(CMAKE_SYSTEM_NAME MATCHES "NetBSD")
   list(APPEND LLDB_PLUGINS lldbPluginProcessNetBSD)
 endif()
 
+if(CMAKE_SYSTEM_NAME MATCHES "OpenBSD")
+  list(APPEND LLDB_PLUGINS lldbPluginProcessOpenBSD)
+endif()
+
 if(CMAKE_SYSTEM_NAME MATCHES "Darwin")
   list(APPEND LLDB_PLUGINS lldbPluginObjectFileMachO)
 elseif(CMAKE_SYSTEM_NAME MATCHES "Windows")
@@ -32,6 +36,19 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "AIX")
   list(APPEND LLDB_PLUGINS lldbPluginObjectFileXCOFF)
 else()
   list(APPEND LLDB_PLUGINS lldbPluginObjectFileELF)
+endif()
+
+option(LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN
+  "Enable the mock accelerator plugin in lldb-server. This compiles the plugin \
+into the lldb-server binary and enables the associated tests. When enabled, \
+lldb-server will advertise accelerator-plugins+ in qSupported." OFF)
+
+add_subdirectory(Plugins)
+
+set(LLDB_SERVER_PLUGINS)
+
+if(LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN)
+  list(APPEND LLDB_SERVER_PLUGINS lldbServerPluginMockAccelerator)
 endif()
 
 if(APPLE_EMBEDDED)
@@ -61,6 +78,7 @@ add_lldb_tool(lldb-server
       lldbInitialization
       lldbVersion
       ${LLDB_PLUGINS}
+      ${LLDB_SERVER_PLUGINS}
       lldbPluginInstructionARM
       lldbPluginInstructionLoongArch
       lldbPluginInstructionMIPS
@@ -76,3 +94,8 @@ add_dependencies(lldb-server
 )
 target_include_directories(lldb-server PRIVATE "${LLDB_SOURCE_DIR}/source")
 target_link_libraries(lldb-server PRIVATE ${LLDB_SYSTEM_LIBS})
+
+if(LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN)
+  target_compile_definitions(lldb-server
+    PRIVATE LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN)
+endif()

@@ -37,7 +37,7 @@ class AnalysisOrderChecker
           check::PostStmt<OffsetOfExpr>, check::PreCall, check::PostCall,
           check::EndFunction, check::EndAnalysis, check::NewAllocator,
           check::Bind, check::PointerEscape, check::RegionChanges,
-          check::LiveSymbols, eval::Call> {
+          check::LiveSymbols, check::LifetimeEnd, eval::Call> {
 
   bool isCallbackEnabled(const AnalyzerOptions &Opts,
                          StringRef CallbackName) const {
@@ -170,6 +170,8 @@ public:
         llvm::errs() << "CFGStmt\n";
       else if (LastElement.getAs<CFGAutomaticObjDtor>())
         llvm::errs() << "CFGAutomaticObjDtor\n";
+      else if (LastElement.getAs<CFGLifetimeEnds>())
+        llvm::errs() << "CFGLifetimeEnds\n";
     }
   }
 
@@ -196,12 +198,17 @@ public:
       llvm::errs() << "LiveSymbols\n";
   }
 
+  void checkLifetimeEnd(const VarDecl *VD, CheckerContext &C) const {
+    if (isCallbackEnabled(C, "LifetimeEnd"))
+      llvm::errs() << "LifetimeEnd\n";
+  }
+
   ProgramStateRef
   checkRegionChanges(ProgramStateRef State,
                      const InvalidatedSymbols *Invalidated,
                      ArrayRef<const MemRegion *> ExplicitRegions,
-                     ArrayRef<const MemRegion *> Regions,
-                     const LocationContext *LCtx, const CallEvent *Call) const {
+                     ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
+                     const CallEvent *Call) const {
     if (isCallbackEnabled(State, "RegionChanges"))
       llvm::errs() << "RegionChanges\n";
     return State;

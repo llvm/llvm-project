@@ -251,6 +251,11 @@ Error TypeNameComputer::visitKnownRecord(CVType &CVR,
   return Error::success();
 }
 
+Error TypeNameComputer::visitKnownRecord(CVType &CVR, AliasRecord &Alias) {
+  Name = Alias.Name;
+  return Error::success();
+}
+
 std::string llvm::codeview::computeTypeName(TypeCollection &Types,
                                             TypeIndex Index) {
   TypeNameComputer Computer(Types);
@@ -278,8 +283,9 @@ static int getSymbolNameOffset(CVSymbol Sym) {
   // See SectionSym
   case SymbolKind::S_SECTION:
     return 16;
-  // See CoffGroupSym
+  // See CoffGroupSym, RegRelativeIndirSym
   case SymbolKind::S_COFFGROUP:
+  case SymbolKind::S_REGREL32_INDIR:
     return 14;
   // See PublicSym32, FileStaticSym, RegRelativeSym, DataSym, ThreadLocalDataSym
   case SymbolKind::S_PUB32:

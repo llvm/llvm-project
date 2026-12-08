@@ -33,12 +33,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/Transforms/Scalar/GVNSink.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -61,11 +62,11 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
-#include "llvm/Transforms/Scalar/GVN.h"
 #include "llvm/Transforms/Scalar/GVNExpression.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LockstepReverseIterator.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -102,7 +103,6 @@ struct SinkingInstructionCandidate {
   unsigned NumBlocks;
   unsigned NumInstructions;
   unsigned NumPHIs;
-  unsigned NumMemoryInsts;
   int Cost = -1;
   SmallVector<BasicBlock *, 4> Blocks;
 
@@ -255,16 +255,6 @@ static raw_ostream &operator<<(raw_ostream &OS,
 #endif
 
 template <> struct llvm::DenseMapInfo<ModelledPHI> {
-  static inline ModelledPHI &getEmptyKey() {
-    static ModelledPHI Dummy = ModelledPHI::createDummy(0);
-    return Dummy;
-  }
-
-  static inline ModelledPHI &getTombstoneKey() {
-    static ModelledPHI Dummy = ModelledPHI::createDummy(1);
-    return Dummy;
-  }
-
   static unsigned getHashValue(const ModelledPHI &V) { return V.hash(); }
 
   static bool isEqual(const ModelledPHI &LHS, const ModelledPHI &RHS) {
@@ -272,7 +262,7 @@ template <> struct llvm::DenseMapInfo<ModelledPHI> {
   }
 };
 
-using ModelledPHISet = DenseSet<ModelledPHI>;
+using ModelledPHISet = SetVector<ModelledPHI>;
 
 namespace {
 
@@ -305,8 +295,8 @@ public:
     if (ShuffleVectorInst *SVI = dyn_cast<ShuffleVectorInst>(I))
       ShuffleMask = SVI->getShuffleMask().copy(A);
 
-    for (auto &U : I->uses())
-      op_push_back(U.getUser());
+    for (Instruction *U : I->users())
+      op_push_back(U);
     llvm::sort(operands());
   }
 
@@ -556,8 +546,7 @@ private:
   /// std::nullopt otherwise.
   std::optional<SinkingInstructionCandidate>
   analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
-                               unsigned &InstNum, unsigned &MemoryInstNum,
-                               ModelledPHISet &NeededPHIs,
+                               unsigned &InstNum, ModelledPHISet &NeededPHIs,
                                SmallPtrSetImpl<Value *> &PHIContents);
 
   /// Create a ModelledPHI for each PHI in BB, adding to PHIs.
@@ -599,7 +588,6 @@ private:
 std::optional<SinkingInstructionCandidate>
 GVNSink::analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
                                       unsigned &InstNum,
-                                      unsigned &MemoryInstNum,
                                       ModelledPHISet &NeededPHIs,
                                       SmallPtrSetImpl<Value *> &PHIContents) {
   auto Insts = *LRI;
@@ -616,7 +604,10 @@ GVNSink::analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
       return std::nullopt;
     VNums[N]++;
   }
-  unsigned VNumToSink = llvm::max_element(VNums, llvm::less_second())->first;
+  unsigned VNumToSink =
+      llvm::max_element(VNums, [](const auto &L, const auto &R) {
+        return L.second < R.second;
+      })->first;
 
   if (VNums[VNumToSink] == 1)
     // Can't sink anything!
@@ -655,7 +646,7 @@ GVNSink::analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
   ModelledPHI NewPHI(NewInsts, ActivePreds, RPOTOrder);
 
   // Does sinking this instruction render previous PHIs redundant?
-  if (NeededPHIs.erase(NewPHI))
+  if (NeededPHIs.remove(NewPHI))
     RecomputePHIContents = true;
 
   if (RecomputePHIContents) {
@@ -703,17 +694,12 @@ GVNSink::analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
         PHI.areAnyIncomingValuesConstant())
       return std::nullopt;
 
-    NeededPHIs.reserve(NeededPHIs.size());
     NeededPHIs.insert(PHI);
     PHIContents.insert_range(PHI.getValues());
   }
 
-  if (isMemoryInst(NewInsts[0]))
-    ++MemoryInstNum;
-
   SinkingInstructionCandidate Cand;
   Cand.NumInstructions = ++InstNum;
-  Cand.NumMemoryInsts = MemoryInstNum;
   Cand.NumBlocks = ActivePreds.size();
   Cand.NumPHIs = NeededPHIs.size();
   append_range(Cand.Blocks, ActivePreds);
@@ -730,7 +716,7 @@ unsigned GVNSink::sinkBB(BasicBlock *BBEnd) {
     if (!RPOTOrder.count(B))
       return 0;
     auto *T = B->getTerminator();
-    if (isa<BranchInst>(T) || isa<SwitchInst>(T))
+    if (isa<UncondBrInst, CondBrInst, SwitchInst>(T))
       Preds.push_back(B);
     else
       return 0;
@@ -751,15 +737,15 @@ unsigned GVNSink::sinkBB(BasicBlock *BBEnd) {
 
   LockstepReverseIterator<false> LRI(Preds);
   SmallVector<SinkingInstructionCandidate, 4> Candidates;
-  unsigned InstNum = 0, MemoryInstNum = 0;
+  unsigned InstNum = 0;
   ModelledPHISet NeededPHIs;
   SmallPtrSet<Value *, 4> PHIContents;
   analyzeInitialPHIs(BBEnd, NeededPHIs, PHIContents);
   unsigned NumOrigPHIs = NeededPHIs.size();
 
   while (LRI.isValid()) {
-    auto Cand = analyzeInstructionForSinking(LRI, InstNum, MemoryInstNum,
-                                             NeededPHIs, PHIContents);
+    auto Cand =
+        analyzeInstructionForSinking(LRI, InstNum, NeededPHIs, PHIContents);
     if (!Cand)
       break;
     Cand->calculateCost(NumOrigPHIs, Preds.size());

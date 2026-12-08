@@ -1543,9 +1543,8 @@ define <2 x i32> @negate_select_of_negation_poison(<2 x i1> %c, <2 x i32> %x) {
 define i4 @negate_freeze(i4 %x, i4 %y, i4 %z) {
 ; CHECK-LABEL: define i4 @negate_freeze(
 ; CHECK-SAME: i4 [[X:%.*]], i4 [[Y:%.*]], i4 [[Z:%.*]]) {
-; CHECK-NEXT:    [[X_FR:%.*]] = freeze i4 [[X]]
-; CHECK-NEXT:    [[Y_FR:%.*]] = freeze i4 [[Y]]
-; CHECK-NEXT:    [[T1_NEG:%.*]] = sub i4 [[Y_FR]], [[X_FR]]
+; CHECK-NEXT:    [[T0_NEG:%.*]] = sub i4 [[Y]], [[X]]
+; CHECK-NEXT:    [[T1_NEG:%.*]] = freeze i4 [[T0_NEG]]
 ; CHECK-NEXT:    [[T2:%.*]] = add i4 [[T1_NEG]], [[Z]]
 ; CHECK-NEXT:    ret i4 [[T2]]
 ;
@@ -1557,9 +1556,8 @@ define i4 @negate_freeze(i4 %x, i4 %y, i4 %z) {
 define i4 @negate_freeze_extrause(i4 %x, i4 %y, i4 %z) {
 ; CHECK-LABEL: define i4 @negate_freeze_extrause(
 ; CHECK-SAME: i4 [[X:%.*]], i4 [[Y:%.*]], i4 [[Z:%.*]]) {
-; CHECK-NEXT:    [[X_FR:%.*]] = freeze i4 [[X]]
-; CHECK-NEXT:    [[Y_FR:%.*]] = freeze i4 [[Y]]
-; CHECK-NEXT:    [[T1:%.*]] = sub i4 [[X_FR]], [[Y_FR]]
+; CHECK-NEXT:    [[T0:%.*]] = sub i4 [[X]], [[Y]]
+; CHECK-NEXT:    [[T1:%.*]] = freeze i4 [[T0]]
 ; CHECK-NEXT:    call void @use4(i4 [[T1]])
 ; CHECK-NEXT:    [[T2:%.*]] = sub i4 [[Z]], [[T1]]
 ; CHECK-NEXT:    ret i4 [[T2]]
@@ -1620,6 +1618,26 @@ define <1 x i64> @PR56601(<1 x i64> %x, <1 x i64> %y) {
 }
 
 !0 = !{!"branch_weights", i32 40, i32 1}
+
+; %v is negated with nsw for the shl and without it for the add, so the two
+; negations must not share a cache entry.
+define i8 @negate_nsw_and_non_nsw_users(i1 %c, i8 %a, i8 %z) {
+; CHECK-LABEL: define i8 @negate_nsw_and_non_nsw_users(
+; CHECK-SAME: i1 [[C:%.*]], i8 [[A:%.*]], i8 [[Z:%.*]]) {
+; CHECK-NEXT:    [[V_NEG:%.*]] = shl i8 [[A]], 1
+; CHECK-NEXT:    [[P_NEG:%.*]] = add i8 [[V_NEG]], 4
+; CHECK-NEXT:    [[TMP1:%.*]] = add i8 [[Z]], -2
+; CHECK-NEXT:    [[Q_NEG:%.*]] = sub i8 [[A]], [[TMP1]]
+; CHECK-NEXT:    [[R_NEG:%.*]] = select i1 [[C]], i8 [[P_NEG]], i8 [[Q_NEG]]
+; CHECK-NEXT:    ret i8 [[R_NEG]]
+;
+  %v = sub nsw i8 -2, %a
+  %p = shl nsw i8 %v, 1
+  %q = add i8 %v, %z
+  %r = select i1 %c, i8 %p, i8 %q
+  %n = sub nsw i8 0, %r
+  ret i8 %n
+}
 ;.
 ; CHECK: [[PROF0]] = !{!"branch_weights", i32 40, i32 1}
 ;.
