@@ -3774,7 +3774,7 @@ define hidden void @any_extend_to_perm_wide_src(ptr addrspace(1) %in0, ptr addrs
 ; GFX10-NEXT:    v_lshrrev_b64 v[1:2], 16, v[12:13]
 ; GFX10-NEXT:    v_lshrrev_b64 v[2:3], 8, v[10:11]
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_or_b32_e32 v3, s4, v8
+; GFX10-NEXT:    v_or_b32_sdwa v3, v8, s4 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX10-NEXT:    v_or_b32_sdwa v6, v9, s4 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX10-NEXT:    v_perm_b32 v0, v1, v0, 0xc0c0004
 ; GFX10-NEXT:    v_perm_b32 v2, s4, v2, 0xc0c0004
@@ -3800,7 +3800,7 @@ define hidden void @any_extend_to_perm_wide_src(ptr addrspace(1) %in0, ptr addrs
 ; GFX9-NEXT:    v_lshrrev_b64 v[1:2], 24, v[10:11]
 ; GFX9-NEXT:    v_lshrrev_b64 v[2:3], 16, v[8:9]
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    v_or_b32_sdwa v3, v12, s5 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX9-NEXT:    v_or_b32_sdwa v3, v12, s5 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX9-NEXT:    v_or_b32_sdwa v6, v13, s5 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; GFX9-NEXT:    v_perm_b32 v1, v2, v1, s4
 ; GFX9-NEXT:    v_perm_b32 v0, s4, v0, v14

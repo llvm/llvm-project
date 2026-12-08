@@ -145,6 +145,7 @@ define void @conjunction_ccmp(ptr %x_ptr, ptr %y_ptr, ptr %z_ptr) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldrh w8, [x1]
 ; CHECK-NEXT:    ldr w9, [x0]
+; CHECK-NEXT:    and w8, w8, #0xffff
 ; CHECK-NEXT:    cmp w8, #10
 ; CHECK-NEXT:    ccmp w9, #0, #0, ne
 ; CHECK-NEXT:    ccmp w8, #14, #4, ne

@@ -8431,14 +8431,9 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
 
   // fold (and (load x), 255) -> (zextload x, i8)
   // fold (and (extload x, i16), 255) -> (zextload x, i8)
-  // fold (and (freeze (load x)), 255) -> (freeze (zextload x, i8))
-  // fold (and (freeze (extload x, i16)), 255) -> (freeze (zextload x, i8))
-  if (N1C && !VT.isVector()) {
-    SDValue Inner = peekThroughFreeze(N0);
-    if (Inner.getOpcode() == ISD::LOAD)
-      if (SDValue Res = reduceLoadWidth(N))
-        return Res;
-  }
+  if (N1C && N0.getOpcode() == ISD::LOAD && !VT.isVector())
+    if (SDValue Res = reduceLoadWidth(N))
+      return Res;
 
   if (LegalTypes) {
     // Attempt to propagate the AND back up to the leaves which, if they're
@@ -17634,10 +17629,11 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
     }
   }
 
-  // Look through a freeze if present between the operation and the load.
-  // The freeze will be preserved on the narrowed result.
+  // Look through a one-use freeze only for a non-extending load. A frozen
+  // extending load can have any high bits when the narrow value is poison.
   SDValue FreezeNode;
-  if (N0.getOpcode() == ISD::FREEZE) {
+  if (N0.getOpcode() == ISD::FREEZE && N0.hasOneUse() &&
+      ExtType == ISD::NON_EXTLOAD) {
     FreezeNode = N0;
     N0 = N0.getOperand(0);
   }
@@ -17651,15 +17647,6 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
   // able to reduce the width provided we never widen again. (see D66309)
   if (!LN0->isSimple() ||
       !isLegalNarrowLdSt(LN0, ExtType, ExtVT, ShAmt))
-    return SDValue();
-
-  // Bail early when looking through a multi-use freeze, since other users of
-  // the freeze can depend on the full load value. But its still safe to change
-  // the extension type from anyext to zext.
-  if (FreezeNode && !FreezeNode.hasOneUse() &&
-      (LN0->getMemoryVT().bitsGT(ExtVT) || ExtType != ISD::ZEXTLOAD ||
-       (LN0->getExtensionType() != ISD::EXTLOAD &&
-        LN0->getExtensionType() != ISD::ZEXTLOAD)))
     return SDValue();
 
   auto AdjustBigEndianShift = [&](unsigned ShAmt) {
@@ -17724,22 +17711,10 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
   WorklistRemover DeadNodes(*this);
   DAG.ReplaceAllUsesOfValueWith(N0.getValue(1), Load.getValue(1));
 
-  // Replace old load value for multi-use freeze so all users benefit.
-  if (FreezeNode && !FreezeNode.hasOneUse())
-    DAG.ReplaceAllUsesOfValueWith(N0.getValue(0), Load.getValue(0));
-
-  // If we looked through a freeze, rewrap the narrowed result and add an
-  // Assert node so downstream analyses can see the range.
+  // If we looked through a freeze, rewrap the narrowed result.
   SDValue Result = Load;
-  if (FreezeNode) {
+  if (FreezeNode)
     Result = DAG.getNode(ISD::FREEZE, DL, VT, Result);
-    if (ExtType == ISD::ZEXTLOAD)
-      Result =
-          DAG.getNode(ISD::AssertZext, DL, VT, Result, DAG.getValueType(ExtVT));
-    else if (ExtType == ISD::SEXTLOAD)
-      Result =
-          DAG.getNode(ISD::AssertSext, DL, VT, Result, DAG.getValueType(ExtVT));
-  }
 
   // Shift the result left, if we've swallowed a left shift.
   if (ShLeftAmt != 0) {

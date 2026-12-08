@@ -4,7 +4,8 @@
 define i32 @and_freeze_load_i32_to_i8(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i32_to_i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzbl (%rdi), %eax
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    movzbl %al, %eax
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -15,7 +16,8 @@ define i32 @and_freeze_load_i32_to_i8(ptr %p) {
 define i64 @and_freeze_load_i64_to_i8(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i64_to_i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzbl (%rdi), %eax
+; CHECK-NEXT:    movq (%rdi), %rax
+; CHECK-NEXT:    movzbl %al, %eax
 ; CHECK-NEXT:    retq
   %load = load i64, ptr %p, align 8
   %freeze = freeze i64 %load
@@ -26,7 +28,8 @@ define i64 @and_freeze_load_i64_to_i8(ptr %p) {
 define i64 @and_freeze_load_i64_to_i16(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i64_to_i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzwl (%rdi), %eax
+; CHECK-NEXT:    movq (%rdi), %rax
+; CHECK-NEXT:    movzwl %ax, %eax
 ; CHECK-NEXT:    retq
   %load = load i64, ptr %p, align 8
   %freeze = freeze i64 %load
@@ -37,7 +40,8 @@ define i64 @and_freeze_load_i64_to_i16(ptr %p) {
 define i64 @and_freeze_load_i64_to_i32(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i64_to_i32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    movq (%rdi), %rax
+; CHECK-NEXT:    movl %eax, %eax
 ; CHECK-NEXT:    retq
   %load = load i64, ptr %p, align 8
   %freeze = freeze i64 %load
@@ -81,7 +85,8 @@ define i16 @trunc_freeze_load_i64_to_i16(ptr %p) {
 define i32 @sext_inreg_freeze_load_i8(ptr %p) {
 ; CHECK-LABEL: sext_inreg_freeze_load_i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movsbl (%rdi), %eax
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    movsbl %al, %eax
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -185,7 +190,8 @@ define i64 @and_multiuse_freeze_i64_narrowing(ptr %p, ptr %q) {
 define i32 @and_freeze_load_i32_to_i16(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i32_to_i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzwl (%rdi), %eax
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    movzwl %ax, %eax
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -218,7 +224,8 @@ define i16 @trunc_freeze_load_i32_to_i16(ptr %p) {
 define i32 @sext_inreg_freeze_load_i16(ptr %p) {
 ; CHECK-LABEL: sext_inreg_freeze_load_i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movswl (%rdi), %eax
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    cwtl
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -230,8 +237,8 @@ define i32 @sext_inreg_freeze_load_i16(ptr %p) {
 define i32 @and_freeze_load_shifted_mask(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_shifted_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzbl 1(%rdi), %eax
-; CHECK-NEXT:    shll $8, %eax
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    andl $65280, %eax # imm = 0xFF00
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -242,7 +249,8 @@ define i32 @and_freeze_load_shifted_mask(ptr %p) {
 define i32 @and_freeze_load_unaligned(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_unaligned:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzbl (%rdi), %eax
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    movzbl %al, %eax
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 1
   %freeze = freeze i32 %load
@@ -390,8 +398,9 @@ define i1 @issue196590() {
 define i64 @and_freeze_load_forwarded_trunc_nuw(ptr %p, i64 %y) nounwind {
 ; CHECK-LABEL: and_freeze_load_forwarded_trunc_nuw:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movq %rsi, %rax
-; CHECK-NEXT:    movl %eax, (%rdi)
+; CHECK-NEXT:    movl %esi, (%rdi)
+; CHECK-NEXT:    movq (%rdi), %rax
+; CHECK-NEXT:    movl %eax, %eax
 ; CHECK-NEXT:    retq
   %trunc = trunc nuw i64 %y to i32
   store i32 %trunc, ptr %p, align 8
@@ -404,8 +413,9 @@ define i64 @and_freeze_load_forwarded_trunc_nuw(ptr %p, i64 %y) nounwind {
 define i64 @sext_inreg_freeze_load_forwarded_trunc_nsw(ptr %p, i64 %y) nounwind {
 ; CHECK-LABEL: sext_inreg_freeze_load_forwarded_trunc_nsw:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movq %rsi, %rax
-; CHECK-NEXT:    movl %eax, (%rdi)
+; CHECK-NEXT:    movl %esi, (%rdi)
+; CHECK-NEXT:    movq (%rdi), %rax
+; CHECK-NEXT:    cltq
 ; CHECK-NEXT:    retq
   %trunc = trunc nsw i64 %y to i32
   store i32 %trunc, ptr %p, align 8
