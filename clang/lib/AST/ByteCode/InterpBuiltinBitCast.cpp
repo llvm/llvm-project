@@ -351,6 +351,15 @@ static bool checkBitcastType(InterpState &S, CodePtr OpPC, QualType T,
   return true;
 }
 
+static size_t getSwapByteCount(PrimType T, Bits FullBitWidth,
+                               Bits PackedElemBits) {
+  if (T == PT_IntAP || T == PT_IntAPS) {
+    Bits IntBits = PackedElemBits.nonZero() ? PackedElemBits : FullBitWidth;
+    return llvm::divideCeil(IntBits.getQuantity(), 8);
+  }
+  return FullBitWidth.roundToBytes();
+}
+
 bool clang::interp::readPointerToBuffer(const Context &Ctx,
                                         const Pointer &FromPtr,
                                         BitcastBuffer &Buffer,
@@ -412,16 +421,9 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
             Val.bitcastToMemory(Buff.get());
           });
 
-          if (llvm::sys::IsBigEndianHost) {
-            size_t SwapBytes = (T == PT_IntAP || T == PT_IntAPS)
-                                   ? llvm::divideCeil((PackedElemBits.nonZero()
-                                                           ? PackedElemBits
-                                                           : FullBitWidth)
-                                                          .getQuantity(),
-                                                      8)
-                                   : FullBitWidth.roundToBytes();
-            swapBytes(Buff.get(), SwapBytes);
-          }
+          if (llvm::sys::IsBigEndianHost)
+            swapBytes(Buff.get(),
+                      getSwapByteCount(T, FullBitWidth, PackedElemBits));
           Buffer.markInitialized(BitOffset, BitWidth);
         }
 
@@ -549,12 +551,9 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
                               : FullBitWidth.getQuantity();
         auto Memory = Buffer.copyBits(BitOffset, BitWidth, FullBitWidth,
                                       TargetEndianness);
-        if (llvm::sys::IsBigEndianHost) {
-          size_t SwapBytes = (T == PT_IntAP || T == PT_IntAPS)
-                                 ? llvm::divideCeil(APBits, 8)
-                                 : FullBitWidth.roundToBytes();
-          swapBytes(Memory.get(), SwapBytes);
-        }
+        if (llvm::sys::IsBigEndianHost)
+          swapBytes(Memory.get(),
+                    getSwapByteCount(T, FullBitWidth, PackedElemBits));
         if (T == PT_IntAPS) {
           P.deref<IntegralAP<true>>() = S.allocAP<IntegralAP<true>>(APBits);
           IntegralAP<true>::bitcastFromMemory(Memory.get(), APBits,
