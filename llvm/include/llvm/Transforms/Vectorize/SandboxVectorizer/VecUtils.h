@@ -18,7 +18,6 @@
 #include "llvm/SandboxIR/Type.h"
 #include "llvm/SandboxIR/Utils.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <iterator>
 
 namespace llvm {
@@ -569,19 +568,6 @@ public:
       return Utils::getExpectedType(I);
     });
     return getVecAlignment(AlignRange, TypeRange);
-  }
-
-  /// Propagates metadata from the values in \p VL to the vector instruction
-  /// \p I, as done by the vectorizers.
-  template <typename ValueRangeT>
-  static void propagateMetadataForVectorization(Instruction *I,
-                                                const ValueRangeT &VL) {
-    auto *LLVM_I = cast<llvm::Instruction>(I->Val);
-    SmallVector<llvm::Value *> LLVM_VL;
-    LLVM_VL.reserve(VL.size());
-    for (Value *V : VL)
-      LLVM_VL.push_back(V->Val);
-    llvm::propagateMetadataForVectorization(LLVM_I, LLVM_VL);
   }
 
 #ifndef NDEBUG
