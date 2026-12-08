@@ -21,6 +21,11 @@ TEST(LlvmLibcAtomicTest, LoadStore) {
 
   aint = 1234; // Equivalent of store
   ASSERT_EQ(aint.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED), 1234);
+
+  const LIBC_NAMESPACE::cpp::Atomic<int> &const_aint = aint;
+  ASSERT_EQ(const_aint.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED), 1234);
+  int converted = const_aint;
+  ASSERT_EQ(converted, 1234);
 }
 
 TEST(LlvmLibcAtomicTest, CompareExchangeStrong) {
@@ -64,4 +69,25 @@ TEST(LlvmLibcAtomicTest, AtomicRefTest) {
     return aint.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
   };
   ASSERT_EQ(fn(&val), 1234);
+
+  // Test compare_exchange_weak (single-order and two-order overloads).
+  int expected = 1234;
+  while (!aint.compare_exchange_weak(
+      expected, 5678, LIBC_NAMESPACE::cpp::MemoryOrder::ACQ_REL)) {
+    ASSERT_EQ(expected, 1234);
+  }
+  ASSERT_EQ(aint.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED), 5678);
+
+  expected = 0;
+  ASSERT_FALSE(aint.compare_exchange_weak(
+      expected, 9999, LIBC_NAMESPACE::cpp::MemoryOrder::ACQ_REL,
+      LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED));
+  ASSERT_EQ(expected, 5678);
+
+  while (!aint.compare_exchange_weak(
+      expected, 9999, LIBC_NAMESPACE::cpp::MemoryOrder::RELEASE,
+      LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED)) {
+    ASSERT_EQ(expected, 5678);
+  }
+  ASSERT_EQ(aint.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED), 9999);
 }

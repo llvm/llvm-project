@@ -768,7 +768,8 @@ public:
     }
 
     // If there _is_ no new location, all we had to do was erase.
-    if (NewLocs.empty()) {
+    // Entry values can't be clobbered, so they aren't tracked either.
+    if (NewLocs.empty() || Properties.DIExpr->isEntryValue()) {
       if (It != ActiveVLocs.end())
         ActiveVLocs.erase(It);
       return;

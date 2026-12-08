@@ -19,12 +19,13 @@ def Lib : LibcallLibrary<"lib", (add _ZGVsMxv_acos, _ZGVnN2vv_pow, _ZGVsMxvv_pow
 def TheSystemLibrary : SystemRuntimeLibrary<AlwaysAvailable, ["lib"]>;
 
 // CHECK:      enum Libcall : unsigned short {
-// CHECK-NEXT:   ACOS_MASKED_NXV2F64 = 0,
-// CHECK-NEXT:   ACOS_NXV2F64 = 1,
-// CHECK-NEXT:   ACOS_V2F64 = 2,
-// CHECK-NEXT:   POW_MASKED_NXV2F64 = 3,
-// CHECK-NEXT:   POW_NXV2F64 = 4,
-// CHECK-NEXT:   POW_V2F64 = 5,
+// CHECK-NEXT:   UNKNOWN_LIBCALL = 0,
+// CHECK-NEXT:   ACOS_MASKED_NXV2F64 = 1,
+// CHECK-NEXT:   ACOS_NXV2F64 = 2,
+// CHECK-NEXT:   ACOS_V2F64 = 3,
+// CHECK-NEXT:   POW_MASKED_NXV2F64 = 4,
+// CHECK-NEXT:   POW_NXV2F64 = 5,
+// CHECK-NEXT:   POW_V2F64 = 6,
 
 // CHECK:      const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumLibcallImpls] = {
 // CHECK-NEXT:   RTLIB::UNKNOWN_LIBCALL, // RTLIB::Unsupported
@@ -41,12 +42,11 @@ def TheSystemLibrary : SystemRuntimeLibrary<AlwaysAvailable, ["lib"]>;
 // CHECK-NEXT: };
 
 // CHECK:      const uint16_t RTLIB::RuntimeLibcallsInfo::SignatureOffset[] = {
-// CHECK-NEXT:   3, // ACOS_MASKED_NXV2F64
-// CHECK-NEXT:   3, // ACOS_NXV2F64
-// CHECK-NEXT:   3, // ACOS_V2F64
-// CHECK-NEXT:   4, // POW_MASKED_NXV2F64
-// CHECK-NEXT:   0, // POW_NXV2F64
-// CHECK-NEXT:   9, // POW_V2F64
+// CHECK-NEXT:   3, // RTLIB::Unsupported
+// CHECK-NEXT:   0, // RTLIB::impl_Sleef_powdx_u10rvvm2
+// CHECK-NEXT:   9, // RTLIB::impl__ZGVnN2vv_pow
+// CHECK-NEXT:   3, // RTLIB::impl__ZGVsMxv_acos
+// CHECK-NEXT:   4, // RTLIB::impl__ZGVsMxvv_pow
 // CHECK-NEXT: };
 
 // CHECK:      #ifdef GET_RUNTIME_LIBCALL_MASKED_VECTOR_LIBCALL_MAPPING

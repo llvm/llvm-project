@@ -66,6 +66,8 @@ public:
 
   bool hasCnMipsP() const { return STI.hasFeature(Mips::FeatureCnMipsP); }
 
+  bool isR5900() const { return STI.hasFeature(Mips::FeatureR5900); }
+
   bool hasCOP3() const {
     // Only present in MIPS-I and MIPS-II
     return !hasMips32() && !hasMips3();
@@ -219,10 +221,11 @@ static DecodeStatus DecodeMSACtrlRegisterClass(MCInst &Inst, unsigned RegNo,
 static DecodeStatus DecodeCOP0RegisterClass(MCInst &Inst, unsigned RegNo,
                                             uint64_t Address,
                                             const MCDisassembler *Decoder) {
-  if (RegNo > 31)
+  if (MIPS_MC::getCOP0RegNum(RegNo) >= 32 || MIPS_MC::getCOP0Sel(RegNo) >= 8)
     return MCDisassembler::Fail;
 
-  MCRegister Reg = getReg(Decoder, Mips::COP0RegClassID, RegNo);
+  MCRegister Reg =
+      MIPS_MC::getCOP0Register(*Decoder->getContext().getRegisterInfo(), RegNo);
   Inst.addOperand(MCOperand::createReg(Reg));
   return MCDisassembler::Success;
 }
@@ -903,33 +906,6 @@ DecodeGPRMM16MovePRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Address,
   return MCDisassembler::Success;
 }
 
-// Tablegen emits references to these unimplemented functions due to usage of
-// RegClassByHwMode - it does not detect that the RegClassByHwMode decoders are
-// unused, which in turn use these register class decoders.
-static DecodeStatus DecodeGP32RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
-static DecodeStatus DecodeGP64RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
-static DecodeStatus DecodeSP32RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
-static DecodeStatus DecodeSP64RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
 static DecodeStatus DecodeGPR32RegisterClass(MCInst &Inst, unsigned RegNo,
                                              uint64_t Address,
                                              const MCDisassembler *Decoder) {
@@ -938,6 +914,83 @@ static DecodeStatus DecodeGPR32RegisterClass(MCInst &Inst, unsigned RegNo,
   MCRegister Reg = getReg(Decoder, Mips::GPR32RegClassID, RegNo);
   Inst.addOperand(MCOperand::createReg(Reg));
   return MCDisassembler::Success;
+}
+
+static DecodeStatus DecodeGPRNMRARegisterClass(MCInst &Inst, unsigned RegNo,
+                                               uint64_t Address,
+                                               const MCDisassembler *Decoder) {
+  if (RegNo != 1)
+    return MCDisassembler::Fail;
+  Inst.addOperand(MCOperand::createReg(Mips::RA));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus DecodeGPRNM3RegisterClass(MCInst &Inst, unsigned RegNo,
+                                              uint64_t Address,
+                                              const MCDisassembler *Decoder) {
+  if (RegNo > 7)
+    return MCDisassembler::Fail;
+  RegNo |= ((RegNo & 0x4) ^ 0x4) << 2;
+  return DecodeGPR32RegisterClass(Inst, RegNo, Address, Decoder);
+}
+
+static DecodeStatus DecodeGPRNM3ZRegisterClass(MCInst &Inst, unsigned RegNo,
+                                               uint64_t Address,
+                                               const MCDisassembler *Decoder) {
+  if (RegNo > 7)
+    return MCDisassembler::Fail;
+  if (RegNo != 0)
+    RegNo |= ((RegNo & 0x4) ^ 0x4) << 2;
+  return DecodeGPR32RegisterClass(Inst, RegNo, Address, Decoder);
+}
+
+static DecodeStatus DecodeGPRNM4RegisterClass(MCInst &Inst, unsigned RegNo,
+                                              uint64_t Address,
+                                              const MCDisassembler *Decoder) {
+  RegNo &= ~0x8;
+  RegNo += (RegNo < 4 ? 8 : 0);
+  return DecodeGPR32RegisterClass(Inst, RegNo, Address, Decoder);
+}
+
+static DecodeStatus DecodeGPRNM4ZRegisterClass(MCInst &Inst, unsigned RegNo,
+                                               uint64_t Address,
+                                               const MCDisassembler *Decoder) {
+  RegNo &= ~0x8;
+  if (RegNo == 3)
+    RegNo = 0;
+  else
+    RegNo += (RegNo < 3 ? 8 : 0);
+  return DecodeGPR32RegisterClass(Inst, RegNo, Address, Decoder);
+}
+
+static DecodeStatus
+DecodeGPR32NONZERORegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Address,
+                                const MCDisassembler *Decoder) {
+  if (RegNo == 0)
+    return MCDisassembler::Fail;
+  return DecodeGPR32RegisterClass(Inst, RegNo, Address, Decoder);
+}
+
+static DecodeStatus DecodeGPRNM2R1RegisterClass(MCInst &Inst, unsigned RegNo,
+                                                uint64_t Address,
+                                                const MCDisassembler *Decoder) {
+  if (RegNo > 3)
+    return MCDisassembler::Fail;
+  RegNo += 4;
+  MCRegister Reg1 = getReg(Decoder, Mips::GPR32RegClassID, RegNo);
+  MCRegister Reg2 = getReg(Decoder, Mips::GPR32RegClassID, RegNo + 1);
+  Inst.addOperand(MCOperand::createReg(Reg1));
+  Inst.addOperand(MCOperand::createReg(Reg2));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus DecodeGPRNM1R1RegisterClass(MCInst &Inst, unsigned RegNo,
+                                                uint64_t Address,
+                                                const MCDisassembler *Decoder) {
+  if (RegNo != 0 && RegNo != 1)
+    return MCDisassembler::Fail;
+  RegNo += 4;
+  return DecodeGPR32RegisterClass(Inst, RegNo, Address, Decoder);
 }
 
 static DecodeStatus DecodePtrRegisterClass(MCInst &Inst, unsigned RegNo,
@@ -1605,6 +1658,14 @@ DecodeStatus MipsDisassembler::getInstruction(MCInst &Instr, uint64_t &Size,
     LLVM_DEBUG(dbgs() << "Trying CnMipsP table (32-bit opcodes):\n");
     Result = decodeInstruction(DecoderTableCnMipsP32, Instr, Insn, Address,
                                this, STI);
+    if (Result != MCDisassembler::Fail)
+      return Result;
+  }
+
+  if (isR5900()) {
+    LLVM_DEBUG(dbgs() << "Trying R5900 table (32-bit opcodes):\n");
+    Result =
+        decodeInstruction(DecoderTableR590032, Instr, Insn, Address, this, STI);
     if (Result != MCDisassembler::Fail)
       return Result;
   }

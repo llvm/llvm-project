@@ -101,7 +101,6 @@ int load_field(S* s) {
 // CIR:   [[TMP3:%.*]] = cir.get_bitfield align(4) (#bfi_c, [[TMP2]] : !cir.ptr<!u64i>) -> !s32i
 
 // LLVM: define dso_local i32 @load_field
-// LLVM:   [[TMP1:%.*]] = alloca i32, align 4
 // LLVM:   [[TMP0:%.*]] = alloca ptr, align 8
 // LLVM:   [[TMP2:%.*]] = load ptr, ptr [[TMP0]], align 8
 // LLVM:   [[TMP3:%.*]] = getelementptr inbounds nuw %struct.S, ptr [[TMP2]], i32 0, i32 0
@@ -244,13 +243,13 @@ void get_volatile(V* v) {
 // LLVM:   [[TMP5:%.*]] = or i64 [[TMP4]], 12884901888
 // LLVM:   store volatile i64 [[TMP5]], ptr [[TMP2]], align 4
 
-// OCGC: define dso_local void @get_volatile
-// OCGC:   [[TMP0:%.*]] = alloca ptr, align 8
-// OCGC:   [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// OCGC:   [[TMP2:%.*]] = load volatile i64, ptr [[TMP1]], align 4
-// OCGC:   [[TMP3:%.*]] = and i64 [[TMP2]], -1095216660481
-// OCGC:   [[TMP4:%.*]] = or i64 [[TMP3]], 12884901888
-// OCGC:   store volatile i64 [[TMP4]], ptr [[TMP1]], align 4
+// OGCG: define dso_local void @get_volatile
+// OGCG:   [[TMP0:%.*]] = alloca ptr, align 8
+// OGCG:   [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
+// OGCG:   [[TMP2:%.*]] = load volatile i64, ptr [[TMP1]], align 4
+// OGCG:   [[TMP3:%.*]] = and i64 [[TMP2]], -1095216660481
+// OGCG:   [[TMP4:%.*]] = or i64 [[TMP3]], 12884901888
+// OGCG:   store volatile i64 [[TMP4]], ptr [[TMP1]], align 4
 
 void set_volatile(V* v) {
   v->b = 3;
@@ -374,3 +373,33 @@ void binOp(S* s) {
 // OGCG:   [[TMP12:%.*]] = shl i64 [[TMP8]], 62
 // OGCG:   [[TMP13:%.*]] = ashr i64 [[TMP12]], 62
 // OGCG:   [[TMP14:%.*]] = trunc i64 [[TMP13]] to i32
+
+int binOpValue(S* s) {
+  return s->d |= 42;
+}
+
+// CIR: cir.func {{.*@binOpValue}}
+// CIR:   [[RETVAL:%.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i>
+// CIR:   [[OR:%.*]] = cir.or {{.*}} : !s32i
+// CIR:   [[NEW:%.*]] = cir.set_bitfield align(4) (#bfi_d, {{.*}} : !cir.ptr<!u64i>, [[OR]] : !s32i) -> !s32i
+// CIR:   cir.store [[NEW]], [[RETVAL]] : !s32i, !cir.ptr<!s32i>
+
+// LLVM: define {{.*@binOpValue}}
+// LLVM:   [[OR:%.*]] = or i32 {{.*}}, 42
+// LLVM:   [[EXT:%.*]] = zext i32 [[OR]] to i64
+// LLVM:   [[BITS:%.*]] = and i64 [[EXT]], 3
+// LLVM:   store i64 {{.*}}, ptr {{.*}}, align 4
+// LLVM:   [[SHL:%.*]] = shl i64 [[BITS]], 62
+// LLVM:   [[ASHR:%.*]] = ashr i64 [[SHL]], 62
+// LLVM:   [[NEW:%.*]] = trunc i64 [[ASHR]] to i32
+// LLVM:   ret i32 [[NEW]]
+
+// OGCG: define {{.*@binOpValue}}
+// OGCG:   [[OR:%.*]] = or i32 {{.*}}, 42
+// OGCG:   [[EXT:%.*]] = zext i32 [[OR]] to i64
+// OGCG:   [[BITS:%.*]] = and i64 [[EXT]], 3
+// OGCG:   store i64 {{.*}}, ptr {{.*}}, align 4
+// OGCG:   [[SHL:%.*]] = shl i64 [[BITS]], 62
+// OGCG:   [[ASHR:%.*]] = ashr i64 [[SHL]], 62
+// OGCG:   [[NEW:%.*]] = trunc i64 [[ASHR]] to i32
+// OGCG:   ret i32 [[NEW]]

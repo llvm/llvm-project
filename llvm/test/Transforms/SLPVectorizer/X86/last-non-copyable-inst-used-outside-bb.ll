@@ -29,7 +29,7 @@ define void @test() {
 ; CHECK-NEXT:    br label %[[BB16]]
 ; CHECK:       [[BB15]]:
 ; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i32> <i32 poison, i32 poison, i32 0, i32 0>, [[TMP2]]
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> [[TMP5]], <4 x i32> <i32 poison, i32 poison, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> [[TMP3]], <4 x i32> <i32 poison, i32 poison, i32 6, i32 3>
 ; CHECK-NEXT:    br label %[[BB16]]
 ; CHECK:       [[BB16]]:
 ; CHECK-NEXT:    [[PHI20:%.*]] = phi double [ 0.000000e+00, %[[BB15]] ], [ 0.000000e+00, %[[BB14]] ], [ 0.000000e+00, %[[BB9]] ]

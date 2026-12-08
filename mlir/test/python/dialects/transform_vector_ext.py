@@ -43,8 +43,8 @@ def non_configurable_patterns():
     vector.ApplyTransferPermutationPatternsOp()
     # CHECK: transform.apply_patterns.vector.lower_broadcast
     vector.ApplyLowerBroadcastPatternsOp()
-    # CHECK: transform.apply_patterns.vector.lower_masks
-    vector.ApplyLowerMasksPatternsOp()
+    # CHECK: transform.apply_patterns.vector.lower_create_mask
+    vector.ApplyLowerCreateMaskPatternsOp()
     # CHECK: transform.apply_patterns.vector.lower_masked_transfers
     vector.ApplyLowerMaskedTransfersPatternsOp()
     # CHECK: transform.apply_patterns.vector.materialize_masks
@@ -148,6 +148,9 @@ def enum_configurable_patterns():
         avx2_lowering_strategy=True,
     )
 
+    # CHECK: transform.apply_patterns.vector.lower_transpose_to_interleave
+    vector.ApplyLowerTransposeToInterleavePatternsOp()
+
     # CHECK: transform.apply_patterns.vector.split_transfer_full_partial
     vector.ApplySplitTransferFullPartialPatternsOp()
     # CHECK: transform.apply_patterns.vector.split_transfer_full_partial
@@ -163,7 +166,7 @@ def enum_configurable_patterns():
     # CHECK: transform.apply_patterns.vector.split_transfer_full_partial
     # This is the default mode, not printed.
     vector.ApplySplitTransferFullPartialPatternsOp(
-        split_transfer_strategy=vector.VectorTransferSplit.LinalgCopy
+        split_transfer_strategy=vector.VectorTransferSplit.MemRefCopy
     )
     # CHECK: transform.apply_patterns.vector.split_transfer_full_partial
     # CHECK-SAME: split_transfer_strategy = "force-in-bounds"
