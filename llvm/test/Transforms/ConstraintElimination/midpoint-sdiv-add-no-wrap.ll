@@ -7,12 +7,10 @@ define i8 @midpoint_noundef_folds(i8 %hi, i8 noundef %lo) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO]]
 ; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 2
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[LO]], i8 [[Q]])
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[LO]], [[Q]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 [[TMP0]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 -1
 ;
@@ -37,12 +35,10 @@ define i8 @midpoint_commuted_noundef_folds(i8 %hi, i8 noundef %lo) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO]]
 ; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 2
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[Q]], i8 [[LO]])
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[Q]], [[LO]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 [[TMP0]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 -1
 ;
@@ -67,12 +63,10 @@ define i8 @midpoint_divisor_3_noundef_folds(i8 %hi, i8 noundef %lo) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO]]
 ; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 3
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[LO]], i8 [[Q]])
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[LO]], [[Q]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 [[TMP0]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 -1
 ;
@@ -98,12 +92,10 @@ define i8 @midpoint_multiuse_sub_noundef_folds(i8 %hi, i8 noundef %lo, ptr %p) {
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO]]
 ; CHECK-NEXT:    store i8 [[D]], ptr [[P]], align 1
 ; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 2
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[LO]], i8 [[Q]])
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[LO]], [[Q]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 [[TMP0]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 -1
 ;
@@ -127,14 +119,13 @@ define i8 @midpoint_plain_arg_freezes_and_folds(i8 %hi, i8 %lo) {
 ; CHECK-LABEL: define i8 @midpoint_plain_arg_freezes_and_folds(
 ; CHECK-SAME: i8 [[HI:%.*]], i8 [[LO:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO]]
+; CHECK-NEXT:    [[LO_FR:%.*]] = freeze i8 [[LO]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO_FR]]
 ; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 2
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[LO]], i8 [[Q]])
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[LO_FR]], [[Q]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 [[TMP0]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 -1
 ;
@@ -158,14 +149,13 @@ define i8 @midpoint_undef_derived_freezes_and_folds(i8 %hi) {
 ; CHECK-SAME: i8 [[HI:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[LO:%.*]] = select i1 undef, i8 0, i8 100
-; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO]]
+; CHECK-NEXT:    [[LO_FR:%.*]] = freeze i8 [[LO]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO_FR]]
 ; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 2
-; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[LO]], i8 [[Q]])
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[LO_FR]], [[Q]]
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[WO]], 0
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 [[TMP0]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 -1
 ;
@@ -266,6 +256,68 @@ entry:
   store i8 %d, ptr %p
   %q = sdiv i8 %d, 2
   %wo = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %lo, i8 %q)
+  %ov = extractvalue { i8, i1 } %wo, 1
+  br i1 %ov, label %trap, label %ok
+
+ok:
+  %r = extractvalue { i8, i1 } %wo, 0
+  ret i8 %r
+
+trap:
+  ret i8 -1
+}
+
+@g1 = global i8 0
+@g2 = global i8 0
+
+; A constant expression also spells the midpoint, but it has no operands to
+; freeze, so the fold must not touch it.
+define i1 @midpoint_const_expr_no_fold() {
+; CHECK-LABEL: define i1 @midpoint_const_expr_no_fold(
+; CHECK-SAME: ) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 sub nsw (i8 ptrtoint (ptr @g1 to i8), i8 ptrtoint (ptr @g2 to i8)), 2
+; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 ptrtoint (ptr @g2 to i8), i8 [[Q]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
+; CHECK-NEXT:    br i1 [[OV]], label %trap, label %ok
+; CHECK:       ok:
+; CHECK-NEXT:    ret i1 true
+; CHECK:       trap:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %q = sdiv i8 sub nsw (i8 ptrtoint (ptr @g1 to i8), i8 ptrtoint (ptr @g2 to i8)), 2
+  %wo = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 ptrtoint (ptr @g2 to i8), i8 %q)
+  %ov = extractvalue { i8, i1 } %wo, 1
+  br i1 %ov, label %trap, label %ok
+
+ok:
+  ret i1 true
+
+trap:
+  ret i1 false
+}
+
+; An undef base reads differently in the add and in the subtraction, so a
+; constant one is frozen like any other.
+define i8 @midpoint_const_undef_base_freezes_and_folds(i8 %hi) {
+; CHECK-LABEL: define i8 @midpoint_const_undef_base_freezes_and_folds(
+; CHECK-SAME: i8 [[HI:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[LO_FR:%.*]] = freeze i8 undef
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[HI]], [[LO_FR]]
+; CHECK-NEXT:    [[Q:%.*]] = sdiv i8 [[D]], 2
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[LO_FR]], [[Q]]
+; CHECK-NEXT:    br i1 false, label %trap, label %ok
+; CHECK:       ok:
+; CHECK-NEXT:    ret i8 [[TMP0]]
+; CHECK:       trap:
+; CHECK-NEXT:    ret i8 -1
+;
+entry:
+  %d = sub nsw i8 %hi, undef
+  %q = sdiv i8 %d, 2
+  %wo = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 undef, i8 %q)
   %ov = extractvalue { i8, i1 } %wo, 1
   br i1 %ov, label %trap, label %ok
 

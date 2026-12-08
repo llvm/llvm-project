@@ -631,6 +631,40 @@ static bool doesHoldInRange(ConstraintInfo &Info, Value *Op,
   return true;
 }
 
+/// Given \p Op0 and \p Op1, match `Base + sdiv(sub nsw Hi, Base, C)` with
+/// constant `C >= 1`.
+///
+/// \returns the `sub nsw` instruction and the index of `Base`, or
+/// `{nullptr, 0}` if the pattern does not match.
+static std::pair<BinaryOperator *, unsigned> matchMidpointAdd(Value *Op0,
+                                                              Value *Op1) {
+  auto MatchOrdered = [](Value *Base, Value *Step) -> BinaryOperator * {
+    Value *Diff = nullptr;
+    const APInt *Divisor = nullptr;
+    if (!match(Step, m_SDiv(m_Value(Diff), m_APInt(Divisor))) ||
+        !Divisor->isStrictlyPositive())
+      return nullptr;
+    // The subtraction must be an instruction to rewrite below: a `sub nsw`
+    // constant expression also matches, but has no operands to set.
+    auto *Sub = dyn_cast<BinaryOperator>(Diff);
+    if (Sub && match(Sub, m_NSWSub(m_Value(), m_Specific(Base))))
+      return Sub;
+    return nullptr;
+  };
+  if (auto *Sub = MatchOrdered(Op0, Op1))
+    return {Sub, 0};
+  if (auto *Sub = MatchOrdered(Op1, Op0))
+    return {Sub, 1};
+  return {nullptr, 0};
+}
+
+/// \returns true if \p Op0 + \p Op1 is `Base + sdiv(sub nsw Hi, Base, C)` with
+/// constant `C >= 1` and a \p Base that is not undef.
+static bool isMidpointAdd(Value *Op0, Value *Op1) {
+  auto [Sub, BaseIdx] = matchMidpointAdd(Op0, Op1);
+  return Sub && isGuaranteedNotToBeUndef(BaseIdx == 0 ? Op0 : Op1);
+}
+
 /// Returns true if \p Opcode applied to \p Op0 and \p Op1 with \p NoWrapFlags
 /// is known to not wrap in signed or unsigned, depending on \p Signed.
 static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
@@ -678,6 +712,8 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
       if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false))
         if (*Op0Sign != *Op1Sign)
           return true;
+
+    return isMidpointAdd(Op0, Op1);
   }
 
   return false;
@@ -2712,10 +2748,41 @@ static bool replaceOverflowUses(WithOverflowInst *II,
   return Changed;
 }
 
-static bool
-tryToSimplifyOverflowMath(WithOverflowInst *II, ConstraintInfo &Info,
-                          SmallVectorImpl<Instruction *> &ToRemove) {
-  if (!isKnownNoWrap(II, Info, II->isSigned()))
+/// Given \p II, a signed add of the form `Base + sdiv(sub nsw Hi, Base, C)`
+/// with constant `C >= 1` whose `sub nsw` has no other user, replaces \p Base
+/// in the add and in the `sub nsw` by one freeze of it.
+///
+/// \returns true if \p II was changed. It is not if no user of \p II extracts a
+/// result.
+static bool freezeMidpointBase(WithOverflowInst *II, ScalarEvolution *SE) {
+  if (!II->isSigned() || II->getBinaryOp() != Instruction::Add ||
+      !any_of(II->users(), IsaPred<ExtractValueInst>))
+    return false;
+  auto [Sub, BaseIdx] = matchMidpointAdd(II->getLHS(), II->getRHS());
+  if (!Sub || !Sub->hasOneUse())
+    return false;
+  // The add and the subtraction must read the same value of the base. A
+  // defined constant reads the same everywhere, so it needs no freeze;
+  // undef and poison do not.
+  Value *Base = II->getOperand(BaseIdx);
+  if (isa<Constant>(Base) && !isa<UndefValue>(Base) && !isa<PoisonValue>(Base))
+    return false;
+  Value *FrozenBase =
+      IRBuilder<>(Sub).CreateFreeze(Base, Base->getName() + ".fr");
+  Sub->setOperand(1, FrozenBase);
+  II->setOperand(BaseIdx, FrozenBase);
+  // The pass preserves ScalarEvolution, and rewriting the operand leaves its
+  // cache stale.
+  if (SE)
+    SE->forgetValue(Sub);
+  return true;
+}
+
+static bool tryToSimplifyOverflowMath(WithOverflowInst *II,
+                                      ConstraintInfo &Info,
+                                      SmallVectorImpl<Instruction *> &ToRemove,
+                                      ScalarEvolution *SE) {
+  if (!isKnownNoWrap(II, Info, II->isSigned()) && !freezeMidpointBase(II, SE))
     return false;
   return replaceOverflowUses(II, ToRemove);
 }
@@ -2821,7 +2888,7 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       LLVM_DEBUG(dbgs() << "Processing condition to simplify: " << *Inst
                         << "\n");
       if (auto *II = dyn_cast<WithOverflowInst>(Inst)) {
-        Changed |= tryToSimplifyOverflowMath(II, Info, ToRemove);
+        Changed |= tryToSimplifyOverflowMath(II, Info, ToRemove, SE);
       } else if (match(Inst, m_ICmpLike(Pred, m_Value(A), m_Value(B)))) {
         bool Simplified = checkAndReplaceCondition(
             Pred, A, B, Inst, Info, CB.NumIn, CB.NumOut, CB.getContextInst(),
@@ -3093,8 +3160,11 @@ PreservedAnalyses ConstraintEliminationPass::run(Function &F,
                                                  FunctionAnalysisManager &AM) {
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &LI = AM.getResult<LoopAnalysis>(F);
-  // SCEV is only used for loops, only construct it if there are some.
-  auto *SE = LI.empty() ? nullptr : &AM.getResult<ScalarEvolutionAnalysis>(F);
+  // SCEV is only used for loops, only construct it if there are some. Without
+  // loops, use a result an earlier pass cached, if any: the pass rewrites
+  // instructions it may index, and it keeps the analysis valid.
+  auto *SE = LI.empty() ? AM.getCachedResult<ScalarEvolutionAnalysis>(F)
+                        : &AM.getResult<ScalarEvolutionAnalysis>(F);
   auto &ORE = AM.getResult<OptimizationRemarkEmitterAnalysis>(F);
   auto &TLI = AM.getResult<TargetLibraryAnalysis>(F);
   if (!eliminateConstraints(F, DT, LI, SE, ORE, TLI))
