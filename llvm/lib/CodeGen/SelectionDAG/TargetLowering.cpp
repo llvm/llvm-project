@@ -3870,7 +3870,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
                                    Depth + 1))
       return true;
 
-    // If none of the src operand elements are demanded, replace it with undef.
+    // If none of the src operand elements are demanded, replace it with POISON.
     if (!DemandedSrcElts && !Src.isUndef())
       return TLO.CombineTo(Op, TLO.DAG.getNode(ISD::INSERT_SUBVECTOR, DL, VT,
                                                TLO.DAG.getPOISON(VT), Sub,
@@ -4335,7 +4335,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   // Constant fold all undef cases.
   // TODO: Handle zero cases as well.
   if (DemandedElts.isSubsetOf(KnownUndef))
-    return TLO.CombineTo(Op, TLO.DAG.getPOISON(VT));
+    return TLO.CombineTo(Op, TLO.DAG.getUNDEF(VT));
 
   return false;
 }
