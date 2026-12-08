@@ -33,9 +33,9 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 // The fast paths support integers no larger than this type.
 #if _LIBCPP_HAS_INT128
-using __charconv_max_native_int_t = __int128_t;
+using __charconv_max_native_int_t _LIBCPP_NODEBUG = __int128_t;
 #else
-using __charconv_max_native_int_t = long long;
+using __charconv_max_native_int_t _LIBCPP_NODEBUG = long long;
 #endif
 
 template <class _Tp>
