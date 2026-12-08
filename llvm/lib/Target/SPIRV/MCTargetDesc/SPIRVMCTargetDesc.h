@@ -15,7 +15,6 @@
 
 #include "llvm/MC/MCRegister.h"
 #include "llvm/Support/DataTypes.h"
-#include <cassert>
 
 namespace llvm {
 class MCAsmBackend;
@@ -50,7 +49,6 @@ MCAsmBackend *createSPIRVAsmBackend(const Target &T, const MCSubtargetInfo &STI,
 
 namespace llvm::SPIRV {
 inline unsigned getIDFromRegister(MCRegister Reg) {
-  assert(Reg.isTargetVirtual());
   return Reg.virtRegIndex();
 }
 } // namespace llvm::SPIRV
