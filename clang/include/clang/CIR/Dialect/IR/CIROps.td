@@ -5289,6 +5289,11 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     The `dtor_may_throw` unit property, when present, indicates that the
     element destructor may throw exceptions.
 
+    The `no_eh_cleanup` unit property, when present, omits the unwind cleanups
+    (destroying remaining elements and calling the delete operator on an
+    exception path) while keeping the element destructor call potentially
+    throwing and preserving normal destruction and deallocation.
+
     The `element_align` attribute gives the element type's alignment in bytes,
     as the C++ ABI uses it to size the array cookie. It must be the same value
     the corresponding `new[]` used. It is required when the operation has an
@@ -5301,6 +5306,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
+    UnitProp:$no_eh_cleanup,
     OptionalAttr<CIR_AlignmentAttr>:$element_align
   );
 
@@ -5319,6 +5325,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     (`delete_params` `` $delete_params^)?
     (`element_dtor` `(` $element_dtor^ `)`)?
     (`dtor_may_throw` $dtor_may_throw^)?
+    (`no_eh_cleanup` $no_eh_cleanup^)?
     (`element_align` `(` $element_align^ `)`)?
     attr-dict
   }];

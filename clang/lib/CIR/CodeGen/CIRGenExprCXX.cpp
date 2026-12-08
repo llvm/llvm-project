@@ -1608,9 +1608,12 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
       elementAlign = builder.getI64IntegerAttr(
           cgm.getCXXABI().getArrayCookieElementAlign(deleteTy).getQuantity());
 
+    bool noEHCleanup = hasThrowingDtor && !shouldEmitEHCleanup();
+
     cir::DeleteArrayOp::create(builder, ptr.getPointer().getLoc(),
                                ptr.getPointer(), deleteFn, deleteParams,
-                               elementDtor, hasThrowingDtor, elementAlign);
+                               elementDtor, hasThrowingDtor, noEHCleanup,
+                               elementAlign);
   } else {
     emitObjectDelete(*this, e, ptr, deleteTy);
   }
