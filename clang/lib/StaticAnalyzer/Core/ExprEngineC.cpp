@@ -922,11 +922,11 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   case UO_Not: {
     assert (!U->isGLValue());
     const Expr *Ex = U->getSubExpr()->IgnoreParens();
-    ProgramStateRef state = Pred->getState();
+    ProgramStateRef State = Pred->getState();
     const StackFrame *SF = Pred->getStackFrame();
 
     // Get the value of the subexpression.
-    SVal V = state->getSVal(Ex, SF);
+    SVal V = State->getSVal(Ex, SF);
 
     if (V.isUnknownOrUndef()) {
       EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
@@ -938,13 +938,13 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
         llvm_unreachable("Invalid Opcode.");
       case UO_Not:
         // FIXME: Do we need to handle promotions?
-        state = state->BindExpr(
+        State = State->BindExpr(
             U, SF, svalBuilder.evalComplement(V.castAs<NonLoc>()));
         break;
       case UO_Minus:
         // FIXME: Do we need to handle promotions?
-        state =
-            state->BindExpr(U, SF, svalBuilder.evalMinus(V.castAs<NonLoc>()));
+        State =
+            State->BindExpr(U, SF, svalBuilder.evalMinus(V.castAs<NonLoc>()));
         break;
       case UO_LNot:
         // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
@@ -954,19 +954,19 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
         SVal Result;
         if (std::optional<Loc> LV = V.getAs<Loc>()) {
         Loc X = svalBuilder.makeNullWithType(Ex->getType());
-        Result = evalBinOp(state, BO_EQ, *LV, X, U->getType());
+        Result = evalBinOp(State, BO_EQ, *LV, X, U->getType());
         } else if (Ex->getType()->isFloatingType()) {
         // FIXME: handle floating point types.
         Result = UnknownVal();
         } else {
         nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
-        Result = evalBinOp(state, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
+        Result = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
         }
 
-        state = state->BindExpr(U, SF, Result);
+        State = State->BindExpr(U, SF, Result);
         break;
     }
-    EvalSet.insert(Engine.makePostStmtNode(U, state, Pred));
+    EvalSet.insert(Engine.makePostStmtNode(U, State, Pred));
     break;
   }
   }
