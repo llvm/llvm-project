@@ -6812,7 +6812,7 @@ const ConstantRange &ScalarEvolution::getRangeRef(
 
     // ValueTracking may be able to compute a tighter result for the number of
     // sign bits than for the value of those sign bits.
-    unsigned NS = ComputeNumSignBits(V, DL, &AC, nullptr, &DT);
+    unsigned NS = computeNumSignBits(V, SimplifyQuery(DL, &DT, &AC));
     if (U->getType()->isPointerTy()) {
       // NS counts the sign bits of the whole pointer; drop those above the
       // index bits.
@@ -9351,6 +9351,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
     }
   }
 
+  LoopGuards Guards = LoopGuards::collectOnDemand(L, *this);
   switch (Pred) {
   case ICmpInst::ICMP_NE: {                     // while (X != Y)
     // Convert to: while (X-Y != 0)
@@ -9398,6 +9399,27 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
       auto *OldType = dyn_cast<IntegerType>(LHS->getType());
       if (!OldType)
         break;
+      // If RHS < MAX on entry to the loop, RHS + 1 does not wrap.
+      bool IsSigned = ICmpInst::isSigned(Pred);
+      APInt Max = IsSigned ? APInt::getSignedMaxValue(OldType->getBitWidth())
+                           : APInt::getMaxValue(OldType->getBitWidth());
+      auto IsLessThanMax = [&] {
+        const SCEV *GuardedRHS = applyLoopGuards(RHS, Guards);
+        return IsSigned ? getSignedRangeMax(GuardedRHS).slt(Max)
+                        : getUnsignedRangeMax(GuardedRHS).ult(Max);
+      };
+      if (isLoopInvariant(RHS, L) && IsLessThanMax()) {
+        // The guard only holds at loop entry, so record the no-wrap fact on
+        // this use of the add instead of the shared expression.
+        SCEVUse Next = getAddExpr(
+            getOne(OldType), RHS,
+            {SCEV::FlagNone, IsSigned ? SCEV::FlagNSW : SCEV::FlagNUW});
+        ExitLimit EL = howManyLessThans(LHS, Next, L, Guards, IsSigned,
+                                        /*Invert=*/false, ControlsOnlyExit,
+                                        AllowPredicates);
+        if (EL.hasFullInfo())
+          return EL;
+      }
       // Prefer doubling the bitwidth over adding a single bit to make it more
       // likely that we use a legal type.
       auto *NewType =
@@ -9415,8 +9437,9 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
   case ICmpInst::ICMP_SLT:
   case ICmpInst::ICMP_ULT: { // while (X < Y)
     bool IsSigned = ICmpInst::isSigned(Pred);
-    ExitLimit EL = howManyLessThans(LHS, RHS, L, IsSigned, /*Invert=*/false,
-                                    ControlsOnlyExit, AllowPredicates);
+    ExitLimit EL =
+        howManyLessThans(LHS, RHS, L, Guards, IsSigned,
+                         /*Invert=*/false, ControlsOnlyExit, AllowPredicates);
     if (EL.hasAnyInfo())
       return EL;
     break;
@@ -9434,8 +9457,9 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
   case ICmpInst::ICMP_UGT: { // while (X > Y)
     // "X > Y" is analyzed as the equivalent "~X < ~Y".
     bool IsSigned = ICmpInst::isSigned(Pred);
-    ExitLimit EL = howManyLessThans(LHS, RHS, L, IsSigned, /*Invert=*/true,
-                                    ControlsOnlyExit, AllowPredicates);
+    ExitLimit EL =
+        howManyLessThans(LHS, RHS, L, Guards, IsSigned,
+                         /*Invert=*/true, ControlsOnlyExit, AllowPredicates);
     if (EL.hasAnyInfo())
       return EL;
     break;
@@ -13310,13 +13334,10 @@ ScalarEvolution::computeMaxBECountForLT(const SCEV *Start, const SCEV *Stride,
   return getUDivCeilSCEV(getConstant(Delta), getConstant(StrideForMaxBECount));
 }
 
-ScalarEvolution::ExitLimit
-ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
-                                  const Loop *L, bool IsSigned, bool Invert,
-                                  bool ControlsOnlyExit, bool AllowPredicates) {
+ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
+    const SCEV *LHS, SCEVUse RHS, const Loop *L, LoopGuards &Guards,
+    bool IsSigned, bool Invert, bool ControlsOnlyExit, bool AllowPredicates) {
   SmallVector<const SCEVPredicate *> Predicates;
-
-  LoopGuards Guards = LoopGuards::collectOnDemand(L, *this);
 
   // FIXME: Extend the non-invariant RHS analysis to greater-than comparisons.
   if (Invert && !isLoopInvariant(RHS, L))
@@ -16098,13 +16119,22 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
       continue;
     }
     VisitedBlocks.insert(Pair.second);
-    const CondBrInst *LoopEntryPredicate =
-        dyn_cast<CondBrInst>(Pair.first->getTerminator());
-    if (!LoopEntryPredicate)
-      continue;
 
-    Terms.emplace_back(LoopEntryPredicate->getCondition(),
-                       LoopEntryPredicate->getSuccessor(0) == Pair.second);
+    // Taking a switch edge implies cond != 0 if the value 0 leads to a
+    // different successor. The switch itself is queued as the term.
+    if (const auto *SI = dyn_cast<SwitchInst>(Pair.first->getTerminator())) {
+      auto *Zero =
+          ConstantInt::get(cast<IntegerType>(SI->getCondition()->getType()), 0);
+      if (SI->findCaseValue(Zero)->getCaseSuccessor() == Pair.second)
+        continue;
+      Terms.emplace_back(const_cast<SwitchInst *>(SI), false);
+    } else if (const auto *LoopEntryPredicate =
+                   dyn_cast<CondBrInst>(Pair.first->getTerminator())) {
+      Terms.emplace_back(LoopEntryPredicate->getCondition(),
+                         LoopEntryPredicate->getSuccessor(0) == Pair.second);
+    } else {
+      continue;
+    }
     NumCollectedConditions++;
 
     // If we are recursively collecting guards stop after 2
@@ -16121,6 +16151,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   SmallVector<std::tuple<CmpInst::Predicate, const SCEV *, const SCEV *>>
       GuardsToProcess;
   for (auto [Term, EnterIfTrue] : reverse(Terms)) {
+    if (auto *SI = dyn_cast<SwitchInst>(Term)) {
+      const SCEV *Cond = SE.getSCEV(SI->getCondition());
+      GuardsToProcess.emplace_back(CmpInst::ICMP_NE, Cond,
+                                   SE.getZero(Cond->getType()));
+      continue;
+    }
     SmallVector<Value *, 8> Worklist;
     SmallPtrSet<Value *, 8> Visited;
     Worklist.push_back(Term);

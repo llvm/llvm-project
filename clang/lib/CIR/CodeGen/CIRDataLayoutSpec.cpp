@@ -22,7 +22,8 @@
 #include "llvm/IR/DataLayout.h"
 
 void cir::setMLIRDataLayout(mlir::ModuleOp mod, const llvm::DataLayout &dl,
-                            unsigned bitIntMaxAlign, unsigned maxVectorAlign) {
+                            unsigned bitIntMaxAlign, unsigned maxVectorAlign,
+                            bool relativeVTables) {
   mlir::MLIRContext *mlirContext = mod.getContext();
   mlir::DataLayoutSpecInterface dlSpec =
       mlir::translateDataLayout(dl, mlirContext);
@@ -56,6 +57,14 @@ void cir::setMLIRDataLayout(mlir::ModuleOp mod, const llvm::DataLayout &dl,
     auto vectorKey = cir::VectorType::getMaxAlignKey(mlirContext);
     auto vectorSpec = cir::VectorSpecAttr::get(mlirContext, maxVectorAlign);
     entries.push_back(mlir::DataLayoutEntryAttr::get(vectorKey, vectorSpec));
+  }
+
+  // A module without this entry has the standard layout of vtables.
+  if (relativeVTables) {
+    auto entryKey = cir::VTableEntryType::get(mlirContext);
+    auto vtableKind =
+        cir::VTableKindAttr::get(mlirContext, cir::VTableKind::Relative);
+    entries.push_back(mlir::DataLayoutEntryAttr::get(entryKey, vtableKind));
   }
 
   mod->setAttr(mlir::DLTIDialect::kDataLayoutAttrName,

@@ -6,6 +6,7 @@
 // RUN: FileCheck %s --check-prefix=LAMBDA < %t/on.ll
 // RUN: FileCheck %s --check-prefix=MEMBER < %t/on.ll
 // RUN: FileCheck %s --check-prefix=PLAIN < %t/on.ll
+// RUN: FileCheck %s --check-prefix=STATIC < %t/on.ll
 // RUN: FileCheck %s --check-prefix=HDR < %t/on.ll
 // RUN: FileCheck %s --check-prefix=HDRTMPL < %t/on.ll
 // RUN: %clang_cc1 -triple arm64-apple-macosx14.0.0 -std=c++20 -emit-llvm -fno-module-local-hints -o - %t/main.cpp | FileCheck %s --check-prefix=OFF
@@ -19,6 +20,7 @@
 // RUN: FileCheck %s --check-prefix=LAMBDA < %t/pp.ll
 // RUN: FileCheck %s --check-prefix=MEMBER < %t/pp.ll
 // RUN: FileCheck %s --check-prefix=PLAIN < %t/pp.ll
+// RUN: FileCheck %s --check-prefix=STATIC < %t/pp.ll
 // RUN: FileCheck %s --check-prefix=HDR < %t/pp.ll
 // RUN: FileCheck %s --check-prefix=HDRTMPL < %t/pp.ll
 
@@ -38,6 +40,9 @@ int use(int x) {
   return main_plain(x) + main_inline(x) + main_tmpl(x) + hdr_inline(x) +
          S().m(x);
 }
+
+static inline int main_static_inline(int x) { return x * 5; }
+int use_static(int x) { return main_static_inline(x); }
 
 // Inline functions, template instantiations and lambdas defined in main.cpp.
 // These may share an attribute group, so each is checked by a separate run.
@@ -59,6 +64,12 @@ int use(int x) {
 // PLAIN: attributes #[[PLAIN]] = {
 // PLAIN-NOT: likely_module_local
 // PLAIN-SAME: }
+
+// Static inline function in main.cpp (internal linkage: hint is redundant).
+// STATIC: define internal{{.*}} i32 @_ZL18main_static_inlinei({{.*}}) #[[STATIC:[0-9]+]]
+// STATIC: attributes #[[STATIC]] = {
+// STATIC-NOT: likely_module_local
+// STATIC-SAME: }
 
 // Inline function defined in hdr.h.
 // HDR: define{{.*}} i32 @_Z10hdr_inlinei({{.*}}) #[[HDR:[0-9]+]]

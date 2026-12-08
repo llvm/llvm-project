@@ -596,18 +596,22 @@ struct AACalleeToCallSite : public BaseType {
 };
 
 /// Helper function to accumulate uses.
+///
+/// Visit the uses of each value in \p Values and add the users that should be
+/// followed transitively to \p Values.
 template <class AAType, typename StateType = typename AAType::StateType>
-static void followUsesInContext(AAType &AA, Attributor &A,
-                                MustBeExecutedContextExplorer &Explorer,
-                                const Instruction *CtxI,
-                                SetVector<const Use *> &Uses,
-                                StateType &State) {
-  for (unsigned u = 0; u < Uses.size(); ++u) {
-    const Use *U = Uses[u];
-    if (const Instruction *UserI = dyn_cast<Instruction>(U->getUser())) {
-      bool Found = Explorer.isInContextOf(UserI, CtxI);
-      if (Found && AA.followUseInMBEC(A, U, UserI, State))
-        Uses.insert_range(llvm::make_pointer_range(UserI->uses()));
+static void
+followUsesInContext(AAType &AA, Attributor &A,
+                    const MustBeExecutedContextExplorer::Context &Context,
+                    SmallSetVector<const Value *, 8> &Values,
+                    StateType &State) {
+  for (unsigned Idx = 0; Idx < Values.size(); ++Idx) {
+    for (const Use &U : Values[Idx]->uses()) {
+      if (const Instruction *UserI = dyn_cast<Instruction>(U.getUser())) {
+        bool Found = Context.contains(UserI);
+        if (Found && AA.followUseInMBEC(A, &U, UserI, State))
+          Values.insert(UserI);
+      }
     }
   }
 }
@@ -636,12 +640,13 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   if (!Explorer)
     return;
 
-  // Container for (transitive) uses of the associated value.
-  SetVector<const Use *> Uses;
-  for (const Use &U : Val.uses())
-    Uses.insert(&U);
+  // Container for the associated value and its users that are followed
+  // transitively.
+  SmallSetVector<const Value *, 8> Values;
+  Values.insert(&Val);
 
-  followUsesInContext<AAType>(AA, A, *Explorer, &CtxI, Uses, S);
+  MustBeExecutedContextExplorer::Context Context = Explorer->getContext(&CtxI);
+  followUsesInContext<AAType>(AA, A, Context, Values, S);
 
   if (S.isAtFixpoint())
     return;
@@ -685,7 +690,7 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   //    }
   // }
 
-  Explorer->checkForAllTerminatorsInContext(&CtxI, Pred);
+  Context.checkForAllTerminators(Pred);
   for (const CondBrInst *Br : BrInsts) {
     StateType ParentState;
 
@@ -696,12 +701,13 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
     for (const BasicBlock *BB : Br->successors()) {
       StateType ChildState;
 
-      size_t BeforeSize = Uses.size();
-      followUsesInContext(AA, A, *Explorer, &BB->front(), Uses, ChildState);
+      size_t BeforeSize = Values.size();
+      followUsesInContext(AA, A, Explorer->getContext(&BB->front()), Values,
+                          ChildState);
 
-      // Erase uses which only appear in the child.
-      for (auto It = Uses.begin() + BeforeSize; It != Uses.end();)
-        It = Uses.erase(It);
+      // Erase values which only appear in the child.
+      for (auto It = Values.begin() + BeforeSize; It != Values.end();)
+        It = Values.erase(It);
 
       ParentState &= ChildState;
     }
@@ -2419,7 +2425,7 @@ bool AANonNull::isImpliedByIR(Attributor &A, const IRPosition &IRP,
               return true;
             },
             IRP.getAssociatedFunction(), nullptr, {Instruction::Ret},
-            UsedAssumedInformation, false, /*CheckPotentiallyDead=*/true))
+            UsedAssumedInformation, false, /*IncludeAssumedDead=*/true))
       return false;
   }
 
@@ -6654,7 +6660,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
     bool Success = A.checkForAllCallLikeInstructions(
         AllocationIdentifierCB, *this, UsedAssumedInformation,
         /* CheckBBLivenessOnly */ false,
-        /* CheckPotentiallyDead */ true);
+        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Did not expect the call base visit callback to fail!");
 

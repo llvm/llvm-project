@@ -5103,6 +5103,29 @@ void use() {
   }];
 }
 
+def StructuralTypeDocs : Documentation {
+  let Category = DocCatDecl;
+  let Heading = "structural_type";
+  let Content = [{
+A class with this attribute is exempt from the requirement that the base
+classes and non-static data members of a structural type ([temp.param]) are
+public. All other requirements on structural types still apply. It is meant
+for the standard library types that C++26 designates as structural
+(`P3861R1 <https://wg21.link/p3861r1>`_).
+
+.. code-block:: c++
+
+  struct [[clang::structural_type]] S {
+    constexpr S(int n) : n(n) {}
+  private:
+    int n;
+  };
+
+  template<S> struct X {};
+  X<S{1}> x;
+  }];
+}
+
 def TrivialABIDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{
