@@ -3035,3 +3035,55 @@ define <vscale x 8 x double> @vuitofp_nxv8i64_nxv8f64(<vscale x 8 x i64> %va) {
   %evec = uitofp <vscale x 8 x i64> %va to <vscale x 8 x double>
   ret <vscale x 8 x double> %evec
 }
+
+; The shift leaves at most 53 significant bits, so the conversion can be done
+; exactly through f64.
+define <vscale x 2 x bfloat> @vsitofp_nxv2i64_ashr_nxv2bf16(<vscale x 2 x i64> %va) {
+; ZVFBFMIN-LABEL: vsitofp_nxv2i64_ashr_nxv2bf16:
+; ZVFBFMIN:       # %bb.0:
+; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFMIN-NEXT:    vsra.vi v8, v8, 11
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFMIN-NEXT:    vfncvt.f.x.w v10, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
+; ZVFBFMIN-NEXT:    ret
+;
+; ZVFBFA-LABEL: vsitofp_nxv2i64_ashr_nxv2bf16:
+; ZVFBFA:       # %bb.0:
+; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFA-NEXT:    vsra.vi v8, v8, 11
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.x.w v10, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
+; ZVFBFA-NEXT:    ret
+  %vb = ashr <vscale x 2 x i64> %va, splat (i64 11)
+  %evec = sitofp <vscale x 2 x i64> %vb to <vscale x 2 x bfloat>
+  ret <vscale x 2 x bfloat> %evec
+}
+
+define <vscale x 2 x bfloat> @vuitofp_nxv2i64_lshr_nxv2bf16(<vscale x 2 x i64> %va) {
+; ZVFBFMIN-LABEL: vuitofp_nxv2i64_lshr_nxv2bf16:
+; ZVFBFMIN:       # %bb.0:
+; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFMIN-NEXT:    vsrl.vi v8, v8, 11
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFMIN-NEXT:    vfncvt.f.xu.w v10, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
+; ZVFBFMIN-NEXT:    ret
+;
+; ZVFBFA-LABEL: vuitofp_nxv2i64_lshr_nxv2bf16:
+; ZVFBFA:       # %bb.0:
+; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFA-NEXT:    vsrl.vi v8, v8, 11
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.xu.w v10, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
+; ZVFBFA-NEXT:    ret
+  %vb = lshr <vscale x 2 x i64> %va, splat (i64 11)
+  %evec = uitofp <vscale x 2 x i64> %vb to <vscale x 2 x bfloat>
+  ret <vscale x 2 x bfloat> %evec
+}
