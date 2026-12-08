@@ -268,9 +268,7 @@ add_header_library(
   HDRS
     sinhf.h
   DEPENDS
-    libc.src.__support.CPP.simd
     .sinhfcoshf_utils
-    libc.src.__support.math.sinhf
 )
 
 add_header_library(
