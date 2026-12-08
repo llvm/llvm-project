@@ -16119,13 +16119,22 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
       continue;
     }
     VisitedBlocks.insert(Pair.second);
-    const CondBrInst *LoopEntryPredicate =
-        dyn_cast<CondBrInst>(Pair.first->getTerminator());
-    if (!LoopEntryPredicate)
-      continue;
 
-    Terms.emplace_back(LoopEntryPredicate->getCondition(),
-                       LoopEntryPredicate->getSuccessor(0) == Pair.second);
+    // Taking a switch edge implies cond != 0 if the value 0 leads to a
+    // different successor. The switch itself is queued as the term.
+    if (const auto *SI = dyn_cast<SwitchInst>(Pair.first->getTerminator())) {
+      auto *Zero =
+          ConstantInt::get(cast<IntegerType>(SI->getCondition()->getType()), 0);
+      if (SI->findCaseValue(Zero)->getCaseSuccessor() == Pair.second)
+        continue;
+      Terms.emplace_back(const_cast<SwitchInst *>(SI), false);
+    } else if (const auto *LoopEntryPredicate =
+                   dyn_cast<CondBrInst>(Pair.first->getTerminator())) {
+      Terms.emplace_back(LoopEntryPredicate->getCondition(),
+                         LoopEntryPredicate->getSuccessor(0) == Pair.second);
+    } else {
+      continue;
+    }
     NumCollectedConditions++;
 
     // If we are recursively collecting guards stop after 2
@@ -16142,6 +16151,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   SmallVector<std::tuple<CmpInst::Predicate, const SCEV *, const SCEV *>>
       GuardsToProcess;
   for (auto [Term, EnterIfTrue] : reverse(Terms)) {
+    if (auto *SI = dyn_cast<SwitchInst>(Term)) {
+      const SCEV *Cond = SE.getSCEV(SI->getCondition());
+      GuardsToProcess.emplace_back(CmpInst::ICMP_NE, Cond,
+                                   SE.getZero(Cond->getType()));
+      continue;
+    }
     SmallVector<Value *, 8> Worklist;
     SmallPtrSet<Value *, 8> Visited;
     Worklist.push_back(Term);
