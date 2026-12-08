@@ -15624,45 +15624,6 @@ static bool isEXTMaskWithSplat(ArrayRef<int> M, EVT VT, unsigned SplatOperand,
   return false;
 }
 
-static bool isINSMask(ArrayRef<int> M, int NumInputElements,
-                      bool &DstIsLeft, int &Anomaly) {
-  if (M.size() != static_cast<size_t>(NumInputElements))
-    return false;
-
-  int NumLHSMatch = 0, NumRHSMatch = 0;
-  int LastLHSMismatch = -1, LastRHSMismatch = -1;
-
-  for (int i = 0; i < NumInputElements; ++i) {
-    if (M[i] == -1) {
-      ++NumLHSMatch;
-      ++NumRHSMatch;
-      continue;
-    }
-
-    if (M[i] == i)
-      ++NumLHSMatch;
-    else
-      LastLHSMismatch = i;
-
-    if (M[i] == i + NumInputElements)
-      ++NumRHSMatch;
-    else
-      LastRHSMismatch = i;
-  }
-
-  if (NumLHSMatch == NumInputElements - 1) {
-    DstIsLeft = true;
-    Anomaly = LastLHSMismatch;
-    return true;
-  } else if (NumRHSMatch == NumInputElements - 1) {
-    DstIsLeft = false;
-    Anomaly = LastRHSMismatch;
-    return true;
-  }
-
-  return false;
-}
-
 static bool isConcatMask(ArrayRef<int> Mask, EVT VT, bool SplitLHS) {
   if (VT.getSizeInBits() != 128)
     return false;

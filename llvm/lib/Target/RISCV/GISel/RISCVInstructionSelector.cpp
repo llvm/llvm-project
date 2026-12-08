@@ -156,6 +156,12 @@ private:
   selectVSplatImmHelper(MachineOperand &Root,
                         function_ref<bool(int64_t)> ValidateImm) const;
   ComplexRendererFns selectVSplatSimm5(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatUimm(MachineOperand &Root,
+                                      unsigned Bits) const;
+  template <unsigned Bits>
+  ComplexRendererFns selectVSplatUimmBits(MachineOperand &Root) const {
+    return selectVSplatUimm(Root, Bits);
+  }
   ComplexRendererFns selectVSplat(MachineOperand &Root) const;
 
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
@@ -470,6 +476,13 @@ RISCVInstructionSelector::selectVSplatImmHelper(
     return std::nullopt;
 
   return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatUimm(MachineOperand &Root,
+                                           unsigned Bits) const {
+  return selectVSplatImmHelper(
+      Root, [Bits](int64_t Imm) { return isUIntN(Bits, Imm); });
 }
 
 InstructionSelector::ComplexRendererFns

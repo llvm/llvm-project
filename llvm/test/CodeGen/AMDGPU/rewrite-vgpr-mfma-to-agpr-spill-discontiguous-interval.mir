@@ -146,7 +146,7 @@ body:             |
     %12 = COPY %50
 
   bb.13:
-    %51:vgpr_32 = V_CVT_PK_BF16_F32_e64 0, undef %12.sub6, 0, %12.sub7, 0, 0, implicit $exec
+    %51:vgpr_32 = V_CVT_PK_BF16_F32_e64 0, undef %12.sub6, 0, %12.sub7, 0, 0, implicit $mode, implicit $exec
     BUFFER_STORE_DWORDX2_OFFSET_exact undef %3, undef %1, 0, 0, 0, 0, implicit $exec :: (dereferenceable store (s64), align 1, addrspace 8)
     S_ENDPGM 0
 ...

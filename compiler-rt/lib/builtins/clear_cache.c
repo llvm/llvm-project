@@ -89,7 +89,7 @@ void __clear_cache(void *start, void *end) {
 #else
   compilerrt_abort();
 #endif
-#elif defined(__linux__) && defined(__loongarch__)
+#elif defined(__loongarch__)
   __asm__ volatile("ibar 0");
 #elif defined(__mips__)
   const uintptr_t start_int = (uintptr_t)start;

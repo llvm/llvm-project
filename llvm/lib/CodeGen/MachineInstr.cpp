@@ -2315,12 +2315,16 @@ void MachineInstr::addRegisterDefined(Register Reg,
                                       const TargetRegisterInfo *RegInfo) {
   if (Reg.isPhysical()) {
     MachineOperand *MO = findRegisterDefOperand(Reg, RegInfo, false, false);
-    if (MO)
+    if (MO) {
+      MO->setIsDead(false);
       return;
+    }
   } else {
-    for (const MachineOperand &MO : all_defs()) {
-      if (MO.getReg() == Reg && MO.getSubReg() == 0)
+    for (MachineOperand &MO : all_defs()) {
+      if (MO.getReg() == Reg && MO.getSubReg() == 0) {
+        MO.setIsDead(false);
         return;
+      }
     }
   }
   addOperand(MachineOperand::CreateReg(Reg,

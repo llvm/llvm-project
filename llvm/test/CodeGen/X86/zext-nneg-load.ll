@@ -4,7 +4,7 @@
 
 declare void @g()
 
-define i64 @or_signtest_i32_i64(ptr %p) {
+define i64 @or_signtest_i32_i64(ptr %p) nounwind {
 ; X64-LABEL: or_signtest_i32_i64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movq (%rdi), %rax
@@ -14,11 +14,9 @@ define i64 @or_signtest_i32_i64(ptr %p) {
 ; X64-NEXT:    jns .LBB0_1
 ; X64-NEXT:  # %bb.2: # %bad
 ; X64-NEXT:    pushq %rax
-; X64-NEXT:    .cfi_def_cfa_offset 16
 ; X64-NEXT:    callq g@PLT
 ; X64-NEXT:    movq $-1, %rax
 ; X64-NEXT:    popq %rcx
-; X64-NEXT:    .cfi_def_cfa_offset 8
 ; X64-NEXT:    retq
 ; X64-NEXT:  .LBB0_1: # %ok
 ; X64-NEXT:    addq %rcx, %rax
@@ -27,10 +25,7 @@ define i64 @or_signtest_i32_i64(ptr %p) {
 ; X86-LABEL: or_signtest_i32_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    subl $8, %esp
-; X86-NEXT:    .cfi_def_cfa_offset 16
-; X86-NEXT:    .cfi_offset %esi, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl 4(%ecx), %edx
 ; X86-NEXT:    movl 8(%ecx), %eax
@@ -47,9 +42,7 @@ define i64 @or_signtest_i32_i64(ptr %p) {
 ; X86-NEXT:    adcl $0, %edx
 ; X86-NEXT:  .LBB0_2: # %ok
 ; X86-NEXT:    addl $8, %esp
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
   %a = load i64, ptr %p, align 8
   %q = getelementptr inbounds nuw i8, ptr %p, i64 8
@@ -69,7 +62,7 @@ bad:
   ret i64 -1
 }
 
-define void @load_i16_store_shl(ptr %p, ptr %q, ptr %r) {
+define void @load_i16_store_shl(ptr %p, ptr %q, ptr %r) nounwind {
 ; X64-LABEL: load_i16_store_shl:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movswl (%rdi), %eax
@@ -111,7 +104,7 @@ e:
   ret void
 }
 
-define i32 @select_shl_i16(ptr %p) {
+define i32 @select_shl_i16(ptr %p) nounwind {
 ; X64-LABEL: select_shl_i16:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movswl (%rdi), %eax
@@ -141,7 +134,7 @@ define i32 @select_shl_i16(ptr %p) {
   ret i32 %r
 }
 
-define i64 @select_add_i32(ptr %p) {
+define i64 @select_add_i32(ptr %p) nounwind {
 ; X64-LABEL: select_add_i32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movslq (%rdi), %rax
@@ -154,14 +147,8 @@ define i64 @select_add_i32(ptr %p) {
 ; X86-LABEL: select_add_i32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
-; X86-NEXT:    .cfi_offset %esi, -16
-; X86-NEXT:    .cfi_offset %edi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl (%eax), %ecx
 ; X86-NEXT:    movl %ecx, %esi
@@ -183,11 +170,8 @@ define i64 @select_add_i32(ptr %p) {
 ; X86-NEXT:    movl $5, %eax
 ; X86-NEXT:  .LBB3_4:
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
   %v = load i32, ptr %p, align 4
   %c = icmp sgt i32 %v, 7
@@ -197,7 +181,7 @@ define i64 @select_add_i32(ptr %p) {
   ret i64 %r
 }
 
-define i64 @select_add_i16_i64(ptr %p, i64 %b) {
+define i64 @select_add_i16_i64(ptr %p, i64 %b) nounwind {
 ; X64-LABEL: select_add_i16_i64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movswq (%rdi), %rax
@@ -210,14 +194,8 @@ define i64 @select_add_i16_i64(ptr %p, i64 %b) {
 ; X86-LABEL: select_add_i16_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
-; X86-NEXT:    .cfi_offset %esi, -16
-; X86-NEXT:    .cfi_offset %edi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movswl (%eax), %ecx
 ; X86-NEXT:    movl %ecx, %esi
@@ -239,11 +217,8 @@ define i64 @select_add_i16_i64(ptr %p, i64 %b) {
 ; X86-NEXT:    movl $11, %eax
 ; X86-NEXT:  .LBB4_4:
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
   %v = load i16, ptr %p, align 2
   %c = icmp sgt i16 %v, 1000
@@ -253,7 +228,7 @@ define i64 @select_add_i16_i64(ptr %p, i64 %b) {
   ret i64 %s
 }
 
-define <4 x i32> @select_v4i8(ptr %p) {
+define <4 x i32> @select_v4i8(ptr %p) nounwind {
 ; X64-LABEL: select_v4i8:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
@@ -272,11 +247,7 @@ define <4 x i32> @select_v4i8(ptr %p) {
 ; X86-LABEL: select_v4i8:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
-; X86-NEXT:    .cfi_offset %esi, -12
-; X86-NEXT:    .cfi_offset %edi, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
 ; X86-NEXT:    movsbl 1(%edi), %edx
 ; X86-NEXT:    movsbl (%edi), %ecx
@@ -308,9 +279,7 @@ define <4 x i32> @select_v4i8(ptr %p) {
 ; X86-NEXT:    movl %edx, 4(%eax)
 ; X86-NEXT:    movl %ecx, (%eax)
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl $4
   %v = load <4 x i8>, ptr %p, align 4
   %c = icmp sgt <4 x i8> %v, splat (i8 5)

@@ -814,7 +814,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     const DataLayout &DL = CtxI->getDataLayout();
     auto Fits = [&](const Value *V) {
       if (IsSignedDiv)
-        return computeNumSignBits(V, DL, /*AC=*/nullptr, CtxI) + Mantissa >
+        return computeNumSignBits(V, SimplifyQuery(DL, CtxI)) + Mantissa >
                EltBits;
       return computeKnownBits(V, DL, /*AC=*/nullptr, CtxI)
                  .countMaxActiveBits() <= Mantissa;

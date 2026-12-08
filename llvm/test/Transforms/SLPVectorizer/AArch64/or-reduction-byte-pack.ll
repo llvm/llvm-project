@@ -113,38 +113,14 @@ define i64 @nonuniform_shift(ptr %p) {
 ; BE-LABEL: define i64 @nonuniform_shift(
 ; BE-SAME: ptr [[P:%.*]]) {
 ; BE-NEXT:  [[ENTRY:.*:]]
-; BE-NEXT:    [[TMP0:%.*]] = load i16, ptr [[P]], align 2
-; BE-NEXT:    [[TMP1:%.*]] = lshr i16 [[TMP0]], 4
-; BE-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
-; BE-NEXT:    [[TMP2:%.*]] = load i16, ptr [[ARRAYIDX_1]], align 2
-; BE-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
-; BE-NEXT:    [[TMP3:%.*]] = load i16, ptr [[ARRAYIDX_2]], align 2
-; BE-NEXT:    [[TMP4:%.*]] = lshr i16 [[TMP3]], 6
-; BE-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 6
-; BE-NEXT:    [[TMP5:%.*]] = load i16, ptr [[ARRAYIDX_3]], align 2
-; BE-NEXT:    [[TMP6:%.*]] = lshr i16 [[TMP5]], 4
-; BE-NEXT:    [[ARRAYIDX_4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
-; BE-NEXT:    [[TMP7:%.*]] = load <4 x i16>, ptr [[ARRAYIDX_4]], align 2
-; BE-NEXT:    [[TMP14:%.*]] = lshr <4 x i16> [[TMP7]], splat (i16 4)
-; BE-NEXT:    [[TMP15:%.*]] = and <4 x i16> [[TMP14]], splat (i16 255)
-; BE-NEXT:    [[TMP16:%.*]] = zext nneg <4 x i16> [[TMP15]] to <4 x i64>
-; BE-NEXT:    [[TMP18:%.*]] = shl nuw <4 x i64> [[TMP16]], <i64 32, i64 40, i64 48, i64 56>
-; BE-NEXT:    [[TMP12:%.*]] = and i16 [[TMP6]], 255
-; BE-NEXT:    [[RETVAL_SROA_4_0_INSERT_EXT:%.*]] = zext nneg i16 [[TMP12]] to i64
-; BE-NEXT:    [[RETVAL_SROA_4_0_INSERT_SHIFT:%.*]] = shl nuw nsw i64 [[RETVAL_SROA_4_0_INSERT_EXT]], 24
-; BE-NEXT:    [[TMP13:%.*]] = and i16 [[TMP4]], 255
-; BE-NEXT:    [[RETVAL_SROA_3_0_INSERT_EXT:%.*]] = zext nneg i16 [[TMP13]] to i64
-; BE-NEXT:    [[TMP11:%.*]] = shl nuw nsw i64 [[RETVAL_SROA_3_0_INSERT_EXT]], 16
-; BE-NEXT:    [[TMP8:%.*]] = shl i16 [[TMP2]], 4
-; BE-NEXT:    [[TMP9:%.*]] = and i16 [[TMP1]], 255
-; BE-NEXT:    [[RETVAL_SROA_0_0_INSERT_EXT:%.*]] = zext nneg i16 [[TMP9]] to i64
-; BE-NEXT:    [[TMP10:%.*]] = and i16 [[TMP8]], -256
-; BE-NEXT:    [[RETVAL_SROA_2_0_INSERT_SHIFT_MASKED:%.*]] = zext i16 [[TMP10]] to i64
-; BE-NEXT:    [[TMP17:%.*]] = call i64 @llvm.vector.reduce.or.v4i64(<4 x i64> [[TMP18]])
-; BE-NEXT:    [[OP_RDX3:%.*]] = or i64 [[TMP17]], [[RETVAL_SROA_4_0_INSERT_SHIFT]]
-; BE-NEXT:    [[OP_RDX:%.*]] = or i64 [[TMP11]], [[RETVAL_SROA_2_0_INSERT_SHIFT_MASKED]]
-; BE-NEXT:    [[OP_RDX2:%.*]] = or i64 [[OP_RDX3]], [[OP_RDX]]
-; BE-NEXT:    [[OP_RDX1:%.*]] = or i64 [[OP_RDX2]], [[RETVAL_SROA_0_0_INSERT_EXT]]
+; BE-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[P]], align 2
+; BE-NEXT:    [[TMP1:%.*]] = lshr <8 x i16> [[TMP0]], <i16 4, i16 4, i16 6, i16 4, i16 4, i16 4, i16 4, i16 4>
+; BE-NEXT:    [[TMP2:%.*]] = shl <8 x i16> [[TMP0]], <i16 4, i16 4, i16 6, i16 4, i16 4, i16 4, i16 4, i16 4>
+; BE-NEXT:    [[TMP3:%.*]] = shufflevector <8 x i16> [[TMP1]], <8 x i16> [[TMP2]], <8 x i32> <i32 0, i32 9, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; BE-NEXT:    [[TMP4:%.*]] = and <8 x i16> [[TMP3]], <i16 255, i16 -256, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>
+; BE-NEXT:    [[TMP5:%.*]] = zext <8 x i16> [[TMP4]] to <8 x i64>
+; BE-NEXT:    [[TMP6:%.*]] = shl nuw <8 x i64> [[TMP5]], <i64 0, i64 0, i64 16, i64 24, i64 32, i64 40, i64 48, i64 56>
+; BE-NEXT:    [[OP_RDX1:%.*]] = call i64 @llvm.vector.reduce.or.v8i64(<8 x i64> [[TMP6]])
 ; BE-NEXT:    ret i64 [[OP_RDX1]]
 ;
 entry:
@@ -510,38 +486,14 @@ define i64 @pack_shift3(ptr %p) {
 ; BE-LABEL: define i64 @pack_shift3(
 ; BE-SAME: ptr [[P:%.*]]) {
 ; BE-NEXT:  [[ENTRY:.*:]]
-; BE-NEXT:    [[TMP0:%.*]] = load i16, ptr [[P]], align 2
-; BE-NEXT:    [[TMP1:%.*]] = lshr i16 [[TMP0]], 3
-; BE-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
-; BE-NEXT:    [[TMP2:%.*]] = load i16, ptr [[ARRAYIDX_1]], align 2
-; BE-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
-; BE-NEXT:    [[TMP3:%.*]] = load i16, ptr [[ARRAYIDX_2]], align 2
-; BE-NEXT:    [[TMP4:%.*]] = lshr i16 [[TMP3]], 3
-; BE-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 6
-; BE-NEXT:    [[TMP5:%.*]] = load i16, ptr [[ARRAYIDX_3]], align 2
-; BE-NEXT:    [[TMP6:%.*]] = lshr i16 [[TMP5]], 3
-; BE-NEXT:    [[ARRAYIDX_4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
-; BE-NEXT:    [[TMP7:%.*]] = load <4 x i16>, ptr [[ARRAYIDX_4]], align 2
-; BE-NEXT:    [[TMP14:%.*]] = lshr <4 x i16> [[TMP7]], splat (i16 3)
-; BE-NEXT:    [[TMP15:%.*]] = and <4 x i16> [[TMP14]], splat (i16 255)
-; BE-NEXT:    [[TMP16:%.*]] = zext nneg <4 x i16> [[TMP15]] to <4 x i64>
-; BE-NEXT:    [[TMP18:%.*]] = shl nuw <4 x i64> [[TMP16]], <i64 32, i64 40, i64 48, i64 56>
-; BE-NEXT:    [[TMP12:%.*]] = and i16 [[TMP6]], 255
-; BE-NEXT:    [[R_SROA_6_0_INSERT_EXT:%.*]] = zext nneg i16 [[TMP12]] to i64
-; BE-NEXT:    [[R_SROA_6_0_INSERT_SHIFT:%.*]] = shl nuw nsw i64 [[R_SROA_6_0_INSERT_EXT]], 24
-; BE-NEXT:    [[TMP13:%.*]] = and i16 [[TMP4]], 255
-; BE-NEXT:    [[R_SROA_5_0_INSERT_EXT:%.*]] = zext nneg i16 [[TMP13]] to i64
-; BE-NEXT:    [[TMP11:%.*]] = shl nuw nsw i64 [[R_SROA_5_0_INSERT_EXT]], 16
-; BE-NEXT:    [[TMP8:%.*]] = shl i16 [[TMP2]], 5
-; BE-NEXT:    [[TMP9:%.*]] = and i16 [[TMP1]], 255
-; BE-NEXT:    [[R_SROA_0_0_INSERT_EXT:%.*]] = zext nneg i16 [[TMP9]] to i64
-; BE-NEXT:    [[TMP10:%.*]] = and i16 [[TMP8]], -256
-; BE-NEXT:    [[R_SROA_4_0_INSERT_SHIFT_MASKED:%.*]] = zext i16 [[TMP10]] to i64
-; BE-NEXT:    [[TMP17:%.*]] = call i64 @llvm.vector.reduce.or.v4i64(<4 x i64> [[TMP18]])
-; BE-NEXT:    [[OP_RDX3:%.*]] = or i64 [[TMP17]], [[R_SROA_6_0_INSERT_SHIFT]]
-; BE-NEXT:    [[OP_RDX:%.*]] = or i64 [[TMP11]], [[R_SROA_4_0_INSERT_SHIFT_MASKED]]
-; BE-NEXT:    [[OP_RDX2:%.*]] = or i64 [[OP_RDX3]], [[OP_RDX]]
-; BE-NEXT:    [[OP_RDX1:%.*]] = or i64 [[OP_RDX2]], [[R_SROA_0_0_INSERT_EXT]]
+; BE-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[P]], align 2
+; BE-NEXT:    [[TMP1:%.*]] = lshr <8 x i16> [[TMP0]], <i16 3, i16 5, i16 3, i16 3, i16 3, i16 3, i16 3, i16 3>
+; BE-NEXT:    [[TMP2:%.*]] = shl <8 x i16> [[TMP0]], <i16 3, i16 5, i16 3, i16 3, i16 3, i16 3, i16 3, i16 3>
+; BE-NEXT:    [[TMP3:%.*]] = shufflevector <8 x i16> [[TMP1]], <8 x i16> [[TMP2]], <8 x i32> <i32 0, i32 9, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; BE-NEXT:    [[TMP4:%.*]] = and <8 x i16> [[TMP3]], <i16 255, i16 -256, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>
+; BE-NEXT:    [[TMP5:%.*]] = zext <8 x i16> [[TMP4]] to <8 x i64>
+; BE-NEXT:    [[TMP6:%.*]] = shl nuw <8 x i64> [[TMP5]], <i64 0, i64 0, i64 16, i64 24, i64 32, i64 40, i64 48, i64 56>
+; BE-NEXT:    [[OP_RDX1:%.*]] = call i64 @llvm.vector.reduce.or.v8i64(<8 x i64> [[TMP6]])
 ; BE-NEXT:    ret i64 [[OP_RDX1]]
 ;
 entry:

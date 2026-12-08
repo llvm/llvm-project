@@ -378,6 +378,49 @@ inline bool isDUPFirstSegmentMask(ArrayRef<int> Mask, unsigned Segments,
   });
 }
 
+/// Return true if \p M is a single-lane insert from either operand into the
+/// other (INS).
+inline bool isINSMask(ArrayRef<int> M, int NumInputElements, bool &DstIsLeft,
+                      int &Anomaly) {
+  if (M.size() != static_cast<size_t>(NumInputElements))
+    return false;
+
+  int NumLHSMismatch = 0, NumRHSMismatch = 0;
+  int LastLHSMismatch = -1, LastRHSMismatch = -1;
+
+  for (auto [I, Elt] : enumerate(M)) {
+    if (Elt < 0)
+      continue;
+
+    int Idx = static_cast<int>(I);
+    if (Elt != Idx) {
+      ++NumLHSMismatch;
+      LastLHSMismatch = Idx;
+    }
+
+    if (Elt != Idx + NumInputElements) {
+      ++NumRHSMismatch;
+      LastRHSMismatch = Idx;
+    }
+
+    if (NumLHSMismatch > 1 && NumRHSMismatch > 1)
+      return false;
+  }
+
+  if (NumLHSMismatch == 1) {
+    DstIsLeft = true;
+    Anomaly = LastLHSMismatch;
+    return true;
+  }
+  if (NumRHSMismatch == 1) {
+    DstIsLeft = false;
+    Anomaly = LastRHSMismatch;
+    return true;
+  }
+
+  return false;
+}
+
 /// ShuffleEntry - Represent a shuffle entry in the decomposion of a vector
 /// shuffle. i.e. a vector shuffle LHS, RHS, Mask can be built using a list of
 /// ShuffleEntry, by performing Op to either LHS, RHS or one of the previous

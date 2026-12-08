@@ -143,6 +143,9 @@ llvm::calculateRegisterUsageForPlan(VPlan &Plan, ArrayRef<ElementCount> VFs,
     if (!VPBB->getParent())
       break;
     for (VPRecipeBase &R : *VPBB) {
+      // Skip recipes for ephemeral values, i.e. those only feeding assumes.
+      if (EphemeralRecipes.contains(&R))
+        continue;
       Idx2Recipe.push_back(&R);
 
       // Save the end location of each USE.
@@ -219,12 +222,6 @@ llvm::calculateRegisterUsageForPlan(VPlan &Plan, ArrayRef<ElementCount> VFs,
     if (none_of(R->definedValues(),
                 [&Ends](VPValue *Def) { return Ends.count(Def); }) &&
         !R->mayHaveSideEffects())
-      continue;
-
-    // Skip recipes for ephemeral values, i.e. those only feeding assumes. They
-    // are removed before code generation and must not contribute to the
-    // register pressure of the plan.
-    if (EphemeralRecipes.contains(R))
       continue;
 
     // For each VF find the maximum usage of registers.

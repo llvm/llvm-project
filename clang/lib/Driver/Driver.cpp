@@ -3684,8 +3684,6 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
     if (PL.empty())
       continue;
 
-    auto FullPL = types::getCompilationPhases(InputType);
-
     // Build the pipeline for this file.
     Action *Current = C.MakeAction<InputAction>(*InputArg, InputType);
 
@@ -3996,7 +3994,7 @@ static StringRef getCanonicalArchString(Compilation &C,
       }
     }
   } else if (Triple.isSPIRV() && ArchStr.starts_with("igca") &&
-             !Arch.isIntelIGCA()) {
+             !Arch.isIntelGPUVirtualArch()) {
     // Only an invalid IGCA target stops here; a valid one still needs the
     // SPIR-V target checks below.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
@@ -4176,12 +4174,13 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       // The device job for an Intel GPU is named after its IGCA target; other
       // values are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      StringRef Target =
-          ID.isIntelGPU() ? OffloadArchToVirtualArchString(ID) : Arch;
+      StringRef Target = ID.isIntelGPUPhysicalDevice()
+                             ? OffloadArchToVirtualArchString(ID)
+                             : Arch;
       Targets.insert(Target);
-      if (ID.isIntelGPU())
+      if (ID.isIntelGPUPhysicalDevice())
         C.addIGCADevice(&TC, Target, Arch);
-      else if (ID.isIntelIGCA())
+      else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
     }
     Archs = std::move(Targets);
