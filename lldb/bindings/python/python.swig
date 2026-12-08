@@ -116,6 +116,8 @@ static const unsigned long g_lldb_tpflags_default = Py_TPFLAGS_DEFAULT;
 // classes per interpreter and let the first interpreter to import this module
 // own everything SWIG shares.
 %{
+#include <cassert>
+
 /// Returns a borrowed reference to the current interpreter's proxy classes,
 /// keyed by the address of their swig_type_info.
 static PyObject *LLDBSwigProxyClasses() {
@@ -154,6 +156,24 @@ static PyObject *LLDBSwigNewProxyInstance(PyObject *, PyObject *key) {
 static PyMethodDef g_lldb_swig_new_proxy_instance = {
     "new_proxy_instance", LLDBSwigNewProxyInstance, METH_O, nullptr};
 
+#ifndef NDEBUG
+// FIXME: Remove the declaration and the version check when Python 3.9 becomes
+// the minimum.
+#if (defined(Py_LIMITED_API) && Py_LIMITED_API < 0x03090000) ||                \
+    PY_VERSION_HEX < 0x03090000
+// Python 3.8 lacks PyInterpreterState_Get, so call it only behind a version
+// check.
+extern "C" PyAPI_FUNC(PyInterpreterState *) PyInterpreterState_Get(void);
+#endif
+
+static bool LLDBSwigInMainInterpreter() {
+  PyObject *hexversion = PySys_GetObject("hexversion");
+  if (!hexversion || PyLong_AsLong(hexversion) < 0x03090000)
+    return true;
+  return PyInterpreterState_GetID(PyInterpreterState_Get()) == 0;
+}
+#endif
+
 static void LLDBSwigRegisterProxyClass(swig_type_info *type, PyObject *cls) {
   PyObject *classes = LLDBSwigProxyClasses();
   PyObject *key = PyLong_FromVoidPtr(type);
@@ -163,8 +183,11 @@ static void LLDBSwigRegisterProxyClass(swig_type_info *type, PyObject *cls) {
   }
 
   // The first registration serves every interpreter: it instantiates the class
-  // the current interpreter registered.
+  // the current interpreter registered. Its objects must outlive every other
+  // interpreter, which only the main interpreter guarantees.
   if (!type->owndata) {
+    assert(LLDBSwigInMainInterpreter() &&
+           "lldb first imported outside the main interpreter");
     if (SwigPyClientData *data = SwigPyClientData_New(cls)) {
       Py_XDECREF(data->newraw);
       Py_XDECREF(data->newargs);
