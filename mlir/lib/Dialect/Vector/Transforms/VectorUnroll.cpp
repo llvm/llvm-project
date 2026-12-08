@@ -546,11 +546,17 @@ struct UnrollContractionPattern
       else if (scalarResult)
         slicesOperands[2] = contractOp.getAcc();
       else
-        extractOperand(2, contractOp.getAcc(), accPermutationMap, accOffets);
+        slicesOperands[2] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+            loc, acc, accOffets, accNewShape, accStrides);
+
+      // 4.2. Create a new contraction op.
+      Type targetType = contractOp.getResultType();
       if (!scalarResult) {
-        SmallVector<int64_t> dstShape =
-            applyPermutationMap(dstAffineMap, ArrayRef<int64_t>(*targetShape));
-        origResType = VectorType::get(dstShape, dstVecType.getElementType());
+        SmallVector<int64_t> dstShape = applyPermutationMap(
+            accPermutationMap, ArrayRef<int64_t>(*targetShape));
+        targetType =
+            VectorType::get(dstShape, dstVecType.getElementType(),
+                            dstVecType.getScalableDims());
       }
       Operation *newOp = cloneOpWithOperandsAndTypes(
           rewriter, loc, contractOp, slicesOperands, origResType);
@@ -560,7 +566,6 @@ struct UnrollContractionPattern
       // reduction loop keep updating the accumulator.
       accCache[dstOffets] = newOp->getResult(0);
     }
-<<<<<<< HEAD
 
     // 5. Assemble back the accumulator into a single vector.
     if (scalarResult) {
