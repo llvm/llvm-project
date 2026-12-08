@@ -325,7 +325,8 @@ LogicalResult checkPreBufferizationAssumptions(Operation *op,
                                                OneShotAnalysisState &state);
 
 /// Analyze equivalence of tied OpResult/OpOperand pairs of the given ops.
-/// Callers should provide ops in post-order.
+/// `ops` should be in post-order since an op's equivalence may depend on
+/// already-analyzed nested or producer ops.
 void equivalenceAnalysis(llvm::ArrayRef<Operation *> ops,
                          OneShotAnalysisState &state);
 
