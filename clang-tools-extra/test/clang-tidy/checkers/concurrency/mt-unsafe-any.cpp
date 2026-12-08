@@ -25,11 +25,19 @@ void foo() {
 
 namespace {
 void sleep() {}
+unsigned int sleep(unsigned int __seconds) { return 0; }
 void gmtime() {}
+int *gmtime(const int *__timer) { return nullptr; }
+
+void test_anon_same_signature() {
+  sleep(2);
+  gmtime(nullptr);
+}
 } // namespace
 
 namespace custom {
 void sleep() {}
+unsigned int sleep(unsigned int __seconds) { return 0; }
 } // namespace custom
 
 static void dirname() {}
@@ -38,5 +46,6 @@ void test_non_libc_functions() {
   sleep();
   gmtime();
   custom::sleep();
+  custom::sleep(2);
   dirname();
 }
