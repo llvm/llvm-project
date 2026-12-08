@@ -779,6 +779,18 @@ class optional : public __optional_storage_base<_Tp> {
   constexpr void swap(optional& __opt) noexcept;
 };
 
+template <typename _Tp>
+class optional<_Tp&> {
+public:
+  using value_type = _Tp;
+
+  constexpr optional() noexcept;
+  constexpr optional(_Tp&) noexcept;
+  bool has_value() const;
+  _Tp& value() const;
+  _Tp& operator*() const;
+};
+
 template <typename T>
 constexpr optional<typename std::decay<T>::type> make_optional(T&& v);
 

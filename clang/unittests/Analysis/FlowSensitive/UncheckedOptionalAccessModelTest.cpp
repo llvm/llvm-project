@@ -946,7 +946,7 @@ TEST_P(UncheckedOptionalAccessTest, OptionalReturnedFromFuntionCall) {
   ExpectDiagnosticsFor(
       R"(
     #include "unchecked_optional_access_test.h"
-    
+
     struct S {
       $ns::$optional<float> x;
     } s;
@@ -2860,14 +2860,14 @@ TEST_P(
       struct B {
         const A& getA() const { return a; }
 
-        void callWithoutChanges() const { 
-          // no-op 
+        void callWithoutChanges() const {
+          // no-op
         }
 
         A a;
       };
 
-      void target(B& b) {  
+      void target(B& b) {
         if (b.getA().get().has_value()) {
           b.callWithoutChanges(); // calling const method which cannot change A
           b.getA().get().value();
@@ -3044,6 +3044,36 @@ TEST_P(UncheckedOptionalAccessTest, OptionalWithDerivedFirstTemplateParam) {
       if (opt.has_value()) {
         opt.value();
       }
+    }
+  )cc");
+}
+
+// Simple test when value type is a reference
+TEST_P(UncheckedOptionalAccessTest, OptionalWithReferenceTemplateParam) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target(std::optional<int&> opt) {
+      *opt; // [[unsafe]]
+      if (opt.has_value()) {
+        opt.value();
+      }
+    }
+  )cc");
+}
+
+// Check that outer is engaged, since it refers to inner, even though inner is
+// empty. We should pick up T as the underlying type and not refer to inner's
+// has_value to determine emptiness.
+TEST_P(UncheckedOptionalAccessTest, OptionalWithinOptionalWithReference) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target(std::optional<int> inner) {
+      inner = std::nullopt;
+      std::optional<std::optional<int>&> outer(inner);
+      *outer;
+      *inner; // [[unsafe]]
     }
   )cc");
 }
