@@ -2060,6 +2060,11 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 - Optimization remarks for a loop associated with an OpenMP loop directive now
   point at the loop instead of the `#pragma omp` line.
+- Fixed a crash on a call to a function whose `declare variant` names a
+  variant with an invalid declaration.
+- On a target device, a `declare variant` with `adjust_args` using
+  `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
+  as required by OpenMP 6.0.
 
 ### SYCL Support
 

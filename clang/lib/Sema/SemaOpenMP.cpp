@@ -7966,6 +7966,17 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
                                         /*DeviceSetOnly=*/false))
         continue;
 
+      // OpenMP 6.0, 9.6: on a non-host device, a variant with adjust_args
+      // using need_device_ptr or need_device_addr is not a replacement
+      // candidate. The same applies to append_args, but such variants are not
+      // selected yet.
+      if (getLangOpts().OpenMPIsTargetDevice &&
+          llvm::any_of(A->adjustArgs(), [](const OMPAdjustArgsDescriptor *D) {
+            return D->AdjustOp == OMPC_ADJUST_ARGS_need_device_ptr ||
+                   D->AdjustOp == OMPC_ADJUST_ARGS_need_device_addr;
+          }))
+        continue;
+
       VMIs.push_back(VMI);
       Exprs.push_back(VariantRef);
     }
@@ -8086,6 +8097,10 @@ SemaOpenMP::checkOpenMPDeclareVariantFunction(SemaOpenMP::DeclGroupPtrTy DG,
     Diag(SR.getBegin(), diag::err_omp_function_expected) << VariantId;
     return std::nullopt;
   }
+
+  // An error in the variant was already diagnosed.
+  if (VariantRef->containsErrors())
+    return std::nullopt;
 
   auto ShouldDelayChecks = [](Expr *&E, bool) {
     return E && (E->isTypeDependent() || E->isValueDependent() ||
