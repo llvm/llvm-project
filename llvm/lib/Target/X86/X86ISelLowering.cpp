@@ -19641,8 +19641,7 @@ static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
   default:
     return SDValue();
   case MVT::f16:
-    if (!Subtarget.hasFP16())
-      X = DAG.getFPExtendOrRound(X, DL, MVT::f32);
+    X = DAG.getFPExtendOrRound(X, DL, MVT::f32);
     [[fallthrough]];
   case MVT::f32:
   case MVT::f64: {
@@ -19668,22 +19667,11 @@ static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
     break;
   case MVT::v8f16:
   case MVT::v16f16:
-    if (Subtarget.hasFP16()) {
-      if (Subtarget.hasVLX()) {
-        Exp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
-        return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, Exp);
-      }
-      break;
-    }
     X = DAG.getFPExtendOrRound(X, DL, XTy.changeVectorElementType(MVT::f32));
     Exp = DAG.getSExtOrTrunc(Exp, DL,
                              X.getSimpleValueType().changeTypeToInteger());
     break;
   case MVT::v32f16:
-    if (Subtarget.hasFP16()) {
-      Exp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
-      return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, Exp);
-    }
     return splitVectorOp(Op, DAG, DL);
   }
   SDValue WideX = widenSubVector(X, true, Subtarget, DAG, DL, 512);
