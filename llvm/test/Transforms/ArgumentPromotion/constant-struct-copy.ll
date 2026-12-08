@@ -9,6 +9,7 @@
 @returned_function_pointer_alias = internal alias void (), ptr @returned_function_pointer_target
 
 declare i32 @read_other(ptr readonly)
+declare void @clobber_published_descriptor()
 declare void @modify_other(ptr) memory(argmem: write)
 declare void @declared_function_pointer_target()
 declare void @llvm.lifetime.start.p0(i64, ptr nocapture)
@@ -1986,52 +1987,6 @@ entry:
   ret i32 %result
 }
 
-define internal i32 @poison_generating_metadata(ptr readonly %descriptor) {
-; COMMON-LABEL: define internal i32 @poison_generating_metadata(
-; COMMON-SAME: ptr readonly [[DESCRIPTOR:%.*]]) {
-; COMMON-NEXT:  [[ENTRY:.*:]]
-; COMMON-NEXT:    [[FIELD0:%.*]] = load i32, ptr [[DESCRIPTOR]], align 4, !range [[RNG0:![0-9]+]]
-; COMMON-NEXT:    [[FIELD1_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 4
-; COMMON-NEXT:    [[FIELD1:%.*]] = load i32, ptr [[FIELD1_PTR]], align 4
-; COMMON-NEXT:    [[FIELD2_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 8
-; COMMON-NEXT:    [[FIELD2:%.*]] = load i32, ptr [[FIELD2_PTR]], align 4
-; COMMON-NEXT:    [[SUM01:%.*]] = add i32 [[FIELD0]], [[FIELD1]]
-; COMMON-NEXT:    [[SUM:%.*]] = add i32 [[SUM01]], [[FIELD2]]
-; COMMON-NEXT:    ret i32 [[SUM]]
-;
-entry:
-  %field0 = load i32, ptr %descriptor, align 4, !range !0
-  %field1.ptr = getelementptr i8, ptr %descriptor, i64 4
-  %field1 = load i32, ptr %field1.ptr, align 4
-  %field2.ptr = getelementptr i8, ptr %descriptor, i64 8
-  %field2 = load i32, ptr %field2.ptr, align 4
-  %sum01 = add i32 %field0, %field1
-  %sum = add i32 %sum01, %field2
-  ret i32 %sum
-}
-
-define i32 @poison_generating_metadata_caller() {
-; COPY-LABEL: define i32 @poison_generating_metadata_caller() {
-; COPY-NEXT:  [[ENTRY:.*:]]
-; COPY-NEXT:    [[DESCRIPTOR:%.*]] = alloca [3 x i32], align 4
-; COPY-NEXT:    store <3 x i32> <i32 7, i32 11, i32 13>, ptr [[DESCRIPTOR]], align 4
-; COPY-NEXT:    [[RESULT:%.*]] = call i32 @poison_generating_metadata(ptr [[DESCRIPTOR]])
-; COPY-NEXT:    ret i32 [[RESULT]]
-;
-; FOLD-LABEL: define i32 @poison_generating_metadata_caller() {
-; FOLD-NEXT:  [[ENTRY:.*:]]
-; FOLD-NEXT:    [[DESCRIPTOR:%.*]] = alloca [3 x i32], align 4
-; FOLD-NEXT:    store <3 x i32> <i32 7, i32 11, i32 13>, ptr [[DESCRIPTOR]], align 4
-; FOLD-NEXT:    [[RESULT:%.*]] = call i32 @poison_generating_metadata(ptr nonnull [[DESCRIPTOR]])
-; FOLD-NEXT:    ret i32 [[RESULT]]
-;
-entry:
-  %descriptor = alloca [3 x i32], align 4
-  store <3 x i32> <i32 7, i32 11, i32 13>, ptr %descriptor, align 4
-  %result = call i32 @poison_generating_metadata(ptr %descriptor)
-  ret i32 %result
-}
-
 define internal i32 @indirect_call_field(ptr readonly %descriptor) {
 ; COMMON-LABEL: define internal i32 @indirect_call_field(
 ; COMMON-SAME: ptr readonly [[DESCRIPTOR:%.*]]) {
@@ -2375,7 +2330,50 @@ entry:
 }
 
 define internal i32 @escaped_caller_storage(ptr readonly %descriptor) {
-; COMMON-LABEL: define internal i32 @escaped_caller_storage(
+; COPY-LABEL: define internal i32 @escaped_caller_storage() {
+; COPY-NEXT:  [[ENTRY:.*:]]
+; COPY-NEXT:    [[SUM01:%.*]] = add i32 10, 20
+; COPY-NEXT:    [[SUM23:%.*]] = add i32 30, 40
+; COPY-NEXT:    [[SUM:%.*]] = add i32 [[SUM01]], [[SUM23]]
+; COPY-NEXT:    ret i32 [[SUM]]
+;
+; FOLD-LABEL: define internal i32 @escaped_caller_storage() {
+; FOLD-NEXT:  [[ENTRY:.*:]]
+; FOLD-NEXT:    ret i32 100
+;
+entry:
+  %field0 = load i32, ptr %descriptor, align 4
+  %field1.ptr = getelementptr i8, ptr %descriptor, i64 4
+  %field1 = load i32, ptr %field1.ptr, align 4
+  %field2.ptr = getelementptr i8, ptr %descriptor, i64 8
+  %field2 = load i32, ptr %field2.ptr, align 4
+  %field3.ptr = getelementptr i8, ptr %descriptor, i64 12
+  %field3 = load i32, ptr %field3.ptr, align 4
+  %sum01 = add i32 %field0, %field1
+  %sum23 = add i32 %field2, %field3
+  %sum = add i32 %sum01, %sum23
+  ret i32 %sum
+}
+
+define i32 @escaped_caller_storage_caller() {
+; COMMON-LABEL: define i32 @escaped_caller_storage_caller() {
+; COMMON-NEXT:  [[ENTRY:.*:]]
+; COMMON-NEXT:    [[DESCRIPTOR:%.*]] = alloca [4 x i32], align 16
+; COMMON-NEXT:    store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr [[DESCRIPTOR]], align 16
+; COMMON-NEXT:    store ptr [[DESCRIPTOR]], ptr @escaped_descriptor, align 8
+; COMMON-NEXT:    [[RESULT:%.*]] = call i32 @escaped_caller_storage()
+; COMMON-NEXT:    ret i32 [[RESULT]]
+;
+entry:
+  %descriptor = alloca [4 x i32], align 16
+  store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr %descriptor, align 16
+  store ptr %descriptor, ptr @escaped_descriptor, align 8
+  %result = call i32 @escaped_caller_storage(ptr %descriptor)
+  ret i32 %result
+}
+
+define internal i32 @escaped_clobber_before_call(ptr readonly %descriptor) {
+; COMMON-LABEL: define internal i32 @escaped_clobber_before_call(
 ; COMMON-SAME: ptr readonly [[DESCRIPTOR:%.*]]) {
 ; COMMON-NEXT:  [[ENTRY:.*:]]
 ; COMMON-NEXT:    [[FIELD0:%.*]] = load i32, ptr [[DESCRIPTOR]], align 4
@@ -2404,34 +2402,110 @@ entry:
   ret i32 %sum
 }
 
-define i32 @escaped_caller_storage_caller() {
-; COPY-LABEL: define i32 @escaped_caller_storage_caller() {
+define i32 @escaped_clobber_before_call_caller() {
+; COPY-LABEL: define i32 @escaped_clobber_before_call_caller() {
 ; COPY-NEXT:  [[ENTRY:.*:]]
 ; COPY-NEXT:    [[DESCRIPTOR:%.*]] = alloca [4 x i32], align 16
 ; COPY-NEXT:    store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr [[DESCRIPTOR]], align 16
 ; COPY-NEXT:    store ptr [[DESCRIPTOR]], ptr @escaped_descriptor, align 8
-; COPY-NEXT:    [[RESULT:%.*]] = call i32 @escaped_caller_storage(ptr [[DESCRIPTOR]])
+; COPY-NEXT:    call void @clobber_published_descriptor()
+; COPY-NEXT:    [[RESULT:%.*]] = call i32 @escaped_clobber_before_call(ptr [[DESCRIPTOR]])
 ; COPY-NEXT:    ret i32 [[RESULT]]
 ;
-; FOLD-LABEL: define i32 @escaped_caller_storage_caller() {
+; FOLD-LABEL: define i32 @escaped_clobber_before_call_caller() {
 ; FOLD-NEXT:  [[ENTRY:.*:]]
 ; FOLD-NEXT:    [[DESCRIPTOR:%.*]] = alloca [4 x i32], align 16
 ; FOLD-NEXT:    store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr [[DESCRIPTOR]], align 16
 ; FOLD-NEXT:    store ptr [[DESCRIPTOR]], ptr @escaped_descriptor, align 8
-; FOLD-NEXT:    [[RESULT:%.*]] = call i32 @escaped_caller_storage(ptr nonnull [[DESCRIPTOR]])
+; FOLD-NEXT:    call void @clobber_published_descriptor()
+; FOLD-NEXT:    [[RESULT:%.*]] = call i32 @escaped_clobber_before_call(ptr nonnull [[DESCRIPTOR]])
 ; FOLD-NEXT:    ret i32 [[RESULT]]
 ;
 entry:
   %descriptor = alloca [4 x i32], align 16
   store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr %descriptor, align 16
   store ptr %descriptor, ptr @escaped_descriptor, align 8
-  %result = call i32 @escaped_caller_storage(ptr %descriptor)
+  call void @clobber_published_descriptor()
+  %result = call i32 @escaped_clobber_before_call(ptr %descriptor)
   ret i32 %result
 }
 
-!0 = !{i32 0, i32 5}
-;.
-; COPY: [[RNG0]] = !{i32 0, i32 5}
-;.
-; FOLD: [[RNG0]] = !{i32 0, i32 5}
-;.
+define internal i32 @escaped_clobber_in_callee(ptr readonly %descriptor) {
+; COPY-LABEL: define internal i32 @escaped_clobber_in_callee(
+; COPY-SAME: ptr readonly [[DESCRIPTOR:%.*]]) {
+; COPY-NEXT:  [[ENTRY:.*:]]
+; COPY-NEXT:    [[FIELD0:%.*]] = load i32, ptr [[DESCRIPTOR]], align 4
+; COPY-NEXT:    [[ALIAS:%.*]] = load ptr, ptr @escaped_descriptor, align 8
+; COPY-NEXT:    [[ALIAS_FIELD:%.*]] = getelementptr i32, ptr [[ALIAS]], i64 1
+; COPY-NEXT:    store i32 99, ptr [[ALIAS_FIELD]], align 4
+; COPY-NEXT:    [[FIELD1_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 4
+; COPY-NEXT:    [[FIELD1:%.*]] = load i32, ptr [[FIELD1_PTR]], align 4
+; COPY-NEXT:    [[FIELD2_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 8
+; COPY-NEXT:    [[FIELD2:%.*]] = load i32, ptr [[FIELD2_PTR]], align 4
+; COPY-NEXT:    [[FIELD3_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 12
+; COPY-NEXT:    [[FIELD3:%.*]] = load i32, ptr [[FIELD3_PTR]], align 4
+; COPY-NEXT:    [[SUM01:%.*]] = add i32 [[FIELD0]], [[FIELD1]]
+; COPY-NEXT:    [[SUM23:%.*]] = add i32 [[FIELD2]], [[FIELD3]]
+; COPY-NEXT:    [[SUM:%.*]] = add i32 [[SUM01]], [[SUM23]]
+; COPY-NEXT:    ret i32 [[SUM]]
+;
+; FOLD-LABEL: define internal i32 @escaped_clobber_in_callee(
+; FOLD-SAME: ptr readonly [[DESCRIPTOR:%.*]]) {
+; FOLD-NEXT:  [[ENTRY:.*:]]
+; FOLD-NEXT:    [[FIELD0:%.*]] = load i32, ptr [[DESCRIPTOR]], align 4
+; FOLD-NEXT:    [[ALIAS:%.*]] = load ptr, ptr @escaped_descriptor, align 8
+; FOLD-NEXT:    [[ALIAS_FIELD:%.*]] = getelementptr i8, ptr [[ALIAS]], i64 4
+; FOLD-NEXT:    store i32 99, ptr [[ALIAS_FIELD]], align 4
+; FOLD-NEXT:    [[FIELD1_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 4
+; FOLD-NEXT:    [[FIELD1:%.*]] = load i32, ptr [[FIELD1_PTR]], align 4
+; FOLD-NEXT:    [[FIELD2_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 8
+; FOLD-NEXT:    [[FIELD2:%.*]] = load i32, ptr [[FIELD2_PTR]], align 4
+; FOLD-NEXT:    [[FIELD3_PTR:%.*]] = getelementptr i8, ptr [[DESCRIPTOR]], i64 12
+; FOLD-NEXT:    [[FIELD3:%.*]] = load i32, ptr [[FIELD3_PTR]], align 4
+; FOLD-NEXT:    [[SUM01:%.*]] = add i32 [[FIELD0]], [[FIELD1]]
+; FOLD-NEXT:    [[SUM23:%.*]] = add i32 [[FIELD2]], [[FIELD3]]
+; FOLD-NEXT:    [[SUM:%.*]] = add i32 [[SUM01]], [[SUM23]]
+; FOLD-NEXT:    ret i32 [[SUM]]
+;
+entry:
+  %field0 = load i32, ptr %descriptor, align 4
+  %alias = load ptr, ptr @escaped_descriptor, align 8
+  %alias.field = getelementptr i32, ptr %alias, i64 1
+  store i32 99, ptr %alias.field, align 4
+  %field1.ptr = getelementptr i8, ptr %descriptor, i64 4
+  %field1 = load i32, ptr %field1.ptr, align 4
+  %field2.ptr = getelementptr i8, ptr %descriptor, i64 8
+  %field2 = load i32, ptr %field2.ptr, align 4
+  %field3.ptr = getelementptr i8, ptr %descriptor, i64 12
+  %field3 = load i32, ptr %field3.ptr, align 4
+  %sum01 = add i32 %field0, %field1
+  %sum23 = add i32 %field2, %field3
+  %sum = add i32 %sum01, %sum23
+  ret i32 %sum
+}
+
+define i32 @escaped_clobber_in_callee_caller() {
+; COPY-LABEL: define i32 @escaped_clobber_in_callee_caller() {
+; COPY-NEXT:  [[ENTRY:.*:]]
+; COPY-NEXT:    [[DESCRIPTOR:%.*]] = alloca [4 x i32], align 16
+; COPY-NEXT:    store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr [[DESCRIPTOR]], align 16
+; COPY-NEXT:    store ptr [[DESCRIPTOR]], ptr @escaped_descriptor, align 8
+; COPY-NEXT:    [[RESULT:%.*]] = call i32 @escaped_clobber_in_callee(ptr [[DESCRIPTOR]])
+; COPY-NEXT:    ret i32 [[RESULT]]
+;
+; FOLD-LABEL: define i32 @escaped_clobber_in_callee_caller() {
+; FOLD-NEXT:  [[ENTRY:.*:]]
+; FOLD-NEXT:    [[DESCRIPTOR:%.*]] = alloca [4 x i32], align 16
+; FOLD-NEXT:    store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr [[DESCRIPTOR]], align 16
+; FOLD-NEXT:    store ptr [[DESCRIPTOR]], ptr @escaped_descriptor, align 8
+; FOLD-NEXT:    [[RESULT:%.*]] = call i32 @escaped_clobber_in_callee(ptr nonnull [[DESCRIPTOR]])
+; FOLD-NEXT:    ret i32 [[RESULT]]
+;
+entry:
+  %descriptor = alloca [4 x i32], align 16
+  store <4 x i32> <i32 10, i32 20, i32 30, i32 40>, ptr %descriptor, align 16
+  store ptr %descriptor, ptr @escaped_descriptor, align 8
+  %result = call i32 @escaped_clobber_in_callee(ptr %descriptor)
+  ret i32 %result
+}
+

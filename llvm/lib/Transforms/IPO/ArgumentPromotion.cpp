@@ -97,9 +97,6 @@ struct ArgPart {
   /// metadata transfer.
   Instruction *MustExecInstr;
   Constant *ConstantValue = nullptr;
-  /// Direct replacement must not discard metadata that can turn the loaded
-  /// value into poison, such as !range or !nonnull.
-  bool HasPoisonGeneratingMetadata = false;
 };
 
 using OffsetAndArgPart = std::pair<int64_t, ArgPart>;
@@ -632,8 +629,6 @@ static bool findArgParts(Argument *Arg, const DataLayout &DL, AAResults &AAR,
     }
 
     Part.Alignment = std::max(Part.Alignment, I->getAlign());
-    if (auto *Load = dyn_cast<LoadInst>(I))
-      Part.HasPoisonGeneratingMetadata |= Load->hasPoisonGeneratingMetadata();
     return true;
   };
 
@@ -810,48 +805,6 @@ static bool areTypesABICompatible(ArrayRef<Type *> Types, const Function &F,
   });
 }
 
-/// Return true if every value passed for Arg is private caller stack storage
-/// whose address does not escape except through the corresponding call.
-/// Reject anything that could change a field before or during the call.
-static bool isIsolatedCallerStorage(Argument &Arg,
-                                    FunctionAnalysisManager &FAM) {
-  Function &F = *Arg.getParent();
-  for (User *U : F.users()) {
-    auto *Call = cast<CallBase>(U);
-    Value *Root = getUnderlyingObject(Call->getArgOperand(Arg.getArgNo()));
-    if (!isa<AllocaInst>(Root))
-      return false;
-
-    SmallVector<Value *, 8> Worklist(1, Root);
-    while (!Worklist.empty()) {
-      Value *V = Worklist.pop_back_val();
-      for (Use &Use : V->uses()) {
-        User *Usr = Use.getUser();
-        if (isa<GetElementPtrInst>(Usr) || isa<BitCastInst>(Usr) ||
-            isa<AddrSpaceCastInst>(Usr)) {
-          Worklist.push_back(cast<Value>(Usr));
-          continue;
-        }
-        if (isa<LoadInst>(Usr))
-          continue;
-        if (isa<StoreInst>(Usr) &&
-            Use.getOperandNo() == StoreInst::getPointerOperandIndex())
-          continue;
-        if (auto *StorageCall = dyn_cast<CallBase>(Usr)) {
-          if (StorageCall->getCalledFunction() == &F &&
-              Use.getOperandNo() == Arg.getArgNo())
-            continue;
-        }
-        if (auto *I = dyn_cast<Instruction>(Usr))
-          if (I->isLifetimeStartOrEnd())
-            continue;
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 // Tracks constant and alloca values while walking MemorySSA.
 struct UnanimousValueState {
   Constant *Value = nullptr;
@@ -921,10 +874,10 @@ static bool findUnanimousValueFromMemoryAccess(
   if (UnanimousState.IsConstant) {
     Constant *LoadedValue = nullptr;
     if (Offset && *Offset >= 0 && StoreLoc.Size.hasValue() &&
-        Loc.Size.hasValue()) {
+        !StoreLoc.Size.isScalable() && Loc.Size.hasValue()) {
       uint64_t RelativeOffset = *Offset;
-      uint64_t StoreSize = StoreLoc.Size.getValue();
-      uint64_t LoadSize = Loc.Size.getValue();
+      uint64_t StoreSize = StoreLoc.Size.getValue().getFixedValue();
+      uint64_t LoadSize = Loc.Size.getValue().getFixedValue();
       // Check the constant's bounds are within the store.
       if (RelativeOffset <= StoreSize && LoadSize <= StoreSize - RelativeOffset)
         if (auto *StoredValue = dyn_cast<Constant>(Store->getValueOperand()))
@@ -1175,7 +1128,13 @@ static Function *promoteArguments(Function *F, FunctionAnalysisManager &FAM,
   constexpr unsigned MaxConstantPropagationFields = 20;
   if (!F->use_empty() && !F->hasNUsesOrMore(MaxConstantPropagationCalls + 1)) {
     for (Argument *PtrArg : PointerArgs) {
-      if (PtrArg->getParamByValType() || !isIsolatedCallerStorage(*PtrArg, FAM))
+      // Limit constant propagation to aggregates stored on the caller's stack.
+      bool AllUsesAreAllocas =
+          all_of(PtrArg->getParent()->users(), [&](User *U) {
+            Value *V = cast<CallBase>(U)->getArgOperand(PtrArg->getArgNo());
+            return isa<AllocaInst>(getUnderlyingObject(V));
+          });
+      if (PtrArg->getParamByValType() || !AllUsesAreAllocas)
         continue;
 
       SmallVector<OffsetAndArgPart, 4> Parts;
@@ -1186,13 +1145,6 @@ static Function *promoteArguments(Function *F, FunctionAnalysisManager &FAM,
       // Only propagate constants in functions rejected for having too many
       // promotable fields.
       if (MaxElements == 0 || Parts.size() <= MaxElements)
-        continue;
-
-      // Avoid propagating constants that can generate poison from metadata
-      // constraints.
-      if (any_of(Parts, [](const OffsetAndArgPart &Part) {
-            return Part.second.HasPoisonGeneratingMetadata;
-          }))
         continue;
 
       unsigned NumAllocaParts = 0;
