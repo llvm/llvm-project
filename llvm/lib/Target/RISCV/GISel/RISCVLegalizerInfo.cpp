@@ -839,16 +839,23 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                        typeIs(1, sXLen)));
   // Handle case of s64 element vectors on RV32. If the subtarget does not have
   // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
-  // does have f64, then we don't know whether the type is an f64 or an i64,
-  // so mark the G_SPLAT_VECTOR as legal and decide later what to do with it,
-  // depending on how the instructions it consumes are legalized. They are not
-  // legalized yet since legalization is in reverse postorder, so we cannot
-  // make the decision at this moment.
+  // does have f64, integer element splats are lowered the same way, and
+  // floating-point element splats are legal.
   if (XLen == 32) {
-    if (ST.hasVInstructionsF64() && ST.hasStdExtD())
-      SplatActions.legalIf(all(
-          typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
-    else if (ST.hasVInstructionsI64())
+    LegalityPredicate IntEltPred = [=](const LegalityQuery &Query) {
+      return Query.Types[0].getElementType().isInteger();
+    };
+    LegalityPredicate NotIntEltPred = [=](const LegalityQuery &Query) {
+      return !IntEltPred(Query);
+    };
+    if (ST.hasVInstructionsF64() && ST.hasStdExtD()) {
+      SplatActions.legalIf(
+          all(typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}),
+              typeIs(1, s64), NotIntEltPred));
+      SplatActions.customIf(
+          all(typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}),
+              typeIs(1, s64), IntEltPred));
+    } else if (ST.hasVInstructionsI64())
       SplatActions.customIf(all(
           typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
   }
@@ -1421,6 +1428,16 @@ buildSplatSplitS64WithVL(const DstOp &Dst, const SrcOp &Passthru,
                          const SrcOp &Scalar, const SrcOp &VL,
                          MachineIRBuilder &MIB, MachineRegisterInfo &MRI) {
   assert(Scalar.getLLTTy(MRI) == LLT::scalar(64) && "Unexpected VecTy!");
+  // A constant whose value fits in 32 bits sign-extended can be splatted from
+  // its low half, since vmv.v.x sign-extends its scalar to SEW. This is
+  // equivalent to the (Lo >> 31) == Hi check in SelectionDAG's
+  // splatPartsI64WithVL.
+  std::optional<int64_t> C = getIConstantVRegSExtVal(Scalar.getReg(), MRI);
+  if (C && isInt<32>(*C))
+    return MIB.buildInstr(
+        RISCV::G_VMV_V_X_VL, {Dst},
+        {Passthru, MIB.buildConstant(LLT::integer(32), *C), VL});
+
   auto Unmerge = MIB.buildUnmerge(LLT::integer(32), Scalar);
   return buildSplatPartsS64WithVL(Dst, Passthru, Unmerge.getReg(0),
                                   Unmerge.getReg(1), VL, MIB, MRI);
