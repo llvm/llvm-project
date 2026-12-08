@@ -814,6 +814,7 @@ class MacroNullReturnSuppressionVisitor final : public BugReporterVisitor {
 public:
   MacroNullReturnSuppressionVisitor(const SubRegion *R, const SVal V)
       : RegionOfInterest(R), ValueAtDereference(V) {}
+
   PathDiagnosticPieceRef VisitNode(const ExplodedNode *N,
                                    BugReporterContext &BRC,
                                    PathSensitiveBugReport &BR) override {
