@@ -1059,20 +1059,11 @@ def C1ProReadAdvance_4 : SchedReadAdvance<1, [C1ProWrite_3c_1V_Fwd3,
 // Branch, immed
 def : InstRW<[C1ProWrite_0c_NoPipe_T2], (instrs B, Bcc)>;
 
-// Branch, register
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1B], (instrs BR, RET)>;
-
 // Branch and link, immed
 def : InstRW<[C1ProWrite_1c_1S], (instrs BL)>;
 
 // Branch and link, register
 def : InstRW<[C1ProWrite_1c_1B_1S], (instrs BLR)>;
-
-// Compare and branch
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1B], (instregex
-//     "^(C|T)B(NZ|Z)(W|X)$")>;
 
 // -----------------------------------------------------------------------------
 // 2.4 Arithmetic and logical instructions / 2-3 AArch64 Arithmetic and logical
@@ -1140,10 +1131,6 @@ def : InstRW<[C1ProWrite_1c_1I], (instregex
 // Conditional select
 def : InstRW<[C1ProWrite_1c_1I], (instregex
     "^CS((EL|NEG)(W|X)r|IN(C|V)(W|X)r)$")>;
-
-// Convert ﬂoating-point condition ﬂags
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1I], (instrs AXFLAG, XAFLAG)>;
 
 // Flag manipulation instructions
 def : InstRW<[C1ProWrite_1c_1I], (instrs CFINV, RMIF, SETF16, SETF8)>;
@@ -1285,12 +1272,6 @@ def : InstRW<[C1ProWrite_1c_1I], (instregex
 // Load register, literal
 def : InstRW<[C1ProWrite_5c_1L_1S], (instrs LDRSWl, LDRXl, PRFMl)>;
 
-// Load register, unscaled immed
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instregex
-//     "^LDUR(BBi|HHi|S((B|H)(W|X)i|Wi)|Wi)$",
-//     "^PRFUMi$")>;
-
 // Load register, immed post-index
 def : InstRW<[C1ProWrite_4c_1L_1I], (instregex
     "^LDR(BBpost|HHpost|S((B|H)(W|X)post|Wpost)|Wpost)$")>;
@@ -1298,17 +1279,6 @@ def : InstRW<[C1ProWrite_4c_1L_1I], (instregex
 // Load register, immed pre-index
 def : InstRW<[C1ProWrite_4c_1L_1I], (instregex
     "^LDR(BBpre|HHpre|S((B|H)(W|X)pre|Wpre)|Wpre)$")>;
-
-// Load register, immed unprivileged
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instregex
-//     "^LDTR((B|H|W|X)i|S((B|H)(W|X)i|Wi))$")>;
-
-// Load register, unsigned immed
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_4c_1L], (instregex
-//     "^LDR(BBui|HHui|S((B|H)(W|X)ui|Wui)|Wui)$",
-//     "^PRFMui$")>;
 
 // Load register, register oﬀset, basic
 def : InstRW<[C1ProWrite_4c_1L], (instregex
@@ -1339,11 +1309,6 @@ def : InstRW<[C1ProWrite_4c_1I_1L_2rc], (instrs LDPSWpost, LDPSWpre)>;
 // -----------------------------------------------------------------------------
 // 2.9 Store instructions / 2-8 AArch64 Store instructions
 
-// Store register, unscaled immed
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instregex
-//     "^STUR(BBi|HHi|(W|X)i)$")>;
-
 // Store register, immed post-index
 def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instregex
     "^STR(BBpost|HHpost|(W|X)post)$")>;
@@ -1356,19 +1321,12 @@ def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instregex
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instregex
     "^STTR(B|H|W|X)i$")>;
 
-// Store register, unsigned immed
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instregex
-//     "^STR(BBui|HHui|(W|X)ui)$")>;
-
 // Store register, register oﬀset, basic
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instregex
     "^STR(BBro(W|X)|HHro(W|X)|(W|X)ro(W|X))$")>;
 
 // Store pair, immed oﬀset
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STNPWi, STNPXi, STPWi)>;
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_1c_1L01_1ID_U2], (instrs STPXi)>;
 
 // Store pair, immed post-index
 def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STPWpost, STPXpost)>;
@@ -1429,39 +1387,15 @@ def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STZGM)>;
 // 2.12 FP data processing instructions when not in Streaming SVE mode / 2-11
 // AArch64 FP data processing instructions
 
-// FP absolute value
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FAB(D(16|32|64)|S(D|H|S)r)$")>;
-
-// FP arithmetic
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(FADD|FSUB)(D|H|S)rr$")>;
-
 // FP compare
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_T1, C1ProWrite_2c_1V>], (instregex
     "^FC(CMPE?(D|H|S)rr|MP(D|H|S)r(i|r))$")>;
-
-// FP compare
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FCMPE(D|H|S)r(i|r)$")>;
 
 // FP divide, H- form
 def : InstRW<[C1ProWrite_5c_1V0], (instrs FDIVHrr)>;
 
 // FP divide, S- form
 def : InstRW<[C1ProWrite_7c_1V0], (instrs FDIVSrr)>;
-
-// FP divide, D- form
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_12c_1V0], (instrs FDIVDrr)>;
-
-// FP min/max
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(FMAX|FMIN)(NM)?(D|H|S)rr$")>;
 
 // FP multiply
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
@@ -1481,11 +1415,6 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWr
 def : InstRW<[C1ProWrite_4c_1V_Fwd3, ReadDefault, ReadDefault, C1ProReadAdvance_4], (instregex
     "^FMSUB(D|H|S)rrr$")>;
 
-// FP negate
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FNEG(D|H|S)r$")>;
-
 // FP round to integral
 def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^FRINT(32(X|Z)(D|S)r|64(X|Z)(D|S)r|(A|I|M|N|P|X|Z)(D|H|S)r)$")>;
@@ -1499,10 +1428,6 @@ def : InstRW<[C1ProWrite_5c_1V0], (instrs FSQRTHr)>;
 
 // FP square root S-form
 def : InstRW<[C1ProWrite_7c_1V0], (instrs FSQRTSr)>;
-
-// FP square root D-form
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_12c_1V0], (instrs FSQRTDr)>;
 
 // -----------------------------------------------------------------------------
 // 2.13 FP miscellaneous instructions when not in Streaming SVE mode / 2-12
@@ -1526,16 +1451,6 @@ def : InstRW<[C1ProWrite_3c_1V], (instrs FCVTXNv1i64)>;
 // FP convert, from vec to vec reg
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVXALU_1CMEPERMS_1CMEVX0ALU_2rc, C1ProWrite_3c_1V>], (instregex
     "^FCVT(D(H|S)r|H(D|S)r|S(D|H)r)$")>;
-
-// FP move, immed
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FMOV(D|H|S)i$")>;
-
-// FP move, register
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FMOV(D|H|S)r$")>;
 
 // FP transfer, from gen to low half of vec reg
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1M0>], (instregex
@@ -1672,11 +1587,6 @@ def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPQpre)>;
 // -----------------------------------------------------------------------------
 // 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer instructions
 
-// ASIMD absolute diﬀ
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(S|U)ABDv(16i8|2i32|4i(16|32)|8i(16|8))$")>;
-
 // ASIMD absolute diﬀ accum
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
     "^(S|U)ABAv(16i8|2i32|4i(16|32)|8i(16|8))$")>;
@@ -1685,37 +1595,6 @@ def : InstRW<[C1ProWrite_4c_1V1], (instregex
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
     "^[SU]ABALv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
     "^[SU]ABALv8i(16_v4i32|8_v8i16)$")>;
-
-// ASIMD absolute diﬀ long
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^[SU]ABDLv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^[SU]ABDLv8i(16_v4i32|8_v8i16)$")>;
-
-// ASIMD arith, basic
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(ABS|ADD|NEG|SUB)v(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^[SU](ADDL|SUBL)v(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
-//     "^[SU](ADDL|SUBL)v8i(16_v4i32|8_v8i16)$",
-//     "^[SU](ADDW|SUBW)v(2i32_v2i64|4i16_v4i32|8i8_v8i16)$",
-//     "^[SU](HADD|HSUB)v(16i8|2i32|4i(16|32)|8i(16|8))$")>;
-
-// ASIMD arith, complex
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^R?(ADDHN|SUBHN)v(2i64_v2i32|4i32_v4i16|8i16_v8i8)$",
-//     "^(SQABS|SQNEG)v(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^(SU?|US?)QADDv(1(6i8|i(16|32|64|8))|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^[SU](QSUB|RHADD)v(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^(S|U)QSUBv(1i(16|32|64|8)|2i64)$")>;
-
-// ASIMD arith, pair-wise
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^ADDPv(16i8|2i(32|64(p)?)|4i(16|32)|8i(16|8))$",
-//     "^[SU]ADDLPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
-//     "^[SU]ADDLPv8i(16_v4i32|8_v4i16)$")>;
 
 // ASIMD arith, reduce, 4H/4S
 def : InstRW<[C1ProWrite_3c_1V1], (instregex
@@ -1729,14 +1608,6 @@ def : InstRW<[C1ProWrite_5c_1V1_1V], (instregex
 def : InstRW<[C1ProWrite_6c_1V1_2rc], (instregex
     "^(ADDV|SADDLV|UADDLV)v16i8v$")>;
 
-// ASIMD compare
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(CMEQ|CMG[ET])v(1(6i8(rz)?|i64(rz)?)|2i(32(rz)?|64(rz)?))$",
-//     "^(CMEQ|CMG[ET])v(4i(16(rz)?|32(rz)?)|8i(16(rz)?|8(rz)?))$",
-//     "^(CMH(I|S)|CMTST)v(1(6i8|i64)|2i(32|64)|4i(16|32)|8i(16|8))$",
-//     "^CML[ET]v(1(6i8rz|i64rz)|2i(32rz|64rz)|4i(16rz|32rz)|8i(16rz|8rz))$")>;
-
 // ASIMD dot product
 def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^(S|U)DOT(lanev(16i8|8i8)|v(16i8|8i8))$")>;
@@ -1747,24 +1618,11 @@ def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^USDOT(lanev(16i8|8i8)|v(16i8|8i8))$")>;
 
 // ASIMD logical
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(AND|EOR|NOT|BIC|ORN|ORR)v(16i8|8i8)$",
-//     "^(BIC|MOVI|MVNI|ORR)v(2i32|4i(16|32)|8i16)$",
-//     "^M(OVIv(16b_ns|2(d_ns|s_msl)|4s_msl|8b_ns)|VNIv(2|4)s_msl)$",
-//     "^MOVID$")>;
-
-// ASIMD logical
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
     "^FMOVv(2f(32_ns|64_ns)|4f32_ns)$")>;
 
 // ASIMD matrix multiply- accumulate
 def : InstRW<[C1ProWrite_3c_1V], (instrs SMMLA, UMMLA, USMMLA)>;
-
-// ASIMD max/min, basic and pair-wise
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^[SU](MAX|MIN)P?v(16i8|2i32|4i(16|32)|8i(16|8))$")>;
 
 // ASIMD max/min, reduce 4H/4S
 def : InstRW<[C1ProWrite_3c_1V1], (instregex
@@ -1831,26 +1689,11 @@ def : InstRW<[C1ProWrite_4c_1V1], (instregex
     "^(SR?|UR?)SRAv(16i8_shift|2i(32_shift|64_shift)|4i(16_shift|32_shift))$",
     "^[SU](RSRAv8i(16_shift|8_shift)|SRA(d|v8i(16_shift|8_shift)))$")>;
 
-// ASIMD shift by immed, basic
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(SHL|SSHR|USHR)d$",
-//     "^SHLLv(16i8|2i32|4i(16|32)|8i(16|8))$",
-//     "^(SHL|SSHR|USHR)v(16i8|2i(32|64)|4i(16|32))_shift$",
-//     "^(SHL|SSHR|USHR)v8i(16_shift|8_shift)$")>;
-
 // ASIMD shift by immed, basic with rounding
 def : InstRW<[C1ProWrite_2c_1V1], (instregex
     "^SHRNv(2i32_shift|4i16_shift|8i8_shift)$",
     "^[SU]SHLLv(16i8_shift|2i32_shift|4i(16_shift|32_shift))$",
     "^[SU]SHLLv8i(16_shift|8_shift)$")>;
-
-// ASIMD shift by immed and insert, basic
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(SLI|SRI)d$",
-//     "^S[LR]Iv(16i8_shift|2i(32_shift|64_shift)|4i(16_shift|32_shift))$",
-//     "^(SLI|SRI)v8i(16_shift|8_shift)$")>;
 
 // ASIMD shift by immed, complex
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
@@ -1879,22 +1722,9 @@ def : InstRW<[C1ProWrite_4c_1V1], (instregex
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
     "^FABSv(2f(32|64)|4f(16|32)|8f16)$")>;
 
-// ASIMD FP absolute value/ diﬀerence
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FABDv(2f(32|64)|4f(16|32)|8f16)$")>;
-
 // ASIMD FP arith, normal
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
     "^(FADD|FSUB)v(2f(32|64)|4f(16|32)|8f16)$")>;
-
-// ASIMD FP compare
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^FACG(E|T)(16|32|64|v(2f(32|64)|4f(16|32)|8f16))$",
-//     "^FCM(EQ|GE|GT)(16|32|64|v(1i(16rz|32rz|64rz)|2(f(32|64)|i(32rz|64rz))))$",
-//     "^(FCMEQ|FCMG[ET])v(4(f(16|32)|i(16rz|32rz))|8(f16|i16rz))$",
-//     "^FCML[ET]v(1i(16rz|32rz|64rz)|2i(32rz|64rz)|4i(16rz|32rz)|8i16rz)$")>;
 
 // ASIMD FP complex add
 def : InstRW<[C1ProWrite_3c_1V], (instregex
@@ -2058,47 +1888,13 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1V
 // 2.19 ASIMD miscellaneous instructions / 2-18 AArch64 ASIMD miscellaneous
 // instructions
 
-// ASIMD bit reverse
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs RBITv16i8, RBITv8i8)>;
-
-// ASIMD bitwise insert
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^B(I(F|T)v(16i8|8i8)|SLv(16i8|8i8))$")>;
-
-// ASIMD count
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^C(L(S|Z)v(16i8|2i32|4i(16|32)|8i(16|8))|NTv(16i8|8i8))$")>;
-
 // ASIMD duplicate, gen reg
 def : InstRW<[C1ProWrite_3c_1M0], (instregex
     "^DUPv(16i8gpr|2i(32gpr|64gpr)|4i(16gpr|32gpr)|8i(16gpr|8gpr))$")>;
 
-// ASIMD duplicate, element
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^DUPi(16|32|64|8)$",
-//     "^DUPv(16i8lane|2i(32lane|64lane)|4i(16lane|32lane))$",
-//     "^DUPv8i(16lane|8lane)$")>;
-
-// ASIMD extract
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs EXTv16i8, EXTv8i8)>;
-
-// ASIMD extract narrow
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs XTNv2i32, XTNv4i16, XTNv8i8)>;
-
 // ASIMD extract narrow, saturating
 def : InstRW<[C1ProWrite_4c_1V1], (instregex
     "^(SQXTN|SQXTUN|UQXTN)v(1i(16|32|8)|2i32|4i16|8i8)$")>;
-
-// ASIMD insert, element to element
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^INSvi(16lane|32lane|64lane|8lane)$")>;
 
 // ASIMD move, FP immed
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V>], (instregex
@@ -2128,25 +1924,11 @@ def : InstRW<[C1ProWrite_3c_1V], (instregex
 def : InstRW<[C1ProWrite_4c_1V], (instregex
     "^(FRECPS|FRSQRTS)(16|32|64|v(2f(32|64)|4f(16|32)|8f16))$")>;
 
-// ASIMD reverse
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^REV(16v(16i8|8i8)|32v(16i8|4i16|8i(16|8)))$",
-//     "^REV64v(16i8|2i32|4i(16|32)|8i(16|8))$")>;
-
-// ASIMD table lookup, 1 or 2 table regs
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs TBLv16i8Two, TBLv8i8Two)>;
-
 // ASIMD table lookup, 3 table regs
 def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs TBLv16i8Three, TBLv8i8Three)>;
 
 // ASIMD table lookup, 4 table regs
 def : InstRW<[C1ProWrite_4c_1V_3rc], (instrs TBLv16i8Four, TBLv8i8Four)>;
-
-// ASIMD table lookup extension, 1 table reg
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs TBXv16i8One, TBXv8i8One)>;
 
 // ASIMD table lookup extension, 2 table reg
 def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs TBXv16i8Two, TBXv8i8Two)>;
@@ -2166,16 +1948,6 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, 
 // ASIMD transfer, gen reg to element
 def : InstRW<[C1ProWrite_5c_1M0_1V_1d2rc], (instregex
     "^INSvi(16gpr|32gpr|64gpr|8gpr)$")>;
-
-// ASIMD transpose
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^TRN(1|2)v(16i8|2i(32|64)|4i(16|32)|8i(16|8))$")>;
-
-// ASIMD unzip/zip
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^(UZP|ZIP)(1|2)v(16i8|2i(32|64)|4i(16|32)|8i(16|8))$")>;
 
 // -----------------------------------------------------------------------------
 // 2.20 ASIMD load instructions / 2-19 AArch64 ASIMD load instructions
@@ -2436,11 +2208,6 @@ def : InstRW<[C1ProWrite_2c_1V_1L01_2rc], (instrs ST4i64, ST4i64_POST)>;
 // -----------------------------------------------------------------------------
 // 2.22 Cryptography extensions / 2-21 AArch64 Cryptography extensions
 
-// Crypto AES ops
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instregex
-//     "^AES((D|E)rr|IMCrr|MCrr)$")>;
-
 // Crypto polynomial (64x64) multiply long
 def : InstRW<[C1ProWrite_2c_1V0], (instrs PMULLv1i64, PMULLv2i64)>;
 
@@ -2460,10 +2227,6 @@ def : InstRW<[C1ProWrite_2c_1V0], (instrs SHA256SU0rr, SHA256SU1rrr)>;
 // Crypto SHA512 hash acceleration ops
 def : InstRW<[C1ProWrite_2c_1V0], (instregex
     "^SHA512(H(2)?|SU(0|1))$")>;
-
-// Crypto SHA3 ops
-// Redundant override omitted because the base SchedRW has identical scheduling.
-// def : InstRW<[C1ProWrite_2c_1V], (instrs BCAX, EOR3, RAX1, XAR)>;
 
 // Crypto SM3 ops
 def : InstRW<[C1ProWrite_2c_1V0], (instregex
