@@ -4318,7 +4318,9 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     uint8_t LHSBitsOrig = LHSBits;
     uint8_t RHSBitsOrig = RHSBits;
 
-    auto LHSOp = BitOp3_Op(LHS, Src, MRI);
+    // Only fold an operand if this is its only user.
+    auto LHSOp = MRI.hasOneNonDBGUser(LHS) ? BitOp3_Op(LHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (LHSOp.first) {
       NumOpcodes += LHSOp.first;
       LHSBits = LHSOp.second;
@@ -4326,7 +4328,8 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
 
     SmallVector<Register, 3> SrcAfterLHS(Src.begin(), Src.end());
 
-    auto RHSOp = BitOp3_Op(RHS, Src, MRI);
+    auto RHSOp = MRI.hasOneNonDBGUser(RHS) ? BitOp3_Op(RHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (RHSOp.first) {
       NumOpcodes += RHSOp.first;
       RHSBits = RHSOp.second;
