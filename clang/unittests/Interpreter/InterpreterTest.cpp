@@ -25,6 +25,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Module.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -121,6 +122,272 @@ TEST_F(InterpreterTest, Errors) {
 
   RecoverErr = Interp->Parse("var1 = 424;");
   EXPECT_TRUE(!!RecoverErr);
+}
+
+// Collect the diagnostics of an interpreter into a string.
+struct CapturedDiagnostics {
+  std::string Output;
+  llvm::raw_string_ostream OS{Output};
+  DiagnosticOptions Opts;
+  TextDiagnosticPrinter Printer{OS, Opts};
+};
+
+// The error text of ParseAndExecute, or "" on success.
+static std::string ParseAndExecuteError(Interpreter &Interp,
+                                        llvm::StringRef Code) {
+  return llvm::toString(Interp.ParseAndExecute(Code));
+}
+
+// A failed input drops the IR of the definitions before the error. A later
+// input can define the same names again, and the JIT sees the new definitions.
+TEST_F(InterpreterTest, FailedInputDropsCodeGen) {
+  using ::testing::HasSubstr;
+  using ::testing::Not;
+  CapturedDiagnostics Diags;
+  auto Interp = createInterpreter({}, &Diags.Printer);
+
+  const char *Defs[] = {
+      // A function.
+      "int f() { return 1; }",
+      // A global variable.
+      "int gv = 1;",
+      // An inline function that the input uses.
+      "inline int inl() { return 1; } int useinl() { return inl(); }",
+      // A class with a vtable.
+      "struct V { virtual int k(); }; int V::k() { return 1; }",
+      // A static local.
+      "int sl() { static int s = 1; return s; }",
+      // A string literal.
+      "const char *str = \"s\";",
+  };
+  for (const char *Def : Defs) {
+    std::string Failed = std::string(Def) + " int e = no_such_name;";
+    auto Err = Interp->Parse(Failed).takeError();
+    EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err))) << Def;
+    EXPECT_THAT(Diags.Output, HasSubstr("undeclared identifier 'no_such_name'"))
+        << Def;
+    Diags.Output.clear();
+
+    EXPECT_EQ("", ParseAndExecuteError(*Interp, Def));
+    EXPECT_THAT(Diags.Output, Not(HasSubstr("error:"))) << Def;
+  }
+
+  Value V;
+  cantFail(Interp->ParseAndExecute(
+      "f() + gv + useinl() + V().k() + sl() + (str[0] == 's')", &V));
+  EXPECT_EQ(6, V.getInt());
+
+  // A definition after the error never reaches CodeGen.
+  auto Err = Interp->Parse("int e = no_such_name; int after() { return 1; }")
+                 .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+  Diags.Output.clear();
+  EXPECT_EQ("", ParseAndExecuteError(*Interp, "int after() { return 2; }"));
+  EXPECT_THAT(Diags.Output, Not(HasSubstr("error:")));
+}
+
+// The initializers and statements of a failed input must not run later.
+TEST_F(InterpreterTest, FailedInputDoesNotRun) {
+  auto Interp = createInterpreter();
+  cantFail(Interp->ParseAndExecute("void setGlobal(int);"));
+  const int Before = getGlobal();
+
+  auto Err =
+      Interp->Parse("int side = (setGlobal(1), 0); int e = no_such_name;")
+          .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+  Err = Interp->Parse("setGlobal(2); no_such_name;").takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  cantFail(Interp->ParseAndExecute("int ok = 1;"));
+  EXPECT_EQ(Before, getGlobal());
+}
+
+// A failed input can be the first user of a deferred definition from an
+// earlier input. A later input must still get that definition.
+TEST_F(InterpreterTest, FailedInputKeepsDeferredDecls) {
+  auto Interp = createInterpreter();
+  cantFail(Interp->ParseAndExecute("inline int seven() { return 7; }"));
+
+  auto Err =
+      Interp->Parse("int use = seven(); int e = no_such_name;").takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  Value V;
+  cantFail(Interp->ParseAndExecute("seven()", &V));
+  EXPECT_EQ(7, V.getInt());
+}
+
+// Undo after a failed input removes the last good input. The names of both
+// inputs are then free again.
+TEST_F(InterpreterTest, RedefineAfterUndoPastFailedInput) {
+  using ::testing::HasSubstr;
+  using ::testing::Not;
+  CapturedDiagnostics Diags;
+  auto Interp = createInterpreter({}, &Diags.Printer);
+
+  cantFail(Interp->ParseAndExecute("int u = 1;"));
+  auto Err = Interp->Parse("int u2 = 2; int e = no_such_name;").takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+  Diags.Output.clear();
+  cantFail(Interp->Undo());
+
+  EXPECT_EQ("", ParseAndExecuteError(*Interp, "int u = 3; int u2 = 4;"));
+  EXPECT_THAT(Diags.Output, Not(HasSubstr("error:")));
+  Value V;
+  cantFail(Interp->ParseAndExecute("u + u2", &V));
+  EXPECT_EQ(7, V.getInt());
+}
+
+// An inline definition of a failed input must not stay behind as a deferred
+// decl. A later input has no definition of the name.
+TEST_F(InterpreterTest, FailedInputDropsDeferredDefinitions) {
+  using ::testing::HasSubstr;
+  auto Interp = createInterpreter();
+  auto Err = Interp
+                 ->Parse("inline int f() { return 1; }"
+                         "int usef() { return f(); } int e = no_such_name;")
+                 .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  // The JIT reports "Symbols not found: [ _Z1fv ]" on stderr.
+  EXPECT_THAT(ParseAndExecuteError(*Interp, "int f(); int r = f();"),
+              HasSubstr("Failed to materialize symbols"));
+}
+
+// An out-of-line definition of a failed input belongs to that input, also when
+// its class comes from an earlier input.
+TEST_F(InterpreterTest, FailedInputDropsOutOfLineDefinition) {
+  using ::testing::HasSubstr;
+  auto Interp = createInterpreter();
+  cantFail(Interp->ParseAndExecute("struct A { static int f(); };"));
+  auto Err =
+      Interp->Parse("inline int A::f() { return 1; } int e = no_such_name;")
+          .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  // The JIT reports "Symbols not found: [ _ZN1A1fEv ]" on stderr.
+  EXPECT_THAT(ParseAndExecuteError(*Interp, "int r = A::f();"),
+              HasSubstr("Failed to materialize symbols"));
+}
+
+// A failed input can emit the vtable of a class from an earlier input. The
+// next input that defines the key function must emit the vtable again.
+TEST_F(InterpreterTest, FailedInputForgetsEmittedVTable) {
+  auto Interp = createInterpreter();
+  cantFail(Interp->ParseAndExecute("struct V { virtual int k(); };"));
+  // CodeGen reports the alias error after it emits the vtable.
+  auto Err = Interp
+                 ->Parse("int V::k() { return 1; }"
+                         "extern \"C\" int no_target(); extern \"C\" int ali()"
+                         " __attribute__((alias(\"no_target\")));")
+                 .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  cantFail(Interp->ParseAndExecute("int V::k() { return 2; }"));
+  Value V;
+  cantFail(Interp->ParseAndExecute("V().k()", &V));
+  EXPECT_EQ(2, V.getInt());
+}
+
+// CodeGen reports the alias error at the end of the unit, after Sema performed
+// the instantiations of the input.
+static const char *AliasError =
+    "extern \"C\" int ali() __attribute__((alias(\"no_target\")));";
+
+// The instantiations of a failed input must not reach a later module, also when
+// their template comes from an earlier input.
+TEST_F(InterpreterTest, FailedInputDropsInstantiations) {
+  using ::testing::HasSubstr;
+  CapturedDiagnostics Diags;
+  auto Interp = createInterpreter({}, &Diags.Printer);
+  cantFail(Interp->ParseAndExecute(
+      "template <class T> inline int f() { return 7; }"
+      "template <class T> struct C { virtual int k() { return 8; } };"));
+  auto Err =
+      Interp
+          ->Parse(std::string("int g() { return f<int>() + C<int>().k(); }") +
+                  AliasError)
+          .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+  Diags.Output.clear();
+
+  Value V;
+  cantFail(Interp->ParseAndExecute("f<int>() + C<int>().k()", &V));
+  EXPECT_EQ(15, V.getInt());
+  EXPECT_THAT(Diags.Output, ::testing::Not(HasSubstr("error:")));
+}
+
+// A member of a class template defined in a failed input is withdrawn. Its
+// instantiation must go too.
+TEST_F(InterpreterTest, FailedInputDropsInstantiatedMember) {
+  using ::testing::HasSubstr;
+  auto Interp = createInterpreter();
+  cantFail(Interp->ParseAndExecute(
+      "template <class T> struct A { static int f(); };"));
+  auto Err =
+      Interp
+          ->Parse(std::string("template <class T> inline int A<T>::f() "
+                              "{ return 1; } int g() { return A<int>::f(); }") +
+                  AliasError)
+          .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  // The JIT reports "Symbols not found: [ _ZN1AIiE1fEv ]" on stderr.
+  EXPECT_THAT(ParseAndExecuteError(*Interp, "int r = A<int>::f();"),
+              HasSubstr("Failed to materialize symbols"));
+}
+
+// Delayed template parsing is the default for MSVC targets. A late parsed
+// template leaves tokens behind, also when the input fails.
+TEST_F(InterpreterTest, FailedInputWithDelayedTemplateParsing) {
+  auto Interp = createInterpreter({"-fdelayed-template-parsing"});
+  cantFail(Interp->ParseAndExecute(
+      "template <class T> inline int f() { return 7; }"));
+  auto Err = Interp->Parse("int g() { return f<int>(); } int e = no_such_name;")
+                 .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+
+  Value V;
+  cantFail(Interp->ParseAndExecute("f<int>()", &V));
+  EXPECT_EQ(7, V.getInt());
+}
+
+// CodeGen must forget the mangled names of a failed input. A multiversion
+// function looks up the earlier owner of its name.
+TEST_F(InterpreterTest, FailedInputDropsManglings) {
+  if (!llvm::Triple(llvm::sys::getProcessTriple()).isX86())
+    GTEST_SKIP() << "The test uses x86 target attributes";
+  auto Interp = createInterpreter();
+  auto Err =
+      Interp->Parse("int f() { return 1; } int e = no_such_name;").takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+  cantFail(
+      Interp->Parse("__attribute__((target(\"default\"))) int f() { return 1; }"
+                    "__attribute__((target(\"avx2\"))) int f() { return 2; }"
+                    "int r = f();"));
+}
+
+// CodeGen reports some errors only at the end of the unit. Such an input fails
+// like any other, and the next input works.
+TEST_F(InterpreterTest, ErrorFromCodeGenFailsTheInput) {
+  if (llvm::Triple(llvm::sys::getProcessTriple()).isOSDarwin())
+    GTEST_SKIP() << "Sema rejects aliases on Darwin";
+  using ::testing::HasSubstr;
+  CapturedDiagnostics Diags;
+  auto Interp = createInterpreter({}, &Diags.Printer);
+
+  auto Err = Interp
+                 ->Parse("extern \"C\" int no_target(); extern \"C\" int ali()"
+                         " __attribute__((alias(\"no_target\")));")
+                 .takeError();
+  EXPECT_EQ("Parsing failed.", llvm::toString(std::move(Err)));
+  EXPECT_THAT(Diags.Output,
+              HasSubstr("alias must point to a defined variable or function"));
+
+  Value V;
+  cantFail(Interp->ParseAndExecute("1 + 1", &V));
+  EXPECT_EQ(2, V.getInt());
 }
 
 // Here we test whether the user can mix declarations and statements. The
