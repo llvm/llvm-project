@@ -94,7 +94,7 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
     return builtin::Memcpy<32>::head_tail(dst, src, count);
   if (count < 128)
     return builtin::Memcpy<64>::head_tail(dst, src, count);
-#if !defined(__ARM_FEATURE_UNALIGNED)
+#if !defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
   // When unaligned access is disabled (-mstrict-align), align_to_next_boundary
   // below only aligns `src`. Because `dst` has type `cpp::byte*`, LLVM cannot
   // statically prove that `dst` is aligned to more than 1 byte. Under strict
@@ -111,7 +111,7 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
   // unaligned vector stores to `dst`. Above 4 KiB, aligning `dst` avoids
   // cache-line-split 64-byte stores on large streaming copies.
   builtin::Memcpy<16>::block(dst, src);
-#if defined(__ARM_NEON)
+#if defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
   const bool ALIGN_DST = count > 4096;
   constexpr bool USE_PIPELINED_LOOP = true;
 #else

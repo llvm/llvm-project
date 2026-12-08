@@ -23,11 +23,11 @@ namespace LIBC_NAMESPACE_DECL {
 
 LIBC_INLINE bool inline_memmove_small_size_aarch64(Ptr dst, CPtr src,
                                                    size_t count) {
-#if !defined(__ARM_FEATURE_UNALIGNED)
+#if !defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
   constexpr size_t MAX_SMALL_SIZE = 16;
   using Block16 = cpp::array<uint64_t, 2>;
   using Block32 = cpp::array<uint64_t, 4>;
-#elif defined(__ARM_NEON)
+#elif defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
   constexpr size_t MAX_SMALL_SIZE = 128;
   using Block16 = generic_v128;
   using Block32 = generic_v256;
@@ -80,8 +80,8 @@ LIBC_INLINE bool inline_memmove_small_size_aarch64(Ptr dst, CPtr src,
   return false;
 }
 
-LIBC_ALWAYS_INLINE void
-loop_and_tail_pipelined_backward_aarch64(Ptr dst, CPtr src, size_t count) {
+LIBC_INLINE void loop_and_tail_pipelined_backward_aarch64(Ptr dst, CPtr src,
+                                                          size_t count) {
   CPtr src_end = src + count;
   Ptr dst_end = dst + count;
   auto b = generic::load<generic_v256>(src_end - 32);
@@ -105,12 +105,12 @@ loop_and_tail_pipelined_backward_aarch64(Ptr dst, CPtr src, size_t count) {
 
 LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
                                                   size_t count) {
-#if !defined(__ARM_FEATURE_UNALIGNED)
+#if !defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
   using AlignType = uint32_t;
   using LoopType = uint32_t;
   const bool ALIGN_DST = false;
   constexpr bool USE_PIPELINED_LOOP = false;
-#elif defined(__ARM_NEON)
+#elif defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
   using AlignType = generic_v256;
   using LoopType = generic_v512;
   const bool ALIGN_DST = count > 4096;
@@ -122,7 +122,8 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
   constexpr bool USE_PIPELINED_LOOP = false;
 #endif
 
-#if defined(LIBC_TARGET_CPU_HAS_SVE) && defined(__ARM_FEATURE_UNALIGNED)
+#if defined(LIBC_TARGET_CPU_HAS_SVE) &&                                        \
+    defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
   if (inline_memmove_small_size_aarch64(dst, src, count))
     return;
 #endif
