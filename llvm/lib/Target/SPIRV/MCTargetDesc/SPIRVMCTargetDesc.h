@@ -48,9 +48,7 @@ MCAsmBackend *createSPIRVAsmBackend(const Target &T, const MCSubtargetInfo &STI,
 #include "SPIRVGenSubtargetInfo.inc"
 
 namespace llvm::SPIRV {
-inline unsigned getIDFromRegister(MCRegister Reg) {
-  return Reg.virtRegIndex();
-}
+inline unsigned getIDFromRegister(MCRegister Reg) { return Reg.virtRegIndex(); }
 } // namespace llvm::SPIRV
 
 #endif // LLVM_LIB_TARGET_SPIRV_MCTARGETDESC_SPIRVMCTARGETDESC_H
