@@ -1965,6 +1965,34 @@ void NativeProcessLinux::SignalIfAllThreadsStopped() {
   // We have a pending notification and all threads have stopped.
   Log *log = GetLog(LLDBLog::Process | LLDBLog::Breakpoints);
 
+  // The thread that the stop is for can exit instead of stopping: Interrupt
+  // picks a running thread, and that thread, or the whole process, may be
+  // exiting. Then report the interrupt for a thread that is still alive. If
+  // none is, the process is exiting, and its exit, reported once its last
+  // thread is gone, takes the place of the stop.
+  if (!GetThreadByID(m_pending_notification_tid)) {
+    NativeThreadLinux *alive_thread = nullptr;
+    for (const auto &thread_up : m_threads) {
+      // m_threads keeps a thread until its exit is reported, but a thread of
+      // a killed process can no longer be traced before that.
+      siginfo_t info;
+      if (GetSignalInfo(thread_up->GetID(), &info).GetError() != ESRCH) {
+        alive_thread = static_cast<NativeThreadLinux *>(thread_up.get());
+        break;
+      }
+    }
+    if (!alive_thread) {
+      LLDB_LOG(log, "pid {0}: tid {1} and all other threads exited", GetID(),
+               m_pending_notification_tid);
+      m_pending_notification_tid = LLDB_INVALID_THREAD_ID;
+      return;
+    }
+    LLDB_LOG(log, "pid {0}: tid {1} exited, reporting the stop for tid {2}",
+             GetID(), m_pending_notification_tid, alive_thread->GetID());
+    alive_thread->SetStoppedBySignal(SIGSTOP);
+    m_pending_notification_tid = alive_thread->GetID();
+  }
+
   // Clear any temporary breakpoints we used to implement software single
   // stepping.
   for (addr_t bp_addr : m_step_breakpoints) {
