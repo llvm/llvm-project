@@ -908,20 +908,13 @@ class ReturnVisitor : public TrackingBugReporterVisitor {
 
   bool EnableNullFPSuppression;
   bool ShouldInvalidate = true;
-  AnalyzerOptions& Options;
   bugreporter::TrackingKind TKind;
 
 public:
   ReturnVisitor(TrackerRef ParentTracker, const StackFrame *Frame,
-                bool Suppressed, AnalyzerOptions &Options,
-                bugreporter::TrackingKind TKind)
+                bool Suppressed, bugreporter::TrackingKind TKind)
       : TrackingBugReporterVisitor(ParentTracker), CalleeSF(Frame),
-        EnableNullFPSuppression(Suppressed), Options(Options), TKind(TKind) {
-    // Without that option, InlinedFunctionCallHandler invalidates the report
-    // instead of adding this visitor.
-    assert(!EnableNullFPSuppression ||
-           Options.ShouldAvoidSuppressingNullArgumentPaths);
-  }
+        EnableNullFPSuppression(Suppressed), TKind(TKind) {}
 
   static void *getTag() {
     static int Tag = 0;
@@ -1061,7 +1054,7 @@ public:
   PathDiagnosticPieceRef visitNodeMaybeUnsuppress(const ExplodedNode *N,
                                                   BugReporterContext &BRC,
                                                   PathSensitiveBugReport &BR) {
-    assert(Options.ShouldAvoidSuppressingNullArgumentPaths);
+    assert(BRC.getAnalyzerOptions().ShouldAvoidSuppressingNullArgumentPaths);
 
     // Are we at the entry node for this call?
     std::optional<CallEnter> CE = N->getLocationAs<CallEnter>();
@@ -2446,8 +2439,7 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
     }
 
     Report.addVisitor<ReturnVisitor>(&getParentTracker(), CalleeSF,
-                                     EnableNullFPSuppression, Options,
-                                     Opts.Kind);
+                                     EnableNullFPSuppression, Opts.Kind);
     return {true};
   }
 };
