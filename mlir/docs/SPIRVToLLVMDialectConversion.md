@@ -608,9 +608,9 @@ global variables with pointers of `Input`, `Output`, and `Private` storage
 classes are supported. Also, `StorageBuffer` storage class is allowed for
 executing [SPIR-V CPU Runner tests](#spir-v-cpu-runner-tests).
 
-Moreover, `bind` that specifies the descriptor set and the binding number and
-`built_in` that specifies SPIR-V `BuiltIn` decoration have no conversion into
-LLVM dialect.
+Moreover, `bind` that specifies the descriptor set and the binding number has
+no conversion into LLVM dialect. A variable with `built_in` is renamed to
+`__spirv_BuiltIn<BuiltIn>`, which the SPIR-V backend decorates as `BuiltIn`.
 
 Currently `llvm.mlir.global`s are created with `private` linkage for `Private`
 storage class and `External` for other storage classes, based on SPIR-V spec:

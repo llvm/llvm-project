@@ -3409,3 +3409,23 @@ void mlir::encodeBindAttribute(ModuleOp moduleOp) {
     });
   }
 }
+
+/// Hook for BuiltIn decoration encoding.
+void mlir::encodeBuiltInAttribute(ModuleOp moduleOp) {
+  // GPU to SPIR-V places OpenCL spirv.module ops inside gpu.module.
+  moduleOp.walk([](spirv::ModuleOp spvModule) {
+    SymbolTable symbolTable(spvModule);
+    for (auto op : spvModule.getOps<spirv::GlobalVariableOp>()) {
+      StringAttr builtIn = op.getBuiltInAttr();
+      if (!builtIn)
+        continue;
+      auto nameAttr = StringAttr::get(op->getContext(),
+                                      "__spirv_BuiltIn" + builtIn.getValue());
+      // A second variable with the same BuiltIn keeps its name.
+      if (symbolTable.lookup(nameAttr))
+        continue;
+      if (failed(symbolTable.rename(op, nameAttr)))
+        op.emitError("unable to replace all symbol uses for ") << nameAttr;
+    }
+  });
+}
