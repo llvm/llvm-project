@@ -3308,6 +3308,9 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     AlwaysInline = GD.getDtorType() == Dtor_Base ||
                    (GD.getDtorType() == Dtor_Complete &&
                     isa_and_nonnull<CXXTryStmt>(D->getBody()));
+  } else if (const FunctionDecl *FD = dyn_cast<FunctionDecl>(D);
+             FD && FD->isInlineBuiltinDeclaration()) {
+    AlwaysInline = true;
   }
 
   if (AlwaysInline)
@@ -3337,7 +3340,8 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   } else if (D->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
     B.addAttribute(llvm::Attribute::Naked);
-    B.addAttribute(llvm::Attribute::NoInline);
+    if (!AlwaysInline)
+      B.addAttribute(llvm::Attribute::NoInline);
   } else if (D->hasAttr<NoDuplicateAttr>()) {
     B.addAttribute(llvm::Attribute::NoDuplicate);
   } else if (D->hasAttr<NoInlineAttr>() && !AlwaysInline) {
@@ -7203,12 +7207,16 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
 
   maybeSetTrivialComdat(*D, *Fn);
 
-  if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn))
-    CodeGenFunction(*this).GenerateCode(GD, Fn, FI);
+  llvm::Function *DefFn = Fn;
+  if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn)) {
+    CodeGenFunction CGF(*this);
+    CGF.GenerateCode(GD, Fn, FI);
+    DefFn = CGF.CurFn;
+  }
 
   setNonAliasAttributes(GD, Fn);
 
-  SetLLVMFunctionAttributesForDefinition(GD, Fn);
+  SetLLVMFunctionAttributesForDefinition(GD, DefFn);
 
   // EGPR (R16-R31) requires V3 unwind info on Windows x64 because V1/V2 cannot
   // encode extended register numbers. Check per-function so that `target`
@@ -7217,11 +7225,11 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     auto UnwindMode = CodeGenOpts.getWinX64EHUnwind();
     if (UnwindMode != llvm::WinX64EHUnwindMode::Default &&
         UnwindMode != llvm::WinX64EHUnwindMode::V3 &&
-        Fn->needsUnwindTableEntry()) {
+        DefFn->needsUnwindTableEntry()) {
       bool HasEGPR = false;
-      if (Fn->hasFnAttribute("target-features")) {
+      if (DefFn->hasFnAttribute("target-features")) {
         StringRef Feats =
-            Fn->getFnAttribute("target-features").getValueAsString();
+            DefFn->getFnAttribute("target-features").getValueAsString();
         SmallVector<StringRef, 16> Tokens;
         Feats.split(Tokens, ',', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
         for (StringRef Tok : Tokens) {
