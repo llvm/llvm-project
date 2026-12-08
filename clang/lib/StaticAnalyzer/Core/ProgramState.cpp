@@ -18,6 +18,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
@@ -137,9 +138,10 @@ ProgramStateRef ProgramState::invalidateRegions(
     RegionList Regions, ConstCFGElementRef Elem, unsigned Count,
     const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
     const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
-  SmallVector<SVal, 8> Values;
-  for (const MemRegion *Reg : Regions)
-    Values.push_back(loc::MemRegionVal(Reg));
+  auto ToSVal = [](const MemRegion *Reg) -> SVal {
+    return loc::MemRegionVal(Reg);
+  };
+  auto Values = llvm::map_to_vector<8>(Regions, ToSVal);
 
   return invalidateRegions(Values, Elem, Count, SF, CausedByPointerEscape, IS,
                            Call, ITraits);
