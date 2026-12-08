@@ -207,6 +207,10 @@ LoongArchTargetMachine::getTargetTransformInfo(const Function &F) const {
 void LoongArchPassConfig::addPreEmitPass() {
   if (TM->getOptLevel() != CodeGenOptLevel::None && CLOpts.machine_copy_prop)
     addPass(createMachineCopyPropagationPass(true));
+  // Machine Block Placement and Machine Copy Propagation might have created new
+  // opportunities. Run the branch optimizer once more.
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createLoongArchLateBranchOptLegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None)
     addPass(createLoongArchPostRAFoldLoadOffsetLegacyPass());
   addPass(&BranchRelaxationPassID);
