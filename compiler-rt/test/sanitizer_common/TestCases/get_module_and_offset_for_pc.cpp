@@ -5,6 +5,9 @@
 
 // UNSUPPORTED: i386-darwin
 // XFAIL: android
+// On PA-RISC, dlsym returns a function descriptor that ld.so allocates, so
+// it is not in the module that defines the function.
+// UNSUPPORTED: target=hppa{{.*}}
 
 // Tests __sanitizer_get_module_and_offset_for_pc.
 

@@ -10,6 +10,9 @@
 /// Fast unwinder does not work with Thumb code
 // UNSUPPORTED: target={{.*thumb.*}}
 
+/// PA-RISC has no fast unwinder.
+// UNSUPPORTED: target=hppa{{.*}}
+
 /// No .eh_frame && -g => .debug_frame
 // SEC: .debug_frame
 
