@@ -1676,7 +1676,8 @@ bool DataFlowSanitizer::runImpl(
 
     // DFSanVisitor may create new basic blocks, which confuses df_iterator.
     // Build a copy of the list before iterating over it.
-    SmallVector<BasicBlock *, 4> BBList(depth_first(&F->getEntryBlock()));
+    SmallVector<BasicBlock *, 4> BBList(from_range,
+                                        depth_first(&F->getEntryBlock()));
 
     for (BasicBlock *BB : BBList) {
       Instruction *Inst = &BB->front();

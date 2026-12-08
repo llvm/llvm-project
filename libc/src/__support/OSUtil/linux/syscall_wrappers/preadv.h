@@ -25,9 +25,8 @@ namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<ssize_t> preadv(int fd, const struct iovec *iov, int iovcnt,
                                     off_t offset) {
-  if constexpr (sizeof(long) == sizeof(uint32_t) &&
-                sizeof(off_t) == sizeof(uint64_t)) {
-    const uint64_t bits = cpp::bit_cast<uint64_t>(offset);
+  if constexpr (sizeof(long) == sizeof(uint32_t)) {
+    const uint64_t bits = cpp::bit_cast<uint64_t>(static_cast<int64_t>(offset));
     const unsigned long pos_l = static_cast<unsigned long>(bits & UINT32_MAX);
     const unsigned long pos_h = static_cast<unsigned long>(bits >> 32);
     return syscall_checked<ssize_t>(SYS_preadv, fd, iov, iovcnt, pos_l, pos_h);

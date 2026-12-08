@@ -55,10 +55,10 @@ DEVICE void Key::f() {}
 #pragma omp end declare target
 #endif
 
-// CIR-DEV: cir.global {{.*}} @_ZTV3Key = #cir.vtable<{#cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>, #cir.ptr<null> : !cir.ptr<!u8i>, #cir.global_view<@_ZN3Key1fEv> : !cir.ptr<!u8i>]>
+// CIR-DEV: cir.global {{.*}} @_ZTV3Key = #cir.vtable<{#cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry, #cir.vtable_offset<0> : !cir.vtable_entry, #cir.global_view<@_ZN3Key1fEv> : !cir.vtable_entry]>
 // LLVM-DEV: @_ZTV3Key = {{.*}}null, ptr{{.*}} null, ptr{{.*}} @_ZN3Key1fEv
 
-// CIR-HOST-DAG: cir.global {{.*}} @_ZTV3Key = #cir.vtable<{#cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>, #cir.global_view<@_ZTI3Key> : !cir.ptr<!u8i>, #cir.global_view<@_ZN3Key1fEv> : !cir.ptr<!u8i>]>
+// CIR-HOST-DAG: cir.global {{.*}} @_ZTV3Key = #cir.vtable<{#cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry, #cir.global_view<@_ZTI3Key> : !cir.vtable_entry, #cir.global_view<@_ZN3Key1fEv> : !cir.vtable_entry]>
 // CIR-HOST-DAG: cir.global constant external @_ZTI3Key = #cir.typeinfo<
 // LLVM-HOST-DAG: @_ZTV3Key = constant { [3 x ptr] } { [3 x ptr] [ptr null, ptr @_ZTI3Key, ptr @_ZN3Key1fEv] }
 // LLVM-HOST-DAG: @_ZTI3Key = constant

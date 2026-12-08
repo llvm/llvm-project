@@ -223,8 +223,8 @@ protected:
 
 // This class tracks the Modification state of the process.  Things that can
 // currently modify the program are running the program (which will up the
-// StopID) and writing memory (which will up the MemoryID.)
-// FIXME: Should we also include modification of register states?
+// StopID), writing memory (which will up the MemoryID) and writing a register
+// (which will up the RegisterID.)
 
 class ProcessModID {
   friend bool operator==(const ProcessModID &lhs, const ProcessModID &rhs);
@@ -233,12 +233,14 @@ public:
   ProcessModID() = default;
 
   ProcessModID(const ProcessModID &rhs)
-      : m_stop_id(rhs.m_stop_id), m_memory_id(rhs.m_memory_id) {}
+      : m_stop_id(rhs.m_stop_id), m_memory_id(rhs.m_memory_id),
+        m_register_id(rhs.m_register_id) {}
 
   const ProcessModID &operator=(const ProcessModID &rhs) {
     if (this != &rhs) {
       m_stop_id = rhs.m_stop_id;
       m_memory_id = rhs.m_memory_id;
+      m_register_id = rhs.m_register_id;
     }
     return *this;
   }
@@ -253,6 +255,8 @@ public:
   }
 
   void BumpMemoryID() { m_memory_id++; }
+
+  void BumpRegisterID() { ++m_register_id; }
 
   void BumpResumeID() {
     m_resume_id++;
@@ -274,6 +278,10 @@ public:
 
   bool MemoryIDEqual(const ProcessModID &compare) const {
     return m_memory_id == compare.m_memory_id;
+  }
+
+  bool RegisterIDEqual(const ProcessModID &compare) const {
+    return m_register_id == compare.m_register_id;
   }
 
   bool StopIDEqual(const ProcessModID &compare) const {
@@ -332,12 +340,13 @@ public:
     stream.Format("ProcessModID:\n"
                   "  m_stop_id: {0}\n  m_last_natural_stop_id: {1}\n"
                   "  m_resume_id: {2}\n  m_memory_id: {3}\n"
-                  "  m_last_user_expression_resume: {4}\n"
-                  "  m_running_user_expression: {5}\n"
-                  "  m_running_utility_function: {6}\n",
+                  "  m_register_id: {4}\n"
+                  "  m_last_user_expression_resume: {5}\n"
+                  "  m_running_user_expression: {6}\n"
+                  "  m_running_utility_function: {7}\n",
                   m_stop_id, m_last_natural_stop_id, m_resume_id, m_memory_id,
-                  m_last_user_expression_resume, m_running_user_expression,
-                  m_running_utility_function);
+                  m_register_id, m_last_user_expression_resume,
+                  m_running_user_expression, m_running_utility_function);
   }
 
 private:
@@ -345,6 +354,7 @@ private:
   uint32_t m_last_natural_stop_id = 0;
   uint32_t m_resume_id = 0;
   uint32_t m_memory_id = 0;
+  uint32_t m_register_id = 0;
   uint32_t m_last_user_expression_resume = 0;
   uint32_t m_running_user_expression = false;
   uint32_t m_running_utility_function = 0;
@@ -352,14 +362,16 @@ private:
 };
 
 inline bool operator==(const ProcessModID &lhs, const ProcessModID &rhs) {
-  if (lhs.StopIDEqual(rhs) && lhs.MemoryIDEqual(rhs))
+  if (lhs.StopIDEqual(rhs) && lhs.MemoryIDEqual(rhs) &&
+      lhs.RegisterIDEqual(rhs))
     return true;
   else
     return false;
 }
 
 inline bool operator!=(const ProcessModID &lhs, const ProcessModID &rhs) {
-  return (!lhs.StopIDEqual(rhs) || !lhs.MemoryIDEqual(rhs));
+  return (!lhs.StopIDEqual(rhs) || !lhs.MemoryIDEqual(rhs) ||
+          !lhs.RegisterIDEqual(rhs));
 }
 
 /// \class Process Process.h "lldb/Target/Process.h"
@@ -1529,6 +1541,11 @@ public:
   const ProcessModID &GetModIDRef() const { return m_mod_id; }
 
   uint32_t GetStopID() const { return m_mod_id.GetStopID(); }
+
+  /// Record that a register of one of the process's threads was written.
+  /// Every ValueObject then computes its value again when it is next used, as
+  /// after a memory write.
+  void BumpRegisterID() { m_mod_id.BumpRegisterID(); }
 
   uint32_t GetResumeID() const { return m_mod_id.GetResumeID(); }
 

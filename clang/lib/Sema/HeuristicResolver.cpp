@@ -272,8 +272,11 @@ QualType HeuristicResolverImpl::simplifyType(QualType Type, const Expr *E,
       if (T.E && AT->isUndeducedAutoType()) {
         if (const auto *DRE = dyn_cast<DeclRefExpr>(T.E)) {
           if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl())) {
-            if (auto *Init = VD->getInit())
-              return {resolveExprToType(Init), Init};
+            if (auto *Init = VD->getInit()) {
+              if (QualType InitType = resolveExprToType(Init);
+                  !InitType.isNull())
+                return {InitType, Init};
+            }
           }
         }
       }
