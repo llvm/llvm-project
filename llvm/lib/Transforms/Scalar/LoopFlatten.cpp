@@ -337,6 +337,11 @@ static bool verifyTripCount(
     // If the RHS of the compare is equal to the backedge taken count we need
     // to add one to get the trip count.
     if (SCEVRHS == BackedgeTCExt) {
+      // The trip count does not fit in the type of the RHS if it is all ones.
+      if (ConstantRHS->isMinusOne()) {
+        LLVM_DEBUG(dbgs() << "Trip count does not fit in the RHS type\n");
+        return false;
+      }
       Value *NewRHS = ConstantInt::get(ConstantRHS->getContext(),
                                        ConstantRHS->getValue() + 1);
       return setLoopComponents(NewRHS, TripCount, Increment,

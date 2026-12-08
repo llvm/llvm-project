@@ -96,4 +96,51 @@ exit:
   ret void
 }
 
+; The inner loop exits when %j is -1, so the backedge-taken count is -1 and
+; the trip count is 2^32, which does not fit in i32. Adding one to the bound
+; would give a trip count of 0, so the loops must not be flattened.
+define void @const_rhs_is_backedge_taken_count_all_ones(i32 %N) {
+; CHECK-LABEL: define void @const_rhs_is_backedge_taken_count_all_ones(
+; CHECK-SAME: i32 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[OUTER:.*]]
+; CHECK:       [[OUTER]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    br label %[[INNER:.*]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    [[J:%.*]] = phi i32 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    call void @f()
+; CHECK-NEXT:    [[J_NEXT]] = add i32 [[J]], 1
+; CHECK-NEXT:    [[CMP_INNER:%.*]] = icmp ne i32 [[J]], -1
+; CHECK-NEXT:    br i1 [[CMP_INNER]], label %[[INNER]], label %[[OUTER_LATCH]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    [[CMP_OUTER:%.*]] = icmp ne i32 [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP_OUTER]], label %[[OUTER]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer
+
+outer:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %outer.latch ]
+  br label %inner
+
+inner:
+  %j = phi i32 [ 0, %outer ], [ %j.next, %inner ]
+  call void @f()
+  %j.next = add i32 %j, 1
+  %cmp.inner = icmp ne i32 %j, -1
+  br i1 %cmp.inner, label %inner, label %outer.latch
+
+outer.latch:
+  %i.next = add i32 %i, 1
+  %cmp.outer = icmp ne i32 %i.next, %N
+  br i1 %cmp.outer, label %outer, label %exit
+
+exit:
+  ret void
+}
+
 declare void @f()
