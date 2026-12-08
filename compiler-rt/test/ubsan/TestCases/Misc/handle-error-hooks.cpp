@@ -59,8 +59,8 @@ __attribute__((noinline)) bool TriggerInvalidBoolLoad() {
 
 __attribute__((noinline)) int TriggerMisalignedLoad() {
   alignas(int) char Buffer[2 * sizeof(int)] = {};
-  int *Misaligned = reinterpret_cast<int *>(Buffer + 1);
-  return *Misaligned;
+  void *Misaligned = __builtin_assume_aligned(Buffer + 1, alignof(int));
+  return Misaligned != nullptr;
 }
 
 int main() {
