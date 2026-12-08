@@ -583,5 +583,197 @@ define void @store_v8i8(ptr %x, <8 x i8> %v) {
   store atomic <8 x i8> %v, ptr %x seq_cst, align 8
   ret void
 }
+define <2 x i32> @load_v2i32_elementwise(ptr %x) {
+; SSE2-LABEL: load_v2i32_elementwise:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; SSE2-NEXT:    retl
+;
+; SSE2-O0-LABEL: load_v2i32_elementwise:
+; SSE2-O0:       # %bb.0:
+; SSE2-O0-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-O0-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE2-O0-NEXT:    retl
+;
+; SSE1-LABEL: load_v2i32_elementwise:
+; SSE1:       # %bb.0:
+; SSE1-NEXT:    subl $8, %esp
+; SSE1-NEXT:    .cfi_def_cfa_offset 12
+; SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE1-NEXT:    xorps %xmm0, %xmm0
+; SSE1-NEXT:    movlps {{.*#+}} xmm0 = mem[0,1],xmm0[2,3]
+; SSE1-NEXT:    movss %xmm0, (%esp)
+; SSE1-NEXT:    shufps {{.*#+}} xmm0 = xmm0[1,1,1,1]
+; SSE1-NEXT:    movss %xmm0, {{[0-9]+}}(%esp)
+; SSE1-NEXT:    movl (%esp), %eax
+; SSE1-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; SSE1-NEXT:    addl $8, %esp
+; SSE1-NEXT:    .cfi_def_cfa_offset 4
+; SSE1-NEXT:    retl
+;
+; NOSSE-LABEL: load_v2i32_elementwise:
+; NOSSE:       # %bb.0:
+; NOSSE-NEXT:    pushl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_offset 8
+; NOSSE-NEXT:    .cfi_offset %ebp, -8
+; NOSSE-NEXT:    movl %esp, %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_register %ebp
+; NOSSE-NEXT:    andl $-8, %esp
+; NOSSE-NEXT:    subl $8, %esp
+; NOSSE-NEXT:    movl 8(%ebp), %eax
+; NOSSE-NEXT:    fildll (%eax)
+; NOSSE-NEXT:    fistpll (%esp)
+; NOSSE-NEXT:    movl (%esp), %eax
+; NOSSE-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; NOSSE-NEXT:    movl %ebp, %esp
+; NOSSE-NEXT:    popl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa %esp, 4
+; NOSSE-NEXT:    retl
+  %ret = load atomic elementwise <2 x i32>, ptr %x acquire, align 8
+  ret <2 x i32> %ret
+}
+
+define <2 x ptr> @load_v2ptr_elementwise(ptr %x) {
+; SSE2-LABEL: load_v2ptr_elementwise:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; SSE2-NEXT:    retl
+;
+; SSE2-O0-LABEL: load_v2ptr_elementwise:
+; SSE2-O0:       # %bb.0:
+; SSE2-O0-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-O0-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE2-O0-NEXT:    retl
+;
+; SSE1-LABEL: load_v2ptr_elementwise:
+; SSE1:       # %bb.0:
+; SSE1-NEXT:    subl $8, %esp
+; SSE1-NEXT:    .cfi_def_cfa_offset 12
+; SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE1-NEXT:    xorps %xmm0, %xmm0
+; SSE1-NEXT:    movlps {{.*#+}} xmm0 = mem[0,1],xmm0[2,3]
+; SSE1-NEXT:    movss %xmm0, (%esp)
+; SSE1-NEXT:    shufps {{.*#+}} xmm0 = xmm0[1,1,1,1]
+; SSE1-NEXT:    movss %xmm0, {{[0-9]+}}(%esp)
+; SSE1-NEXT:    movl (%esp), %eax
+; SSE1-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; SSE1-NEXT:    addl $8, %esp
+; SSE1-NEXT:    .cfi_def_cfa_offset 4
+; SSE1-NEXT:    retl
+;
+; NOSSE-LABEL: load_v2ptr_elementwise:
+; NOSSE:       # %bb.0:
+; NOSSE-NEXT:    pushl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_offset 8
+; NOSSE-NEXT:    .cfi_offset %ebp, -8
+; NOSSE-NEXT:    movl %esp, %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_register %ebp
+; NOSSE-NEXT:    andl $-8, %esp
+; NOSSE-NEXT:    subl $8, %esp
+; NOSSE-NEXT:    movl 8(%ebp), %eax
+; NOSSE-NEXT:    fildll (%eax)
+; NOSSE-NEXT:    fistpll (%esp)
+; NOSSE-NEXT:    movl (%esp), %eax
+; NOSSE-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; NOSSE-NEXT:    movl %ebp, %esp
+; NOSSE-NEXT:    popl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa %esp, 4
+; NOSSE-NEXT:    retl
+  %ret = load atomic elementwise <2 x ptr>, ptr %x acquire, align 8
+  ret <2 x ptr> %ret
+}
+
+define void @store_load_v2i32_elementwise(ptr %x, <2 x i32> %v) {
+; SSE2-LABEL: store_load_v2i32_elementwise:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-NEXT:    movlps %xmm0, (%eax)
+; SSE2-NEXT:    retl
+;
+; SSE2-O0-LABEL: store_load_v2i32_elementwise:
+; SSE2-O0:       # %bb.0:
+; SSE2-O0-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-O0-NEXT:    movq %xmm0, (%eax)
+; SSE2-O0-NEXT:    retl
+;
+; SSE1-LABEL: store_load_v2i32_elementwise:
+; SSE1:       # %bb.0:
+; SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE1-NEXT:    xorps %xmm0, %xmm0
+; SSE1-NEXT:    movlps {{.*#+}} xmm0 = mem[0,1],xmm0[2,3]
+; SSE1-NEXT:    movlps %xmm0, (%eax)
+; SSE1-NEXT:    retl
+;
+; NOSSE-LABEL: store_load_v2i32_elementwise:
+; NOSSE:       # %bb.0:
+; NOSSE-NEXT:    pushl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_offset 8
+; NOSSE-NEXT:    .cfi_offset %ebp, -8
+; NOSSE-NEXT:    movl %esp, %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_register %ebp
+; NOSSE-NEXT:    andl $-8, %esp
+; NOSSE-NEXT:    subl $8, %esp
+; NOSSE-NEXT:    movl 8(%ebp), %eax
+; NOSSE-NEXT:    movl 12(%ebp), %ecx
+; NOSSE-NEXT:    movl 16(%ebp), %edx
+; NOSSE-NEXT:    movl %edx, {{[0-9]+}}(%esp)
+; NOSSE-NEXT:    movl %ecx, (%esp)
+; NOSSE-NEXT:    fildll (%esp)
+; NOSSE-NEXT:    fistpll (%eax)
+; NOSSE-NEXT:    movl %ebp, %esp
+; NOSSE-NEXT:    popl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa %esp, 4
+; NOSSE-NEXT:    retl
+  store atomic elementwise <2 x i32> %v, ptr %x release, align 8
+  ret void
+}
+
+define void @store_load_v2ptr_elementwise(ptr %x, <2 x ptr> %v) {
+; SSE2-LABEL: store_load_v2ptr_elementwise:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-NEXT:    movlps %xmm0, (%eax)
+; SSE2-NEXT:    retl
+;
+; SSE2-O0-LABEL: store_load_v2ptr_elementwise:
+; SSE2-O0:       # %bb.0:
+; SSE2-O0-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE2-O0-NEXT:    movq %xmm0, (%eax)
+; SSE2-O0-NEXT:    retl
+;
+; SSE1-LABEL: store_load_v2ptr_elementwise:
+; SSE1:       # %bb.0:
+; SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE1-NEXT:    xorps %xmm0, %xmm0
+; SSE1-NEXT:    movlps {{.*#+}} xmm0 = mem[0,1],xmm0[2,3]
+; SSE1-NEXT:    movlps %xmm0, (%eax)
+; SSE1-NEXT:    retl
+;
+; NOSSE-LABEL: store_load_v2ptr_elementwise:
+; NOSSE:       # %bb.0:
+; NOSSE-NEXT:    pushl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_offset 8
+; NOSSE-NEXT:    .cfi_offset %ebp, -8
+; NOSSE-NEXT:    movl %esp, %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_register %ebp
+; NOSSE-NEXT:    andl $-8, %esp
+; NOSSE-NEXT:    subl $8, %esp
+; NOSSE-NEXT:    movl 8(%ebp), %eax
+; NOSSE-NEXT:    movl 12(%ebp), %ecx
+; NOSSE-NEXT:    movl 16(%ebp), %edx
+; NOSSE-NEXT:    movl %edx, {{[0-9]+}}(%esp)
+; NOSSE-NEXT:    movl %ecx, (%esp)
+; NOSSE-NEXT:    fildll (%esp)
+; NOSSE-NEXT:    fistpll (%eax)
+; NOSSE-NEXT:    movl %ebp, %esp
+; NOSSE-NEXT:    popl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa %esp, 4
+; NOSSE-NEXT:    retl
+  store atomic elementwise <2 x ptr> %v, ptr %x release, align 8
+  ret void
+}
+
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; CHECK: {{.*}}
