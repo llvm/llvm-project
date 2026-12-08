@@ -26,7 +26,6 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprObjC.h"
 #include "clang/Frontend/ASTUnit.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace clang;
 using namespace cxcursor;

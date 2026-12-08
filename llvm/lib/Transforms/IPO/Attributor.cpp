@@ -193,11 +193,11 @@ bool AA::isDynamicallyUnique(Attributor &A, const AbstractAttribute &QueryingAA,
   return InstanceInfoAA && InstanceInfoAA->isAssumedUniqueForAnalysis();
 }
 
-Constant *
-AA::getInitialValueForObj(Attributor &A, const AbstractAttribute &QueryingAA,
-                          Value &Obj, Type &Ty, const TargetLibraryInfo *TLI,
-                          const DataLayout &DL, AA::RangeTy *RangePtr) {
-  if (Constant *Init = getInitialValueOfAllocation(&Obj, TLI, &Ty))
+Constant *AA::getInitialValueForObj(Attributor &A,
+                                    const AbstractAttribute &QueryingAA,
+                                    Value &Obj, Type &Ty, const DataLayout &DL,
+                                    AA::RangeTy *RangePtr) {
+  if (Constant *Init = getInitialValueOfAllocation(&Obj, &Ty))
     return Init;
   auto *GV = dyn_cast<GlobalVariable>(&Obj);
   if (!GV)
@@ -337,9 +337,6 @@ static bool getPotentialCopiesOfMemoryValue(
   SmallSetVector<Value *, 8> NewCopies;
   SmallSetVector<Instruction *, 8> NewCopyOrigins;
 
-  const auto *TLI =
-      A.getInfoCache().getTargetLibraryInfoForFunction(*I.getFunction());
-
   auto Pred = [&](Value &Obj) {
     LLVM_DEBUG(dbgs() << "Visit underlying object " << Obj << "\n");
     if (isa<UndefValue>(&Obj))
@@ -358,7 +355,7 @@ static bool getPotentialCopiesOfMemoryValue(
     }
     // TODO: Use assumed noalias return.
     if (!isa<AllocaInst>(&Obj) && !isa<GlobalVariable>(&Obj) &&
-        !(IsLoad ? isAllocationFn(&Obj, TLI) : isNoAliasCall(&Obj))) {
+        !(IsLoad ? isAllocationFn(&Obj) : isNoAliasCall(&Obj))) {
       LLVM_DEBUG(dbgs() << "Underlying object is not supported yet: " << Obj
                         << "\n";);
       return false;
@@ -499,8 +496,8 @@ static bool getPotentialCopiesOfMemoryValue(
 
     if (IsLoad && !HasBeenWrittenTo && !Range.isUnassigned()) {
       const DataLayout &DL = A.getDataLayout();
-      Value *InitialValue = AA::getInitialValueForObj(
-          A, QueryingAA, Obj, *I.getType(), TLI, DL, &Range);
+      Value *InitialValue = AA::getInitialValueForObj(A, QueryingAA, Obj,
+                                                      *I.getType(), DL, &Range);
       if (!InitialValue) {
         LLVM_DEBUG(dbgs() << "Could not determine required initial value of "
                              "underlying object, abort!\n");
@@ -953,13 +950,24 @@ Argument *IRPosition::getAssociatedArgument() const {
   if (ArgNo < 0)
     return nullptr;
 
+  const auto &CB = cast<CallBase>(getAnchorValue());
+  auto *Callee = dyn_cast_if_present<Function>(CB.getCalledOperand());
+  if (!Callee)
+    return nullptr;
+
+  // Without callbacks, use the direct callee argument if available.
+  if (!Callee->hasMetadata(LLVMContext::MD_callback)) {
+    if (Callee->arg_size() > unsigned(ArgNo))
+      return Callee->getArg(ArgNo);
+    return nullptr;
+  }
+
   // Use abstract call sites to make the connection between the call site
   // values and the ones in callbacks. If a callback was found that makes use
   // of the underlying call site operand, we want the corresponding callback
   // callee argument and not the direct callee argument.
   std::optional<Argument *> CBCandidateArg;
   SmallVector<const Use *, 4> CallbackUses;
-  const auto &CB = cast<CallBase>(getAnchorValue());
   AbstractCallSite::getCallbackUses(CB, CallbackUses);
   for (const Use *U : CallbackUses) {
     AbstractCallSite ACS(U);
@@ -990,8 +998,7 @@ Argument *IRPosition::getAssociatedArgument() const {
 
   // If no callbacks were found, or none used the underlying call site operand
   // exclusively, use the direct callee argument if available.
-  auto *Callee = dyn_cast_if_present<Function>(CB.getCalledOperand());
-  if (Callee && Callee->arg_size() > unsigned(ArgNo))
+  if (Callee->arg_size() > unsigned(ArgNo))
     return Callee->getArg(ArgNo);
 
   return nullptr;
@@ -1061,19 +1068,17 @@ bool Attributor::getAttrsFromAssumes(const IRPosition &IRP,
   const Instruction *CtxI = IRP.getCtxI();
   if (!CtxI)
     return false;
+  MustBeExecutedContextExplorer::Context Context = Explorer->getContext(CtxI);
   for (const auto &It : A2K) {
-    if (Explorer->isInContextOf(It.first, CtxI))
+    if (Context.contains(It.first))
       Attrs.push_back(Attribute::get(Ctx, AK, It.second.Max));
   }
   return AttrsSize != Attrs.size();
 }
 
-template <typename DescTy>
-ChangeStatus
-Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                          function_ref<bool(const DescTy &, AttributeSet,
-                                            AttributeMask &, AttrBuilder &)>
-                              CB) {
+template <typename DescTy, typename CBTy>
+ChangeStatus Attributor::updateAttrMap(const IRPosition &IRP,
+                                       ArrayRef<DescTy> AttrDescs, CBTy CB) {
   if (AttrDescs.empty())
     return ChangeStatus::UNCHANGED;
   switch (IRP.getPositionKind()) {
@@ -1084,31 +1089,25 @@ Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
     break;
   };
 
-  AttributeList AL = IRP.getAttrList();
   Value *AttrListAnchor = IRP.getAttrListAnchor();
-  auto [Iter, Inserted] = AttrsMap.insert({AttrListAnchor, AL});
-  if (!Inserted)
-    AL = Iter->second;
+  auto Iter = AttrsMap.find(AttrListAnchor);
+  AttributeList AL = Iter != AttrsMap.end() ? Iter->second : IRP.getAttrList();
 
-  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
   auto AttrIdx = IRP.getAttrIdx();
   AttributeSet AS = AL.getAttributes(AttrIdx);
   AttributeMask AM;
-  AttrBuilder AB(Ctx);
 
   ChangeStatus HasChanged = ChangeStatus::UNCHANGED;
-  for (const DescTy &AttrDesc : AttrDescs)
-    if (CB(AttrDesc, AS, AM, AB))
+  for (const DescTy &AttrDesc : AttrDescs) {
+    if (CB(AttrDesc, AS, AM))
       HasChanged = ChangeStatus::CHANGED;
+  }
 
   if (HasChanged == ChangeStatus::UNCHANGED)
     return ChangeStatus::UNCHANGED;
 
-  if (!AM.empty())
-    AL = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
-  AL = AL.addAttributesAtIndex(Ctx, AttrIdx, AB);
-
-  Iter->second = AL;
+  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
+  AttrsMap[AttrListAnchor] = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
   return HasChanged;
 }
 
@@ -1119,7 +1118,7 @@ bool Attributor::hasAttr(const IRPosition &IRP,
   bool Implied = false;
   bool HasAttr = false;
   auto HasAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                       AttributeMask &, AttrBuilder &) {
+                       AttributeMask &) {
     if (AttrSet.hasAttribute(Kind)) {
       Implied |= Kind != ImpliedAttributeKind;
       HasAttr = true;
@@ -1162,8 +1161,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
                           SmallVectorImpl<Attribute> &Attrs,
                           bool IgnoreSubsumingPositions) {
   auto CollectAttrCB = [&](const Attribute::AttrKind &Kind,
-                           AttributeSet AttrSet, AttributeMask &,
-                           AttrBuilder &) {
+                           AttributeSet AttrSet, AttributeMask &) {
     if (AttrSet.hasAttribute(Kind))
       Attrs.push_back(AttrSet.getAttribute(Kind));
     return false;
@@ -1185,7 +1183,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<Attribute::AttrKind> AttrKinds) {
   auto RemoveAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) {
+                          AttributeMask &AM) {
     if (!AttrSet.hasAttribute(Kind))
       return false;
     AM.addAttribute(Kind);
@@ -1197,7 +1195,7 @@ ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<StringRef> Attrs) {
   auto RemoveAttrCB = [&](StringRef Attr, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) -> bool {
+                          AttributeMask &AM) -> bool {
     if (!AttrSet.hasAttribute(Attr))
       return false;
     AM.addAttribute(Attr);
@@ -1879,7 +1877,7 @@ bool Attributor::checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                       bool RequireAllCallSites,
                                       const AbstractAttribute *QueryingAA,
                                       bool &UsedAssumedInformation,
-                                      bool CheckPotentiallyDead) {
+                                      bool IncludeAssumedDead) {
   if (RequireAllCallSites && !Fn.hasLocalLinkage()) {
     LLVM_DEBUG(
         dbgs()
@@ -1903,7 +1901,7 @@ bool Attributor::checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
         dbgs() << "[Attributor] Check use: " << *U << " in " << *U.getUser()
                << "\n";
     });
-    if (!CheckPotentiallyDead &&
+    if (!IncludeAssumedDead &&
         isAssumedDead(U, QueryingAA, nullptr, UsedAssumedInformation,
                       /* CheckBBLivenessOnly */ true)) {
       DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
@@ -2007,7 +2005,7 @@ static bool checkForAllInstructionsImpl(
     function_ref<bool(Instruction &)> Pred, const AbstractAttribute *QueryingAA,
     const AAIsDead *LivenessAA, ArrayRef<unsigned> Opcodes,
     bool &UsedAssumedInformation, bool CheckBBLivenessOnly = false,
-    bool CheckPotentiallyDead = false) {
+    bool IncludeAssumedDead = false) {
   for (unsigned Opcode : Opcodes) {
     // Check if we have instructions with this opcode at all first.
     auto *Insts = OpcodeInstMap[Opcode];
@@ -2016,7 +2014,7 @@ static bool checkForAllInstructionsImpl(
 
     for (Instruction *I : *Insts) {
       // Skip dead instructions.
-      if (A && !CheckPotentiallyDead &&
+      if (A && !IncludeAssumedDead &&
           A->isAssumedDead(IRPosition::inst(*I), QueryingAA, LivenessAA,
                            UsedAssumedInformation, CheckBBLivenessOnly)) {
         DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
@@ -2038,21 +2036,23 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                          ArrayRef<unsigned> Opcodes,
                                          bool &UsedAssumedInformation,
                                          bool CheckBBLivenessOnly,
-                                         bool CheckPotentiallyDead) {
+                                         bool IncludeAssumedDead) {
   // Since we need to provide instructions we have to have an exact definition.
   if (!Fn || Fn->isDeclaration())
     return false;
 
-  const IRPosition &QueryIRP = IRPosition::function(*Fn);
-  const auto *LivenessAA =
-      CheckPotentiallyDead && QueryingAA
-          ? (getAAFor<AAIsDead>(*QueryingAA, QueryIRP, DepClassTy::NONE))
-          : nullptr;
+  const AAIsDead *LivenessAA = nullptr;
+  if (!IncludeAssumedDead && Configuration.UseLiveness) {
+    const IRPosition::CallBaseContext *CBCtx =
+        QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
+    LivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(*Fn, CBCtx),
+                                            QueryingAA, DepClassTy::NONE);
+  }
 
   auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(*Fn);
   if (!checkForAllInstructionsImpl(this, OpcodeInstMap, Pred, QueryingAA,
                                    LivenessAA, Opcodes, UsedAssumedInformation,
-                                   CheckBBLivenessOnly, CheckPotentiallyDead))
+                                   CheckBBLivenessOnly, IncludeAssumedDead))
     return false;
 
   return true;
@@ -2063,12 +2063,12 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                          ArrayRef<unsigned> Opcodes,
                                          bool &UsedAssumedInformation,
                                          bool CheckBBLivenessOnly,
-                                         bool CheckPotentiallyDead) {
+                                         bool IncludeAssumedDead) {
   const IRPosition &IRP = QueryingAA.getIRPosition();
   const Function *AssociatedFunction = IRP.getAssociatedFunction();
   return checkForAllInstructions(Pred, AssociatedFunction, &QueryingAA, Opcodes,
                                  UsedAssumedInformation, CheckBBLivenessOnly,
-                                 CheckPotentiallyDead);
+                                 IncludeAssumedDead);
 }
 
 bool Attributor::checkForAllReadWriteInstructions(
@@ -2835,6 +2835,8 @@ bool Attributor::internalizeFunctions(SmallPtrSetImpl<Function *> &FnSet,
 
     M.getFunctionList().insert(F->getIterator(), Copied);
     Copied->setDSOLocal(true);
+    // The copy is a new function, so it gets its own GUID.
+    Copied->reassignGUID();
     FnMap[F] = Copied;
   }
 
@@ -2898,7 +2900,7 @@ bool Attributor::isValidFunctionSignatureRewrite(
   bool UsedAssumedInformation = false;
   if (!checkForAllCallSites(CallSiteCanBeChanged, *Fn, true, nullptr,
                             UsedAssumedInformation,
-                            /* CheckPotentiallyDead */ true)) {
+                            /*IncludeAssumedDead=*/true)) {
     LLVM_DEBUG(dbgs() << "[Attributor] Cannot rewrite all call sites\n");
     return false;
   }
@@ -3137,7 +3139,7 @@ ChangeStatus Attributor::rewriteFunctionSignatures(
     bool UsedAssumedInformation = false;
     bool Success = checkForAllCallSites(CallSiteReplacementCreator, *OldFn,
                                         true, nullptr, UsedAssumedInformation,
-                                        /* CheckPotentiallyDead */ true);
+                                        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Assumed call site replacement to succeed!");
 
@@ -3379,7 +3381,7 @@ void Attributor::checkAndQueryIRAttr(const IRPosition &IRP, AttributeSet Attrs,
                                      bool SkipHasAttrCheck) {
   bool IsKnown;
   if (SkipHasAttrCheck || !Attrs.hasAttribute(AK))
-    if (!Configuration.Allowed || Configuration.Allowed->contains<AAType>())
+    if (isAllowed<AAType>())
       if (!AA::hasAssumedIRAttr<AK>(*this, nullptr, IRP, DepClassTy::NONE,
                                     IsKnown))
         getOrCreateAAFor<AAType>(IRP);
@@ -3652,11 +3654,10 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
 
-  auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(F);
   [[maybe_unused]] bool Success;
   bool UsedAssumedInformation = false;
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, CallSitePred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, CallSitePred, nullptr, nullptr,
       {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
        (unsigned)Instruction::Call},
       UsedAssumedInformation);
@@ -3688,7 +3689,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, LoadStorePred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, LoadStorePred, nullptr, nullptr,
       {(unsigned)Instruction::Load, (unsigned)Instruction::Store},
       UsedAssumedInformation);
   assert(Success && "Expected the check call to be successful!");
@@ -3700,7 +3701,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   };
 
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
       {(unsigned)Instruction::Alloca}, UsedAssumedInformation);
   assert(Success && "Expected the check call to be successful!");
 }
@@ -3998,10 +3999,14 @@ static bool runAttributorLightOnFunctions(InformationCache &InfoCache,
     if (F->isDeclaration())
       continue;
 
-    if (F->hasExactDefinition())
-      NumFnWithExactDefinition++;
-    else
+    // Like FunctionAttrs, only deduce attributes for functions with an exact
+    // definition, as the attributes of other functions cannot be derived from
+    // their body.
+    if (!F->hasExactDefinition()) {
       NumFnWithoutExactDefinition++;
+      continue;
+    }
+    NumFnWithExactDefinition++;
 
     // We look at internal functions only on-demand but if any use is not a
     // direct call or outside the current set of analyzed functions, we have

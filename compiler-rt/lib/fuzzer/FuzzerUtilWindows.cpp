@@ -12,8 +12,10 @@
 #include "FuzzerCommand.h"
 #include "FuzzerIO.h"
 #include "FuzzerInternal.h"
+#include "FuzzerUtil.h"
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <errno.h>
 #include <io.h>
@@ -151,6 +153,14 @@ void SetSignalHandler(const FuzzingOptions& Options) {
 }
 
 void SleepSeconds(int Seconds) { Sleep(Seconds * 1000); }
+
+[[noreturn]] void ExitImmediately(int ExitCode) {
+  // _Exit() on Windows calls ExitProcess(), which runs
+  // DllMain(DLL_PROCESS_DETACH) after terminating other threads and can
+  // deadlock when invoked from a timer, RSS, or signal/exception thread.
+  TerminateProcess(GetCurrentProcess(), static_cast<UINT>(ExitCode));
+  std::_Exit(ExitCode);
+}
 
 unsigned long GetPid() { return GetCurrentProcessId(); }
 

@@ -66,10 +66,8 @@ FailureOr<Value> mlir::bufferization::castOrReallocMemRefValue(
   // ensure that we only generate casts that always succeed at runtime, we check
   // a few extra conditions in `isGuaranteedCastCompatible`.
   if (memref::CastOp::areCastCompatible(srcType, destType) &&
-      isGuaranteedCastCompatible(srcType, destType)) {
-    Value casted = *options.castFn(b, value.getLoc(), destType, value);
-    return casted;
-  }
+      isGuaranteedCastCompatible(srcType, destType))
+    return options.castFn(b, value.getLoc(), destType, value);
 
   auto loc = value.getLoc();
   SmallVector<Value, 4> dynamicOperands;
@@ -252,7 +250,7 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
       if (matchPattern(value, m_ConstantInt(&intVal))) {
         int64_t dim = intVal.getSExtValue();
         if (dim >= 0)
-          newShape[i] = intVal.getSExtValue();
+          newShape[i] = dim;
         else
           newDynamicSizes.push_back(value);
       } else {
@@ -263,8 +261,10 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
         newShape, type.getElementType(), type.getEncoding());
     if (newType == type)
       return failure();
-    auto newOp = AllocTensorOp::create(rewriter, op.getLoc(), newType,
-                                       newDynamicSizes, /*copy=*/Value());
+
+    auto newOp = AllocTensorOp::create(
+        rewriter, op.getLoc(), newType, newDynamicSizes, /*copy=*/Value(),
+        op.getSizeHint(), op.getMemorySpaceAttr());
     rewriter.replaceOpWithNewOp<tensor::CastOp>(op, type, newOp);
     return success();
   }
@@ -775,6 +775,8 @@ void ToBufferOp::getCanonicalizationPatterns(RewritePatternSet &results,
 
 std::optional<Operation *> CloneOp::buildDealloc(OpBuilder &builder,
                                                  Value alloc) {
+  if (!isa<BaseMemRefType>(alloc.getType()))
+    return std::nullopt;
   return memref::DeallocOp::create(builder, alloc.getLoc(), alloc)
       .getOperation();
 }

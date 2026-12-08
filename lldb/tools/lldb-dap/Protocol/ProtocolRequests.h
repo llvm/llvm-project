@@ -205,10 +205,6 @@ struct Configuration {
 
   /// LLDB commands executed upon debugger startup prior to creating the LLDB
   /// target.
-  std::vector<String> preInitCommands;
-
-  /// LLDB commands executed upon debugger startup prior to creating the LLDB
-  /// target.
   std::vector<String> initCommands;
 
   /// LLDB commands executed just before launching/attaching, after the LLDB

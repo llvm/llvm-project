@@ -458,6 +458,9 @@ public:
                                     const KnownFPClass &RHS, RoundingMode RM,
                                     DenormalMode Mode);
 
+  LLVM_ABI static KnownFPClass fsub(const APFloat &LHS, const KnownFPClass &RHS,
+                                    RoundingMode RM, DenormalMode Mode);
+
   /// Report known values for fmul
   LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
@@ -527,8 +530,16 @@ public:
   /// Report known values for sin
   LLVM_ABI static KnownFPClass sin(const KnownFPClass &Src);
 
+  /// Report known values for sinpi
+  LLVM_ABI static KnownFPClass sinpi(const KnownFPClass &Src,
+                                     bool IsMultiUnitFPType);
+
   /// Report known values for cos
   LLVM_ABI static KnownFPClass cos(const KnownFPClass &Src);
+
+  /// Report known values for cospi
+  LLVM_ABI static KnownFPClass cospi(const KnownFPClass &Src,
+                                     bool IsMultiUnitFPType);
 
   /// Report known values for tan
   LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src);

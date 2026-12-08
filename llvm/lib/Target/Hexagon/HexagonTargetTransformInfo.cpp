@@ -21,7 +21,6 @@
 #include "llvm/IR/User.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Transforms/Utils/LoopPeel.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
 
 using namespace llvm;
@@ -74,30 +73,24 @@ unsigned HexagonTTIImpl::getTypeNumElements(Type *Ty) const {
   return 1;
 }
 
-TargetTransformInfo::PopcntSupportKind
-HexagonTTIImpl::getPopcntSupport(unsigned IntTyWidthInBit) const {
-  // Return fast hardware support as every input < 64 bits will be promoted
-  // to 64 bits.
-  return TargetTransformInfo::PSK_FastHardware;
-}
-
-// The Hexagon target can unroll loops with run-time trip counts.
+// Partial unrolling is enabled only at -O3. Runtime unrolling is disabled.
 void HexagonTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
-  UP.Runtime = UP.Partial = true;
+  if (OptLevel == CodeGenOptLevel::Aggressive) {
+    UP.Runtime = false;
+    UP.Partial = true;
+  } else {
+    UP.Threshold = 30;
+    UP.Runtime = UP.Partial = false;
+  }
 }
 
 void HexagonTTIImpl::getPeelingPreferences(Loop *L, ScalarEvolution &SE,
                                            TTI::PeelingPreferences &PP) const {
+  if (OptLevel != CodeGenOptLevel::Aggressive)
+    return;
   BaseT::getPeelingPreferences(L, SE, PP);
-  // Only try to peel innermost loops with small runtime trip counts.
-  if (L && L->isInnermost() && canPeel(L) &&
-      SE.getSmallConstantTripCount(L) == 0 &&
-      SE.getSmallConstantMaxTripCount(L) > 0 &&
-      SE.getSmallConstantMaxTripCount(L) <= 5) {
-    PP.PeelCount = 2;
-  }
 }
 
 TTI::AddressingModeKind
@@ -269,11 +262,12 @@ InstructionCost HexagonTTIImpl::getCmpSelInstrCost(
 InstructionCost HexagonTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
   // TODO: Handle more cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
-    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
-                                         Op2Info, Args, CtxI);
+    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (Ty->isVectorTy()) {
     if (!isHVXVectorType(Ty) && Ty->isFPOrFPVectorTy())
@@ -283,7 +277,7 @@ InstructionCost HexagonTTIImpl::getArithmeticInstrCost(
       return LT.first + FloatFactor * getTypeNumElements(Ty);
   }
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                       Args, CtxI);
+                                       Args, CtxI, TLibInfo, Scalars);
 }
 
 InstructionCost HexagonTTIImpl::getCastInstrCost(unsigned Opcode, Type *DstTy,

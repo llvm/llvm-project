@@ -15,6 +15,9 @@ Place a test by the *question it asks*, not by the kind of input file it uses:
 * **`object-formats/<format>/<arch>/`** (e.g. `object-formats/mach-o/arm64/`):
   Tests that a specific object format feature (e.g. a relocation, section, or
   directive) is handled correctly. These are written in assembly.
+* **`platforms/<platform>/`** (e.g. `platforms/darwin/`): Tests that a
+  controller-side ORC platform (e.g. llvm-jitlink's `-platform=darwin`) can be
+  set up against the runtime, and supports the programs that it should.
 * **`orc-rt-c/<header path>`** (e.g. `orc-rt-c/bedrock/host/posix/`): Tests
   that JIT'd code can use a C API that the runtime provides. Each test lives
   at the path of the header that declares the API under test, and is named
@@ -181,9 +184,11 @@ the host:
 need to repeat those requirements. Likewise, `object-formats/` requires
 `llvm-mc` and `llvm-jitlink`, and each `<format>/<arch>/` subdirectory
 requires the matching `target-object-format=` and `target-arch=` features.
-`orc-rt-c/` requires `orc-rt-cc` and `llvm-jitlink`, and subdirectories for
-system-specific APIs require the matching feature (e.g. `target-posix` for
-`posix/`).
+`platforms/` requires `orc-rt-cc` and `llvm-jitlink`, and each `<platform>/`
+subdirectory requires the matching target feature (`target-object-format=mach-o`
+for `darwin/`). `orc-rt-c/` requires `orc-rt-cc` and `llvm-jitlink`, and
+subdirectories for system-specific APIs require the matching feature (e.g.
+`target-posix` for `posix/`).
 
 ## Running with a different compiler
 

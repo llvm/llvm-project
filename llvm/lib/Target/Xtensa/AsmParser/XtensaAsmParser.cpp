@@ -55,8 +55,6 @@ class XtensaAsmParser : public MCTargetAsmParser {
                                OperandVector &Operands, MCStreamer &Out,
                                uint64_t &ErrorInfo,
                                bool MatchingInlineAsm) override;
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
-                                      unsigned Kind) override;
 
   bool processInstruction(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                           const MCSubtargetInfo *STI);
@@ -420,11 +418,6 @@ public:
 #define GET_MATCHER_IMPLEMENTATION
 #include "XtensaGenAsmMatcher.inc"
 
-unsigned XtensaAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
-                                                     unsigned Kind) {
-  return Match_InvalidOperand;
-}
-
 static SMLoc RefineErrorLoc(const SMLoc Loc, const OperandVector &Operands,
                             uint64_t ErrorInfo) {
   if (ErrorInfo != ~0ULL && ErrorInfo < Operands.size()) {
@@ -675,11 +668,17 @@ bool XtensaAsmParser::parseRegister(MCRegister &Reg, SMLoc &StartLoc,
   StartLoc = Tok.getLoc();
   EndLoc = Tok.getEndLoc();
   Reg = Xtensa::NoRegister;
-  StringRef Name = getLexer().getTok().getIdentifier();
 
-  if (!MatchRegisterName(Name) && !MatchRegisterAltName(Name)) {
-    getParser().Lex(); // Eat identifier token.
-    return false;
+  if (Tok.is(AsmToken::Identifier)) {
+    StringRef Name = Tok.getIdentifier();
+
+    Reg = getRegisterByName(Name);
+
+    if (MRI.getRegClass(Xtensa::ARRegClassID).contains(Reg) ||
+        MRI.getRegClass(Xtensa::FPRRegClassID).contains(Reg)) {
+      getParser().Lex(); // Eat identifier token.
+      return false;
+    }
   }
 
   return Error(StartLoc, "invalid register name");
