@@ -1091,7 +1091,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `-ffile-prefix-map` and `-fmacro-prefix-map` to use the last destination when the same source prefix is specified more than once, matching GCC. (#GH157721)
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
-- Fixed an assertion in AST parsing when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
 
 #### Bug Fixes to Compiler Builtins
 
