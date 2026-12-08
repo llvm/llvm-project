@@ -2066,7 +2066,7 @@ public:
 
   /// Register \p CB as a simplification callback.
   /// `Attributor::getAssumedSimplified` will use these callbacks before
-  /// we it will ask `AAValueSimplify`. It is important to ensure this
+  /// it asks `AAPotentialValues`. It is important to ensure this
   /// is called before `identifyDefaultAbstractAttributes`, assuming the
   /// latter is called at all.
   using SimplifictionCallbackTy = std::function<std::optional<Value *>(
@@ -4449,112 +4449,6 @@ struct AANoCapture
   LLVM_ABI static const char ID;
 };
 
-struct ValueSimplifyStateType : public AbstractState {
-
-  ValueSimplifyStateType(Type *Ty) : Ty(Ty) {}
-
-  static ValueSimplifyStateType getBestState(Type *Ty) {
-    return ValueSimplifyStateType(Ty);
-  }
-  static ValueSimplifyStateType getBestState(const ValueSimplifyStateType &VS) {
-    return getBestState(VS.Ty);
-  }
-
-  /// Return the worst possible representable state.
-  static ValueSimplifyStateType getWorstState(Type *Ty) {
-    ValueSimplifyStateType DS(Ty);
-    DS.indicatePessimisticFixpoint();
-    return DS;
-  }
-  static ValueSimplifyStateType
-  getWorstState(const ValueSimplifyStateType &VS) {
-    return getWorstState(VS.Ty);
-  }
-
-  bool isValidState() const override { return BS.isValidState(); }
-
-  bool isAtFixpoint() const override { return BS.isAtFixpoint(); }
-
-  /// Return the assumed state encoding.
-  ValueSimplifyStateType getAssumed() { return *this; }
-  const ValueSimplifyStateType &getAssumed() const { return *this; }
-
-  ChangeStatus indicatePessimisticFixpoint() override {
-    return BS.indicatePessimisticFixpoint();
-  }
-
-  ChangeStatus indicateOptimisticFixpoint() override {
-    return BS.indicateOptimisticFixpoint();
-  }
-
-  /// "Clamp" this state with \p PVS.
-  ValueSimplifyStateType operator^=(const ValueSimplifyStateType &VS) {
-    BS ^= VS.BS;
-    unionAssumed(VS.SimplifiedAssociatedValue);
-    return *this;
-  }
-
-  bool operator==(const ValueSimplifyStateType &RHS) const {
-    if (isValidState() != RHS.isValidState())
-      return false;
-    if (!isValidState() && !RHS.isValidState())
-      return true;
-    return SimplifiedAssociatedValue == RHS.SimplifiedAssociatedValue;
-  }
-
-protected:
-  /// The type of the original value.
-  Type *Ty;
-
-  /// Merge \p Other into the currently assumed simplified value
-  LLVM_ABI bool unionAssumed(std::optional<Value *> Other);
-
-  /// Helper to track validity and fixpoint
-  BooleanState BS;
-
-  /// An assumed simplified value. Initially, it is set to std::nullopt, which
-  /// means that the value is not clear under current assumption. If in the
-  /// pessimistic state, getAssumedSimplifiedValue doesn't return this value but
-  /// returns orignal associated value.
-  std::optional<Value *> SimplifiedAssociatedValue;
-};
-
-/// An abstract interface for value simplify abstract attribute.
-struct AAValueSimplify
-    : public StateWrapper<ValueSimplifyStateType, AbstractAttribute, Type *> {
-  using Base = StateWrapper<ValueSimplifyStateType, AbstractAttribute, Type *>;
-  AAValueSimplify(const IRPosition &IRP, Attributor &A)
-      : Base(IRP, IRP.getAssociatedType()) {}
-
-  /// Create an abstract attribute view for the position \p IRP.
-  LLVM_ABI static AAValueSimplify &createForPosition(const IRPosition &IRP,
-                                                     Attributor &A);
-
-  StringRef getName() const override { return "AAValueSimplify"; }
-
-  const char *getIdAddr() const override { return &ID; }
-
-  /// This function should return true if the type of the \p AA is
-  /// AAValueSimplify
-  static bool classof(const AbstractAttribute *AA) {
-    return (AA->getIdAddr() == &ID);
-  }
-
-  /// Unique ID (due to the unique address)
-  LLVM_ABI static const char ID;
-
-private:
-  /// Return an assumed simplified value if a single candidate is found. If
-  /// there cannot be one, return original value. If it is not clear yet, return
-  /// std::nullopt.
-  ///
-  /// Use `Attributor::getAssumedSimplified` for value simplification.
-  virtual std::optional<Value *>
-  getAssumedSimplifiedValue(Attributor &A) const = 0;
-
-  friend struct Attributor;
-};
-
 struct AAHeapToStack : public StateWrapper<BooleanState, AbstractAttribute> {
   using Base = StateWrapper<BooleanState, AbstractAttribute>;
   AAHeapToStack(const IRPosition &IRP, Attributor &A) : Base(IRP) {}
@@ -5224,26 +5118,6 @@ struct AAPotentialConstantValues
   /// Create an abstract attribute view for the position \p IRP.
   LLVM_ABI static AAPotentialConstantValues &
   createForPosition(const IRPosition &IRP, Attributor &A);
-
-  /// Return assumed constant for the associated value
-  std::optional<Constant *>
-  getAssumedConstant(Attributor &A, const Instruction *CtxI = nullptr) const {
-    if (!isValidState())
-      return nullptr;
-    if (getAssumedSet().size() == 1) {
-      Type *Ty = getAssociatedValue().getType();
-      return cast_or_null<Constant>(AA::getWithType(
-          *ConstantInt::get(Ty->getContext(), *(getAssumedSet().begin())),
-          *Ty));
-    }
-    if (getAssumedSet().size() == 0) {
-      if (undefIsContained())
-        return UndefValue::get(getAssociatedValue().getType());
-      return std::nullopt;
-    }
-
-    return nullptr;
-  }
 
   /// Return the minimum trailing zeros of potential constants
   unsigned getAssumedMinTrailingZeros() const {
@@ -6493,9 +6367,9 @@ using AAKinds = AAKindList<
     AANoUnwind, AANoSync, AAMustProgress, AANonNull, AANoRecurse, AAWillReturn,
     AAUndefinedBehavior, AAIntraFnReachability, AANoAlias, AANoFree, AANoReturn,
     AAIsDead, AADereferenceable, AAAlign, AAInstanceInfo, AANoCapture,
-    AAValueSimplify, AAHeapToStack, AAPrivatizablePtr, AAMemoryBehavior,
-    AAMemoryLocation, AAValueConstantRange, AAPotentialConstantValues,
-    AAPotentialValues, AANoUndef, AANoFPClass, AACallEdges, AAExecutionDomain,
+    AAHeapToStack, AAPrivatizablePtr, AAMemoryBehavior, AAMemoryLocation,
+    AAValueConstantRange, AAPotentialConstantValues, AAPotentialValues,
+    AANoUndef, AANoFPClass, AACallEdges, AAExecutionDomain,
     AAInterFnReachability, AANonConvergent, AAPointerInfo, AAAssumptionInfo,
     AAUnderlyingObjects, AAInvariantLoadPointer, AAAddressSpace,
     AANoAliasAddrSpace, AAAllocationInfo, AAGlobalValueInfo, AAIndirectCallInfo,
