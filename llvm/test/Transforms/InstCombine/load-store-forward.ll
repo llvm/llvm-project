@@ -513,7 +513,7 @@ define <vscale x 1 x i32> @load_after_memset_0_scalable(ptr %a) {
 define ptr @store_byte_load_ptr(ptr %p, b64 %v) {
 ; CHECK-LABEL: @store_byte_load_ptr(
 ; CHECK-NEXT:    store b64 [[V:%.*]], ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[L:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    [[L:%.*]] = bitcast b64 [[V]] to ptr
 ; CHECK-NEXT:    ret ptr [[L]]
 ;
   store b64 %v, ptr %p
@@ -524,7 +524,7 @@ define ptr @store_byte_load_ptr(ptr %p, b64 %v) {
 define b64 @store_ptr_load_byte(ptr %p, ptr %v) {
 ; CHECK-LABEL: @store_ptr_load_byte(
 ; CHECK-NEXT:    store ptr [[V:%.*]], ptr [[P:%.*]], align 8
-; CHECK-NEXT:    [[L:%.*]] = load b64, ptr [[P]], align 4
+; CHECK-NEXT:    [[L:%.*]] = bitcast ptr [[V]] to b64
 ; CHECK-NEXT:    ret b64 [[L]]
 ;
   store ptr %v, ptr %p
@@ -535,7 +535,7 @@ define b64 @store_ptr_load_byte(ptr %p, ptr %v) {
 define ptr @load_byte_load_ptr(ptr %p, ptr %q) {
 ; CHECK-LABEL: @load_byte_load_ptr(
 ; CHECK-NEXT:    [[B:%.*]] = load b64, ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[L:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    [[L:%.*]] = bitcast b64 [[B]] to ptr
 ; CHECK-NEXT:    store b64 [[B]], ptr [[Q:%.*]], align 4
 ; CHECK-NEXT:    ret ptr [[L]]
 ;
