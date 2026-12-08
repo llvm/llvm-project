@@ -8359,6 +8359,7 @@ def : Pat<(v1i64 (AArch64dup (i64 GPR64:$Rn))),
 def : Pat<(v1f64 (AArch64dup (f64 FPR64:$Rn))),
           (COPY_TO_REGCLASS FPR64:$Rn, FPR64)>;
 
+let Predicates = [HasNEON] in {
 def : Pat<(v2f32 (AArch64dup (f32 FPR32:$Rn))),
           (v2f32 (DUPv2i32lane
             (INSERT_SUBREG (v4i32 (IMPLICIT_DEF)), FPR32:$Rn, ssub),
@@ -8420,6 +8421,7 @@ def : Pat<(v2i32 (AArch64dup (i32 (extractelt (v4i32 V128:$Rn), imm:$idx)))),
           (DUPv2i32lane V128:$Rn, imm:$idx)>;
 def : Pat<(v4i32 (AArch64dup (i32 (extractelt (v4i32 V128:$Rn), imm:$idx)))),
           (DUPv4i32lane V128:$Rn, imm:$idx)>;
+}
 
 // If there's an (AArch64dup (vector_extract ...) ...), we can use a duplane
 // instruction even if the types don't match: we just have to remap the lane
