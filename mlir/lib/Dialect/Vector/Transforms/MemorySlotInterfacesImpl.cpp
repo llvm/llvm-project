@@ -118,6 +118,7 @@ isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
 //===----------------------------------------------------------------------===//
 
 namespace {
+/// `PromotableMemOpInterface` model for `vector.load`.
 struct LoadOpMemOpModel
     : public PromotableMemOpInterface::ExternalModel<LoadOpMemOpModel,
                                                      vector::LoadOp> {
@@ -149,6 +150,7 @@ struct LoadOpMemOpModel
   }
 };
 
+/// `PromotableMemOpInterface` model for `vector.store`.
 struct StoreOpMemOpModel
     : public PromotableMemOpInterface::ExternalModel<StoreOpMemOpModel,
                                                      vector::StoreOp> {
