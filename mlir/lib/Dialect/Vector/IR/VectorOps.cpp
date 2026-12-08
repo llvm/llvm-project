@@ -651,6 +651,13 @@ LogicalResult MultiDimReductionOp::verify() {
                          << " is incompatible with source type "
                          << getSourceVectorType();
 
+  // Verify supported reduction kind.
+  Type eltType = getSourceVectorType().getElementType();
+  if (!isSupportedCombiningKind(getKind(), eltType))
+    return emitOpError("unsupported reduction type ")
+           << eltType << " for kind '" << stringifyCombiningKind(getKind())
+           << "'";
+
   return success();
 }
 
