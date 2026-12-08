@@ -1,0 +1,5 @@
+module CxxTypes {
+  header "CxxTypes.h"
+  requires cplusplus
+  export *
+}

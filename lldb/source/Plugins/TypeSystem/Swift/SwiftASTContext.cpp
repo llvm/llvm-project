@@ -3009,7 +3009,12 @@ lldb::TypeSystemSP SwiftASTContext::CreateInstance(
     // This is a scratch AST context, mark it as such.
     swift_ast_sp->m_is_scratch_context = true;
     auto &lang_opts = swift_ast_sp->GetLanguageOptions();
-    lang_opts.EnableCXXInterop = ShouldEnableCXXInterop(cu);
+    // The REPL has no compile unit to infer this from, so C++ interop is on
+    // unless symbols.swift-enable-cxx-interop is explicitly false.
+    lang_opts.EnableCXXInterop =
+        repl ? ModuleList::GetGlobalModuleListProperties()
+                       .GetSwiftEnableCxxInterop() != AutoBool::False
+             : ShouldEnableCXXInterop(cu);
     if (ShouldEnableEmbeddedSwift(cu))
       EnableEmbeddedSwift(*swift_ast_sp);
   } else {
