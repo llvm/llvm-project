@@ -82,8 +82,8 @@ static bool foldSmallImmBranch(MachineBasicBlock &MBB,
   const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
   LivePhysRegs Live(TRI);
   Live.addLiveOuts(MBB);
-  for (const MachineInstr &MI : make_range(std::next(Br), MBB.end()))
-    Live.addUses(MI);
+  for (const MachineInstr &MI : make_range(MBB.rbegin(), Br.getReverse()))
+    Live.stepBackward(MI);
   if (!Live.available(MRI, Src) || !Live.available(MRI, ImmReg))
     return false;
 
