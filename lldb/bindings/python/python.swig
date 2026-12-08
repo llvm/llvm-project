@@ -157,20 +157,22 @@ static PyMethodDef g_lldb_swig_new_proxy_instance = {
     "new_proxy_instance", LLDBSwigNewProxyInstance, METH_O, nullptr};
 
 #ifndef NDEBUG
-// FIXME: Remove the declaration and the version check when Python 3.9 becomes
-// the minimum.
-#if (defined(Py_LIMITED_API) && Py_LIMITED_API < 0x03090000) ||                \
-    PY_VERSION_HEX < 0x03090000
-// Python 3.8 lacks PyInterpreterState_Get, so call it only behind a version
-// check.
+// Python 3.8 lacks PyInterpreterState_Get. A build against it cannot link to
+// the function, and a newer build running on it cannot call the function.
+// FIXME: Remove the declaration and both version checks when Python 3.9
+// becomes the minimum.
+#if PY_VERSION_HEX >= 0x03090000 && defined(Py_LIMITED_API) &&                 \
+    Py_LIMITED_API < 0x03090000
 extern "C" PyAPI_FUNC(PyInterpreterState *) PyInterpreterState_Get(void);
 #endif
 
 static bool LLDBSwigInMainInterpreter() {
+#if PY_VERSION_HEX >= 0x03090000
   PyObject *hexversion = PySys_GetObject("hexversion");
-  if (!hexversion || PyLong_AsLong(hexversion) < 0x03090000)
-    return true;
-  return PyInterpreterState_GetID(PyInterpreterState_Get()) == 0;
+  if (hexversion && PyLong_AsLong(hexversion) >= 0x03090000)
+    return PyInterpreterState_GetID(PyInterpreterState_Get()) == 0;
+#endif
+  return true;
 }
 #endif
 
