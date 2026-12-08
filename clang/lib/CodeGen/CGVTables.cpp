@@ -1246,6 +1246,8 @@ bool CodeGenModule::mayVTableBeDuplicated(
 void CodeGenModule::EmitVTable(CXXRecordDecl *theClass) {
   VTables.GenerateClassData(theClass);
   EmittedVTables.insert(theClass);
+  if (Context.getLangOpts().IncrementalExtensions)
+    EmittedVTablesInModule.push_back(theClass);
 }
 
 void

@@ -15,6 +15,7 @@
 #include "IncrementalAction.h"
 
 #include "clang/AST/ASTContext.h"
+#include "clang/CodeGen/ModuleBuilder.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Interpreter/PartialTranslationUnit.h"
 #include "clang/Parse/Parser.h"
@@ -90,25 +91,36 @@ IncrementalParser::ParseOrWrapTopLevelDecl() {
   }
 
   DiagnosticsEngine &Diags = S.getDiagnostics();
+  if (!Diags.hasErrorOccurred()) {
+    // Process synthesized translation unit declarations.
+    for (Decl *D : S.getSynthesizedTopLevelDecls()) {
+      DeclGroupRef DGR(D);
+      Consumer->HandleTopLevelDecl(DGR);
+    }
+
+    LocalInstantiations.perform();
+    GlobalInstantiations.perform();
+  }
+
+  // End the unit as a whole-file compile does. After an error, CodeGen drops
+  // the input's IR and the next input starts a new module. CodeGen can also
+  // report the input's first error here.
+  Consumer->HandleTranslationUnit(C);
+
   if (Diags.hasErrorOccurred()) {
+    // The decls of this input, instantiations included, must not reach a
+    // later module.
+    if (CodeGenerator *CG = Act->getCodeGen())
+      CG->forgetDecls(
+          [this](const Decl *D) { return Tracker->isFromCurrentPTU(D); });
     CleanUpPTU(C.getTranslationUnitDecl());
+    Act->GenModule();
 
     Diags.Reset(/*soft=*/true);
     Diags.getClient()->clear();
     return llvm::make_error<llvm::StringError>("Parsing failed.",
                                                std::error_code());
   }
-
-  // Process synthesized translation unit declarations.
-  for (Decl *D : S.getSynthesizedTopLevelDecls()) {
-    DeclGroupRef DGR(D);
-    Consumer->HandleTopLevelDecl(DGR);
-  }
-
-  LocalInstantiations.perform();
-  GlobalInstantiations.perform();
-
-  Consumer->HandleTranslationUnit(C);
 
   return C.getTranslationUnitDecl();
 }
