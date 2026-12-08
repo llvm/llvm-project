@@ -304,16 +304,15 @@ LLVM_DUMP_METHOD void MachineBasicBlock::dump() const {
 }
 #endif
 
-bool MachineBasicBlock::mayHaveInlineAsmBr() const {
-  for (const MachineBasicBlock *Succ : successors()) {
-    if (Succ->isInlineAsmBrIndirectTarget())
-      return true;
-  }
-  return false;
+const MachineInstr *MachineBasicBlock::getInlineAsmBr() const {
+  for (const auto &MI : instrs())
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+      return &MI;
+  return nullptr;
 }
 
 bool MachineBasicBlock::isLegalToHoistInto() const {
-  if (isReturnBlock() || hasEHPadSuccessor() || mayHaveInlineAsmBr())
+  if (isReturnBlock() || hasEHPadSuccessor() || getInlineAsmBr())
     return false;
   return true;
 }
