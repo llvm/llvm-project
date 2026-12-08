@@ -8,6 +8,7 @@
 
 #include "Record.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/Attr.h"
 
 using namespace clang;
 using namespace clang::interp;
@@ -21,6 +22,17 @@ Record::Record(const RecordDecl *Decl, ArrayRef<Base> Bases,
       HasPtrField(HasPtrField) {
   for (const Base &B : this->Bases)
     BaseMap[cast<RecordDecl>(B.Decl->getFirstDecl())] = &B;
+
+  if (isAnonymousUnion()) {
+    HasTrivialDtor = true;
+    HasNothrowDtor = true;
+  } else if (const CXXDestructorDecl *Dtor = getDestructor()) {
+    HasTrivialDtor = Dtor->isTrivial();
+    HasNothrowDtor = Dtor->isNothrow();
+  } else {
+    HasTrivialDtor = true;
+    HasNothrowDtor = true;
+  }
 }
 
 std::string Record::getName() const {
@@ -29,13 +41,6 @@ std::string Record::getName() const {
   Decl->getNameForDiagnostic(OS, Decl->getASTContext().getPrintingPolicy(),
                              /*Qualified=*/true);
   return Ret;
-}
-
-bool Record::hasTrivialDtor() const {
-  if (isAnonymousUnion())
-    return true;
-  const CXXDestructorDecl *Dtor = getDestructor();
-  return !Dtor || Dtor->isTrivial();
 }
 
 const Record::Field *Record::findField(unsigned Offset) const {

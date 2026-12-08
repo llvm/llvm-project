@@ -13,7 +13,6 @@
 #include "ABIInfo.h"
 #include "CIRGenModule.h"
 #include "TargetInfo.h"
-#include "clang/AST/Decl.h"
 #include "clang/CIR/MissingFeatures.h"
 
 using namespace clang;
