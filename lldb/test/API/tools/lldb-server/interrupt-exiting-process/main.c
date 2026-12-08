@@ -21,7 +21,8 @@ int main(void) {
             CLONE_SYSVSEM | CLONE_UNTRACED,
         NULL);
 
-  // End the main thread alone. Returning from main would end the process.
+  // Exit only the main thread. Returning from main would end the whole
+  // process.
   syscall(SYS_exit, 0);
   return 0;
 }
