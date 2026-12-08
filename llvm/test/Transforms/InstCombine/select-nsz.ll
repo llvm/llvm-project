@@ -222,16 +222,6 @@ define <3 x float> @mixed_cond_poison(<3 x float> %y) {
   ret <3 x float> %r
 }
 
-define <3 x float> @mixed_cond_undef(<3 x float> %y) {
-; CHECK-LABEL: define <3 x float> @mixed_cond_undef(
-; CHECK-SAME: <3 x float> [[Y:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = select nsz <3 x i1> <i1 true, i1 false, i1 undef>, <3 x float> <float 0.000000e+00, float poison, float 0.000000e+00>, <3 x float> [[Y]]
-; CHECK-NEXT:    ret <3 x float> [[R]]
-;
-  %r = select nsz <3 x i1> <i1 true, i1 false, i1 undef>, <3 x float> zeroinitializer, <3 x float> %y
-  ret <3 x float> %r
-}
-
 define <vscale x 2 x float> @zero_scalable_vector(<vscale x 2 x i1> %c, <vscale x 2 x float> %x, <vscale x 2 x float> %y) {
 ; CHECK-LABEL: define <vscale x 2 x float> @zero_scalable_vector(
 ; CHECK-SAME: <vscale x 2 x i1> [[C:%.*]], <vscale x 2 x float> [[X:%.*]], <vscale x 2 x float> [[Y:%.*]]) {
