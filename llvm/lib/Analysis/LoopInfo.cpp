@@ -1215,7 +1215,7 @@ bool llvm::isFinite(const Loop *L) {
 
 bool llvm::allLoopExitSuccessorsAreUnreachable(const BasicBlock *BB,
                                                const Loop *L) {
-  return none_of(successors(BB), [&](const BasicBlock *Succ) {
+  return none_of(successors(BB), [L](const BasicBlock *Succ) {
     return !L->contains(Succ) &&
            (!isa<UnreachableInst>(Succ->getTerminator()) ||
             &Succ->front() != Succ->getTerminator());
