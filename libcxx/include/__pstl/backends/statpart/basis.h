@@ -229,12 +229,9 @@ __partition(_Iterator __first,
 
 // Splits the input iterator range into a finite set of partitions, such that every iterator sub-range can be queried in
 // a O(1) time later.
-// If partitioning fails, returns nullopt and reports the reason in __result.
-// __min_partition_size specifies the minimal number of elements in every partition.
-// __prefix_to_skip and __suffix_to_skip allows optionally trimming the input range by the specified number of elements
-// before partitioning.
-// __workers_count is normally implicitly queried from hardware_concurrency() and should be explicitly specified only in
-// unit tests.
+// This function works like __partition, but has two differences:
+// - It only partitions the input range into n^k chunks, e.g. into 4, 16, 64, 256 etc.
+// - It support only random-access iterators.
 template <class _Iterator>
 __partitioning_result<_Iterator>
 __partition_pow4(_Iterator __first,
@@ -255,17 +252,13 @@ __partition_pow4(_Iterator __first,
   size_t __max_partitions  = __workers_count * __max_partitions_per_cpu;
   size_t __partition_count = std::min(__max_partitions, __count / __min_partition_size);
 
-  if (__partition_count >= 4) {
-    // make __partition_count the largest 4^k that's not greater than __partition_count.
-    __partition_count = size_t(1) << (std::__bit_log2(__partition_count) & ~size_t(1));
-  } else {
-    __partition_count = 0;
-  }
-
-  if (__partition_count < 2) {
+  if (__partition_count < 4) {
     // not enough input data to process in parallel => no reason to build partitions
     return {nullopt, __partitioning_status::__not_enough_elements};
   }
+
+  // make __partition_count the largest 4^k that's not greater than __partition_count.
+  __partition_count = size_t(1) << (std::__bit_log2(__partition_count) & ~size_t(1));
 
   __iterator_partitions<_Iterator> __p;
   __p.__base_             = __first;
@@ -772,7 +765,6 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
       (__partitions_count & (__partitions_count - 1)) == 0, "__stable_sort_pow4 needs 2^k partitions");
   _LIBCPP_ASSERT_INTERNAL(std::__bit_log2(__partitions_count) % 2 == 0, "__stable_sort_pow4 needs 4^k partitions");
 
-  //__partition_count = size_t(1) << (std::__bit_log2(__partition_count) & ~size_t(1))
   size_t __merge_levels = std::__bit_log2(__partitions_count);
 
   using _Value = __iterator_value_type<_RandomAccessIterator>;
