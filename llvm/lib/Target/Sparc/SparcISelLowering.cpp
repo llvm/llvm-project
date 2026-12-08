@@ -1945,7 +1945,8 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::MULHS,     MVT::i32, Expand);
   setOperationAction(ISD::MUL,       MVT::i32, Expand);
 
-  if (Subtarget->useSoftMulDiv()) {
+  // V7 has no multiply and divide instructions.
+  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
     // .umul works for both signed and unsigned
     setOperationAction(ISD::SMUL_LOHI, MVT::i32, Expand);
     setOperationAction(ISD::UMUL_LOHI, MVT::i32, Expand);
@@ -4204,6 +4205,12 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, nullptr);
 
   if (Constraint.size() == 1) {
+    // With soft-float there are no floating-point registers, as in GCC.
+    // This will generate an error message.
+    if ((Constraint[0] == 'f' || Constraint[0] == 'e') &&
+        Subtarget->useSoftFloat())
+      return std::make_pair(0U, nullptr);
+
     switch (Constraint[0]) {
     case 'r':
       if (VT == MVT::v2i32)
