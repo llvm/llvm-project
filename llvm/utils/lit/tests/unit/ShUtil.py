@@ -156,6 +156,25 @@ class TestShParse(unittest.TestCase):
             ),
         )
 
+    def test_to_shell(self):
+        cases = (
+            "echo hello",
+            "echo ''",
+            "echo 'a b' *.txt",
+            "opt '-passes=print<cost-model>' < %s 2>&1 | FileCheck %s",
+            "a 2>&- > 'out file.txt'",
+            "a && b || c ; d",
+        )
+        for s in cases:
+            parsed = self.parse(s)
+            self.assertEqual(parsed.to_shell(), s)
+            self.assertEqual(self.parse(parsed.to_shell()), parsed)
+        # Single quotes inside an argument are quoted via shlex.quote, which
+        # still round-trips through ShParser.
+        with_single_quote = self.parse('echo "\'"')
+        self.assertEqual(self.parse(with_single_quote.to_shell()), with_single_quote)
+        self.assertEqual(Pipeline([Command(["a"], [])], negate=True).to_shell(), "! a")
+
     def test_errors(self):
         for bad in ("", "| a", "a |", "a >", "a > | b", "a &&"):
             with self.assertRaises(ShParseError):

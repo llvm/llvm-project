@@ -1,3 +1,10 @@
+import shlex
+
+
+def _quote_arg(arg):
+    return arg.pattern if isinstance(arg, GlobItem) else shlex.quote(arg)
+
+
 class Command:
     def __init__(self, args, redirects):
         self.args = list(args)
@@ -12,28 +19,16 @@ class Command:
 
         return (self.args, self.redirects) == (other.args, other.redirects)
 
-    def toShell(self, file):
-        for arg in self.args:
-            if "'" not in arg:
-                quoted = "'%s'" % arg
-            elif '"' not in arg and "$" not in arg:
-                quoted = '"%s"' % arg
+    def to_shell(self):
+        parts = [_quote_arg(arg) for arg in self.args]
+        for op, target in self.redirects:
+            redir = f"{op[1]}{op[0]}" if len(op) > 1 else op[0]
+            target_str = _quote_arg(target)
+            if op[0] in (">&", "<&"):
+                parts.append(f"{redir}{target_str}")
             else:
-                raise NotImplementedError("Unable to quote %r" % arg)
-            file.write(quoted)
-
-            # For debugging / validation.
-            import ShUtil
-
-            dequoted = list(ShUtil.ShLexer(quoted).lex())
-            if dequoted != [arg]:
-                raise NotImplementedError("Unable to quote %r" % arg)
-
-        for r in self.redirects:
-            if len(r[0]) == 1:
-                file.write("%s '%s'" % (r[0][0], r[1]))
-            else:
-                file.write("%s%s '%s'" % (r[0][1], r[0][0], r[1]))
+                parts.append(f"{redir} {target_str}")
+        return " ".join(parts)
 
 
 class GlobItem:
@@ -80,15 +75,9 @@ class Pipeline:
             other.pipe_err,
         )
 
-    def toShell(self, file, pipefail=False):
-        if pipefail != self.pipe_err:
-            raise ValueError('Inconsistent "pipefail" attribute!')
-        if self.negate:
-            file.write("! ")
-        for cmd in self.commands:
-            cmd.toShell(file)
-            if cmd is not self.commands[-1]:
-                file.write("|\n  ")
+    def to_shell(self):
+        prefix = "! " if self.negate else ""
+        return prefix + " | ".join(cmd.to_shell() for cmd in self.commands)
 
 
 class Seq:
@@ -107,7 +96,5 @@ class Seq:
 
         return (self.lhs, self.op, self.rhs) == (other.lhs, other.op, other.rhs)
 
-    def toShell(self, file, pipefail=False):
-        self.lhs.toShell(file, pipefail)
-        file.write(" %s\n" % self.op)
-        self.rhs.toShell(file, pipefail)
+    def to_shell(self):
+        return f"{self.lhs.to_shell()} {self.op} {self.rhs.to_shell()}"
