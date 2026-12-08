@@ -242,6 +242,10 @@ void CreateNdDescOp::build(OpBuilder &builder, OperationState &state,
 }
 
 LogicalResult CreateNdDescOp::verify() {
+  if (getType().getStorageLayout())
+    return emitOpError(
+        "cannot create a descriptor with a special storage layout yet");
+
   auto srcMemrefTy = dyn_cast<MemRefType>(getSourceType());
   size_t rank = srcMemrefTy ? srcMemrefTy.getRank() : getMixedSizes().size();
   bool invalidElemTy = false;

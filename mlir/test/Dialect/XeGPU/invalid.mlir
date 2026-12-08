@@ -845,3 +845,36 @@ func.func @create_mem_desc_non_contiguous() {
   %mem_desc = xegpu.create_mem_desc %m_sub : memref<16x32xf16, strided<[64, 1]>, 3> -> !xegpu.mem_desc<16x32xf16>
   return
 }
+
+// -----
+
+// expected-error@+1 {{expected at most one storage layout}}
+func.func private @duplicate_storage(!xegpu.tensor_desc<32x64xf8E5M2, #xegpu.prepacked_vnni_layout, #xegpu.prepacked_vnni_layout>)
+
+// -----
+
+// expected-error@+1 {{prepacked VNNI storage requires BF16, FP8, or FP4}}
+func.func private @bad_prepacked_element(!xegpu.tensor_desc<32x64xf32, #xegpu.prepacked_vnni_layout>)
+
+// -----
+
+// expected-error@+1 {{stacked scale storage requires f8E8M0FNU}}
+func.func private @bad_scale_element(!xegpu.tensor_desc<2x64xf32, #xegpu.stacked_scale_layout<columns_per_block = 8, columns_per_stack = 64, rows_per_block = 2>>)
+
+// -----
+
+// expected-error@+1 {{columns_per_stack must be a positive multiple of columns_per_block}}
+func.func private @bad_scale_stack(!xegpu.tensor_desc<2x64xf8E8M0FNU, #xegpu.stacked_scale_layout<columns_per_block = 8, columns_per_stack = 12, rows_per_block = 2>>)
+
+// -----
+
+// expected-error@+1 {{row_order must be [0, 2, 1, 3] with four rows per block}}
+func.func private @bad_scale_permutation(!xegpu.tensor_desc<2x64xf8E8M0FNU, #xegpu.stacked_scale_layout<columns_per_block = 8, columns_per_stack = 64, rows_per_block = 2, row_order = array<i64: 0, 1>>>)
+
+// -----
+
+func.func @storage_layout_requires_lowering(%src: memref<32x32xbf16>) {
+  // expected-error@+1 {{cannot create a descriptor with a special storage layout yet}}
+  %desc = xegpu.create_nd_tdesc %src : memref<32x32xbf16> -> !xegpu.tensor_desc<32x32xbf16, #xegpu.prepacked_vnni_layout>
+  return
+}

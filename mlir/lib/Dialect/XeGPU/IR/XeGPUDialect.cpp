@@ -199,6 +199,23 @@ bool BlockTensorDescAttr::hasDefaultsOnly() {
          getArrayLength().getInt() == 1 && getBoundaryCheck().getValue();
 }
 
+LogicalResult StackedScaleLayoutAttr::verify(
+    llvm::function_ref<InFlightDiagnostic()> emitError, int64_t columnsPerBlock,
+    int64_t columnsPerStack, int64_t rowsPerBlock, DenseI64ArrayAttr rowOrder) {
+  if (columnsPerBlock != 8 && columnsPerBlock != 16)
+    return emitError() << "columns_per_block must be 8 or 16";
+  if (columnsPerStack <= 0 || columnsPerStack % columnsPerBlock != 0)
+    return emitError() << "columns_per_stack must be a positive multiple of "
+                          "columns_per_block";
+  if (rowsPerBlock <= 0)
+    return emitError() << "rows_per_block must be positive";
+  if (rowOrder && (rowsPerBlock != 4 ||
+                   rowOrder.asArrayRef() != ArrayRef<int64_t>({0, 2, 1, 3})))
+    return emitError()
+           << "row_order must be [0, 2, 1, 3] with four rows per block";
+  return success();
+}
+
 //===----------------------------------------------------------------------===//
 // XeGPU_LayoutAttr
 //===----------------------------------------------------------------------===//
@@ -1502,6 +1519,7 @@ mlir::Type TensorDescType::parse(AsmParser &parser) {
   mlir::Type elementType;
   mlir::FailureOr<mlir::Attribute> encoding;
   mlir::FailureOr<mlir::Attribute> layout;
+  Attribute storageLayout;
 
   // Parse literal '<'
   if (parser.parseLess())
@@ -1522,8 +1540,17 @@ mlir::Type TensorDescType::parse(AsmParser &parser) {
   // parse optional attributes
   while (mlir::succeeded(parser.parseOptionalComma())) {
     mlir::Attribute attr;
+    auto attrLoc = parser.getCurrentLocation();
     ParseResult res = parser.parseAttribute(attr);
     if (mlir::succeeded(res)) {
+      if (isa<PrepackedVnniLayoutAttr, StackedScaleLayoutAttr>(attr)) {
+        if (storageLayout) {
+          parser.emitError(attrLoc, "expected at most one storage layout");
+          return {};
+        }
+        storageLayout = attr;
+        continue;
+      }
       if (mlir::isa<DistributeLayoutAttr>(attr)) {
         layout = attr;
         continue;
@@ -1544,7 +1571,7 @@ mlir::Type TensorDescType::parse(AsmParser &parser) {
   return TensorDescType::getChecked(
       [&]() { return parser.emitError(parser.getNameLoc()); }, ctxt, shape,
       elementType, encoding.value_or(BlockTensorDescAttr::get(ctxt)),
-      layout.value_or(mlir::Attribute()));
+      layout.value_or(mlir::Attribute()), storageLayout);
 }
 
 void TensorDescType::print(AsmPrinter &printer) const {
@@ -1566,6 +1593,9 @@ void TensorDescType::print(AsmPrinter &printer) const {
   if (encoding && (!blockAttr || !blockAttr.hasDefaultsOnly()))
     printer << ", " << encoding;
 
+  if (auto storageLayout = getStorageLayout())
+    printer << ", " << storageLayout;
+
   if (auto layout = getLayout())
     printer << ", " << layout;
 
@@ -1580,13 +1610,14 @@ TensorDescType TensorDescType::get(llvm::ArrayRef<int64_t> shape,
   auto *context = elementType.getContext();
   auto attr = BlockTensorDescAttr::get(context, memory_space, array_length,
                                        boundary_check);
-  return Base::get(context, shape, elementType, attr, layout);
+  return get(context, shape, elementType, attr, layout);
 }
 
 LogicalResult
 TensorDescType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
                        llvm::ArrayRef<int64_t> shape, mlir::Type elementType,
-                       mlir::Attribute encoding, mlir::Attribute layout) {
+                       mlir::Attribute encoding, mlir::Attribute layout,
+                       mlir::Attribute storageLayout) {
   size_t rank = shape.size();
 
   if (rank == 0)
@@ -1601,6 +1632,25 @@ TensorDescType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
     if (rank > 1 && memorySpaceAttr &&
         memorySpaceAttr.getValue() == MemorySpace::SLM)
       return emitError() << "SLM is only supported for 1D block tensor";
+  }
+
+  if (storageLayout) {
+    if (!blockAttr || rank != 2 ||
+        blockAttr.getMemorySpace().getValue() != MemorySpace::Global)
+      return emitError() << "a storage layout requires a rank-2 global block "
+                            "tensor descriptor";
+    if (isa<PrepackedVnniLayoutAttr>(storageLayout)) {
+      if (!(elementType.isBF16() || elementType.isF8E5M2() ||
+            elementType.isF8E4M3FN() || isa<Float4E2M1FNType>(elementType)))
+        return emitError()
+               << "prepacked VNNI storage requires BF16, FP8, or FP4";
+    } else if (isa<StackedScaleLayoutAttr>(storageLayout)) {
+      if (!isa<Float8E8M0FNUType>(elementType))
+        return emitError() << "stacked scale storage requires f8E8M0FNU";
+    } else {
+      return emitError() << "unsupported block storage layout "
+                         << storageLayout;
+    }
   }
 
   if (!elementType.isIntOrFloat())
