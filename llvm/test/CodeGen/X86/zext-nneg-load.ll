@@ -228,62 +228,123 @@ define i64 @select_add_i16_i64(ptr %p, i64 %b) nounwind {
   ret i64 %s
 }
 
-define <4 x i32> @select_v4i8(ptr %p) nounwind {
-; X64-LABEL: select_v4i8:
+define i16 @select_add_i8_i16(ptr %p, i16 %b) nounwind {
+; X64-LABEL: select_add_i8_i16:
 ; X64:       # %bb.0:
-; X64-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
-; X64-NEXT:    movdqa %xmm1, %xmm0
-; X64-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
-; X64-NEXT:    punpcklwd {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3]
-; X64-NEXT:    pcmpgtb {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; X64-NEXT:    pxor %xmm2, %xmm2
-; X64-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1],xmm1[2],xmm2[2],xmm1[3],xmm2[3],xmm1[4],xmm2[4],xmm1[5],xmm2[5],xmm1[6],xmm2[6],xmm1[7],xmm2[7]
-; X64-NEXT:    punpcklwd {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1],xmm1[2],xmm2[2],xmm1[3],xmm2[3]
-; X64-NEXT:    pand %xmm0, %xmm1
-; X64-NEXT:    pandn {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movsbl (%rdi), %eax
+; X64-NEXT:    movl %eax, %ecx
+; X64-NEXT:    addl %esi, %ecx
+; X64-NEXT:    cmpw $96, %ax
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovgel %ecx, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X64-NEXT:    retq
 ;
-; X86-LABEL: select_v4i8:
+; X86-LABEL: select_add_i8_i16:
 ; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movsbl (%eax), %eax
+; X86-NEXT:    cmpw $96, %ax
+; X86-NEXT:    jge .LBB5_1
+; X86-NEXT:  # %bb.2:
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+; X86-NEXT:  .LBB5_1:
+; X86-NEXT:    addw {{[0-9]+}}(%esp), %ax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+  %v = load i8, ptr %p, align 1
+  %c = icmp sgt i8 %v, 95
+  %z = zext nneg i8 %v to i16
+  %a = add i16 %b, %z
+  %r = select i1 %c, i16 %a, i16 1
+  ret i16 %r
+}
+
+define i32 @select_add_i8_i32(ptr %p, i32 %b) nounwind {
+; X64-LABEL: select_add_i8_i32:
+; X64:       # %bb.0:
+; X64-NEXT:    # kill: def $esi killed $esi def $rsi
+; X64-NEXT:    movsbl (%rdi), %eax
+; X64-NEXT:    leal (%rsi,%rax), %ecx
+; X64-NEXT:    cmpl $96, %eax
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovgel %ecx, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: select_add_i8_i32:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movsbl (%eax), %eax
+; X86-NEXT:    cmpl $96, %eax
+; X86-NEXT:    jge .LBB6_1
+; X86-NEXT:  # %bb.2:
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    retl
+; X86-NEXT:  .LBB6_1:
+; X86-NEXT:    addl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %v = load i8, ptr %p, align 1
+  %c = icmp sgt i8 %v, 95
+  %z = zext nneg i8 %v to i32
+  %a = add i32 %b, %z
+  %r = select i1 %c, i32 %a, i32 1
+  ret i32 %r
+}
+
+define i128 @select_i64_i128(ptr %p, i128 %b) nounwind {
+; X64-LABEL: select_i64_i128:
+; X64:       # %bb.0:
+; X64-NEXT:    movq (%rdi), %rax
+; X64-NEXT:    movq %rax, %rcx
+; X64-NEXT:    sarq $63, %rcx
+; X64-NEXT:    xorl %edi, %edi
+; X64-NEXT:    movl $100, %r8d
+; X64-NEXT:    cmpq %rax, %r8
+; X64-NEXT:    sbbq %rcx, %rdi
+; X64-NEXT:    cmovgeq %rsi, %rax
+; X64-NEXT:    cmovlq %rcx, %rdx
+; X64-NEXT:    retq
+;
+; X86-LABEL: select_i64_i128:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
-; X86-NEXT:    movsbl 1(%edi), %edx
-; X86-NEXT:    movsbl (%edi), %ecx
-; X86-NEXT:    cmpl $6, %ecx
-; X86-NEXT:    jge .LBB5_2
-; X86-NEXT:  # %bb.1:
-; X86-NEXT:    movl $9, %ecx
-; X86-NEXT:  .LBB5_2:
-; X86-NEXT:    movsbl 2(%edi), %esi
-; X86-NEXT:    cmpl $6, %edx
-; X86-NEXT:    jge .LBB5_4
-; X86-NEXT:  # %bb.3:
-; X86-NEXT:    movl $9, %edx
-; X86-NEXT:  .LBB5_4:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movsbl 3(%edi), %edi
-; X86-NEXT:    cmpl $6, %esi
-; X86-NEXT:    jge .LBB5_6
-; X86-NEXT:  # %bb.5:
-; X86-NEXT:    movl $9, %esi
-; X86-NEXT:  .LBB5_6:
-; X86-NEXT:    cmpl $6, %edi
-; X86-NEXT:    jge .LBB5_8
-; X86-NEXT:  # %bb.7:
-; X86-NEXT:    movl $9, %edi
-; X86-NEXT:  .LBB5_8:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    movl (%edx), %ecx
+; X86-NEXT:    movl 4(%edx), %edx
+; X86-NEXT:    movl %edx, %esi
+; X86-NEXT:    sarl $31, %esi
+; X86-NEXT:    xorl %edi, %edi
+; X86-NEXT:    movl $100, %ebx
+; X86-NEXT:    cmpl %ecx, %ebx
+; X86-NEXT:    movl $0, %ebx
+; X86-NEXT:    sbbl %edx, %ebx
+; X86-NEXT:    movl $0, %ebx
+; X86-NEXT:    sbbl %esi, %ebx
+; X86-NEXT:    sbbl %esi, %edi
+; X86-NEXT:    movl %esi, %edi
+; X86-NEXT:    jl .LBB7_2
+; X86-NEXT:  # %bb.1:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:  .LBB7_2:
 ; X86-NEXT:    movl %edi, 12(%eax)
 ; X86-NEXT:    movl %esi, 8(%eax)
 ; X86-NEXT:    movl %edx, 4(%eax)
 ; X86-NEXT:    movl %ecx, (%eax)
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
 ; X86-NEXT:    retl $4
-  %v = load <4 x i8>, ptr %p, align 4
-  %c = icmp sgt <4 x i8> %v, splat (i8 5)
-  %z = zext nneg <4 x i8> %v to <4 x i32>
-  %s = select <4 x i1> %c, <4 x i32> %z, <4 x i32> splat (i32 9)
-  ret <4 x i32> %s
+  %v = load i64, ptr %p, align 8
+  %c = icmp sgt i64 %v, 100
+  %z = zext nneg i64 %v to i128
+  %r = select i1 %c, i128 %z, i128 %b
+  ret i128 %r
 }
