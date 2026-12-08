@@ -627,6 +627,25 @@ def OpenACC_ReducibleTypeInterface : TypeInterface<"ReducibleType"> {
       /*methodName=*/"getAtomicRMWKind",
       /*args=*/(ins "::mlir::acc::ReductionOperator":$redOp)
     >,
+    InterfaceMethod<
+      /*description=*/[{
+        Returns the OpenACC reduction operator that corresponds to the
+        operation `op` when it combines values of this type, or
+        `std::nullopt` if `op` is not a recognized reduction combiner for this
+        type.
+
+        This is useful for types whose combiners cannot be expressed with an
+        `arith::AtomicRMWKind` (for example Fortran logical `.eqv.` and
+        `.neqv.`). The default implementation returns `std::nullopt`.
+      }],
+      /*retTy=*/"::std::optional<::mlir::acc::ReductionOperator>",
+      /*methodName=*/"getReductionOperator",
+      /*args=*/(ins "::mlir::Operation *":$op),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::std::nullopt;
+      }]
+    >,
   ];
 }
 

@@ -69,6 +69,7 @@ HexagonSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS) {
 
   UseHVX128BOps = false;
   UseHVX64BOps = false;
+  UseScalarSIMD = CLOpts.enable_hexagon_scalar_vectorization;
   UseAudioOps = false;
   UseLongCalls = false;
 
@@ -844,6 +845,7 @@ void HexagonSubtarget::getSMSMutations(
   Mutations.push_back(std::make_unique<UsrOverflowMutation>());
   Mutations.push_back(std::make_unique<HVXMemLatencyMutation>());
   Mutations.push_back(std::make_unique<HMXActivateWeightMutation>());
+  Mutations.push_back(std::make_unique<HLXPseudoMutation>());
 }
 
 // Pin the vtable to this file.

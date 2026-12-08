@@ -1077,9 +1077,7 @@ SourceLocation Parser::ParseDecltypeSpecifier(DeclSpec &DS) {
     DS.setTypeArgumentRange(T.getRange());
     if (T.getCloseLocation().isInvalid()) {
       DS.SetTypeSpecError();
-      // FIXME: this should return the location of the last token
-      //        that was consumed (by "consumeClose()")
-      return T.getCloseLocation();
+      return Tok.getLocation();
     }
 
     if (Result.isInvalid()) {
@@ -1112,6 +1110,13 @@ void Parser::AnnotateExistingDecltypeSpecifier(const DeclSpec &DS,
   // make sure we have a token we can turn into an annotation token
   if (PP.isBacktrackEnabled()) {
     PP.RevertCachedTokens(1);
+    if (DS.getTypeSpecType() == TST_error) {
+      // We encountered an error in parsing 'decltype(...)' so lets annotate all
+      // the tokens in the backtracking cache - that we likely had to skip over
+      // to get to a token that allows us to resume parsing, such as a
+      // semi-colon.
+      EndLoc = PP.getLastCachedTokenLocation();
+    }
   } else
     PP.EnterToken(Tok, /*IsReinject*/ true);
 

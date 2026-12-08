@@ -18,6 +18,7 @@
 #include "llvm/Object/COFF.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Support/Alignment.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/MSVCErrorWorkarounds.h"
 #include "llvm/Support/MathExtras.h"
 #include <mutex>
@@ -26,6 +27,7 @@
 
 using namespace llvm;
 using namespace llvm::object;
+using support::endian::write32le;
 
 #define DEBUG_TYPE "dyld"
 
@@ -978,11 +980,12 @@ uint8_t *RuntimeDyldImpl::createStubFunction(uint8_t *Addr,
     // since symbol lookup won't necessarily find a handy, in-range,
     // PLT stub for functions which could be anywhere.
     // Stub can use ip0 (== x16) to calculate address
-    writeBytesUnaligned(0xd2e00010, Addr,    4); // movz ip0, #:abs_g3:<addr>
-    writeBytesUnaligned(0xf2c00010, Addr+4,  4); // movk ip0, #:abs_g2_nc:<addr>
-    writeBytesUnaligned(0xf2a00010, Addr+8,  4); // movk ip0, #:abs_g1_nc:<addr>
-    writeBytesUnaligned(0xf2800010, Addr+12, 4); // movk ip0, #:abs_g0_nc:<addr>
-    writeBytesUnaligned(0xd61f0200, Addr+16, 4); // br ip0
+    // A64 instructions are little-endian, even for aarch64_be (BE8).
+    write32le(Addr, 0xd2e00010);      // movz ip0, #:abs_g3:<addr>
+    write32le(Addr + 4, 0xf2c00010);  // movk ip0, #:abs_g2_nc:<addr>
+    write32le(Addr + 8, 0xf2a00010);  // movk ip0, #:abs_g1_nc:<addr>
+    write32le(Addr + 12, 0xf2800010); // movk ip0, #:abs_g0_nc:<addr>
+    write32le(Addr + 16, 0xd61f0200); // br ip0
 
     return Addr;
   } else if (Arch == Triple::arm || Arch == Triple::armeb) {
