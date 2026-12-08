@@ -11691,6 +11691,10 @@ public:
     FpPragmaStack.CurrentValue = FPO.getChangesFrom(FPOptions(LangOpts));
   }
 
+  /// Returns the floating-point options in effect at the start of the
+  /// translation unit, before any pragma is applied.
+  FPOptions getDefaultFPOptions() const;
+
   ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
     return llvm::ArrayRef(InventedParameterInfos.begin() +
                               InventedParameterInfosStart,

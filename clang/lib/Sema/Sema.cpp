@@ -3187,6 +3187,15 @@ Sema::FPFeaturesStateRAII::~FPFeaturesStateRAII() {
   S.PP.setCurrentFPEvalMethod(OldFPPragmaLocation, OldEvalMethod);
 }
 
+FPOptions Sema::getDefaultFPOptions() const {
+  FPOptions FPO(LangOpts);
+  LangOptions::FPEvalMethodKind EvalMethod = LangOpts.getFPEvalMethod();
+  if (EvalMethod == LangOptions::FEM_UnsetOnCommandLine)
+    EvalMethod = Context.getTargetInfo().getFPEvalMethod();
+  FPO.setFPEvalMethod(EvalMethod);
+  return FPO;
+}
+
 bool Sema::isDeclaratorFunctionLike(Declarator &D) {
   assert(D.getCXXScopeSpec().isSet() &&
          "can only be called for qualified names");
