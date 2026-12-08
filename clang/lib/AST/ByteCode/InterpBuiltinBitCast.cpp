@@ -328,7 +328,7 @@ static bool checkBitcastType(InterpState &S, CodePtr OpPC, QualType T,
     }
 
     uint64_t TotalDataBits = static_cast<uint64_t>(NElts) * EltSize;
-    uint64_t StorageBits = ASTCtx.getTypeSize(QualType(VT, 0));
+    uint64_t StorageBits = ASTCtx.getTypeSize(VT);
     if (PackedEltBits && TotalDataBits != StorageBits) {
       S.FFDiag(S.Current->getSource(OpPC),
                diag::note_constexpr_bit_cast_padded_vector)
