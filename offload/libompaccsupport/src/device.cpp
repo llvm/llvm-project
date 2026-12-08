@@ -963,6 +963,54 @@ static void freeAfterSynchronization(DeviceTy &Device, AsyncInfoTy &AsyncInfo,
   });
 }
 
+/// Work out the kernel launch environment of a launch with \p NumBlocks0
+/// blocks in the first dimension.  Returns the value the kernel takes as its
+/// launch environment (dyn_ptr) argument: all ones if the kernel needs none,
+/// and otherwise device memory for one, whose contents are left in \p KLE for
+/// the caller to copy there.  Each device allocation made is passed to
+/// \p Own, which takes on freeing it.  \p OmpABIVersion is the kernel-argument
+/// ABI version the launch was built against.
+static llvm::Expected<KernelLaunchEnvironmentTy *>
+buildKernelLaunchEnvironment(DeviceTy &Device, uint32_t OmpABIVersion,
+                             const KernelLaunchInfoTy &KernelEnv,
+                             const DynBlockMemConfTy &DynBlockMemConf,
+                             uint32_t DynCGroupMem, uint64_t NumBlocks0,
+                             KernelLaunchEnvironmentTy &KLE,
+                             llvm::function_ref<void(void *)> Own) {
+  const bool NeedsReductionBuffer = KernelEnv.ReductionDataSize != 0;
+  if (NeedsReductionBuffer && OmpABIVersion < OMP_KERNEL_ARG_VERSION)
+    return createError(
+        ErrorCode::InvalidBinary,
+        "kernel was built against an older OpenMP kernel-launch-environment "
+        "ABI (v%u); current runtime requires v%u for cross-team reductions",
+        OmpABIVersion, OMP_KERNEL_ARG_VERSION);
+  if (!NeedsReductionBuffer && !DynCGroupMem)
+    return reinterpret_cast<KernelLaunchEnvironmentTy *>(~0);
+
+  auto AllocOrErr = Device.allocCtxMem(sizeof(KernelLaunchEnvironmentTy),
+                                       OL_ALLOC_TYPE_DEVICE);
+  if (!AllocOrErr)
+    return AllocOrErr.takeError();
+  Own(*AllocOrErr);
+
+  KLE = KernelLaunchEnvironmentTy{};
+  KLE.DynCGroupMemSize = DynBlockMemConf.Size;
+  KLE.DynCGroupMemFbPtr = DynBlockMemConf.FallbackPtr;
+  KLE.DynCGroupMemFb = DynBlockMemConf.Fallback;
+  KLE.ReductionBuffer = nullptr;
+
+  if (NeedsReductionBuffer) {
+    // Use number of teams many buffer elements.
+    auto ReductionAllocOrErr = Device.allocCtxMem(
+        KernelEnv.ReductionDataSize * NumBlocks0, OL_ALLOC_TYPE_DEVICE);
+    if (!ReductionAllocOrErr)
+      return ReductionAllocOrErr.takeError();
+    KLE.ReductionBuffer = *ReductionAllocOrErr;
+    Own(*ReductionAllocOrErr);
+  }
+  return static_cast<KernelLaunchEnvironmentTy *>(*AllocOrErr);
+}
+
 /// Return a device pointer to a new kernel launch environment, or null if
 /// this launch has no reserved dyn_ptr slot to store one in. \p OmpABIVersion
 /// is the kernel-argument ABI version this launch was built against.
@@ -982,52 +1030,27 @@ getKernelLaunchEnvironment(DeviceTy &Device, uint32_t OmpABIVersion,
   if ((RecordReplay && RecordReplay->isReplaying()) || !DynPtrSlot)
     return nullptr;
 
-  const bool NeedsReductionBuffer = KernelEnv.ReductionDataSize != 0;
-  if (NeedsReductionBuffer && OmpABIVersion < OMP_KERNEL_ARG_VERSION)
-    return createError(
-        ErrorCode::InvalidBinary,
-        "kernel was built against an older OpenMP kernel-launch-environment "
-        "ABI (v%u); current runtime requires v%u for cross-team reductions",
-        OmpABIVersion, OMP_KERNEL_ARG_VERSION);
-  if (!NeedsReductionBuffer && !DynCGroupMem)
-    return reinterpret_cast<KernelLaunchEnvironmentTy *>(~0);
-
-  auto AllocOrErr = Device.allocCtxMem(sizeof(KernelLaunchEnvironmentTy),
-                                       OL_ALLOC_TYPE_DEVICE);
-  if (!AllocOrErr)
-    return AllocOrErr.takeError();
-
-  // Remember to free the memory later.
-  freeAfterSynchronization(Device, AsyncInfo, *AllocOrErr);
-
   // Use the KLE in the AsyncInfoTy to ensure a stable address for the
-  // async data transfer.
+  // async data transfer.  The device memory is freed once the launch has
+  // been synchronized.
   auto &LocalKLE = AsyncInfo.getKernelLaunchEnvironment();
-  LocalKLE = KernelLaunchEnvironmentTy{};
-  LocalKLE.DynCGroupMemSize = DynBlockMemConf.Size;
-  LocalKLE.DynCGroupMemFbPtr = DynBlockMemConf.FallbackPtr;
-  LocalKLE.DynCGroupMemFb = DynBlockMemConf.Fallback;
-  LocalKLE.ReductionBuffer = nullptr;
+  auto KLEOrErr = buildKernelLaunchEnvironment(
+      Device, OmpABIVersion, KernelEnv, DynBlockMemConf, DynCGroupMem,
+      NumBlocks0, LocalKLE,
+      [&](void *Ptr) { freeAfterSynchronization(Device, AsyncInfo, Ptr); });
+  if (!KLEOrErr)
+    return KLEOrErr.takeError();
+  if (*KLEOrErr == reinterpret_cast<KernelLaunchEnvironmentTy *>(~0))
+    return *KLEOrErr;
 
-  if (NeedsReductionBuffer) {
-    // Use number of teams many buffer elements.
-    auto ReductionAllocOrErr = Device.allocCtxMem(
-        KernelEnv.ReductionDataSize * NumBlocks0, OL_ALLOC_TYPE_DEVICE);
-    if (!ReductionAllocOrErr)
-      return ReductionAllocOrErr.takeError();
-    LocalKLE.ReductionBuffer = *ReductionAllocOrErr;
-    // Remember to free the memory later.
-    freeAfterSynchronization(Device, AsyncInfo, *ReductionAllocOrErr);
-  }
-
-  if (Device.submitDataIndependently(*AllocOrErr, &LocalKLE,
+  if (Device.submitDataIndependently(*KLEOrErr, &LocalKLE,
                                      sizeof(KernelLaunchEnvironmentTy),
                                      AsyncInfo, "KernelLaunchEnv"))
     return createError(ErrorCode::BackendFailure,
                        "failed to copy the kernel launch environment to "
                        "device %d",
                        Device.DeviceID);
-  return static_cast<KernelLaunchEnvironmentTy *>(*AllocOrErr);
+  return *KLEOrErr;
 }
 
 /// Get the effective number of threads for the kernel based on the
@@ -1441,6 +1464,64 @@ static void **resolveArgsAndDynPtrSlot(KernelArgsTy &KernelArgs,
   return &Args[0];
 }
 
+/// Settle the geometry of a launch of the kernel \p KernelLaunchInfo
+/// describes, in \p Config: check that the device can run a kernel built
+/// against \p KernelArgs' ABI version, calculate the effective numbers of
+/// blocks and threads, and check that they fit what liboffload takes.
+static llvm::Error resolveLaunchGeometry(
+    const DeviceGeometryPropsTy &Props, bool RequiresLatestKernelArgVersion,
+    const KernelArgsTy &KernelArgs, const KernelLaunchInfoTy &KernelLaunchInfo,
+    LaunchConfigTy &Config) {
+  // Some backends (e.g. host) only support the latest ABI.
+  if (KernelArgs.Version < OMP_KERNEL_ARG_VERSION &&
+      RequiresLatestKernelArgVersion)
+    return createError(ErrorCode::InvalidBinary,
+                       "Incompatible kernel argument version for kernel %s on "
+                       "host device",
+                       KernelLaunchInfo.Name);
+
+  checkLaunchInvariants(Config, KernelArgs, KernelLaunchInfo);
+  adjustEffectiveGeometry(Props, Config, KernelArgs, KernelLaunchInfo);
+
+  // The geometry is final; validate it before any side effects (record/replay,
+  // dynamic memory), since liboffload takes 32-bit dimensions.
+  const auto &NumGroups = Config.Size.NumGroups;
+  const auto &GroupSize = Config.Size.GroupSize;
+  for (uint64_t Dim : {NumGroups.x, NumGroups.y, NumGroups.z, GroupSize.x,
+                       GroupSize.y, GroupSize.z})
+    if (Dim > std::numeric_limits<uint32_t>::max())
+      return createError(
+          ErrorCode::InvalidValue,
+          "Kernel launch geometry of %s exceeds the liboffload limits "
+          "(blocks=[%" PRIu64 ",%" PRIu64 ",%" PRIu64 "], threads=[%" PRIu64
+          ",%" PRIu64 ",%" PRIu64 "])",
+          KernelLaunchInfo.Name, NumGroups.x, NumGroups.y, NumGroups.z,
+          GroupSize.x, GroupSize.y, GroupSize.z);
+  return llvm::Error::success();
+}
+
+/// Hand a launch whose geometry and arguments are settled to liboffload.
+/// \p ArgSizes may be null for arguments that are all pointer-sized.
+static ol_result_t issueKernelLaunch(ol_queue_handle_t Queue,
+                                     ol_device_handle_t Device,
+                                     ol_symbol_handle_t Kernel,
+                                     const ol_kernel_launch_size_args_t &Size,
+                                     bool Cooperative, uint32_t NumArgs,
+                                     void **Args, const size_t *ArgSizes) {
+  ol_kernel_launch_prop_t LaunchProps[] = {
+      {OL_KERNEL_LAUNCH_PROP_TYPE_IS_COOPERATIVE, &Cooperative},
+      OL_KERNEL_LAUNCH_PROP_END};
+
+  llvm::SmallVector<size_t> PointerArgSizes;
+  if (!ArgSizes && NumArgs) {
+    PointerArgSizes.assign(NumArgs, sizeof(void *));
+    ArgSizes = PointerArgSizes.data();
+  }
+
+  return olLaunchKernel(Queue, Device, Kernel, &Size, LaunchProps, NumArgs,
+                        Args, ArgSizes);
+}
+
 /// Compute the dynamic block-memory configuration for this launch, filling in
 /// \p Config.Size.DynSharedMemory with the native size to request, and, if
 /// this launch has a reserved dyn_ptr slot (\p DynPtrSlot), the device-side
@@ -1478,7 +1559,6 @@ prepareDynamicLaunchState(DeviceTy &Device, uint32_t OmpABIVersion,
   return llvm::Error::success();
 }
 
-// Run region on device
 int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
                                ptrdiff_t *TgtOffsets, KernelArgsTy &KernelArgs,
                                KernelReplayOutcomeTy *ReplayOutcome,
@@ -1490,32 +1570,14 @@ int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
   KernelLaunchInfoTy KernelLaunchInfo = getKernelLaunchInfo(TgtEntryPtr);
   LaunchConfigTy Config = buildLaunchConfig(KernelArgs);
 
-  // Some backends (e.g. host) only support the latest ABI.
-  if (KernelArgs.Version < OMP_KERNEL_ARG_VERSION &&
-      getConfig().RequiresLatestKernelArgVersion) {
-    REPORT() << "Incompatible kernel argument version for kernel "
-             << KernelLaunchInfo.Name << " on host device";
+  if (auto Err = resolveLaunchGeometry(
+          GeometryProps, getConfig().RequiresLatestKernelArgVersion, KernelArgs,
+          KernelLaunchInfo, Config)) {
+    REPORT() << toString(std::move(Err));
     return OFFLOAD_FAIL;
   }
-
-  checkLaunchInvariants(Config, KernelArgs, KernelLaunchInfo);
-  adjustEffectiveGeometry(GeometryProps, Config, KernelArgs, KernelLaunchInfo);
-
-  // The geometry is final; validate it before any side effects (record/replay,
-  // dynamic memory), since liboffload takes 32-bit dimensions.
   const auto &NumGroups = Config.Size.NumGroups;
   const auto &GroupSize = Config.Size.GroupSize;
-  for (uint64_t Dim : {NumGroups.x, NumGroups.y, NumGroups.z, GroupSize.x,
-                       GroupSize.y, GroupSize.z}) {
-    if (Dim > std::numeric_limits<uint32_t>::max()) {
-      REPORT() << "Kernel launch geometry of " << KernelLaunchInfo.Name
-               << " exceeds the liboffload limits (blocks=[" << NumGroups.x
-               << "," << NumGroups.y << "," << NumGroups.z << "], threads=["
-               << GroupSize.x << "," << GroupSize.y << "," << GroupSize.z
-               << "])";
-      return OFFLOAD_FAIL;
-    }
-  }
 
   void **DynPtrSlot = resolveArgsAndDynPtrSlot(
       KernelArgs, TgtVarsPtr, TgtOffsets, Args, Ptrs, ArgSizes, Config);
@@ -1571,16 +1633,6 @@ int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
     RRHandle = *RRHandleOrErr;
   }
 
-  ol_kernel_launch_prop_t LaunchProps[] = {
-      {OL_KERNEL_LAUNCH_PROP_TYPE_IS_COOPERATIVE, &Config.Cooperative},
-      OL_KERNEL_LAUNCH_PROP_END};
-
-  llvm::SmallVector<size_t> PointerArgSizes;
-  if (!Config.ArgSizes && Config.NumArgs) {
-    PointerArgSizes.assign(Config.NumArgs, sizeof(void *));
-    Config.ArgSizes = PointerArgSizes.data();
-  }
-
   // Only here, at the liboffload boundary, are the uint64_t counts narrowed.
   // The values have been checked before and are safe to narrow to uint32_t.
   ol_kernel_launch_size_args_t LaunchSize = {
@@ -1589,9 +1641,9 @@ int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
       {uint32_t(GroupSize.x), uint32_t(GroupSize.y), uint32_t(GroupSize.z)},
       Config.Size.DynSharedMemory};
 
-  if (auto Res = olLaunchKernel(AsyncInfo.getQueue(), DeviceHandle,
-                                KernelHandle, &LaunchSize, LaunchProps,
-                                Config.NumArgs, Config.Args, Config.ArgSizes)) {
+  if (auto Res = issueKernelLaunch(
+          AsyncInfo.getQueue(), DeviceHandle, KernelHandle, LaunchSize,
+          Config.Cooperative, Config.NumArgs, Config.Args, Config.ArgSizes)) {
     REPORT() << "Failure to run target region " << KernelLaunchInfo.Name
              << " in device " << DeviceID << ": " << Res->Details;
     return OFFLOAD_FAIL;
