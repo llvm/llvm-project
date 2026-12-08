@@ -566,6 +566,11 @@ static Instruction *foldCttzCtlz(IntrinsicInst &II, InstCombinerImpl &IC) {
       return BinaryOperator::CreateSub(Width, X);
     }
   } else {
+    // ctlz(X | 1) -> ctlz(X) if X is known nonzero.
+    if (match(Op0, m_c_Or(m_Value(X), m_One())) &&
+        isKnownNonZero(X, IC.getSimplifyQuery().getWithInstruction(&II)))
+      return CallInst::Create(II.getCalledFunction(), {X, Op1});
+
     // ctlz(lshr(%const, %val), 1) --> add(ctlz(%const, 1), %val)
     if (match(Op0, m_LShr(m_ImmConstant(C), m_Value(X))) &&
         match(Op1, m_One())) {
@@ -711,6 +716,15 @@ static Instruction *foldCtpop(IntrinsicInst &II, InstCombinerImpl &IC) {
                             IC.Builder.CreateICmp(ICmpInst::ICMP_NE, Op0,
                                                   Constant::getNullValue(Ty)),
                             Ty);
+
+  // The position of the bits doesn't matter, so look through the shift:
+  // ctpop((X >> C) & M) --> ctpop(X & (M << C))
+  const APInt *C, *M;
+  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_APInt(C))),
+                                m_APInt(M)))) &&
+      C->ult(BitWidth))
+    return CallInst::Create(II.getCalledFunction(),
+                            IC.Builder.CreateAnd(X, M->shl(*C)));
 
   // Add range attribute since known bits can't completely reflect what we know.
   if (BitWidth != 1) {
@@ -1929,12 +1943,15 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (isa<Constant>(Arg))
     return nullptr;
 
-  // Look for a matching cos/sin intrinsic with the same argument.
+  // Look for a matching cos/sin intrinsic with the same argument, in the same
+  // basic block. Pairing across blocks would make the fused call execute on a
+  // path that ran neither of the two calls, or only one of them.
   IntrinsicInst *Match = nullptr;
   for (User *U : Arg->users()) {
     if (auto *Cand = dyn_cast<IntrinsicInst>(U)) {
       if (Cand != II && !Cand->use_empty() &&
-          Cand->getIntrinsicID() == MatchID) {
+          Cand->getIntrinsicID() == MatchID &&
+          Cand->getParent() == II->getParent()) {
         Match = Cand;
         break;
       }
@@ -1944,18 +1961,10 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (!Match)
     return nullptr;
 
-  // Insert sincos right after the argument definition.
+  // Insert where the pair actually executes, so the fused call cannot be
+  // hoisted above a branch that guards one of them.
   IRBuilderBase::InsertPointGuard Guard(B);
-  if (auto *ArgInst = dyn_cast<Instruction>(Arg)) {
-    std::optional<BasicBlock::iterator> InsertPt =
-        ArgInst->getInsertionPointAfterDef();
-    if (!InsertPt)
-      return nullptr;
-    B.SetInsertPoint(*InsertPt);
-  } else {
-    BasicBlock &EntryBB = II->getFunction()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
-  }
+  B.SetInsertPoint(Match->comesBefore(II) ? Match : II);
 
   Function *SinCosFunc = Intrinsic::getOrInsertDeclaration(
       II->getModule(), Intrinsic::sincos, Arg->getType());
@@ -2043,7 +2052,7 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       return replaceInstUsesWith(CI, V);
   }
 
-  if (Value *FreedOp = getFreedOperand(&CI, &TLI))
+  if (Value *FreedOp = getFreedOperand(&CI))
     return visitFree(CI, FreedOp);
 
   // If the caller function (i.e. us, the function that contains this CallInst)
@@ -3514,8 +3523,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
 
       APFloat Scaled = scalbn(APFloat::getOne(FPTy), static_cast<int>(ConstExp),
                               APFloat::rmNearestTiesToEven);
-      if (!Scaled.isZero() && !Scaled.isInfinity()) {
-        // Skip overflow and underflow cases.
+      if (!Scaled.isZero() && !Scaled.isInfinity() &&
+          (!Scaled.isDenormal() || inputDenormalIsIEEE(F, Src->getType()))) {
+        // Skip overflow and underflow cases, and subnormal scale factors that
+        // may be flushed to zero.
         Constant *FPConst = ConstantFP::get(Src->getType(), Scaled);
         return BinaryOperator::CreateFMulFMF(Src, FPConst, II);
       }
@@ -4225,7 +4236,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       Value *CurrCond = II->getArgOperand(0);
 
       // Remove a guard that it is immediately preceded by an identical guard.
-      // Otherwise canonicalize guard(a); guard(b) -> guard(a & b).
+      // Otherwise canonicalize guard(a); guard(b) -> guard(a && b). This has
+      // to be a logical and: if a is false, b may be poison.
       if (CurrCond != NextCond) {
         Instruction *MoveI = II->getNextNode();
         while (MoveI != NextInst) {
@@ -4233,7 +4245,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateAnd(CurrCond, NextCond));
+        Value *AndCond = Builder.CreateLogicalAnd(CurrCond, NextCond);
+        if (SelectInst *SI = dyn_cast<SelectInst>(AndCond))
+          setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+        replaceOperand(*II, 0, AndCond);
       }
       eraseInstFromFunction(*NextInst);
       return II;
@@ -5180,7 +5195,7 @@ bool InstCombinerImpl::annotateAnyAllocSite(CallBase &Call,
   }
 
   // Add alignment attribute if alignment is a power of two constant.
-  Value *Alignment = getAllocAlignment(&Call, TLI);
+  Value *Alignment = getAllocAlignment(&Call);
   if (!Alignment)
     return Changed;
 
@@ -5331,14 +5346,19 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     }
   }
 
-  // Try to optimize the call if possible, we require DataLayout for most of
-  // this.  None of these calls are seen as possibly dead so go ahead and
-  // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    Instruction *I = tryOptimizeCall(CI);
-    // If we changed something return the result, etc. Otherwise let
-    // the fallthrough check.
-    if (I) return eraseInstFromFunction(*I);
+    // Try to optimize the call via LibcallSimplifier. These calls are not seen
+    // as possibly dead, so erase them.
+    if (Instruction *I = tryOptimizeCall(CI))
+      return eraseInstFromFunction(*I);
+
+    // Try to fold a call that is side-effect free into a phi operand.
+    // Intrinsics with select/phi are already handled in visitCallInst.
+    if (!isa<IntrinsicInst>(CI))
+      for (auto *Phi : make_isa_range<PHINode>(CI->args()))
+        if (!CI->mayHaveSideEffects())
+          if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+            return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())
@@ -5384,7 +5404,7 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     return NewCall;
   }
 
-  if (isRemovableAlloc(&Call, &TLI))
+  if (isRemovableAlloc(&Call))
     return visitAllocSite(Call);
 
   // Handle intrinsics which can be used in both call and invoke context.
@@ -5661,8 +5681,10 @@ bool InstCombinerImpl::transformConstExprCastCall(CallBase &Call) {
     // type. Note that we made sure all incompatible ones are safe to drop.
     AttributeMask IncompatibleAttrs = AttributeFuncs::typeIncompatible(
         ParamTy, CallerPAL.getParamAttrs(i), AttributeFuncs::ASK_SAFE_TO_DROP);
-    ArgAttrs.push_back(
-        CallerPAL.getParamAttrs(i).removeAttributes(Ctx, IncompatibleAttrs));
+    AttributeSet ParamAttrs =
+        CallerPAL.getParamAttrs(i).removeAttributes(Ctx, IncompatibleAttrs);
+    ArgAttrs.push_back(AttributeFuncs::dropRetOnlyCaptureComponents(
+        Ctx, ParamAttrs, NewRetTy));
   }
 
   // If the function takes more arguments than the call was taking, add them
