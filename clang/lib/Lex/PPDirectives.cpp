@@ -3541,35 +3541,9 @@ void Preprocessor::HandleIfdefDirective(Token &Result,
       Callbacks->Ifdef(DirectiveTok.getLocation(), MacroNameTok, MD);
   }
 
-  bool RetainExcludedCB = PPOpts.RetainExcludedConditionalBlocks &&
-    getSourceManager().isInMainFile(DirectiveTok.getLocation());
-
-  // Should we include the stuff contained by this directive?
-  if (PPOpts.SingleFileParseMode && !MI) {
-    // In 'single-file-parse mode' undefined identifiers trigger parsing of all
-    // the directive blocks.
-    CurLexer->pushConditionalLevel(DirectiveTok.getLocation(),
-                                   /*wasskip*/ false, /*foundnonskip*/ false,
-                                   /*foundelse*/ false);
-  } else if (PPOpts.SingleModuleParseMode && !MI) {
-    // In 'single-module-parse mode' undefined identifiers trigger skipping of
-    // all the directive blocks. We lie here and set FoundNonSkipPortion so that
-    // even any \#else blocks get skipped.
-    SkipExcludedConditionalBlock(
-        HashToken.getLocation(), DirectiveTok.getLocation(),
-        /*FoundNonSkipPortion=*/true, /*FoundElse=*/false);
-  } else if (!MI == isIfndef || RetainExcludedCB) {
-    // Yes, remember that we are inside a conditional, then lex the next token.
-    CurLexer->pushConditionalLevel(DirectiveTok.getLocation(),
-                                   /*wasskip*/ false, /*foundnonskip*/ true,
-                                   /*foundelse*/ false);
-  } else {
-    // No, skip the contents of this block.
-    SkipExcludedConditionalBlock(HashToken.getLocation(),
-                                 DirectiveTok.getLocation(),
-                                 /*Foundnonskip*/ false,
-                                 /*FoundElse*/ false);
-  }
+  const bool IsMacroUndefined = !MI;
+  EnterConditionalBlock(HashToken.getLocation(), DirectiveTok.getLocation(),
+                        IsMacroUndefined == isIfndef, IsMacroUndefined);
 }
 
 /// HandleIfDirective - Implements the \#if directive.
@@ -3604,31 +3578,41 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
         IfToken.getLocation(), DER.ExprRange,
         (ConditionalTrue ? PPCallbacks::CVK_True : PPCallbacks::CVK_False));
 
+  EnterConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
+                        ConditionalTrue, DER.IncludedUndefinedIds);
+}
+
+/// Decide whether to enter or skip the first branch of a conditional.
+void Preprocessor::EnterConditionalBlock(SourceLocation HashLoc,
+                                         SourceLocation IfLoc,
+                                         bool ConditionalTrue,
+                                         bool HasUndefinedIds) {
   bool RetainExcludedCB = PPOpts.RetainExcludedConditionalBlocks &&
-    getSourceManager().isInMainFile(IfToken.getLocation());
+                          getSourceManager().isInMainFile(IfLoc);
 
   // Should we include the stuff contained by this directive?
-  if (PPOpts.SingleFileParseMode && DER.IncludedUndefinedIds) {
+  if (PPOpts.SingleFileParseMode && HasUndefinedIds) {
     // In 'single-file-parse mode' undefined identifiers trigger parsing of all
-    // the directive blocks.
-    CurLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/ false,
-                                   /*foundnonskip*/ false, /*foundelse*/ false);
-  } else if (PPOpts.SingleModuleParseMode && DER.IncludedUndefinedIds) {
+    // the directive blocks. Leave FoundNonSkip clear so later branches are
+    // parsed too.
+    CurLexer->pushConditionalLevel(IfLoc, /*WasSkipping=*/false,
+                                   /*FoundNonSkip=*/false, /*FoundElse=*/false);
+  } else if (PPOpts.SingleModuleParseMode && HasUndefinedIds) {
     // In 'single-module-parse mode' undefined identifiers trigger skipping of
     // all the directive blocks. We lie here and set FoundNonSkipPortion so that
-    // even any \#else blocks get skipped.
-    SkipExcludedConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
+    // even any #else blocks get skipped.
+    SkipExcludedConditionalBlock(HashLoc, IfLoc,
                                  /*FoundNonSkipPortion=*/true,
                                  /*FoundElse=*/false);
   } else if (ConditionalTrue || RetainExcludedCB) {
     // Yes, remember that we are inside a conditional, then lex the next token.
-    CurLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/ false,
-                                   /*foundnonskip*/ true, /*foundelse*/ false);
+    CurLexer->pushConditionalLevel(IfLoc, /*WasSkipping=*/false,
+                                   /*FoundNonSkip=*/true, /*FoundElse=*/false);
   } else {
     // No, skip the contents of this block.
-    SkipExcludedConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
-                                 /*Foundnonskip*/ false,
-                                 /*FoundElse*/ false);
+    SkipExcludedConditionalBlock(HashLoc, IfLoc,
+                                 /*FoundNonSkipPortion=*/false,
+                                 /*FoundElse=*/false);
   }
 }
 

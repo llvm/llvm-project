@@ -3022,6 +3022,8 @@ private:
   void HandleElseDirective(Token &Result, const Token &HashToken);
   void HandleElifFamilyDirective(Token &ElifToken, const Token &HashToken,
                                  tok::PPKeywordKind Kind);
+  void EnterConditionalBlock(SourceLocation HashLoc, SourceLocation IfLoc,
+                             bool ConditionalTrue, bool HasUndefinedIds);
 
   // Pragmas.
   void HandlePragmaDirective(PragmaIntroducer Introducer);
