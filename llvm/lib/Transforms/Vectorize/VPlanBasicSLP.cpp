@@ -17,9 +17,9 @@
 ///     built bottom-up from each seed, reusing or permuting existing bundles
 ///     where the lanes allow it.
 ///  3. The legality of every bundle is checked against memory and control
-///     dependences. 
-///  4. Then the trees are costed with TTI and compared with the scalar cost. Then only
-///     profitable trees are kept.
+///     dependences.
+///  4. Then the trees are costed with TTI and compared with the scalar cost.
+///     Then only profitable trees are kept.
 ///  5. Profitable trees are scheduled. Then the scalar recipes of a bundle are
 ///     moved so that the bundle can be emitted at a single point, and then
 ///     replaced by recipes carrying an explicit vector width.

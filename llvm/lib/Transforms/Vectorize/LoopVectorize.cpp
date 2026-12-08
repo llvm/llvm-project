@@ -6305,13 +6305,12 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
 
     if (SLPUF > 1 && !UnsupportedHeaderPhi) {
       VPDominatorTree SLPVPDT(*SLPPlan);
-      if (!RUN_VPLAN_PASS(VPlanTransforms::createHeaderPhiRecipes, *SLPPlan,
-                          PSE, *OrigLoop, ORE, SLPVPDT,
-                          Legal->getInductionVars(), Legal->getReductionVars(),
-                          Legal->getConditionalInductions(),
-                          Legal->getFixedOrderRecurrences(),
-                          Config.getInLoopReductions(),
-                          Config.getHints().allowReordering())) {
+      if (!RUN_VPLAN_PASS(
+              VPlanTransforms::createHeaderPhiRecipes, *SLPPlan, PSE, *OrigLoop,
+              ORE, SLPVPDT, Legal->getInductionVars(),
+              Legal->getReductionVars(), Legal->getConditionalInductions(),
+              Legal->getFixedOrderRecurrences(), Config.getInLoopReductions(),
+              Config.getHints().allowReordering())) {
         LLVM_DEBUG(dbgs() << "LV: unsupported header phi, SLP skipped.\n");
         UnsupportedHeaderPhi = true;
       }

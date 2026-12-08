@@ -91,7 +91,7 @@ void reportVectorizationInfo(const StringRef Msg, const StringRef ORETag,
                              DebugLoc DL = {});
 
 /// Report successful vectorization of the loop. In case an outer loop is
-/// vectorized, prepend "outer" to the vectorization remark. 
+/// vectorized, prepend "outer" to the vectorization remark.
 /// If IsSLP is set, the loop was packed by VPlan SLP and the remark says so.
 void reportVectorization(OptimizationRemarkEmitter *ORE, Loop *TheLoop,
                          ElementCount VFWidth, unsigned IC, bool IsSLP = false);
