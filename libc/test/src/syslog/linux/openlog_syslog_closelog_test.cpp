@@ -20,9 +20,14 @@
 #include "src/syslog/syslog.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/Test.h"
+#include "test/src/syslog/linux/log_receiver.h"
 
-using LlvmLibcOpenlogSyslogCloselogTest =
-    LIBC_NAMESPACE::testing::ErrnoCheckingTest;
+// Sends what the tests log to a socket of their own instead of the system's
+// logger.
+class LlvmLibcOpenlogSyslogCloselogTest
+    : public LIBC_NAMESPACE::testing::ErrnoCheckingTest {
+  LIBC_NAMESPACE::testing::LogReceiver log{"openlog_syslog_closelog_test.sock"};
+};
 
 TEST_F(LlvmLibcOpenlogSyslogCloselogTest, CloselogWithoutOpenlog) {
   LIBC_NAMESPACE::closelog();

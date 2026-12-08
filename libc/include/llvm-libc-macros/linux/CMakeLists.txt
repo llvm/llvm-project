@@ -192,6 +192,12 @@ add_header(
     unistd-macros.h
 )
 
+add_macro_header(
+  syslog_macros
+  HDR
+    syslog-macros.h
+)
+
 add_header(
   signal_macros
   HDR

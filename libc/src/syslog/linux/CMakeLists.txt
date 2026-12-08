@@ -1,19 +1,47 @@
 add_object_library(
+  log_connection
+  SRCS
+    log_connection.cpp
+  HDRS
+    log_connection.h
+  DEPENDS
+    libc.hdr.sys_socket_macros
+    libc.hdr.syslog_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.socklen_t
+    libc.hdr.types.struct_sockaddr
+    libc.hdr.types.struct_sockaddr_un
+    libc.src.__support.CPP.string_view
+    libc.src.__support.OSUtil.linux.syscall_wrappers.close
+    libc.src.__support.OSUtil.linux.syscall_wrappers.connect
+    libc.src.__support.OSUtil.linux.syscall_wrappers.sendto
+    libc.src.__support.OSUtil.linux.syscall_wrappers.socket
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_object_library(
   syslog_internal
   SRCS
     syslog_internal.cpp
   HDRS
     syslog_internal.h
   DEPENDS
+    .log_connection
+    libc.hdr.fcntl_macros
     libc.hdr.syslog_macros
     libc.hdr.time_macros
     libc.hdr.types.pid_t
     libc.hdr.types.size_t
     libc.hdr.types.struct_timespec
     libc.hdr.types.struct_tm
+    libc.hdr.unistd_macros
     libc.src.__support.CPP.string_view
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.CPP.stringstream
+    libc.src.__support.OSUtil.linux.syscall_wrappers.close
     libc.src.__support.OSUtil.linux.syscall_wrappers.getpid
+    libc.src.__support.OSUtil.linux.syscall_wrappers.openat
+    libc.src.__support.OSUtil.linux.syscall_wrappers.write
     libc.src.__support.arg_list
     libc.src.__support.integer_to_string
     libc.src.__support.macros.attributes

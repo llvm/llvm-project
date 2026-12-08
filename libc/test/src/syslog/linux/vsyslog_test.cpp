@@ -20,6 +20,7 @@
 #include "src/syslog/vsyslog.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/Test.h"
+#include "test/src/syslog/linux/log_receiver.h"
 
 #include <stdarg.h>
 
@@ -30,7 +31,11 @@ static void call_vsyslog(int priority, const char *format, ...) {
   va_end(args);
 }
 
-using LlvmLibcVsyslogTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
+// Sends what the tests log to a socket of their own instead of the system's
+// logger.
+class LlvmLibcVsyslogTest : public LIBC_NAMESPACE::testing::ErrnoCheckingTest {
+  LIBC_NAMESPACE::testing::LogReceiver log{"vsyslog_test.sock"};
+};
 
 TEST_F(LlvmLibcVsyslogTest, OpenLogAndClose) {
   LIBC_NAMESPACE::openlog("llvm-libc-test", LOG_PID | LOG_NDELAY, LOG_USER);
