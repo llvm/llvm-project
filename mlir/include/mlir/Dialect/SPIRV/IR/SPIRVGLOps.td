@@ -1793,6 +1793,51 @@ def SPIRV_GLPackSnorm4x8Op : SPIRV_GLOp<"PackSnorm4x8", 54, [Pure]> {
   let hasVerifier = 0;
 }
 
+// -----
+
+def SPIRV_GLPackUnorm4x8Op : SPIRV_GLOp<"PackUnorm4x8", 55, [Pure]> {
+  let summary = "Pack four-component vector of normalized 32-bit floats into a 32-bit integer";
+
+  let description = [{
+    First, converts each component of the normalized floating-point value v into
+    8-bit integer values. These are then packed into the result.
+
+    The conversion for component c of v to fixed point is done as follows:
+
+    ```
+    round(clamp(c, 0, 1) * 255.0)
+    ```
+
+    The RelaxedPrecision Decoration only affects the conversion step of the instruction.
+
+    The first component of the vector is written to the least significant bits of the
+    output; the last component is written to the most significant bits.
+
+    The v operand must be a vector of 4 components whose type is a 32-bit floating-point.
+
+    Result Type must be a 32-bit integer type.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.GL.PackUnorm4x8 %1 : vector<4xf32> -> i32
+    ```
+  }];
+
+  let arguments = (ins
+    VectorOfLengthAndType<[4], [SPIRV_Float32]>:$operand
+  );
+
+  let results = (outs
+    SPIRV_Int32:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $operand `:` type($operand) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
+}
 
 // -----
 

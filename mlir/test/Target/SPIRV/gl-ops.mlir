@@ -198,6 +198,12 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Int16, 
     spirv.Return
   }
 
+  spirv.func @pack_unorm_4x8(%arg0 : vector<4xf32>) "None" {
+    // CHECK: {{%.*}} = spirv.GL.PackUnorm4x8 {{%.*}} : vector<4xf32> -> i32
+    %0 = spirv.GL.PackUnorm4x8 %arg0 : vector<4xf32> -> i32
+    spirv.Return
+  }
+
   spirv.func @step(%arg0 : f32, %arg1 : f32) "None" {
     // CHECK: spirv.GL.Step {{%[^,]*}}, {{%[^,]*}} : f32
     %0 = spirv.GL.Step %arg0, %arg1 : f32
