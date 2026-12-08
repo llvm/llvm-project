@@ -63,6 +63,13 @@ void testDeprecatedDimensionGatedAPI(sycl::handler &CGH) {
       NoSize(CGH);
 }
 
+void testNonPropertyQuery(const sycl::local_accessor<int, 1> &Acc) {
+  // expected-error@+1 {{no matching member function for call to 'has_property'}}
+  (void)Acc.has_property<float>();
+  // expected-error@+1 {{no matching member function for call to 'get_property'}}
+  (void)Acc.get_property<float>();
+}
+
 void testConstDataT(sycl::handler &CGH) {
   sycl::local_accessor<const int, 0> Scalar(CGH);
   // expected-error@+1 {{no viable overloaded '='}}

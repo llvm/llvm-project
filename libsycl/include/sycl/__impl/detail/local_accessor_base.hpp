@@ -238,14 +238,16 @@ public:
   }
 
   /// \return false, as a local accessor has no properties.
-  template <typename Property> bool has_property() const noexcept {
+  template <typename Property>
+  enable_if_property_t<Property, bool> has_property() const noexcept {
     return false;
   }
 
   /// Reports that a local accessor has no properties.
   ///
   /// \throw sycl::exception with sycl::errc::invalid for any Property.
-  template <typename Property> Property get_property() const {
+  template <typename Property>
+  enable_if_property_t<Property, Property> get_property() const {
     throw sycl::exception(
         sycl::make_error_code(sycl::errc::invalid),
         "a local accessor doesn't have the requested property");
