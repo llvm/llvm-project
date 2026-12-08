@@ -17,10 +17,12 @@
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
+#include "llvm/Support/PatternMatchHelpers.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/Local.h"
 
@@ -4126,6 +4128,166 @@ static Value *FoldOrOfSelectSmaxToAbs(BinaryOperator &I,
   return nullptr;
 }
 
+/// Fold packed integer additions to SWAR pattern:
+/// `((X & L) + (Y & L)) ^ ((X ^ Y) & H)` where `H` is the top bit of each field
+/// and `L` is the rest of the field bits.
+///
+/// Infers packed addition from the masked addition patterns: Both addition
+/// operations must operate on the same `X`, and `Y` if it's not a constant.
+/// Both operations must be masked so the result can't have a carry to other
+/// fields, unless it's the most significant field. All fields that don't start
+/// at LSB must have an operand masked with its mask, so it can't get a carry
+/// from the bits below. Masks of both operations must be contiguous and must
+/// not overlap each other.
+static Value *foldPackedAdd(BinaryOperator &I,
+                            InstCombiner::BuilderTy &Builder) {
+  unsigned BitWidth = I.getType()->getScalarSizeInBits();
+  const APInt *Mask1, *Mask2 = nullptr, *SwarLoMask, *SwarHoMask,
+                      *RhsConst = nullptr;
+  APInt HoMask(BitWidth, 0), LoMask(BitWidth, 0);
+  Value *Inst1, *Inst2, *Inst3, *X = nullptr, *Y = nullptr;
+
+  auto MaskedAddPattern1 =
+      m_c_Or(m_Value(Inst1),
+             m_And(m_Add(m_Value(Inst2), m_Value(Inst3)), m_APInt(Mask1)));
+  auto MaskedAddPattern2 =
+      m_c_Or(m_Value(Inst1),
+             m_Add(m_And(m_Value(Inst2), m_APInt(Mask1)), m_Value(Inst3)));
+  bool IsAdditionMasked = match(&I, MaskedAddPattern1);
+  if (!IsAdditionMasked && !match(&I, MaskedAddPattern2))
+    return nullptr;
+  if (!Mask1->isShiftedMask())
+    return nullptr;
+
+  auto Unmask = [](Value *&V, const APInt *Mask) -> bool {
+    Value *Base;
+    if (match(V, m_And(m_Value(Base), m_SpecificInt(*Mask)))) {
+      V = Base;
+      return true;
+    }
+    return false;
+  };
+  bool IsInst2Unmasked = Unmask(Inst2, Mask1);
+  bool IsInst3Unmasked = Unmask(Inst3, Mask1);
+
+  if (match(Inst3, m_APInt(RhsConst))) {
+    APInt Rhs(BitWidth, 0);
+    if (!RhsConst->isSubsetOf(*Mask1))
+      return nullptr;
+    // First part of the current addition is not masked and may carry to the
+    // next field if it's not the most significant field.
+    if (!IsAdditionMasked && !Mask1->isSignBitSet())
+      return nullptr;
+    Rhs = *RhsConst;
+    const APInt *RhsConst2 = nullptr;
+    // (X & Mask) + Y
+    // (X + Y) & Mask
+    // X & Mask
+    bool IsRhsConst2NotMasked = match(
+        Inst1, m_Add(m_And(m_Value(X), m_APInt(Mask2)), m_APInt(RhsConst2)));
+    if (IsRhsConst2NotMasked ||
+        match(Inst1, m_CombineOr(m_And(m_Add(m_Value(X), m_APInt(RhsConst2)),
+                                       m_APInt(Mask2)),
+                                 m_And(m_Value(X), m_APInt(Mask2))))) {
+      // Second part of the current addition is not masked and may carry to the
+      // next field if it's not the most significant field.
+      if (IsRhsConst2NotMasked && !Mask2->isSignBitSet())
+        return nullptr;
+      if (RhsConst2) {
+        if (!RhsConst2->isSubsetOf(*Mask2))
+          return nullptr;
+        Rhs |= *RhsConst2;
+      }
+    } else {
+      const APInt *RhsConst3 = nullptr;
+      Value *SwarX;
+      // Since the Rhs is constant, the SWAR pattern will be simplifed.
+      // ((X & LoMask) + Y) ^ (X & HoMask)
+      auto SimplifiedSwarNoHighBit =
+          m_c_Xor(m_NUWAdd(m_And(m_Value(SwarX), m_APInt(SwarLoMask)),
+                           m_APInt(RhsConst2)),
+                  m_And(m_Value(X), m_APInt(SwarHoMask)));
+      // ((X & LoMask) + (Y & LoMask)) ^ ((X & Ho) ^ (Y & Ho))
+      auto SimplifiedSwar = m_c_Xor(
+          m_NUWAdd(m_And(m_Value(SwarX), m_APInt(SwarLoMask)),
+                   m_APInt(RhsConst2)),
+          m_Xor(m_And(m_Value(X), m_APInt(SwarHoMask)), m_APInt(RhsConst3)));
+      if (!match(Inst1, m_CombineOr(SimplifiedSwarNoHighBit, SimplifiedSwar)))
+        return nullptr;
+      if (SwarX != X)
+        return nullptr;
+      if (Mask1->intersects(*SwarLoMask) || Mask1->intersects(*SwarHoMask))
+        return nullptr;
+      Rhs |= *RhsConst2;
+      if (RhsConst3)
+        Rhs |= *RhsConst3;
+      HoMask = *SwarHoMask;
+      LoMask = *SwarLoMask;
+    }
+
+    // Validate both sides operate on the same base.
+    if (X != Inst2)
+      return nullptr;
+
+    Y = ConstantInt::get(X->getType(), Rhs);
+  } else {
+    // `Y` in the current addition is not masked, so its bits outside the field
+    // are ORed into the other packed ints, and its lower bits may carry into
+    // this one.
+    if (!IsAdditionMasked ||
+        match(Inst1, m_Add(m_And(m_Value(X), m_APInt(Mask2)), m_Value(Y))))
+      return nullptr;
+    // Neither of the operands are masked with `Mask1`, and `Mask1` is not for
+    // the least significant field. Thus the addition result may have a carry
+    // from the bottom field.
+    if (Mask1->countr_zero() != 0 && !IsInst2Unmasked && !IsInst3Unmasked)
+      return nullptr;
+    // (X + Y) & Mask
+    if (match(Inst1, m_And(m_Add(m_Value(X), m_Value(Y)), m_APInt(Mask2)))) {
+      bool IsXUnmasked = Unmask(X, Mask2);
+      bool IsYUnmasked = Unmask(Y, Mask2);
+      if (Mask2->countr_zero() != 0 && !IsXUnmasked && !IsYUnmasked)
+        return nullptr;
+    } else {
+      const APInt *SwarLoMask2;
+      // ((X & LoMask) + (Y & LoMask)) ^ ((X ^ Y) & HoMask)
+      auto Swar = m_c_Xor(
+          m_NUWAdd(m_And(m_Value(X), m_APInt(SwarLoMask)),
+                   m_And(m_Value(Y), m_APInt(SwarLoMask2))),
+          m_And(m_c_Xor(m_Deferred(X), m_Deferred(Y)), m_APInt(SwarHoMask)));
+      if (!match(Inst1, Swar))
+        return nullptr;
+      if (*SwarLoMask != *SwarLoMask2)
+        return nullptr;
+      if (Mask1->intersects(*SwarLoMask) || Mask1->intersects(*SwarHoMask))
+        return nullptr;
+      HoMask = *SwarHoMask;
+      LoMask = *SwarLoMask;
+    }
+
+    // Validate both sides operate on the same bases.
+    if (!(X == Inst2 && Y == Inst3) && !(X == Inst3 && Y == Inst2))
+      return nullptr;
+  }
+
+  unsigned MaskBit = BitWidth - Mask1->countl_zero() - 1;
+  HoMask |= APInt::getBitsSet(BitWidth, MaskBit, MaskBit + 1);
+  LoMask |= *Mask1 & ~HoMask;
+  if (Mask2) {
+    if (!Mask2->isShiftedMask())
+      return nullptr;
+    if (Mask1->intersects(*Mask2))
+      return nullptr;
+    MaskBit = BitWidth - Mask2->countl_zero() - 1;
+    HoMask |= APInt::getBitsSet(BitWidth, MaskBit, MaskBit + 1);
+    LoMask |= *Mask2 & ~HoMask;
+  }
+
+  return Builder.CreateXor(Builder.CreateNUWAdd(Builder.CreateAnd(X, LoMask),
+                                                Builder.CreateAnd(Y, LoMask)),
+                           Builder.CreateAnd(Builder.CreateXor(X, Y), HoMask));
+}
+
 Instruction *InstCombinerImpl::FoldOrOfLogicalAnds(Value *Op0, Value *Op1) {
   Value *C, *A, *B;
   // (C && A) || (!C && B)
@@ -4785,6 +4947,9 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
       return replaceInstUsesWith(I, V);
 
   if (Value *Res = FoldOrOfSelectSmaxToAbs(I, Builder))
+    return replaceInstUsesWith(I, Res);
+
+  if (Value *Res = foldPackedAdd(I, Builder))
     return replaceInstUsesWith(I, Res);
 
   // signum: or (ashr X, BW-1), zext (icmp ne|sgt X, 0) --> scmp(X, 0)
