@@ -9,6 +9,9 @@
 /// \file
 /// Integer-only implementation of exp10(x).
 ///
+/// The implementation reuses the integer-only exp2 implementation. For more
+/// details, please refer to exp2_integer_eval.h
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_EXP10_INTEGER_EVAL_H
@@ -17,6 +20,7 @@
 #include "hdr/fenv_macros.h"
 #include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/frac128.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
@@ -158,6 +162,10 @@ namespace integer_eval {
 
 // Integer-only, round-to-nearest-even implementation of exp10
 LIBC_ALWAYS_INLINE double exp10(double x) {
+  // If testing against CORE-MATH, uncomment the code snippet below
+  // int rounding = fputil::quick_get_round();
+  // return static_rounding::exp10(x, rounding);
+
   return static_rounding::exp10(x, FE_TONEAREST);
 }
 

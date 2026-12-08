@@ -67,7 +67,8 @@ public:
   }
 
   void test_overflow(double (*func)(double),
-                     bool check_exception_and_errno = true) {
+                     bool check_exception_and_errno = true,
+                     bool all_rounding = true) {
     using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
     using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -75,6 +76,8 @@ public:
                                       max_normal};
     for (double x : OVERFLOW_INPUTS) {
       for (int i = 0; i < N_ROUNDING_MODES; ++i) {
+        if (!all_rounding && ROUNDING_MODES[i] != RoundingMode::Nearest)
+          continue;
         ForceRoundingMode r(ROUNDING_MODES[i]);
         if (!r.success)
           continue;
@@ -95,7 +98,8 @@ public:
   }
 
   void test_underflow(double (*func)(double),
-                      bool check_exception_and_errno = true) {
+                      bool check_exception_and_errno = true,
+                      bool all_rounding = true) {
     using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
     using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -103,6 +107,8 @@ public:
                                        neg_max_normal};
     for (double x : UNDERFLOW_INPUTS) {
       for (int i = 0; i < N_ROUNDING_MODES; ++i) {
+        if (!all_rounding && ROUNDING_MODES[i] != RoundingMode::Nearest)
+          continue;
         ForceRoundingMode r(ROUNDING_MODES[i]);
         if (!r.success)
           continue;
@@ -147,28 +153,32 @@ public:
 #define LIST_EXP10_FTZ_DAZ_TESTS(suffix, func)
 #endif // LIBC_TEST_FTZ_DAZ
 
-#define LIST_EXP10_TESTS(suffix, func, check_snan_invalid,                     \
+#define LIST_EXP10_TESTS(suffix, func, check_snan_invalid, all_rounding,       \
                          check_exception_and_errno)                            \
   using LlvmLibcExp10Test##suffix = Exp10Test;                                 \
   TEST_F(LlvmLibcExp10Test##suffix, SpecialNumbers) {                          \
     test_special_numbers(&func, check_snan_invalid);                           \
   }                                                                            \
   TEST_F(LlvmLibcExp10Test##suffix, Overflow) {                                \
-    test_overflow(&func, check_exception_and_errno);                           \
+    test_overflow(&func, check_exception_and_errno, all_rounding);             \
   }                                                                            \
   TEST_F(LlvmLibcExp10Test##suffix, Underflow) {                               \
-    test_underflow(&func, check_exception_and_errno);                          \
+    test_underflow(&func, check_exception_and_errno, all_rounding);            \
   }                                                                            \
   LIST_EXP10_FTZ_DAZ_TESTS(suffix, func)                                       \
   static_assert(true, "Require semicolon.")
 
 LIST_EXP10_TESTS(Default, LIBC_NAMESPACE::exp10, /*check_snan_invalid=*/true,
+                 /*all_rounding=*/true,
                  /*check_exception_and_errno=*/true);
 LIST_EXP10_TESTS(DoubleEval, exp10_double_eval, /*check_snan_invalid=*/false,
+                 /*all_rounding=*/true,
                  /*check_exception_and_errno=*/true);
 LIST_EXP10_TESTS(IntegerEval, exp10_integer_eval,
                  /*check_snan_invalid=*/false,
+                 /*all_rounding=*/false,
                  /*check_exception_and_errno=*/false);
 LIST_EXP10_TESTS(StaticRounding, exp10_static_rounding,
                  /*check_snan_invalid=*/false,
+                 /*all_rounding=*/true,
                  /*check_exception_and_errno=*/false);

@@ -68,7 +68,8 @@ public:
   }
 
   void test_overflow(double (*func)(double),
-                     bool check_exception_and_errno = true) {
+                     bool check_exception_and_errno = true,
+                     bool all_rounding = true) {
     using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
     using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -76,6 +77,8 @@ public:
                                       max_normal};
     for (double x : OVERFLOW_INPUTS) {
       for (int i = 0; i < N_ROUNDING_MODES; ++i) {
+        if (!all_rounding && ROUNDING_MODES[i] != RoundingMode::Nearest)
+          continue;
         ForceRoundingMode r(ROUNDING_MODES[i]);
         if (!r.success)
           continue;
@@ -95,7 +98,8 @@ public:
   }
 
   void test_underflow(double (*func)(double),
-                      bool check_exception_and_errno = true) {
+                      bool check_exception_and_errno = true,
+                      bool all_rounding = true) {
     using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
     using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -103,6 +107,8 @@ public:
                                        neg_max_normal};
     for (double x : UNDERFLOW_INPUTS) {
       for (int i = 0; i < N_ROUNDING_MODES; ++i) {
+        if (!all_rounding && ROUNDING_MODES[i] != RoundingMode::Nearest)
+          continue;
         ForceRoundingMode r(ROUNDING_MODES[i]);
         if (!r.success)
           continue;
@@ -253,10 +259,10 @@ public:
     test_special_numbers(&func);                                               \
   }                                                                            \
   TEST_F(LlvmLibcExp10Test##suffix, Overflow) {                                \
-    test_overflow(&func, check_exception_and_errno);                           \
+    test_overflow(&func, check_exception_and_errno, all_rounding);             \
   }                                                                            \
   TEST_F(LlvmLibcExp10Test##suffix, Underflow) {                               \
-    test_underflow(&func, check_exception_and_errno);                          \
+    test_underflow(&func, check_exception_and_errno, all_rounding);            \
   }                                                                            \
   TEST_F(LlvmLibcExp10Test##suffix, TrickyInputs) {                            \
     test_tricky_inputs(&func, ulp_tolerance, all_rounding);                    \
@@ -276,7 +282,7 @@ LIST_EXP10_TESTS(DoubleEval, exp10_double_eval,
                  /*check_exception_and_errno=*/true);
 LIST_EXP10_TESTS(IntegerEval, exp10_integer_eval,
                  /*ulp_tolerance=*/0.5,
-                 /*all_rounding=*/ALL_ROUNDING,
+                 /*all_rounding=*/false,
                  /*check_exception_and_errno=*/false);
 LIST_EXP10_TESTS(StaticRounding, exp10_static_rounding,
                  /*ulp_tolerance=*/0.5,

@@ -216,7 +216,7 @@ LIST_EXP2_TESTS(DoubleEval, exp2_double_eval,
                 /*check_exception_and_errno=*/false);
 LIST_EXP2_TESTS(IntegerEval, exp2_integer_eval,
                 /*ulp_tolerance=*/0.5,
-                /*all_rounding=*/ALL_ROUNDING,
+                /*all_rounding=*/false,
                 /*check_exception_and_errno=*/false);
 LIST_EXP2_TESTS(StaticRounding, exp2_static_rounding,
                 /*ulp_tolerance=*/0.5,

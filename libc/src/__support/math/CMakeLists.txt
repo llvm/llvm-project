@@ -4561,6 +4561,7 @@ add_header_library(
     libc.hdr.fenv_macros
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.frac64
     libc.src.__support.frac128
     libc.src.__support.macros.attributes
@@ -4769,6 +4770,7 @@ add_header_library(
     libc.hdr.fenv_macros
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.frac128
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
