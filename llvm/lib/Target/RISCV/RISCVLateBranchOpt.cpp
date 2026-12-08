@@ -51,14 +51,13 @@ INITIALIZE_PASS(RISCVLateBranchOptLegacy, "riscv-late-branch-opt",
 static bool foldSmallImmBranch(MachineBasicBlock &MBB,
                                const RISCVInstrInfo &TII) {
   auto Br = MBB.getFirstTerminator();
-  if (Br == MBB.begin() || Br == MBB.end() ||
-      Br->getNumImplicitOperands() != 0 || Br->isBundled())
+  if (Br == MBB.begin() || Br == MBB.end() || Br->getNumImplicitOperands() != 0)
     return false;
 
   // Look past debug instructions and probes for a preceding LI (ADDI from x0).
   auto LI = prev_nodbg(Br, MBB.begin());
   if (!RISCVInstrInfo::isNonZeroLoadImmediate(*LI) ||
-      LI->getNumImplicitOperands() != 0 || LI->isBundled())
+      LI->getNumImplicitOperands() != 0)
     return false;
 
   // Imm must fit C.LI and -Imm must fit C.ADDI. This keeps the sequence
