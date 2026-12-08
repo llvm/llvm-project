@@ -281,6 +281,8 @@ Value mlir::createACCDataDescriptor(Location loc, Value baseDescriptor,
   SmallVector<Value> strides;
   SmallVector<Value> starts;
   bool hasShape = sourceShape.size() == bounds.size();
+  // False when a dynamic extent is seen.
+  bool innerElementsKnown = true;
   int64_t innerElements = 1;
   for (auto [dim, boundValue] : llvm::enumerate(bounds)) {
     auto bound = cast<DataBoundsOp>(boundValue.getDefiningOp());
@@ -309,13 +311,13 @@ Value mlir::createACCDataDescriptor(Location loc, Value baseDescriptor,
     Value stride = getBoundValue(bound.getStride(), bound.getLoc(), rewriter);
     // The stride of an outer dimension accounts for all the inner dimensions.
     // A unit stride on such a dimension does not, so the shape provides it.
-    if (innerElements != 1 && !bound.getStrideInBytes() &&
+    if (innerElementsKnown && innerElements != 1 && !bound.getStrideInBytes() &&
         (!bound.getStride() || matchPattern(bound.getStride(), m_One())))
       stride = constantI64(bound.getLoc(), innerElements, rewriter);
     if (shapeExtent != ShapedType::kDynamic)
       innerElements *= shapeExtent;
     else
-      hasShape = false;
+      innerElementsKnown = false;
     if (!bound.getStrideInBytes())
       stride =
           LLVM::MulOp::create(rewriter, bound.getLoc(), stride, elementSize);
