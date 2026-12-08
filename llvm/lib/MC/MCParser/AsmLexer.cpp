@@ -792,12 +792,12 @@ bool AsmLexer::isAtStartOfComment(const char *Ptr) {
 
   StringRef CommentString = MAI.getCommentString();
 
-  if (CommentString.size() == 1)
-    return CommentString[0] == Ptr[0];
+  if (Ptr[0] != CommentString[0])
+    return false;
 
-  // Allow # preprocessor comments also be counted as comments for "##" cases
-  if (CommentString[1] == '#')
-    return CommentString[0] == Ptr[0];
+  // A single '#' also starts a comment for the "##" convention.
+  if (CommentString.size() == 1 || CommentString[1] == '#')
+    return true;
 
   return strncmp(Ptr, CommentString.data(), CommentString.size()) == 0;
 }
