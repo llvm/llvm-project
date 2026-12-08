@@ -1994,8 +1994,8 @@ static void simplifyBlends(VPlan &Plan) {
           });
       if (hasSingleElement(NonFalse)) {
         auto [X, M] = *NonFalse.begin();
-        Blend.replaceAllUsesWith(
-            VPBuilder(&Blend).createLogicalAnd(M, X, Blend.getDebugLoc()));
+        Blend.replaceAllUsesWith(VPBuilder(&Blend).createSelect(
+            M, X, Plan.getFalse(), Blend.getDebugLoc()));
         Blend.eraseFromParent();
         continue;
       }
