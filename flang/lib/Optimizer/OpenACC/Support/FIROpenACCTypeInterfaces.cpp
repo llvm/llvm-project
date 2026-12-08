@@ -2092,4 +2092,28 @@ OpenACCReducibleLogicalModel::getReductionOperator(mlir::Type type,
       .Default([](mlir::Operation *) { return std::nullopt; });
 }
 
+mlir::Value OpenACCReducibleLogicalModel::createIdentityValue(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::acc::ReductionOperator redOp) const {
+  bool initVal;
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccIand:
+  case mlir::acc::ReductionOperator::AccEqv:
+    initVal = true;
+    break;
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccIor:
+  case mlir::acc::ReductionOperator::AccNeqv:
+  case mlir::acc::ReductionOperator::AccXor:
+    initVal = false;
+    break;
+  default:
+    return mlir::Value();
+  }
+  mlir::Value boolVal = mlir::arith::ConstantOp::create(
+      builder, loc, builder.getBoolAttr(initVal));
+  return fir::ConvertOp::create(builder, loc, type, boolVal);
+}
+
 } // namespace fir::acc
