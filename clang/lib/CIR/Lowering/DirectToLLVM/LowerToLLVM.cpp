@@ -491,6 +491,8 @@ private:
                                    mlir::Type sourceType, unsigned addrSpace);
 
   mlir::Location parentLoc;
+  // TODO: data layout is currently queried on the parent module. This will need
+  // to be updated to query the data layout out of the nested module if present.
   mlir::ModuleOp parentModule;
   mlir::Operation *symbolScope;
   mlir::ConversionPatternRewriter &rewriter;
