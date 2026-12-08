@@ -37,6 +37,7 @@ struct scoped_lock {
 
 struct weak_ptr {
   // Naive mock: this should have a proper return type but the test doesn't depend on it.
+  // Naive mock: this should have a proper return type but the test doesn't depend on it.
   void lock();
 };
 } // namespace std
