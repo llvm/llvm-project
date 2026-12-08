@@ -155,7 +155,7 @@ TEXTURE<float4> t;
 // CHECK: define internal {{.*}} <4 x float> @test_mips([[COORD_CXX]])([[COORD_LLVM]] {{.*}} %loc)
 // CHECK: entry:
 // CHECK: %[[LOC_ADDR:.*]] = alloca [[COORD_LLVM]]
-// CHECK: %[[REF_TMP:.*]] = alloca %"struct.hlsl::[[TEXTURE]]<>::mips_slice_type"
+// CHECK: %[[REF_TMP:.*]] = alloca %"struct.hlsl::[[TEXTURE]]::mips_slice_type"
 // CHECK: store [[COORD_LLVM]] %loc, ptr %[[LOC_ADDR]]
 // CHECK: call {{(spir_func )?}}void @hlsl::[[TEXTURE]]<float vector[4]>::mips_type::operator[](int) const(ptr {{.*}} %[[REF_TMP]], ptr {{.*}} getelementptr {{.*}} (i8, ptr @t, [[MIPS_OFFSET]]), i32 noundef 0)
 // CHECK: %[[V0:.*]] = load [[COORD_LLVM]], ptr %[[LOC_ADDR]]
@@ -173,7 +173,7 @@ float4 test_mips(COORD_TYPE loc : LOC) : SV_Target {
 // CHECK: %{{.*}} = alloca ptr
 // CHECK: %[[THIS_ADDR:.*]] = alloca ptr
 // CHECK: %[[LEVEL_ADDR:.*]] = alloca i32
-// CHECK: %[[SLICE:.*]] = alloca %"struct.hlsl::[[TEXTURE]]<>::mips_slice_type"
+// CHECK: %[[SLICE:.*]] = alloca %"struct.hlsl::[[TEXTURE]]::mips_slice_type"
 // CHECK: store ptr %agg.result, ptr %{{.*}}
 // CHECK: store ptr %this, ptr %[[THIS_ADDR]]
 // CHECK: store i32 %Level, ptr %[[LEVEL_ADDR]]

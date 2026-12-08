@@ -50,7 +50,7 @@ struct msvc_dcas_x86 {
 
 template void msvc_dcas_x86<false>::store();
 // CHECK: define weak_odr void @"\01PR26001"(
-// CHECK: %[[P:.*]] = alloca %"struct.make_storage_type<false>::type", align 4
+// CHECK: %[[P:.*]] = alloca %"struct.make_storage_type::type", align 4
 // CHECK: %[[B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i32 0
 // CHECK: %[[X:.*]] = getelementptr inbounds nuw i8, ptr %[[B]], i32 4
 // CHECK: call void asm sideeffect inteldialect "mov edx, $0", "*m,~{edx},~{dirflag},~{fpsr},~{flags}"(ptr elementtype(i32) %[[X]])

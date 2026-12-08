@@ -66,7 +66,24 @@ public:
 __si_class_type_info::~__si_class_type_info() {}
 } // namespace __cxxabiv1
 // CIR-DAG: cir.global constant external @_ZTVN10__cxxabiv120__si_class_type_infoE = #cir.vtable<
-// CIR-DAG: cir.global constant external @_ZTI7Derived = #cir.typeinfo<{#cir.global_view<@_ZTVN10__cxxabiv120__si_class_type_infoE, {{.*}}>
+// CIR-DAG: cir.global constant external @_ZTI7Derived = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv120__si_class_type_infoE, 16, inbounds true>
 
 // LLVM-DAG: @_ZTVN10__cxxabiv120__si_class_type_infoE = constant { [4 x ptr] }
 // LLVM-DAG: @_ZTI7Derived = constant { ptr, ptr, ptr } { ptr getelementptr {{.*}}(i8, ptr @_ZTVN10__cxxabiv120__si_class_type_infoE, i64 16), ptr @_ZTS7Derived, ptr @_ZTI7Default }, align 8
+
+// The same for the type_info of a class that is the one the runtime's own is
+// of, whose vtable is defined here rather than declared as an array of
+// pointers: the type_info refers to its address point with a byte offset, which
+// is valid for any type the global has.
+namespace __cxxabiv1 {
+class __class_type_info {
+public:
+  virtual ~__class_type_info();
+};
+__class_type_info::~__class_type_info() {}
+} // namespace __cxxabiv1
+// CIR-DAG: cir.global constant external @_ZTVN10__cxxabiv117__class_type_infoE = #cir.vtable<
+// CIR-DAG: cir.global constant external @_ZTIN10__cxxabiv117__class_type_infoE = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 16, inbounds true>
+
+// LLVM-DAG: @_ZTVN10__cxxabiv117__class_type_infoE = constant { [4 x ptr] }
+// LLVM-DAG: @_ZTIN10__cxxabiv117__class_type_infoE = constant { ptr, ptr } { ptr getelementptr {{.*}}(i8, ptr @_ZTVN10__cxxabiv117__class_type_infoE, i64 16), ptr @_ZTSN10__cxxabiv117__class_type_infoE }, align 8

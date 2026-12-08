@@ -554,6 +554,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Attribute Changes in Clang
 
+- Clang now supports `[[gnu::structural_type]]`
+  (and `__attribute__((structural_type))`), which exempt a class from the C++20
+  requirement that every base and non-static data member of a structural type
+  is public. Other structural-type rules are unchanged. This is the compiler
+  support for [P3861R1](https://wg21.link/p3861r1).
+
 - Clang now properly propagates attributes on class and variable templates to their redeclarations, which will result in redeclarations not interfering with diagnostics. (#GH209812)
 
 - Clang now recognizes the `[[gnu::flag_enum]]` attribute and treats it equivalent to `[[clang::flag_enum]]`
@@ -636,7 +642,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
 
 - `-Wfortify-source` now diagnoses when `recv` or `recvfrom` is called with a
-  size argument larger than the destination buffer.
+  size argument larger than the destination buffer, or when `send` or `sendto`
+  is called with a size argument larger than the source buffer.
 
 - `-Wfortify-source` now diagnoses when `poll`, `ppoll`, or `ppoll64` is called
   with a descriptor count whose total size exceeds the `fds` array size.
@@ -997,6 +1004,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- `-Wunused-but-set-global` can now be silenced with the `used` attribute.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1080,6 +1089,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 - Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
 - Fixed `-ffile-prefix-map` and `-fmacro-prefix-map` to use the last destination when the same source prefix is specified more than once, matching GCC. (#GH157721)
+- Fixed an assertion failure when parsing an invalid or incomplete `decltype(...)` during code completion or signature help. (#GH150727, #GH200470)
+- Fixed implicit modules not being rebuilt after changes to `#embed` files.
+- Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1451,7 +1464,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
 
+- Fixed equivalent redeclarations of templates being rejected as redefinitions
+  or ambiguous overloads when they refer to the same variable template, once
+  directly and once through a using-declaration. (#GH249390)
+
 #### Bug Fixes to AST Handling
+
+- `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
+  selection, such as one whose controlling expression contains errors.
+  (#GH245254)
 
 - Fixed a non-deterministic ordering of unused local typedefs that made
   serialized PCH/AST files and `-Wunused-local-typedef` diagnostics
@@ -1518,6 +1539,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   that was inherited from a different declarator, for example when
   ``__typeof__`` resolves to the type of another, already-processed
   declaration. (#GH217489)
+- Fixed a crash on nested assembler dialect alternatives (`{a{b}}`) in an inline
+  asm string. (#GH204773)
 - Fixed a crash when the constant evaluator default-constructed or copied a
   very large array, such as a local ``T s[0xFFFFFFFF][0]`` of an empty class
   ``T``. Such evaluations now fail once the element count exceeds the
@@ -1688,11 +1711,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA/HIP Language Changes
 
-- HIP compilations now add the `include/libhipcxx` directory from the selected
-  ROCm installation to the header search path when it exists. This allows
-  libhipcxx headers to be included with paths such as `<cuda/std/atomic>`.
-  The `-nogpuinc` option disables this path together with the other HIP include
-  paths.
+- HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
+  ROCm installation when those directories exist. This allows headers such
+  as `<cuda/std/atomic>` to be found in either layout. Use `-nogpuinc` to omit
+  these SDK search paths.
 
 - Clang now rejects RTTI operations (`typeid` and `dynamic_cast`) in HIP and
   CUDA device code. Previously these were silently ignored, potentially causing

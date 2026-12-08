@@ -137,6 +137,10 @@
 #  define __has_cpp_attribute(x) 0
 #endif
 
+#if !defined(__has_builtin)
+#  define __has_builtin(x) 0
+#endif
+
 // For portability reasons we do not include stddef.h, stdint.h or any other
 // system header, but we do need some basic types that are not defined
 // in a portable way by the language itself.

@@ -3795,8 +3795,7 @@ isAllocSiteRemovable(Instruction *AI, SmallVectorImpl<Instruction *> &Users,
                  Alignment->isPowerOf2() && Size->urem(*Alignment).isZero();
         };
         auto *CB = dyn_cast<CallBase>(AI);
-        if (CB &&
-            TLI.getLibFunc(*CB->getCalledFunction()) == LibFunc_aligned_alloc &&
+        if (CB && TLI.getLibFunc(*CB) == LibFunc_aligned_alloc &&
             TLI.has(LibFunc_aligned_alloc) && !AlignmentAndSizeKnownValid(CB))
           return std::nullopt;
         Users.emplace_back(I);
