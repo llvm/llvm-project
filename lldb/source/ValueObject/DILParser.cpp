@@ -119,7 +119,7 @@ llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
                                   /*ignore_using_decls=*/false, kinds);
       type_sequence.erase(type_sequence.begin());
 
-      if (context_decls.size() == 0)
+      if (context_decls.empty())
         return CompilerType(); // Nothing found.
       if (context_decls.size() > 1) {
         return llvm::createStringErrorV("Reference to '{0}' is ambiguous",
@@ -130,10 +130,9 @@ llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
       CompilerDecl &decl = context_decls.front();
       auto context = decl.GetCompilerContext();
       if (!type_sequence.empty()) {
-        if (type_sequence.size() >= 2)
-          for (size_t i = 0; i < type_sequence.size() - 1; ++i)
-            context.emplace_back(CompilerContextKind::AnyDeclContext,
-                                 ConstString(type_sequence[i]));
+        for (size_t i = 0; i < type_sequence.size() - 1; ++i)
+          context.emplace_back(CompilerContextKind::AnyDeclContext,
+                               ConstString(type_sequence[i]));
         context.emplace_back(CompilerContextKind::AnyType,
                              ConstString(type_sequence.back()));
       }

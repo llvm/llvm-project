@@ -579,7 +579,7 @@ public:
   ///     of all scopes enclosing the current block, but regardless of exactly
   ///     where in the scope they appear.
   /// \param[in] kinds
-  ///     Only search for declarations of that match the provided kinds.
+  ///     Only search for declarations that match the provided kinds.
   /// \return
   ///     All matching declarations found in the closest context that has any.
   std::vector<CompilerDecl> DeclContextFindDeclByName(

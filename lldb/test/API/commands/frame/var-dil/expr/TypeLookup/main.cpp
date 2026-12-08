@@ -55,7 +55,7 @@ C::Z::Foo czfoo{};
 using namespace A;
 
 struct S {
-  int Z = 0; // Verifies that a field X doesn't interfere with the
+  int Z = 0; // Verifies that a member field X doesn't interfere with the
              // lookup of the same name.
   void method() {
     stop(); // 'field' breakpoint

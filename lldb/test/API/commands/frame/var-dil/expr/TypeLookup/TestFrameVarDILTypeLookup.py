@@ -53,7 +53,8 @@ class TestTypeLookup(TestBase):
             substrs=["expected 'eof', got: <'1'"],
         )
 
-        # Check that
+        # Check that member field field X doesn't interfere interfere
+        # with the lookup of the same name.
         lldbutil.continue_to_source_breakpoint(
             self, process, "'field' breakpoint", lldb.SBFileSpec("main.cpp")
         )
