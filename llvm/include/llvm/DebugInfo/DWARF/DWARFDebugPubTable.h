@@ -38,11 +38,7 @@ public:
     StringRef Name;
   };
 
-  /// Each table consists of sets of variable length entries. Each set describes
-  /// the names of global objects and functions, or global types, respectively,
-  /// whose definitions are represented by debugging information entries owned
-  /// by a single compilation unit.
-  struct Set {
+  struct SetHeader {
     /// The total length of the entries for that set, not including the length
     /// field itself.
     uint64_t Length;
@@ -61,7 +57,13 @@ public:
     /// The size in bytes of the contents of the .debug_info section generated
     /// to represent that compilation unit.
     uint64_t Size;
+  };
 
+  /// Each table consists of sets of variable length entries. Each set describes
+  /// the names of global objects and functions, or global types, respectively,
+  /// whose definitions are represented by debugging information entries owned
+  /// by a single compilation unit.
+  struct Set : SetHeader {
     std::vector<Entry> Entries;
   };
 
@@ -79,9 +81,9 @@ public:
                         function_ref<void(Error)> RecoverableErrorHandler);
 
   /// Parse \p Data without storing the sets. Call \p OnSet with the header of
-  /// each set (with empty Entries), then \p OnEntry for each of its entries.
-  LLVM_ABI static void visit(DWARFDataExtractor Data, bool GnuStyle,
-                             function_ref<void(const Set &)> OnSet,
+  /// each set, then \p OnEntry for each of its entries.
+  LLVM_ABI static void parse(DWARFDataExtractor Data, bool GnuStyle,
+                             function_ref<void(const SetHeader &)> OnSet,
                              function_ref<void(const Entry &)> OnEntry,
                              function_ref<void(Error)> RecoverableErrorHandler);
 

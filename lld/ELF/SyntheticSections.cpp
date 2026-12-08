@@ -3305,9 +3305,9 @@ readPubNamesAndTypes(Ctx &ctx, const LLDDwarfObj<ELFT> &obj,
     // cuIndex, we compute (kind << 24 | cuIndexInThisObject) instead, and add
     // the number of preceding compilation units later.
     uint32_t i = 0;
-    DWARFDebugPubTable::visit(
+    DWARFDebugPubTable::parse(
         data, /*GnuStyle=*/true,
-        [&](const DWARFDebugPubTable::Set &set) {
+        [&](const DWARFDebugPubTable::SetHeader &set) {
           i = llvm::partition_point(cus,
                                     [&](GdbIndexSection::CuEntry cu) {
                                       return cu.cuOffset < set.Offset;

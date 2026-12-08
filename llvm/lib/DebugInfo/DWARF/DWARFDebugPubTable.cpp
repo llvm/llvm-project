@@ -25,21 +25,21 @@ void DWARFDebugPubTable::extract(
     function_ref<void(Error)> RecoverableErrorHandler) {
   this->GnuStyle = GnuStyle;
   Sets.clear();
-  visit(
-      Data, GnuStyle, [&](const Set &S) { Sets.push_back(S); },
+  parse(
+      Data, GnuStyle, [&](const SetHeader &H) { Sets.push_back({H, {}}); },
       [&](const Entry &E) { Sets.back().Entries.push_back(E); },
       RecoverableErrorHandler);
 }
 
-void DWARFDebugPubTable::visit(
+void DWARFDebugPubTable::parse(
     DWARFDataExtractor Data, bool GnuStyle,
-    function_ref<void(const Set &)> OnSet,
+    function_ref<void(const SetHeader &)> OnSet,
     function_ref<void(const Entry &)> OnEntry,
     function_ref<void(Error)> RecoverableErrorHandler) {
   uint64_t Offset = 0;
   while (Data.isValidOffset(Offset)) {
     uint64_t SetOffset = Offset;
-    Set NewSet;
+    SetHeader NewSet;
 
     DataExtractor::Cursor C(Offset);
     std::tie(NewSet.Length, NewSet.Format) = Data.getInitialLength(C);
