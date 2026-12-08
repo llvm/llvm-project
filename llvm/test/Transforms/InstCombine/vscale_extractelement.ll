@@ -330,3 +330,14 @@ define ptr @ext_gep_index_too_wide(ptr %p, <vscale x 4 x i64> %off) {
   %r = extractelement <vscale x 4 x ptr> %g, i128 18446744073709551616
   ret ptr %r
 }
+
+define <vscale x 4 x float> @insert_insert_index_too_wide(<vscale x 4 x float> %v, float %x, float %y) {
+; CHECK-LABEL: @insert_insert_index_too_wide(
+; CHECK-NEXT:    [[A:%.*]] = insertelement <vscale x 4 x float> [[V:%.*]], float [[Y:%.*]], i64 1
+; CHECK-NEXT:    [[B:%.*]] = insertelement <vscale x 4 x float> [[A]], float [[X:%.*]], i128 18446744073709551616
+; CHECK-NEXT:    ret <vscale x 4 x float> [[B]]
+;
+  %a = insertelement <vscale x 4 x float> %v, float %y, i64 1
+  %b = insertelement <vscale x 4 x float> %a, float %x, i128 18446744073709551616
+  ret <vscale x 4 x float> %b
+}
