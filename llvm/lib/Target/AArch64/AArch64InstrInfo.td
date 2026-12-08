@@ -2608,7 +2608,6 @@ def MSR_FPMR : Pseudo<(outs), (ins GPR64:$val),
 // Generic system instructions
 def SYSxt  : SystemXtI<"sys">;
 def SYSLxt : SystemLXtI<1, "sysl">;
-def SYSLxt_GCS : GCSTiedSystemLXtI<1, "sysl">;
 
 def : InstAlias<"sys $op1, $Cn, $Cm, $op2",
                 (SYSxt timm32_0_7:$op1, sys_cr_op:$Cn,
@@ -2631,15 +2630,31 @@ def : InstAlias<"gcspushm $Rt",
                 (SYSxt 3, 7, 7, 0, GPR64:$Rt), 2>, Requires<[HasGCS]>;
 def : InstAlias<"gcsss1 $Rt",
                 (SYSxt 3, 7, 7, 2, GPR64:$Rt), 2>, Requires<[HasGCS]>;
-def : InstAlias<"gcspopm",
-                (SYSLxt XZR, 3, 7, 7, 1), 3>, Requires<[HasGCS]>;
-def : InstAlias<"gcspopm $Rt",
-                (SYSLxt GPR64:$Rt, 3, 7, 7, 1), 2>, Requires<[HasGCS]>;
-def : InstAlias<"gcsss2 $Rt",
-                (SYSLxt GPR64:$Rt, 3, 7, 7, 3), 2>, Requires<[HasGCS]>;
-let Predicates = [HasGCS] in
-def : Pat<(int_aarch64_gcspopm GPR64:$Rt),
-          (SYSLxt_GCS GPR64:$Rt, 3, 7, 7, 1)>;
+
+// These GCS operations preserve the incoming Rt value when GCS is disabled
+// at runtime. Model Rt as both an input and an output.
+class GCSRtOut<bits<3> Op2, string mnemonic, list<dag> pattern = []>
+    : BaseSystemXtI<1, (outs GPR64:$Rt), (ins GPR64:$src), mnemonic, "\t$Rt",
+                    pattern> {
+  let op1 = 3;
+  let Cn = 7;
+  let Cm = 7;
+  let op2 = Op2;
+  let Predicates = [HasGCS];
+  let Constraints = "$src = $Rt";
+  let mayLoad = 1;
+  let mayStore = 1;
+}
+
+def GCSSS2 : GCSRtOut<3, "gcsss2">;
+def GCSPOPM : GCSRtOut<1, "gcspopm",
+                       [(set GPR64:$Rt, (int_aarch64_gcspopm GPR64:$src))]>;
+def : InstAlias<"gcspopm", (GCSPOPM XZR)>, Requires<[HasGCS]>;
+
+def : InstAlias<"sysl $Rt, #3, c7, c7, #1", (GCSPOPM GPR64:$Rt), 0>,
+      Requires<[HasGCS]>;
+def : InstAlias<"sysl $Rt, #3, c7, c7, #3", (GCSSS2 GPR64:$Rt), 0>,
+      Requires<[HasGCS]>;
 
 
 //===----------------------------------------------------------------------===//

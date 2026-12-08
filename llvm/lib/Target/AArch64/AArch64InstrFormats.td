@@ -2146,8 +2146,6 @@ class BaseSystemXtI<bit L, dag oops, dag iops, string asm, string operands,
   let Inst{11-8}  = Cm;
   let Inst{7-5}   = op2;
 
-  let mayLoad = 1;
-  let mayStore = 1;
   let hasSideEffects = 1;
 }
 
@@ -2157,24 +2155,15 @@ class SystemXtI<string asm>
             GPR64:$Rt),
        asm, "\t$op1, $Cn, $Cm, $op2, $Rt",
        [(int_aarch64_sys timm32_0_7:$op1, sys_cr_op:$Cn, sys_cr_op:$Cm,
-                          timm32_0_7:$op2, GPR64:$Rt)]>;
+                          timm32_0_7:$op2, GPR64:$Rt)]> {
+  let mayLoad = 1;
+  let mayStore = 1;
+}
 
 class SystemLXtI<bit L, string asm>
   : BaseSystemXtI<L, (outs GPR64:$Rt),
        (ins imm0_7:$op1, sys_cr_op:$Cn, sys_cr_op:$Cm, imm0_7:$op2),
        asm, "\t$Rt, $op1, $Cn, $Cm, $op2">;
-
-// GCS SYSL operations with register operands preserve the incoming Rt value
-// when GCS is disabled at runtime, so model them with a tied def/use through
-// the backend.
-class GCSTiedSystemLXtI<bit L, string asm>
-  : BaseSystemXtI<L, (outs GPR64:$Rt),
-       (ins GPR64:$_Rt, imm0_7:$op1, sys_cr_op:$Cn, sys_cr_op:$Cm,
-            imm0_7:$op2),
-       asm, "\t$Rt, $op1, $Cn, $Cm, $op2"> {
-  let Constraints = "$Rt = $_Rt";
-  let DecoderNamespace = "GCS";
-}
 
 def RangePrefetchOperand : AsmOperandClass {
   let Name = "RangePrefetch";
