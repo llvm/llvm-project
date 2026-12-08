@@ -10,9 +10,17 @@
 
 ; int a1(const char *p) { __builtin_assume(p != "ASSUMESTR"); return *p; }
 ; int main(void) { return a1("MAINSTR"); }
+;
+; The assumption on a load from a constant table is used once the index is
+; known after inlining, and only then dropped with the table.
+;
+; static const long lim[] = {10, 20};
+; static int f(long *p, int i) { __builtin_assume(*p != lim[i]); return *p == 10; }
+; int g(long *p) { return f(p, 0); }
 
 @.str = private unnamed_addr constant [10 x i8] c"ASSUMESTR\00", align 1
 @.str.1 = private unnamed_addr constant [8 x i8] c"MAINSTR\00", align 1
+@lim = internal constant [2 x i64] [i64 10, i64 20], align 16
 
 ;.
 ; KEEP: @.str = private unnamed_addr constant [10 x i8] c"ASSUMESTR\00", align 1, !guid [[META0:![0-9]+]]
@@ -61,6 +69,38 @@ entry:
   ret i32 %call
 }
 
+define internal i32 @f(ptr noundef %p, i32 noundef %i) {
+entry:
+  %v = load i64, ptr %p, align 8
+  %idx = sext i32 %i to i64
+  %gep = getelementptr inbounds [2 x i64], ptr @lim, i64 0, i64 %idx
+  %l = load i64, ptr %gep, align 8
+  %cmp = icmp ne i64 %v, %l
+  call void @llvm.assume(i1 %cmp)
+  %eq = icmp eq i64 %v, 10
+  %r = zext i1 %eq to i32
+  ret i32 %r
+}
+
+define i32 @g(ptr noundef %p) {
+; DROP-LABEL: define noundef i32 @g(
+; DROP-SAME: ptr nofree noundef readonly captures(none) [[P:%.*]]) local_unnamed_addr #[[ATTR0]] {
+; DROP-NEXT:  [[ENTRY:.*:]]
+; DROP-NEXT:    ret i32 0
+;
+; KEEP-LABEL: define noundef i32 @g(
+; KEEP-SAME: ptr nofree noundef readonly captures(none) [[P:%.*]]) local_unnamed_addr #[[ATTR0]] !guid [[META4:![0-9]+]] {
+; KEEP-NEXT:  [[ENTRY:.*:]]
+; KEEP-NEXT:    [[V_I:%.*]] = load i64, ptr [[P]], align 8
+; KEEP-NEXT:    [[CMP_I:%.*]] = icmp ne i64 [[V_I]], 10
+; KEEP-NEXT:    tail call void @llvm.assume(i1 [[CMP_I]])
+; KEEP-NEXT:    ret i32 0
+;
+entry:
+  %call = call i32 @f(ptr noundef %p, i32 noundef 0)
+  ret i32 %call
+}
+
 declare void @llvm.assume(i1 noundef)
 ;.
 ; KEEP: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read, inaccessiblemem: write) }
@@ -75,6 +115,7 @@ declare void @llvm.assume(i1 noundef)
 ; KEEP: [[META1]] = !{i64 1468077888392345652}
 ; KEEP: [[META2]] = !{i64 -5935117360456823926}
 ; KEEP: [[META3]] = !{i64 -2624081020897602054}
+; KEEP: [[META4]] = !{i64 -5300342847281564238}
 ;.
 ; THIN: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read, inaccessiblemem: write) }
 ; THIN: attributes #[[ATTR1]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(inaccessiblemem: write) }
