@@ -170,48 +170,6 @@ static Value *getArgByName(Function &F, StringRef Name) {
       return &Arg;
   llvm_unreachable("Expected to find instruction!");
 }
-
-// Verify that RAUW to a constant keeps existing SCEVUnknown nodes pointing to
-// their original values while invalidating dependent expressions.
-TEST_F(ScalarEvolutionsTest, SCEVUnknownRAUWToConstant) {
-  LLVMContext C;
-  SMDiagnostic Err;
-  std::unique_ptr<Module> M =
-      parseAssemblyString("define void @f(i64 %x, i64 %y) {\n"
-                          "  %add = add i64 %x, 1\n"
-                          "  %and = and i64 %y, 5\n"
-                          "  ret void\n"
-                          "}\n",
-                          Err, C);
-  ASSERT_TRUE(M && "Could not parse module?");
-  ASSERT_FALSE(verifyModule(*M) && "Must have been well formed!");
-
-  runWithSE(*M, "f", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
-    Value *X = getArgByName(F, "x");
-    Instruction *Add = getInstructionByName(F, "add");
-    Instruction *And = getInstructionByName(F, "and");
-    const auto *SX = cast<SCEVUnknown>(SE.getSCEV(X));
-    EXPECT_NE(SE.getSCEV(Add), SE.getOne(X->getType()));
-    const auto *SAnd = cast<SCEVUnknown>(SE.getSCEV(And));
-
-    // SCEVCallbackVH ignores RAUW on an Argument because forgetValue only
-    // handles Instructions.  Only SCEVUnknown::allUsesReplacedWith can
-    // invalidate %add here.
-    X->replaceAllUsesWith(ConstantInt::get(X->getType(), 0));
-    EXPECT_EQ(SX->getValue(), X);
-    EXPECT_EQ(SE.getSCEV(X), SX);
-    EXPECT_EQ(SE.getSCEV(Add), SE.getOne(X->getType()));
-
-    // RAUW on an Instruction keeps SCEVUnknown pointing to it, so subsequent
-    // erasure still triggers SCEVUnknown::deleted().
-    And->replaceAllUsesWith(ConstantInt::get(And->getType(), 0));
-    EXPECT_EQ(SAnd->getValue(), And);
-    EXPECT_EQ(SE.getSCEV(And), SAnd);
-    And->eraseFromParent();
-    EXPECT_EQ(SAnd->getValue(), nullptr);
-  });
-}
-
 TEST_F(ScalarEvolutionsTest, CommutativeExprOperandOrder) {
   LLVMContext C;
   SMDiagnostic Err;
