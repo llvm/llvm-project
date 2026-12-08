@@ -1276,21 +1276,12 @@ void DataReader::buildLTONameMaps() {
 }
 
 template <typename MapTy>
-static auto fetchMapEntryForName(MapTy &Map, StringRef Name) {
-  const std::string EscapedName = getEscapedName(Name);
-  auto I = Map.find(EscapedName);
-  if (I == Map.end() && Name.starts_with("PG."))
-    return Map.find(StringRef(EscapedName).drop_front(2));
-  return I;
-}
-
-template <typename MapTy>
 static typename MapTy::mapped_type *
 fetchMapEntry(MapTy &Map, const std::vector<MCSymbol *> &Symbols) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (const MCSymbol *Symbol : llvm::reverse(Symbols)) {
-    auto I = fetchMapEntryForName(Map, Symbol->getName());
+    auto I = Map.find(getEscapedName(Symbol->getName()));
     if (I != Map.end())
       return &I->second;
   }
@@ -1303,7 +1294,7 @@ fetchMapEntry(MapTy &Map, const std::vector<StringRef> &FuncNames) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef Name : llvm::reverse(FuncNames)) {
-    auto I = fetchMapEntryForName(Map, Name);
+    auto I = Map.find(getEscapedName(Name));
     if (I != Map.end())
       return &I->second;
   }
@@ -1320,16 +1311,17 @@ fetchMapEntriesRegex(MapTy &Map,
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef FuncName : llvm::reverse(FuncNames)) {
-    const std::optional<StringRef> LTOCommonName = getLTOCommonName(FuncName);
+    std::string Name = getEscapedName(FuncName);
+    const std::optional<StringRef> LTOCommonName = getLTOCommonName(Name);
     if (LTOCommonName) {
-      auto I = fetchMapEntryForName(LTOCommonNameMap, *LTOCommonName);
+      auto I = LTOCommonNameMap.find(*LTOCommonName);
       if (I != LTOCommonNameMap.end()) {
         const std::vector<typename MapTy::mapped_type *> &CommonData =
             I->second;
         AllData.insert(AllData.end(), CommonData.begin(), CommonData.end());
       }
     } else {
-      auto I = fetchMapEntryForName(Map, FuncName);
+      auto I = Map.find(Name);
       if (I != Map.end())
         return {&I->second};
     }
