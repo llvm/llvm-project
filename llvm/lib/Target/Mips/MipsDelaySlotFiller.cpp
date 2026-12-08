@@ -348,44 +348,44 @@ static bool isR5900ShortLoopBranch(const MachineInstr *MI,
     }
   }
 
-  // Must have a target and must target the same basic block (backward branch)
-  if (!TargetMBB || TargetMBB != &MBB)
+  if (!TargetMBB)
     return false;
 
-  // Count instructions from the beginning of the block to the branch
-  // A short loop is 6 instructions or fewer (including branch + delay slot)
-  // The delay slot adds 1 more, so we check if instructions before branch <= 5
-  unsigned InstrCount = 0;
-  bool HasOtherBranch = false;
-
-  for (const MachineInstr &Instr : MBB) {
-    if (&Instr == MI)
-      break;
-
-    // Skip debug and pseudo instructions
-    if (Instr.isDebugInstr() || Instr.isTransient())
-      continue;
-
-    // An inline asm statement can emit any number of instructions, including
-    // none. Counting more than it emits could miss a short loop.
-    InstrCount += Instr.isInlineAsm() ? countInlineAsmInstrs(Instr) : 1;
-
-    // If there's another branch in the loop, the erratum doesn't apply
-    if (Instr.isBranch() || Instr.isCall()) {
-      HasOtherBranch = true;
-      break;
-    }
-  }
-
-  // If there's another branch/call in the loop, erratum doesn't apply
-  if (HasOtherBranch)
-    return false;
-
+  // Count the instructions from the branch target to the branch. Like GNU as,
+  // which only looks at the distance back to the target, the loop can span
+  // several blocks that fall through into each other.
   // Add 1 for the branch itself, +1 for delay slot = InstrCount + 2
   // Erratum triggers when total <= 6, so InstrCount + 2 <= 6 => InstrCount <= 4
   // But we're conservative: if InstrCount <= 5 (total <= 7), skip filling
   // to match the exact condition from r5900check: offset -5 to -1 (2-6 instrs)
-  return InstrCount <= 5;
+  unsigned InstrCount = 0;
+  MachineFunction::const_iterator BB = MBB.getIterator();
+  MachineBasicBlock::const_iterator End(MI);
+  while (true) {
+    for (const MachineInstr &Instr : make_range(BB->begin(), End)) {
+      // Skip debug and pseudo instructions
+      if (Instr.isDebugInstr() || Instr.isTransient())
+        continue;
+
+      // If there's another branch in the loop, the erratum doesn't apply
+      if (Instr.isBranch() || Instr.isCall() || Instr.hasDelaySlot())
+        return false;
+
+      // An inline asm statement can emit any number of instructions, including
+      // none. Counting more than it emits could miss a short loop.
+      InstrCount += Instr.isInlineAsm() ? countInlineAsmInstrs(Instr) : 1;
+      if (InstrCount > 5)
+        return false;
+    }
+
+    if (&*BB == TargetMBB)
+      return true;
+
+    // Not a backward branch.
+    if (BB == MBB.getParent()->begin())
+      return false;
+    End = (--BB)->end();
+  }
 }
 
 INITIALIZE_PASS(MipsDelaySlotFillerLegacy, DEBUG_TYPE,
@@ -980,6 +980,11 @@ static bool examinePred(MachineBasicBlock &Pred, const MachineBasicBlock &Succ,
   // Return if either getBranch wasn't able to analyze the branches or there
   // were no branches with unoccupied slots.
   if (P.first == MipsInstrInfo::BT_None)
+    return false;
+
+  // The delay slot of an R5900 short loop branch must stay a nop.
+  const MipsSubtarget &STI = Pred.getParent()->getSubtarget<MipsSubtarget>();
+  if (P.second && STI.fixR5900() && isR5900ShortLoopBranch(P.second, Pred))
     return false;
 
   if ((P.first != MipsInstrInfo::BT_Uncond) &&
