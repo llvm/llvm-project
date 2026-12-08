@@ -963,6 +963,67 @@ def TileStoreOp : AMX_Op<"tile_store", [
 }
 
 //===----------------------------------------------------------------------===//
+// AMX Tile Mov Row
+//===----------------------------------------------------------------------===//
+
+def TileMovRowOp : AMX_Op<"tile_mov_row", [Pure]> {
+
+  let summary = "Extract one AMX tile row as vector.";
+  let description = [{
+  Extracts a single row from an AMX tile and returns it as a 512-bit vector
+  with the tile's element type.
+
+  The operation takes the source AMX tile (`tile`) and the zero-based row
+  offset (`rowIndex`) of the row to extract. The tile dimensions passed to
+  the intrinsic are derived from the tile type.
+
+  Following the `TILEMOVROW` semantics, bytes past the tile's row width are
+  zero and a row offset past the tile's rows yields an all-zero vector. A
+  constant out-of-bounds row offset is not allowed.
+
+  Example:
+  ```mlir
+      %0 = x86.amx.tile_mov_row %tile[%row]
+        : !x86.amx.tile<16x16xf32> -> vector<16xf32>
+  ```
+  ```mlir
+      %1 = x86.amx.tile_mov_row %tile[%row]
+        : !x86.amx.tile<16x16xbf16> -> vector<16xbf16>
+  ```
+  }];
+
+  let arguments = (ins
+    AnyAMXTile:$tile,
+    Index:$rowIndex
+  );
+  let results = (outs VectorOfRankAndType<[1],
+      [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>:$result);
+
+   let extraClassDeclaration = [{
+
+  AMXTileType getTileType() {
+    return ::llvm::cast<AMXTileType>(getTile().getType());
+  }
+
+   std::string getIntrinsicName() {
+       return "llvm.x86.tilemovrow.internal";
+  }
+
+  SmallVector<Value> getIntrinsicOperands(
+      ::mlir::ArrayRef<Value> operands,
+      const ::mlir::LLVMTypeConverter &typeConverter,
+      ::mlir::RewriterBase &rewriter);
+  }];
+
+  let assemblyFormat = [{
+    $tile `[` $rowIndex `]` attr-dict `:`
+    qualified(type($tile)) `->` type($result)
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // AMX Tile Multiply
 //===----------------------------------------------------------------------===//
 
