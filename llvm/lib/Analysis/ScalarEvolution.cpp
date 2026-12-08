@@ -10992,13 +10992,10 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
         [CanonicalE](SCEVUse Op) { return Op.getCanonical() != CanonicalE; });
     if (Others.size() == MinMax->getNumOperands())
       continue;
-    // X and E need not have the same sign, so samesign is dropped.
-    ICmpInst::Predicate P = Pred;
-    if (Swapped)
-      P = ICmpInst::getSwappedPredicate(P);
     SCEVTypes Kind = MinMax->getSCEVType();
     bool IsSigned = Kind == scSMinExpr || Kind == scSMaxExpr;
     bool IsMin = Kind == scUMinExpr || Kind == scSMinExpr;
+
     // The strict order towards the min/max (< for a min, > for a max) and its
     // inverse.
     ICmpInst::Predicate Strict =
@@ -11006,6 +11003,10 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     if (IsSigned)
       Strict = ICmpInst::getSignedPredicate(Strict);
     ICmpInst::Predicate NotStrict = ICmpInst::getInversePredicate(Strict);
+    // X and E need not have the same sign, so samesign is dropped.
+    ICmpInst::Predicate P = Pred;
+    if (Swapped)
+      P = ICmpInst::getSwappedPredicate(P);
     if (P == ICmpInst::getNonStrictPredicate(Strict))
       return TrivialCase(true);
     if (P == ICmpInst::getStrictPredicate(NotStrict))
@@ -11016,6 +11017,7 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
       P = NotStrict;
     else
       continue;
+
     LHS = getMinMaxExpr(Kind, Others);
     RHS = E;
     Pred = P;
