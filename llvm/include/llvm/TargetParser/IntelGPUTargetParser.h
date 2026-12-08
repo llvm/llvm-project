@@ -171,7 +171,7 @@ LLVM_ABI GPUKind parseArch(StringRef Name);
 /// Append every Intel GPU name that parseArch() accepts, e.g. "xe-pvc",
 /// "xe-dg2" and "xe-arl-u", to \p Values. Numeric names such as "xe_12.60.7"
 /// are left out.
-LLVM_ABI void fillValidArchList(SmallVectorImpl<StringRef> &Values);
+LLVM_ABI void fillValidGPUNameList(SmallVectorImpl<StringRef> &Values);
 
 /// Parse an IGCA target string such as "igca_20ca".
 ///

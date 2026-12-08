@@ -135,9 +135,9 @@ TEST(IntelGPUTargetParserTest, EveryNameParses) {
 #include "llvm/TargetParser/IntelGPUTargetParser.def"
 }
 
-TEST(IntelGPUTargetParserTest, ValidArchList) {
+TEST(IntelGPUTargetParserTest, ValidGPUNameList) {
   SmallVector<StringRef> Names;
-  IntelGPU::fillValidArchList(Names);
+  IntelGPU::fillValidGPUNameList(Names);
   // A device, a compatibility name and an alias are all listed.
   EXPECT_TRUE(is_contained(Names, "xe-pvc"));
   EXPECT_TRUE(is_contained(Names, "xe-dg2"));

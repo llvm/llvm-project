@@ -1001,7 +1001,7 @@ static llvm::Triple getSYCLDefaultTriple(const llvm::Triple &HostTriple) {
 /// "xe-pcv", so the user can see what to type instead.
 static void noteValidIntelGPUNames(const Driver &D) {
   SmallVector<StringRef, 64> Names;
-  llvm::IntelGPU::fillValidArchList(Names);
+  llvm::IntelGPU::fillValidGPUNameList(Names);
   D.Diag(diag::note_drv_valid_intel_gpu_names) << llvm::join(Names, ", ");
 }
 

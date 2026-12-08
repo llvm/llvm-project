@@ -107,7 +107,7 @@ GPUKind llvm::IntelGPU::parseArch(StringRef Name) {
       .Default(GK_NONE);
 }
 
-void llvm::IntelGPU::fillValidArchList(SmallVectorImpl<StringRef> &Values) {
+void llvm::IntelGPU::fillValidGPUNameList(SmallVectorImpl<StringRef> &Values) {
   static constexpr StringLiteral Names[] = {
 #define INTEL_GPU(NAME, KIND, MAJOR, MINOR, IGCA_TARGET, IGCA_FEATURE_SETS)    \
   NAME,
