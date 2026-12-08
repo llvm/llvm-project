@@ -47,37 +47,31 @@ static GeneratedWord GetNextValue() {
   return result;
 }
 
+// Call only with lock held. Returns rangeBits random bits.
+static GeneratedWord GetNextBits() {
+  static constexpr GeneratedWord rangeMask{(GeneratedWord{1} << rangeBits) - 1};
+  return (GetNextValue() - Generator::min()) & rangeMask;
+}
+
+// Generates k * 2**-PREC with k uniform in [0, 2**PREC). PREC is the
+// precision of REAL, so every value is exactly representable and none rounds.
 template <typename REAL, int PREC>
 inline void GenerateReal(const Descriptor &harvest) {
-  static constexpr std::size_t minBits{
-      std::max<std::size_t>(PREC, 8 * sizeof(GeneratedWord))};
-  using Int = common::HostUnsignedIntType<minBits>;
-  static constexpr std::size_t words{
-      static_cast<std::size_t>(PREC + rangeBits - 1) / rangeBits};
+  using Int = common::HostUnsignedIntType<PREC>;
   std::size_t elements{harvest.Elements()};
   SubscriptValue at[maxRank];
   harvest.GetLowerBounds(at);
+  const REAL scale{LDEXPTy<REAL>::compute(REAL{1}, -PREC)};
   {
     CriticalSection critical{lock};
     for (std::size_t j{0}; j < elements; ++j) {
-      while (true) {
-        Int fraction{GetNextValue()};
-        if constexpr (words > 1) {
-          for (std::size_t k{1}; k < words; ++k) {
-            static constexpr auto rangeMask{
-                (GeneratedWord{1} << rangeBits) - 1};
-            GeneratedWord word{(GetNextValue() - generator.min()) & rangeMask};
-            fraction = (fraction << rangeBits) | word;
-          }
-        }
-        fraction >>= words * rangeBits - PREC;
-        REAL next{
-            LDEXPTy<REAL>::compute(static_cast<REAL>(fraction), -(PREC + 1))};
-        if (next >= 0.0 && next < 1.0) {
-          *harvest.Element<REAL>(at) = next;
-          break;
-        }
+      Int fraction{0};
+      for (int bits{0}; bits < PREC; bits += rangeBits) {
+        int takeBits{std::min(rangeBits, PREC - bits)};
+        fraction =
+            (fraction << takeBits) | (GetNextBits() >> (rangeBits - takeBits));
       }
+      *harvest.Element<REAL>(at) = static_cast<REAL>(fraction) * scale;
       harvest.IncrementSubscripts(at);
     }
   }
@@ -87,17 +81,21 @@ template <typename UINT>
 inline void GenerateUnsigned(const Descriptor &harvest) {
   static constexpr std::size_t words{
       (8 * sizeof(UINT) + rangeBits - 1) / rangeBits};
+  static constexpr int lastBits{
+      static_cast<int>(8 * sizeof(UINT) - (words - 1) * rangeBits)};
   std::size_t elements{harvest.Elements()};
   SubscriptValue at[maxRank];
   harvest.GetLowerBounds(at);
   {
     CriticalSection critical{lock};
     for (std::size_t j{0}; j < elements; ++j) {
-      UINT next{static_cast<UINT>(GetNextValue())};
+      UINT next{static_cast<UINT>(GetNextBits())};
       if constexpr (words > 1) {
+        // Keep the first word whole and take the low bits of the last one.
         for (std::size_t k{1}; k < words; ++k) {
-          next <<= rangeBits;
-          next |= GetNextValue();
+          int takeBits{k + 1 < words ? rangeBits : lastBits};
+          next <<= takeBits;
+          next |= GetNextBits() & ((GeneratedWord{1} << takeBits) - 1);
         }
       }
       *harvest.Element<UINT>(at) = next;

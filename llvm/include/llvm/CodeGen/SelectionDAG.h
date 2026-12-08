@@ -1970,6 +1970,10 @@ public:
   /// uses of other values produced by From.getNode() alone.
   LLVM_ABI void ReplaceAllUsesOfValueWith(SDValue From, SDValue To);
 
+  /// Like ReplaceAllUsesOfValueWith, but leave uses in SkipUser unchanged.
+  LLVM_ABI void ReplaceAllOtherUsesOfValueWith(SDValue From, SDValue To,
+                                               SDNode *SkipUser);
+
   /// Like ReplaceAllUsesOfValueWith, but for multiple values at once.
   /// This correctly handles the case where
   /// there is an overlap between the From values and the To values.

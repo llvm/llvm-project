@@ -496,7 +496,8 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
     if (match(&R,
               m_WideActiveLaneMask(m_VPValue(), m_VPValue(), m_VPValue()))) {
       auto *ALM = cast<VPInstruction>(&R);
-      ALM->setOperand(2, getConstantInt(UF));
+      ALM->setOperand(
+          2, Plan.getConstantInt(ALM->getOperand(2)->getScalarType(), UF));
       continue;
     }
 
@@ -963,8 +964,7 @@ static void replicateReplicateRegionsByVF(VPlan &Plan, ElementCount VF,
 }
 
 void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
-  Type *IdxTy = IntegerType::get(
-      Plan.getScalarHeader()->getIRBasicBlock()->getContext(), 32);
+  Type *IdxTy = Type::getInt64Ty(Plan.getContext());
 
   if (Plan.hasScalarVFOnly()) {
     // When Plan is only unrolled by UF, replicating by VF amounts to dissolving
@@ -1020,11 +1020,8 @@ void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
       /// users can use lane 0.
       bool IsSingleScalar = vputils::isSingleScalar(DefR);
       DefR->replaceUsesWithIf(LaneDefs[0], [DefR, IsSingleScalar](VPUser *U) {
-        if (U->usesFirstLaneOnly(DefR) ||
-            (IsSingleScalar && U->usesScalars(DefR)))
-          return true;
-        auto *VPI = dyn_cast<VPInstruction>(U);
-        return VPI && Instruction::isCast(VPI->getOpcode());
+        return U->usesFirstLaneOnly(DefR) ||
+               (IsSingleScalar && U->usesScalars(DefR));
       });
       ToRemove.push_back(DefR);
     }

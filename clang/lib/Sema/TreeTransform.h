@@ -3255,9 +3255,10 @@ public:
   /// By default, performs semantic analysis to build the new expression.
   /// Subclasses may override this routine to provide different behavior.
   ExprResult RebuildStmtExpr(SourceLocation LParenLoc, Stmt *SubStmt,
-                             SourceLocation RParenLoc, unsigned TemplateDepth) {
-    return getSema().BuildStmtExpr(LParenLoc, SubStmt, RParenLoc,
-                                   TemplateDepth);
+                             SourceLocation RParenLoc, unsigned TemplateDepth,
+                             bool HasResult) {
+    return getSema().BuildStmtExpr(LParenLoc, SubStmt, RParenLoc, TemplateDepth,
+                                   HasResult);
   }
 
   /// Build a new __builtin_choose_expr expression.
@@ -13735,6 +13736,7 @@ StmtResult TreeTransform<Derived>::TransformUnresolvedSYCLKernelCallStmt(
          "SYCL kernel name type should not be dependent here");
   QualType InfoType = SemaRef.SYCL().GetSYCLKernelInfoClassSpecializationType(
       SKEPAttr->getKernelName());
+  (void)InfoType;
   assert(!InfoType.isNull());
 
   ExprResult IdExpr = getDerived().TransformExpr(S->getKernelLaunchIdExpr());
@@ -14937,7 +14939,8 @@ TreeTransform<Derived>::TransformStmtExpr(StmtExpr *E) {
   }
 
   return getDerived().RebuildStmtExpr(E->getLParenLoc(), SubStmt.get(),
-                                      E->getRParenLoc(), NewDepth);
+                                      E->getRParenLoc(), NewDepth,
+                                      !E->getType()->isVoidType());
 }
 
 template<typename Derived>

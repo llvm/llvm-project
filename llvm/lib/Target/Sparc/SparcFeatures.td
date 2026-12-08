@@ -72,11 +72,11 @@ def FeatureVIS
 def FeatureVIS2
   : SubtargetFeature<"vis2", "IsVIS2", "true",
                      "Enable Visual Instruction Set extensions II",
-                     [FeatureV9]>;
+                     [FeatureVIS]>;
 def FeatureVIS3
   : SubtargetFeature<"vis3", "IsVIS3", "true",
                      "Enable Visual Instruction Set extensions III",
-                     [FeatureV9]>;
+                     [FeatureVIS2]>;
 def FeatureUA2005
   : SubtargetFeature<"ua2005", "IsUA2005", "true",
                      "Enable UltraSPARC Architecture 2005 extensions",

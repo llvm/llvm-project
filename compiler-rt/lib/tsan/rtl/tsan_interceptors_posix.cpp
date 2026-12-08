@@ -868,6 +868,68 @@ static int munmap_interceptor(ThreadState *thr, uptr pc, Munmap real_munmap,
   return res;
 }
 
+template <class Mremap>
+static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
+                                void* old_address, SIZE_T old_size,
+                                SIZE_T new_size, int flags, void* new_address) {
+  const int MREMAP_MAYMOVE = 1 << 0;
+  const int MREMAP_FIXED = 1 << 1;
+  const int MREMAP_DONTUNMAP = 1 << 2;
+  const uptr page_size = GetPageSizeCached();
+  const uptr aligned_old_size = RoundUpTo(old_size, page_size);
+  const uptr aligned_new_size = RoundUpTo(new_size, page_size);
+  if ((flags & MREMAP_FIXED) && aligned_new_size > 0 &&
+      !fix_mmap_addr(&new_address, aligned_new_size, MAP_FIXED))
+    return MAP_FAILED;
+  const uptr old_addr = (uptr)old_address;
+  const uptr new_addr = (uptr)new_address;
+  const bool non_overlapping = new_addr > old_addr
+                                   ? new_addr - old_addr >= aligned_old_size
+                                   : old_addr - new_addr >= aligned_new_size;
+  const bool fixed_unmap = (flags & MREMAP_FIXED) && (flags & MREMAP_MAYMOVE) &&
+                           !(flags & MREMAP_DONTUNMAP) &&
+                           aligned_old_size > 0 && aligned_new_size > 0 &&
+                           IsAligned(old_addr, page_size) &&
+                           IsAligned(new_addr, page_size) && non_overlapping;
+  const bool shrink_unmap =
+      !(flags & MREMAP_FIXED) && !(flags & MREMAP_DONTUNMAP) &&
+      aligned_new_size > 0 && aligned_new_size < aligned_old_size &&
+      IsAligned((uptr)old_address, page_size);
+  if (fixed_unmap)
+    UnmapShadow(thr, (uptr)old_address, aligned_old_size);
+  else if (shrink_unmap)
+    UnmapShadow(thr, (uptr)old_address + aligned_new_size,
+                aligned_old_size - aligned_new_size);
+  void* res = real_mremap(old_address, old_size, new_size, flags, new_address);
+  if (res == MAP_FAILED)
+    return res;
+  if (aligned_new_size > 0 &&
+      (!IsAppMem((uptr)res) || !IsAppMem((uptr)res + aligned_new_size - 1))) {
+    Report(
+        "ThreadSanitizer: mremap at bad address: old_addr=%p old_size=%p "
+        "new_size=%p res=%p\n",
+        old_address, (void*)old_size, (void*)new_size, res);
+    Die();
+  }
+  if (res == old_address) {
+    if (aligned_new_size > aligned_old_size) {
+      MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res + aligned_old_size,
+                                          aligned_new_size - aligned_old_size);
+    }
+  } else {
+    if (aligned_old_size > 0) {
+      if (!fixed_unmap)
+        UnmapShadow(thr, (uptr)old_address, aligned_old_size);
+      if (flags & MREMAP_DONTUNMAP)
+        MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)old_address,
+                                            aligned_old_size);
+    }
+    if (flags & MREMAP_FIXED)
+      UnmapShadow(thr, (uptr)res, aligned_new_size);
+    MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res, aligned_new_size);
+  }
+  return res;
+}
 #if SANITIZER_LINUX
 TSAN_INTERCEPTOR(void*, memalign, uptr align, uptr sz) {
   SCOPED_INTERCEPTOR_RAW(memalign, align, sz);
@@ -1499,6 +1561,43 @@ INTERCEPTOR(int, pthread_cond_destroy, void *c) {
   }
   return res;
 }
+
+#if SANITIZER_INTERCEPT_C11_THREADS
+TSAN_INTERCEPTOR(int, cnd_init, void* c) {
+  SCOPED_TSAN_INTERCEPTOR(cnd_init, c);
+  MemoryAccessRange(thr, pc, (uptr)c, sizeof(uptr), true);
+  return REAL(cnd_init)(c);
+}
+
+TSAN_INTERCEPTOR(int, cnd_wait, void* c, void* m) {
+  SCOPED_TSAN_INTERCEPTOR(cnd_wait, c, m);
+  return cond_wait(thr, pc, &si, [=]() { return REAL(cnd_wait)(c, m); }, c, m);
+}
+
+TSAN_INTERCEPTOR(int, cnd_timedwait, void* c, void* m, void* ts) {
+  SCOPED_TSAN_INTERCEPTOR(cnd_timedwait, c, m, ts);
+  return cond_wait(
+      thr, pc, &si, [=]() { return REAL(cnd_timedwait)(c, m, ts); }, c, m);
+}
+
+TSAN_INTERCEPTOR(int, cnd_signal, void* c) {
+  SCOPED_TSAN_INTERCEPTOR(cnd_signal, c);
+  MemoryAccessRange(thr, pc, (uptr)c, sizeof(uptr), false);
+  return REAL(cnd_signal)(c);
+}
+
+TSAN_INTERCEPTOR(int, cnd_broadcast, void* c) {
+  SCOPED_TSAN_INTERCEPTOR(cnd_broadcast, c);
+  MemoryAccessRange(thr, pc, (uptr)c, sizeof(uptr), false);
+  return REAL(cnd_broadcast)(c);
+}
+
+TSAN_INTERCEPTOR(void, cnd_destroy, void* c) {
+  SCOPED_TSAN_INTERCEPTOR(cnd_destroy, c);
+  MemoryAccessRange(thr, pc, (uptr)c, sizeof(uptr), true);
+  REAL(cnd_destroy)(c);
+}
+#endif  // SANITIZER_INTERCEPT_C11_THREADS
 
 TSAN_INTERCEPTOR(int, pthread_mutex_init, void *m, void *a) {
   SCOPED_TSAN_INTERCEPTOR(pthread_mutex_init, m, a);
@@ -2841,6 +2940,13 @@ static void HandleRecvmsg(ThreadState *thr, uptr pc,
     return munmap_interceptor(thr, pc, REAL(munmap), addr, sz); \
   } while (false)
 
+#define COMMON_INTERCEPTOR_MREMAP_IMPL(ctx, addr, old_sz, new_sz, flags,   \
+                                       new_addr)                           \
+  do {                                                                     \
+    return mremap_interceptor(thr, pc, REAL(mremap), addr, old_sz, new_sz, \
+                              flags, new_addr);                            \
+  } while (false)
+
 #if !SANITIZER_APPLE
 #define COMMON_INTERCEPTOR_HANDLE_RECVMSG(ctx, msg) \
   HandleRecvmsg(((TsanInterceptorContext *)ctx)->thr, \
@@ -3283,6 +3389,14 @@ void InitializeInterceptors() {
 #endif
 
   TSAN_MAYBE_PTHREAD_COND_CLOCKWAIT;
+#if SANITIZER_INTERCEPT_C11_THREADS
+  TSAN_INTERCEPT(cnd_init);
+  TSAN_INTERCEPT(cnd_signal);
+  TSAN_INTERCEPT(cnd_broadcast);
+  TSAN_INTERCEPT(cnd_wait);
+  TSAN_INTERCEPT(cnd_timedwait);
+  TSAN_INTERCEPT(cnd_destroy);
+#endif
 
   TSAN_INTERCEPT(pthread_mutex_init);
   TSAN_INTERCEPT(pthread_mutex_destroy);
