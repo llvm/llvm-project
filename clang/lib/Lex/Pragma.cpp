@@ -174,8 +174,8 @@ void Preprocessor::HandlePragmaDirective(PragmaIntroducer Introducer) {
   PragmaHandlers->HandlePragma(*this, Introducer, Tok);
 
   // If the pragma handler didn't read the rest of the line, consume it now.
-  if ((CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective())
-   || (CurPPLexer && CurPPLexer->ParsingPreprocessorDirective))
+  if ((CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective()) ||
+      (CurLexer && CurLexer->ParsingPreprocessorDirective))
     DiscardUntilEndOfDirective();
 }
 
@@ -451,9 +451,11 @@ void Preprocessor::HandlePragmaPoison() {
     // This avoids errors on code like:
     //   #pragma GCC poison X
     //   #pragma GCC poison X
-    if (CurPPLexer) CurPPLexer->LexingRawMode = true;
+    if (CurLexer)
+      CurLexer->LexingRawMode = true;
     LexUnexpandedToken(Tok);
-    if (CurPPLexer) CurPPLexer->LexingRawMode = false;
+    if (CurLexer)
+      CurLexer->LexingRawMode = false;
 
     // If we reached the end of line, we're done.
     if (Tok.is(tok::eod)) return;

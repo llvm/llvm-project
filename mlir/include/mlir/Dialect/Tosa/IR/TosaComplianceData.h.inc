@@ -348,6 +348,7 @@ profileComplianceMap = {
        anyOf},
       {{Profile::pro_int},
        {{{i8T, i8T}, SpecificationVersion::V_1_0},
+        {{i16T, i16T}, SpecificationVersion::V_1_1_DRAFT},
         {{i32T, i32T}, SpecificationVersion::V_1_0}}},
       {{Profile::pro_fp},
        {{{fp16T, fp16T}, SpecificationVersion::V_1_0},

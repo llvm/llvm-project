@@ -1503,7 +1503,7 @@ void elf::createTaggedSymbols(Ctx &ctx) {
       continue;
     for (InputSectionBase *section : file->getSections()) {
       if (!section || section->type != SHT_AARCH64_MEMTAG_GLOBALS_STATIC ||
-          section == &InputSection::discarded)
+          section == ctx.discardedSec)
         continue;
       invokeELFT(addTaggedSymbolReferences, ctx, *section,
                  taggedSymbolReferenceCount);

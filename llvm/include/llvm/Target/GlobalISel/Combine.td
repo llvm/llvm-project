@@ -1042,30 +1042,23 @@ def p2i_to_i2p: GICombineRule<
   (apply (GIReplaceReg $dst, $x))
 >;
 
-// Fold ptr2int(int2ptr(x)) to x, extending or truncating when needed.
-def i2p_to_p2i_same_size: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() ==
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (COPY $dst, $ptr))>;
-def i2p_to_p2i_zext: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() >
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (G_ZEXT $dst, $ptr))>;
-def i2p_to_p2i_trunc: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() <
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (G_TRUNC $dst, $ptr))>;
-def i2p_to_p2i : GICombineGroup<[
-  i2p_to_p2i_same_size, i2p_to_p2i_zext, i2p_to_p2i_trunc]>;
+// Fold ptr2int(int2ptr(x)), preserving truncation to the pointer width.
+def i2p_to_p2i: GICombineRule<
+  (defs root:$root),
+  (combine (G_INTTOPTR $t, $ptr),
+           (G_PTRTOINT $dst, $t):$root,
+    [{ unsigned PtrSize = MRI.getType(${t}.getReg()).getScalarSizeInBits();
+       Register Src = ${ptr}.getReg();
+       LLT SrcTy = MRI.getType(Src);
+       LLT DstTy = MRI.getType(${dst}.getReg());
+       if (PtrSize < SrcTy.getScalarSizeInBits() &&
+           PtrSize < DstTy.getScalarSizeInBits()) {
+         LLT TruncTy = SrcTy.changeElementSize(PtrSize);
+         Src = Helper.getBuilder().buildTrunc(TruncTy, Src).getReg(0);
+       }
+       Helper.getBuilder().buildZExtOrTrunc(${dst}.getReg(), Src);
+       ${root}->eraseFromParent();
+       return true; }])>;
 
 // Fold add ptrtoint(x), y -> ptrtoint (ptr_add x), y
 // !foreach covers both G_ADD operand orders; residue checks equal bitwidths.
@@ -1157,6 +1150,23 @@ def redundant_or: GICombineRule <
          [{ return Helper.matchRedundantOr(*${root}, ${matchinfo}); }]),
   (apply [{ Helper.replaceSingleDefInstWithReg(*${root}, ${matchinfo}); }])
 >;
+
+// Extracting the top W bits and sign-extending is an arithmetic shift.
+def sext_inreg_of_lshr_to_ashr : GICombineRule<
+  (defs root:$root),
+  (match (G_CONSTANT $amt, $shift),
+         (G_LSHR $tmp, $src, $amt),
+         (G_SEXT_INREG $dst, $tmp, $width):$root,
+         [{ LLT Ty = MRI.getType(${dst}.getReg());
+            int64_t Width = ${width}.getImm();
+            const APInt &Shift = ${shift}.getCImm()->getValue();
+            return Ty.isScalar() && Width > 0 &&
+                   Width < Ty.getScalarSizeInBits() &&
+                   Shift == Ty.getScalarSizeInBits() - Width &&
+                   Helper.isLegalOrBeforeLegalizer(
+                       {TargetOpcode::G_ASHR,
+                        {Ty, MRI.getType(${amt}.getReg())}}); }]),
+  (apply (G_ASHR $dst, $src, $amt))>;
 
 // If the input is already sign extended, just drop the extension.
 // sext_inreg x, K ->

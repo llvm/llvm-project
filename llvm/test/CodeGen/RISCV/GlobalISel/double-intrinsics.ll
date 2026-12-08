@@ -1053,15 +1053,9 @@ define i1 @isnan_d_fpclass(double %x) {
 define i1 @isnan_q_fpclass(fp128 %x) {
 ; RV32IFD-LABEL: isnan_q_fpclass:
 ; RV32IFD:       # %bb.0:
-; RV32IFD-NEXT:    lw a1, 4(a0)
+; RV32IFD-NEXT:    lw a3, 4(a0)
 ; RV32IFD-NEXT:    lw a2, 12(a0)
-; RV32IFD-NEXT:    lw a4, 8(a0)
-; RV32IFD-NEXT:    fmv.w.x fa5, a1
-; RV32IFD-NEXT:    fmv.x.w a3, fa5
-; RV32IFD-NEXT:    fmv.w.x fa5, a2
-; RV32IFD-NEXT:    fmv.x.w a2, fa5
-; RV32IFD-NEXT:    fmv.w.x fa5, a4
-; RV32IFD-NEXT:    fmv.x.w a1, fa5
+; RV32IFD-NEXT:    lw a1, 8(a0)
 ; RV32IFD-NEXT:    slli a2, a2, 1
 ; RV32IFD-NEXT:    beqz a3, .LBB26_2
 ; RV32IFD-NEXT:  # %bb.1:
@@ -1069,8 +1063,6 @@ define i1 @isnan_q_fpclass(fp128 %x) {
 ; RV32IFD-NEXT:    j .LBB26_3
 ; RV32IFD-NEXT:  .LBB26_2:
 ; RV32IFD-NEXT:    lw a0, 0(a0)
-; RV32IFD-NEXT:    fmv.w.x fa5, a0
-; RV32IFD-NEXT:    fmv.x.w a0, fa5
 ; RV32IFD-NEXT:    snez a0, a0
 ; RV32IFD-NEXT:  .LBB26_3:
 ; RV32IFD-NEXT:    lui a3, 524272
@@ -1153,16 +1145,8 @@ define i1 @iszero_q_fpclass(fp128 %x) {
 ; RV32IFD-NEXT:    lw a2, 4(a0)
 ; RV32IFD-NEXT:    lw a3, 8(a0)
 ; RV32IFD-NEXT:    lw a0, 12(a0)
-; RV32IFD-NEXT:    fmv.w.x fa5, a1
-; RV32IFD-NEXT:    fmv.w.x fa4, a2
-; RV32IFD-NEXT:    fmv.x.w a1, fa5
-; RV32IFD-NEXT:    fmv.w.x fa5, a3
-; RV32IFD-NEXT:    fmv.x.w a2, fa4
-; RV32IFD-NEXT:    fmv.w.x fa4, a0
-; RV32IFD-NEXT:    fmv.x.w a0, fa5
-; RV32IFD-NEXT:    fmv.x.w a3, fa4
 ; RV32IFD-NEXT:    or a1, a1, a2
-; RV32IFD-NEXT:    or a0, a0, a3
+; RV32IFD-NEXT:    or a0, a3, a0
 ; RV32IFD-NEXT:    or a0, a1, a0
 ; RV32IFD-NEXT:    seqz a0, a0
 ; RV32IFD-NEXT:    ret
@@ -1198,18 +1182,10 @@ define i1 @isinf_q_fpclass(fp128 %x) {
 ; RV32IFD-LABEL: isinf_q_fpclass:
 ; RV32IFD:       # %bb.0:
 ; RV32IFD-NEXT:    lui a5, 1048560
-; RV32IFD-NEXT:    lw a1, 0(a0)
-; RV32IFD-NEXT:    lw a2, 12(a0)
-; RV32IFD-NEXT:    lw a3, 4(a0)
-; RV32IFD-NEXT:    lw a0, 8(a0)
-; RV32IFD-NEXT:    fmv.w.x fa5, a1
-; RV32IFD-NEXT:    fmv.w.x fa4, a2
-; RV32IFD-NEXT:    fmv.x.w a1, fa4
-; RV32IFD-NEXT:    fmv.w.x fa4, a3
-; RV32IFD-NEXT:    fmv.x.w a2, fa5
-; RV32IFD-NEXT:    fmv.x.w a4, fa4
-; RV32IFD-NEXT:    fmv.w.x fa5, a0
-; RV32IFD-NEXT:    fmv.x.w a3, fa5
+; RV32IFD-NEXT:    lw a1, 12(a0)
+; RV32IFD-NEXT:    lw a2, 0(a0)
+; RV32IFD-NEXT:    lw a4, 4(a0)
+; RV32IFD-NEXT:    lw a3, 8(a0)
 ; RV32IFD-NEXT:    slli a6, a1, 1
 ; RV32IFD-NEXT:    sltiu a0, a2, 0
 ; RV32IFD-NEXT:    seqz a2, a4
@@ -1338,48 +1314,40 @@ define i1 @isinf_or_zero_q_fpclass(fp128 %x) {
 ; RV32IFD-LABEL: isinf_or_zero_q_fpclass:
 ; RV32IFD:       # %bb.0:
 ; RV32IFD-NEXT:    lui a7, 1048560
-; RV32IFD-NEXT:    lw a1, 0(a0)
-; RV32IFD-NEXT:    lw a2, 4(a0)
-; RV32IFD-NEXT:    lw a3, 12(a0)
-; RV32IFD-NEXT:    lw a0, 8(a0)
-; RV32IFD-NEXT:    fmv.w.x fa5, a1
-; RV32IFD-NEXT:    fmv.w.x fa4, a2
-; RV32IFD-NEXT:    fmv.x.w a4, fa5
-; RV32IFD-NEXT:    fmv.w.x fa5, a3
-; RV32IFD-NEXT:    fmv.x.w a3, fa5
-; RV32IFD-NEXT:    fmv.w.x fa5, a0
-; RV32IFD-NEXT:    fmv.x.w a5, fa4
-; RV32IFD-NEXT:    fmv.x.w t0, fa5
-; RV32IFD-NEXT:    slli a6, a3, 1
-; RV32IFD-NEXT:    or a1, a4, a5
-; RV32IFD-NEXT:    or a2, t0, a3
-; RV32IFD-NEXT:    sltiu a0, a4, 0
-; RV32IFD-NEXT:    seqz a4, a5
-; RV32IFD-NEXT:    sltu t1, a5, a5
-; RV32IFD-NEXT:    and a4, a4, a0
-; RV32IFD-NEXT:    or t1, t1, a4
-; RV32IFD-NEXT:    seqz t2, t0
-; RV32IFD-NEXT:    srli t3, a6, 1
-; RV32IFD-NEXT:    sub a6, a5, a0
-; RV32IFD-NEXT:    xor a4, a3, t3
-; RV32IFD-NEXT:    and a5, t2, t1
-; RV32IFD-NEXT:    sub a3, t0, t1
-; RV32IFD-NEXT:    sltu t0, t0, t0
-; RV32IFD-NEXT:    or a5, t0, a5
-; RV32IFD-NEXT:    add a7, t3, a7
-; RV32IFD-NEXT:    beqz a6, .LBB29_2
+; RV32IFD-NEXT:    lw a3, 0(a0)
+; RV32IFD-NEXT:    lw a5, 12(a0)
+; RV32IFD-NEXT:    lw a4, 4(a0)
+; RV32IFD-NEXT:    lw a6, 8(a0)
+; RV32IFD-NEXT:    slli t0, a5, 1
+; RV32IFD-NEXT:    or a1, a3, a4
+; RV32IFD-NEXT:    or a2, a6, a5
+; RV32IFD-NEXT:    sltiu a0, a3, 0
+; RV32IFD-NEXT:    sltu a3, a4, a4
+; RV32IFD-NEXT:    seqz t1, a4
+; RV32IFD-NEXT:    srli t0, t0, 1
+; RV32IFD-NEXT:    sub a4, a4, a0
+; RV32IFD-NEXT:    and t1, t1, a0
+; RV32IFD-NEXT:    or a3, a3, t1
+; RV32IFD-NEXT:    seqz t1, a6
+; RV32IFD-NEXT:    xor a5, a5, t0
+; RV32IFD-NEXT:    and t1, t1, a3
+; RV32IFD-NEXT:    sub a3, a6, a3
+; RV32IFD-NEXT:    sltu a6, a6, a6
+; RV32IFD-NEXT:    or a6, a6, t1
+; RV32IFD-NEXT:    add a7, t0, a7
+; RV32IFD-NEXT:    beqz a4, .LBB29_2
 ; RV32IFD-NEXT:  # %bb.1:
-; RV32IFD-NEXT:    sltiu a0, a6, 0
+; RV32IFD-NEXT:    sltiu a0, a4, 0
 ; RV32IFD-NEXT:  .LBB29_2:
-; RV32IFD-NEXT:    mv a6, a4
+; RV32IFD-NEXT:    mv a5, a5
 ; RV32IFD-NEXT:    or a4, a1, a2
-; RV32IFD-NEXT:    sub a1, a7, a5
+; RV32IFD-NEXT:    sub a1, a7, a6
 ; RV32IFD-NEXT:    lui a2, 524256
 ; RV32IFD-NEXT:    beqz a3, .LBB29_4
 ; RV32IFD-NEXT:  # %bb.3:
 ; RV32IFD-NEXT:    sltiu a0, a3, 0
 ; RV32IFD-NEXT:  .LBB29_4:
-; RV32IFD-NEXT:    snez a5, a6
+; RV32IFD-NEXT:    snez a5, a5
 ; RV32IFD-NEXT:    seqz a3, a4
 ; RV32IFD-NEXT:    beq a1, a2, .LBB29_6
 ; RV32IFD-NEXT:  # %bb.5:

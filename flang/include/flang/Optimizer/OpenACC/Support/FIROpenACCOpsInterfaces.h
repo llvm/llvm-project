@@ -200,6 +200,16 @@ struct AccFortranObjectViewModel
   }
 };
 
+/// External model for acc.reduction_combine, which stores into the variable
+/// at its destination a value computed from the variables at its source and
+/// destination.
+struct ReductionCombineStoreModel
+    : public fir::FortranObjectStoreOpInterface::ExternalModel<
+          ReductionCombineStoreModel, mlir::acc::ReductionCombineOp> {
+  void getStoredValues(mlir::Operation *op,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) const;
+};
+
 } // namespace fir::acc
 
 #endif // FLANG_OPTIMIZER_OPENACC_FIROPENACC_OPS_INTERFACES_H_
