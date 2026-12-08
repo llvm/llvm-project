@@ -19,7 +19,7 @@ if _LIT_DIR not in sys.path:
     sys.path.insert(0, _LIT_DIR)
 from lit.ShCommands import Arg, Command, GlobItem, Pipeline, Redirect
 from lit.ShellEnvironment import ShellEnvironment
-from lit.ShUtil import ShParser
+from lit.ShUtil import ShParseError, ShParser
 from lit.TestRunner import executeShCmd
 
 ##### Common utilities for update_*test_checks.py
@@ -610,7 +610,7 @@ def parse_run_line(line: str) -> Optional[RunLine]:
     """Parse a RUN line, or warn and return None if it is not a pipeline."""
     try:
         ast = ShParser(unwrap_lit_if(line)).parse()
-    except ValueError as e:
+    except ShParseError as e:
         warn(f"Skipping unparsable RUN line ({e}): {line}")
         return None
     if not isinstance(ast, Pipeline):

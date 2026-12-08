@@ -22,7 +22,7 @@ from UpdateTestChecks import common
 
 # UpdateTestChecks.common adds llvm/utils/lit to sys.path.
 from lit.ShCommands import Command, Pipeline
-from lit.ShUtil import ShParser
+from lit.ShUtil import ShParseError, ShParser
 from lit.TestRunner import CommandDirective, parseIntegratedTestScriptCommands
 
 TEST_SUFFIXES = {".s", ".S", ".asm", ".txt", ".test"}
@@ -92,7 +92,7 @@ def parse_run_lines(path: pathlib.Path) -> list[RunLine]:
     for d in directives:
         try:
             ast = ShParser(d.command).parse()
-        except ValueError:  # E.g. lit's %if substitutions.
+        except ShParseError:  # E.g. lit's %if substitutions.
             return []
         if not isinstance(ast, Pipeline):
             return []
