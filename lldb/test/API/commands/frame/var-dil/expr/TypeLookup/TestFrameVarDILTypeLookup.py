@@ -25,6 +25,7 @@ class TestTypeLookup(TestBase):
         # Check that partially qualified types resolve to declarations in `A`.
         self.expect_var_path("(X::Foo::Int) 1", type="A::X::Foo::Int")
         self.expect_var_path("(X::Foo *) &axfoo", type="A::X::Foo *")
+        self.expect_var_path("(TD *) &atd", type="A::TD *")
         self.expect_var_path("(Bar *) &abar", type="A::Bar *")
         self.expect_var_path("Enum::eZero", type="A::Enum")
         self.expect_var_path("(Float) 1", type="A::Float")

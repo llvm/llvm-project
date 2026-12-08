@@ -9386,6 +9386,18 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
   };
 
   std::vector<CompilerDecl> found_decls;
+  // Helper function that checks the canonical type to see if the found type
+  // has already been added, e.g. in case of typedefs of the same name.
+  llvm::SmallDenseSet<clang::QualType> found_types;
+  auto add_found_decl = [&](clang::NamedDecl *nd) {
+    if (auto *td = llvm::dyn_cast<clang::TypeDecl>(nd)) {
+      if (!found_types.insert(getASTContext().getCanonicalTypeDeclType(td))
+               .second)
+        return;
+    }
+    found_decls.push_back(GetCompilerDecl(nd));
+  };
+
   SymbolFile *symbol_file = GetSymbolFile();
   if (opaque_decl_ctx && symbol_file) {
     DeclContext *root_decl_ctx = (DeclContext *)opaque_decl_ctx;
@@ -9422,13 +9434,13 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
               if (clang::NamedDecl *nd =
                       llvm::dyn_cast<clang::NamedDecl>(target)) {
                 if (matches(nd))
-                  found_decls.push_back(GetCompilerDecl(nd));
+                  add_found_decl(nd);
               }
             }
           } else if (clang::NamedDecl *nd =
                          llvm::dyn_cast<clang::NamedDecl>(child)) {
             if (matches(nd))
-              found_decls.push_back(GetCompilerDecl(nd));
+              add_found_decl(nd);
           }
         }
       }
