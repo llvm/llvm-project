@@ -255,6 +255,15 @@ public:
   }
   bool shouldVerifyRoundtrip() const { return verifyRoundtripFlag; }
 
+  /// Set whether to round-trip through the custom textual form with locations.
+  MlirOptMainConfig &verifyRoundtripCustomForm(bool verify) {
+    verifyRoundtripCustomFormFlag = verify;
+    return *this;
+  }
+  bool shouldVerifyRoundtripCustomForm() const {
+    return verifyRoundtripCustomFormFlag;
+  }
+
   /// Checks if any remark filters are set.
   bool shouldEmitRemarks() const {
     // Emit all remarks only when no filters are specified.
@@ -378,6 +387,9 @@ protected:
 
   /// Verify that the input IR round-trips perfectly.
   bool verifyRoundtripFlag = false;
+
+  /// Verify that the input IR round-trips through the custom textual form.
+  bool verifyRoundtripCustomFormFlag = false;
 
   /// The reproducer output filename (no crash required).
   std::string generateReproducerFileFlag = "";
