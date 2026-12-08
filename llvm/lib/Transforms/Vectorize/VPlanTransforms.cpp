@@ -4260,9 +4260,9 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
 
 static bool
 canSinkStoreWithNoAliasCheck(ArrayRef<VPReplicateRecipe *> StoresToSink,
+                             const MemoryLocation &StoreLoc,
                              PredicatedScalarEvolution &PSE, const Loop &L) {
-  auto StoreLoc = vputils::getMemoryLocation(*StoresToSink.front());
-  if (!StoreLoc || !StoreLoc->AATags.Scope)
+  if (!StoreLoc.AATags.Scope)
     return false;
 
   // When sinking a group of stores, all members of the group alias each other.
@@ -4270,7 +4270,7 @@ canSinkStoreWithNoAliasCheck(ArrayRef<VPReplicateRecipe *> StoresToSink,
   VPBasicBlock *FirstBB = StoresToSink.front()->getParent();
   VPBasicBlock *LastBB = StoresToSink.back()->getParent();
   SinkStoreInfo SinkInfo(StoresToSink, *StoresToSink[0], PSE, L);
-  return canHoistOrSinkWithNoAliasCheck(*StoreLoc, FirstBB, LastBB, SinkInfo);
+  return canHoistOrSinkWithNoAliasCheck(StoreLoc, FirstBB, LastBB, SinkInfo);
 }
 
 void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
@@ -4282,15 +4282,15 @@ void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
     return;
 
   for (auto &Group : Groups) {
-    if (!canSinkStoreWithNoAliasCheck(Group, PSE, *L))
+    VPIRMetadata CommonMetadata = getCommonMetadata(Group);
+    MemoryLocation StoreLoc =
+        vputils::getMemoryLocationFromMetadata(CommonMetadata);
+    if (!canSinkStoreWithNoAliasCheck(Group, StoreLoc, PSE, *L))
       continue;
 
     // Use the last (most dominated) store's location for the unconditional
     // store.
     VPReplicateRecipe *LastStore = Group.back();
-
-    // Collect common alias metadata from all stores in the group.
-    VPIRMetadata CommonMetadata = getCommonMetadata(Group);
 
     // Build select chain for stored values.
     VPValue *SelectedValue = Group[0]->getOperand(0);
