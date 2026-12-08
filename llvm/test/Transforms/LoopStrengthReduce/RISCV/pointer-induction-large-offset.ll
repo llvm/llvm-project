@@ -12,13 +12,14 @@ define void @large_offset() {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = phi ptr [ [[SCEVGEP3:%.*]], %[[LOOP]] ], [ getelementptr inbounds nuw (i8, ptr @g, i64 32768), %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ @g, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 4096, %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[LSR_IV1]], i64 32768
 ; CHECK-NEXT:    [[V:%.*]] = load double, ptr [[SCEVGEP2]], align 8
 ; CHECK-NEXT:    store double [[V]], ptr [[LSR_IV1]], align 8
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV]], -1
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
+; CHECK-NEXT:    [[SCEVGEP3]] = getelementptr i8, ptr [[SCEVGEP2]], i64 8
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:

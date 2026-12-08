@@ -5639,21 +5639,62 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (LU.Regs.count(S))
       ReqRegs.insert(S);
 
-  // Consider a dedicated pointer when neither an index nor an access-sized
-  // offset folds into the address. Otherwise prefer reusing a register.
   bool RequireRegReuse = true;
+  bool HasLargeOffsetReuse = false;
   if (!ReqRegs.empty() && LU.Kind == LSRUse::Address &&
       !(AMK & TTI::AMK_PostIndexed) && LU.AccessTy.MemTy->isSized()) {
+    auto CanFold = [&](Immediate Offset, int64_t Scale = 0) {
+      return isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr, Offset,
+                                  /*HasBaseReg=*/true, Scale);
+    };
+    // Don't require reuse if neither an index nor one access width folds.
     TypeSize Size = SE.getDataLayout().getTypeStoreSize(LU.AccessTy.MemTy);
-    Immediate Offset =
-        Immediate::get(Size.getKnownMinValue(), Size.isScalable());
     RequireRegReuse =
-        isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr,
-                             Immediate::getZero(), /*HasBaseReg=*/true,
-                             /*Scale=*/1) ||
-        isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr, Offset,
-                             /*HasBaseReg=*/true, /*Scale=*/0);
+        CanFold(Immediate::getZero(), /*Scale=*/1) ||
+        CanFold(Immediate::get(Size.getKnownMinValue(), Size.isScalable()));
+
+    // Don't duplicate a pointer IV whose start varies in the parent loop.
+    const Loop *ParentLoop = L->getParentLoop();
+    const auto *IV =
+        ReqRegs.size() == 1 ? dyn_cast<SCEVAddRecExpr>(ReqRegs[0]) : nullptr;
+    if (RequireRegReuse && IV && IV->getLoop() == L &&
+        IV->getType()->isPointerTy() &&
+        (!ParentLoop || SE.isLoopInvariant(IV->getStart(), ParentLoop))) {
+      for (const Formula &F : LU.Formulae) {
+        // Prefer reuse if the shared pointer alone can address this use.
+        if (F.getNumRegs() == 1 && F.referencesReg(IV) &&
+            F.UnfoldedOffset.isZero() && isAMCompletelyFolded(TTI, LU, F)) {
+          HasLargeOffsetReuse = false;
+          break;
+        }
+        const APInt *C;
+        if (F.ScaledReg == IV && F.Scale == 1 && F.getNumRegs() == 2 &&
+            !F.BaseGV && match(F.BaseRegs.front(), m_scev_APInt(C)) &&
+            C->isSignedIntN(64) &&
+            !CanFold(Immediate::getFixed(C->getSExtValue())))
+          HasLargeOffsetReuse = true;
+      }
+    }
   }
+
+  auto CanSkipReuse = [&](const Formula &F) {
+    if (F.BaseRegs.size() != 1 || F.ScaledReg || F.UnfoldedOffset.isNonZero() ||
+        F.BaseGV)
+      return false;
+    if (!RequireRegReuse)
+      return true;
+    if (!HasLargeOffsetReuse)
+      return false;
+    // For a large displacement, a separate IV must start at the GEP base.
+    const auto *IV = dyn_cast<SCEVAddRecExpr>(F.BaseRegs.front());
+    if (!IV || IV->getLoop() != L || !IV->isAffine())
+      return false;
+    return any_of(LU.Fixups, [&](const LSRFixup &Fixup) {
+      auto *GEP = dyn_cast<GEPOperator>(Fixup.OperandValToReplace);
+      return GEP &&
+             SE.getExistingSCEV(GEP->getPointerOperand()) == IV->getStart();
+    });
+  };
 
   SmallPtrSet<const SCEV *, 16> NewRegs;
   Cost NewCost(Opts, L, SE, TTI, AMK);
@@ -5667,20 +5708,11 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (!(AMK & TTI::AMK_PostIndexed) || LU.Kind != LSRUse::Address) {
       int NumReqRegsToFind = std::min(F.getNumRegs(), ReqRegs.size());
       for (const SCEV *Reg : ReqRegs) {
-        if ((F.ScaledReg && F.ScaledReg == Reg) ||
-            is_contained(F.BaseRegs, Reg)) {
-          --NumReqRegsToFind;
-          if (NumReqRegsToFind == 0)
-            break;
-        }
+        if (F.referencesReg(Reg) && --NumReqRegsToFind == 0)
+          break;
       }
-      bool LoneReg = F.getNumRegs() == 1 && !F.ScaledReg &&
-                     F.UnfoldedOffset.isZero() && !F.BaseGV;
-      if (NumReqRegsToFind != 0 && (!LoneReg || RequireRegReuse)) {
-        // If none of the formulae satisfied the required registers, then we could
-        // clear ReqRegs and try again. Currently, we simply give up in this case.
+      if (NumReqRegsToFind != 0 && !CanSkipReuse(F))
         continue;
-      }
     }
 
     // Evaluate the cost of the current formula. If it's already worse than
