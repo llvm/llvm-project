@@ -56,6 +56,18 @@
 ; RUN:   | FileCheck %s --check-prefixes=CHECK,NOSPLIT,NOALIGN
 ; RUN: llc < test.ll -O2 -mtriple=x86_64-pc-linux -basic-block-address-map \
 ; RUN:   -align-blocks-in-bbsections | FileCheck %s --check-prefixes=CHECK,NOSPLIT,NOALIGN
+;;
+;; 8. With -basic-block-sections=all, every block starts its own section
+;;    (isBeginSection()), eliminating fallthroughs. A hot loop header with a
+;;    hot fallthrough from its layout predecessor (test_hot_fallthrough_loop)
+;;    is not aligned by MachineBlockPlacement (without
+;;    -align-blocks-in-bbsections), but is aligned when deferral is enabled.
+; RUN: llc < test.ll -O2 -mtriple=x86_64-pc-linux -basic-block-sections=all \
+; RUN:   -max-bytes-for-alignment=8 \
+; RUN:   | FileCheck %s --check-prefixes=BBALL,BBALL-NOALIGN
+; RUN: llc < test.ll -O2 -mtriple=x86_64-pc-linux -basic-block-sections=all \
+; RUN:   -align-blocks-in-bbsections -max-bytes-for-alignment=8 \
+; RUN:   | FileCheck %s --check-prefixes=BBALL,BBALL-ALIGN
 
 ; CHECK-LABEL: test_bbsections:
 ; CHECK:       # %bb.0:                                # %entry
@@ -90,6 +102,12 @@
 ; SPLIT:       .section .text.split.test_pgo_only,"ax",@progbits
 ; SPLIT-NEXT:  test_pgo_only.cold:
 ; NOSPLIT-NOT: test_pgo_only.cold:
+
+; BBALL-LABEL:        test_hot_fallthrough_loop:
+; BBALL:              .section .text.hot.test_hot_fallthrough_loop,"ax",@progbits,unique,{{[0-9]+}}
+; BBALL-NOALIGN-NEXT: test_hot_fallthrough_loop.__part.1: # %loop
+; BBALL-ALIGN-NEXT:   .p2align 4, , 8
+; BBALL-ALIGN-NEXT:   test_hot_fallthrough_loop.__part.1: # %loop
 
 ;--- profile.txt
 v1
@@ -155,6 +173,21 @@ exit:
   ret i32 0
 }
 
+define i32 @test_hot_fallthrough_loop(i32 %n) nounwind !prof !14 {
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %inc, %loop ]
+  call void @work()
+  %inc = add i32 %i, 1
+  %cmp = icmp slt i32 %inc, %n
+  br i1 %cmp, label %loop, label %exit, !prof !17
+
+exit:
+  ret i32 0
+}
+
 declare void @work()
 
 !llvm.module.flags = !{!0}
@@ -175,3 +208,4 @@ declare void @work()
 !14 = !{!"function_entry_count", i64 7000}
 !15 = !{!"branch_weights", i32 0, i32 7000}
 !16 = !{!"branch_weights", i32 6999, i32 1}
+!17 = !{!"branch_weights", i32 1, i32 1}

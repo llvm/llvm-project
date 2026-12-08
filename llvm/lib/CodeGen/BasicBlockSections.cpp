@@ -125,6 +125,8 @@ cl::opt<std::string> llvm::BBSectionsColdTextPrefix(
     cl::init(".text.split."), cl::Hidden);
 
 bool llvm::shouldAlignBlocksInBBSections(const TargetMachine &TM) {
+  // If requested to defer block alignment to basic-block-sections pass, we only
+  // do so if basic-block-sections is actually enabled and can change the layout.
   return cl::LibraryOptionsContext::get<CodeGenOptions>(
              TM.Options.MCOptions.LibraryOptions)
              .align_blocks_in_bbsections &&
@@ -734,8 +736,6 @@ bool BasicBlockSections::runOnMachineFunction(MachineFunction &MF) {
 void BasicBlockSections::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
-  // Required for splitting with PGO and for assigning block alignments
-  // (-align-blocks-in-bbsections). The latter is meant to become the default.
   AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
   AU.addRequired<MachineBranchProbabilityInfoWrapperPass>();
   AU.addRequired<MachineLoopInfoWrapperPass>();
