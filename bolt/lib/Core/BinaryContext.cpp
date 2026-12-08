@@ -1024,6 +1024,16 @@ BinaryFunction *BinaryContext::createBinaryFunction(
   return BF;
 }
 
+bool BinaryContext::overlapsJumpTable(uint64_t Start, uint64_t End) const {
+  auto It = JumpTables.lower_bound(Start);
+  if (It != JumpTables.end() && It->first < End)
+    return true;
+  if (It == JumpTables.begin())
+    return false;
+  --It;
+  return Start - It->first < It->second->getSize();
+}
+
 const MCSymbol *
 BinaryContext::getOrCreateJumpTable(BinaryFunction &Function, uint64_t Address,
                                     JumpTable::JumpTableType Type) {
@@ -2891,13 +2901,29 @@ void BinaryContext::markAmbiguousRelocations(BinaryData &BD,
     Root->setIsMoveable(false);
   };
 
+  auto mergeAtBoundary = [&](BinaryData &Left, BinaryData &Right) {
+    BinaryData *L = Left.getAtomicRoot();
+    BinaryData *R = Right.getAtomicRoot();
+    if (L == R)
+      return;
+    if (&L->getSection() != &R->getSection()) {
+      SectionsWithUnresolvedDataBoundaries.insert(&Left.getSection());
+      SectionsWithUnresolvedDataBoundaries.insert(&Right.getSection());
+      return;
+    }
+
+    BinaryDataUnions.merge(L, R);
+  };
+
   if (Address == BD.getAddress()) {
     setImmovable(BD);
 
     // Set previous symbol as immovable
     BinaryData *Prev = getBinaryDataContainingAddress(Address - 1);
-    if (Prev && Prev->getEndAddress() == BD.getAddress())
+    if (Prev && Prev->getEndAddress() == BD.getAddress()) {
       setImmovable(*Prev);
+      mergeAtBoundary(*Prev, BD);
+    }
   }
 
   if (Address == BD.getEndAddress()) {
@@ -2905,8 +2931,10 @@ void BinaryContext::markAmbiguousRelocations(BinaryData &BD,
 
     // Set next symbol as immovable
     BinaryData *Next = getBinaryDataContainingAddress(BD.getEndAddress());
-    if (Next && Next->getAddress() == BD.getEndAddress())
+    if (Next && Next->getAddress() == BD.getEndAddress()) {
       setImmovable(*Next);
+      mergeAtBoundary(BD, *Next);
+    }
   }
 }
 

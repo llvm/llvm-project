@@ -80,10 +80,10 @@ SkipSymbols("reorder-skip-symbols",
   cl::Hidden,
   cl::cat(BoltCategory));
 
-static cl::opt<bool> ReorderInplace("reorder-data-inplace",
-                                    cl::desc("reorder data sections in place"),
+cl::opt<bool> ReorderInplace("reorder-data-inplace",
+                             cl::desc("reorder data sections in place"),
 
-                                    cl::cat(BoltOptCategory));
+                             cl::cat(BoltOptCategory));
 }
 
 namespace llvm {
@@ -95,8 +95,9 @@ static constexpr uint16_t MinAlignment = 16;
 
 bool isSupported(const BinarySection &BS) { return BS.isData() && !BS.isTLS(); }
 
-bool filterSymbol(const BinaryData *BD) {
-  if (!BD->isAtomic() || BD->isJumpTable() || !BD->isMoveable())
+bool filterSymbol(const BinaryData *BD, bool MovesWithGroup = false) {
+  if (BD->isJumpTable() || BD->isAbsolute() ||
+      (!MovesWithGroup && !BD->isMoveable()))
     return false;
 
   bool IsValid = true;
@@ -126,13 +127,19 @@ bool filterSymbol(const BinaryData *BD) {
 
 using DataOrder = ReorderData::DataOrder;
 
+uint64_t ReorderData::getSize(BinaryData *BD, const DataGroups *Groups) {
+  return Groups ? Groups->find(BD)->second.Size : BD->getSize();
+}
+
 void ReorderData::printOrder(BinaryContext &BC, const BinarySection &Section,
                              DataOrder::const_iterator Begin,
-                             DataOrder::const_iterator End) const {
+                             DataOrder::const_iterator End,
+                             const DataGroups *Groups) const {
   uint64_t TotalSize = 0;
   bool PrintHeader = false;
   while (Begin != End) {
-    const BinaryData *BD = Begin->first;
+    BinaryData *BD = Begin->first;
+    const uint64_t Size = getSize(BD, Groups);
 
     if (!PrintHeader) {
       BC.outs() << "BOLT-INFO: Hot global symbols for " << Section.getName()
@@ -142,9 +149,9 @@ void ReorderData::printOrder(BinaryContext &BC, const BinarySection &Section,
 
     BC.outs() << "BOLT-INFO: " << *BD << ", moveable=" << BD->isMoveable()
               << format(", weight=%.5f\n",
-                        double(Begin->second) / BD->getSize());
+                        Size ? double(Begin->second) / Size : 0.0);
 
-    TotalSize += BD->getSize();
+    TotalSize += Size;
     ++Begin;
   }
   if (TotalSize)
@@ -152,8 +159,16 @@ void ReorderData::printOrder(BinaryContext &BC, const BinarySection &Section,
 }
 
 DataOrder ReorderData::baseOrder(BinaryContext &BC,
-                                 const BinarySection &Section) const {
+                                 const BinarySection &Section,
+                                 const DataGroups *Groups) const {
   DataOrder Order;
+  if (Groups) {
+    for (const auto &[Root, Group] : *Groups)
+      if (Group.Size)
+        Order.emplace_back(Root, Group.Count);
+    return Order;
+  }
+
   for (auto &Entry : BC.getBinaryDataForSection(Section)) {
     BinaryData *BD = Entry.second;
     if (!BD->isAtomic()) // skip sub-symbols
@@ -222,8 +237,8 @@ void ReorderData::assignMemData(BinaryContext &BC) {
 /// valid profiles.
 std::pair<DataOrder, unsigned>
 ReorderData::sortedByFunc(BinaryContext &BC, const BinarySection &Section,
-                          std::map<uint64_t, BinaryFunction> &BFs) const {
-  std::map<BinaryData *, std::set<BinaryFunction *>> BDtoFunc;
+                          std::map<uint64_t, BinaryFunction> &BFs,
+                          const DataGroups *Groups) const {
   std::map<BinaryData *, uint64_t> BDtoFuncCount;
 
   auto dataUses = [&BC](const BinaryFunction &BF, bool OnlyHot) {
@@ -254,16 +269,24 @@ ReorderData::sortedByFunc(BinaryContext &BC, const BinarySection &Section,
   for (auto &Entry : BFs) {
     BinaryFunction &BF = Entry.second;
     if (BF.hasValidProfile()) {
+      SmallPtrSet<BinaryData *, 8> SeenGroups;
       for (BinaryData *BD : dataUses(BF, true)) {
         if (!BC.getFunctionForSymbol(BD->getSymbol())) {
-          BDtoFunc[BD->getAtomicRoot()].insert(&BF);
-          BDtoFuncCount[BD->getAtomicRoot()] += BF.getKnownExecutionCount();
+          BinaryData *Root = BD->getAtomicRoot();
+          if (Groups) {
+            if (&Root->getSection() != &Section)
+              continue;
+            Root = BC.BinaryDataUnions.getRootUnion(Root);
+            if (!SeenGroups.insert(Root).second)
+              continue;
+          }
+          BDtoFuncCount[Root] += BF.getKnownExecutionCount();
         }
       }
     }
   }
 
-  DataOrder Order = baseOrder(BC, Section);
+  DataOrder Order = baseOrder(BC, Section, Groups);
   unsigned SplitPoint = Order.size();
 
   llvm::sort(
@@ -273,8 +296,10 @@ ReorderData::sortedByFunc(BinaryContext &BC, const BinarySection &Section,
         const uint64_t ACount = BDtoFuncCount[A.first];
         const uint64_t BCount = BDtoFuncCount[B.first];
         // Weight by number of loads/data size.
-        const double AWeight = double(A.second) / A.first->getSize();
-        const double BWeight = double(B.second) / B.first->getSize();
+        const uint64_t ASize = getSize(A.first, Groups);
+        const uint64_t BSize = getSize(B.first, Groups);
+        const double AWeight = ASize ? double(A.second) / ASize : 0.0;
+        const double BWeight = BSize ? double(B.second) / BSize : 0.0;
         return (ACount > BCount ||
                 (ACount == BCount &&
                  (AWeight > BWeight ||
@@ -293,21 +318,22 @@ ReorderData::sortedByFunc(BinaryContext &BC, const BinarySection &Section,
 }
 
 std::pair<DataOrder, unsigned>
-ReorderData::sortedByCount(BinaryContext &BC,
-                           const BinarySection &Section) const {
-  DataOrder Order = baseOrder(BC, Section);
+ReorderData::sortedByCount(BinaryContext &BC, const BinarySection &Section,
+                           const DataGroups *Groups) const {
+  DataOrder Order = baseOrder(BC, Section, Groups);
   unsigned SplitPoint = Order.size();
 
-  llvm::sort(Order, [](const DataOrder::value_type &A,
-                       const DataOrder::value_type &B) {
+  llvm::sort(Order, [Groups](const DataOrder::value_type &A,
+                             const DataOrder::value_type &B) {
     // Weight by number of loads/data size.
-    const double AWeight = double(A.second) / A.first->getSize();
-    const double BWeight = double(B.second) / B.first->getSize();
+    const uint64_t ASize = getSize(A.first, Groups);
+    const uint64_t BSize = getSize(B.first, Groups);
+    const double AWeight = ASize ? double(A.second) / ASize : 0.0;
+    const double BWeight = BSize ? double(B.second) / BSize : 0.0;
     return (AWeight > BWeight ||
             (AWeight == BWeight &&
-             (A.first->getSize() < B.first->getSize() ||
-              (A.first->getSize() == B.first->getSize() &&
-               A.first->getAddress() < B.first->getAddress()))));
+             (ASize < BSize || (ASize == BSize && A.first->getAddress() <
+                                                      B.first->getAddress()))));
   });
 
   for (unsigned Idx = 0; Idx < Order.size(); ++Idx) {
@@ -344,7 +370,9 @@ void ReorderData::setSectionOrder(BinaryContext &BC,
     BinaryData *BD = Begin->first;
 
     // We can't move certain symbols.
-    if (!filterSymbol(BD))
+    if (!filterSymbol(BD) ||
+        (opts::ReorderInplace &&
+         BC.overlapsJumpTable(BD->getAddress(), BD->getEndAddress())))
       continue;
 
     ++NumReordered;
@@ -387,11 +415,110 @@ void ReorderData::setSectionOrder(BinaryContext &BC,
     NewOrder.push_back(BD);
   }
 
-  OutputSection.reorderContents(NewOrder, opts::ReorderInplace);
+  OutputSection.reorderContents(NewOrder, /*Inplace=*/false);
 
   BC.outs() << "BOLT-INFO: reorder-data: " << Count << "/" << TotalCount
             << format(" (%.1f%%)", 100.0 * Count / TotalCount) << " events, "
             << Offset << " hot bytes\n";
+}
+
+// Build data groups from unions for in-place reordering.
+ReorderData::DataGroups
+ReorderData::buildGroups(BinaryContext &BC,
+                         const BinarySection &Section) const {
+  // Unite each hole with both neighbors.
+  // TODO: Identify padding in HOLEat ranges so we can reuse it.
+  BinaryData *Prev = nullptr;
+  for (const auto &Entry : BC.getBinaryDataForSection(Section)) {
+    BinaryData *BD = Entry.second;
+    if (!BD->isAtomic() || !BD->getSize())
+      continue;
+
+    if (Prev &&
+        (Prev->nameStartsWith("HOLEat") || BD->nameStartsWith("HOLEat")))
+      BC.BinaryDataUnions.merge(Prev, BD);
+
+    Prev = BD;
+  }
+
+  DataGroups Groups;
+  for (const auto &Entry : BC.getBinaryDataForSection(Section)) {
+    BinaryData *BD = Entry.second;
+
+    BinaryData *Root = BC.BinaryDataUnions.getRootUnion(BD->getAtomicRoot());
+    DataGroup &Group = Groups[Root];
+
+    Group.Members.emplace_back(BD);
+
+    // Otherwise, size will be double-counted for this union.
+    if (!BD->isAtomic())
+      continue;
+
+    Group.Size += BD->getSize();
+
+    auto Count = BinaryDataCounts.find(BD);
+    if (Count != BinaryDataCounts.end())
+      Group.Count += Count->second;
+  }
+  return Groups;
+}
+
+/// Check that all groups fit before moving any of them.
+bool ReorderData::tryReorderInplace(BinarySection &Section,
+                                    const DataOrder &Order,
+                                    const DataGroups &Groups) {
+  if (Section.getSize() > opts::ReorderDataMaxBytes)
+    return false;
+
+  uint64_t Offset = 0;
+  size_t NumObjects = 0;
+  for (const auto &Entry : Order) {
+    BinaryData *Root = Entry.first;
+    const DataGroup &Group = Groups.find(Root)->second;
+    const uint64_t Start = Root->getOffset();
+    Align Alignment(1);
+
+    // An immovable atomic object can move with another atomic object.
+    const bool HasPeers = llvm::any_of(Group.Members, [Root](BinaryData *BD) {
+      return BD != Root && BD->isAtomic();
+    });
+
+    for (BinaryData *BD : Group.Members) {
+      if (!filterSymbol(BD, HasPeers || !BD->isAtomic()) ||
+          (BD->isAtomic() && BD->getSize() &&
+           ++NumObjects > opts::ReorderDataMaxSymbols))
+        return false;
+
+      // Keep the alignment implied by the original offset.
+      Alignment = std::max(
+          {Alignment, commonAlignment(Section.getAlign(), BD->getOffset()),
+           Align(BD->getAlignment())});
+    }
+
+    // Check that all members of the group will keep their original alignment
+    // after reordering.
+    if (alignTo(Offset, Alignment, Start) != Offset)
+      return false;
+
+    Offset += Group.Size;
+  }
+
+  std::vector<BinaryData *> NewOrder;
+  Offset = 0;
+  for (const auto &Entry : Order) {
+    const DataGroup &Group = Groups.find(Entry.first)->second;
+    const uint64_t Start = Entry.first->getOffset();
+
+    for (BinaryData *BD : Group.Members) {
+      BD->setOutputOffset(Offset + (BD->getOffset() - Start));
+      if (BD->isAtomic() && BD->getSize())
+        NewOrder.push_back(BD);
+    }
+    Offset += Group.Size;
+  }
+  if (llvm::any_of(NewOrder, [](BinaryData *BD) { return BD->isMoved(); }))
+    Section.reorderContents(NewOrder, /*Inplace=*/true);
+  return true;
 }
 
 bool ReorderData::markUnmoveableSymbols(BinaryContext &BC,
@@ -414,17 +541,21 @@ bool ReorderData::markUnmoveableSymbols(BinaryContext &BC,
           Itr != Range.begin() ? std::prev(Itr)->second : nullptr;
       bool PrevIsPrivate = Prev && isPrivate(Prev);
       bool NextIsPrivate = Next && isPrivate(Next);
-      if (isPrivate(Itr->second) && (PrevIsPrivate || NextIsPrivate))
+      if (isPrivate(Itr->second) && (PrevIsPrivate || NextIsPrivate)) {
         Itr->second->setIsMoveable(false);
+        FoundUnmoveable = true;
+      }
     } else {
       // check for overlapping symbols.
       if (Next && Itr->second->getEndAddress() != Next->getAddress() &&
           Next->containsAddress(Itr->second->getEndAddress())) {
+        // TODO: Merge overlapping objects once we can copy shared bytes only
+        // once.
         Itr->second->setIsMoveable(false);
         Next->setIsMoveable(false);
+        FoundUnmoveable = true;
       }
     }
-    FoundUnmoveable |= !Itr->second->isMoveable();
   }
   return FoundUnmoveable;
 }
@@ -470,30 +601,91 @@ Error ReorderData::runOnFunctions(BinaryContext &BC) {
     Sections.push_back(&*Section);
   }
 
+  // Dynamic relocations can only be updated for exact object starts.
+  auto FixedSections = BC.SectionsWithPCRelativeDataRefs;
+  if (opts::ReorderInplace) {
+    for (const BinarySection &Source : BC.allocatableSections()) {
+      auto Relocations = Source.dynamicRelocations();
+      if (Relocations.empty())
+        continue;
+      FixedSections.insert(&Source);
+      for (const Relocation &Rel : Relocations) {
+        uint64_t Target = Rel.Addend;
+        if (Rel.Symbol) {
+          if (!Rel.Addend)
+            continue;
+          const BinaryData *Base =
+              BC.getBinaryDataByName(Rel.Symbol->getName());
+          if (!Base)
+            continue;
+          FixedSections.insert(&Base->getSection());
+          Target += Base->getAddress();
+        }
+        if (auto Section = BC.getSectionForAddress(Target))
+          FixedSections.insert(&*Section);
+      }
+    }
+  }
+
+  // An ignored function may use an undiscovered jump table.
+  const bool CanTryInplace =
+      opts::ReorderInplace &&
+      llvm::none_of(BC.getBinaryFunctions(), [](const auto &Entry) {
+        return Entry.second.isIgnored() && !Entry.second.hasCFG();
+      });
+
   for (BinarySection *Section : Sections) {
+    if (opts::ReorderInplace && Section->isVirtual())
+      continue;
+
+    if (opts::ReorderInplace && FixedSections.contains(Section)) {
+      BC.outs() << "BOLT-INFO: keeping " << Section->getName()
+                << " in place due to unsupported data relocations\n";
+      continue;
+    }
+
     const bool FoundUnmoveable = markUnmoveableSymbols(BC, *Section);
+    bool Inplace =
+        CanTryInplace && !FoundUnmoveable &&
+        !BC.SectionsWithUnresolvedDataBoundaries.contains(Section) &&
+        llvm::is_contained(opts::ReorderData, Section->getName()) &&
+        !BC.overlapsJumpTable(Section->getAddress(), Section->getEndAddress());
+    DataGroups Groups;
+    if (Inplace)
+      Groups = buildGroups(BC, *Section);
+    Inplace = !Groups.empty();
 
     DataOrder Order;
     unsigned SplitPointIdx;
 
     if (opts::ReorderAlgorithm == opts::ReorderAlgo::REORDER_COUNT) {
       BC.outs() << "BOLT-INFO: reorder-sections: ordering data by count\n";
-      std::tie(Order, SplitPointIdx) = sortedByCount(BC, *Section);
+      std::tie(Order, SplitPointIdx) =
+          sortedByCount(BC, *Section, Inplace ? &Groups : nullptr);
     } else {
       BC.outs() << "BOLT-INFO: reorder-sections: ordering data by funcs\n";
+      std::tie(Order, SplitPointIdx) = sortedByFunc(
+          BC, *Section, BC.getBinaryFunctions(), Inplace ? &Groups : nullptr);
+    }
+
+    if (Inplace && !tryReorderInplace(*Section, Order, Groups)) {
+      Inplace = false;
       std::tie(Order, SplitPointIdx) =
-          sortedByFunc(BC, *Section, BC.getBinaryFunctions());
+          opts::ReorderAlgorithm == opts::ReorderAlgo::REORDER_COUNT
+              ? sortedByCount(BC, *Section, nullptr)
+              : sortedByFunc(BC, *Section, BC.getBinaryFunctions(), nullptr);
     }
     auto SplitPoint = Order.begin() + SplitPointIdx;
 
     if (opts::PrintReorderedData)
-      printOrder(BC, *Section, Order.begin(), SplitPoint);
+      printOrder(BC, *Section, Order.begin(), SplitPoint,
+                 Inplace ? &Groups : nullptr);
 
-    if (!opts::ReorderInplace || FoundUnmoveable) {
-      if (opts::ReorderInplace && FoundUnmoveable)
-        BC.outs() << "BOLT-INFO: Found unmoveable symbols in "
-                  << Section->getName() << " falling back to splitting "
-                  << "instead of in-place reordering.\n";
+    if (!Inplace) {
+      if (opts::ReorderInplace)
+        BC.outs()
+            << "BOLT-INFO: " << Section->getName()
+            << " falling back to splitting instead of in-place reordering.\n";
 
       // Rename sections.
       BinarySection &Hot =
@@ -513,9 +705,8 @@ Error ReorderData::runOnFunctions(BinaryContext &BC) {
         }
       }
     } else {
-      BC.outs()
-          << "BOLT-WARNING: Inplace section reordering not supported yet.\n";
-      setSectionOrder(BC, *Section, Order.begin(), Order.end());
+      BC.outs() << "BOLT-INFO: reordered " << Section->getName()
+                << " in place\n";
     }
   }
   return Error::success();
