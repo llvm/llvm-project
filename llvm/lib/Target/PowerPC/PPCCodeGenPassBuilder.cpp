@@ -51,6 +51,12 @@ protected:
   void addIRPasses(PassManagerWrapper &PMW) override;
   void addPreISel(PassManagerWrapper &PMW) override;
   Error addInstSelector(PassManagerWrapper &PMW) override;
+
+  Error addIRTranslator(PassManagerWrapper &PMW) override;
+  Error addLegalizeMachineIR(PassManagerWrapper &PMW) override;
+  Error addRegBankSelect(PassManagerWrapper &PMW) override;
+  Error addGlobalInstructionSelect(PassManagerWrapper &PMW) override;
+
   void addILPOpts(PassManagerWrapper &PMW) override;
   void addMachineSSAOptimization(PassManagerWrapper &PMW) override;
   void addPreRegAlloc(PassManagerWrapper &PMW) override;
@@ -60,11 +66,6 @@ protected:
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
   void addAsmPrinter(PassManagerWrapper &PMW) override;
   void addAsmPrinterEnd(PassManagerWrapper &PMW) override;
-  // GlobalISel
-  Error addIRTranslator(PassManagerWrapper &PMW) override;
-  Error addLegalizeMachineIR(PassManagerWrapper &PMW) override;
-  Error addRegBankSelect(PassManagerWrapper &PMW) override;
-  Error addGlobalInstructionSelect(PassManagerWrapper &PMW) override;
 };
 
 void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
@@ -147,6 +148,27 @@ Error PPCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   return Error::success();
 }
 
+Error PPCCodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(IRTranslatorPass(getOptLevel()), PMW);
+  return Error::success();
+}
+
+Error PPCCodeGenPassBuilder::addLegalizeMachineIR(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(LegalizerPass(), PMW);
+  return Error::success();
+}
+
+Error PPCCodeGenPassBuilder::addRegBankSelect(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(RegBankSelectPass(), PMW);
+  return Error::success();
+}
+
+Error PPCCodeGenPassBuilder::addGlobalInstructionSelect(
+    PassManagerWrapper &PMW) {
+  addMachineFunctionPass(InstructionSelectPass(getOptLevel()), PMW);
+  return Error::success();
+}
+
 void PPCCodeGenPassBuilder::addILPOpts(PassManagerWrapper &PMW) {
   addMachineFunctionPass(EarlyIfConverterPass(), PMW);
 
@@ -189,7 +211,10 @@ void PPCCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
 
 void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCVSXFMAMutatePass
+    // TODO(XFabian): Use insertPass to schedule PPCVSXFMAMutatePass after
+    // MachineScheduler (or after TwoAddressInstruction with
+    // -ppc-schedule-vsx-fma-mutation-early), as PPCPassConfig does. It cannot
+    // just be added here.
   }
 
   // FIXME: We probably don't need to run these for -fPIE.
@@ -233,27 +258,6 @@ void PPCCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
 
 void PPCCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
   // TODO(XFabian): Add PPCAsmPrinterEnd
-}
-
-Error PPCCodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
-  addMachineFunctionPass(IRTranslatorPass(getOptLevel()), PMW);
-  return Error::success();
-}
-
-Error PPCCodeGenPassBuilder::addLegalizeMachineIR(PassManagerWrapper &PMW) {
-  addMachineFunctionPass(LegalizerPass(), PMW);
-  return Error::success();
-}
-
-Error PPCCodeGenPassBuilder::addRegBankSelect(PassManagerWrapper &PMW) {
-  addMachineFunctionPass(RegBankSelectPass(), PMW);
-  return Error::success();
-}
-
-Error PPCCodeGenPassBuilder::addGlobalInstructionSelect(
-    PassManagerWrapper &PMW) {
-  addMachineFunctionPass(InstructionSelectPass(getOptLevel()), PMW);
-  return Error::success();
 }
 
 } // namespace
