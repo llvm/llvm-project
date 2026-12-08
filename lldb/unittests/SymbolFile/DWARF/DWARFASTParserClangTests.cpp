@@ -63,7 +63,7 @@ public:
   }
 
   DWARFASTParserClang &GetParser() {
-    auto *parser = GetTypeSystem().GetDWARFParser();
+    auto *parser = DWARFASTParser::GetParser(GetTypeSystem());
 
     assert(llvm::isa_and_nonnull<DWARFASTParserClang>(parser));
 
@@ -1332,7 +1332,7 @@ DWARF:
   ASSERT_TRUE(static_cast<bool>(ts_or_err));
   llvm::consumeError(ts_or_err.takeError());
   auto *parser =
-      llvm::cast<DWARFASTParserClang>((*ts_or_err)->GetDWARFParser());
+      llvm::cast<DWARFASTParserClang>(DWARFASTParser::GetParser(**ts_or_err));
 
   auto context_die = cu_die.GetFirstChild();
   ASSERT_TRUE(context_die.IsValid());

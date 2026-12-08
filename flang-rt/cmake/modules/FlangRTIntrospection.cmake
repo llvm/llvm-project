@@ -1,5 +1,6 @@
 include(CMakePushCheckState)
 include(CheckFortranSourceCompiles)
+include(CheckCXXSourceCompiles)
 
 # Check whether the Fortran compiler supports real(16)/quadmath types
 #
@@ -28,3 +29,50 @@ function (check_fortran_quadmath_support)
   cmake_pop_check_state()
 endfunction ()
 
+
+# Determine sizeof(type) in bytes of a type defined in <stdint.h> of the C
+# library Flang-RT is compiled against, and store it in the cache variable
+# ${var}.
+#
+# Implementation notes:
+#
+#  * CMake's check_type_size is not used because it searches the compiled binary
+#    for the result, which is not possible if it is LLVM bitcode, such as when
+#    compiling with -flto. Compiling a static_assert for each
+#    candidate size works for any target, including when cross-compiling.
+#
+function (check_stdint_type_size type var)
+  if (DEFINED ${var})
+    return ()
+  endif ()
+
+  message(CHECK_START "Check size of ${type}")
+  cmake_push_check_state()
+  set(CMAKE_REQUIRED_QUIET ON)
+  set(CMAKE_TRY_COMPILE_TARGET_TYPE "STATIC_LIBRARY") # Skip link step
+  if (FLANG_RT_LIBC_PROVIDER STREQUAL "llvm" AND FLANG_RT_HAS_NOSTDLIBINC_FLAG)
+    string(APPEND CMAKE_REQUIRED_FLAGS " -nostdlibinc")
+  endif ()
+
+  set(result "")
+  foreach (size IN ITEMS 1 2 4 8 16)
+    check_cxx_source_compiles("
+        #include <stdint.h>
+        static_assert(sizeof(${type}) == ${size}, \"\");
+      "
+      ${var}_IS_${size}
+    )
+    if (${var}_IS_${size})
+      set(result ${size})
+      break ()
+    endif ()
+  endforeach ()
+  cmake_pop_check_state()
+
+  if (NOT result)
+    message(CHECK_FAIL "failed")
+    message(FATAL_ERROR "Could not determine sizeof(${type})")
+  endif ()
+  message(CHECK_PASS "${result}")
+  set(${var} "${result}" CACHE INTERNAL "sizeof(${type})")
+endfunction ()
