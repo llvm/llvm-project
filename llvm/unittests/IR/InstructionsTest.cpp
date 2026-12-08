@@ -991,12 +991,12 @@ TEST(InstructionsTest, GEPIndices) {
 
 TEST(InstructionsTest, GEPCollectOffsetScalesAddUpToZero) {
   LLVMContext C;
-  // %v is scaled by 128 twice. 128 + 128 = 256 wraps to 0 in the 8-bit index
-  // width, so %v has no variable offset.
+  // %v is scaled by 2^31 twice. 2^31 + 2^31 = 2^32 wraps to 0 in the 32-bit
+  // index width, so %v has no variable offset.
   std::unique_ptr<Module> M = parseIR(C, R"(
-    target datalayout = "p:64:64:64:8"
+    target datalayout = "p:64:64:64:32"
     define ptr @f(ptr %p, i32 %v) {
-      %gep = getelementptr [1 x [128 x i8]], ptr %p, i32 %v, i32 %v
+      %gep = getelementptr [1 x [2147483648 x i8]], ptr %p, i32 %v, i32 %v
       ret ptr %gep
     }
   )");
