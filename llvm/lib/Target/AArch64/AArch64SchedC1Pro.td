@@ -537,10 +537,12 @@ def C1ProWrite_5c_1L_1S_2d1rc : SchedWriteRes<[C1ProUnitL, C1ProUnitS]> {
   let Latency = 5;
   let ReleaseAtCycles = [2, 1];
 }
-def C1ProWrite_5c_1M_1L_1I_1d2d2rc : SchedWriteRes<[C1ProUnitM, C1ProUnitL,
+def C1ProWrite_5c_1M_1L : SchedWriteRes<[C1ProUnitM, C1ProUnitL]> {
+  let Latency = 5;
+}
+def C1ProWrite_5c_1M_1L_1I : SchedWriteRes<[C1ProUnitM, C1ProUnitL,
     C1ProUnitI]> {
   let Latency = 5;
-  let ReleaseAtCycles = [1, 2, 2];
 }
 def C1ProWrite_5c_1V : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 5;
@@ -1239,8 +1241,10 @@ def : InstRW<[C1ProWrite_4c_1M], (instregex
     "^PACI((A|B)((1716|SP|Z))?|Z(A|B))$")>;
 
 // Load register, with pointer authentication
-def : InstRW<[C1ProWrite_5c_1M_1L_1I_1d2d2rc], (instregex
-    "^LDRA(A|B)(indexed|writeback)$")>;
+def : InstRW<[C1ProWrite_5c_1M_1L_1I], (instregex
+    "^LDRA(A|B)writeback$")>;
+def : InstRW<[C1ProWrite_5c_1M_1L], (instregex
+    "^LDRA(A|B)indexed$")>;
 
 // Strip pointer authentication code
 def : InstRW<[C1ProWrite_1c_1M], (instrs XPACD, XPACI, XPACLRI)>;
