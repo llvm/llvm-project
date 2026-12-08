@@ -2340,8 +2340,9 @@ static void sortRVVLocals(SmallVectorImpl<int> &Locals, RVVLocalOrder Order,
   };
   // Most aligned first, which needs the least padding.
   llvm::sort(Locals, [&](int A, int B) {
-    if (Key(A) != Key(B))
-      return Key(A) > Key(B);
+    auto KeyA = Key(A), KeyB = Key(B);
+    if (KeyA != KeyB)
+      return KeyA > KeyB;
     return FromTop ? A < B : A > B;
   });
 }
