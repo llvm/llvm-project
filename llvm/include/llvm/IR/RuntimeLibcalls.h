@@ -61,7 +61,8 @@ namespace RTLIB {
 
 // Return an iterator over all Libcall values.
 static inline auto libcalls() {
-  return enum_seq(static_cast<RTLIB::Libcall>(0), RTLIB::UNKNOWN_LIBCALL);
+  return enum_seq(static_cast<RTLIB::Libcall>(1),
+                  static_cast<RTLIB::Libcall>(RTLIB::NumLibcalls));
 }
 
 static inline auto libcall_impls() {
@@ -86,6 +87,9 @@ private:
 
   unsigned WCharSize;
   LongDoubleFormat LongDoubleFmt;
+
+  /// Whether math library calls may write errno.
+  bool MathErrno = true;
 
   std::string ABIName;
 

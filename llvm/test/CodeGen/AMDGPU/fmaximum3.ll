@@ -4827,3 +4827,141 @@ define <2 x double> @v_no_fmaximum3_f64__multi_use(double %a, double %b, double 
   %insert.1 = insertelement <2 x double> %insert.0, double %max1, i32 1
   ret <2 x double> %insert.1
 }
+
+; The nnan flag should be preserved on the max3, so that the following
+; non-nnan maximum/minimum do not need a NaN check.
+define float @v_fmaximum3_f32_nnan__clamp(float %a, float %b, float %c) {
+; GFX12-LABEL: v_fmaximum3_f32_nnan__clamp:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_maximum3_f32 v0, v0, v2, 0
+; GFX12-NEXT:    v_minimum_f32 v0, v0, 1.0
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1170-LABEL: v_fmaximum3_f32_nnan__clamp:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1170-NEXT:    v_maximum3_f32 v0, v0, v2, 0
+; GFX1170-NEXT:    v_minimum_f32 v0, v0, 1.0
+; GFX1170-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-LABEL: v_fmaximum3_f32_nnan__clamp:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    v_max3_f32 v0, v0, v1, v2 clamp
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: v_fmaximum3_f32_nnan__clamp:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX950-NEXT:    v_maximum3_f32 v0, v0, v2, 0
+; GFX950-NEXT:    v_minimum3_f32 v0, v0, 1.0, 1.0
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+  %max0 = call nnan float @llvm.maximum.f32(float %a, float %b)
+  %max1 = call nnan float @llvm.maximum.f32(float %max0, float %c)
+  %lo = call float @llvm.maximum.f32(float %max1, float 0.0)
+  %hi = call float @llvm.minimum.f32(float %lo, float 1.0)
+  ret float %hi
+}
+
+define float @v_fmaximum3_f32_nnan_commute__clamp(float %a, float %b, float %c) {
+; GFX12-LABEL: v_fmaximum3_f32_nnan_commute__clamp:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_maximum3_f32 v0, v2, v0, 0
+; GFX12-NEXT:    v_minimum_f32 v0, v0, 1.0
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1170-LABEL: v_fmaximum3_f32_nnan_commute__clamp:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1170-NEXT:    v_maximum3_f32 v0, v2, v0, 0
+; GFX1170-NEXT:    v_minimum_f32 v0, v0, 1.0
+; GFX1170-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-LABEL: v_fmaximum3_f32_nnan_commute__clamp:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    v_max3_f32 v0, v2, v0, v1 clamp
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: v_fmaximum3_f32_nnan_commute__clamp:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_max_f32_e32 v0, v0, v1
+; GFX950-NEXT:    v_maximum3_f32 v0, v2, v0, 0
+; GFX950-NEXT:    v_minimum3_f32 v0, v0, 1.0, 1.0
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+  %max0 = call nnan float @llvm.maximum.f32(float %a, float %b)
+  %max1 = call nnan float @llvm.maximum.f32(float %c, float %max0)
+  %lo = call float @llvm.maximum.f32(float %max1, float 0.0)
+  %hi = call float @llvm.minimum.f32(float %lo, float 1.0)
+  ret float %hi
+}
+
+; The inner maximum is not nnan, so the max3 that includes it must not be nnan.
+define float @v_fmaximum3_f32_nnan_outer_only__clamp(float %a, float %b, float %c) {
+; GFX12-LABEL: v_fmaximum3_f32_nnan_outer_only__clamp:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_maximum3_f32 v0, v0, v2, 0
+; GFX12-NEXT:    v_minimum_f32 v0, v0, 1.0
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1170-LABEL: v_fmaximum3_f32_nnan_outer_only__clamp:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1170-NEXT:    v_maximum3_f32 v0, v0, v2, 0
+; GFX1170-NEXT:    v_minimum_f32 v0, v0, 1.0
+; GFX1170-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-LABEL: v_fmaximum3_f32_nnan_outer_only__clamp:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    v_max_f32_e32 v3, v0, v1
+; GFX942-NEXT:    v_mov_b32_e32 v4, 0x7fc00000
+; GFX942-NEXT:    v_cmp_o_f32_e32 vcc, v0, v1
+; GFX942-NEXT:    s_nop 1
+; GFX942-NEXT:    v_cndmask_b32_e32 v0, v4, v3, vcc
+; GFX942-NEXT:    v_max3_f32 v0, v0, v2, 0
+; GFX942-NEXT:    v_min_f32_e32 v0, 1.0, v0
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-LABEL: v_fmaximum3_f32_nnan_outer_only__clamp:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    v_maximum3_f32 v0, v0, v1, v1
+; GFX950-NEXT:    v_maximum3_f32 v0, v0, v2, 0
+; GFX950-NEXT:    v_minimum3_f32 v0, v0, 1.0, 1.0
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+  %max0 = call float @llvm.maximum.f32(float %a, float %b)
+  %max1 = call nnan float @llvm.maximum.f32(float %max0, float %c)
+  %lo = call float @llvm.maximum.f32(float %max1, float 0.0)
+  %hi = call float @llvm.minimum.f32(float %lo, float 1.0)
+  ret float %hi
+}

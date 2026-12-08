@@ -60,9 +60,22 @@ infrastructure are described first, followed by tool-specific sections.
   All of the symbols it used to define were moved into `clang-tidy/ClangTidyModule.h`.
   The deprecated header has been removed in this release.
 
+- The hidden `-dataflow-log` option has been replaced by the `CLANG_DATAFLOW_LOG` environment variable.
+  `CLANG_DATAFLOW_LOG=-` writes a textual dataflow log to stderr, and `CLANG_DATAFLOW_LOG=<dir>` writes HTML logs under `<dir>`.
+
 ### Improvements to clangd
 
 #### Inlay hints
+
+- Structured bindings to data members now show which member each binding
+  refers to, e.g. `auto [.name=n, .age=a] = person;`. The hint is omitted when
+  the binding has the same name as the member. It is controlled by the
+  `InlayHints.Designators` configuration option.
+
+- Designator hints in C struct initializers are now shown for every field,
+  e.g. `struct Point p = {.x=1, .y=2};`. Before, some of them could be
+  missing. They are controlled by the `InlayHints.Designators` configuration
+  option.
 
 #### Diagnostics
 
@@ -101,6 +114,10 @@ infrastructure are described first, followed by tool-specific sections.
   it previously always refused to apply. Captured variables are passed by
   value when possible, and otherwise via a pointer parameter, since C has
   no references.
+
+- The `Define outline` tweak no longer copies attributes (`[[...]]`,
+  `__attribute__((...))` and `__declspec(...)`) from the declaration to the
+  generated out-of-line definition.
 
 #### Signature help
 
@@ -223,8 +240,9 @@ infrastructure are described first, followed by tool-specific sections.
   operands narrower than `int` is only signed due to integer promotion.
 
 - Improved {doc}`bugprone-macro-parentheses
-  <clang-tidy/checks/bugprone/macro-parentheses>` by fixing invalid fixes for
-  macro arguments used as names in alias declarations.
+  <clang-tidy/checks/bugprone/macro-parentheses>` by fixing invalid fixes
+  for macro arguments used as names in alias declarations, and correcting
+  diagnostic and fix-it locations for tokens containing escaped newlines.
 
 - Fixed a crash in {doc}`bugprone-misplaced-operator-in-strlen-in-alloc
   <clang-tidy/checks/bugprone/misplaced-operator-in-strlen-in-alloc>` when
@@ -281,6 +299,10 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Fixed a crash in {doc}`llvmlibc-callee-namespace
+  <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
+  declared global allocation or deallocation functions without a source location.
+
 - Improved {doc}`misc-const-correctness
   <clang-tidy/checks/misc/const-correctness>` check:
 
@@ -300,6 +322,11 @@ infrastructure are described first, followed by tool-specific sections.
   - No longer diagnoses variables used as operands of `std::move` in template
     instantiations, where the suggested `const` would break the move for
     instantiations with real move semantics.
+
+- Improved {doc}`misc-explicit-constructor
+  <clang-tidy/checks/misc/explicit-constructor>` check to respect C++20
+  `explicit(false)` and dependent `explicit` specifiers on conversion
+  operators, matching its handling of constructors.
 
 - Improved {doc}`misc-include-cleaner
   <clang-tidy/checks/misc/include-cleaner>` check:
@@ -347,8 +374,14 @@ infrastructure are described first, followed by tool-specific sections.
   forward as an integer.
 
 - Improved {doc}`modernize-use-equals-default
-  <clang-tidy/checks/modernize/use-equals-default>` check to also capture
-  default constructor with explicit default-initialization of parents.
+  <clang-tidy/checks/modernize/use-equals-default>` check:
+
+  - Also capture default constructors with explicit default-initialization of
+    parents.
+
+  - Fixed fix-its for constructors with member-initializer lists to remove the
+    leading `:` and separating `,` tokens instead of relying on post-fix
+    cleanup (e.g. when using `--export-fixes`).
 
 - Fixed a crash in {doc}`modernize-use-noexcept
   <clang-tidy/checks/modernize/use-noexcept>` when analyzing malformed template
@@ -373,6 +406,8 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Kept diagnostics but suppressed unsafe fix-its when no safe
     result-preserving rewrite is available.
+
+  - Fixed incorrect fix-its for raw pointers to containers.
 
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer
