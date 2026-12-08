@@ -2861,7 +2861,7 @@ void SemaObjC::MatchAllMethodDeclarations(
     } else {
       ObjCMethodDecl *ImpMethodDecl =
         IMPDecl->getInstanceMethod(I->getSelector());
-      assert(CDecl->getInstanceMethod(I->getSelector(), true/*AllowHidden*/) &&
+      assert(CDecl->getInstanceMethod(I->getSelector()) &&
              "Expected to find the method through lookup as well");
       // ImpMethodDecl may be null as in a @dynamic property.
       if (ImpMethodDecl) {
@@ -2890,7 +2890,7 @@ void SemaObjC::MatchAllMethodDeclarations(
     } else {
       ObjCMethodDecl *ImpMethodDecl =
         IMPDecl->getClassMethod(I->getSelector());
-      assert(CDecl->getClassMethod(I->getSelector(), true/*AllowHidden*/) &&
+      assert(CDecl->getClassMethod(I->getSelector()) &&
              "Expected to find the method through lookup as well");
       // ImpMethodDecl may be null as in a @dynamic property.
       if (ImpMethodDecl) {
@@ -4409,9 +4409,8 @@ private:
 
   void search(const ObjCContainerDecl *container) {
     // Check for a method in this container which matches this selector.
-    ObjCMethodDecl *meth = container->getMethod(Method->getSelector(),
-                                                Method->isInstanceMethod(),
-                                                /*AllowHidden=*/true);
+    ObjCMethodDecl *meth =
+        container->getMethod(Method->getSelector(), Method->isInstanceMethod());
 
     // If we find one, record it and bail out.
     if (meth) {
