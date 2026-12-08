@@ -274,6 +274,62 @@ TEST(FormatIncremental, ContinueBlockComment) {
  */
 ^
 )cpp");
+
+  // Whitespace after the cursor is removed.
+  expectAfterNewline(R"cpp(
+/**
+ * foo
+^    word
+ */
+)cpp",
+                     R"cpp(
+/**
+ * foo
+ * ^word
+ */
+)cpp");
+
+  // Code before "/**" on the same line.
+  expectAfterNewline(R"cpp(
+int x;  /**
+^
+         */
+)cpp",
+                     R"cpp(
+int x;  /**
+         * ^
+         */
+)cpp");
+
+  // "/*" in a string literal does not start a comment.
+  expectAfterNewline(R"cpp(
+const char* s = "/*";
+^
+)cpp",
+                     R"cpp(
+const char* s = "/*";
+^
+)cpp");
+
+  // Splitting a single-line comment. Not a raw string, to keep the trailing
+  // space visible.
+  expectAfterNewline("/** foo \n^bar */\n", "/** foo \n * ^bar */\n");
+
+  format::FormatStyle TabStyle =
+      format::getGoogleStyle(format::FormatStyle::LK_Cpp);
+  TabStyle.UseTab = format::FormatStyle::UT_Always;
+  TabStyle.TabWidth = 4;
+  TabStyle.IndentWidth = 4;
+  // Do not use raw strings, otherwise '\t' will be interpreted literally.
+  // Subsequent lines copy the leading line's indentation.
+  expectAfterNewline("\t/*\n\t * a\n^\n\t */\n",
+                     "\t/*\n\t * a\n\t * ^\n\t */\n", TabStyle);
+  // After "/**", copy the indentation before it and align the star.
+  expectAfterNewline("\t/**\n^\n\t */\n", "\t/**\n\t * ^\n\t */\n", TabStyle);
+  // With code before "/**", fall back to spaces.
+  expectAfterNewline("\tint x; /**\n^\n            */\n",
+                     "\tint x; /**\n            * ^\n            */\n",
+                     TabStyle);
 }
 
 TEST(FormatIncremental, Indentation) {

@@ -209,7 +209,6 @@ getIncrementalChangesAfterNewline(llvm::StringRef Code, unsigned Cursor,
   // reformat: the leading line is comment text, so clang-format could only
   // re-indent the comment.
   if (std::optional<unsigned> Start = blockCommentStart(Code, Cursor, Style)) {
-    Result.Reformat = false;
     unsigned LeadingOffset = Leading.data() - Code.data();
     StringRef LeadingTrim = Leading.ltrim();
     std::optional<unsigned> StarColumn;
@@ -224,10 +223,21 @@ getIncrementalChangesAfterNewline(llvm::StringRef Code, unsigned Cursor,
       StarColumn = columnWidthWithTabs(Leading.drop_back(LeadingTrim.size()),
                                        Style.TabWidth);
     }
-    if (StarColumn)
-      cantFail(Result.Changes.add(replacement(
-          Code, Indentation, std::string(*StarColumn, ' ') + "* ")));
-    return Result;
+    if (StarColumn) {
+      Result.Reformat = false;
+      // Reuse the leading line's indentation, so tabs are kept, and pad it
+      // with spaces up to the star column.
+      StringRef LeadingIndent = Leading.drop_back(LeadingTrim.size());
+      // If there is code before the "/**", use spaces only.
+      if (*Start >= LeadingOffset && LeadingTrim.data() != Code.data() + *Start)
+        LeadingIndent = "";
+      unsigned Pad =
+          *StarColumn - columnWidthWithTabs(LeadingIndent, Style.TabWidth);
+      cantFail(Result.Changes.add(
+          replacement(Code, Indentation,
+                      LeadingIndent.str() + std::string(Pad, ' ') + "* ")));
+      return Result;
+    }
   }
 
   // If we split a comment, replace indentation with a comment marker.
