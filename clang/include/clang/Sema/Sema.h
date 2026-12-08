@@ -4887,6 +4887,17 @@ public:
   /// we are currently parsing the initializer.
   llvm::SmallPtrSet<const Decl *, 4> ParsingInitForAutoVars;
 
+  /// Whether \p D is a variable whose initializer is being parsed and whose
+  /// formal linkage can still change when its type is deduced: deduction can
+  /// give a decltype(auto) variable or a structured binding declaration a
+  /// const type, and with it internal linkage. Checks that depend on the
+  /// formal linkage of such a variable are deferred to FinalizeDeclaration.
+  bool isFormalLinkagePendingDeduction(const Decl *D) const;
+
+  /// Variables whose -Wreserved-identifier check was deferred to
+  /// FinalizeDeclaration by PushOnScopeChains.
+  llvm::SmallPtrSet<const VarDecl *, 4> DeferredReservedIdentifierChecks;
+
   /// Look for a locally scoped extern "C" declaration by the given name.
   NamedDecl *findLocallyScopedExternCDecl(DeclarationName Name);
 

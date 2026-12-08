@@ -261,6 +261,24 @@ Sema::createLambdaClosureType(SourceRange IntroducerRange, TypeSourceInfo *Info,
   return Class;
 }
 
+/// Whether a const-qualified type would give \p Var internal linkage, following
+/// the rule for non-template variables at namespace scope in
+/// LinkageComputer::getLVForNamespaceScopeDecl.
+static bool constTypeGivesInternalLinkage(const VarDecl *Var) {
+  if (!Var->getDeclContext()->getRedeclContext()->isFileContext() ||
+      Var->isInline() || Var->getPreviousDecl() ||
+      Var->getStorageClass() == SC_Extern ||
+      Var->getStorageClass() == SC_PrivateExtern ||
+      isa<VarTemplateSpecializationDecl>(Var) || Var->getDescribedVarTemplate())
+    return false;
+  if (const auto *LS = dyn_cast<LinkageSpecDecl>(Var->getDeclContext()))
+    if (!LS->hasBraces())
+      return false;
+  if (const Module *M = Var->getOwningModule())
+    return !M->isInterfaceOrPartition() && !M->isImplicitGlobalModule();
+  return true;
+}
+
 std::tuple<MangleNumberingContext *, Decl *>
 Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
   // Compute the context for allocating mangling numbers in the current
@@ -312,7 +330,13 @@ Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
       if (Var->getMostRecentDecl()->isInline())
         return InlineVariable;
 
-      if (IsExternallyVisibleInModulePurview(Var))
+      // If deducing a const type would give the variable internal linkage,
+      // whether it is externally visible is not known until its type is
+      // deduced. Do not use it as the context of the lambda, whose linkage
+      // would otherwise depend on that of the variable.
+      if (!(isFormalLinkagePendingDeduction(Var) &&
+            constTypeGivesInternalLinkage(Var)) &&
+          IsExternallyVisibleInModulePurview(Var))
         return ExternallyVisibleVariableInModulePurview;
 
       if (Var->getDeclContext()->isRecord() && IsInNonspecializedTemplate)

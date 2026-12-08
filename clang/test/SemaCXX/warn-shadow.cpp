@@ -344,3 +344,10 @@ public:
   };
 };
 } // namespace GH62588
+
+namespace GH22203 {
+// Checking whether the local variable shadows 'x' looks it up while the type
+// of 'x' is still undeduced.
+auto x = [] { int x = 0; return x; }; // expected-warning {{declaration shadows a variable in namespace 'GH22203'}}
+                                      // expected-note@-1 {{previous declaration is here}}
+} // namespace GH22203
