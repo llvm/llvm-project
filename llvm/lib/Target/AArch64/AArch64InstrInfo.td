@@ -7592,45 +7592,66 @@ def : Pat<(f64 (bitconvert (i64 (any_llround f64:$Rn)))),
 // For global-isel we can use register classes to determine
 // which FCVT instruction to use.
 let Predicates = [HasFPRCVT] in {
-def : Pat<(i32 (lrint f16:$Rn)),
-          (FCVTZSSHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i32 (lrint f64:$Rn)),
-          (FCVTZSSDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (lrint f16:$Rn)),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i64 (llrint f16:$Rn)),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i64 (lrint f32:$Rn)),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (llrint f32:$Rn)),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(i32 (lrint f16:$Rn)),
+            (FCVTNSSHr f16:$Rn)>;
+  def : Pat<(i32 (lrint f64:$Rn)),
+            (FCVTNSSDr f64:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f32:$Rn)),
+            (FCVTNSDSr f32:$Rn)>;
+  def : Pat<(i64 (llrint f32:$Rn)),
+            (FCVTNSDSr f32:$Rn)>;
 }
 def : Pat<(i32 (lrint f32:$Rn)),
-          (FCVTZSv1i32 (FRINTXSr f32:$Rn))>;
+          (FCVTNSv1i32 f32:$Rn)>;
 def : Pat<(i64 (lrint f64:$Rn)),
-          (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
+          (FCVTNSv1i64 f64:$Rn)>;
 def : Pat<(i64 (llrint f64:$Rn)),
-          (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
+          (FCVTNSv1i64 f64:$Rn)>;
 
 let Predicates = [HasFPRCVT] in {
-def : Pat<(f32 (bitconvert (i32 (any_lrint f16:$Rn)))),
-          (FCVTZSSHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f16:$Rn)))),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f16:$Rn)))),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f32:$Rn)))),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
-def : Pat<(f32 (bitconvert (i32 (any_lrint f64:$Rn)))),
-          (FCVTZSSDr (FRINTXDr f64:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f32:$Rn)))),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(f32 (bitconvert (i32 (lrint f16:$Rn)))),
+            (FCVTNSSHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (lrint f16:$Rn)))),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (llrint f16:$Rn)))),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (lrint f32:$Rn)))),
+            (FCVTNSDSr f32:$Rn)>;
+  def : Pat<(f32 (bitconvert (i32 (lrint f64:$Rn)))),
+            (FCVTNSSDr f64:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (llrint f32:$Rn)))),
+            (FCVTNSDSr f32:$Rn)>;
 }
-def : Pat<(f32 (bitconvert (i32 (any_lrint f32:$Rn)))),
+def : Pat<(f32 (bitconvert (i32 (lrint f32:$Rn)))),
+          (FCVTNSv1i32 f32:$Rn)>;
+def : Pat<(f64 (bitconvert (i64 (lrint f64:$Rn)))),
+          (FCVTNSv1i64 f64:$Rn)>;
+def : Pat<(f64 (bitconvert (i64 (llrint f64:$Rn)))),
+          (FCVTNSv1i64 f64:$Rn)>;
+
+let Predicates = [HasFPRCVT] in {
+  def : Pat<(f32 (bitconvert (i32 (strict_lrint f16:$Rn)))),
+            (FCVTZSSHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_lrint f16:$Rn)))),
+            (FCVTZSDHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (any_llrint f16:$Rn)))),
+            (FCVTZSDHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_lrint f32:$Rn)))),
+            (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(f32 (bitconvert (i32 (strict_lrint f64:$Rn)))),
+            (FCVTZSSDr (FRINTXDr f64:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_llrint f32:$Rn)))),
+            (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+}
+def : Pat<(f32 (bitconvert (i32 (strict_lrint f32:$Rn)))),
           (FCVTZSv1i32 (FRINTXSr f32:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f64:$Rn)))),
+def : Pat<(f64 (bitconvert (i64 (strict_lrint f64:$Rn)))),
           (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f64:$Rn)))),
+def : Pat<(f64 (bitconvert (i64 (strict_llrint f64:$Rn)))),
           (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
 
 
