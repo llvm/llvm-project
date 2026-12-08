@@ -689,31 +689,22 @@ public:
   }
 };
 
-/// Description of an allocation made through a plugin context, as recorded by
-/// the context when it handed the allocation out. It describes the allocation
-/// as the user sees it, not as the backend or a memory pool served it.
+/// Description of an allocation recorded inside of an AllocationRegistryTy
+/// (see AllocationRegistryTy for more details).
 struct PluginAllocInfoTy {
   /// The device the allocation was requested on.
   GenericDeviceTy *Device;
-  /// The kind of the allocation, as requested when it was made.
+  /// The kind of the allocation.
   ol_alloc_type_t Kind;
-  /// The address the allocation was returned at. This holds for pooled and
-  /// padded allocations too, which may lie inside a larger native allocation
-  /// (e.g. a pool slab, or a chunk padded for alignment) whose base is what a
-  /// native pointer query would report instead.
+  /// The address the allocation was returned at. [Base, Base + Size) is the
+  /// range handed to the user.
   void *Base;
-  /// The size the allocation was requested with. [Base, Base + Size) is the
-  /// range handed to the user; it excludes any padding and the rest of any
-  /// larger native allocation it lies in, which a native pointer query would
-  /// include.
+  /// The size the allocation was requested with.
   size_t Size;
 };
 
 /// Registry of the live allocations of a plugin context, keyed by base
-/// address. Only allocations made through the context are found, so queries
-/// and frees are isolated from other contexts, and an allocation is described
-/// by what was requested, regardless of how a backend or a memory pool served
-/// it.
+/// address.
 class AllocationRegistryTy {
 public:
   /// Add the allocation of \p Size bytes of \p Kind memory at \p Ptr,
@@ -723,9 +714,9 @@ public:
            GenericDeviceTy *Device);
 
   /// Remove the allocation at \p Ptr and return it. Fails with NOT_FOUND when
-  /// \p Ptr is not the base of a live allocation. Must be called before the
-  /// deallocation is served, as serving it may hand \p Ptr back out to another
-  /// thread.
+  /// \p Ptr is not the base of a live allocation. Must be called prior to the
+  /// actual deallocation, before an allocation on another thread has a chance
+  /// to reuse \p Ptr.
   llvm::Expected<PluginAllocInfoTy> remove(void *Ptr);
 
   /// Look up the live allocation containing \p Ptr, which may point anywhere
@@ -736,7 +727,6 @@ private:
   struct EntryTy {
     size_t Size;
     ol_alloc_type_t Kind;
-    /// The device the allocation was requested on.
     GenericDeviceTy *Device;
   };
 
