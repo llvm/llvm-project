@@ -78,9 +78,33 @@ that it can be linked later.
 ## Matching
 
 The linker wrapper will link extracted device code that is compatible with each
-other. Generally, this requires that the target triple and architecture match.
+other. Generally, this requires that the target triple, the architecture and
+the optional `code` list match.
 An exception is made when the architecture is listed as `generic`, which will
-cause it be linked with any other device code with the same target triple.
+cause it to be linked with any other device code with the same target triple.
+The exception only goes one way: device code with a `code` list is not linked
+into `generic` device code.
+
+The `code` list is only needed when the architecture is a virtual one that
+several devices share, and it names the real devices to compile the device code
+for ahead of time.
+Currently, only SYCL device code for Intel GPUs has a `code` list: the
+architecture is an IGCA target, e.g. `igca_30r`, and `code` lists its Intel
+GPUs, e.g. `xe-mtl-u`.
+
+## Virtual Architecture Images
+
+The `embed-virtual-arch` string entry in an image's offload binary metadata
+records whether to embed the virtual architecture code (e.g. SPIR-V) alongside
+the code compiled ahead of time: `1` to embed it, `0` to drop it. A missing
+entry means the default for the image's offload kind. The driver writes the
+entry only when it differs from that default.
+
+Within a link group, generic images (`arch=generic`, e.g. from objects compiled
+without `--offload-arch`) are ignored. Currently only SYCL acts on this entry:
+if all other images ask to drop the virtual architecture code, the linker
+wrapper passes `--no-embed-virtual-arch` to `clang-sycl-linker`. If only some of
+them do, it warns and does not pass the flag.
 
 ## Debugging
 

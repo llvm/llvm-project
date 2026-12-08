@@ -268,12 +268,36 @@ bool SparcFrameLowering::isLeafProc(MachineFunction &MF) const
   MachineFrameInfo    &MFI = MF.getFrameInfo();
   SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
 
-  return !(MFI.hasCalls()               // has calls
-           || MRI.isPhysRegUsed(SP::L0) // Too many registers needed
-           || MRI.isPhysRegUsed(SP::O6) // %sp is used
-           || hasFP(MF)                 // need %fp
-           || MF.hasInlineAsm()         // has inline assembly
-           || SMFI->isLargeProc());     // is a large procedure
+  if (MFI.hasCalls()               // has calls
+      || MRI.isPhysRegUsed(SP::O6) // %sp is used
+      || hasFP(MF)                 // need %fp
+      || MF.hasInlineAsm()         // has inline assembly
+      || SMFI->isLargeProc())      // is a large procedure
+    return false;
+
+  // A leaf procedure runs in its caller's register window, so it cannot use
+  // any of the %l registers. Check all of them, not just %l0: when %l0 is
+  // reserved (-ffixed-l0), %l1-%l7 are still allocated.
+  for (unsigned N = 0; N != 8; ++N)
+    if (MRI.isPhysRegUsed(SP::L0 + N))
+      return false;
+
+  // %o registers are normally only allocated once all the %i, %g and %l
+  // registers are used, but they can be used earlier when all of the %l
+  // registers are reserved, or by IntRegsV8Plus, which is restricted to %g/%o
+  // registers. Remapping %i to %o would then merge two different registers.
+  // A tail call's register mask clobbers the %o registers, but that is not a
+  // value that could clash with an %i register.
+  bool AllLReserved = true;
+  for (unsigned N = 0; N != 8; ++N)
+    AllLReserved &= MRI.isReserved(SP::L0 + N);
+  if (AllLReserved || SMFI->usesV8PlusRegs())
+    for (unsigned N = 0; N != 8; ++N)
+      if (MRI.isPhysRegUsed(SP::I0 + N) &&
+          MRI.isPhysRegUsed(SP::O0 + N, /*SkipRegMaskTest=*/true))
+        return false;
+
+  return true;
 }
 
 void SparcFrameLowering::remapRegsForLeafProc(MachineFunction &MF) const {
