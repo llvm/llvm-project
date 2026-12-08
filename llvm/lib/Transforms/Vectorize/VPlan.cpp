@@ -671,9 +671,9 @@ VPBlockUtils::cloneFrom(VPBlockBase *Entry) {
 #if !defined(NDEBUG)
   // Verify that the order of predecessors and successors matches in the cloned
   // version.
-  for (const auto &[OldBB, NewBB] :
-       zip(vp_depth_first_shallow(Entry),
-           vp_depth_first_shallow(Old2NewVPBlocks[Entry]))) {
+  auto OldIter = vp_depth_first_shallow(Entry);
+  auto NewIter = vp_depth_first_shallow(Old2NewVPBlocks[Entry]);
+  for (const auto &[OldBB, NewBB] : zip(OldIter, NewIter)) {
     for (const auto &[OldPred, NewPred] :
          zip(OldBB->getPredecessors(), NewBB->getPredecessors()))
       assert(NewPred == Old2NewVPBlocks[OldPred] && "Different predecessors");
