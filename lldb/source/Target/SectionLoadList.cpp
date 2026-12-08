@@ -127,9 +127,14 @@ bool SectionLoadList::SetSectionLoadAddress(const lldb::SectionSP &section,
     m_addr_to_sect.insert({load_addr, section});
   }
 
-  // Remove the old address->section entry if there was one.
-  if (old_load_addr != LLDB_INVALID_ADDRESS && old_load_addr != load_addr)
-    m_addr_to_sect.erase(old_load_addr);
+  // Remove the old address->section entry if there was one, unless another
+  // section has taken that address since.
+  if (old_load_addr != LLDB_INVALID_ADDRESS && old_load_addr != load_addr) {
+    addr_to_sect_collection::iterator old_pos =
+        m_addr_to_sect.find(old_load_addr);
+    if (old_pos != m_addr_to_sect.end() && old_pos->second == section)
+      m_addr_to_sect.erase(old_pos);
+  }
 
   return true;
 }
@@ -162,9 +167,11 @@ size_t SectionLoadList::SetSectionUnloaded(const lldb::SectionSP &section_sp) {
       addr_t load_addr = sta_pos->second;
       m_sect_to_addr.erase(sta_pos);
 
+      // Remove the address->section entry, unless another section has taken
+      // that address since.
       addr_to_sect_collection::iterator ats_pos =
           m_addr_to_sect.find(load_addr);
-      if (ats_pos != m_addr_to_sect.end())
+      if (ats_pos != m_addr_to_sect.end() && ats_pos->second == section_sp)
         m_addr_to_sect.erase(ats_pos);
     }
   }
@@ -197,8 +204,9 @@ bool SectionLoadList::SetSectionUnloaded(const lldb::SectionSP &section_sp,
     m_sect_to_addr.erase(sta_pos);
   }
 
+  // Leave the entry at this address alone if it maps to another section.
   addr_to_sect_collection::iterator ats_pos = m_addr_to_sect.find(load_addr);
-  if (ats_pos != m_addr_to_sect.end()) {
+  if (ats_pos != m_addr_to_sect.end() && ats_pos->second == section_sp) {
     erased = true;
     m_addr_to_sect.erase(ats_pos);
   }

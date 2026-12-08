@@ -110,11 +110,6 @@ void transform::ApplyVectorReductionToContractPatternsOp::populatePatterns(
   vector::populateVectorReductionToContractPatterns(patterns);
 }
 
-void transform::ApplyLowerCreateMaskPatternsOp::populatePatterns(
-    RewritePatternSet &patterns) {
-  vector::populateVectorMaskOpLoweringPatterns(patterns);
-}
-
 void transform::ApplyRankReducingSubviewPatternsOp::populatePatterns(
     RewritePatternSet &patterns) {
   vector::populateVectorTransferDropUnitDimsPatterns(patterns);
@@ -152,9 +147,9 @@ void transform::ApplyLowerContractionPatternsOp::populatePatterns(
                                          /*disableOuterProductLowering=*/true);
 }
 
-void transform::ApplyLowerMasksPatternsOp::populatePatterns(
+void transform::ApplyLowerCreateMaskPatternsOp::populatePatterns(
     RewritePatternSet &patterns) {
-  populateVectorMaskOpLoweringPatterns(patterns);
+  populateVectorCreateMaskAndConstantMaskOpLoweringPatterns(patterns);
 }
 
 void transform::ApplyLowerMaskedTransfersPatternsOp::populatePatterns(
