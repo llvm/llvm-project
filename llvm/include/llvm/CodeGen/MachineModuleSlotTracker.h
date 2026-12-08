@@ -10,8 +10,9 @@
 #define LLVM_CODEGEN_MACHINEMODULESLOTTRACKER_H
 
 #include "llvm/ADT/STLFunctionalExtras.h"
-#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/ModuleSlotTracker.h"
 #include "llvm/Support/Compiler.h"
 
@@ -26,7 +27,7 @@ using MFGetterFnT = function_ref<MachineFunction *(const Function &)>;
 class LLVM_ABI MachineModuleSlotTracker : public ModuleSlotTracker {
   const MachineFunction *TheMF;
   MachineMDNodeListType MachineMDNodes;
-  SmallPtrSet<const DILocation *, 4> InlineDebugLocations;
+  SmallSet<DebugLoc, 4> InlineDebugLocations;
 
   void collectMachineFunctionMetadata(
       SmallVectorImpl<const MDNode *> &Metadata, const MachineFunction &MF,
