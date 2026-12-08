@@ -80,6 +80,18 @@ TEST_P(CanonicalRedeclChain, ShouldBeSameForAllDeclInTheChain) {
   EXPECT_THAT(RedeclsD1, ::testing::ContainerEq(RedeclsD2));
 }
 
+TEST_P(ImportDecl, ImportFunctionTemplateWithAsmGoto) {
+  MatchVerifier<Decl> Verifier;
+  testImport(R"(
+    template <typename T> void declToImport(T) {
+      asm goto("" : : : : L);
+    L:
+      ;
+    }
+  )",
+             Lang_CXX17, "", Lang_CXX17, Verifier, functionTemplateDecl());
+}
+
 namespace {
 struct RedirectingImporter : public ASTImporter {
   using ASTImporter::ASTImporter;
