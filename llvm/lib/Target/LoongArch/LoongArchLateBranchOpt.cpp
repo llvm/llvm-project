@@ -92,7 +92,7 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
   TII->removeBranch(MBB);
 
   // Only need to insert a branch if we're not falling through.
-  if (Folded) {
+  if (Folded && !MBB.isLayoutSuccessor(Folded)) {
     DebugLoc DL = MBB.findBranchDebugLoc();
     TII->insertBranch(MBB, Folded, nullptr, {}, DL);
   }
