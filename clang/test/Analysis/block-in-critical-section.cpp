@@ -354,5 +354,5 @@ void testBlockInCriticalSectionUniqueLockWithDeferLockVariable() {
 void testBlockInCriticalSectionDistinguishWeakPtrLock() {
   std::weak_ptr ptr;
   ptr.lock();
-  fgets(str, stream); // no-warning
+  fgets(str, stream); // no-warning: weak_ptr::lock does no locking
 }
