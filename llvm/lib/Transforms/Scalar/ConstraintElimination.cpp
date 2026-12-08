@@ -17,6 +17,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ConstraintSystem.h"
@@ -554,10 +555,63 @@ static bool canUseSExt(ConstantInt *CI) {
   return Val.sgt(MinSignedConstraintValue) && Val.slt(MaxConstraintValue);
 }
 
+/// Returns the variables that a chain of rows of \p CS links to the variable
+/// \p Id, including \p Id.
+static SmallBitVector getLinkedVariables(const ConstraintSystem &CS,
+                                         unsigned NumVars, unsigned Id) {
+  SmallBitVector Linked(NumVars + 1);
+  Linked.set(Id);
+  for (bool Changed = true; Changed;) {
+    Changed = false;
+    for (ArrayRef<Entry> Row : CS.getConstraints()) {
+      if (none_of(Row,
+                  [&](const Entry &E) { return E.Id && Linked.test(E.Id); }))
+        continue;
+      for (const Entry &E : Row) {
+        if (E.Id && !Linked.test(E.Id)) {
+          Linked.set(E.Id);
+          Changed = true;
+        }
+      }
+    }
+  }
+  return Linked;
+}
+
+/// Given the variable \p OpIdx of an integer of \p OpSize bits, returns true if
+/// \p CS implies `OpCoefficient * (Op - W) <= RequiredOffset` for an integer
+/// variable W no wider than \p OpSize bits.
+static bool hasImpliedWitness(const ConstraintSystem &CS,
+                              const DenseMap<Value *, unsigned> &Value2Index,
+                              unsigned OpIdx, unsigned OpSize,
+                              int64_t OpCoefficient, int64_t RequiredOffset) {
+  // Keep the candidate set small: only variables a chain of rows connects to
+  // Op. The subsystem can still imply the query for one of the others (rows
+  // on either side of the query meet there), so this is a heuristic that can
+  // miss a witness, not an invariant.
+  SmallBitVector Linked = getLinkedVariables(CS, Value2Index.size(), OpIdx);
+  for (const auto &[WitnessVal, WitnessIdx] : Value2Index) {
+    Type *WitnessTy = WitnessVal->getType();
+    if (WitnessIdx == OpIdx || !Linked.test(WitnessIdx) ||
+        !WitnessTy->isIntegerTy() || WitnessTy->getIntegerBitWidth() > OpSize)
+      continue;
+    ConstraintSystem::RowTy Query = {Entry(RequiredOffset, 0),
+                                     Entry(OpCoefficient, OpIdx),
+                                     Entry(-OpCoefficient, WitnessIdx)};
+    // The entries of a row are ordered by variable.
+    if (WitnessIdx < OpIdx)
+      std::swap(Query[1], Query[2]);
+    if (CS.isConditionImpliedInSubSystem(Query))
+      return true;
+  }
+  return false;
+}
+
 /// Returns true if `Op <= MaxVal - Slack` holds in the system for \p Signed, by
-/// scanning it for a row of the form `Op - W <= -Slack`, where W is an integer
-/// variable no wider than \p Op. If \p Upper is false, returns true if
-/// `Op >= MinVal + Slack` holds, using rows of the form `W - Op <= -Slack`.
+/// finding that the system implies a row of the form `Op - W <= -Slack`, where
+/// W is an integer variable no wider than \p Op. If \p Upper is false, returns
+/// true if `Op >= MinVal + Slack` holds, using rows of the form
+/// `W - Op <= -Slack`.
 static bool hasLimitWitness(const ConstraintInfo &Info, Value *Op,
                             const APInt &Slack, bool Signed, bool Upper) {
   if (!Slack.isIntN(63))
@@ -571,8 +625,9 @@ static bool hasLimitWitness(const ConstraintInfo &Info, Value *Op,
 
   int64_t OpCoefficient = Upper ? 1 : -1;
   unsigned OpSize = Op->getType()->getScalarSizeInBits();
+  const ConstraintSystem &CS = Info.getCS(Signed);
 
-  for (ArrayRef<Entry> Row : Info.getCS(Signed).getConstraints()) {
+  for (ArrayRef<Entry> Row : CS.getConstraints()) {
     // Match `OpCoefficient * (Op - W) <= C` with C <= -Slack.
     if (Row.size() != 3 || Row[0].Id != 0 ||
         Row[0].Coefficient > RequiredOffset)
@@ -591,7 +646,10 @@ static bool hasLimitWitness(const ConstraintInfo &Info, Value *Op,
     if (WitnessTy->isIntegerTy() && WitnessTy->getIntegerBitWidth() <= OpSize)
       return true;
   }
-  return false;
+
+  // No single row has that shape.
+  return hasImpliedWitness(CS, Value2Index, OpIdx, OpSize, OpCoefficient,
+                           RequiredOffset);
 }
 
 /// Returns true if \p Info implies that \p Op is in \p R, interpreting \p R as

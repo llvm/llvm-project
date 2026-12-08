@@ -13,12 +13,10 @@ define i64 @sadd_after_ssub_remaining_length(i64 noundef %n, i64 noundef %i) {
 ; CHECK-NEXT:    [[ENOUGH:%.*]] = icmp sgt i64 [[REM]], 15
 ; CHECK-NEXT:    br i1 [[ENOUGH]], label %[[STEP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[STEP]]:
-; CHECK-NEXT:    [[ADD_OV:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[I]], i64 16)
-; CHECK-NEXT:    [[OV2:%.*]] = extractvalue { i64, i1 } [[ADD_OV]], 1
-; CHECK-NEXT:    br i1 [[OV2]], label %[[TRAP]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i64 [[I]], 16
+; CHECK-NEXT:    br i1 false, label %[[TRAP]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[RES:%.*]] = extractvalue { i64, i1 } [[ADD_OV]], 0
-; CHECK-NEXT:    ret i64 [[RES]]
+; CHECK-NEXT:    ret i64 [[TMP0]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 [[I]]
 ; CHECK:       [[TRAP]]:
@@ -59,12 +57,10 @@ define i64 @sadd_transitive_chain(i64 noundef %a, i64 noundef %b, i64 noundef %c
 ; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[C1]], [[C2]]
 ; CHECK-NEXT:    br i1 [[BOTH]], label %[[STEP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[STEP]]:
-; CHECK-NEXT:    [[ADD_OV:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[A]], i64 2)
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[ADD_OV]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i64 [[A]], 2
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[RES:%.*]] = extractvalue { i64, i1 } [[ADD_OV]], 0
-; CHECK-NEXT:    ret i64 [[RES]]
+; CHECK-NEXT:    ret i64 [[TMP0]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 [[A]]
 ; CHECK:       [[TRAP]]:
@@ -101,12 +97,10 @@ define i64 @ssub_transitive_chain(i64 noundef %a, i64 noundef %b, i64 noundef %c
 ; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[C1]], [[C2]]
 ; CHECK-NEXT:    br i1 [[BOTH]], label %[[STEP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[STEP]]:
-; CHECK-NEXT:    [[SUB_OV:%.*]] = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 [[A]], i64 2)
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[SUB_OV]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i64 [[A]], 2
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[RES:%.*]] = extractvalue { i64, i1 } [[SUB_OV]], 0
-; CHECK-NEXT:    ret i64 [[RES]]
+; CHECK-NEXT:    ret i64 [[TMP0]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 [[A]]
 ; CHECK:       [[TRAP]]:
@@ -143,12 +137,10 @@ define i64 @uadd_transitive_chain(i64 noundef %a, i64 noundef %b, i64 noundef %c
 ; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[C1]], [[C2]]
 ; CHECK-NEXT:    br i1 [[BOTH]], label %[[STEP:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[STEP]]:
-; CHECK-NEXT:    [[ADD_OV:%.*]] = call { i64, i1 } @llvm.uadd.with.overflow.i64(i64 [[A]], i64 2)
-; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[ADD_OV]], 1
-; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[OK:.*]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add nuw i64 [[A]], 2
+; CHECK-NEXT:    br i1 false, label %[[TRAP:.*]], label %[[OK:.*]]
 ; CHECK:       [[OK]]:
-; CHECK-NEXT:    [[RES:%.*]] = extractvalue { i64, i1 } [[ADD_OV]], 0
-; CHECK-NEXT:    ret i64 [[RES]]
+; CHECK-NEXT:    ret i64 [[TMP0]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i64 [[A]]
 ; CHECK:       [[TRAP]]:
