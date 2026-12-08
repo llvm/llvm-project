@@ -3,19 +3,10 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -mattr=+avx512f,+avx512bw,+avx512vl | FileCheck %s --check-prefixes=AVX,AVX512
 
 define <2 x i64> @zext_load_v8i32_v2i64_ofs6(ptr %val) nounwind {
-; AVX2-LABEL: zext_load_v8i32_v2i64_ofs6:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovzxdq 16(%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
-; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; AVX2-NEXT:    vzeroupper
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: zext_load_v8i32_v2i64_ofs6:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpmovzxdq (%rdi), %zmm0 # zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
-; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
-; AVX512-NEXT:    vzeroupper
-; AVX512-NEXT:    retq
+; AVX-LABEL: zext_load_v8i32_v2i64_ofs6:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpmovzxdq 24(%rdi), %xmm0 # xmm0 = mem[0],zero,mem[1],zero
+; AVX-NEXT:    retq
   %ld = load <8 x i32>, ptr %val, align 4
   %ext = zext <8 x i32> %ld to <8 x i64>
   %sub = shufflevector <8 x i64> %ext, <8 x i64> poison, <2 x i32> <i32 6, i32 7>
@@ -113,8 +104,8 @@ define <16 x i16> @zext_load_v16i8_nontemporal_masked(ptr %p, <16 x i1> %m, <16 
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vpsllw $7, %xmm0, %xmm0
 ; AVX512-NEXT:    vpmovb2m %xmm0, %k1
-; AVX512-NEXT:    vpmovzxbw (%rdi), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero,mem[8],zero,mem[9],zero,mem[10],zero,mem[11],zero,mem[12],zero,mem[13],zero,mem[14],zero,mem[15],zero
-; AVX512-NEXT:    vpblendmw %ymm0, %ymm1, %ymm0 {%k1}
+; AVX512-NEXT:    vpmovzxbw (%rdi), %ymm1 {%k1} # ymm1 {%k1} = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero,mem[8],zero,mem[9],zero,mem[10],zero,mem[11],zero,mem[12],zero,mem[13],zero,mem[14],zero,mem[15],zero
+; AVX512-NEXT:    vmovdqa %ymm1, %ymm0
 ; AVX512-NEXT:    retq
   %v = load <16 x i8>, ptr %p, align 16, !nontemporal !0
   %e = zext <16 x i8> %v to <16 x i16>
@@ -125,10 +116,8 @@ define <16 x i16> @zext_load_v16i8_nontemporal_masked(ptr %p, <16 x i1> %m, <16 
 define <2 x i64> @zext_load_v4i8_v2i64_nontemporal(ptr %val, <2 x i64> %y) nounwind {
 ; AVX-LABEL: zext_load_v4i8_v2i64_nontemporal:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vpmovzxbq (%rdi), %ymm1 # ymm1 = mem[0],zero,zero,zero,zero,zero,zero,zero,mem[1],zero,zero,zero,zero,zero,zero,zero,mem[2],zero,zero,zero,zero,zero,zero,zero,mem[3],zero,zero,zero,zero,zero,zero,zero
-; AVX-NEXT:    vextracti128 $1, %ymm1, %xmm1
+; AVX-NEXT:    vpmovzxbq 2(%rdi), %xmm1 # xmm1 = mem[0],zero,zero,zero,zero,zero,zero,zero,mem[1],zero,zero,zero,zero,zero,zero,zero
 ; AVX-NEXT:    vpaddq %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vzeroupper
 ; AVX-NEXT:    retq
   %ld = load <4 x i8>, ptr %val, align 4, !nontemporal !0
   %ext = zext <4 x i8> %ld to <4 x i64>
