@@ -1563,21 +1563,26 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   }
   case TargetOpcode::G_FSQRT:
   case TargetOpcode::G_STRICT_FSQRT: {
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     KnownFPClass KnownSrc;
     FPClassTest InterestedSrcs = InterestedClasses;
     if (InterestedClasses & fcQNan)
       InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask | fcSNan;
     // Subnormals may flush to zero, and the NSZ flag may demand the other zero.
-    if (InterestedClasses & fcZero)
-      InterestedSrcs |= fcZero | fcSubnormal;
+    if (InterestedClasses & fcZero) {
+      if (Mode.inputsMayBeZero())
+        InterestedSrcs |= fcSubnormal;
+      if (HasNSZ)
+        InterestedSrcs |= fcZero;
+    }
 
     Register Val = MI.getOperand(1).getReg();
     computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
 
-    DenormalMode Mode =
-        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-
-    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
     Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
     break;
   }
