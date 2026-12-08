@@ -2496,9 +2496,8 @@ bool AArch64InstructionSelector::earlySelect(MachineInstr &I) {
     if (std::optional<uint16_t> BADisc =
             STI.getPtrAuthBlockAddressDiscriminatorIfEnabled(Fn)) {
       auto MI = MIB.buildInstr(AArch64::BRA, {}, {I.getOperand(0).getReg()});
-      const Module &M = *MF.getFunction().getParent();
-      AArch64PACKey::ID Key = TM.getGlobalCodeKey(M);
-      MI.addImm(Key);
+      auto *FuncInfo = MF.getInfo<AArch64FunctionInfo>();
+      MI.addImm(FuncInfo->getGlobalCodeKey());
       MI.addImm(*BADisc);
       MI.addReg(/*AddrDisc=*/AArch64::XZR);
       I.eraseFromParent();
@@ -3478,11 +3477,10 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     Function *BAFn = I.getOperand(1).getBlockAddress()->getFunction();
     if (std::optional<uint16_t> BADisc =
             STI.getPtrAuthBlockAddressDiscriminatorIfEnabled(*BAFn)) {
-      const Module &M = *MF.getFunction().getParent();
-      AArch64PACKey::ID Key = TM.getGlobalCodeKey(M);
+      auto *FuncInfo = MF.getInfo<AArch64FunctionInfo>();
       MIB.buildInstr(AArch64::MOVaddrPAC)
           .addBlockAddress(I.getOperand(1).getBlockAddress())
-          .addImm(Key)
+          .addImm(FuncInfo->getGlobalCodeKey())
           .addReg(/*AddrDisc=*/AArch64::XZR)
           .addImm(*BADisc)
           .constrainAllUses(TII, TRI, RBI);

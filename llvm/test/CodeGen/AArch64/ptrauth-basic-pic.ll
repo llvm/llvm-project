@@ -1,68 +1,68 @@
-; RUN: rm -rf %t && split-file %s %t && cd %t
-; RUN: cat common.ll authflag.ll > auth.ll
-; RUN: cat common.ll authflag-bb.ll > auth-bb.ll
-; RUN: cat common.ll authflag-custom.ll > auth-custom.ll
-; RUN: cat common.ll authflag-custom-ver.ll > auth-custom-ver.ll
+; RUN: rm -rf %t && split-file %s %t
+; RUN: cat %t/common.ll %t/authflag.ll > %t/auth.ll
+; RUN: cat %t/common.ll %t/authflag-bb.ll > %t/auth-bb.ll
+; RUN: cat %t/common.ll %t/authflag-custom.ll > %t/auth-custom.ll
+; RUN: cat %t/common.ll %t/authflag-custom-ver.ll > %t/auth-custom-ver.ll
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
-
-; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
-; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
-
-; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
-; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
-
-; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
-; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
-; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac %t/auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              %t/auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
 
 ;; Note: for FastISel, we fall back to SelectionDAG
 
@@ -180,7 +180,7 @@ define ptr @resign_globalvar_offset() {
 ; TRAP-NEXT:   .Lauth_success_4:
 ; CHECK-NEXT:    add   x16, x16, #16
 ; CHECK-NEXT:    mov   x17, #44
-; CHECK-NEXT:   pacda x16, x17
+; CHECK-NEXT:    pacda x16, x17
 ; CHECK-NEXT:    mov   x0,  x16
 ; CHECK-NEXT:    ret
 

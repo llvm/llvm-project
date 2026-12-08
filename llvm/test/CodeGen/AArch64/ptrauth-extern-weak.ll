@@ -1,45 +1,45 @@
-; RUN: rm -rf %t && split-file %s %t && cd %t
-; RUN: cat common.ll authflag.ll > auth.ll
-; RUN: cat common.ll authflag-bb.ll > auth-bb.ll
+; RUN: rm -rf %t && split-file %s %t
+; RUN: cat %t/common.ll %t/authflag.ll > %t/auth.ll
+; RUN: cat %t/common.ll %t/authflag-bb.ll > %t/auth-bb.ll
 
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=0         -relocation-model=pic \
-; RUN:   -mattr=+pauth -mattr=+fpac -o - auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -mattr=+pauth -mattr=+fpac -o - %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=0         -relocation-model=pic \
-; RUN:   -mattr=+pauth              -o - auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -mattr=+pauth              -o - %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=1         -relocation-model=pic \
-; RUN:   -mattr=+pauth -mattr=+fpac -o - auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -mattr=+pauth -mattr=+fpac -o - %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=1         -relocation-model=pic \
-; RUN:   -mattr=+pauth              -o - auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -mattr=+pauth              -o - %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=1 -global-isel-abort=1 -relocation-model=pic \
-; RUN:   -mattr=+pauth -mattr=+fpac -o - auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -mattr=+pauth -mattr=+fpac -o - %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=1 -global-isel-abort=1 -relocation-model=pic \
-; RUN:   -mattr=+pauth              -o - auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -mattr=+pauth              -o - %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
-; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth -mattr=+fpac -o - auth.ll | \
+; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth -mattr=+fpac -o - %t/auth.ll | \
 ; RUN:   FileCheck --check-prefixes=CHECK-TINY,NOTRAP-TINY,NOTRAP-TINYA %s
-; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth              -o - auth.ll | \
+; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth              -o - %t/auth.ll | \
 ; RUN:   FileCheck --check-prefixes=CHECK-TINY,TRAP-TINY,TRAP-TINYA %s
 
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=0         -relocation-model=pic \
-; RUN:   -mattr=+pauth -mattr=+fpac -o - auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -mattr=+pauth -mattr=+fpac -o - %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=0         -relocation-model=pic \
-; RUN:   -mattr=+pauth              -o - auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -mattr=+pauth              -o - %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=1         -relocation-model=pic \
-; RUN:   -mattr=+pauth -mattr=+fpac -o - auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -mattr=+pauth -mattr=+fpac -o - %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=0 -fast-isel=1         -relocation-model=pic \
-; RUN:   -mattr=+pauth              -o - auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -mattr=+pauth              -o - %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=1 -global-isel-abort=1 -relocation-model=pic \
-; RUN:   -mattr=+pauth -mattr=+fpac -o - auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -mattr=+pauth -mattr=+fpac -o - %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -mtriple=aarch64-none-linux-gnu -global-isel=1 -global-isel-abort=1 -relocation-model=pic \
-; RUN:   -mattr=+pauth              -o - auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -mattr=+pauth              -o - %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
-; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth -mattr=+fpac -o - auth-bb.ll | \
+; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth -mattr=+fpac -o - %t/auth-bb.ll | \
 ; RUN:   FileCheck --check-prefixes=CHECK-TINY,NOTRAP-TINY,NOTRAP-TINYB %s
-; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth              -o - auth-bb.ll | \
+; RUN: llc -mtriple=aarch64-none-linux-gnu -code-model=tiny -mattr=+pauth              -o - %t/auth-bb.ll | \
 ; RUN:   FileCheck --check-prefixes=CHECK-TINY,TRAP-TINY,TRAP-TINYB %s
 
 ;; Note: for FastISel, we fall back to SelectionDAG

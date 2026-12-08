@@ -1,24 +1,24 @@
-; RUN: rm -rf %t && split-file %s %t && cd %t
-; RUN: cat common.ll authflag.ll > auth.ll
-; RUN: cat common.ll authflag-bb.ll > auth-bb.ll
+; RUN: rm -rf %t && split-file %s %t
+; RUN: cat %t/common.ll %t/authflag.ll > %t/auth.ll
+; RUN: cat %t/common.ll %t/authflag-bb.ll > %t/auth-bb.ll
 
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -verify-machineinstrs < auth.ll | FileCheck --check-prefixes=CHECK,CHECKA %s
+; RUN:   -verify-machineinstrs < %t/auth.ll | FileCheck --check-prefixes=CHECK,CHECKA %s
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -filetype=obj < auth.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
+; RUN:   -filetype=obj < %t/auth.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -global-isel=1 -verify-machineinstrs < auth.ll 2>&1 | FileCheck --check-prefixes=CHECK,CHECKA %s
+; RUN:   -global-isel=1 -verify-machineinstrs < %t/auth.ll 2>&1 | FileCheck --check-prefixes=CHECK,CHECKA %s
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -global-isel=1 -filetype=obj < auth.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
+; RUN:   -global-isel=1 -filetype=obj < %t/auth.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
 
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -verify-machineinstrs < auth-bb.ll | FileCheck --check-prefixes=CHECK,CHECKB %s
+; RUN:   -verify-machineinstrs < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,CHECKB %s
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -filetype=obj < auth-bb.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
+; RUN:   -filetype=obj < %t/auth-bb.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -global-isel=1 -verify-machineinstrs < auth-bb.ll 2>&1 | FileCheck --check-prefixes=CHECK,CHECKB %s
+; RUN:   -global-isel=1 -verify-machineinstrs < %t/auth-bb.ll 2>&1 | FileCheck --check-prefixes=CHECK,CHECKB %s
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
-; RUN:   -global-isel=1 -filetype=obj < auth-bb.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
+; RUN:   -global-isel=1 -filetype=obj < %t/auth-bb.ll | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
 
 ;--- common.ll
 @general_dynamic_var = external thread_local global i32

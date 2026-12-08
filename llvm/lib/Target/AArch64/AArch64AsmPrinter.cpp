@@ -15,6 +15,7 @@
 #include "AArch64.h"
 #include "AArch64MCInstLower.h"
 #include "AArch64MachineFunctionInfo.h"
+#include "AArch64PointerAuth.h"
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
 #include "AArch64TargetMachine.h"
@@ -1534,8 +1535,8 @@ void AArch64AsmPrinter::emitXXStructor(const DataLayout &DL,
     IntegerType *Int64Ty = IntegerType::get(C, 64);
     PointerType *PtrTy = PointerType::get(C, 0);
 
-    const auto &ATM = static_cast<AArch64TargetMachine &>(TM);
-    AArch64PACKey::ID InitFiniKey = ATM.getGlobalCodeKey(*MMI->getModule());
+    AArch64PACKey::ID InitFiniKey = AArch64PAuth::getGlobalCodeKey(
+        *MMI->getModule(), MMI->getTarget().getTargetTriple());
     ConstantInt *Key = ConstantInt::get(Int32Ty, InitFiniKey);
     ConstantInt *IntDisc = ConstantInt::get(
         Int64Ty, AArch64PAuth::InitFiniPointerConstantDiscriminator);
@@ -2958,10 +2959,9 @@ void AArch64AsmPrinter::LowerLOADauthptrstatic(const MachineInstr &MI) {
 
 void AArch64AsmPrinter::LowerMOVaddrPAC(const MachineInstr &MI) {
   const bool IsGOTLoad = MI.getOpcode() == AArch64::LOADgotPAC;
-  const bool IsELFSignedGOT = MI.getParent()
-                                  ->getParent()
-                                  ->getInfo<AArch64FunctionInfo>()
-                                  ->hasELFSignedGOT();
+  const AArch64FunctionInfo *AFI =
+      MI.getParent()->getParent()->getInfo<AArch64FunctionInfo>();
+  const bool IsELFSignedGOT = AFI->hasELFSignedGOT();
   MachineOperand GAOp = MI.getOperand(0);
   const uint64_t KeyC = MI.getOperand(1).getImm();
   assert(KeyC <= AArch64PACKey::LAST &&
@@ -3050,10 +3050,8 @@ void AArch64AsmPrinter::LowerMOVaddrPAC(const MachineInstr &MI) {
       assert(GAOp.getGlobal()->getValueType() != nullptr);
 
       bool IsFunctionTy = GAOp.getGlobal()->getValueType()->isFunctionTy();
-      const auto &ATM = static_cast<AArch64TargetMachine &>(TM);
-      const Module &M = *MMI->getModule();
       auto AuthKey =
-          IsFunctionTy ? ATM.getGlobalCodeKey(M) : ATM.getGlobalDataKey(M);
+          IsFunctionTy ? AFI->getGlobalCodeKey() : AFI->getGlobalDataKey();
       emitAUT(AuthKey, AArch64::X16, AArch64::X17);
 
       if (!STI->hasFPAC())
@@ -3132,17 +3130,16 @@ void AArch64AsmPrinter::LowerLOADgotAUTH(const MachineInstr &MI) {
   assert(GAMO.getGlobal()->getValueType() != nullptr);
 
   bool IsFunctionTy = GAMO.getGlobal()->getValueType()->isFunctionTy();
-  const auto &ATM = static_cast<AArch64TargetMachine &>(TM);
-  const Module &M = *MMI->getModule();
-  auto AuthKey =
-      IsFunctionTy ? ATM.getGlobalCodeKey(M) : ATM.getGlobalDataKey(M);
-  emitAUT(AuthKey, AuthResultReg, AArch64::X17);
+  auto *FuncInfo = MI.getParent()->getParent()->getInfo<AArch64FunctionInfo>();
+  auto Key = IsFunctionTy ? FuncInfo->getGlobalCodeKey()
+                          : FuncInfo->getGlobalDataKey();
+  emitAUT(Key, AuthResultReg, AArch64::X17);
 
   if (GAMO.getGlobal()->hasExternalWeakLinkage())
     OutStreamer->emitLabel(UndefWeakSym);
 
   if (!STI->hasFPAC()) {
-    emitPtrauthCheckAuthenticatedValue(AuthResultReg, AArch64::X17, AuthKey,
+    emitPtrauthCheckAuthenticatedValue(AuthResultReg, AArch64::X17, Key,
                                        AArch64PAuth::AuthCheckMethod::XPAC);
 
     emitMovXReg(DstReg, AuthResultReg);
@@ -3153,9 +3150,8 @@ const MCExpr *
 AArch64AsmPrinter::lowerBlockAddressConstant(const BlockAddress &BA) {
   const MCExpr *BAE = AsmPrinter::lowerBlockAddressConstant(BA);
   const Function &Fn = *BA.getFunction();
-
-  const auto &ATM = static_cast<AArch64TargetMachine &>(TM);
-  AArch64PACKey::ID Key = ATM.getGlobalCodeKey(*MMI->getModule());
+  AArch64PACKey::ID Key = AArch64PAuth::getGlobalCodeKey(
+      *MMI->getModule(), MMI->getTarget().getTargetTriple());
   if (std::optional<uint16_t> BADisc =
           STI->getPtrAuthBlockAddressDiscriminatorIfEnabled(Fn))
     return AArch64AuthMCExpr::create(BAE, *BADisc, Key,
@@ -3858,8 +3854,10 @@ void AArch64AsmPrinter::emitInstruction(const MachineInstr *MI) {
     --InstsEmitted; // no code emitted
 #endif
 
-    const auto &ATM = static_cast<AArch64TargetMachine &>(TM);
-    AArch64PACKey::ID Key = ATM.getGlobalCodeKey(*MMI->getModule());
+    AArch64PACKey::ID Key = MI->getParent()
+                                ->getParent()
+                                ->getInfo<AArch64FunctionInfo>()
+                                ->getGlobalCodeKey();
     unsigned Opcode =
         getBranchOpcodeForKey(/* IsCall */ true, Key, /* IsZeroDisc */ false);
     MCInst Blra;

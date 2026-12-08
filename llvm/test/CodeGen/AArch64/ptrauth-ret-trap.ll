@@ -1,7 +1,7 @@
-; RUN: rm -rf %t && split-file %s %t && cd %t
-; RUN: cat common.ll authflag-aa.ll > common-aa.ll
+; RUN: rm -rf %t && split-file %s %t
+; RUN: cat %t/common.ll %t/authflag-aa.ll > common-aa.ll
 
-; RUN: llc -mtriple aarch64-linux-gnu -mattr=+pauth -asm-verbose=false -disable-post-ra -o - common.ll | FileCheck --check-prefixes=CHECK,CHECKB %s
+; RUN: llc -mtriple aarch64-linux-gnu -mattr=+pauth -asm-verbose=false -disable-post-ra -o - %t/common.ll | FileCheck --check-prefixes=CHECK,CHECKB %s
 ; RUN: llc -mtriple aarch64-linux-gnu -mattr=+pauth -asm-verbose=false -disable-post-ra -o - common-aa.ll | FileCheck --check-prefixes=CHECK,CHECKA %s
 
 ;--- common.ll

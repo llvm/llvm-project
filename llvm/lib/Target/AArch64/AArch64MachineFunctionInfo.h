@@ -15,6 +15,7 @@
 
 #include "AArch64SMEAttributes.h"
 #include "AArch64Subtarget.h"
+#include "Utils/AArch64BaseInfo.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -184,6 +185,18 @@ class AArch64FunctionInfo final : public MachineFunctionInfo {
   /// module containing the corresponding function has "ptrauth-elf-got" flag
   /// set to 1.
   bool HasELFSignedGOT = false;
+
+  /// Global Code Key used to sign code-pointers. If the target binary format is
+  /// ELF and the IR module containing the corresponding function has the
+  /// "aarch64-pauthabi-platform" and "aarch64-pauthabi-version" flags, use the
+  /// key encoded in the module flags.
+  AArch64PACKey::ID GlobalCodeKey = AArch64PACKey::IA;
+
+  /// Global Data Key used to sign data-pointers. If the target binary format is
+  /// ELF and the IR module containing the corresponding function has the
+  /// "aarch64-pauthabi-platform" and "aarch64-pauthabi-version" flags, use the
+  /// key encoded in the module flags.
+  AArch64PACKey::ID GlobalDataKey = AArch64PACKey::DA;
 
   /// SigningInstrOffset captures the offset of the PAC-RET signing instruction
   /// within the prologue, so it can be re-used for authentication in the
@@ -587,6 +600,10 @@ public:
   bool shouldSignWithBKey() const { return SignWithBKey; }
 
   bool hasELFSignedGOT() const { return HasELFSignedGOT; }
+
+  AArch64PACKey::ID getGlobalCodeKey() const { return GlobalCodeKey; }
+
+  AArch64PACKey::ID getGlobalDataKey() const { return GlobalDataKey; }
 
   MCSymbol *getSigningInstrLabel() const { return SignInstrLabel; }
   void setSigningInstrLabel(MCSymbol *Label) { SignInstrLabel = Label; }

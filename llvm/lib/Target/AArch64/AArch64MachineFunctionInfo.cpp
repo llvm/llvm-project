@@ -84,11 +84,9 @@ static SignReturnAddress GetSignReturnAddress(const Function &F) {
 }
 
 static bool ShouldSignWithBKey(const Function &F, const AArch64Subtarget &STI) {
-  if (F.hasFnAttribute("ptrauth-returns")) {
-    const Module &M = *F.getParent();
-    return STI.getTargetLowering()->getTM().getLocalCodeKey(M) ==
-           AArch64PACKey::IB;
-  }
+  if (F.hasFnAttribute("ptrauth-returns"))
+    return AArch64PAuth::getLocalCodeKey(
+               *F.getParent(), STI.getTargetTriple()) == AArch64PACKey::IB;
   if (!F.hasFnAttribute("sign-return-address-key")) {
     if (STI.getTargetTriple().isOSWindowsOrUEFI())
       return true;
@@ -128,6 +126,10 @@ AArch64FunctionInfo::AArch64FunctionInfo(const Function &F,
   SignCondition = GetSignReturnAddress(F);
   SignWithBKey = ShouldSignWithBKey(F, *STI);
   HasELFSignedGOT = hasELFSignedGOTHelper(F, STI);
+  GlobalCodeKey =
+      AArch64PAuth::getGlobalCodeKey(*F.getParent(), STI->getTargetTriple());
+  GlobalDataKey =
+      AArch64PAuth::getGlobalDataKey(*F.getParent(), STI->getTargetTriple());
   // TODO: skip functions that have no instrumented allocas for optimization
   IsMTETagged = F.hasFnAttribute(Attribute::SanitizeMemTag);
 

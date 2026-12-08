@@ -1,36 +1,36 @@
-; RUN: rm -rf %t && split-file %s %t && cd %t
-; RUN: cat common.ll authflag.ll > auth.ll
-; RUN: cat common.ll authflag-bb.ll > auth-bb.ll
+; RUN: rm -rf %t && split-file %s %t
+; RUN: cat %t/common.ll %t/authflag.ll > %t/auth.ll
+; RUN: cat %t/common.ll %t/authflag-bb.ll > %t/auth-bb.ll
 
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth -mattr=+fpac \
-; RUN:   -code-model=tiny < auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -code-model=tiny < %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth \
-; RUN:   -code-model=tiny < auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -code-model=tiny < %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth -mattr=+fpac \
-; RUN:   -code-model=tiny -fast-isel < auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -code-model=tiny -fast-isel < %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth \
-; RUN:   -code-model=tiny -fast-isel < auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -code-model=tiny -fast-isel < %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth -mattr=+fpac \
-; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth \
-; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth -mattr=+fpac \
-; RUN:   -code-model=tiny < auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -code-model=tiny < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth \
-; RUN:   -code-model=tiny < auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -code-model=tiny < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth -mattr=+fpac \
-; RUN:   -code-model=tiny -fast-isel < auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -code-model=tiny -fast-isel < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth \
-; RUN:   -code-model=tiny -fast-isel < auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -code-model=tiny -fast-isel < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth -mattr=+fpac \
-; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -verify-machineinstrs -o - -mtriple=aarch64-none-linux-gnu -mattr=+pauth \
-; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -code-model=tiny -global-isel -global-isel-abort=1 < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; Note fast-isel tests here will fall back to isel
 

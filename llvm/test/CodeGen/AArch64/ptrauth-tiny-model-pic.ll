@@ -1,36 +1,36 @@
-; RUN: rm -rf %t && split-file %s %t && cd %t
-; RUN: cat common.ll authflag.ll > auth.ll
-; RUN: cat common.ll authflag-bb.ll > auth-bb.ll
+; RUN: rm -rf %t && split-file %s %t
+; RUN: cat %t/common.ll %t/authflag.ll > %t/auth.ll
+; RUN: cat %t/common.ll %t/authflag-bb.ll > %t/auth-bb.ll
 
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth -mattr=+fpac -code-model=tiny \
-; RUN:   -relocation-model=pic < auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -relocation-model=pic < %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth              -code-model=tiny \
-; RUN:   -relocation-model=pic < auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -relocation-model=pic < %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth -mattr=+fpac -code-model=tiny \
-; RUN:   -relocation-model=pic -fast-isel < auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -relocation-model=pic -fast-isel < %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth              -code-model=tiny \
-; RUN:   -relocation-model=pic -fast-isel < auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -relocation-model=pic -fast-isel < %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth -mattr=+fpac -code-model=tiny \
-; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
+; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < %t/auth.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPA %s
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth              -code-model=tiny \
-; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
+; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < %t/auth.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPA %s
 
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth -mattr=+fpac -code-model=tiny \
-; RUN:   -relocation-model=pic < auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -relocation-model=pic < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth              -code-model=tiny \
-; RUN:   -relocation-model=pic < auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -relocation-model=pic < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth -mattr=+fpac -code-model=tiny \
-; RUN:   -relocation-model=pic -fast-isel < auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -relocation-model=pic -fast-isel < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth              -code-model=tiny \
-; RUN:   -relocation-model=pic -fast-isel < auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -relocation-model=pic -fast-isel < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth -mattr=+fpac -code-model=tiny \
-; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
+; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,NOTRAP,NOTRAPB %s
 ; RUN: llc -verify-machineinstrs -mtriple=aarch64 -mattr=+pauth              -code-model=tiny \
-; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
+; RUN:   -relocation-model=pic -global-isel -global-isel-abort=1 < %t/auth-bb.ll | FileCheck --check-prefixes=CHECK,TRAP,TRAPB %s
 
 ; Note: fast-isel tests here will fall back to isel
 

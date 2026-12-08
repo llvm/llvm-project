@@ -113,23 +113,6 @@ public:
   /// be because of an optnone function.
   bool isGlobalISelOptNone() const;
 
-  /// Returns the global to program, AKA process-independent in Arm64e, key used
-  /// to sign code pointers. Taken from the pauthabi-keys module flag if present
-  /// on ELF platforms, otherwise the key implied by the target triple.
-  AArch64PACKey::ID getGlobalCodeKey(const Module &M) const;
-  /// Returns the global to program, AKA process-independent in Arm64e, key used
-  /// to sign data pointers. Taken from the pauthabi-keys module flag if present
-  /// on ELF platforms, otherwise the key implied by the target triple.
-  AArch64PACKey::ID getGlobalDataKey(const Module &M) const;
-  /// Returns the local to function, AKA process-dependent in Arm64e, key used
-  /// to sign code pointers. Taken from the pauthabi-keys module flag if present
-  /// on ELF platforms, otherwise the key implied by the target triple.
-  AArch64PACKey::ID getLocalCodeKey(const Module &M) const;
-  /// Returns the local to function, AKA process-dependent in Arm64e, key used
-  /// to sign code pointers. Taken from the pauthabi-keys module flag if present
-  /// on ELF platforms, otherwise the key implied by the target triple.
-  AArch64PACKey::ID getLocalDataKey(const Module &M) const;
-
 private:
   bool isLittle;
 };
