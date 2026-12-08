@@ -1234,24 +1234,23 @@ mlir::Value CIRAttrToValue::castGlobalAddrToType(mlir::Value addr,
   llvm_unreachable("Expecting pointer or integer type");
 }
 
-/// Marks \p gep, which points at slot \p slot of the vtable \p vtableIdx of
-/// the group of vtables of type \p groupTy, as inbounds, and as only able to
-/// access that one vtable of the group. Like classic codegen does.
-static void setVTableAddressPointRange(mlir::LLVM::GEPOp gep,
-                                       mlir::Type groupTy, uint64_t vtableIdx,
-                                       int64_t slot,
-                                       const mlir::DataLayout &layout) {
+/// Computes the `inrange` of an (inbounds) GEP that points at slot \p slot of
+/// the vtable \p vtableIdx of the group of vtables of type \p groupTy: it can
+/// only access that one vtable of the group. Like classic codegen does.
+static mlir::LLVM::ConstantRangeAttr
+getVTableAddressPointRange(mlir::MLIRContext *ctx, mlir::Type groupTy,
+                           uint64_t vtableIdx, int64_t slot,
+                           const mlir::DataLayout &layout) {
   auto vtableTy = mlir::cast<mlir::LLVM::LLVMArrayType>(
       mlir::cast<mlir::LLVM::LLVMStructType>(groupTy).getBody()[vtableIdx]);
   int64_t slotSize = layout.getTypeSize(vtableTy.getElementType());
   int64_t offset = slot * slotSize;
   int64_t size = vtableTy.getNumElements() * slotSize;
-  unsigned indexBits = *layout.getTypeIndexBitwidth(
-      mlir::cast<mlir::LLVM::LLVMPointerType>(gep.getBase().getType()));
-  gep.setNoWrapFlags(mlir::LLVM::GEPNoWrapFlags::inbounds);
-  gep.setInrangeAttr(mlir::LLVM::ConstantRangeAttr::get(
-      gep.getContext(), llvm::APInt(indexBits, -offset, /*isSigned=*/true),
-      llvm::APInt(indexBits, size - offset, /*isSigned=*/true)));
+  unsigned indexBits =
+      *layout.getTypeIndexBitwidth(mlir::LLVM::LLVMPointerType::get(ctx));
+  return mlir::LLVM::ConstantRangeAttr::get(
+      ctx, llvm::APInt(indexBits, -offset, /*isSigned=*/true),
+      llvm::APInt(indexBits, size - offset, /*isSigned=*/true));
 }
 
 mlir::Value CIRAttrToValue::visitCirAttr(cir::GlobalViewAttr globalAttr) {
@@ -1278,19 +1277,21 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::GlobalViewAttr globalAttr) {
     }
     mlir::Type resTy = addrOp.getType();
     mlir::Type eltTy = converter->convertType(sourceType);
-    auto gep =
-        mlir::LLVM::GEPOp::create(rewriter, parentLoc, resTy, eltTy, addrOp,
-                                  indices, mlir::LLVM::GEPNoWrapFlags::none);
+    auto flags = mlir::LLVM::GEPNoWrapFlags::none;
+    mlir::LLVM::ConstantRangeAttr inrange;
     if (globalAttr.getAddressPoint()) {
       auto indices =
           globalAttr.getIndices().getAsValueRange<mlir::IntegerAttr>();
       assert(llvm::range_size(indices) == 2 &&
              "address point takes a vtable index and a slot index");
-      setVTableAddressPointRange(gep, eltTy, (*indices.begin()).getZExtValue(),
-                                 (*std::next(indices.begin())).getSExtValue(),
-                                 mlir::DataLayout(parentModule));
+      flags = mlir::LLVM::GEPNoWrapFlags::inbounds;
+      inrange = getVTableAddressPointRange(
+          parentModule.getContext(), eltTy, (*indices.begin()).getZExtValue(),
+          (*std::next(indices.begin())).getSExtValue(),
+          mlir::DataLayout(parentModule));
     }
-    addrOp = gep;
+    addrOp = mlir::LLVM::GEPOp::create(rewriter, parentLoc, resTy, eltTy,
+                                       addrOp, indices, flags, inrange);
   }
 
   return castGlobalAddrToType(addrOp, globalAttr.getType(), sourceType,
@@ -6526,11 +6527,12 @@ mlir::LogicalResult CIRToLLVMVTableAddrPointOpLowering::matchAndRewrite(
       op.getAddressPointAttr().getOffset()};
 
   assert(eltType && "Shouldn't ever be missing an eltType here");
-  auto gep = rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
+  rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
       op, targetType, eltType, symAddr, offsets,
-      mlir::LLVM::GEPNoWrapFlags::none);
-  setVTableAddressPointRange(gep, eltType, op.getAddressPointAttr().getIndex(),
-                             op.getAddressPointAttr().getOffset(), dataLayout);
+      mlir::LLVM::GEPNoWrapFlags::inbounds,
+      getVTableAddressPointRange(
+          op.getContext(), eltType, op.getAddressPointAttr().getIndex(),
+          op.getAddressPointAttr().getOffset(), dataLayout));
   return mlir::success();
 }
 
