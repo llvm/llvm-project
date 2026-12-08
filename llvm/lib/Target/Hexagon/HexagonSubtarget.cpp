@@ -563,13 +563,35 @@ struct BankAddr {
 
 // Decompose a scalar load into a BankAddr. Handles the base + offset form,
 // with either an immediate (memw(Rs+#s11)) or a global address
-// (memw(Rs+##sym)) as the offset, and the shifted-register + global form
-// (memw(Rt<<#u2+##sym)).
+// (memw(Rs+##sym)) as the offset, the shifted-register + global form
+// (memw(Rt<<#u2+##sym)), and the post-increment form with an immediate
+// increment (memw(Rx++#s4) and memw(Rx++#s4:circ(Mu))).
 static std::optional<BankAddr> getBankAddr(const MachineInstr &MI,
                                            const HexagonInstrInfo &HII) {
-  if (!MI.mayLoad() || MI.mayStore() || HII.isMemOp(MI) ||
-      HII.isPostIncrement(MI) || HII.isHLXVec(MI))
+  if (!MI.mayLoad() || MI.mayStore() || HII.isMemOp(MI) || HII.isHLXVec(MI))
     return std::nullopt;
+
+  // A post-increment load reads from the base register before the update,
+  // so its address is the base with a zero offset. Loads in the same packet
+  // also see the old value of the base register, so they can be compared
+  // against it. Only the immediate-increment forms are handled. This
+  // excludes the bit-reversed form (memw(Rx++Mu:brev)), whose address is
+  // not the value of Rx.
+  if (HII.isPostIncrement(MI)) {
+    if (!HII.isPostIncWithImmOffset(MI))
+      return std::nullopt;
+    unsigned BasePos, OffsetPos;
+    if (!HII.getBaseAndOffsetPosition(MI, BasePos, OffsetPos))
+      return std::nullopt;
+    const MachineOperand &BaseOp = MI.getOperand(BasePos);
+    if (!BaseOp.isReg() || BaseOp.getSubReg() != 0)
+      return std::nullopt;
+    BankAddr A;
+    A.Base = BaseOp.getReg();
+    A.Size = HII.getMemAccessSize(MI);
+    return A;
+  }
+
   unsigned AddrMode = HII.getAddrMode(MI);
   if (AddrMode != HexagonII::BaseImmOffset &&
       AddrMode != HexagonII::BaseLongOffset)
