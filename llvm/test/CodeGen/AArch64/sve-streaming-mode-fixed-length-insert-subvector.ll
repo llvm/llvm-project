@@ -6,35 +6,13 @@
 target triple = "aarch64-unknown-linux-gnu"
 
 define <8 x i8> @insert_subvector_v8i8_hi_poison(<4 x i16> %vec) {
-; SVE-LABEL: insert_subvector_v8i8_hi_poison:
-; SVE:       // %bb.0:
-; SVE-NEXT:    sub sp, sp, #16
-; SVE-NEXT:    .cfi_def_cfa_offset 16
-; SVE-NEXT:    uunpklo z0.s, z0.h
-; SVE-NEXT:    ptrue p0.s, vl2
-; SVE-NEXT:    add x8, sp, #12
-; SVE-NEXT:    ptrue p1.h, vl4
-; SVE-NEXT:    st1h { z0.s }, p0, [x8]
-; SVE-NEXT:    ld1b { z0.h }, p1/z, [x8]
-; SVE-NEXT:    splice z0.h, p1, z0.h, z0.h
-; SVE-NEXT:    uzp1 z0.b, z0.b, z0.b
-; SVE-NEXT:    add sp, sp, #16
-; SVE-NEXT:    ret
-;
-; SME-LABEL: insert_subvector_v8i8_hi_poison:
-; SME:       // %bb.0:
-; SME-NEXT:    sub sp, sp, #16
-; SME-NEXT:    .cfi_def_cfa_offset 16
-; SME-NEXT:    uunpklo z0.s, z0.h
-; SME-NEXT:    ptrue p0.s, vl2
-; SME-NEXT:    add x8, sp, #12
-; SME-NEXT:    ptrue p1.h, vl4
-; SME-NEXT:    st1h { z0.s }, p0, [x8]
-; SME-NEXT:    ld1b { z1.h }, p1/z, [x8]
-; SME-NEXT:    splice z0.h, p1, { z0.h, z1.h }
-; SME-NEXT:    uzp1 z0.b, z0.b, z0.b
-; SME-NEXT:    add sp, sp, #16
-; SME-NEXT:    ret
+; CHECK-LABEL: insert_subvector_v8i8_hi_poison:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov z1.h, z0.h[1]
+; CHECK-NEXT:    zip1 z0.s, z0.s, z1.s
+; CHECK-NEXT:    zip1 z0.d, z0.d, z0.d
+; CHECK-NEXT:    uzp1 z0.h, z0.h, z0.h
+; CHECK-NEXT:    ret
 ;
 ; NONEON-NOSVE-LABEL: insert_subvector_v8i8_hi_poison:
 ; NONEON-NOSVE:       // %bb.0:
@@ -59,12 +37,7 @@ define <8 x i8> @insert_subvector_v8i8_hi_poison(<4 x i16> %vec) {
 define <2 x double> @insert_subvector_v2f64_lo_poison(<1 x i64> %a, <1 x i64> %b) {
 ; CHECK-LABEL: insert_subvector_v2f64_lo_poison:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov z2.d, #0 // =0x0
 ; CHECK-NEXT:    add z0.d, z0.d, z1.d
-; CHECK-NEXT:    str q2, [sp, #-16]!
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    str d0, [sp]
-; CHECK-NEXT:    ldr q0, [sp], #16
 ; CHECK-NEXT:    ret
 ;
 ; NONEON-NOSVE-LABEL: insert_subvector_v2f64_lo_poison:
@@ -88,14 +61,21 @@ define <2 x double> @insert_subvector_v2f64_lo_poison(<1 x i64> %a, <1 x i64> %b
 }
 
 define <2 x i64> @insert_subvector_v2i64_lo_poison(<1 x i64> %src) {
-; CHECK-LABEL: insert_subvector_v2i64_lo_poison:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov z1.d, #0 // =0x0
-; CHECK-NEXT:    str q1, [sp, #-16]!
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    str d0, [sp]
-; CHECK-NEXT:    ldr q0, [sp], #16
-; CHECK-NEXT:    ret
+; SVE-LABEL: insert_subvector_v2i64_lo_poison:
+; SVE:       // %bb.0:
+; SVE-NEXT:    mov z1.d, #0 // =0x0
+; SVE-NEXT:    ptrue p0.d, vl1
+; SVE-NEXT:    ext z1.b, z1.b, z1.b, #8
+; SVE-NEXT:    splice z0.d, p0, z0.d, z1.d
+; SVE-NEXT:    ret
+;
+; SME-LABEL: insert_subvector_v2i64_lo_poison:
+; SME:       // %bb.0:
+; SME-NEXT:    mov z1.d, #0 // =0x0
+; SME-NEXT:    ptrue p0.d, vl1
+; SME-NEXT:    ext z1.b, z1.b, z1.b, #8
+; SME-NEXT:    splice z0.d, p0, { z0.d, z1.d }
+; SME-NEXT:    ret
 ;
 ; NONEON-NOSVE-LABEL: insert_subvector_v2i64_lo_poison:
 ; NONEON-NOSVE:       // %bb.0:
@@ -171,16 +151,6 @@ define <4 x float> @insert_subvector_v4f32_lo(<4 x float> %dst, <2 x float> %src
 define <8 x i8> @insert_subvector_v8i8_lo_poison(<4 x i16> %vec) {
 ; CHECK-LABEL: insert_subvector_v8i8_lo_poison:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    sub sp, sp, #16
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    uunpklo z0.s, z0.h
-; CHECK-NEXT:    ptrue p0.s, vl2
-; CHECK-NEXT:    add x8, sp, #12
-; CHECK-NEXT:    ptrue p1.h, vl4
-; CHECK-NEXT:    st1h { z0.s }, p0, [x8]
-; CHECK-NEXT:    ld1b { z0.h }, p1/z, [x8]
-; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
-; CHECK-NEXT:    add sp, sp, #16
 ; CHECK-NEXT:    ret
 ;
 ; NONEON-NOSVE-LABEL: insert_subvector_v8i8_lo_poison:
