@@ -28,6 +28,7 @@
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/IntrinsicCall.h"
+#include "flang/Optimizer/Builder/MutableBox.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCUtils.h"
@@ -459,6 +460,7 @@ static inline void genAtomicUpdateStatement(
   // Max and min intrinsics can have a list of Args. Hence we need a list
   // of nonAtomicSubExprs to hoist. Currently, only the load is hoisted.
   llvm::SmallVector<const Fortran::lower::SomeExpr *> nonAtomicSubExprs;
+  llvm::SmallPtrSet<const Fortran::lower::SomeExpr *, 2> maybeAbsentSubExprs;
   Fortran::common::visit(
       Fortran::common::visitors{
           [&](const Fortran::common::Indirection<
@@ -483,8 +485,19 @@ static inline void genAtomicUpdateStatement(
             for (it = beginIt; it != endIt; it++) {
               const Fortran::common::Indirection<Fortran::parser::Expr> *expr =
                   getArgExpression(it);
-              if (expr)
-                nonAtomicSubExprs.push_back(Fortran::semantics::GetExpr(*expr));
+              if (!expr)
+                continue;
+              const auto *subExpr = Fortran::semantics::GetExpr(*expr);
+              nonAtomicSubExprs.push_back(subExpr);
+              // Only MIN and MAX take a third argument, which may be absent.
+              const auto &keyword =
+                  std::get<std::optional<Fortran::parser::Keyword>>(it->t);
+              bool required = keyword ? keyword->v.ToString() == "a1" ||
+                                            keyword->v.ToString() == "a2"
+                                      : std::distance(args.begin(), it) < 2;
+              if (!required && subExpr &&
+                  Fortran::evaluate::MayBePassedAsAbsentOptional(*subExpr))
+                maybeAbsentSubExprs.insert(subExpr);
             }
           },
           [&](const auto &op) -> void {
@@ -521,9 +534,46 @@ static inline void genAtomicUpdateStatement(
     }
     mlir::Value nonAtomicVal;
     for (auto *nonAtomicSubExpr : nonAtomicSubExprs) {
+      if (maybeAbsentSubExprs.contains(nonAtomicSubExpr))
+        continue;
       nonAtomicVal = fir::getBase(converter.genExprValue(
           currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
       exprValueOverrides.try_emplace(nonAtomicSubExpr, nonAtomicVal);
+    }
+    // A MIN or MAX argument that may be absent is ignored when absent, which is
+    // the same as repeating a present argument. Resolve it here so that the
+    // atomic region has no control flow.
+    for (auto *nonAtomicSubExpr : nonAtomicSubExprs) {
+      if (!maybeAbsentSubExprs.contains(nonAtomicSubExpr))
+        continue;
+      assert(nonAtomicVal && "expected a present MIN or MAX argument");
+      mlir::Value isPresent;
+      if (Fortran::evaluate::IsAllocatableOrPointerObject(*nonAtomicSubExpr))
+        isPresent = fir::factory::genIsAllocatedOrAssociatedTest(
+            firOpBuilder, currentLocation,
+            converter.genExprMutableBox(currentLocation, *nonAtomicSubExpr));
+      else
+        isPresent = fir::IsPresentOp::create(
+            firOpBuilder, currentLocation, firOpBuilder.getI1Type(),
+            fir::getBase(converter.genExprAddr(
+                currentLocation, *nonAtomicSubExpr, *stmtCtxPtr)));
+      mlir::Type type = converter.genType(*nonAtomicSubExpr);
+      mlir::Value val =
+          firOpBuilder
+              .genIfOp(currentLocation, {type}, isPresent,
+                       /*withElseRegion=*/true)
+              .genThen([&]() {
+                mlir::Value present = fir::getBase(converter.genExprValue(
+                    currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+                fir::ResultOp::create(firOpBuilder, currentLocation, present);
+              })
+              .genElse([&]() {
+                fir::ResultOp::create(firOpBuilder, currentLocation,
+                                      firOpBuilder.createConvert(
+                                          currentLocation, type, nonAtomicVal));
+              })
+              .getResults()[0];
+      exprValueOverrides.try_emplace(nonAtomicSubExpr, val);
     }
     if (atomicCaptureOp)
       firOpBuilder.restoreInsertionPoint(insertionPoint);
