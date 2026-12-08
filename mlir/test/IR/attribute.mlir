@@ -785,13 +785,12 @@ func.func @test_invalid_bitwidth_type() {
 
 // -----
 
-// Check that we report an error when a hexadecimal f32 element in the custom
-// form does not fit into 32 bits.
+// Check that we report a single error when a hexadecimal f32 element in the
+// custom form does not fit into 32 bits.
 func.func @dense_array_attr_hex_f32_too_wide() {
   test.dense_array_attr i1attr = [] i8attr = [] i16attr = [] i32attr = []
                         i64attr = []
   // expected-error @below {{hexadecimal float constant out of range for type}}
-  // expected-error @below {{expected ']'}}
                         f32attr = [0x7FF0000000000000]
                         f64attr = [] emptyattr = []
   return

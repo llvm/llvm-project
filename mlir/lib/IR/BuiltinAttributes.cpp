@@ -806,7 +806,7 @@ Attribute DenseArrayAttrImpl<T>::parse(AsmParser &parser, Type odsType) {
   if (succeeded(parser.parseOptionalRSquare()))
     return get(parser.getContext(), {});
   Attribute result = parseWithoutBraces(parser, odsType);
-  if (parser.parseRSquare())
+  if (!result || parser.parseRSquare())
     return {};
   return result;
 }
