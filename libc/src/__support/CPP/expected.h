@@ -48,22 +48,22 @@ public:
 
   LIBC_INLINE constexpr bool has_value() const { return is_expected; }
 
-  LIBC_INLINE constexpr T &value() {
+  LIBC_INLINE constexpr T &value() LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
     return exp;
   }
-  LIBC_INLINE constexpr E &error() {
+  LIBC_INLINE constexpr E &error() LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(is_expected))
       __builtin_trap();
     return unexp;
   }
-  LIBC_INLINE constexpr const T &value() const {
+  LIBC_INLINE constexpr const T &value() const LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
     return exp;
   }
-  LIBC_INLINE constexpr const E &error() const {
+  LIBC_INLINE constexpr const E &error() const LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(is_expected))
       __builtin_trap();
     return unexp;
@@ -71,28 +71,28 @@ public:
 
   LIBC_INLINE constexpr explicit operator bool() const { return is_expected; }
 
-  LIBC_INLINE constexpr T &operator*() {
+  LIBC_INLINE constexpr T &operator*() LIBC_LIFETIMEBOUND {
 #ifndef NDEBUG
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
 #endif
     return exp;
   }
-  LIBC_INLINE constexpr const T &operator*() const {
+  LIBC_INLINE constexpr const T &operator*() const LIBC_LIFETIMEBOUND {
 #ifndef NDEBUG
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
 #endif
     return exp;
   }
-  LIBC_INLINE constexpr T *operator->() {
+  LIBC_INLINE constexpr T *operator->() LIBC_LIFETIMEBOUND {
 #ifndef NDEBUG
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
 #endif
     return &exp;
   }
-  LIBC_INLINE constexpr const T *operator->() const {
+  LIBC_INLINE constexpr const T *operator->() const LIBC_LIFETIMEBOUND {
 #ifndef NDEBUG
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
@@ -119,12 +119,12 @@ public:
     if (LIBC_UNLIKELY(!is_expected))
       __builtin_trap();
   }
-  LIBC_INLINE constexpr E &error() {
+  LIBC_INLINE constexpr E &error() LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(is_expected))
       __builtin_trap();
     return unexp;
   }
-  LIBC_INLINE constexpr const E &error() const {
+  LIBC_INLINE constexpr const E &error() const LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(is_expected))
       __builtin_trap();
     return unexp;

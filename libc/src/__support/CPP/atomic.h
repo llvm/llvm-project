@@ -83,9 +83,8 @@ private:
   LIBC_INLINE_VAR static constexpr size_t MIN_ALIGNMENT =
       (sizeof(T) & (sizeof(T) - 1)) || (sizeof(T) > 16) ? 0 : sizeof(T);
 
-  LIBC_INLINE_VAR static constexpr size_t ALIGNMENT = alignof(T) > MIN_ALIGNMENT
-                                                          ? alignof(T)
-                                                          : MIN_ALIGNMENT;
+  LIBC_INLINE_VAR static constexpr size_t ALIGNMENT =
+      alignof(T) > MIN_ALIGNMENT ? alignof(T) : MIN_ALIGNMENT;
 
 public:
   using value_type = T;

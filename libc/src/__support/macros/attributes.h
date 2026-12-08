@@ -204,6 +204,18 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_LIFETIMEBOUND
 #endif
 
+#if __has_cpp_attribute(gsl::Owner)
+#define LIBC_GSL_OWNER [[gsl::Owner]]
+#else
+#define LIBC_GSL_OWNER
+#endif
+
+#if __has_cpp_attribute(gsl::Pointer)
+#define LIBC_GSL_POINTER [[gsl::Pointer]]
+#else
+#define LIBC_GSL_POINTER
+#endif
+
 #if __has_attribute(trivial_abi)
 #define LIBC_TRIVIAL_ABI [[clang::trivial_abi]]
 #else
