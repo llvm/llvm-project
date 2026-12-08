@@ -5613,6 +5613,18 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     return false;
   };
 
+  // Collect the bits of element Idx of the constant vector Cst, reading
+  // ConstantDataSequential elements without a Constant lookup for each.
+  auto CollectElementBits = [&](const Constant *Cst, unsigned Idx, APInt &Mask,
+                                APInt &Undefs) {
+    if (auto *CDS = dyn_cast<ConstantDataSequential>(Cst)) {
+      Mask = CDS->getElementAsAPInt(Idx);
+      return true;
+    }
+    return CollectConstantBits(Cst->getAggregateElement(Idx), Mask, Undefs,
+                               Idx);
+  };
+
   // Handle UNDEFs.
   if (Op.isUndef()) {
     APInt UndefSrcElts = APInt::getAllOnes(NumElts);
@@ -5662,8 +5674,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     APInt UndefSrcElts(NumSrcElts, 0);
     SmallVector<APInt, 64> SrcEltBits(NumSrcElts, APInt(SrcEltSizeInBits, 0));
     for (unsigned i = 0; i != NumSrcElts; ++i)
-      if (!CollectConstantBits(Cst->getAggregateElement(i), SrcEltBits[i],
-                               UndefSrcElts, i))
+      if (!CollectElementBits(Cst, i, SrcEltBits[i], UndefSrcElts))
         return false;
 
     return CastBitData(UndefSrcElts, SrcEltBits);
@@ -5714,8 +5725,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
       SmallVector<APInt, 64> SubEltBits(NumSubElts * NumSubVecs,
                                         APInt(CstEltSizeInBits, 0));
       for (unsigned i = 0; i != NumSubElts; ++i) {
-        if (!CollectConstantBits(Cst->getAggregateElement(i), SubEltBits[i],
-                                 UndefSubElts, i))
+        if (!CollectElementBits(Cst, i, SubEltBits[i], UndefSubElts))
           return false;
         for (unsigned j = 1; j != NumSubVecs; ++j)
           SubEltBits[i + (j * NumSubElts)] = SubEltBits[i];
