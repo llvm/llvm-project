@@ -156,20 +156,17 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
     Info.NumAGPR = TRI.getNumUsedPhysRegs(MRI, AMDGPU::AGPR_32RegClass,
                                           /*IncludeCalls=*/false);
 
-  // If there are no calls, MachineRegisterInfo can tell us the used register
-  // count easily.
-  // A tail call isn't considered a call for MachineFrameInfo's purposes.
-  if (!FrameInfo.hasCalls() && !FrameInfo.hasTailCall()) {
-    Info.NumVGPR = TRI.getNumUsedPhysRegs(MRI, AMDGPU::VGPR_32RegClass,
-                                          /*IncludeCalls=*/false);
-    return Info;
-  }
+  Info.NumVGPR = TRI.getNumReportedVGPRs(MF);
 
-  int32_t MaxVGPR = -1;
+  // A tail call isn't considered a call for MachineFrameInfo's purposes.
+  if (!FrameInfo.hasCalls() && !FrameInfo.hasTailCall())
+    return Info;
+
   Info.CalleeSegmentSize = 0;
 
   for (const MachineBasicBlock &MBB : MF) {
     for (const MachineInstr &MI : MBB) {
+#ifdef EXPENSIVE_CHECKS
       for (unsigned I = 0; I < MI.getNumOperands(); ++I) {
         const MachineOperand &MO = MI.getOperand(I);
 
@@ -212,7 +209,8 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
           break;
         }
 
-        const TargetRegisterClass *RC = TRI.getPhysRegBaseClass(Reg);
+        [[maybe_unused]] const TargetRegisterClass *RC =
+            TRI.getPhysRegBaseClass(Reg);
         assert((!RC || TRI.isVGPRClass(RC) || TRI.isSGPRClass(RC) ||
                 TRI.isAGPRClass(RC) || AMDGPU::TTMP_32RegClass.contains(Reg) ||
                 AMDGPU::TTMP_64RegClass.contains(Reg) ||
@@ -220,19 +218,8 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
                 AMDGPU::TTMP_256RegClass.contains(Reg) ||
                 AMDGPU::TTMP_512RegClass.contains(Reg)) &&
                "Unknown register class");
-
-        if (!RC || !TRI.isVGPRClass(RC))
-          continue;
-
-        if (MI.isCall() || MI.isMetaInstruction())
-          continue;
-
-        unsigned Width =
-            static_cast<unsigned>(divideCeil(TRI.getRegSizeInBits(*RC), 32));
-        unsigned HWReg = TRI.getHWRegIndex(Reg);
-        int MaxUsed = HWReg + Width - 1;
-        MaxVGPR = std::max(MaxUsed, MaxVGPR);
       }
+#endif
 
       if (MI.isCall()) {
         // Pseudo used just to encode the underlying global. Is there a better
@@ -301,8 +288,6 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
       }
     }
   }
-
-  Info.NumVGPR = MaxVGPR + 1;
 
   return Info;
 }
