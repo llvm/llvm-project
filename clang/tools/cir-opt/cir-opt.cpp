@@ -30,6 +30,7 @@
 #ifdef CLANG_INCLUDE_TESTS
 namespace cir::test {
 void registerTestCIRAliasAnalysisPass();
+void registerTestCIRFunctionExitAnalysisPass();
 void registerTestCIRPointsToAnalysisPass();
 } // namespace cir::test
 
@@ -53,6 +54,7 @@ int main(int argc, char **argv) {
 
 #ifdef CLANG_INCLUDE_TESTS
   cir::test::registerTestCIRAliasAnalysisPass();
+  cir::test::registerTestCIRFunctionExitAnalysisPass();
   cir::test::registerTestCIRPointsToAnalysisPass();
   mlir::test::registerTestOpenACC();
 #endif

@@ -2080,6 +2080,29 @@ void cir::buildTerminatedBody(OpBuilder &builder, Location loc) {
   cir::YieldOp::create(builder, loc);
 }
 
+void cir::walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr, mlir::StringAttr)> callback) {
+  if (auto blockAddr = mlir::dyn_cast<BlockAddressOp>(op)) {
+    BlockAddrInfoAttr info = blockAddr.getBlockAddrInfo();
+    callback(info.getFunc().getAttr(), info.getLabel());
+    return;
+  }
+  if (!mlir::isa<GlobalOp, ConstantOp>(op))
+    return;
+  op->getName().walkInherentAttrs(
+      op, [&](llvm::StringRef, mlir::Attribute &attr) {
+        attr.walk(
+            [&](BlockAddrInfoAttr info) {
+              callback(info.getFunc().getAttr(), info.getLabel());
+            },
+            [&](BlockAddrDiffAttr diff) {
+              callback(diff.getFunc().getAttr(), diff.getLhsLabel());
+              callback(diff.getFunc().getAttr(), diff.getRhsLabel());
+            });
+      });
+}
+
 /// Given the region at `index`, or the parent operation if `index` is None,
 /// return the successor regions. These are the regions that may be selected
 /// during the flow of control. `operands` is a set of optional attributes that
@@ -4515,6 +4538,55 @@ LogicalResult cir::CmpOp::verify() {
     return emitOpError()
            << "'fenv' is only valid for floating-point comparisons";
   return success();
+}
+
+mlir::Attribute cir::CmpOp::foldConstantOperands(mlir::Attribute lhsAttr,
+                                                 mlir::Attribute rhsAttr) {
+  // Booleans compare as unsigned.
+  llvm::APInt lhs, rhs;
+  bool isSigned = false;
+  if (auto lhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(lhsAttr)) {
+    auto rhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(rhsAttr);
+    if (!rhsInt)
+      return {};
+    lhs = lhsInt.getValue();
+    rhs = rhsInt.getValue();
+    isSigned = mlir::cast<cir::IntType>(lhsInt.getType()).isSigned();
+  } else if (auto lhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(lhsAttr)) {
+    auto rhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(rhsAttr);
+    if (!rhsBool)
+      return {};
+    lhs = llvm::APInt(1, lhsBool.getValue());
+    rhs = llvm::APInt(1, rhsBool.getValue());
+  } else {
+    return {};
+  }
+
+  bool result;
+  switch (getKind()) {
+  case cir::CmpOpKind::lt:
+    result = isSigned ? lhs.slt(rhs) : lhs.ult(rhs);
+    break;
+  case cir::CmpOpKind::le:
+    result = isSigned ? lhs.sle(rhs) : lhs.ule(rhs);
+    break;
+  case cir::CmpOpKind::gt:
+    result = isSigned ? lhs.sgt(rhs) : lhs.ugt(rhs);
+    break;
+  case cir::CmpOpKind::ge:
+    result = isSigned ? lhs.sge(rhs) : lhs.uge(rhs);
+    break;
+  case cir::CmpOpKind::eq:
+    result = lhs == rhs;
+    break;
+  case cir::CmpOpKind::ne:
+    result = lhs != rhs;
+    break;
+  case cir::CmpOpKind::one:
+  case cir::CmpOpKind::uno:
+    return {};
+  }
+  return cir::BoolAttr::get(getContext(), result);
 }
 
 //===----------------------------------------------------------------------===//

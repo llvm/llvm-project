@@ -1004,6 +1004,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- `-Wunused-but-set-global` can now be silenced with the `used` attribute.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1527,6 +1529,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   that was inherited from a different declarator, for example when
   ``__typeof__`` resolves to the type of another, already-processed
   declaration. (#GH217489)
+- Fixed a crash on nested assembler dialect alternatives (`{a{b}}`) in an inline
+  asm string. (#GH204773)
 - Fixed a crash when the constant evaluator default-constructed or copied a
   very large array, such as a local ``T s[0xFFFFFFFF][0]`` of an empty class
   ``T``. Such evaluations now fail once the element count exceeds the
@@ -1697,11 +1701,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA/HIP Language Changes
 
-- HIP compilations now add the `include/libhipcxx` directory from the selected
-  ROCm installation to the header search path when it exists. This allows
-  libhipcxx headers to be included with paths such as `<cuda/std/atomic>`.
-  The `-nogpuinc` option disables this path together with the other HIP include
-  paths.
+- HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
+  ROCm installation when those directories exist. This allows headers such
+  as `<cuda/std/atomic>` to be found in either layout. Use `-nogpuinc` to omit
+  these SDK search paths.
 
 - Clang now rejects RTTI operations (`typeid` and `dynamic_cast`) in HIP and
   CUDA device code. Previously these were silently ignored, potentially causing

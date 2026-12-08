@@ -532,7 +532,7 @@ bool FormatManager::ShouldPrintAsOneLiner(ValueObject &valobj) {
         return false;
     }
 
-    total_children_name_len += child_sp->GetName().GetLength();
+    total_children_name_len += child_sp->GetName().size();
 
     // 50 itself is a "randomly" chosen number - the idea is that
     // overly long structs should not get this treatment.

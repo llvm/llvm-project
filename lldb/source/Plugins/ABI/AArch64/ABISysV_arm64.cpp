@@ -684,7 +684,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
                           exe_ctx.GetProcessRef().GetAddressByteSize());
 
                       return_valobj_sp = ValueObjectConstResult::Create(
-                          &thread, return_compiler_type, ConstString(""), data);
+                          &thread, return_compiler_type, "", data);
                       return return_valobj_sp;
                     }
                   }
@@ -756,7 +756,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsVector && *byte_size <= 16) {
     if (*byte_size > 0) {
       const RegisterInfo *v0_info = reg_ctx->GetRegisterInfoByName("v0", 0);
@@ -774,7 +774,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
             DataExtractor data(DataBufferSP(heap_data_up.release()), byte_order,
                                exe_ctx.GetProcessRef().GetAddressByteSize());
             return_valobj_sp = ValueObjectConstResult::Create(
-                &thread, return_compiler_type, ConstString(""), data);
+                &thread, return_compiler_type, "", data);
           }
         }
       }
@@ -790,7 +790,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
             exe_ctx, reg_ctx, return_compiler_type, is_return_value, NGRN, NSRN,
             data)) {
       return_valobj_sp = ValueObjectConstResult::Create(
-          &thread, return_compiler_type, ConstString(""), data);
+          &thread, return_compiler_type, "", data);
     }
   }
   return return_valobj_sp;
