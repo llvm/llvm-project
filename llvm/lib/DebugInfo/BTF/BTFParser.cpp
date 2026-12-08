@@ -771,7 +771,10 @@ void BTFParser::symbolize(const BTF::BPFFieldReloc *Reloc,
         return Fail(formatv("bad value index: {0:d}", Idx));
       const BTF::BTFEnum &E = T->values()[Idx];
       NameOff = E.NameOff;
-      Val = E.Val;
+      if (Type->Info & BTF::ENUM_SIGNED_FLAG)
+        Val = (int64_t)E.Val;
+      else
+        Val = (uint32_t)E.Val;
     } else if (auto *T = dyn_cast<BTF::Enum64Type>(Type)) {
       if (T->values().size() <= Idx)
         return Fail(formatv("bad value index: {0:d}", Idx));
