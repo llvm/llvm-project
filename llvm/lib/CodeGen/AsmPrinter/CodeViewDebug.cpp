@@ -1015,24 +1015,39 @@ void CodeViewDebug::emitBuildInfo() {
 
 void CodeViewDebug::emitNamespaces() {
   auto AddNamespaces = [&](const DINode *Node) {
-    for (const auto *S = dyn_cast_or_null<DIScope>(Node); S; S = S->getScope())
+    const DIScope *S = dyn_cast_or_null<DIScope>(Node);
+    if (const auto *V = dyn_cast_or_null<DIVariable>(Node))
+      S = V->getScope();
+    for (; S; S = S->getScope())
       if (const auto *NS = dyn_cast<DINamespace>(S))
         Namespaces.insert(NS);
   };
   SmallVector<std::string, 8> Modules;
   StringSet<> SeenModules;
-  for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units()) {
-    for (const DIImportedEntity *IE : CU->getImportedEntities()) {
-      AddNamespaces(IE->getScope());
-      AddNamespaces(IE->getEntity());
-      const auto *M = dyn_cast_or_null<DIModule>(IE->getEntity());
-      if (!M || M->getName().empty())
-        continue;
-      std::string Name = getFullyQualifiedName(M);
-      if (SeenModules.insert(Name).second)
-        Modules.push_back(std::move(Name));
-    }
-  }
+  auto AddImport = [&](const DIImportedEntity *IE) {
+    AddNamespaces(IE->getScope());
+    AddNamespaces(IE->getEntity());
+    const auto *M = dyn_cast_or_null<DIModule>(IE->getEntity());
+    if (!M || M->getName().empty())
+      return;
+    std::string Name = getFullyQualifiedName(M);
+    if (SeenModules.insert(Name).second)
+      Modules.push_back(std::move(Name));
+  };
+  auto AddLocalImports = [&](const DISubprogram *SP) {
+    for (const MDNode *N : SP->getRetainedNodes())
+      if (const auto *IE = dyn_cast<DIImportedEntity>(N))
+        AddImport(IE);
+  };
+
+  for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units())
+    for (const DIImportedEntity *IE : CU->getImportedEntities())
+      AddImport(IE);
+  for (const auto &P : FnDebugInfo)
+    if (const DISubprogram *SP = P.first->getSubprogram())
+      AddLocalImports(SP);
+  for (const DISubprogram *SP : InlinedSubprograms)
+    AddLocalImports(SP);
 
   SmallVector<StringRef, 8> Names;
   for (const DINamespace *NS : Namespaces)
