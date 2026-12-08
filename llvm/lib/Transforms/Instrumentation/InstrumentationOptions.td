@@ -390,6 +390,8 @@ defm : BoolField<"hash-based-counter-split", "true",
   "Rename counter variable of a comdat function based on cfg hash">;
 defm : OptionalBoolField<"instrprof-atomic-counter-update-all",
   "Override whether all profile counter updates are atomic">;
+defm : BoolField<"instrprof-runtime-hook", "true",
+  "Emit a reference to __llvm_profile_runtime on platforms that use it">;
 defm : BoolField<"iterative-counter-promotion", "true",
   "Allow counter promotion across the whole loop nest">;
 // A debug option.
