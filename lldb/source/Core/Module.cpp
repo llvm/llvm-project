@@ -1414,7 +1414,7 @@ void Module::PreloadSymbols() {
     return;
 
   // Load the object file symbol table and any symbols from the SymbolFile that
-  // get appended using SymbolFile::AddSymbols(...).
+  // get appended using SymbolFile::AddOrModifySymbols(...).
   if (Symtab *symtab = sym_file->GetSymtab())
     symtab->PreloadSymbols();
 
@@ -1749,7 +1749,12 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
   case eLLDBIndexTypeMemoryModuleSymtab:
     lldb_index_enabled = properties.GetLLDBIndexCacheTypeMemoryModuleSymtab();
     break;
+  case eLLDBIndexTypeMemoryModuleHeaderBytes:
+    lldb_index_enabled =
+        properties.GetLLDBIndexCacheTypeMemoryModuleHeaderBytes();
+    break;
   }
+
   if (!lldb_index_enabled)
     return nullptr;
   // NOTE: intentional leak so we don't crash if global destructor chain gets
