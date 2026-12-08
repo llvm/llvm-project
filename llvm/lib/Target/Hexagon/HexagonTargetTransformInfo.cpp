@@ -204,6 +204,11 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
 
   if (Src->isVectorTy()) {
     VectorType *VecTy = cast<VectorType>(Src);
+    // Scalable vectors have no fixed size to reason about, and Hexagon never
+    // produces them; leave them to the generic cost.
+    if (isa<ScalableVectorType>(VecTy))
+      return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
+                                    CostKind, OpInfo, I);
     unsigned VecWidth = VecTy->getPrimitiveSizeInBits().getFixedValue();
     if (isHVXVectorType(VecTy)) {
       unsigned RegWidth =
