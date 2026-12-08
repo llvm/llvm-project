@@ -3397,19 +3397,38 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   if (CodeGenOpts.DisableOutlining || D->hasAttr<NoOutlineAttr>())
     B.addAttribute(llvm::Attribute::NoOutline);
 
-  // An inline function or template instantiation defined in the main source
-  // file is (ignoring unusual setups like #include-ing a .cpp file) not
-  // referenced or emitted by any other translation unit.
+  // An inline function or template instantiation declared+defined in the main
+  // source file is (ignoring unusual setups like #include-ing a .cpp file) not
+  // referenced or emitted by any other translation unit. Emit a hint.
   if (CodeGenOpts.ModuleLocalHints && !F->hasLocalLinkage()) {
     const auto *FD = dyn_cast<FunctionDecl>(D);
     const SourceManager &SM = getContext().getSourceManager();
-    // D->getLocation(), for a template instantiation, is the location of the
-    // template's definition, not instantiation.
     // TODO: Also consider template instantiations where a template argument is
     // a class declared in the main file.
-    bool InMainFile = SM.isInMainFile(D->getLocation());
-    if (FD && (FD->isInlined() || FD->isTemplateInstantiation()) && InMainFile)
-      B.addAttribute(llvm::Attribute::LikelyModuleLocal);
+    if (FD && (FD->isInlined() || FD->isTemplateInstantiation())) {
+      // Usually, check the decl directly...
+      const FunctionDecl *DeclToCheck = FD;
+      // ...but for a template instantiation, check the pattern it was
+      // instantiated from, so that we also see the template's declarations
+      // (e.g. one in a header), which aren't redeclarations of the
+      // instantiation.
+      if (const FunctionDecl *Pattern = FD->getTemplateInstantiationPattern())
+        DeclToCheck = Pattern;
+
+      // Don't just check where the definition comes from:
+      // (1) if even the (first) declaration is in the main file, that's an
+      //     even stronger signal that the entity function is TU local
+      // (2) if a declaration is in a header, other TUs can reference the
+      //     function and end up relying on this TU's linkonce_odr copy. For
+      //     templates and inline functions, that's ill-formed NDR
+      //     ([temp.pre]/reach.def, [dcl.inline]/missing.on.definition), but it
+      //     does unfortunately occur in real code, and can break linking when
+      //     the likely_module_local hint makes inlining happen more.
+      // So instead, require the first declaration to be in the main file.
+      DeclToCheck = DeclToCheck->getFirstDecl();
+      if (SM.isInMainFile(DeclToCheck->getLocation()))
+        B.addAttribute(llvm::Attribute::LikelyModuleLocal);
+    }
   }
 
   F->addFnAttrs(B);
