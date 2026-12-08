@@ -31,6 +31,8 @@ class DILocalScope;
 class DILayerLoc;
 class DILayerLocList;
 
+// NOLINTBEGIN(llvm-debug-loc-*)
+
 extern LLVM_ABI cl::opt<bool> EnableFSDiscriminator;
 
 #if LLVM_ENABLE_DEBUGLOC_TRACKING_COVERAGE
@@ -516,5 +518,7 @@ template <> struct hash<llvm::DebugLoc> {
   }
 };
 } // namespace std
+
+// NOLINTEND(llvm-debug-loc-*)
 
 #endif // LLVM_IR_DEBUGLOC_H

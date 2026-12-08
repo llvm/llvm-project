@@ -331,8 +331,10 @@ private:
   void writeMDTuple(const MDTuple *N, SmallVectorImpl<uint64_t> &Record,
                     unsigned Abbrev);
   unsigned createDILocationAbbrev(bool WithIRLayers);
+// NOLINTBEGIN(llvm-debug-loc-*)
   void writeDILocation(const DILocation *N, SmallVectorImpl<uint64_t> &Record,
                        unsigned &Abbrev);
+// NOLINTEND(llvm-debug-loc-*)
   void writeDILayerLoc(const DILayerLoc *N, SmallVectorImpl<uint64_t> &Record,
                        unsigned Abbrev);
   void writeDILayerLocList(const DILayerLocList *N,
@@ -1981,6 +1983,7 @@ unsigned ModuleBitcodeWriter::createDILocationAbbrev(bool WithIRLayers) {
   return Stream.EmitAbbrev(std::move(Abbv));
 }
 
+// NOLINTBEGIN(llvm-debug-loc-*)
 void ModuleBitcodeWriter::writeDILocation(const DILocation *N,
                                           SmallVectorImpl<uint64_t> &Record,
                                           unsigned &Abbrev) {
@@ -2029,6 +2032,7 @@ void ModuleBitcodeWriter::writeDILayerLocList(const DILayerLocList *N,
   Stream.EmitRecord(bitc::METADATA_LAYERLOCLIST, Record, Abbrev);
   Record.clear();
 }
+// NOLINTEND(llvm-debug-loc-*)
 
 unsigned ModuleBitcodeWriter::createGenericDINodeAbbrev() {
   // Assume the column is usually under 128, and always output the inlined-at
