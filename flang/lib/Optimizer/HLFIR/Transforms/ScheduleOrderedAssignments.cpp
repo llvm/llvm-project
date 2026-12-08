@@ -10,7 +10,6 @@
 #include "flang/Optimizer/Analysis/AliasAnalysis.h"
 #include "flang/Optimizer/Analysis/ArraySectionAnalyzer.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
-#include "flang/Optimizer/Dialect/FIROpsSupport.h"
 #include "flang/Optimizer/Dialect/FortranVariableInterface.h"
 #include "flang/Optimizer/Dialect/Support/FIRContext.h"
 #include "mlir/IR/OperationSupport.h"
@@ -331,36 +330,10 @@ static bool isNonLocalVariable(mlir::Value var,
       var = coor.getRef();
     else if (auto arrayCoor = mlir::dyn_cast<fir::ArrayCoorOp>(op))
       var = arrayCoor.getMemref();
-    else if (auto copyIn = mlir::dyn_cast<hlfir::CopyInOp>(op))
-      var = copyIn.getVar();
     else
       return true;
   }
   return true;
-}
-
-/// Gather the effects of a call inside a FORALL. Calls in FORALL are to PURE
-/// procedures that may read any variable, but write only to the actual
-/// arguments that lowering marked with fir.may_be_modified (INTENT(OUT) and
-/// INTENT(INOUT) dummy arguments are allowed in PURE functions as an
-/// extension).
-static void gatherPureCallEffects(
-    mlir::Operation &call, mlir::OperandRange args, mlir::ArrayAttr argAttrs,
-    mlir::Region &evaluationRegion,
-    llvm::SmallVectorImpl<hlfir::DetailedEffectInstance> &effects) {
-  LLVM_DEBUG(llvm::dbgs() << "unknown effect: " << call << "\n";);
-  effects.emplace_back(mlir::MemoryEffects::Read::get());
-  if (!argAttrs)
-    return;
-  unsigned firstArg = args.getBeginOperandIndex();
-  for (auto [idx, attrs] :
-       llvm::enumerate(argAttrs.getAsRange<mlir::DictionaryAttr>())) {
-    if (idx >= args.size() || !attrs.contains(fir::getMayBeModifiedAttrName()))
-      continue;
-    mlir::OpOperand &arg = call.getOpOperand(firstArg + idx);
-    if (isNonLocalVariable(arg.get(), evaluationRegion))
-      effects.emplace_back(mlir::MemoryEffects::Write::get(), &arg);
-  }
 }
 
 /// Gather the memory effects of the operations contained in \p region, which
@@ -370,12 +343,11 @@ static void gatherPureCallEffects(
 /// contain operations that lack side effect interfaces, or that are writing
 /// temporary variables (one would have to prove the write is "local" to the
 /// region even when the alloca may be outside of the region). In that case,
-/// unknown operations are only assumed to read memory, calls only write to
-/// the arguments marked as modifiable, and writes are only kept if they are
-/// known to affect Fortran variables that are not local to the evaluation
-/// region (e.g., the STAT= argument of NEXT/PREVIOUS). Writes on unknown
-/// values (e.g., derived type assignments to temporaries, or volatile
-/// accesses) are ignored.
+/// unknown operations (including calls) are only assumed to read memory, and
+/// the only writes kept are hlfir.assign to Fortran variables that are not
+/// local to the evaluation region (the STAT= argument of NEXT/PREVIOUS).
+/// Other writes (e.g., derived type assignments to temporaries, copy-out of
+/// actual arguments, or volatile accesses) are ignored.
 static void gatherMemoryEffectsImpl(
     mlir::Region &region, mlir::Region &evaluationRegion, bool leafRegionIsPure,
     llvm::SmallVectorImpl<hlfir::DetailedEffectInstance> &effects,
@@ -385,19 +357,6 @@ static void gatherMemoryEffectsImpl(
   /// trying to walk back the SSA DAG from the yielded value. But if desired,
   /// this could be changed.
   for (mlir::Operation &op : region.getOps()) {
-    if (leafRegionIsPure) {
-      if (auto call = mlir::dyn_cast<fir::CallOp>(op)) {
-        gatherPureCallEffects(op, call.getArgOperands(), call.getArgAttrsAttr(),
-                              evaluationRegion, effects);
-        continue;
-      }
-      if (auto dispatch = mlir::dyn_cast<fir::DispatchOp>(op)) {
-        gatherPureCallEffects(op, dispatch.getArgs(),
-                              dispatch.getArgAttrsAttr(), evaluationRegion,
-                              effects);
-        continue;
-      }
-    }
     if (op.hasTrait<mlir::OpTrait::HasRecursiveMemoryEffects>()) {
       for (mlir::Region &subRegion : op.getRegions())
         gatherMemoryEffectsImpl(subRegion, evaluationRegion, leafRegionIsPure,
@@ -448,7 +407,7 @@ static void gatherMemoryEffectsImpl(
           effects.emplace_back(effect, array);
         } else if (mlir::isa<mlir::MemoryEffects::Write>(effect.getEffect()) &&
                    (!leafRegionIsPure ||
-                    (effect.getValue() &&
+                    (mlir::isa<hlfir::AssignOp>(op) && effect.getValue() &&
                      isNonLocalVariable(effect.getValue(),
                                         evaluationRegion)))) {
           LLVM_DEBUG(logIfUnknownEffectValue(llvm::dbgs(), effect, op););
@@ -878,7 +837,7 @@ void Scheduler::saveEvaluation(
     // The region was modified in a previous run, but we now realize we need its
     // value. We must save it before that modification run.
     auto &newRun = *schedule.emplace(*state.modifiedInRun, hlfir::Run{});
-    newRun.actions.emplace_back(hlfir::SaveEntity{&yieldRegion});
+    newRun.actions.emplace_back(hlfir::SaveEntity{&yieldRegion, anyWrite});
     // We do not have the parent effects from that time easily available here.
     // However, since we are saving a parent of the current assignment, its
     // parents are also parents of the current assignment.
@@ -906,7 +865,8 @@ void Scheduler::saveEvaluation(
   }
   // Otherwise, save the yielded entity in the current run, that already
   // saving other read only entities.
-  schedule.back().actions.emplace_back(hlfir::SaveEntity{&yieldRegion});
+  schedule.back().actions.emplace_back(
+      hlfir::SaveEntity{&yieldRegion, anyWrite});
   // The run to save the yielded entity will need to evaluate all the unsaved
   // parent control or masks. Note that these effects may already be in the
   // current run memoryEffects, but it is just easier always add them, even if
@@ -1048,10 +1008,9 @@ hlfir::buildEvaluationSchedule(hlfir::OrderedAssignmentTreeOpInterface root,
   // with write effect in the regions: entities local to the region may still
   // be written to (e.g., a temporary accumulator implementing SUM). This is
   // a commitment that only a few write effects may affect the scheduling
-  // problem: the STAT= argument of NEXT/PREVIOUS, and the INTENT(OUT) and
-  // INTENT(INOUT) arguments of PURE functions (an extension). Other
-  // write effects caught by MLIR analysis can be ignored for the current
-  // problem.
+  // problem: the STAT= argument of NEXT/PREVIOUS, which is written with an
+  // hlfir.assign. Other write effects caught by MLIR analysis can be ignored
+  // for the current problem.
   const bool leafRegionsArePure =
       mlir::isa<hlfir::ForallOp>(root.getOperation());
 

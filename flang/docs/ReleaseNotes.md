@@ -194,7 +194,8 @@ page](https://llvm.org/releases/).
   Known Limitations:
   - unformatted I/O of enumeration types is rejected (issue 231638);
   - formatted input is not range-checked (231636);
-  - NEXT/PREVIOUS with STAT= inside FORALL is not yet implemented (229873);
+  - NEXT/PREVIOUS with STAT= in a mask or bound inside FORALL is not yet
+    implemented (229873);
   - WHERE with a derived-type vector-subscript gather fails to verify (230617).
 
   Side effects:

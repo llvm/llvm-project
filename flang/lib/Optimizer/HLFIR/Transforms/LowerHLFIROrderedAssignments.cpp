@@ -184,10 +184,13 @@ private:
   /// optionally return the (uncloned) yield if there is any clean-up that
   /// should be done after using the entity. Like, generateYieldedScalarValue,
   /// this will return the saved value if the region was saved in a previous
-  /// run.
+  /// run. \p mayHoist can be set to false to prevent hoisting the evaluation
+  /// outside of the forall loops and masks (when the evaluation writes to
+  /// non local variables, it must only be done for the active iterations).
   ValueAndCleanUp
   generateYieldedEntity(mlir::Region &region,
-                        std::optional<mlir::Type> castToType = std::nullopt);
+                        std::optional<mlir::Type> castToType = std::nullopt,
+                        bool mayHoist = true);
 
   struct LhsValueAndCleanUp {
     mlir::Value lhs;
@@ -689,7 +692,7 @@ static hlfir::YieldOp getYield(mlir::Region &region) {
 
 OrderedAssignmentRewriter::ValueAndCleanUp
 OrderedAssignmentRewriter::generateYieldedEntity(
-    mlir::Region &region, std::optional<mlir::Type> castToType) {
+    mlir::Region &region, std::optional<mlir::Type> castToType, bool mayHoist) {
   mlir::Location loc = region.getParentOp()->getLoc();
   if (auto maybeValueAndCleanUp = getIfSaved(region))
     return castIfNeeded(loc, builder, *maybeValueAndCleanUp, castToType);
@@ -709,9 +712,11 @@ OrderedAssignmentRewriter::generateYieldedEntity(
   // this assignment must have been scheduled in a previous run. Hoisting of
   // scalars is done here to help creating simple temporary storage if needed.
   // Inner forall bounds can often be hoisted, and this allows computing the
-  // total number of iterations to create temporary storages.
+  // total number of iterations to create temporary storages. Evaluations that
+  // write to non local variables (the STAT= argument of NEXT/PREVIOUS) are not
+  // hoisted, they must only be done for the active iterations.
   bool hoistComputation = false;
-  if (fir::isa_trivial(oldYield.getEntity().getType()) &&
+  if (mayHoist && fir::isa_trivial(oldYield.getEntity().getType()) &&
       !constructStack.empty()) {
     mlir::WalkResult walkResult =
         region.walk([&](mlir::Operation *op) -> mlir::WalkResult {
@@ -1202,7 +1207,8 @@ void OrderedAssignmentRewriter::generateSaveEntity(
 
   mlir::Location loc = region.getParentOp()->getLoc();
   // Evaluate the region inside the loop nest (if any).
-  auto [clonedValue, oldYield] = generateYieldedEntity(region);
+  auto [clonedValue, oldYield] = generateYieldedEntity(
+      region, /*castToType=*/std::nullopt, /*mayHoist=*/!savedEntity.anyWrite);
   hlfir::Entity entity{clonedValue};
   entity = hlfir::loadTrivialScalar(loc, builder, entity);
   mlir::Type entityType = entity.getType();
