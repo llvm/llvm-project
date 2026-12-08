@@ -44,6 +44,7 @@
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/UnimplementedError.h"
 #include "lldb/Utility/UriParser.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -814,6 +815,8 @@ static const char *GetStopReasonString(StopReason stop_reason) {
     return "vforkdone";
   case eStopReasonInterrupt:
     return "async interrupt";
+  case eStopReasonDynamicLoader:
+    return "dyld";
   case eStopReasonHistoryBoundary:
   case eStopReasonInstrumentation:
   case eStopReasonInvalid:
@@ -1140,6 +1143,11 @@ void GDBRemoteCommunicationServerLLGS::HandleInferiorState_Exited(
 
   Log *log = GetLog(LLDBLog::Process);
   LLDB_LOGF(log, "GDBRemoteCommunicationServerLLGS::%s called", __FUNCTION__);
+
+  if (std::optional<WaitStatus> exit_status = process->GetExitStatus())
+    for (const std::unique_ptr<lldb_server::LLDBServerAcceleratorPlugin>
+             &plugin_up : m_accelerator_plugins)
+      plugin_up->NativeProcessDidExit(*exit_status);
 
   PacketResult result = SendStopReasonForState(
       *process, StateType::eStateExited, /*force_synchronous=*/false);
@@ -3629,6 +3637,17 @@ GDBRemoteCommunicationServerLLGS::Handle_QSaveRegisterState(
     return SendErrorResponse(0x75);
   }
 
+  // Running an expression changes the siginfo of the thread. Save it as well,
+  // as it's what the thread gets if it's resumed with the signal it stopped
+  // with.
+  std::unique_ptr<llvm::MemoryBuffer> siginfo;
+  if (auto siginfo_or_err = thread->GetSiginfo())
+    siginfo = std::move(*siginfo_or_err);
+  else
+    LLDB_LOG_ERROR(log, siginfo_or_err.takeError(),
+                   "pid {1} failed to save the siginfo: {0}",
+                   m_current_process->GetID());
+
   // Allocate a new save id.
   const uint32_t save_id = GetNextSavedRegistersID();
 
@@ -3637,7 +3656,7 @@ GDBRemoteCommunicationServerLLGS::Handle_QSaveRegisterState(
     auto saved_registers = m_saved_registers.Lock();
     assert((saved_registers->map.find(save_id) == saved_registers->map.end()) &&
            "GetNextRegisterSaveID() returned an existing register save id");
-    saved_registers->map[save_id] = register_data_sp;
+    saved_registers->map[save_id] = {register_data_sp, std::move(siginfo)};
   }
 
   // Write the response.
@@ -3679,7 +3698,7 @@ GDBRemoteCommunicationServerLLGS::Handle_QRestoreRegisterState(
   NativeRegisterContext &reg_context = thread->GetRegisterContext();
 
   // Retrieve register state buffer, then remove from the list.
-  DataBufferSP register_data_sp;
+  SavedRegisters::State state;
   {
     auto saved_registers = m_saved_registers.Lock();
 
@@ -3691,17 +3710,25 @@ GDBRemoteCommunicationServerLLGS::Handle_QRestoreRegisterState(
                m_current_process->GetID(), save_id);
       return SendErrorResponse(0x77);
     }
-    register_data_sp = it->second;
+    state = std::move(it->second);
 
     // Remove it from the map.
     saved_registers->map.erase(it);
   }
 
-  Status error = reg_context.WriteAllRegisterValues(register_data_sp);
+  Status error = reg_context.WriteAllRegisterValues(state.registers);
   if (error.Fail()) {
     LLDB_LOG(log, "pid {0} failed to restore all register values: {1}",
              m_current_process->GetID(), error);
     return SendErrorResponse(0x77);
+  }
+
+  if (state.siginfo) {
+    if (llvm::Error err = thread->SetSiginfo(
+            llvm::arrayRefFromStringRef(state.siginfo->getBuffer())))
+      LLDB_LOG_ERROR(log, std::move(err),
+                     "pid {1} failed to restore the siginfo: {0}",
+                     m_current_process->GetID());
   }
 
   return SendOKResponse();
@@ -4742,6 +4769,21 @@ GDBRemoteCommunication::PacketResult GDBRemoteCommunicationServerLLGS::
   if (!args)
     return SendErrorResponse(args.takeError());
 
+  // On the accelerator connection, ask the process directly.
+  if (m_connection_accelerator_plugin) {
+    if (!m_current_process)
+      return SendErrorResponse(Status::FromErrorString("no current process"));
+    std::optional<AcceleratorDynamicLoaderResponse> response =
+        m_current_process->GetAcceleratorDynamicLoaderLibraryInfos(*args);
+    if (!response)
+      return SendErrorResponse(
+          Status::FromErrorString("dynamic loader library info not supported"));
+    StreamGDBRemote stream;
+    stream.PutAsJSON(*response, /*hex_ascii=*/false);
+    return SendPacketNoLock(stream.GetString());
+  }
+
+  // On the native connection, forward to the named accelerator plugin.
   for (std::unique_ptr<lldb_server::LLDBServerAcceleratorPlugin> &plugin_up :
        m_accelerator_plugins) {
     if (plugin_up->GetPluginName() == args->plugin_name) {

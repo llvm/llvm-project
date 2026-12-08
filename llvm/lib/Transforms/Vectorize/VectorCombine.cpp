@@ -17,6 +17,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -38,6 +39,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <numeric>
 #include <optional>
 #include <queue>
@@ -1104,9 +1106,10 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
   if (!DestTy || !SrcTy)
     return false;
 
-  unsigned DestEltSize = DestTy->getScalarSizeInBits();
-  unsigned SrcEltSize = SrcTy->getScalarSizeInBits();
-  if (SrcTy->getPrimitiveSizeInBits() % DestEltSize != 0)
+  unsigned DestEltSize = DL->getTypeSizeInBits(DestTy->getScalarType());
+  unsigned SrcEltSize = DL->getTypeSizeInBits(SrcTy->getScalarType());
+  uint64_t SrcSize = DL->getTypeSizeInBits(SrcTy);
+  if (SrcSize % DestEltSize != 0)
     return false;
 
   bool IsUnary = isa<UndefValue>(V1);
@@ -1141,9 +1144,25 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
 
   // Bitcast the shuffle src - keep its original width but using the destination
   // scalar type.
-  unsigned NumSrcElts = SrcTy->getPrimitiveSizeInBits() / DestEltSize;
+  unsigned NumSrcElts = SrcSize / DestEltSize;
   auto *NewShuffleTy =
       FixedVectorType::get(DestTy->getScalarType(), NumSrcElts);
+  // Look through an operand bitcast only if its source can be bitcast to the
+  // new type (an integer can't be bitcast to a pointer). If that leaves no
+  // operand looked through, don't fold: the new bitcast of a bitcast can be
+  // turned back into the original form by foldShuffleToIdentity.
+  Value *Src0 = peekThroughBitcasts(V0);
+  Value *Src1 = peekThroughBitcasts(V1);
+  bool Invalid0 =
+      !CastInst::castIsValid(Instruction::BitCast, Src0, NewShuffleTy);
+  bool Invalid1 =
+      !CastInst::castIsValid(Instruction::BitCast, Src1, NewShuffleTy);
+  if (Invalid0)
+    Src0 = V0;
+  if (Invalid1)
+    Src1 = V1;
+  if ((Invalid0 || Invalid1) && Src0 == V0 && Src1 == V1)
+    return false;
   auto *OldShuffleTy =
       FixedVectorType::get(SrcTy->getScalarType(), Mask.size());
   unsigned NumOps = IsUnary ? 1 : 2;
@@ -1172,8 +1191,8 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
 
   // bitcast (shuf V0, V1, MaskC) --> shuf (bitcast V0), (bitcast V1), MaskC'
   ++NumShufOfBitcast;
-  Value *CastV0 = Builder.CreateBitCast(peekThroughBitcasts(V0), NewShuffleTy);
-  Value *CastV1 = Builder.CreateBitCast(peekThroughBitcasts(V1), NewShuffleTy);
+  Value *CastV0 = Builder.CreateBitCast(Src0, NewShuffleTy);
+  Value *CastV1 = Builder.CreateBitCast(Src1, NewShuffleTy);
   Value *Shuf = Builder.CreateShuffleVector(CastV0, CastV1, NewMask);
   replaceValue(I, *Shuf);
   return true;
@@ -2175,9 +2194,8 @@ bool VectorCombine::scalarizeLoad(Instruction &I) {
   // Check what type of users we have (must either all be extracts or
   // bitcasts) and ensure no memory modifications between the load and
   // its users.
-  for (User *U : LI->users()) {
-    auto *UI = dyn_cast<Instruction>(U);
-    if (!UI || UI->getParent() != LI->getParent())
+  for (Instruction *UI : LI->users()) {
+    if (UI->getParent() != LI->getParent())
       return false;
 
     // If any user is waiting to be erased, then bail out as this will
@@ -2306,6 +2324,9 @@ bool VectorCombine::scalarizeLoadExtract(LoadInst *LI, VectorType *VecTy,
     Align ScalarOpAlignment =
         computeAlignmentAfterScalarization(LI->getAlign(), ElemType, Idx, *DL);
     NewLoad->setAlignment(ScalarOpAlignment);
+    NewLoad->copyMetadata(*LI,
+                          {LLVMContext::MD_mmra, LLVMContext::MD_nontemporal,
+                           LLVMContext::MD_mem_cache_hint});
 
     if (auto *ConstIdx = dyn_cast<ConstantInt>(Idx)) {
       size_t Offset = ConstIdx->getZExtValue() * DL->getTypeStoreSize(ElemType);
@@ -2413,7 +2434,7 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
                            TTI::CastContextHint::None, CostKind, Ext);
   unsigned ExtCnt = 0;
   bool ExtLane0 = false;
-  for (User *U : Ext->users()) {
+  for (Instruction *U : Ext->users()) {
     uint64_t Idx;
     if (!match(U, m_ExtractElt(m_Value(), m_ConstantInt(Idx))))
       return false;
@@ -2421,7 +2442,7 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
     // than computing a shift amount that overflows the packed type.
     if (Idx >= SrcTy->getNumElements())
       return false;
-    if (cast<Instruction>(U)->use_empty())
+    if (U->use_empty())
       continue;
     ExtCnt += 1;
     ExtLane0 |= !Idx;
@@ -3738,7 +3759,7 @@ generateNewInstTree(ArrayRef<InstLane> Item, Use *From,
     unsigned NumElts =
         cast<FixedVectorType>(FrontV->getType())->getNumElements();
     SmallVector<Value *> Values(Item.size() / NumElts, nullptr);
-    for (unsigned S = 0; S < Values.size(); ++S)
+    for (size_t S = 0; S < Values.size(); ++S)
       Values[S] = Item[S * NumElts].first;
 
     while (Values.size() > 1) {
@@ -5320,9 +5341,7 @@ static bool isKnownNonPositive(const Value *V, const SimplifyQuery &SQ,
   if (Depth > MaxLocalDepth)
     return false;
 
-  auto NumSignBits = [&](const Value *X) {
-    return ComputeNumSignBits(X, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT);
-  };
+  auto NumSignBits = [&](const Value *X) { return computeNumSignBits(X, SQ); };
   if (NumSignBits(V) == V->getType()->getScalarSizeInBits())
     return true;
 
@@ -5361,7 +5380,7 @@ bool VectorCombine::foldReduceAddCmpZero(Instruction &I) {
   // Summing NumElts lanes can consume up to log2(NumElts) sign bits. Require
   // strictly more headroom than that so the sum cannot wrap to zero.
   unsigned NumElts = VecTy->getNumElements();
-  unsigned NumSignBits = ComputeNumSignBits(Vec, *DL, SQ.AC, &I, &DT);
+  unsigned NumSignBits = computeNumSignBits(Vec, SQ);
   if (Log2_32(NumElts) >= NumSignBits)
     return false;
 
@@ -5434,8 +5453,7 @@ static bool feedsIntoVectorReduction(ShuffleVectorInst *SVI) {
   WorkList.push_back(SVI);
   while (!WorkList.empty()) {
     Instruction *I = WorkList.pop_back_val();
-    for (User *U : I->users()) {
-      auto *UI = cast<Instruction>(U);
+    for (Instruction *UI : I->users()) {
       if (!UI || !Visited.insert(UI).second)
         continue;
       if (Visited.size() > MaxVisited)
@@ -6247,26 +6265,44 @@ static SmallVector<Value *, 8> getInstrOperandsAtIdx(ArrayRef<Value *> Members,
 
 /// Check whether the tree of elementwise operations each feeding \p Members
 /// can be rebuilt at the interleaved width.
-static bool canWidenDeinterleavedOperations(const VectorizeOptions &Opts,
-                                            ArrayRef<Value *> Members,
-                                            unsigned &NumScanned) {
+static bool canWidenDeinterleavedOperations(
+    const VectorizeOptions &Opts, ArrayRef<Value *> Members,
+    DenseSet<Value *> &Visited,
+    DenseSet<SmallVector<Value *, 8>> &VisitedGroups,
+    SmallPtrSetImpl<User *> &UndroppableUsers) {
   unsigned Factor = Members.size();
   if (getCommonDeinterleavedSource(Members))
     return true;
-  if (NumScanned + Factor > Opts.vector_combine_max_scan_instrs)
+
+  // A value may have been visited as part of a different operand group.
+  SmallVector<Value *, 8> Group(Members);
+  if (VisitedGroups.contains(Group))
+    return true;
+
+  if (Visited.size() + Factor > Opts.vector_combine_max_scan_instrs)
     return false;
-  NumScanned += Factor;
+
+  auto addUndroppableUsers = [&](Value *V) {
+    for (User *U : V->users()) {
+      if (U->isDroppable())
+        continue;
+      UndroppableUsers.insert(U);
+    }
+  };
 
   auto *FirstInst = dyn_cast<Instruction>(Members.front());
-  if (!FirstInst || !isSupportedElementwise(FirstInst) ||
-      !FirstInst->getSingleUndroppableUse())
+  if (!FirstInst || !isSupportedElementwise(FirstInst))
     return false;
+  if (Visited.insert(FirstInst).second && !FirstInst->getSingleUndroppableUse())
+    addUndroppableUsers(FirstInst);
 
   for (Value *Member : Members.drop_front()) {
     auto *Inst = dyn_cast<Instruction>(Member);
-    if (!Inst || !Inst->getSingleUndroppableUse() ||
+    if (!Inst ||
         !FirstInst->isSameOperationAs(Inst, Instruction::CompareCallTargets))
       return false;
+    if (Visited.insert(Inst).second && !Inst->getSingleUndroppableUse())
+      addUndroppableUsers(Inst);
   }
 
   // Scalars operands should be equal among all members.
@@ -6274,9 +6310,11 @@ static bool canWidenDeinterleavedOperations(const VectorizeOptions &Opts,
   for (unsigned Op = 0, E = getNumDataOperands(FirstInst); Op != E; ++Op) {
     SmallVector<Value *, 8> Operands = getInstrOperandsAtIdx(Members, Op);
     if (!getCommonSplatValue(Operands) &&
-        !canWidenDeinterleavedOperations(Opts, Operands, NumScanned))
+        !canWidenDeinterleavedOperations(Opts, Operands, Visited, VisitedGroups,
+                                         UndroppableUsers))
       return false;
   }
+  VisitedGroups.insert(std::move(Group));
   return true;
 }
 
@@ -6303,13 +6341,18 @@ static Value *createWideInstruction(Instruction *NarrowInst,
   llvm_unreachable("Unsupported instruction");
 }
 
-static Value *widenDeinterleavedOperations(ArrayRef<Value *> Members,
-                                           ElementCount WideEC,
-                                           IRBuilderBase &Builder) {
+static Value *widenDeinterleavedOperations(
+    const SmallVector<Value *, 8> &Members, ElementCount WideEC,
+    IRBuilderBase &Builder,
+    DenseMap<SmallVector<Value *, 8>, Value *> &WideValueCache) {
+  if (Value *WideValue = WideValueCache.lookup(Members))
+    return WideValue;
+
   if (auto *Deinterleave = getCommonDeinterleavedSource(Members)) {
     Value *Source = Deinterleave->getArgOperand(0);
     assert(cast<VectorType>(Source->getType())->getElementCount() == WideEC &&
            "deinterleave source must have the interleaved element count");
+    WideValueCache[Members] = Source;
     return Source;
   }
 
@@ -6328,7 +6371,8 @@ static Value *widenDeinterleavedOperations(ArrayRef<Value *> Members,
         assert(all_equal(Operands) && "expected all operands to be equal");
       }
     } else {
-      NewOperand = widenDeinterleavedOperations(Operands, WideEC, Builder);
+      NewOperand = widenDeinterleavedOperations(Operands, WideEC, Builder,
+                                                WideValueCache);
     }
     NewOperands.push_back(NewOperand);
   }
@@ -6340,8 +6384,9 @@ static Value *widenDeinterleavedOperations(ArrayRef<Value *> Members,
       createWideInstruction(NarrowInst, NewOperands, WideResultTy, Builder);
   if (auto *NewInst = dyn_cast<Instruction>(NewValue)) {
     propagateIRFlags(NewInst, Members);
-    propagateMetadata(NewInst, Members);
+    propagateMetadataForVectorization(NewInst, Members);
   }
+  WideValueCache[Members] = NewValue;
   return NewValue;
 }
 
@@ -6391,13 +6436,23 @@ bool VectorCombine::foldInterleaveOfDeinterleaveChains(Instruction &I) {
     return false;
 
   SmallVector<Value *, 8> RootMembers(Interleave->args());
-  unsigned NumScanned = 0;
-  if (!canWidenDeinterleavedOperations(Opts, RootMembers, NumScanned))
+  SmallPtrSet<User *, 4> UndroppableUsers;
+  DenseSet<Value *> Visited;
+  DenseSet<SmallVector<Value *, 8>> VisitedGroups;
+  if (!canWidenDeinterleavedOperations(Opts, RootMembers, Visited,
+                                       VisitedGroups, UndroppableUsers))
+    return false;
+  // Every users should be in the tree.
+  if (!set_is_subset(UndroppableUsers, Visited))
     return false;
 
   ElementCount WideEC = cast<VectorType>(I.getType())->getElementCount();
   Builder.SetInsertPoint(Interleave);
-  Value *WideValue = widenDeinterleavedOperations(RootMembers, WideEC, Builder);
+  // Mapping from members to the new wide value. This avoids emitting redundant
+  // instructions when a new operand value has more than one use.
+  DenseMap<SmallVector<Value *, 8>, Value *> WideValueCache;
+  Value *WideValue = widenDeinterleavedOperations(RootMembers, WideEC, Builder,
+                                                  WideValueCache);
   assert(WideValue->getType() == Interleave->getType());
   replaceValue(*Interleave, *WideValue);
   return true;
@@ -6436,9 +6491,14 @@ bool VectorCombine::foldInterleaveIntrinsics(Instruction &I) {
     return false;
   }
 
-  APInt NewSplatVal = SplatVal1->zext(Width * 2);
+  // The bitcast puts element 0 of the narrow vector in the low half of each
+  // wide element on little-endian targets, and in the high half on big-endian
+  // targets.
+  const APInt &LowHalf = DL->isLittleEndian() ? *SplatVal0 : *SplatVal1;
+  const APInt &HighHalf = DL->isLittleEndian() ? *SplatVal1 : *SplatVal0;
+  APInt NewSplatVal = HighHalf.zext(Width * 2);
   NewSplatVal <<= Width;
-  NewSplatVal |= SplatVal0->zext(Width * 2);
+  NewSplatVal |= LowHalf.zext(Width * 2);
   auto *NewSplat = ConstantVector::getSplat(
       ExtVTy->getElementCount(), ConstantInt::get(F.getContext(), NewSplatVal));
 
@@ -6476,10 +6536,6 @@ bool VectorCombine::foldInterleaveIntrinsics(Instruction &I) {
 /// %merge1 = bitcast <vscale x 16 x i16> %f1 to <vscale x 8 x i32>
 /// ```
 bool VectorCombine::foldDeinterleaveIntrinsics(Instruction &I) {
-  // This pattern involves bitcast that is not compatible with big endian.
-  if (DL->isBigEndian())
-    return false;
-
   using namespace PatternMatch;
   Value *DeinterleavedVal;
   if (!match(&I, m_Deinterleave2(m_Value(DeinterleavedVal))))
@@ -6509,12 +6565,15 @@ bool VectorCombine::foldDeinterleaveIntrinsics(Instruction &I) {
     OrigFields[Idx] = E;
   }
 
+  if (DL->isBigEndian())
+    std::swap(OrigFields[0], OrigFields[1]);
+
   // Find the merge instruction (i.e. OR) first.
   SmallVector<Instruction *, 2> MergeInsts;
   for (auto *FieldUsr : OrigFields[0]->users()) {
     if (!FieldUsr->hasOneUse() || !isa<Instruction>(FieldUsr->user_back()))
       return false;
-    MergeInsts.push_back(cast<Instruction>(FieldUsr->user_back()));
+    MergeInsts.push_back(FieldUsr->user_back());
   }
   assert(MergeInsts.size() == 2);
 
@@ -6570,6 +6629,8 @@ bool VectorCombine::foldDeinterleaveIntrinsics(Instruction &I) {
   Value *NewDeinterleave = Builder.CreateIntrinsic(
       Intrinsic::vector_deinterleave2, {NewVecTy}, {NewVecCast});
   for (auto [Idx, MergeInst] : enumerate(MergeInsts)) {
+    if (DL->isBigEndian())
+      Idx ^= 1;
     Value *NewField = Builder.CreateExtractValue(NewDeinterleave, Idx);
     NewField = Builder.CreateBitCast(NewField, MergeInst->getType());
     replaceValue(*MergeInst, *NewField);
@@ -6793,9 +6854,8 @@ bool VectorCombine::shrinkLoadForShuffles(Instruction &I) {
   using IndexRange = std::pair<int, int>;
   auto GetIndexRangeInShuffles = [&]() -> std::optional<IndexRange> {
     IndexRange OutputRange = IndexRange(OldNumElements, -1);
-    for (llvm::Use &Use : I.uses()) {
+    for (Instruction *Shuffle : I.users()) {
       // Ensure all uses match the required pattern.
-      User *Shuffle = Use.getUser();
       ArrayRef<int> Mask;
 
       if (!match(Shuffle,
@@ -6848,8 +6908,8 @@ bool VectorCombine::shrinkLoadForShuffles(Instruction &I) {
       SmallVector<UseEntry, 4u> NewUses;
       unsigned const MaxIndex = NewNumElements * 2u;
 
-      for (llvm::Use &Use : I.uses()) {
-        auto *Shuffle = cast<ShuffleVectorInst>(Use.getUser());
+      for (Instruction *U : I.users()) {
+        auto *Shuffle = cast<ShuffleVectorInst>(U);
 
         // Ignore shufflevector instructions that have no uses.
         if (Shuffle->use_empty())
@@ -7431,6 +7491,14 @@ bool VectorCombine::run() {
   }
 
   return MadeChange;
+}
+
+void VectorCombinePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<VectorCombinePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (TryEarlyFoldsOnly)
+    OS << "<early-folds-only>";
 }
 
 PreservedAnalyses VectorCombinePass::run(Function &F,
