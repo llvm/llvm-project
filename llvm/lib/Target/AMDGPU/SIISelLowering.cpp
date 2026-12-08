@@ -11569,6 +11569,8 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
         DAG, *MFI, VT, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
     return lowerArchitectedSGPRRead(DAG, Op, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return lowerArchitectedSGPRRead(DAG, Op, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id: {
     if (MFI->isEntryFunction())
       return getLDSKernelId(DAG, DL);
