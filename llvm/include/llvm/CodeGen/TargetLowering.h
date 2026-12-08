@@ -1626,10 +1626,13 @@ public:
   }
 
   /// Return true if the specified load with extension is legal or custom
-  /// on this target.
+  /// on this target. LegalOnly is an optional convenience for code paths
+  /// traversed pre and post legalisation.
   bool isLoadLegalOrCustom(EVT ValVT, EVT MemVT, Align Alignment,
-                           unsigned AddrSpace, unsigned ExtType,
-                           bool Atomic) const {
+                           unsigned AddrSpace, unsigned ExtType, bool Atomic,
+                           bool LegalOnly = false) const {
+    if (LegalOnly)
+      return isLoadLegal(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic);
     LegalizeAction Action =
         getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic);
     return Action == Legal || Action == Custom;

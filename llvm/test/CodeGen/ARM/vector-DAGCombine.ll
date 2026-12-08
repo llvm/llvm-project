@@ -173,11 +173,9 @@ define void @andVec(ptr %A) nounwind {
 ; CHECK-NEXT:    vmov.u16 r1, d16[2]
 ; CHECK-NEXT:    vuzp.8 d16, d17
 ; CHECK-NEXT:    vst1.32 {d16[0]}, [r2:32]
-; CHECK-NEXT:    vld1.32 {d16[0]}, [r2:32]
-; CHECK-NEXT:    vmovl.u16 q8, d16
-; CHECK-NEXT:    vmov.32 r2, d16[0]
-; CHECK-NEXT:    strb r1, [r0, #2]
+; CHECK-NEXT:    ldrh r2, [sp]
 ; CHECK-NEXT:    strh r2, [r0]
+; CHECK-NEXT:    strb r1, [r0, #2]
 ; CHECK-NEXT:    add sp, sp, #8
 ; CHECK-NEXT:    bx lr
   %tmp = load <3 x i8>, ptr %A, align 4
@@ -203,11 +201,9 @@ define void @orVec(ptr %A) nounwind {
 ; CHECK-NEXT:    vmov.u16 r1, d16[2]
 ; CHECK-NEXT:    vuzp.8 d16, d18
 ; CHECK-NEXT:    vst1.32 {d16[0]}, [r2:32]
-; CHECK-NEXT:    vld1.32 {d16[0]}, [r2:32]
-; CHECK-NEXT:    vmovl.u16 q8, d16
-; CHECK-NEXT:    vmov.32 r2, d16[0]
-; CHECK-NEXT:    strb r1, [r0, #2]
+; CHECK-NEXT:    ldrh r2, [sp]
 ; CHECK-NEXT:    strh r2, [r0]
+; CHECK-NEXT:    strb r1, [r0, #2]
 ; CHECK-NEXT:    add sp, sp, #8
 ; CHECK-NEXT:    bx lr
   %tmp = load <3 x i8>, ptr %A, align 4

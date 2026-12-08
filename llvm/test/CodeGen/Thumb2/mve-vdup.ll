@@ -372,9 +372,7 @@ define arm_aapcs_vfpcc <8 x i16> @bitcast_i64_v8i16(i64 %a) {
 ; CHECK-LE-NEXT:    .pad #8
 ; CHECK-LE-NEXT:    sub sp, #8
 ; CHECK-LE-NEXT:    str r0, [sp]
-; CHECK-LE-NEXT:    mov r0, sp
-; CHECK-LE-NEXT:    vldrh.u32 q0, [r0]
-; CHECK-LE-NEXT:    vmov r0, s0
+; CHECK-LE-NEXT:    ldrh.w r0, [sp]
 ; CHECK-LE-NEXT:    vdup.16 q0, r0
 ; CHECK-LE-NEXT:    add sp, #8
 ; CHECK-LE-NEXT:    bx lr
@@ -383,10 +381,8 @@ define arm_aapcs_vfpcc <8 x i16> @bitcast_i64_v8i16(i64 %a) {
 ; CHECK-BE:       @ %bb.0:
 ; CHECK-BE-NEXT:    .pad #8
 ; CHECK-BE-NEXT:    sub sp, #8
-; CHECK-BE-NEXT:    strd r0, r1, [sp]
-; CHECK-BE-NEXT:    mov r0, sp
-; CHECK-BE-NEXT:    vldrh.u32 q0, [r0]
-; CHECK-BE-NEXT:    vmov r0, s0
+; CHECK-BE-NEXT:    str r0, [sp]
+; CHECK-BE-NEXT:    ldrh.w r0, [sp]
 ; CHECK-BE-NEXT:    vdup.16 q1, r0
 ; CHECK-BE-NEXT:    vrev64.16 q0, q1
 ; CHECK-BE-NEXT:    add sp, #8
@@ -421,9 +417,7 @@ define arm_aapcs_vfpcc <8 x i16> @bitcast_i64_v8i16_lane1(i64 %a) {
 ; CHECK-LE-NEXT:    .pad #8
 ; CHECK-LE-NEXT:    sub sp, #8
 ; CHECK-LE-NEXT:    str r0, [sp]
-; CHECK-LE-NEXT:    mov r0, sp
-; CHECK-LE-NEXT:    vldrh.u32 q0, [r0]
-; CHECK-LE-NEXT:    vmov r0, s1
+; CHECK-LE-NEXT:    ldrh.w r0, [sp, #2]
 ; CHECK-LE-NEXT:    vdup.16 q0, r0
 ; CHECK-LE-NEXT:    add sp, #8
 ; CHECK-LE-NEXT:    bx lr
@@ -432,10 +426,8 @@ define arm_aapcs_vfpcc <8 x i16> @bitcast_i64_v8i16_lane1(i64 %a) {
 ; CHECK-BE:       @ %bb.0:
 ; CHECK-BE-NEXT:    .pad #8
 ; CHECK-BE-NEXT:    sub sp, #8
-; CHECK-BE-NEXT:    strd r0, r1, [sp]
-; CHECK-BE-NEXT:    mov r0, sp
-; CHECK-BE-NEXT:    vldrh.u32 q0, [r0]
-; CHECK-BE-NEXT:    vmov r0, s1
+; CHECK-BE-NEXT:    str r0, [sp]
+; CHECK-BE-NEXT:    ldrh.w r0, [sp, #2]
 ; CHECK-BE-NEXT:    vdup.16 q1, r0
 ; CHECK-BE-NEXT:    vrev64.16 q0, q1
 ; CHECK-BE-NEXT:    add sp, #8
