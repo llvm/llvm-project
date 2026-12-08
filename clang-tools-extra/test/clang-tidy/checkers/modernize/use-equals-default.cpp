@@ -385,3 +385,38 @@ struct PreprocesorDependentTest
 #endif
   }
 };
+
+// Qualified and templated base-class initializers.
+struct QualifiedBase : ::Base {
+  QualifiedBase() : ::Base() {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= default'
+  // CHECK-FIXES: QualifiedBase() = default;
+};
+
+template <typename T, typename U>
+struct BaseTmpl {
+  BaseTmpl();
+};
+
+struct DerivedTmpl : BaseTmpl<int, double> {
+  DerivedTmpl()
+      : BaseTmpl<int, double>() {}
+  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: use '= default'
+  // CHECK-FIXES: DerivedTmpl()
+  // CHECK-FIXES-NEXT: = default;
+};
+
+// Macro-expanded ':' or initializer suppresses the fix-it.
+#define COLON :
+struct MacroColon : Base {
+  MacroColon() COLON Base() {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= default'
+  // CHECK-FIXES: MacroColon() COLON Base() {}
+};
+
+#define BASE_INIT Base()
+struct MacroInit : Base {
+  MacroInit() : BASE_INIT {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= default'
+  // CHECK-FIXES: MacroInit() : BASE_INIT {}
+};

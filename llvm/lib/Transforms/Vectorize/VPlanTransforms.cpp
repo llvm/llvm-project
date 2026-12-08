@@ -3508,11 +3508,10 @@ static bool handleUncountableExitsWithSideEffects(
   // The early exit resumes the scalar loop at the first exiting lane.
   VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
   Type *IVScalarTy = IV->getScalarType();
-  VPValue *Zero = Plan.getZero(IVScalarTy);
   VPValue *FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
       EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
-  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                    {Zero, IV}, DebugLoc());
+  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
+      VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), IV}, DebugLoc());
   VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
 
   // Update resume phi in scalar.ph.
