@@ -35,8 +35,8 @@ define i32 @pack_aligned_mask(<4 x i32> %x, <4 x i32> %y, ptr %out) {
 ; CHECK-SAME: <4 x i32> [[X:%.*]], <4 x i32> [[Y:%.*]], ptr [[OUT:%.*]])
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt <4 x i32> [[X]], [[Y]]
 ; CHECK-NEXT:    [[MIXED:%.*]] = xor <4 x i1> [[CMP]], <i1 false, i1 true, i1 true, i1 true>
-; CHECK-NEXT:    [[BITS:%.*]] = select <4 x i1> [[CMP]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[RES:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[BITS]])
+; CHECK-NEXT:    [[PACKED:%.*]] = bitcast <4 x i1> [[CMP]] to i4
+; CHECK-NEXT:    [[RES:%.*]] = zext i4 [[PACKED]] to i32
 ; CHECK-NEXT:    [[EXT:%.*]] = extractelement <4 x i1> [[MIXED]], i64 1
 ; CHECK-NEXT:    store i1 [[EXT]], ptr [[OUT]], align 1
 ; CHECK-NEXT:    ret i32 [[RES]]
