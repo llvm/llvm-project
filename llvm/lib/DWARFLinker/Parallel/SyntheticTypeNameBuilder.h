@@ -19,7 +19,6 @@ class DWARFDebugInfoEntry;
 
 namespace dwarf_linker {
 namespace parallel {
-struct LinkContext;
 class CompileUnit;
 
 /// The helper class to build type name based on DIE properties.
@@ -60,6 +59,9 @@ protected:
   /// parameters(if \p addTemplateParameters is true).
   Error addSignature(UnitEntryPairTy InputUnitEntryPair,
                      bool addTemplateParameters);
+
+  /// Add the template arguments of \p InputUnitEntryPair to the built name.
+  Error addTemplateArguments(UnitEntryPairTy InputUnitEntryPair);
 
   /// Add specified \p FunctionParameters to the built name.
   Error addParamNames(

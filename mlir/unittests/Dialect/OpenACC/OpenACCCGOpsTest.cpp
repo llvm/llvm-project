@@ -112,9 +112,9 @@ TEST_F(OpenACCCGOpsTest, WireHoistedValueThroughInsAfterHoisting) {
   Region sourceRegion;
   populateSourceRegionWithInternalI32Constant(sourceRegion, context, loc, 7);
   IRMapping mapping;
-  auto cr = buildComputeRegion(loc, /*launchArgs=*/{}, /*inputArgs=*/{},
-                               SerialOp::getOperationName(), sourceRegion,
-                               host.rewriter, mapping);
+  auto cr = buildComputeRegion(
+      loc, /*launchArgs=*/{}, /*inputArgs=*/{}, SerialOp::getOperationName(),
+      ParMapping::prescriptive, sourceRegion, host.rewriter, mapping);
   ASSERT_TRUE(cr);
 
   arith::ConstantIntOp producer;
@@ -151,9 +151,9 @@ TEST_F(OpenACCCGOpsTest, WireHoistedValueThroughInsNoUseInside) {
                                   /*mapArgType=*/std::nullopt,
                                   /*addSelfAddi=*/false);
   IRMapping mapping;
-  auto cr = buildComputeRegion(loc, /*launchArgs=*/{}, ValueRange(v),
-                               SerialOp::getOperationName(), sourceRegion,
-                               host.rewriter, mapping);
+  auto cr = buildComputeRegion(
+      loc, /*launchArgs=*/{}, ValueRange(v), SerialOp::getOperationName(),
+      ParMapping::prescriptive, sourceRegion, host.rewriter, mapping);
   ASSERT_TRUE(cr);
 
   EXPECT_FALSE(cr.wireHoistedValueThroughIns(w).has_value());
@@ -173,7 +173,8 @@ TEST_F(OpenACCCGOpsTest, WireHoistedValueThroughInsDefinedInside) {
   IRMapping mapping;
   auto cr = buildComputeRegion(loc, ValueRange(pw.getResult()),
                                /*inputArgs=*/{}, ParallelOp::getOperationName(),
-                               sourceRegion, host.rewriter, mapping);
+                               ParMapping::prescriptive, sourceRegion,
+                               host.rewriter, mapping);
   ASSERT_TRUE(cr);
 
   BlockArgument launchArg = cr.getRegion().front().getArgument(0);

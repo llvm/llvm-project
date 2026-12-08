@@ -13,7 +13,6 @@
 #include "Plugins/Language/CPlusPlus/MSVCUndecoratedNameParser.h"
 #include "Plugins/ObjectFile/PDB/ObjectFilePDB.h"
 #include "Plugins/ObjectFile/PECOFF/ObjectFilePECOFF.h"
-#include "Plugins/SymbolFile/PDB/SymbolFilePDB.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
@@ -73,6 +72,8 @@ using namespace lldb_private;
 using namespace npdb;
 using namespace llvm::codeview;
 using namespace llvm::pdb;
+
+LLDB_PLUGIN_DEFINE(SymbolFileNativePDB)
 
 char SymbolFileNativePDB::ID;
 
@@ -179,18 +180,6 @@ loadMatchingPDBFile(std::string exe_path, llvm::BumpPtrAllocator &allocator) {
     return nullptr;
 
   return pdb;
-}
-
-static bool IsFunctionPrologue(const CompilandIndexItem &cci,
-                               lldb::addr_t addr) {
-  // FIXME: Implement this.
-  return false;
-}
-
-static bool IsFunctionEpilogue(const CompilandIndexItem &cci,
-                               lldb::addr_t addr) {
-  // FIXME: Implement this.
-  return false;
 }
 
 // See llvm::codeview::TypeIndex::simpleTypeName as well as strForPrimitiveTi
@@ -377,8 +366,6 @@ llvm::StringRef SymbolFileNativePDB::GetPluginDescriptionStatic() {
 SymbolFile *SymbolFileNativePDB::CreateInstance(ObjectFileSP objfile_sp) {
   if (!llvm::isa_and_nonnull<ObjectFilePECOFF, ObjectFilePDB>(objfile_sp.get()))
     return nullptr;
-  if (!SymbolFilePDB::UseNativePDB())
-    return nullptr;
 
   return new SymbolFileNativePDB(std::move(objfile_sp));
 }
@@ -519,12 +506,10 @@ Block *SymbolFileNativePDB::CreateBlock(PdbCompilandSymId block_id) {
     if (block_base >= func_base)
       child_block->AddRange(Block::Range(block_base - func_base, block.CodeSize));
     else {
-      GetObjectFile()->GetModule()->ReportError(
+      GetObjectFile()->GetModule()->ReportInternalError(
           "S_BLOCK32 at modi: {0:d} offset: {1:d}: adding range "
           "[{2:x16}-{3:x16}) which has a base that is less than the "
-          "function's "
-          "low PC 0x%" PRIx64 ". Please file a bug and attach the file at the "
-          "start of this error message",
+          "function's low PC {4:x16}",
           block_id.modi, block_id.offset, block_base,
           block_base + block.CodeSize, func_base);
     }
@@ -601,24 +586,27 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
                    "Failed to deserialize ProcSym record: {0}");
     return nullptr;
   }
-  if (proc.FunctionType == TypeIndex::None())
-    return nullptr;
-  TypeSP func_type = GetOrCreateType(proc.FunctionType);
-  if (!func_type)
-    return nullptr;
 
-  PdbTypeSymId sig_id(proc.FunctionType, false);
+  TypeSP func_type;
+  uint64_t func_type_uid = LLDB_INVALID_UID;
+  if (!proc.FunctionType.isNoneType()) {
+    func_type = GetOrCreateType(proc.FunctionType);
+    PdbTypeSymId sig_id(proc.FunctionType, false);
+    if (func_type)
+      func_type_uid = toOpaqueUid(sig_id);
+  }
 
   std::optional<llvm::StringRef> mangled_opt = FindMangledSymbol(
       SegmentOffset(proc.Segment, proc.CodeOffset), proc.FunctionType);
   Mangled mangled(mangled_opt.value_or(proc.Name));
 
   FunctionSP func_sp = std::make_shared<Function>(
-      &comp_unit, toOpaqueUid(func_id), toOpaqueUid(sig_id), mangled,
-      func_type.get(), func_addr,
-      AddressRanges{AddressRange(func_addr, sol.length)});
+      &comp_unit, toOpaqueUid(func_id), func_type_uid, mangled, func_type.get(),
+      func_addr, AddressRanges{AddressRange(func_addr, sol.length)});
 
   comp_unit.AddFunction(func_sp);
+  if (!func_type)
+    return func_sp;
 
   auto ts_or_err = GetTypeSystemForLanguage(comp_unit.GetLanguage());
   if (auto err = ts_or_err.takeError())
@@ -856,6 +844,20 @@ TypeSP SymbolFileNativePDB::CreateProcedureType(PdbTypeSymId type_id,
                   ct, lldb_private::Type::ResolveState::Full);
 }
 
+lldb::TypeSP
+SymbolFileNativePDB::CreateAliasType(PdbTypeSymId type_id,
+                                     const llvm::codeview::AliasRecord &record,
+                                     CompilerType ct) {
+  lldb::TypeSP underlying_type = GetOrCreateType(record.UnderlyingType);
+  if (!underlying_type)
+    return nullptr;
+
+  return MakeType(
+      toOpaqueUid(type_id), ConstString(record.Name),
+      llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
+      LLDB_INVALID_UID, Type::eEncodingIsUID, {}, ct, Type::ResolveState::Full);
+}
+
 void SymbolFileNativePDB::CreateSimpleArgumentListTypes(
     llvm::codeview::TypeIndex arglist_ti) {
   if (arglist_ti.isNoneType())
@@ -951,6 +953,17 @@ TypeSP SymbolFileNativePDB::CreateType(PdbTypeSymId type_id, CompilerType ct) {
       return nullptr;
     }
     return CreateArrayType(type_id, ar, ct);
+  }
+
+  if (cvt.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    if (auto err = TypeDeserializer::deserializeAs<AliasRecord>(cvt, ar)) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                     "Failed to deserialize AliasRecord record ({1}): {0}",
+                     type_id.index);
+      return nullptr;
+    }
+    return CreateAliasType(type_id, ar, ct);
   }
 
   if (cvt.kind() == LF_PROCEDURE) {
@@ -1294,11 +1307,12 @@ lldb::LanguageType SymbolFileNativePDB::ParseLanguage(CompileUnit &comp_unit) {
   return TranslateLanguage(item->m_compile_opts->getLanguage());
 }
 
-void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
+bool SymbolFileNativePDB::AddOrModifySymbols(Symtab &symtab) {
+  const size_t num_symbols = symtab.GetNumSymbols();
   auto *section_list =
       m_objfile_sp->GetModule()->GetObjectFile()->GetSectionList();
   if (!section_list)
-    return;
+    return false;
 
   llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 1>> symbols_by_addr;
   for (uint32_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {
@@ -1401,6 +1415,9 @@ void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
   }
 
   finish_last_symbol(nullptr);
+  // Only the symbols added here are resized, so nothing changed unless
+  // symbols were added.
+  return symtab.GetNumSymbols() > num_symbols;
 }
 
 size_t SymbolFileNativePDB::ParseFunctions(CompileUnit &comp_unit) {
@@ -1548,6 +1565,50 @@ uint32_t SymbolFileNativePDB::ResolveSymbolContext(
   return sc_list.GetSize() - prev_size;
 }
 
+/// Record where a procedure's prologue ends and its epilogue begins in the line
+/// table.
+///
+/// The procedure record has them as the offsets DbgStart and DbgEnd. Either
+/// is 0 if the producer didn't provide it.
+void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
+                                                  lldb::addr_t func_addr,
+                                                  const ProcSym &proc) {
+  auto entry_containing = [&](lldb::addr_t addr) {
+    auto it = line_set.upper_bound(
+        LineTable::Entry(addr, 0, 0, 0, false, false, false, false, false));
+    if (it == line_set.begin())
+      return line_set.end();
+    --it;
+    if (it->is_terminal_entry || it->file_addr < func_addr)
+      return line_set.end();
+    return it;
+  };
+
+  if (proc.DbgStart != 0 && proc.DbgStart < proc.CodeSize) {
+    lldb::addr_t addr = func_addr + proc.DbgStart;
+    auto it = entry_containing(addr);
+    if (it != line_set.end()) {
+      LineTable::Entry entry = *it;
+      if (entry.file_addr == addr)
+        line_set.erase(it);
+      entry.file_addr = addr;
+      entry.is_prologue_end = true;
+      line_set.insert(entry);
+    }
+  }
+
+  if (proc.DbgEnd > proc.DbgStart && proc.DbgEnd < proc.CodeSize) {
+    lldb::addr_t addr = func_addr + proc.DbgEnd;
+    auto it = entry_containing(addr);
+    if (it != line_set.end() && it->file_addr == addr) {
+      LineTable::Entry entry = *it;
+      line_set.erase(it);
+      entry.is_epilogue_begin = true;
+      line_set.insert(entry);
+    }
+  }
+}
+
 bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
   // Unfortunately LLDB is set up to parse the entire compile unit line table
   // all at once, even if all it really needs is line info for a specific
@@ -1570,7 +1631,7 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
   // in this CU. Add line entries into the set first so that if there are line
   // entries with same addres, the later is always more accurate than the
   // former.
-  std::set<LineTable::Entry, LineTableEntryComparator> line_set;
+  LineSet line_set;
 
   // This is basically a copy of the .debug$S subsections from all original COFF
   // object files merged together with address relocations applied.  We are
@@ -1609,8 +1670,11 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
       }
       CompilandIndexItem::GlobalLineTable::Entry line_entry(
           LLDB_INVALID_ADDRESS, 0);
-      for (const LineNumberEntry &entry : group.LineNumbers) {
+      const bool has_columns = lines.hasColumnInfo() &&
+                               group.Columns.size() == group.LineNumbers.size();
+      for (const auto &[i, entry] : llvm::enumerate(group.LineNumbers)) {
         LineInfo cur_info(entry.Flags);
+        uint16_t column = has_columns ? group.Columns[i].StartColumn : 0;
 
         if (cur_info.isAlwaysStepInto() || cur_info.isNeverStepInto())
           continue;
@@ -1618,13 +1682,10 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
         uint64_t addr = virtual_addr + entry.Offset;
 
         bool is_statement = cur_info.isStatement();
-        bool is_prologue = IsFunctionPrologue(*cii, addr);
-        bool is_epilogue = IsFunctionEpilogue(*cii, addr);
-
         uint32_t lno = cur_info.getStartLine();
 
-        LineTable::Entry new_entry(addr, lno, 0, file_index, is_statement, false,
-                                 is_prologue, is_epilogue, false);
+        LineTable::Entry new_entry(addr, lno, column, file_index, is_statement,
+                                   false, false, false, false);
         // Terminal entry has lower precedence than new entry.
         auto iter = line_set.find(new_entry);
         if (iter != line_set.end() && iter->is_terminal_entry)
@@ -1662,9 +1723,15 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
     uint32_t record_offset = iter.offset();
     CVSymbol func_record =
         cii->m_debug_stream.readSymbolAtOffset(record_offset);
-    SegmentOffsetLength sol = GetSegmentOffsetAndLength(func_record);
+    ProcSym proc(static_cast<SymbolRecordKind>(func_record.kind()));
+    if (llvm::Error error =
+            SymbolDeserializer::deserializeAs<ProcSym>(func_record, proc)) {
+      llvm::consumeError(std::move(error));
+      iter = syms.at(getScopeEndOffset(func_record));
+      continue;
+    }
     addr_t file_vm_addr =
-        m_index->MakeVirtualAddress(sol.so.segment, sol.so.offset);
+        m_index->MakeVirtualAddress(proc.Segment, proc.CodeOffset);
     if (file_vm_addr == LLDB_INVALID_ADDRESS) {
       iter = syms.at(getScopeEndOffset(func_record));
       continue;
@@ -1694,6 +1761,9 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
       return true;
     };
     ParseSymbolArrayInScope(func_id, parse_inline_sites);
+
+    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc);
+
     // Jump to the end of the function record.
     iter = syms.at(getScopeEndOffset(func_record));
   }
@@ -2797,6 +2867,9 @@ size_t SymbolFileNativePDB::ParseVariablesForBlock(PdbCompilandSymId block_id) {
                      "Failed to deserialize ProcSym record: {0}");
       return 0;
     }
+    if (proc.FunctionType.isNoneType())
+      break;
+
     CVType signature = m_index->tpi().getType(proc.FunctionType);
     if (signature.kind() == LF_PROCEDURE) {
       ProcedureRecord sig;
@@ -2969,6 +3042,9 @@ SymbolFileNativePDB::GetDeclContextContainingUID(lldb::user_id_t uid) {
 }
 
 Type *SymbolFileNativePDB::ResolveTypeUID(lldb::user_id_t type_uid) {
+  if (type_uid == LLDB_INVALID_UID)
+    return nullptr;
+
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   auto iter = m_types.find(type_uid);
   // lldb should not be passing us non-sensical type uids.  the only way it
@@ -3072,7 +3148,8 @@ void SymbolFileNativePDB::BuildParentMap() {
     return;
   m_parent_map_built = true;
 
-  LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+  TpiStream &tpi = m_index->tpi();
+  LazyRandomTypeCollection &types = tpi.typeCollection();
 
   llvm::DenseMap<TypeIndex, TypeIndex> forward_to_full;
   llvm::DenseMap<TypeIndex, TypeIndex> full_to_forward;
@@ -3086,6 +3163,17 @@ void SymbolFileNativePDB::BuildParentMap() {
 
   for (auto ti = types.getFirst(); ti; ti = types.getNext(*ti)) {
     CVType type = types.getType(*ti);
+
+    if (type.kind() == LF_ALIAS) {
+      AliasRecord ar;
+      llvm::Error err = TypeDeserializer::deserializeAs(type, ar);
+      if (err)
+        continue;
+      llvm::StringRef basename = MSVCUndecoratedNameParser::DropScope(ar.Name);
+      m_type_base_names.Append(ConstString(basename), ti->getIndex());
+      continue;
+    }
+
     if (!IsTagRecord(type))
       continue;
 
@@ -3279,49 +3367,77 @@ SymbolFileNativePDB::GetParentType(llvm::codeview::TypeIndex ti) {
 
 std::vector<CompilerContext>
 SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
-  CVType type = m_index->tpi().getType(ti);
-  if (!IsTagRecord(type))
-    return {};
-
-  CVTagRecord tag = CVTagRecord::create(type);
-
-  std::optional<Type::ParsedName> parsed_name =
-      Type::GetTypeScopeAndBasename(tag.name());
-  if (!parsed_name)
-    return {{tag.contextKind(), ConstString(tag.name())}};
+  TpiStream &tpi = m_index->tpi();
+  CVType type = tpi.getType(ti);
 
   std::vector<CompilerContext> ctx;
-  // assume everything is a namespace at first
-  for (llvm::StringRef scope : parsed_name->scope) {
-    ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
+  std::optional<TypeIndex> parent;
+
+  if (type.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    llvm::Error ec = TypeDeserializer::deserializeAs<AliasRecord>(type, ar);
+    if (ec)
+      return {};
+
+    const MSVCUndecoratedNameParser parser(ar.Name);
+    const size_t n_specs = parser.GetSpecifiers().size();
+    if (n_specs < 2)
+      return {{CompilerContextKind::Typedef, ConstString(ar.Name)}};
+
+    for (auto scope : parser.GetSpecifiers().drop_back()) {
+      ctx.emplace_back(CompilerContextKind::Namespace,
+                       ConstString(scope.GetBaseName()));
+    }
+    ctx.emplace_back(CompilerContextKind::Typedef,
+                     ConstString(parser.GetSpecifiers().back().GetBaseName()));
+
+    std::vector<TypeIndex> possible_parents = tpi.findRecordsByName(
+        parser.GetSpecifiers()[n_specs - 2].GetFullName());
+    if (!possible_parents.empty())
+      parent = possible_parents.front();
+  } else if (IsTagRecord(type)) {
+    CVTagRecord tag = CVTagRecord::create(type);
+
+    std::optional<Type::ParsedName> parsed_name =
+        Type::GetTypeScopeAndBasename(tag.name());
+    if (!parsed_name)
+      return {{tag.contextKind(), ConstString(tag.name())}};
+
+    // assume everything is a namespace at first
+    for (llvm::StringRef scope : parsed_name->scope) {
+      ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
+    }
+    // we know the kind of our own type
+    ctx.emplace_back(tag.contextKind(), ConstString(parsed_name->basename));
+
+    parent = GetParentType(ti);
+  } else {
+    return {};
   }
-  // we know the kind of our own type
-  ctx.emplace_back(tag.contextKind(), ConstString(parsed_name->basename));
 
   // try to find the kind of parents
   for (auto &el : llvm::reverse(llvm::drop_end(ctx))) {
-    std::optional<TypeIndex> parent = GetParentType(ti);
     if (!parent)
       break;
 
     ti = *parent;
-    type = m_index->tpi().getType(ti);
+    type = tpi.getType(ti);
     switch (type.kind()) {
     case LF_CLASS:
     case LF_STRUCTURE:
     case LF_INTERFACE:
       el.kind = CompilerContextKind::ClassOrStruct;
-      continue;
+      break;
     case LF_UNION:
       el.kind = CompilerContextKind::Union;
-      continue;
+      break;
     case LF_ENUM:
       el.kind = CompilerContextKind::Enum;
-      continue;
-    default:
       break;
+    default:
+      return ctx;
     }
-    break;
+    parent = GetParentType(ti);
   }
   return ctx;
 }

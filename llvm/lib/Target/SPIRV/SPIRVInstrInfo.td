@@ -901,6 +901,11 @@ def OpGroupNonUniformLogicalOr: OpGroupNUGroup<"LogicalOr", 363>;
 def OpGroupNonUniformLogicalXor: OpGroupNUGroup<"LogicalXor", 364>;
 def OpGroupNonUniformQuadSwap: OpGroupNU4<"QuadSwap", 366>;
 
+// SPV_KHR_quad_control
+def OpGroupNonUniformQuadAllKHR
+    : Op<5110, (outs ID:$res), (ins TYPE:$ty, ID:$pred),
+         "$res = OpGroupNonUniformQuadAllKHR $ty $pred">;
+
 // SPV_KHR_subgroup_rotate
 def OpGroupNonUniformRotateKHR: Op<4431, (outs ID:$res),
                   (ins TYPE:$type, ID:$scope, ID:$value, ID:$delta, variable_ops),
@@ -1018,6 +1023,9 @@ def OpAliasScopeListDeclINTEL: Op<5913, (outs ID:$res), (ins variable_ops),
 // SPV_INTEL_ternary_bitwise_function
 def OpBitwiseFunctionINTEL: Op<6242, (outs ID:$res), (ins TYPE:$type, ID:$a, ID:$b, ID:$c, ID:$lut_index),
                   "$res = OpBitwiseFunctionINTEL $type $a $b $c $lut_index">;
+
+// SPV_INTEL_sigmoid
+def OpFSigmoidINTEL: UnOp<"OpFSigmoidINTEL", 6168>;
 
 // SPV_ALTERA_arbitrary_precision_floating_point
 def OpArbitraryFloatGTALTERA: Op<5850, (outs ID:$res), (ins TYPE:$type, ID:$A, i32imm:$Ma , ID:$B, i32imm:$Mb), 

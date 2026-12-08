@@ -42,9 +42,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-zext-elim"
 
-static cl::opt<int> GotolAbsLowBound("gotol-abs-low-bound", cl::Hidden,
-  cl::init(INT16_MAX >> 1), cl::desc("Specify gotol lower bound"));
-
 STATISTIC(ZExtElemNum, "Number of zero extension shifts eliminated");
 
 namespace {
@@ -421,7 +418,8 @@ bool BPFMIPreEmitPeepholeImpl::in16BitRange(int Num) {
   // Well, the cut-off is not precisely at 16bit range since
   // new codes are added during the transformation. So let us
   // a little bit conservative.
-  return Num >= -GotolAbsLowBound && Num <= GotolAbsLowBound;
+  int Bound = MF->getSubtarget<BPFSubtarget>().getCLOpts().gotol_abs_low_bound;
+  return Num >= -Bound && Num <= Bound;
 }
 
 // Before cpu=v4, only 16bit branch target offset (-0x8000 to 0x7fff)

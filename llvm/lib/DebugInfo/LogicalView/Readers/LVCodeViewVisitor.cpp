@@ -732,8 +732,6 @@ Error LVSymbolVisitor::visitSymbolBegin(CVSymbol &Record, uint32_t Offset) {
     return Error::success();
   }
 
-  // Offset carried by the traversal routines when dealing with streams.
-  CurrentOffset = Offset;
   IsCompileUnit = false;
   if (!LogicalVisitor->CurrentElement->getOffsetFromTypeIndex())
     LogicalVisitor->CurrentElement->setOffset(Offset);
@@ -2666,6 +2664,18 @@ Error LVLogicalVisitor::visitKnownRecord(CVType &Record,
   LLVM_DEBUG({
     printTypeBegin(Record, TI, Element, StreamTPI);
     W.printHex("Signature", EndPrecomp.getSignature());
+    printTypeEnd(Record);
+  });
+  return Error::success();
+}
+
+// LF_ALIAS (TPI)
+Error LVLogicalVisitor::visitKnownRecord(CVType &Record, AliasRecord &Alias,
+                                         TypeIndex TI, LVElement *Element) {
+  LLVM_DEBUG({
+    printTypeBegin(Record, TI, Element, StreamTPI);
+    printTypeIndex("UnderlyingType", Alias.UnderlyingType, StreamTPI);
+    W.printString("Name", Alias.Name);
     printTypeEnd(Record);
   });
   return Error::success();

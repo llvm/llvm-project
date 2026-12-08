@@ -30,15 +30,16 @@ define void @atomic_maxmin_i8() {
 ; CHECK-NEXT:    jne .LBB0_3
 ; CHECK-NEXT:  # %bb.4: # %atomicrmw.end7
 ; CHECK-NEXT:    movzbl sc8(%rip), %eax
+; CHECK-NEXT:    movl $7, %ecx
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB0_5: # %atomicrmw.start2
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    cmpb $8, %al
 ; CHECK-NEXT:    movzbl %al, %eax
-; CHECK-NEXT:    movl $7, %ecx
-; CHECK-NEXT:    cmovael %eax, %ecx
+; CHECK-NEXT:    cmpb $8, %al
+; CHECK-NEXT:    movl %eax, %edx
+; CHECK-NEXT:    cmovbl %ecx, %edx
 ; CHECK-NEXT:    # kill: def $al killed $al killed $eax
-; CHECK-NEXT:    lock cmpxchgb %cl, sc8(%rip)
+; CHECK-NEXT:    lock cmpxchgb %dl, sc8(%rip)
 ; CHECK-NEXT:    jne .LBB0_5
 ; CHECK-NEXT:  # %bb.6: # %atomicrmw.end1
 ; CHECK-NEXT:    movzbl sc8(%rip), %eax

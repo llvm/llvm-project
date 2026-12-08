@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 #include "ClangTidyTest.h"
 #include "modernize/IntegralLiteralExpressionMatcher.h"
+#include "modernize/UseEqualsDefaultCheck.h"
 #include "clang/Lex/Lexer.h"
 #include "gtest/gtest.h"
 
@@ -271,6 +272,137 @@ TEST_P(SizeTest, TokenSize) {
 
 INSTANTIATE_TEST_SUITE_P(IntegralLiteralExpressionMatcherTests, SizeTest,
                          ::testing::ValuesIn(SizeParams));
+
+TEST(UseEqualsDefaultCheckTest, RemovesDefaultCtorInitializerColon) {
+  EXPECT_EQ("struct Base { Base(); };\n"
+            "struct Derived : Base {\n"
+            "  Derived() = default;\n"
+            "};",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "struct Base { Base(); };\n"
+                "struct Derived : Base {\n"
+                "  Derived() : Base() {}\n"
+                "};"));
+
+  EXPECT_EQ("template <typename T, typename U>\n"
+            "struct BaseTmpl { BaseTmpl(); };\n"
+            "struct DerivedTmpl : BaseTmpl<int, double> {\n"
+            "  DerivedTmpl()\n"
+            "      = default;\n"
+            "};",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "template <typename T, typename U>\n"
+                "struct BaseTmpl { BaseTmpl(); };\n"
+                "struct DerivedTmpl : BaseTmpl<int, double> {\n"
+                "  DerivedTmpl()\n"
+                "      : BaseTmpl<int, double>() {}\n"
+                "};"));
+}
+
+TEST(UseEqualsDefaultCheckTest, RemovesMultipleCtorInitializersAndCommas) {
+  EXPECT_EQ("struct Foo {\n"
+            "  Foo(const Foo &Other);\n"
+            "  int A;\n"
+            "  int B;\n"
+            "  int C;\n"
+            "};\n"
+            "Foo::Foo(const Foo &Other)\n"
+            "    = default;",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "struct Foo {\n"
+                "  Foo(const Foo &Other);\n"
+                "  int A;\n"
+                "  int B;\n"
+                "  int C;\n"
+                "};\n"
+                "Foo::Foo(const Foo &Other)\n"
+                "    : A(Other.A),\n"
+                "      B(Other.B),\n"
+                "      C(Other.C) {\n"
+                "}"));
+
+  // Initializers written out of declaration order.
+  EXPECT_EQ("struct OutOfOrder {\n"
+            "  OutOfOrder(const OutOfOrder &O) = default;\n"
+            "  int A;\n"
+            "  int B;\n"
+            "};",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "struct OutOfOrder {\n"
+                "  OutOfOrder(const OutOfOrder &O) : B(O.B), A(O.A) {}\n"
+                "  int A;\n"
+                "  int B;\n"
+                "};"));
+}
+
+TEST(UseEqualsDefaultCheckTest, PreservesCommentsAroundColon) {
+  EXPECT_EQ("struct Foo {\n"
+            "  Foo(const Foo &Other) /* : */ = default;\n"
+            "  int Field;\n"
+            "};",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "struct Foo {\n"
+                "  Foo(const Foo &Other) /* : */ : Field(Other.Field) {}\n"
+                "  int Field;\n"
+                "};"));
+
+  EXPECT_EQ("struct Foo {\n"
+            "  Foo(const Foo &Other)\n"
+            "      /* keep */ = default;\n"
+            "  int Field;\n"
+            "};",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "struct Foo {\n"
+                "  Foo(const Foo &Other)\n"
+                "      /* keep */ : /* drop */ Field(Other.Field) {}\n"
+                "  int Field;\n"
+                "};"));
+
+  EXPECT_EQ(
+      "struct Foo {\n"
+      "  Foo(const Foo &Other) /* trailing */ = default;\n"
+      "  int Field;\n"
+      "};",
+      runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+          "struct Foo {\n"
+          "  Foo(const Foo &Other) : Field(Other.Field) /* trailing */ {}\n"
+          "  int Field;\n"
+          "};"));
+}
+
+TEST(UseEqualsDefaultCheckTest, HandlesQualifiedBaseAndMacroInitializers) {
+  EXPECT_EQ("struct Base { Base(); };\n"
+            "struct Derived : ::Base {\n"
+            "  Derived() = default;\n"
+            "};",
+            runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                "struct Base { Base(); };\n"
+                "struct Derived : ::Base {\n"
+                "  Derived() : ::Base() {}\n"
+                "};"));
+
+  // Do not scan past a macro-expanded ':' into an earlier ':' token.
+  const std::string MacroColon = "#define COLON :\n"
+                                 "struct Base { Base(); };\n"
+                                 "struct Derived : Base {\n"
+                                 "  Derived() COLON Base() {}\n"
+                                 "};";
+  std::vector<ClangTidyError> Errors;
+  EXPECT_EQ(MacroColon, runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                            MacroColon, &Errors));
+  EXPECT_EQ(Errors.size(), 1u);
+
+  // Do not emit a partial fix when the initializer end is inside a macro.
+  const std::string MacroInit = "#define BASE_INIT Base()\n"
+                                "struct Base { Base(); };\n"
+                                "struct Derived : Base {\n"
+                                "  Derived() : BASE_INIT {}\n"
+                                "};";
+  Errors.clear();
+  EXPECT_EQ(MacroInit, runCheckOnCode<modernize::UseEqualsDefaultCheck>(
+                           MacroInit, &Errors));
+  EXPECT_EQ(Errors.size(), 1u);
+}
 
 } // namespace test
 } // namespace tidy

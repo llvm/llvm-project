@@ -414,3 +414,41 @@ attributes {__parallel_region_boundary_for_test} {
   %0 = memref.load %cast[%idx] : memref<?xf32, #amdgpu.address_space<fat_raw_buffer>>
   return %0 : f32
 }
+
+// CHECK-LABEL: @copy_does_not_capture
+func.func @copy_does_not_capture(
+    %a: memref<32xi32> {llvm.noalias}, %b: memref<32xi32> {llvm.noalias},
+    %out: memref<32xi32> {llvm.noalias}, %cond: i1, %idx: index)
+attributes {__parallel_region_boundary_for_test} {
+  %tmp = memref.alloca() : memref<32xi32>
+  %p = arith.select %cond, %a, %b : memref<32xi32>
+  // CHECK: memref.copy
+  memref.copy %a, %tmp : memref<32xi32> to memref<32xi32>
+  // CHECK: memref.load
+  %saved = memref.load %tmp[%idx] : memref<32xi32>
+  // `memref.copy` does not capture %tmp, so %tmp cannot alias %p and the
+  // barrier can be removed.
+  // CHECK-NOT: gpu.barrier
+  gpu.barrier
+  // CHECK: memref.load
+  %r = memref.load %p[%idx] : memref<32xi32>
+  %sum = arith.addi %saved, %r : i32
+  memref.store %sum, %out[%idx] : memref<32xi32>
+  return
+}
+
+// CHECK-LABEL: @copy_conflict_keeps_barrier
+func.func @copy_conflict_keeps_barrier(
+    %a: memref<32xi32> {llvm.noalias}, %idx: index) -> i32
+attributes {__parallel_region_boundary_for_test} {
+  %shared = memref.alloc() : memref<32xi32, #gpu.address_space<workgroup>>
+  // CHECK: memref.copy
+  memref.copy %a, %shared : memref<32xi32> to memref<32xi32, #gpu.address_space<workgroup>>
+  // The copy writes %shared and the load below reads it, so the barrier is
+  // still needed.
+  // CHECK: gpu.barrier
+  gpu.barrier
+  // CHECK: memref.load
+  %0 = memref.load %shared[%idx] : memref<32xi32, #gpu.address_space<workgroup>>
+  return %0 : i32
+}
