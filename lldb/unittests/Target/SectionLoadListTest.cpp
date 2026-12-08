@@ -163,3 +163,39 @@ TEST_F(SectionLoadListTest, UnloadSection) {
   EXPECT_EQ(ResolvedSection(list, 0x30010), m_text_sp.get());
   EXPECT_EQ(ResolvedSection(list, 0x10010), nullptr);
 }
+
+TEST_F(SectionLoadListTest, UnloadSectionThatLostItsAddress) {
+  SectionLoadList list;
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_text_sp, 0x10000));
+  // The address now resolves to the section loaded there last.
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_data_sp, 0x10000));
+
+  // Unloading the section that lost the address leaves the address with the
+  // section that took it over.
+  EXPECT_EQ(list.SetSectionUnloaded(m_text_sp), 1u);
+  EXPECT_EQ(list.GetSectionLoadAddress(m_text_sp), LLDB_INVALID_ADDRESS);
+  EXPECT_EQ(ResolvedSection(list, 0x10010), m_data_sp.get());
+  EXPECT_EQ(list.GetSectionLoadAddress(m_data_sp), 0x10000u);
+
+  // The section that took the address over still unloads from it.
+  EXPECT_EQ(list.SetSectionUnloaded(m_data_sp), 1u);
+  EXPECT_EQ(ResolvedSection(list, 0x10010), nullptr);
+  EXPECT_TRUE(list.IsEmpty());
+}
+
+TEST_F(SectionLoadListTest, UnloadSectionAtAddressItLost) {
+  SectionLoadList list;
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_text_sp, 0x10000));
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_data_sp, 0x10000));
+
+  // Unloading the section that lost the address, from that address, leaves the
+  // address with the section that took it over.
+  EXPECT_TRUE(list.SetSectionUnloaded(m_text_sp, 0x10000));
+  EXPECT_EQ(list.GetSectionLoadAddress(m_text_sp), LLDB_INVALID_ADDRESS);
+  EXPECT_EQ(ResolvedSection(list, 0x10010), m_data_sp.get());
+  EXPECT_EQ(list.GetSectionLoadAddress(m_data_sp), 0x10000u);
+
+  EXPECT_TRUE(list.SetSectionUnloaded(m_data_sp, 0x10000));
+  EXPECT_EQ(ResolvedSection(list, 0x10010), nullptr);
+  EXPECT_TRUE(list.IsEmpty());
+}

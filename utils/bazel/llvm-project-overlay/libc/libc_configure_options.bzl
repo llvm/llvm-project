@@ -15,7 +15,6 @@ is discoverable with the following command:
 LIBC_CONFIGURE_COMMON_OPTIONS = [
     # Documentation in libc/docs/dev/printf_behavior.rst
     # "LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD",
-    # "LIBC_COPT_FLOAT_TO_STR_NO_TABLE",
     # "LIBC_COPT_FLOAT_TO_STR_USE_DYADIC_FLOAT",
     # "LIBC_COPT_FLOAT_TO_STR_USE_DYADIC_FLOAT_LD",
     # "LIBC_COPT_FLOAT_TO_STR_USE_INT_CALC",

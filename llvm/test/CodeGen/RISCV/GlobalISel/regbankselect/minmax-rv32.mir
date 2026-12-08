@@ -12,15 +12,15 @@ body:             |
     ; RV32I-LABEL: name: smax_i32
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(s32) = COPY $x11
-    ; RV32I-NEXT: [[SMAX:%[0-9]+]]:gprb(s32) = G_SMAX [[COPY]], [[COPY1]]
-    ; RV32I-NEXT: $x10 = COPY [[SMAX]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(i32) = COPY $x11
+    ; RV32I-NEXT: [[SMAX:%[0-9]+]]:gprb(i32) = G_SMAX [[COPY]], [[COPY1]]
+    ; RV32I-NEXT: $x10 = COPY [[SMAX]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
-    %0:_(s32) = COPY $x10
-    %1:_(s32) = COPY $x11
-    %2:_(s32) = G_SMAX %0, %1
-    $x10 = COPY %2(s32)
+    %0:_(i32) = COPY $x10
+    %1:_(i32) = COPY $x11
+    %2:_(i32) = G_SMAX %0, %1
+    $x10 = COPY %2(i32)
     PseudoRET implicit $x10
 
 ...
@@ -33,15 +33,15 @@ body:             |
     ; RV32I-LABEL: name: smin_i32
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(s32) = COPY $x11
-    ; RV32I-NEXT: [[SMIN:%[0-9]+]]:gprb(s32) = G_SMIN [[COPY]], [[COPY1]]
-    ; RV32I-NEXT: $x10 = COPY [[SMIN]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(i32) = COPY $x11
+    ; RV32I-NEXT: [[SMIN:%[0-9]+]]:gprb(i32) = G_SMIN [[COPY]], [[COPY1]]
+    ; RV32I-NEXT: $x10 = COPY [[SMIN]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
-    %0:_(s32) = COPY $x10
-    %1:_(s32) = COPY $x11
-    %2:_(s32) = G_SMIN %0, %1
-    $x10 = COPY %2(s32)
+    %0:_(i32) = COPY $x10
+    %1:_(i32) = COPY $x11
+    %2:_(i32) = G_SMIN %0, %1
+    $x10 = COPY %2(i32)
     PseudoRET implicit $x10
 
 ...
@@ -54,15 +54,15 @@ body:             |
     ; RV32I-LABEL: name: umax_i32
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(s32) = COPY $x11
-    ; RV32I-NEXT: [[UMAX:%[0-9]+]]:gprb(s32) = G_UMAX [[COPY]], [[COPY1]]
-    ; RV32I-NEXT: $x10 = COPY [[UMAX]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(i32) = COPY $x11
+    ; RV32I-NEXT: [[UMAX:%[0-9]+]]:gprb(i32) = G_UMAX [[COPY]], [[COPY1]]
+    ; RV32I-NEXT: $x10 = COPY [[UMAX]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
-    %0:_(s32) = COPY $x10
-    %1:_(s32) = COPY $x11
-    %2:_(s32) = G_UMAX %0, %1
-    $x10 = COPY %2(s32)
+    %0:_(i32) = COPY $x10
+    %1:_(i32) = COPY $x11
+    %2:_(i32) = G_UMAX %0, %1
+    $x10 = COPY %2(i32)
     PseudoRET implicit $x10
 
 ...
@@ -75,15 +75,15 @@ body:             |
     ; RV32I-LABEL: name: umin_i32
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
-    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(s32) = COPY $x11
-    ; RV32I-NEXT: [[UMIN:%[0-9]+]]:gprb(s32) = G_UMIN [[COPY]], [[COPY1]]
-    ; RV32I-NEXT: $x10 = COPY [[UMIN]](s32)
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
+    ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(i32) = COPY $x11
+    ; RV32I-NEXT: [[UMIN:%[0-9]+]]:gprb(i32) = G_UMIN [[COPY]], [[COPY1]]
+    ; RV32I-NEXT: $x10 = COPY [[UMIN]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
-    %0:_(s32) = COPY $x10
-    %1:_(s32) = COPY $x11
-    %2:_(s32) = G_UMIN %0, %1
-    $x10 = COPY %2(s32)
+    %0:_(i32) = COPY $x10
+    %1:_(i32) = COPY $x11
+    %2:_(i32) = G_UMIN %0, %1
+    $x10 = COPY %2(i32)
     PseudoRET implicit $x10
 
 ...

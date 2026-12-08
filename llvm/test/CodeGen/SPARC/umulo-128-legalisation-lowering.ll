@@ -158,46 +158,80 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC64:         .register %g2, #scratch
 ; SPARC64-NEXT:    .register %g3, #scratch
 ; SPARC64-NEXT:  ! %bb.0: ! %start
-; SPARC64-NEXT:    save %sp, -176, %sp
-; SPARC64-NEXT:    mov %i0, %l1
-; SPARC64-NEXT:    mov %g0, %o0
-; SPARC64-NEXT:    mov %i2, %o1
-; SPARC64-NEXT:    mov %g0, %o2
-; SPARC64-NEXT:    call __multi3
-; SPARC64-NEXT:    mov %i1, %o3
-; SPARC64-NEXT:    mov %o0, %i4
-; SPARC64-NEXT:    mov %o1, %i5
-; SPARC64-NEXT:    mov %g0, %o0
-; SPARC64-NEXT:    mov %i0, %o1
-; SPARC64-NEXT:    mov %g0, %o2
-; SPARC64-NEXT:    call __multi3
-; SPARC64-NEXT:    mov %i3, %o3
-; SPARC64-NEXT:    mov %o0, %l0
-; SPARC64-NEXT:    add %o1, %i5, %i0
-; SPARC64-NEXT:    mov %g0, %o0
-; SPARC64-NEXT:    mov %i1, %o1
-; SPARC64-NEXT:    mov %g0, %o2
-; SPARC64-NEXT:    call __multi3
-; SPARC64-NEXT:    mov %i3, %o3
-; SPARC64-NEXT:    mov %g0, %i1
-; SPARC64-NEXT:    mov %g0, %i3
+; SPARC64-NEXT:    save %sp, -128, %sp
+; SPARC64-NEXT:    mov %g0, %i4
 ; SPARC64-NEXT:    mov %g0, %i5
 ; SPARC64-NEXT:    mov %g0, %g2
 ; SPARC64-NEXT:    mov %g0, %g3
-; SPARC64-NEXT:    add %o0, %i0, %i0
-; SPARC64-NEXT:    cmp %i0, %o0
-; SPARC64-NEXT:    movrnz %l0, 1, %i3
-; SPARC64-NEXT:    movrnz %i2, 1, %i5
-; SPARC64-NEXT:    movrnz %l1, 1, %g2
-; SPARC64-NEXT:    movcs %xcc, 1, %i1
-; SPARC64-NEXT:    and %g2, %i5, %i2
-; SPARC64-NEXT:    or %i2, %i3, %i2
-; SPARC64-NEXT:    movrnz %i4, 1, %g3
-; SPARC64-NEXT:    or %i2, %g3, %i2
+; SPARC64-NEXT:    mov %g0, %g4
+; SPARC64-NEXT:    srl %i1, 0, %g5
+; SPARC64-NEXT:    srlx %i2, 32, %l0
+; SPARC64-NEXT:    mulx %l0, %g5, %l1
+; SPARC64-NEXT:    srl %i2, 0, %l2
+; SPARC64-NEXT:    mulx %l2, %g5, %l3
+; SPARC64-NEXT:    srlx %l3, 32, %l4
+; SPARC64-NEXT:    add %l1, %l4, %l1
+; SPARC64-NEXT:    srl %l1, 0, %l4
+; SPARC64-NEXT:    srlx %i1, 32, %i1
+; SPARC64-NEXT:    mulx %l2, %i1, %l2
+; SPARC64-NEXT:    add %l2, %l4, %l2
+; SPARC64-NEXT:    sllx %l2, 32, %l4
+; SPARC64-NEXT:    srl %l3, 0, %l3
+; SPARC64-NEXT:    or %l3, %l4, %l3
+; SPARC64-NEXT:    srl %i3, 0, %l4
+; SPARC64-NEXT:    srlx %i0, 32, %l5
+; SPARC64-NEXT:    mulx %l5, %l4, %l6
+; SPARC64-NEXT:    srl %i0, 0, %l7
+; SPARC64-NEXT:    mulx %l7, %l4, %o0
+; SPARC64-NEXT:    srlx %o0, 32, %o1
+; SPARC64-NEXT:    add %l6, %o1, %l6
+; SPARC64-NEXT:    srl %l6, 0, %o1
+; SPARC64-NEXT:    srlx %i3, 32, %o2
+; SPARC64-NEXT:    mulx %l7, %o2, %i3
+; SPARC64-NEXT:    add %i3, %o1, %l7
+; SPARC64-NEXT:    sllx %l7, 32, %i3
+; SPARC64-NEXT:    srl %o0, 0, %o0
+; SPARC64-NEXT:    or %o0, %i3, %i3
+; SPARC64-NEXT:    add %i3, %l3, %i3
+; SPARC64-NEXT:    mulx %i1, %l4, %l3
+; SPARC64-NEXT:    mulx %g5, %l4, %l4
+; SPARC64-NEXT:    srlx %l4, 32, %o0
+; SPARC64-NEXT:    add %l3, %o0, %l3
+; SPARC64-NEXT:    srlx %l3, 32, %o0
+; SPARC64-NEXT:    srl %l3, 0, %l3
+; SPARC64-NEXT:    mulx %g5, %o2, %g5
+; SPARC64-NEXT:    add %g5, %l3, %g5
+; SPARC64-NEXT:    srlx %g5, 32, %l3
+; SPARC64-NEXT:    add %o0, %l3, %l3
+; SPARC64-NEXT:    mulx %i1, %o2, %o0
+; SPARC64-NEXT:    add %o0, %l3, %l3
+; SPARC64-NEXT:    add %l3, %i3, %i3
+; SPARC64-NEXT:    cmp %i3, %l3
+; SPARC64-NEXT:    srlx %l1, 32, %l1
+; SPARC64-NEXT:    srlx %l2, 32, %l2
+; SPARC64-NEXT:    add %l1, %l2, %l1
+; SPARC64-NEXT:    mulx %l0, %i1, %i1
+; SPARC64-NEXT:    add %i1, %l1, %i1
+; SPARC64-NEXT:    movcs %xcc, 1, %i4
+; SPARC64-NEXT:    movrnz %i1, 1, %i5
+; SPARC64-NEXT:    srlx %l6, 32, %i1
+; SPARC64-NEXT:    srlx %l7, 32, %l0
+; SPARC64-NEXT:    add %i1, %l0, %i1
+; SPARC64-NEXT:    mulx %l5, %o2, %l0
+; SPARC64-NEXT:    add %l0, %i1, %i1
+; SPARC64-NEXT:    movrnz %i1, 1, %g2
+; SPARC64-NEXT:    movrnz %i2, 1, %g3
+; SPARC64-NEXT:    movrnz %i0, 1, %g4
+; SPARC64-NEXT:    and %g4, %g3, %i0
+; SPARC64-NEXT:    or %i0, %g2, %i0
+; SPARC64-NEXT:    or %i0, %i5, %i0
+; SPARC64-NEXT:    or %i0, %i4, %i0
+; SPARC64-NEXT:    sllx %g5, 32, %i1
+; SPARC64-NEXT:    srl %l4, 0, %i2
 ; SPARC64-NEXT:    or %i2, %i1, %i1
-; SPARC64-NEXT:    srl %i1, 0, %i2
+; SPARC64-NEXT:    srl %i0, 0, %i2
 ; SPARC64-NEXT:    ret
-; SPARC64-NEXT:    restore %g0, %o1, %o1
+; SPARC64-NEXT:    restore %g0, %i3, %o0
 ;
 ; SPARC64-VIS3-LABEL: muloti_test:
 ; SPARC64-VIS3:         .register %g2, #scratch
