@@ -48,6 +48,7 @@
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include <numeric>
 #include <optional>
 
 using namespace llvm;
@@ -515,6 +516,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA},
                          {MVT::v2i16, MVT::v4i8}, Custom);
       setOperationAction(ISD::INTRINSIC_WO_CHAIN, {MVT::v2i16, MVT::v4i8},
+                         Custom);
+      setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v2i16, MVT::v4i8},
                          Custom);
     } else {
       VTs = P32VecVTs;
@@ -14967,6 +14970,27 @@ SDValue RISCVTargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
     return OrigIdx == 0
                ? DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, SubVec, Other)
                : DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, Other, SubVec);
+  }
+
+  // Widen the illegal 32-bit subvector and shuffle the two halves into place,
+  // letting the P shuffle lowering select PPAIREO.W (low half) or PACK (high
+  // half).
+  if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
+      (SubVecVT == MVT::v4i8 || SubVecVT == MVT::v2i16)) {
+    if (VecVT != MVT::v8i8 && VecVT != MVT::v4i16)
+      return SDValue();
+    unsigned NumElts = VecVT.getVectorNumElements();
+    unsigned HalfElts = NumElts / 2;
+    if (Vec.isUndef() || (OrigIdx != 0 && OrigIdx != HalfElts))
+      return SDValue();
+
+    SDValue WideSub =
+        DAG.getInsertSubvector(DL, DAG.getUNDEF(VecVT), SubVec, 0);
+    SmallVector<int, 8> Mask(NumElts);
+    std::iota(Mask.begin(), Mask.end(), 0);
+    std::iota(Mask.begin() + OrigIdx, Mask.begin() + OrigIdx + HalfElts,
+              NumElts);
+    return DAG.getVectorShuffle(VecVT, DL, Vec, WideSub, Mask);
   }
 
   if (OrigIdx == 0 && Vec.isUndef())
