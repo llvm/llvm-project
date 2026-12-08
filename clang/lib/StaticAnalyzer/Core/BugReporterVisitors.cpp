@@ -3269,9 +3269,8 @@ UndefOrNullArgVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
   // Check if one of the arguments is the region the visitor is tracking.
   CallEventManager &CEMgr = BRC.getStateManager().getCallEventManager();
   CallEventRef<> Call = CEMgr.getCaller(CEnter->getCalleeStackFrame(), State);
-  ArrayRef<ParmVarDecl *> parms = Call->parameters();
 
-  for (auto [Idx, ParamDecl] : llvm::enumerate(parms)) {
+  for (auto [Idx, ParamDecl] : llvm::enumerate(Call->parameters())) {
     const MemRegion *ArgReg = Call->getArgSVal(Idx).getAsRegion();
 
     // Are we tracking the argument or its subregion?
