@@ -204,11 +204,11 @@ protected:
 
   PacketResult Handle_QListThreadsInStopReply(StringExtractorGDBRemote &packet);
 
-  /// Resume a process. The caller sends the reply to its packet.
+  /// Resume a process. The caller sends the reply to the request packet.
   ///
   /// \return
   ///     The number of the error to reply with if the process could not be
-  ///     resumed, or std::nullopt if it was.
+  ///     resumed, or std::nullopt if it was resumed.
   std::optional<uint8_t> ResumeProcess(NativeProcessProtocol &process,
                                        const ResumeActionList &actions);
 
@@ -241,11 +241,12 @@ protected:
 
   PacketResult Handle_I(StringExtractorGDBRemote &packet);
 
-  /// Interrupt the current process. The caller sends the reply to its packet.
+  /// Interrupt the current process. The caller sends the reply to the request
+  /// packet.
   ///
   /// \return
   ///     The number of the error to reply with if there is no current process
-  ///     or it could not be interrupted, or std::nullopt if it was.
+  ///     or it could not be interrupted, or std::nullopt if it was interrupted.
   std::optional<uint8_t> InterruptCurrentProcess();
 
   PacketResult Handle_interrupt(StringExtractorGDBRemote &packet);

@@ -177,7 +177,8 @@ class LldbGdbServerTestCase(gdbremote_testcase.GdbRemoteTestCaseBase):
                 "send packet: %Stop:W00#00",
                 "read packet: $vCtrlC#00",
                 "send packet: $E15#00",
-                # The next reply is the reply to the next packet.
+                # The error must be the only reply. If another reply followed
+                # it, the test would read that reply here instead of the echo.
                 "read packet: $qEcho:1#00",
                 "send packet: $qEcho:1#00",
                 "read packet: $vStopped#00",
@@ -240,7 +241,8 @@ class LldbGdbServerTestCase(gdbremote_testcase.GdbRemoteTestCaseBase):
                 "send packet: $OK#00",
                 "read packet: ${}#00".format(second_command),
                 "send packet: $E37#00",
-                # The next reply is the reply to the next packet.
+                # The error must be the only reply. If another reply followed
+                # it, the test would read that reply here instead of the echo.
                 "read packet: $qEcho:1#00",
                 "send packet: $qEcho:1#00",
             ],
@@ -299,7 +301,8 @@ class LldbGdbServerTestCase(gdbremote_testcase.GdbRemoteTestCaseBase):
                 "send packet: $OK#00",
                 "read packet: $vCont;c:{}#00".format(ret["tid2"]),
                 "send packet: $E37#00",
-                # The next reply is the reply to the next packet.
+                # The error must be the only reply. If another reply followed
+                # it, the test would read that reply here instead of the echo.
                 "read packet: $qEcho:1#00",
                 "send packet: $qEcho:1#00",
             ],
