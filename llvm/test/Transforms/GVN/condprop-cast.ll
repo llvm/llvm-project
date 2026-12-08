@@ -226,3 +226,149 @@ end:
   call void @use(i32 %b)
   ret void
 }
+
+declare void @use.i64(i64)
+declare void @use.i1(i1)
+
+; Negative test: "trunc nuw i32 2 to i1" is poison, so no equality may be
+; derived for %t. Otherwise "%t == false" would imply "%x == 0" and %y would
+; be miscompiled to 0.
+define void @trunc_nuw_violated(i32 %x) {
+; CHECK-LABEL: define void @trunc_nuw_violated(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[T:%.*]] = trunc nuw i32 [[X]] to i1
+; CHECK-NEXT:    [[Y:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    switch i32 [[X]], label %[[DEFAULT:.*]] [
+; CHECK-NEXT:      i32 2, label %[[CASE:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[CASE]]:
+; CHECK-NEXT:    call void @use.i64(i64 2)
+; CHECK-NEXT:    call void @use.i1(i1 [[T]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[DEFAULT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %t = trunc nuw i32 %x to i1
+  %y = zext i32 %x to i64
+  switch i32 %x, label %default [
+  i32 2, label %case
+  ]
+
+case:
+  call void @use.i64(i64 %y)
+  call void @use.i1(i1 %t)
+  ret void
+
+default:
+  ret void
+}
+
+define void @trunc_nsw_violated(i32 %x) {
+; CHECK-LABEL: define void @trunc_nsw_violated(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[T:%.*]] = trunc nsw i32 [[X]] to i8
+; CHECK-NEXT:    switch i32 [[X]], label %[[DEFAULT:.*]] [
+; CHECK-NEXT:      i32 200, label %[[CASE:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[CASE]]:
+; CHECK-NEXT:    call void @use.i8(i8 [[T]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[DEFAULT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %t = trunc nsw i32 %x to i8
+  switch i32 %x, label %default [
+  i32 200, label %case
+  ]
+
+case:
+  call void @use.i8(i8 %t)
+  ret void
+
+default:
+  ret void
+}
+
+define void @trunc_nuw_nsw_holds(i32 %x) {
+; CHECK-LABEL: define void @trunc_nuw_nsw_holds(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[T:%.*]] = trunc nuw nsw i32 [[X]] to i8
+; CHECK-NEXT:    switch i32 [[X]], label %[[DEFAULT:.*]] [
+; CHECK-NEXT:      i32 100, label %[[CASE:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[CASE]]:
+; CHECK-NEXT:    call void @use.i8(i8 100)
+; CHECK-NEXT:    ret void
+; CHECK:       [[DEFAULT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %t = trunc nuw nsw i32 %x to i8
+  switch i32 %x, label %default [
+  i32 100, label %case
+  ]
+
+case:
+  call void @use.i8(i8 %t)
+  ret void
+
+default:
+  ret void
+}
+
+define void @zext_nneg_violated(i8 %x) {
+; CHECK-LABEL: define void @zext_nneg_violated(
+; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[X]] to i32
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i8 [[X]], -3
+; CHECK-NEXT:    br i1 [[C]], label %[[T:.*]], label %[[F:.*]]
+; CHECK:       [[T]]:
+; CHECK-NEXT:    call void @use(i32 [[Z]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[F]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %z = zext nneg i8 %x to i32
+  %c = icmp eq i8 %x, -3
+  br i1 %c, label %t, label %f
+
+t:
+  call void @use(i32 %z)
+  ret void
+
+f:
+  ret void
+}
+
+define void @zext_nneg_holds(i8 %x) {
+; CHECK-LABEL: define void @zext_nneg_holds(
+; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[X]] to i32
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i8 [[X]], 3
+; CHECK-NEXT:    br i1 [[C]], label %[[T:.*]], label %[[F:.*]]
+; CHECK:       [[T]]:
+; CHECK-NEXT:    call void @use(i32 3)
+; CHECK-NEXT:    ret void
+; CHECK:       [[F]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %z = zext nneg i8 %x to i32
+  %c = icmp eq i8 %x, 3
+  br i1 %c, label %t, label %f
+
+t:
+  call void @use(i32 %z)
+  ret void
+
+f:
+  ret void
+}

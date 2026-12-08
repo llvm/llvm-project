@@ -3574,16 +3574,39 @@ bool GVNPassImpl::propagateEquality(
     // If LHS is known to equal an integer constant, then every integer
     // extension or truncation of LHS is known to equal the corresponding
     // folded constant. For example, if "%c" == "true" then "zext i1 %c to i32"
-    // == "1" in the scope.
-    if (auto *RHSC = dyn_cast<Constant>(RHS);
-        RHSC && LHS->getType()->isIntOrIntVectorTy()) {
+    // == "1" in the scope. Skip casts whose poison-generating flags are
+    // violated by the constant: such a cast is poison, and deducing an
+    // equality for it (e.g. "trunc nuw" == "false") would let later
+    // deductions constrain LHS incorrectly.
+    if (auto *RHSC = dyn_cast<ConstantInt>(RHS)) {
+      const APInt &C = RHSC->getValue();
       for (User *U : LHS->users()) {
-        if (!isa<ZExtInst, SExtInst, TruncInst>(U))
+        auto *Cast = dyn_cast<CastInst>(U);
+        if (!Cast)
           continue;
-        auto *Cast = cast<CastInst>(U);
-        if (Constant *Folded = ConstantFoldCastOperand(Cast->getOpcode(), RHSC,
-                                                       Cast->getType(), DL))
-          Worklist.emplace_back(Cast, Folded);
+        unsigned DstBits = Cast->getType()->getScalarSizeInBits();
+        APInt Folded;
+        switch (Cast->getOpcode()) {
+        case Instruction::ZExt:
+          if (Cast->hasNonNeg() && C.isNegative())
+            continue;
+          Folded = C.zext(DstBits);
+          break;
+        case Instruction::SExt:
+          Folded = C.sext(DstBits);
+          break;
+        case Instruction::Trunc: {
+          auto *Trunc = cast<TruncInst>(Cast);
+          if ((Trunc->hasNoUnsignedWrap() && !C.isIntN(DstBits)) ||
+              (Trunc->hasNoSignedWrap() && !C.isSignedIntN(DstBits)))
+            continue;
+          Folded = C.trunc(DstBits);
+          break;
+        }
+        default:
+          continue;
+        }
+        Worklist.emplace_back(Cast, ConstantInt::get(Cast->getType(), Folded));
       }
     }
 
