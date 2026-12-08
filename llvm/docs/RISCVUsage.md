@@ -331,6 +331,8 @@ Supported
 
 : The compiler will not generate amocas.d on RV32 or amocas.q on RV64 due to ABI compatibility. These can only be used in the assembler.
 
+  Without `Zalrsc`, `Zacas` (which implies `Zaamo`) is enough for the compiler to inline atomics up to XLEN: each operation becomes an AMO where one exists at its width (8 and 16 bits need `Zabha`) and a loop on `amocas` otherwise. No LR/SC is generated.
+
 (riscv-zalrsc-note)=
 
 `Zalrsc`
