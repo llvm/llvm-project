@@ -1060,8 +1060,9 @@ static TripleSet inferOffloadToolchains(Compilation &C,
     if (ID.isUnknown() || ID.isUnused()) {
       C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
           << "offload" << Arch;
-      // A bad IGCA target, e.g. "igca_42a", is not a GPU name, so the GPU
-      // names would not help.
+      // CUDA and HIP with -foffload-via-llvm also get here, e.g. for
+      // "sm_999", and a bad IGCA target, e.g. "igca_42a", is not a GPU name,
+      // so list the Intel GPU names only for a bad SYCL GPU name.
       if (Kind == Action::OFK_SYCL && !Arch.starts_with("igca"))
         noteValidIntelGPUNames(C.getDriver());
       return {};

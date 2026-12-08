@@ -149,6 +149,14 @@
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-IGCA-INFER %s
 // CHK-BAD-IGCA-INFER: error: unsupported offload gpu architecture: igca_42a
 // CHK-BAD-IGCA-INFER-NOT: note: valid Intel GPU names
+
+/// CUDA with -foffload-via-llvm gets the same error for a bad name, but not the
+/// Intel GPU names.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -x cuda -nocudainc \
+// RUN:   -nocudalib -foffload-via-llvm --offload-arch=sm_999 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-CUDA-VIA-LLVM %s
+// CHK-CUDA-VIA-LLVM: error: unsupported offload gpu architecture: sm_999
+// CHK-CUDA-VIA-LLVM-NOT: note: valid Intel GPU names
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc:garbage -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-SUFFIX %s
