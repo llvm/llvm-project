@@ -414,9 +414,8 @@ body:             |
     ; CHECK-LABEL: name: test_dbg_value_between
     ; CHECK: liveins: $r5
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $r4 = ADDI_D $r5, 16
-    ; CHECK-NEXT: DBG_VALUE $r4
-    ; CHECK-NEXT: $r4 = LD_D $r4, 0
+    ; CHECK-NEXT: DBG_VALUE $noreg
+    ; CHECK-NEXT: $r4 = LD_D $r5, 16
     ; CHECK-NEXT: PseudoRET
     $r4 = ADDI_D $r5, 16
     DBG_VALUE $r4
