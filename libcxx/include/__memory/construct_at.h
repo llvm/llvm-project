@@ -12,7 +12,7 @@
 
 #include <__assert>
 #include <__config>
-#include <__memory/addressof.h>
+#include <__iterator/access.h>
 #include <__new/placement_new_delete.h>
 #include <__type_traits/is_array.h>
 #include <__utility/declval.h>
@@ -59,8 +59,10 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void __destroy_at(_Tp* __loc) {
   _LIBCPP_ASSERT_NON_NULL(__loc != nullptr, "null pointer given to destroy_at");
 #if _LIBCPP_STD_VER >= 20
   if constexpr (is_array_v<_Tp>) {
-    for (auto&& __val : *__loc)
-      std::__destroy_at(std::addressof(__val));
+    // Destroy the elements in decreasing index order, like the destructor of a built-in array does.
+    auto* const __first = std::begin(*__loc);
+    for (auto* __last = std::end(*__loc); __last != __first;)
+      std::__destroy_at(--__last);
   } else
 #endif
   {
