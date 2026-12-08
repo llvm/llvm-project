@@ -553,6 +553,16 @@ add_header_library(
     libc.src.__support.macros.config
 )
 
+add_header_library(
+  bytes
+  HDRS
+    bytes.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.bit
+    libc.src.__support.macros.config
+)
+
 add_subdirectory(FPUtil)
 add_subdirectory(OSUtil)
 add_subdirectory(StringUtil)
