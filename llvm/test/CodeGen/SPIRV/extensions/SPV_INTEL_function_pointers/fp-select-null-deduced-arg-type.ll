@@ -6,7 +6,7 @@
 ; a null or undef of that type directly, also if the function is defined later.
 ; If the function is defined later and an argument's pointee type is deduced
 ; only from its body, the select keeps the type it was given before, and the
-; function pointer is cast to it.
+; function pointer is cast to it, also if a constant uses the function too.
 
 ; CHECK-DAG: %[[#Void:]] = OpTypeVoid
 ; CHECK-DAG: %[[#Struct:]] = OpTypeStruct %[[#]]
@@ -26,6 +26,7 @@
 ; CHECK-DAG: %[[#BodyFunTy:]] = OpTypeFunction %[[#Void]] %[[#I32Ptr]]
 ; CHECK-DAG: %[[#BodyFunPtrTy:]] = OpTypePointer CodeSectionINTEL %[[#BodyFunTy]]
 ; CHECK-DAG: %[[#FPBody:]] = OpConstantFunctionPointerINTEL %[[#BodyFunPtrTy]] %[[#BodyLater:]]
+; CHECK-DAG: %[[#FPUsed:]] = OpConstantFunctionPointerINTEL %[[#BodyFunPtrTy]] %[[#UsedLater:]]
 
 ; CHECK: %[[#Callee]] = OpFunction %[[#Void]] None %[[#FunTy]]
 
@@ -47,10 +48,19 @@
 ; CHECK: %[[#SelCast:]] = OpBitcast %[[#BodyFunPtrTy]] %[[#Sel]]
 ; CHECK: OpFunctionPointerCallINTEL %[[#Void]] %[[#SelCast]] %[[#]]
 
+; CHECK-LABEL: ; -- Begin function used_by_constant
+; CHECK: %[[#Cast:]] = OpBitcast %[[#OldFunPtrTy]] %[[#FPUsed]]
+; CHECK: %[[#Sel:]] = OpSelect %[[#OldFunPtrTy]] %[[#]] %[[#Cast]] %[[#]]
+; CHECK: %[[#SelCast:]] = OpBitcast %[[#BodyFunPtrTy]] %[[#Sel]]
+; CHECK: OpFunctionPointerCallINTEL %[[#Void]] %[[#SelCast]] %[[#]]
+
 ; CHECK: %[[#Later]] = OpFunction %[[#Void]] None %[[#FunTy]]
 ; CHECK: %[[#BodyLater]] = OpFunction %[[#Void]] None %[[#BodyFunTy]]
+; CHECK: %[[#UsedLater]] = OpFunction %[[#Void]] None %[[#BodyFunTy]]
 
 %struct = type { ptr }
+
+@llvm.used = appending global [1 x ptr] [ptr @used_later], section "llvm.metadata"
 
 define spir_func void @callee(ptr byval(%struct) %p) {
   ret void
@@ -84,11 +94,23 @@ define spir_kernel void @body_defined_later(i1 %c) {
   ret void
 }
 
+define spir_kernel void @used_by_constant(i1 %c) {
+  %a = alloca i32
+  %fp = select i1 %c, ptr @used_later, ptr null
+  call spir_func void %fp(ptr %a)
+  ret void
+}
+
 define spir_func void @later(ptr byval(%struct) %p) {
   ret void
 }
 
 define spir_func void @body_later(ptr %p) {
+  store i32 1, ptr %p
+  ret void
+}
+
+define spir_func void @used_later(ptr %p) {
   store i32 1, ptr %p
   ret void
 }
