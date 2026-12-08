@@ -548,9 +548,9 @@ public:
   }
 
   // CompilerDecl override functions
-  ConstString DeclGetName(void *opaque_decl) override;
+  std::string DeclGetName(void *opaque_decl) override;
 
-  ConstString DeclGetMangledName(void *opaque_decl) override;
+  std::string DeclGetMangledName(void *opaque_decl) override;
 
   CompilerDeclContext DeclGetDeclContext(void *opaque_decl) override;
 
@@ -581,12 +581,12 @@ public:
                               OptionalClangModuleID owning_module);
 
   std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
+  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
                             const bool ignore_using_decls) override;
 
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetName(void *opaque_decl_ctx) override;
 
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
 
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override;
 
@@ -740,10 +740,10 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool base_only) override;
 
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
 
   uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,
                        CompilerType *pointee_or_element_compiler_type) override;
@@ -864,15 +864,14 @@ public:
                  bool omit_empty_base_classes,
                  const ExecutionContext *exe_ctx) override;
 
-  CompilerType GetBuiltinTypeByName(ConstString name) override;
+  CompilerType GetBuiltinTypeByName(llvm::StringRef name) override;
 
   lldb::BasicType
   GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) override;
 
   void ForEachEnumerator(
       lldb::opaque_compiler_type_t type,
-      std::function<bool(const CompilerType &integer_type,
-                         ConstString name,
+      std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                          const llvm::APSInt &value)> const &callback) override;
 
   uint32_t GetNumFields(lldb::opaque_compiler_type_t type) override;
