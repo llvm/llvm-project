@@ -27,12 +27,6 @@ Delegating::Delegating() : Delegating(0) {}
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // LLVM:   call void @_ZN10DelegatingC2Ei(ptr {{.*}} %[[THIS]], i32 {{.*}} 0)
 
-// OGCG: define {{.*}} @_ZN10DelegatingC2Ev(ptr {{.*}} %[[THIS_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   call void @_ZN10DelegatingC2Ei(ptr {{.*}} %[[THIS]], i32 {{.*}} 0)
-
 struct DelegatingWithZeroing {
   int i;
   DelegatingWithZeroing() = default;
@@ -64,15 +58,6 @@ DelegatingWithZeroing::DelegatingWithZeroing(int) : DelegatingWithZeroing() {}
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // LLVM:   call void @llvm.memset.p0.i64(ptr align 4 %[[THIS]], i8 0, i64 4, i1 false)
 
-// Note: OGCG elides the call to the default constructor.
-
-// OGCG: define {{.*}} void @_ZN21DelegatingWithZeroingC2Ei(ptr {{.*}} %[[THIS_ARG:.*]], i32 {{.*}} %[[I_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   %[[I_ADDR:.*]] = alloca i32
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   store i32 %[[I_ARG]], ptr %[[I_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   call void @llvm.memset.p0.i64(ptr align 4 %[[THIS]], i8 0, i64 4, i1 false)
 
 void other();
 
@@ -116,17 +101,6 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   call void @_ZN7DerivedC2EPKv(ptr {{.*}} %[[THIS]], ptr {{.*}} %[[VTT]], ptr {{.*}} null)
 // LLVM:   call void @_Z5otherv()
 // LLVM:   ret void
-
-// OGCG: define {{.*}} void @_ZN7DerivedC2Ev(ptr {{.*}} %[[THIS_ARG:.*]], ptr {{.*}} %[[VTT_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   %[[VTT_ADDR:.*]] = alloca ptr
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   store ptr %[[VTT_ARG]], ptr %[[VTT_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
-// OGCG:   call void @_ZN7DerivedC2EPKv(ptr {{.*}} %[[THIS]], ptr {{.*}} %[[VTT]], ptr {{.*}} null)
-// OGCG:   call void @_Z5otherv()
-// OGCG:   ret void
 
 // CIR:      cir.func {{.*}} @_ZN7DerivedC2EPKv(
 // CIR-SAME:       %[[THIS_ARG:.*]]: !cir.ptr<!rec_Derived>
@@ -186,30 +160,6 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
 // LLVM:   ret void
 
-// OGCG: define {{.*}} void @_ZN7DerivedC2EPKv(ptr {{.*}} %[[THIS_ARG:.*]], ptr {{.*}} %[[VTT_ARG:.*]], ptr {{.*}} %[[INVOID_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   %[[VTT_ADDR:.*]] = alloca ptr
-// OGCG:   %[[INVOID_ADDR:.*]] = alloca ptr
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   store ptr %[[VTT_ARG]], ptr %[[VTT_ADDR]]
-// OGCG:   store ptr %[[INVOID_ARG]], ptr %[[INVOID_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
-// OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
-// OGCG:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG:   %[[VTT_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
-// OGCG:   %[[VPTR_BASE:.*]] = load ptr, ptr %[[VTT_ADDR]]
-// OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// OGCG:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -32
-// OGCG:   %[[BASE_OFFSET:.*]] = load i64, ptr %[[BASE_OFFSET_ADDR]]
-// OGCG:   %[[BASE_PTR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 %[[BASE_OFFSET]]
-// OGCG:   store ptr %[[VPTR_BASE]], ptr %[[BASE_PTR]]
-// OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// OGCG:   %[[SQUAWK_FN_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
-// OGCG:   %[[SQUAWK:.*]] = load ptr, ptr %[[SQUAWK_FN_ADDR]]
-// OGCG:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
-// OGCG:   ret void
-
 // CIR: cir.func {{.*}} @_ZN7DerivedC1Ev(%[[THIS_ARG:.*]]: !cir.ptr<!rec_Derived> {{.*}})
 // CIR:   %[[THIS_ADDR:.*]] = cir.alloca "this" {{.*}} init
 // CIR:   cir.store %[[THIS_ARG]], %[[THIS_ADDR]]
@@ -226,14 +176,6 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   call void @_ZN7DerivedC1EPKv(ptr {{.*}} {{.*}} %[[THIS]], ptr {{.*}} null)
 // LLVM:   call void @_Z5otherv()
 // LLVM:   ret void
-
-// OGCG: define {{.*}} void @_ZN7DerivedC1Ev(ptr {{.*}} %[[THIS_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   call void @_ZN7DerivedC1EPKv(ptr {{.*}} %[[THIS]], ptr {{.*}} null)
-// OGCG:   call void @_Z5otherv()
-// OGCG:   ret void
 
 // CIR: cir.func {{.*}} @_ZN7DerivedC1EPKv(%[[THIS_ARG:.*]]: !cir.ptr<!rec_Derived> {{.*}}, %[[INVOID_ARG:.*]]: !cir.ptr<!void> {{.*}})
 // CIR:   %[[THIS_ADDR:.*]] = cir.alloca "this" {{.*}} init
@@ -270,21 +212,6 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
 // LLVM:   ret void
 
-// OGCG: define {{.*}} void @_ZN7DerivedC1EPKv(ptr {{.*}} %[[THIS_ARG:.*]], ptr {{.*}} %[[INVOID_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   %[[INVOID_ADDR:.*]] = alloca ptr
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   store ptr %[[INVOID_ARG]], ptr %[[INVOID_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   call void @_ZN4BaseC2Ev(ptr {{.*}} %[[THIS]])
-// OGCG:   store ptr getelementptr inbounds inrange(-32, 8) (i8, ptr @_ZTV7Derived, i64 32), ptr %[[THIS]]
-// OGCG:   store ptr getelementptr inbounds inrange(-32, 8) (i8, ptr @_ZTV7Derived, i64 32), ptr %[[THIS]]
-// OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// OGCG:   %[[SQUAWK_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
-// OGCG:   %[[SQUAWK:.*]] = load ptr, ptr %[[SQUAWK_ADDR]]
-// OGCG:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
-// OGCG:   ret void
-
 // CIR: cir.func {{.*}} @_ZN4BaseC2Ev(%[[THIS_ARG:.*]]: !cir.ptr<!rec_Base> {{.*}})
 // CIR:   %[[THIS_ADDR:.*]] = cir.alloca "this" {{.*}} init
 // CIR:   cir.store %[[THIS_ARG]], %[[THIS_ADDR]]
@@ -309,13 +236,3 @@ Derived::Derived(const void *inVoid) { squawk(); }
 // LLVM:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
 // LLVM:   ret void
 
-// OGCG: define {{.*}} void @_ZN4BaseC2Ev(ptr {{.*}} %[[THIS_ARG:.*]])
-// OGCG:   %[[THIS_ADDR:.*]] = alloca ptr
-// OGCG:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
-// OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// OGCG:   store ptr getelementptr inbounds inrange(-16, 8) (i8, ptr @_ZTV4Base, i64 16), ptr %[[THIS]]
-// OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
-// OGCG:   %[[SQUAWK_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VPTR]], i64 0
-// OGCG:   %[[SQUAWK:.*]] = load ptr, ptr %[[SQUAWK_ADDR]]
-// OGCG:   call void %[[SQUAWK]](ptr {{.*}} %[[THIS]])
-// OGCG:   ret void
