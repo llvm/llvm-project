@@ -19918,7 +19918,10 @@ InstructionCost BoUpSLP::getSpillCost() {
         UserTE->isGather())
       continue;
     Instruction *Use;
-    if (UserTE->hasState() && UserTE->getOpcode() == Instruction::PHI)
+    // A split node may have a phi main op, but its edges index its parts, not
+    // the incoming blocks of the phi.
+    if (UserTE->State != TreeEntry::SplitVectorize && UserTE->hasState() &&
+        UserTE->getOpcode() == Instruction::PHI)
       Use = cast<PHINode>(UserTE->getMainOp())
                 ->getIncomingBlock(TEPtr->UserTreeIndex.EdgeIdx)
                 ->getTerminator();
