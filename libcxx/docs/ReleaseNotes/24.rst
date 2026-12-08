@@ -95,9 +95,6 @@ Potentially breaking changes
   Specifically, when an exception is thrown, the appended elements are now destructed from first to last instead of
   last to first.
 
-- ``std::destroy_at`` and ``std::ranges::destroy_at`` now destroy the elements of an array in decreasing index order
-  instead of increasing index order, as required by LWG3889. ``__cpp_lib_destroy_at`` can be used to detect this.
-
 - ``type_info`` no longer provides a protected constructor taking a ``const char*``.
 
 Announcements About Future Releases
