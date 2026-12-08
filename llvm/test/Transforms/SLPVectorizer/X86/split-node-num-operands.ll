@@ -36,7 +36,7 @@ define i64 @Foo(ptr align 8 dereferenceable(344) %0, i64 %1) {
 ; CHECK-NEXT:      i32 1, label %[[BB31:.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[BB31]]:
-; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <8 x i64> <i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 poison, i64 0>, <8 x i64> [[TMP21]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 14, i32 7>
+; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <8 x i64> [[TMP21]], <8 x i64> <i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 poison, i64 0>, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 6, i32 15>
 ; CHECK-NEXT:    br label %[[DOTCONT175]]
 ; CHECK:       [[BB33]]:
 ; CHECK-NEXT:    [[TMP31:%.*]] = call <2 x i64> @llvm.umin.v2i64(<2 x i64> zeroinitializer, <2 x i64> <i64 0, i64 -1>)
