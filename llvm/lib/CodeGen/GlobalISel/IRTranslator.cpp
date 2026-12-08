@@ -2444,8 +2444,16 @@ bool IRTranslatorImpl::translateGetElementPtr(const User &U,
     WantSplatVector = VectorWidth > 1;
   }
 
-  if (cast<GEPOperator>(U).hasAllZeroIndices())
+  const auto &GEP = cast<GEPOperator>(U);
+  if (GEP.hasAllZeroIndices())
     return translateCopy(U, BaseReg, MIRBuilder);
+
+  // Scalable GEP strides are non-canonical (rewritten to an i8 GEP with an
+  // explicit llvm.vscale). Do not lower them; fail translation so GISel can
+  // fall back to SelectionDAG. The first sequential stride is the alloc size
+  // of this source type.
+  if (GEP.getSourceElementType()->isScalableTy())
+    return false;
 
   // We might need to splat the base pointer into a vector if the offsets
   // are vectors.

@@ -1,9 +1,9 @@
-; RUN: llc -march=hexagon -disable-machine-sink=true \
+; RUN: llc -enable-global-sched=true -march=hexagon -disable-machine-sink=true \
 ; RUN:     -disable-block-placement=0 -prevent-duplex-sep-v2=false \
 ; RUN:     -rdf-opt=0 -hexagon-initial-cfg-cleanup=0 \
 ; RUN:     -hexagon-instsimplify=0 \
 ; RUN:     < %s | FileCheck %s
-; RUN: llc -march=hexagon -disable-machine-sink=true \
+; RUN: llc -enable-global-sched=true -march=hexagon -disable-machine-sink=true \
 ; RUN:     -disable-block-placement=0 -rdf-opt=0 \
 ; RUN:     -hexagon-initial-cfg-cleanup=0 -hexagon-instsimplify=0 \
 ; RUN:     < %s | FileCheck --check-prefix=CHECK1 %s

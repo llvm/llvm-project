@@ -23,35 +23,35 @@ define i8 @pdep_i8(i8 %val, i8 %mask) nounwind {
 ; NOBMI2-NEXT:    movl %eax, %edx
 ; NOBMI2-NEXT:    notb %dl
 ; NOBMI2-NEXT:    andb %cl, %dl
-; NOBMI2-NEXT:    movl %edx, %r8d
-; NOBMI2-NEXT:    shrb %r8b
-; NOBMI2-NEXT:    xorb %dl, %r8b
-; NOBMI2-NEXT:    leal (,%r8,4), %edx
-; NOBMI2-NEXT:    xorb %r8b, %dl
 ; NOBMI2-NEXT:    movl %edx, %ecx
-; NOBMI2-NEXT:    shlb $4, %cl
+; NOBMI2-NEXT:    shrb %cl
 ; NOBMI2-NEXT:    xorb %dl, %cl
-; NOBMI2-NEXT:    movl %ecx, %edx
-; NOBMI2-NEXT:    notb %dl
-; NOBMI2-NEXT:    andb %r8b, %dl
+; NOBMI2-NEXT:    leal (,%rcx,4), %edx
+; NOBMI2-NEXT:    xorb %cl, %dl
 ; NOBMI2-NEXT:    movl %edx, %r8d
-; NOBMI2-NEXT:    shrb $2, %r8b
+; NOBMI2-NEXT:    shlb $4, %r8b
 ; NOBMI2-NEXT:    xorb %dl, %r8b
 ; NOBMI2-NEXT:    movl %r8d, %edx
+; NOBMI2-NEXT:    notb %dl
+; NOBMI2-NEXT:    andb %cl, %dl
+; NOBMI2-NEXT:    movl %edx, %ecx
+; NOBMI2-NEXT:    shrb $2, %cl
+; NOBMI2-NEXT:    xorb %dl, %cl
+; NOBMI2-NEXT:    movl %ecx, %edx
 ; NOBMI2-NEXT:    shlb $4, %dl
-; NOBMI2-NEXT:    xorb %r8b, %dl
+; NOBMI2-NEXT:    xorb %cl, %dl
 ; NOBMI2-NEXT:    andb %dil, %dl
 ; NOBMI2-NEXT:    xorb %dl, %dil
 ; NOBMI2-NEXT:    shlb $4, %dl
 ; NOBMI2-NEXT:    xorb %dil, %dl
-; NOBMI2-NEXT:    andb %dl, %cl
-; NOBMI2-NEXT:    xorb %cl, %dl
-; NOBMI2-NEXT:    shlb $2, %cl
-; NOBMI2-NEXT:    xorb %dl, %cl
-; NOBMI2-NEXT:    andb %cl, %al
-; NOBMI2-NEXT:    xorb %al, %cl
+; NOBMI2-NEXT:    andb %dl, %r8b
+; NOBMI2-NEXT:    xorb %r8b, %dl
+; NOBMI2-NEXT:    shlb $2, %r8b
+; NOBMI2-NEXT:    xorb %dl, %r8b
+; NOBMI2-NEXT:    andb %r8b, %al
+; NOBMI2-NEXT:    xorb %al, %r8b
 ; NOBMI2-NEXT:    addb %al, %al
-; NOBMI2-NEXT:    xorb %cl, %al
+; NOBMI2-NEXT:    xorb %r8b, %al
 ; NOBMI2-NEXT:    andb %sil, %al
 ; NOBMI2-NEXT:    retq
   %res = call i8 @llvm.pdep.i8(i8 %val, i8 %mask)
