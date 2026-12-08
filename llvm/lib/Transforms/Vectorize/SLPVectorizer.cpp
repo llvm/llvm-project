@@ -31404,7 +31404,7 @@ void BoUpSLP::computeMinimumValueSizes() {
   auto HasUnsafePoisonUsers =
       [&](Instruction *I,
           function_ref<bool(const Instruction *)> IsDemoted = {},
-          function_ref<bool(Instruction *, bool)> TrackWrapFlags = {}) {
+          function_ref<bool(Instruction *, bool)> TryToHandleWrapFlags = {}) {
         SmallVector<Instruction *> Worklist(1, I);
         SmallPtrSet<Instruction *, 8> Visited;
         int NumUsers = 0;
@@ -31416,10 +31416,11 @@ void BoUpSLP::computeMinimumValueSizes() {
                 !Visited.insert(UI).second)
               continue;
             bool Demoted = IsDemoted && IsDemoted(UI);
-            bool TrackFlags = TrackWrapFlags && TrackWrapFlags(UI, Demoted);
+            bool HandleFlags =
+                TryToHandleWrapFlags && TryToHandleWrapFlags(UI, Demoted);
             if (Demoted)
               continue;
-            if (UI->hasPoisonGeneratingAnnotations() && !TrackFlags &&
+            if (UI->hasPoisonGeneratingAnnotations() && !HandleFlags &&
                 (!isa<OverflowingBinaryOperator>(UI) ||
                  !Candidate.UserIgnoreSet.contains(UI)))
               return true;
