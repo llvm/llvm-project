@@ -546,11 +546,15 @@ struct PointerDiffInfo {
   const SCEV *SinkStart;
   unsigned AccessSize;
   bool NeedsFreeze;
+  /// True if SrcStart and SinkStart are multiples of AccessSize when the loop
+  /// is entered. Both are accessed in the first iteration, so this also holds
+  /// if they are frozen.
+  bool StartsAligned;
 
   PointerDiffInfo(const SCEV *SrcStart, const SCEV *SinkStart,
-                  unsigned AccessSize, bool NeedsFreeze)
+                  unsigned AccessSize, bool NeedsFreeze, bool StartsAligned)
       : SrcStart(SrcStart), SinkStart(SinkStart), AccessSize(AccessSize),
-        NeedsFreeze(NeedsFreeze) {}
+        NeedsFreeze(NeedsFreeze), StartsAligned(StartsAligned) {}
 };
 
 /// Holds information about the memory runtime legality checks to verify

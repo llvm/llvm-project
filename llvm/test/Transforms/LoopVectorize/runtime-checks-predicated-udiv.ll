@@ -103,7 +103,12 @@ define void @diff_check_predicated_udiv(ptr %src, ptr %dst, i64 %a, i64 %b, i64 
 ; ALIAS-NEXT:    [[TMP0:%.*]] = udiv i64 [[A]], [[TMP9]]
 ; ALIAS-NEXT:    [[TMP1:%.*]] = shl i64 [[TMP0]], 3
 ; ALIAS-NEXT:    [[TMP2:%.*]] = add i64 [[DST2]], [[TMP1]]
-; ALIAS-NEXT:    [[TMP3:%.*]] = call <4 x i1> @llvm.loop.dependence.war.mask.v4i1.i64(i64 [[SRC1]], i64 [[TMP2]], i64 8)
+; ALIAS-NEXT:    [[TMP10:%.*]] = sub i64 [[TMP2]], [[SRC1]]
+; ALIAS-NEXT:    [[TMP11:%.*]] = and i64 [[TMP10]], -8
+; ALIAS-NEXT:    [[TMP12:%.*]] = sub i64 [[TMP10]], 1
+; ALIAS-NEXT:    [[TMP13:%.*]] = icmp ult i64 [[TMP12]], 7
+; ALIAS-NEXT:    [[TMP14:%.*]] = select i1 [[TMP13]], i64 8, i64 [[TMP11]]
+; ALIAS-NEXT:    [[TMP3:%.*]] = call <4 x i1> @llvm.loop.dependence.war.mask.v4i1.i64(i64 0, i64 [[TMP14]], i64 8)
 ; ALIAS-NEXT:    [[TMP4:%.*]] = zext <4 x i1> [[TMP3]] to <4 x i64>
 ; ALIAS-NEXT:    [[TMP5:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP4]])
 ; ALIAS-NEXT:    [[VF_IS_SCALAR:%.*]] = icmp ule i64 [[TMP5]], 1

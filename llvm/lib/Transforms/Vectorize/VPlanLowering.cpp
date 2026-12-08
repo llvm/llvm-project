@@ -1007,13 +1007,39 @@ VPlanTransforms::materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
       Sink = Builder.createFreeze(Sink);
     }
 
+    // loop.dependence.war.mask is poison if D = Sink - Src is not a multiple of
+    // AccessSize. Unless it is known to be, pass 0 and D rounded down to a
+    // multiple instead. This keeps the hazard-free lanes, the first
+    // floor(D / AccessSize). SCEV's D may not hold for frozen starts.
+    VPValue *AccessSize = Plan.getConstantInt(AddrType, Check.AccessSize);
+    const SCEV *DistSCEV = SE.getMinusSCEV(Check.SinkStart, Check.SrcStart);
+    bool DistIsMultiple =
+        Check.StartsAligned ||
+        (!Check.NeedsFreeze &&
+         SE.getConstantMultiple(DistSCEV).urem(Check.AccessSize) == 0);
+    if (!DistIsMultiple) {
+      assert(isPowerOf2_32(Check.AccessSize) &&
+             "Expected a power-of-2 access size");
+      VPValue *Dist = Builder.createSub(Sink, Src);
+      VPValue *RoundedDist = Builder.createAnd(
+          Dist, Plan.getConstantInt(AddrType, -int64_t(Check.AccessSize),
+                                    /*IsSigned=*/true));
+      // A D in (0, AccessSize) rounds to 0, which would enable all lanes. Use
+      // AccessSize instead, enabling a single lane.
+      VPValue *IsSmallDist = Builder.createICmp(
+          CmpInst::ICMP_ULT,
+          Builder.createSub(Dist, Plan.getConstantInt(AddrType, 1)),
+          Plan.getConstantInt(AddrType, Check.AccessSize - 1));
+      Src = Plan.getZero(AddrType);
+      Sink = Builder.createSelect(IsSmallDist, AccessSize, RoundedDist);
+    }
+
     // TODO: Generate loop_dependence_raw_mask when there's a read-after-write
     // dependency between the source and the sink. This is not necessary for
     // correctness of the mask, but using the "raw" variant prevents loads
     // depending on the completion of stores.
     VPWidenIntrinsicRecipe *WARMask = Builder.insert(new VPWidenIntrinsicRecipe(
-        Intrinsic::loop_dependence_war_mask,
-        {Src, Sink, Plan.getConstantInt(AddrType, Check.AccessSize)}, I1Ty));
+        Intrinsic::loop_dependence_war_mask, {Src, Sink, AccessSize}, I1Ty));
 
     if (AliasMask)
       AliasMask = Builder.createAnd(AliasMask, WARMask);
