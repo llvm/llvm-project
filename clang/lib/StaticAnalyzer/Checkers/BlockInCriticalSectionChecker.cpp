@@ -263,14 +263,13 @@ static const MemRegion *getMutexRegion(const CallEvent &Call,
   return skipStdBaseClassRegion(Desc.GetRegion(Call));
 }
 
-// The std::weak_ptr has method `lock`. Since the checker
-// does a string based matching for CallDescriptions the checker incorrectly
-// assumes that `std::weak_ptr.lock()` == `std::mutex.lock()`. To prevent
-// this issue this helper recognizes the weak_ptr record.
+// The checker matches all lock methods by design choice which leads to
+// false positives because it treats std::weak_ptr::lock as std::mutex::lock.
+// With recognizing weak_ptr's record, now it doesn't open a critical section
+// for such a call.
 static bool isWeakPtr(const CXXRecordDecl *RD) {
-  if (!RD || !RD->getDeclContext()->isStdNamespace())
-    return false;
-  if (RD->getDeclName().isIdentifier())
+  assert(RD);
+  if (RD->getDeclName().isIdentifier() && RD->getDeclContext()->isStdNamespace())
     if (RD->getName() == "weak_ptr")
       return true;
   return false;
