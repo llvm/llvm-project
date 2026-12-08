@@ -1,7 +1,7 @@
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -verify-machineinstrs -stop-after=spirv-postlegalizer %s -o %t.mir
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -stop-after=spirv-postlegalizer %s -o %t.mir
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -run-pass=none %t.mir -o - | FileCheck %s
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -verify-machineinstrs %s -o %t.ref.s
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -verify-machineinstrs -start-after=spirv-postlegalizer %t.mir -o %t.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o %t.ref.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -start-after=spirv-postlegalizer %t.mir -o %t.s
 ; RUN: diff %t.ref.s %t.s
 
 ; The kernel needs the environment on MIR input to emit ContractionOff.

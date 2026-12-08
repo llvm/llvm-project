@@ -61,6 +61,7 @@ TEST(RuntimeLibcallsTest, LibcallImplByName) {
 TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
   using Info = RTLIB::RuntimeLibcallsInfo;
   const RTLIB::RuntimeLibrary X86Libs[] = {
+      RTLIB::RuntimeLibrary::clang_rt_asan,
       RTLIB::RuntimeLibrary::compiler_rt,
       RTLIB::RuntimeLibrary::libatomic,
       RTLIB::RuntimeLibrary::libc,
@@ -68,6 +69,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
       RTLIB::RuntimeLibrary::llvm_client_runtime,
       RTLIB::RuntimeLibrary::unwind};
   const RTLIB::RuntimeLibrary AArch64Libs[] = {
+      RTLIB::RuntimeLibrary::clang_rt_asan,
       RTLIB::RuntimeLibrary::compiler_rt,
       RTLIB::RuntimeLibrary::libatomic,
       RTLIB::RuntimeLibrary::libc,
@@ -80,6 +82,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
       RTLIB::RuntimeLibrary::libc, RTLIB::RuntimeLibrary::llvm_client_runtime,
       RTLIB::RuntimeLibrary::unwind};
   const RTLIB::RuntimeLibrary PPCLibs[] = {
+      RTLIB::RuntimeLibrary::clang_rt_asan,
       RTLIB::RuntimeLibrary::compiler_rt,
       RTLIB::RuntimeLibrary::libatomic,
       RTLIB::RuntimeLibrary::libc,
@@ -87,6 +90,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
       RTLIB::RuntimeLibrary::llvm_client_runtime,
       RTLIB::RuntimeLibrary::unwind};
   const RTLIB::RuntimeLibrary AMDGPULibs[] = {
+      RTLIB::RuntimeLibrary::clang_rt_asan,
       RTLIB::RuntimeLibrary::compiler_rt_profile};
   const RTLIB::RuntimeLibrary SPIRVLibs[] = {RTLIB::RuntimeLibrary::libc};
 
