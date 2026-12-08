@@ -9415,7 +9415,8 @@ void SIInstrInfo::moveToVALUImpl(
         MRI.replaceRegWith(DstReg, NewDstReg);
         addUsersToMoveToVALUWorklist(NewDstReg, MRI, Worklist);
         return;
-      } else if (RI.getMatchingSuperRegClass(SrcRegRC, NewDstRC,
+      } else if (!Inst.getOperand(1).getSubReg() &&
+                 RI.getMatchingSuperRegClass(SrcRegRC, NewDstRC,
                                              AMDGPU::lo16)) {
         Inst.getOperand(1).setSubReg(AMDGPU::lo16);
         Register NewDstReg = MRI.createVirtualRegister(NewDstRC);
