@@ -95,6 +95,17 @@ TEST_F(OpenACCTypeInterfacesTest, ReducibleTypeGetAtomicRMWKindUnsupported) {
   EXPECT_FALSE(noneKind.has_value());
 }
 
+TEST_F(OpenACCTypeInterfacesTest, ReducibleTypeGetReductionOperatorDefault) {
+  // The test model does not override getReductionOperator, so the default
+  // implementation returns nullopt.
+  Type i32Type = IntegerType::get(&context, 32);
+  auto reducible = dyn_cast<ReducibleType>(i32Type);
+  ASSERT_TRUE(reducible != nullptr);
+
+  OwningOpRef<ModuleOp> module = ModuleOp::create(UnknownLoc::get(&context));
+  EXPECT_FALSE(reducible.getReductionOperator(module.get()).has_value());
+}
+
 TEST_F(OpenACCTypeInterfacesTest, NonReducibleTypeReturnsNull) {
   // Test that a type without the interface attached returns nullptr.
   Type f32Type = Float32Type::get(&context);

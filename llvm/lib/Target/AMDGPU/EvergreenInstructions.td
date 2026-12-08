@@ -806,7 +806,6 @@ def EG_ExportBuf : ExportBufInst {
   let Word1{30} = 0; // MARK
   let Word1{31} = 1; // BARRIER
 }
-defm : SteamOutputExportPattern<EG_ExportBuf, 0x40, 0x41, 0x42, 0x43>;
 
 def CF_TC_EG : CF_CLAUSE_EG<1, (ins i32imm:$ADDR, i32imm:$COUNT),
   "TEX $COUNT @$ADDR"> {

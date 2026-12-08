@@ -4764,6 +4764,7 @@ bool Lexer::LexDependencyDirectiveTokenWhileSkipping(Token &Result) {
     case pp_pragma_include_alias:
     case pp_pragma_system_header:
     case pp_include_next:
+    case pp_embed:
     case decl_at_import:
     case cxx_module_decl:
     case cxx_import_decl:

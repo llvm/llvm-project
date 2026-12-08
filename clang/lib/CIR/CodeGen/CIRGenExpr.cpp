@@ -471,10 +471,11 @@ void CIRGenFunction::emitStoreThroughLValue(RValue src, LValue dst,
       // Read/modify/write the vector, inserting the new element
       const mlir::Location loc = dst.getVectorPointer().getLoc();
       const mlir::Value vector =
-          builder.createLoad(loc, dst.getVectorAddress());
+          builder.createLoad(loc, dst.getVectorAddress(), dst.isVolatile());
       const mlir::Value newVector = builder.createInsertElement(
           loc, vector, src.getValue(), dst.getVectorIdx());
-      builder.createStore(loc, newVector, dst.getVectorAddress());
+      builder.createStore(loc, newVector, dst.getVectorAddress(),
+                          dst.isVolatileQualified());
       return;
     }
 
@@ -938,7 +939,7 @@ RValue CIRGenFunction::emitLoadOfLValue(LValue lv, SourceLocation loc) {
 
   if (lv.isVectorElt()) {
     const mlir::Value load =
-        builder.createLoad(getLoc(loc), lv.getVectorAddress());
+        builder.createLoad(getLoc(loc), lv.getVectorAddress(), lv.isVolatile());
     return RValue::get(
         builder.createExtractElement(getLoc(loc), load, lv.getVectorIdx()));
   }

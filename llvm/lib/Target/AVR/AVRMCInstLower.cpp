@@ -38,7 +38,10 @@ AVRMCInstLower::lowerSymbolOperand(const MachineOperand &MO, MCSymbol *Sym,
         Expr, MCConstantExpr::create(MO.getOffset(), Ctx), Ctx);
   }
 
-  bool IsFunction = MO.isGlobal() && isa<Function>(MO.getGlobal());
+  // Look through aliases so that an alias to a function also gets a
+  // program-memory relocation.
+  bool IsFunction = MO.isGlobal() && isa_and_nonnull<Function>(
+                                         MO.getGlobal()->getAliaseeObject());
 
   if (TF & AVRII::MO_LO) {
     if (IsFunction) {
