@@ -1954,8 +1954,8 @@ void computeCalleeSaveRegisterGroups(const AArch64FrameLowering &AFL,
         // order.
         auto GetZPRTupleLowestReg =
             [&](unsigned NumRegs) -> std::optional<Register> {
-          // Check Reg1 is the last register in a tuple.
-          if (RGI.Reg1 % NumRegs != NumRegs - 1)
+          // Check the hardware encoding of the last register in a tuple.
+          if (TRI->getEncodingValue(RGI.Reg1) % NumRegs != NumRegs - 1)
             return std::nullopt;
 
           // Check there's enough registers for the tuple.

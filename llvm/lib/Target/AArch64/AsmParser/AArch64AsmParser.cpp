@@ -47,7 +47,6 @@
 #include "llvm/Support/AArch64BuildAttributes.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/raw_ostream.h"
@@ -280,7 +279,7 @@ private:
   bool tryParseNeonVectorRegister(OperandVector &Operands);
   ParseStatus tryParseVectorIndex(OperandVector &Operands);
   template <bool AllowXZRPair>
-  ParseStatus tryParseConsecutiveGPRSeqPair(OperandVector &Operands);
+  ParseStatus tryParseGPRSeqPair(OperandVector &Operands);
   template <bool ParseShiftExtend,
             RegConstraintEqualityTy EqTy = RegConstraintEqualityTy::EqualsReg>
   ParseStatus tryParseGPROperand(OperandVector &Operands);
@@ -1386,9 +1385,8 @@ public:
 
   bool isSyspPair() const {
     return Kind == k_Register && Reg.Kind == RegKind::Scalar &&
-           (Reg.Reg == AArch64::DUMMY_XZR_XZR ||
-            getAArch64MCRegisterClass(AArch64::SyspPairsClassRegClassID)
-                .contains(Reg.Reg));
+           getAArch64MCRegisterClass(AArch64::SyspPairsClassRegClassID)
+               .contains(Reg.Reg);
   }
 
   template<int64_t Angle, int64_t Remainder>
@@ -4048,7 +4046,7 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
 
   if (Tok.isNot(AsmToken::Identifier))
     return TokError("expected register identifier");
-  auto Result = tryParseConsecutiveGPRSeqPair</*AllowXZRPair=*/true>(Operands);
+  auto Result = tryParseGPRSeqPair</*AllowXZRPair=*/true>(Operands);
   if (Result.isFailure())
     return true;
   if (!Result.isSuccess())
@@ -5377,9 +5375,9 @@ bool AArch64AsmParser::parseInstruction(ParseInstructionInfo &Info,
 
   // The optional SYSP register pair defaults to XZR/XZR.
   if (Mnemonic == "sysp" && Operands.size() == 5)
-    Operands.push_back(AArch64Operand::CreateReg(
-        AArch64::DUMMY_XZR_XZR, RegKind::Scalar, getLoc(), getLoc(),
-        getContext()));
+    Operands.push_back(AArch64Operand::CreateReg(AArch64::DUMMY_XZR_XZR,
+                                                 RegKind::Scalar, getLoc(),
+                                                 getLoc(), getContext()));
 
   if (parseToken(AsmToken::EndOfStatement, "unexpected token in argument list"))
     return true;
@@ -8564,18 +8562,17 @@ AArch64AsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
 }
 
 template <bool AllowXZRPair>
-ParseStatus
-AArch64AsmParser::tryParseConsecutiveGPRSeqPair(OperandVector &Operands) {
-  std::string FirstRegExpected =
-      formatv("expected {0}first even register of a consecutive {1} register "
-              "pair",
-              AllowXZRPair ? "xzr/xzr or the " : "",
-              AllowXZRPair ? "64-bit" : "same-size even/odd")
-          .str();
-  std::string SecondRegExpected =
-      formatv("expected second odd register of a consecutive {0} register pair",
-              AllowXZRPair ? "64-bit" : "same-size even/odd")
-          .str();
+ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands) {
+  constexpr StringRef FirstRegExpected =
+      AllowXZRPair ? "expected xzr/xzr or the first even register of a "
+                     "consecutive 64-bit register pair"
+                   : "expected first even register of a consecutive "
+                     "same-size even/odd register pair";
+  constexpr StringRef SecondRegExpected =
+      AllowXZRPair ? "expected second odd register of a consecutive "
+                     "64-bit register pair"
+                   : "expected second odd register of a consecutive "
+                     "same-size even/odd register pair";
 
   SMLoc S = getLoc();
 
