@@ -271,7 +271,7 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
 /// it.
 static void keepEFLAGSLiveOutForIndirectTargets(MachineBasicBlock &MBB,
                                                 const TargetRegisterInfo &TRI) {
-  if (!MBB.mayHaveInlineAsmBr())
+  if (!MBB.getInlineAsmBr())
     return;
 
   SmallPtrSet<MachineBasicBlock *, 2> Targets;
@@ -339,7 +339,7 @@ static MachineBasicBlock &splitBlock(MachineBasicBlock &MBB,
   // the new block.
   SmallPtrSet<MachineBasicBlock *, 2> AsmTargets;
   SmallPtrSet<MachineBasicBlock *, 4> TailTargets;
-  if (MBB.mayHaveInlineAsmBr()) {
+  if (MBB.getInlineAsmBr()) {
     for (const MachineInstr &MI :
          make_range(MBB.instr_begin(), SplitI.getIterator()))
       addInlineAsmBrTargets(MI, AsmTargets);
