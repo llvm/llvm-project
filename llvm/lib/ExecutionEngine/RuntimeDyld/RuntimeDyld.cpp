@@ -474,17 +474,14 @@ static bool isRequiredForExecution(const SectionRef Section) {
     return ELFSectionRef(Section).getFlags() & ELF::SHF_ALLOC;
   if (auto *COFFObj = dyn_cast<object::COFFObjectFile>(Obj)) {
     const coff_section *CoffSection = COFFObj->getCOFFSection(Section);
-    // Avoid loading zero-sized COFF sections.
-    // In PE files, VirtualSize gives the section size, and SizeOfRawData
-    // may be zero for sections with content. In Obj files, SizeOfRawData
-    // gives the section size, and VirtualSize is always zero. Hence
-    // the need to check for both cases below.
-    bool HasContent =
-        (CoffSection->VirtualSize > 0) || (CoffSection->SizeOfRawData > 0);
+    // Zero-sized sections must still be loaded: symbols may be defined in
+    // them (e.g. a zero-sized object, like an empty struct in C, in .bss),
+    // and references to such symbols need a valid address. Sections are only
+    // emitted on demand, and a zero-sized section gets a minimal allocation.
     bool IsDiscardable =
         CoffSection->Characteristics &
         (COFF::IMAGE_SCN_MEM_DISCARDABLE | COFF::IMAGE_SCN_LNK_INFO);
-    return HasContent && !IsDiscardable;
+    return !IsDiscardable;
   }
 
   assert(isa<MachOObjectFile>(Obj));
@@ -1004,6 +1001,17 @@ uint8_t *RuntimeDyldImpl::createStubFunction(uint8_t *Addr,
     writeBytesUnaligned(0x1600000c, Addr + 8, 4);
     writeBytesUnaligned(0x0300018c, Addr + 12, 4);
     writeBytesUnaligned(0x4c000180, Addr + 16, 4);
+    return Addr;
+  } else if (Arch == Triple::riscv64) {
+    // auipc t0, 0        ; t0 = address of this instruction
+    // ld    t0, 16(t0)   ; t0 = 8-byte literal at offset 16
+    // jalr  x0, 0(t0)    ; jr t0 -- rd=x0, does not clobber ra
+    // nop                ; padding, keeps the literal 8-byte-aligned
+    // <8 bytes: absolute target, filled in separately via R_RISCV_64>
+    writeBytesUnaligned(0x00000297, Addr, 4);
+    writeBytesUnaligned(0x0102b283, Addr + 4, 4);
+    writeBytesUnaligned(0x00028067, Addr + 8, 4);
+    writeBytesUnaligned(0x00000013, Addr + 12, 4);
     return Addr;
   } else if (IsMipsO32ABI || IsMipsN32ABI) {
     // 0:   3c190000        lui     t9,%hi(addr).

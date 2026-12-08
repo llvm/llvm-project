@@ -91,9 +91,6 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // Used to avoid printing ginv warnings multiple times.
   static bool GINVWarningPrinted;
 
-  // Used to avoid printing Mips1 warnings multiple times.
-  static bool MIPS1WarningPrinted;
-
   // Used to avoid printing virt warnings multiple times.
   static bool VirtWarningPrinted;
 
@@ -258,6 +255,7 @@ public:
   bool enablePostRAScheduler() const override;
   void getCriticalPathRCs(RegClassVector &CriticalPathRCs) const override;
   CodeGenOptLevel getOptLevelToEnablePostRAScheduler() const override;
+  void mirFileLoaded(MachineFunction &MF) const override;
 
   bool isABI_N64() const;
   bool isABI_N32() const;
@@ -290,6 +288,7 @@ public:
   bool hasMips3() const { return MipsArchVersion >= Mips3; }
   bool hasMips4() const { return MipsArchVersion >= Mips4; }
   bool hasMips5() const { return MipsArchVersion >= Mips5; }
+  bool hasMips3_32r2() const { return HasMips3_32r2; }
   bool hasMips4_32() const { return HasMips4_32; }
   bool hasMips4_32r2() const { return HasMips4_32r2; }
   bool hasMips32() const {
