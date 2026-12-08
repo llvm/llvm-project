@@ -112,15 +112,14 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
   // cache-line-split 64-byte stores on large streaming copies.
   builtin::Memcpy<16>::block(dst, src);
 #if defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
-  const bool ALIGN_DST = count > 4096;
+  const CPtr align_ptr = count > 4096 ? dst : src;
   constexpr bool USE_PIPELINED_LOOP = true;
 #else
-  const bool ALIGN_DST = true;
+  const CPtr align_ptr = dst;
   constexpr bool USE_PIPELINED_LOOP = false;
 #endif
-  adjust(static_cast<ptrdiff_t>(
-             distance_to_next_aligned<16>(ALIGN_DST ? dst : src)),
-         dst, src, count);
+  adjust(static_cast<ptrdiff_t>(distance_to_next_aligned<16>(align_ptr)), dst,
+         src, count);
   if constexpr (USE_PIPELINED_LOOP)
     return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
   return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
