@@ -200,6 +200,11 @@ directive immediately after the primary `.loc`:
 .loc_intermediate 2 100 10  // position in the intermediate IR
 ```
 
+A `.loc_intermediate` stays in effect until the next one or the end of the
+function, independently of `.loc`. The backend may therefore emit a `.loc`
+without repeating an unchanged `.loc_intermediate`, and emits a
+`.loc_intermediate` on its own when only the layers change.
+
 The layer's `DIFile` becomes an ordinary `.file` entry, so `.loc_intermediate`
 refers to it by file number exactly as `.loc` does.
 
