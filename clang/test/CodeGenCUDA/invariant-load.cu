@@ -29,6 +29,13 @@ __device__ int constant_array_load(int index) {
 // CHECK-LABEL: define{{.*}}@_Z19constant_array_loadi(
 // CHECK: load i32, ptr %{{.*}}, align 4, !invariant.load [[INVARIANT]]
 
+__device__ int constant_pointer_arithmetic_load(int index) {
+  return *(constant_array + index);
+}
+
+// CHECK-LABEL: define{{.*}}@_Z32constant_pointer_arithmetic_loadi(
+// CHECK: load i32, ptr %add.ptr, align 4, !invariant.load [[INVARIANT]]
+
 __device__ int constant_member_load() {
   return constant_struct.member;
 }

@@ -38,20 +38,17 @@ kernel void constant_member_array_load(global int *out, constant struct S *in,
 
 void clobber(void);
 
-int reload(constant int *c, global const int *g, int i) {
-  int before_constant = *(c + i);
-  int before_global = *(g + i);
+int reload(constant int *c, global const int *g) {
+  int before = *c + *g;
   clobber();
-  return before_constant + *(c + i) + before_global + *(g + i);
+  return before + *c + *g;
 }
 
 // X86-LABEL: define{{.*}} @reload(
-// X86-SAME: ptr {{[^%]*}}[[C:%[^, ]+]], ptr {{[^%]*}}[[G:%[^, ]+]],
-// X86: [[CP:%.*]] = getelementptr {{.*}}, ptr [[C]],
-// X86: load i32, ptr [[CP]], {{.*}}!invariant.load
-// X86: [[GP:%.*]] = getelementptr {{.*}}, ptr [[G]],
-// X86: load i32, ptr [[GP]],
+// X86-SAME: ptr {{[^%]*}}[[C:%[^, ]+]], ptr {{[^%]*}}[[G:%[^) ]+]])
+// X86: load i32, ptr [[C]], {{.*}}!invariant.load
+// X86: load i32, ptr [[G]],
 // X86: call void @clobber()
-// X86: load i32, ptr [[GP]],
+// X86: load i32, ptr [[G]],
 
 #endif
