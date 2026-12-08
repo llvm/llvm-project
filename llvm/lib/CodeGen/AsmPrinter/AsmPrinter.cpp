@@ -4067,11 +4067,13 @@ const MCExpr *AsmPrinter::lowerConstant(const Constant *CV,
     // blockaddress labels.  Since the two labels are in the same function, it
     // is reasonable to treat their delta as a 32-bit value.
     //
-    // The assembler only truncates to the emitted size, which is a whole
-    // number of bytes, so a truncation to a type that is not byte-sized would
-    // leave the padding bits set. Report it as unsupported instead.
+    // The assembler only truncates to the emitted size, the alloc size of the
+    // type. If that is wider than the type (i1, i7, i24, i40, ...), the bits
+    // above the type's width would be left set, so report the truncation as
+    // unsupported instead.
     if (CE->getType()->isIntegerTy() &&
-        CE->getType()->getIntegerBitWidth() % 8 != 0)
+        getDataLayout().getTypeAllocSizeInBits(CE->getType()).getFixedValue() !=
+            CE->getType()->getIntegerBitWidth())
       break; // Error
     [[fallthrough]];
   case Instruction::BitCast:
