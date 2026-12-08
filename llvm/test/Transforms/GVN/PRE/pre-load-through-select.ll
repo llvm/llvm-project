@@ -1227,7 +1227,6 @@ exit:
 ; recorded as a select of its two arm addresses. However, the select recorded
 ; for pred through bb.1 (%sel.1) cannot be reused through bb.2 too (the latter
 ; would expect %sel.2 in this case).
-; FIXME: This is a miscompilation issue.
 define i32 @test_failed_phi_translation_same_pred_different_selects(ptr %p, i1 %c, i1 %c.entry, i1 %c.succ) {
 ; MDEP-LABEL: @test_failed_phi_translation_same_pred_different_selects(
 ; MDEP-NEXT:  entry:
@@ -1239,12 +1238,13 @@ define i32 @test_failed_phi_translation_same_pred_different_selects(ptr %p, i1 %
 ; MDEP-NEXT:    [[SEL_1:%.*]] = select i1 [[C:%.*]], i64 0, i64 1
 ; MDEP-NEXT:    [[SEL_2:%.*]] = select i1 [[C]], i64 1, i64 0
 ; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[C]], i32 20, i32 10
+; MDEP-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 10, i32 20
 ; MDEP-NEXT:    br i1 [[C_SUCC:%.*]], label [[BB_1:%.*]], label [[BB_2:%.*]]
 ; MDEP:       other:
 ; MDEP-NEXT:    store i32 30, ptr [[P]], align 4
 ; MDEP-NEXT:    br i1 [[C_SUCC]], label [[BB_1]], label [[BB_2]]
 ; MDEP:       bb.1:
-; MDEP-NEXT:    [[RV3:%.*]] = phi i32 [ [[TMP0]], [[PRED]] ], [ 30, [[OTHER]] ]
+; MDEP-NEXT:    [[RV3:%.*]] = phi i32 [ [[TMP1]], [[PRED]] ], [ 30, [[OTHER]] ]
 ; MDEP-NEXT:    [[IDX_1:%.*]] = phi i64 [ [[SEL_1]], [[PRED]] ], [ 0, [[OTHER]] ]
 ; MDEP-NEXT:    [[ADDR_1:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_1]]
 ; MDEP-NEXT:    br label [[MERGE:%.*]]
