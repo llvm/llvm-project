@@ -138,8 +138,6 @@ createElementGroupLoop(mlir::acc::LoopOp tileLoop, mlir::RewriterBase &rewriter,
     elementLoop.removeWorkerNumOperandsDeviceTypeAttr();
     elementLoop.getWorkerNumOperandsMutable().clear();
   }
-  elementLoop.getPrivateOperandsMutable().clear();
-  elementLoop.getFirstprivateOperandsMutable().clear();
   elementLoop.getReductionOperandsMutable().clear();
   rewriter.finalizeOpModification(elementLoop);
 
@@ -280,6 +278,8 @@ mlir::acc::tileACCLoops(mlir::acc::LoopOp tileLoop,
   tileLoop.getStepMutable().clear();
   tileLoop.getStepMutable().append(tileLoopSteps);
   removeWorkerVectorFromLoop(tileLoop);
+  tileLoop.getPrivateOperandsMutable().clear();
+  tileLoop.getFirstprivateOperandsMutable().clear();
   rewriter.finalizeOpModification(tileLoop);
 
   return tileLoop;
