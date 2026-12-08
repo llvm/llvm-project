@@ -138,6 +138,9 @@ createElementGroupLoop(mlir::acc::LoopOp tileLoop, mlir::RewriterBase &rewriter,
     elementLoop.removeWorkerNumOperandsDeviceTypeAttr();
     elementLoop.getWorkerNumOperandsMutable().clear();
   }
+  elementLoop.getPrivateOperandsMutable().clear();
+  elementLoop.getFirstprivateOperandsMutable().clear();
+  elementLoop.getReductionOperandsMutable().clear();
   rewriter.finalizeOpModification(elementLoop);
 
   // Create the element loop body: one block argument per IV plus a terminator.
