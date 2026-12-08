@@ -267,10 +267,9 @@ define <vscale x 2 x i32> @vmulh_vv_nxv2i8_ashr_i32(<vscale x 2 x i8> %va, <vsca
 ; CHECK-LABEL: vmulh_vv_nxv2i8_ashr_i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
-; CHECK-NEXT:    vwmul.vv v10, v8, v9
+; CHECK-NEXT:    vmulh.vv v9, v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vsext.vf2 v8, v10
-; CHECK-NEXT:    vsra.vi v8, v8, 8
+; CHECK-NEXT:    vsext.vf4 v8, v9
 ; CHECK-NEXT:    ret
   %a = sext <vscale x 2 x i8> %va to <vscale x 2 x i32>
   %b = sext <vscale x 2 x i8> %vb to <vscale x 2 x i32>
@@ -283,10 +282,12 @@ define <vscale x 2 x i32> @vmulh_vv_nxv2i8_lshr_i32(<vscale x 2 x i8> %va, <vsca
 ; CHECK-LABEL: vmulh_vv_nxv2i8_lshr_i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
-; CHECK-NEXT:    vwmul.vv v10, v8, v9
+; CHECK-NEXT:    vmulh.vv v8, v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vsext.vf2 v8, v10
-; CHECK-NEXT:    vsrl.vi v8, v8, 8
+; CHECK-NEXT:    vsext.vf4 v9, v8
+; CHECK-NEXT:    lui a0, 4096
+; CHECK-NEXT:    addi a0, a0, -1
+; CHECK-NEXT:    vand.vx v8, v9, a0
 ; CHECK-NEXT:    ret
   %a = sext <vscale x 2 x i8> %va to <vscale x 2 x i32>
   %b = sext <vscale x 2 x i8> %vb to <vscale x 2 x i32>
