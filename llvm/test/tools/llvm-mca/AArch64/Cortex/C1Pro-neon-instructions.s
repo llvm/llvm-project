@@ -41,8 +41,8 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        addp	d1, v14.2d
 # NONSTREAMING-NEXT:  1      3     1.00                        addv	s0, v0.4s
 # NONSTREAMING-NEXT:  1      3     1.00                        addv	h0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        addv	h0, v0.8h
-# NONSTREAMING-NEXT:  1      5     1.50                        addv	b0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        addv	h0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        addv	b0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        addv	b0, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        aesd	v0.16b, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        aese	v0.16b, v0.16b
@@ -512,16 +512,16 @@
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld1	{ v0.4s, v1.4s }, [sp], #32
 # NONSTREAMING-NEXT:  1      6     1.00    *                   ld1	{ v0.4s, v1.4s, v2.4s }, [sp]
 # NONSTREAMING-NEXT:  1      7     1.33    *                   ld1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v0.b }[7], [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v0.h }[3], [x0], #2
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v18.h }[3], [x1]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v0.s }[1], [x15]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v0.d }[0], [x15], #8
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v11.d }[0], [x13]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v0.b }[7], [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v0.h }[3], [x0], #2
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v18.h }[3], [x1]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v0.s }[1], [x15]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v0.d }[0], [x15], #8
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v11.d }[0], [x13]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1	{ v0.8h }, [x15], x2
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld1	{ v0.8h, v1.8h }, [x15]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v0.b }[9], [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld1	{ v0.b }[9], [x0], #1
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v0.b }[9], [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld1	{ v0.b }[9], [x0], #1
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v0.16b }, [x0]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v0.8h }, [x0], #2
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v0.4s }, [x15]
@@ -532,25 +532,25 @@
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v28.4h }, [x9]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v3.8h }, [x16]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v10.2s }, [x20]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.4h, v1.4h }, [x21]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v0.4h, v1.4h }, [x21]
 # NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v8.8h, v9.8h }, [x28]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v2.2s, v3.2s }, [x16]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v2.2s, v3.2s }, [x16]
 # NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v22.4s, v23.4s }, [x4]
 # NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v22.2d, v23.2d }, [x17]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v29.b, v30.b }[3], [x1]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v26.s, v27.s }[1], [x17]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v1.d, v2.d }[0], [x10]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v29.b, v30.b }[3], [x1]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v26.s, v27.s }[1], [x17]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v1.d, v2.d }[0], [x10]
 # NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.16b, v1.16b }, [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v13.8b, v14.8b }, [x4]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.8b, v1.8b }, [x0], #16
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v13.8b, v14.8b }, [x4]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v0.8b, v1.8b }, [x0], #16
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v0.16b }, [x0], #1
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v0.8h }, [x15]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ld1r	{ v0.8h }, [x15], #2
 # NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.16b, v1.16b }, [x0], x1
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.8b, v1.8b }, [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.h, v1.h }[7], [x15]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.h, v1.h }[7], [x15], x8
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2	{ v0.h, v1.h }[7], [x15], #4
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v0.8b, v1.8b }, [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v0.h, v1.h }[7], [x15]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v0.h, v1.h }[7], [x15], x8
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2	{ v0.h, v1.h }[7], [x15], #4
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.8b, v1.8b }, [x0]
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v10.16b, v11.16b }, [x23]
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.4h, v1.4h }, [x0], #4
@@ -561,24 +561,24 @@
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.1d, v1.1d }, [sp], x8
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v9.1d, v10.1d }, [x25]
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v26.2d, v27.2d }, [x8]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
-# NONSTREAMING-NEXT:  1      10    1.67    *                   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
+# NONSTREAMING-NEXT:  1      10    1.50    *                   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.2d, v1.2d }, [x0]
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.2d, v1.2d }, [x0], #16
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.4s, v1.4s }, [sp]
 # NONSTREAMING-NEXT:  1      6     0.67    *                   ld2r	{ v0.4s, v1.4s }, [sp], #8
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
-# NONSTREAMING-NEXT:  1      10    1.67    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
-# NONSTREAMING-NEXT:  1      10    1.67    *                   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
-# NONSTREAMING-NEXT:  1      10    1.67    *                   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
-# NONSTREAMING-NEXT:  1      10    1.67    *                   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
-# NONSTREAMING-NEXT:  1      10    1.67    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
+# NONSTREAMING-NEXT:  1      10    1.50    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
+# NONSTREAMING-NEXT:  1      10    1.50    *                   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
+# NONSTREAMING-NEXT:  1      10    1.50    *                   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
+# NONSTREAMING-NEXT:  1      10    1.50    *                   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
+# NONSTREAMING-NEXT:  1      10    1.50    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
 # NONSTREAMING-NEXT:  1      6     1.00    *                   ld3r	{ v0.8b, v1.8b, v2.8b }, [x15]
 # NONSTREAMING-NEXT:  1      6     1.00    *                   ld3r	{ v17.16b, v18.16b, v19.16b }, [x3]
 # NONSTREAMING-NEXT:  1      6     1.00    *                   ld3r	{ v0.4h, v1.4h, v2.4h }, [x15]
@@ -606,19 +606,19 @@
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], #32
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4	{ v0.h, v1.h, v2.h, v3.h }[7], [x0], x0
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4	{ v0.s, v1.s, v2.s, v3.s }[0], [x26]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp]
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4r	{ v0.2d, v1.2d, v2.2d, v3.2d }, [sp]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp], x7
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
 # NONSTREAMING-NEXT:  1      4     1.00                        mla	v0.8b, v0.8b, v0.8b
 # NONSTREAMING-NEXT:  1      4     1.00                        mla	v15.8h, v22.8h, v4.h[3]
 # NONSTREAMING-NEXT:  1      4     1.00                        mla	v28.2s, v10.2s, v2.s[0]
@@ -751,8 +751,8 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        saddlp	v0.8h, v0.16b
 # NONSTREAMING-NEXT:  1      3     1.00                        saddlv	d0, v0.4s
 # NONSTREAMING-NEXT:  1      3     1.00                        saddlv	s0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        saddlv	s0, v0.8h
-# NONSTREAMING-NEXT:  1      5     1.50                        saddlv	h0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        saddlv	s0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        saddlv	h0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        saddlv	h0, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        saddw	v0.2d, v0.2d, v0.2s
 # NONSTREAMING-NEXT:  1      2     0.50                        saddw	v0.4s, v0.4s, v0.4h
@@ -820,10 +820,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        smaxp	v0.4h, v0.4h, v0.4h
 # NONSTREAMING-NEXT:  1      2     0.50                        smaxp	v21.8h, v16.8h, v7.8h
 # NONSTREAMING-NEXT:  1      2     0.50                        smaxp	v0.8b, v0.8b, v0.8b
-# NONSTREAMING-NEXT:  1      5     1.50                        smaxv	b0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        smaxv	b0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        smaxv	b0, v0.16b
 # NONSTREAMING-NEXT:  1      3     1.00                        smaxv	h0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        smaxv	h0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        smaxv	h0, v0.8h
 # NONSTREAMING-NEXT:  1      3     1.00                        smaxv	s0, v0.4s
 # NONSTREAMING-NEXT:  1      2     0.50                        smin	v0.16b, v0.16b, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        smin	v0.4s, v0.4s, v0.4s
@@ -831,10 +831,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        sminp	v0.16b, v0.16b, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        sminp	v0.4s, v0.4s, v0.4s
 # NONSTREAMING-NEXT:  1      2     0.50                        sminp	v0.8h, v0.8h, v0.8h
-# NONSTREAMING-NEXT:  1      5     1.50                        sminv	b0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        sminv	b0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        sminv	b0, v0.16b
 # NONSTREAMING-NEXT:  1      3     1.00                        sminv	h0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        sminv	h0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        sminv	h0, v0.8h
 # NONSTREAMING-NEXT:  1      3     1.00                        sminv	s0, v0.4s
 # NONSTREAMING-NEXT:  1      4     1.00                        smlal	v0.2d, v0.2s, v0.2s
 # NONSTREAMING-NEXT:  1      4     1.00                        smlal	v0.2d, v25.2s, v1.s[1]
@@ -1301,8 +1301,8 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddlp	v0.8h, v0.16b
 # NONSTREAMING-NEXT:  1      3     1.00                        uaddlv	d0, v0.4s
 # NONSTREAMING-NEXT:  1      3     1.00                        uaddlv	s0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        uaddlv	s0, v0.8h
-# NONSTREAMING-NEXT:  1      5     1.50                        uaddlv	h0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        uaddlv	s0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        uaddlv	h0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        uaddlv	h0, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddw	v0.2d, v0.2d, v0.2s
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddw	v0.4s, v0.4s, v0.4h
@@ -1342,10 +1342,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        umaxp	v0.16b, v0.16b, v0.16b
 # NONSTREAMING-NEXT:  1      2     0.50                        umaxp	v0.4s, v0.4s, v0.4s
 # NONSTREAMING-NEXT:  1      2     0.50                        umaxp	v0.8h, v0.8h, v0.8h
-# NONSTREAMING-NEXT:  1      5     1.50                        umaxv	b0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        umaxv	b0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        umaxv	b0, v0.16b
 # NONSTREAMING-NEXT:  1      3     1.00                        umaxv	h0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        umaxv	h0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        umaxv	h0, v0.8h
 # NONSTREAMING-NEXT:  1      3     1.00                        umaxv	s0, v0.4s
 # NONSTREAMING-NEXT:  1      2     0.50                        umin	v0.2s, v0.2s, v0.2s
 # NONSTREAMING-NEXT:  1      2     0.50                        umin	v0.4h, v0.4h, v0.4h
@@ -1355,10 +1355,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        uminp	v28.4s, v16.4s, v15.4s
 # NONSTREAMING-NEXT:  1      2     0.50                        uminp	v0.4h, v0.4h, v0.4h
 # NONSTREAMING-NEXT:  1      2     0.50                        uminp	v0.8b, v0.8b, v0.8b
-# NONSTREAMING-NEXT:  1      5     1.50                        uminv	b0, v0.8b
+# NONSTREAMING-NEXT:  1      5     1.00                        uminv	b0, v0.8b
 # NONSTREAMING-NEXT:  1      6     2.00                        uminv	b0, v0.16b
 # NONSTREAMING-NEXT:  1      3     1.00                        uminv	h0, v0.4h
-# NONSTREAMING-NEXT:  1      5     1.50                        uminv	h0, v0.8h
+# NONSTREAMING-NEXT:  1      5     1.00                        uminv	h0, v0.8h
 # NONSTREAMING-NEXT:  1      3     1.00                        uminv	s0, v0.4s
 # NONSTREAMING-NEXT:  1      4     1.00                        umlal	v0.2d, v0.2s, v0.2s
 # NONSTREAMING-NEXT:  1      4     1.00                        umlal	v28.2d, v31.2s, v0.s[1]
@@ -1604,8 +1604,8 @@
 # STREAMING-NEXT:     1      2     0.50                        addp	d1, v14.2d
 # STREAMING-NEXT:     1      3     1.00                        addv	s0, v0.4s
 # STREAMING-NEXT:     1      3     1.00                        addv	h0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        addv	h0, v0.8h
-# STREAMING-NEXT:     1      5     1.50                        addv	b0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        addv	h0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        addv	b0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        addv	b0, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        aesd	v0.16b, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        aese	v0.16b, v0.16b
@@ -1766,19 +1766,19 @@
 # STREAMING-NEXT:     1      2     0.50                        fcvtas	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtas	s12, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtas	h12, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtas	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtas	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtas	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtas	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtas	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtas	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtas	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtas	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtas	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtas	v0.8h, v0.8h
 # STREAMING-NEXT:     1      2     0.50                        fcvtau	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtau	s12, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtau	h12, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtau	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtau	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtau	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtau	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtau	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtau	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtau	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtau	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtau	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtau	v0.8h, v0.8h
 # STREAMING-NEXT:     1      3     0.50                        fcvtl	v0.2d, v0.2s
 # STREAMING-NEXT:     1      4     1.00                        fcvtl	v0.4s, v0.4h
 # STREAMING-NEXT:     1      3     0.50                        fcvtl2	v0.2d, v0.4s
@@ -1786,19 +1786,19 @@
 # STREAMING-NEXT:     1      2     0.50                        fcvtms	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtms	s22, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtms	h22, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtms	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtms	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtms	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtms	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtms	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtms	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtms	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtms	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtms	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtms	v0.8h, v0.8h
 # STREAMING-NEXT:     1      2     0.50                        fcvtmu	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtmu	s12, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtmu	h12, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtmu	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtmu	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtmu	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtmu	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtmu	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtmu	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtmu	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtmu	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtmu	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtmu	v0.8h, v0.8h
 # STREAMING-NEXT:     1      3     0.50                        fcvtn	v0.2s, v0.2d
 # STREAMING-NEXT:     1      4     1.00                        fcvtn	v0.4h, v0.4s
 # STREAMING-NEXT:     1      2     0.50                        fcvtn2	v0.4s, v0.2d
@@ -1806,35 +1806,35 @@
 # STREAMING-NEXT:     1      2     0.50                        fcvtns	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtns	s22, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtns	h22, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtns	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtns	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtns	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtns	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtns	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtns	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtns	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtns	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtns	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtns	v0.8h, v0.8h
 # STREAMING-NEXT:     1      2     0.50                        fcvtnu	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtnu	s12, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtnu	h12, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtnu	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtnu	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtnu	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtnu	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtnu	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtnu	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtnu	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtnu	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtnu	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtnu	v0.8h, v0.8h
 # STREAMING-NEXT:     1      2     0.50                        fcvtps	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtps	s22, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtps	h22, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtps	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtps	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtps	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtps	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtps	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtps	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtps	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtps	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtps	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtps	v0.8h, v0.8h
 # STREAMING-NEXT:     1      2     0.50                        fcvtpu	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtpu	s12, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtpu	h12, h13
-# STREAMING-NEXT:     1      12    3.00                        fcvtpu	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtpu	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtpu	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtpu	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtpu	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtpu	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtpu	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtpu	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtpu	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtpu	v0.8h, v0.8h
 # STREAMING-NEXT:     1      3     0.50                        fcvtxn	s22, d13
 # STREAMING-NEXT:     1      2     0.50                        fcvtxn	v0.2s, v0.2d
 # STREAMING-NEXT:     1      2     0.50                        fcvtxn2	v0.4s, v0.2d
@@ -1844,32 +1844,32 @@
 # STREAMING-NEXT:     1      2     0.50                        fcvtzs	s21, s12, #1
 # STREAMING-NEXT:     1      2     0.50                        fcvtzs	h21, h14
 # STREAMING-NEXT:     1      2     0.50                        fcvtzs	h21, h12, #1
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.2d, v0.2d, #3
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.2s, v0.2s, #3
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v20.4h, v24.4h, #11
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.4s, v0.4s, #3
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v0.8h, v0.8h
-# STREAMING-NEXT:     1      12    3.00                        fcvtzs	v18.8h, v10.8h, #7
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.2d, v0.2d, #3
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.2s, v0.2s, #3
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v20.4h, v24.4h, #11
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.4s, v0.4s, #3
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtzs	v18.8h, v10.8h, #7
 # STREAMING-NEXT:     1      2     0.50                        fcvtzu	d21, d12, #1
 # STREAMING-NEXT:     1      2     0.50                        fcvtzu	d21, d14
 # STREAMING-NEXT:     1      2     0.50                        fcvtzu	s12, s13
 # STREAMING-NEXT:     1      2     0.50                        fcvtzu	s21, s12, #1
 # STREAMING-NEXT:     1      2     0.50                        fcvtzu	h12, h13
 # STREAMING-NEXT:     1      2     0.50                        fcvtzu	h21, h12, #1
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.2d, v0.2d
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.2d, v0.2d, #3
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.2s, v0.2s
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.2s, v0.2s, #3
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.4h, v0.4h
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v19.4h, v26.4h, #9
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.4s, v0.4s
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.4s, v0.4s, #3
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v0.8h, v0.8h
-# STREAMING-NEXT:     1      12    3.00                        fcvtzu	v27.8h, v6.8h, #11
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.2d, v0.2d
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.2d, v0.2d, #3
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.2s, v0.2s
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.2s, v0.2s, #3
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.4h, v0.4h
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v19.4h, v26.4h, #9
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.4s, v0.4s
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.4s, v0.4s, #3
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v0.8h, v0.8h
+# STREAMING-NEXT:     1      12    2.00                        fcvtzu	v27.8h, v6.8h, #11
 # STREAMING-NEXT:     1      13    2.00                        fdiv	v0.2d, v0.2d, v0.2d
 # STREAMING-NEXT:     1      11    11.00                       fdiv	v0.2s, v0.2s, v0.2s
 # STREAMING-NEXT:     1      10    10.00                       fdiv	v0.4h, v0.4h, v0.4h
@@ -2075,16 +2075,16 @@
 # STREAMING-NEXT:     1      6     0.67    *                   ld1	{ v0.4s, v1.4s }, [sp], #32
 # STREAMING-NEXT:     1      6     1.00    *                   ld1	{ v0.4s, v1.4s, v2.4s }, [sp]
 # STREAMING-NEXT:     1      7     1.33    *                   ld1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v0.b }[7], [x0]
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v0.h }[3], [x0], #2
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v18.h }[3], [x1]
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v0.s }[1], [x15]
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v0.d }[0], [x15], #8
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v11.d }[0], [x13]
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v0.b }[7], [x0]
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v0.h }[3], [x0], #2
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v18.h }[3], [x1]
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v0.s }[1], [x15]
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v0.d }[0], [x15], #8
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v11.d }[0], [x13]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1	{ v0.8h }, [x15], x2
 # STREAMING-NEXT:     1      6     0.67    *                   ld1	{ v0.8h, v1.8h }, [x15]
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v0.b }[9], [x0]
-# STREAMING-NEXT:     1      8     0.67    *                   ld1	{ v0.b }[9], [x0], #1
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v0.b }[9], [x0]
+# STREAMING-NEXT:     1      8     0.50    *                   ld1	{ v0.b }[9], [x0], #1
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v0.16b }, [x0]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v0.8h }, [x0], #2
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v0.4s }, [x15]
@@ -2095,25 +2095,25 @@
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v28.4h }, [x9]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v3.8h }, [x16]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v10.2s }, [x20]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.4h, v1.4h }, [x21]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v0.4h, v1.4h }, [x21]
 # STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v8.8h, v9.8h }, [x28]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v2.2s, v3.2s }, [x16]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v2.2s, v3.2s }, [x16]
 # STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v22.4s, v23.4s }, [x4]
 # STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v22.2d, v23.2d }, [x17]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v29.b, v30.b }[3], [x1]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v26.s, v27.s }[1], [x17]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v1.d, v2.d }[0], [x10]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v29.b, v30.b }[3], [x1]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v26.s, v27.s }[1], [x17]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v1.d, v2.d }[0], [x10]
 # STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.16b, v1.16b }, [x0]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v13.8b, v14.8b }, [x4]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.8b, v1.8b }, [x0], #16
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v13.8b, v14.8b }, [x4]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v0.8b, v1.8b }, [x0], #16
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v0.16b }, [x0], #1
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v0.8h }, [x15]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1r	{ v0.8h }, [x15], #2
 # STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.16b, v1.16b }, [x0], x1
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.8b, v1.8b }, [x0]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.h, v1.h }[7], [x15]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.h, v1.h }[7], [x15], x8
-# STREAMING-NEXT:     1      8     0.67    *                   ld2	{ v0.h, v1.h }[7], [x15], #4
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v0.8b, v1.8b }, [x0]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v0.h, v1.h }[7], [x15]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v0.h, v1.h }[7], [x15], x8
+# STREAMING-NEXT:     1      8     0.50    *                   ld2	{ v0.h, v1.h }[7], [x15], #4
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.8b, v1.8b }, [x0]
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v10.16b, v11.16b }, [x23]
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.4h, v1.4h }, [x0], #4
@@ -2124,24 +2124,24 @@
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.1d, v1.1d }, [sp], x8
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v9.1d, v10.1d }, [x25]
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v26.2d, v27.2d }, [x8]
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
-# STREAMING-NEXT:     1      10    1.67    *                   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
+# STREAMING-NEXT:     1      10    1.50    *                   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.2d, v1.2d }, [x0]
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.2d, v1.2d }, [x0], #16
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.4s, v1.4s }, [sp]
 # STREAMING-NEXT:     1      6     0.67    *                   ld2r	{ v0.4s, v1.4s }, [sp], #8
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
-# STREAMING-NEXT:     1      10    1.67    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
-# STREAMING-NEXT:     1      10    1.67    *                   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
-# STREAMING-NEXT:     1      10    1.67    *                   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
-# STREAMING-NEXT:     1      10    1.67    *                   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
-# STREAMING-NEXT:     1      10    1.67    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
-# STREAMING-NEXT:     1      8     1.67    *                   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
+# STREAMING-NEXT:     1      10    1.50    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
+# STREAMING-NEXT:     1      10    1.50    *                   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
+# STREAMING-NEXT:     1      10    1.50    *                   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
+# STREAMING-NEXT:     1      10    1.50    *                   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
+# STREAMING-NEXT:     1      10    1.50    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
+# STREAMING-NEXT:     1      8     1.50    *                   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
 # STREAMING-NEXT:     1      6     1.00    *                   ld3r	{ v0.8b, v1.8b, v2.8b }, [x15]
 # STREAMING-NEXT:     1      6     1.00    *                   ld3r	{ v17.16b, v18.16b, v19.16b }, [x3]
 # STREAMING-NEXT:     1      6     1.00    *                   ld3r	{ v0.4h, v1.4h, v2.4h }, [x15]
@@ -2169,19 +2169,19 @@
 # STREAMING-NEXT:     1      8     2.00    *                   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], #32
 # STREAMING-NEXT:     1      8     2.00    *                   ld4	{ v0.h, v1.h, v2.h, v3.h }[7], [x0], x0
 # STREAMING-NEXT:     1      8     2.00    *                   ld4	{ v0.s, v1.s, v2.s, v3.s }[0], [x26]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
 # STREAMING-NEXT:     1      8     2.00    *                   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp]
 # STREAMING-NEXT:     1      8     2.00    *                   ld4r	{ v0.2d, v1.2d, v2.2d, v3.2d }, [sp]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
 # STREAMING-NEXT:     1      8     2.00    *                   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp], x7
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# STREAMING-NEXT:     1      8     1.67    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
+# STREAMING-NEXT:     1      8     1.50    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
 # STREAMING-NEXT:     1      4     1.00                        mla	v0.8b, v0.8b, v0.8b
 # STREAMING-NEXT:     1      4     1.00                        mla	v15.8h, v22.8h, v4.h[3]
 # STREAMING-NEXT:     1      4     1.00                        mla	v28.2s, v10.2s, v2.s[0]
@@ -2314,8 +2314,8 @@
 # STREAMING-NEXT:     1      2     0.50                        saddlp	v0.8h, v0.16b
 # STREAMING-NEXT:     1      3     1.00                        saddlv	d0, v0.4s
 # STREAMING-NEXT:     1      3     1.00                        saddlv	s0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        saddlv	s0, v0.8h
-# STREAMING-NEXT:     1      5     1.50                        saddlv	h0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        saddlv	s0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        saddlv	h0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        saddlv	h0, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        saddw	v0.2d, v0.2d, v0.2s
 # STREAMING-NEXT:     1      2     0.50                        saddw	v0.4s, v0.4s, v0.4h
@@ -2383,10 +2383,10 @@
 # STREAMING-NEXT:     1      2     0.50                        smaxp	v0.4h, v0.4h, v0.4h
 # STREAMING-NEXT:     1      2     0.50                        smaxp	v21.8h, v16.8h, v7.8h
 # STREAMING-NEXT:     1      2     0.50                        smaxp	v0.8b, v0.8b, v0.8b
-# STREAMING-NEXT:     1      5     1.50                        smaxv	b0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        smaxv	b0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        smaxv	b0, v0.16b
 # STREAMING-NEXT:     1      3     1.00                        smaxv	h0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        smaxv	h0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        smaxv	h0, v0.8h
 # STREAMING-NEXT:     1      3     1.00                        smaxv	s0, v0.4s
 # STREAMING-NEXT:     1      2     0.50                        smin	v0.16b, v0.16b, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        smin	v0.4s, v0.4s, v0.4s
@@ -2394,10 +2394,10 @@
 # STREAMING-NEXT:     1      2     0.50                        sminp	v0.16b, v0.16b, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        sminp	v0.4s, v0.4s, v0.4s
 # STREAMING-NEXT:     1      2     0.50                        sminp	v0.8h, v0.8h, v0.8h
-# STREAMING-NEXT:     1      5     1.50                        sminv	b0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        sminv	b0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        sminv	b0, v0.16b
 # STREAMING-NEXT:     1      3     1.00                        sminv	h0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        sminv	h0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        sminv	h0, v0.8h
 # STREAMING-NEXT:     1      3     1.00                        sminv	s0, v0.4s
 # STREAMING-NEXT:     1      4     1.00                        smlal	v0.2d, v0.2s, v0.2s
 # STREAMING-NEXT:     1      4     1.00                        smlal	v0.2d, v25.2s, v1.s[1]
@@ -2864,8 +2864,8 @@
 # STREAMING-NEXT:     1      2     0.50                        uaddlp	v0.8h, v0.16b
 # STREAMING-NEXT:     1      3     1.00                        uaddlv	d0, v0.4s
 # STREAMING-NEXT:     1      3     1.00                        uaddlv	s0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        uaddlv	s0, v0.8h
-# STREAMING-NEXT:     1      5     1.50                        uaddlv	h0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        uaddlv	s0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        uaddlv	h0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        uaddlv	h0, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        uaddw	v0.2d, v0.2d, v0.2s
 # STREAMING-NEXT:     1      2     0.50                        uaddw	v0.4s, v0.4s, v0.4h
@@ -2905,10 +2905,10 @@
 # STREAMING-NEXT:     1      2     0.50                        umaxp	v0.16b, v0.16b, v0.16b
 # STREAMING-NEXT:     1      2     0.50                        umaxp	v0.4s, v0.4s, v0.4s
 # STREAMING-NEXT:     1      2     0.50                        umaxp	v0.8h, v0.8h, v0.8h
-# STREAMING-NEXT:     1      5     1.50                        umaxv	b0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        umaxv	b0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        umaxv	b0, v0.16b
 # STREAMING-NEXT:     1      3     1.00                        umaxv	h0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        umaxv	h0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        umaxv	h0, v0.8h
 # STREAMING-NEXT:     1      3     1.00                        umaxv	s0, v0.4s
 # STREAMING-NEXT:     1      2     0.50                        umin	v0.2s, v0.2s, v0.2s
 # STREAMING-NEXT:     1      2     0.50                        umin	v0.4h, v0.4h, v0.4h
@@ -2918,10 +2918,10 @@
 # STREAMING-NEXT:     1      2     0.50                        uminp	v28.4s, v16.4s, v15.4s
 # STREAMING-NEXT:     1      2     0.50                        uminp	v0.4h, v0.4h, v0.4h
 # STREAMING-NEXT:     1      2     0.50                        uminp	v0.8b, v0.8b, v0.8b
-# STREAMING-NEXT:     1      5     1.50                        uminv	b0, v0.8b
+# STREAMING-NEXT:     1      5     1.00                        uminv	b0, v0.8b
 # STREAMING-NEXT:     1      6     2.00                        uminv	b0, v0.16b
 # STREAMING-NEXT:     1      3     1.00                        uminv	h0, v0.4h
-# STREAMING-NEXT:     1      5     1.50                        uminv	h0, v0.8h
+# STREAMING-NEXT:     1      5     1.00                        uminv	h0, v0.8h
 # STREAMING-NEXT:     1      3     1.00                        uminv	s0, v0.4s
 # STREAMING-NEXT:     1      4     1.00                        umlal	v0.2d, v0.2s, v0.2s
 # STREAMING-NEXT:     1      4     1.00                        umlal	v28.2d, v31.2s, v0.s[1]
@@ -3218,11 +3218,11 @@
 
 # NONSTREAMING:      Resource pressure per iteration:
 # NONSTREAMING-NEXT: [0]    [1]    [2.0]  [2.1]  [2.2]  [2.3]  [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10.0] [10.1] [10.2] [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   [19]   [20]   [21]   [22]   [23]   [24]   [25]   [26]   [27]   [28]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     221.00 221.00 149.00 13.00   -     8.50   8.50   887.00 979.00
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     206.67 206.67 134.67 13.00   -     8.50   8.50   880.00 972.00
 
 # STREAMING:         Resource pressure per iteration:
 # STREAMING-NEXT:    [0]    [1]    [2.0]  [2.1]  [2.2]  [2.3]  [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10.0] [10.1] [10.2] [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   [19]   [20]   [21]   [22]   [23]   [24]   [25]   [26]   [27]   [28]
-# STREAMING-NEXT:     -      -      -      -      -      -      -     43.00   -      -     2.00   137.00  -      -      -      -      -     290.50  -     4.00   168.50  -     4.00    -      -     221.00 221.00 149.00 11.00   -      -      -     753.50 857.50
+# STREAMING-NEXT:     -      -      -      -      -      -      -     43.00   -      -     2.00   137.00  -      -      -      -      -     230.50  -     4.00   108.50  -     4.00    -      -     206.67 206.67 134.67 11.00   -      -      -     746.50 850.50
 
 # NONSTREAMING:      Resource pressure by instruction:
 # NONSTREAMING-NEXT: [0]    [1]    [2.0]  [2.1]  [2.2]  [2.3]  [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10.0] [10.1] [10.2] [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   [19]   [20]   [21]   [22]   [23]   [24]   [25]   [26]   [27]   [28]   Instructions:
@@ -3248,8 +3248,8 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   addp	d1, v14.2d
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   addv	s0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   addv	h0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   addv	h0, v0.8h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   addv	b0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   addv	h0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   addv	b0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   addv	b0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   aesd	v0.16b, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   aese	v0.16b, v0.16b
@@ -3719,16 +3719,16 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld1	{ v0.4s, v1.4s }, [sp], #32
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld1	{ v0.4s, v1.4s, v2.4s }, [sp]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.b }[7], [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.h }[3], [x0], #2
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v18.h }[3], [x1]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.s }[1], [x15]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.d }[0], [x15], #8
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v11.d }[0], [x13]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.b }[7], [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.h }[3], [x0], #2
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v18.h }[3], [x1]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.s }[1], [x15]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.d }[0], [x15], #8
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v11.d }[0], [x13]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1	{ v0.8h }, [x15], x2
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld1	{ v0.8h, v1.8h }, [x15]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0], #1
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0], #1
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.16b }, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.8h }, [x0], #2
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.4s }, [x15]
@@ -3739,25 +3739,25 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v28.4h }, [x9]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v3.8h }, [x16]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v10.2s }, [x20]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.4h, v1.4h }, [x21]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.4h, v1.4h }, [x21]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v8.8h, v9.8h }, [x28]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v2.2s, v3.2s }, [x16]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v2.2s, v3.2s }, [x16]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v22.4s, v23.4s }, [x4]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v22.2d, v23.2d }, [x17]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v29.b, v30.b }[3], [x1]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v26.s, v27.s }[1], [x17]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v1.d, v2.d }[0], [x10]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v29.b, v30.b }[3], [x1]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v26.s, v27.s }[1], [x17]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v1.d, v2.d }[0], [x10]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.16b, v1.16b }, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v13.8b, v14.8b }, [x4]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0], #16
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v13.8b, v14.8b }, [x4]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0], #16
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.16b }, [x0], #1
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.8h }, [x15]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.8h }, [x15], #2
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.16b, v1.16b }, [x0], x1
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], x8
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], #4
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], x8
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], #4
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.8b, v1.8b }, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v10.16b, v11.16b }, [x23]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.4h, v1.4h }, [x0], #4
@@ -3768,24 +3768,24 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.1d, v1.1d }, [sp], x8
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v9.1d, v10.1d }, [x25]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v26.2d, v27.2d }, [x8]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.2d, v1.2d }, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.2d, v1.2d }, [x0], #16
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.4s, v1.4s }, [sp]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.4s, v1.4s }, [sp], #8
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld3r	{ v0.8b, v1.8b, v2.8b }, [x15]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld3r	{ v17.16b, v18.16b, v19.16b }, [x3]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld3r	{ v0.4h, v1.4h, v2.4h }, [x15]
@@ -3813,19 +3813,19 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], #32
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4	{ v0.h, v1.h, v2.h, v3.h }[7], [x0], x0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4	{ v0.s, v1.s, v2.s, v3.s }[0], [x26]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4r	{ v0.2d, v1.2d, v2.2d, v3.2d }, [sp]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp], x7
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     mla	v0.8b, v0.8b, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     mla	v15.8h, v22.8h, v4.h[3]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     mla	v28.2s, v10.2s, v2.s[0]
@@ -3958,8 +3958,8 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddlp	v0.8h, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   saddlv	d0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   saddlv	s0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   saddlv	s0, v0.8h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   saddlv	h0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   saddlv	s0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   saddlv	h0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   saddlv	h0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddw	v0.2d, v0.2d, v0.2s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddw	v0.4s, v0.4s, v0.4h
@@ -4027,10 +4027,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	v0.4h, v0.4h, v0.4h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	v21.8h, v16.8h, v7.8h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	v0.8b, v0.8b, v0.8b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   smaxv	b0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   smaxv	b0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   smaxv	b0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   smaxv	h0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   smaxv	h0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   smaxv	h0, v0.8h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   smaxv	s0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smin	v0.16b, v0.16b, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smin	v0.4s, v0.4s, v0.4s
@@ -4038,10 +4038,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	v0.16b, v0.16b, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	v0.4s, v0.4s, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	v0.8h, v0.8h, v0.8h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   sminv	b0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   sminv	b0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   sminv	b0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   sminv	h0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   sminv	h0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   sminv	h0, v0.8h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   sminv	s0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     smlal	v0.2d, v0.2s, v0.2s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     smlal	v0.2d, v25.2s, v1.s[1]
@@ -4508,8 +4508,8 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddlp	v0.8h, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uaddlv	d0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uaddlv	s0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uaddlv	s0, v0.8h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uaddlv	h0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uaddlv	s0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uaddlv	h0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   uaddlv	h0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddw	v0.2d, v0.2d, v0.2s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddw	v0.4s, v0.4s, v0.4h
@@ -4549,10 +4549,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	v0.16b, v0.16b, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	v0.4s, v0.4s, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	v0.8h, v0.8h, v0.8h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   umaxv	b0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   umaxv	b0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   umaxv	b0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   umaxv	h0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   umaxv	h0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   umaxv	h0, v0.8h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   umaxv	s0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umin	v0.2s, v0.2s, v0.2s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umin	v0.4h, v0.4h, v0.4h
@@ -4562,10 +4562,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	v28.4s, v16.4s, v15.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	v0.4h, v0.4h, v0.4h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	v0.8b, v0.8b, v0.8b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uminv	b0, v0.8b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uminv	b0, v0.8b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   uminv	b0, v0.16b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uminv	h0, v0.4h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uminv	h0, v0.8h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uminv	h0, v0.8h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uminv	s0, v0.4s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     umlal	v0.2d, v0.2s, v0.2s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     umlal	v28.2d, v31.2s, v0.s[1]
@@ -4812,8 +4812,8 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   addp	d1, v14.2d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   addv	s0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   addv	h0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   addv	h0, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   addv	b0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   addv	h0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   addv	b0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   addv	b0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   aesd	v0.16b, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   aese	v0.16b, v0.16b
@@ -4974,19 +4974,19 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtas	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtas	s12, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtas	h12, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtas	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtau	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtau	s12, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtau	h12, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtau	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtl	v0.2d, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   fcvtl	v0.4s, v0.4h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtl2	v0.2d, v0.4s
@@ -4994,19 +4994,19 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtms	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtms	s22, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtms	h22, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtms	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtmu	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtmu	s12, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtmu	h12, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtmu	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtn	v0.2s, v0.2d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   fcvtn	v0.4h, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtn2	v0.4s, v0.2d
@@ -5014,35 +5014,35 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtns	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtns	s22, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtns	h22, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtns	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtnu	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtnu	s12, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtnu	h12, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtnu	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtps	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtps	s22, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtps	h22, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtps	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtpu	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtpu	s12, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtpu	h12, h13
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtpu	v0.8h, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtxn	s22, d13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtxn	v0.2s, v0.2d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtxn2	v0.4s, v0.2d
@@ -5052,32 +5052,32 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzs	s21, s12, #1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzs	h21, h14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzs	h21, h12, #1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2d, v0.2d, #3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2s, v0.2s, #3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v20.4h, v24.4h, #11
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.4s, v0.4s, #3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.8h, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v18.8h, v10.8h, #7
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2d, v0.2d, #3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.2s, v0.2s, #3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v20.4h, v24.4h, #11
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.4s, v0.4s, #3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzs	v18.8h, v10.8h, #7
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzu	d21, d12, #1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzu	d21, d14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzu	s12, s13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzu	s21, s12, #1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzu	h12, h13
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   fcvtzu	h21, h12, #1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2d, v0.2d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2d, v0.2d, #3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2s, v0.2s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2s, v0.2s, #3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.4h, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v19.4h, v26.4h, #9
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.4s, v0.4s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.4s, v0.4s, #3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.8h, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     4.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v27.8h, v6.8h, #11
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2d, v0.2d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2d, v0.2d, #3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2s, v0.2s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.2s, v0.2s, #3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.4h, v0.4h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v19.4h, v26.4h, #9
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.4s, v0.4s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.4s, v0.4s, #3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v0.8h, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     fcvtzu	v27.8h, v6.8h, #11
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00    -     fdiv	v0.2d, v0.2d, v0.2d
 # STREAMING-NEXT:     -      -      -      -      -      -      -     11.00   -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     fdiv	v0.2s, v0.2s, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -     10.00   -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     fdiv	v0.4h, v0.4h, v0.4h
@@ -5283,16 +5283,16 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld1	{ v0.4s, v1.4s }, [sp], #32
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld1	{ v0.4s, v1.4s, v2.4s }, [sp]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.b }[7], [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.h }[3], [x0], #2
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v18.h }[3], [x1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.s }[1], [x15]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.d }[0], [x15], #8
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v11.d }[0], [x13]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.b }[7], [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.h }[3], [x0], #2
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v18.h }[3], [x1]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.s }[1], [x15]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.d }[0], [x15], #8
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v11.d }[0], [x13]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1	{ v0.8h }, [x15], x2
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld1	{ v0.8h, v1.8h }, [x15]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0], #1
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld1	{ v0.b }[9], [x0], #1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.16b }, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.8h }, [x0], #2
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.4s }, [x15]
@@ -5303,25 +5303,25 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v28.4h }, [x9]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v3.8h }, [x16]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v10.2s }, [x20]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.4h, v1.4h }, [x21]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.4h, v1.4h }, [x21]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v8.8h, v9.8h }, [x28]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v2.2s, v3.2s }, [x16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v2.2s, v3.2s }, [x16]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v22.4s, v23.4s }, [x4]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v22.2d, v23.2d }, [x17]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v29.b, v30.b }[3], [x1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v26.s, v27.s }[1], [x17]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v1.d, v2.d }[0], [x10]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v29.b, v30.b }[3], [x1]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v26.s, v27.s }[1], [x17]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v1.d, v2.d }[0], [x10]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.16b, v1.16b }, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v13.8b, v14.8b }, [x4]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0], #16
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v13.8b, v14.8b }, [x4]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0], #16
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.16b }, [x0], #1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.8h }, [x15]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1r	{ v0.8h }, [x15], #2
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.16b, v1.16b }, [x0], x1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], x8
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], #4
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.8b, v1.8b }, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], x8
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2	{ v0.h, v1.h }[7], [x15], #4
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.8b, v1.8b }, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v10.16b, v11.16b }, [x23]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.4h, v1.4h }, [x0], #4
@@ -5332,24 +5332,24 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.1d, v1.1d }, [sp], x8
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v9.1d, v10.1d }, [x25]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v26.2d, v27.2d }, [x8]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.2d, v1.2d }, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.2d, v1.2d }, [x0], #16
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.4s, v1.4s }, [sp]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -      -      -     ld2r	{ v0.4s, v1.4s }, [sp], #8
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld3r	{ v0.8b, v1.8b, v2.8b }, [x15]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld3r	{ v17.16b, v18.16b, v19.16b }, [x3]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   1.00   1.00    -      -      -      -      -      -     ld3r	{ v0.4h, v1.4h, v2.4h }, [x15]
@@ -5377,19 +5377,19 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], #32
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4	{ v0.h, v1.h, v2.h, v3.h }[7], [x0], x0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4	{ v0.s, v1.s, v2.s, v3.s }[0], [x26]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v16.4h, v17.4h, v18.4h, v19.4h }, [x6]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4r	{ v0.2d, v1.2d, v2.2d, v3.2d }, [sp]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp], x7
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     mla	v0.8b, v0.8b, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     mla	v15.8h, v22.8h, v4.h[3]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     mla	v28.2s, v10.2s, v2.s[0]
@@ -5522,8 +5522,8 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddlp	v0.8h, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   saddlv	d0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   saddlv	s0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   saddlv	s0, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   saddlv	h0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   saddlv	s0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   saddlv	h0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   saddlv	h0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddw	v0.2d, v0.2d, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddw	v0.4s, v0.4s, v0.4h
@@ -5591,10 +5591,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	v0.4h, v0.4h, v0.4h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	v21.8h, v16.8h, v7.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	v0.8b, v0.8b, v0.8b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   smaxv	b0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   smaxv	b0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   smaxv	b0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   smaxv	h0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   smaxv	h0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   smaxv	h0, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   smaxv	s0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smin	v0.16b, v0.16b, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smin	v0.4s, v0.4s, v0.4s
@@ -5602,10 +5602,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	v0.16b, v0.16b, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	v0.4s, v0.4s, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	v0.8h, v0.8h, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   sminv	b0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   sminv	b0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   sminv	b0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   sminv	h0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   sminv	h0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   sminv	h0, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   sminv	s0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     smlal	v0.2d, v0.2s, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     smlal	v0.2d, v25.2s, v1.s[1]
@@ -6072,8 +6072,8 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddlp	v0.8h, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uaddlv	d0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uaddlv	s0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uaddlv	s0, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uaddlv	h0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uaddlv	s0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uaddlv	h0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   uaddlv	h0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddw	v0.2d, v0.2d, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddw	v0.4s, v0.4s, v0.4h
@@ -6113,10 +6113,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	v0.16b, v0.16b, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	v0.4s, v0.4s, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	v0.8h, v0.8h, v0.8h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   umaxv	b0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   umaxv	b0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   umaxv	b0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   umaxv	h0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   umaxv	h0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   umaxv	h0, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   umaxv	s0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umin	v0.2s, v0.2s, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umin	v0.4h, v0.4h, v0.4h
@@ -6126,10 +6126,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	v28.4s, v16.4s, v15.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	v0.4h, v0.4h, v0.4h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	v0.8b, v0.8b, v0.8b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uminv	b0, v0.8b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uminv	b0, v0.8b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   uminv	b0, v0.16b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uminv	h0, v0.4h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uminv	h0, v0.8h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uminv	h0, v0.8h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   uminv	s0, v0.4s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     umlal	v0.2d, v0.2s, v0.2s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     umlal	v28.2d, v31.2s, v0.s[1]

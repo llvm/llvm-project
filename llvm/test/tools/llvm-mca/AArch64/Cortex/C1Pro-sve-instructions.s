@@ -131,10 +131,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        and	z5.b, z5.b, #0x6
 # NONSTREAMING-NEXT:  1      2     0.50                        and	z5.b, z5.b, #0xf9
 # NONSTREAMING-NEXT:  1      1     0.50                        ands	p0.b, p0/z, p0.b, p1.b
-# NONSTREAMING-NEXT:  1      5     1.50                        andv	b0, p7, z31.b
-# NONSTREAMING-NEXT:  1      5     1.50                        andv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      5     1.50                        andv	h0, p7, z31.h
-# NONSTREAMING-NEXT:  1      5     1.50                        andv	s0, p7, z31.s
+# NONSTREAMING-NEXT:  1      5     1.00                        andv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      5     1.00                        andv	d0, p7, z31.d
+# NONSTREAMING-NEXT:  1      5     1.00                        andv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      5     1.00                        andv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     1.00                        asr	z0.b, p0/m, z0.b, #1
 # NONSTREAMING-NEXT:  1      2     0.50                        asr	z0.b, p0/m, z0.b, z0.b
 # NONSTREAMING-NEXT:  1      2     0.50                        asr	z0.b, p0/m, z0.b, z1.d
@@ -514,9 +514,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        decp	xzr, p15.d
 # NONSTREAMING-NEXT:  1      2     0.50                        decp	xzr, p15.h
 # NONSTREAMING-NEXT:  1      2     0.50                        decp	xzr, p15.s
-# NONSTREAMING-NEXT:  1      7     1.50                        decp	z31.d, p15.d
-# NONSTREAMING-NEXT:  1      7     1.50                        decp	z31.h, p15.h
-# NONSTREAMING-NEXT:  1      7     1.50                        decp	z31.s, p15.s
+# NONSTREAMING-NEXT:  1      7     1.00                        decp	z31.d, p15.d
+# NONSTREAMING-NEXT:  1      7     1.00                        decp	z31.h, p15.h
+# NONSTREAMING-NEXT:  1      7     1.00                        decp	z31.s, p15.s
 # NONSTREAMING-NEXT:  1      1     0.25                        decw	x0
 # NONSTREAMING-NEXT:  1      1     0.25                        decw	x0, #14
 # NONSTREAMING-NEXT:  1      1     0.25                        decw	x0, all, mul #16
@@ -552,10 +552,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        eortb	z0.d, z1.d, z31.d
 # NONSTREAMING-NEXT:  1      2     0.50                        eortb	z0.h, z1.h, z31.h
 # NONSTREAMING-NEXT:  1      2     0.50                        eortb	z0.s, z1.s, z31.s
-# NONSTREAMING-NEXT:  1      5     1.50                        eorv	b0, p7, z31.b
-# NONSTREAMING-NEXT:  1      5     1.50                        eorv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      5     1.50                        eorv	h0, p7, z31.h
-# NONSTREAMING-NEXT:  1      5     1.50                        eorv	s0, p7, z31.s
+# NONSTREAMING-NEXT:  1      5     1.00                        eorv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      5     1.00                        eorv	d0, p7, z31.d
+# NONSTREAMING-NEXT:  1      5     1.00                        eorv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      5     1.00                        eorv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     0.50                        ext	z0.b, { z1.b, z2.b }, #0
 # NONSTREAMING-NEXT:  1      2     0.50                        ext	z31.b, z31.b, z0.b, #0
 # NONSTREAMING-NEXT:  1      2     0.50                        ext	z31.b, z31.b, z0.b, #255
@@ -940,9 +940,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        incp	xzr, p15.d
 # NONSTREAMING-NEXT:  1      2     0.50                        incp	xzr, p15.h
 # NONSTREAMING-NEXT:  1      2     0.50                        incp	xzr, p15.s
-# NONSTREAMING-NEXT:  1      7     1.50                        incp	z31.d, p15.d
-# NONSTREAMING-NEXT:  1      7     1.50                        incp	z31.h, p15.h
-# NONSTREAMING-NEXT:  1      7     1.50                        incp	z31.s, p15.s
+# NONSTREAMING-NEXT:  1      7     1.00                        incp	z31.d, p15.d
+# NONSTREAMING-NEXT:  1      7     1.00                        incp	z31.h, p15.h
+# NONSTREAMING-NEXT:  1      7     1.00                        incp	z31.s, p15.s
 # NONSTREAMING-NEXT:  1      1     0.25                        incw	x0
 # NONSTREAMING-NEXT:  1      1     0.25                        incw	x0, #14
 # NONSTREAMING-NEXT:  1      1     0.25                        incw	x0, all, mul #16
@@ -1208,36 +1208,36 @@
 # NONSTREAMING-NEXT:  1      7     1.33    *                   ld1w	{ z31.s }, p7/z, [sp, z31.s, sxtw #2]
 # NONSTREAMING-NEXT:  1      7     1.33    *                   ld1w	{ z31.s }, p7/z, [sp, z31.s, uxtw #2]
 # NONSTREAMING-NEXT:  1      7     1.33    *                   ld1w	{ z31.s }, p7/z, [z31.s, #124]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2b	{ z21.b, z22.b }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2b	{ z23.b, z24.b }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2d	{ z21.d, z22.d }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2d	{ z23.d, z24.d }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2h	{ z21.h, z22.h }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2h	{ z23.h, z24.h }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2w	{ z21.s, z22.s }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2w	{ z23.s, z24.s }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  1      8     0.67    *                   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2b	{ z21.b, z22.b }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2b	{ z23.b, z24.b }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2d	{ z21.d, z22.d }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2d	{ z23.d, z24.d }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2h	{ z21.h, z22.h }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2h	{ z23.h, z24.h }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2w	{ z21.s, z22.s }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2w	{ z23.s, z24.s }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  1      8     0.50    *                   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
 # NONSTREAMING-NEXT:  1      11    3.00    *                   ld3b	{ z0.b - z2.b }, p0/z, [x0, x0]
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3b	{ z0.b - z2.b }, p0/z, [x0]
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3b	{ z21.b - z23.b }, p5/z, [x10, #15, mul vl]
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3b	{ z23.b - z25.b }, p3/z, [x13, #-24, mul vl]
 # NONSTREAMING-NEXT:  1      11    3.00    *                   ld3b	{ z5.b - z7.b }, p3/z, [x17, x16]
-# NONSTREAMING-NEXT:  1      9     1.67    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3d	{ z21.d - z23.d }, p5/z, [x10, #15, mul vl]
-# NONSTREAMING-NEXT:  1      8     1.67    *                   ld3d	{ z23.d - z25.d }, p3/z, [x13, #-24, mul vl]
-# NONSTREAMING-NEXT:  1      9     1.67    *                   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
+# NONSTREAMING-NEXT:  1      9     1.50    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3d	{ z21.d - z23.d }, p5/z, [x10, #15, mul vl]
+# NONSTREAMING-NEXT:  1      8     1.50    *                   ld3d	{ z23.d - z25.d }, p3/z, [x13, #-24, mul vl]
+# NONSTREAMING-NEXT:  1      9     1.50    *                   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
 # NONSTREAMING-NEXT:  1      11    3.00    *                   ld3h	{ z0.h - z2.h }, p0/z, [x0, x0, lsl #1]
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3h	{ z0.h - z2.h }, p0/z, [x0]
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3h	{ z21.h - z23.h }, p5/z, [x10, #15, mul vl]
@@ -1248,26 +1248,26 @@
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3w	{ z21.s - z23.s }, p5/z, [x10, #15, mul vl]
 # NONSTREAMING-NEXT:  1      10    3.00    *                   ld3w	{ z23.s - z25.s }, p3/z, [x13, #-24, mul vl]
 # NONSTREAMING-NEXT:  1      11    3.00    *                   ld3w	{ z5.s - z7.s }, p3/z, [x17, x16, lsl #2]
-# NONSTREAMING-NEXT:  1      13    2.67    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4b	{ z21.b - z24.b }, p5/z, [x10, #20, mul vl]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4b	{ z23.b - z26.b }, p3/z, [x13, #-32, mul vl]
-# NONSTREAMING-NEXT:  1      13    2.67    *                   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
+# NONSTREAMING-NEXT:  1      13    2.50    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4b	{ z21.b - z24.b }, p5/z, [x10, #20, mul vl]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4b	{ z23.b - z26.b }, p3/z, [x13, #-32, mul vl]
+# NONSTREAMING-NEXT:  1      13    2.50    *                   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
 # NONSTREAMING-NEXT:  1      9     2.00    *                   ld4d	{ z0.d - z3.d }, p0/z, [x0, x0, lsl #3]
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4d	{ z0.d - z3.d }, p0/z, [x0]
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4d	{ z21.d - z24.d }, p5/z, [x10, #20, mul vl]
 # NONSTREAMING-NEXT:  1      8     2.00    *                   ld4d	{ z23.d - z26.d }, p3/z, [x13, #-32, mul vl]
 # NONSTREAMING-NEXT:  1      9     2.00    *                   ld4d	{ z5.d - z8.d }, p3/z, [x17, x16, lsl #3]
-# NONSTREAMING-NEXT:  1      13    2.67    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4h	{ z21.h - z24.h }, p5/z, [x10, #20, mul vl]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4h	{ z23.h - z26.h }, p3/z, [x13, #-32, mul vl]
-# NONSTREAMING-NEXT:  1      13    2.67    *                   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
-# NONSTREAMING-NEXT:  1      13    2.67    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4w	{ z21.s - z24.s }, p5/z, [x10, #20, mul vl]
-# NONSTREAMING-NEXT:  1      12    2.67    *                   ld4w	{ z23.s - z26.s }, p3/z, [x13, #-32, mul vl]
-# NONSTREAMING-NEXT:  1      13    2.67    *                   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
+# NONSTREAMING-NEXT:  1      13    2.50    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4h	{ z21.h - z24.h }, p5/z, [x10, #20, mul vl]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4h	{ z23.h - z26.h }, p3/z, [x13, #-32, mul vl]
+# NONSTREAMING-NEXT:  1      13    2.50    *                   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
+# NONSTREAMING-NEXT:  1      13    2.50    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4w	{ z21.s - z24.s }, p5/z, [x10, #20, mul vl]
+# NONSTREAMING-NEXT:  1      12    2.50    *                   ld4w	{ z23.s - z26.s }, p3/z, [x13, #-32, mul vl]
+# NONSTREAMING-NEXT:  1      13    2.50    *                   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
 # NONSTREAMING-NEXT:  1      6     0.33    *             U     ldff1b	{ z0.d }, p0/z, [x0, x0]
 # NONSTREAMING-NEXT:  1      6     1.33    *             U     ldff1b	{ z0.d }, p0/z, [z0.d]
 # NONSTREAMING-NEXT:  1      6     0.33    *             U     ldff1b	{ z0.h }, p0/z, [x0, x0]
@@ -1475,9 +1475,9 @@
 # NONSTREAMING-NEXT:  1      6     1.33    *                   ldnt1w	{ z31.d }, p7/z, [z31.d]
 # NONSTREAMING-NEXT:  1      7     1.33    *                   ldnt1w	{ z31.s }, p7/z, [z31.s, x0]
 # NONSTREAMING-NEXT:  1      7     1.33    *                   ldnt1w	{ z31.s }, p7/z, [z31.s]
-# NONSTREAMING-NEXT:  1      5     0.67    *                   ldr	p0, [x0]
-# NONSTREAMING-NEXT:  1      5     0.67    *                   ldr	p5, [x10, #255, mul vl]
-# NONSTREAMING-NEXT:  1      5     0.67    *                   ldr	p7, [x13, #-256, mul vl]
+# NONSTREAMING-NEXT:  1      5     0.50    *                   ldr	p0, [x0]
+# NONSTREAMING-NEXT:  1      5     0.50    *                   ldr	p5, [x10, #255, mul vl]
+# NONSTREAMING-NEXT:  1      5     0.50    *                   ldr	p7, [x13, #-256, mul vl]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ldr	z0, [x0]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ldr	z23, [x13, #255, mul vl]
 # NONSTREAMING-NEXT:  1      6     0.33    *                   ldr	z31, [sp, #-256, mul vl]
@@ -1750,10 +1750,10 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        orr	z5.b, z5.b, #0x6
 # NONSTREAMING-NEXT:  1      2     0.50                        orr	z5.b, z5.b, #0xf9
 # NONSTREAMING-NEXT:  1      1     0.50                        orrs	p0.b, p0/z, p0.b, p1.b
-# NONSTREAMING-NEXT:  1      5     1.50                        orv	b0, p7, z31.b
-# NONSTREAMING-NEXT:  1      5     1.50                        orv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      5     1.50                        orv	h0, p7, z31.h
-# NONSTREAMING-NEXT:  1      5     1.50                        orv	s0, p7, z31.s
+# NONSTREAMING-NEXT:  1      5     1.00                        orv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      5     1.00                        orv	d0, p7, z31.d
+# NONSTREAMING-NEXT:  1      5     1.00                        orv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      5     1.00                        orv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     0.50                        pfalse	p15.b
 # NONSTREAMING-NEXT:  1      2     0.50                        pfirst	p0.b, p15, p0.b
 # NONSTREAMING-NEXT:  1      2     0.50                        pfirst	p15.b, p15, p15.b
@@ -2047,8 +2047,8 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        saddlt	z0.h, z1.b, z2.b
 # NONSTREAMING-NEXT:  1      2     0.50                        saddlt	z29.s, z30.h, z31.h
 # NONSTREAMING-NEXT:  1      2     0.50                        saddlt	z31.d, z31.s, z31.s
-# NONSTREAMING-NEXT:  1      8     3.00                        saddv	d0, p7, z31.b
-# NONSTREAMING-NEXT:  1      7     1.50                        saddv	d0, p7, z31.h
+# NONSTREAMING-NEXT:  1      8     2.00                        saddv	d0, p7, z31.b
+# NONSTREAMING-NEXT:  1      7     1.00                        saddv	d0, p7, z31.h
 # NONSTREAMING-NEXT:  1      5     0.50                        saddv	d0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     0.50                        saddwb	z0.h, z1.h, z2.b
 # NONSTREAMING-NEXT:  1      2     0.50                        saddwb	z29.s, z30.s, z31.h
@@ -2131,9 +2131,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        smaxp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  1      2     0.50                        smaxp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  1      2     0.50                        smaxp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  1      8     3.00                        smaxv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      8     2.00                        smaxv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  1      4     0.50                        smaxv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      7     1.50                        smaxv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      7     1.00                        smaxv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  1      5     0.50                        smaxv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     0.50                        smin	z0.b, z0.b, #-128
 # NONSTREAMING-NEXT:  1      2     0.50                        smin	z0.d, z0.d, #-128
@@ -2151,9 +2151,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        sminp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  1      2     0.50                        sminp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  1      2     0.50                        sminp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  1      8     3.00                        sminv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      8     2.00                        sminv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  1      4     0.50                        sminv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      7     1.50                        sminv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      7     1.00                        sminv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  1      5     0.50                        sminv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      4     1.00                        smlalb	z0.d, z1.s, z15.s[1]
 # NONSTREAMING-NEXT:  1      4     1.00                        smlalb	z0.d, z1.s, z31.s
@@ -2276,9 +2276,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        sqdecp	xzr, p15.d, wzr
 # NONSTREAMING-NEXT:  1      2     0.50                        sqdecp	xzr, p15.h, wzr
 # NONSTREAMING-NEXT:  1      2     0.50                        sqdecp	xzr, p15.s, wzr
-# NONSTREAMING-NEXT:  1      7     1.50                        sqdecp	z0.d, p0.d
-# NONSTREAMING-NEXT:  1      7     1.50                        sqdecp	z0.h, p0.h
-# NONSTREAMING-NEXT:  1      7     1.50                        sqdecp	z0.s, p0.s
+# NONSTREAMING-NEXT:  1      7     1.00                        sqdecp	z0.d, p0.d
+# NONSTREAMING-NEXT:  1      7     1.00                        sqdecp	z0.h, p0.h
+# NONSTREAMING-NEXT:  1      7     1.00                        sqdecp	z0.s, p0.s
 # NONSTREAMING-NEXT:  1      1     0.25                        sqdecw	x0
 # NONSTREAMING-NEXT:  1      1     0.25                        sqdecw	x0, #14
 # NONSTREAMING-NEXT:  1      1     0.25                        sqdecw	x0, all, mul #16
@@ -2378,9 +2378,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        sqincp	xzr, p15.d, wzr
 # NONSTREAMING-NEXT:  1      2     0.50                        sqincp	xzr, p15.h, wzr
 # NONSTREAMING-NEXT:  1      2     0.50                        sqincp	xzr, p15.s, wzr
-# NONSTREAMING-NEXT:  1      7     1.50                        sqincp	z0.d, p0.d
-# NONSTREAMING-NEXT:  1      7     1.50                        sqincp	z0.h, p0.h
-# NONSTREAMING-NEXT:  1      7     1.50                        sqincp	z0.s, p0.s
+# NONSTREAMING-NEXT:  1      7     1.00                        sqincp	z0.d, p0.d
+# NONSTREAMING-NEXT:  1      7     1.00                        sqincp	z0.h, p0.h
+# NONSTREAMING-NEXT:  1      7     1.00                        sqincp	z0.s, p0.s
 # NONSTREAMING-NEXT:  1      1     0.25                        sqincw	x0
 # NONSTREAMING-NEXT:  1      1     0.25                        sqincw	x0, #14
 # NONSTREAMING-NEXT:  1      1     0.25                        sqincw	x0, all, mul #16
@@ -2959,9 +2959,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddlt	z0.h, z1.b, z2.b
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddlt	z29.s, z30.h, z31.h
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddlt	z31.d, z31.s, z31.s
-# NONSTREAMING-NEXT:  1      8     3.00                        uaddv	d0, p7, z31.b
+# NONSTREAMING-NEXT:  1      8     2.00                        uaddv	d0, p7, z31.b
 # NONSTREAMING-NEXT:  1      4     0.50                        uaddv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      7     1.50                        uaddv	d0, p7, z31.h
+# NONSTREAMING-NEXT:  1      7     1.00                        uaddv	d0, p7, z31.h
 # NONSTREAMING-NEXT:  1      5     0.50                        uaddv	d0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddwb	z0.h, z1.h, z2.b
 # NONSTREAMING-NEXT:  1      2     0.50                        uaddwb	z29.s, z30.s, z31.h
@@ -3006,9 +3006,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        umaxp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  1      2     0.50                        umaxp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  1      2     0.50                        umaxp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  1      8     3.00                        umaxv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      8     2.00                        umaxv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  1      4     0.50                        umaxv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      7     1.50                        umaxv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      7     1.00                        umaxv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  1      5     0.50                        umaxv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      2     0.50                        umin	z0.b, z0.b, #0
 # NONSTREAMING-NEXT:  1      2     0.50                        umin	z31.b, p7/m, z31.b, z31.b
@@ -3020,9 +3020,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        uminp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  1      2     0.50                        uminp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  1      2     0.50                        uminp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  1      8     3.00                        uminv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  1      8     2.00                        uminv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  1      4     0.50                        uminv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  1      7     1.50                        uminv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  1      7     1.00                        uminv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  1      5     0.50                        uminv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  1      4     1.00                        umlalb	z0.d, z1.s, z15.s[1]
 # NONSTREAMING-NEXT:  1      4     1.00                        umlalb	z0.d, z1.s, z31.s
@@ -3125,9 +3125,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        uqdecp	x0, p0.d
 # NONSTREAMING-NEXT:  1      2     0.50                        uqdecp	x0, p0.h
 # NONSTREAMING-NEXT:  1      2     0.50                        uqdecp	x0, p0.s
-# NONSTREAMING-NEXT:  1      7     1.50                        uqdecp	z0.d, p0.d
-# NONSTREAMING-NEXT:  1      7     1.50                        uqdecp	z0.h, p0.h
-# NONSTREAMING-NEXT:  1      7     1.50                        uqdecp	z0.s, p0.s
+# NONSTREAMING-NEXT:  1      7     1.00                        uqdecp	z0.d, p0.d
+# NONSTREAMING-NEXT:  1      7     1.00                        uqdecp	z0.h, p0.h
+# NONSTREAMING-NEXT:  1      7     1.00                        uqdecp	z0.s, p0.s
 # NONSTREAMING-NEXT:  1      1     0.25                        uqdecw	w0
 # NONSTREAMING-NEXT:  1      1     0.25                        uqdecw	w0, all, mul #16
 # NONSTREAMING-NEXT:  1      1     0.25                        uqdecw	w0, pow2
@@ -3184,9 +3184,9 @@
 # NONSTREAMING-NEXT:  1      2     0.50                        uqincp	x0, p0.d
 # NONSTREAMING-NEXT:  1      2     0.50                        uqincp	x0, p0.h
 # NONSTREAMING-NEXT:  1      2     0.50                        uqincp	x0, p0.s
-# NONSTREAMING-NEXT:  1      7     1.50                        uqincp	z0.d, p0.d
-# NONSTREAMING-NEXT:  1      7     1.50                        uqincp	z0.h, p0.h
-# NONSTREAMING-NEXT:  1      7     1.50                        uqincp	z0.s, p0.s
+# NONSTREAMING-NEXT:  1      7     1.00                        uqincp	z0.d, p0.d
+# NONSTREAMING-NEXT:  1      7     1.00                        uqincp	z0.h, p0.h
+# NONSTREAMING-NEXT:  1      7     1.00                        uqincp	z0.s, p0.s
 # NONSTREAMING-NEXT:  1      1     0.25                        uqincw	w0
 # NONSTREAMING-NEXT:  1      1     0.25                        uqincw	w0, all, mul #16
 # NONSTREAMING-NEXT:  1      1     0.25                        uqincw	w0, pow2
@@ -3552,10 +3552,10 @@
 # STREAMING-NEXT:     1      4     0.50                        and	z5.b, z5.b, #0x6
 # STREAMING-NEXT:     1      4     0.50                        and	z5.b, z5.b, #0xf9
 # STREAMING-NEXT:     1      1     0.50                        ands	p0.b, p0/z, p0.b, p1.b
-# STREAMING-NEXT:     1      12    2.00                        andv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        andv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        andv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        andv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        andv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        andv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        andv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        andv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        asr	z0.b, p0/m, z0.b, #1
 # STREAMING-NEXT:     1      4     0.50                        asr	z0.b, p0/m, z0.b, z0.b
 # STREAMING-NEXT:     1      4     0.50                        asr	z0.b, p0/m, z0.b, z1.d
@@ -3935,9 +3935,9 @@
 # STREAMING-NEXT:     1      2     0.50                        decp	xzr, p15.d
 # STREAMING-NEXT:     1      2     0.50                        decp	xzr, p15.h
 # STREAMING-NEXT:     1      2     0.50                        decp	xzr, p15.s
-# STREAMING-NEXT:     1      7     1.50                        decp	z31.d, p15.d
-# STREAMING-NEXT:     1      7     1.50                        decp	z31.h, p15.h
-# STREAMING-NEXT:     1      7     1.50                        decp	z31.s, p15.s
+# STREAMING-NEXT:     1      7     1.00                        decp	z31.d, p15.d
+# STREAMING-NEXT:     1      7     1.00                        decp	z31.h, p15.h
+# STREAMING-NEXT:     1      7     1.00                        decp	z31.s, p15.s
 # STREAMING-NEXT:     1      1     0.25                        decw	x0
 # STREAMING-NEXT:     1      1     0.25                        decw	x0, #14
 # STREAMING-NEXT:     1      1     0.25                        decw	x0, all, mul #16
@@ -3973,10 +3973,10 @@
 # STREAMING-NEXT:     1      4     0.50                        eortb	z0.d, z1.d, z31.d
 # STREAMING-NEXT:     1      4     0.50                        eortb	z0.h, z1.h, z31.h
 # STREAMING-NEXT:     1      4     0.50                        eortb	z0.s, z1.s, z31.s
-# STREAMING-NEXT:     1      12    2.00                        eorv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        eorv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        eorv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        eorv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        eorv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        eorv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        eorv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        eorv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     1.00                        ext	z0.b, { z1.b, z2.b }, #0
 # STREAMING-NEXT:     1      4     1.00                        ext	z31.b, z31.b, z0.b, #0
 # STREAMING-NEXT:     1      4     1.00                        ext	z31.b, z31.b, z0.b, #255
@@ -4021,8 +4021,8 @@
 # STREAMING-NEXT:     1      4     0.50                        faddp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        faddp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        faddp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      16    2.00                        faddv	d0, p7, z31.d
-# STREAMING-NEXT:     1      24    3.00                        faddv	h0, p7, z31.h
+# STREAMING-NEXT:     1      16    1.50                        faddv	d0, p7, z31.d
+# STREAMING-NEXT:     1      24    2.50                        faddv	h0, p7, z31.h
 # STREAMING-NEXT:     1      20    2.00                        faddv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        fcadd	z0.d, p0/m, z0.d, z0.d, #90
 # STREAMING-NEXT:     1      4     0.50                        fcadd	z0.h, p0/m, z0.h, z0.h, #90
@@ -4149,15 +4149,15 @@
 # STREAMING-NEXT:     1      4     0.50                        fmaxnmp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        fmaxnmp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        fmaxnmp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      16    2.00                        fmaxnmv	d0, p7, z31.d
-# STREAMING-NEXT:     1      16    2.00                        fmaxnmv	h0, p7, z31.h
-# STREAMING-NEXT:     1      16    2.00                        fmaxnmv	s0, p7, z31.s
+# STREAMING-NEXT:     1      16    1.50                        fmaxnmv	d0, p7, z31.d
+# STREAMING-NEXT:     1      16    1.50                        fmaxnmv	h0, p7, z31.h
+# STREAMING-NEXT:     1      16    1.50                        fmaxnmv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        fmaxp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        fmaxp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        fmaxp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      16    2.00                        fmaxv	d0, p7, z31.d
-# STREAMING-NEXT:     1      16    2.00                        fmaxv	h0, p7, z31.h
-# STREAMING-NEXT:     1      16    2.00                        fmaxv	s0, p7, z31.s
+# STREAMING-NEXT:     1      16    1.50                        fmaxv	d0, p7, z31.d
+# STREAMING-NEXT:     1      16    1.50                        fmaxv	h0, p7, z31.h
+# STREAMING-NEXT:     1      16    1.50                        fmaxv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        fmin	z0.d, p0/m, z0.d, #0.0
 # STREAMING-NEXT:     1      4     0.50                        fmin	z0.d, p7/m, z0.d, z31.d
 # STREAMING-NEXT:     1      4     0.50                        fmin	z0.h, p0/m, z0.h, #0.0
@@ -4179,15 +4179,15 @@
 # STREAMING-NEXT:     1      4     0.50                        fminnmp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        fminnmp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        fminnmp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      16    2.00                        fminnmv	d0, p7, z31.d
-# STREAMING-NEXT:     1      16    2.00                        fminnmv	h0, p7, z31.h
-# STREAMING-NEXT:     1      16    2.00                        fminnmv	s0, p7, z31.s
+# STREAMING-NEXT:     1      16    1.50                        fminnmv	d0, p7, z31.d
+# STREAMING-NEXT:     1      16    1.50                        fminnmv	h0, p7, z31.h
+# STREAMING-NEXT:     1      16    1.50                        fminnmv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        fminp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        fminp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        fminp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      16    2.00                        fminv	d0, p7, z31.d
-# STREAMING-NEXT:     1      16    2.00                        fminv	h0, p7, z31.h
-# STREAMING-NEXT:     1      16    2.00                        fminv	s0, p7, z31.s
+# STREAMING-NEXT:     1      16    1.50                        fminv	d0, p7, z31.d
+# STREAMING-NEXT:     1      16    1.50                        fminv	h0, p7, z31.h
+# STREAMING-NEXT:     1      16    1.50                        fminv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        fmla	z0.d, p7/m, z1.d, z31.d
 # STREAMING-NEXT:     1      4     0.50                        fmla	z0.d, z1.d, z7.d[1]
 # STREAMING-NEXT:     1      4     0.50                        fmla	z0.h, p7/m, z1.h, z31.h
@@ -4361,9 +4361,9 @@
 # STREAMING-NEXT:     1      2     0.50                        incp	xzr, p15.d
 # STREAMING-NEXT:     1      2     0.50                        incp	xzr, p15.h
 # STREAMING-NEXT:     1      2     0.50                        incp	xzr, p15.s
-# STREAMING-NEXT:     1      7     1.50                        incp	z31.d, p15.d
-# STREAMING-NEXT:     1      7     1.50                        incp	z31.h, p15.h
-# STREAMING-NEXT:     1      7     1.50                        incp	z31.s, p15.s
+# STREAMING-NEXT:     1      7     1.00                        incp	z31.d, p15.d
+# STREAMING-NEXT:     1      7     1.00                        incp	z31.h, p15.h
+# STREAMING-NEXT:     1      7     1.00                        incp	z31.s, p15.s
 # STREAMING-NEXT:     1      1     0.25                        incw	x0
 # STREAMING-NEXT:     1      1     0.25                        incw	x0, #14
 # STREAMING-NEXT:     1      1     0.25                        incw	x0, all, mul #16
@@ -4374,11 +4374,11 @@
 # STREAMING-NEXT:     1      2     0.50                        index	z0.b, #0, #0
 # STREAMING-NEXT:     1      2     0.50                        index	z0.d, #0, #0
 # STREAMING-NEXT:     1      2     0.50                        index	z0.h, #0, #0
-# STREAMING-NEXT:     1      12    4.00                        index	z0.h, w0, w0
+# STREAMING-NEXT:     1      12    2.50                        index	z0.h, w0, w0
 # STREAMING-NEXT:     1      2     0.50                        index	z0.s, #0, #0
-# STREAMING-NEXT:     1      12    4.00                        index	z21.b, w10, w21
-# STREAMING-NEXT:     1      12    4.00                        index	z21.d, x10, x21
-# STREAMING-NEXT:     1      12    4.00                        index	z21.s, w10, w21
+# STREAMING-NEXT:     1      12    2.50                        index	z21.b, w10, w21
+# STREAMING-NEXT:     1      12    2.50                        index	z21.d, x10, x21
+# STREAMING-NEXT:     1      12    2.50                        index	z21.s, w10, w21
 # STREAMING-NEXT:     1      4     1.00                        index	z23.b, #13, w8
 # STREAMING-NEXT:     1      4     1.00                        index	z23.b, w13, #8
 # STREAMING-NEXT:     1      4     1.00                        index	z23.d, #13, x8
@@ -4390,19 +4390,19 @@
 # STREAMING-NEXT:     1      2     0.50                        index	z31.b, #-1, #-1
 # STREAMING-NEXT:     1      4     1.00                        index	z31.b, #-1, wzr
 # STREAMING-NEXT:     1      4     1.00                        index	z31.b, wzr, #-1
-# STREAMING-NEXT:     1      12    4.00                        index	z31.b, wzr, wzr
+# STREAMING-NEXT:     1      12    2.50                        index	z31.b, wzr, wzr
 # STREAMING-NEXT:     1      2     0.50                        index	z31.d, #-1, #-1
 # STREAMING-NEXT:     1      4     1.00                        index	z31.d, #-1, xzr
 # STREAMING-NEXT:     1      4     1.00                        index	z31.d, xzr, #-1
-# STREAMING-NEXT:     1      12    4.00                        index	z31.d, xzr, xzr
+# STREAMING-NEXT:     1      12    2.50                        index	z31.d, xzr, xzr
 # STREAMING-NEXT:     1      2     0.50                        index	z31.h, #-1, #-1
 # STREAMING-NEXT:     1      4     1.00                        index	z31.h, #-1, wzr
 # STREAMING-NEXT:     1      4     1.00                        index	z31.h, wzr, #-1
-# STREAMING-NEXT:     1      12    4.00                        index	z31.h, wzr, wzr
+# STREAMING-NEXT:     1      12    2.50                        index	z31.h, wzr, wzr
 # STREAMING-NEXT:     1      2     0.50                        index	z31.s, #-1, #-1
 # STREAMING-NEXT:     1      4     1.00                        index	z31.s, #-1, wzr
 # STREAMING-NEXT:     1      4     1.00                        index	z31.s, wzr, #-1
-# STREAMING-NEXT:     1      12    4.00                        index	z31.s, wzr, wzr
+# STREAMING-NEXT:     1      12    2.50                        index	z31.s, wzr, wzr
 # STREAMING-NEXT:     1      4     1.00                        insr	z0.b, w0
 # STREAMING-NEXT:     1      4     1.00                        insr	z0.d, x0
 # STREAMING-NEXT:     1      4     1.00                        insr	z0.h, w0
@@ -4497,58 +4497,58 @@
 # STREAMING-NEXT:     1      7     1.33    *                   ld1h	{ z31.s }, p7/z, [z31.s, #62]
 # STREAMING-NEXT:     1      2     1.00    *                   ld1h	{ z5.h }, p3/z, [sp, x16, lsl #1]
 # STREAMING-NEXT:     1      2     1.00    *                   ld1h	{ z5.h }, p3/z, [x17, x16, lsl #1]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z0.b }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z31.b }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z31.d }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z31.h }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rb	{ z31.s }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rd	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rd	{ z31.d }, p7/z, [sp, #504]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rh	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rh	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rh	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rh	{ z31.d }, p7/z, [sp, #126]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rh	{ z31.h }, p7/z, [sp, #126]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rh	{ z31.s }, p7/z, [sp, #126]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z0.b }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z31.b }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z31.d }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z31.h }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rb	{ z31.s }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rd	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rd	{ z31.d }, p7/z, [sp, #504]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rh	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rh	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rh	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rh	{ z31.d }, p7/z, [sp, #126]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rh	{ z31.h }, p7/z, [sp, #126]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rh	{ z31.s }, p7/z, [sp, #126]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1rqb	{ z0.b }, p0/z, [x0, x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqb	{ z0.b }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqb	{ z21.b }, p5/z, [x10, #112]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqb	{ z23.b }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqb	{ z31.b }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqb	{ z0.b }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqb	{ z21.b }, p5/z, [x10, #112]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqb	{ z23.b }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqb	{ z31.b }, p7/z, [sp, #-16]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1rqd	{ z0.d }, p0/z, [x0, x0, lsl #3]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqd	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqd	{ z23.d }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqd	{ z23.d }, p3/z, [x13, #112]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqd	{ z31.d }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqd	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqd	{ z23.d }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqd	{ z23.d }, p3/z, [x13, #112]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqd	{ z31.d }, p7/z, [sp, #-16]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1rqh	{ z0.h }, p0/z, [x0, x0, lsl #1]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqh	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqh	{ z23.h }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqh	{ z23.h }, p3/z, [x13, #112]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqh	{ z31.h }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqh	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqh	{ z23.h }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqh	{ z23.h }, p3/z, [x13, #112]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqh	{ z31.h }, p7/z, [sp, #-16]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1rqw	{ z0.s }, p0/z, [x0, x0, lsl #2]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqw	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqw	{ z23.s }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqw	{ z23.s }, p3/z, [x13, #112]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rqw	{ z31.s }, p7/z, [sp, #-16]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsb	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsb	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsb	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsb	{ z31.d }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsb	{ z31.h }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsb	{ z31.s }, p7/z, [sp, #63]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsh	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsh	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsh	{ z31.d }, p7/z, [sp, #126]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsh	{ z31.s }, p7/z, [sp, #126]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsw	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rsw	{ z31.d }, p7/z, [sp, #252]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rw	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rw	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rw	{ z31.d }, p7/z, [sp, #252]
-# STREAMING-NEXT:     1      2     1.67    *                   ld1rw	{ z31.s }, p7/z, [sp, #252]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqw	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqw	{ z23.s }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqw	{ z23.s }, p3/z, [x13, #112]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rqw	{ z31.s }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsb	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsb	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsb	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsb	{ z31.d }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsb	{ z31.h }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsb	{ z31.s }, p7/z, [sp, #63]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsh	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsh	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsh	{ z31.d }, p7/z, [sp, #126]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsh	{ z31.s }, p7/z, [sp, #126]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsw	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rsw	{ z31.d }, p7/z, [sp, #252]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rw	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rw	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rw	{ z31.d }, p7/z, [sp, #252]
+# STREAMING-NEXT:     1      2     1.00    *                   ld1rw	{ z31.s }, p7/z, [sp, #252]
 # STREAMING-NEXT:     1      6     0.33    *                   ld1sb	{ z0.d }, p0/z, [x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ld1sb	{ z0.d }, p0/z, [z0.d]
 # STREAMING-NEXT:     1      2     1.00    *                   ld1sb	{ z0.h }, p0/z, [sp, x0]
@@ -4629,36 +4629,36 @@
 # STREAMING-NEXT:     1      7     1.33    *                   ld1w	{ z31.s }, p7/z, [sp, z31.s, sxtw #2]
 # STREAMING-NEXT:     1      7     1.33    *                   ld1w	{ z31.s }, p7/z, [sp, z31.s, uxtw #2]
 # STREAMING-NEXT:     1      7     1.33    *                   ld1w	{ z31.s }, p7/z, [z31.s, #124]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2b	{ z0.b, z1.b }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2b	{ z21.b, z22.b }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2b	{ z23.b, z24.b }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2d	{ z0.d, z1.d }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2d	{ z21.d, z22.d }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2d	{ z23.d, z24.d }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2h	{ z0.h, z1.h }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2h	{ z21.h, z22.h }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2h	{ z23.h, z24.h }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2w	{ z0.s, z1.s }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2w	{ z21.s, z22.s }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     1      2     1.00    *                   ld2w	{ z23.s, z24.s }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     1      8     0.67    *                   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
+# STREAMING-NEXT:     1      8     0.50    *                   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
 # STREAMING-NEXT:     1      11    3.00    *                   ld3b	{ z0.b - z2.b }, p0/z, [x0, x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3b	{ z0.b - z2.b }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3b	{ z21.b - z23.b }, p5/z, [x10, #15, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3b	{ z23.b - z25.b }, p3/z, [x13, #-24, mul vl]
 # STREAMING-NEXT:     1      11    3.00    *                   ld3b	{ z5.b - z7.b }, p3/z, [x17, x16]
-# STREAMING-NEXT:     1      9     1.67    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
+# STREAMING-NEXT:     1      9     1.50    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3d	{ z0.d - z2.d }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3d	{ z21.d - z23.d }, p5/z, [x10, #15, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3d	{ z23.d - z25.d }, p3/z, [x13, #-24, mul vl]
-# STREAMING-NEXT:     1      9     1.67    *                   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
+# STREAMING-NEXT:     1      9     1.50    *                   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
 # STREAMING-NEXT:     1      11    3.00    *                   ld3h	{ z0.h - z2.h }, p0/z, [x0, x0, lsl #1]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3h	{ z0.h - z2.h }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3h	{ z21.h - z23.h }, p5/z, [x10, #15, mul vl]
@@ -4669,26 +4669,26 @@
 # STREAMING-NEXT:     1      2     2.00    *                   ld3w	{ z21.s - z23.s }, p5/z, [x10, #15, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld3w	{ z23.s - z25.s }, p3/z, [x13, #-24, mul vl]
 # STREAMING-NEXT:     1      11    3.00    *                   ld3w	{ z5.s - z7.s }, p3/z, [x17, x16, lsl #2]
-# STREAMING-NEXT:     1      13    2.67    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
+# STREAMING-NEXT:     1      13    2.50    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4b	{ z0.b - z3.b }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4b	{ z21.b - z24.b }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4b	{ z23.b - z26.b }, p3/z, [x13, #-32, mul vl]
-# STREAMING-NEXT:     1      13    2.67    *                   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
+# STREAMING-NEXT:     1      13    2.50    *                   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
 # STREAMING-NEXT:     1      9     2.00    *                   ld4d	{ z0.d - z3.d }, p0/z, [x0, x0, lsl #3]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4d	{ z0.d - z3.d }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4d	{ z21.d - z24.d }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4d	{ z23.d - z26.d }, p3/z, [x13, #-32, mul vl]
 # STREAMING-NEXT:     1      9     2.00    *                   ld4d	{ z5.d - z8.d }, p3/z, [x17, x16, lsl #3]
-# STREAMING-NEXT:     1      13    2.67    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
+# STREAMING-NEXT:     1      13    2.50    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4h	{ z0.h - z3.h }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4h	{ z21.h - z24.h }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4h	{ z23.h - z26.h }, p3/z, [x13, #-32, mul vl]
-# STREAMING-NEXT:     1      13    2.67    *                   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
-# STREAMING-NEXT:     1      13    2.67    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
+# STREAMING-NEXT:     1      13    2.50    *                   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
+# STREAMING-NEXT:     1      13    2.50    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4w	{ z0.s - z3.s }, p0/z, [x0]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4w	{ z21.s - z24.s }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     1      2     2.00    *                   ld4w	{ z23.s - z26.s }, p3/z, [x13, #-32, mul vl]
-# STREAMING-NEXT:     1      13    2.67    *                   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
+# STREAMING-NEXT:     1      13    2.50    *                   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
 # STREAMING-NEXT:     1      6     0.33    *             U     ldff1b	{ z0.d }, p0/z, [x0, x0]
 # STREAMING-NEXT:     1      6     1.33    *             U     ldff1b	{ z0.d }, p0/z, [z0.d]
 # STREAMING-NEXT:     1      6     0.33    *             U     ldff1b	{ z0.h }, p0/z, [x0, x0]
@@ -4845,28 +4845,28 @@
 # STREAMING-NEXT:     1      6     0.33    *             U     ldnf1w	{ z31.d }, p7/z, [sp, #-1, mul vl]
 # STREAMING-NEXT:     1      6     0.33    *             U     ldnf1w	{ z31.s }, p7/z, [sp, #-1, mul vl]
 # STREAMING-NEXT:     1      6     0.33    *                   ldnt1b	{ z0.b }, p0/z, [x0, x0]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1b	{ z0.b }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1b	{ z0.b }, p0/z, [x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1b	{ z0.d }, p0/z, [z1.d]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1b	{ z0.s }, p0/z, [z1.s]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1b	{ z21.b }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1b	{ z23.b }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1b	{ z21.b }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1b	{ z23.b }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1b	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1b	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1b	{ z31.s }, p7/z, [z31.s, x0]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1b	{ z31.s }, p7/z, [z31.s]
 # STREAMING-NEXT:     1      6     0.33    *                   ldnt1d	{ z0.d }, p0/z, [x0, x0, lsl #3]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1d	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1d	{ z0.d }, p0/z, [x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1d	{ z0.d }, p0/z, [z1.d]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1d	{ z21.d }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1d	{ z23.d }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1d	{ z21.d }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1d	{ z23.d }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1d	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1d	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1h	{ z0.d }, p0/z, [z1.d]
 # STREAMING-NEXT:     1      6     0.33    *                   ldnt1h	{ z0.h }, p0/z, [x0, x0, lsl #1]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1h	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1h	{ z0.h }, p0/z, [x0]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1h	{ z0.s }, p0/z, [z1.s]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1h	{ z21.h }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1h	{ z23.h }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1h	{ z21.h }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1h	{ z23.h }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1h	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1h	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1h	{ z31.s }, p7/z, [z31.s, x0]
@@ -4888,10 +4888,10 @@
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1sw	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1w	{ z0.d }, p0/z, [z1.d]
 # STREAMING-NEXT:     1      6     0.33    *                   ldnt1w	{ z0.s }, p0/z, [x0, x0, lsl #2]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1w	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1w	{ z0.s }, p0/z, [x0]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1w	{ z0.s }, p0/z, [z1.s]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1w	{ z21.s }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     1      2     1.67    *                   ldnt1w	{ z23.s }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1w	{ z21.s }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     1      2     1.00    *                   ldnt1w	{ z23.s }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1w	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     1      6     1.33    *                   ldnt1w	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     1      7     1.33    *                   ldnt1w	{ z31.s }, p7/z, [z31.s, x0]
@@ -5171,10 +5171,10 @@
 # STREAMING-NEXT:     1      4     0.50                        orr	z5.b, z5.b, #0x6
 # STREAMING-NEXT:     1      4     0.50                        orr	z5.b, z5.b, #0xf9
 # STREAMING-NEXT:     1      1     0.50                        orrs	p0.b, p0/z, p0.b, p1.b
-# STREAMING-NEXT:     1      12    2.00                        orv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        orv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        orv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        orv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        orv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        orv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        orv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        orv	s0, p7, z31.s
 # STREAMING-NEXT:     1      2     0.50                        pfalse	p15.b
 # STREAMING-NEXT:     1      2     0.50                        pfirst	p0.b, p15, p0.b
 # STREAMING-NEXT:     1      2     0.50                        pfirst	p15.b, p15, p15.b
@@ -5468,9 +5468,9 @@
 # STREAMING-NEXT:     1      4     0.50                        saddlt	z0.h, z1.b, z2.b
 # STREAMING-NEXT:     1      4     0.50                        saddlt	z29.s, z30.h, z31.h
 # STREAMING-NEXT:     1      4     0.50                        saddlt	z31.d, z31.s, z31.s
-# STREAMING-NEXT:     1      12    2.00                        saddv	d0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        saddv	d0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        saddv	d0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        saddv	d0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        saddv	d0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        saddv	d0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        saddwb	z0.h, z1.h, z2.b
 # STREAMING-NEXT:     1      4     0.50                        saddwb	z29.s, z30.s, z31.h
 # STREAMING-NEXT:     1      4     0.50                        saddwb	z31.d, z31.d, z31.s
@@ -5552,10 +5552,10 @@
 # STREAMING-NEXT:     1      4     0.50                        smaxp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        smaxp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        smaxp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      12    2.00                        smaxv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        smaxv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        smaxv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        smaxv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        smaxv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        smaxv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        smaxv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        smaxv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        smin	z0.b, z0.b, #-128
 # STREAMING-NEXT:     1      4     0.50                        smin	z0.d, z0.d, #-128
 # STREAMING-NEXT:     1      4     0.50                        smin	z0.h, z0.h, #-128
@@ -5572,10 +5572,10 @@
 # STREAMING-NEXT:     1      4     0.50                        sminp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        sminp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        sminp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      12    2.00                        sminv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        sminv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        sminv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        sminv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        sminv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        sminv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        sminv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        sminv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        smlalb	z0.d, z1.s, z15.s[1]
 # STREAMING-NEXT:     1      4     0.50                        smlalb	z0.d, z1.s, z31.s
 # STREAMING-NEXT:     1      4     0.50                        smlalb	z0.h, z1.b, z31.b
@@ -5697,9 +5697,9 @@
 # STREAMING-NEXT:     1      2     0.50                        sqdecp	xzr, p15.d, wzr
 # STREAMING-NEXT:     1      2     0.50                        sqdecp	xzr, p15.h, wzr
 # STREAMING-NEXT:     1      2     0.50                        sqdecp	xzr, p15.s, wzr
-# STREAMING-NEXT:     1      7     1.50                        sqdecp	z0.d, p0.d
-# STREAMING-NEXT:     1      7     1.50                        sqdecp	z0.h, p0.h
-# STREAMING-NEXT:     1      7     1.50                        sqdecp	z0.s, p0.s
+# STREAMING-NEXT:     1      7     1.00                        sqdecp	z0.d, p0.d
+# STREAMING-NEXT:     1      7     1.00                        sqdecp	z0.h, p0.h
+# STREAMING-NEXT:     1      7     1.00                        sqdecp	z0.s, p0.s
 # STREAMING-NEXT:     1      1     0.25                        sqdecw	x0
 # STREAMING-NEXT:     1      1     0.25                        sqdecw	x0, #14
 # STREAMING-NEXT:     1      1     0.25                        sqdecw	x0, all, mul #16
@@ -5799,9 +5799,9 @@
 # STREAMING-NEXT:     1      2     0.50                        sqincp	xzr, p15.d, wzr
 # STREAMING-NEXT:     1      2     0.50                        sqincp	xzr, p15.h, wzr
 # STREAMING-NEXT:     1      2     0.50                        sqincp	xzr, p15.s, wzr
-# STREAMING-NEXT:     1      7     1.50                        sqincp	z0.d, p0.d
-# STREAMING-NEXT:     1      7     1.50                        sqincp	z0.h, p0.h
-# STREAMING-NEXT:     1      7     1.50                        sqincp	z0.s, p0.s
+# STREAMING-NEXT:     1      7     1.00                        sqincp	z0.d, p0.d
+# STREAMING-NEXT:     1      7     1.00                        sqincp	z0.h, p0.h
+# STREAMING-NEXT:     1      7     1.00                        sqincp	z0.s, p0.s
 # STREAMING-NEXT:     1      1     0.25                        sqincw	x0
 # STREAMING-NEXT:     1      1     0.25                        sqincw	x0, #14
 # STREAMING-NEXT:     1      1     0.25                        sqincw	x0, all, mul #16
@@ -6380,10 +6380,10 @@
 # STREAMING-NEXT:     1      4     0.50                        uaddlt	z0.h, z1.b, z2.b
 # STREAMING-NEXT:     1      4     0.50                        uaddlt	z29.s, z30.h, z31.h
 # STREAMING-NEXT:     1      4     0.50                        uaddlt	z31.d, z31.s, z31.s
-# STREAMING-NEXT:     1      12    2.00                        uaddv	d0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        uaddv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        uaddv	d0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        uaddv	d0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        uaddv	d0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        uaddv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        uaddv	d0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        uaddv	d0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        uaddwb	z0.h, z1.h, z2.b
 # STREAMING-NEXT:     1      4     0.50                        uaddwb	z29.s, z30.s, z31.h
 # STREAMING-NEXT:     1      4     0.50                        uaddwb	z31.d, z31.d, z31.s
@@ -6427,10 +6427,10 @@
 # STREAMING-NEXT:     1      4     0.50                        umaxp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        umaxp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        umaxp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      12    2.00                        umaxv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        umaxv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        umaxv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        umaxv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        umaxv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        umaxv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        umaxv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        umaxv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        umin	z0.b, z0.b, #0
 # STREAMING-NEXT:     1      4     0.50                        umin	z31.b, p7/m, z31.b, z31.b
 # STREAMING-NEXT:     1      4     0.50                        umin	z31.b, z31.b, #255
@@ -6441,10 +6441,10 @@
 # STREAMING-NEXT:     1      4     0.50                        uminp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     1      4     0.50                        uminp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     1      4     0.50                        uminp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     1      12    2.00                        uminv	b0, p7, z31.b
-# STREAMING-NEXT:     1      12    2.00                        uminv	d0, p7, z31.d
-# STREAMING-NEXT:     1      12    2.00                        uminv	h0, p7, z31.h
-# STREAMING-NEXT:     1      12    2.00                        uminv	s0, p7, z31.s
+# STREAMING-NEXT:     1      12    1.50                        uminv	b0, p7, z31.b
+# STREAMING-NEXT:     1      12    1.50                        uminv	d0, p7, z31.d
+# STREAMING-NEXT:     1      12    1.50                        uminv	h0, p7, z31.h
+# STREAMING-NEXT:     1      12    1.50                        uminv	s0, p7, z31.s
 # STREAMING-NEXT:     1      4     0.50                        umlalb	z0.d, z1.s, z15.s[1]
 # STREAMING-NEXT:     1      4     0.50                        umlalb	z0.d, z1.s, z31.s
 # STREAMING-NEXT:     1      4     0.50                        umlalb	z0.h, z1.b, z31.b
@@ -6546,9 +6546,9 @@
 # STREAMING-NEXT:     1      2     0.50                        uqdecp	x0, p0.d
 # STREAMING-NEXT:     1      2     0.50                        uqdecp	x0, p0.h
 # STREAMING-NEXT:     1      2     0.50                        uqdecp	x0, p0.s
-# STREAMING-NEXT:     1      7     1.50                        uqdecp	z0.d, p0.d
-# STREAMING-NEXT:     1      7     1.50                        uqdecp	z0.h, p0.h
-# STREAMING-NEXT:     1      7     1.50                        uqdecp	z0.s, p0.s
+# STREAMING-NEXT:     1      7     1.00                        uqdecp	z0.d, p0.d
+# STREAMING-NEXT:     1      7     1.00                        uqdecp	z0.h, p0.h
+# STREAMING-NEXT:     1      7     1.00                        uqdecp	z0.s, p0.s
 # STREAMING-NEXT:     1      1     0.25                        uqdecw	w0
 # STREAMING-NEXT:     1      1     0.25                        uqdecw	w0, all, mul #16
 # STREAMING-NEXT:     1      1     0.25                        uqdecw	w0, pow2
@@ -6605,9 +6605,9 @@
 # STREAMING-NEXT:     1      2     0.50                        uqincp	x0, p0.d
 # STREAMING-NEXT:     1      2     0.50                        uqincp	x0, p0.h
 # STREAMING-NEXT:     1      2     0.50                        uqincp	x0, p0.s
-# STREAMING-NEXT:     1      7     1.50                        uqincp	z0.d, p0.d
-# STREAMING-NEXT:     1      7     1.50                        uqincp	z0.h, p0.h
-# STREAMING-NEXT:     1      7     1.50                        uqincp	z0.s, p0.s
+# STREAMING-NEXT:     1      7     1.00                        uqincp	z0.d, p0.d
+# STREAMING-NEXT:     1      7     1.00                        uqincp	z0.h, p0.h
+# STREAMING-NEXT:     1      7     1.00                        uqincp	z0.s, p0.s
 # STREAMING-NEXT:     1      1     0.25                        uqincw	w0
 # STREAMING-NEXT:     1      1     0.25                        uqincw	w0, all, mul #16
 # STREAMING-NEXT:     1      1     0.25                        uqincw	w0, pow2
@@ -6934,11 +6934,11 @@
 
 # NONSTREAMING:      Resource pressure per iteration:
 # NONSTREAMING-NEXT: [0]    [1]    [2.0]  [2.1]  [2.2]  [2.3]  [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10.0] [10.1] [10.2] [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   [19]   [20]   [21]   [22]   [23]   [24]   [25]   [26]   [27]   [28]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     628.67 628.67 477.67 343.75 274.75 121.75 121.75 1554.50 1481.50
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     614.33 614.33 463.33 334.75 265.75 121.75 121.75 1539.50 1466.50
 
 # STREAMING:         Resource pressure per iteration:
 # STREAMING-NEXT:    [0]    [1]    [2.0]  [2.1]  [2.2]  [2.3]  [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10.0] [10.1] [10.2] [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   [19]   [20]   [21]   [22]   [23]   [24]   [25]   [26]   [27]   [28]
-# STREAMING-NEXT:     -      -     1.50   1.50   1.50   1.50   89.00  211.00  -      -     229.00 220.00  -      -      -      -     105.00 1139.00 1.50  179.00 799.00 1.50   179.00  -      -     580.50 580.50 437.00 273.25 253.25 121.75 121.75 213.00 179.00
+# STREAMING-NEXT:     -      -     1.50   1.50   1.50   1.50   89.00  211.00  -      -     182.00 210.00  -      -      -      -     105.00 1123.00 1.50  179.00 791.00 1.50   179.00  -      -     535.17 535.17 391.67 264.25 244.25 121.75 121.75 213.00 179.00
 
 # NONSTREAMING:      Resource pressure by instruction:
 # NONSTREAMING-NEXT: [0]    [1]    [2.0]  [2.1]  [2.2]  [2.3]  [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10.0] [10.1] [10.2] [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   [19]   [20]   [21]   [22]   [23]   [24]   [25]   [26]   [27]   [28]   Instructions:
@@ -7054,10 +7054,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   and	z5.b, z5.b, #0x6
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   and	z5.b, z5.b, #0xf9
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     ands	p0.b, p0/z, p0.b, p1.b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   andv	b0, p7, z31.b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   andv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   andv	h0, p7, z31.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   andv	s0, p7, z31.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   andv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   andv	d0, p7, z31.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   andv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   andv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   asr	z0.b, p0/m, z0.b, #1
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   asr	z0.b, p0/m, z0.b, z0.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   asr	z0.b, p0/m, z0.b, z1.d
@@ -7437,9 +7437,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     decp	xzr, p15.d
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     decp	xzr, p15.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     decp	xzr, p15.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   decp	z31.d, p15.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   decp	z31.h, p15.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   decp	z31.s, p15.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   decp	z31.d, p15.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   decp	z31.h, p15.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   decp	z31.s, p15.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     decw	x0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     decw	x0, #14
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     decw	x0, all, mul #16
@@ -7475,10 +7475,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   eortb	z0.d, z1.d, z31.d
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   eortb	z0.h, z1.h, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   eortb	z0.s, z1.s, z31.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   eorv	b0, p7, z31.b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   eorv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   eorv	h0, p7, z31.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   eorv	s0, p7, z31.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   eorv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   eorv	d0, p7, z31.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   eorv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   eorv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   ext	z0.b, { z1.b, z2.b }, #0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   ext	z31.b, z31.b, z0.b, #0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   ext	z31.b, z31.b, z0.b, #255
@@ -7863,9 +7863,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     incp	xzr, p15.d
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     incp	xzr, p15.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     incp	xzr, p15.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   incp	z31.d, p15.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   incp	z31.h, p15.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   incp	z31.s, p15.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   incp	z31.d, p15.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   incp	z31.h, p15.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   incp	z31.s, p15.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     incw	x0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     incw	x0, #14
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     incw	x0, all, mul #16
@@ -8131,36 +8131,36 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1w	{ z31.s }, p7/z, [sp, z31.s, sxtw #2]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1w	{ z31.s }, p7/z, [sp, z31.s, uxtw #2]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1w	{ z31.s }, p7/z, [z31.s, #124]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z0.b, z1.b }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z21.b, z22.b }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z23.b, z24.b }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z0.d, z1.d }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z21.d, z22.d }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z23.d, z24.d }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z0.h, z1.h }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z21.h, z22.h }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z23.h, z24.h }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z0.s, z1.s }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z21.s, z22.s }, p5/z, [x10, #10, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z23.s, z24.s }, p3/z, [x13, #-16, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z0.b, z1.b }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z21.b, z22.b }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z23.b, z24.b }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z0.d, z1.d }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z21.d, z22.d }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z23.d, z24.d }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z0.h, z1.h }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z21.h, z22.h }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z23.h, z24.h }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z0.s, z1.s }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z21.s, z22.s }, p5/z, [x10, #10, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z23.s, z24.s }, p3/z, [x13, #-16, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3b	{ z0.b - z2.b }, p0/z, [x0, x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3b	{ z0.b - z2.b }, p0/z, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3b	{ z21.b - z23.b }, p5/z, [x10, #15, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3b	{ z23.b - z25.b }, p3/z, [x13, #-24, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3b	{ z5.b - z7.b }, p3/z, [x17, x16]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3d	{ z0.d - z2.d }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3d	{ z21.d - z23.d }, p5/z, [x10, #15, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67    -      -      -      -     1.50   1.50   ld3d	{ z23.d - z25.d }, p3/z, [x13, #-24, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3d	{ z0.d - z2.d }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3d	{ z21.d - z23.d }, p5/z, [x10, #15, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -     1.50   1.50   ld3d	{ z23.d - z25.d }, p3/z, [x13, #-24, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3h	{ z0.h - z2.h }, p0/z, [x0, x0, lsl #1]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3h	{ z0.h - z2.h }, p0/z, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3h	{ z21.h - z23.h }, p5/z, [x10, #15, mul vl]
@@ -8171,26 +8171,26 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3w	{ z21.s - z23.s }, p5/z, [x10, #15, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00    -      -      -      -     3.00   3.00   ld3w	{ z23.s - z25.s }, p3/z, [x13, #-24, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3w	{ z5.s - z7.s }, p3/z, [x17, x16, lsl #2]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4b	{ z0.b - z3.b }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4b	{ z21.b - z24.b }, p5/z, [x10, #20, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4b	{ z23.b - z26.b }, p3/z, [x13, #-32, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4b	{ z0.b - z3.b }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4b	{ z21.b - z24.b }, p5/z, [x10, #20, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4b	{ z23.b - z26.b }, p3/z, [x13, #-32, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   ld4d	{ z0.d - z3.d }, p0/z, [x0, x0, lsl #3]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4d	{ z0.d - z3.d }, p0/z, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4d	{ z21.d - z24.d }, p5/z, [x10, #20, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00    -      -      -      -     2.00   2.00   ld4d	{ z23.d - z26.d }, p3/z, [x13, #-32, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   ld4d	{ z5.d - z8.d }, p3/z, [x17, x16, lsl #3]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4h	{ z0.h - z3.h }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4h	{ z21.h - z24.h }, p5/z, [x10, #20, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4h	{ z23.h - z26.h }, p3/z, [x13, #-32, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4w	{ z0.s - z3.s }, p0/z, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4w	{ z21.s - z24.s }, p5/z, [x10, #20, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67    -      -      -      -     2.50   2.50   ld4w	{ z23.s - z26.s }, p3/z, [x13, #-32, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4h	{ z0.h - z3.h }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4h	{ z21.h - z24.h }, p5/z, [x10, #20, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4h	{ z23.h - z26.h }, p3/z, [x13, #-32, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4w	{ z0.s - z3.s }, p0/z, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4w	{ z21.s - z24.s }, p5/z, [x10, #20, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33    -      -      -      -     2.50   2.50   ld4w	{ z23.s - z26.s }, p3/z, [x13, #-32, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldff1b	{ z0.d }, p0/z, [x0, x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldff1b	{ z0.d }, p0/z, [z0.d]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldff1b	{ z0.h }, p0/z, [x0, x0]
@@ -8398,9 +8398,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z31.d }, p7/z, [z31.d]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z31.s }, p7/z, [z31.s, x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z31.s }, p7/z, [z31.s]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67   0.50   0.50    -      -      -      -     ldr	p0, [x0]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67   0.50   0.50    -      -      -      -     ldr	p5, [x10, #255, mul vl]
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67   0.50   0.50    -      -      -      -     ldr	p7, [x13, #-256, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33   0.50   0.50    -      -      -      -     ldr	p0, [x0]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33   0.50   0.50    -      -      -      -     ldr	p5, [x10, #255, mul vl]
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33   0.50   0.50    -      -      -      -     ldr	p7, [x13, #-256, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldr	z0, [x0]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldr	z23, [x13, #255, mul vl]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldr	z31, [sp, #-256, mul vl]
@@ -8673,10 +8673,10 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   orr	z5.b, z5.b, #0x6
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   orr	z5.b, z5.b, #0xf9
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     orrs	p0.b, p0/z, p0.b, p1.b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   orv	b0, p7, z31.b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   orv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   orv	h0, p7, z31.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   orv	s0, p7, z31.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   orv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   orv	d0, p7, z31.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   orv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   orv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     pfalse	p15.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     pfirst	p0.b, p15, p0.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     pfirst	p15.b, p15, p15.b
@@ -8970,8 +8970,8 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddlt	z0.h, z1.b, z2.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddlt	z29.s, z30.h, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddlt	z31.d, z31.s, z31.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   4.00   saddv	d0, p7, z31.b
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   saddv	d0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   3.00   saddv	d0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   saddv	d0, p7, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddv	d0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddwb	z0.h, z1.h, z2.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   saddwb	z29.s, z30.s, z31.h
@@ -9054,9 +9054,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   4.00   smaxv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   3.00   smaxv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   smaxv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   smaxv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smaxv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smin	z0.b, z0.b, #-128
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   smin	z0.d, z0.d, #-128
@@ -9074,9 +9074,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   4.00   sminv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   3.00   sminv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   sminv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   sminv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   sminv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     smlalb	z0.d, z1.s, z15.s[1]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     smlalb	z0.d, z1.s, z31.s
@@ -9199,9 +9199,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqdecp	xzr, p15.d, wzr
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqdecp	xzr, p15.h, wzr
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqdecp	xzr, p15.s, wzr
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqdecp	z0.d, p0.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqdecp	z0.h, p0.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqdecp	z0.s, p0.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqdecp	z0.d, p0.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqdecp	z0.h, p0.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqdecp	z0.s, p0.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqdecw	x0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqdecw	x0, #14
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqdecw	x0, all, mul #16
@@ -9301,9 +9301,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqincp	xzr, p15.d, wzr
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqincp	xzr, p15.h, wzr
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqincp	xzr, p15.s, wzr
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqincp	z0.d, p0.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqincp	z0.h, p0.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqincp	z0.s, p0.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqincp	z0.d, p0.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqincp	z0.h, p0.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqincp	z0.s, p0.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqincw	x0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqincw	x0, #14
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqincw	x0, all, mul #16
@@ -9882,9 +9882,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddlt	z0.h, z1.b, z2.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddlt	z29.s, z30.h, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddlt	z31.d, z31.s, z31.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   4.00   uaddv	d0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   3.00   uaddv	d0, p7, z31.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uaddv	d0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uaddv	d0, p7, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddv	d0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddwb	z0.h, z1.h, z2.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uaddwb	z29.s, z30.s, z31.h
@@ -9929,9 +9929,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   4.00   umaxv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   3.00   umaxv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   umaxv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   umaxv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umaxv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umin	z0.b, z0.b, #0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   umin	z31.b, p7/m, z31.b, z31.b
@@ -9943,9 +9943,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	z0.h, p0/m, z0.h, z1.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	z29.s, p7/m, z29.s, z30.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminp	z31.d, p7/m, z31.d, z30.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   4.00   uminv	b0, p7, z31.b
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   3.00   uminv	b0, p7, z31.b
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminv	d0, p7, z31.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00   2.00   uminv	h0, p7, z31.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   1.50   uminv	h0, p7, z31.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   uminv	s0, p7, z31.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     umlalb	z0.d, z1.s, z15.s[1]
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     umlalb	z0.d, z1.s, z31.s
@@ -10048,9 +10048,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqdecp	x0, p0.d
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqdecp	x0, p0.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqdecp	x0, p0.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqdecp	z0.d, p0.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqdecp	z0.h, p0.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqdecp	z0.s, p0.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqdecp	z0.d, p0.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqdecp	z0.h, p0.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqdecp	z0.s, p0.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqdecw	w0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqdecw	w0, all, mul #16
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqdecw	w0, pow2
@@ -10107,9 +10107,9 @@
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqincp	x0, p0.d
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqincp	x0, p0.h
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqincp	x0, p0.s
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqincp	z0.d, p0.d
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqincp	z0.h, p0.h
-# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqincp	z0.s, p0.s
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqincp	z0.d, p0.d
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqincp	z0.h, p0.h
+# NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqincp	z0.s, p0.s
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqincw	w0
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqincw	w0, all, mul #16
 # NONSTREAMING-NEXT:  -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqincw	w0, pow2
@@ -10476,10 +10476,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     and	z5.b, z5.b, #0x6
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     and	z5.b, z5.b, #0xf9
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     ands	p0.b, p0/z, p0.b, p1.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     andv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     asr	z0.b, p0/m, z0.b, #1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     asr	z0.b, p0/m, z0.b, z0.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     asr	z0.b, p0/m, z0.b, z1.d
@@ -10859,9 +10859,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     decp	xzr, p15.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     decp	xzr, p15.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     decp	xzr, p15.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   decp	z31.d, p15.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   decp	z31.h, p15.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   decp	z31.s, p15.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   decp	z31.d, p15.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   decp	z31.h, p15.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   decp	z31.s, p15.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     decw	x0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     decw	x0, #14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     decw	x0, all, mul #16
@@ -10897,10 +10897,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eortb	z0.d, z1.d, z31.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eortb	z0.h, z1.h, z31.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eortb	z0.s, z1.s, z31.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     eorv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ext	z0.b, { z1.b, z2.b }, #0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ext	z31.b, z31.b, z0.b, #0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ext	z31.b, z31.b, z0.b, #255
@@ -10945,8 +10945,8 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     2.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     2.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     faddv	h0, p7, z31.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     2.00    -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -     faddv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     fcadd	z0.d, p0/m, z0.d, z0.d, #90
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     fcadd	z0.h, p0/m, z0.h, z0.h, #90
@@ -11073,15 +11073,15 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxnmv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmaxv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmin	z0.d, p0/m, z0.d, #0.0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmin	z0.d, p7/m, z0.d, z31.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fmin	z0.h, p0/m, z0.h, #0.0
@@ -11103,15 +11103,15 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminnmv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminp	z29.s, p3/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     fminv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     fmla	z0.d, p7/m, z1.d, z31.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     fmla	z0.d, z1.d, z7.d[1]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     fmla	z0.h, p7/m, z1.h, z31.h
@@ -11285,9 +11285,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     incp	xzr, p15.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     incp	xzr, p15.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     incp	xzr, p15.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   incp	z31.d, p15.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   incp	z31.h, p15.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   incp	z31.s, p15.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   incp	z31.d, p15.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   incp	z31.h, p15.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   incp	z31.s, p15.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     incw	x0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     incw	x0, #14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     incw	x0, all, mul #16
@@ -11298,11 +11298,11 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z0.b, #0, #0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z0.d, #0, #0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z0.h, #0, #0
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z0.h, w0, w0
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z0.h, w0, w0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z0.s, #0, #0
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z21.b, w10, w21
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z21.d, x10, x21
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z21.s, w10, w21
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z21.b, w10, w21
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z21.d, x10, x21
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z21.s, w10, w21
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z23.b, #13, w8
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z23.b, w13, #8
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z23.d, #13, x8
@@ -11314,19 +11314,19 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z31.b, #-1, #-1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.b, #-1, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.b, wzr, #-1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.b, wzr, wzr
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.b, wzr, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z31.d, #-1, #-1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.d, #-1, xzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.d, xzr, #-1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.d, xzr, xzr
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.d, xzr, xzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z31.h, #-1, #-1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.h, #-1, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.h, wzr, #-1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.h, wzr, wzr
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.h, wzr, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50   index	z31.s, #-1, #-1
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.s, #-1, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.00    -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.s, wzr, #-1
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     3.00    -      -      -      -      -     5.50    -      -     2.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.s, wzr, wzr
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -     3.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     index	z31.s, wzr, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     insr	z0.b, w0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     insr	z0.d, x0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     insr	z0.h, w0
@@ -11421,58 +11421,58 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1h	{ z31.s }, p7/z, [z31.s, #62]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld1h	{ z5.h }, p3/z, [sp, x16, lsl #1]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld1h	{ z5.h }, p3/z, [x17, x16, lsl #1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z0.b }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z31.b }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z31.d }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z31.h }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rb	{ z31.s }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rd	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rd	{ z31.d }, p7/z, [sp, #504]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rh	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rh	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rh	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rh	{ z31.d }, p7/z, [sp, #126]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rh	{ z31.h }, p7/z, [sp, #126]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rh	{ z31.s }, p7/z, [sp, #126]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z0.b }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z31.b }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z31.d }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z31.h }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rb	{ z31.s }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rd	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rd	{ z31.d }, p7/z, [sp, #504]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rh	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rh	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rh	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rh	{ z31.d }, p7/z, [sp, #126]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rh	{ z31.h }, p7/z, [sp, #126]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rh	{ z31.s }, p7/z, [sp, #126]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1rqb	{ z0.b }, p0/z, [x0, x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqb	{ z0.b }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqb	{ z21.b }, p5/z, [x10, #112]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqb	{ z23.b }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqb	{ z31.b }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqb	{ z0.b }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqb	{ z21.b }, p5/z, [x10, #112]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqb	{ z23.b }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqb	{ z31.b }, p7/z, [sp, #-16]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1rqd	{ z0.d }, p0/z, [x0, x0, lsl #3]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqd	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqd	{ z23.d }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqd	{ z23.d }, p3/z, [x13, #112]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqd	{ z31.d }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqd	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqd	{ z23.d }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqd	{ z23.d }, p3/z, [x13, #112]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqd	{ z31.d }, p7/z, [sp, #-16]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1rqh	{ z0.h }, p0/z, [x0, x0, lsl #1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqh	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqh	{ z23.h }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqh	{ z23.h }, p3/z, [x13, #112]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqh	{ z31.h }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqh	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqh	{ z23.h }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqh	{ z23.h }, p3/z, [x13, #112]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqh	{ z31.h }, p7/z, [sp, #-16]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1rqw	{ z0.s }, p0/z, [x0, x0, lsl #2]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqw	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqw	{ z23.s }, p3/z, [x13, #-128]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqw	{ z23.s }, p3/z, [x13, #112]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rqw	{ z31.s }, p7/z, [sp, #-16]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsb	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsb	{ z0.h }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsb	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsb	{ z31.d }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsb	{ z31.h }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsb	{ z31.s }, p7/z, [sp, #63]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsh	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsh	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsh	{ z31.d }, p7/z, [sp, #126]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsh	{ z31.s }, p7/z, [sp, #126]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsw	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rsw	{ z31.d }, p7/z, [sp, #252]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rw	{ z0.d }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rw	{ z0.s }, p0/z, [x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rw	{ z31.d }, p7/z, [sp, #252]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ld1rw	{ z31.s }, p7/z, [sp, #252]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqw	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqw	{ z23.s }, p3/z, [x13, #-128]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqw	{ z23.s }, p3/z, [x13, #112]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rqw	{ z31.s }, p7/z, [sp, #-16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsb	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsb	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsb	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsb	{ z31.d }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsb	{ z31.h }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsb	{ z31.s }, p7/z, [sp, #63]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsh	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsh	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsh	{ z31.d }, p7/z, [sp, #126]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsh	{ z31.s }, p7/z, [sp, #126]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsw	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rsw	{ z31.d }, p7/z, [sp, #252]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rw	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rw	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rw	{ z31.d }, p7/z, [sp, #252]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ld1rw	{ z31.s }, p7/z, [sp, #252]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ld1sb	{ z0.d }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1sb	{ z0.d }, p0/z, [z0.d]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld1sb	{ z0.h }, p0/z, [sp, x0]
@@ -11553,36 +11553,36 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1w	{ z31.s }, p7/z, [sp, z31.s, sxtw #2]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1w	{ z31.s }, p7/z, [sp, z31.s, uxtw #2]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ld1w	{ z31.s }, p7/z, [z31.s, #124]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z0.b, z1.b }, p0/z, [x0, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2b	{ z0.b, z1.b }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2b	{ z21.b, z22.b }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2b	{ z23.b, z24.b }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2b	{ z5.b, z6.b }, p3/z, [x17, x16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z0.d, z1.d }, p0/z, [x0, x0, lsl #3]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2d	{ z0.d, z1.d }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2d	{ z21.d, z22.d }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2d	{ z23.d, z24.d }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2d	{ z5.d, z6.d }, p3/z, [x17, x16, lsl #3]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z0.h, z1.h }, p0/z, [x0, x0, lsl #1]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2h	{ z0.h, z1.h }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2h	{ z21.h, z22.h }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2h	{ z23.h, z24.h }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2h	{ z5.h, z6.h }, p3/z, [x17, x16, lsl #1]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z0.s, z1.s }, p0/z, [x0, x0, lsl #2]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2w	{ z0.s, z1.s }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2w	{ z21.s, z22.s }, p5/z, [x10, #10, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld2w	{ z23.s, z24.s }, p3/z, [x13, #-16, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.67   0.67   0.67    -      -      -      -     0.50   0.50   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -     0.50   0.50   ld2w	{ z5.s, z6.s }, p3/z, [x17, x16, lsl #2]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3b	{ z0.b - z2.b }, p0/z, [x0, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3b	{ z0.b - z2.b }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3b	{ z21.b - z23.b }, p5/z, [x10, #15, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3b	{ z23.b - z25.b }, p3/z, [x13, #-24, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3b	{ z5.b - z7.b }, p3/z, [x17, x16]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z0.d - z2.d }, p0/z, [x0, x0, lsl #3]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3d	{ z0.d - z2.d }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3d	{ z21.d - z23.d }, p5/z, [x10, #15, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3d	{ z23.d - z25.d }, p3/z, [x13, #-24, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.67   1.67   1.67   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33   1.50   1.50   1.50   1.50   1.50   1.50   ld3d	{ z5.d - z7.d }, p3/z, [x17, x16, lsl #3]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3h	{ z0.h - z2.h }, p0/z, [x0, x0, lsl #1]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3h	{ z0.h - z2.h }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3h	{ z21.h - z23.h }, p5/z, [x10, #15, mul vl]
@@ -11593,26 +11593,26 @@
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3w	{ z21.s - z23.s }, p5/z, [x10, #15, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld3w	{ z23.s - z25.s }, p3/z, [x13, #-24, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   3.00   ld3w	{ z5.s - z7.s }, p3/z, [x17, x16, lsl #2]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z0.b - z3.b }, p0/z, [x0, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4b	{ z0.b - z3.b }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4b	{ z21.b - z24.b }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4b	{ z23.b - z26.b }, p3/z, [x13, #-32, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4b	{ z5.b - z8.b }, p3/z, [x17, x16]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   ld4d	{ z0.d - z3.d }, p0/z, [x0, x0, lsl #3]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4d	{ z0.d - z3.d }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4d	{ z21.d - z24.d }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4d	{ z23.d - z26.d }, p3/z, [x13, #-32, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   2.00   ld4d	{ z5.d - z8.d }, p3/z, [x17, x16, lsl #3]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z0.h - z3.h }, p0/z, [x0, x0, lsl #1]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4h	{ z0.h - z3.h }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4h	{ z21.h - z24.h }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4h	{ z23.h - z26.h }, p3/z, [x13, #-32, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4h	{ z5.h - z8.h }, p3/z, [x17, x16, lsl #1]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z0.s - z3.s }, p0/z, [x0, x0, lsl #2]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4w	{ z0.s - z3.s }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4w	{ z21.s - z24.s }, p5/z, [x10, #20, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -     2.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     ld4w	{ z23.s - z26.s }, p3/z, [x13, #-32, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.67   2.67   2.67   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.33   2.33   2.33   2.50   2.50   2.50   2.50   2.50   2.50   ld4w	{ z5.s - z8.s }, p3/z, [x17, x16, lsl #2]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldff1b	{ z0.d }, p0/z, [x0, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldff1b	{ z0.d }, p0/z, [z0.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldff1b	{ z0.h }, p0/z, [x0, x0]
@@ -11769,28 +11769,28 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldnf1w	{ z31.d }, p7/z, [sp, #-1, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldnf1w	{ z31.s }, p7/z, [sp, #-1, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldnt1b	{ z0.b }, p0/z, [x0, x0]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1b	{ z0.b }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1b	{ z0.b }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1b	{ z0.d }, p0/z, [z1.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1b	{ z0.s }, p0/z, [z1.s]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1b	{ z21.b }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1b	{ z23.b }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1b	{ z21.b }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1b	{ z23.b }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1b	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1b	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1b	{ z31.s }, p7/z, [z31.s, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1b	{ z31.s }, p7/z, [z31.s]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldnt1d	{ z0.d }, p0/z, [x0, x0, lsl #3]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1d	{ z0.d }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1d	{ z0.d }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1d	{ z0.d }, p0/z, [z1.d]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1d	{ z21.d }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1d	{ z23.d }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1d	{ z21.d }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1d	{ z23.d }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1d	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1d	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1h	{ z0.d }, p0/z, [z1.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldnt1h	{ z0.h }, p0/z, [x0, x0, lsl #1]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1h	{ z0.h }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1h	{ z0.h }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1h	{ z0.s }, p0/z, [z1.s]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1h	{ z21.h }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1h	{ z23.h }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1h	{ z21.h }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1h	{ z23.h }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1h	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1h	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1h	{ z31.s }, p7/z, [z31.s, x0]
@@ -11812,10 +11812,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1sw	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z0.d }, p0/z, [z1.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.33   0.33    -      -      -      -      -      -     ldnt1w	{ z0.s }, p0/z, [x0, x0, lsl #2]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1w	{ z0.s }, p0/z, [x0]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1w	{ z0.s }, p0/z, [x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z0.s }, p0/z, [z1.s]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1w	{ z21.s }, p5/z, [x10, #7, mul vl]
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   2.00   1.00    -      -      -      -      -      -     ldnt1w	{ z23.s }, p3/z, [x13, #-8, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1w	{ z21.s }, p5/z, [x10, #7, mul vl]
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   0.33    -      -      -      -      -      -     ldnt1w	{ z23.s }, p3/z, [x13, #-8, mul vl]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z31.d }, p7/z, [z31.d, x0]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z31.d }, p7/z, [z31.d]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.33   1.33   1.33    -      -      -      -      -      -     ldnt1w	{ z31.s }, p7/z, [z31.s, x0]
@@ -12095,10 +12095,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orr	z5.b, z5.b, #0x6
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orr	z5.b, z5.b, #0xf9
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     orrs	p0.b, p0/z, p0.b, p1.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     orv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     pfalse	p15.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     pfirst	p0.b, p15, p0.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     pfirst	p15.b, p15, p15.b
@@ -12392,9 +12392,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddlt	z0.h, z1.b, z2.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddlt	z29.s, z30.h, z31.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddlt	z31.d, z31.s, z31.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddv	d0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddv	d0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddv	d0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddv	d0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddv	d0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddv	d0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddwb	z0.h, z1.h, z2.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddwb	z29.s, z30.s, z31.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     saddwb	z31.d, z31.d, z31.s
@@ -12476,10 +12476,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smaxv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smin	z0.b, z0.b, #-128
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smin	z0.d, z0.d, #-128
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     smin	z0.h, z0.h, #-128
@@ -12496,10 +12496,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     sminv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     smlalb	z0.d, z1.s, z15.s[1]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     smlalb	z0.d, z1.s, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     smlalb	z0.h, z1.b, z31.b
@@ -12621,9 +12621,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqdecp	xzr, p15.d, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqdecp	xzr, p15.h, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqdecp	xzr, p15.s, wzr
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqdecp	z0.d, p0.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqdecp	z0.h, p0.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqdecp	z0.s, p0.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqdecp	z0.d, p0.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqdecp	z0.h, p0.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqdecp	z0.s, p0.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqdecw	x0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqdecw	x0, #14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqdecw	x0, all, mul #16
@@ -12723,9 +12723,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqincp	xzr, p15.d, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqincp	xzr, p15.h, wzr
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     sqincp	xzr, p15.s, wzr
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqincp	z0.d, p0.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqincp	z0.h, p0.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   sqincp	z0.s, p0.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqincp	z0.d, p0.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqincp	z0.h, p0.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   sqincp	z0.s, p0.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqincw	x0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqincw	x0, #14
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     sqincw	x0, all, mul #16
@@ -13304,10 +13304,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddlt	z0.h, z1.b, z2.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddlt	z29.s, z30.h, z31.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddlt	z31.d, z31.s, z31.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddv	d0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddwb	z0.h, z1.h, z2.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddwb	z29.s, z30.s, z31.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uaddwb	z31.d, z31.d, z31.s
@@ -13351,10 +13351,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umaxv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umin	z0.b, z0.b, #0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umin	z31.b, p7/m, z31.b, z31.b
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     umin	z31.b, z31.b, #255
@@ -13365,10 +13365,10 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminp	z0.h, p0/m, z0.h, z1.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminp	z29.s, p7/m, z29.s, z30.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminp	z31.d, p7/m, z31.d, z30.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	b0, p7, z31.b
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	d0, p7, z31.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	h0, p7, z31.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     2.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	s0, p7, z31.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	b0, p7, z31.b
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	d0, p7, z31.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	h0, p7, z31.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -     1.50    -      -     1.50    -      -      -      -      -      -      -      -      -      -      -      -      -     uminv	s0, p7, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     umlalb	z0.d, z1.s, z15.s[1]
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     umlalb	z0.d, z1.s, z31.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     umlalb	z0.h, z1.b, z31.b
@@ -13470,9 +13470,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqdecp	x0, p0.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqdecp	x0, p0.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqdecp	x0, p0.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqdecp	z0.d, p0.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqdecp	z0.h, p0.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqdecp	z0.s, p0.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqdecp	z0.d, p0.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqdecp	z0.h, p0.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqdecp	z0.s, p0.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqdecw	w0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqdecw	w0, all, mul #16
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqdecw	w0, pow2
@@ -13529,9 +13529,9 @@
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqincp	x0, p0.d
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqincp	x0, p0.h
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.50   0.50    -      -      -      -     uqincp	x0, p0.s
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqincp	z0.d, p0.d
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqincp	z0.h, p0.h
-# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     2.00   1.00    -      -     1.00   1.00   uqincp	z0.s, p0.s
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqincp	z0.d, p0.d
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqincp	z0.h, p0.h
+# STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     1.50   0.50    -      -     1.00   1.00   uqincp	z0.s, p0.s
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqincw	w0
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqincw	w0, all, mul #16
 # STREAMING-NEXT:     -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -     uqincw	w0, pow2

@@ -1740,7 +1740,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.28
 # CHECK-NEXT: IPC:               0.28
-# CHECK-NEXT: Block RThroughput: 6.0
+# CHECK-NEXT: Block RThroughput: 5.7
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -1786,7 +1786,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -1832,7 +1832,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2016,7 +2016,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.28
 # CHECK-NEXT: IPC:               0.28
-# CHECK-NEXT: Block RThroughput: 2.7
+# CHECK-NEXT: Block RThroughput: 2.0
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2062,7 +2062,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 3.0
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2108,7 +2108,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2154,7 +2154,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2200,7 +2200,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2246,7 +2246,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.28
 # CHECK-NEXT: IPC:               0.28
-# CHECK-NEXT: Block RThroughput: 3.3
+# CHECK-NEXT: Block RThroughput: 2.3
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2384,7 +2384,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.29
 # CHECK-NEXT: IPC:               0.29
-# CHECK-NEXT: Block RThroughput: 4.3
+# CHECK-NEXT: Block RThroughput: 4.0
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          01234567
@@ -2430,7 +2430,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.23
 # CHECK-NEXT: IPC:               0.23
-# CHECK-NEXT: Block RThroughput: 8.3
+# CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2476,7 +2476,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.22
 # CHECK-NEXT: IPC:               0.22
-# CHECK-NEXT: Block RThroughput: 8.3
+# CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2522,7 +2522,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.23
 # CHECK-NEXT: IPC:               0.23
-# CHECK-NEXT: Block RThroughput: 8.3
+# CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2568,7 +2568,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 8.3
+# CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -2614,7 +2614,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 8.3
+# CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -3028,7 +3028,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 9.7
+# CHECK-NEXT: Block RThroughput: 9.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -3074,7 +3074,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 8.3
+# CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -3120,7 +3120,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.25
 # CHECK-NEXT: IPC:               0.25
-# CHECK-NEXT: Block RThroughput: 9.0
+# CHECK-NEXT: Block RThroughput: 8.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -3166,7 +3166,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.28
 # CHECK-NEXT: IPC:               0.28
-# CHECK-NEXT: Block RThroughput: 6.3
+# CHECK-NEXT: Block RThroughput: 5.3
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          0123456789
@@ -3212,7 +3212,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.36
 # CHECK-NEXT: IPC:               0.36
-# CHECK-NEXT: Block RThroughput: 4.5
+# CHECK-NEXT: Block RThroughput: 3.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789          01
@@ -3258,7 +3258,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.50
 # CHECK-NEXT: IPC:               0.50
-# CHECK-NEXT: Block RThroughput: 4.5
+# CHECK-NEXT: Block RThroughput: 3.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789
