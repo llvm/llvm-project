@@ -588,8 +588,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     return;
   }
 
-  // Recover some path-sensitivity if a scalar value evaluated to
-  // UnknownVal.
+  // Recover some path-sensitivity if a scalar value evaluated to UnknownVal.
   if (InitVal.isUnknown()) {
     QualType Ty = InitEx->getType();
     if (InitEx->isGLValue()) {
