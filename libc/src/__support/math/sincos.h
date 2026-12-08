@@ -69,8 +69,7 @@ LIBC_INLINE void sincos(double x, double *sin_x, double *cos_x) {
         // avoiding subnormal-product ties and spurious FE_UNDERFLOW.
         double x_scaled = fputil::multiply_sub(x, 0x1.0p55, x);
         *sin_x = x_scaled * 0x1.0p-55;
-        // Restore FE_UNDERFLOW for subnormals in round-to-nearest, where
-        // x_scaled * 2^-55 == x is exact (after-rounding tininess).
+        // Restore FE_UNDERFLOW.
         if (LIBC_UNLIKELY(x_e == 0))
           fputil::raise_underflow_except_if_required<double>();
 #endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE

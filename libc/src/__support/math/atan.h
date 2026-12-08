@@ -88,8 +88,7 @@ LIBC_INLINE double atan(double x) {
       // avoiding subnormal-product ties and spurious FE_UNDERFLOW.
       double x_scaled = fputil::multiply_sub(x, 0x1.0p55, x);
       double res = x_scaled * 0x1.0p-55;
-      // Restore FE_UNDERFLOW for subnormals in round-to-nearest, where
-      // x_scaled * 2^-55 == x is exact (after-rounding tininess).
+      // Restore FE_UNDERFLOW.
       if (LIBC_UNLIKELY(x_exp == -FPBits::EXP_BIAS))
         fputil::raise_underflow_except_if_required<double>();
       return res;

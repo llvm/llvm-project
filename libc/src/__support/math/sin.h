@@ -107,8 +107,7 @@ LIBC_INLINE double sin(double x) {
         // keeping |x| < ulp(x * 2^55)/2 even at powers of 2.
         double x_scaled = fputil::multiply_sub(x, 0x1.0p55, x);
         double res = x_scaled * 0x1.0p-55;
-        // In round-to-nearest, x_scaled == x * 2^55 so res == x is exact and
-        // does not trigger hardware FE_UNDERFLOW (after-rounding tininess).
+        // Restore FE_UNDERFLOW.
         if (LIBC_UNLIKELY(x_e == 0))
           fputil::raise_underflow_except_if_required<double>();
         return res;
