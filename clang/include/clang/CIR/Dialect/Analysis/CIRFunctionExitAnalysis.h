@@ -52,6 +52,11 @@ struct FunctionExitResult {
   /// For Unknown, the reachable operations the analysis does not support.
   llvm::SmallVector<Unsupported, 1> unsupported;
 
+  /// Whether control may reach the end of a function that has to return a
+  /// value, which -Wreturn-type reports: a non-void function or a coroutine
+  /// that is neither noreturn nor naked.
+  bool mayReachEndWithoutValue() const;
+
   /// Emits an analysis remark with `kind` at `func`'s location, under the
   /// "function-exit" category, and a missed remark for each unsupported
   /// operation. `subCategory` names the client, if any.

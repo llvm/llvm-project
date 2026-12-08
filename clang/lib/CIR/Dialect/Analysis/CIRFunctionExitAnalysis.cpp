@@ -767,6 +767,19 @@ static llvm::StringRef describeFunctionExitKind(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
+bool FunctionExitResult::mayReachEndWithoutValue() const {
+  if (kind != FunctionExitKind::MayReachEnd &&
+      kind != FunctionExitKind::MustReachEnd)
+    return false;
+  FuncOp f = func;
+  // Reaching the end of a coroutine whose promise has return_void() is a
+  // co_return, which the analysis classifies as a return.
+  if (f.getFunctionType().hasVoidReturn() && !f.getCoroutineKind())
+    return false;
+  return !f->hasAttr(CIRDialect::getNoReturnAttrName()) &&
+         !f->hasAttr(CIRDialect::getNakedAttrName());
+}
+
 void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
   auto opts = mlir::remark::RemarkOpts::name("function-exit")
                   .category("function-exit")

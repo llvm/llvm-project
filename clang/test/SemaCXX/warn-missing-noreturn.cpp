@@ -1,4 +1,5 @@
-// RUN: %clang_cc1 -fsyntax-only -verify %s -Wmissing-noreturn -Wreturn-type
+// RUN: %clang_cc1 -fsyntax-only -verify=expected,cfg %s -Wmissing-noreturn -Wreturn-type
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type -verify=cir %s -Wmissing-noreturn -Wreturn-type -o /dev/null %}
 void f() __attribute__((noreturn));
 
 template<typename T> void g(T) {
@@ -60,7 +61,10 @@ namespace test2 {
     void *f;
 
     A() : f(0) { }
-    A(int) : f(h()) { } // expected-warning {{function 'A' could be declared with attribute 'noreturn'}}
+    // TODO(cir): ClangIR replaces the CFG check that suggests noreturn here,
+    // and does not suggest it yet.
+    // cir-no-diagnostics
+    A(int) : f(h()) { } // cfg-warning {{function 'A' could be declared with attribute 'noreturn'}}
     A(char) : f(j()) { }
     A(bool b) : f(b ? h() : j()) { }
   };

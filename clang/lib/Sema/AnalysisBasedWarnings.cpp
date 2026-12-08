@@ -775,6 +775,16 @@ struct CheckFallThroughDiagnostics {
 
 } // anonymous namespace
 
+/// Whether ClangIR checks \p D for falling off its end instead of the CFG:
+/// functions, lambdas and coroutines (-fclangir-analysis-warnings=return-type).
+static bool isFallThroughCheckedByClangIR(const sema::AnalysisBasedWarnings &AW,
+                                          const Decl *D) {
+  // TODO: Blocks and ObjC methods are not implemented in ClangIR yet, so the
+  // CFG still checks them.
+  return AW.isIssuedByClangIR(ClangIRAnalysisWarning::ReturnType) &&
+         isa<FunctionDecl>(D);
+}
+
 /// CheckFallThroughForBody - Check that we don't fall off the end of a
 /// function that should return a value.  Check that we don't fall off the end
 /// of a noreturn function.  We assume that functions and blocks not marked
@@ -3266,7 +3276,7 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
   emitPossiblyUnreachableDiags(S, AC, std::make_pair(PUDs.begin(), PUDs.end()));
 
   // Warning: check missing 'return'
-  if (P.enableCheckFallThrough) {
+  if (P.enableCheckFallThrough && !isFallThroughCheckedByClangIR(*this, D)) {
     const CheckFallThroughDiagnostics &CD =
         (isa<BlockDecl>(D) ? CheckFallThroughDiagnostics::MakeForBlock()
          : (isa<CXXMethodDecl>(D) &&
