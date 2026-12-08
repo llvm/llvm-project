@@ -6663,7 +6663,7 @@ bool Process::GetProcessInfo(ProcessInstanceInfo &info) {
   if (!platform_sp)
     return false;
 
-  return platform_sp->GetProcessInfo(GetID(), info);
+  return platform_sp->GetDebuggedProcessInfo(*this, info);
 }
 
 bool Process::FindModuleUUID(ModuleSpec &spec) {

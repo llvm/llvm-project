@@ -44,7 +44,7 @@ class GlobItem:
         return self.pattern
 
     def __eq__(self, other):
-        if not isinstance(other, Command):
+        if not isinstance(other, GlobItem):
             return False
 
         return self.pattern == other.pattern
@@ -77,7 +77,7 @@ class Pipeline:
         return (self.commands, self.negate, self.pipe_err) == (
             other.commands,
             other.negate,
-            self.pipe_err,
+            other.pipe_err,
         )
 
     def toShell(self, file, pipefail=False):

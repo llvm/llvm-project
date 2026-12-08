@@ -70,6 +70,9 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getConvergentAttrName() { return "convergent"; }
     static llvm::StringRef getNoRecurseAttrName() { return "norecurse"; }
     static llvm::StringRef getMustProgressAttrName() { return "mustprogress"; }
+    static llvm::StringRef getLikelyModuleLocalAttrName() {
+      return "likely_module_local";
+    }
     static llvm::StringRef getSYCLModuleIdAttrName() { return "sycl-module-id"; }
     static llvm::StringRef getDontCallErrorAttrName() { return "dontcall-error"; }
     static llvm::StringRef getDontCallWarnAttrName() { return "dontcall-warn"; }

@@ -279,6 +279,25 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
   }
 }
 
+MipsAsmBackend::MipsAsmBackend(const Target &T, const MCRegisterInfo &MRI,
+                               const Triple &TT, StringRef CPU, bool N32)
+    : MCAsmBackend(TT.isLittleEndian() ? llvm::endianness::little
+                                       : llvm::endianness::big),
+      TheTriple(TT), IsN32(N32) {
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/Mips.def"
+#undef ELF_RELOC
+      {{"BFD_RELOC_NONE"}, ELF::R_MIPS_NONE},
+      {{"BFD_RELOC_16"}, ELF::R_MIPS_16},
+      {{"BFD_RELOC_32"}, ELF::R_MIPS_32},
+      {{"BFD_RELOC_64"}, ELF::R_MIPS_64},
+  };
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+  if (TT.isOSBinFormatELF())
+    TargetRelocKinds = RelocKinds;
+}
+
 // Encode the in-place addend of a literal relocation and return its bit width,
 // or 0 if the type is unsupported.
 static unsigned adjustLiteralReloc(unsigned Type, const MCValue &Target,
@@ -457,24 +476,6 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
                        : (FullSize - 1 - i);
     Data[Idx] = (uint8_t)((CurVal >> (i * 8)) & 0xff);
   }
-}
-
-std::optional<MCFixupKind> MipsAsmBackend::getFixupKind(StringRef Name) const {
-  if (!TheTriple.isOSBinFormatELF())
-    return std::nullopt;
-
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/Mips.def"
-#undef ELF_RELOC
-                      .Case("BFD_RELOC_NONE", ELF::R_MIPS_NONE)
-                      .Case("BFD_RELOC_16", ELF::R_MIPS_16)
-                      .Case("BFD_RELOC_32", ELF::R_MIPS_32)
-                      .Case("BFD_RELOC_64", ELF::R_MIPS_64)
-                      .Default(-1u);
-  if (Type == -1u)
-    return std::nullopt;
-  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
 }
 
 MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
