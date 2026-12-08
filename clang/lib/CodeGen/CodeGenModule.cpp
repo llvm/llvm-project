@@ -3521,10 +3521,12 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       // So instead, require the first declaration to be in the main file.
       DeclToCheck = DeclToCheck->getFirstDecl();
       bool InMainFile = SM.isInMainFile(DeclToCheck->getLocation());
+
       // A template defined in a header but instantiated with a main-file class,
       // e.g. std::sort with a main-file comparator or lambda.
       if (!InMainFile && FD->isTemplateInstantiation())
         InMainFile = MainFileTemplateArgFinder(SM).find(FD);
+
       if (InMainFile)
         B.addAttribute(llvm::Attribute::LikelyModuleLocal);
     }
