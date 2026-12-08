@@ -67,8 +67,10 @@ class VectorLegalizer {
   void AddLegalizedOperand(SDValue From, SDValue To) {
     LegalizedNodes.insert(std::make_pair(From, To));
     // If someone requests legalization of the new node, return itself.
-    if (From != To)
+    if (From != To) {
       LegalizedNodes.insert(std::make_pair(To, To));
+      DAG.transferDbgValues(From, To);
+    }
   }
 
   /// Legalizes the given node.
