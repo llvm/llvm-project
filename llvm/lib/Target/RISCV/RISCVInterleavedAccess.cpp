@@ -32,6 +32,10 @@ bool RISCVTargetLowering::isLegalInterleavedAccessType(
   if (!isTypeLegal(VT))
     return false;
 
+  // Strided access case
+  if (Factor == 1)
+    return isLegalStridedLoadStore(VT, Alignment);
+
   if (!isLegalElementTypeForRVV(VT.getScalarType()) ||
       !allowsMemoryAccessForAlignment(VTy->getContext(), DL, VT, AddrSpace,
                                       Alignment))
