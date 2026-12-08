@@ -33,26 +33,21 @@ RISCVAsmBackend::RISCVAsmBackend(const MCSubtargetInfo &STI, uint8_t OSABI,
       CLOpts(RISCV_MC::getCLOpts(Options)), STI(STI), OSABI(OSABI),
       Is64Bit(Is64Bit) {
   RISCVFeatures::validate(STI.getTargetTriple(), STI.getFeatureBits());
-}
-
-std::optional<MCFixupKind> RISCVAsmBackend::getFixupKind(StringRef Name) const {
-  if (STI.getTargetTriple().isOSBinFormatELF()) {
-    unsigned Type;
-    Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(NAME, ID) .Case(#NAME, ID)
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV.def"
 #undef ELF_RELOC
-#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) .Case(#NAME, ID)
+#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) {{#NAME}, ID},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV_nonstandard.def"
 #undef ELF_RISCV_NONSTANDARD_RELOC
-               .Case("BFD_RELOC_NONE", ELF::R_RISCV_NONE)
-               .Case("BFD_RELOC_32", ELF::R_RISCV_32)
-               .Case("BFD_RELOC_64", ELF::R_RISCV_64)
-               .Default(-1u);
-    if (Type != -1u)
-      return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  }
-  return std::nullopt;
+      {{"BFD_RELOC_NONE"}, ELF::R_RISCV_NONE},
+      {{"BFD_RELOC_32"}, ELF::R_RISCV_32},
+      {{"BFD_RELOC_64"}, ELF::R_RISCV_64},
+  };
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+
+  if (STI.getTargetTriple().isOSBinFormatELF())
+    TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo RISCVAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -777,37 +772,7 @@ const MCFixup *getPCRelHiFixup(const MCSpecifierExpr &Expr,
   return nullptr;
 }
 
-// For a PC-relative fixup whose expression is `Sym - . + C`, where `.` is the
-// address of the instruction itself, return `Sym + C`. The target operand of a
-// branch or jump is the offset from the instruction, so this is a reference to
-// `Sym + C`, which a relocation can express even when the distance to `Sym` is
-// only known at link time.
-static std::optional<MCValue>
-getPCRelTargetOfDotDifference(const MCAssembler &Asm, const MCFragment &F,
-                              const MCFixup &Fixup) {
-  MCValue Raw;
-  if (!Fixup.isPCRel() ||
-      !Fixup.getValue()->evaluateAsRelocatable(Raw, nullptr) ||
-      !Raw.getAddSym() || !Raw.getSubSym() || Raw.getSpecifier())
-    return std::nullopt;
-
-  const MCSymbol &Sub = *Raw.getSubSym();
-  if (!Sub.isInSection() || &Sub.getSection() != F.getParent())
-    return std::nullopt;
-
-  // Fixups in the variable part belong to the (relaxable) instruction that
-  // starts it; when that instruction is relaxed into a sequence, its fixups may
-  // be past the start. Otherwise the fixup is at the start of its instruction.
-  uint64_t InsnStart = Fixup.getOffset() >= F.getFixedSize()
-                           ? F.getFixedSize()
-                           : Fixup.getOffset();
-  if (Asm.getSymbolOffset(Sub) != Asm.getFragmentOffset(F) + InsnStart)
-    return std::nullopt;
-
-  return MCValue::get(Raw.getAddSym(), nullptr, Raw.getConstant());
-}
-
-std::optional<bool> RISCVAsmBackend::evaluateFixup(const MCFragment &F,
+std::optional<bool> RISCVAsmBackend::evaluateFixup(const MCFragment &,
                                                    MCFixup &Fixup,
                                                    MCValue &Target,
                                                    uint64_t &Value) {
@@ -816,8 +781,6 @@ std::optional<bool> RISCVAsmBackend::evaluateFixup(const MCFragment &F,
   MCValue AUIPCTarget;
   switch (Fixup.getKind()) {
   default:
-    if (auto PCRelTarget = getPCRelTargetOfDotDifference(*Asm, F, Fixup))
-      Target = *PCRelTarget;
     // Use default handling for `Value` and `IsResolved`.
     return {};
   case RISCV::fixup_qc_access_16:
@@ -957,13 +920,7 @@ bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
       TB = ELF::R_RISCV_SUB_ULEB128;
       break;
     default:
-      // There are no ADD/SUB relocations for instruction fields, so a symbol
-      // difference that is only known at link time (e.g. because of linker
-      // relaxation) cannot be encoded here.
-      getContext().reportError(Fixup.getLoc(),
-                               "unsupported symbol difference in instruction");
-      FixedValue = 0;
-      return false;
+      llvm_unreachable("unsupported fixup size");
     }
     MCValue A = MCValue::get(Target.getAddSym(), nullptr, Target.getConstant());
     MCValue B = MCValue::get(Target.getSubSym());

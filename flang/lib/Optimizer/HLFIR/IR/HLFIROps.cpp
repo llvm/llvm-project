@@ -2158,6 +2158,11 @@ mlir::OpFoldResult hlfir::ShapeOfOp::fold(FoldAdaptor adaptor) {
         mlir::cast<hlfir::ElementalOp>(getExpr().getDefiningOp());
     return elementalOp.getShape();
   }
+  if (auto evalInMem = getExpr().getDefiningOp<hlfir::EvaluateInMemoryOp>())
+    // hlfir.shape_of is only valid for arrays, and the shape operand of an
+    // hlfir.eval_in_mem is absent only for scalars, so it is always present
+    // here.
+    return evalInMem.getShape();
   return {};
 }
 

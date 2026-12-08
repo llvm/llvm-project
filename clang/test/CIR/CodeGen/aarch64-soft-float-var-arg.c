@@ -16,10 +16,9 @@ double va_double(__builtin_va_list args) {
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[GR_OFFS_P]], align 8
 // LLVM:   %[[GR_TOP_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 1
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %[[GR_TOP_P]], align 8
-// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr i8, ptr %[[GR_TOP]], i64 %{{.*}}
-// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i32 %[[GR_OFFS]]
+// LLVM: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i{{32|64}} %{{.*}}
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %{{.*}}, align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 8
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[REG_ADDR]], %{{.*}} ], [ %[[STACK]], %{{.*}} ]
 // LLVM:   %{{.*}} = load double, ptr %[[ADDR]], align 8
@@ -40,10 +39,9 @@ struct TwoDoubles va_two_doubles(__builtin_va_list args) {
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[GR_OFFS]], 16
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[GR_OFFS_P]], align 8
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %{{.*}}, align 8
-// LLVMCIR: %[[REG_ADDR:.*]] = getelementptr i8, ptr %[[GR_TOP]], i64 %{{.*}}
-// OGCG:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i32 %[[GR_OFFS]]
+// LLVM: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i{{32|64}} %{{.*}}
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %{{.*}}, align 8
-// LLVM:   getelementptr {{.*}}i8, ptr %[[STACK]], i64 16
+// LLVM:   getelementptr inbounds i8, ptr %[[STACK]], i64 16
 // LLVMCIR: %[[ADDR:.*]] = phi ptr [ %[[STACK]], %{{.*}} ], [ %[[REG_ADDR]], %{{.*}} ]
 // OGCG:  %[[ADDR:.*]] = phi ptr [ %[[REG_ADDR]], %{{.*}} ], [ %[[STACK]], %{{.*}} ]
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %[[ADDR]], i64 16, i1 false)

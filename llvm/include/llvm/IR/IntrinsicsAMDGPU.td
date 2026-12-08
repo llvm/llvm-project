@@ -105,42 +105,6 @@ def int_r600_recipsqrt_ieee :  DefaultAttrsIntrinsic<
 def int_r600_recipsqrt_clamped : DefaultAttrsIntrinsic<
   [llvm_anyfloat_ty], [LLVMMatchType<0>], [IntrNoMem, IntrSpeculatable]
 >;
-
-def int_r600_cube : DefaultAttrsIntrinsic<
-  [llvm_v4f32_ty], [llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_store_stream_output : DefaultAttrsIntrinsic<
-  [], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i32_ty], []
->;
-
-class TextureIntrinsicFloatInput : DefaultAttrsIntrinsic<[llvm_v4f32_ty], [
-  llvm_v4f32_ty, // Coord
-  llvm_i32_ty,   // offset_x
-  llvm_i32_ty,   // offset_y,
-  llvm_i32_ty,   // offset_z,
-  llvm_i32_ty,   // resource_id
-  llvm_i32_ty,   // samplerid
-  llvm_i32_ty,   // coord_type_x
-  llvm_i32_ty,   // coord_type_y
-  llvm_i32_ty,   // coord_type_z
-  llvm_i32_ty],  // coord_type_w
-  [IntrNoMem]
->;
-
-def int_r600_store_swizzle :
-  Intrinsic<[], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty], [IntrWillReturn, IntrNoCallback, IntrNoFree]
->;
-
-def int_r600_tex : TextureIntrinsicFloatInput;
-def int_r600_texc : TextureIntrinsicFloatInput;
-
-def int_r600_dot4 : DefaultAttrsIntrinsic<[llvm_float_ty],
-  [llvm_v4f32_ty, llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_kill : DefaultAttrsIntrinsic<[], [llvm_float_ty], []>;
-
 } // End TargetPrefix = "r600"
 
 let TargetPrefix = "amdgcn" in {
@@ -3067,9 +3031,15 @@ def int_amdgcn_ds_read_tr6_b96     : AMDGPULoadIntrinsic<local_ptr_ty>;
 def int_amdgcn_ds_read_tr8_b64     : AMDGPULoadIntrinsic<local_ptr_ty>;
 def int_amdgcn_ds_read_tr16_b64    : AMDGPULoadIntrinsic<local_ptr_ty>;
 
-// i32 @llvm.amdgcn.wave.id()
+// gfx12+ dispatch info builtins/intrinsics.
+let TargetFeatures = "architected-sgprs" in {
+// i32 @llvm.amdgcn.wave.id(). Returns the ID of the wave within the workgroup
+// such that, lane_id + waveSize * wave.id is equal to
+// workitem.id.x + workgroup.size.x * (workitem.id.y + workgroup.size.y * workitem.id.z).
 def int_amdgcn_wave_id :
-  DefaultAttrsIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>, IntrNoMem, IntrSpeculatable]>;
+  ClangBuiltin<"__builtin_amdgcn_wave_id">,
+  PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
+} // end TargetFeatures = "architected-sgprs"
 
 def int_amdgcn_s_prefetch_data :
   DefaultAttrsIntrinsic<[],

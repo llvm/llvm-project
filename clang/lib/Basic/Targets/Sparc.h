@@ -31,6 +31,7 @@ protected:
   bool IsLeon = false;
   bool HasLeonCASA = false;
   bool SoftMulDiv = false;
+  std::string CPU;
 
 public:
   SparcTargetInfo(const llvm::Triple &Triple, const TargetOptions &)
@@ -93,7 +94,12 @@ public:
 
   void fillValidCPUList(SmallVectorImpl<StringRef> &Values) const override;
 
-  bool setCPU(StringRef Name) override { return isValidCPUName(Name); }
+  bool setCPU(StringRef Name) override {
+    if (!isValidCPUName(Name))
+      return false;
+    CPU = Name.str();
+    return true;
+  }
 
   std::pair<unsigned, unsigned> hardwareInterferenceSizes() const override {
     return std::make_pair(32, 32);

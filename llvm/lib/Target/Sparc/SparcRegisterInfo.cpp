@@ -177,7 +177,27 @@ SparcRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
 
   Offset += MI.getOperand(FIOperandNum + 1).getImm();
 
-  if (!Subtarget.isV9() || !Subtarget.hasHardQuad()) {
+  // Without hardware quad support, a quad access is split into two double
+  // accesses, with the second one eight bytes further up.
+  bool SplitQuad =
+      (!Subtarget.isV9() || !Subtarget.hasHardQuad()) &&
+      (MI.getOpcode() == SP::STQFri || MI.getOpcode() == SP::LDQFri);
+  int LastOffset = Offset + (SplitQuad ? 8 : 0);
+
+  // An offset out of immediate range from %fp may still be in range from
+  // %sp. With a reserved call frame and no inline asm that moves %sp, %sp
+  // does not move during the function, so it can be used instead.
+  if (FrameReg == SP::I6 && !(isInt<13>(Offset) && isInt<13>(LastOffset)) &&
+      TFI->hasReservedCallFrame(MF) &&
+      !MF.getFrameInfo().hasOpaqueSPAdjustment()) {
+    int64_t StackSize = MF.getFrameInfo().getStackSize();
+    if (isInt<13>(Offset + StackSize) && isInt<13>(LastOffset + StackSize)) {
+      FrameReg = SP::O6;
+      Offset += StackSize;
+    }
+  }
+
+  if (SplitQuad) {
     if (MI.getOpcode() == SP::STQFri) {
       const TargetInstrInfo &TII = *Subtarget.getInstrInfo();
       Register SrcReg = MI.getOperand(2).getReg();
