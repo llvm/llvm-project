@@ -459,15 +459,10 @@ void SCEVUnknown::deleted() {
   setValPtr(nullptr);
 }
 
-void SCEVUnknown::allUsesReplacedWith(Value *New) {
-  // Clear this SCEVUnknown from various maps.
+void SCEVUnknown::allUsesReplacedWith(Value *) {
+  // RAUW does not delete the original value, so keep referring to it and only
+  // drop cached results that depend on this SCEVUnknown.
   SE->forgetMemoizedResults({this});
-
-  // Remove this SCEVUnknown from the uniquing map.
-  SE->UniqueSCEVs.erase(this);
-
-  // Replace the value pointer in case someone is still using this SCEVUnknown.
-  setValPtr(New);
 }
 
 //===----------------------------------------------------------------------===//
