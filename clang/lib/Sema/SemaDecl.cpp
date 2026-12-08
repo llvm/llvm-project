@@ -19149,6 +19149,10 @@ CreateNewDecl:
                                cast_or_null<RecordDecl>(PrevDecl));
   }
 
+  // Impossible to declare struct/union/class in enum.
+  if (TUK == TagUseKind::Declaration && DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
+
   // Only C23 and later allow defining new types in 'offsetof()'.
   if (OOK != OffsetOfKind::Outside && TUK == TagUseKind::Definition &&
       !getLangOpts().CPlusPlus && !getLangOpts().C23)
@@ -19171,11 +19175,6 @@ CreateNewDecl:
         << Context.getCanonicalTagType(New);
     Invalid = true;
   }
-
-  // Impossible to declare struct/union/class in enum.
-  if (!Invalid && TUK == TagUseKind::Declaration &&
-      DC->getDeclKind() == Decl::Enum)
-    Invalid = true;
 
   // Maybe add qualifier info.
   if (SS.isNotEmpty()) {
