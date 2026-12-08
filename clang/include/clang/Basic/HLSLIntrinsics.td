@@ -1041,6 +1041,29 @@ If \a the return value is greater than or equal to 0 and less than 1.
   let VaryingLongVector = 1;
 }
 
+// Returns the mantissa of x and writes the exponent to exp.
+def hlsl_frexp : HLSLBuiltin<"frexp"> {
+  let Doc = [{
+\fn T frexp(T X, out T Exp)
+\brief Returns the absolute value of the mantissa and the exponent of the
+specified floating-point value.
+\param X The specified floating-point value.
+\param Exp The returned exponent of \a X.
+
+The returned mantissa is always positive, with a value in [0.5, 1), such that
+abs(X) = mantissa * 2^Exp. If X is 0, both the mantissa and the exponent are 0.
+}];
+  let DetailFunc = "frexp_impl";
+  let ParamNames = ["X", "Exp"];
+  let Args = [Varying, OutParam<NonDeduced<Varying>>];
+  let ReturnType = Varying;
+  let VaryingTypes = [FloatTy];
+  let VaryingScalar = 1;
+  let VaryingVecSizes = [2, 3, 4];
+  let VaryingLongVector = 1;
+  let VaryingMatDims = AllMatDims;
+}
+
 // Computes the sum of the absolute values of the partial derivatives.
 def hlsl_fwidth : HLSLOneArgDetail<"fwidth", "fwidth_impl"> {
   let Doc = [{
