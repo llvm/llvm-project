@@ -35,7 +35,7 @@ void test()
 
 int main(int, char**)
 {
-  types::for_each(types::integral_types, []<typename T> { test<T>(); });
+  types::for_each(types::integral_types(), []<typename T> { test<T>(); });
 
   return 0;
 }
