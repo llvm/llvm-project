@@ -4684,9 +4684,10 @@ public:
                                                  unsigned Depth = 0) const;
 
   /// GlobalISel version of SimplifyDemandedBitsForTargetNode, called by
-  /// CombinerHelper::simplifyDemandedBits for instructions it does not handle
-  /// itself, such as target intrinsics. Only \p DemandedBits of the result of
-  /// \p MI are used. For vectors, this mask applies to each element.
+  /// CombinerHelper::simplifyDemandedBits for target-specific opcodes and
+  /// intrinsics without side effects, as SelectionDAG does; generic opcodes
+  /// are handled by the generic analysis instead. Only \p DemandedBits of the
+  /// result of \p MI are used. For vectors, this mask applies to each element.
   /// Translate that into the bits demanded from each operand and pass them
   /// to \p Helper.simplifyDemandedBits with \p DoRewrite and Depth + 1.
   /// Return true if an operand was simplified, or would be if \p DoRewrite

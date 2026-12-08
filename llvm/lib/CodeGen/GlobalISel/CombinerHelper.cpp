@@ -9261,6 +9261,13 @@ bool CombinerHelper::simplifyDemandedBitsImpl(MachineInstr &MI, unsigned OpNo,
     return Changed;
   }
   default: {
+    // Like SelectionDAG, only ask the target about its own opcodes and
+    // intrinsics without side effects. Generic opcodes belong in the cases
+    // above.
+    auto *Intrin = dyn_cast<GIntrinsic>(DefMI);
+    if (!isTargetSpecificOpcode(Opcode) &&
+        (!Intrin || Intrin->hasSideEffects()))
+      return GiveUp();
     // Let the target describe the operands its own instructions demand.
     if (!getTargetLowering().simplifyDemandedBitsForTargetInstr(
             *this, *DefMI, Demanded, Known, Depth, DoRewrite))
