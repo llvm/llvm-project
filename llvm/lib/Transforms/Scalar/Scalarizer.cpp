@@ -18,7 +18,6 @@
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
-#include "llvm/Analysis/MetadataUtils.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Argument.h"
@@ -41,6 +40,7 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <cstdint>
 #include <iterator>
@@ -387,7 +387,6 @@ Value *Scatterer::operator[](unsigned Frag) {
   if (CV[Frag])
     return CV[Frag];
   IRBuilder<> Builder(BBI);
-  Builder.disableGEPCanonicalization();
   if (IsPointer) {
     if (Frag == 0)
       CV[Frag] = V;
@@ -856,7 +855,6 @@ bool ScalarizerVisitor::visitGetElementPtrInst(GetElementPtrInst &GEPI) {
     return false;
 
   IRBuilder<> Builder(&GEPI);
-  Builder.disableGEPCanonicalization();
   unsigned NumIndices = GEPI.getNumIndices();
 
   // The base pointer and indices might be scalar even if it's a vector GEP.
@@ -890,10 +888,8 @@ bool ScalarizerVisitor::visitGetElementPtrInst(GetElementPtrInst &GEPI) {
     }
     Res[I] = Builder.CreateGEP(GEPI.getSourceElementType(), SplitOps[0],
                                ArrayRef(SplitOps).drop_front(),
-                               GEPI.getName() + ".i" + Twine(I));
-    if (GEPI.isInBounds())
-      if (GetElementPtrInst *NewGEPI = dyn_cast<GetElementPtrInst>(Res[I]))
-        NewGEPI->setIsInBounds();
+                               GEPI.getName() + ".i" + Twine(I),
+                               GEPI.getNoWrapFlags());
   }
   gather(&GEPI, Res, *VS);
   return true;

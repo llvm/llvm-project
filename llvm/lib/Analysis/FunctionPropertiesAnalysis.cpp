@@ -363,6 +363,14 @@ FunctionPropertiesPrinterPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PreservedAnalyses::all();
 }
 
+void FunctionPropertiesStatisticsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<FunctionPropertiesStatisticsPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (IsPreOptimization)
+    OS << "<pre-opt>";
+}
+
 PreservedAnalyses
 FunctionPropertiesStatisticsPass::run(Function &F,
                                       FunctionAnalysisManager &FAM) {
@@ -406,8 +414,8 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
   // The users of the value returned by call instruction can change
   // leading to the change in embeddings being computed, when used.
   // We conservatively add the BBs with such uses to LikelyToChangeBBs.
-  for (const auto *User : CB.users())
-    CallUsers.insert(dyn_cast<Instruction>(User)->getParent());
+  for (const Instruction *User : CB.users())
+    CallUsers.insert(User->getParent());
   // CallSiteBB can be removed from CallUsers if present, it's taken care
   // separately.
   CallUsers.erase(&CallSiteBB);
