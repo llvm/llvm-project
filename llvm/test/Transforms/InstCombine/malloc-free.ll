@@ -363,3 +363,15 @@ define i1 @alias_alloc_cmp(i32 %size) {
   %cmp = icmp eq ptr %p, null
   ret i1 %cmp
 }
+
+; Using the CallBase overload of TLI.getLibFunc also skips nobuiltin calls, so
+; a nobuiltin call to @aligned_alloc is not treated as the aligned_alloc
+; libfunc.
+define i1 @aligned_alloc_nobuiltin(i32 %size, i32 %alignment) {
+; CHECK-LABEL: @aligned_alloc_nobuiltin(
+; CHECK-NEXT:    ret i1 true
+;
+  %p = tail call ptr @aligned_alloc(i32 %alignment, i32 %size) nobuiltin
+  %cmp = icmp ne ptr %p, null
+  ret i1 %cmp
+}
