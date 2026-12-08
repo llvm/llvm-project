@@ -433,7 +433,8 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
   // If this is a macro expansion in the "#if !defined(x)" line for the file,
   // then the macro could expand to different things in other contexts, we need
   // to disable the optimization in this case.
-  if (CurPPLexer) CurPPLexer->MIOpt.ExpandedMacro();
+  if (CurLexer)
+    CurLexer->MIOpt.ExpandedMacro();
 
   // If this is a builtin macro, like __LINE__ or _Pragma, handle it specially.
   if (MI->isBuiltinMacro()) {
@@ -1311,6 +1312,10 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
   if (!MaybeFileEntry)
     return EmbedResult::NotFound;
 
+  // The size of a __has_embed'd file affects the value, so record it.
+
+  EmbeddedFiles.insert(*MaybeFileEntry);
+
   if (Params->getEffectiveOffsetAndSize(MaybeFileEntry->getSize()).second == 0)
     return EmbedResult::Empty;
   return EmbedResult::Found;
@@ -1597,6 +1602,16 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
   Tok.clearFlag(Token::NeedsCleaning);
   bool IsAtStartOfLine = Tok.isAtStartOfLine();
   bool HasLeadingSpace = Tok.hasLeadingSpace();
+
+  auto EvaluateTargetCheck = [&](auto CheckTarget) {
+    EvaluateFeatureLikeBuiltinMacro(
+        OS, Tok, II, *this, /*ExpandArgs=*/false,
+        [this, CheckTarget](Token &ArgTok, bool &) -> int {
+          IdentifierInfo *Arg = ExpectFeatureIdentifierInfo(
+              ArgTok, *this, diag::err_feature_check_malformed);
+          return Arg && CheckTarget(getTargetInfo(), Arg);
+        });
+  };
 
   if (II == Ident__LINE__) {
     // C99 6.10.8: "__LINE__: The presumed line number (within the current
@@ -2007,55 +2022,19 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
         Tok = Next;
     }
     return;
-  } else if (II == Ident__is_target_arch) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetArch(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_vendor) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVendor(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_os) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetOS(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_environment) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetEnvironment(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_variant_os) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVariantOS(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_variant_environment) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVariantEnvironment(getTargetInfo(), II);
-        });
-  } else {
+  } else if (II == Ident__is_target_arch)
+    EvaluateTargetCheck(isTargetArch);
+  else if (II == Ident__is_target_vendor)
+    EvaluateTargetCheck(isTargetVendor);
+  else if (II == Ident__is_target_os)
+    EvaluateTargetCheck(isTargetOS);
+  else if (II == Ident__is_target_environment)
+    EvaluateTargetCheck(isTargetEnvironment);
+  else if (II == Ident__is_target_variant_os)
+    EvaluateTargetCheck(isTargetVariantOS);
+  else if (II == Ident__is_target_variant_environment)
+    EvaluateTargetCheck(isTargetVariantEnvironment);
+  else {
     llvm_unreachable("Unknown identifier!");
   }
   CreateString(OS.str(), Tok, MacroNameLoc, Tok.getLocation());

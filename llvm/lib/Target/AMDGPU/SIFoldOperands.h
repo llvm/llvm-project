@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIFOLDOPERANDS_H
 #define LLVM_LIB_TARGET_AMDGPU_SIFOLDOPERANDS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {

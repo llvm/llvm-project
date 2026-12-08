@@ -14,6 +14,7 @@
 #define LLVM_LIB_TARGET_LOONGARCH_LOONGARCHASMPRINTER_H
 
 #include "LoongArchSubtarget.h"
+#include "MCTargetDesc/LoongArchMCOptions.h"
 #include "MCTargetDesc/LoongArchTargetStreamer.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/StackMaps.h"
@@ -27,12 +28,15 @@ public:
   static char ID;
 
 private:
+  const LoongArchMCOptions &MCCLOpts;
+
   LoongArchTargetStreamer &getTargetStreamer() const;
 
 public:
   explicit LoongArchAsmPrinter(TargetMachine &TM,
                                std::unique_ptr<MCStreamer> Streamer)
-      : AsmPrinter(TM, std::move(Streamer), ID) {}
+      : AsmPrinter(TM, std::move(Streamer), ID),
+        MCCLOpts(LoongArch_MC::getCLOpts(TM.Options.MCOptions)) {}
 
   StringRef getPassName() const override {
     return "LoongArch Assembly Printer";

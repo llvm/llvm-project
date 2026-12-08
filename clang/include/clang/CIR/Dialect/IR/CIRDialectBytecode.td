@@ -63,6 +63,8 @@ class EnumParam<string name> :
 def CtorKindParam : EnumParam<"CtorKind">;
 def AssignKindParam : EnumParam<"AssignKind">;
 def VectorAbiKindParam : EnumParam<"VectorAbiKind">;
+def RecordMemberKindParam :
+  WithBuilder<"$_args", EnumParam<"RecordMemberKind">>;
 
 def CheckedInt :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
@@ -155,6 +157,11 @@ def BoolAttr : DialectAttribute<(attr
 def ConstPtrAttr : DialectAttribute<(attr
   Ty<"cir::PointerType">:$type,
   Attr<"mlir::IntegerAttr">:$value
+)>;
+
+def VTableOffsetAttr : DialectAttribute<(attr
+  Ty<"cir::VTableEntryType">:$type,
+  SignedVarInt:$value
 )>;
 
 //===----------------------------------------------------------------------===//
@@ -305,6 +312,7 @@ def MFloat8Type : DialectType<(type)>;
 def BoolType : DialectType<(type)>;
 def VoidType : DialectType<(type)>;
 def VPtrType : DialectType<(type)>;
+def VTableEntryType : DialectType<(type)>;
 
 def PointerType : CheckedDialectType<(type
   Type:$pointee,
@@ -396,6 +404,14 @@ def String :
 
 def TBAAOmnipotentCharAttr : DialectAttribute<(attr)>;
 
+def TBAAVTablePointerAttr : DialectAttribute<(attr)>;
+
+def TBAAStructFieldAttr : DialectAttribute<(attr
+  VarInt:$offset,
+  VarInt:$size,
+  Attr<"cir::TBAATagAttr">:$tag
+)>;
+
 def TBAAScalarAttr : DialectAttribute<(attr
   String:$id,
   OptionalAttribute<"cir::TBAAScalarAttr">:$parent
@@ -424,6 +440,40 @@ def TBAATagAttr : DialectAttribute<(attr
 )> {
   let cBuilder = "$_resultType::getChecked(" #
                  "[&]() { return reader.emitError(); }, context, $_args)";
+}
+
+// Publishes a named record before its members are read; see startRecordRead.
+class RecordStart<string type, string keyArgs> :
+  WithParser<"succeeded(startRecordRead($_reader, context, name, $_var" #
+             keyArgs # "))",
+  WithBuilder<"$_args",
+  WithPrinter<"",
+  WithType<type>>>>;
+
+def StructType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  Bool:$is_class,
+  RecordStart<"cir::StructType", ", is_class">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildStruct(reader, context, partial, name, is_class, " #
+                 "incomplete, packed, members, member_kinds)";
+}
+
+def UnionType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  RecordStart<"cir::UnionType", "">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  OptionalType:$padding,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildUnion(reader, context, partial, name, incomplete, " #
+                 "packed, members, padding, member_kinds)";
 }
 
 def CIRDialectAttributes : DialectAttributes<"CIR"> {
@@ -462,6 +512,9 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     TBAAMemberAttr,
     TBAAStructAttr,
     TBAATagAttr,
+    TBAAVTablePointerAttr,
+    TBAAStructFieldAttr,
+    VTableOffsetAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
@@ -498,8 +551,10 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     CatchTokenType,
     MFloat8Type,
     SveCountType,
-    // APPEND ONLY, as for the attributes. Types not listed here, including
-    // the mutable struct and union types, keep the assembly-format fallback.
+    StructType,
+    UnionType,
+    VTableEntryType,
+    // APPEND ONLY, as for the attributes.
   ];
 }
 

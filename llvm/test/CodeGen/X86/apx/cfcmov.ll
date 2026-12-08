@@ -192,8 +192,8 @@ define void @loadstorediffptr(ptr %p, i32 %0) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl (%rdi), %eax
 ; CHECK-NEXT:    cmpl %eax, %esi
-; CHECK-NEXT:    cmovbel %eax, %esi
-; CHECK-NEXT:    movl %esi, 4(%rdi)
+; CHECK-NEXT:    cmoval %esi, %eax
+; CHECK-NEXT:    movl %eax, 4(%rdi)
 ; CHECK-NEXT:    retq
   %2 = getelementptr [2 x i32], ptr %p, i32 0, i32 0
   %3 = load i32, ptr %2, align 4

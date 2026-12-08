@@ -77,6 +77,7 @@
 #include "mlir/Parser/Parser.h"
 #include "mlir/Support/StateStack.h"
 #include "mlir/Transforms/RegionUtils.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
@@ -1383,6 +1384,10 @@ public:
     return bridge.getSemanticsContext().FindScope(currentPosition);
   }
 
+  Fortran::lower::pft::Evaluation *getCurrentEvaluation() override final {
+    return evalPtr;
+  }
+
   fir::FirOpBuilder &getFirOpBuilder() override final {
     CHECK(builder && "builder is not set before calling getFirOpBuilder");
     return *builder;
@@ -1502,7 +1507,15 @@ public:
 
   bool isVisibleCrayPointerTarget(
       const Fortran::semantics::Symbol &sym) const override final {
-    return visibleCrayPointerTargets.contains(&sym.GetUltimate());
+    const Fortran::semantics::Symbol &ultimate = sym.GetUltimate();
+    if (visibleCrayPointerTargets.contains(&ultimate))
+      return true;
+    if (visibleCrayPointerCommonBlocks.empty())
+      return false;
+    const auto *block = Fortran::semantics::FindCommonBlockContaining(ultimate);
+    return block && visibleCrayPointerCommonBlocks.contains(
+                        Fortran::semantics::GetCommonBlockObjectName(
+                            *block, getLoweringOptions().getUnderscoring()));
   }
 
   void checkCoarrayEnabled() override final {
@@ -5877,7 +5890,7 @@ private:
         builder.setInsertionPoint(firstElOp);
         // Create a temp to transfer the rhs before applying the conversion.
         hlfir::Entity entity{designateOp.getMemref()};
-        auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, entity);
+        auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, entity);
         auto transferKindAttr = cuf::DataTransferKindAttr::get(
             builder.getContext(), cuf::DataTransferKind::DeviceHost);
         cuf::DataTransferOp::create(builder, loc, designateOp.getMemref(), temp,
@@ -5888,6 +5901,7 @@ private:
         hlfir::AssignOp::create(builder, loc, elOp, lhs,
                                 isWholeAllocatableAssignment,
                                 keepLhsLengthInAllocatableAssignment);
+        hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         return;
       }
       auto transferKindAttr = cuf::DataTransferKindAttr::get(
@@ -6144,7 +6158,7 @@ private:
         }
         if (isCUDATransfer && hasCUDAImplicitTransfer &&
             Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs)) {
-          auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, lhs);
+          auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, lhs);
           hlfir::AssignOp::create(builder, loc, rhs, temp,
                                   isWholeAllocatableAssignment,
                                   keepLhsLengthInAllocatableAssignment);
@@ -6153,6 +6167,7 @@ private:
           cuf::DataTransferOp::create(builder, loc, temp, lhs,
                                       /*shape=*/mlir::Value{},
                                       transferKindAttr);
+          hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         } else {
           hlfir::AssignOp::create(builder, loc, rhs, lhs,
                                   isWholeAllocatableAssignment,
@@ -6580,6 +6595,11 @@ private:
         localSymbols.popScope();
     });
 
+    // A parent may continue lowering after its nested evaluations, for example
+    // an ELSE IF condition, so restore the parent as the current evaluation.
+    Fortran::lower::pft::Evaluation *previousEval{evalPtr};
+    llvm::scope_exit restoreEval([&]() { evalPtr = previousEval; });
+
     // Generate evaluation specific code. Even nop calls should usually reach
     // here in case they start a new block or require generation of a generic
     // end-of-block branch. An alternative is to add special case code
@@ -6786,6 +6806,8 @@ private:
   /// Start translation of a function.
   void startNewFunction(Fortran::lower::pft::FunctionLikeUnit &funit) {
     assert(!builder && "expected nullptr");
+    // Specification expressions have no current executable evaluation.
+    evalPtr = nullptr;
     bridge.fctCtx().pushScope();
     bridge.cudaCleanupCtx().pushScope();
     bridge.openAccCtx().pushScope();
@@ -7271,8 +7293,6 @@ private:
         std::move(visitor.symbols);
     llvm::SmallPtrSet<const Fortran::semantics::EquivalenceSet *, 4>
         visitedEquivalenceSets;
-    llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4>
-        visitedCommonBlocks;
     while (!worklist.empty()) {
       const Fortran::semantics::Symbol &symbol =
           worklist.pop_back_val()->GetUltimate();
@@ -7295,14 +7315,11 @@ private:
              equivalenceSet)
           worklist.push_back(&object.symbol);
       }
-      const Fortran::semantics::Symbol *commonBlock =
-          Fortran::semantics::FindCommonBlockContaining(symbol);
-      if (commonBlock && visitedCommonBlocks.insert(commonBlock).second) {
-        for (const Fortran::semantics::MutableSymbolRef &object :
-             commonBlock->get<Fortran::semantics::CommonBlockDetails>()
-                 .objects())
-          worklist.push_back(&*object);
-      }
+      if (const auto *block =
+              Fortran::semantics::FindCommonBlockContaining(symbol))
+        visibleCrayPointerCommonBlocks.insert(
+            Fortran::semantics::GetCommonBlockObjectName(
+                *block, getLoweringOptions().getUnderscoring()));
     }
   }
 
@@ -7319,6 +7336,7 @@ private:
         funit.parent.isA<Fortran::lower::pft::FunctionLikeUnit>();
     if (!isInternalProcedure) {
       assert(visibleCrayPointerTargets.empty() &&
+             visibleCrayPointerCommonBlocks.empty() &&
              "Cray pointer targets must not outlive a procedure nest");
       collectVisibleCrayPointerTargets(funit);
     }
@@ -7348,8 +7366,10 @@ private:
     for (Fortran::lower::pft::ContainedUnit &unit : funit.containedUnitList)
       if (auto *f = std::get_if<Fortran::lower::pft::FunctionLikeUnit>(&unit))
         lowerFunc(*f); // internal procedure
-    if (!isInternalProcedure)
+    if (!isInternalProcedure) {
       visibleCrayPointerTargets.clear();
+      visibleCrayPointerCommonBlocks.clear();
+    }
     if (hasGlobals)
       hostAssociations.releaseGlobalBindings(funit);
   }
@@ -7533,6 +7553,10 @@ private:
   /// Symbols associated with Cray pointers in the current procedure nest.
   llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4>
       visibleCrayPointerTargets;
+
+  /// Object names of COMMON blocks that a Cray pointer may reach in the
+  /// current procedure nest.
+  llvm::StringSet<> visibleCrayPointerCommonBlocks;
 
   /// Whether a scope of the program declares a Cray pointer. Computed when the
   /// first procedure nest is lowered.

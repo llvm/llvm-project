@@ -3049,3 +3049,59 @@ func.func @_QPtest_merged_component(%arg0: i1, %arg1: !fir.box<!fir.heap<!fir.ty
 // CHECK-NOT: {{^ *[}]}}
 // CHECK: fir.load %[[SEL]] : !fir.ref<!fir.box<!fir.ptr<i32>>>
 // CHECK: {{^ *[}]}}
+
+// -----
+// Inquiries of a descriptor that cannot be absent are speculatable, so they
+// are hoisted even though the loop may not execute.
+func.func @_QPtest_box_inquiries(%arg0: !fir.box<!fir.array<?x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<index>, %arg2: !fir.ref<i1>, %arg3: index) {
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_box_inquiriesEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  scf.for %arg4 = %c1 to %arg3 step %c1 {
+    %2 = fir.box_elesize %1 : (!fir.box<!fir.array<?x?xf32>>) -> index
+    %3 = fir.box_total_elements %1 : (!fir.box<!fir.array<?x?xf32>>) -> index
+    %4 = arith.addi %2, %3 : index
+    fir.store %4 to %arg1 : !fir.ref<index>
+    %5 = fir.is_contiguous_box %1 whole : (!fir.box<!fir.array<?x?xf32>>) -> i1
+    fir.store %5 to %arg2 : !fir.ref<i1>
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @_QPtest_box_inquiries(
+// CHECK: fir.box_elesize
+// CHECK: fir.box_total_elements
+// CHECK: fir.is_contiguous_box
+// CHECK: scf.for
+// CHECK-NOT: fir.box_elesize
+// CHECK-NOT: fir.box_total_elements
+// CHECK-NOT: fir.is_contiguous_box
+// CHECK: {{^ *[}]}}
+
+// -----
+// The descriptor of an optional dummy may be absent when the loop does not
+// execute, so the same inquiries stay in the loop.
+func.func @_QPtest_box_inquiries_optional(%arg0: !fir.box<!fir.array<?x?xf32>> {fir.bindc_name = "x", fir.optional}, %arg1: !fir.ref<index>, %arg2: !fir.ref<i1>, %arg3: index) {
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_box_inquiries_optionalEx") fortran_attrs<optional> : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  scf.for %arg4 = %c1 to %arg3 step %c1 {
+    %2 = fir.box_elesize %1 : (!fir.box<!fir.array<?x?xf32>>) -> index
+    %3 = fir.box_total_elements %1 : (!fir.box<!fir.array<?x?xf32>>) -> index
+    %4 = arith.addi %2, %3 : index
+    fir.store %4 to %arg1 : !fir.ref<index>
+    %5 = fir.is_contiguous_box %1 whole : (!fir.box<!fir.array<?x?xf32>>) -> i1
+    fir.store %5 to %arg2 : !fir.ref<i1>
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @_QPtest_box_inquiries_optional(
+// CHECK: scf.for
+// CHECK-NOT: {{^ *[}]}}
+// CHECK: fir.box_elesize
+// CHECK-NOT: {{^ *[}]}}
+// CHECK: fir.box_total_elements
+// CHECK-NOT: {{^ *[}]}}
+// CHECK: fir.is_contiguous_box
+// CHECK: {{^ *[}]}}
