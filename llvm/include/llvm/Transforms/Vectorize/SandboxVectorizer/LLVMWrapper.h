@@ -20,7 +20,8 @@ namespace llvm {
 
 namespace sandboxir {
 
-struct LLVMWrapper {
+class LLVMWrapper {
+public:
   /// Propagates metadata from the values in \p VL to the vector instruction
   /// \p I, as done by the vectorizers.
   template <typename ValueRangeT>
