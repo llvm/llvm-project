@@ -25,9 +25,9 @@
     defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY) &&                        \
     defined(LIBC_MATH_HAS_NO_EXCEPT) && defined(LIBC_MATH_HAS_NO_ERRNO)
 #define LIBC_MATH_EXP_IMPL integer_eval
-#else
+#else // targets that'd better run double_eval
 #define LIBC_MATH_EXP_IMPL double_eval
-#endif
+#endif // integer_eval checks
 
 #endif // !LIBC_MATH_EXP_IMPL
 

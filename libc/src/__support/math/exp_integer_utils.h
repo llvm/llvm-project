@@ -16,6 +16,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_MATH_EXP_INTEGER_UTILS_H
 
 #include "hdr/fenv_macros.h"
+#include "src/__support/CPP/type_traits/is_same.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"

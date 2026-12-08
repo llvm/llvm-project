@@ -16,6 +16,7 @@
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/math/exp_double_eval.h"
 #include "src/__support/math/exp_integer_eval.h"
@@ -25,6 +26,15 @@
 
 LIBC_NOINLINE double exp_double_eval(double x) {
   return LIBC_NAMESPACE::math::double_eval::exp(x);
+}
+
+LIBC_NOINLINE double exp_integer_eval(double x) {
+  return LIBC_NAMESPACE::math::integer_eval::exp(x);
+}
+
+LIBC_NOINLINE double exp_static_rounding(double x) {
+  return LIBC_NAMESPACE::math::static_rounding::exp(
+      x, LIBC_NAMESPACE::fputil::quick_get_round());
 }
 
 class ExpTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -118,15 +128,9 @@ LIST_EXP_TESTS(Default, LIBC_NAMESPACE::exp, /*check_snan_invalid=*/true,
                /*check_exception_and_errno=*/true);
 LIST_EXP_TESTS(DoubleEval, exp_double_eval, /*check_snan_invalid=*/false,
                /*check_exception_and_errno=*/true);
-LIST_EXP_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::exp,
+LIST_EXP_TESTS(IntegerEval, exp_integer_eval,
                /*check_snan_invalid=*/false,
                /*check_exception_and_errno=*/false);
-
-static double exp_static_rounding(double x) {
-  return LIBC_NAMESPACE::math::static_rounding::exp(
-      x, LIBC_NAMESPACE::fputil::quick_get_round());
-}
-
 LIST_EXP_TESTS(StaticRounding, exp_static_rounding,
                /*check_snan_invalid=*/false,
                /*check_exception_and_errno=*/false);

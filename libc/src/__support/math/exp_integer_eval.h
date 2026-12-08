@@ -67,7 +67,7 @@ LIBC_ALWAYS_INLINE uint64_t exp_bits(uint64_t x_u,
         return ONE + 1;
       if ((rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO) && is_neg)
         return ONE - 1;
-#endif
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
       return ONE;
     }
@@ -83,7 +83,7 @@ LIBC_ALWAYS_INLINE uint64_t exp_bits(uint64_t x_u,
 #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
       if (rounding == FE_UPWARD)
         return FPBits::min_subnormal().uintval();
-#endif
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
       return FPBits::zero().uintval();
     }
 
@@ -93,7 +93,7 @@ LIBC_ALWAYS_INLINE uint64_t exp_bits(uint64_t x_u,
 #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
       if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
         return FPBits::max_normal().uintval();
-#endif
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     }
 
     // x is +inf or nan
