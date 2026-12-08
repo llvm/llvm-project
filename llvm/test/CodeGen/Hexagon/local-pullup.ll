@@ -1,9 +1,9 @@
 ; Combining the transfers into register pairs would leave nothing to pull up.
-; RUN: llc -march=hexagon < %s -hexagon-expand-condsets=false -disable-merge-into-combines \
+; RUN: llc -enable-global-sched=true -march=hexagon < %s -hexagon-expand-condsets=false -disable-merge-into-combines \
 ; RUN:     -prevent-duplex-sep-v2=false -mno-pairing -mno-compound -rdf-opt=0 \
 ; RUN:     -hexagon-initial-cfg-cleanup=0 -hexagon-instsimplify=0 \
 ; RUN:     | FileCheck %s
-; RUN: llc -march=hexagon < %s -hexagon-expand-condsets=false -disable-merge-into-combines -mno-pairing \
+; RUN: llc -enable-global-sched=true -march=hexagon < %s -hexagon-expand-condsets=false -disable-merge-into-combines -mno-pairing \
 ; RUN:     -mno-compound -rdf-opt=0 -hexagon-initial-cfg-cleanup=0 \
 ; RUN:     -hexagon-instsimplify=0 \
 ; RUN:     | FileCheck --check-prefix=CHECK1 %s

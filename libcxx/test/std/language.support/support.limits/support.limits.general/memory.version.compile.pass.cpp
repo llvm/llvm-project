@@ -56,6 +56,10 @@
 #    error "__cpp_lib_constexpr_memory should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should not be defined before c++17"
 #  endif
@@ -164,6 +168,10 @@
 
 #  ifdef __cpp_lib_constexpr_memory
 #    error "__cpp_lib_constexpr_memory should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_enable_shared_from_this
@@ -286,6 +294,10 @@
 
 #  ifdef __cpp_lib_constexpr_memory
 #    error "__cpp_lib_constexpr_memory should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifndef __cpp_lib_enable_shared_from_this
@@ -432,6 +444,19 @@
 #  endif
 #  if __cpp_lib_constexpr_memory != 201811L
 #    error "__cpp_lib_constexpr_memory should have the value 201811L in c++20"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++20"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++20"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_enable_shared_from_this
@@ -599,6 +624,19 @@
 #  endif
 #  if __cpp_lib_constexpr_memory != 202202L
 #    error "__cpp_lib_constexpr_memory should have the value 202202L in c++23"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++23"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_enable_shared_from_this
@@ -787,6 +825,19 @@
 #  endif
 #  if __cpp_lib_constexpr_memory != 202202L
 #    error "__cpp_lib_constexpr_memory should have the value 202202L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++26"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_enable_shared_from_this
@@ -1017,6 +1068,19 @@
 #  endif
 #  if __cpp_lib_constexpr_memory != 202202L
 #    error "__cpp_lib_constexpr_memory should have the value 202202L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should be defined in c++29"
+#    endif
+#    if __cpp_lib_destroy_at != 202611L
+#      error "__cpp_lib_destroy_at should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroy_at
+#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_enable_shared_from_this

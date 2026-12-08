@@ -175,8 +175,7 @@ private:
             [&](iterator_range<RelocationMap::const_iterator> Relocs,
                 std::vector<ValidReloc> &ValidRelocs) {
               for (const auto &Reloc : Relocs) {
-                // The sizes findValidRelocs() accepts from an object file.
-                if (Reloc.Size != 4 && Reloc.Size != 8) {
+                if (!Reloc.hasSupportedSize()) {
                   Linker.reportWarning("ignoring relocation at offset 0x" +
                                            Twine::utohexstr(Reloc.Offset) +
                                            ", whose size is not 4 or 8 bytes",

@@ -316,8 +316,11 @@ if (libcxx_enable_experimental) {
     output_dir = runtimes_dir
     output_name = "c++experimental"
     sources = [
+      "experimental/include/rcu/rcu_list.h",
+      "experimental/include/rcu/thread_local_container.h",
       "experimental/keep.cpp",
       "experimental/log_hardening_failure.cpp",
+      "experimental/rcu.cpp",
       "pstl/statpart.cpp",
       "pstl/std_thread_sched.h",
     ]
