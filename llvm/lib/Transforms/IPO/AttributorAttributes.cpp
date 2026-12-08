@@ -596,18 +596,22 @@ struct AACalleeToCallSite : public BaseType {
 };
 
 /// Helper function to accumulate uses.
+///
+/// Visit the uses of each value in \p Values and add the users that should be
+/// followed transitively to \p Values.
 template <class AAType, typename StateType = typename AAType::StateType>
-static void followUsesInContext(AAType &AA, Attributor &A,
-                                MustBeExecutedContextExplorer &Explorer,
-                                const Instruction *CtxI,
-                                SetVector<const Use *> &Uses,
-                                StateType &State) {
-  for (unsigned u = 0; u < Uses.size(); ++u) {
-    const Use *U = Uses[u];
-    if (const Instruction *UserI = dyn_cast<Instruction>(U->getUser())) {
-      bool Found = Explorer.isInContextOf(UserI, CtxI);
-      if (Found && AA.followUseInMBEC(A, U, UserI, State))
-        Uses.insert_range(llvm::make_pointer_range(UserI->uses()));
+static void
+followUsesInContext(AAType &AA, Attributor &A,
+                    const MustBeExecutedContextExplorer::Context &Context,
+                    SmallSetVector<const Value *, 8> &Values,
+                    StateType &State) {
+  for (unsigned Idx = 0; Idx < Values.size(); ++Idx) {
+    for (const Use &U : Values[Idx]->uses()) {
+      if (const Instruction *UserI = dyn_cast<Instruction>(U.getUser())) {
+        bool Found = Context.contains(UserI);
+        if (Found && AA.followUseInMBEC(A, &U, UserI, State))
+          Values.insert(UserI);
+      }
     }
   }
 }
@@ -636,12 +640,13 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   if (!Explorer)
     return;
 
-  // Container for (transitive) uses of the associated value.
-  SetVector<const Use *> Uses;
-  for (const Use &U : Val.uses())
-    Uses.insert(&U);
+  // Container for the associated value and its users that are followed
+  // transitively.
+  SmallSetVector<const Value *, 8> Values;
+  Values.insert(&Val);
 
-  followUsesInContext<AAType>(AA, A, *Explorer, &CtxI, Uses, S);
+  MustBeExecutedContextExplorer::Context Context = Explorer->getContext(&CtxI);
+  followUsesInContext<AAType>(AA, A, Context, Values, S);
 
   if (S.isAtFixpoint())
     return;
@@ -685,7 +690,7 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   //    }
   // }
 
-  Explorer->checkForAllTerminatorsInContext(&CtxI, Pred);
+  Context.checkForAllTerminators(Pred);
   for (const CondBrInst *Br : BrInsts) {
     StateType ParentState;
 
@@ -696,12 +701,13 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
     for (const BasicBlock *BB : Br->successors()) {
       StateType ChildState;
 
-      size_t BeforeSize = Uses.size();
-      followUsesInContext(AA, A, *Explorer, &BB->front(), Uses, ChildState);
+      size_t BeforeSize = Values.size();
+      followUsesInContext(AA, A, Explorer->getContext(&BB->front()), Values,
+                          ChildState);
 
-      // Erase uses which only appear in the child.
-      for (auto It = Uses.begin() + BeforeSize; It != Uses.end();)
-        It = Uses.erase(It);
+      // Erase values which only appear in the child.
+      for (auto It = Values.begin() + BeforeSize; It != Values.end();)
+        It = Values.erase(It);
 
       ParentState &= ChildState;
     }
@@ -1753,8 +1759,8 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
         if (auto *CmpI = dyn_cast<CmpInst>(LoadU.getUser())) {
           if (!CmpI->isEquality() || !CmpI->isTrueWhenEqual())
             continue;
-          for (const Use &CmpU : CmpI->uses()) {
-            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpU.getUser())) {
+          for (Instruction *CmpUser : CmpI->users()) {
+            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpUser)) {
               if (!IsValidAssume(*IntrI))
                 continue;
               int Idx = CmpI->getOperandUse(0) == LoadU;
@@ -2419,7 +2425,7 @@ bool AANonNull::isImpliedByIR(Attributor &A, const IRPosition &IRP,
               return true;
             },
             IRP.getAssociatedFunction(), nullptr, {Instruction::Ret},
-            UsedAssumedInformation, false, /*CheckPotentiallyDead=*/true))
+            UsedAssumedInformation, false, /*IncludeAssumedDead=*/true))
       return false;
   }
 
@@ -6654,7 +6660,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
     bool Success = A.checkForAllCallLikeInstructions(
         AllocationIdentifierCB, *this, UsedAssumedInformation,
         /* CheckBBLivenessOnly */ false,
-        /* CheckPotentiallyDead */ true);
+        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Did not expect the call base visit callback to fail!");
 
@@ -10979,6 +10985,9 @@ struct AAPotentialValuesImpl : AAPotentialValues {
     };
   };
 
+  /// Add the simplified values of \p IRP in scope \p S to our state. Return
+  /// false, and add nothing, if \p IRP could not be simplified or if it has
+  /// more than a few values.
   bool recurseForValue(Attributor &A, const IRPosition &IRP, AA::ValueScope S) {
     SmallMapVector<AA::ValueAndContext, int, 8> ValueScopeMap;
     for (auto CS : {AA::Intraprocedural, AA::Interprocedural}) {
@@ -10993,6 +11002,14 @@ struct AAPotentialValuesImpl : AAPotentialValues {
 
       for (auto &It : Values)
         ValueScopeMap[It] |= CS;
+
+      // Take at most seven value and context pairs. If there are more, the
+      // caller uses the value of IRP itself. Without a limit, the sets can grow
+      // with each step of a chain, and each step then needs one more fixpoint
+      // iteration. 7 is a magic number here, but it is sufficient for most
+      // cases.
+      if (ValueScopeMap.size() > 7)
+        return false;
     }
     for (auto &It : ValueScopeMap)
       addValue(A, getState(), *It.first.getValue(), It.first.getCtxI(),
@@ -11753,13 +11770,9 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
 
     Function *Caller = CB->getCaller();
 
-    auto AddScope = [&](AA::ValueScope S) {
-      SmallVector<AA::ValueAndContext> Values;
-      if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
-                                        Values, S, UsedAssumedInformation))
-        return false;
-
-      for (auto &It : Values) {
+    auto AddValues = [&](ArrayRef<AA::ValueAndContext> Values,
+                         AA::ValueScope S) {
+      for (const AA::ValueAndContext &It : Values) {
         Value *V = It.getValue();
         std::optional<Value *> CallerV = A.translateArgumentToCallSiteContent(
             V, *CB, *this, UsedAssumedInformation);
@@ -11774,16 +11787,43 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
         }
         if (S == AA::Intraprocedural && !AA::isValidInScope(*V, Caller)) {
           giveUpOnIntraprocedural(A);
-          return true;
+          return;
         }
         addValue(A, getState(), *V, CB, S, getAnchorScope());
       }
-      return true;
     };
-    if (!AddScope(AA::Intraprocedural))
+
+    SmallVector<AA::ValueAndContext> Values;
+    if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
+                                      Values, AA::Intraprocedural,
+                                      UsedAssumedInformation))
       return indicatePessimisticFixpoint();
-    if (!AddScope(AA::Interprocedural))
-      return indicatePessimisticFixpoint();
+    AddValues(Values, AA::Intraprocedural);
+
+    // If the callee returns only its arguments and constants, these values,
+    // translated to this call site, are also the interprocedural values of the
+    // call. The interprocedural values of the callee would add the values
+    // passed at all other call sites, which is imprecise and very expensive if
+    // the callee has many call sites. An empty set does not count, as the
+    // interprocedural values of the callee can be known before the
+    // intraprocedural ones.
+    bool OnlyArgsAndConstants =
+        !Values.empty() && all_of(Values, [&](const AA::ValueAndContext &VAC) {
+          const Value *V = VAC.getValue();
+          if (isa<Constant>(V))
+            return true;
+          const auto *Arg = dyn_cast<Argument>(V);
+          return Arg && Arg->getParent() == Callee;
+        });
+    if (!OnlyArgsAndConstants) {
+      Values.clear();
+      if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
+                                        Values, AA::Interprocedural,
+                                        UsedAssumedInformation))
+        return indicatePessimisticFixpoint();
+    }
+    AddValues(Values, AA::Interprocedural);
+
     return (AssumedBefore == getAssumed()) ? ChangeStatus::UNCHANGED
                                            : ChangeStatus::CHANGED;
   }
@@ -12417,6 +12457,10 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
     // Special handling for the single callee case.
     if (AllCalleesKnown && AssumedCallees.size() == 1) {
       auto *NewCallee = AssumedCallees.front();
+      if (!A.shouldSpecializeCallSiteForCallee(*this, *CB, *NewCallee,
+                                               /*NumAssumedCallees=*/1))
+        return ChangeStatus::UNCHANGED;
+
       if (isLegalToPromote(*CB, NewCallee)) {
         promoteCall(*CB, NewCallee, nullptr);
         NumIndirectCallsPromoted++;
