@@ -576,11 +576,7 @@ bool ScanReachableSymbols::scan(nonloc::LazyCompoundVal val) {
 }
 
 bool ScanReachableSymbols::scan(nonloc::CompoundVal val) {
-  for (SVal V : val)
-    if (!scan(V))
-      return false;
-
-  return true;
+  return llvm::all_of(val, [this](SVal V) { return scan(V); });
 }
 
 bool ScanReachableSymbols::scan(const SymExpr *sym) {
@@ -666,9 +662,6 @@ bool ProgramState::scanReachableSymbols(
     llvm::iterator_range<region_iterator> Reachable,
     SymbolVisitor &visitor) const {
   ScanReachableSymbols S(this, visitor);
-  for (const MemRegion *R : Reachable) {
-    if (!S.scan(R))
-      return false;
-  }
-  return true;
+  return llvm::all_of(Reachable,
+                      [&S](const MemRegion *R) { return S.scan(R); });
 }
