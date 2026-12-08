@@ -111,6 +111,25 @@ class VaryingShape<HLSLType ty> : HLSLArgType, HLSLReturnType {
   HLSLType ElementType = ty;
 }
 
+// An out parameter whose type is the given argument type. For example,
+// OutParam<Varying> declares an out parameter of the varying type. Only valid
+// in argument positions.
+class OutParam<HLSLArgType ty> : HLSLArgType {
+  HLSLArgType Type = ty;
+}
+
+// An argument that is not used to deduce the length of long vectors. The length
+// is deduced from the other arguments, which must match their parameter types
+// exactly. This argument is then converted to its parameter type with that
+// length filled in, so its element type can differ. For example, with a length
+// of 8 deduced from the other arguments, a vector<int, 8> argument can be passed
+// for a vector<float, 8> parameter. It has no effect on overloads without a
+// template parameter for the length. Only valid in argument positions, and at
+// least one argument must be deduced.
+class NonDeduced<HLSLArgType ty> : HLSLArgType {
+  HLSLArgType Type = ty;
+}
+
 // A concrete vector type (e.g., VectorType<UIntTy, 4> -> uint4).
 // As an argument: the arg is always this vector type.
 // As a return type: always returns this vector type, ignoring argument shape.

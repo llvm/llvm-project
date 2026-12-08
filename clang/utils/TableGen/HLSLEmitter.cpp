@@ -91,9 +91,28 @@ struct TypeInfo {
   /// "p1", ... naming. Only meaningful for argument types.
   StringRef Name;
 
+  /// Whether this is an out parameter. Only meaningful for argument types.
+  bool IsOut = false;
+
+  /// Whether this argument is left out of the deduction of template
+  /// parameters, which only matters when the overload is a template. Only
+  /// meaningful for argument types.
+  bool IsNonDeduced = false;
+
   /// Construct a TypeInfo from a TableGen record.
   static TypeInfo resolve(const Record *Rec) {
     TypeInfo TI;
+    if (Rec->isSubClassOf("OutParam")) {
+      TI = resolve(Rec->getValueAsDef("Type"));
+      TI.IsOut = true;
+      return TI;
+    }
+    if (Rec->isSubClassOf("NonDeduced")) {
+      TI = resolve(Rec->getValueAsDef("Type"));
+      TI.IsNonDeduced = true;
+      return TI;
+    }
+
     if (Rec->getName() == "VoidTy") {
       TI.Kind = TK_Void;
     } else if (Rec->getName() == "Varying") {
@@ -307,12 +326,21 @@ static void emitDeclaration(const OverloadContext &Ctx, StringRef RetType,
 
 /// Emit a single overload declaration by resolving all types through
 /// \p FormatVarying, which maps element types to their shaped form.
-static void emitOverload(const OverloadContext &Ctx, StringRef ElemType,
-                         function_ref<std::string(StringRef)> FormatVarying) {
+///
+/// \p FormatNonDeduced is used instead for arguments marked NonDeduced, for
+/// overloads where that makes a difference. It defaults to \p FormatVarying.
+static void
+emitOverload(const OverloadContext &Ctx, StringRef ElemType,
+             function_ref<std::string(StringRef)> FormatVarying,
+             function_ref<std::string(StringRef)> FormatNonDeduced = nullptr) {
   std::string RetType = Ctx.RetType.toTypeString(ElemType, FormatVarying);
   SmallVector<std::string> ArgTypes;
-  for (const TypeInfo &TI : Ctx.Args)
-    ArgTypes.push_back(TI.toTypeString(ElemType, FormatVarying));
+  for (const TypeInfo &TI : Ctx.Args) {
+    std::string ArgType = TI.toTypeString(
+        ElemType,
+        TI.IsNonDeduced && FormatNonDeduced ? FormatNonDeduced : FormatVarying);
+    ArgTypes.push_back(TI.IsOut ? "out " + ArgType : ArgType);
+  }
   emitDeclaration(Ctx, RetType, ArgTypes);
 }
 
@@ -332,9 +360,16 @@ static void emitVectorOverload(const OverloadContext &Ctx, StringRef ElemType,
 /// Emit a dependent-size vector template overload for the given element type.
 static void emitLongVectorOverload(const OverloadContext &Ctx,
                                    StringRef ElemType) {
-  emitOverload(Ctx, ElemType, [](StringRef ET) {
-    return ("vector<__detail::enable_if_t<(N > 4), " + ET + ">, N>").str();
-  });
+  emitOverload(
+      Ctx, ElemType,
+      [](StringRef ET) {
+        return ("vector<__detail::enable_if_t<(N > 4), " + ET + ">, N>").str();
+      },
+      // A NonDeduced argument does not take part in deducing N, so that an
+      // argument of a different element type is converted.
+      [](StringRef ET) {
+        return ("__detail::type_identity_t<vector<" + ET + ", N>>").str();
+      });
 }
 
 /// Emit a matrix overload for the given element type and matrix dimensions.
