@@ -101,6 +101,17 @@ TEST(XMLParserTest, UTF16) {
                        llvm::HasValue("<r>\xC3\xA9</r>"));
   EXPECT_THAT_EXPECTED(ParseToString(utf16be),
                        llvm::HasValue("<r>\xC3\xA9</r>"));
+  // The input doesn't have to be aligned to a UTF-16 code unit.
+  std::string unaligned = "x" + utf16le;
+  EXPECT_THAT_EXPECTED(ParseToString(llvm::StringRef(unaligned).drop_front()),
+                       llvm::HasValue("<r>\xC3\xA9</r>"));
+  // Line endings are normalized after decoding.
+  std::string crlf = "\xFF\xFE";
+  for (char c : llvm::StringRef("<r>a\r\nb\rc</r>"))
+    crlf += {c, '\0'};
+  EXPECT_THAT_EXPECTED(ParseToString(crlf), llvm::HasValue("<r>a\nb\nc</r>"));
+  EXPECT_THAT_EXPECTED(ParseToString(utf16le.substr(0, utf16le.size() - 1)),
+                       llvm::Failed());
   EXPECT_THAT_EXPECTED(ParseToString("\xFF\xFE\xFF\xFE" + utf16le.substr(2)),
                        llvm::Failed());
   EXPECT_THAT_EXPECTED(ParseToString("\xFF\xFE\xFE\xFF" + utf16le.substr(2)),
