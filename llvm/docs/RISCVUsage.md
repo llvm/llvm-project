@@ -359,7 +359,7 @@ The primary goal of experimental support is to assist in the process of ratifica
 
 `experimental-smcsps`, `experimental-sscsps`, `experimental-smijt`, `experimental-ssijt`, `experimental-smehv`, `experimental-ssehv`, `experimental-smip`, `experimental-ssip`, `experimental-smidctrl`, `experimental-ssidctrl`, `experimental-smnip`, `experimental-ssnip`
 
-: LLVM implements the [0.20 release specification](https://github.com/riscv/riscv-fast-interrupt/releases/tag/v0.20).
+: LLVM implements the [0.21 release specification](https://github.com/riscv/riscv-fast-interrupt/releases/tag/v0.21).
 
 `experimental-zvbc32e`, `experimental-zvkgs`
 
