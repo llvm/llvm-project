@@ -370,7 +370,7 @@ simplifyDemandedUseFPClassFPTrunc(InstCombinerImpl &IC, Instruction &I,
 
   KnownFPClass KnownSrc;
   if (IC.SimplifyDemandedFPClass(&I, 0, SrcDemandedMask, KnownSrc, SQ,
-                                 Depth + 1))
+                                 Depth - 1))
     return &I;
 
   Known = KnownFPClass::fptrunc(KnownSrc, DstTy, SrcTy, RM, DstMode, SrcMode);
@@ -406,7 +406,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(cast<Instruction>(FNegSrc), 0,
                                   llvm::unknown_sign(DemandedMask), KnownSrc,
-                                  SQ, Depth + 1))
+                                  SQ, Depth - 1))
         return I;
 
       FastMathFlags FabsFMF = cast<FPMathOperator>(FNegSrc)->getFastMathFlags();
@@ -436,7 +436,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     }
 
     if (SimplifyDemandedFPClass(I, 0, llvm::fneg(DemandedMask), Known, SQ,
-                                Depth + 1))
+                                Depth - 1))
       return I;
     Known.fneg();
     Known.knownNot(~DemandedMask);
@@ -450,7 +450,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     if (I->getOperand(0) == I->getOperand(1) &&
         I->getOpcode() == Instruction::FAdd &&
         isGuaranteedNotToBeUndef(I->getOperand(0), SQ.AC, SQ.CtxI, SQ.DT,
-                                 Depth + 1)) {
+                                 Depth - 1)) {
       Type *EltTy = VTy->getScalarType();
       DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
 
@@ -484,7 +484,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         SrcDemandedMask |= fcNegNormal;
 
       if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       Known = KnownFPClass::fadd_self(KnownLHS, RoundingMode::NearestTiesToEven,
@@ -501,9 +501,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         SrcDemandedMask |= fcInf;
 
       if (SimplifyDemandedFPClass(I, 1, SrcDemandedMask, KnownRHS, SQ,
-                                  Depth + 1) ||
+                                  Depth - 1) ||
           SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       Type *EltTy = VTy->getScalarType();
@@ -578,9 +578,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       SrcDemandedMask |= fcNormal | fcSubnormal;
 
     if (X == Y &&
-        isGuaranteedNotToBeUndef(X, SQ.AC, SQ.CtxI, SQ.DT, Depth + 1)) {
+        isGuaranteedNotToBeUndef(X, SQ.AC, SQ.CtxI, SQ.DT, Depth - 1)) {
       if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
       Type *EltTy = VTy->getScalarType();
 
@@ -611,8 +611,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     }
 
     if (SimplifyDemandedFPClass(I, 1, SrcDemandedMask, KnownRHS, SQ,
-                                Depth + 1) ||
-        SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ, Depth + 1))
+                                Depth - 1) ||
+        SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ, Depth - 1))
       return I;
 
     if (FMF.noInfs()) {
@@ -723,7 +723,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     Value *X = I->getOperand(0);
     Value *Y = I->getOperand(1);
     if (X == Y &&
-        isGuaranteedNotToBeUndef(X, SQ.AC, SQ.CtxI, SQ.DT, Depth + 1)) {
+        isGuaranteedNotToBeUndef(X, SQ.AC, SQ.CtxI, SQ.DT, Depth - 1)) {
       // If the source is 0, inf or nan, the result is a nan
       IRBuilderBase::InsertPointGuard Guard(Builder);
       Builder.SetInsertPoint(I);
@@ -794,8 +794,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
     KnownFPClass KnownLHS, KnownRHS;
     if (SimplifyDemandedFPClass(I, 0, LHSDemandedMask, KnownLHS, SQ,
-                                Depth + 1) ||
-        SimplifyDemandedFPClass(I, 1, RHSDemandedMask, KnownRHS, SQ, Depth + 1))
+                                Depth - 1) ||
+        SimplifyDemandedFPClass(I, 1, RHSDemandedMask, KnownRHS, SQ, Depth - 1))
       return I;
 
     bool ResultNotNan = (DemandedMask & fcNan) == fcNone;
@@ -896,7 +896,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     // exponent range than ppcf128).
 
     KnownFPClass KnownSrc;
-    if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownSrc, SQ, Depth + 1))
+    if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownSrc, SQ, Depth - 1))
       return I;
 
     Known = KnownFPClass::fpext(KnownSrc, DstTy, SrcTy, DstMode, SrcMode);
@@ -912,7 +912,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     case Intrinsic::fabs: {
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, llvm::inverse_fabs(DemandedMask),
-                                  KnownSrc, SQ, Depth + 1))
+                                  KnownSrc, SQ, Depth - 1))
         return I;
 
       if (Value *Simplified = simplifyDemandedFPClassFabs(
@@ -922,7 +922,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       break;
     }
     case Intrinsic::arithmetic_fence:
-      if (SimplifyDemandedFPClass(I, 0, DemandedMask, Known, SQ, Depth + 1))
+      if (SimplifyDemandedFPClass(I, 0, DemandedMask, Known, SQ, Depth - 1))
         return I;
       break;
     case Intrinsic::copysign: {
@@ -930,7 +930,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       const FPClassTest DemandedMaskAnySign = llvm::unknown_sign(DemandedMask);
       KnownFPClass KnownMag;
       if (SimplifyDemandedFPClass(CI, 0, DemandedMaskAnySign, KnownMag, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       if ((DemandedMask & fcNegative) == DemandedMask &&
@@ -953,7 +953,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         return Simplified;
 
       KnownFPClass KnownSign =
-          computeKnownFPClass(CI->getArgOperand(1), fcAllFlags, SQ, Depth + 1);
+          computeKnownFPClass(CI->getArgOperand(1), fcAllFlags, SQ, Depth - 1);
       if (KnownMag.getSignBit() && KnownSign.getSignBit() &&
           *KnownMag.getSignBit() == *KnownSign.getSignBit())
         return CI->getOperand(0);
@@ -998,11 +998,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Type *EltTy = VTy->getScalarType();
       if (CI->getArgOperand(0) == CI->getArgOperand(1) &&
           isGuaranteedNotToBeUndef(CI->getArgOperand(0), SQ.AC, SQ.CtxI, SQ.DT,
-                                   Depth + 1)) {
+                                   Depth - 1)) {
         if (SimplifyDemandedFPClass(CI, 0, SrcDemandedMask, KnownSrc[0], SQ,
-                                    Depth + 1) ||
+                                    Depth - 1) ||
             SimplifyDemandedFPClass(CI, 2, SrcDemandedMask, KnownSrc[2], SQ,
-                                    Depth + 1))
+                                    Depth - 1))
           return I;
 
         KnownSrc[1] = KnownSrc[0];
@@ -1013,7 +1013,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       } else {
         for (int OpIdx = 0; OpIdx != 3; ++OpIdx) {
           if (SimplifyDemandedFPClass(CI, OpIdx, SrcDemandedMask,
-                                      KnownSrc[OpIdx], SQ, Depth + 1))
+                                      KnownSrc[OpIdx], SQ, Depth - 1))
             return CI;
         }
 
@@ -1046,9 +1046,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       KnownFPClass KnownLHS, KnownRHS;
       if (SimplifyDemandedFPClass(CI, 1, SrcDemandedMask, KnownRHS, SQ,
-                                  Depth + 1) ||
+                                  Depth - 1) ||
           SimplifyDemandedFPClass(CI, 0, SrcDemandedMask, KnownLHS, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       Value *Simplified =
@@ -1137,7 +1137,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       // TODO: This could really make use of KnownFPClass of specific value
       // range, (i.e., close enough to 1)
       if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownSrc, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       // exp(+/-0 | subnormal) = 1
@@ -1228,7 +1228,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, DemandedSrcMask, KnownSrc, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       Known = KnownFPClass::log(KnownSrc, Mode, IsMultiUnitFPType);
@@ -1268,7 +1268,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, DemandedSrcMask, KnownSrc, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       KnownSrc.knownNot(~DemandedSrcMask);
@@ -1333,11 +1333,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(CI, 0, SrcDemandedMask, KnownSrc, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return CI;
 
       KnownBits KnownExpBits =
-          ::computeKnownBits(CI->getArgOperand(1), SQ, Depth + 1);
+          ::computeKnownBits(CI->getArgOperand(1), SQ, Depth - 1);
 
       Known = KnownFPClass::ldexp(KnownSrc, KnownExpBits, FltSem, Mode);
       Known.knownNot(~DemandedMask);
@@ -1388,7 +1388,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(CI, 0, DemandedSrcMask, KnownSrc, SQ,
-                                  Depth + 1))
+                                  Depth - 1))
         return I;
 
       // Note: Possibly dropping snan quiet.
@@ -1510,7 +1510,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
         // Simplify upstream operations before trying to simplify this call.
         if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownSrc, SQ,
-                                    Depth + 1))
+                                    Depth - 1))
           return I;
 
         // Perform the canonicalization to see if this folded to a constant.
@@ -1544,7 +1544,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       [[fallthrough]];
     }
     default:
-      Known = computeKnownFPClass(I, DemandedMask, SQ, Depth + 1);
+      Known = computeKnownFPClass(I, DemandedMask, SQ, Depth - 1);
       Known.knownNot(~DemandedMask);
       break;
     }
@@ -1553,8 +1553,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   }
   case Instruction::Select: {
     KnownFPClass KnownLHS, KnownRHS;
-    if (SimplifyDemandedFPClass(I, 2, DemandedMask, KnownRHS, SQ, Depth + 1) ||
-        SimplifyDemandedFPClass(I, 1, DemandedMask, KnownLHS, SQ, Depth + 1))
+    if (SimplifyDemandedFPClass(I, 2, DemandedMask, KnownRHS, SQ, Depth - 1) ||
+        SimplifyDemandedFPClass(I, 1, DemandedMask, KnownLHS, SQ, Depth - 1))
       return I;
 
     if (KnownLHS.isKnownNever(DemandedMask))
@@ -1572,7 +1572,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   }
   case Instruction::ExtractElement: {
     // TODO: Handle demanded element mask
-    if (SimplifyDemandedFPClass(I, 0, DemandedMask, Known, SQ, Depth + 1))
+    if (SimplifyDemandedFPClass(I, 0, DemandedMask, Known, SQ, Depth - 1))
       return I;
     Known.knownNot(~DemandedMask);
     break;
@@ -1580,8 +1580,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   case Instruction::InsertElement: {
     KnownFPClass KnownInserted, KnownVec;
     if (SimplifyDemandedFPClass(I, 1, DemandedMask, KnownInserted, SQ,
-                                Depth + 1) ||
-        SimplifyDemandedFPClass(I, 0, DemandedMask, KnownVec, SQ, Depth + 1))
+                                Depth - 1) ||
+        SimplifyDemandedFPClass(I, 0, DemandedMask, KnownVec, SQ, Depth - 1))
       return I;
 
     // TODO: Use demanded elements logic from computeKnownFPClass
@@ -1591,8 +1591,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   }
   case Instruction::ShuffleVector: {
     KnownFPClass KnownLHS, KnownRHS;
-    if (SimplifyDemandedFPClass(I, 1, DemandedMask, KnownRHS, SQ, Depth + 1) ||
-        SimplifyDemandedFPClass(I, 0, DemandedMask, KnownLHS, SQ, Depth + 1))
+    if (SimplifyDemandedFPClass(I, 1, DemandedMask, KnownRHS, SQ, Depth - 1) ||
+        SimplifyDemandedFPClass(I, 0, DemandedMask, KnownLHS, SQ, Depth - 1))
       return I;
 
     // TODO: This is overly conservative and should consider demanded elements,
@@ -1603,8 +1603,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   }
   case Instruction::InsertValue: {
     KnownFPClass KnownAgg, KnownElt;
-    if (SimplifyDemandedFPClass(I, 0, DemandedMask, KnownAgg, SQ, Depth + 1) ||
-        SimplifyDemandedFPClass(I, 1, DemandedMask, KnownElt, SQ, Depth + 1))
+    if (SimplifyDemandedFPClass(I, 0, DemandedMask, KnownAgg, SQ, Depth - 1) ||
+        SimplifyDemandedFPClass(I, 1, DemandedMask, KnownElt, SQ, Depth - 1))
       return I;
 
     Known = KnownAgg | KnownElt;
@@ -1655,7 +1655,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
           KnownFPClass KnownSrc;
           if (SimplifyDemandedFPClass(II, 0, SrcDemandedMask, KnownSrc, SQ,
-                                      Depth + 1))
+                                      Depth - 1))
             return I;
 
           Known = KnownFPClass::frexp_mant(KnownSrc, Mode);
@@ -1679,14 +1679,14 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     }
 
     KnownFPClass KnownSrc;
-    if (SimplifyDemandedFPClass(I, 0, DemandedMask, KnownSrc, SQ, Depth + 1))
+    if (SimplifyDemandedFPClass(I, 0, DemandedMask, KnownSrc, SQ, Depth - 1))
       return I;
     Known = KnownSrc;
     break;
   }
   case Instruction::PHI: {
-    const unsigned PhiRecursionLimit = MaxAnalysisRecursionDepth - 2;
-    if (Depth >= PhiRecursionLimit)
+    const unsigned PhiRecursionLimit = 2;
+    if (Depth <= PhiRecursionLimit)
       break;
 
     PHINode *P = cast<PHINode>(I);
@@ -1705,7 +1705,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(
               P, P->getOperandNumForIncomingValue(I), DemandedMask, KnownSrc,
-              ContextSQ.getWithInstruction(CtxI), Depth + 1)) {
+              ContextSQ.getWithInstruction(CtxI), Depth - 1)) {
         // Fixup the other block references to the simplified value.
         P->setIncomingValueForBlock(PredBB, P->getIncomingValue(I));
         Changed = true;
@@ -1726,7 +1726,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     break;
   }
   default:
-    Known = computeKnownFPClass(I, DemandedMask, SQ, Depth + 1);
+    Known = computeKnownFPClass(I, DemandedMask, SQ, Depth - 1);
     Known.knownNot(~DemandedMask);
     break;
   }
@@ -1751,12 +1751,12 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
     // TODO: Can we infer which side it came from based on adjusted result
     // class?
     KnownFPClass KnownRHS =
-        computeKnownFPClass(I->getOperand(2), DemandedMask, SQ, Depth + 1);
+        computeKnownFPClass(I->getOperand(2), DemandedMask, SQ, Depth - 1);
     if (KnownRHS.isKnownNever(DemandedMask))
       return I->getOperand(1);
 
     KnownFPClass KnownLHS =
-        computeKnownFPClass(I->getOperand(1), DemandedMask, SQ, Depth + 1);
+        computeKnownFPClass(I->getOperand(1), DemandedMask, SQ, Depth - 1);
     if (KnownLHS.isKnownNever(DemandedMask))
       return I->getOperand(2);
 
@@ -1774,11 +1774,11 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
 
     Value *FNegSrc = I->getOperand(0);
     if (!match(FNegSrc, m_FAbs(m_Value(Src)))) {
-      Known = computeKnownFPClass(I, DemandedMask, SQ, Depth + 1);
+      Known = computeKnownFPClass(I, DemandedMask, SQ, Depth - 1);
       break;
     }
 
-    KnownFPClass KnownSrc = computeKnownFPClass(Src, fcAllFlags, SQ, Depth + 1);
+    KnownFPClass KnownSrc = computeKnownFPClass(Src, fcAllFlags, SQ, Depth - 1);
 
     FastMathFlags FabsFMF = cast<FPMathOperator>(FNegSrc)->getFastMathFlags();
     FPClassTest ThisDemandedMask =
@@ -1798,7 +1798,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
     case Intrinsic::fabs: {
       Value *Src = CI->getArgOperand(0);
       KnownFPClass KnownSrc =
-          computeKnownFPClass(Src, fcAllFlags, SQ, Depth + 1);
+          computeKnownFPClass(Src, fcAllFlags, SQ, Depth - 1);
 
       // NSZ cannot be applied in multiple use case (maybe it could if all uses
       // were known nsz)
@@ -1812,7 +1812,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
       Value *Mag = CI->getArgOperand(0);
       Value *Sign = CI->getArgOperand(1);
       KnownFPClass KnownMag =
-          computeKnownFPClass(Mag, fcAllFlags, SQ, Depth + 1);
+          computeKnownFPClass(Mag, fcAllFlags, SQ, Depth - 1);
 
       // Rule out some cases by magnitude, which may help prove the sign bit is
       // one direction or the other.
@@ -1824,7 +1824,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
         return Simplified;
 
       KnownFPClass KnownSign =
-          computeKnownFPClass(Sign, fcAllFlags, SQ, Depth + 1);
+          computeKnownFPClass(Sign, fcAllFlags, SQ, Depth - 1);
 
       if (FMF.noInfs())
         KnownSign.knownNot(fcInf);
@@ -1845,12 +1845,12 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
     case Intrinsic::maximumnum:
     case Intrinsic::minimumnum: {
       KnownFPClass KnownRHS = computeKnownFPClass(CI->getArgOperand(1),
-                                                  DemandedMask, SQ, Depth + 1);
+                                                  DemandedMask, SQ, Depth - 1);
       if (KnownRHS.isUnknown())
         return nullptr;
 
       KnownFPClass KnownLHS = computeKnownFPClass(CI->getArgOperand(0),
-                                                  DemandedMask, SQ, Depth + 1);
+                                                  DemandedMask, SQ, Depth - 1);
 
       // Cannot use NSZ in the multiple use case.
       return simplifyDemandedFPClassMinMax(Known, IID, CI, DemandedMask,
@@ -1864,7 +1864,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
     [[fallthrough]];
   }
   default:
-    Known = computeKnownFPClass(I, DemandedMask, SQ, Depth + 1);
+    Known = computeKnownFPClass(I, DemandedMask, SQ, Depth - 1);
     Known.knownNot(~DemandedMask);
     break;
   }
@@ -1916,7 +1916,7 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
     return true;
   }
 
-  if (Depth == MaxAnalysisRecursionDepth) {
+  if (Depth == 0) {
     Known.knownNot(~DemandedMask);
     return false;
   }
