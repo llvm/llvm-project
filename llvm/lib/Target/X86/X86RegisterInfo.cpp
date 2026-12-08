@@ -1164,6 +1164,14 @@ static ShapeT getTileShape(Register VirtReg, VirtRegMap *VRM,
   case X86::PTOP4MXHBF8PStrriV:
   case X86::PTOP4MXBF8PStrriV:
   case X86::PTOP4MXBSSPStrriV:
+  case X86::PTOP4MXBSUPStrriV:
+  case X86::PTOP4MXBUSPStrriV:
+  case X86::PTOP4MXBUUPStrriV:
+  case X86::PTOP8FMXBF4PStrriV:
+  case X86::PTOP8FMXNSSPStrriV:
+  case X86::PTOP8FMXNSUPStrriV:
+  case X86::PTOP8FMXNUSPStrriV:
+  case X86::PTOP8FMXNUUPStrriV:
   case X86::PTILEMOVCOLtriV:
   case X86::PTILEMOVROWtriV:
   case X86::PTILEMOVCOLtreV:

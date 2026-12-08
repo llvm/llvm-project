@@ -774,7 +774,15 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTOP4MXBHF8PStrriV:
   case X86::PTOP4MXHBF8PStrriV:
   case X86::PTOP4MXBF8PStrriV:
-  case X86::PTOP4MXBSSPStrriV: {
+  case X86::PTOP4MXBSSPStrriV:
+  case X86::PTOP4MXBSUPStrriV:
+  case X86::PTOP4MXBUSPStrriV:
+  case X86::PTOP4MXBUUPStrriV:
+  case X86::PTOP8FMXBF4PStrriV:
+  case X86::PTOP8FMXNSSPStrriV:
+  case X86::PTOP8FMXNSUPStrriV:
+  case X86::PTOP8FMXNUSPStrriV:
+  case X86::PTOP8FMXNUUPStrriV: {
     MI.untieRegOperand(4);
     for (unsigned i = 2; i > 0; --i)
       MI.removeOperand(i);
@@ -796,6 +804,30 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
       break;
     case X86::PTOP4MXBSSPStrriV:
       Opc = X86::TOP4MXBSSPStrri;
+      break;
+    case X86::PTOP4MXBSUPStrriV:
+      Opc = X86::TOP4MXBSUPStrri;
+      break;
+    case X86::PTOP4MXBUSPStrriV:
+      Opc = X86::TOP4MXBUSPStrri;
+      break;
+    case X86::PTOP4MXBUUPStrriV:
+      Opc = X86::TOP4MXBUUPStrri;
+      break;
+    case X86::PTOP8FMXBF4PStrriV:
+      Opc = X86::TOP8FMXBF4PStrri;
+      break;
+    case X86::PTOP8FMXNSSPStrriV:
+      Opc = X86::TOP8FMXNSSPStrri;
+      break;
+    case X86::PTOP8FMXNSUPStrriV:
+      Opc = X86::TOP8FMXNSUPStrri;
+      break;
+    case X86::PTOP8FMXNUSPStrriV:
+      Opc = X86::TOP8FMXNUSPStrri;
+      break;
+    case X86::PTOP8FMXNUUPStrriV:
+      Opc = X86::TOP8FMXNUUPStrri;
       break;
     default:
       llvm_unreachable("Unexpected ACE TOP4MX opcode");

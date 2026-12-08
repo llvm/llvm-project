@@ -120,6 +120,14 @@ static bool isACEOnlyIntrinsic(Instruction *I) {
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbssps_internal:
+  case Intrinsic::x86_acev2_top4mxbsups_internal:
+  case Intrinsic::x86_acev2_top4mxbusps_internal:
+  case Intrinsic::x86_acev2_top4mxbuups_internal:
+  case Intrinsic::x86_acev2_top8fmxbf4ps_internal:
+  case Intrinsic::x86_acev2_top8fmxnssps_internal:
+  case Intrinsic::x86_acev2_top8fmxnsups_internal:
+  case Intrinsic::x86_acev2_top8fmxnusps_internal:
+  case Intrinsic::x86_acev2_top8fmxnuups_internal:
   // ACE tile movement intrinsics
   case Intrinsic::x86_acev1_tilemovcolinsert_internal:
   case Intrinsic::x86_acev1_tilemovrowinsert_internal:
@@ -283,7 +291,15 @@ std::pair<Value *, Value *> getShape(IntrinsicInst *II, unsigned OpNo) {
   case Intrinsic::x86_acev1_top4mxbhf8ps_internal:
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbf8ps_internal:
-  case Intrinsic::x86_acev1_top4mxbssps_internal: {
+  case Intrinsic::x86_acev1_top4mxbssps_internal:
+  case Intrinsic::x86_acev2_top4mxbsups_internal:
+  case Intrinsic::x86_acev2_top4mxbusps_internal:
+  case Intrinsic::x86_acev2_top4mxbuups_internal:
+  case Intrinsic::x86_acev2_top8fmxbf4ps_internal:
+  case Intrinsic::x86_acev2_top8fmxnssps_internal:
+  case Intrinsic::x86_acev2_top8fmxnsups_internal:
+  case Intrinsic::x86_acev2_top8fmxnusps_internal:
+  case Intrinsic::x86_acev2_top8fmxnuups_internal: {
     assert(OpNo == 3 && "Illegal Operand Number.");
     Row = II->getArgOperand(0);
     Col = II->getArgOperand(1);

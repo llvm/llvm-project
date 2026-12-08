@@ -484,3 +484,27 @@ let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def top4mxbf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
   def top4mxbssps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
 }
+
+// ACE v2 MX outer products - user-facing.
+let Features = "acev2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+  def top4mxbsups : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top4mxbusps : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top4mxbuups : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top8fmxbf4ps : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top8fmxnssps : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top8fmxnsups : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top8fmxnusps : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+  def top8fmxnuups : X86Builtin<"void(_Constant unsigned char, _Vector<64, char>, _Vector<64, char>, _Constant unsigned char)">;
+}
+
+// ACE v2 MX outer products - internal (for IR-level operations with tile values).
+let Features = "acev2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+  def top4mxbsups_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxbusps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxbuups_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top8fmxbf4ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top8fmxnssps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top8fmxnsups_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top8fmxnusps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top8fmxnuups_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+}
