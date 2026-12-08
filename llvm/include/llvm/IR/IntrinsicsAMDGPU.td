@@ -70,8 +70,6 @@ let TargetPrefix = "r600" in {
                                                      ExtraAttrs>;
   }
 
-defm int_r600_read_global_size : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
-                                 <"__builtin_r600_read_global_size">;
 defm int_r600_read_ngroups : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
                              <"__builtin_r600_read_ngroups">;
 defm int_r600_read_tgid : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
@@ -81,30 +79,6 @@ defm int_r600_read_local_size : AMDGPUReadPreloadRegisterIntrinsic_xyz;
 defm int_r600_read_tidig
     : AMDGPUReadPreloadRegisterIntrinsic_xyz_named<
           "__builtin_r600_read_tidig", [Range<RetIndex, 0, 1024>]>;
-
-def int_r600_group_barrier : ClangBuiltin<"__builtin_r600_group_barrier">,
-  Intrinsic<[], [], [IntrConvergent, IntrWillReturn]>;
-
-// AS 7 is PARAM_I_ADDRESS, used for kernel arguments
-def int_r600_implicitarg_ptr :
-  ClangBuiltin<"__builtin_r600_implicitarg_ptr">,
-  DefaultAttrsIntrinsic<[LLVMQualPointerType<7>], [],
-  [NoUndef<RetIndex>, IntrNoMem, IntrSpeculatable]>;
-
-def int_r600_rat_store_typed :
-  // 1st parameter: Data
-  // 2nd parameter: Index
-  // 3rd parameter: Constant RAT ID
-  DefaultAttrsIntrinsic<[], [llvm_v4i32_ty, llvm_v4i32_ty, llvm_i32_ty], []>,
-  ClangBuiltin<"__builtin_r600_rat_store_typed">;
-
-def int_r600_recipsqrt_ieee :  DefaultAttrsIntrinsic<
-  [llvm_anyfloat_ty], [LLVMMatchType<0>], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_recipsqrt_clamped : DefaultAttrsIntrinsic<
-  [llvm_anyfloat_ty], [LLVMMatchType<0>], [IntrNoMem, IntrSpeculatable]
->;
 } // End TargetPrefix = "r600"
 
 let TargetPrefix = "amdgcn" in {
