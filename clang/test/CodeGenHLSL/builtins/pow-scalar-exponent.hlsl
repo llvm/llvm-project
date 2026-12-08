@@ -1,11 +1,11 @@
 // RUN: %clang_cc1 -std=hlsl202x -finclude-default-header -triple dxil-pc-shadermodel6.3-library \
-// RUN:   -fnative-half-type -Werror -emit-llvm -o - %s | FileCheck %s -DHALF=half
+// RUN:   -fnative-half-type -Werror -Wno-deprecated-declarations -emit-llvm -o - %s | FileCheck %s -DHALF=half
 // RUN: %clang_cc1 -std=hlsl202x -finclude-default-header -triple dxil-pc-shadermodel6.3-library \
-// RUN:   -Werror -emit-llvm -o - %s | FileCheck %s -DHALF=float
-// RUN: %clang_cc1 -std=hlsl202y -finclude-default-header -triple spirv-unknown-vulkan-library \
-// RUN:   -fnative-half-type -Werror -emit-llvm -o - %s | FileCheck %s -DHALF=half
-// RUN: %clang_cc1 -std=hlsl202y -finclude-default-header -triple spirv-unknown-vulkan-library \
-// RUN:   -Werror -emit-llvm -o - %s | FileCheck %s -DHALF=float
+// RUN:   -Werror -Wno-deprecated-declarations -emit-llvm -o - %s | FileCheck %s -DHALF=float
+// RUN: %clang_cc1 -std=hlsl202x -finclude-default-header -triple spirv-unknown-vulkan-library \
+// RUN:   -fnative-half-type -Werror -Wno-deprecated-declarations -emit-llvm -o - %s | FileCheck %s -DHALF=half
+// RUN: %clang_cc1 -std=hlsl202x -finclude-default-header -triple spirv-unknown-vulkan-library \
+// RUN:   -Werror -Wno-deprecated-declarations -emit-llvm -o - %s | FileCheck %s -DHALF=float
 
 using namespace hlsl;
 
