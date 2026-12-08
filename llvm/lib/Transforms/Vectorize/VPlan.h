@@ -967,12 +967,6 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
-  /// Set the fast-math flags to \p FMFs.
-  void setFastMathFlags(FastMathFlags FMFs) {
-    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
-    getFMFsRef() = FMFs;
-  }
-
   bool hasNoUnsignedWrap() const {
     switch (OpType) {
     case OperationType::OverflowingBinOp:
@@ -1454,7 +1448,8 @@ private:
   /// An optional name that can be used for the generated IR instruction.
   std::string Name;
 
-  /// Whether this VPInstruction produces a single scalar value.
+  /// Whether this VPInstruction produces a single scalar value, using only the
+  /// first lane of its operands.
   const bool GeneratesSingleScalar;
 
   /// Returns true if we can generate a single scalar, either because the recipe
@@ -1593,7 +1588,8 @@ public:
   /// e.g. by performing a reduction or extracting a lane.
   bool isVectorToScalar() const;
 
-  /// Returns true if the recipe produces a single scalar value.
+  /// Returns true if the recipe produces a single scalar value, using only the
+  /// first lane of its operands.
   bool doesGenerateSingleScalar() const { return GeneratesSingleScalar; }
 
   /// Returns the symbolic name assigned to the VPInstruction.
@@ -3810,6 +3806,9 @@ public:
     // TODO: Compute accurate cost after retiring the legacy cost model.
     return 0;
   }
+
+  /// Returns true if the recipe only uses scalars of operand \p Op.
+  bool usesScalars(const VPValue *Op) const override;
 
 protected:
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

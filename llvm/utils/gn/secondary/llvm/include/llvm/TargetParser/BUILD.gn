@@ -42,10 +42,18 @@ tablegen("AMDGPUTargetParserDef") {
   tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
 }
 
+tablegen("PISAGenTargetFeatures") {
+  visibility = [ ":gen" ]
+  args = [ "-gen-target-features" ]
+  td_file = "//llvm/lib/Target/PISA/PISA.td"
+  tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
+}
+
 group("gen") {
   deps = [
     ":AArch64TargetParserDef",
     ":AMDGPUTargetParserDef",
+    ":PISAGenTargetFeatures",
     ":PPCGenTargetFeatures",
     ":R600TargetParserDef",
     ":RISCVTargetParserDef",

@@ -1,9 +1,14 @@
-//===-- Unittests for sprintf ---------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for sprintf.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/macros/config.h"
@@ -16,6 +21,8 @@
 #endif // LIBC_COPT_PRINTF_DISABLE_WIDE
 
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/macros/properties/types.h"
+#include "src/__support/sign.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/RoundingModeUtils.h"
 #include "test/UnitTest/Test.h"
@@ -3463,6 +3470,63 @@ TEST(LlvmLibcSPrintfTest, FloatAutoFloat128Conv) {
   ASSERT_STREQ_LEN(written, buff, "1e+4900");
 }
 #endif // LIBC_INTERNAL_PRINTF_CONVERT_FLOAT128
+
+#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
+TEST(LlvmLibcSPrintfTest, LongDoubleX86Float80InfAndUnnormal) {
+  using FPBits = LIBC_NAMESPACE::fputil::FPBits<long double>;
+  using StorageType = FPBits::StorageType;
+  using LIBC_NAMESPACE::Sign;
+
+  const long double POS_INF = FPBits::inf(Sign::POS).get_val();
+  const long double NEG_INF = FPBits::inf(Sign::NEG).get_val();
+  const long double POS_PSEUDO_INF =
+      FPBits::create_value(Sign::POS, StorageType(0x7FFF), StorageType(0))
+          .get_val();
+  const long double NEG_PSEUDO_INF =
+      FPBits::create_value(Sign::NEG, StorageType(0x7FFF), StorageType(0))
+          .get_val();
+  const long double POS_UNNORMAL =
+      FPBits::create_value(Sign::POS, StorageType(0x3FFF), StorageType(0))
+          .get_val();
+  const long double NEG_UNNORMAL =
+      FPBits::create_value(Sign::NEG, StorageType(0x3FFF), StorageType(0))
+          .get_val();
+
+  constexpr char FMT[] = "%Lf|%LF|%Le|%LE|%Lg|%LG|%La|%LA";
+  char buff[64];
+  int written;
+
+  written =
+      LIBC_NAMESPACE::sprintf(buff, FMT, POS_INF, POS_INF, POS_INF, POS_INF,
+                              POS_INF, POS_INF, POS_INF, POS_INF);
+  ASSERT_STREQ_LEN(written, buff, "inf|INF|inf|INF|inf|INF|inf|INF");
+
+  written =
+      LIBC_NAMESPACE::sprintf(buff, FMT, NEG_INF, NEG_INF, NEG_INF, NEG_INF,
+                              NEG_INF, NEG_INF, NEG_INF, NEG_INF);
+  ASSERT_STREQ_LEN(written, buff, "-inf|-INF|-inf|-INF|-inf|-INF|-inf|-INF");
+
+  written = LIBC_NAMESPACE::sprintf(
+      buff, FMT, POS_PSEUDO_INF, POS_PSEUDO_INF, POS_PSEUDO_INF, POS_PSEUDO_INF,
+      POS_PSEUDO_INF, POS_PSEUDO_INF, POS_PSEUDO_INF, POS_PSEUDO_INF);
+  ASSERT_STREQ_LEN(written, buff, "nan|NAN|nan|NAN|nan|NAN|nan|NAN");
+
+  written = LIBC_NAMESPACE::sprintf(
+      buff, FMT, NEG_PSEUDO_INF, NEG_PSEUDO_INF, NEG_PSEUDO_INF, NEG_PSEUDO_INF,
+      NEG_PSEUDO_INF, NEG_PSEUDO_INF, NEG_PSEUDO_INF, NEG_PSEUDO_INF);
+  ASSERT_STREQ_LEN(written, buff, "-nan|-NAN|-nan|-NAN|-nan|-NAN|-nan|-NAN");
+
+  written = LIBC_NAMESPACE::sprintf(buff, FMT, POS_UNNORMAL, POS_UNNORMAL,
+                                    POS_UNNORMAL, POS_UNNORMAL, POS_UNNORMAL,
+                                    POS_UNNORMAL, POS_UNNORMAL, POS_UNNORMAL);
+  ASSERT_STREQ_LEN(written, buff, "nan|NAN|nan|NAN|nan|NAN|nan|NAN");
+
+  written = LIBC_NAMESPACE::sprintf(buff, FMT, NEG_UNNORMAL, NEG_UNNORMAL,
+                                    NEG_UNNORMAL, NEG_UNNORMAL, NEG_UNNORMAL,
+                                    NEG_UNNORMAL, NEG_UNNORMAL, NEG_UNNORMAL);
+  ASSERT_STREQ_LEN(written, buff, "-nan|-NAN|-nan|-NAN|-nan|-NAN|-nan|-NAN");
+}
+#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
 #endif // LIBC_COPT_PRINTF_DISABLE_FLOAT
 

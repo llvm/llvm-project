@@ -1851,6 +1851,7 @@ struct InputFileEntry {
   bool BufferOverridden;
   bool IsTopLevel;
   bool IsModuleMap;
+  bool ValidateSizeOnly = false;
   uint32_t ContentHash[2];
 
   InputFileEntry(FileEntryRef File) : File(File) {}
@@ -1961,6 +1962,33 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       UserFiles.push_back(Entry);
   }
 
+  // Files referenced by #embed or __has_embed are not sloc entries, but their
+  // contents affect the AST.
+  for (FileEntryRef File : PP->getEmbeddedFiles()) {
+    InputFileEntry Entry(File);
+    Entry.IsTopLevel = false;
+    Entry.IsModuleMap = false;
+    // Embed does not differentiate user/system; treating as a user file is more
+    // conservative here, and matches what dependency files do.
+    Entry.IsSystemFile = false;
+    if (SourceMgr.hasFileInfo(File)) {
+      // #embed creates a content cache entry and may have overrides.
+      const auto &Cache = SourceMgr.getOrCreateContentCache(File);
+      Entry.IsTransient = Cache.IsTransient;
+      Entry.BufferOverridden = Cache.BufferOverridden;
+      Entry.trySetContentHash(*PP, [&] { return Cache.getBufferIfLoaded(); });
+    } else {
+      // __has_embed alone will not create a content cache entry.
+      Entry.IsTransient = false;
+      Entry.BufferOverridden = false;
+      // __has_embed results do not depend on file content, only size, which is
+      // already set on creating of Entry.
+      Entry.ValidateSizeOnly = true;
+      Entry.ContentHash[0] = Entry.ContentHash[1] = 0;
+    }
+    UserFiles.push_back(Entry);
+  }
+
   // FIXME: Make providing input files not in the SourceManager more flexible.
   // The SDKSettings.json file is necessary for correct evaluation of
   // availability annotations.
@@ -2020,16 +2048,21 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       if (Name == NameAsRequested)
         Name.clear();
 
-      RecordData::value_type Record[] = {
-          INPUT_FILE,
-          InputFileOffsets.size(),
-          (uint64_t)Entry.File.getSize(),
-          (uint64_t)getTimestampForOutput(Entry.File.getModificationTime()),
-          Entry.BufferOverridden,
-          Entry.IsTransient,
-          Entry.IsTopLevel,
-          Entry.IsModuleMap,
-          NameAsRequested.size()};
+      // A stored timestamp of 0 prevents checking both mtime and content hash
+      // in the ASTReader, so only size would be compared.
+      uint64_t Timestamp = 0;
+      if (!Entry.ValidateSizeOnly)
+        Timestamp = getTimestampForOutput(Entry.File.getModificationTime());
+
+      RecordData::value_type Record[] = {INPUT_FILE,
+                                         InputFileOffsets.size(),
+                                         (uint64_t)Entry.File.getSize(),
+                                         Timestamp,
+                                         Entry.BufferOverridden,
+                                         Entry.IsTransient,
+                                         Entry.IsTopLevel,
+                                         Entry.IsModuleMap,
+                                         NameAsRequested.size()};
 
       Stream.EmitRecordWithBlob(IFAbbrevCode, Record,
                                 (NameAsRequested + Name).str());
@@ -7292,6 +7325,40 @@ void ASTWriter::getLazyUpdates(const Decl *D) {
     UpdatedDeclContexts.insert(DC);
     UpdatedDeclContextsLazy.remove(DC);
   }
+}
+
+void ASTWriter::preserveSubobjectDestructors(const CXXDestructorDecl *DD) {
+  if (!GeneratingReducedBMI)
+    return;
+
+  const CXXRecordDecl *RD = DD->getParent();
+  if (RD->isDependentContext() || RD->isUnion() || !RD->hasDefinition())
+    return;
+
+  // A destructor body contains no AST nodes for implicit base and member
+  // destruction. Preserve newly added implicit destructors or lazy updates on
+  // imported subobjects.
+  auto Touch = [&](QualType T) {
+    if (T.isDestructedType() != QualType::DK_cxx_destructor)
+      return;
+    const auto *SubRD =
+        T->getBaseElementTypeUnsafe()->castAsCXXRecordDecl()->getDefinition();
+    if (!SubRD->isFromASTFile())
+      return;
+    if (const auto *Dtor = SubRD->getDestructor(); Dtor && Dtor->isUsed()) {
+      if (!Dtor->isFromASTFile())
+        GetDeclRef(Dtor);
+      else
+        getLazyUpdates(Dtor);
+    }
+  };
+
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    Touch(Base.getType());
+  for (const CXXBaseSpecifier &VBase : RD->vbases())
+    Touch(VBase.getType());
+  for (const FieldDecl *Field : RD->fields())
+    Touch(Field->getType());
 }
 
 void ASTWriter::associateDeclWithFile(const Decl *D, LocalDeclID ID) {

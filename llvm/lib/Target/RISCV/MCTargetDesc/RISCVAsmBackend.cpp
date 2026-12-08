@@ -33,26 +33,21 @@ RISCVAsmBackend::RISCVAsmBackend(const MCSubtargetInfo &STI, uint8_t OSABI,
       CLOpts(RISCV_MC::getCLOpts(Options)), STI(STI), OSABI(OSABI),
       Is64Bit(Is64Bit) {
   RISCVFeatures::validate(STI.getTargetTriple(), STI.getFeatureBits());
-}
-
-std::optional<MCFixupKind> RISCVAsmBackend::getFixupKind(StringRef Name) const {
-  if (STI.getTargetTriple().isOSBinFormatELF()) {
-    unsigned Type;
-    Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(NAME, ID) .Case(#NAME, ID)
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV.def"
 #undef ELF_RELOC
-#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) .Case(#NAME, ID)
+#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) {{#NAME}, ID},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV_nonstandard.def"
 #undef ELF_RISCV_NONSTANDARD_RELOC
-               .Case("BFD_RELOC_NONE", ELF::R_RISCV_NONE)
-               .Case("BFD_RELOC_32", ELF::R_RISCV_32)
-               .Case("BFD_RELOC_64", ELF::R_RISCV_64)
-               .Default(-1u);
-    if (Type != -1u)
-      return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  }
-  return std::nullopt;
+      {{"BFD_RELOC_NONE"}, ELF::R_RISCV_NONE},
+      {{"BFD_RELOC_32"}, ELF::R_RISCV_32},
+      {{"BFD_RELOC_64"}, ELF::R_RISCV_64},
+  };
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+
+  if (STI.getTargetTriple().isOSBinFormatELF())
+    TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo RISCVAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -242,17 +237,23 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
   switch (Inst.getOpcode()) {
   default:
     llvm_unreachable("Opcode not expected!");
+  // These are expanded by hand rather than with `RISCVRVC::uncompress`: the
+  // decompression patterns only accept a bare symbol as the target, but the
+  // assembler also accepts `symbol + offset` here.
   case RISCV::C_BEQZ:
   case RISCV::C_BNEZ:
-  case RISCV::C_J:
-  case RISCV::C_JAL: {
-    [[maybe_unused]] bool Success = RISCVRVC::uncompress(Res, Inst, STI);
-    assert(Success && "Can't uncompress instruction");
-    assert(Res.getOpcode() ==
-               getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI) &&
-           "Branch Relaxation Error");
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(Inst.getOperand(0));
+    Res.addOperand(MCOperand::createReg(RISCV::X0));
+    Res.addOperand(Inst.getOperand(1));
     break;
-  }
+  case RISCV::C_J:
+  case RISCV::C_JAL:
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(MCOperand::createReg(
+        Inst.getOpcode() == RISCV::C_J ? RISCV::X0 : RISCV::X1));
+    Res.addOperand(Inst.getOperand(0));
+    break;
   case RISCV::JAL: {
     // This has to be written manually because the QC.E.J -> JAL is
     // compression-only, so that it is not used when printing disassembly.

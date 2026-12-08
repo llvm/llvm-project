@@ -6040,16 +6040,14 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
 
   // An extractvalue takes the shape of its operand: we cannot extract a lane
   // from a widened struct, nor build a struct from replicated lanes.
-  if (VPI->getOpcode() == Instruction::ExtractValue &&
-      !vputils::isSingleScalar(VPI->getOperand(0)))
-    if (VPRecipeBase *OpR = VPI->getOperand(0)->getDefiningRecipe())
-      if (!vputils::doesGeneratePerAllLanes(OpR))
-        return tryToWiden(VPI);
-  if (VPI->getOpcode() == Instruction::ExtractValue)
-    return new VPReplicateRecipe(Instr, VPI->operandsWithoutMask(),
-                                 vputils::isSingleScalar(VPI->getOperand(0)),
-                                 /*Mask=*/nullptr, *VPI, *VPI,
-                                 VPI->getDebugLoc());
+  if (VPI->getOpcode() == Instruction::ExtractValue) {
+    bool IsSingleScalar = vputils::isSingleScalar(VPI);
+    if (IsSingleScalar || vputils::doesGeneratePerAllLanes(VPI))
+      return new VPReplicateRecipe(
+          Instr, VPI->operandsWithoutMask(), IsSingleScalar,
+          /*Mask=*/nullptr, *VPI, *VPI, VPI->getDebugLoc());
+    return tryToWiden(VPI);
+  }
 
   if (!shouldWiden(Instr, Range))
     return nullptr;
@@ -6210,8 +6208,6 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                       OptForSize, SCEVCheckThreshold, ORE, OrigLoop))
     return nullptr;
 
-  RUN_VPLAN_PASS(VPlanTransforms::addMiddleCheck, *VPlan0);
-
   // If we're vectorizing a loop with an uncountable exit, make sure that the
   // recipes are safe to handle.
   // TODO: Remove this once we can properly check the VPlan itself for the
@@ -6233,6 +6229,7 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                  getDebugLocFromInstOrOperands(Legal->getPrimaryInduction()));
   if (PlanCM.foldTailByMasking())
     RUN_VPLAN_PASS(VPlanTransforms::foldTailByMasking, *VPlan0);
+  RUN_VPLAN_PASS(VPlanTransforms::addMiddleCheck, *VPlan0);
 
   RUN_VPLAN_PASS(VPlanTransforms::introduceMasksAndLinearize, *VPlan0);
 
@@ -6301,13 +6298,6 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
-  }
-
-  // Plans for the scalar VF only contain VF=1, as required by hasScalarVFOnly.
-  // Add it up front, so VPlan transforms can check for it.
-  if (Range.Start.isScalar()) {
-    Range.End = Range.Start * 2;
-    Plan->addVF(Range.Start);
   }
 
   using namespace llvm::VPlanPatternMatch;
@@ -6487,8 +6477,8 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
                       OrigLoop))
     return nullptr;
-  // Apply mandatory transformation to handle FP min/max reductions with NaNs or
-  // signed zeros if possible, bail out otherwise.
+  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
+  // NaNs if possible, bail out otherwise.
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
     return nullptr;
 
@@ -6514,6 +6504,10 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (Legal->hasUncountableExitWithSideEffects())
     RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
                    Range);
+
+  // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
+  if (Range.Start.isScalar())
+    Range.End = Range.Start * 2;
 
   for (ElementCount VF : Range)
     Plan->addVF(VF);

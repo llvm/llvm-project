@@ -2,6 +2,7 @@
 # XFAIL: system-freebsd
 # XFAIL: system-linux
 # XFAIL: system-netbsd
+# XFAIL: system-openbsd
 # XFAIL: system-windows
 # REQUIRES: native && target-x86 && native-cpu-avx512f
 # RUN: %clangxx_host %p/Inputs/x86-zmm-write.cpp -o %t

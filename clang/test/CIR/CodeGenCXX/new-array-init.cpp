@@ -32,15 +32,15 @@ void fn(int n) {
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // CIR: cir.store {{.*}}%[[ONE]], %[[ALLOC_TO_INTS]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[NEXT_ELT:.*]] = cir.ptr_stride %[[ALLOC_TO_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[NEXT_ELT:.*]] = cir.ptr_stride inbounds %[[ALLOC_TO_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}}%[[TWO]], %[[NEXT_ELT]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[NEXT_ELT2:.*]] = cir.ptr_stride %[[NEXT_ELT]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[NEXT_ELT2:.*]] = cir.ptr_stride inbounds %[[NEXT_ELT]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}}%[[THREE]], %[[NEXT_ELT2]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[NEXT_ELT3:.*]] = cir.ptr_stride %[[NEXT_ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[NEXT_ELT3:.*]] = cir.ptr_stride inbounds %[[NEXT_ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWELVE:.*]] = cir.const #cir.int<12> : !u64i
   // CIR: %[[REST_SIZE:.*]] = cir.sub %[[ADJ_SIZE]], %[[TWELVE]] : !u64i
   // CIR: %[[REST_ALLOC_AS_VOID:.*]] = cir.cast bitcast %[[NEXT_ELT3]] : !cir.ptr<!s32i> -> !cir.ptr<!void>
@@ -58,11 +58,11 @@ void fn(int n) {
   // LLVM-DAG: %[[ADJ_SIZE:.*]] = select i1 %[[N_LT3_OR_OF]], i64 -1, i64 %[[N_IN_BYTES]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[ADJ_SIZE]])
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr{{.*}}i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[ELT3:.*]] = getelementptr{{.*}}i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[ELT3:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
   // LLVM: %[[REST_SIZE:.*]] = sub i64 %[[ADJ_SIZE]], 12
   // call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELT3]], i8 0, i64 %[[REST_SIZE:.*]], i1 false)
   new int[n] { 1, 2, 3 };
@@ -87,15 +87,15 @@ void fn_paren(int n) {
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // CIR: cir.store {{.*}}%[[ONE]], %[[ALLOC_TO_INTS]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[NEXT_ELT:.*]] = cir.ptr_stride %[[ALLOC_TO_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[NEXT_ELT:.*]] = cir.ptr_stride inbounds %[[ALLOC_TO_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}}%[[TWO]], %[[NEXT_ELT]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[NEXT_ELT2:.*]] = cir.ptr_stride %[[NEXT_ELT]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[NEXT_ELT2:.*]] = cir.ptr_stride inbounds %[[NEXT_ELT]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}}%[[THREE]], %[[NEXT_ELT2]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[NEXT_ELT3:.*]] = cir.ptr_stride %[[NEXT_ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[NEXT_ELT3:.*]] = cir.ptr_stride inbounds %[[NEXT_ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWELVE:.*]] = cir.const #cir.int<12> : !u64i
   // CIR: %[[REST_SIZE:.*]] = cir.sub %[[ADJ_SIZE]], %[[TWELVE]] : !u64i
   // CIR: %[[REST_ALLOC_AS_VOID:.*]] = cir.cast bitcast %[[NEXT_ELT3]] : !cir.ptr<!s32i> -> !cir.ptr<!void>
@@ -113,11 +113,11 @@ void fn_paren(int n) {
   // LLVM-DAG: %[[ADJ_SIZE:.*]] = select i1 %[[N_LT3_OR_OF]], i64 -1, i64 %[[N_IN_BYTES]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[ADJ_SIZE]])
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr{{.*}}i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[ELT3:.*]] = getelementptr{{.*}}i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[ELT3:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
   // LLVM: %[[REST_SIZE:.*]] = sub i64 %[[ADJ_SIZE]], 12
   // call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELT3]], i8 0, i64 %[[REST_SIZE:.*]], i1 false)
   new int[n](1, 2, 3);
@@ -132,24 +132,24 @@ void const_exact() {
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // CIR: cir.store {{.*}}%[[ONE]], %[[ALLOC_TO_INTS]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_TO_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_TO_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}}%[[TWO]], %[[ELT1]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}}%[[THREE]], %[[ELT2]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT3:.*]] = cir.ptr_stride %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT3:.*]] = cir.ptr_stride inbounds %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: cir.return
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 12)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr{{.*}}i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr{{.*}}i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
   // LLVM: ret void
   new int[3] { 1, 2, 3 };
 }
@@ -163,23 +163,23 @@ void const_exact_paren() {
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // CIR: cir.store {{.*}} %[[ONE]], %[[ALLOC_CAST]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_CAST]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_CAST]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}} %[[TWO]], %[[ELT1]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}} %[[THREE]], %[[ELT2]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT3:.*]] = cir.ptr_stride %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT3:.*]] = cir.ptr_stride inbounds %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 12)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr{{.*}}i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr{{.*}}i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
   // LLVM: ret void
   new int[3](1, 2, 3);
 }
@@ -193,15 +193,15 @@ void const_sufficient() {
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // CIR: cir.store {{.*}} %[[ONE]], %[[ALLOC_INTS]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}} %[[TWO]], %[[ELT1]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}} %[[THREE]], %[[ELT2]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT3:.*]] = cir.ptr_stride %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT3:.*]] = cir.ptr_stride inbounds %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[INIT_SIZE:.*]] = cir.const #cir.int<12> : !u64i
   // CIR: %[[REST_SIZE:.*]] = cir.sub %[[SIZE]], %[[INIT_SIZE]] : !u64i
   // CIR: %[[REST_PTR_DECAY:.*]] = cir.cast bitcast %[[ELT3]] : !cir.ptr<!s32i> -> !cir.ptr<!void>
@@ -211,11 +211,11 @@ void const_sufficient() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 16)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr{{.*}}i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr{{.*}}i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[REST]], i8 0, i64 4, i1 false)
   // LLVM: ret void
   new int[4] { 1, 2, 3 };
@@ -230,15 +230,15 @@ void const_sufficient_paren() {
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
   // CIR: cir.store {{.*}} %[[ONE]], %[[ALLOC_INTS]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}} %[[TWO]], %[[ELT1]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}} %[[THREE]], %[[ELT2]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT3:.*]] = cir.ptr_stride %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT3:.*]] = cir.ptr_stride inbounds %[[ELT2]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
   // CIR: %[[INIT_SIZE:.*]] = cir.const #cir.int<12> : !u64i
   // CIR: %[[REST_SIZE:.*]] = cir.sub %[[SIZE]], %[[INIT_SIZE]] : !u64i
   // CIR: %[[REST_PTR_DECAY:.*]] = cir.cast bitcast %[[ELT3]] : !cir.ptr<!s32i> -> !cir.ptr<!void>
@@ -248,11 +248,11 @@ void const_sufficient_paren() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 16)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr{{.*}}i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr{{.*}}i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[REST]], i8 0, i64 4, i1 false)
   // LLVM: ret void
   new int[4](1, 2, 3);
@@ -293,7 +293,7 @@ void string_nonconst(int n) {
   // CIR: %[[GET_STR:.*]] = cir.get_global @[[ABC4]] : !cir.ptr<!cir.array<!s8i x 4>>
   // CIR: cir.copy %[[GET_STR]] align(1) to %[[ALLOC_AS_STRING]] align(1) : !cir.ptr<!cir.array<!s8i x 4>>
   // CIR: %[[CONST_STR_SIZE:.*]] = cir.const #cir.int<4> : !u64i
-  // CIR: %[[AFTER_COPY:.*]] = cir.ptr_stride %[[ALLOC_CAST]], %[[CONST_STR_SIZE]] : (!cir.ptr<!s8i>, !u64i) -> !cir.ptr<!s8i>
+  // CIR: %[[AFTER_COPY:.*]] = cir.ptr_stride inbounds %[[ALLOC_CAST]], %[[CONST_STR_SIZE]] : (!cir.ptr<!s8i>, !u64i) -> !cir.ptr<!s8i>
   // CIR: %[[CONST_STR_SIZE:.*]] = cir.const #cir.int<4> : !u64i
   // CIR: %[[SIZE_LEFT:.*]] = cir.sub %[[SIZE]], %[[CONST_STR_SIZE]] : !u64i
   // CIR: %[[AFTER_COPY_CAST:.*]] = cir.cast bitcast %[[AFTER_COPY]] : !cir.ptr<!s8i> -> !cir.ptr<!void>
@@ -307,7 +307,7 @@ void string_nonconst(int n) {
   // LLVM: %[[SIZE:.*]] = select i1 %[[N_LT_4]], i64 -1, i64 %[[ARG_CAST]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[SIZE]])
   // LLVM: call void @llvm.memcpy.p0.p0.i64(ptr{{.*}} %[[ALLOC]], ptr {{.*}}@[[ABC4]], i64 4, i1 false)
-  // LLVM: %[[AFTER_COPY:.*]] = getelementptr {{.*}}i8, ptr %[[ALLOC]]
+  // LLVM: %[[AFTER_COPY:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]]
   // LLVM: %[[SIZE_LEFT:.*]] = sub i64 %[[SIZE]], 4
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[AFTER_COPY]], i8 0, i64 %[[SIZE_LEFT]], i1 false)
   new char[n] { "abc" };
@@ -329,7 +329,7 @@ void string_nonconst_paren(int n) {
   // CIR: %[[GET_STR:.*]] = cir.get_global @[[ABC4]] : !cir.ptr<!cir.array<!s8i x 4>>
   // CIR: cir.copy %[[GET_STR]] align(1) to %[[ALLOC_AS_STRING]] align(1) : !cir.ptr<!cir.array<!s8i x 4>>
   // CIR: %[[CONST_STR_SIZE:.*]] = cir.const #cir.int<4> : !u64i
-  // CIR: %[[AFTER_COPY:.*]] = cir.ptr_stride %[[ALLOC_CAST]], %[[CONST_STR_SIZE]] : (!cir.ptr<!s8i>, !u64i) -> !cir.ptr<!s8i>
+  // CIR: %[[AFTER_COPY:.*]] = cir.ptr_stride inbounds %[[ALLOC_CAST]], %[[CONST_STR_SIZE]] : (!cir.ptr<!s8i>, !u64i) -> !cir.ptr<!s8i>
   // CIR: %[[CONST_STR_SIZE:.*]] = cir.const #cir.int<4> : !u64i
   // CIR: %[[SIZE_LEFT:.*]] = cir.sub %[[SIZE]], %[[CONST_STR_SIZE]] : !u64i
   // CIR: %[[AFTER_COPY_CAST:.*]] = cir.cast bitcast %[[AFTER_COPY]] : !cir.ptr<!s8i> -> !cir.ptr<!void>
@@ -343,7 +343,7 @@ void string_nonconst_paren(int n) {
   // LLVM: %[[SIZE:.*]] = select i1 %[[N_LT_4]], i64 -1, i64 %[[ARG_CAST]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[SIZE]])
   // LLVM: call void @llvm.memcpy.p0.p0.i64(ptr{{.*}} %[[ALLOC]], ptr {{.*}}@[[ABC4]], i64 4, i1 false)
-  // LLVM: %[[AFTER_COPY:.*]] = getelementptr {{.*}}i8, ptr %[[ALLOC]]
+  // LLVM: %[[AFTER_COPY:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]]
   // LLVM: %[[SIZE_LEFT:.*]] = sub i64 %[[SIZE]], 4
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[AFTER_COPY]], i8 0, i64 %[[SIZE_LEFT]], i1 false)
   new char[n]("abc");
@@ -365,7 +365,7 @@ void string_nonconst_paren_extra_paren(int n) {
   // CIR: %[[GET_STR:.*]] = cir.get_global @[[ABC4]] : !cir.ptr<!cir.array<!s8i x 4>>
   // CIR: cir.copy %[[GET_STR]] align(1) to %[[ALLOC_AS_STRING]] align(1) : !cir.ptr<!cir.array<!s8i x 4>>
   // CIR: %[[CONST_STR_SIZE:.*]] = cir.const #cir.int<4> : !u64i
-  // CIR: %[[AFTER_COPY:.*]] = cir.ptr_stride %[[ALLOC_CAST]], %[[CONST_STR_SIZE]] : (!cir.ptr<!s8i>, !u64i) -> !cir.ptr<!s8i>
+  // CIR: %[[AFTER_COPY:.*]] = cir.ptr_stride inbounds %[[ALLOC_CAST]], %[[CONST_STR_SIZE]] : (!cir.ptr<!s8i>, !u64i) -> !cir.ptr<!s8i>
   // CIR: %[[CONST_STR_SIZE:.*]] = cir.const #cir.int<4> : !u64i
   // CIR: %[[SIZE_LEFT:.*]] = cir.sub %[[SIZE]], %[[CONST_STR_SIZE]] : !u64i
   // CIR: %[[AFTER_COPY_CAST:.*]] = cir.cast bitcast %[[AFTER_COPY]] : !cir.ptr<!s8i> -> !cir.ptr<!void>
@@ -379,7 +379,7 @@ void string_nonconst_paren_extra_paren(int n) {
   // LLVM: %[[SIZE:.*]] = select i1 %[[N_LT_4]], i64 -1, i64 %[[ARG_CAST]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[SIZE]])
   // LLVM: call void @llvm.memcpy.p0.p0.i64(ptr{{.*}} %[[ALLOC]], ptr {{.*}}@[[ABC4]], i64 4, i1 false)
-  // LLVM: %[[AFTER_COPY:.*]] = getelementptr {{.*}}i8, ptr %[[ALLOC]]
+  // LLVM: %[[AFTER_COPY:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]]
   // LLVM: %[[SIZE_LEFT:.*]] = sub i64 %[[SIZE]], 4
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[AFTER_COPY]], i8 0, i64 %[[SIZE_LEFT]], i1 false)
   new char[n](("abc"));
@@ -478,7 +478,7 @@ void aggr_exact() {
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}} %[[TWO]], %[[GET_B]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_CAST]], %[[ONE]] : (!cir.ptr<!rec_Aggr>, !s32i) -> !cir.ptr<!rec_Aggr>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_CAST]], %[[ONE]] : (!cir.ptr<!rec_Aggr>, !s32i) -> !cir.ptr<!rec_Aggr>
   // CIR: %[[GET_A:.*]] = cir.get_member %[[ELT1]][0] {name = "a"} : !cir.ptr<!rec_Aggr> -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}} %[[THREE]], %[[GET_A]] : !s32i, !cir.ptr<!s32i>
@@ -486,20 +486,20 @@ void aggr_exact() {
   // CIR: %[[ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR: cir.store {{.*}} %[[ZERO]], %[[GET_B]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr>, !s32i) -> !cir.ptr<!rec_Aggr>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr>, !s32i) -> !cir.ptr<!rec_Aggr>
   // CIR: cir.return
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 16)
-  // LLVM: %[[GET_A:.*]] = getelementptr {{.*}}%struct.Aggr, ptr %[[ALLOC]], i32 0, i32 0
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ALLOC]], i32 0, i32 0
   // LLVM: store i32 1, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr {{.*}}%struct.Aggr, ptr %[[ALLOC]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ALLOC]], i32 0, i32 1
   // LLVM: store i32 2, ptr %[[GET_B]]
-  // LLVM: %[[ELT1:.*]] = getelementptr {{.*}}%struct.Aggr, ptr %[[ALLOC]], i64 1
-  // LLVM: %[[GET_A:.*]] = getelementptr {{.*}}%struct.Aggr, ptr %[[ELT1]], i32 0, i32 0
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds %struct.Aggr, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ELT1]], i32 0, i32 0
   // LLVM: store i32 3, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr {{.*}}%struct.Aggr, ptr %[[ELT1]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ELT1]], i32 0, i32 1
   // LLVM: store i32 0, ptr %[[GET_B]]
-  // LLVM: %[[REST:.*]] = getelementptr {{.*}}%struct.Aggr, ptr %[[ELT1]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds %struct.Aggr, ptr %[[ELT1]], i64 1
   // LLVM: ret
   struct Aggr { int a, b; };
   new Aggr[2] { 1, 2, 3 };
@@ -527,7 +527,7 @@ void aggr_sufficient(int n) {
   // CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
   // CIR: cir.store {{.*}} %[[TWO]], %[[GET_B]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_CAST]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E0>, !s32i) -> !cir.ptr<!rec_Aggr2E0>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_CAST]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E0>, !s32i) -> !cir.ptr<!rec_Aggr2E0>
   // CIR: %[[GET_A:.*]] = cir.get_member %[[ELT1]][0] {name = "a"} : !cir.ptr<!rec_Aggr2E0> -> !cir.ptr<!s32i>
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}} %[[THREE]], %[[GET_A]] : !s32i, !cir.ptr<!s32i>
@@ -535,7 +535,7 @@ void aggr_sufficient(int n) {
   // CIR: %[[ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR: cir.store {{.*}} %[[ZERO]], %[[GET_B]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E0>, !s32i) -> !cir.ptr<!rec_Aggr2E0>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E0>, !s32i) -> !cir.ptr<!rec_Aggr2E0>
   // CIR: %[[TWO_ELTS_SIZE:.*]] = cir.const #cir.int<16> : !u64i
   // CIR: %[[REST_SIZE:.*]] = cir.sub %[[SIZE]], %[[TWO_ELTS_SIZE]] : !u64i
   // CIR: %[[REST_DECAY:.*]] = cir.cast bitcast %[[ELT2]] : !cir.ptr<!rec_Aggr2E0> -> !cir.ptr<!void>
@@ -552,16 +552,16 @@ void aggr_sufficient(int n) {
   // LLVM-DAG: %[[N_LT_OR_OF:.*]] = or i1 %[[N_LT_2]], %[[MUL_OF]]
   // LLVM-DAG: %[[SIZE:.*]] = select i1 %[[N_LT_OR_OF]], i64 -1, i64 %[[N_BYTES]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[SIZE]])
-  // LLVM: %[[GET_A:.*]] = getelementptr {{.*}}%struct.Aggr.0, ptr %[[ALLOC]], i32 0, i32 0
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ALLOC]], i32 0, i32 0
   // LLVM: store i32 1, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr {{.*}}%struct.Aggr.0, ptr %[[ALLOC]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ALLOC]], i32 0, i32 1
   // LLVM: store i32 2, ptr %[[GET_B]]
-  // LLVM: %[[ELT1:.*]] = getelementptr {{.*}}%struct.Aggr.0, ptr %[[ALLOC]], i64 1
-  // LLVM: %[[GET_A:.*]] = getelementptr {{.*}}%struct.Aggr.0, ptr %[[ELT1]], i32 0, i32 0
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds %struct.Aggr.0, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ELT1]], i32 0, i32 0
   // LLVM: store i32 3, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr {{.*}}%struct.Aggr.0, ptr %[[ELT1]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ELT1]], i32 0, i32 1
   // LLVM: store i32 0, ptr %[[GET_B]]
-  // LLVM: %[[ELT2:.*]] = getelementptr {{.*}}%struct.Aggr.0, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds %struct.Aggr.0, ptr %[[ELT1]], i64 1
   // LLVM: %[[REST_SIZE:.*]] = sub i64 %[[SIZE]], 16
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELT2]], i8 0, i64 %[[REST_SIZE]], i1 false)
   struct Aggr { int a, b; };
@@ -577,11 +577,11 @@ void constexpr_test() {
   // CIR: %[[ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR: cir.store {{.*}} %[[ZERO]], %[[ALLOC_INTS]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_INTS]], %[[ONE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 4)
   // LLVM: store i32 0, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr{{.*}}i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
 
   new int[0+1]{0};
 }
@@ -602,7 +602,7 @@ void unknown_bound() {
   // CIR: %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
   // CIR: cir.store {{.*}} %[[THREE]], %[[GET_Z]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT1:.*]] = cir.ptr_stride %[[ALLOC_AGG]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E1>, !s32i) -> !cir.ptr<!rec_Aggr2E1>
+  // CIR: %[[ELT1:.*]] = cir.ptr_stride inbounds %[[ALLOC_AGG]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E1>, !s32i) -> !cir.ptr<!rec_Aggr2E1>
   // CIR: %[[GET_X:.*]] = cir.get_member %[[ELT1]][0] {name = "x"} : !cir.ptr<!rec_Aggr2E1> -> !cir.ptr<!s32i>
   // CIR: %[[FOUR:.*]] = cir.const #cir.int<4> : !s32i
   // CIR: cir.store {{.*}} %[[FOUR]], %[[GET_X]] : !s32i, !cir.ptr<!s32i>
@@ -613,23 +613,23 @@ void unknown_bound() {
   // CIR: %[[ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR: cir.store {{.*}} %[[ZERO]], %[[GET_Z]] : !s32i, !cir.ptr<!s32i>
   // CIR: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR: %[[ELT2:.*]] = cir.ptr_stride %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E1>, !s32i) -> !cir.ptr<!rec_Aggr2E1>
+  // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E1>, !s32i) -> !cir.ptr<!rec_Aggr2E1>
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 24)
-  // LLVM: %[[GET_X:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 0
+  // LLVM: %[[GET_X:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 0
   // LLVM: store i32 1, ptr %[[GET_X]]
-  // LLVM: %[[GET_Y:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 1
+  // LLVM: %[[GET_Y:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 1
   // LLVM: store i32 2, ptr %[[GET_Y]]
-  // LLVM: %[[GET_Z:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 2
+  // LLVM: %[[GET_Z:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 2
   // LLVM: store i32 3, ptr %[[GET_Z]]
-  // LLVM: %[[ELT1:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ALLOC]], i64 1
-  // LLVM: %[[GET_X:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 0
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds %struct.Aggr.1, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[GET_X:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 0
   // LLVM: store i32 4, ptr %[[GET_X]]
-  // LLVM: %[[GET_Y:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 1
+  // LLVM: %[[GET_Y:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 1
   // LLVM: store i32 0, ptr %[[GET_Y]]
-  // LLVM: %[[GET_Z:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 2
+  // LLVM: %[[GET_Z:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 2
   // LLVM: store i32 0, ptr %[[GET_Z]]
-  // LLVM: %[[ELT2:.*]] = getelementptr {{.*}}%struct.Aggr.1, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds %struct.Aggr.1, ptr %[[ELT1]], i64 1
   struct Aggr { int x, y, z; };
   new Aggr[]{1, 2, 3, 4};
 }

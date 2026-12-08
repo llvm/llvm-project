@@ -69,6 +69,13 @@ DWARFASTParserClang::DWARFASTParserClang(TypeSystemClang &ast)
 
 DWARFASTParserClang::~DWARFASTParserClang() = default;
 
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<DWARFASTParserClang>(*ast);
+  return nullptr;
+}
+
 static bool DeclKindIsCXXClass(clang::Decl::Kind decl_kind) {
   switch (decl_kind) {
   case clang::Decl::CXXRecord:

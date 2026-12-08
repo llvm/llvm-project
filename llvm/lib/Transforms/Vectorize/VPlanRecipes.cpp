@@ -676,6 +676,8 @@ VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
       (!alwaysGeneratesSingleScalar(Opcode) || this->GeneratesSingleScalar) &&
       "GeneratesSingleScalar must be set for opcodes that always generate "
       "a single scalar");
+  assert((!this->GeneratesSingleScalar || !isVectorToScalar()) &&
+         "vector-to-scalar opcodes must not be marked GeneratesSingleScalar");
   assert(flagsValidForOpcode(getOpcode()) &&
          "Set flags not supported for the provided opcode");
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
@@ -764,7 +766,10 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
 
 bool VPInstruction::doesGeneratePerAllLanes() const {
   return Opcode == VPInstruction::Unpack ||
-         (Opcode == VPInstruction::PtrAdd && !vputils::onlyFirstLaneUsed(this));
+         (Opcode == VPInstruction::PtrAdd &&
+          !vputils::onlyFirstLaneUsed(this)) ||
+         (Opcode == Instruction::ExtractValue &&
+          vputils::doesGeneratePerAllLanes(getOperand(0)));
 }
 
 bool VPInstruction::inferGeneratesSingleScalar() const {
@@ -840,8 +845,6 @@ Value *VPInstruction::generate(VPTransformState &State,
     assert(GenerateSingleScalar &&
            "Can only generate first lane for ExtractElement");
     assert(State.VF.isVector() && "Only extract elements from vectors");
-    if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
-      return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
     Value *Vec = State.get(getOperand(0));
     Value *Idx = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
     return Builder.CreateExtractElement(Vec, Idx, Name);
@@ -1074,20 +1077,12 @@ Value *VPInstruction::generate(VPTransformState &State,
            "ExtractPenultimateElement");
     unsigned Offset =
         getOpcode() == VPInstruction::ExtractPenultimateElement ? 2 : 1;
-    Value *Res;
-    if (State.VF.isVector()) {
-      assert(Offset <= State.VF.getKnownMinValue() &&
-             "invalid offset to extract from");
-      // Extract lane VF - Offset from the operand.
-      Res = State.get(getOperand(0), VPLane::getLaneFromEnd(State.VF, Offset));
-    } else {
-      // TODO: Remove ExtractLastLane for scalar VFs.
-      assert(Offset <= 1 && "invalid offset to extract from");
-      Res = State.get(getOperand(0));
-    }
-    if (isa<ExtractElementInst>(Res))
-      Res->setName(Name);
-    return Res;
+    // Extracts from scalar operands are folded in VPlan.
+    assert(State.VF.isVector() && Offset <= State.VF.getKnownMinValue() &&
+           "invalid offset to extract from");
+    Value *Idx = VPLane::getLaneFromEnd(State.VF, Offset)
+                     .getAsRuntimeExpr(Builder, State.VF);
+    return Builder.CreateExtractElement(State.get(getOperand(0)), Idx, Name);
   }
   case VPInstruction::PtrAdd: {
     assert(GenerateSingleScalar && "Can only generate first lane for PtrAdd");
@@ -1844,6 +1839,8 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
 
 bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  if (doesGenerateSingleScalar())
+    return true;
   if (vputils::propagatesFirstLaneUse(this, Op))
     return vputils::onlyFirstLaneUsed(this);
 
@@ -1852,23 +1849,20 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
     return false;
   case Instruction::ExtractElement:
     return Op == getOperand(1);
+  case Instruction::ExtractValue:
+    return Op != getOperand(0);
   case Instruction::InsertElement:
     return Op == getOperand(1) || Op == getOperand(2);
   case VPInstruction::ExtractLastActive:
     return Op == getOperand(0);
-  case Instruction::PHI:
-  case Instruction::Load:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::WideActiveLaneMask:
-  case VPInstruction::ExplicitVectorLength:
   case VPInstruction::CanonicalIVIncrementForPart:
   case VPInstruction::BranchOnCount:
   case VPInstruction::BranchOnCond:
   case VPInstruction::BranchOnTwoConds:
   case VPInstruction::Broadcast:
-  case VPInstruction::Intrinsic:
   case VPInstruction::ReductionStartVector:
-  case VPInstruction::ResumeForEpilogue:
   case VPInstruction::BuildVector:
     return true;
   case VPInstruction::WideVectorLoad:
@@ -2135,16 +2129,14 @@ void VPIRPhi::execute(VPTransformState &State) {
   PHINode *Phi = &getIRPhi();
   for (const auto &[Idx, Op] : enumerate(operands())) {
     VPValue *ExitValue = Op;
-    auto Lane = vputils::isSingleScalar(ExitValue)
-                    ? VPLane::getFirstLane()
-                    : VPLane::getLastLaneForVF(State.VF);
+    assert((State.VF.isScalar() || vputils::isSingleScalar(ExitValue)) &&
+           "exit values must be extracted explicitly");
     VPBlockBase *Pred = getParent()->getPredecessors()[Idx];
     auto *PredVPBB = Pred->getExitingBasicBlock();
     BasicBlock *PredBB = State.CFG.VPBB2IRBB[PredVPBB];
     // Set insertion point in PredBB in case an extract needs to be generated.
-    // TODO: Model extracts explicitly.
     State.Builder.SetInsertPoint(PredBB->getTerminator());
-    Value *V = State.get(ExitValue, VPLane(Lane));
+    Value *V = State.get(ExitValue, /*NeedsSingleScalar=*/true);
     // If there is no existing block for PredBB in the phi, add a new incoming
     // value. Otherwise update the existing incoming value for PredBB.
     if (Phi->getBasicBlockIndex(PredBB) == -1)
@@ -2947,12 +2939,6 @@ static void printRecurrenceKind(raw_ostream &OS, const RecurKind &Kind) {
     break;
   case RecurKind::FMaxNum:
     OS << "fmaxnum";
-    break;
-  case RecurKind::FMinSelectNoFMF:
-    OS << "fmin-select-nofmf";
-    break;
-  case RecurKind::FMaxSelectNoFMF:
-    OS << "fmax-select-nofmf";
     break;
   case RecurKind::FMinimum:
     OS << "fminimum";
@@ -4565,6 +4551,11 @@ InstructionCost VPBranchOnMaskRecipe::computeCost(ElementCount VF,
 
 void VPPredInstPHIRecipe::execute(VPTransformState &State) {
   llvm_unreachable("recipe must be removed when dissolving replicate region");
+}
+
+bool VPPredInstPHIRecipe::usesScalars(const VPValue *Op) const {
+  assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  return vputils::onlyScalarValuesUsed(this);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

@@ -1,0 +1,521 @@
+## Test --output-ifs-version option and IFS feature-to-version validation.
+
+# RUN: rm -rf %t && split-file %s %t
+# RUN: yaml2obj %t/no-unique.yaml -o %t/no-unique.so
+# RUN: yaml2obj %t/with-unique.yaml -o %t/with-unique.so
+# RUN: yaml2obj %t/undef-unique.yaml -o %t/undef-unique.so
+
+## Default (auto) and explicit --output-ifs-version=auto:
+## - ELF inputs emit the minimum version required by the output symbols.
+## - IFS inputs preserve the (highest) input IFS version (normalized to
+##   <major>.<minor>), upgrading if required by output features.
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=auto %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version auto %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --output-ifs=- %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=auto %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- %t/undef-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-UNDEF-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --exclude='unique_*' --output-ifs=- %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --strip-undefined --output-ifs=- %t/undef-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=auto %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v3-major-only.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v300-subminor.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v310-subminor.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=auto %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --exclude='unique_*' --output-ifs=- %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+
+## Multi-IFS merges under default (auto): preserve the highest input version.
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v30.ifs %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v31-no-unique.ifs %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v31-unique.ifs %t/v30-strong.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-MERGED
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v30-strong.ifs %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-MERGED
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v3-major-only.ifs %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- %t/v30.ifs %t/v3-major-only.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+
+## --output-ifs-version=minimal always emits the minimum version required by
+## the output stub, even for higher-version IFS inputs or merged stubs.
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=minimal %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version minimal %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=minimal %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --exclude='unique_*' --output-ifs=- --output-ifs-version=minimal %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --strip-undefined --output-ifs=- --output-ifs-version=minimal %t/undef-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --exclude='unique_*' --output-ifs=- --output-ifs-version=minimal %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v30.ifs %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v31-no-unique.ifs %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v31-unique.ifs %t/v30-strong.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-MERGED
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal %t/v30-strong.ifs %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-MERGED
+
+## --output-ifs-version=latest always emits the latest supported IFS version.
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=latest %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version latest %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=latest %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=latest %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=latest %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+
+## Emit IFS 3.0 from ELF and IFS (3.0 and 3.1) inputs without Unique symbols,
+## testing both --output-ifs-version=<ver> and --output-ifs-version <ver>.
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=3.0 %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version 3.0 %t/no-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+
+## Emit IFS 3.1 explicitly from ELF and IFS inputs with Unique symbols.
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=3.1 %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.1 %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+
+## Last --output-ifs-version flag wins across keywords and explicit versions.
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.1 --output-ifs-version=3.0 %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 --output-ifs-version=3.1 %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=latest --output-ifs-version=minimal %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=minimal --output-ifs-version=auto %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 --output-ifs-version=latest %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=latest --output-ifs-version=3.0 %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+
+## Deprecated --output-format=IFS path also honors --output-ifs-version.
+# RUN: llvm-ifs --input-format=IFS --output-format=IFS --output=- %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-format=IFS --output=- --output-ifs-version=minimal %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-format=IFS --output=- --output-ifs-version=latest %t/v30.ifs \
+# RUN:   | FileCheck %s --check-prefix=V31-NO-UNIQUE
+# RUN: llvm-ifs --input-format=IFS --output-format=IFS --output=- --output-ifs-version=3.0 %t/v31-no-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: not llvm-ifs --input-format=IFS --output-format=IFS --output=- --output-ifs-version=3.0 %t/v31-unique.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-UNIQUE
+
+## Requesting IFS 3.0 when output contains Unique symbols fails.
+# RUN: not llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=3.0 %t/with-unique.so 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-UNIQUE
+# RUN: not llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 %t/v31-unique.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-UNIQUE
+
+## Filtering out Unique symbols via --exclude or --strip-undefined allows IFS 3.0.
+# RUN: llvm-ifs --input-format=ELF --exclude='unique_*' --output-ifs=- --output-ifs-version=3.0 %t/with-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+# RUN: llvm-ifs --input-format=ELF --strip-undefined --output-ifs=- --output-ifs-version=3.0 %t/undef-unique.so \
+# RUN:   | FileCheck %s --check-prefix=V30-NO-UNIQUE
+
+## Merging a Unique symbol with a strong override removes Unique, allowing IFS 3.0.
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 %t/v31-unique.ifs %t/v30-strong.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-MERGED
+# RUN: llvm-ifs --input-format=IFS --output-ifs=- --output-ifs-version=3.0 %t/v30-strong.ifs %t/v31-unique.ifs \
+# RUN:   | FileCheck %s --check-prefix=V30-MERGED
+
+## Combined --output-elf + --output-ifs fails before writing either output.
+# RUN: not llvm-ifs --input-format=IFS --output-elf=%t/atomic.so --output-ifs=%t/atomic.ifs --output-ifs-version=3.0 %t/v31-unique.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-UNIQUE
+# RUN: not ls %t/atomic.so
+# RUN: not ls %t/atomic.ifs
+
+## --output-ifs-version with --output-elf only validates syntax/range and is
+## otherwise ignored for non-IFS output.
+# RUN: llvm-ifs --input-format=IFS --output-elf=%t/elf-only.so --output-ifs-version=3.0 %t/v31-unique.ifs
+# RUN: ls %t/elf-only.so
+# RUN: not llvm-ifs --input-format=IFS --output-elf=%t/elf-bad.so --output-ifs-version=3.2 %t/v31-unique.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-RANGE -DVER=3.2
+
+## Reading an IFS 3.0 input containing Unique: true fails.
+# RUN: not llvm-ifs --input-format=IFS --output-ifs=- %t/v30-invalid-unique.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-UNIQUE
+
+## Invalid version syntax and case-sensitivity errors.
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version= %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=abc %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=abc
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=AUTO %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=AUTO
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=Minimal %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=Minimal
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=LATEST %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=LATEST
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=3 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=3
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=3.0.0 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=3.0.0
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=03.0 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=03.0
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=3.00 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=3.00
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=4294967299.0 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-INVALID -DVER=4294967299.0
+
+## Unsupported version range errors.
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=2.0 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-RANGE -DVER=2.0
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=3.2 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-RANGE -DVER=3.2
+# RUN: not llvm-ifs --output-ifs=- --output-ifs-version=4.0 %t/v30.ifs 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-RANGE -DVER=4.0
+
+## --write-if-changed updates the file when the emitted version changes and
+## preserves mtime when the emitted version is unchanged.
+# RUN: llvm-ifs --input-format=IFS --output-ifs=%t/wic.ifs --output-ifs-version=3.1 %t/v30.ifs
+# RUN: env TZ=GMT touch -m -t 197001010000 %t/wic.ifs
+# RUN: llvm-ifs --input-format=IFS --output-ifs=%t/wic.ifs --output-ifs-version=3.1 --write-if-changed %t/v30.ifs
+# RUN: env TZ=GMT ls -l %t/wic.ifs | FileCheck %s --check-prefix=MTIME-1970
+# RUN: llvm-ifs --input-format=IFS --output-ifs=%t/wic.ifs --output-ifs-version=3.0 --write-if-changed %t/v30.ifs
+# RUN: FileCheck %s --check-prefix=V30-NO-UNIQUE < %t/wic.ifs
+# RUN: env TZ=GMT touch -m -t 197001010000 %t/wic.ifs
+# RUN: llvm-ifs --input-format=IFS --output-ifs=%t/wic.ifs --output-ifs-version=3.0 --write-if-changed %t/v30.ifs
+# RUN: env TZ=GMT ls -l %t/wic.ifs | FileCheck %s --check-prefix=MTIME-1970
+
+# V30-NO-UNIQUE:      --- !ifs-v1
+# V30-NO-UNIQUE-NEXT: IfsVersion:      3.0{{$}}
+# V30-NO-UNIQUE-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+# V30-NO-UNIQUE-NEXT: Symbols:
+# V30-NO-UNIQUE-NEXT:   - { Name: global_obj, Type: Object, Size: 4 }
+# V30-NO-UNIQUE-NEXT: ...
+
+# V31-NO-UNIQUE:      --- !ifs-v1
+# V31-NO-UNIQUE-NEXT: IfsVersion:      3.1{{$}}
+# V31-NO-UNIQUE-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+# V31-NO-UNIQUE-NEXT: Symbols:
+# V31-NO-UNIQUE-NEXT:   - { Name: global_obj, Type: Object, Size: 4 }
+# V31-NO-UNIQUE-NEXT: ...
+
+# V31-UNIQUE:      --- !ifs-v1
+# V31-UNIQUE-NEXT: IfsVersion:      3.1{{$}}
+# V31-UNIQUE-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+# V31-UNIQUE-NEXT: Symbols:
+# V31-UNIQUE-NEXT:   - { Name: global_obj, Type: Object, Size: 4 }
+# V31-UNIQUE-NEXT:   - { Name: unique_obj, Type: Object, Size: 8, Unique: true }
+# V31-UNIQUE-NEXT: ...
+
+# V31-UNDEF-UNIQUE:      --- !ifs-v1
+# V31-UNDEF-UNIQUE-NEXT: IfsVersion:      3.1{{$}}
+# V31-UNDEF-UNIQUE-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+# V31-UNDEF-UNIQUE-NEXT: Symbols:
+# V31-UNDEF-UNIQUE-NEXT:   - { Name: global_obj, Type: Object, Size: 4 }
+# V31-UNDEF-UNIQUE-NEXT:   - { Name: undef_unique, Type: Object, Size: 8, Undefined: true, Unique: true }
+# V31-UNDEF-UNIQUE-NEXT: ...
+
+# V30-MERGED:      --- !ifs-v1
+# V30-MERGED-NEXT: IfsVersion:      3.0{{$}}
+# V30-MERGED-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+# V30-MERGED-NEXT: Symbols:
+# V30-MERGED-NEXT:   - { Name: global_obj, Type: Object, Size: 4 }
+# V30-MERGED-NEXT:   - { Name: unique_obj, Type: Object, Size: 8 }
+# V30-MERGED-NEXT: ...
+
+# V31-MERGED:      --- !ifs-v1
+# V31-MERGED-NEXT: IfsVersion:      3.1{{$}}
+# V31-MERGED-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+# V31-MERGED-NEXT: Symbols:
+# V31-MERGED-NEXT:   - { Name: global_obj, Type: Object, Size: 4 }
+# V31-MERGED-NEXT:   - { Name: unique_obj, Type: Object, Size: 8 }
+# V31-MERGED-NEXT: ...
+
+# ERR-UNIQUE: error: IFS symbol 'unique_obj' uses Unique binding, which requires IFS version 3.1 or later (got 3.0)
+# ERR-INVALID: error: invalid IFS version '[[VER]]'; expected 'auto', 'minimal', 'latest', or '<major>.<minor>'
+# ERR-RANGE: error: unsupported IFS version '[[VER]]'; supported versions are 3.0 through 3.1
+# MTIME-1970: {{[[:space:]]1970}}
+
+#--- v30.ifs
+--- !ifs-v1
+IfsVersion: 3.0
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: global_obj, Type: Object, Size: 4 }
+...
+
+#--- v3-major-only.ifs
+--- !ifs-v1
+IfsVersion: 3
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: global_obj, Type: Object, Size: 4 }
+...
+
+#--- v300-subminor.ifs
+--- !ifs-v1
+IfsVersion: 3.0.0
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: global_obj, Type: Object, Size: 4 }
+...
+
+#--- v310-subminor.ifs
+--- !ifs-v1
+IfsVersion: 3.1.0
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: global_obj, Type: Object, Size: 4 }
+...
+
+#--- v31-no-unique.ifs
+--- !ifs-v1
+IfsVersion: 3.1
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: global_obj, Type: Object, Size: 4 }
+...
+
+#--- v31-unique.ifs
+--- !ifs-v1
+IfsVersion: 3.1
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: global_obj, Type: Object, Size: 4 }
+  - { Name: unique_obj, Type: Object, Size: 8, Unique: true }
+...
+
+#--- v30-strong.ifs
+--- !ifs-v1
+IfsVersion: 3.0
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: unique_obj, Type: Object, Size: 8 }
+...
+
+#--- v30-invalid-unique.ifs
+--- !ifs-v1
+IfsVersion: 3.0
+Target: { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
+Symbols:
+  - { Name: unique_obj, Type: Object, Size: 8, Unique: true }
+...
+
+#--- no-unique.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+Sections:
+  - Name:         .dynsym
+    Type:         SHT_DYNSYM
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x100
+    AddressAlign: 0x8
+  - Name:         .dynstr
+    Type:         SHT_STRTAB
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x200
+    AddressAlign: 0x1
+  - Name:         .data
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_WRITE ]
+    Address:      0x300
+    AddressAlign: 0x8
+    Size:         0x10
+  - Name:         .dynamic
+    Type:         SHT_DYNAMIC
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x400
+    Link:         .dynstr
+    AddressAlign: 0x8
+    Entries:
+      - Tag:   DT_SYMTAB
+        Value: 0x100
+      - Tag:   DT_STRTAB
+        Value: 0x200
+      - Tag:   DT_STRSZ
+        Value: 0xc
+      - Tag:   DT_NULL
+        Value: 0x0
+DynamicSymbols:
+  - Name:       global_obj
+    Type:       STT_OBJECT
+    Section:    .data
+    Binding:    STB_GLOBAL
+    Size:       4
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_R, PF_W ]
+    VAddr:    0x100
+    FirstSec: .dynsym
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    Flags:    [ PF_R ]
+    VAddr:    0x400
+    FirstSec: .dynamic
+    LastSec:  .dynamic
+
+#--- with-unique.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  OSABI:   ELFOSABI_GNU
+  Type:    ET_DYN
+  Machine: EM_X86_64
+Sections:
+  - Name:         .dynsym
+    Type:         SHT_DYNSYM
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x100
+    AddressAlign: 0x8
+  - Name:         .dynstr
+    Type:         SHT_STRTAB
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x200
+    AddressAlign: 0x1
+  - Name:         .data
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_WRITE ]
+    Address:      0x300
+    AddressAlign: 0x8
+    Size:         0x10
+  - Name:         .dynamic
+    Type:         SHT_DYNAMIC
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x400
+    Link:         .dynstr
+    AddressAlign: 0x8
+    Entries:
+      - Tag:   DT_SYMTAB
+        Value: 0x100
+      - Tag:   DT_STRTAB
+        Value: 0x200
+      - Tag:   DT_STRSZ
+        Value: 0x17
+      - Tag:   DT_NULL
+        Value: 0x0
+DynamicSymbols:
+  - Name:       global_obj
+    Type:       STT_OBJECT
+    Section:    .data
+    Binding:    STB_GLOBAL
+    Size:       4
+  - Name:       unique_obj
+    Type:       STT_OBJECT
+    Section:    .data
+    Binding:    STB_GNU_UNIQUE
+    Size:       8
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_R, PF_W ]
+    VAddr:    0x100
+    FirstSec: .dynsym
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    Flags:    [ PF_R ]
+    VAddr:    0x400
+    FirstSec: .dynamic
+    LastSec:  .dynamic
+
+#--- undef-unique.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  OSABI:   ELFOSABI_NONE
+  Type:    ET_DYN
+  Machine: EM_X86_64
+Sections:
+  - Name:         .dynsym
+    Type:         SHT_DYNSYM
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x100
+    AddressAlign: 0x8
+  - Name:         .dynstr
+    Type:         SHT_STRTAB
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x200
+    AddressAlign: 0x1
+  - Name:         .data
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_WRITE ]
+    Address:      0x300
+    AddressAlign: 0x8
+    Size:         0x10
+  - Name:         .dynamic
+    Type:         SHT_DYNAMIC
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x400
+    Link:         .dynstr
+    AddressAlign: 0x8
+    Entries:
+      - Tag:   DT_SYMTAB
+        Value: 0x100
+      - Tag:   DT_STRTAB
+        Value: 0x200
+      - Tag:   DT_STRSZ
+        Value: 0x19
+      - Tag:   DT_NULL
+        Value: 0x0
+DynamicSymbols:
+  - Name:       global_obj
+    Type:       STT_OBJECT
+    Section:    .data
+    Binding:    STB_GLOBAL
+    Size:       4
+  - Name:       undef_unique
+    Type:       STT_OBJECT
+    Binding:    STB_GNU_UNIQUE
+    Size:       8
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_R, PF_W ]
+    VAddr:    0x100
+    FirstSec: .dynsym
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    Flags:    [ PF_R ]
+    VAddr:    0x400
+    FirstSec: .dynamic
+    LastSec:  .dynamic

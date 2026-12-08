@@ -80,8 +80,8 @@ TripletResult MIR2VecTool::generateTriplets(const MachineFunction &MF) const {
   unsigned PrevOpcode = 0;
   bool HasPrevOpcode = false;
   for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB) {
-      if (MI.isDebugInstr())
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.isDebugInstr() || MI.isBundle())
         continue;
 
       unsigned OpcodeID = Vocab->getEntityIDForOpcode(MI.getOpcode());
@@ -218,7 +218,9 @@ void MIR2VecTool::writeEmbeddingsToStream(MachineFunction &MF, raw_ostream &OS,
   case InstructionLevel:
     OS << "Instruction vectors:\n";
     for (const MachineBasicBlock &MBB : MF) {
-      for (const MachineInstr &MI : MBB) {
+      for (const MachineInstr &MI : MBB.instrs()) {
+        if (MI.isBundle())
+          continue;
         OS << MI << " -> ";
         Emb->getMInstVector(MI).print(OS);
       }
