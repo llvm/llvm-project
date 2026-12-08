@@ -4,7 +4,7 @@
 # RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes="require<profile-summary>,function(machine-function(x86-fixup-leas))" -o - %s | FileCheck %s --check-prefixes=CHECK,FAST
 
 # A register copy followed by an add, sub, inc or dec of the copy is one LEA
-# when the flags are dead. Live range splitting leaves such pairs behind.
+# when the flags are dead. The two-address pass leaves such pairs behind.
 
 ---
 name: add64rr
@@ -253,6 +253,29 @@ body: |
     DBG_VALUE $rax, $noreg
     $rax = ADD64rr killed $rax, killed $rsi, implicit-def dead $eflags, debug-instr-number 1
     DBG_INSTR_REF dbg-instr-ref(1, 0)
+    RET64 implicit $rax
+...
+---
+# A debug value of a register that overlaps the copy becomes undefined: no
+# register holds the zero-extended source any more.
+name: debug_values_overlap
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $edi
+    ; CHECK-LABEL: name: debug_values_overlap
+    ; CHECK: liveins: $edi
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: DBG_VALUE $edi, $noreg
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg
+    ; CHECK-NEXT: $eax = LEA64_32r killed $rdi, 1, $noreg, -1, $noreg, implicit killed $edi, implicit-def $rax
+    ; CHECK-NEXT: RET64 implicit $rax
+    $eax = MOV32rr killed $edi, implicit-def $rax
+    DBG_VALUE $eax, $noreg
+    DBG_VALUE $rax, $noreg
+    DBG_VALUE $al, $noreg
+    $eax = DEC32r killed $eax, implicit-def dead $eflags, implicit killed $rax, implicit-def $rax
     RET64 implicit $rax
 ...
 ---
@@ -539,16 +562,16 @@ body: |
     RET64 implicit $eax, implicit $rcx
 ...
 ---
-name: no_fold_dest_rsp
+# The stack pointer can be the destination outside the prologue and epilogue.
+name: dest_rsp
 tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi
-    ; CHECK-LABEL: name: no_fold_dest_rsp
+    ; CHECK-LABEL: name: dest_rsp
     ; CHECK: liveins: $rdi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $rsp = MOV64rr killed $rdi
-    ; CHECK-NEXT: $rsp = ADD64ri32 $rsp, 16, implicit-def dead $eflags
+    ; CHECK-NEXT: $rsp = LEA64r killed $rdi, 1, $noreg, 16, $noreg
     ; CHECK-NEXT: RET64
     $rsp = MOV64rr killed $rdi
     $rsp = ADD64ri32 $rsp, 16, implicit-def dead $eflags

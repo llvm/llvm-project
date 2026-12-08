@@ -90,10 +90,11 @@ class FixupLEAsImpl {
   /// to
   ///     lea (reg1, reg3), reg2
   /// when the flags of the add are dead. The add may also be an add or sub of
-  /// an immediate, or an inc or dec. Live range splitting leaves such copies
-  /// in front of two-address instructions.
-  bool optCopyALUToLEA(MachineBasicBlock::iterator &I,
-                       MachineBasicBlock &MBB) const;
+  /// an immediate, or an inc or dec. The two-address pass inserts such a copy
+  /// when the source of the tied operand stays live, and the coalescer cannot
+  /// remove it. With \p MinSize the LEA is formed even where it is slow.
+  bool optCopyALUToLEA(MachineBasicBlock::iterator &I, MachineBasicBlock &MBB,
+                       bool MinSize) const;
 
   /// Look for and transform the sequence
   ///     lea (reg1, reg2), reg3
@@ -253,6 +254,7 @@ bool FixupLEAsImpl::runOnMachineFunction(MachineFunction &MF) {
 
   bool OptIncDec = !ST.slowIncDec() || MF.getFunction().hasOptSize();
   bool UseLEAForSP = ST.useLeaForSP();
+  bool MinSize = MF.getFunction().hasMinSize();
 
   TSM.init(&ST);
   TII = ST.getInstrInfo();
@@ -264,7 +266,9 @@ bool FixupLEAsImpl::runOnMachineFunction(MachineFunction &MF) {
     bool OptIncDecPerBB =
         OptIncDec || llvm::shouldOptimizeForSize(&MBB, PSI, MBFI);
     for (MachineBasicBlock::iterator I = MBB.begin(); I != MBB.end(); ++I) {
-      if (!IsSlowLEA && !LEAUsesAG && optCopyALUToLEA(I, MBB))
+      // The LEA is always shorter than the copy and the ALU op.
+      if ((MinSize || (!IsSlowLEA && !LEAUsesAG)) &&
+          optCopyALUToLEA(I, MBB, MinSize))
         continue;
 
       if (!isLEA(I->getOpcode()))
@@ -680,17 +684,18 @@ bool FixupLEAsImpl::optTwoAddrLEA(MachineBasicBlock::iterator &I,
 }
 
 bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
-                                    MachineBasicBlock &MBB) const {
-  MachineInstr &Copy = *I;
-  if (Copy.getOpcode() != X86::MOV32rr && Copy.getOpcode() != X86::MOV64rr)
+                                    MachineBasicBlock &MBB,
+                                    bool MinSize) const {
+  MachineInstr &CopyMI = *I;
+  if (CopyMI.getOpcode() != X86::MOV32rr && CopyMI.getOpcode() != X86::MOV64rr)
     return false;
 
   MachineBasicBlock::iterator AluI = next_nodbg(I, MBB.end());
   if (AluI == MBB.end())
     return false;
-  MachineInstr &Alu = *AluI;
+  MachineInstr &AluMI = *AluI;
 
-  switch (Alu.getOpcode()) {
+  switch (AluMI.getOpcode()) {
   default:
     return false;
   case X86::ADD64ri32:
@@ -699,9 +704,6 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
   case X86::ADD32ri_DB:
   case X86::SUB64ri32:
   case X86::SUB32ri:
-    if (!Alu.getOperand(2).isImm())
-      return false;
-    break;
   case X86::ADD64rr:
   case X86::ADD64rr_DB:
   case X86::ADD32rr:
@@ -713,35 +715,34 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
     break;
   }
 
-  Register Dest = Copy.getOperand(0).getReg();
-  const MachineOperand &Src = Copy.getOperand(1);
-  if (Alu.getOperand(0).getReg() != Dest ||
-      Alu.getOperand(1).getReg() != Dest || Src.getReg() == Dest ||
+  Register Dest = CopyMI.getOperand(0).getReg();
+  const MachineOperand &Src = CopyMI.getOperand(1);
+  if (AluMI.getOperand(0).getReg() != Dest || Src.getReg() == Dest ||
       Src.isUndef())
     return false;
 
-  // Leave the stack pointer and the prologue and epilogue alone.
-  if (Dest == X86::RSP || Dest == X86::ESP ||
-      Copy.getFlag(MachineInstr::FrameSetup) ||
-      Copy.getFlag(MachineInstr::FrameDestroy) ||
-      Alu.getFlag(MachineInstr::FrameSetup) ||
-      Alu.getFlag(MachineInstr::FrameDestroy))
+  // Leave the prologue and epilogue alone.
+  if (CopyMI.getFlag(MachineInstr::FrameSetup) ||
+      CopyMI.getFlag(MachineInstr::FrameDestroy) ||
+      AluMI.getFlag(MachineInstr::FrameSetup) ||
+      AluMI.getFlag(MachineInstr::FrameDestroy))
     return false;
 
   // The LEA cannot carry implicit operands other than the dead flags and a
   // def of the 64-bit register: a 32-bit copy or ALU op that clears the upper
   // half for a later 64-bit use defines it, and the ALU op then reads it.
   Register DestSuper = getX86SubSuperRegister(Dest, 64);
+  bool Is32Bit = DestSuper != Dest;
   auto IsSuper = [&](const MachineOperand &MO) {
-    return DestSuper != Dest && MO.getReg() == DestSuper;
+    return Is32Bit && MO.getReg() == DestSuper;
   };
   const MachineOperand *SuperDef = nullptr;
-  for (const MachineOperand &MO : Copy.implicit_operands()) {
-    if (!MO.isReg() || !MO.isDef() || !IsSuper(MO))
+  for (const MachineOperand &MO : CopyMI.implicit_operands()) {
+    if (!(MO.isReg() && MO.isDef() && IsSuper(MO)))
       return false;
     SuperDef = &MO;
   }
-  for (const MachineOperand &MO : Alu.implicit_operands()) {
+  for (const MachineOperand &MO : AluMI.implicit_operands()) {
     if (!MO.isReg())
       return false;
     if (MO.getReg() == X86::EFLAGS)
@@ -753,7 +754,7 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
   }
 
   // This fails if the flags are live.
-  MachineInstr *LEA = TII->convertToThreeAddress(Alu, /*LIS=*/nullptr);
+  MachineInstr *LEA = TII->convertToThreeAddress(AluMI, /*LIS=*/nullptr);
   if (!LEA)
     return false;
 
@@ -787,7 +788,8 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
     Index.setIsKill(BaseKill);
   }
   if (IsSP(Index.getReg()) ||
-      (MBB.getParent()->getSubtarget<X86Subtarget>().slow3OpsLEA() &&
+      (!MinSize &&
+       MBB.getParent()->getSubtarget<X86Subtarget>().slow3OpsLEA() &&
        hasInefficientLEABaseReg(Base, Index))) {
     LEA->eraseFromParent();
     return false;
@@ -797,17 +799,31 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
                                               /*isImp=*/true, /*isKill=*/false,
                                               SuperDef->isDead()));
 
-  LLVM_DEBUG(dbgs() << "FixLEA: Candidate to replace:"; Copy.dump(); Alu.dump();
-             dbgs() << "FixLEA: Replaced by: "; LEA->dump(););
-  // A debug value between the two describes the copy, which is gone.
+  LLVM_DEBUG(dbgs() << "FixLEA: Candidate to replace:"; CopyMI.dump();
+             AluMI.dump(); dbgs() << "FixLEA: Replaced by: "; LEA->dump(););
+  // A debug value between the two describes the copy, which is gone. One of
+  // the destination can name the source instead. One of a register that
+  // overlaps it cannot: the 64-bit register holds the zero-extended source,
+  // which no register holds any more.
   for (MachineInstr &DbgMI :
-       make_range(std::next(I), MachineBasicBlock::iterator(LEA)))
-    for (MachineOperand &MO : DbgMI.operands())
-      if (MO.isReg() && MO.getReg() == Dest)
+       make_range(std::next(I), MachineBasicBlock::iterator(LEA))) {
+    if (!DbgMI.isDebugValue())
+      continue;
+    bool Overlaps = false;
+    for (MachineOperand &MO : DbgMI.debug_operands()) {
+      if (!MO.isReg() || !MO.getReg())
+        continue;
+      if (MO.getReg() == Dest)
         MO.setReg(Src.getReg());
-  MBB.getParent()->substituteDebugValuesForInst(Alu, *LEA, 1);
-  Copy.eraseFromParent();
-  Alu.eraseFromParent();
+      else if (TRI->regsOverlap(MO.getReg(), Dest))
+        Overlaps = true;
+    }
+    if (Overlaps)
+      DbgMI.setDebugValueUndef();
+  }
+  MBB.getParent()->substituteDebugValuesForInst(AluMI, *LEA, 1);
+  CopyMI.eraseFromParent();
+  AluMI.eraseFromParent();
   I = LEA;
   ++NumLEAs;
   return true;
