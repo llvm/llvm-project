@@ -589,18 +589,16 @@ void GotSection::writeTo(uint8_t *buf) {
   ctx.target->writeGotHeader(buf);
   ctx.target->relocateAlloc(*this, buf);
 
-  if (ctx.arg.emachine != EM_AARCH64 || authEntries.empty())
+  if (authEntries.empty())
     return;
 
   // The default signing schema uses the A keys
   uint64_t codeKey = /*IA*/ 0b00;
   uint64_t dataKey = /*DA*/ 0b10;
-  if (ctx.aarch64PauthAbiCoreInfo && ctx.aarch64PauthAbiCoreInfo->isValid() &&
-      ctx.aarch64PauthAbiCoreInfo->versionEncodesKeys()) {
+  if (ctx.aarch64PauthAbiCoreInfo) {
     codeKey = ctx.aarch64PauthAbiCoreInfo->globalCodeKey();
     dataKey = ctx.aarch64PauthAbiCoreInfo->globalDataKey();
   }
-
   for (const AuthEntryInfo &authEntry : authEntries) {
     uint8_t *dest = buf + authEntry.offset;
 
@@ -609,10 +607,12 @@ void GotSection::writeTo(uint8_t *buf) {
       continue;
     }
     // https://github.com/ARM-software/abi-aa/blob/2024Q3/pauthabielf64/pauthabielf64.rst#default-signing-schema
-    //   Signed GOT entries use the global code key for
-    //   symbols of type STT_FUNC and the global data key for all
-    //   other symbol types, with the address of the GOT entry as the modifier.
-    //   The static linker must encode the signing schema into the GOT slot.
+    //   Signed GOT entries use the IA key for symbols of type STT_FUNC and the
+    //   DA key for all other symbol types, with the address of the GOT entry as
+    //   the modifier. The static linker must encode the signing schema into the
+    //   GOT slot. Some combinations of PAuthABi (platform, version) may choose
+    //   to use IB in place of IA, and/or DB in place of DA. These are encoded
+    //   in the global code key and global data key.
     //
     // https://github.com/ARM-software/abi-aa/blob/2024Q3/pauthabielf64/pauthabielf64.rst#encoding-the-signing-schema
     //   If address diversity is set and the discriminator

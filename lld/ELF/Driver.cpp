@@ -3221,6 +3221,16 @@ static void readSecurityNotes(Ctx &ctx) {
           << "dynamic loader might not enable GCS or refuse to load the "
              "program unless all shared library "
           << "dependencies have the GCS marking.";
+
+  if (ctx.aarch64PauthAbiCoreInfo &&
+      ctx.aarch64PauthAbiCoreInfo->versionEncodesKeys()) {
+    uint64_t CodeKey = ctx.aarch64PauthAbiCoreInfo->globalCodeKey();
+    if (CodeKey != 0b00 && CodeKey != 0b01)
+      Err(ctx) << "Global Code Key must be IA or IB";
+    uint64_t DataKey = ctx.aarch64PauthAbiCoreInfo->globalDataKey();
+    if (DataKey != 0b10 && DataKey != 0b11)
+      Err(ctx) << "Global Data Key must be DA or DB";
+  }
 }
 
 // Objects that support Dynamic Debugging contain an ELF Dynamic Debugging
