@@ -2807,6 +2807,33 @@ void addInstrRequirements(const MachineInstr &MI,
     Reqs.addCapability(SPIRV::Capability::TernaryBitwiseFunctionINTEL);
     break;
   }
+  case SPIRV::OpFSigmoidINTEL: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_sigmoid)) {
+      reportUnsupported(MI, "OpFSigmoidINTEL instruction requires the "
+                            "following SPIR-V extension: SPV_INTEL_sigmoid");
+      break;
+    }
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    SPIRVTypeInst TypeDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+    if (ST.getSPIRVGlobalRegistry()->getSPIRVTypeForVReg(
+            MI.getOperand(2).getReg(), MI.getMF()) != TypeDef) {
+      reportUnsupported(MI, "OpFSigmoidINTEL requires the operand type to be "
+                            "the same as the result type");
+      break;
+    }
+    if (isVectorType(TypeDef))
+      TypeDef = MRI.getVRegDef(TypeDef->getOperand(1).getReg());
+    if (TypeDef->getOpcode() != SPIRV::OpTypeFloat || isBFloat16Type(TypeDef) ||
+        !is_contained({16, 32}, TypeDef->getOperand(1).getImm())) {
+      reportUnsupported(
+          MI, "OpFSigmoidINTEL requires a scalar or vector of "
+              "16-bit or 32-bit floating-point type (excluding bfloat16)");
+      break;
+    }
+    Reqs.addExtension(SPIRV::Extension::SPV_INTEL_sigmoid);
+    Reqs.addCapability(SPIRV::Capability::SigmoidINTEL);
+    break;
+  }
   case SPIRV::OpCopyMemorySized: {
     Reqs.addCapability(SPIRV::Capability::Addresses);
     // TODO: Add UntypedPointersKHR when implemented.

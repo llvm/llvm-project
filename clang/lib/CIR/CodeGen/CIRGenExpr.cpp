@@ -1781,7 +1781,9 @@ CIRGenFunction::emitArraySubscriptExpr(const clang::ArraySubscriptExpr *e) {
 
 mlir::Value CIRGenFunction::emitMatrixIndexExpr(const Expr *e) {
   mlir::Value idx = emitScalarExpr(e);
-  return builder.createIntCast(idx, uIntPtrTy);
+  const uint64_t maxPtrWidth =
+      getContext().getTargetInfo().getMaxPointerWidth();
+  return builder.createIntCast(idx, builder.getUIntNTy(maxPtrWidth));
 }
 
 LValue CIRGenFunction::emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e) {

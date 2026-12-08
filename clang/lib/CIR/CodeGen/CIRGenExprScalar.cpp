@@ -647,9 +647,8 @@ public:
       bool isInc = e->isIncrementOp();
       bool isPre = e->isPrefix();
 
-      // Bools are always set-to-true, as decrement isn't legal on bools.
-      if (valType->isBooleanType()) {
-        assert(isInc);
+      // Increment of a bool-like value is always true.
+      if (isInc && valType->hasBooleanConversionSemantics()) {
         // Atomic operations require an integer type; reinterpret the bool
         // pointer as a pointer to its underlying storage integer type.
         cir::IntType intTy = builder.getBoolMemoryTy();
@@ -672,6 +671,16 @@ public:
             lv.isVolatileQualified());
         return builder.createCast(cir::CastKind::int_to_bool, xchg.getResult(),
                                   builder.getBoolTy());
+      }
+
+      // Decrement of a bool-like value is not implemented yet.
+      // See https://github.com/llvm/llvm-project/issues/247673.
+      if (!isInc && valType->hasBooleanConversionSemantics()) {
+        cgf.cgm.errorNYI(e->getSourceRange(),
+                         "atomic decrement of a bool-like value");
+        // Return a well-typed value so that callers which store the result do
+        // not dereference a null mlir::Value after the diagnostic.
+        return builder.getFalse(loc);
       }
 
       // Special case for atomic increment / decrement on integers, emit
@@ -742,7 +751,7 @@ public:
     //          -> bool = ((int)bool + 1 != 0)
     // An interesting aspect of this is that increment is always true.
     // Decrement does not have this property.
-    if (e->isIncrementOp() && type->isBooleanType()) {
+    if (e->isIncrementOp() && type->hasBooleanConversionSemantics()) {
       value = builder.getTrue(cgf.getLoc(e->getExprLoc()));
     } else if (type->isIntegerType()) {
       QualType promotedType;
@@ -1075,7 +1084,7 @@ public:
     // integers, we do not want to follow any logic that assumes they should be
     // treated as integers.
     if (srcType->isFixedPointType()) {
-      if (dstType->isBooleanType()) {
+      if (dstType->hasBooleanConversionSemantics()) {
         cir::BoolType boolTy = builder.getBoolTy();
         return cir::CastOp::create(builder, cgf.getLoc(loc), boolTy,
                                    cir::CastKind::int_to_bool, src);
@@ -1114,7 +1123,7 @@ public:
 
     // Handle conversions to bool first, they are special: comparisons against
     // 0.
-    if (dstType->isBooleanType())
+    if (dstType->hasBooleanConversionSemantics())
       return emitConversionToBool(src, srcType, cgf.getLoc(loc));
 
     mlir::Type mlirDstType = cgf.convertType(dstType);
@@ -2807,8 +2816,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     // correct CIR conversion.
     mlir::Type middleTy = cgf.cgm.getDataLayout().getIntPtrType(destCIRTy);
     mlir::Value middleVal = builder.createCast(
-        subExpr->getType()->isBooleanType() ? cir::CastKind::bool_to_int
-                                            : cir::CastKind::integral,
+        mlir::isa<cir::BoolType>(src.getType()) ? cir::CastKind::bool_to_int
+                                                : cir::CastKind::integral,
         src, middleTy);
 
     if (cgf.cgm.getCodeGenOpts().StrictVTablePointers) {
@@ -2962,7 +2971,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
   case CK_FixedPointToBoolean:
     assert(subExpr->getType()->isFixedPointType() &&
            "Expected src type to be fixed point type");
-    assert(destTy->isBooleanType() && "Expected dest type to be boolean type");
+    assert(destTy->hasBooleanConversionSemantics() &&
+           "Expected dest type to be boolean type");
     return emitScalarConversion(Visit(subExpr), subExpr->getType(), destTy,
                                 ce->getExprLoc());
 
@@ -3220,7 +3230,7 @@ mlir::Value CIRGenFunction::emitComplexToScalarConversion(mlir::Value src,
          "Invalid complex -> scalar conversion");
 
   QualType complexElemTy = srcTy->castAs<ComplexType>()->getElementType();
-  if (dstTy->isBooleanType()) {
+  if (dstTy->hasBooleanConversionSemantics()) {
     auto kind = complexElemTy->isFloatingType()
                     ? cir::CastKind::float_complex_to_bool
                     : cir::CastKind::int_complex_to_bool;

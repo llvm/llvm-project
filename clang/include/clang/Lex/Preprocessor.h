@@ -828,12 +828,6 @@ private:
   /// within a Lexer method that still needs to access its members.
   SmallVector<std::unique_ptr<Lexer>, 2> PendingDestroyLexers;
 
-  /// The current top of the stack that we're lexing from
-  /// if not expanding a macro.
-  ///
-  /// This is an alias for CurLexer.
-  PreprocessorLexer *CurPPLexer = nullptr;
-
   /// Used to find the current FileEntry, if CurLexer is non-null
   /// and if applicable.
   ///
@@ -861,7 +855,6 @@ private:
     LexerCallback               CurLexerCallback;
     Module                     *TheSubmodule;
     std::unique_ptr<Lexer>      TheLexer;
-    PreprocessorLexer          *ThePPLexer;
     std::unique_ptr<TokenLexer> TheTokenLexer;
     ConstSearchDirIterator      TheDirLookup;
 
@@ -869,12 +862,10 @@ private:
     // versions, only needed to pacify MSVC.
     IncludeStackInfo(LexerCallback CurLexerCallback, Module *TheSubmodule,
                      std::unique_ptr<Lexer> &&TheLexer,
-                     PreprocessorLexer *ThePPLexer,
                      std::unique_ptr<TokenLexer> &&TheTokenLexer,
                      ConstSearchDirIterator TheDirLookup)
         : CurLexerCallback(std::move(CurLexerCallback)),
           TheSubmodule(std::move(TheSubmodule)), TheLexer(std::move(TheLexer)),
-          ThePPLexer(std::move(ThePPLexer)),
           TheTokenLexer(std::move(TheTokenLexer)),
           TheDirLookup(std::move(TheDirLookup)) {}
   };
@@ -1352,14 +1343,14 @@ public:
 
   /// Return true if we are lexing directly from the specified lexer.
   bool isCurrentLexer(const PreprocessorLexer *L) const {
-    return CurPPLexer == L;
+    return CurLexer.get() == L;
   }
 
   /// Return the current lexer being lexed from.
   ///
-  /// Note that this ignores any potentially active macro expansions and _Pragma
-  /// expansions going on at the time.
-  PreprocessorLexer *getCurrentLexer() const { return CurPPLexer; }
+  /// This includes an active _Pragma lexer, and returns null when the current
+  /// context has no Lexer, such as during macro expansion.
+  PreprocessorLexer *getCurrentLexer() const { return CurLexer.get(); }
 
   /// Return the current file lexer being lexed from.
   ///
@@ -2652,16 +2643,14 @@ private:
     assert(CurLexerCallback != CLK_CachingLexer &&
            "cannot push a caching lexer");
     IncludeMacroStack.emplace_back(CurLexerCallback, CurLexerSubmodule,
-                                   std::move(CurLexer), CurPPLexer,
+                                   std::move(CurLexer),
                                    std::move(CurTokenLexer), CurDirLookup);
-    CurPPLexer = nullptr;
   }
 
   void PopIncludeMacroStack() {
     if (CurLexer)
       PendingDestroyLexers.push_back(std::move(CurLexer));
     CurLexer = std::move(IncludeMacroStack.back().TheLexer);
-    CurPPLexer = IncludeMacroStack.back().ThePPLexer;
     CurTokenLexer = std::move(IncludeMacroStack.back().TheTokenLexer);
     CurDirLookup  = IncludeMacroStack.back().TheDirLookup;
     CurLexerSubmodule = IncludeMacroStack.back().TheSubmodule;
@@ -2862,17 +2851,13 @@ private:
 
   /// Returns true if we are lexing from a file and not a
   /// pragma or a macro.
-  static bool IsFileLexer(const Lexer* L, const PreprocessorLexer* P) {
-    return L ? !L->isPragmaLexer() : P != nullptr;
-  }
+  static bool IsFileLexer(const Lexer *L) { return L && !L->isPragmaLexer(); }
 
   static bool IsFileLexer(const IncludeStackInfo& I) {
-    return IsFileLexer(I.TheLexer.get(), I.ThePPLexer);
+    return IsFileLexer(I.TheLexer.get());
   }
 
-  bool IsFileLexer() const {
-    return IsFileLexer(CurLexer.get(), CurPPLexer);
-  }
+  bool IsFileLexer() const { return IsFileLexer(CurLexer.get()); }
 
   //===--------------------------------------------------------------------===//
   // Standard Library Identification
