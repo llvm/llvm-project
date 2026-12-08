@@ -37,25 +37,25 @@ LIBC_INLINE void heap_sort(const A &array, const F &is_less) {
     }
 
     // Sift start down the heap.
-    size_t i, j;
+    size_t cur, left;
 
     // Find the sift-down path all the way to the leaves.
-    for (i = start; j = left_child(i), j + 1 < end;)
-      i = is_less(array.get(j), array.get(j + 1)) ? (j + 1) : j;
+    for (cur = start; left = left_child(cur), left + 1 < end;)
+      cur = is_less(array.get(left), array.get(left + 1)) ? (left + 1) : left;
 
     // Special case for the last leaf with no sibling.
-    if (j < end)
-      i = j;
+    if (left < end)
+      cur = left;
 
-    // Backtrack to the correct location.
-    while (i != start && is_less(array.get(i), array.get(start)))
-      i = (i - 1) / 2;
+    // Backtrack to the deepest node not less than start.
+    while (cur != start && is_less(array.get(cur), array.get(start)))
+      cur = (cur - 1) / 2;
 
-    // Shift the element into its correct place.
-    j = i;
-    while (i != start) {
-      i = (i - 1) / 2;
-      array.swap(i, j);
+    // Shift the path up and place start at target.
+    size_t target = cur;
+    while (cur != start) {
+      cur = (cur - 1) / 2;
+      array.swap(cur, target);
     }
   }
 }
