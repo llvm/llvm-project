@@ -25,22 +25,32 @@ static const u64 kMagic8 = (kMagic4 << 32) | kMagic4;
 static const u64 kAllocaRedzoneSize = 32UL;
 static const u64 kAllocaRedzoneMask = 31UL;
 
-// For small size classes inline PoisonShadow for better performance.
-ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, uptr class_id, u64 magic) {
-  CHECK(AddrIsAlignedByGranularity(ptr + size));
-  u64* shadow = reinterpret_cast<u64*>(MemToShadow(ptr));
-  if (ASAN_SHADOW_SCALE == 3 && class_id <= 6) {
-    // This code expects ASAN_SHADOW_SCALE=3.
-    for (uptr i = 0; i < (((uptr)1) << class_id); i++) {
-      shadow[i] = magic;
-      // Make sure this does not become memset.
-      SanitizerBreakOptimization(nullptr);
-    }
-  } else {
-    // The size class is too big, it's cheaper to poison only size bytes.
-    PoisonShadow(ptr, size, static_cast<u8>(magic));
+NOINLINE static void SetShadowSlow(uptr ptr, uptr size, uptr class_id,
+                                   u8 magic) {
+  PoisonShadow(ptr, size, magic);
+  if (magic == 0) {
+    uptr redzone_size = FakeStack::BytesInSizeClass(class_id) - size;
+    PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
   }
+}
 
+// For small size classes inline PoisonShadow for better performance.
+static ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, uptr class_id,
+                                    u64 magic) {
+  DCHECK(AddrIsAlignedByGranularity(ptr + size));
+  if (ASAN_SHADOW_SCALE != 3 || class_id > 6) {
+    // The size class is too big, it's cheaper to poison only size bytes.
+    SetShadowSlow(ptr, size, class_id, static_cast<u8>(magic));
+    return;
+  }
+  // This code expects ASAN_SHADOW_SCALE=3.
+  DCHECK(AddrIsInMem(ptr));
+  u64* shadow = reinterpret_cast<u64*>(MEM_TO_SHADOW(ptr));
+  for (uptr i = 0; i < (((uptr)1) << class_id); i++) {
+    shadow[i] = magic;
+    // Make sure this does not become memset.
+    SanitizerBreakOptimization(nullptr);
+  }
   if (magic == 0) {
     uptr redzone_size = FakeStack::BytesInSizeClass(class_id) - size;
     PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
@@ -112,7 +122,7 @@ ALWAYS_INLINE USED
     FakeFrame* FakeStack::Allocate(uptr stack_size_log, uptr class_id,
                                    uptr real_stack) {
   CHECK_LT(class_id, kNumberOfSizeClasses);
-  if (needs_gc_)
+  if (UNLIKELY(needs_gc_))
     GC(real_stack);
   uptr& hint_position = hint_position_[class_id];
   const int num_iter = NumberOfFrames(stack_size_log, class_id);
@@ -275,11 +285,11 @@ static FakeStack* GetFakeStackFastAlways() {
 
 static ALWAYS_INLINE uptr OnMalloc(uptr class_id, uptr size) {
   FakeStack* fs = GetFakeStackFast();
-  if (!fs)
+  if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
       fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
-  if (!ff)
+  if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
   SetShadow(ptr, size, class_id, 0);
@@ -288,11 +298,11 @@ static ALWAYS_INLINE uptr OnMalloc(uptr class_id, uptr size) {
 
 static ALWAYS_INLINE uptr OnMallocAlways(uptr class_id, uptr size) {
   FakeStack* fs = GetFakeStackFastAlways();
-  if (!fs)
+  if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
       fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
-  if (!ff)
+  if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
   SetShadow(ptr, size, class_id, 0);

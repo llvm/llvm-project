@@ -213,6 +213,26 @@ func.func @compute_region_unknown_width(%data: memref<100xf32>) {
 
 // -----
 
+// CHECK-LABEL: func @compute_region_par_mapping
+func.func @compute_region_par_mapping() {
+  %w0 = acc.par_width par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%arg0 = %w0) {
+    acc.yield
+  } <{origin = "acc.kernels", par_mapping = #acc.par_mapping<descriptive>}>
+  acc.compute_region launch(%arg0 = %w0) {
+    acc.yield
+  } <{origin = "acc.parallel", par_mapping = #acc.par_mapping<prescriptive>}>
+  acc.compute_region launch(%arg0 = %w0) {
+    acc.yield
+  } <{origin = "test", par_mapping = #acc.par_mapping<explicit>}>
+  return
+}
+// CHECK: } <{origin = "acc.kernels", par_mapping = #acc.par_mapping<descriptive>}>
+// CHECK: } <{origin = "acc.parallel"}>
+// CHECK: } <{origin = "test", par_mapping = #acc.par_mapping<explicit>}>
+
+// -----
+
 // CHECK-LABEL: func @compute_region_no_launch
 func.func @compute_region_no_launch(%a: memref<i32>, %b: memref<i32>) {
   %copy_a = acc.copyin varPtr(%a : memref<i32>) dataClause(acc_copy) -> memref<i32>
