@@ -269,8 +269,7 @@ static const MemRegion *getMutexRegion(const CallEvent &Call,
 // for such a call.
 static bool isWeakPtr(const CXXRecordDecl *RD) {
   assert(RD);
-  if (RD->getDeclName().isIdentifier() &&
-      RD->getDeclContext()->isStdNamespace())
+  if (RD->getDeclName().isIdentifier() && RD->isInStdNamespace())
     if (RD->getName() == "weak_ptr")
       return true;
   return false;
