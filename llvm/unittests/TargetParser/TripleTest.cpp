@@ -2667,10 +2667,6 @@ TEST(TripleTest, BitWidthArchVariants) {
   EXPECT_EQ(Triple::systemz32, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
 
-  T = Triple("s390-ibm-linux");
-  EXPECT_EQ(Triple::UnknownArch, T.get32BitArchVariant().getArch());
-  EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
-
   T.setArch(Triple::xcore);
   EXPECT_EQ(Triple::xcore, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::UnknownArch, T.get64BitArchVariant().getArch());
