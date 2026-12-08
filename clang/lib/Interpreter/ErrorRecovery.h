@@ -551,9 +551,9 @@ public:
   bool shouldRecurseInto(const Decl *D);
 
   void VisitDeclContext(const DeclContext *DC);
-  void VisitCXXRecordDecl(const CXXRecordDecl *RD) {}
-  void VisitFunctionDecl(const FunctionDecl *FD) {}
-  void VisitVarDecl(const VarDecl *VD) {}
+  void VisitCXXRecordDecl(const CXXRecordDecl *RD);
+  void VisitFunctionDecl(const FunctionDecl *FD);
+  void VisitVarDecl(const VarDecl *VD);
   void VisitEnumDecl(const EnumDecl *ED) {}
   void VisitRedeclarableTemplateDecl(const RedeclarableTemplateDecl *RT) {}
 
