@@ -15413,14 +15413,16 @@ bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
   // Use the condition predicate shared by all lanes, if there is one.
   CmpPredicate SelPred = CmpInst::BAD_ICMP_PREDICATE;
   CmpPredicate P;
-  if (match(SelectTE.getMainOp(),
-            m_Select(m_ICmp(P, m_Value(), m_Value()), m_Value(), m_Value())) &&
-      all_of(SelectTE.Scalars, [&](Value *V) {
-        CmpPredicate LaneP;
-        return match(V, m_Select(m_ICmp(LaneP, m_Value(), m_Value()), m_Value(),
-                                 m_Value())) &&
-               LaneP == P.dropSameSign();
-      }))
+  if (SelectTE.SelectAlignment)
+    SelPred = getAlignedSelectConditionCost(SelectTE, CmpTy).first;
+  else if (match(SelectTE.getMainOp(), m_Select(m_ICmp(P, m_Value(), m_Value()),
+                                                m_Value(), m_Value())) &&
+           all_of(SelectTE.Scalars, [&](Value *V) {
+             CmpPredicate LaneP;
+             return match(V, m_Select(m_ICmp(LaneP, m_Value(), m_Value()),
+                                      m_Value(), m_Value())) &&
+                    LaneP == P.dropSameSign();
+           }))
     SelPred = P;
 
   FastMathFlags FMF;
@@ -15958,7 +15960,7 @@ void BoUpSLP::transformNodes() {
       break;
     }
     case Instruction::Select: {
-      if (E.State != TreeEntry::Vectorize || E.SelectAlignment)
+      if (E.State != TreeEntry::Vectorize)
         break;
       auto [MinMaxID, SelectOnly] = canConvertToMinOrMaxIntrinsic(E.Scalars);
       if (MinMaxID != Intrinsic::not_intrinsic) {
@@ -15978,7 +15980,7 @@ void BoUpSLP::transformNodes() {
       auto *Op1TE = getOperandEntry(&E, 1);
       auto *Op2TE = getOperandEntry(&E, 2);
       SmallBitVector InversedCmpsIndices(CmpTE->Scalars.size());
-      if (!CmpTE->UniformCmpPredicate &&
+      if (!E.SelectAlignment && !CmpTE->UniformCmpPredicate &&
           (matchesInversedBitTestSelect(E, InversedCmpsIndices) ||
            matchesInversedZExtSelect(E, InversedCmpsIndices))) {
         // State now is uniform, not alternate opcode, or the trunc lanes of
@@ -18931,6 +18933,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       InstructionCost BitcastCost =
           TTI.getCastInstrCost(Instruction::BitCast, DstTy, CmpTy,
                                TTI::CastContextHint::None, CostKind);
+      if (E->SelectAlignment)
+        BitcastCost += getAlignedSelectConditionCost(*E, CmpTy).second;
       if (DstTy != ScalarTy) {
         BitcastCost +=
             TTI.getCastInstrCost(Instruction::ZExt, ScalarTy, DstTy,
@@ -25935,6 +25939,15 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     }
   }
   Instruction *VL0 = E->getMainOp();
+  auto VectorizeSelectCondition = [&]() {
+    Value *Cond = vectorizeOperand(E, 0);
+    if (!E->SelectAlignment)
+      return Cond;
+    Constant *Mask = E->SelectAlignment->getInversionMask(E->getOperand(0));
+    if (Value *Uniform = lookThroughSelectInversion(Cond, Mask))
+      return Uniform;
+    return Builder.CreateXor(Cond, Mask);
+  };
   auto GetOperandSignedness = [&](unsigned Idx) {
     const TreeEntry *OpE = getOperandEntry(E, Idx);
     bool IsSigned = false;
@@ -26702,14 +26715,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     case Instruction::Select: {
       setInsertPointAfterBundle(E);
 
-      Value *Cond = vectorizeOperand(E, 0);
-      if (E->SelectAlignment) {
-        Constant *Mask = E->SelectAlignment->getInversionMask(E->getOperand(0));
-        if (Value *Uniform = lookThroughSelectInversion(Cond, Mask))
-          Cond = Uniform;
-        else
-          Cond = Builder.CreateXor(Cond, Mask);
-      }
+      Value *Cond = VectorizeSelectCondition();
       Value *True = vectorizeOperand(E, 1);
       Value *False = vectorizeOperand(E, 2);
       if (True->getType() != VecTy || False->getType() != VecTy) {
@@ -27839,7 +27845,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           PoisonValue::get(getWidenedType(ScalarTy, Op1TE->getVectorFactor()));
       Op2TE->VectorizedValue =
           PoisonValue::get(getWidenedType(ScalarTy, Op2TE->getVectorFactor()));
-      Value *Cmp = vectorizeOperand(E, /*NodeIdx=*/0);
+      Value *Cmp = VectorizeSelectCondition();
       // Set the scalar type properly to avoid casting to the extending type.
       auto *DstTy =
           IntegerType::getIntNTy(ScalarTy->getContext(), E->getVectorFactor());
