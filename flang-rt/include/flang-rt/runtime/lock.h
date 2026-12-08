@@ -34,6 +34,12 @@ namespace Fortran::runtime {
 
 class Lock {
 public:
+
+// LockType: for "Lock"s that are declared with the "static" attribute,
+// define their type to be of Lock::IsGlobal, where ~Lock() will act as
+// a noop.
+enum LockType {IsLocal, IsGlobal};
+
 #if RT_USE_PSEUDO_LOCK
   // No lock implementation, e.g. for using together
   // with RT_USE_PSEUDO_FILE_UNIT.
@@ -45,18 +51,25 @@ public:
   RT_API_ATTRS void Drop() {}
   RT_API_ATTRS bool TakeIfNoDeadlock() { return true; }
 #elif USE_PTHREADS
-  Lock() { pthread_mutex_init(&mutex_, nullptr); }
-  ~Lock() {
-    // Static locks might in some instances be reinstantiated.
-    // For example, the I/O stack can completely shutdown, and then be
-    // restarted.
 
-    // Seems wrong to be deleting a lock that is not held by this pthread.
-    assert(Try());
-    Drop();
+  // "Lock"s defined with the "static" attribute should initialize the
+  // variables with LockType IsGlobal.
+  Lock(LockType lockType=IsLocal) {
+    lockType_ = lockType;
+    pthread_mutex_init(&mutex_, nullptr);
+  }
+  ~Lock() {
+    if (lockType_ == IsLocal) {
+      // Only destroy "Lock"s that are not declared with the "static" attribute.
+      pthread_mutex_destroy(&mutex_);
+    }
   }
   void Take() {
-    while (pthread_mutex_lock(&mutex_)) {
+    auto status{pthread_mutex_lock(&mutex_)};
+    if (status) {
+      // Lock is in a bad state.
+      std::perror("Take() - pthread_mutex_lock() failed");
+      std::abort();
     }
     holder_ = pthread_self();
     isBusy_ = true;
@@ -99,6 +112,7 @@ private:
 #if RT_USE_PSEUDO_FILE_UNIT
   // No state.
 #elif USE_PTHREADS
+  LockType lockType_{IsLocal};
   pthread_mutex_t mutex_{};
   volatile bool isBusy_{false};
   volatile pthread_t holder_;
