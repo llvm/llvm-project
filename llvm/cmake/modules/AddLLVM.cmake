@@ -722,7 +722,11 @@ endfunction()
 #   LINK_COMPONENTS components...
 #     Same as the variable LLVM_LINK_COMPONENTS.
 #   LINK_LIBS lib_targets...
-#     Same semantics as target_link_libraries().
+#     Same semantics as target_link_libraries(). A $<COMPILE_ONLY:lib> item
+#     orders compilation after lib's generated headers without building lib.
+#     Pass such items here rather than to target_link_libraries(): CMake 4.4
+#     and newer build lib when a compiled target links the item directly. To
+#     add one after creation, link it through an INTERFACE library.
 #   ADDITIONAL_HEADERS
 #     May specify header files for IDE generators.
 #   SONAME
@@ -743,16 +747,21 @@ function(llvm_add_library name)
     "ADDITIONAL_HEADERS;PRECOMPILE_HEADERS;DEPENDS;LINK_COMPONENTS;LINK_LIBS;OBJLIBS"
     ${ARGN})
 
-  # Collect the unkeyed items before COMPILE_ONLY items are wrapped, and the
-  # last keyword, which the LLVM components take.
+  # Collect the unkeyed items and the last keyword, which the LLVM components
+  # take. Move each COMPILE_ONLY item to an INTERFACE helper library,
+  # <name>.compile_only.<scope>, which <name> links in the item's place.
+  # CMake 4.4 and newer order a target after the COMPILE_ONLY items in its own
+  # link libraries (CMake issue #27792), which would build the libraries they
+  # name. An item in the interface of a linked library adds no such ordering,
+  # so only the generated headers it publishes are built first.
   set(unkeyed_link_libs)
   set(last_link_scope)
   set(link_libs)
   foreach(lib IN LISTS ARG_LINK_LIBS)
     if(lib MATCHES "^(PRIVATE|PUBLIC|INTERFACE)$")
       set(last_link_scope "${lib}")
-    elseif(NOT last_link_scope)
-      list(APPEND unkeyed_link_libs "${lib}")
+      list(APPEND link_libs "${lib}")
+      continue()
     endif()
     if(lib MATCHES "\\$<COMPILE_ONLY:")
       string(REGEX MATCHALL "\\$<" genex_opens "${lib}")
@@ -766,11 +775,25 @@ function(llvm_add_library name)
         message(SEND_ERROR
           "${name}: LINK_LIBS item '${lib}' cannot be INTERFACE: "
           "it would not order directly compiled dependents; use PUBLIC")
+      else()
+        if(last_link_scope)
+          string(TOLOWER "${last_link_scope}" helper_scope)
+        else()
+          set(helper_scope unkeyed)
+        endif()
+        set(helper ${name}.compile_only.${helper_scope})
+        if(TARGET ${helper})
+          target_link_libraries(${helper} INTERFACE "${lib}")
+          continue()
+        endif()
+        add_library(${helper} INTERFACE)
+        target_link_libraries(${helper} INTERFACE "${lib}")
+        # Keep the helper, a PUBLIC one included, out of exports.
+        set(lib "$<BUILD_LOCAL_INTERFACE:${helper}>")
       endif()
-      # Keep COMPILE_ONLY items, PUBLIC ones included, out of exports.
-      if(NOT lib MATCHES "^\\$<BUILD_LOCAL_INTERFACE:")
-        set(lib "$<BUILD_LOCAL_INTERFACE:${lib}>")
-      endif()
+    endif()
+    if(NOT last_link_scope)
+      list(APPEND unkeyed_link_libs "${lib}")
     endif()
     list(APPEND link_libs "${lib}")
   endforeach()
@@ -1128,7 +1151,7 @@ function(llvm_add_library name)
   # configurations. The nested ${name}_static call (ARG_OBJLIBS) inherits
   # obj_name but compiles nothing.
   if(NOT ARG_OBJLIBS AND
-     (obj_name OR XCODE OR "${ARG_LINK_LIBS}" MATCHES "\\$<COMPILE_ONLY:" OR
+     (obj_name OR XCODE OR
       TARGET ${name}_pch_export OR TARGET ${name}_pch_import OR TARGET ${name}_pch_static))
     llvm_add_generated_header_bridge(${name})
   elseif(NOT ARG_OBJLIBS)

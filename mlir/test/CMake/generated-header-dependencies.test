@@ -6,7 +6,7 @@
 # REQUIRES: cmake-single-config
 # DEFINE: %{build} = %cmake --build %t/build --target clean && \
 # DEFINE:   %cmake --build %t/build --parallel 4 --target
-# DEFINE: %{leaks} = -E -e 'IncGen|[.](headers|demoted)' \
+# DEFINE: %{leaks} = -E -e 'IncGen|[.](headers|demoted|compile_only)' \
 # DEFINE:   -e 'BUILD_LOCAL_INTERFACE|COMPILE_ONLY' \
 # DEFINE:   -e INTERFACE_LLVM_GENERATED_HEADERS
 # RUN: rm -rf %t
