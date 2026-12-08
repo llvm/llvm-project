@@ -6,6 +6,13 @@
 // RUN: FileCheck --input-file=%t-cir.ll --check-prefix=LLVM %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -fcxx-exceptions -fexceptions -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll --check-prefix=OGCG %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -fclangir -emit-cir -mmlir -mlir-print-ir-before=cir-cxxabi-lowering -mmlir -mlir-print-ir-after=cir-cxxabi-lowering %s -o %t-noeh.cir 2> %t-noeh-cxxabi.cir
+// RUN: FileCheck --input-file=%t-noeh-cxxabi.cir --check-prefix=NOEH-CIR-BEFORE-CXXABI %s
+// RUN: FileCheck --input-file=%t-noeh-cxxabi.cir --check-prefix=NOEH-CIR-AFTER-CXXABI %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -fclangir -emit-llvm %s -o %t-noeh-cir.ll
+// RUN: FileCheck --input-file=%t-noeh-cir.ll --check-prefix=NOEH-LLVM %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -emit-llvm %s -o %t-noeh.ll
+// RUN: FileCheck --input-file=%t-noeh.ll --check-prefix=NOEH-LLVM %s
 
 struct ThrowingDtor {
   ~ThrowingDtor() noexcept(false);
@@ -278,3 +285,83 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG:           catch ptr null
 // OGCG:   call void @__clang_call_terminate(ptr {{.*}})
 // OGCG:   unreachable
+
+// With exceptions disabled, the element destructor call stays potentially
+// throwing, but there is no exception path. The elements are destroyed and
+// operator delete[] is called only on the normal path.
+// NOEH-CIR-BEFORE-CXXABI: IR Dump Before CXXABILowering: cir-cxxabi-lowering
+// NOEH-CIR-BEFORE-CXXABI: cir.func {{.*}} @_Z31test_delete_array_throwing_dtorP12ThrowingDtor
+// NOEH-CIR-BEFORE-CXXABI:   cir.delete_array %{{.*}} : !cir.ptr<!rec_ThrowingDtor> delete_fn(@_ZdaPvm) delete_params<size = true> element_dtor(@_ZN12ThrowingDtorD1Ev) dtor_may_throw no_eh_cleanup element_align(4)
+
+// NOEH-CIR-AFTER-CXXABI: IR Dump After CXXABILowering: cir-cxxabi-lowering
+// NOEH-CIR-AFTER-CXXABI: cir.func {{.*}} @_Z31test_delete_array_throwing_dtorP12ThrowingDtor
+// NOEH-CIR-AFTER-CXXABI:   cir.cleanup.scope {
+// NOEH-CIR-AFTER-CXXABI:     cir.array.dtor %{{.*}}, %{{.*}} : !cir.ptr<!rec_ThrowingDtor>, !u64i {
+// NOEH-CIR-AFTER-CXXABI:       cir.call @_ZN12ThrowingDtorD1Ev({{.*}}) : (
+// NOEH-CIR-AFTER-CXXABI-NOT:   nothrow
+// NOEH-CIR-AFTER-CXXABI:     }
+// NOEH-CIR-AFTER-CXXABI:   } cleanup normal {
+// NOEH-CIR-AFTER-CXXABI:     cir.call @_ZdaPvm({{.*}}) nothrow
+// NOEH-CIR-AFTER-CXXABI:   }
+
+// NOEH-LLVM-LABEL: define {{.*}} void @_Z31test_delete_array_throwing_dtorP12ThrowingDtor(
+// NOEH-LLVM-NOT:     personality
+// NOEH-LLVM-NOT:     invoke
+// NOEH-LLVM:         call void @_ZN12ThrowingDtorD1Ev(
+// NOEH-LLVM-NOT:       landingpad
+// NOEH-LLVM:         call void @_ZdaPvm(
+// NOEH-LLVM-NOT:       landingpad
+// NOEH-LLVM:         ret void
+// NOEH-LLVM-NEXT:  }
+
+void test_delete_array_throwing_dtor_noexcept(ThrowingDtor *ptr) noexcept {
+  delete[] ptr;
+}
+
+// CIR-BEFORE-CXXABI: cir.func {{.*}} @_Z40test_delete_array_throwing_dtor_noexceptP12ThrowingDtor
+// CIR-BEFORE-CXXABI:   cir.delete_array %{{.*}} : !cir.ptr<!rec_ThrowingDtor> delete_fn(@_ZdaPvm) delete_params<size = true> element_dtor(@_ZN12ThrowingDtorD1Ev) dtor_may_throw no_eh_cleanup element_align(4)
+
+// CIR-AFTER-CXXABI: cir.func {{.*}} @_Z40test_delete_array_throwing_dtor_noexceptP12ThrowingDtor
+// CIR-AFTER-CXXABI:   cir.cleanup.scope {
+// CIR-AFTER-CXXABI:     cir.array.dtor %{{.*}}, %{{.*}} : !cir.ptr<!rec_ThrowingDtor>, !u64i {
+// CIR-AFTER-CXXABI:       cir.call @_ZN12ThrowingDtorD1Ev({{.*}}) : (
+// CIR-AFTER-CXXABI-NOT:   nothrow
+// CIR-AFTER-CXXABI:     }
+// CIR-AFTER-CXXABI:   } cleanup normal {
+// CIR-AFTER-CXXABI:     cir.call @_ZdaPvm({{.*}}) nothrow
+// CIR-AFTER-CXXABI:   }
+
+// The element destructor unwinds directly to the terminate landing pad, which
+// neither destroys the remaining elements nor calls operator delete[]. The
+// only operator delete[] call is on the normal path.
+// LLVM: define {{.*}} void @_Z40test_delete_array_throwing_dtor_noexceptP12ThrowingDtor(ptr {{.*}}) {{.*}} personality ptr @__gxx_personality_v0
+// LLVM:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -8
+// LLVM:   br i1 %{{.*}}, label %[[DESTROY:[^,]+]], label %[[CALL_DELETE:[^ ]+]]
+// LLVM: {{^}}[[DESTROY]]:
+// LLVM:   invoke void @_ZN12ThrowingDtorD1Ev(ptr %{{.*}})
+// LLVM:           to label %{{.*}} unwind label %[[TERMINATE_LPAD:[^ ]+]]
+// LLVM: {{^}}[[CALL_DELETE]]:
+// LLVM:   call void @_ZdaPvm(ptr %[[ALLOC_PTR]], i64 %{{.*}})
+// LLVM: {{^}}[[TERMINATE_LPAD]]:
+// LLVM:   landingpad { ptr, i32 }
+// LLVM-NEXT:      catch ptr null
+// LLVM-NOT: @_ZN12ThrowingDtorD1Ev
+// LLVM-NOT: @_ZdaPvm
+// LLVM:   call void @__clang_call_terminate(ptr %{{.*}})
+// LLVM-NEXT: unreachable
+
+// OGCG: define {{.*}} void @_Z40test_delete_array_throwing_dtor_noexceptP12ThrowingDtor(ptr {{.*}}) {{.*}} personality ptr @__gxx_personality_v0
+// OGCG:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -8
+// OGCG:   br i1 %{{.*}}, label %[[CALL_DELETE:[^,]+]], label %[[DESTROY:[^ ]+]]
+// OGCG: {{^}}[[DESTROY]]:
+// OGCG:   invoke void @_ZN12ThrowingDtorD1Ev(ptr {{.*}}%{{.*}})
+// OGCG:           to label %{{.*}} unwind label %[[TERMINATE_LPAD:[^ ]+]]
+// OGCG: {{^}}[[CALL_DELETE]]:
+// OGCG:   call void @_ZdaPvm(ptr {{.*}}%[[ALLOC_PTR]], i64 {{.*}})
+// OGCG: {{^}}[[TERMINATE_LPAD]]:
+// OGCG:   landingpad { ptr, i32 }
+// OGCG-NEXT:      catch ptr null
+// OGCG-NOT: @_ZN12ThrowingDtorD1Ev
+// OGCG-NOT: @_ZdaPvm
+// OGCG:   call void @__clang_call_terminate(ptr %{{.*}})
+// OGCG-NEXT: unreachable

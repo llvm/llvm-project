@@ -18,4 +18,10 @@ module {
     "cir.delete_array"(%p) <{delete_fn = @_ZdaPvm, dtor_may_throw = true, delete_params = #cir.usual_delete_params<size = true>}> : (!cir.ptr<!rec_S>) -> ()
     cir.return
   }
+
+  cir.func @bad_delete_array_no_eh_cleanup_without_throw(%p: !cir.ptr<!rec_S>) {
+    // expected-error@+1 {{'cir.delete_array' op 'no_eh_cleanup' requires 'dtor_may_throw'}}
+    cir.delete_array %p : !cir.ptr<!rec_S> delete_fn(@_ZdaPvm) delete_params<size = true> no_eh_cleanup element_align(1)
+    cir.return
+  }
 }
