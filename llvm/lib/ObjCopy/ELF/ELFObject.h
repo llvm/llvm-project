@@ -10,6 +10,7 @@
 #define LLVM_LIB_OBJCOPY_ELF_ELFOBJECT_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -176,6 +177,7 @@ public:
   friend class SRECSectionWriter;                                              \
   friend class SRECSectionWriterBase;                                          \
   friend class SRECSizeCalculator;                                             \
+  friend class VerilogWriter;                                                  \
   template <class ELFT> friend class ELFSectionWriter;                         \
   template <class ELFT> friend class ELFSectionSizer;
 
@@ -373,6 +375,15 @@ public:
   Error write() override;
   BinaryWriter(Object &Obj, raw_ostream &Out, const CommonConfig &Config)
       : Writer(Obj, Out), GapFill(Config.GapFill), PadTo(Config.PadTo) {}
+};
+
+class VerilogWriter : public Writer {
+  SmallVector<SectionBase *, 0> Sections;
+
+public:
+  VerilogWriter(Object &Obj, raw_ostream &Out) : Writer(Obj, Out) {}
+  Error finalize() override;
+  Error write() override;
 };
 
 // A base class for writing ascii hex formats such as srec and ihex.
