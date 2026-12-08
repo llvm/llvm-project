@@ -1,37 +1,45 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++17 -fno-rtti -fsyntax-only -verify -DITANIUM %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++17 -fno-rtti -fsyntax-only -verify -DITANIUM -fexperimental-new-constant-interpreter %s
-// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -fno-rtti -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -fno-rtti -fsyntax-only -verify -fexperimental-new-constant-interpreter %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -fno-rtti -fsyntax-only -verify -DITANIUM %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c++20 -fno-rtti -fsyntax-only -verify -DITANIUM -fexperimental-new-constant-interpreter %s
+// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++20 -fno-rtti -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++20 -fno-rtti -fsyntax-only -verify -fexperimental-new-constant-interpreter %s
 
-static_assert(__is_same(decltype(__builtin_mangled_name(int)), const char *));
+constexpr bool equal(const char8_t *LHS, const char8_t *RHS) {
+  while (*LHS && *LHS == *RHS) {
+    ++LHS;
+    ++RHS;
+  }
+  return *LHS == *RHS;
+}
+
+static_assert(__is_same(decltype(__builtin_mangled_name(int)), const char8_t *));
 
 #ifdef ITANIUM
-constexpr char ExpectedIntName[] = "_ZTSi";
+constexpr char8_t ExpectedIntName[] = u8"_ZTSi";
 #else
-constexpr char ExpectedIntName[] = "?AH";
+constexpr char8_t ExpectedIntName[] = u8"?AH";
 #endif
-constexpr const char *IntName = __builtin_mangled_name(int);
-static_assert(__builtin_strcmp(IntName, ExpectedIntName) == 0);
-static_assert(IntName[sizeof(ExpectedIntName) - 1] == '\0');
+constexpr const char8_t *IntName = __builtin_mangled_name(int);
+static_assert(equal(IntName, ExpectedIntName));
+static_assert(IntName[sizeof(ExpectedIntName) - 1] == u8'\0');
 
 using IntAlias = int;
-static_assert(__builtin_strcmp(__builtin_mangled_name(IntAlias), IntName) == 0);
-static_assert(__builtin_strcmp(__builtin_mangled_name(long), IntName) != 0);
-static_assert(__builtin_strcmp(__builtin_mangled_name(const int), IntName) != 0);
-static_assert(__builtin_strcmp(__builtin_mangled_name(int &), IntName) != 0);
-static_assert(__builtin_strcmp(__builtin_mangled_name(int[3]),
-                               __builtin_mangled_name(int[4])) != 0);
+static_assert(equal(__builtin_mangled_name(IntAlias), IntName));
+static_assert(!equal(__builtin_mangled_name(long), IntName));
+static_assert(!equal(__builtin_mangled_name(const int), IntName));
+static_assert(!equal(__builtin_mangled_name(int &), IntName));
+static_assert(!equal(__builtin_mangled_name(int[3]),
+                     __builtin_mangled_name(int[4])));
 
 struct Incomplete;
-static_assert(__builtin_strlen(__builtin_mangled_name(Incomplete)) != 0);
-static_assert(__builtin_strlen(__builtin_mangled_name(void)) != 0);
-static_assert(__builtin_strlen(__builtin_mangled_name(int())) != 0);
+static_assert(__builtin_mangled_name(Incomplete)[0] != u8'\0');
+static_assert(__builtin_mangled_name(void)[0] != u8'\0');
+static_assert(__builtin_mangled_name(int())[0] != u8'\0');
 
-template <class T> constexpr const char *name() {
+template <class T> constexpr const char8_t *name() {
   return __builtin_mangled_name(T);
 }
-static_assert(__builtin_strcmp(name<int>(), IntName) == 0);
-static_assert(__builtin_strcmp(name<long>(), IntName) != 0);
+static_assert(equal(name<int>(), IntName));
+static_assert(!equal(name<long>(), IntName));
 
 void invalid(int value) {
   __builtin_mangled_name();          // expected-error {{expected a type}}

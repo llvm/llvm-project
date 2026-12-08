@@ -1982,9 +1982,9 @@ TypeTraitExpr *TypeTraitExpr::Create(const ASTContext &C, QualType T,
                                      SourceLocation RParenLoc,
                                      StringRef Value) {
   llvm::APInt Size(C.getTypeSize(C.getSizeType()), Value.size() + 1);
-  QualType ArrayTy = C.getConstantArrayType(C.CharTy.withConst(), Size, nullptr,
-                                            ArraySizeModifier::Normal, 0);
-  auto *SL = StringLiteral::Create(C, Value, StringLiteralKind::Ordinary,
+  QualType ArrayTy = C.getConstantArrayType(
+      C.Char8Ty.withConst(), Size, nullptr, ArraySizeModifier::Normal, 0);
+  auto *SL = StringLiteral::Create(C, Value, StringLiteralKind::UTF8,
                                    /*Pascal=*/false, ArrayTy, Loc);
 
   Expr::EvalResult Result;

@@ -1590,7 +1590,7 @@ ExprResult Sema::BuildTypeTrait(TypeTrait Kind, SourceLocation KWLoc,
     return EvaluateStrongOrderingTypeTrait(*this, Kind, KWLoc, Args, RParenLoc,
                                            Dependent);
   case TypeTraitReturnType::StringLiteral: {
-    QualType ResultTy = Context.getPointerType(Context.CharTy.withConst());
+    QualType ResultTy = Context.getPointerType(Context.Char8Ty.withConst());
     if (Dependent)
       return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
                                    RParenLoc, APValue());
