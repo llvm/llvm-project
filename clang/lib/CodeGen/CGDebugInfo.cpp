@@ -4849,6 +4849,8 @@ void CGDebugInfo::collectVarDeclProps(const VarDecl *VD, llvm::DIFile *&Unit,
 
   // Get context for static locals (that are technically globals) the same way
   // as for local types -- by using the recorded lexical block.
+  // FIXME(llvm-project/issues/54475): Use CGDebugInfo::getDeclarationLexicalScope()
+  // once the GDB tuning restriction is lifted.
   if (VD->isStaticLocal()) {
     if (llvm::DIScope *S = LexicalBlockMap.lookup(VD)) {
       VDContext = S;
