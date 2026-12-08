@@ -12,5 +12,6 @@ add_lldb_library(lldbPluginProcessOpenBSD
     lldbTarget
     lldbUtility
     lldbPluginProcessPOSIX
+    lldbPluginProcessUtility
     lldbPluginRegisterNative
   )
