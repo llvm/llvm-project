@@ -1526,6 +1526,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     uint8_t AtomRank = Record.size() >= 8 ? Record[7] : 0;
     Metadata *IRLayers = Record.size() >= 9 ? getMDOrNull(Record[8]) : nullptr;
     MetadataList.assignValue(
+        // NOLINTNEXTLINE(llvm-debug-loc-*)
         GET_OR_DISTINCT(DILocation,
                         (Context, Line, Column, Scope, InlinedAt, ImplicitCode,
                          AtomGroup, AtomRank, IRLayers)),

@@ -548,9 +548,11 @@ void Verifier::visitDbgRecords(Instruction &I) {
   for (DbgRecord &DR : I.getDbgRecordRange()) {
     CheckDI(DR.getMarker() == I.getDbgMarker(),
             "DbgRecord had invalid DebugMarker", &I, &DR);
+    // NOLINTBEGIN(llvm-debug-loc-*)
     if (auto *Loc =
             dyn_cast_or_null<DILocation>(DR.getDebugLoc().getAsMDNode()))
       visitMDNode(*Loc, AreDebugLocsAllowed::Yes);
+    // NOLINTEND(llvm-debug-loc-*)
     if (auto *DVR = dyn_cast<DbgVariableRecord>(&DR)) {
       visit(*DVR);
       // These have to appear after `visit` for consistency with existing
@@ -1277,6 +1279,7 @@ void Verifier::visitMDFunctionLocalContext(const MDFunctionLocalContext &N) {
     visitMDNode(*Node, AreDebugLocsAllowed::No);
 }
 
+// NOLINTBEGIN(llvm-debug-loc-*)
 void Verifier::visitDILocation(const DILocation &N) {
   CheckDI(N.getRawScope() && isa<DILocalScope>(N.getRawScope()),
           "location requires a valid scope", &N, N.getRawScope());
@@ -1287,6 +1290,7 @@ void Verifier::visitDILocation(const DILocation &N) {
   if (auto *L = N.getRawIRLayers())
     CheckDI(isa<DILayerLocList>(L), "irlayers must be a DILayerLocList", &N, L);
 }
+// NOLINTEND(llvm-debug-loc-*)
 
 void Verifier::visitDILayerLoc(const DILayerLoc &N) {
   CheckDI(isa_and_nonnull<MDString>(N.getRawKind()),
@@ -3797,6 +3801,7 @@ void Verifier::visitFunction(const Function &F) {
   // FIXME: Check this incrementally while visiting !dbg attachments.
   // FIXME: Only check when N is the canonical subprogram for F.
   SmallPtrSet<const MDNode *, 32> Seen;
+  // NOLINTBEGIN(llvm-debug-loc-*)
   auto VisitDebugLoc = [&](const Instruction &I, const MDNode *Node) {
     // Be careful about using DILocation here since we might be dealing with
     // broken code (this is the Verifier after all).
@@ -3831,6 +3836,7 @@ void Verifier::visitFunction(const Function &F) {
             "!dbg attachment points at wrong subprogram for function", N, &F,
             &I, DL, Scope, SP);
   };
+  // NOLINTEND(llvm-debug-loc-*)
   for (auto &BB : F)
     for (auto &I : BB) {
       VisitDebugLoc(I, I.getDebugLoc().getAsMDNode());
@@ -6474,6 +6480,7 @@ void Verifier::visitInstruction(Instruction &I) {
     CheckDI(isa<DILocation>(N), "invalid !dbg metadata attachment", &I, N);
     visitMDNode(*N, AreDebugLocsAllowed::Yes);
 
+    // NOLINTNEXTLINE(llvm-debug-loc-*)
     if (auto *DL = dyn_cast<DILocation>(N)) {
       if (DL->getAtomGroup()) {
         DISubprogram *SP = getSubprogram(DL->getRawScope());

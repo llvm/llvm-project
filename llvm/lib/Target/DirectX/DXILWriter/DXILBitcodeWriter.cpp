@@ -207,6 +207,7 @@ private:
                             SmallVectorImpl<uint64_t> &Record);
   void writeMDTuple(const MDTuple *N, SmallVectorImpl<uint64_t> &Record,
                     unsigned Abbrev);
+// NOLINTNEXTLINE(llvm-debug-loc-*)
   void writeDILocation(const DILocation *N, SmallVectorImpl<uint64_t> &Record,
                        unsigned &Abbrev);
   void writeGenericDINode(const GenericDINode *N,
@@ -1371,6 +1372,7 @@ void DXILBitcodeWriter::writeMDTuple(const MDTuple *N,
   Record.clear();
 }
 
+// NOLINTBEGIN(llvm-debug-loc-*)
 void DXILBitcodeWriter::writeDILocation(const DILocation *N,
                                         SmallVectorImpl<uint64_t> &Record,
                                         unsigned &Abbrev) {
@@ -1385,6 +1387,7 @@ void DXILBitcodeWriter::writeDILocation(const DILocation *N,
   Stream.EmitRecord(bitc::METADATA_LOCATION, Record, Abbrev);
   Record.clear();
 }
+// NOLINTEND(llvm-debug-loc-*)
 
 static uint64_t rotateSign(APInt Val) {
   int64_t I = Val.getSExtValue();

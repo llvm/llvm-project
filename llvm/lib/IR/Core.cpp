@@ -3617,6 +3617,7 @@ LLVMMetadataRef LLVMGetCurrentDebugLocation2(LLVMBuilderRef Builder) {
   return wrap(unwrap(Builder)->getCurrentDebugLocation().getAsMDNode());
 }
 
+// NOLINTBEGIN(llvm-debug-loc-*)
 void LLVMSetCurrentDebugLocation2(LLVMBuilderRef Builder, LLVMMetadataRef Loc) {
   if (Loc)
     unwrap(Builder)->SetCurrentDebugLocation(
@@ -3630,6 +3631,7 @@ void LLVMSetCurrentDebugLocation(LLVMBuilderRef Builder, LLVMValueRef L) {
       L ? cast<DILocation>(unwrap<MetadataAsValue>(L)->getMetadata()) : nullptr;
   unwrap(Builder)->SetCurrentDebugLocation(DebugLoc::getFromMDNode(Loc));
 }
+// NOLINTEND(llvm-debug-loc-*)
 
 LLVMValueRef LLVMGetCurrentDebugLocation(LLVMBuilderRef Builder) {
   LLVMContext &Context = unwrap(Builder)->getContext();
