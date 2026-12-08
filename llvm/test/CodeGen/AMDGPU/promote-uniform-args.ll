@@ -492,13 +492,13 @@ define amdgpu_kernel void @k_mixed_i32_divergent(ptr %p) {
   ret void
 }
 
-; @chain_top's operand is a kernel argument, so it is promoted. @chain_leaf's is
-; @chain_top's %p, not yet inreg when @chain_leaf is examined. This reflects
-; visit order, not a rule: a second run promotes @chain_leaf too. See the FIXME.
+; @chain_leaf is visited before @chain_top, so its operand is not inreg on the
+; first visit. The pass runs to a fixpoint, so @chain_leaf is promoted once
+; @chain_top's %p is inreg, regardless of definition order.
 
 define internal fastcc void @chain_leaf(ptr %p) {
 ; CHECK-LABEL: define internal fastcc void @chain_leaf(
-; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-SAME: ptr inreg [[P:%.*]]) {
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[P]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -509,7 +509,7 @@ define internal fastcc void @chain_leaf(ptr %p) {
 define internal fastcc void @chain_top(ptr %p) {
 ; CHECK-LABEL: define internal fastcc void @chain_top(
 ; CHECK-SAME: ptr inreg [[P:%.*]]) {
-; CHECK-NEXT:    call fastcc void @chain_leaf(ptr [[P]])
+; CHECK-NEXT:    call fastcc void @chain_leaf(ptr inreg [[P]])
 ; CHECK-NEXT:    ret void
 ;
   call fastcc void @chain_leaf(ptr %p)

@@ -10,11 +10,8 @@
 // call-site operand is trivially uniform: a constant, an argument passed in an
 // SGPR, or an always-uniform value in the same block as the call.
 //
-// FIXME: Promotion is monotone -- marking an argument \c inreg can make a
-// call-site operand that forwards it uniform in turn -- but the module is
-// visited once, so how much is promoted along a call chain depends on the
-// order functions appear in the module. Iterating to a fixpoint would remove
-// that dependence.
+// The module is visited until no argument changes, so promotion along a call
+// chain does not depend on the order functions appear in the module.
 //
 //===----------------------------------------------------------------------===//
 
@@ -133,38 +130,46 @@ static bool promoteUniformArgsToInReg(
     Module &M, function_ref<const TargetTransformInfo &(Function &)> GetTTI) {
   bool Changed = false;
 
-  for (Function &F : M) {
-    SmallVector<CallBase *, 8> Calls;
-    if (!collectDirectCallSites(F, Calls))
-      continue;
-
-    bool FuncChanged = false;
-    for (Argument &A : F.args()) {
-      if (!canPromoteArgToInReg(A))
+  // Marking an argument inreg can make a call-site operand that forwards it
+  // trivially uniform, so a function visited earlier may qualify on a later
+  // pass. Each pass only adds inreg, so the loop terminates.
+  bool PassChanged;
+  do {
+    PassChanged = false;
+    for (Function &F : M) {
+      SmallVector<CallBase *, 8> Calls;
+      if (!collectDirectCallSites(F, Calls))
         continue;
 
-      unsigned ArgNo = A.getArgNo();
-      bool AllUniform = true;
-      for (CallBase *CB : Calls) {
-        if (hasIncompatibleParamAttr(*CB, ArgNo) ||
-            !isTriviallyUniform(*CB, ArgNo, GetTTI)) {
-          AllUniform = false;
-          break;
+      bool FuncChanged = false;
+      for (Argument &A : F.args()) {
+        if (!canPromoteArgToInReg(A))
+          continue;
+
+        unsigned ArgNo = A.getArgNo();
+        bool AllUniform = true;
+        for (CallBase *CB : Calls) {
+          if (hasIncompatibleParamAttr(*CB, ArgNo) ||
+              !isTriviallyUniform(*CB, ArgNo, GetTTI)) {
+            AllUniform = false;
+            break;
+          }
         }
+        if (!AllUniform)
+          continue;
+
+        A.addAttr(Attribute::InReg);
+        for (CallBase *CB : Calls)
+          CB->addParamAttr(ArgNo, Attribute::InReg);
+        ++NumPromotedInRegArgs;
+        FuncChanged = PassChanged = true;
       }
-      if (!AllUniform)
-        continue;
 
-      A.addAttr(Attribute::InReg);
-      for (CallBase *CB : Calls)
-        CB->addParamAttr(ArgNo, Attribute::InReg);
-      ++NumPromotedInRegArgs;
-      FuncChanged = Changed = true;
+      if (FuncChanged)
+        ++NumPromotedInRegFuncs;
     }
-
-    if (FuncChanged)
-      ++NumPromotedInRegFuncs;
-  }
+    Changed |= PassChanged;
+  } while (PassChanged);
 
   return Changed;
 }
