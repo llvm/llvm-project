@@ -412,14 +412,15 @@ func.func @_QPnegative_test_different_shapes(%arg0: !fir.ref<!fir.array<5xf32>> 
 // CHECK:         fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
 // CHECK:         fir.call @_QPfoo()
 
-// The shapes are different fir.shape operations with the same constant
-// extents, so the temporary is still avoided.
+// The shapes are different fir.shape operations whose extents are constants of
+// different types (so they are not merged into a single value) with the same
+// value, so the temporary is still avoided.
 func.func @_QPtest_equal_shapes(%arg0: !fir.ref<!fir.array<10xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<f32> {fir.bindc_name = "s"}) {
   %c10 = arith.constant 10 : index
-  %c10_0 = arith.constant 10 : index
+  %c10_0 = arith.constant 10 : i64
   %0 = fir.dummy_scope : !fir.dscope
   %1 = fir.shape %c10 : (index) -> !fir.shape<1>
-  %2 = fir.shape %c10_0 : (index) -> !fir.shape<1>
+  %2 = fir.shape %c10_0 : (i64) -> !fir.shape<1>
   %3:2 = hlfir.declare %arg0(%1) dummy_scope %0 uniq_name("_QFtest_equal_shapesEx") : (!fir.ref<!fir.array<10xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<10xf32>>, !fir.ref<!fir.array<10xf32>>)
   %4 = hlfir.eval_in_mem shape %2 : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
   ^bb0(%arg2: !fir.ref<!fir.array<10xf32>>):
