@@ -3888,6 +3888,20 @@ bool SPIRVEmitIntrinsicsImpl::processFunctionPointers(Module &M) {
       Type *FPElemTy = GR->findDeducedElementType(&F);
       if (!FPElemTy)
         FPElemTy = getFunctionPointerElemType(&F);
+      // Uses of F typed before the pointee types of F's arguments were known,
+      // e.g. when F is defined after them, will have a stale function type.
+      // Cast F to it for those uses. Skip this if a constant uses F, as
+      // constant uses can't be cast.
+      Type *StaleTy = nullptr;
+      if (isa<FunctionType>(FPElemTy) &&
+          all_of(F.users(), [](User *U) { return isa<Instruction>(U); })) {
+        Type *NewTy = getFunctionPointerElemType(&F);
+        if (NewTy != FPElemTy) {
+          StaleTy = FPElemTy;
+          FPElemTy = NewTy;
+          GR->addDeducedElementType(&F, NewTy);
+        }
+      }
       for (User *U : F.users()) {
         IntrinsicInst *II = dyn_cast<IntrinsicInst>(U);
         if (!II || II->arg_size() != 3 || II->getOperand(0) != &F)
@@ -3897,6 +3911,24 @@ bool SPIRVEmitIntrinsicsImpl::processFunctionPointers(Module &M) {
           GR->updateAssignType(
               II, &F, getNormalizedPoisonValue(FPElemTy, CanUseAnyVectorRank));
           break;
+        }
+      }
+      if (StaleTy) {
+        // A pointer to F points to the type of F's OpFunction, but its uses
+        // expect the stale type. E.g. in `select i1 %c, ptr @F, ptr null`, the
+        // select and the null were given the stale type, so @F wouldn't match
+        // them. So replace each use of F, except as a direct callee, with a
+        // cast of F to the stale type, sharing one cast per function.
+        DenseMap<Function *, CallInst *> Ptrcasts;
+        for (Use &U : make_early_inc_range(F.uses())) {
+          auto *UI = cast<Instruction>(U.getUser());
+          if (isSpvIntrinsic(UI) ||
+              (isa<CallBase>(UI) && cast<CallBase>(UI)->isCallee(&U)))
+            continue;
+          CallInst *&Cast = Ptrcasts[UI->getFunction()];
+          if (!Cast)
+            Cast = buildSpvPtrcast(UI->getFunction(), &F, StaleTy);
+          U.set(Cast);
         }
       }
     }

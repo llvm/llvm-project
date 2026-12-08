@@ -4,6 +4,9 @@
 ; A select of a function pointer and null or poison must use the type of the
 ; OpFunction, which uses the deduced pointee types of pointer arguments, and use
 ; a null or undef of that type directly, also if the function is defined later.
+; If the function is defined later and an argument's pointee type is deduced
+; only from its body, the select keeps the type it was given before, and the
+; function pointer is cast to it.
 
 ; CHECK-DAG: %[[#Void:]] = OpTypeVoid
 ; CHECK-DAG: %[[#Struct:]] = OpTypeStruct %[[#]]
@@ -14,6 +17,15 @@
 ; CHECK-DAG: %[[#Undef:]] = OpUndef %[[#FunPtrTy]]
 ; CHECK-DAG: %[[#FP:]] = OpConstantFunctionPointerINTEL %[[#FunPtrTy]] %[[#Callee:]]
 ; CHECK-DAG: %[[#FPLater:]] = OpConstantFunctionPointerINTEL %[[#FunPtrTy]] %[[#Later:]]
+; CHECK-DAG: %[[#Char:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#CharPtr:]] = OpTypePointer Function %[[#Char]]
+; CHECK-DAG: %[[#OldFunTy:]] = OpTypeFunction %[[#Void]] %[[#CharPtr]]
+; CHECK-DAG: %[[#OldFunPtrTy:]] = OpTypePointer CodeSectionINTEL %[[#OldFunTy]]
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#I32Ptr:]] = OpTypePointer Function %[[#I32]]
+; CHECK-DAG: %[[#BodyFunTy:]] = OpTypeFunction %[[#Void]] %[[#I32Ptr]]
+; CHECK-DAG: %[[#BodyFunPtrTy:]] = OpTypePointer CodeSectionINTEL %[[#BodyFunTy]]
+; CHECK-DAG: %[[#FPBody:]] = OpConstantFunctionPointerINTEL %[[#BodyFunPtrTy]] %[[#BodyLater:]]
 
 ; CHECK: %[[#Callee]] = OpFunction %[[#Void]] None %[[#FunTy]]
 
@@ -29,7 +41,14 @@
 ; CHECK: %[[#Sel:]] = OpSelect %[[#FunPtrTy]] %[[#]] %[[#FPLater]] %[[#Null]]
 ; CHECK: OpFunctionPointerCallINTEL %[[#Void]] %[[#Sel]] %[[#]]
 
+; CHECK-LABEL: ; -- Begin function body_defined_later
+; CHECK: %[[#Cast:]] = OpBitcast %[[#OldFunPtrTy]] %[[#FPBody]]
+; CHECK: %[[#Sel:]] = OpSelect %[[#OldFunPtrTy]] %[[#]] %[[#Cast]] %[[#]]
+; CHECK: %[[#SelCast:]] = OpBitcast %[[#BodyFunPtrTy]] %[[#Sel]]
+; CHECK: OpFunctionPointerCallINTEL %[[#Void]] %[[#SelCast]] %[[#]]
+
 ; CHECK: %[[#Later]] = OpFunction %[[#Void]] None %[[#FunTy]]
+; CHECK: %[[#BodyLater]] = OpFunction %[[#Void]] None %[[#BodyFunTy]]
 
 %struct = type { ptr }
 
@@ -58,6 +77,18 @@ define spir_kernel void @defined_later(i1 %c) {
   ret void
 }
 
+define spir_kernel void @body_defined_later(i1 %c) {
+  %a = alloca i32
+  %fp = select i1 %c, ptr @body_later, ptr null
+  call spir_func void %fp(ptr %a)
+  ret void
+}
+
 define spir_func void @later(ptr byval(%struct) %p) {
+  ret void
+}
+
+define spir_func void @body_later(ptr %p) {
+  store i32 1, ptr %p
   ret void
 }
