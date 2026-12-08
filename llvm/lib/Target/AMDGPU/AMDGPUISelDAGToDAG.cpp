@@ -2588,25 +2588,35 @@ bool AMDGPUDAGToDAGISel::SelectSMRDOffset(SDNode *N, SDValue ByteOffsetNode,
                                      true /* IsSMEM */);
   }
 
+  // Non-buffer dword loads discard the low two bits of each address
+  // component before adding them. Even if the complete address is aligned,
+  // folding an unaligned offset can lose a carry into the next dword.
+  const auto *Load = dyn_cast_or_null<LoadSDNode>(N);
+  const bool RequireDwordAlignment =
+      !IsBuffer && Load && Load->getMemoryVT().getStoreSize() >= 4;
+
   ConstantSDNode *C = dyn_cast<ConstantSDNode>(ByteOffsetNode);
   if (!C) {
     if (!SOffset)
       return false;
 
+    SDValue SOff;
     if (ByteOffsetNode.getValueType().isScalarInteger() &&
-        ByteOffsetNode.getValueType().getSizeInBits() == 32) {
-      *SOffset = ByteOffsetNode;
-      return isSOffsetLegalWithImmOffset(SOffset, Imm32Only, IsBuffer,
-                                         ImmOffset);
-    }
-    if (ByteOffsetNode.getOpcode() == ISD::ZERO_EXTEND) {
-      if (ByteOffsetNode.getOperand(0).getValueType().getSizeInBits() == 32) {
-        *SOffset = ByteOffsetNode.getOperand(0);
-        return isSOffsetLegalWithImmOffset(SOffset, Imm32Only, IsBuffer,
-                                           ImmOffset);
-      }
-    }
-    return false;
+        ByteOffsetNode.getValueType().getSizeInBits() == 32)
+      SOff = ByteOffsetNode;
+    else if (ByteOffsetNode.getOpcode() == ISD::ZERO_EXTEND &&
+             ByteOffsetNode.getOperand(0).getValueType().getSizeInBits() == 32)
+      SOff = ByteOffsetNode.getOperand(0);
+    else
+      return false;
+
+    // A scaled offset is already a multiple of the access size.
+    if (RequireDwordAlignment && !(ScaleOffset && *ScaleOffset) &&
+        CurDAG->computeKnownBits(SOff).countMinTrailingZeros() < 2)
+      return false;
+
+    *SOffset = SOff;
+    return isSOffsetLegalWithImmOffset(SOffset, Imm32Only, IsBuffer, ImmOffset);
   }
 
   SDLoc SL(ByteOffsetNode);
@@ -2614,6 +2624,8 @@ bool AMDGPUDAGToDAGISel::SelectSMRDOffset(SDNode *N, SDValue ByteOffsetNode,
   // GFX9 and GFX10 have signed byte immediate offsets. The immediate
   // offset for S_BUFFER instructions is unsigned.
   int64_t ByteOffset = IsBuffer ? C->getZExtValue() : C->getSExtValue();
+  if (RequireDwordAlignment && !isAligned(Align(4), ByteOffset))
+    return false;
   std::optional<int64_t> EncodedOffset = AMDGPU::getSMRDEncodedOffset(
       *Subtarget, ByteOffset, IsBuffer, HasSOffset);
   if (EncodedOffset && Offset && !Imm32Only) {
@@ -2742,10 +2754,9 @@ bool AMDGPUDAGToDAGISel::SelectSMRD(SDNode *N, SDValue Addr, SDValue &SBase,
   return false;
 }
 
-bool AMDGPUDAGToDAGISel::SelectSMRDImm(SDValue Addr, SDValue &SBase,
-                                       SDValue &Offset) const {
-  return SelectSMRD(/* N */ nullptr, Addr, SBase, /* SOffset */ nullptr,
-                    &Offset);
+bool AMDGPUDAGToDAGISel::SelectSMRDImm(SDNode *N, SDValue Addr, SDValue &SBase,
+                                      SDValue &Offset) const {
+  return SelectSMRD(N, Addr, SBase, /* SOffset */ nullptr, &Offset);
 }
 
 bool AMDGPUDAGToDAGISel::SelectSMRDImm32(SDValue Addr, SDValue &SBase,

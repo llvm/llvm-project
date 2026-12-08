@@ -6017,6 +6017,20 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
   if (ScaleOffset)
     *ScaleOffset = false;
 
+  // Only constrain dword and wider loads. Prefetch has an unknown memory
+  // size, and native sub-dword loads have different alignment requirements.
+  const bool RequireDwordAlignment =
+      isa<GAnyLoad>(MI) && MI->hasOneMemOperand() &&
+      (*MI->memoperands_begin())->getSize().hasValue() &&
+      (*MI->memoperands_begin())->getSize().getValue() >= 4;
+  if (RequireDwordAlignment && !isAligned(Align(4), GEPI.Imm))
+    return false;
+
+  auto IsSOffsetAligned = [&](Register Reg) {
+    return !RequireDwordAlignment || (ScaleOffset && *ScaleOffset) ||
+           VT->getKnownBits(Reg).countMinTrailingZeros() >= 2;
+  };
+
   if (SOffset && Offset) {
     EncodedImm = AMDGPU::getSMRDEncodedOffset(STI, GEPI.Imm, /*IsBuffer=*/false,
                                               /*HasSOffset=*/true);
@@ -6029,7 +6043,7 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
           *ScaleOffset = selectScaleOffset(
               Root, OffsetReg, false /* IsSigned */, true /* IsSMEM */);
         OffsetReg = matchZeroExtendFromS32OrS32(OffsetReg);
-        if (OffsetReg) {
+        if (OffsetReg && IsSOffsetAligned(OffsetReg)) {
           Base = GEPI2.SgprParts[0];
           *SOffset = OffsetReg;
           *Offset = *EncodedImm;
@@ -6079,7 +6093,7 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
       *ScaleOffset = selectScaleOffset(Root, OffsetReg, false /* IsSigned */,
                                        true /* IsSMEM */);
     OffsetReg = matchZeroExtendFromS32OrS32(OffsetReg);
-    if (OffsetReg) {
+    if (OffsetReg && IsSOffsetAligned(OffsetReg)) {
       Base = GEPI.SgprParts[0];
       *SOffset = OffsetReg;
       return true;

@@ -204,7 +204,8 @@ private:
   bool SelectSMRD(SDNode *N, SDValue Addr, SDValue &SBase, SDValue *SOffset,
                   SDValue *Offset, bool Imm32Only = false,
                   bool *ScaleOffset = nullptr) const;
-  bool SelectSMRDImm(SDValue Addr, SDValue &SBase, SDValue &Offset) const;
+  bool SelectSMRDImm(SDNode *N, SDValue Addr, SDValue &SBase,
+                     SDValue &Offset) const;
   bool SelectSMRDImm32(SDValue Addr, SDValue &SBase, SDValue &Offset) const;
   bool SelectScaleOffset(SDNode *N, SDValue &Offset, bool IsSigned,
                          bool IsSMEM = false) const;
