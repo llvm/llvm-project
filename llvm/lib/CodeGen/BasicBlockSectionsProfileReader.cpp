@@ -300,8 +300,8 @@ Error BasicBlockSectionsProfileReader::ReadV1Profile() {
         auto GUIDIt = LocalFunctionNameToGUID.find(FuncName);
         bool HasLocalLinkage = GUIDIt != LocalFunctionNameToGUID.end();
         // If the function GUID is specified, only match the local-linkage
-        // function with the same GUID. Otherwise, only match local-linkage
-        // functions if the profile does not contain GUIDs at all.
+        // function with the same GUID. Otherwise, match local-linkage functions
+        // only if the profile does not contain GUIDs at all.
         bool Matches = FuncGUID
                            ? (HasLocalLinkage && GUIDIt->second == *FuncGUID)
                            : (!HasLocalLinkage || !HasFuncGUIDs);
