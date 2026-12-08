@@ -8530,22 +8530,38 @@ static void mapParentWithMembers(
             mapData.BasePointers[mapDataOverlapIdx], 1);
       }
 
-      combinedInfo.Types.emplace_back(mapFlag);
-      // TODO: set HasAttachPtr from Flang for pointee-storage entries.
-      combinedInfo.HasAttachPtr.emplace_back(false);
-      combinedInfo.DevicePointers.emplace_back(
-          llvm::OpenMPIRBuilder::DeviceInfoTy::None);
-      combinedInfo.Names.emplace_back(LLVM::createMappingInformation(
-          mapData.MapClause[mapDataIndex]->getLoc(), ompBuilder,
-          getMapClauseName(
-              cast<omp::MapInfoOp>(mapData.MapClause[mapDataIndex]))));
-      combinedInfo.BasePointers.emplace_back(
-          mapData.BasePointers[mapDataIndex]);
-      combinedInfo.Mappers.emplace_back(nullptr);
-      combinedInfo.Pointers.emplace_back(lowAddr);
-      combinedInfo.Sizes.emplace_back(builder.CreateIntCast(
-          builder.CreatePtrDiff(builder.getInt8Ty(), highAddr, lowAddr),
-          builder.getInt64Ty(), true));
+      // Map what remains of the parent after the last overlapped member. When
+      // that member is the last one of the parent, nothing remains. Do not emit
+      // a zero-sized entry at the address one past the end of the parent: the
+      // runtime looks up zero-sized entries in the extended address range of
+      // the mappings that follow, so the entry could be taken for a part of an
+      // unrelated mapping and keep it from being removed.
+      const llvm::DataLayout &dataLayout = builder.getDataLayout();
+      auto getBaseAndOffset = [&](llvm::Value *addr) {
+        llvm::APInt offset(dataLayout.getIndexTypeSizeInBits(addr->getType()),
+                           0);
+        llvm::Value *base = addr->stripAndAccumulateConstantOffsets(
+            dataLayout, offset, /*AllowNonInbounds=*/true);
+        return std::make_pair(base, offset);
+      };
+      if (getBaseAndOffset(lowAddr) != getBaseAndOffset(highAddr)) {
+        combinedInfo.Types.emplace_back(mapFlag);
+        // TODO: set HasAttachPtr from Flang for pointee-storage entries.
+        combinedInfo.HasAttachPtr.emplace_back(false);
+        combinedInfo.DevicePointers.emplace_back(
+            llvm::OpenMPIRBuilder::DeviceInfoTy::None);
+        combinedInfo.Names.emplace_back(LLVM::createMappingInformation(
+            mapData.MapClause[mapDataIndex]->getLoc(), ompBuilder,
+            getMapClauseName(
+                cast<omp::MapInfoOp>(mapData.MapClause[mapDataIndex]))));
+        combinedInfo.BasePointers.emplace_back(
+            mapData.BasePointers[mapDataIndex]);
+        combinedInfo.Mappers.emplace_back(nullptr);
+        combinedInfo.Pointers.emplace_back(lowAddr);
+        combinedInfo.Sizes.emplace_back(builder.CreateIntCast(
+            builder.CreatePtrDiff(builder.getInt8Ty(), highAddr, lowAddr),
+            builder.getInt64Ty(), true));
+      }
     }
   }
 }
